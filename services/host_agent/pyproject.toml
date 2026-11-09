@@ -1,0 +1,55 @@
+# The worker box's daemon, packaged as ONE wheel that carries the engine with it.
+#
+# It is a separate distribution from `varic-runner` for two MECHANICAL reasons, neither a
+# preference: `services/runner/pyproject.toml` declares `dependencies = ["requests"]` and
+# packages `include = ["runner*"]`, and the agent needs setup_engine -> llm_core, which is a
+# cross-service import the rulebook forbids; and `services/runner/main.py` is 4450 lines and
+# a SHRINK-ONLY entry in `infra/scripts/file_size_baseline.txt`, so it cannot grow at all.
+#
+# The exit is named rather than hand-waved: when `main.py` is split into importable modules,
+# this package absorbs them and `services/runner/` becomes a library rather than a second
+# deploy artifact.
+#
+# requires-python is 3.10 and that is MEASURED, not guessed: varic-hetzner (Ubuntu 22.04)
+# byte-compiled all 110 modules of setup_engine/setup_core/llm_core on its own python3.10
+# with 0 failures. A self-hoster must not need an interpreter upgrade to run this.
+[build-system]
+requires = ["setuptools>=77"]  # >=77: PEP 639 SPDX `license` string
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "varic-host-agent"
+license = "AGPL-3.0-only"
+# NOT a release number. The release is the repo root's VERSION, which the installer records in
+# /etc/varic-host/versions and the agent reports (host_agent.config.release_version).
+# `dynamic = ["version"]` from that file is not possible: setuptools refuses a version file
+# outside the project directory, and this package's directory is services/host_agent.
+version = "0"
+requires-python = ">=3.10"
+# websockets <16: 16+ needs python 3.11, and a 22.04 box runs 3.10 (measured, above).
+# httpx is imported at module load (agents_core/proxy.py) and was never named: it rode in on
+# claude-agent-sdk -> mcp, and mcp 2 moved to httpx2, so on 2026-10-10 a fresh box got none and
+# `varic-host` could not start. mcp <2 for the same reason the backend caps it: llm_core's MCP
+# client is written against 1.x (McpError, an httpx client handed to the transport).
+# claude-agent-sdk == CLAUDE_AGENT_SDK_VERSION in infra/scripts/cli_versions.env (lockstep test).
+dependencies = ["requests", "claude-agent-sdk==0.2.175", "websockets>=14,<16", "httpx>=0.28,<1", "mcp>=1.30.0,<2"]
+
+[project.optional-dependencies]
+otel = ["opentelemetry-sdk==1.45.2", "opentelemetry-exporter-otlp-proto-http==1.45.2"]
+
+[project.scripts]
+varic-host = "host_agent.main:cli"
+
+[tool.setuptools.packages.find]
+where = [".."]
+# llm_core's own imports, not a choice: toolset.py and prompts/chat.py import integrations and
+# plans_core at module load, providers/ imports credentials_core. infra/scripts/box_bundle_smoke.sh
+# proves the closure on a clean 22.04; add a package here when it names one.
+include = ["host_agent*", "setup_engine*", "setup_core*", "llm_core*", "credentials_core*", "integrations*", "plans_core*", "agents_core*"]
+
+# The purge helper the installer lays down as /opt/varic-box/runner/bin/varic-box-purge, and the
+# subprocess launcher runs from here. setup_engine's is `varic-service`, copied into each cage.
+[tool.setuptools.package-data]
+host_agent = ["*.sh"]
+setup_engine = ["*.sh"]
+agents_core = ["*.js", "*.ts", "*.Dockerfile", "*.json"]

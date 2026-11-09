@@ -1,0 +1,167 @@
+import json
+from pathlib import Path
+
+from . import gate, proxy
+
+HANDLERS = {}
+_S = {'type': 'string'}
+GROUPS = {
+    'slack': [
+        {'name': 'slack_read_thread', 'description': 'Read the Slack thread you were started in, '
+         'oldest first. Pass channel and thread_ts to read another thread.',
+         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'thread_ts': _S}}},
+        {'name': 'slack_read_channel', 'description': "Recent messages in a channel you are in, newest "
+         "first. Leave channel out for this thread's channel; pass before (a message ts) to page back.",
+         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'before': _S,
+                                                           'limit': {'type': 'integer'}}}},
+        {'name': 'slack_list_channels', 'description': 'The Slack channels you are in.',
+         'input_schema': {'type': 'object', 'properties': {}}},
+        {'name': 'slack_react', 'description': 'Add an emoji reaction (a name like "eyes", "thumbsup" '
+         'or "white_check_mark", no colons) to a message. Leave channel and ts out to react to the '
+         'message you were sent. A message that needs no words (thanks, okay, a confirmation): '
+         'react, and answer exactly NOTHING.',
+         'input_schema': {'type': 'object', 'properties': {'emoji': _S, 'channel': _S, 'ts': _S},
+                          'required': ['emoji']}},
+        {'name': 'slack_post', 'description': 'Post a message: leave channel out for your thread, or '
+         'name another channel you are in (it says which thread asked). When your final answer is '
+         'posted in your thread for you, a message for that thread goes in your answer. People appear as "Name <@U123>"; to notify '
+         'someone, write <@U123> (find it with slack_find_user): a plain @name notifies nobody.',
+         'input_schema': {'type': 'object', 'properties': {'text': _S, 'channel': _S},
+                          'required': ['text']}},
+        {'name': 'slack_find_user', 'description': 'Find people in the Slack workspace by name. '
+         'Answers each match with the <@U123> that notifies them when written in a message.',
+         'input_schema': {'type': 'object', 'properties': {'name': _S}, 'required': ['name']}},
+        {'name': 'slack_watch', 'description': 'Keep watching a channel you are in, when someone asks '
+         'you to keep an eye on it: each new message there comes to you in one chat, and you reply only '
+         "when one needs attention. job says what to look for. Every message reaches you; you decide. "
+         "Leave channel out for this thread's channel. Asks the person first.",
+         'input_schema': {'type': 'object', 'properties': {'job': _S, 'channel': _S}, 'required': ['job']}},
+        {'name': 'slack_unwatch', 'description': 'Stop watching a channel (left out: this thread\'s).',
+         'input_schema': {'type': 'object', 'properties': {'channel': _S}}},
+    ],
+    'jobs': [
+        {'name': 'schedule_run', 'description': 'Run yourself again later: to follow up, check '
+         'back, remind, wait for something to change, or repeat a task. You cannot wait or come back '
+         'on your own, so use this whenever you say you will. action add takes when ("in 30m", "in '
+         '2h", "every 15m", "every 2h", "every day at 09:00", "weekdays at 09:00", a cron like "0 9 '
+         '* * 1", or an ISO time), prompt (the task that run does, said in full: each run is a fresh '
+         'session that knows only this; give the task, not its answer: the run does the work when it '
+         'runs), and tz (IANA, for clock times; default UTC). A run cannot schedule more jobs, so to '
+         'wait for something (CI, a review, a deploy), make ONE repeating job ("every 5m", the shortest) and cancel '
+         'it from its run once the thing happened; a one-time job runs once. Give it a check so it '
+         'runs only on change: check_github (a path in your first GitHub repository, e.g. "/pulls/7/reviews?'
+         'per_page=100", or "/commits/<branch>/check-runs" for CI), check_url, or check_script: a '
+         'bash script run outside your sandbox with the person\'s own logins, to watch several '
+         'things or another service (e.g. gh pr view 7 --json reviewDecision,mergeStateStatus; gh pr '
+         'checks 7 || true). It is reviewed: it must only read and print output that stays the same '
+         'until something changes, and exit 0 also when there is nothing yet (a failing script '
+         'never wakes a run). A run is then told what changed. A run that stops its job says so in its answer. after_job (an id) gives each run that job\'s last answer; quiet: true '
+         'keeps a job\'s answers out of Slack (for a job another job reads). A run\'s '
+         'answer goes to this chat (and its Slack thread); a run with nothing new answers NOTHING. A '
+         'repeating job asks the person first. action list shows your jobs; cancel takes an id; note '
+         'keeps key and value for the job\'s later runs (an empty value removes it; id defaults to '
+         'the job of this run).',
+         'input_schema': {'type': 'object', 'properties': {
+             'action': {'type': 'string', 'enum': ['add', 'list', 'cancel', 'note']}, 'when': _S,
+             'prompt': _S, 'tz': _S, 'check_github': _S, 'check_url': _S, 'check_script': _S,
+             'after_job': {'type': 'integer'}, 'quiet': {'type': 'boolean'}, 'id': {'type': 'integer'},
+             'key': _S, 'value': _S}}},
+        {'name': 'run_in_background', 'description': 'Start a long command (tests, a build, a '
+         'script) in your working folder that goes on after your answer; when it ends you get a new '
+         'message in this chat with its exit code and output, and your answer to that goes to this '
+         'chat (and its Slack thread). It has no internet: to wait on CI or a website, use '
+         'schedule_run with a check. action start takes command, note (what to do with the result) '
+         'and timeout_minutes (default 60, at most 360); list shows your running ones; stop takes '
+         'an id.',
+         'input_schema': {'type': 'object', 'properties': {
+             'action': {'type': 'string', 'enum': ['start', 'list', 'stop']}, 'command': _S,
+             'note': _S, 'timeout_minutes': {'type': 'integer'}, 'id': {'type': 'integer'}}}},
+    ],
+    'memory': [
+        {'name': 'memory', 'description': 'Change your notes, which every future chat is given '
+         '(what belongs there: "Your memory" in your instructions). target "people" = anything '
+         'about one person: who they are, their role, how they want to be reached or answered '
+         '(by name; add their Slack id <@U…> when you know it, never wait for it); "memory" = '
+         'the project, its tools and conventions. Make all changes to one target in '
+         'ONE call with operations: the limit is checked on the result, so a full file takes a '
+         'remove or merge together with the add.',
+         'input_schema': {'type': 'object', 'properties': {
+             'target': {'type': 'string', 'enum': ['memory', 'people']},
+             'action': {'type': 'string', 'enum': ['add', 'patch', 'remove'],
+                        'description': 'One change. Leave out when giving operations.'},
+             'content': {'type': 'string', 'description': "add: the new entry. patch: the text "
+                         "that replaces old_text; the rest of the entry stays."},
+             'old_text': {'type': 'string', 'description': 'patch and remove: text from one entry. '
+                          'patch replaces exactly this span; remove deletes the whole entry.'},
+             'operations': {'type': 'array', 'description': 'Several changes, applied together.',
+                            'items': {'type': 'object', 'properties': {
+                                'action': {'type': 'string', 'enum': ['add', 'patch', 'remove']},
+                                'content': _S, 'old_text': _S}}}},
+             'required': ['target']}},
+        {'name': 'skill', 'description': 'Write how to do a kind of task, for your future chats '
+         '(see "Your memory" in your instructions). A skill is named, never addressed by a path: '
+         'name it (lowercase letters, digits, hyphens). action write (text: the whole file; '
+         'SKILL.md opens with front matter: name, and a description that says when to use it; '
+         'then the steps, the commands that work, each pitfall with why), archive (a skill that '
+         'no longer applies) or remove. file_path: a file inside the skill for long material '
+         '(references/<file>), SKILL.md when left out.',
+         'input_schema': {'type': 'object', 'properties': {
+             'name': _S, 'action': {'type': 'string', 'enum': ['write', 'archive', 'remove']},
+             'text': _S, 'file_path': _S}, 'required': ['name', 'action']}},
+    ],
+    'chats': [
+        {'name': 'search_chats', 'description': 'Search your earlier chats (with anyone, and your '
+         'scheduled runs) when someone refers to an earlier conversation or you need what was said '
+         'before. query finds messages and answers holding all its words, newest first; chat (an '
+         'id from a result) reads that chat in order.',
+         'input_schema': {'type': 'object', 'properties': {'query': _S, 'chat': {'type': 'integer'}}}},
+    ],
+    'github': [
+        {'name': 'github', 'description': 'Call the GitHub REST API for one of your repositories. '
+         'repo is its owner/name (leave it out when you have one). path is relative to it, e.g. "/pulls?state=open", "/pulls/12/files", '
+         '"/issues/7/comments", "/commits?since=2026-10-01T00:00:00Z". GET reads; POST, PATCH, PUT '
+         'and DELETE change things and ask the person first. Answers JSON, cut when long. For CI, '
+         'read "/commits/<sha>/check-runs" (GitHub Actions): CI passed when every run is completed '
+         'with conclusion success. Do not wait on "/commits/<sha>/status": it stays pending when the '
+         'repository reports no commit statuses, as with Actions alone.',
+         'input_schema': {'type': 'object', 'properties': {
+             'method': {'type': 'string', 'enum': ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']},
+             'repo': _S, 'path': _S, 'body': {'type': 'object'}}, 'required': ['path']}},
+    ],
+}  # fmt: skip
+
+
+def names(groups) -> list:
+    return [t['name'] for g in groups for t in GROUPS[g]]
+
+
+def write_tools(home, groups) -> None:
+    Path(home, 'varic-tools.json').write_text(json.dumps([t for g in groups for t in GROUPS[g]]))
+
+
+def _on_tools(token, body):
+    """Runs a call the gate allowed. A harness's hook may have asked already; a call that skipped
+    it (codex calls MCP tools from its code runner, or a shell reaches this URL) asks here, so no
+    write runs unasked. A wait for the person answers {wait: id}, and the caller asks again with
+    it, as the hook does: no request stays open longer than the gate's poll."""
+    handler, found = HANDLERS.get(token), gate.GATES.get(token)
+    if handler is None or found is None:
+        return {'error': 'This turn has ended.'}
+    tool, given = body.get('tool', ''), body.get('input') or {}
+    key = gate.call_key(tool, given)
+    if key not in found.cleared:
+        verdict = found.ask(
+            {'id': body['wait']} if body.get('wait') else {'tool': tool, 'input': given}
+        )
+        if verdict['decision'] == 'wait':
+            return {'wait': verdict['id']}
+        if verdict['decision'] != 'allow':
+            return {'error': verdict.get('reason') or 'Not allowed.'}
+    found.cleared.discard(key)
+    try:
+        return {'text': handler(tool, given)}
+    except Exception as exc:
+        return {'error': str(exc)[:500]}
+
+
+proxy.on_tools = _on_tools

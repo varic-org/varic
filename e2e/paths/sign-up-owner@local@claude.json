@@ -1,0 +1,51 @@
+{
+ "entry": "sign-up-owner",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "seedproof-1",
+ "steps": [
+  {
+   "action": "click",
+   "role": "link",
+   "name": "Create an account",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "value": "{persona.owner.email}"
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.owner.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create account",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Verification code",
+   "value_from": "mail.owner.code"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Verify email",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "page": "http://127.0.0.1:",
+   "role": "button",
+   "name": "Projects",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

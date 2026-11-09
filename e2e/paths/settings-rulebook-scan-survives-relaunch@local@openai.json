@@ -1,0 +1,68 @@
+{
+ "entry": "settings-rulebook-scan-survives-relaunch",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rulebook",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Generate again",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Generating codebase rulebook",
+   "shot": true,
+   "timeout": 60.0
+  },
+  {
+   "action": "relaunch",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rulebook",
+   "shot": true
+  }
+ ]
+}

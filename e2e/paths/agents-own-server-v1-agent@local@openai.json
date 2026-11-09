@@ -1,0 +1,157 @@
+{
+ "entry": "agents-own-server-v1-agent",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "value": "v1srv-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "arg": [
+    "{run.folder}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "My model A model server you run. Your code and prompts go to it and nowhere else."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect",
+   "within": "region:My model"
+  },
+  {
+   "action": "fill",
+   "label": "Server URL",
+   "value": "{fixture.model-server.url}/v1"
+  },
+  {
+   "action": "fill",
+   "label": "API key",
+   "value": "{fixture.model-embed-only.key}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Test server"
+  },
+  {
+   "action": "wait",
+   "text": "Create project stores this server",
+   "timeout": 180000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done"
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "This project only"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New agent"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run on this computer"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start blank"
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "value": "V1 helper {run.id}"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Project"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "v1srv-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Provider default"
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "{fixture.model-embed-only.embed_model}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "{fixture.model-server.chat_model}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create agent",
+   "shot": true
+  }
+ ]
+}

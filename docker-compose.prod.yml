@@ -1,0 +1,268 @@
+services:
+  db:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - core
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    # AUTH required (Slice A). ${REDIS_PASSWORD} interpolates from the COMPOSE-level
+    # env, NOT the service env_file. The server (`varic`, via lib.sh dc()) runs
+    # every compose command with --env-file .env.prod, so REDIS_PASSWORD must live
+    # in .env.prod (the box's .env is a separate, unrelated file). :? fails loud if
+    # it's missing.
+    command: redis-server --requirepass "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
+    networks:
+      - core
+
+  backend:
+    # The one backend image every backend-image service runs: built here only (several
+    # services building one tag fail the build: "image ... already exists"), and named so a
+    # release is pulled: install.sh pins it by digest and drops every build: block.
+    image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
+    build:
+      # Repo-root context: the image copies the shared cores next to the
+      # backend (Phase E dedup).
+      context: .
+      dockerfile: services/backend/Dockerfile.prod
+    restart: always
+    volumes:
+      - static_volume:/app/staticfiles
+      # Externalized RunJob logs (logstore.py, LOG_STORE_BACKEND=file)
+      - job_logs:/app/joblogs
+      # Chrome-extension crop bytes (devtools/extension/asset_store.py). The API writes
+      # them and streams them back; it is the only writer, and every other service below
+      # is mounted because it READS or DELETES them.
+      - extension_assets:/app/extension_assets
+      # Chat attachment bytes (devtools/chat_store.py) — the files a person uploads and
+      # the files a turn writes. The API is the only writer AND the only reader (it
+      # streams them back); celery-beat is mounted below because project purge unlinks
+      # them. A service without the mount sees an empty directory and every download
+      # 404s while the answer that promised the file looked fine.
+      - chat_attachments:/app/chat_attachments
+      # The render sidecar's socket (`renderer` below). Read-only: this side only connects.
+      - renderer_sock:/run/renderer:ro
+    environment:
+      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
+      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
+      # Where the chat_attachments mount above lands — declared rather than inherited:
+      # the default in settings.py is the DEV path, so a missing line here would put the bytes in the container's writable
+      # layer and lose them on the next redeploy.
+      - CHAT_ATTACHMENTS_ROOT=/app/chat_attachments
+      # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
+      - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
+    env_file:
+      - .env.prod
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  # The box channel (services/backend/boxlink), behind nginx's `location ^~ /box/`. Same
+  # image as backend, its own process: gunicorn's 3 sync workers would be eaten by 3 boxes
+  # holding sockets. ONE worker -- a box's connection state lives in this process.
+  boxlink:
+    # The backend image (built by `backend` above).
+    image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
+    restart: always
+    command: uvicorn boxlink.app:app --host 0.0.0.0 --port 8002 --workers 1 --ws-ping-interval 20
+    env_file:
+      - .env.prod
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  celery:
+    # The backend image (built by `backend` above).
+    image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
+    restart: always
+    command: celery -A config worker -l info --concurrency=2 -Q default,provisioning
+    volumes:
+      # THE RESOLVER RUNS HERE and it consumes extension crops. This service mounted
+      # NOTHING before; without the mount, uploads succeed and the resolver silently sees
+      # an empty directory — every crop reported absent, with no error anywhere.
+      - extension_assets:/app/extension_assets
+      # The render sidecar's socket (`renderer` below), read-only, for a PDF rendered in a task.
+      - renderer_sock:/run/renderer:ro
+    environment:
+      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
+      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
+      # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
+      - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
+    env_file:
+      - .env.prod
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  # Test server's check runs (`devtools.tasks.run_endpoint_checks`): each one waits on a
+  # person's own model server for up to ten minutes, which on the shared two-slot worker
+  # above would stall every workflow. I/O-bound, so a threads pool: eight at once is cheap.
+  celery-checks:
+    # The backend image (built by `backend` above).
+    image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
+    restart: always
+    command: celery -A config worker -l info --pool threads --concurrency 8 -Q checks
+    env_file:
+      - .env.prod
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  celery-beat:
+    # The backend image (built by `backend` above).
+    image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
+    restart: always
+    command: celery -A config beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    volumes:
+      # Beat only schedules, but the project-purge task it fires deletes projects, and the
+      # delete runs the post_delete receiver that unlinks the files. Unmounted, the rows
+      # would go and the crops would stay — the twinstore leak, rebuilt.
+      - extension_assets:/app/extension_assets
+      # And the chat attachments, for exactly the same reason: purge deletes the projects,
+      # the CASCADE takes the attachment rows, and their post_delete receiver unlinks the
+      # files. Unmounted, the rows go and the files stay.
+      - chat_attachments:/app/chat_attachments
+    environment:
+      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
+      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
+      - CHAT_ATTACHMENTS_ROOT=/app/chat_attachments
+    env_file:
+      - .env.prod
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  # The render sidecar (services/renderer): Chromium for chat's PDFs, which the API image
+  # must never carry. It renders HTML a MODEL wrote, so this stanza IS the boundary and every
+  # line of it is load-bearing (infra/scripts/tests/test_renderer_compose.py holds each one):
+  # no network at all, read-only rootfs, no capabilities, non-root, and NO env_file — it
+  # holds no secret and can reach nothing. The only thing shared with it is the socket volume
+  # below. Nothing depends_on it: without it chat hands back the HTML and says so, and the
+  # API and `run backend migrate` must never wait for a browser.
+  renderer:
+    image: ghcr.io/varic-org/varic-renderer:${VARIC_VERSION:-local}
+    build:
+      context: .
+      dockerfile: services/renderer/Dockerfile
+    restart: always
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+    shm_size: 256m
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 512
+    cpus: 1.5
+    volumes:
+      - renderer_sock:/run/renderer
+    healthcheck:
+      # 503 until one real render has passed in this container (renderer/server.py).
+      test: ["CMD", "python", "-m", "renderer.health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  nginx:
+    image: ghcr.io/varic-org/varic-web:${VARIC_VERSION:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        # The commit stamped into the box bundle the image serves (server-images.yml passes the commit).
+        # Empty fails the build; not `:?`, which would fail every compose command, not a build.
+        RUNNER_VERSION: ${VARIC_RUNNER_VERSION:-}
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    # One setup (R450): the image's 40-varic-site.sh renders conf.d from its baked templates
+    # for VARIC_DOMAIN (HTTPS once its cert exists, HTTP + ACME before), copies in the extras
+    # dir's blocks whose certs exist, and writes the SPA's /config.js. varic.ai and a
+    # self-hosted server run the same image and differ only by .env.prod: varic-prod sets
+    # VARIC_DOMAIN=uat.varic.ai, VARIC_DATA_DIR=/opt/maestro and
+    # VARIC_NGINX_EXTRAS=./infra/nginx/varic (varic.ai's coming-soon + control.varic.ai).
+    # Nothing below is a repo file unless VARIC_NGINX_EXTRAS names one: the rest is data.
+    environment:
+      VARIC_DOMAIN: ${VARIC_DOMAIN:?set VARIC_DOMAIN in .env.prod}
+      # "1" = the web app operates cloud projects without the desktop app (self-hosted).
+      VARIC_WEB_OPERATOR: ${VARIC_WEB_OPERATOR:-}
+      # "1" = trial: the app over plain HTTP on the server's IP, NOT secure (install.sh --trial).
+      VARIC_TRIAL: ${VARIC_TRIAL:-}
+      # Where /download links the desktop app; empty = the feed the image was built with.
+      VARIC_DESKTOP_RELEASES_URL: ${VARIC_DESKTOP_RELEASES_URL:-}
+    volumes:
+      # Optional extra server blocks; unset = an empty data dir, so no site but the app.
+      - ${VARIC_NGINX_EXTRAS:-${VARIC_DATA_DIR:-./.varic-data}/nginx-extras}:/etc/nginx/extras.d:ro
+      - static_volume:/app/staticfiles:ro
+      - ${VARIC_DATA_DIR:-./.varic-data}/desktop-releases:/usr/share/nginx/desktop:ro
+      # Static "coming soon" page served at varic.ai / www.varic.ai (extras only)
+      - ${VARIC_DATA_DIR:-./.varic-data}/coming-soon:/usr/share/nginx/coming-soon:ro
+      # Per-site vhosts and their static roots. A site repo owns its own config and content
+      # and ships both here with its own deploy script (staging1.varic.ai comes from
+      # project-varic-website); the app vhost includes /etc/nginx/vhosts.d/*.conf generically.
+      - ${VARIC_DATA_DIR:-./.varic-data}/vhosts.d:/etc/nginx/vhosts.d:ro
+      - ${VARIC_DATA_DIR:-./.varic-data}/sites:/usr/share/nginx/sites:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      # certbot webroot: every :80 block serves /.well-known/acme-challenge/ from here
+      - /var/www/certbot:/var/www/certbot:ro
+      - /var/log/nginx:/var/log/nginx
+    networks:
+      - core
+    depends_on:
+      - backend
+      # nginx resolves every upstream at start; without the boxlink container it refuses to
+      # boot at all, taking the whole site with it.
+      - boxlink
+
+volumes:
+  postgres_data:
+  static_volume:
+  job_logs:
+  extension_assets:
+  chat_attachments:
+  # The render sidecar's unix socket and nothing else: tmpfs, owned by the sidecar's uid,
+  # mounted read-only everywhere but there.
+  renderer_sock:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=64k,uid=10001,gid=10001,mode=0755"
+
+# The single flat network every service sat on implicitly (compose `default`),
+# made explicit + named for hygiene: a predictable network name and a clean
+# seam. This is NOT where Slice B's boot cage lives — per locked decision #1 the
+# cage runs as a SEPARATE compose stack on a DEDICATED boot box (not this web
+# box), so it must NOT be attached to `core`; doing so would rebuild the
+# shared-kernel model §9 explicitly rejected. NOTE: naming the network changes
+# the docker network name, so all containers recreate on the next `up -d` (the
+# deploy recreates anyway — see the Slice A runbook in ZERO_INPUT_PREVIEW_PLAN).
+networks:
+  core:
+    driver: bridge

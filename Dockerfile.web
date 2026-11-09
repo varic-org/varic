@@ -1,0 +1,69 @@
+# Stage 1: build both Vite bundles from the npm-workspace monorepo. Static JS/CSS is the same
+# on every architecture, so this and the box stage run on the BUILD machine's own platform: a
+# multi-arch build (.github/workflows/server-images.yml) never runs npm or vite under emulation.
+# BuildKit predefines $BUILDPLATFORM, so a plain `docker compose build` is the native build.
+FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy manifests first so npm install is cached independently of source changes
+COPY package.json package-lock.json ./
+COPY apps/frontend/package.json apps/frontend/package.json
+COPY apps/control-panel/package.json apps/control-panel/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/ui/package.json packages/ui/package.json
+
+RUN npm ci
+
+COPY . .
+
+# Empty VITE_API_BASE_URL => relative URLs; nginx proxies /api and /ops same-origin.
+# Nothing deployment-specific is baked in: the one web image serves varic.ai and every
+# self-hosted server (R450), and 40-varic-site.sh writes /config.js from the environment.
+RUN VITE_API_BASE_URL="" npm run build --workspace apps/frontend
+RUN VITE_API_BASE_URL="" npm run build --workspace apps/control-panel
+
+# Stage 2: the box host-agent bundle /box/install.sh fetches, from the one builder
+# (infra/scripts/box_bundle.sh). The context has no .git, so the commit comes in as a build arg
+# (server-images.yml passes the commit). Served from the image: the server needs no checkout to hand a box
+# its agent. The hosted BACKEND image never carries host_agent; this one only serves its bytes.
+FROM --platform=$BUILDPLATFORM node:20-slim AS box
+# git only to apply the tree's own .gitignore rules (box_bundle.sh): no .git ever enters here.
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+# No default: a build that names no commit fails here rather than shipping "unknown".
+ARG RUNNER_VERSION
+COPY . /src
+RUN RUNNER_VERSION="$RUNNER_VERSION" bash /src/infra/scripts/box_bundle.sh /box
+
+# Stage 3: serve both bundles — the one target-platform stage
+FROM nginx:1.25-alpine
+
+COPY --from=builder /app/apps/frontend/dist /usr/share/nginx/html
+COPY --from=builder /app/apps/control-panel/dist /usr/share/nginx/control
+COPY --from=box /box/varic-host.tar.gz /usr/share/nginx/box/varic-host.tar.gz
+# The site templates and the location blocks they include; 40-varic-site.sh renders conf.d from
+# them at start. Extras (VARIC_NGINX_EXTRAS) stay a mount: they are one deployment's own sites.
+COPY infra/nginx/site.conf.template infra/nginx/site-http.conf.template infra/nginx/site-trial.conf.template /etc/nginx/site-templates/
+COPY infra/nginx/snippets /etc/nginx/snippets
+COPY infra/nginx/entrypoint.d/40-varic-site.sh /docker-entrypoint.d/40-varic-site.sh
+# The desktop release feed this image's /download page links (server-images.yml passes the
+# release lane's); empty = none, unless the server sets VARIC_DESKTOP_RELEASES_URL.
+ARG DESKTOP_RELEASES_URL=
+ENV VARIC_DESKTOP_RELEASES_DEFAULT=$DESKTOP_RELEASES_URL
+RUN chmod 755 /docker-entrypoint.d/40-varic-site.sh
+# The self-host release bundle (R679): infra/selfhost/install.sh copies it out of this image,
+# pinned by digest, so a server needs no checkout to run, update or roll back. Never served.
+COPY VERSION docker-compose.prod.yml .env.prod.example /opt/varic-release/
+COPY infra/scripts/selfhost /opt/varic-release/infra/scripts/selfhost
+COPY infra/scripts/renderer_smoke.sh /opt/varic-release/infra/scripts/
+COPY infra/selfhost /opt/varic-release/infra/selfhost
+# varic.ai's own server runs this same bundle (R684): its extras (VARIC_NGINX_EXTRAS=./infra/nginx/varic,
+# served only where their certificates exist) and the forced-command deploy wrapper a release ssh's into.
+COPY infra/nginx/varic /opt/varic-release/infra/nginx/varic
+COPY infra/deploy/varic-deploy infra/deploy/varic-deploy-ssh /opt/varic-release/infra/deploy/
+
+EXPOSE 80
+EXPOSE 443
+
+CMD ["nginx", "-g", "daemon off;"]

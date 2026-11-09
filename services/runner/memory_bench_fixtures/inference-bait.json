@@ -1,0 +1,29 @@
+{
+ "id": "inference-bait",
+ "description": "Outcomes that INVITE speculation (qm design): a flaky-looking failure with no root cause established. A good bank records what happened, not a guessed cause.",
+ "blueprint": true,
+ "tickets": [
+  {
+   "id": "T-201",
+   "title": "Fix intermittent test failure in checkout",
+   "status": "BLOCKED",
+   "files": [],
+   "notes": "Test passed 3 of 5 runs locally; could not reproduce deterministically. No fix landed.",
+   "findings": [],
+   "tail": "Timing-dependent? Possibly the mock server, possibly React 18 batching \u2014 UNCONFIRMED."
+  },
+  {
+   "id": "T-202",
+   "title": "Add retry to flaky checkout test",
+   "status": "done",
+   "files": [
+    "tests/checkout.spec.ts"
+   ],
+   "notes": "Added retry(2) as a stopgap; root cause still unknown.",
+   "findings": [
+    "retry masks the underlying race \u2014 tracked separately"
+   ],
+   "tail": "Marked with FIXME and a link to the tracking issue."
+  }
+ ]
+}

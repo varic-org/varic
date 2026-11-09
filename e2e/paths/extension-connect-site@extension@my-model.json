@@ -1,0 +1,75 @@
+{
+ "entry": "extension-connect-site",
+ "target": "extension",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "toolbar",
+   "name": "Varic"
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension",
+   "role": "button",
+   "name": "Connect",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "page": "chrome-extension",
+   "role": "combobox",
+   "name": "Filter projects",
+   "value": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension",
+   "role": "option",
+   "name": "cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension",
+   "role": "button",
+   "name": "Connect",
+   "nth": 1,
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "page": "chrome-extension",
+   "text": "main",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "page": "chrome-extension",
+   "label": "main — The project default for this site."
+  },
+  {
+   "action": "hover",
+   "page": "chrome-extension",
+   "label": "main — The project default for this site.",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension",
+   "role": "button",
+   "name": "{persona.owner.email}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension",
+   "role": "button",
+   "name": "Sign in",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,151 @@
+"""Project CRUD.
+
+Moved verbatim out of devtools/api/__init__.py; re-exported from devtools.schemas.
+"""
+
+from ninja import Schema
+from pydantic import model_validator
+
+
+class DecisionOption(Schema):
+    id: str
+    provider: str
+    label: str
+    model: str
+
+
+class ProjectOut(Schema):
+    id: int
+    name: str
+    github_repo: str
+    default_branch: str
+    intelligence_level: str
+    harness_id: str | None = None
+    harness_name: str | None = None
+    rulebook_enabled: bool
+    setup_enabled: bool = True
+    reasoningbank_mode: str = 'shadow'
+    delivery_mode: str = 'pr'
+    review_identity: str = 'account'
+    # FB-5 Phase 3: how this project names the branches varic mints and the PRs it
+    # opens. '' = the built-in default; see Project.branch_template.
+    branch_template: str = ''
+    pr_title_template: str = ''
+    workspace_id: int | None = None
+    workspace_name: str | None = None
+    # Where the workspace's cloud work runs ('box' | 'fleet' | 'held'); '' with no workspace.
+    # Settings reads it to keep a box project's token off screen: the box connects itself.
+    runs_on: str = ''
+    is_owner: bool = True
+    # Explicit model-provider choice; '' = infer from connected credentials.
+    provider_pin: str = ''
+    decision_model: str = ''
+    # What decision_model may be besides '' (Automatic) and llm:<provider>/<model>.
+    decision_options: list[DecisionOption] = []
+    # A project on this computer: the folder it works in ('' anywhere else).
+    folder: str = ''
+    # Which plane executes this project's runs ('cloud' | 'local'). The desktop
+    # list-merge and the web app both read this as the plane discriminator.
+    execution_mode: str = 'cloud'
+    # How the project pays for Claude: 'api_key' | 'subscription'.
+    model_access: str = 'api_key'
+    # Whose AI accounts it spends: 'workspace' | 'own' (`credresolve.ai_source`).
+    ai_source: str = 'own'
+    # Its agents' names: Delete asks what becomes of them in its one dialog.
+    agents: list[str] = []
+    # The ones its card lists: all of them but the app's own ready-to-chat General.
+    card_agents: list[str] = []
+    created_at: str
+    updated_at: str
+
+
+class ProjectCreate(Schema):
+    name: str
+    # Deferred for LOCAL creates (twins-always): a twin registers before the
+    # checkout has a remote, and the reconciler backfills the repo when one
+    # appears. '' always, never None — a None would 500 ProjectOut and
+    # ExtensionSiteOut, both of which type it str. Cloud creates still require it
+    # (validator below): a cloud run clones from this field.
+    github_repo: str = ''
+    github_token: str | None = None
+    anthropic_key: str | None = None
+    # Non-Anthropic provider API keys at CREATE time, {provider: key} — 'openai'
+    # today. Same shape as CredentialWriteIn so a key set during create and a key
+    # set later go to exactly one place. BOTH surfaces post here: the web app, and
+    # the desktop app whenever the project's execution mode is cloud.
+    provider_keys: dict | None = None
+    # WHICH AI BUILDS THIS PROJECT, chosen at create. Absent here until 2026-09-25, which
+    # meant a cloud project was ALWAYS born with harness=NULL however the form was filled
+    # in — and NULL read as `claude` at claim time (since retired), so a project set
+    # up for ChatGPT was refused for a missing ANTHROPIC key. `ProjectPatch` has always
+    # carried the field; only the create path could not express it.
+    # None = not provided (fall back to the tier mapping); a value is validated against the
+    # caller's visible harnesses in `create_project`.
+    harness_id: str | None = None
+    rulebook_enabled: bool = True
+    setup_enabled: bool = True
+    app_env: dict[str, str] | None = None
+    # Optional: defaults to the caller's active workspace. Present so a client can be
+    # explicit, never so it can reach one it is not an ACTIVE member of.
+    workspace_id: int | None = None
+    # Explicit model-provider choice ('' = infer). The desktop orchestrator sends
+    # this for cloud projects (web_schemas.ProjectCreateIn) — a field the API
+    # accepts must round-trip, never be silently dropped.
+    provider_pin: str = ''
+    # Which plane executes this project's runs. Create-only: flipping a live project's
+    # plane is a state migration (runner provisioning, claim routing, credentials
+    # semantics), not a field write — so it is deliberately NOT on ProjectPatch.
+    # Default 'cloud' = byte-compatible for every existing client.
+    execution_mode: str = 'cloud'
+    # 'api_key' | 'subscription'. None = what the plane used to imply (local: subscription,
+    # cloud: api_key), so a client that predates the field creates the project it always did.
+    model_access: str | None = None
+    # Desktop profile, LOCAL project: the absolute folder on this computer to read code from
+    # (`devtools/local_box.py`). Hosted ignores it: it never stores or opens a client's path.
+    repo_path: str = ''
+    # With `repo_path` only: the branch new work starts from, when the client knows better
+    # than the folder. Absent, the folder is asked (`local_box.attach`). `ProjectPatch`
+    # carries the same field for every project.
+    default_branch: str | None = None
+
+    @model_validator(mode='after')
+    def _cloud_requires_repo(self):
+        if not (self.github_repo or '').strip() and self.execution_mode != 'local':
+            raise ValueError('github_repo is required for cloud projects')
+        return self
+
+
+class ProjectPatch(Schema):
+    name: str | None = None
+    github_repo: str | None = None
+    default_branch: str | None = None
+    intelligence_level: str | None = None
+    harness_id: str | None = None
+    rulebook_enabled: bool | None = None
+    setup_enabled: bool | None = None
+    delivery_mode: str | None = None
+    review_identity: str | None = None
+    # None = not being updated; '' = explicit clear back to the built-in default, which
+    # is the reset gesture the settings pane relies on (empty IS the reset).
+    branch_template: str | None = None
+    pr_title_template: str | None = None
+    # None = not being updated; '' = explicit clear back to inference.
+    provider_pin: str | None = None
+    # '' = automatic (devtools/decide.py); None = not being updated.
+    decision_model: str | None = None
+    # 'workspace' | 'own' (Settings › AI); None = not being updated.
+    ai_source: str | None = None
+    # 'api_key' | 'subscription'; None = not being updated.
+    model_access: str | None = None
+
+
+class NamingPreviewIn(Schema):
+    """FB-5 Phase 3: a dry-run of the two naming templates, for Settings › Naming.
+
+    Both fields in one request — the pane renders them together, so one debounced round
+    trip is one abort to reason about instead of two. Mirror of the orchestrator's
+    `web_naming.NamingPreviewIn`.
+    """
+
+    branch_template: str = ''
+    pr_title_template: str = ''

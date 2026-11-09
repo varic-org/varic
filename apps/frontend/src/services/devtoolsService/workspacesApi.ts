@@ -1,0 +1,128 @@
+import api from '../axios'
+import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
+import type { Workspace, WorkspaceInvitation, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
+
+/** One holder's harness here: its name, and whether everything it names can run now. */
+export interface HeldHarness { id: string; name: string; runnable: boolean }
+/** The person's own GitHub on this computer; `state` '' when not connected. */
+export interface MyGithub { connected: boolean; state: '' | 'valid' | 'unchecked' | 'invalid' | 'expired' | 'stored' }
+export interface MyHarness { mine: HeldHarness | null; team: HeldHarness | null; in_use: 'mine' | 'team' | null }
+
+export const workspacesApi = {
+  // Every workspace the caller touches — active, invited AND requested. The pending
+  // rows are for display only; filter on status === 'active' before treating one as
+  // somewhere the user can actually work.
+  listWorkspaces: (): Promise<Workspace[]> =>
+    api.get('/api/devtools/workspaces/').then(r => r.data as Workspace[]),
+  // `discoverable` is silently refused on a public email domain (gmail et al) —
+  // read it back off the response rather than assuming the request won.
+  createWorkspace: (name: string, discoverable = false, slug?: string): Promise<Workspace> =>
+    api.post('/api/devtools/workspaces/', {
+      name,
+      discoverable,
+      ...(slug ? { slug } : {}),
+    }).then(r => r.data as Workspace),
+  // Which workspace is active is SERVER state, not a client preference, so web and
+  // desktop can never disagree about where the next project lands.
+  // The workspace's AI keys (Settings › AI providers): names only, a saved key never comes back.
+  // Every project without keys of its own spends these.
+  getWorkspaceKeys: (id: number): Promise<WorkspaceKeys> =>
+    api.get(`/api/devtools/workspaces/${id}/ai-keys/`).then(r => r.data as WorkspaceKeys),
+  saveWorkspaceKey: (id: number, provider: string, key: string): Promise<WorkspaceKeys> =>
+    api.put(`/api/devtools/workspaces/${id}/ai-keys/`, { provider, key }).then(r => r.data as WorkspaceKeys),
+  // Several keys in ONE write that lands whole or not at all (the create wizard's, R616).
+  saveWorkspaceKeys: (id: number, keys: Record<string, string>): Promise<WorkspaceKeys> =>
+    api.put(`/api/devtools/workspaces/${id}/ai-keys/`, { keys }).then(r => r.data as WorkspaceKeys),
+  removeWorkspaceKey: (id: number, provider: string): Promise<WorkspaceKeys> =>
+    api.delete(`/api/devtools/workspaces/${id}/ai-keys/${provider}/`).then(r => r.data as WorkspaceKeys),
+  // The person's own GitHub, kept on this computer (the desktop app; hosted refuses it).
+  // `state` is an Integrations row's: 'unchecked' when there was no repo to prove the token on.
+  getMyGithub: (id: number): Promise<MyGithub> =>
+    api.get(`/api/devtools/workspaces/${id}/my-github/`).then(r => r.data),
+  saveMyGithub: (id: number, token: string): Promise<MyGithub> =>
+    api.put(`/api/devtools/workspaces/${id}/my-github/`, { token }).then(r => r.data),
+  removeMyGithub: (id: number): Promise<MyGithub> =>
+    api.delete(`/api/devtools/workspaces/${id}/my-github/`).then(r => r.data),
+  // The workspace's default harness (Settings › Harness): what every project with none of its
+  // own runs, and work with no project. Any member; '' clears it.
+  setDefaultHarness: (id: number, harnessId: string): Promise<Workspace> =>
+    api.patch(`/api/devtools/workspaces/${id}/`, { harness_id: harnessId }).then(r => r.data as Workspace),
+  // On the desktop app: MY harness for this workspace (just me, kept on this computer), and which
+  // of mine and the team's default runs here (`api/my_harness.py`).
+  getMyHarness: (id: number): Promise<MyHarness> =>
+    api.get(`/api/devtools/workspaces/${id}/my-harness/`).then(r => r.data as MyHarness),
+  setMyHarness: (id: number, harnessId: string): Promise<MyHarness & { harness_name: string }> =>
+    api.put(`/api/devtools/workspaces/${id}/my-harness/`, { harness_id: harnessId }).then(r => r.data),
+  clearMyHarness: (id: number): Promise<MyHarness> =>
+    api.delete(`/api/devtools/workspaces/${id}/my-harness/`).then(r => r.data as MyHarness),
+  // The workspace's ChatGPT sign-in, by device code: a link and a one-time code to approve.
+  workspaceChatgptLogin: (id: number): Promise<ChatGptLogin> =>
+    api.post(`/api/devtools/workspaces/${id}/chatgpt/login/`).then(r => r.data as ChatGptLogin),
+  workspaceChatgptLoginState: (id: number, loginId: string): Promise<ChatGptLoginState> =>
+    api.get(`/api/devtools/workspaces/${id}/chatgpt/login/${loginId}/`).then(r => r.data as ChatGptLoginState),
+  workspaceChatgptSignOut: (id: number): Promise<void> =>
+    api.delete(`/api/devtools/workspaces/${id}/chatgpt/`).then(() => undefined),
+  activateWorkspace: (id: number): Promise<Workspace> =>
+    api.post(`/api/devtools/workspaces/${id}/activate/`).then(r => r.data as Workspace),
+  // Typed search, never a directory: returns [] below 3 characters and caps at 8
+  // hits, and only workspaces that opted into discovery are visible at all.
+  searchWorkspaces: (q: string): Promise<WorkspaceSearchResult[]> =>
+    api.get('/api/devtools/workspaces/search/', { params: { q } }).then(r => r.data as WorkspaceSearchResult[]),
+  // [] unless the caller's email is verified AND on a verified, non-public domain.
+  // An empty list is the normal case — never surface it as an error.
+  workspaceSuggestions: (): Promise<WorkspaceSearchResult[]> =>
+    api.get('/api/devtools/workspaces/suggestions/').then(r => r.data as WorkspaceSearchResult[]),
+  requestWorkspaceJoin: (id: number): Promise<Workspace> =>
+    api.post(`/api/devtools/workspaces/${id}/request/`).then(r => r.data as Workspace),
+  acceptWorkspaceInvite: (id: number): Promise<Workspace> =>
+    api.post(`/api/devtools/workspaces/${id}/accept/`).then(r => r.data as Workspace),
+  approveWorkspaceMember: (id: number, userId: number): Promise<Workspace> =>
+    api.post(`/api/devtools/workspaces/${id}/members/${userId}/approve/`).then(r => r.data as Workspace),
+  // Removes a member, declines an invite, or leaves the workspace yourself — same
+  // endpoint, the userId decides which.
+  removeWorkspaceMember: (id: number, userId: number): Promise<void> =>
+    api.delete(`/api/devtools/workspaces/${id}/members/${userId}/`).then(() => undefined),
+  // Members, requests and invitations in one read. Any ACTIVE member may call it —
+  // `is_admin` on the response, not the ability to load it, is what gates controls.
+  // 403 for non-members.
+  workspaceRoster: (id: number): Promise<WorkspaceRoster> =>
+    api.get(`/api/devtools/workspaces/${id}/members/`).then(r => r.data as WorkspaceRoster),
+  // Admin only. The slug is deliberately not patchable — it is already in every
+  // invitation URL that has been sent. `discoverable` is refused (400) on a public
+  // email domain, so read it back off the response rather than assuming it won.
+  patchWorkspace: (id: number, data: { name?: string; discoverable?: boolean }): Promise<Workspace> =>
+    api.patch(`/api/devtools/workspaces/${id}/`, data).then(r => r.data as Workspace),
+  // Admin only, partial success by design: one bad address in a paste of six must
+  // not lose the other five. The response holds ONLY the invitations actually
+  // created — existing members and malformed addresses are skipped silently, so
+  // compare its length against `emails` before reporting "all invited". Max 50.
+  createInvitations: (id: number, emails: string[]): Promise<WorkspaceInvitation[]> =>
+    api.post(`/api/devtools/workspaces/${id}/invitations/`, { emails }).then(r => r.data as WorkspaceInvitation[]),
+  revokeInvitation: (id: number, inviteId: number): Promise<void> =>
+    api.delete(`/api/devtools/workspaces/${id}/invitations/${inviteId}/`).then(() => undefined),
+  // The invitee's own click on an emailed link — not acceptWorkspaceInvite above,
+  // which redeems an in-app invite the user can already see. Bound to the address
+  // it was sent to: 403 (whose `detail` names that address) when signed in as
+  // anyone else, 404 once expired, revoked or already used. Accepting also switches
+  // the active workspace server-side, so re-read anything scoped to it.
+  acceptInvitation: (token: string): Promise<Workspace> =>
+    api.post(`/api/devtools/invitations/${encodeURIComponent(token)}/accept/`).then(r => r.data as Workspace),
+  // Reversible, unlike removeWorkspaceMember — that difference is the whole point of
+  // having both. Admin only; 409 on the last owner. The returned row describes the
+  // SUSPENDED member, not the caller's own standing, so refetch the roster instead
+  // of merging it into workspace state.
+  suspendMember: (id: number, userId: number): Promise<Workspace> =>
+    api.post(`/api/devtools/workspaces/${id}/members/${userId}/suspend/`).then(r => r.data as Workspace),
+  // 404 when the member isn't currently suspended — a stale roster, not an error
+  // worth alarming about; refetch and re-render.
+  restoreMember: (id: number, userId: number): Promise<Workspace> =>
+    api.post(`/api/devtools/workspaces/${id}/members/${userId}/restore/`).then(r => r.data as Workspace),
+  // The desktop app's own backend: the active hosted workspace and whether its team key can be
+  // spent from here (the team pass). Never the pass. 404 on hosted.
+  thisComputer: (): Promise<ThisComputer> => api.get('/api/devtools/this-computer/').then(r => r.data as ThisComputer),
+}
+
+export interface ThisComputer {
+  workspace: { id: number; name: string } | null
+  team: { online: boolean; vendors: string[]; reason: string; expires_at: string | null }
+}

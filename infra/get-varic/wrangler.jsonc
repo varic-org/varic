@@ -1,0 +1,11 @@
+// get.varic.ai: serves the self-host installer pinned to a release (worker.js). Not deployed by
+// CI. Deploy: npx wrangler deploy (from infra/get-varic, Node 22+).
+{
+  "name": "varic-get",
+  "compatibility_date": "2026-10-01",
+  "main": "worker.js",
+  "rules": [{ "type": "Text", "globs": ["**/*.sh"], "fallthrough": true }],
+  "routes": [{ "pattern": "get.varic.ai", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

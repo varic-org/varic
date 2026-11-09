@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# /usr/local/sbin/varic-deploy-ssh (root:root 0755) — the forced command of the `deploy` user's
+# deploy key (authorized_keys: restrict,command="/usr/local/sbin/varic-deploy-ssh").
+#
+# Whatever the client asked to run arrives in $SSH_ORIGINAL_COMMAND and is only ever compared,
+# never executed: exactly `check <x.y.z>` or `update <x.y.z>`, or nothing happens. The privilege
+# is in varic-deploy, which sudoers lets this user run and nothing else.
+set -euf -o pipefail
+
+read -r mode version extra <<<"${SSH_ORIGINAL_COMMAND:-}" || true
+if [ -n "${extra:-}" ] || ! [[ "${version:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "varic-deploy-ssh: allowed commands are check <x.y.z> | update <x.y.z>" >&2
+  exit 2
+fi
+case "${mode:-}" in
+  check|update) exec sudo -n /usr/local/sbin/varic-deploy "$mode" "$version" ;;
+  *) echo "varic-deploy-ssh: allowed commands are check <x.y.z> | update <x.y.z>" >&2; exit 2 ;;
+esac

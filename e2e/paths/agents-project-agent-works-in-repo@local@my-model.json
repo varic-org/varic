@@ -1,0 +1,78 @@
+{
+ "entry": "agents-project-agent-works-in-repo",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "text": "Helper {run.id} {run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Edit"
+  },
+  {
+   "action": "click",
+   "text": "Run commands",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Tests, git, scripts"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Tab"
+   ]
+  },
+  {
+   "action": "press",
+   "shot": true,
+   "arg": [
+    "Space"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save changes",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Start a new chat",
+   "arg": [
+    "Run git rev-parse --is-inside-work-tree and git rev-parse --show-toplevel, then reply with both outputs and nothing else."
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Start a new chat",
+   "value": "Run git rev-parse --is-inside-work-tree and git rev-parse --show-toplevel, then reply with both outputs and nothing else."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start chat",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "true",
+   "timeout": 90.0
+  }
+ ]
+}

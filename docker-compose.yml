@@ -1,0 +1,385 @@
+# varic runs on OFFSET host ports (host 5434/6380/8001/5174) so it can coexist
+# with another local stack using the default ports (5432/6379/8000/5173).
+# Those offsets are now ENV-DRIVEN (VARIC_DB_PORT / VARIC_REDIS_PORT / VARIC_BACKEND_PORT /
+# VARIC_FRONTEND_PORT / VARIC_FRONT_PORT / VARIC_MYSQL_PORT, set in .env by infra/scripts/worktree_env.sh) so
+# several worktrees can run at once. Unset = today's literals, byte for byte.
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${VARIC_DB_PORT:-5434}:5432"
+    networks:
+      - core
+
+  # A MySQL 8 for `integrations.database.tests.test_live_mysql` (R385) — the second database
+  # engine's real proof, the way every other gate boots a Postgres for itself. TEST ONLY: the
+  # `test` profile keeps it out of a plain `up`; `docker compose up -d mysql` starts it by
+  # name. Host 3307 (offset like the rest), bound to loopback because its password is a
+  # throwaway default unless .env sets MYSQL_ROOT_PASSWORD — the harness reads the same file.
+  mysql:
+    image: mysql:8
+    restart: unless-stopped
+    profiles: ["test"]
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-varic_test}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-varic_test}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:${VARIC_MYSQL_PORT:-3307}:3306"
+    networks:
+      - core
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # AUTH required (Slice A). ${REDIS_PASSWORD} interpolates from the COMPOSE-level
+    # env (.env auto-read from the compose dir), NOT from service env_file — so
+    # REDIS_PASSWORD must live in .env. :? fails loud if it's missing.
+    command: redis-server --requirepass "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
+    ports:
+      - "${VARIC_REDIS_PORT:-6380}:6379"
+    networks:
+      - core
+
+  backend:
+    build:
+      # Repo-root context: the image copies the shared cores next to the
+      # backend (Phase E dedup) — keep context '.' for every backend-image service.
+      context: .
+      dockerfile: services/backend/Dockerfile
+    restart: unless-stopped
+    # Auto-migrate on boot so a plain `docker compose up` is turnkey — new migrations
+    # apply without
+    # a manual step. Dev-only; the prod compose keeps explicit migrate control.
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - ./services/backend:/app
+      # The release this server is (core/release.py reads it two levels above /app).
+      - ./VERSION:/VERSION:ro
+      # The bind mount above shadows the image's /app — mount the shared cores
+      # next to it so `import rulebook_core` / `import lessons_core` work in dev.
+      - ./services/credentials_core:/app/credentials_core
+      - ./services/integrations:/app/integrations
+      - ./services/llm_core:/app/llm_core
+      - ./services/rulebook_core:/app/rulebook_core
+      - ./services/lessons_core:/app/lessons_core
+      - ./services/knowledge_core:/app/knowledge_core
+      - ./services/plans_core:/app/plans_core
+      - ./services/setup_core:/app/setup_core
+      - ./services/agents_core:/app/agents_core
+      - ./services/resolver_core:/app/resolver_core
+      - ./.claude:/app/.claude
+      - ./apps/frontend/src:/app/frontend/src
+      - job_logs:/opt/joblogs
+      # Chrome-extension crop bytes (devtools/extension/asset_store.py). Mounted on EVERY
+      # service that touches an asset — the API writes and streams them, and the celery
+      # resolver reads them; a service without this mount sees an empty directory and
+      # reports every crop as absent while the upload looked fine.
+      - extension_assets:/opt/extension-assets
+      # Chat attachment bytes (devtools/chat_store.py) — the files a person uploads and
+      # the files a turn writes. Mounted on EVERY service that touches them, the same
+      # rule the extension assets above hold: a service without this mount sees an
+      # empty directory and every download 404s while the answer looked fine.
+      - chat_attachments:/opt/chat-attachments
+      # The render sidecar's socket (`renderer` below). Read-only: this side only connects.
+      - renderer_sock:/run/renderer:ro
+    ports:
+      - "${VARIC_BACKEND_PORT:-8001}:8000"
+    environment:
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
+      - DJANGO_SETTINGS_MODULE=config.settings
+      - LOG_STORE_BACKEND=file
+      - LOG_STORE_ROOT=/opt/joblogs
+      - VARIC_EXTENSION_ASSET_ROOT=/opt/extension-assets
+      - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
+      # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
+      - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
+      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
+      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
+    env_file:
+      - .env
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  # The box channel (services/backend/boxlink): worker boxes hold a WebSocket here and
+  # devtools.box_rpc reaches them through Redis. Its own process on purpose -- a socket held
+  # for hours must never occupy a Django worker. ONE worker: a box's connection state lives
+  # in this process.
+  boxlink:
+    build:
+      context: .
+      dockerfile: services/backend/Dockerfile
+    restart: unless-stopped
+    command: uvicorn boxlink.app:app --host 0.0.0.0 --port 8002 --workers 1 --ws-ping-interval 20
+    volumes:
+      - ./services/backend:/app
+      - ./VERSION:/VERSION:ro
+      # Same shared cores as backend: the token lookup imports devtools.api, which imports them.
+      - ./services/credentials_core:/app/credentials_core
+      - ./services/integrations:/app/integrations
+      - ./services/llm_core:/app/llm_core
+      - ./services/rulebook_core:/app/rulebook_core
+      - ./services/lessons_core:/app/lessons_core
+      - ./services/knowledge_core:/app/knowledge_core
+      - ./services/plans_core:/app/plans_core
+      - ./services/setup_core:/app/setup_core
+      - ./services/agents_core:/app/agents_core
+      - ./services/resolver_core:/app/resolver_core
+    ports:
+      - "${VARIC_BOXLINK_PORT:-8002}:8002"
+    environment:
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
+      - DJANGO_SETTINGS_MODULE=config.settings
+    env_file:
+      - .env
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  celery:
+    build:
+      # Repo-root context: the image copies the shared cores next to the
+      # backend (Phase E dedup) — keep context '.' for every backend-image service.
+      context: .
+      dockerfile: services/backend/Dockerfile
+    restart: unless-stopped
+    # The same queues as prod (docker-compose.prod.yml): bare, the worker read only `default`
+    # and the `provisioning` beat rows (reclaim_stale_work among them) never ran locally.
+    # `checks` (Test server) has its own worker on prod; one dev worker reads it here.
+    command: celery -A config worker -l info -Q default,provisioning,checks
+    volumes:
+      - ./services/backend:/app
+      # The release this server is (core/release.py reads it two levels above /app).
+      - ./VERSION:/VERSION:ro
+      # The bind mount above shadows the image's /app — mount the shared cores
+      # next to it so `import rulebook_core` / `import lessons_core` work in dev.
+      - ./services/credentials_core:/app/credentials_core
+      - ./services/integrations:/app/integrations
+      - ./services/llm_core:/app/llm_core
+      - ./services/rulebook_core:/app/rulebook_core
+      - ./services/lessons_core:/app/lessons_core
+      - ./services/knowledge_core:/app/knowledge_core
+      - ./services/plans_core:/app/plans_core
+      - ./services/setup_core:/app/setup_core
+      - ./services/agents_core:/app/agents_core
+      - ./services/resolver_core:/app/resolver_core
+      # Crop bytes: the resolver that consumes extension packets runs HERE.
+      - extension_assets:/opt/extension-assets
+      # Chat attachment bytes (devtools/chat_store.py) — the files a person uploads and
+      # the files a turn writes. Mounted on EVERY service that touches them, the same
+      # rule the extension assets above hold: a service without this mount sees an
+      # empty directory and every download 404s while the answer looked fine.
+      - chat_attachments:/opt/chat-attachments
+      # The render sidecar's socket (`renderer` below). Read-only: this side only connects.
+      - renderer_sock:/run/renderer:ro
+    environment:
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
+      - VARIC_EXTENSION_ASSET_ROOT=/opt/extension-assets
+      - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
+      # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
+      - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
+      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
+      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
+    env_file:
+      - .env
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  celery-beat:
+    build:
+      # Repo-root context: the image copies the shared cores next to the
+      # backend (Phase E dedup) — keep context '.' for every backend-image service.
+      context: .
+      dockerfile: services/backend/Dockerfile
+    restart: unless-stopped
+    command: celery -A config beat -l info
+    volumes:
+      - ./services/backend:/app
+      # The release this server is (core/release.py reads it two levels above /app).
+      - ./VERSION:/VERSION:ro
+      # The bind mount above shadows the image's /app — mount the shared cores
+      # next to it so `import rulebook_core` / `import lessons_core` work in dev.
+      - ./services/credentials_core:/app/credentials_core
+      - ./services/integrations:/app/integrations
+      - ./services/llm_core:/app/llm_core
+      - ./services/rulebook_core:/app/rulebook_core
+      - ./services/lessons_core:/app/lessons_core
+      - ./services/knowledge_core:/app/knowledge_core
+      - ./services/plans_core:/app/plans_core
+      - ./services/setup_core:/app/setup_core
+      - ./services/agents_core:/app/agents_core
+      - ./services/resolver_core:/app/resolver_core
+      # Beat only schedules, but the purge task it fires deletes projects — and a delete
+      # runs the post_delete receiver that unlinks the files. Without the mount the rows
+      # would go and the crops would stay, which is exactly the twinstore leak.
+      - extension_assets:/opt/extension-assets
+      # Chat attachment bytes (devtools/chat_store.py) — the files a person uploads and
+      # the files a turn writes. Mounted on EVERY service that touches them, the same
+      # rule the extension assets above hold: a service without this mount sees an
+      # empty directory and every download 404s while the answer looked fine.
+      - chat_attachments:/opt/chat-attachments
+    environment:
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
+      - VARIC_EXTENSION_ASSET_ROOT=/opt/extension-assets
+      - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
+      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
+      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
+    env_file:
+      - .env
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
+  # The render sidecar (services/renderer): Chromium for chat's PDFs, which the API image
+  # must never carry. It renders HTML a MODEL wrote, so this stanza IS the boundary and every
+  # line of it is load-bearing (infra/scripts/tests/test_renderer_compose.py holds each one):
+  # no network at all, read-only rootfs, no capabilities, non-root, and NO env_file — it
+  # holds no secret and can reach nothing. The only thing shared with it is the socket volume
+  # below. Nothing depends_on it: without it chat hands back the HTML and says so, and the
+  # API and `run backend migrate` must never wait for a browser.
+  renderer:
+    build:
+      context: .
+      dockerfile: services/renderer/Dockerfile
+    restart: unless-stopped
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+    shm_size: 256m
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 512
+    cpus: 1.5
+    volumes:
+      - renderer_sock:/run/renderer
+      # Live source, read-only; `docker compose restart renderer` picks up an edit.
+      - ./services/llm_core:/app/llm_core:ro
+      - ./services/renderer:/app/renderer:ro
+    healthcheck:
+      # 503 until one real render has passed in this container (renderer/server.py).
+      test: ["CMD", "python", "-m", "renderer.health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Live-URL twin extraction worker (docs/private/WEB_PREVIEW_PLAN.md §15.7). Sole consumer
+  frontend:
+    # Built from repo root so the @varic/ui workspace package resolves.
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    restart: unless-stopped
+    volumes:
+      # Live source for hot reload, but keep the image's installed node_modules
+      # (root-hoisted, includes the @varic/ui symlink -> packages/ui).
+      # NOTE: the image bakes the repo at /app, so the app lives at /app/apps/frontend
+      # (post-2026-06-24 monorepo layout) — mounting the old /app/frontend path serves
+      # a frozen image copy and silently kills hot reload.
+      - ./apps/frontend:/app/apps/frontend
+      - ./packages:/app/packages
+      # vite.config.js reads it at start (__APP_VERSION__); the image's copy is the build's.
+      - ./VERSION:/app/VERSION:ro
+      - /app/node_modules
+      - /app/apps/frontend/node_modules
+    ports:
+      - "${VARIC_FRONTEND_PORT:-5174}:5173"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:${VARIC_BACKEND_PORT:-8001}
+    networks:
+      - core
+
+  # /box/varic-host.tar.gz for the front door, rebuilt from this checkout's HEAD on every `up` by
+  # the builder the prod web image runs (infra/scripts/box_bundle.sh), so a box pointed at a fresh
+  # local stack installs — before this it 404'd until someone ran the script by hand. One-shot;
+  # a failure is in `docker compose logs box-bundle` and leaves the front door up. A linked
+  # worktree's .git points into the main checkout's; worktree_env.sh writes
+  # VARIC_GIT_COMMON_DIR so it is mounted where that pointer leads.
+  box-bundle:
+    build:
+      context: .
+      dockerfile: services/backend/Dockerfile
+    restart: "no"
+    network_mode: none
+    command: sh -c "bash /repo/infra/scripts/box_bundle.sh /out && chmod -R a+rwX /out"
+    environment:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: "*"
+    volumes:
+      - .:/repo:ro
+      - ${VARIC_GIT_COMMON_DIR:-./.git}:${VARIC_GIT_COMMON_DIR:-/repo/.git}:ro
+      - ./.box-releases:/out
+
+  # The front door (infra/nginx/local.conf): the deployed app vhost for the dev stack, so a
+  # box, its install command and its LLM calls reach ONE address, as on uat. PUBLIC_APP_URL
+  # names it; the box routes come from infra/nginx/snippets/, the files prod includes.
+  # 1.27+: local.conf's upstreams re-resolve (`server ... resolve`), which 1.25 cannot.
+  front:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./infra/nginx/local.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infra/nginx/snippets:/etc/nginx/snippets:ro
+      # /box/varic-host.tar.gz, built by the box-bundle service above.
+      - ./.box-releases:/usr/share/nginx/box:ro
+    ports:
+      - "${VARIC_FRONT_PORT:-5175}:80"
+    networks:
+      - core
+    depends_on:
+      - backend
+      - boxlink
+      - frontend
+
+volumes:
+  postgres_data:
+  mysql_data:
+  job_logs:
+  extension_assets:
+  chat_attachments:
+  # The render sidecar's unix socket and nothing else: tmpfs, owned by the sidecar's uid,
+  # mounted read-only everywhere but there.
+  renderer_sock:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=64k,uid=10001,gid=10001,mode=0755"
+
+# The single flat network every service sat on implicitly (compose `default`),
+# made explicit + named for hygiene: a predictable network name and a clean
+# seam. This is NOT where Slice B's boot cage lives — per locked decision #1 the
+# cage is a SEPARATE compose stack on a DEDICATED boot box and must NOT attach to
+# `core` (that would rebuild the shared-kernel model §9 rejects). NOTE: naming
+# the network changes the docker network name, so containers recreate on the
+# next `up -d`.
+networks:
+  core:
+    driver: bridge

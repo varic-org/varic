@@ -1,0 +1,46 @@
+{
+ "entry": "box-add-server",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Boxes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ Add a box",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Copy install command",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done",
+   "shot": true
+  }
+ ]
+}

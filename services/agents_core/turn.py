@@ -1,0 +1,156 @@
+"""One turn: spawn the harness (in the sandbox when it can), hand it the message, and turn its
+events into steps until it finishes, is stopped or goes quiet. Where steps and turns are kept is
+the caller's — a `sink`:
+
+    step(kind, name, payload)   a step, secrets scrubbed
+    live(text)                  the message being written so far; '' once it is a step
+    started(harness, proc)      the running process (Pi takes steering on it)
+    cancelled() -> bool         the person pressed Stop
+    waiting() -> bool           an approval is waiting on the person (not silence)
+"""
+
+import os
+import queue
+import time
+from pathlib import Path
+
+from llm_core.runtime.scrub import sanitize_error
+
+from . import events, harnesses, memory, proxy, sandbox, varic_tools
+from . import gate as gates
+from .proc import Proc
+from .trace import NULL
+
+TURN_TIMEOUT = 15 * 60
+
+
+def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, name='',
+        timeout=TURN_TIMEOUT, required=False, boxed=lambda: None, tools=None, trace=NULL):  # fmt: skip
+    """-> (status, final text, error, usage). `usage` also names the `model` that ran, as the
+    harness reports it (else the one asked for). `prompt` is what the harness is handed first;
+    `gate` is the approvals token its tool calls ask (None: ungated). `required`: a turn with
+    the sandbox on fails rather than run on the host (sandbox.open_box); `boxed()` is told
+    when it got a sandbox. `tools`: (handler(tool, input) -> text, groups) for Varic's own tools (varic_tools.py).
+    `trace`: a guarded trace.TurnTrace, told of each model call and tool call, and the end."""
+    secrets = [*login.secrets, *([gate] if gate else [])]
+    status, final, error, usage, text = 'done', '', None, {}, ''
+    model = agent.get('model') or ''
+    deadline = time.monotonic() + timeout
+    proc = box = None
+    try:
+        Path(agent['workdir']).mkdir(parents=True, exist_ok=True)
+        real = not harness.argv
+        note = lambda m: sink.step('status', 'sandbox', {'message': m})  # noqa: E731
+        wanted = real and agent.get('sandbox', True)
+        box = (
+            sandbox.open_box(login, agent.get('network', True), note, required) if wanted else None
+        )
+        if real and not box:
+            harnesses.host_command(login.harness, agent, sandbox.ON_BOX)
+        if not box:
+            prompt = prompt.replace(f'{sandbox.HOME}/files/', f'{Path(home, "files")}{os.sep}')
+        if not box and agent.get('memory'):
+            agent = {
+                **agent,
+                'instructions': (agent.get('instructions') or '').replace(
+                    memory.MEM, agent['memory']
+                ),
+            }
+        if box:
+            secrets = [*secrets, box.token]
+        if gate in gates.GATES:
+            gates.GATES[gate].secrets += secrets
+            if not box:
+                gates.GATES[gate].folder = agent['workdir']
+                reads = [str(Path(home, 'files')), agent.get('memory')]
+                gates.GATES[gate].reads = [r for r in reads if r]
+        if gate:
+            where = (sandbox.RELAY_HOST, sandbox.RELAY_PORT) if box else ('127.0.0.1', None)
+            harness.gate = proxy.url(gate, *where) + '/__gate'
+            if tools:
+                varic_tools.HANDLERS[gate] = tools[0]
+                harness.tools_url, harness.tool_groups = (
+                    proxy.url(gate, *where) + '/__tools',
+                    tools[1],
+                )
+        if box:
+            boxed()
+            harness.argv, harness.box = [login.harness], box.url
+        args, env = harness.spawn_args(agent, box.login if box else login, home, resume)
+        if not box and agent.get('memory'):
+            memory.link(agent['memory'], home)
+        if box:
+            args, env = box.wrap(args, {**env, **box.login.env}, agent, home, f'varic-agent-{name}')
+            sink.step('status', 'sandbox', {'message': f'Running in a {box.rt.name} sandbox.'})
+        proc = Proc(args, env, cwd=agent['workdir'])
+        sink.started(harness, proc)
+        first = harness.first_input(prompt)
+        sink.step('context', 'given', {'instructions': agent.get('instructions') or '',
+                                       'message': first.get('message', '') if isinstance(first, dict) else first,
+                                       'resumed': bool(resume), 'harness': login.harness})  # fmt: skip
+        if isinstance(first, dict):
+            proc.send(first)  # Pi: an RPC command; stdin stays open for steer/abort
+        else:
+            proc.process.stdin.write(first.encode())
+            proc.close_stdin()
+        call_started_ns = time.time_ns()
+        while True:
+            if sink.cancelled():
+                status = 'cancelled'
+                break
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'{login.harness} went quiet for {timeout // 60:.0f} minutes.')
+            try:
+                e = proc.events.get(timeout=0.2)
+            except queue.Empty:
+                if sink.waiting():
+                    deadline = time.monotonic() + timeout
+                continue
+            if e is None:
+                said = events.scrub(proc.last_error(), secrets)[:300]
+                raise RuntimeError(
+                    f'{login.harness} exited before the turn finished'
+                    + (f': {said}' if said else '.')
+                )
+            deadline = time.monotonic() + timeout
+            model = harness.model(e) or model
+            if used := harness.usage(e):
+                for k, v in used.items():
+                    usage[k] = usage.get(k, 0) + (v or 0)
+                now = time.time_ns()
+                trace.chat(model or None, used, call_started_ns, now)
+                call_started_ns = now
+            piece = harness.delta(e)
+            if piece:
+                text += piece
+                sink.live(events.scrub(text, secrets))
+            for kind, step, payload in harness.steps(e):
+                sink.step(kind, step, events.scrub(payload, secrets))
+                if kind == 'model_text':
+                    final, status, error, text = payload['text'], 'done', None, ''
+                    sink.live('')
+                elif kind == 'tool_call':
+                    final = ''
+                    trace.tool_started(payload.get('id'), step)
+                elif kind == 'tool_result':
+                    trace.tool_ended(payload.get('id'), bool(payload.get('error')))
+                    if not harness.usage_per_turn:
+                        call_started_ns = time.time_ns()
+                elif kind == 'error':
+                    status, error = 'failed', payload['message']
+            if harness.done(e):
+                break
+    except Exception as exc:
+        status, error = 'failed', sanitize_error(exc)
+        sink.step('error', 'runner', {'message': events.scrub(error, secrets)})
+    finally:
+        varic_tools.HANDLERS.pop(gate, None)
+        if proc:
+            proc.close(harness.abort if status != 'done' else None)
+        if box:
+            box.close()
+    if model:
+        usage['model'] = model
+    error = error and events.scrub(error, secrets)
+    trace.end(status, model or None, usage, error)
+    return status, events.scrub(final, secrets), error, usage

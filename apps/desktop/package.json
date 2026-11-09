@@ -1,0 +1,303 @@
+{
+  "name": "varic-desktop",
+  "version": "0.2.52",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "varic Local Mode — Electron shell that supervises the local backend + runner.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "electron .",
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "@electron/notarize": "^2.3.2",
+    "electron": "^33.4.11",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "ai.varic.desktop",
+    "productName": "varic",
+    "protocols": [
+      {
+        "name": "varic",
+        "schemes": [
+          "varic"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "beforePack": "scripts/before-pack.js",
+    "afterPack": "scripts/after-pack.js",
+    "afterSign": "scripts/notarize.js",
+    "afterAllArtifactBuild": "scripts/after-all-artifact-build.js",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "assets/**/*",
+      "ui-signing-pub.pem"
+    ],
+    "extraResources": [
+      {
+        "from": "assets",
+        "to": "assets"
+      },
+      {
+        "from": "../../VERSION",
+        "to": "VERSION"
+      },
+      {
+        "from": "../../services/llm_core",
+        "to": "py/llm_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../.claude/agents",
+        "to": "py/.claude/agents",
+        "filter": [
+          "*.md"
+        ]
+      },
+      {
+        "from": "../../services/agents_core",
+        "to": "py/agents_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py"
+        ]
+      },
+      {
+        "from": "../../services/setup_core",
+        "to": "py/setup_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/setup_engine",
+        "to": "py/setup_engine",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/rulebook_core",
+        "to": "py/rulebook_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/lessons_core",
+        "to": "py/lessons_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/knowledge_core",
+        "to": "py/knowledge_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/plans_core",
+        "to": "py/plans_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/credentials_core",
+        "to": "py/credentials_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/integrations",
+        "to": "py/integrations",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/_[!_]*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/runner",
+        "to": "py/runner",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/backend",
+        "to": "py/backend",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**",
+          "!**/.env*",
+          "!Dockerfile*",
+          "!requirements*.txt",
+          "!media/**",
+          "!**/*.sqlite3*"
+        ]
+      },
+      {
+        "from": "../../services/host_agent",
+        "to": "py/host_agent",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../../services/resolver_core",
+        "to": "py/resolver_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
+        "from": "../frontend/dist",
+        "to": "py/frontend/dist"
+      },
+      {
+        "from": "build/py-runtime",
+        "to": "py-runtime",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "build/pw-browsers",
+        "to": "pw-browsers"
+      },
+      {
+        "from": "build/claude-cli/bin",
+        "to": "claude-cli/bin"
+      },
+      {
+        "from": "build/pi-cli",
+        "to": "pi-cli"
+      }
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "sign": false,
+      "artifactName": "varic-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "varic-${version}-${arch}-setup.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "executableName": "varic",
+      "artifactName": "varic-${version}-${arch}.${ext}"
+    },
+    "publish": null
+  }
+}

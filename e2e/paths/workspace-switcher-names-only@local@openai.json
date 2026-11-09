@@ -1,0 +1,63 @@
+{
+ "entry": "workspace-switcher-names-only",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  }
+ ]
+}

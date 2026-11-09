@@ -1,0 +1,69 @@
+export type TriggerKind = 'schedule' | 'mention' | 'match' | 'router' | 'webhook' | 'watch'
+/** Which path answered a router Try: a Decisions API, a chat model as the project's decision model, the trigger's own model, or the agent's fast model. */
+export type RouterVia = 'openrouter-decisions' | 'openai-decisions' | 'chat-model' | 'router-model' | 'fallback'
+export interface RouterRoute { name: string; description?: string; agent_id: number }
+export interface TriggerConfig {
+  /** Approvals for the runs this trigger starts; absent = the agent's own setting. */
+  approvals?: 'ask' | 'auto' | 'all'
+  /** A watch: only messages with `words` reach the agent (off: every message does). */
+  only_words?: boolean
+  /** Slack: a thread reply that opens by @mentioning someone else never reaches the agent. */
+  skip_others?: boolean
+  /** A schedule's runs go on in one chat, each seeing the last. */
+  continue?: boolean
+  routes?: RouterRoute[]
+  /** The router's classifier model; empty = the first route's agent's fastest. */
+  model?: string
+  days?: string[]
+  /** Once, at this ISO time (a job an agent set with schedule_run). */
+  at?: string
+  /** A job's check: it runs only when what this reads changes. */
+  check?: { github?: string; url?: string }
+  /** Repeat every N minutes (5 or more) instead of days + time. */
+  every?: number
+  /** A five-field cron (minute hour day month weekday) instead of days + time. */
+  cron?: string
+  time?: string
+  tz?: string
+  prompt?: string
+  channel_id?: string
+  channel_name?: string
+  words?: string[]
+}
+export interface TriggerInput {
+  agent_id: number
+  kind: TriggerKind
+  config: TriggerConfig
+  enabled: boolean
+}
+export interface AgentTrigger extends TriggerInput {
+  id: number
+  /** A new webhook's URL — only in the create response (it is shown once). */
+  url?: string
+  agent_name: string
+  last_fired_at: string | null
+  next_fire_at: string | null
+  created_at: string
+}
+export interface TriggerFire {
+  turn_id: number
+  /** null once its trigger is deleted. */
+  trigger_id: number | null
+  agent_id: number
+  agent_name: string
+  kind: TriggerKind | null
+  origin: string
+  status: string
+  started_at: string
+  ended_at: string | null
+}
+export interface SlackConnection {
+  connected: boolean
+  team: string
+  bot_user: string
+  socket: 'connected' | 'disconnected' | 'off'
+  error: string
+  channels: { id: string; name: string }[]
+  /** Set when this project uses the Slack another project in its workspace connected. */
+  shared_from?: string
+}

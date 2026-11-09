@@ -1,0 +1,7 @@
+Reading additional input from stdin...
+{"type":"thread.started","thread_id":"01a11293-57b8-7a12-862c-93b533ba24fd"}
+{"type":"turn.started"}
+2026-10-06T18:56:48.773893Z ERROR codex_api::endpoint::responses_websocket: failed to connect to websocket: HTTP error: 429 Too Many Requests, url: ws://127.0.0.1:47912/v1/responses
+2026-10-06T18:56:48.881301Z ERROR codex_api::endpoint::responses_websocket: failed to connect to websocket: HTTP error: 429 Too Many Requests, url: ws://127.0.0.1:47912/v1/responses
+{"type":"error","message":"exceeded retry limit, last status: 429 Too Many Requests"}
+{"type":"turn.failed","error":{"message":"exceeded retry limit, last status: 429 Too Many Requests"}}

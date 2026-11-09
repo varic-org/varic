@@ -1,0 +1,56 @@
+{
+ "entry": "wf-activate-from-list",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-openai"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Activate orders-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Deactivate orders-{run.id}",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "project-varic-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "license": "AGPL-3.0-only",
+  "workspaces": [
+    "apps/frontend",
+    "apps/control-panel",
+    "packages/*"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/frontend/tsconfig.json && tsc --noEmit -p apps/control-panel/tsconfig.json && tsc --noEmit -p apps/extension/tsconfig.json && tsc --noEmit -p packages/e2e-engine/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",
+    "build": "npm run build -w apps/frontend && npm run build -w apps/control-panel",
+    "check:palettes": "esbuild packages/ui/scripts/check-palettes.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/check-palettes.cjs && node node_modules/.cache/check-palettes.cjs",
+    "check": "npm run lint && npm run typecheck && npm run check:palettes",
+    "prepare": "husky",
+    "lint:py": "ruff check .",
+    "format:py": "ruff format ."
+  },
+  "lint-staged": {
+    "{apps/frontend,apps/control-panel,packages/ui}/**/*.{ts,tsx}": "eslint --no-warn-ignored",
+    "*.py": "bash infra/scripts/ruff_staged.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.4",
+    "eslint-plugin-react": "^7.37.5",
+    "globals": "^15.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.5.2",
+    "typescript-eslint": "^8.72.1"
+  }
+}

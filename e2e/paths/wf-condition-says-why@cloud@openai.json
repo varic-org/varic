@@ -1,0 +1,301 @@
+{
+ "entry": "wf-condition-says-why",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close checklist"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "",
+   "value": "cond-{run.cell}"
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger",
+   "shot": true
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "within": "group",
+   "nth": 0,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "name": "",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Query database"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "SELECT * FROM jobs WHERE status = 'processing' AND updated_at < now() - interval '2 hours'",
+   "value": "select status from orders where id = 5003"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Only if\u2026"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 2,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Query database",
+   "within": "group",
+   "nth": 0
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "{fixture.shop-db.database}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Only if\u2026"
+  },
+  {
+   "action": "select",
+   "label": "Condition comparison",
+   "arg": [
+    "is"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Condition value",
+   "value": "payment_failed"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "+",
+   "within": "group",
+   "nth": 1
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 1
+  },
+  {
+   "action": "click",
+   "text": "+",
+   "within": "group",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "select",
+   "label": "Transform operation",
+   "arg": [
+    "Count them"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "shot": true,
+   "timeout": 5.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Build",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Only if\u2026",
+   "within": "group",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "timeout": 5.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close run"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Build",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "text": "CONDITION"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Condition field",
+   "value": "statuz"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "timeout": 5.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Only if\u2026",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Transform",
+   "shot": true
+  }
+ ]
+}

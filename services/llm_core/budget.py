@@ -1,0 +1,293 @@
+"""One derived output budget, in place of four invented constants (docs/private/ENDPOINT_PLAN.md §3).
+
+`max_tokens` is a ceiling on everything the model WRITES — thinking included (plan §8.4:
+qwen3:8b at 4096, the number every workflow step used to send, produces a 100% empty answer
+and the node reports `done`). And on a server that knows its window, an unreachable ceiling
+is not clamped but REFUSED: vLLM 400s on `prompt + max_tokens > max_model_len` (ledger D24).
+So the budget is derived, per request, from the window and the prompt — never a constant.
+
+Every number here has its reason attached; none is to be re-derived in a call site.
+"""
+
+import json
+
+#: A — a circuit breaker, never a per-model budget. High costs nothing when unused, but it also
+#: bounds runaway generation, and the only other wall-clock guard is CHAT_TURN_CEILING_S at
+#: 900 s. 32,000 is 8× the old chat value and sits under Anthropic's own warning that thinking
+#: past 32k "produces long-running requests that can hit system timeouts" — the SSE-hang shape
+#: this repo has been burned by.
+CEILING = 32_000
+
+#: B — warn when less than this could remain for the ANSWER. goose floors at 1,024 for prose;
+#: our steps write code, and a 200-line file is 2,500+ tokens. A warning threshold, not a cap.
+ANSWER_FLOOR = 4_096
+
+#: C — vendors tokenize the same text 10–20% apart, and only the vendor knows how it counts
+#: our bytes; `window − prompt` is an estimate, never an identity. Undersize this and D24's
+#: vLLM rejection returns, rarer and harder to diagnose.
+MARGIN_FRAC = 0.20
+MARGIN_MIN = 512
+
+#: The bounded connect-time question (plan §5b Q4, amended at "go"): a fixed simple question
+#: asked at `min(room, NEEDS_PROBE_TOKENS)`. A model that finishes inside it is safe on every
+#: surface; one that does not has told us it thinks past the budget on a question that costs a
+#: well-behaved model ~400–500 tokens (deepseek-flash 426, qwen2.5-coder 493 — plan §8.9).
+#: Bounded because the unbounded version takes minutes on qwen3:8b and the connect clock is
+#: 25 s — the one model the plan was written around would have read as "unknown".
+NEEDS_PROBE_TOKENS = 1_500
+
+#: The one retry's budget, as a multiple of the first: a thinking model that spent its first
+#: budget thinking and wrote nothing gets this much more once, before the honest refusal.
+RETRY_FACTOR = 4
+
+#: A reply from a user's server arrives only when it is finished, so the request's clock
+#: scales with the budget: the slowest rate a server is assumed to write at, and the clock's
+#: floor (every vendor's default) and roof (CHAT_TURN_CEILING_S's default).
+SLOWEST_RATE = 25
+TIMEOUT_MIN_S = 120.0
+TIMEOUT_MAX_S = 900.0
+
+#: The tree's one estimator, now in one place (it was `len(content) // 4` in cloud chat and
+#: nowhere else). Code and JSON tokenize denser than 4 chars/token — the margin absorbs it on
+#: round one, and from round two the SERVER's reported count takes over (`reconcile`).
+CHARS_PER_TOKEN = 4
+
+#: A reported prompt count this far under our estimate is not a better estimate — it is
+#: evidence the server silently dropped part of the prompt (D23: Ollama reports what SURVIVED
+#: truncation, 2,047 for a ~7,900-token prompt). Honest servers land within the tokenizer
+#: margin: llama.cpp 7,038 and DeepSeek 7,060 for the same prompt.
+SUSPICIOUS_BELOW = 0.6
+#: …and only once the prompt is big enough for the comparison to mean anything: chars÷4 can
+#: be 40% off on a two-line prompt without anything having been dropped, and silent
+#: truncation only exists where a prompt is near a window — thousands of tokens, never tens.
+SUSPICION_MIN_EST = 2_000
+
+#: The stop reasons that mean "the output budget ran out", in every vendor's spelling —
+#: Anthropic's `max_tokens`, OpenAI's `length`, Google's `MAX_TOKENS`. A set, not a branch on
+#: a vendor name: the loops ask `exhausted(result.stop_reason)` and never who answered.
+EXHAUSTED = frozenset({'max_tokens', 'length', 'MAX_TOKENS'})
+
+#: The sentences the loops speak (plan §5c). Each fits through chat's sanitizer (R256):
+#: under 200 chars, none of its leaky words ("token" included — hence "budget").
+NO_ROOM = (
+    'This conversation is larger than your server’s context window. '
+    'Start a new one, or raise the window.'
+)
+CUT_OFF = '[cut off at the output limit — raise the output or context limit on the server]'
+NOTHING_RETURNED = (
+    '{who} returned nothing — no text and no tool call. Try again, or pick another model.'
+)
+#: Said ONCE to a model that ended a turn with nothing written — measured 2026-10-20: Qwen3.6 on
+#: mlx_lm thought after three tool rounds and stopped before a word, and chat saved it empty.
+NUDGE_ANSWER = (
+    'You stopped without writing an answer. Write your answer now, in prose, from what you '
+    'have already read.'
+)
+TRUNCATION_NOTE = (
+    '[your server reported a far smaller prompt than was sent — it may have silently '
+    'dropped the start of this conversation]'
+)
+
+#: What a measured model's fit is called, computed ONCE at connect (`compat.measure`) so no
+#: screen re-derives the arithmetic in another language. `ok` says nothing to anyone.
+FIT_OK = 'ok'
+FIT_TIGHT = 'tight'  # it finished, but window − its need leaves less than ANSWER_FLOOR
+
+
+def exhausted(stop_reason):
+    return str(stop_reason or '') in EXHAUSTED
+
+
+def _entry(model, compat):
+    """The connect's record for `model` (its name without the `endpoint/` prefix), or {}."""
+    from .catalog import model_catalog_gen as _catalog
+
+    bare = str(model or '').removeprefix(_catalog.ENDPOINT_PREFIX)
+    record = compat if isinstance(compat, dict) else {}
+    entry = (record.get('models') or {}).get(bare)
+    return entry if isinstance(entry, dict) else {}
+
+
+def window_for(model, compat=None):
+    """The window a request for `model` should be budgeted against, or None.
+
+    A connected server's own measurement first (`compat['models'][name]['window']`, the name
+    without the `endpoint/` prefix); else the checked-in catalog's `context_window` for a
+    hosted row; else None — which is "the server would not say", and the ceiling alone."""
+    from .catalog import model_catalog_gen as _catalog
+
+    window = _entry(model, compat).get('window')
+    if isinstance(window, int) and window > 0:
+        return window
+    for row in _catalog.MODEL_CATALOG:
+        if row.get('id') == str(model or ''):
+            window = row.get('context_window')
+            return window if isinstance(window, int) and window > 0 else None
+    return None
+
+
+def facts_for(model, compat=None):
+    """`{window, wire, accepts}` for `model` from the connect's record — the three facts
+    a request on a user's server is shaped by. Empty / None where nobody said."""
+    record = compat if isinstance(compat, dict) else {}
+    return {
+        'window': window_for(model, compat),
+        'wire': str(record.get('wire') or ''),
+        'accepts': tuple(
+            a for a in (_entry(model, compat).get('accepts') or ()) if isinstance(a, str)
+        ),
+    }
+
+
+def thinking_spend(model, compat=None):
+    """What `model` may spend thinking before it answers, from Test server's simple question
+    (`needs`, `needs_tokens`): its measured count when it finished; `CEILING` when it did not
+    (`exceeded`, `slow` — it thinks past the question's budget); `NEEDS_PROBE_TOKENS` when
+    nothing was measured. A floor, never a forecast: a long prompt makes a thinker think more,
+    which is what the one retry (`server_budgets`) is for."""
+    entry = _entry(model, compat)
+    needs, count = entry.get('needs'), entry.get('needs_tokens')
+    if needs is None:
+        return NEEDS_PROBE_TOKENS
+    if needs == 'fits' and isinstance(count, int) and count >= 0:
+        return count
+    return CEILING
+
+
+def server_budgets(asked, window, prompt_est, spend):
+    """The budgets one tool-free call on a USER'S server tries, in order → `(budgets, refusal)`.
+
+    A known window: everything it leaves (`budget_for`), once — there is no larger budget to
+    retry with. An unknown one: the answer room the surface `asked` for plus the thinking the
+    model was measured to `spend`, then — only if that is spent on thinking with nothing
+    written — `RETRY_FACTOR` times it, both under `CEILING`. A server stops when it is done,
+    so a generous budget costs a model that answers early nothing."""
+    if window is not None:
+        room, refusal = budget_for(window, prompt_est)
+        return (room,), refusal
+    first = min(CEILING, asked + spend)
+    retry = min(CEILING, first * RETRY_FACTOR)
+    return ((first, retry) if retry > first else (first,)), None
+
+
+def timeout_for(max_tokens):
+    """The clock one call on a user's server gets for `max_tokens`: a reply is sent only when
+    it is finished, so the clock has to cover writing the whole budget at `SLOWEST_RATE`."""
+    return min(TIMEOUT_MAX_S, max(TIMEOUT_MIN_S, max_tokens / SLOWEST_RATE))
+
+
+def fit(window, needs, needs_tokens, prompt_est=0):
+    """The connect-time verdict for one measured model → FIT_OK / FIT_TIGHT / the finding
+    itself (`exceeded`, `slow`) / None when nothing was measured."""
+    if needs is None:
+        return None
+    if needs != 'fits':
+        return needs
+    return FIT_TIGHT if too_small(window, prompt_est, needs_tokens) else FIT_OK
+
+
+def estimate(*parts):
+    """chars ÷ 4 across strings, dicts and lists (json-dumped). Round one's only source."""
+    chars = 0
+    for part in parts:
+        if part is None:
+            continue
+        # `default=str`: a transcript may hold SDK objects (a content block from the
+        # Anthropic client) — their repr is close enough for an estimate the margin absorbs.
+        chars += len(part) if isinstance(part, str) else len(json.dumps(part, default=str))
+    return chars // CHARS_PER_TOKEN
+
+
+def budget_for(window, prompt_est):
+    """Output budget for one request → `(max_tokens, refusal)`.
+
+    `window` is None when the server would not say — then the ceiling alone applies and
+    behaviour is unchanged from a hosted vendor's. `refusal` is `'no_room'` when the prompt
+    and its margin already fill the window: refuse BEFORE the wire, with `NO_ROOM`."""
+    if window is None:
+        return CEILING, None
+    margin = max(MARGIN_MIN, int(prompt_est * MARGIN_FRAC))
+    room = window - prompt_est - margin
+    if room <= 0:
+        return 0, 'no_room'
+    return min(CEILING, room), None
+
+
+def too_small(window, prompt_est, needs_tokens):
+    """The connect-time warning: would this model's measured need plus a floor for the
+    answer fit in what the window leaves? Unknown on either side is NOT "no"."""
+    if window is None or needs_tokens is None:
+        return False
+    room, _ = budget_for(window, prompt_est)
+    return room < needs_tokens + ANSWER_FLOOR
+
+
+def reconcile(estimated, reported, watch=True):
+    """After a round: what the NEXT round's estimate builds on, and whether the server's
+    count looks like silent truncation → `(base, suspicious)`.
+
+    `reported` is the server's total prompt count for the round just answered (uncached +
+    cache read + cache write on a caching wire). Honest servers report the true count, which
+    beats chars÷4 — so it becomes the base. A count far below our own estimate is the D23
+    signature: keep OUR estimate and say so. Zero or absent reports nothing.
+
+    `watch` is whether silent truncation is even possible here — a USER'S server (the
+    registry's `endpoint-target` capability, never a vendor name). A hosted vendor refuses an
+    over-long prompt outright, so its count is simply the better number."""
+    if not reported or reported <= 0:
+        return estimated, False
+    if watch and estimated >= SUSPICION_MIN_EST and reported < estimated * SUSPICIOUS_BELOW:
+        return estimated, True
+    return reported, False
+
+
+def history_chars(window):
+    """How many characters of TRANSCRIPT a window can carry — half of it, the other half
+    being the system prompt, the tool schemas, this turn's tool results and the answer.
+    None when the window is unknown, which leaves the caller's own cap in force (D12)."""
+    if window is None:
+        return None
+    return max(0, (window // 2) * CHARS_PER_TOKEN)
+
+
+class Turn:
+    """One turn's budget, round by round.
+
+    Round one budgets against chars÷4 of everything on the wire; every later round
+    builds on what the server REPORTED for the previous one (`reconcile`) plus what the
+    loop appended since — the tool results that sit outside every transcript guard (D12).
+    `suspicious` latches when a reported count looks like silent truncation (D23)."""
+
+    def __init__(self, window, *parts, watch=True):
+        self.window = window
+        self.est = estimate(*parts)
+        self.watch = watch  # a user's own server: the one place a count can be fabricated
+        self.suspicious = False
+        self.last_stop = ''
+
+    def max_tokens(self):
+        """`(max_tokens, refusal)` for the next round — `refusal` is `'no_room'` (say `NO_ROOM`)."""
+        return budget_for(self.window, self.est)
+
+    def after(self, result, *appended):
+        """Fold one round's answer in: the server's count replaces the estimate where it
+        is honest; `appended` is what the loop added to the transcript for the next round."""
+        reported = (
+            int(result.input_tokens or 0)
+            + int(getattr(result, 'cache_read', None) or 0)
+            + int(getattr(result, 'cache_write', None) or 0)
+        )
+        base, suspicious = reconcile(self.est, reported, self.watch)
+        self.suspicious = self.suspicious or suspicious
+        self.est = base + estimate(*appended)
+        self.last_stop = str(getattr(result, 'stop_reason', '') or '')
+
+    def notes(self):
+        """What to append to the turn's text: the cut-off note when the last round hit the
+        budget, the truncation note when a count looked fabricated. Empty when neither."""
+        out = []
+        if exhausted(self.last_stop):
+            out.append(CUT_OFF)
+        if self.suspicious:
+            out.append(TRUNCATION_NOTE)
+        return out

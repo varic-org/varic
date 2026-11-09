@@ -1,0 +1,170 @@
+{
+ "entry": "models-picker-connect-provider",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model:"
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Search models",
+   "arg": [
+    "gpt"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Search models",
+   "value": "gpt"
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "GPT-5.6 Sol",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect OpenAI",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "Sign in with ChatGPT"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Get a sign-in code"
+  },
+  {
+   "action": "wait",
+   "text": "Cancel",
+   "timeout": 8000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cancel"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add",
+   "nth": 2,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "Paste an API key"
+  },
+  {
+   "action": "fill",
+   "label": "OpenAI API key",
+   "value_from": "secret.OPENAI_API_KEY"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Luna"
+  },
+  {
+   "action": "click",
+   "role": "textbox",
+   "name": "Chat message"
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "reply with the single word pong. picker-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "nth": 1
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "within": "navigation:Project",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "within": "navigation:Workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove",
+   "within": "region:OpenAI",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove",
+   "nth": 1,
+   "exact": true
+  }
+ ]
+}

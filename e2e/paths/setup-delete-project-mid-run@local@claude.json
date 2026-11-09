@@ -1,0 +1,82 @@
+{
+ "entry": "setup-delete-project-mid-run",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "text": "scan-{run.id}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Setup repo",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "I\u2019ll tell you how"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "arg": [
+    "This repo is empty. First run `sleep 240` in the folder and wait for it (it is a deliberate pause: do not skip, shorten or background it). Only after it ends create index.html containing gone-{run.id}, then serve the folder with python3 -m http.server 8768. Working means http://{fixture.shop-db.host_local}:8768 returns gone-{run.id}."
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "value": "This repo is empty. First run `sleep 240` in the folder and wait for it (it is a deliberate pause: do not skip, shorten or background it). Only after it ends create index.html containing gone-{run.id}, then serve the folder with python3 -m http.server 8768. Working means http://{fixture.shop-db.host_local}:8768 returns gone-{run.id}."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Stop setup",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for scan-{run.id}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Delete",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete",
+   "shot": true
+  }
+ ]
+}

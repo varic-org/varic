@@ -1,0 +1,304 @@
+# shellcheck shell=bash
+# The installed layout (R679): what `varic` (infra/selfhost/varic) runs, from inside one
+# release directory /opt/varic/releases/<version> that infra/selfhost/install.sh made from the
+# pinned images. Config is /etc/varic/varic.env (every release's .env.prod links to it); data,
+# backups and the box bundles under /var/lib/varic; `current` and `previous` link releases;
+# `.installed` says the first setup finished. Nothing is built and nothing is a git clone.
+# Sourced; uses lib, env, preflight, tls, backup, trial.
+
+R="${VARIC_ROOT:-}"
+OPT="$R/opt/varic"
+ETC="$R/etc/varic"
+ENV_FILE="$ETC/varic.env"
+DATA="$R/var/lib/varic"
+UNITS="$R/etc/systemd/system"
+# The renew hook and set-domain's messages name the stable paths, never one release's.
+export VARIC_HOOK_DIR="$OPT/current"
+
+version_of() { tr -d '[:space:]' <"$1/VERSION"; }
+
+# First install: --domain D --email E [--admin-email A] [--skip-dns-check] | --trial [--ip X], plus --box 0|1; safe to re-run (the
+# env file, the certificate and the admin are kept), which is how a half-done install finishes.
+setup_release() {
+  local domain='' email='' admin='' skip_dns=0 trial=0 ip='' box=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --trial) trial=1; shift ;;
+      --ip) ip="${2:?--ip needs a value}"; shift 2 ;;
+      --domain) domain="${2:?--domain needs a value}"; shift 2 ;;
+      --email) email="${2:?--email needs a value}"; shift 2 ;;
+      --admin-email) admin="${2:?--admin-email needs a value}"; shift 2 ;;
+      --skip-dns-check) skip_dns=1; shift ;;
+      --box) box="${2:?--box needs 0 or 1}"; shift 2 ;;
+      *) die "setup: unknown argument $1" ;;
+    esac
+  done
+  if [ "$trial" = 1 ]; then
+    [ -z "$domain$email" ] || die "--trial serves this host's IP over HTTP: drop --domain/--email (a domain later: sudo varic set-domain --domain D --email E)"
+    [ -n "$ip" ] || ip="$(public_ip)" || die "could not find this host's public IPv4: pass --ip X"
+    valid_ipv4 "$ip" || die "not an IPv4 address: $ip"
+    domain="$ip"
+    admin="${admin:-$(trial_admin_email "$ip")}"
+    [[ "$admin" == *@* ]] || die "not an email address: $admin"
+  else
+    [ -z "$ip" ] || die "--ip goes with --trial"
+    [ -n "$domain" ] && [ -n "$email" ] || die "pass --domain D --email E (or --trial)"
+    domain="$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]')"
+    admin="${admin:-$email}"
+    [[ "$email" == *@* && "$admin" == *@* ]] || die "not an email address: $email / $admin"
+  fi
+  require_root
+  if [ -f "$ENV_FILE" ]; then
+    local was was_trial
+    was="$(env_get "$ENV_FILE" VARIC_DOMAIN)"
+    was_trial="$(env_get "$ENV_FILE" VARIC_TRIAL)"
+    [ "$was" = "$domain" ] && [ "${was_trial:-0}" = "$trial" ] \
+      || die "$ENV_FILE is for '$was'$([ "$was_trial" = 1 ] && echo ' (trial)'); it is never rewritten. Re-run with that, or move a trial to a domain with: sudo varic set-domain --domain D --email E"
+  fi
+  install_deps
+  require_compose
+  ensure_memory
+  require_ports_free
+  [ "$trial" = 1 ] || check_dns "$domain" "$skip_dns"
+
+  install -d -m 700 "$ETC"
+  if [ ! -e "$ENV_FILE" ]; then
+    write_env_prod .env.prod.example "$ENV_FILE" "$domain" "$trial"
+    local tmp; tmp="$(mktemp "$ENV_FILE.XXXXXX")"
+    { grep -v '^VARIC_DATA_DIR=' "$ENV_FILE"; echo "VARIC_DATA_DIR=$DATA"; } >"$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$ENV_FILE"
+  fi
+  mkdir -p /var/www/certbot "$(data_dir)"
+  migrate
+  say "start (HTTP until the certificate exists)"
+  dc up -d
+  isolate_box
+  if [ "$trial" = 0 ]; then
+    ensure_cert "$domain" "$email"
+    install_renew_hook
+    say "restart nginx (serves HTTPS now)"
+    dc restart nginx
+  fi
+  install_varic_backup_timer
+  health "$domain"
+  renderer_check
+
+  say "admin $admin"
+  local out password
+  out="$(dc run --rm -T backend python manage.py bootstrap_admin --email "$admin" </dev/null)"
+  printf '%s\n' "$out" | grep -v '^password: '
+  password="$(printf '%s\n' "$out" | sed -n 's/^password: //p')"
+  # Here, not at the end: the password exists only now, and the steps after it can fail.
+  cat <<EOF
+
+  varic $(version_of .) is up: $(app_scheme)://$domain
+  Sign in as: $admin
+  Password:   ${password:-(unchanged; to reset: sudo varic admin-reset $admin)}
+EOF
+  box_script_check "$domain"
+  : >"$OPT/.installed"
+  if [ "$box" = 1 ]; then
+    ( box_add ) || warn "the worker on this machine did not install (above); the server is fine. Again: sudo varic worker add"
+  fi
+
+  cat <<EOF
+
+  Next: add an AI provider (any) + a GitHub token in the app.
+  $([ "$box" = 1 ] && echo 'This machine is also a worker: Settings → All workers shows it.' || echo 'A worker on this machine later: sudo varic worker add (or connect another machine from the app).')
+  Update later with the same command, or: sudo varic update. Status: varic status
+EOF
+  if [ "$trial" = 1 ]; then trial_notice "http://$domain"; fi
+}
+
+# The rules that keep a same-machine box away from the server's containers, when the release
+# carries them (box_isolation.sh). Applied after every start: docker rewrites its own chains.
+isolate_box() {
+  [ -f infra/scripts/selfhost/box_isolation.sh ] || return 0
+  say "worker isolation"
+  box_isolation apply   # lib.sh: warns, never fails the start or the update
+}
+
+# Daily backup into $VARIC_BACKUP_DIR through the CLI, so it follows `current`.
+install_varic_backup_timer() {
+  say "daily backup timer"
+  cat >"$UNITS/varic-backup.service" <<'EOF'
+[Unit]
+Description=varic — back up the server
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/varic backup
+EOF
+  cat >"$UNITS/varic-backup.timer" <<'EOF'
+[Unit]
+Description=varic — daily server backup
+
+[Timer]
+OnCalendar=*-*-* 03:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now varic-backup.timer
+}
+
+# Update to THIS release from `current` (R448's order): the images are already here (install.sh
+# pulled or loaded them) → nginx -t → stop the app → backup → migrate → up → health. A failure
+# from the stop on rolls back to `current` and, once migrate ran, restores this update's own
+# backup. `current`/`previous` move only after the new release is healthy. `.update-backup`
+# records "<version it came from> <backup>": only a rollback to exactly that version restores it.
+apply_release() {
+  require_root
+  [ -f .env.prod ] || die "no $ENV_FILE: install first (curl -fsSL https://get.varic.ai | sudo sh)"
+  UPD_NEW="$REPO_DIR"
+  UPD_OLD="$(readlink -f "$OPT/current")"
+  UPD_DOMAIN="$(env_get .env.prod VARIC_DOMAIN)"
+  local ts; ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  UPD_BACKUP="$VARIC_BACKUP_DIR/$ts.tar.gz"
+  UPD_STAGE=built
+  say "update $(version_of "$UPD_OLD") → $(version_of .)"
+  trap release_exit EXIT
+  UPD_STEP='nginx -t'
+  nginx_check
+  UPD_STEP=backup UPD_STAGE=stopped
+  say "stop the app for the backup (nothing writes after it; nginx stays up)"
+  dc stop "${APP_SERVICES[@]}"
+  ( backup_now "$ts" )
+  UPD_STEP=migrate UPD_STAGE=migrated
+  migrate
+  UPD_STEP='up -d'
+  say "up -d"
+  dc up -d
+  UPD_STEP='worker isolation'
+  isolate_box
+  UPD_STEP='restart nginx'
+  dc restart nginx
+  UPD_STEP=health
+  health "$UPD_DOMAIN"
+  trap - EXIT
+  echo "$(version_of "$UPD_OLD") $UPD_BACKUP" >.update-backup
+  ln -sfn "$UPD_OLD" "$OPT/previous"
+  ln -sfn "$UPD_NEW" "$OPT/current"
+  renderer_check
+  say "updated to $(version_of .); back with: sudo varic rollback"
+  echo "Workers keep the version they were installed with; the app marks any that no longer match (project Settings → Worker → Reinstall)."
+}
+
+release_exit() {
+  local rc=$? rrc db
+  trap - EXIT
+  [ "$rc" = 0 ] && return 0
+  warn "update to $(version_of "$UPD_NEW") failed at: $UPD_STEP. Rolling back to $(version_of "$UPD_OLD")."
+  set +e
+  ( set -e; cd "$UPD_OLD"; REPO_DIR="$UPD_OLD"; roll_back_release )
+  rrc=$?
+  if [ "$rrc" != 0 ]; then
+    warn "the rollback itself failed (above). Nothing more is tried. By hand:
+  cd $UPD_OLD$([ "$UPD_STAGE" = migrated ] && echo " && sudo varic restore-backup $UPD_BACKUP")
+  docker compose --env-file .env.prod -f docker-compose.prod.yml up -d && docker compose --env-file .env.prod -f docker-compose.prod.yml restart nginx"
+    exit "$rc"
+  fi
+  case "$UPD_STAGE" in
+    built) db="untouched: nothing was stopped, the old release kept serving" ;;
+    stopped) db="untouched (migrate never ran); the app was restarted as it was" ;;
+    migrated) db="restored from $UPD_BACKUP" ;;
+  esac
+  warn "rolled back: $(version_of "$UPD_OLD") is serving again ($UPD_OLD is still current).
+  failed:   $UPD_STEP (update to $(version_of "$UPD_NEW"))
+  database: $db"
+  exit "$rc"
+}
+
+roll_back_release() {
+  case "$UPD_STAGE" in
+    built) return 0 ;;
+    stopped)
+      say "rollback: start the app again (its containers still run the old images)"
+      dc start "${APP_SERVICES[@]}" ;;
+    migrated)
+      restore_backup "$UPD_BACKUP"
+      dc up -d
+      isolate_box
+      dc restart nginx ;;
+  esac
+  health "$UPD_DOMAIN"
+}
+
+# `varic rollback`: back to `previous`. When `current` came from exactly that version by an
+# update, its database goes back to the backup that update took just before it migrated (all
+# written since is lost, so it asks). Any other `previous` (e.g. the release a rollback just
+# left) is ahead, not behind: that is an update, run as one.
+rollback_release() {
+  local yes=0 cur prev from='' bk='' a
+  [ "${1:-}" = --yes ] && yes=1
+  require_root
+  cur="$(readlink -f "$OPT/current")"
+  prev="$(readlink -f "$OPT/previous" 2>/dev/null || true)"
+  [ -n "$prev" ] && [ -d "$prev" ] && [ "$prev" != "$cur" ] || die "no previous release to roll back to"
+  [ ! -f "$cur/.update-backup" ] || read -r from bk <"$cur/.update-backup"
+  if [ "${from:-}" != "$(version_of "$prev")" ]; then
+    say "$(version_of "$prev") is not the release $(version_of "$cur") was updated from: going forward to it, as an update"
+    cd "$prev"
+    REPO_DIR="$prev"
+    apply_release
+    return
+  fi
+  [ -f "$bk" ] || die "the backup $(version_of "$cur")'s update took is gone ($bk): cannot put its database back"
+  warn "roll back $(version_of "$cur") → $(version_of "$prev").
+  database: restored from $bk, the backup taken just before the update: everything written since is LOST"
+  if [ "$yes" = 0 ]; then
+    [ -t 0 ] || die "not confirmed: re-run with --yes"
+    read -r -p "Type yes to roll back: " a
+    [ "$a" = yes ] || die "not confirmed"
+  fi
+  cd "$prev"
+  REPO_DIR="$prev"
+  restore_backup "$bk"
+  dc up -d
+  isolate_box
+  dc restart nginx
+  health "$(env_get .env.prod VARIC_DOMAIN)"
+  ln -sfn "$cur" "$OPT/previous"
+  ln -sfn "$prev" "$OPT/current"
+  say "rolled back to $(version_of "$prev")"
+}
+
+# The same release again (and `varic start`): migrate (a no-op when nothing is pending), up.
+ensure_release() {
+  require_root
+  migrate
+  dc up -d
+  isolate_box
+  dc restart nginx
+  health "$(env_get .env.prod VARIC_DOMAIN)"
+  say "varic $(version_of .) is running"
+}
+
+# A box on this machine: a single-use token for the box named this-server (mint_box_token),
+# spent by the server's own /box/install.sh. A re-run reinstalls that same box.
+box_add() {
+  require_root
+  local url token
+  url="$(env_get .env.prod PUBLIC_APP_URL)"
+  say "worker on this machine, connected to $url"
+  token="$(dc run --rm -T backend python manage.py mint_box_token </dev/null | tail -n1)"
+  [[ "$token" == vbx_* ]] || die "could not get a worker install token (above)"
+  curl -fsSL "$url/box/install.sh" | sh -s -- --token "$token"
+}
+
+status_release() {
+  local d prev
+  d="$(env_get .env.prod VARIC_DOMAIN)"
+  prev="$(readlink -f "$OPT/previous" 2>/dev/null || true)"
+  echo "varic $(version_of .) at $(app_scheme)://$d"
+  echo "release:  $REPO_DIR"
+  [ -z "$prev" ] || [ ! -d "$prev" ] || echo "previous: $(version_of "$prev") (sudo varic rollback)"
+  dc ps
+  ( VARIC_HEALTH_TRIES=1 health "$d" ) || true
+}

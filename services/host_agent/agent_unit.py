@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from pathlib import Path
+
+from agents_core import background, events, memory, sandbox, sessions, trace, turn, worktrees
+from agents_core import login as logins
+from agents_core.gate import Gate
+from agents_core.harnesses import HARNESSES, Pi
+from llm_core.runtime.scrub import sanitize_error
+from setup_engine import container
+
+from . import otel
+from . import work as units
+
+FILES = 'files'
+
+log = logging.getLogger('varic.host_agent')
+
+KINDS = ('agents',)
+SLOTS = 4
+LIVE_S = 1.0
+HOST_RUNS_OFF = ('This worker only runs agents in the sandbox. Its owner can allow host runs by '
+                 're-running the installer with --allow-host-agents.')  # fmt: skip
+_FOLDERS: dict = {}
+
+
+class _Sink:
+    def __init__(self, pipe):
+        self.pipe, self.gate, self.harness, self.proc = pipe, None, None, None
+        self._live_at = 0.0
+
+    def step(self, kind, name, payload):
+        payload = events.scrub_step(kind, payload)
+        self.pipe.event({'event': 'step', 'kind': kind, 'name': name, 'payload': payload})
+
+    def live(self, text):
+        if not text or time.monotonic() - self._live_at >= LIVE_S:
+            self._live_at = time.monotonic()
+            self.pipe.event({'event': 'live', 'text': text})
+
+    def started(self, harness, proc):
+        self.harness, self.proc = harness, proc
+
+    def cancelled(self):
+        return self.pipe.cancel.is_set()
+
+    def waiting(self):
+        return bool(self.gate and self.gate.waiting())
+
+    def heard(self, items):
+        for item in items:
+            if item.get('kind') == 'approval' and self.gate:
+                asked = self.gate.pending.get(item['approval'])
+                if item.get('always') and asked and asked['decision'] is None:
+                    self.gate.rules = [
+                        *self.gate.always(item['approval'], item['decision']),
+                        *self.gate.rules,
+                    ]
+                try:
+                    self.gate.resolve(item['approval'], item['decision'], bool(item.get('always')))
+                except ValueError:
+                    pass
+            elif item.get('kind') == 'steer' and isinstance(self.harness, Pi) and self.proc:
+                self.proc.send({'type': 'steer', 'message': item['message']})
+                self.step('status', 'steer', {'message': item['message']})
+
+
+def run(cfg, client, work: dict, runtime, local=False) -> dict:
+    work_id = work['work_id']
+    pipe = units._Pipe(client, work_id)
+    pipe.post(phase='starting')
+    pipe.start()
+    try:
+        spec = client.agent_turn(work_id)
+        if spec.get('background'):
+            detail = _background(cfg, spec, pipe, local)
+        else:
+            if spec.get('varic_tools'):
+                spec['tools'] = (
+                    lambda tool, args: _answer(client.agent_tool(work_id, tool, args)),
+                    spec['varic_tools'],
+                )
+            if spec['agent'].get('approvals') == 'auto':
+                spec['auto'] = lambda tool, text: _answer(
+                    client.agent_decide(work_id, tool, text), 'probability'
+                )
+            detail = _turn(cfg, spec, pipe, runtime, local)
+        payload = {'ok': True, 'detail': detail}
+    except Exception as exc:
+        log.exception('agent work %s failed', work_id)
+        payload = {'ok': False, 'error': sanitize_error(exc)[:500], 'error_kind': 'agent_failed'}
+    pipe.close()
+    units._post(client, work_id, payload)
+    return payload
+
+
+def _answer(answer, key='text'):
+    if answer.get('error'):
+        raise ValueError(answer['error'])
+    return answer[key]
+
+
+def _turn(cfg, spec, pipe, runtime, local=False):
+    if not (local or spec['agent'].get('sandbox', True) or cfg.allow_host_agents):
+        raise RuntimeError(HOST_RUNS_OFF)
+    sink = _Sink(pipe)
+    workdir = spec['folder'] if local and spec.get('folder') else _workdir(cfg, spec)
+    agent = {**spec['agent'], 'id': spec['agent_id'], 'workdir': workdir}
+    login = _login(spec)
+    if agent.get('sandbox', True) and not local:
+        _image(runtime, sink)
+    sandbox.RUN_DIR = Path(cfg.workspace_root, 'agents', 'run')
+    sandbox.ON_BOX = not local
+    required = not local or _set_up(cfg)
+    harness = HARNESSES[login.harness]()
+    agent, tree = worktrees.use(agent, spec['session'], sink, required)
+    root = Path(cfg.workspace_root, 'agents', str(spec['agent_id']))
+    home = root / 'chats' / str(spec['session'])
+    home.mkdir(parents=True, exist_ok=True)
+    resume = (
+        None if spec.get('fresh') else sessions.resume_id(home, login.harness, agent['workdir'])
+    )
+    prompt = spec['prompt'] if resume else sessions.with_history(spec['prompt'], spec['history'])
+    prompt += attach(home, spec.get('files'), boxed=agent.get('sandbox', True))
+    mem = root / 'memory'
+    memory.prepare(mem, home, spec.get('memory'))
+    told = memory.brief(mem, home, fresh=not resume, boxed=agent.get('sandbox', True))
+    agent = {**agent, 'memory': str(mem),
+             'instructions': '\n\n'.join(filter(None, [agent.get('instructions'), told]))}  # fmt: skip
+    sink.gate = Gate(agent.get('rules'), sink.step)
+    sink.gate.auto = spec.get('auto')
+    sink.gate.allow_all = spec['agent'].get('approvals') == 'all'
+    pipe.on_inbox = sink.heard
+    pipe.fast = sink.waiting
+    try:
+        traced = trace.start(otel.tracer(), agent_id=spec['agent_id'], agent_name=agent.get('name') or '',
+                             session=spec['session'], turn_id=spec['turn_id'], source=spec.get('source') or '',
+                             harness=login.harness, provider=login.provider, model=agent.get('model') or None)  # fmt: skip
+        status, final, error, usage = turn.run(
+            agent, prompt, login, harness, str(home), sink,
+            resume=resume, gate=sink.gate.token, name=f'w{spec["turn_id"]}', required=required,
+            tools=spec.get('tools'), trace=traced,
+        )  # fmt: skip
+    finally:
+        sink.gate.close()
+        harness.cleanup(str(home))
+        if harness.session_id:
+            sessions.save(home, login.harness, harness.session_id, agent['workdir'])
+        if tree:
+            worktrees.tidy(agent, tree, sink, required)
+    out = {'status': status, 'final': final, 'error': error or '', 'usage': usage}
+    given, renewed = login.files.get('auth.json'), getattr(harness, 'auth_after', '')
+    if given and renewed and renewed != given and '"tokens"' in renewed:
+        out['codex_auth'] = renewed
+    return out
+
+
+def _set_up(cfg) -> bool:
+    mark = Path(cfg.workspace_root, 'agents', 'sandbox-set-up')
+    if not mark.exists() and (rt := sandbox.runtime()) and sandbox.has_image(rt):
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    return mark.exists()
+
+
+def _background(cfg, spec, pipe, local) -> dict:
+    boxed = spec['agent'].get('sandbox', True)
+    if not (local or boxed or cfg.allow_host_agents):
+        raise RuntimeError(HOST_RUNS_OFF)
+    workdir = spec['folder'] if local and spec.get('folder') else _workdir(cfg, spec)
+    sandbox.ON_BOX = not local
+    rt = worktrees._box(boxed, not local or _set_up(cfg), log.info)
+    job = spec['background']
+    writable = bool(set(spec['agent'].get('tools') or []) & sandbox.WRITES)
+    return background.run(job['command'], workdir, rt, writable=writable,
+                          timeout_s=job['timeout_s'], cancel=pipe.cancel)  # fmt: skip
+
+
+def _login(spec):
+    given = spec['login']
+    if token := given.get('llm_token'):  # off this computer: Varic's relay, never a key (R435)
+        url = given['llm_base_urls'][given['provider']]
+        if given['provider'] == 'endpoint':
+            return logins.endpoint(url, token, spec['agent']['model'], given.get('wire', ''))
+        return logins.from_key(given['provider'], token, base_url=url)
+    if given['provider'] == 'endpoint':
+        server = given.get('endpoint') or {}
+        return logins.endpoint(
+            server['base_url'], server.get('token', ''), spec['agent']['model'],
+            server.get('wire', ''),
+        )  # fmt: skip
+    if given.get('oauth'):
+        return logins.Login('claude', 'anthropic', {'CLAUDE_CODE_OAUTH_TOKEN': given['oauth']})
+    if given.get('codex_auth'):
+        return logins.Login('codex', 'openai', files={'auth.json': given['codex_auth']})
+    return logins.from_key(given['provider'], given['key'], given.get('base_url', ''))
+
+
+def _workdir(cfg, spec) -> str:
+    """The folder a turn works in when Varic names none: a clone of the project's repo, or, for an
+    agent with no project, a scratch folder of its own beside its chats and memory."""
+    if spec.get('project_id') is None:
+        path = Path(cfg.workspace_root, 'agents', str(spec['agent_id']), 'work')
+        path.mkdir(parents=True, exist_ok=True)
+        return str(path)
+    mirror = container.mirror_path(cfg.workspace_root, project_id=spec['project_id'])
+    path = Path(mirror).parent / 'agents' / str(spec['agent_id'])
+    with _FOLDERS.setdefault(spec['agent_id'], threading.Lock()):
+        if path.is_dir():
+            return str(path)
+        if spec.get('github_repo') and spec.get('github_token'):
+            where = {'project_id': spec['project_id'], 'work_id': 0,
+                     'github_repo': spec['github_repo'], 'default_branch': spec.get('default_branch')}  # fmt: skip
+            units.checkout(
+                cfg, work=where, token=spec['github_token'], workspace=str(path), clone=True
+            )
+        else:
+            path.mkdir(parents=True)
+    return str(path)
+
+
+def _image(runtime, sink) -> None:
+    if runtime and not sandbox.has_image(runtime):
+        sink.step('status', 'sandbox', {'message': 'Setting up the agent sandbox on this worker.'})
+        sandbox.image(runtime)
+
+
+def attach(home, files, *, boxed) -> str:
+    import base64
+
+    if not files:
+        return ''
+    folder = Path(home, FILES)
+    folder.mkdir(exist_ok=True)
+    said = []
+    for f in files:
+        name = Path(str(f.get('name') or 'file')).name.lstrip('.') or 'file'
+        if f.get('error'):
+            said.append(f'{name} (Slack did not give it: {f["error"]})')
+            continue
+        Path(folder, name).write_bytes(base64.b64decode(f.get('data') or ''))
+        said.append(f'{sandbox.HOME}/{FILES}/{name}' if boxed else str(Path(folder, name)))
+    return (
+        '\n\n(Files sent with this message, open them with your read tool: ' + ', '.join(said) + ')'
+    )

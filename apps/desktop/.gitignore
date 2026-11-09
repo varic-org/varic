@@ -1,0 +1,11 @@
+node_modules/
+dist/
+out/
+*.log
+build/py-runtime/
+build/claude-cli/
+build/*.tar.gz
+py-runtime/
+# Baked at build time by scripts/before-pack.js (holds the shared voice/feedback
+# token) — a build artifact, never committed.
+lib/build-config.generated.js

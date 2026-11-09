@@ -1,0 +1,65 @@
+[
+  {
+    "name": "vite-canary",
+    "path": "vite-canary",
+    "expect": "ok",
+    "why": "§4.2 check-7 EROFS canary. A plain Vite app that renders static markup. MUST reach ok (never boot_timeout) — a boot_timeout here means phase-2 lost the :O overlay and .vite writes EROFS'd.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "nextjs-canary",
+    "path": "nextjs-canary",
+    "expect": "ok",
+    "why": "§4.2 check-7 EROFS canary. Next.js writes .next/ at boot; that needs the phase-2 :O overlay. MUST reach ok (never boot_timeout).",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "turbo-monorepo",
+    "path": "turbo-monorepo",
+    "expect": "ok",
+    "why": "Turborepo/workspaces layout (§8 basket: monorepo). Root dev script boots a single workspace server on $PORT. Exercises install (turbo devDep) + a monorepo root that is not itself vite/next.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "postinstall-heavy",
+    "path": "postinstall-heavy",
+    "expect": "ok",
+    "why": "§8 basket: Playwright/esbuild/sharp postinstall class. Stand-in: an INERT postinstall that honours the pre-warm env (skips downloads) and exits 0. Real binary-postinstall coverage needs real deps measured via a url entry on the box.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "needs-backend-db",
+    "path": "needs-backend-db",
+    "expect": "needs_backend",
+    "why": "§8 basket: DB-needing first screen. Server answers 200 with an empty body (no DB in the cage — network=none). classify_dump → needs_backend. CAVEAT: exact code depends on the DOM-walk element filter; confirm on the box.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "non-js-frontend",
+    "path": "non-js-frontend",
+    "expect": "no_dev_server",
+    "why": "§8 basket: non-JS (Django) frontend. No package.json → detect_dev_cmd returns None → no_dev_server. No install, no boot — the one entry safe to smoke on a dev laptop.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "login-wall",
+    "path": "login-wall",
+    "expect": "login_wall",
+    "why": "§8 basket: login-walled first screen. Serves a password form. login_walled(dump) → login_wall (honest success, Slice F ladder). CAVEAT: depends on the login_walled heuristic; confirm on the box.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "broken-deps",
+    "path": "broken-deps",
+    "expect": "install_failed",
+    "why": "§8 basket: a repo that fails to install. Has a package-lock.json → npm ci, and a dependency on a package that does not exist. Registry IS allowlisted, so the 404 → install_failed (NOT install_egress_blocked).",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "no-lockfile",
+    "path": "no-lockfile",
+    "expect": "ok",
+    "why": "§8 basket: NO committed lockfile. FINDING: docs/CAGE_DESIGN.md §5/harness prose implies no-lockfile → install_failed, but install_cmd() falls back to `npm install` (not `npm ci`) when no lock is present, so this SUCCEEDS → ok. The design-implied honest-fail does not fire. Confirm on the box; either fix the code or update the prose.",
+    "screens": [{ "name": "home", "route": "/" }]
+  }
+]

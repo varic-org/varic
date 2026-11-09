@@ -1,0 +1,64 @@
+{
+ "entry": "ws-create-workstream",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "arg": [
+    "ws-{run.id}-{run.variant}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "shot": true,
+   "value": "ws-{run.id}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  }
+ ]
+}

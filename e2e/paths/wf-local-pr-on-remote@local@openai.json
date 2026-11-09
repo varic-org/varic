@@ -1,0 +1,195 @@
+{
+ "entry": "wf-local-pr-on-remote",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "This computer",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "text": "remote-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 0,
+   "arg": [
+    "lpr-{run.id}"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 0,
+   "value": "lpr-{run.id}"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Coding agent"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 1,
+   "value": "Base"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "What should the coding agent build/fix?",
+   "value": "Add a file BASE-{run.id}.md containing the single line \"base\"."
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Quick Fix \u2014 GPT-5.6 Terra writes, GPT-5.6 Terra reviews. No extra passes\u2026"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "New branch from\u2026"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Coding agent"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "text": "Base",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Coding agent"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 1,
+   "value": "Change"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "What should the coding agent build/fix?",
+   "value": null,
+   "hidden": true
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Quick Fix \u2014 GPT-5.6 Terra writes, GPT-5.6 Terra reviews. No extra passes\u2026"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Open a PR"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{ } insert",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Base \u00b7 branch"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "shot": true
+  }
+ ]
+}

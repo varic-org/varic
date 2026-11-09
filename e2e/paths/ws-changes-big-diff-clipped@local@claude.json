@@ -1,0 +1,161 @@
+{
+ "entry": "ws-changes-big-diff-clipped",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "label": "Workstream name",
+   "arg": [
+    "ws-{run.cell}-big"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Rename"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rename",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add ticket"
+  },
+  {
+   "action": "select",
+   "label": "Type",
+   "arg": [
+    "backend"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "What to do",
+   "value": "With one short Python script, create big/huge.txt with 40000 lines each reading line <n> of a very large generated file; 320 files many/f001.txt \u2026 many/f320.txt each holding one line; and assets/dot.png, a valid 1x1 PNG image. Commit all of them."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run all ready (1)",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Rename"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "value": "ws-{run.cell}-big"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rename",
+   "exact": true
+  },
+  {
+   "action": "wait",
+   "text": "1/1 done",
+   "timeout": 900000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Changes",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "text": "This file is too large to show in full",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "assets/ dot.png binary",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "many/ f150.txt 1 lines added, 0 lines removed",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Maximize Changes",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "shot": true,
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Maximize Changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Changes",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

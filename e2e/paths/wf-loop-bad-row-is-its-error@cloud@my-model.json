@@ -1,0 +1,184 @@
+{
+ "entry": "wf-loop-bad-row-is-its-error",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "member-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 1,
+   "arg": [
+    "rows-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 1,
+   "value": "rows-{run.cell}"
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "nth": 1,
+   "value": "Manually"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Query database"
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "nth": 1,
+   "value": "{fixture.shop-db.database}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "SELECT * FROM jobs",
+   "value": "select id, case when id = 5003 then null else array[id] end as tags from orders order by id"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "For-each loop"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "text": "{fixture.shop-db.database} \u00b7 read-only"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "For-each loop"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Fit View"
+  },
+  {
+   "action": "click",
+   "text": "+",
+   "nth": 2,
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "select",
+   "label": "Transform operation",
+   "arg": [
+    "Count them"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "For each",
+   "shot": true
+  }
+ ]
+}

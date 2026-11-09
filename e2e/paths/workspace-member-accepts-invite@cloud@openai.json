@@ -1,0 +1,124 @@
+{
+ "entry": "workspace-member-accepts-invite",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Pending invitations2"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Copy invite link for {persona.member.email}",
+   "shot": true
+  },
+  {
+   "action": "open",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "from_clipboard": true
+  },
+  {
+   "action": "click",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "button",
+   "name": "Sign out and try again"
+  },
+  {
+   "action": "click",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "link",
+   "name": "Create an account"
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "textbox",
+   "name": "Email",
+   "arg": [
+    "{persona.member.email}"
+   ]
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "label": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "textbox",
+   "name": "Email",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "click",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "button",
+   "name": "Create account",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "textbox",
+   "name": "Verification code",
+   "value": "127443"
+  },
+  {
+   "action": "click",
+   "page": "http://{fixture.shop-db.host_local}:5675",
+   "role": "button",
+   "name": "Verify email",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Verification code",
+   "value": "999132"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Verify email",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Verification code",
+   "arg": [
+    "470737"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Verification code",
+   "value": "470737"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Verify email",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  }
+ ]
+}

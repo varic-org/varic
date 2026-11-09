@@ -1,0 +1,1 @@
+{"turns":[{"text":"","tool_calls":[{"name":"read_file","arguments":{"path":"a.txt"}}]},{"text":"done","delay_s":0}]}

@@ -1,0 +1,111 @@
+name: Bug report
+description: Something in varic behaves differently from what it says it does.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not report a security vulnerability here.** Use the repository's Security
+        tab → *Report a vulnerability*. Scope and response times are in `SECURITY.md`.
+
+  - type: dropdown
+    id: plane
+    attributes:
+      label: Which plane
+      description: >
+        varic runs in several places and they fail differently. Pick where you saw it.
+        If you genuinely cannot tell, pick "Not sure" and describe what you were doing.
+      options:
+        - Backend (Django API / celery; also the desktop app's local server — services/backend)
+        - Runner (services/runner — ticket → PR jobs, the cage)
+        - Desktop app (Electron shell — apps/desktop)
+        - Frontend (browser UI / DevTools — apps/frontend)
+        - Chrome extension (apps/extension)
+        - Docs, CI, or tooling
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+      placeholder: |
+        1. ...
+        2. ...
+
+        Expected: ...
+        Actually: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, stack trace, or screenshots
+      description: >
+        Paste the error verbatim rather than describing it. **Redact API keys, tokens and
+        `.env` values first** — logs from this project can contain them.
+      render: shell
+    validations:
+      required: false
+
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Model provider
+      description: >
+        Only if a model was involved (chat, preview loop, a runner job, the coding agent).
+        Leave as "Not applicable" otherwise.
+      options:
+        - Not applicable — no model involved
+        - Anthropic (Claude)
+        - OpenAI (Codex / GPT)
+        - Google (Gemini)
+        - Several / not sure which one was in use
+    validations:
+      required: true
+
+  - type: input
+    id: harness
+    attributes:
+      label: Harness and model id
+      description: >
+        If a model was involved — which CLI harness (`claude`, `codex`, `pi`) and
+        which model id, e.g. `claude-sonnet-4-5`. Skip if not applicable.
+      placeholder: "claude / claude-sonnet-4-5"
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >
+        The desktop app version (Help → About, or `apps/desktop/package.json`), and/or the
+        commit you are on — `git rev-parse --short HEAD`.
+      placeholder: "desktop 0.2.11 / commit abc1234"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: OS and how you are running it
+      description: OS and version, plus docker compose / `apps/desktop/dev.sh` / packaged build.
+      placeholder: "macOS 15.5, docker compose up + dev.sh"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not already reported.
+          required: true
+        - label: This is not a security vulnerability (those go through the Security tab).
+          required: true
+        - label: I removed any API keys, tokens, or `.env` values from what I pasted above.
+          required: true

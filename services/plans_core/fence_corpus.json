@@ -1,0 +1,197 @@
+{
+  "_doc": [
+    "ONE corpus, TWO parsers. The fence protocol is implemented twice — plans_core (Python,",
+    "the server: 'this turn produced a plan') and ChatTab/helpers.ts (TypeScript, the client:",
+    "'render a card', 'hide the fence'). Both read the SAME assistant-message bytes, so a",
+    "disagreement means the two ends believe different things about one message.",
+    "",
+    "That is not hypothetical. It has produced two user-visible bugs on this branch: the GHOST",
+    "CARD (the client decoded a fence the server had refused, so a card opened a dead pane) and",
+    "the RAW JSON (the client failed to strip a fence the server had written, so the metadata sat",
+    "in the transcript). Neither side's own suite could catch either, because each fed its own",
+    "parser its own inputs and asked only whether that parser was self-consistent.",
+    "",
+    "So the expectations live HERE, not in either language, and both suites assert against them:",
+    "  services/plans_core/tests/test_fence_parity.py     (python -m unittest)",
+    "  apps/frontend/test/fence_parity.test.mjs          (node --test)",
+    "",
+    "`decodes` is whether a PLAN CARD should be offered for this message. `body` is the rendered",
+    "residue after the metadata fence is removed — what the user actually reads. `cited_files`",
+    "is optional and asserted only where a case supplies it.",
+    "",
+    "WHEN THE PROTOCOL CHANGES: add the case here first, watch BOTH suites go red, then change",
+    "both parsers. A case added to one suite only is the drift this file exists to end."
+  ],
+  "cases": [
+    {
+      "name": "ordinary plan turn",
+      "why": "the happy path — both must decode and both must strip",
+      "input": "Here is the plan.\n\n```varic-plan\n{\"title\": \"Ship it\", \"cited_files\": [\"a.py\"]}\n```\n",
+      "decodes": true,
+      "title": "Ship it",
+      "body": "Here is the plan."
+    },
+    {
+      "name": "no fence at all",
+      "why": "an ordinary chat answer must be returned untouched",
+      "input": "Just an answer with no metadata.\n",
+      "decodes": false,
+      "title": null,
+      "body": "Just an answer with no metadata."
+    },
+    {
+      "name": "info string carries trailing whitespace",
+      "why": "markdown allows it; a parser that compares the raw info string misses the tag",
+      "input": "Prose.\n\n```varic-plan   \n{\"title\": \"T\", \"cited_files\": []}\n```\n",
+      "decodes": true,
+      "title": "T",
+      "body": "Prose."
+    },
+    {
+      "name": "tilde fence",
+      "why": "~~~ is a valid CommonMark fence and NEITHER parser handles it — a shared gap, pinned",
+      "input": "Prose.\n\n~~~varic-plan\n{\"title\": \"T\", \"cited_files\": []}\n~~~\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose.\n\n~~~varic-plan\n{\"title\": \"T\", \"cited_files\": []}\n~~~",
+      "known_gap": "NEITHER parser supports ~~~ fences — the expectation here records what both DO, not what CommonMark says. A model that emits a tilde fence has its metadata rendered as prose on both planes. Consistent, and wrong together; fixing it means teaching both scanners, and this line exists so that is a decision rather than a discovery."
+    },
+    {
+      "name": "four-backtick fence",
+      "why": "a longer opener is legal and must still close on a run of at least the same length",
+      "input": "Prose.\n\n````varic-plan\n{\"title\": \"T\", \"cited_files\": []}\n````\n",
+      "decodes": true,
+      "title": "T",
+      "body": "Prose."
+    },
+    {
+      "name": "unterminated fence at EOF",
+      "why": "a truncated stream — the tail is metadata, not prose, and must never render",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": \"T\", \"cited_files\": []}\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "two plan fences",
+      "why": "ambiguous: which one did the human approve? Refuse rather than pick",
+      "input": "```varic-plan\n{\"title\": \"A\", \"cited_files\": []}\n```\n\nmiddle\n\n```varic-plan\n{\"title\": \"B\", \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "middle"
+    },
+    {
+      "name": "tag is a prefix of a longer tag",
+      "why": "`varic-plans` is NOT `varic-plan`; prefix matching would decode a foreign block",
+      "input": "Prose.\n\n```varic-plannotations\n{\"title\": \"T\", \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose.\n\n```varic-plannotations\n{\"title\": \"T\", \"cited_files\": []}\n```"
+    },
+    {
+      "name": "malformed JSON inside the fence",
+      "why": "no card — but the fence is still plumbing and must not be shown to the user",
+      "input": "Prose.\n\n```varic-plan\n{not json at all}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "fence with no title",
+      "why": "a card needs a name; a nameless one is a dead affordance",
+      "input": "Prose.\n\n```varic-plan\n{\"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "CRLF line endings",
+      "why": "a Windows-authored message must parse identically",
+      "input": "Prose.\r\n\r\n```varic-plan\r\n{\"title\": \"T\", \"cited_files\": []}\r\n```\r\n",
+      "decodes": true,
+      "title": "T",
+      "body": "Prose."
+    },
+    {
+      "name": "blank-line run inside the answer's OWN code block",
+      "why": "removing the metadata fence must not reformat the user's prose (both parsers had this bug)",
+      "input": "```varic-plan\n{\"title\": \"T\", \"cited_files\": []}\n```\n\n# Title\n\n```python\na = 1\n\n\n\nb = 2\n```\n",
+      "decodes": true,
+      "title": "T",
+      "body": "# Title\n\n```python\na = 1\n\n\n\nb = 2\n```"
+    },
+    {
+      "name": "fence indented by two spaces",
+      "why": "CommonMark allows up to three; an unindented-only scanner leaves the JSON visible",
+      "input": "Prose.\n\n  ```varic-plan\n  {\"title\": \"T\", \"cited_files\": []}\n  ```\n",
+      "decodes": true,
+      "title": "T",
+      "body": "Prose."
+    },
+    {
+      "name": "empty fence body",
+      "why": "nothing to decode, but still plumbing to hide",
+      "input": "Prose.\n\n```varic-plan\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "non-string title",
+      "why": "the server refuses `{\"title\": 0}` (0 is falsy); a client accepting numbers decoded '0' and showed a card the server refused — the ghost card, one type over",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": 0, \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "whitespace-only title",
+      "why": "both ends .strip()/.trim() before testing emptiness, and dropping that call on EITHER side alone stayed green — the server would mint a plan row titled '  ' that the client refuses to draw. Same ghost-row class as the non-string titles below",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": \"   \", \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "truthy non-string title (number)",
+      "why": "the ghost card INVERTED. `{\"title\": 0}` below agreed only by luck — falsy in Python, non-string in JS. Every truthy non-string diverged: str(5) made the server mint a plan ROW titled '5' that the client refuses to draw a card for, so the pane opens on nothing",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": 5, \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "truthy non-string title (bool)",
+      "why": "str(True) is 'True' and String(true) is 'true' — two ends, two different titles, for one message",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": true, \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "truthy non-string title (list)",
+      "why": "str(['a']) is \"['a']\" — a Python repr rendered to a user as a plan name",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": [\"a\"], \"cited_files\": []}\n```\n",
+      "decodes": false,
+      "title": null,
+      "body": "Prose."
+    },
+    {
+      "name": "cited_files carries non-string elements",
+      "why": "str(p) vs String(p) invent DIFFERENT filenames: null→'None'/'null', {}→'{}'/'[object Object]', []→'[]'/dropped. A non-string is not a path under either spelling — both ends drop it",
+      "input": "Prose.\n\n```varic-plan\n{\"title\": \"T\", \"cited_files\": [\"a.py\", null, 5, {}, [], \"  b.py  \", \"\"]}\n```\n",
+      "decodes": true,
+      "title": "T",
+      "cited_files": ["a.py", "b.py"],
+      "body": "Prose."
+    },
+    {
+      "name": "the whole message IS the fence",
+      "why": "stripping must not leave an empty bubble — content disappearing silently is the failure the old strip-only-when-decoded rule guarded",
+      "input": "```varic-plan\n{\"title\": \"T\", \"cited_files\": []}\n```\n",
+      "decodes": true,
+      "title": "T",
+      "body": ""
+    }
+  ]
+}

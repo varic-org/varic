@@ -1,0 +1,78 @@
+:root {
+  /* Base palette — kept in sync with src/design-system/colors.ts */
+  --bg:             #121212;
+  --card-bg:        #1E1E1E;
+  --header-bg:      #0E0E0E;
+  --border:         #2A2A2A;
+  --row-border:     #1E1E1E;
+  --row-hover:      #222222;
+  --text:           #E8E8E8;
+  --muted:          #777777;
+  --accent:         #C4A87A;
+  --risk-on:        #6A9E6E;
+  --risk-on-light:  #162416;
+  --risk-off:       #C45A50;
+  --risk-off-light: #2A1614;
+
+  /* Regime colors — Option G palette */
+  --regime-strong-risk-on:     #2A4A35;
+  --regime-foreign-led-risk-on:#3A5E48;
+  --regime-supportive-domestic:#5A5040;
+  --regime-fragile-rally:      #6A4E38;
+  --regime-risk-off:           #4A2A28;
+  --regime-neutral:            #4A4845;
+}
+
+/* NOTE: do NOT add a universal `padding: 0` here. It is unlayered and overrides
+   Chakra's layered recipe padding (unlayered always beats @layer), which strips
+   padding from every Button/Badge/Modal. Chakra's preflight handles element resets. */
+* {
+  margin: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 16px;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Paper grain for the `ground` layerStyle (packages/ui theme): the website's 248px tile drawn at
+   124px at half the website's strength, so the ground stays near white. Light mode only: on a
+   dark ground any grain reads as dots, even a faint copy. */
+:root { --varic-grain: url('/paper.png'); }
+:root.dark, :root[data-theme=dark] { --varic-grain: none; }
+
+/* Shared spinner rotation — referenced by design-system/components/Spinner.tsx.
+   One keyframe for the whole app; replaces per-file @keyframes spin/dt-spin. */
+@keyframes ui-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Bottom-docked Debug drawer spacer. --debug-drawer-h is set by DebugDrawerProvider
+   to the live drawer height (collapsed ~36px, cleared when closed) so app content
+   isn't hidden behind the fixed drawer. #root id keeps high specificity; this rule
+   is unlayered like the resets above and must never reintroduce a `padding: 0`. */
+#root {
+  padding-bottom: var(--debug-drawer-h, 0);
+}
+
+/* The desktop app's cloud window showing ONLY the create wizard (`?new=1`): nothing is drawn
+   behind the modal's scrim, so the app's own projects list shows through. Set before first
+   paint by index.html and held by ProjectsPage while that state lasts; `!important` because
+   the theme's `body` background is injected later than this sheet. */
+html.varic-wizard-only,
+html.varic-wizard-only body,
+html.varic-wizard-only #root {
+  background: transparent !important;
+}
+
+/* The local wizard is still on screen when this one appears over it: an entrance animation
+   here would fade a second scrim in over the first (seen as a brief darker backdrop). */
+html.varic-wizard-only [data-scope='dialog'][data-part='backdrop'],
+html.varic-wizard-only [data-scope='dialog'][data-part='positioner'],
+html.varic-wizard-only [data-scope='dialog'][data-part='content'] {
+  animation: none !important;
+}

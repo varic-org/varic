@@ -1,0 +1,47 @@
+{
+ "entry": "setup-tell-you-how",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Setup repo \u2014 varic doesn\u2019t know how to run this project yet",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "I\u2019ll tell you how",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "arg": [
+    "This repo is empty. Create index.html containing the text hello-{run.id}, then serve the folder with python3 -m http.server 8771. Working means http://{fixture.shop-db.host_local}:8771 returns hello-{run.id}."
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "shot": true,
+   "value": "This repo is empty. Create index.html containing the text hello-{run.id}, then serve the folder with python3 -m http.server 8771. Working means http://{fixture.shop-db.host_local}:8771 returns hello-{run.id}."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send",
+   "shot": true
+  }
+ ]
+}

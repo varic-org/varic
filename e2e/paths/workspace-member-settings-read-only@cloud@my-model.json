@@ -1,0 +1,71 @@
+{
+ "entry": "workspace-member-settings-read-only",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Pending invitations",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace ws-3",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Teams 2 members"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Members",
+   "shot": true
+  }
+ ]
+}

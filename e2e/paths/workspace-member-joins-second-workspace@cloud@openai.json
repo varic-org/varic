@@ -1,0 +1,206 @@
+{
+ "entry": "workspace-member-joins-second-workspace",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Beta {run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Pending invitations1"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Copy invite link for {persona.member.email}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email",
+   "arg": [
+    "{persona.member.email}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in",
+   "shot": true
+  },
+  {
+   "action": "open",
+   "from_clipboard": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "open",
+   "from_clipboard": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Continue to Beta {run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Join a workspace",
+   "shot": true
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Workspace name",
+   "arg": [
+    "Be"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Workspace name",
+   "arg": [
+    "ta {run.id}"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Workspace name",
+   "shot": true,
+   "value": "Be"
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Workspace name",
+   "value": "ta {run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cancel",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  }
+ ]
+}

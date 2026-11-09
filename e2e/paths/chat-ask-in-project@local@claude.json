@@ -1,0 +1,56 @@
+{
+ "entry": "chat-ask-in-project",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "In one sentence, what is a git commit? ask-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "role": "button",
+   "name": "Cost",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "just now",
+   "shot": true
+  }
+ ]
+}

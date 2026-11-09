@@ -1,0 +1,83 @@
+{
+ "entry": "agents-delete-agent",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "v2-trial-20261101",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New agent"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run on this computer",
+   "within": "group:Where does this agent run?"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start blank",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "arg": [
+    "Throwaway {run.id}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "Throwaway {run.id}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Instructions",
+   "value": "Answer in as few words as possible."
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create agent",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "More",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Delete agent"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete",
+   "within": "alertdialog",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

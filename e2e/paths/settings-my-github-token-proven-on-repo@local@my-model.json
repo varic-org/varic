@@ -1,0 +1,128 @@
+{
+ "entry": "settings-my-github-token-proven-on-repo",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Edit",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "GitHub repository",
+   "arg": [
+    "{fixture.repo-local.full_name}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Edit"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "GitHub repository",
+   "value": "{fixture.repo-local.full_name}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "This computer",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "ghp_\u2026 or github_pat_\u2026",
+   "value_from": "secret.TESTING_AGENTS_GITHUB_TOKEN"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect GitHub"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Edit"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "GitHub repository",
+   "value": ""
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  }
+ ]
+}

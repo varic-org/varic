@@ -1,0 +1,173 @@
+"""A workspace's model keys (CONTRACT.md D3): list them by name, save one, remove one.
+
+What every project in the workspace spends when it holds no key of that provider, and what
+work with no project spends. Any active member manages them: the keys serve everyone in the
+workspace. Anthropic's API key and Claude subscription token are an identity, so they land on
+a workspace `Connection` (`project` NULL); the other vendors on `WorkspaceCredential`. Never
+read back: the answer names providers, never a key.
+"""
+
+from __future__ import annotations
+
+import httpx
+from django.conf import settings
+from django.utils import timezone
+
+from agents_core import login as logins
+from agents_core import models as agent_models
+from credentials_core import (
+    ANTHROPIC,
+    ANTHROPIC_API_KEY,
+    ANTHROPIC_SUBSCRIPTION,
+    GITHUB,
+    GITHUB_PAT,
+    record_state,
+    stamps,
+    unasked,
+)
+
+from . import github_probe, providers
+from .credresolve import (
+    WORKSPACE,
+    clear_one_secret,
+    clear_secret,
+    github_token_for,
+    resolved_keys,
+    subscription_token_for,
+    write_secret,
+)
+from .credresolve.store import preferred_rows
+from .models import WorkspaceCredential, WorkspaceMembership
+
+KEYED = providers.keyed()
+#: The provider name a Claude subscription token is saved and removed under.
+SUBSCRIPTION = providers.SUBSCRIPTION
+LABELS = {**{p: providers.label(p) for p in KEYED},
+          SUBSCRIPTION: providers.method(ANTHROPIC, SUBSCRIPTION)['label']}  # fmt: skip
+
+
+def can_edit(user, workspace) -> bool:
+    return WorkspaceMembership.objects.filter(
+        workspace=workspace, user=user, status=WorkspaceMembership.Status.ACTIVE
+    ).exists()
+
+
+def out(user, workspace) -> dict:
+    """Names only: a saved key is never read back."""
+    saved = {p for p, (_, whose) in resolved_keys(None, workspace=workspace).items()
+             if whose == WORKSPACE}  # fmt: skip
+    if subscription_token_for(None, workspace=workspace):
+        saved.add(SUBSCRIPTION)
+    return {
+        'workspace': workspace.name if workspace else '',
+        'can_edit': bool(workspace) and can_edit(user, workspace),
+        # Whether a Claude subscription token may be saved here at all (the desktop app).
+        'subscription_store': bool(settings.MODEL_ACCESS_SUBSCRIPTION_STORE),
+        'keys': [{'provider': p, 'label': LABELS[p]} for p in (*KEYED, SUBSCRIPTION) if p in saved],
+    }
+
+
+def _guard(user, workspace):
+    if workspace is None or not can_edit(user, workspace):
+        raise PermissionError('Only a member of the workspace can change its model keys.')
+
+
+def _check(provider: str, key: str) -> None:
+    try:
+        agent_models.fetch(logins.from_key(provider, key))
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403):
+            raise ValueError(f'{LABELS[provider]} refused that key.') from None
+    except (httpx.HTTPError, KeyError, NotImplementedError):
+        pass
+
+
+def check(user, workspace, provider: str, key: str) -> str:
+    """Everything `save` refuses, the vendor's own check included: the key to `write`."""
+    _guard(user, workspace)
+    key = str(key or '').strip()
+    if provider not in (*KEYED, SUBSCRIPTION) or not key:
+        raise ValueError('Pick a provider and paste its API key.')
+    if provider != SUBSCRIPTION:
+        _check(provider, key)
+    elif not settings.MODEL_ACCESS_SUBSCRIPTION_STORE:
+        raise ValueError('This server does not store Claude subscription tokens.')
+    return key
+
+
+def write(user, workspace, provider: str, key: str) -> None:
+    """A key `check` passed: DB writes only, so a caller's transaction holds no network call."""
+    if provider == SUBSCRIPTION:
+        write_secret(None, ANTHROPIC, key, ANTHROPIC_SUBSCRIPTION, workspace=workspace, owner=user)
+    elif provider == ANTHROPIC:
+        write_secret(None, ANTHROPIC, key, workspace=workspace, owner=user)
+    else:
+        row = WorkspaceCredential.of(workspace, create=True)
+        row.extra_provider_keys = {**row.extra_provider_keys, provider: key}
+        row.save()
+
+
+def save(user, workspace, provider: str, key: str) -> dict:
+    """One key for the whole workspace, checked with its vendor first."""
+    write(user, workspace, provider, check(user, workspace, provider, key))
+    return out(user, workspace)
+
+
+def remove(user, workspace, provider: str) -> dict:
+    _guard(user, workspace)
+    if provider in (SUBSCRIPTION, ANTHROPIC):
+        # One secret off the row, the other kept; a row left holding nothing goes.
+        kind = ANTHROPIC_SUBSCRIPTION if provider == SUBSCRIPTION else ANTHROPIC_API_KEY
+        clear_one_secret(None, ANTHROPIC, kind, workspace=workspace)
+    elif (row := WorkspaceCredential.of(workspace)) is not None:
+        row.extra_provider_keys = {
+            k: v for k, v in row.extra_provider_keys.items() if k != provider
+        }
+        row.save()
+    return out(user, workspace)
+
+
+#: Hosted keeps the team's GitHub only (Integrations); a person's own stays on their computer.
+MY_GITHUB_HERE = ('Your own GitHub is kept on your own computer: connect it in the Varic '
+                  'desktop app under Settings, This computer.')  # fmt: skip
+
+
+def my_github(user, workspace) -> dict:
+    """The person's own GitHub on this computer: connected or not, and its check `state` as an
+    Integrations row has it (`unchecked` when GitHub was never asked), never the token."""
+    _mine(user, workspace)
+    if not github_token_for(None, workspace=workspace):
+        return {'connected': False, 'state': ''}
+    rows = preferred_rows(None, GITHUB, workspace)
+    return {'connected': True, 'state': record_state(rows[0].public_config if rows else {})}
+
+
+def save_my_github(user, workspace, token: str) -> dict:
+    _mine(user, workspace)
+    token = str(token or '').strip()
+    if not token:
+        raise ValueError('Paste a GitHub token.')
+    verdict = github_probe.probe(workspace.id, GITHUB_PAT, token)
+    if verdict is not None and not verdict.unreached and not verdict.ok:
+        raise ValueError(f'GitHub refused that token. {verdict.error}'.strip())
+    row = write_secret(None, GITHUB, token, workspace=workspace, owner=user)
+    # Kept unasked (no repo to prove it on) reads as not checked, never as refused.
+    row.public_config = (
+        unasked(row.public_config)
+        if verdict is None or verdict.unreached
+        else {**(row.public_config or {}), **stamps(verdict, timezone.now().isoformat())}
+    )
+    row.save(update_fields=['public_config'])
+    return my_github(user, workspace)
+
+
+def remove_my_github(user, workspace) -> dict:
+    _mine(user, workspace)
+    clear_secret(None, GITHUB, workspace=workspace)
+    return my_github(user, workspace)
+
+
+def _mine(user, workspace):
+    if not settings.PERSONAL_LOGINS_STORE:
+        raise ValueError(MY_GITHUB_HERE)
+    _guard(user, workspace)

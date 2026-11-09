@@ -1,0 +1,18 @@
+npx lint-staged
+
+# Whole-repo, index-based, ~1s. Not part of lint-staged because the ceiling is a property
+# of the tree, not of the files you happened to touch: deleting one file can leave a stale
+# baseline entry that this catches and a per-file hook never would.
+#
+# Resolved rather than run via its `#!/usr/bin/env python3` shebang: on Windows `python3`
+# is a Microsoft Store alias that prints an install ad and exits 49, so every commit failed
+# with "Python was not found" and a husky code that named no cause. It is ON PATH, so a
+# `command -v` test passes — only executing a candidate proves it is really Python.
+for _c in python3 python py; do
+  command -v "$_c" >/dev/null 2>&1 || continue
+  "$_c" -c 'import sys' >/dev/null 2>&1 && { PY="$_c"; break; }
+done
+[ -n "${PY:-}" ] || { echo "pre-commit: no working Python 3 found (tried python3, python, py)"; exit 1; }
+"$PY" infra/scripts/check_file_size.py
+# Same shape, same reason: what the public tree may not say is a property of the tree.
+[ -f infra/scripts/check_public_words.py ] && "$PY" infra/scripts/check_public_words.py

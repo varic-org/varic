@@ -1,0 +1,16 @@
+[
+  {
+    "name": "vite-canary",
+    "path": "../basket/vite-canary",
+    "expect": "ok",
+    "why": "§4.2 check-7 EROFS alarm. MUST reach ok / login_wall / needs_backend — NEVER boot_timeout.",
+    "screens": [{ "name": "home", "route": "/" }]
+  },
+  {
+    "name": "nextjs-canary",
+    "path": "../basket/nextjs-canary",
+    "expect": "ok",
+    "why": "§4.2 check-7 EROFS alarm. MUST reach ok / login_wall / needs_backend — NEVER boot_timeout.",
+    "screens": [{ "name": "home", "route": "/" }]
+  }
+]

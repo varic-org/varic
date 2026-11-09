@@ -1,0 +1,5 @@
+[
+  {"match": "(?i)say (?P<word>\\w+)", "reply": "\\g<word>!"},
+  {"match": "call it", "tool_call": {"name": "lookup", "arguments": {"q": 1}}},
+  {"match": "boom", "status": 503, "error": "down"}
+]

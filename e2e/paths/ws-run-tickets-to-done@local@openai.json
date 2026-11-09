@@ -1,0 +1,51 @@
+{
+ "entry": "ws-run-tickets-to-done",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "exact": true,
+   "arg": [
+    "project"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open workstream ws-{run.id}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run all ready (2)",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "2/2 done",
+   "shot": true,
+   "timeout": 600.0
+  }
+ ]
+}

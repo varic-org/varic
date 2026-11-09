@@ -1,0 +1,69 @@
+{
+ "entry": "create-local-project",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Local Runs on this machine"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "value": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "arg": [
+    "{run.folder}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Initialize git repo in"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "ChatGPT GPT"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  }
+ ]
+}

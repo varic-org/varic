@@ -1,0 +1,61 @@
+import api from './axios'
+
+export * from './connectionTypes'
+import type { Connection, ConnectionIn } from './connectionTypes'
+import { isWorkspaceScope } from './devtoolsService/chatTypes'
+import type { ChatScope } from './devtoolsService/chatTypes'
+
+const BASE = '/api/agent/workflow/connections'
+
+/** Where connections are listed or made: a project (its own rows and its workspace's), or the
+ *  workspace. A new one always lands on the workspace — integrations connect once. */
+export type ConnectionScope = ChatScope
+export const scopeParams = (scope: ConnectionScope) =>
+  (isWorkspaceScope(scope) ? { workspace_id: scope.workspaceId } : { project_id: scope })
+
+export const connectionService = {
+  list: (scope: ConnectionScope, integration?: string): Promise<Connection[]> =>
+    api.get(`${BASE}/`, { params: { ...scopeParams(scope), ...(integration ? { integration } : {}) } })
+      .then(r => r.data as Connection[]),
+
+  create: (payload: ConnectionIn): Promise<Connection> =>
+    api.post(`${BASE}/`, payload).then(r => r.data as Connection),
+
+  update: (connId: number, payload: ConnectionIn): Promise<Connection> =>
+    api.put(`${BASE}/${connId}/`, payload).then(r => r.data as Connection),
+
+  // project_id scopes the delete to the owning project on the local orchestrator (the cloud
+  // backend ignores it).
+  remove: (connId: number, projectId?: number): Promise<void> =>
+    api.delete(`${BASE}/${connId}/`, { params: projectId ? { project_id: projectId } : {} }).then(() => undefined),
+
+  // Ask the vendor whether this connection's secret actually works, and stamp the answer
+  // ONTO THE ROW (`validated_at` / `validation_error` / `token_scopes` in `public_config`).
+  // Validation state has to travel with the secret: a gate reading "is set" off one record
+  // and "was validated" off another is the two-store defect wearing a different hat.
+  validate: (connId: number, projectId?: number): Promise<Connection> =>
+    api.post(`${BASE}/${connId}/validate/`, {}, { params: projectId ? { project_id: projectId } : {} })
+      .then(r => r.data as Connection),
+
+  // Turn a connection off, or back on. ITS OWN ROUTE on both planes, never a field on the
+  // PUT: a PUT replaces the vendor config, so a toggle would have to resend a host and a
+  // port it does not hold, and a form save that omitted the field would turn the connection
+  // back on. Turning off keeps the address, the config and the secret — `remove` is what
+  // destroys the secret.
+  setEnabled: (connId: number, enabled: boolean, projectId?: number): Promise<Connection> =>
+    api.post(`${BASE}/${connId}/enabled/`, { enabled },
+      { params: projectId ? { project_id: projectId } : {} })
+      .then(r => r.data as Connection),
+
+  // R293. Addressed to the LOSING row — it is the one carrying `conflict_winner_id`, so it
+  // is the only one of the pair that can find its partner. `winner_id` is the row the user
+  // chose to keep; the other one's secret is destroyed, which is why the caller confirms.
+  resolveConflict: (connId: number, winnerId: number, projectId?: number): Promise<Connection> =>
+    api.post(`${BASE}/${connId}/resolve-conflict/`, { winner_id: winnerId },
+      { params: projectId ? { project_id: projectId } : {} })
+      .then(r => r.data as Connection),
+
+  // "Add to Slack" OAuth — returns the Slack consent URL to navigate to. 503 if OAuth isn't configured.
+  slackOAuthStart: (scope: ConnectionScope): Promise<string> =>
+    api.get('/api/agent/workflow/slack/oauth/start/', { params: scopeParams(scope) }).then(r => r.data.url as string),
+}

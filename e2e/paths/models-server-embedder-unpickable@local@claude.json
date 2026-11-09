@@ -1,0 +1,172 @@
+{
+ "entry": "models-server-embedder-unpickable",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "arg": [
+    "embed-{run.id}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "embed-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "role": "button",
+   "name": "Choose folder\u2026",
+   "arg": [
+    "{run.folder}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "My model A model server"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect",
+   "within": "region:My model"
+  },
+  {
+   "action": "fill",
+   "label": "Server URL",
+   "value": "{fixture.model-server.url}"
+  },
+  {
+   "action": "fill",
+   "label": "API key",
+   "value": "{fixture.model-embed-only.key}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Test server"
+  },
+  {
+   "action": "wait",
+   "text": "Everything stayed on your server",
+   "timeout": 240000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done"
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "This project only"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "embed-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Show My model models",
+   "within": "region:My model"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model:"
+  },
+  {
+   "action": "fill",
+   "label": "Search models",
+   "value": "fx"
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "{fixture.model-embed-only.embed_model}",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "{fixture.model-server-2.chat_model}",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "entry": "projects-rename-cloud-project",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Edit"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "cloud-renamed-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

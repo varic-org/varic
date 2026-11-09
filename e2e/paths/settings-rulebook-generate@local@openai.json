@@ -1,0 +1,82 @@
+{
+ "entry": "settings-rulebook-generate",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rulebook",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Generate again",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Generation complete",
+   "shot": true,
+   "timeout": 600000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "User",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Edit",
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "shot": true,
+   "arg": [
+    "- Name every branch after agents-{run.base}-{run.variant}."
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "shot": true,
+   "value": "- Name every branch after agents-{run.base}-{run.variant}."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

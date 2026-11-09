@@ -1,0 +1,146 @@
+{
+ "entry": "ws-review-reads-real-diff",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "label": "Workstream name",
+   "value": "ws-{run.cell}-rv"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add ticket"
+  },
+  {
+   "action": "select",
+   "label": "Type",
+   "arg": [
+    "backend"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "What to do",
+   "value": "Add const.py defining PI = 3.14159 and nothing else."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run all ready (1)",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Done",
+   "timeout": 900.0
+  },
+  {
+   "action": "wait",
+   "text": "1/1 done",
+   "timeout": 880.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Changes",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close Changes"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Review",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Review this workstream's changes. If they are correct, say there is nothing to fix."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Changes",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

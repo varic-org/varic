@@ -1,0 +1,27 @@
+{
+ "entry": "sign-in-cloud",
+ "target": "cloud",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email",
+   "value": "{persona.owner.email}"
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.owner.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in",
+   "shot": true
+  }
+ ]
+}

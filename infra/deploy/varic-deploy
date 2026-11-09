@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# /usr/local/sbin/varic-deploy (root:root 0755) — the ONE way the prod box is updated.
+#
+#   sudo varic-deploy check  <x.y.z>   # what an update to that release would do; changes nothing
+#   sudo varic-deploy update <x.y.z>   # `varic update --version x.y.z`, the path every self-hosted server takes
+#
+# The box runs the images release.yml built, pushed, signed and pinned at get.varic.ai/v/<x.y.z>
+# (R684): no clone, no build. The version is the only thing a caller chooses; the digests come
+# from get.varic.ai and the installer verifies every pulled image's signature, so the ssh key
+# that can say "update" cannot say which bytes run.
+#
+# Reached three ways, all the same code: release.yml's `deploy` ssh key (forced into
+# varic-deploy-ssh, which can run only this, only these words), a maintainer's
+# `deploy-all.sh prod`, and a human on the box. Setup: docs/RUNNER_SETUP.md, "Releases from
+# GitHub Actions".
+#
+# The update runs in a transient systemd unit, not as this process's child: a dropped ssh
+# session kills its own processes, and a deploy cut off between migrate and `up -d` is the
+# worst state a box can be in. The unit's output is teed (to the caller while it is there,
+# and to /var/log/varic-deploy/ always), and tee -p keeps going when the caller is gone.
+set -euo pipefail
+R="${VARIC_ROOT:-}"
+# VARIC_ROOT (and the PATH kept with it) is the test harness's: sudo's env_reset drops both.
+PATH="${R:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+umask 022
+
+OPT="$R/opt/varic"
+TOKEN_FILE="$R/etc/varic/registry-token"
+LOG_DIR="$R/var/log/varic-deploy"
+GET="${VARIC_GET_URL:-https://get.varic.ai}"
+
+mode="${1:-}" version="${2:-}"
+case "$mode" in
+  check|update) ;;
+  *) echo "usage: varic-deploy check|update <x.y.z>" >&2; exit 2 ;;
+esac
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: varic-deploy $mode <x.y.z> (got '${version}')" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "varic-deploy: must run as root (sudo -n $0 $mode $version)" >&2; exit 2; }
+
+# A box still on the old git checkout has no release layout: the one-time move comes first.
+if [ ! -e "$OPT/.installed" ]; then
+  echo "✗ $OPT is not an installed varic (no $OPT/.installed). A box on the old git checkout moves once with
+  infra/scripts/selfhost/migrate_clone.sh (docs/RUNNER_SETUP.md, \"Moving the prod box onto the images\")." >&2
+  exit 3
+fi
+current="$(tr -d '[:space:]' <"$OPT/current/VERSION")"
+
+exec 9>"$R/run/varic-deploy.lock"
+flock -n 9 || { echo "✗ another varic-deploy holds /run/varic-deploy.lock" >&2; exit 4; }
+# The lock dies with this process; the unit it started may not have. Never start a second.
+if systemctl list-units --plain --no-legend --state=activating,active 'varic-deploy-*' | grep -q .; then
+  echo "✗ a varic-deploy unit is still running (its ssh session was dropped):" >&2
+  systemctl list-units --plain --no-legend 'varic-deploy-*' >&2
+  echo "  Follow it: journalctl -fu <unit>, or the newest file in $LOG_DIR" >&2
+  exit 4
+fi
+
+args=(--version "$version")
+[ ! -f "$TOKEN_FILE" ] || args+=(--registry-token-file "$TOKEN_FILE")
+
+if [ "$mode" = check ]; then
+  echo "check: $current -> $version"
+  if curl -fsS -o /dev/null "$GET/v/$version"; then
+    echo "  $GET/v/$version serves the pinned installer"
+  else
+    echo "  $GET/v/$version does not answer yet (a dry run pins nothing)"
+  fi
+  [ -f "$TOKEN_FILE" ] || echo "  no $TOKEN_FILE: pulls go to ghcr.io without a token (private images will refuse)"
+  exit 0
+fi
+
+unit="varic-deploy-$(date -u +%Y%m%d%H%M%S)"
+mkdir -p "$LOG_DIR"
+echo "==> $current -> $version in unit $unit (log: $LOG_DIR/$unit.log)"
+# shellcheck disable=SC2016  # $LOG expands inside the unit, from --setenv
+exec systemd-run --quiet --wait --pipe --collect --unit "$unit" \
+  --working-directory="$OPT/current" \
+  --setenv=PATH="$PATH" --setenv=LOG="$LOG_DIR/$unit.log" \
+  /bin/bash -c 'set -o pipefail; /usr/local/bin/varic update "$@" 2>&1 | tee -p "$LOG"' varic-deploy "${args[@]}"

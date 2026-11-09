@@ -1,0 +1,40 @@
+{
+  "_": "THE short-name rule for a model a server serves. devtools/harness/autopick.py reads it; apps/frontend/src/components/ModelPicker/shortName.ts says the same pattern, and its test fails when the two differ. Both planes' tests run these vectors.",
+  "tag": "-(?:\\d+bit|bf16|fp16|fp8|fp32|int4|int8|gguf|awq|gptq|mlx|q\\d(?:_[a-z0-9]+)*|a\\d+(?:\\.\\d+)?b)$",
+  "vectors": [
+    [
+      "mlx-community/Qwen3.6-35B-A3B-6bit",
+      "Qwen3.6-35B"
+    ],
+    [
+      "TheBloke/Llama-3-8B-Instruct-GGUF",
+      "Llama-3-8B-Instruct"
+    ],
+    [
+      "qwen2.5-coder-7b-Q4_K_M",
+      "qwen2.5-coder-7b"
+    ],
+    [
+      "org/model-bf16-AWQ",
+      "model"
+    ],
+    [
+      "llama3:8b",
+      "llama3:8b"
+    ]
+  ],
+  "collisions": [
+    [
+      [
+        "a/Qwen3-8B-4bit",
+        "b/Qwen3-8B-8bit",
+        "c/Gemma-2-MLX"
+      ],
+      [
+        "a/Qwen3-8B-4bit",
+        "b/Qwen3-8B-8bit",
+        "Gemma-2"
+      ]
+    ]
+  ]
+}

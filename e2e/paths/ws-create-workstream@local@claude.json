@@ -1,0 +1,71 @@
+{
+ "entry": "ws-create-workstream",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "arg": [
+    "ws-{run.id}-{run.variant}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "value": "ws-{run.id}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  }
+ ]
+}

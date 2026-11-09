@@ -1,0 +1,93 @@
+{
+ "entry": "chat-general-plain-answer",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "arg": [
+    "What can this project do for someone using it? plain-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "What can this project do for someone using it? plain-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Which file is that in? Show me the code."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "value": "tech-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Chat",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "What can this project do for someone using it? tech-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  }
+ ]
+}

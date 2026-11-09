@@ -1,0 +1,141 @@
+{
+ "entry": "setup-one-yes-per-kind-delete-every-time",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Setup repo"
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "Manual"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "arg": [
+    "New task, forget the earlier ones. Write a docker-compose.yml with one service named web using the public image nginx:alpine, publishing port 8809 to 80. Then run these one at a time, in order, exactly: `docker compose up -d`, `docker compose restart`, `docker compose ps`, `docker compose down`, `docker compose up -d`, `docker compose down`, `docker compose up -d`. Working means http://{fixture.shop-db.host_local}:8809 answers 200."
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "value": "New task, forget the earlier ones. Write a docker-compose.yml with one service named web using the public image nginx:alpine, publishing port 8809 to 80. Then run these one at a time, in order, exactly: `docker compose up -d`, `docker compose restart`, `docker compose ps`, `docker compose down`, `docker compose up -d`, `docker compose down`, `docker compose up -d`. Working means http://{fixture.shop-db.host_local}:8809 answers 200."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Allow Recommended"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send answers",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Allow",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send answers",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Allow",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send answers",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "End the setup session",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Set up again"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "value": "Run `docker compose up -d` once more, then `docker compose down`. Working means http://{fixture.shop-db.host_local}:8809 answers 200 after the up."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Allow Recommended"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send answers",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Allow",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send answers",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "End the setup session",
+   "shot": true
+  }
+ ]
+}

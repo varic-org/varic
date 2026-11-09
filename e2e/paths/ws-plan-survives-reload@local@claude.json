@@ -1,0 +1,154 @@
+{
+ "entry": "ws-plan-survives-reload",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "text": "New workstream"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "value": "ws-{run.cell}-plan"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Plan",
+   "nth": 1,
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Plan a tiny Python module greet.py with hello(name). One ticket."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Created plan",
+   "timeout": 240000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Created plan: Create greet.py module with hello() function \u2014 open the plan pane",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "textbox",
+   "name": "Plan markdown source"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Meta+ArrowDown"
+   ]
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Enter"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Plan markdown source",
+   "value": "EDITED {run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Meta+r"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Created plan: Create greet.py module with hello() function \u2014 open the plan pane",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Restore original",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close plan"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Is 2 + 2 equal to 4? Answer yes or no, no plan."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  }
+ ]
+}

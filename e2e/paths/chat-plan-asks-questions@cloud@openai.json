@@ -1,0 +1,150 @@
+{
+ "entry": "chat-plan-asks-questions",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "arg": [
+    "ask-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Rename"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "value": "ask-{run.cell}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Enter"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect an AI provider",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Project default"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Sol"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Plan mode",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Plan saving todos for a small todo app. I have NOT decided where they are stored or whether users sign in \u2014 ask me those before you choose."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "In the app\u2019s backend/database",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skip",
+   "nth": 1,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send answers",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "text": "Your answers",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Plan saving todos",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "text": "Your answers",
+   "shot": true
+  }
+ ]
+}

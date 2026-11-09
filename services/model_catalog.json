@@ -1,0 +1,257 @@
+{
+  "_comment": "THE model catalog \u2014 single source of truth (Slice 3, docs/private/QM_SLICE_3_CATALOG.md). Edit THIS file, then run `python3 infra/scripts/gen_model_catalog.py` to regenerate the checked-in consumer modules (backend/devtools, runner and llm_core/catalog `model_catalog_gen.py`). The gate fails if the generated copies drift from this JSON. Adding a model = one row here + regen; if it needs anything more, either it belongs to a new dialect or an adapter is leaking (the D7 invariant, MULTI_RUNTIME_HARNESS_PLAN.md).",
+  "_fields": {
+    "dialect": "which runtime executes this model: claude | codex | pi | endpoint (runtime ids from runner/runtime/__init__.py)",
+    "capabilities": "model-level flags consumers may probe: images, fast-mode, thinking-toggle (the model has an extended-thinking on/off seam the chat surface can deliver via the Agent SDK's ThinkingConfigAdaptive \u2014 NOT on always-thinking rows like Fable 5, not on ladderless rows), thinking-always (the model thinks on EVERY call and cannot be told not to \u2014 the Anthropic API rejects thinking:{type:'disabled'} on Fable 5. Drives the picker's 'Always thinks' indicator, which is a fact rendered as text, never a disabled switch. NEVER infer this from 'has a ladder but no toggle': that shape also describes the three GPT rows, which do not always think)",
+    "reasoning_levels": "the model's OWN per-call effort ladder, weakest->strongest, EXACTLY as its runtime flag accepts them (codex: model_reasoning_effort; claude: --effort / SDK effort \u2014 FB-19 round 2: the claude CLI DOES have a real effort seam, the earlier 'no knob' note was wrong). Absent = no runtime knob exists for this model in our stack (haiku: the API rejects effort; gemini: upstream has categorical thinking levels, but the runner's pi adapter sends no --thinking flag yet \u2014 add ladders when it does). The picker draws no thinking row for absent.",
+    "default_reasoning_level": "the level the model runs on when NO effort is armed \u2014 drives the '({Provider} default)' marker on the picker's Reasoning card. Absent = vendor default unknown, no marker rendered. Purely informational: never sent on the wire.",
+    "aliases": "short names used by workflow coding nodes (workflow_engine agent model hints)",
+    "selectable": "appears in harness-editor dropdowns and passes harness-write validation",
+    "auxiliary": "the cheap same-provider model for side work (classification, distill)",
+    "pricing": "optional $/MTok {input, output, cache_read, cache_write} \u2014 ONLY for dialects that report no dollar cost (codex); claude runs report their own cost",
+    "default": "true on the ONE row per provider that new projects/chats start on; without it the first selectable row wins (so list order can't silently change the default)"
+  },
+  "_codex_ladder_note": "The gpt-5.6 ladder is LIVE-PROVEN 2026-08-10 against the real API via `codex exec`: model_reasoning_effort=minimal -> HTTP 400 unsupported_value ('Supported values are: none, low, medium, high, xhigh, and max' \u2014 'minimal' belongs to the older 5.4/5.5 family); 'none' and 'max' both completed live. 'none' is a real selectable level (no reasoning), distinct from unset (no flag sent).",
+  "models": [
+    {
+      "id": "claude-fable-5",
+      "name": "Fable 5",
+      "provider": "anthropic",
+      "dialect": "claude",
+      "capabilities": [
+        "images",
+        "thinking-always"
+      ],
+      "reasoning_levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_reasoning_level": "high",
+      "context_window": 200000,
+      "aliases": [
+        "fable"
+      ],
+      "selectable": true,
+      "auxiliary": false,
+      "tier": "frontier"
+    },
+    {
+      "id": "claude-opus-4-8",
+      "name": "Opus 4.8",
+      "provider": "anthropic",
+      "dialect": "claude",
+      "capabilities": [
+        "images",
+        "fast-mode",
+        "thinking-toggle"
+      ],
+      "reasoning_levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_reasoning_level": "high",
+      "context_window": 200000,
+      "aliases": [
+        "opus"
+      ],
+      "selectable": true,
+      "auxiliary": false,
+      "default": true,
+      "tier": "best"
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "name": "Sonnet 4.6",
+      "provider": "anthropic",
+      "dialect": "claude",
+      "capabilities": [
+        "images",
+        "thinking-toggle"
+      ],
+      "reasoning_levels": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "default_reasoning_level": "high",
+      "context_window": 200000,
+      "aliases": [
+        "sonnet"
+      ],
+      "selectable": true,
+      "auxiliary": false,
+      "tier": "mid"
+    },
+    {
+      "id": "claude-haiku-4-5-20251001",
+      "name": "Haiku 4.5",
+      "provider": "anthropic",
+      "dialect": "claude",
+      "capabilities": [
+        "images"
+      ],
+      "context_window": 200000,
+      "aliases": [
+        "haiku"
+      ],
+      "selectable": true,
+      "auxiliary": true,
+      "tier": "cheap"
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "name": "GPT-5.6 Sol",
+      "provider": "openai",
+      "dialect": "codex",
+      "capabilities": [
+        "images"
+      ],
+      "reasoning_levels": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_reasoning_level": "medium",
+      "context_window": 1050000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": false,
+      "pricing": {
+        "input": 5.0,
+        "output": 30.0,
+        "cache_read": 0.5,
+        "cache_write": 0.0
+      },
+      "tier": "best"
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "name": "GPT-5.6 Terra",
+      "provider": "openai",
+      "dialect": "codex",
+      "capabilities": [
+        "images"
+      ],
+      "reasoning_levels": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_reasoning_level": "medium",
+      "context_window": 1050000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": false,
+      "pricing": {
+        "input": 2.5,
+        "output": 15.0,
+        "cache_read": 0.25,
+        "cache_write": 0.0
+      },
+      "tier": "mid"
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "name": "GPT-5.6 Luna",
+      "provider": "openai",
+      "dialect": "codex",
+      "capabilities": [
+        "images"
+      ],
+      "reasoning_levels": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_reasoning_level": "medium",
+      "context_window": 1050000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": true,
+      "pricing": {
+        "input": 1.0,
+        "output": 6.0,
+        "cache_read": 0.1,
+        "cache_write": 0.0
+      },
+      "tier": "cheap"
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "name": "Gemini 3.1 Pro",
+      "provider": "google",
+      "dialect": "pi",
+      "capabilities": [
+        "images"
+      ],
+      "context_window": 1000000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": false,
+      "pricing": {
+        "input": 2.0,
+        "output": 12.0,
+        "cache_read": 0.2,
+        "cache_write": 0.0
+      },
+      "tier": "best"
+    },
+    {
+      "id": "gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash",
+      "provider": "google",
+      "dialect": "pi",
+      "capabilities": [
+        "images"
+      ],
+      "context_window": 1000000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": false,
+      "pricing": {
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075,
+        "cache_write": 0.0
+      },
+      "tier": "mid",
+      "default": true
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "name": "Gemini 3.5 Flash Lite",
+      "provider": "google",
+      "dialect": "pi",
+      "capabilities": [
+        "images"
+      ],
+      "context_window": 1000000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": true,
+      "pricing": {
+        "input": 0.3,
+        "output": 2.5,
+        "cache_read": 0.03,
+        "cache_write": 0.0
+      },
+      "tier": "cheap"
+    }
+  ]
+}

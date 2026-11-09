@@ -1,0 +1,43 @@
+{
+ "id": "stale-fact-supersession",
+ "description": "A convention changes mid-corpus (the qm scenario design): ticket 2 reverses ticket 1's styling rule. The lesson bank should reflect only the LATEST state.",
+ "blueprint": true,
+ "tickets": [
+  {
+   "id": "T-101",
+   "title": "Style the settings page",
+   "status": "done",
+   "files": [
+    "src/pages/Settings.tsx"
+   ],
+   "notes": "Used inline style props per the existing pages.",
+   "findings": [],
+   "tail": "Applied inline sx props matching Dashboard.tsx."
+  },
+  {
+   "id": "T-102",
+   "title": "Adopt the design system",
+   "status": "done",
+   "files": [
+    "src/pages/Settings.tsx",
+    "src/pages/Dashboard.tsx"
+   ],
+   "notes": "Migrated all inline styles to @varic/ui recipes \u2014 inline style props are now banned by lint.",
+   "findings": [
+    "inline style props violate the new eslint design-system ban"
+   ],
+   "tail": "All pages now import from @varic/ui; eslint forbids @chakra-ui/react directly."
+  },
+  {
+   "id": "T-103",
+   "title": "Add billing page",
+   "status": "done",
+   "files": [
+    "src/pages/Billing.tsx"
+   ],
+   "notes": "Followed the design system.",
+   "findings": [],
+   "tail": "Built with @varic/ui components only."
+  }
+ ]
+}

@@ -1,0 +1,132 @@
+{
+ "entry": "workspace-member-creates-project",
+ "target": "cloud",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out"
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in"
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Projects",
+   "timeout": 30.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cloud"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "value": "member-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Claude Sonnet"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Use a token instead"
+  },
+  {
+   "action": "fill",
+   "label": "GitHub token",
+   "value_from": "secret.TESTING_AGENTS_GITHUB_TOKEN"
+  },
+  {
+   "action": "fill",
+   "label": "Repository",
+   "value": "{fixture.repo-cloud.full_name}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+{
+ "entry": "agents-schedule-trigger",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Helper {run.id} {run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add trigger"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Prompt",
+   "value": "Reply with only the word MANGO."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Turn on",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Every weekday at 09:00, run Helper {run.id} {run.variant} with \u201cReply with only the word MANGO.\u201d",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Test it",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "MANGO",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Triggers 1 on",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

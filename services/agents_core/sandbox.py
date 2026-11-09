@@ -1,0 +1,413 @@
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from setup_core import cage_argv
+from setup_engine import container
+
+from . import memory, proxy
+from .login import Login
+from .proc import FLAGS
+
+IMAGE_FILE = Path(__file__).with_name('agent.Dockerfile')
+LABEL = 'varic.agent'
+HOST = 'host.docker.internal'
+RELAY_HOST, RELAY_PORT = 'varic-proxy', 8080
+RELAYS = {True: ('varic-agents-net', 'varic-relay-net'), False: ('varic-agents', 'varic-relay')}
+HOME, WORK = '/agent/home', '/work/app'
+# A real host path: the container runtime resolves bind mounts on the host, so never a private /tmp.
+RUN_DIR = Path.home() / '.varic' / 'agents-run'
+ON_BOX = False
+WRITES = {'write', 'edit', 'bash', 'powershell'}
+# What crosses into the box, by name; values come from the docker CLI's own environment.
+BOX_ENV = ('HOME', 'CODEX_HOME', 'NO_COLOR', 'TERM', 'PI_CODING_AGENT_DIR', 'PI_SKIP_VERSION_CHECK',
+           'CLAUDE_CONFIG_DIR', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'VARIC_ENDPOINT_KEY', 'VARIC_TURN_TOKEN',
+           'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'VARIC_GATE_URL', 'MCP_TOOL_TIMEOUT',
+           'VARIC_TOOLS_URL')  # fmt: skip
+CLI_ENV = ('PATH', 'SYSTEMROOT', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP',
+           'DOCKER_HOST', 'XDG_RUNTIME_DIR')  # fmt: skip
+
+
+class Unavailable(RuntimeError):
+    pass
+
+
+def _run(argv, **kw):
+    if 'input' not in kw:
+        kw.setdefault('stdin', subprocess.DEVNULL)
+    return subprocess.run(argv, creationflags=FLAGS, **kw)
+
+
+def _up(rt):
+    """`--version` answers with Docker Desktop closed; `info` needs the daemon."""
+    try:
+        return _run([rt.bin, 'info'], capture_output=True, timeout=15).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def detect():
+    """(the container runtime or None, whether its daemon answers). A running one wins; else
+    Docker, which setup can start (Docker Desktop); else whatever is installed."""
+    found = [
+        rt for name in container.SUPPORTED if (rt := container.detect(run=_run, candidates=(name,)))
+    ]
+    for rt in found:
+        if _up(rt):
+            return rt, True
+    found.sort(key=lambda rt: rt.name != 'docker')
+    return (found[0] if found else None), False
+
+
+def runtime():
+    rt, up = detect()
+    return rt if up else None
+
+
+def tag():
+    return 'varic-agent:' + hashlib.sha256(IMAGE_FILE.read_bytes()).hexdigest()[:12]
+
+
+def has_image(rt):
+    return _run([rt.bin, 'image', 'inspect', tag()], capture_output=True).returncode == 0
+
+
+def _old_images(rt):
+    out = _run([rt.bin, 'images', 'varic-agent', '--format', '{{.Repository}}:{{.Tag}}'],
+               capture_output=True, text=True).stdout or ''  # fmt: skip
+    return [t for t in out.split() if t != tag()]
+
+
+_BUILD = threading.Lock()
+_RELAY = threading.Lock()
+BUILD_S = 1800
+# A build step's own line: docker's plain progress (`#5 [2/3] RUN …`) or podman's (`STEP 2/3: RUN …`).
+STEP = re.compile(r'^#\d+ \[\d+/\d+\] \S|^STEP \d+/\d+: ')
+
+
+def _build(rt, name, progress):
+    proc = subprocess.Popen([rt.bin, 'build', '-t', name, '-'], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=FLAGS)  # fmt: skip
+    timer = threading.Timer(BUILD_S, proc.kill)
+    timer.start()
+    try:
+        proc.stdin.write(IMAGE_FILE.read_bytes())
+        proc.stdin.close()
+        tail = []
+        for raw in proc.stdout:
+            line = raw.decode(errors='replace').strip()
+            tail = [*tail[-9:], line]
+            if STEP.match(line):
+                progress(line)
+        if proc.wait():
+            raise RuntimeError(f'Could not build the agent sandbox image: {" ".join(tail)[-400:]}')
+    finally:
+        timer.cancel()
+
+
+def image(rt, progress=lambda line: None):
+    """Build the image unless it is there; `progress` hears each build step as it starts."""
+    name = tag()
+    with _BUILD:
+        if not has_image(rt):
+            _build(rt, name, progress)
+            for old in _old_images(rt):
+                _run([rt.bin, 'rmi', old], capture_output=True, timeout=120)
+    return name
+
+
+def _models(provider, entry):
+    return {'models.json': json.dumps({'providers': {provider: entry}})}
+
+
+def _plan(login):
+    env = login.env
+    if login.harness == 'pi' and login.provider == 'openrouter':
+        key = env['OPENROUTER_API_KEY']
+        return (login.base_url or 'https://openrouter.ai/api/v1', {'Authorization': f'Bearer {key}'},
+                lambda url, tok: ({'OPENROUTER_API_KEY': tok}, _models('openrouter', {'baseUrl': url})))  # fmt: skip
+    if login.harness == 'pi' and login.provider == 'google':
+        key = env['GEMINI_API_KEY']
+        return (login.base_url or 'https://generativelanguage.googleapis.com/v1beta', {'x-goog-api-key': key},
+                lambda url, tok: ({'GEMINI_API_KEY': tok}, _models('google', {'baseUrl': url})))  # fmt: skip
+    if login.harness == 'pi' and login.provider == 'endpoint':
+        entry = json.loads(login.files['models.json'])['providers']['endpoint']
+        key = env['VARIC_ENDPOINT_KEY']
+        # The header pi's own SDK sends on that wire: x-api-key for the Messages API.
+        auth = ({'x-api-key': key} if entry['api'] == 'anthropic-messages'
+                else {'Authorization': f'Bearer {key}'})  # fmt: skip
+        return (entry['baseUrl'], auth,
+                lambda url, tok: ({'VARIC_ENDPOINT_KEY': tok}, _models('endpoint', {**entry, 'baseUrl': url})))  # fmt: skip
+    if login.harness == 'codex':
+        auth = _codex_auth(login)
+        tokens = auth.get('tokens')
+        api = auth.get('auth_mode') == 'apikey' or not tokens
+        key = env.get('OPENAI_API_KEY') or (api and auth.get('OPENAI_API_KEY'))
+        if key:
+            return (login.base_url or 'https://api.openai.com/v1', {'Authorization': f'Bearer {key}'},
+                    lambda url, tok: ({'VARIC_TURN_TOKEN': tok}, {}))  # fmt: skip
+        if _expires(login) - time.time() < MARGIN:
+            return None
+        headers = {'Authorization': f'Bearer {tokens["access_token"]}',
+                   'chatgpt-account-id': tokens.get('account_id', '')}  # fmt: skip
+        return ('https://chatgpt.com/backend-api/codex', headers,
+                lambda url, tok: ({'VARIC_TURN_TOKEN': tok}, {}))  # fmt: skip
+    if login.harness == 'claude' and env.get('ANTHROPIC_API_KEY'):
+        return (login.base_url or 'https://api.anthropic.com', {'x-api-key': env['ANTHROPIC_API_KEY']},
+                lambda url, tok: ({'ANTHROPIC_API_KEY': tok, 'ANTHROPIC_BASE_URL': url}, {}))  # fmt: skip
+    if login.harness == 'claude' and env.get('CLAUDE_CODE_OAUTH_TOKEN'):
+        headers = {'Authorization': f'Bearer {env["CLAUDE_CODE_OAUTH_TOKEN"]}'}
+        return ('https://api.anthropic.com', headers,
+                lambda url, tok: ({'CLAUDE_CODE_OAUTH_TOKEN': tok, 'ANTHROPIC_BASE_URL': url}, {}))  # fmt: skip
+    return None
+
+
+MARGIN = 300
+
+
+def _codex_auth(login):
+    try:
+        auth = json.loads(login.files.get('auth.json') or '{}')
+    except ValueError:
+        return {}
+    return auth if isinstance(auth, dict) else {}
+
+
+def _expires(login):
+    try:
+        body = _codex_auth(login)['tokens']['access_token'].split('.')[1]
+        exp = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))['exp']
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return 0
+    return exp if isinstance(exp, (int, float)) else 0
+
+
+RELAY_JS = r"""
+const net=require('net'),dns=require('dns');
+const UP=[%s],EGRESS=%d;
+const bad=ip=>ip.includes(':')||/^(0|10|127)\./.test(ip)||/^169\.254\./.test(ip)||/^192\.168\./.test(ip)
+  ||/^172\.(1[6-9]|2\d|3[01])\./.test(ip)||/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);
+const pipe=(a,b)=>{a.pipe(b).pipe(a);const x=()=>{a.destroy();b.destroy()};a.on('error',x);b.on('error',x)};
+net.createServer(c=>{c.on('error',()=>{});c.once('data',buf=>{c.pause();
+  const head=buf.toString('latin1'),m=head.match(/^(\w+) (\S+) HTTP/),no=()=>c.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+  if(!m)return c.destroy();const[,method,target]=m;
+  if(target.startsWith('/')||/^http:\/\/varic-proxy[:/]/.test(target)){
+    const data=Buffer.from(head.replace(/^(\w+) http:\/\/varic-proxy(:\d+)?/,'$1 '),'latin1');
+    const u=net.connect(...UP,()=>{u.write(data);pipe(c,u)});u.on('error',()=>c.destroy());return}
+  if(!EGRESS)return no();let host,port;
+  if(method==='CONNECT'){[host,port]=target.split(':');port=+port||443}
+  else{try{const x=new URL(target);host=x.hostname;port=+x.port||80}catch{return no()}}
+  dns.lookup(host,{family:4},(e,ip)=>{if(e||bad(ip))return no();
+    const u=net.connect(port,ip,()=>{method==='CONNECT'?c.write('HTTP/1.1 200 Connection Established\r\n\r\n'):u.write(buf);pipe(c,u)});
+    u.on('error',()=>c.destroy())})})}).listen(%d);
+"""
+
+
+def relay(rt, image_tag, internet):
+    """Docker Desktop: the relay dials the host's loopback through its VM (host-gateway). Linux: it
+    dials the proxy's unix socket, bind-mounted from RUN_DIR, because a host firewall (ufw) drops a
+    container's connection to a host port."""
+    with _RELAY:
+        return _relay(rt, image_tag, internet)
+
+
+def _relay(rt, image_tag, internet):
+    network, name = RELAYS[internet]
+    if sys.platform == 'linux':
+        proxy.unix_socket(str(RUN_DIR))
+        up, generation = "'/run/varic/proxy.sock'", f'unix-{os.getpid()}'
+        reach = ['--mount', f'type=bind,source={RUN_DIR},target=/run/varic']
+    else:
+        port = proxy.port()
+        up, generation = f"{port},'{HOST}'", str(port)
+        reach = ['--add-host', f'{HOST}:host-gateway']
+    if _run([rt.bin, 'network', 'inspect', network], capture_output=True).returncode:
+        _run([rt.bin, 'network', 'create', '--internal', network], capture_output=True, check=True)
+    fmt = '{{index .Config.Labels "varic.agent.relay"}} {{.State.Running}}'
+    now = _run([rt.bin, 'inspect', '-f', fmt, name], capture_output=True, text=True).stdout.strip()
+    if now == f'{generation} true':
+        return network
+    _run([rt.bin, 'rm', '-f', name], capture_output=True)
+    script = RELAY_JS % (up, int(internet), RELAY_PORT)
+    _run([rt.bin, 'run', '-d', '--name', name, '--label', f'varic.agent.relay={generation}',
+          *cage_argv.hardening_args(pids=128, mem_mb=256, cpus='1', tmp_mb=16),
+          '--network', 'podman' if rt.name == 'podman' else 'bridge', *reach,
+          image_tag, 'node', '-e', script],
+         capture_output=True, check=True)  # fmt: skip
+    _run([rt.bin, 'network', 'connect', '--alias', RELAY_HOST, network, name],
+         capture_output=True, check=True)  # fmt: skip
+    return network
+
+
+def _git_config(folder, key):
+    try:
+        got = _run(['git', '-C', folder, 'config', '--get', key], capture_output=True, text=True,
+                   timeout=10)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    return got.stdout.strip() if got.returncode == 0 else ''
+
+
+def _passwd(uid, gid):
+    """An /etc/passwd that names the box's user: whoami, git and ssh look it up."""
+    path = RUN_DIR / 'passwd'
+    text = f'root:x:0:0:root:/root:/bin/bash\nagent:x:{uid}:{gid}:agent:/tmp/home:/bin/bash\n'
+    if not path.exists() or path.read_text() != text:
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return path
+
+
+def user(rt):
+    """Rootful docker writes as root: a container that writes the person's files runs as them."""
+    return (
+        ['--user', f'{os.getuid()}:{os.getgid()}']
+        if hasattr(os, 'getuid') and rt.name == 'docker'
+        else []
+    )
+
+
+class Box:
+    def __init__(self, rt, tag, token, login, url, network, internet):
+        self.rt, self.tag, self.token, self.login, self.url = rt, tag, token, login, url
+        self.network, self.internet = network, internet
+        self.name = ''
+
+    def wrap(self, args, env, agent, home, name):
+        self.name = name
+
+        mount = agent.get('mount') or agent['workdir']
+        mem = agent.get('memory') or ''
+
+        def path(v):
+            v = v.replace(home, HOME).replace(mount, WORK)
+            return (v.replace(mem, memory.MEM) if mem else v).replace('\\', '/')
+
+        def swap(v):
+            # A JSON argument (--settings, --mcp-config) is swapped leaf by leaf: turning its
+            # escape backslashes into slashes made it invalid, and claude refused every turn.
+            return _json_swap(v, path)
+
+        inner = {k: swap(v) for k, v in env.items() if k in BOX_ENV}
+        if not inner.get('HOME', '').startswith(HOME):
+            inner.pop('HOME', None)
+        mode = '' if set(agent['tools']) & WRITES and not agent.get('review') else ',readonly'
+        argv = [self.rt.bin, 'run', '--rm', '-i', '--name', name, '--label', LABEL,
+                *cage_argv.hardening_args(pids=512, mem_mb=4096, cpus='2', tmp_mb=1024),
+                '--tmpfs', '/tmp/home:rw,exec,size=1024m,mode=1777', '--env', 'HOME=/tmp/home',
+                '--env', 'npm_config_cache=/tmp/npmcache', '--env', 'IS_SANDBOX=1',  # claude as root
+                '--mount', f'type=bind,source={mount},target={WORK}{mode}',
+                '--mount', f'type=bind,source={home},target={HOME}',
+                '--workdir', swap(agent['workdir']), '--network', self.network, *self.egress()]  # fmt: skip
+        if mem:
+            argv += memory.mounts(mem, HOME)
+        if hasattr(os, 'getuid') and self.rt.name == 'docker':
+            uid, gid = os.getuid(), os.getgid()
+            argv += ['--user', f'{uid}:{gid}', '--env', 'USER=agent',
+                     '--mount', f'type=bind,source={_passwd(uid, gid)},target=/etc/passwd,readonly']  # fmt: skip
+        crlf = _git_config(mount, 'core.autocrlf')
+        if crlf:  # else git in the box sees every file of a Windows checkout as changed
+            argv += ['--env', 'GIT_CONFIG_COUNT=1', '--env', 'GIT_CONFIG_KEY_0=core.autocrlf',
+                     '--env', f'GIT_CONFIG_VALUE_0={crlf}']  # fmt: skip
+        argv += [x for k in inner for x in ('--env', k)]
+        outer = {k: v for k, v in os.environ.items() if k.upper() in CLI_ENV}
+        return argv + [self.tag, *[swap(a) for a in args]], outer | inner
+
+    def egress(self):
+        if not self.internet:
+            return []
+        relay_url = f'http://{RELAY_HOST}:{RELAY_PORT}'
+        env = {'HTTP_PROXY': relay_url, 'HTTPS_PROXY': relay_url, 'NO_PROXY': f'{RELAY_HOST},localhost',
+               'NODE_USE_ENV_PROXY': '1'}  # fmt: skip
+        env |= {k.lower(): v for k, v in env.items() if k != 'NODE_USE_ENV_PROXY'}
+        return [x for k, v in env.items() for x in ('--env', f'{k}={v}')]
+
+    def close(self):
+        proxy.revoke(self.token)
+        if self.name:
+            _run([self.rt.bin, 'rm', '-f', self.name], capture_output=True, timeout=30)
+
+
+def _json_swap(v, swap):
+    """`swap` over an argument; over every string inside it when the argument is a JSON object
+    or list, re-encoded after, so the result is still JSON."""
+    if v[:1] not in '{[':
+        return swap(v)
+    try:
+        doc = json.loads(v)
+    except ValueError:
+        return swap(v)
+
+    def walk(x):
+        if isinstance(x, dict):
+            return {walk(k): walk(y) for k, y in x.items()}
+        if isinstance(x, list):
+            return [walk(y) for y in x]
+        return swap(x) if isinstance(x, str) else x
+
+    return json.dumps(walk(doc))
+
+
+def open_box(login, internet=True, note=print, required=False):
+    """A Box for this login, or None to run the turn on the host: the sandbox is not set up
+    (and not `required`), or a ChatGPT sign-in about to expire, which the CLI refreshes there
+    (said as a step; never on a box or when `required`). Raises Unavailable, with what to do,
+    when it is set up or required and cannot run this turn. A turn builds the image only to
+    update one the person already agreed to (setup() is the first)."""
+    off = 'or turn off Run in a sandbox for this agent'
+    rt = runtime()
+    ready = rt and has_image(rt)
+    old = rt and not ready and _old_images(rt)
+    if not (ready or old):
+        if not (required or ON_BOX):
+            return None
+        if ON_BOX:
+            why = 'its image is not built' if rt else 'no container runtime is running'
+            raise Unavailable(f'The sandbox is not available on this worker: {why}.')
+        do = 'Set up the sandbox on the Agents page' if rt else 'Start Docker Desktop'
+        raise Unavailable(f'The sandbox is not available on this computer: {do}, {off}.')
+    plan = _plan(login)
+    if not plan:
+        _host_or_raise(login, off, required, note)
+        return None
+    if old:
+        note('Updating the sandbox — a one-time download of a few minutes.')
+        image(rt)
+    upstream, headers, boxed = plan
+    network = relay(rt, tag(), internet)
+    token = proxy.register(upstream, headers)
+    url = proxy.url(token, RELAY_HOST, RELAY_PORT)
+    env, files = boxed(url, token)
+    boxed_login = Login(login.harness, login.provider, env, files)
+    return Box(rt, tag(), token, boxed_login, url, network, internet)
+
+
+def _host_or_raise(login, off, required, note):
+    if not (login.harness == 'codex' and login.files.get('auth.json')):
+        raise Unavailable(f"{login.harness.capitalize()} with {login.provider} can't run in the "
+                          'sandbox yet: turn off Run in a sandbox or pick another provider.')  # fmt: skip
+    if not _expires(login):
+        raise Unavailable(f'The sandbox cannot read this ChatGPT sign-in: sign in again in AI '
+                          f'providers, {off}.')  # fmt: skip
+    if required or ON_BOX:
+        raise Unavailable(f'The ChatGPT sign-in is about to expire, and the sandbox cannot renew '
+                          f'it: sign in again in AI providers, {off}.')  # fmt: skip
+    note('Ran on this computer: the ChatGPT sign-in is about to expire, and codex renews it here.')
+
+
+def sweep():
+    rt = runtime()
+    if not rt:
+        return
+    ids = _run([rt.bin, 'ps', '-aq', '--filter', f'label={LABEL}'], capture_output=True, text=True)
+    for cid in (ids.stdout or '').split():
+        _run([rt.bin, 'rm', '-f', cid], capture_output=True, timeout=30)
+    for _, name in RELAYS.values():
+        _run([rt.bin, 'rm', '-f', name], capture_output=True, timeout=30)

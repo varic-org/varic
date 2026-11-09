@@ -1,0 +1,46 @@
+{
+ "entry": "box-remove-unconnected",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Boxes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove box-1",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,110 @@
+{
+ "entry": "chat-stop-in-project",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Answer here in the chat, no files. Write a 3000-word essay on the history of canals. Write every word in this one reply: no outline, no summary, no questions back, do not stop early. pstop-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Stop generation",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Answer here in the chat, no files. Write a 2000-word story about a lighthouse keeper. Write every word in this one reply: no outline, no questions back, do not stop early. leave-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Write a 3000-word essay",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "text": "2000-word story",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "text": "2000-word story",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "2000-word story",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

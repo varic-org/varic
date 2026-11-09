@@ -1,0 +1,185 @@
+# Dependency updates. Deliberately quiet: CI here only runs when a human adds the `ready`
+# label, so every open Dependabot PR is a PR someone has to shepherd by hand. Low limits and
+# aggressive grouping are the point — a flood of 30 update PRs would be ignored, which is
+# worse than five that get read.
+version: 2
+updates:
+  # ── npm: the root workspace (apps/frontend, apps/control-panel, packages/*) ──
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── npm: apps/desktop — a standalone package, NOT a workspace member ──
+  # Electron and electron-builder are pinned to what the signing/notarisation path is
+  # known to work with; treat a major bump here as a release-tooling change, not a bump.
+  - package-ecosystem: npm
+    directory: "/apps/desktop"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "desktop"]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      desktop-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── npm: apps/extension — also standalone, also not a workspace member ──
+  - package-ecosystem: npm
+    directory: "/apps/extension"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "extension"]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      extension-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── npm: apps/docs — the VitePress docs site, standalone like the two above ──
+  - package-ecosystem: npm
+    directory: "/apps/docs"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "documentation"]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      docs-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── pip: the root — requirements-dev.txt (ruff, pinned) and pyproject.toml ──
+  # A ruff bump reformats or re-lints the whole tree, so these land on their own.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "python"]
+    commit-message:
+      prefix: "chore(deps)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── The backend dependency set (Django, celery, the vendor SDKs). Root pip only reaches
+  # requirements-dev.txt + pyproject.toml, so without this block the entire server-side
+  # dependency surface is unmonitored. ──
+  - package-ecosystem: pip
+    directory: "/services/backend"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "backend"]
+    commit-message:
+      prefix: "chore(deps)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      backend-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── The render sidecar's one dependency: an EXACT playwright pin, which is also what
+  # decides the Chromium baked into its image (services/renderer/Dockerfile). Nothing else
+  # moves that browser, so without this block it only ever ages. ──
+  - package-ecosystem: pip
+    directory: "/services/renderer"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "backend"]
+    commit-message:
+      prefix: "chore(deps)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      renderer-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── GitHub Actions used by ci.yml, release.yml, desktop-release.yml and the composite
+  #    .github/actions/release-tools (a composite action is only scanned in its own directory) ──
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/release-tools"]
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "ci"]
+    commit-message:
+      prefix: "chore(ci)"
+    # Majors only when a human proposes them: a major bump is a migration with a
+    # decision behind it, and Django 6, Electron 44 and TypeScript 7 all arrived as
+    # PRs within a minute of this file first landing. Minor and patch stay automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

@@ -1,0 +1,39 @@
+{
+ "entry": "agents-cloud-no-box",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run in the cloud",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "No box yet \u2014 add one in Boxes",
+   "shot": true
+  }
+ ]
+}

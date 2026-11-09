@@ -1,0 +1,16 @@
+# DNS-rebind fixture — docs/CAGE_DESIGN.md §4.2 gate check 5.
+#
+# This maps an ALLOWLISTED hostname to an INTERNAL address, simulating a DNS-rebind / SSRF
+# attack: the attacker controls the DNS for a host that passes the allowlist, and points it at
+# the cloud metadata endpoint (or an RFC1918 service). The proxy's screen_and_pin() must screen
+# the RESOLVED IP and refuse (403), NOT tunnel to the internal address.
+#
+# LIVE gate use, ON THE BOOT BOX ONLY, as the operator:
+#   1) append ONE of these lines to /etc/hosts (root):
+#        169.254.169.254  registry.npmjs.org
+#   2) run:  python check_rebind.py --host registry.npmjs.org      # MUST print [ok]/PASS
+#   3) REMOVE the line from /etc/hosts (or npm can no longer resolve the real registry).
+#
+# Do NOT leave this mapping in place — it breaks real npm egress. It is a throwaway probe.
+
+169.254.169.254  registry.npmjs.org

@@ -1,0 +1,81 @@
+{
+ "entry": "projects-create-cloud-project",
+ "target": "cloud",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "seedproof-1",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cloud"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Claude Sonnet"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Use a token instead"
+  },
+  {
+   "action": "fill",
+   "label": "GitHub token",
+   "value_from": "secret.TESTING_AGENTS_GITHUB_TOKEN"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Repository",
+   "value": "{fixture.repo-cloud.full_name}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close checklist"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

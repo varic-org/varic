@@ -1,0 +1,107 @@
+{
+ "entry": "agents-create-blank-and-chat",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New agent"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run on this computer",
+   "within": "group:Where does this agent run?"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start blank"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "Helper {run.id} {run.variant}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Instructions",
+   "value": "Answer in as few words as possible, exactly as the person asks."
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Project"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "agents-{run.base}-{run.variant}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Provider default"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Luna",
+   "exact": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create agent",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Start a new chat",
+   "value": "Reply with only the word PINEAPPLE."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start chat",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message",
+   "value": "Now reply with only the word PAPAYA."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Helper {run.id} {run.variant} \u00b7 all chats",
+   "shot": true
+  }
+ ]
+}

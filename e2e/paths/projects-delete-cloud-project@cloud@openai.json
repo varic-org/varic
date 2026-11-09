@@ -1,0 +1,39 @@
+{
+ "entry": "projects-delete-cloud-project",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for cloud-renamed-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Delete",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,3 @@
+[
+  {"match": "(?i)reply with (?:only )?the (?:single )?word ([A-Za-z0-9-]+)", "reply": "\\1"}
+]

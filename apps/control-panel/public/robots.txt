@@ -1,0 +1,3 @@
+# Internal operator console. Not for indexing.
+User-agent: *
+Disallow: /

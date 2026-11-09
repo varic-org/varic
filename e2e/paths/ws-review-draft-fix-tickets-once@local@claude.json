@@ -1,0 +1,200 @@
+{
+ "entry": "ws-review-draft-fix-tickets-once",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "label": "Workstream name",
+   "arg": [
+    "ws-{run.cell}-rev"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Rename"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 0,
+   "value": "ws-{run.cell}-rev"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rename",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Review",
+   "nth": 1,
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Review this workstream."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add ticket"
+  },
+  {
+   "action": "select",
+   "label": "Type",
+   "arg": [
+    "backend"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "What to do",
+   "value": "Add mathx.py with divide(a, b) that returns a / b in one line. Callers check for zero themselves, so add no zero check and no tests."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run all ready (1)",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Done",
+   "timeout": 900000.0
+  },
+  {
+   "action": "wait",
+   "text": "1/1 done",
+   "timeout": 900000.0
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Review",
+   "nth": 1,
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Review this workstream. Report the missing b == 0 guard in divide as a finding."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Draft fix tickets",
+   "timeout": 300000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Draft fix tickets",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Create 1 ticket",
+   "timeout": 200000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create 1 ticket",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Changes"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board"
+  }
+ ]
+}

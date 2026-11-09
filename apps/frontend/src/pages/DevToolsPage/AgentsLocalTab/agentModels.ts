@@ -1,0 +1,99 @@
+// What THE model picker (`components/ModelPicker`) is fed for an agent: AI Chat's list for the same
+// scope -- the same catalog (`listHarnesses`), the same held providers (`heldProviders`, plus the
+// team's key) and the same "whose key pays" groups. The agent adds its own rules on top: in the
+// cloud a sign-in does not count, a model on its own server runs only once it passed Test server
+// (the catalog marks it), and nothing is preselected. Picking a model picks its provider; a typed
+// id carries the provider the person named. The agent form, the template sheet, the composer and
+// "Try another model" all render `<ModelPicker {...useAgentModelPicker(…)} />`.
+import { useEffect, useState } from 'react'
+import type { ModelPickerProps } from '../../../components/ModelPicker'
+import { UNTESTED } from '../../../components/ModelPicker/catalog'
+import { toCatalogModels } from '../../../components/modelCatalog'
+import type { CatalogModel } from '../../../components/modelCatalog'
+import type { ProviderConnect } from '../../../components/ConnectProvider'
+import { heldProviders, teamServerHeld } from '../../../components/ConnectProvider/held'
+import { providerDef } from '../../../providers/registry'
+import { devtoolsService } from '../../../services'
+import { onBox } from '../../../services/agentsLocalService'
+import type { AgentScope } from '../../../services/agentsLocalTypes'
+import { sourceLabels, withTeam, withTeamServer } from '../../../utils/keyLookup'
+import type { SourceLabel } from '../../../utils/keyLookup'
+import { fresh, peek } from './agentsCache'
+import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
+import { scopeKey } from './agentScope'
+
+export interface AgentPick { provider: string; model: string; effort: string }
+type Listed = { all: CatalogModel[]; connected: string[] | null | undefined; sources: Record<string, SourceLabel> }
+const LOADING: Listed = { all: [], connected: null, sources: {} }
+
+interface AgentModelsArgs {
+  scope: AgentScope
+  /** The scope AI Chat would read: the agent's project, else its workspace. */
+  projectId: number | null
+  workspaceId: number | null
+  value: AgentPick
+  onChange: (pick: AgentPick) => void
+  /** Only this provider's models ("Try another model" retries on the same login). */
+  lockProvider?: boolean
+  disabled?: boolean
+  size?: 'sm' | 'md'
+  /** Bumped to ask the server again. */
+  reload?: number
+  connect?: ProviderConnect
+  /** False while the picker is not drawn: nothing is fetched. */
+  enabled?: boolean
+}
+
+/** AI Chat's model list for a scope, with an agent's rule on sign-ins (`signIns`). */
+export async function agentChoices(projectId: number | null, workspaceId: number | null, signIns: boolean): Promise<Listed> {
+  const [list, held, teamServer] = await Promise.all([
+    devtoolsService.listHarnesses(projectId, workspaceId),
+    heldProviders(projectId, workspaceId, signIns).catch(() => undefined),
+    teamServerHeld(projectId),
+  ])
+  const sources = withTeamServer(list.key_sources ?? {}, teamServer)
+  const team = Object.values(sources).includes('team')
+  const online = team ? await devtoolsService.thisComputer().then(s => s.team.online, () => true) : true
+  return { all: toCatalogModels(list.models ?? []), connected: withTeam(held, sources),
+    sources: sourceLabels(sources, list.team_workspace?.name ?? '', online, { hosted: onBox(), held }) }
+}
+
+export function useAgentModelPicker({ scope, projectId, workspaceId, value, onChange, lockProvider, disabled, size = 'sm',
+  reload = 0, connect, enabled = true }: AgentModelsArgs): ModelPickerProps {
+  // Read fresh on every mount, and again when the hosted workspace changes (the local id does
+  // not): a Claude connected elsewhere shows, another workspace's team keys do not (R622).
+  const epoch = useCloudEpoch()
+  const key = `choices:${scopeKey(scope)}:${projectId ?? ''}:${workspaceId ?? ''}:${epoch}`
+  const [list, setList] = useState<Listed>(() => peek<Listed>(key) ?? LOADING)
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    const load = () => agentChoices(projectId, workspaceId, !onBox())
+    void fresh(key, load).then(l => { if (live) setList(l) }).catch(() => {})
+    return () => { live = false }
+  }, [key, reload, enabled])
+  const all = lockProvider ? list.all.filter(m => m.provider === value.provider) : list.all
+  const byId = new Map(all.map(m => [m.id, m]))
+  // A row of a provider's own namespace (`endpoint/<name>`) is the agent's provider + bare name.
+  const own = (m: CatalogModel) => m.id.startsWith(`${m.provider}/`) ? m.id.slice(m.provider.length + 1) : m.id
+  const shownId = byId.has(`${value.provider}/${value.model}`) ? `${value.provider}/${value.model}` : value.model
+  // Pi's CLI needs a model: an agent on a Pi provider with none gets that provider's first model
+  // it may run (one on its own server that has not passed Test server is skipped). Never a vendor.
+  const pi = providerDef(value.provider)?.harness === 'pi'
+  const first = all.find(m => m.provider === value.provider && !m.capabilities.includes(UNTESTED))
+  useEffect(() => {
+    if (enabled && pi && !value.model && first && !disabled) onChange({ ...value, model: own(first) })
+  }, [pi, value.model, first?.id, disabled, enabled])
+  return { size, models: all, ariaLabel: 'Model', disabled: disabled || !all.length, connect,
+    connectedProviders: list.connected, providerSources: list.sources,
+    value: { model: shownId, ...(value.effort ? { effort: value.effort } : {}), ...(value.provider ? { provider: value.provider } : {}) },
+    // An agent keeps a typed id's vendor in its own `provider` and the vendor's id as its model.
+    onChange: sel => {
+      const row = byId.get(sel.model)
+      onChange({ provider: sel.provider ?? row?.provider ?? value.provider,
+        model: sel.provider ? sel.model.slice(sel.provider.length + 1) : row ? own(row) : sel.model,
+        effort: sel.model ? sel.effort ?? '' : '' })
+    },
+    inherit: pi ? undefined : { value: '', label: 'Provider default', detail: 'The provider picks its default model.',
+      unavailable: { title: 'Reasoning', body: 'Pick a model in the list to set its reasoning effort.' } } }
+}

@@ -1,0 +1,69 @@
+{
+ "entry": "wf-skill-returns-groups",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Security review",
+   "value": "Fruit groups {run.id}-{run.variant}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "One line on what this skill does",
+   "value": "Groups three fruits"
+  },
+  {
+   "action": "click",
+   "role": "textbox",
+   "name": ""
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "nth": 2,
+   "arg": [
+    "Make exactly three groups, one per fruit: apple, banana and cherry. Each group's name is the fruit, lower case."
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Returns: A list of results"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 2,
+   "value": "Make exactly three groups, one per fruit: apple, banana and cherry. Each group's name is the fruit, lower case."
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "List name",
+   "value": "groups"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Field name",
+   "value": "name"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create skill",
+   "shot": true
+  }
+ ]
+}

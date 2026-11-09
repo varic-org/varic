@@ -1,0 +1,137 @@
+{
+ "entry": "ws-ship-into-other-branch",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "text": "New workstream"
+  },
+  {
+   "action": "fill",
+   "label": "Workstream name",
+   "arg": [
+    "ws-{run.cell}-tox"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Workstream name",
+   "value": "ws-{run.cell}-tox"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "ships into"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "release-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Target branch release-{run.cell}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Board"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add ticket"
+  },
+  {
+   "action": "select",
+   "label": "Type",
+   "arg": [
+    "backend"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "What to do",
+   "value": "Add a file notes/tox-{run.cell}.md containing one line: tox."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run all ready (1)",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "1/1 done",
+   "timeout": 900000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Ship this stream",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Shipping",
+   "timeout": 5000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u2039 Home"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open workstream ws-{run.cell}-tox"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Open a PR into main"
+  }
+ ]
+}

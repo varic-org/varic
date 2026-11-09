@@ -1,0 +1,84 @@
+{
+ "entry": "chat-pdf-download",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Haiku 4.5 from Anthropic"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Qwen3.6-35B"
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "arg": [
+    "make me a one-page PDF titled \"Packing list {run.id}\" listing tent, stove and lantern. Name the file pdf-{run.cell}.pdf"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "value": "make me a one-page PDF titled \"Packing list {run.id}\" listing tent, stove and lantern. Name the file pdf-{run.cell}.pdf"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Download as PDF",
+   "shot": true,
+   "timeout": 150.0
+  },
+  {
+   "action": "click",
+   "role": "link",
+   "name": "Download as PDF",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "make me a one-page PDF",
+   "nth": 1,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "make me a one-page PDF",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

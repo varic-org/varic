@@ -1,0 +1,163 @@
+{
+ "entry": "models-server-picker-workflow-step",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "embed-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "",
+   "arg": [
+    "pick-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 0,
+   "value": "pick-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent model: "
+  },
+  {
+   "action": "hover",
+   "text": "{fixture.model-embed-only.embed_model}"
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Search models",
+   "arg": [
+    "fx"
+   ]
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "{fixture.model-embed-only.embed_model}",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "{fixture.model-server-2.chat_model}",
+   "shot": true
+  },
+  {
+   "action": "type",
+   "role": "combobox",
+   "name": "Search models",
+   "value": "gemini"
+  },
+  {
+   "action": "hover",
+   "role": "option",
+   "name": "Gemini 3.1 Pro",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect Google",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Gemini API key",
+   "value": "AIzaSyAgentsFakeKey{run.cell}0000000000000"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "relaunch"
+  },
+  {
+   "action": "click",
+   "text": "embed-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

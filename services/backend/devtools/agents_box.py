@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+from django.db import transaction
+from django.db.models import Max
+from django.utils import timezone
+
+from agents_core import varic_tools
+
+from . import (
+    agents,
+    agents_background,
+    agents_github,
+    agents_jobs,
+    agents_login,
+    agents_slack_in,
+    agents_slack_tools,
+    execution,
+    host_work,
+)
+from .models import AgentStep, AgentTurn, HostWork
+
+Status = AgentTurn.Status
+BOX_LOST = 'The worker running this stopped answering.'
+
+
+def turn_of(work: HostWork) -> AgentTurn | None:
+    turn_id = (work.params or {}).get('turn_id')
+    return AgentTurn.objects.select_related('agent').filter(pk=turn_id).first()
+
+
+NO_LOGIN = "This agent's provider has no login here: add one in Settings → AI providers."
+
+
+GROUNDED = ('Base what you say on what you checked in this project (its code, history and tools), and '
+            'say what you checked. When a file, service or error a message names is not in this '
+            'project, say so plainly; never give advice as if it were.')  # fmt: skip
+WATCH_NOTE = ('You are watching a Slack channel for: {job}. Each new message there comes to you, in '
+              'this one chat, so you remember the earlier ones. Reply only when a message needs '
+              'attention; your answer is posted in a thread under it. Otherwise answer exactly NOTHING '
+              'and nothing is posted. ' + GROUNDED)  # fmt: skip
+TOOLS = ('Varic gives you these tools in this turn: {names}. They are real tools: use them for what '
+         'they do (with codex, call them inside exec as tools.mcp__varic__<name>(...)). A call that '
+         'needs the person\'s approval waits until they answer, which can take minutes or hours: '
+         'wait for its result; never retry it or take the wait for a failure.')  # fmt: skip
+HONEST = ('Never say you did something (posted, scheduled, watched, changed) unless a tool call in '
+          'this turn did it; when you could not, say so. You cannot wait or come back later on your '
+          'own: to follow up, schedule it with schedule_run, and never promise to without it.')  # fmt: skip
+APP_NOTE = ('This chat began in a Slack thread, but this message came from the Varic app: your answer '
+            'is shown here only. To say something in the thread, post it with slack_post.')  # fmt: skip
+JOB_NOTE = ('This run is a scheduled job of yours, not a message from a person; the job note in the '
+            'message says where your answer goes. The slack_ tools read the thread the job reports '
+            'to and the channels you are in. ' + GROUNDED)  # fmt: skip
+SLACK_NOTE = ('You were started from a Slack message. Your final answer is posted in its thread for '
+              'you. The slack_ tools read that thread and the channels you are in, react to a message, '
+              'and post elsewhere; read the thread first when the message leans on it. People in the '
+              'thread also talk to each other, and each message says who sent it. Answer exactly '
+              'NOTHING only to a message marked as addressed to someone else; answer every other one. '
+              'React to a message that is for '
+              'you when that fits, as a person would: eyes when you start on it, thumbsup or '
+              'white_check_mark to acknowledge an OK or a thanks; none on talk that is not for you. '
+              + GROUNDED)  # fmt: skip
+
+
+def login_refusal(work: HostWork) -> str:
+    """'' when the turn's provider has a login this unit may use, else the sentence."""
+    turn = turn_of(work)
+    try:
+        given = turn and agents_login.for_box(
+            execution.of_work(work), turn.agent.provider, renew=False, model=turn.agent.model or ''
+        )
+    except ValueError as exc:
+        return str(exc)
+    return '' if given else NO_LOGIN
+
+
+def _bot_id(agent) -> str:
+    conn = agents_slack_tools.for_agent(agent)
+    return (conn.public_config or {}).get('bot_user_id', '') if conn else ''
+
+
+def spec(work: HostWork) -> dict:
+    """H8: the turn to run. Marks it running: the box has it now."""
+    turn = turn_of(work)
+    if turn is None:
+        raise LookupError('This turn is gone.')
+    ctx = execution.of_work(work)
+    agent, project = turn.agent, ctx.project
+    fields = {**{k: getattr(agent, k) for k in agents.EDITABLE}, **turn.settings}
+    try:
+        login = agents_login.for_box(
+            ctx, fields['provider'], work=work, model=fields.get('model') or ''
+        )
+    except ValueError as exc:
+        raise LookupError(str(exc)) from None
+    if login is None:
+        raise LookupError(f'There is no {fields["provider"] or "model"} login for this agent.')
+    fields['provider'] = login['provider']
+    fields.pop('slack_thread', None)
+    fresh = bool(fields.pop('job', None)) or bool(fields.get('review'))
+    slack = not fields.get('review') and bool(agents_slack_tools.thread_of(turn).get('channel'))
+    note = ''
+    if slack:
+        watching = turn.trigger_id and turn.trigger.kind == 'watch'
+        note = (
+            WATCH_NOTE.format(job=turn.trigger.config.get('prompt') or 'anything')
+            if watching
+            else JOB_NOTE
+            if fresh
+            else SLACK_NOTE
+            if turn.reply_to
+            else APP_NOTE
+        )
+    if slack and (me := _bot_id(agent)):
+        note += f' In Slack you are <@{me}>: messages from it in a thread are yours.'
+    repos = agents_github.repos(agent)
+    github = not fields.get('review') and agents_github.available(ctx, repos)
+    if github:
+        mine = ', '.join(repos)
+        note = f"{note} Your GitHub repositories (the github tool's repo): {mine}.".strip()
+    groups = (
+        ['memory']
+        if fields.get('review')
+        else ['slack'] * slack + ['github'] * github + ['jobs', 'chats', 'memory']
+    )
+    tools = TOOLS.format(names=', '.join(varic_tools.names(groups))) if groups else ''
+    fields['instructions'] = '\n\n'.join(
+        filter(None, [fields.get('instructions'), note, tools, HONEST])
+    )
+    AgentTurn.objects.filter(pk=turn.pk, status=Status.QUEUED).update(
+        status=Status.RUNNING, started_at=timezone.now()
+    )
+    past = agent.turns.filter(session=turn.session, id__lt=turn.id, status=Status.DONE).order_by(
+        'id'
+    )
+    prompt = f'(Now: {timezone.now():%A %Y-%m-%d %H:%M} UTC)\n{turn.prompt}'
+    if reports := agents_jobs.unseen_reports(turn):
+        prompt = f'Since your last message, your scheduled jobs reported:\n\n{reports}\n\n---\n\n{prompt}'
+    return {
+        'turn_id': turn.id, 'agent_id': agent.id, 'session': turn.session,
+        'source': turn.source,
+        'prompt': prompt, 'fresh': fresh, 'background': (work.params or {}).get('background'),
+        'history': [] if fresh else [{'prompt': t.prompt, 'final_text': t.final_text} for t in past],
+        'agent': fields, 'login': login, **_repo(project), 'folder': execution.folder(ctx),
+        'varic_tools': groups, 'memory': agent.memory, 'files': agents_slack_in.files(turn),
+    }  # fmt: skip
+
+
+def _repo(project) -> dict:
+    """The repo a turn works in; none with no project (a scratch folder on the box: H8)."""
+    from .credresolve import github_token_for
+
+    if project is None:
+        return {'project_id': None, 'github_repo': '', 'default_branch': '', 'github_token': ''}
+    return {'project_id': project.id, 'github_repo': project.github_repo or '',
+            'default_branch': project.default_branch or 'main',
+            'github_token': github_token_for(project) or ''}  # fmt: skip
+
+
+def on_progress(work: HostWork, *, frames, fresh: bool, inbox_ack: int) -> list:
+    """Fresh frames become the turn's steps (and the text being written); returns what the
+    person said that the box has not acked yet."""
+    turn = turn_of(work)
+    if fresh and turn is not None:
+        with transaction.atomic():
+            AgentTurn.objects.select_for_update().filter(pk=turn.pk).first()
+            n = turn.steps.aggregate(n=Max('seq'))['n'] or 0
+            live = None
+            for f in frames or []:
+                if not isinstance(f, dict):
+                    continue
+                if f.get('event') == 'step':
+                    n += 1
+                    AgentStep.objects.create(
+                        turn=turn, seq=n, kind=str(f.get('kind') or '')[:30],
+                        name=str(f.get('name') or '')[:200], payload=f.get('payload') or {},
+                    )  # fmt: skip
+                    if f.get('kind') == 'approval' and (turn.reply_to or {}).get('channel'):
+                        from . import agents_slack
+
+                        card = dict(f.get('payload') or {})
+                        transaction.on_commit(lambda card=card: agents_slack.waiting(turn, card))
+                elif f.get('event') == 'live':
+                    live = str(f.get('text') or '')
+            if live is not None:
+                AgentTurn.objects.filter(pk=turn.pk).update(live=live)
+    if inbox_ack > work.inbox_acked:
+        with transaction.atomic():
+            work = HostWork.objects.select_for_update().get(pk=work.pk)
+            work.inbox_acked = max(work.inbox_acked, inbox_ack)
+            work.inbox = [i for i in work.inbox or [] if i.get('id', 0) > work.inbox_acked]
+            work.save(update_fields=['inbox', 'inbox_acked', 'updated_at'])
+    return [i for i in work.inbox or [] if i.get('id', 0) > work.inbox_acked]
+
+
+def on_result(work: HostWork, payload):
+    from .schemas import WorkResultOut
+
+    if (work.params or {}).get('background'):
+        agents_background.on_result(work, payload)
+        return WorkResultOut(
+            stored=True, state=HostWork.State.DONE if payload.ok else HostWork.State.FAILED
+        )
+    turn = turn_of(work)
+    detail = dict(payload.detail or {})
+    # A renewed ChatGPT sign-in is taken back only from this computer: a box never holds one.
+    if (renewed := detail.pop('codex_auth', '')) and work.host and work.host.this_computer:
+        from . import agents_chatgpt
+
+        agents_chatgpt.renewed(work.project, renewed, work.workspace)
+    status = detail.get('status') if payload.ok else Status.FAILED
+    if status not in (Status.DONE, Status.FAILED, Status.CANCELLED):
+        status = Status.FAILED
+    error = detail.get('error') or payload.error or None
+    if turn is not None:
+        if not payload.ok:
+            n = (turn.steps.aggregate(n=Max('seq'))['n'] or 0) + 1
+            AgentStep.objects.create(
+                turn=turn, seq=n, kind='error', name='box', payload={'message': error}
+            )
+        agents.settle(turn, status, str(detail.get('final') or ''), error, detail.get('usage'))
+    state = HostWork.State.DONE if payload.ok else HostWork.State.FAILED
+    host_work.finish(work, state=state, reason='' if payload.ok else str(error or ''),
+                     error_kind=payload.error_kind, result={'status': status})  # fmt: skip
+    return WorkResultOut(stored=True, state=state)
+
+
+def on_lost(work: HostWork) -> None:
+    if (work.params or {}).get('background'):
+        return agents_background.on_lost(work)
+    turn = turn_of(work)
+    stopped = work.cancel_requested
+    host_work.finish(work, state=HostWork.State.FAILED, reason='Stopped.' if stopped else BOX_LOST,
+                     error_kind='stopped' if stopped else 'host_lost')  # fmt: skip
+    if turn is not None:
+        agents.settle(turn, Status.CANCELLED if stopped else Status.FAILED,
+                      error=None if stopped else BOX_LOST)  # fmt: skip

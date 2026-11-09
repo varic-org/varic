@@ -1,0 +1,94 @@
+{
+ "entry": "agents-project-agent-works-in-repo",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Edit",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cancel"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Helper {run.id} {run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Edit",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Run commands",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Create, change and delete files"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Tab"
+   ]
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Tab"
+   ]
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Space"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save changes",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Start a new chat",
+   "value": "Run git rev-parse --is-inside-work-tree and git rev-parse --show-toplevel, then reply with both outputs and nothing else."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start chat",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "true",
+   "timeout": 150.0
+  },
+  {
+   "action": "wait",
+   "text": "{run.cell}",
+   "nth": 1,
+   "timeout": 120.0
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "entry": "workspace-member-sees-shared-project",
+ "target": "cloud",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out"
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "value_from": "persona.member.email"
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Open",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  }
+ ]
+}

@@ -1,0 +1,104 @@
+# The verification gate, in a pinned box.
+#
+# WHY THIS EXISTS. preflight.sh ran on the HOST: its python, its node, its chromium. So the
+# gate's verdict depended on whose laptop asked. On 2026-08-27 a py3.14 venv produced ~20
+# minutes of scattered red — AttributeErrors inside django/test/client.py, on journeys with
+# nothing in common — and the only way past it was SKIP_PREFLIGHT=1. A gate that answers
+# differently per machine, and whose escape hatch is "turn it off", is not a gate.
+#
+# 3.12-slim is not a preference: it is what .github/workflows/ci.yml pins and what
+# services/backend/Dockerfile already builds on. Three places, one version, on purpose.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    NODE_MAJOR=20 \
+    # Playwright's browsers land here rather than in $HOME so the layer is cacheable and the
+    # path does not depend on which user the container runs as.
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+# git: preflight spawns real worktrees and asserts which branch moved.
+# curl/gnupg: to add nodesource. build-essential + libpq-dev: psycopg2 from source.
+# lsof: boot_procs.py::_pids_listening finds who holds a LISTEN socket with
+#   `lsof -nP -t -iTCP:<port> -sTCP:LISTEN`, and CATCHES the missing-binary exception by
+#   design ("a missing/failing lsof reads as []"). So without it the probe goes blind rather
+#   than erroring, and the port journeys fail with "the test listener never came up" while the
+#   listener is in fact up. Deliberate leniency in the code, which is exactly why the image
+#   has to be right.
+# procps: `ps` AND `pkill`. NOT optional and NOT obvious — preview_mirror_reap.py and
+# preview_mirror_ram.py shell out to `ps -A -o pgid=,state=` and `-o rss=` to find orphaned
+# dev-server process groups and measure their footprint. python:3.12-slim has no `ps`, and
+# the absence does not raise: the sweep simply finds nothing, so
+# `test_a_matching_orphan_group_is_reaped` fails with `[] != [11269]` — which reads as a
+# broken reaper rather than a missing binary. Found exactly that way on the first real run.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git curl ca-certificates gnupg build-essential libpq-dev procps lsof \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+         | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" \
+         > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /repo
+
+# Requirements first, so a source edit does not re-resolve the whole dependency tree.
+# requirements-desktop.txt is `-r requirements.txt` plus what only the desktop profile needs
+# (claude-agent-sdk, playwright), so the two sit side by side.
+# The SDK's bundled claude (claude_agent_sdk/_bundled) is deliberately KEPT here, unlike every
+# shipped environment (infra/scripts/drop_sdk_bundled_cli.sh): this image has no claude CLI and
+# its tests drive stubs that name their CLI, so nothing here runs it.
+COPY services/backend/requirements.txt services/backend/requirements-desktop.txt /tmp/backend/
+COPY requirements-dev.txt /tmp/req-dev.txt
+RUN pip install --no-cache-dir -r /tmp/backend/requirements-desktop.txt \
+                               -r /tmp/req-dev.txt
+
+# Chromium + its system libraries. `--with-deps` is the half that is easy to forget: the
+# browser binary alone cannot start on a slim image, and the failure reads as a broken test
+# rather than a missing .so.
+RUN pip install --no-cache-dir playwright && playwright install --with-deps chromium
+
+# gh: the PR-review journey (R152) shells out to the GitHub CLI to map findings onto diff
+# lines, and a missing binary surfaces as `FileNotFoundError: 'gh'` from inside a test rather
+# than as a setup problem. Installed from GitHub's own apt repo — the Debian archive does not
+# carry it.
+RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── a NON-ROOT user, and this is load-bearing ───────────────────────────────
+# root ignores filesystem permissions, which silently defeats every test that asserts
+# graceful degradation on an unreadable path. Found on the first real run: three journeys
+# failed because a chmod 0444 dir was still writable, a chmod 0000 dir was still readable, and
+# a copy that was supposed to fail succeeded — `read-only dir must degrade` failing while the
+# code was correct. As root the assertions are backwards: they test that the container is
+# privileged, not that the code copes.
+#
+# uid 1000 matches the first non-root user on a Linux host and Docker Desktop's mapping on
+# macOS, so the bind-mounted repo stays writable.
+#
+# IT IS A BUILD ARG BECAUSE 1000 IS NOT ALWAYS FREE (2026-09-02). On the CI box, uid 1000 is
+# already the `runner` user that executes customer jobs, so the CI account gets 1001+. The
+# repo is bind-mounted and therefore owned by whoever checked it out; if the container's user
+# has a different uid it cannot write `apps/frontend/dist`, which preflight.sh BUILDS on
+# demand (the browser gate) — so the failure would surface as a broken browser journey rather
+# than as a permission problem. `preflight-docker.sh` passes the caller's uid on Linux and
+# leaves the default alone on macOS, where Docker Desktop maps ownership for you.
+ARG PREFLIGHT_UID=1000
+RUN useradd --create-home --uid ${PREFLIGHT_UID} --shell /bin/bash preflight
+
+# The mount points are created HERE, owned by the user, because a named volume inherits the
+# ownership of the directory it covers at first mount — create them later and they arrive
+# root-owned and `npm ci` cannot write to them.
+RUN mkdir -p /repo/node_modules /repo/apps/extension/node_modules \
+    && chown -R preflight:preflight /repo /ms-playwright
+
+USER preflight
+
+# The repo itself is mounted at run time (docker-compose.preflight.yml) so the gate always
+# reads the working tree, never a stale copy baked into a layer.
+CMD ["bash", "infra/scripts/preflight.sh"]

@@ -1,0 +1,37 @@
+## What changed, and why
+
+<!-- The diff shows what. Say why, and say what you deliberately left out. -->
+
+## What you verified
+
+<!-- Green tests are necessary, not sufficient. For anything user-facing, exercise the real
+     path in the running app and say so. If you could not, say that instead of implying you did. -->
+
+## Gates
+
+- [ ] **CI is green.** It only runs once a maintainer puts the **`ready`** label on this PR
+      (only collaborators can label) — and a later push does not re-trigger it, so after pushing
+      ask for the label to be removed and added back.
+- [ ] `npm run check` and `ruff check .` pass locally.
+- [ ] **Rulebook.** The change conforms to `CODEBASE_RULEBOOK.md`. If it needed a new rule,
+      the rulebook edit is in this PR — no rule was invented on the side.
+- [ ] **File-size ceiling.** No file over 500 lines
+      (`infra/scripts/check_file_size.py`); no grandfathered file grew. If a file was
+      split, `refactor_guard.py` / `refactor_guard_ts.mjs` output is quoted below.
+- [ ] **Requirement.** User-facing behaviour changed ⇒ the PR description states, in one
+      or two sentences, what must now stay true (the maintainers keep the requirement
+      registry outside version control and write the shard from that; maintainers put the
+      shard in with `status: proposed` and never bless their own work).
+      *(Check this box and write "no behaviour change" if none applies.)*
+- [ ] **Docs index.** Any doc created, superseded, or materially re-statused has its
+      `docs/INDEX.md` line updated **in this same change**.
+- [ ] **`infra/scripts/known_failures.txt` did not grow.** The list may only shrink — no
+      line was added to turn a red build green.
+- [ ] Secrets, tokens, live hostnames and IPs stay out of the diff, the tests, and the
+      commit messages.
+
+## Contributor Licence Agreement
+
+- [ ] I have signed the [CLA](docs/CLA.md), or I am a Varic maintainer. The bot asks on your
+      first PR; reply with the sentence it quotes.
+

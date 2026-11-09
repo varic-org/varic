@@ -1,0 +1,74 @@
+{
+ "entry": "skills-edit",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills"
+  },
+  {
+   "action": "click",
+   "text": "Release notes {run.id}-{run.variant}",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "One line on what this skill does",
+   "arg": [
+    "Summarise changes for customers"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save changes",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "One line on what this skill does",
+   "value": "Summarise changes for customers"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills"
+  },
+  {
+   "action": "click",
+   "text": "Release notes {run.id}-{run.variant}",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

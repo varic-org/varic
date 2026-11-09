@@ -1,0 +1,168 @@
+.env
+# Timestamped copies made before editing .env (by hand, by /setup, or by an agent). They hold
+# the same secrets the original does and were NOT matched by the `.env` line above, so they sat
+# in the repo root as ordinary untracked files — one `git add -A` from being published.
+.env.bak*
+# No trailing slashes on these: `dist/` matches a DIRECTORY only, so a symlink
+# named `dist` (a convenient way to give a git worktree the built frontend) is
+# not ignored, gets swept up by `git add -A`, and lands in a commit that then
+# breaks `npm run build` in CI. That happened on 2026-08-21. Slash-less patterns
+# match both the directory and a symlink of the same name.
+node_modules
+# Coverage artefacts. `.coverage` is a 69KB sqlite file that `git add -A` swept
+# into a commit on 2026-08-21 — measuring coverage is routine here now, so the
+# artefact needs a rule rather than a habit of remembering.
+.coverage
+.coverage.*
+coverage.json
+htmlcov/
+dist
+*.pyc
+__pycache__/
+*.egg-info/
+.venv
+venv
+build
+staticfiles/
+
+# Runtime cost-metrics JSONL written by the runner during a run (not source).
+services/runner/metrics/
+
+# Local personal feedback mirror (pulled from the cloud via /sync-feedback; not source).
+docs/FEEDBACK.md
+# App-log bundles pulled from feedback items with attached logs (gunzipped locally).
+docs/feedback-logs/
+
+# skills CLI store (npx skills). No third-party skill is vendored in this repo any more —
+# the chakra-ui and ux-heuristics bundles were removed rather than republished under our
+# licence without their notices — but the CLI still writes this path if anyone runs it.
+.agents/
+
+# Generated domain/vertical agent definitions — written by `export_agents` before each
+# /run-tickets run. The DB (DevToolsAgent.body) is the source of truth; these .md files are
+# disposable projections and must never be committed (esp. into a customer's repo). Persona
+# files (.claude/agents/architect.md etc.) are NOT matched and stay tracked.
+.claude/agents/domain-*.md
+
+# OTA UI release artifacts (built by scripts/release-ui.mjs). Tarballs + manifest
+# are published to the release host, not committed.
+dist-releases/
+
+# OTA signing private key. NEVER commit. Default genkey location is
+# ~/.varic-release/ui-signing-key.pem (outside the repo); this guards against a
+# custom VARIC_RELEASE_KEY pointing inside the tree. The PUBLIC key
+# (desktop/ui-signing-pub.pem) IS committed and pinned.
+ui-signing-key.pem
+.varic-release/
+
+# graphify code-graph artifacts (local tree-sitter index; rebuilt any time via
+# `graphify update .` — cheap, no LLM). Never committed.
+graphify-out/
+
+# macOS Finder metadata
+.DS_Store
+
+# TS incremental build cache
+*.tsbuildinfo
+.fidelity/
+# Docker-created bind-mount points, NOT repo content. docker-compose mounts
+# ./services/<x>_core into /app/<x>_core, and /app is itself a bind mount of
+# services/backend — so Docker creates the mountpoint on the HOST, inside this
+# directory. They are always empty, they regenerate on the next `compose up`, and
+# deleting them achieves nothing. Ignored so a stray file in one can never be
+# committed into a directory that is not really part of the app.
+services/backend/.claude/
+services/backend/frontend/
+services/backend/integrations/
+services/backend/knowledge_core/
+services/backend/lessons_core/
+services/backend/llm_core/
+services/backend/plans_core/
+services/backend/resolver_core/
+varic.desktop_client.env.txt
+
+# Local-only compose overrides (host port clashes with other projects on this machine).
+docker-compose.override.yml
+
+# Agent worktrees — scratch checkouts, never part of the tree.
+.claude/worktrees/
+
+
+# Credential material. Broad by design — a key that lands here should never be
+# committable by accident.
+*.pem
+*.p12
+*.key
+.env.*.local
+
+# EXCEPTION: the OTA UI signing PUBLIC key is committed ON PURPOSE. The desktop app
+# pins it to verify release manifests, so it must ship with the source; only the
+# PRIVATE half (ui-signing-key.pem, ignored above) is secret. Keep this negation
+# below the `*.pem` rule — git applies the last matching pattern.
+!apps/desktop/ui-signing-pub.pem
+
+# Per-machine Claude Code settings (local permissions/env). Never shared.
+.claude/settings.local.json
+
+# Per-machine Claude Code instructions. Never shared.
+CLAUDE.local.md
+
+# Private documents — strategy, single-deployment runbooks, session logs, run journals
+# (docs/private/OSS_RELEASE_PLAN.md §3, itself now in here). The FOLDER is tracked through its
+# .gitkeep so the path exists in every clone; its CONTENTS never are, so nothing under it
+# can reach a public tree by construction. Keep the negation below the wildcard.
+docs/private/*
+!docs/private/.gitkeep
+
+# Personal working logs — written by /handoff, /daily-brief, /next-action, /team-start and
+# read back by their siblings. They stay on the machine that wrote them (decided 2026-09-18:
+# a session log is not source). Anchored so a doc that merely shares the name is not caught.
+/SESSION.md
+/SESSION_*.md
+/TODO.md
+/NEXT_STEPS.md
+/docs/TODO.md
+
+# Tool caches and per-app editor state. These used to live only in .git/info/exclude, which
+# does not travel with a clone.
+.pytest_cache/
+.ruff_cache/
+apps/docs/.vitepress/cache/
+.husky/_/
+apps/frontend/.claude/
+
+# Bookkeeping — material kept beside the code but never committed (the product explainer,
+# and whatever else is yours rather than the project's). The FOLDER is tracked through its
+# .gitkeep; its CONTENTS never are. Keep the negation below the wildcard.
+bookkeeping/*
+!bookkeeping/.gitkeep
+
+# The requirement registry (docs/requirements/) stays with the maintainers, not in the public
+# tree: shards, their generated INDEX.md and the GATE_GAPS.md built from them are ignored. The
+# FOLDER is tracked through its .gitkeep so gate_audit.py and the docs contract find the path.
+docs/requirements/*
+!docs/requirements/.gitkeep
+docs/GATE_GAPS.md
+
+# The machine's own deployment values (hosts, aliases, public URLs) — see .env.claude.example.
+/.env.claude
+
+# Production secrets. An old checkout install (pre-R684) kept .env.prod INSIDE the clone
+# and pulled in that same directory, so an unignored file here is one `add -A` away from being
+# committed. The first line of this file is the exact string `.env`, which does NOT
+# cover this name. `.env.prod.example` is a different name and stays tracked.
+.env.prod
+
+# Local box state (infra/scripts/local_box.sh: venv, box token, workspaces, isolated CLI
+# config) and the host-agent bundle the dev front door serves (infra/scripts/box_bundle.sh).
+.local-box/
+.box-releases/
+
+# An old checkout install's own state, inside the clone (pre-R684): `backup` archives hold
+# .env.prod and the DB, and the data dir holds box bundles and site files. Never commit either.
+/backups/
+/.varic-data/
+
+# Testing-agents campaign state (runs, reports, scratch repos) lives on the machine that ran
+# it, never in the tree.
+/testing_agents/

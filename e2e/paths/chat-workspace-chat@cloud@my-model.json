@@ -1,0 +1,65 @@
+{
+ "entry": "chat-workspace-chat",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "label": "Model: Haiku 4.5 from Anthropic"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Qwen3.6-35B"
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "arg": [
+    "what is 17 times 3? ws-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "value": "what is 17 times 3? ws-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "51",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

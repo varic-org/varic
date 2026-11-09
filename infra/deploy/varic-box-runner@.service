@@ -1,0 +1,48 @@
+# One runner for ONE unit of box work -- a ticket or rulebook-scan unit the host agent holds.
+#
+# Install: install_host_agent.sh copies this to /etc/systemd/system/. Nothing enables it: the
+# agent (user varic-host) starts `varic-box-runner@<work_id>` through sudo + varic-box-unit,
+# after writing /etc/varic-box-runner/<work_id>.env (VARIC_RUNNER_TOKEN, lanes, idle window).
+# systemd reads that file as root; the runner user cannot read it or any other unit's.
+#
+# A DIFFERENT NAME from the fleet's `varic-runner@` on purpose, so both can live on one box
+# (hetzner-1 runs the fleet) without either touching the other's units.
+#
+# `varic-runner` is NOT in the docker group: that group is root-equivalent, and a ticket runs
+# an agent with --dangerously-skip-permissions over a customer's repository.
+#
+# Restart=no: the unit IS the unit of work. The agent reports how it ended (H5) and varic
+# decides whether anything runs again; a restarting unit would be a second runner varic
+# never asked for.
+
+[Unit]
+Description=varic worker runner, work %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=varic-runner
+Group=varic-runner
+Slice=varic-box.slice
+WorkingDirectory=/var/lib/varic-runner
+# The runner's runtime env: these lines ARE `host_agent/launchers.py` RUNNER_ENV, which the
+# subprocess launcher applies off systemd (`test_launchers.RunnerEnvTest` pins the two). The
+# vendor-HTTP pair lights the owned read-only loop; `endpoint` reaches the project's own
+# server through Varic's relay (R435). pi is the agent CLIs' pinned copy (AGENT_PI_VERSION):
+# a model on the project's own server runs its tickets there.
+Environment=PYTHONUNBUFFERED=1
+Environment=VARIC_HTTP_PROVIDERS=openai,google,endpoint
+Environment=VARIC_HTTP_SURFACES=premap
+Environment=VARIC_PI_BIN=/opt/varic-host/agent-clis/bin/pi
+EnvironmentFile=/etc/varic-box-runner/%i.env
+ExecStart=/opt/varic-box/runner/bin/varic-runner session --base-url ${VARIC_URL} --max-concurrency ${VARIC_MAX_CONCURRENCY}
+StandardOutput=append:/var/log/varic-box/%i.log
+StandardError=inherit
+Restart=no
+TimeoutStopSec=120
+MemoryMax=6G
+TasksMax=4096
+# Its own /tmp, which is also what keeps two units' /tmp/varic-worktree-<job> apart.
+PrivateTmp=yes
+NoNewPrivileges=yes

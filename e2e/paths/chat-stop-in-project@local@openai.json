@@ -1,0 +1,114 @@
+{
+ "entry": "chat-stop-in-project",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "arg": [
+    "Answer here in the chat, no files. Write a 3000-word essay on the history of canals. Write every word in this one reply: no outline, no summary, no questions back, do not stop early. pstop-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Answer here in the chat, no files. Write a 3000-word essay on the history of canals. Write every word in this one reply: no outline, no summary, no questions back, do not stop early. pstop-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Stop generation",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Answer here in the chat, no files. Write a 2000-word story about a lighthouse keeper. Write every word in this one reply: no outline, no questions back, do not stop early. leave-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Answer here in the chat, no files. Write a 3000-word essay",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Answer here in the chat, no files. Write a 3000-word essay",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Answer here in the chat, no files. Write a 2000-word story",
+   "nth": 0
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "and a title for it? busy-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Answer here in the chat, no files. Write a 2000-word story",
+   "nth": 0
+  }
+ ]
+}

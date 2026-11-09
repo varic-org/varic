@@ -1,0 +1,125 @@
+{
+ "entry": "ws-crew-project-dead-reviewer",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "crew-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "arg": [
+    "{run.folder}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Claude writes, ChatGPT reviews."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add",
+   "within": "region:OpenAI"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "OpenAI API key",
+   "value": null,
+   "hidden": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "This project only",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI",
+   "within": "navigation:Project settings",
+   "shot": true
+  },
+  {
+   "action": "hover",
+   "role": "button",
+   "name": "Replace",
+   "within": "region:OpenAI",
+   "shot": true
+  }
+ ]
+}

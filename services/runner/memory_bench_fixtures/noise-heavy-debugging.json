@@ -1,0 +1,29 @@
+{
+ "id": "noise-heavy-debugging",
+ "description": "One durable lesson buried in debugging churn (qm design): hours of transient state, one reusable fact.",
+ "blueprint": true,
+ "tickets": [
+  {
+   "id": "T-401",
+   "title": "Preview iframe blank on staging",
+   "status": "done",
+   "files": [
+    "services/backend/nginx/preview.conf"
+   ],
+   "notes": "Tried CSP headers (no), cache purge (no), rebuilt image (no). ACTUAL cause: nginx caches upstream IPs \u2014 recreating backend without nginx serves a dead IP. Fixed with restart instead of recreate.",
+   "findings": [],
+   "tail": "for i in 1..40: curl staging \u2192 502 \u2026 after nginx restart \u2192 200. Root cause confirmed: cached upstream IP."
+  },
+  {
+   "id": "T-402",
+   "title": "Bump nginx image",
+   "status": "done",
+   "files": [
+    "infra/nginx/Dockerfile"
+   ],
+   "notes": "Routine bump.",
+   "findings": [],
+   "tail": "Deployed clean."
+  }
+ ]
+}

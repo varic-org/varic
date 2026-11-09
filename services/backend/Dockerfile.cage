@@ -1,0 +1,116 @@
+# Build context is the REPO ROOT (compose: context ., dockerfile services/backend/…)
+# so the shared service libraries are copied next to the app — the
+# structural reason the old backend-dir context forced byte-copied preview code
+# (Phase E dedup, docs/private/CLICKABLE_TWIN_PLAN.md §E). The frontend/nginx image in the
+# same compose already builds from root.
+# cage image (docs/CAGE_DESIGN.md §3.3): ONE combined boot+capture image =
+# the Dockerfile.preview Chromium base + Node LTS (pinned) + corepack. Install (Node)
+# and capture (Chromium) must share ONE netns so the capture browser can reach the dev
+# server's localhost, so both live in one image, invoked twice with different
+# network/mounts (§2.3). The container is the UNTRUSTED zone — it runs attacker code
+# under rootless Podman with cap-drop ALL, read-only rootfs and a scrubbed whitelist env
+# (§2.4, §2.5). It holds NO varic secret.
+#
+# PR3 §3.2 tier 1 — binary pre-warm: the top install offenders are baked into a shared
+# READ-ONLY cache at /opt/varic-cache so the common tail installs with ZERO egress. The
+# scrubbed env (devtools/cage/scrubbed_env.py) points the toolchains at these paths:
+#   • Playwright Chromium — already baked at /ms-playwright (reused, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1)
+#   • esbuild platform binary → ESBUILD_BINARY_PATH=/opt/varic-cache/esbuild/bin/esbuild
+#   • node-gyp headers for the pinned Node → npm_config_devdir=/opt/varic-cache/node-gyp
+#   • a warmed npm cache (/opt/varic-cache/npm) the install phase seeds into the writable /work/.npm
+# The remaining long tail (sharp/libvips prebuilds, etc.) goes through the curated allowlist
+# proxy (§3.2 tier 2, egress_proxy.py); anything else honest-fails install_egress_blocked.
+FROM python:3.12-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    VARIC_PREWARM_ROOT=/opt/varic-cache \
+    NODE_MAJOR=20
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc git libpq-dev util-linux ca-certificates curl gnupg xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node LTS (pinned major) from NodeSource + corepack for the yarn/pnpm shims. corepack
+# is enabled so `corepack yarn` / `corepack pnpm` resolve the packageManager the repo pins.
+RUN curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && corepack enable \
+    && rm -rf /var/lib/apt/lists/*
+
+# PR3 §3.2 tier 1 — binary pre-warm into /opt/varic-cache (read-only at runtime). Build-time
+# egress is fine (this is the trusted image build, not a cage boot). At cage-boot time the
+# scrubbed env points esbuild / node-gyp / npm at these paths so the common tail fetches
+# nothing. node-gyp headers are best-effort (a flaky CDN must not fail the whole image).
+RUN mkdir -p ${VARIC_PREWARM_ROOT}/npm ${VARIC_PREWARM_ROOT}/esbuild/bin ${VARIC_PREWARM_ROOT}/node-gyp \
+    # warm the npm cache with the platform tarballs for the top native offenders
+    && npm install --no-save --prefix /tmp/prewarm --cache ${VARIC_PREWARM_ROOT}/npm esbuild sharp \
+    # stage the esbuild platform binary where ESBUILD_BINARY_PATH points (skips its postinstall fetch)
+    && ESB="$(find /tmp/prewarm/node_modules -type f -path '*/esbuild/bin/esbuild' -o -type f -path '*/@esbuild/*/bin/esbuild' | head -n1)" \
+    && if [ -n "$ESB" ]; then cp "$ESB" ${VARIC_PREWARM_ROOT}/esbuild/bin/esbuild && chmod +x ${VARIC_PREWARM_ROOT}/esbuild/bin/esbuild; fi \
+    # node-gyp headers for the pinned Node into npm_config_devdir
+    && (npx --yes node-gyp install --devdir ${VARIC_PREWARM_ROOT}/node-gyp || echo 'warn: node-gyp header prewarm skipped') \
+    && rm -rf /tmp/prewarm \
+    && chmod -R a+rX ${VARIC_PREWARM_ROOT}
+
+COPY services/backend/requirements.txt .
+# playwright pinned HERE, not in requirements.txt — the API image must never grow it.
+RUN pip install --no-cache-dir -r requirements.txt playwright==1.53.0
+
+# Chromium runtime libs installed EXPLICITLY (mirrors Dockerfile.preview — --with-deps
+# mis-detects Debian slim and dies on non-existent ubuntu font packages). This is the
+# equivalent trixie (t64) set, verified to launch chromium-headless-shell with the
+# userns sandbox ON. `playwright install` (no --with-deps) then only downloads the browser.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+        libcups2t64 libdrm2 libxcb1 libxkbcommon0 libatspi2.0-0t64 libx11-6 \
+        libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 libgbm1 \
+        libpango-1.0-0 libcairo2 libasound2t64 fonts-liberation fonts-noto-color-emoji \
+    && rm -rf /var/lib/apt/lists/* \
+    && playwright install chromium-headless-shell \
+    && useradd -m -d /home/cage cage \
+    && chmod -R a+rX /ms-playwright
+
+COPY services/backend /app
+# The shared cores, importable as top-level packages with zero runtime path tricks (/app is on sys.path via cwd for
+# manage.py/gunicorn/celery alike).
+COPY services/credentials_core /app/credentials_core
+COPY services/integrations /app/integrations
+COPY services/llm_core /app/llm_core
+COPY services/rulebook_core /app/rulebook_core
+COPY services/lessons_core /app/lessons_core
+COPY services/knowledge_core /app/knowledge_core
+COPY services/plans_core /app/plans_core
+COPY services/resolver_core /app/resolver_core
+COPY services/setup_core /app/setup_core
+COPY services/setup_engine /app/setup_engine
+COPY services/agents_core /app/agents_core
+
+# Placeholders satisfy python-decouple at import time; the cage never uses real values
+# (its env is the §2.4 scrubbed whitelist Podman injects). Deliberately NO CELERY_BROKER_URL
+# (see Dockerfile.preview note).
+#
+# These are set by the ENTRYPOINT rather than ENV (R412). An ENV placeholder persists into
+# every container from this image and python-decouple reads os.environ FIRST, so it would
+# WIN over anything the caller supplied — the same silent override that let Dockerfile.prod
+# sign real sessions with a key published in this repository. The secret key is generated
+# per container start instead of baked: this image never serves a session, so the value only
+# has to exist, and one that never leaves the process is strictly better than a constant
+# everyone can read. POSTGRES_PASSWORD gets the same treatment for the same reason — the
+# cage reaches no database, so the value only has to be a value. `exec "$@"` keeps
+# PodmanCageExecutor's explicit
+# `python -m devtools.cage.cage_entrypoint --phase <phase>` (podman.py:181) as the command,
+# and keeps it as PID 1 so signals still reach it.
+ENV DJANGO_DEBUG=False \
+    POSTGRES_DB=placeholder POSTGRES_USER=placeholder \
+    CELERY_RESULT_BACKEND=django-db
+ENTRYPOINT ["sh", "-c", \
+  "set -e; V=$(python -c 'import secrets; print(secrets.token_urlsafe(50))'); : \"${V:?value generation failed}\"; export DJANGO_SECRET_KEY=\"$V\" POSTGRES_PASSWORD=\"$V\"; exec \"$@\"", \
+  "--"]
+
+# The entrypoint is invoked TWICE by PodmanCageExecutor with an explicit --phase (which
+# overrides this CMD): once as `--phase install` (proxy-only netns) and once as
+# `--phase capture` (--network=none). The CMD is only a smoke default.
+CMD ["python", "-m", "devtools.cage.cage_entrypoint", "--phase", "install"]

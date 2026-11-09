@@ -1,0 +1,119 @@
+{
+ "entry": "create-local-project",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Local Runs on this machine"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "arg": [
+    "agents-{run.base}-{run.variant}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "value": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "arg": [
+    "{run.folder}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Initialize git repo in"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Claude Sonnet 4.6 writes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "Paste an API key"
+  },
+  {
+   "action": "fill",
+   "label": "Claude API key",
+   "value_from": "secret.ANTHROPIC_API_KEY"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "'s workspace",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  }
+ ]
+}

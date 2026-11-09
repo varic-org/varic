@@ -1,0 +1,120 @@
+{
+ "entry": "wf-local-remote-project",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "This computer"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect GitHub",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "ghp_\u2026 or github_pat_\u2026",
+   "value_from": "secret.TESTING_AGENTS_GITHUB_TOKEN"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect GitHub",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "remote-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "arg": [
+    "{fixture.repo-remote.path}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for remote-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Edit"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "GitHub repository",
+   "value": "{fixture.repo-remote.full_name}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  }
+ ]
+}

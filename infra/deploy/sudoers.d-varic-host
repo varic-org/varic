@@ -1,0 +1,23 @@
+# Install at /etc/sudoers.d/varic-host (mode 440; install_host_agent.sh validates it with
+# `visudo -cf` before it goes live).
+#
+# The box agent (user varic-host) runs two root-owned helpers through sudo, and nothing else.
+# Each rule names a helper with NO argument spec (any arguments): sudo-rs (Ubuntu 25.10+)
+# rejects wildcards in sudoers arguments, so the argument check lives in the helper, which
+# refuses anything but its one exact shape before it acts. Both are root:root 755 under
+# /opt/varic-box/runner/bin (install_host_agent.sh), so varic-host cannot rewrite either.
+#
+# varic-box-unit <start|stop|reset-failed> <work_id> (host_agent/varic_box_unit.sh): as root,
+# `systemctl start|stop --no-block|reset-failed varic-box-runner@<id>.service` for a positive
+# integer id -- one runner unit, never another. `is-active`/`show` need no root.
+#
+# NoNewPrivileges is OFF on varic-host-agent.service for exactly this: with it set, sudo
+# cannot raise privileges at all. It stays ON for every runner unit.
+
+varic-host ALL=(root) NOPASSWD: /opt/varic-box/runner/bin/varic-box-unit
+
+# varic-box-purge <owner-repo> (host_agent/varic_box_purge.sh): a move's purge. The runner's
+# clone belongs to varic-runner (700), so the helper runs AS varic-runner -- never as root --
+# and refuses anything but one plain directory name.
+
+varic-host ALL=(varic-runner) NOPASSWD: /opt/varic-box/runner/bin/varic-box-purge

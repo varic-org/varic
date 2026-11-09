@@ -1,0 +1,362 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const shell = require('../lib/shell-update');
+const { checkForShellUpdate, readStagedUpdate } = shell;
+const { platformKey } = require('../lib/releases');
+
+function tmp() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'shell-'));
+}
+function sha(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+const MURL = 'http://x/shell-manifest.json';
+const DURL = 'http://x/varic.dmg';
+
+// A throwaway signing keypair so fixtures sign without the real private key.
+const { publicKey: TEST_PUB, privateKey: TEST_PRIV } = crypto.generateKeyPairSync('ed25519');
+const TEST_PUB_PEM = TEST_PUB.export({ type: 'spki', format: 'pem' });
+
+// The platform the checks default to: this machine's. Fixtures sign their file for it.
+const HOST = platformKey() || 'macos-arm64';
+const sign = (payload) => crypto.sign(null, Buffer.from(payload), TEST_PRIV).toString('base64');
+
+// A manifest as release-ui.mjs writes it: `m`'s url + sha256 as HOST's signed entry (plus the
+// legacy top-level signature older apps verify).
+function signManifest(m, platforms = [HOST]) {
+  m.sig = sign(shell.signedShellPayload(m));
+  m.platforms = {};
+  for (const key of platforms) {
+    const entry = { url: m.url, sha256: m.sha256 };
+    entry.sig = sign(shell.signedPlatformPayload(m, key, entry));
+    m.platforms[key] = entry;
+  }
+  return m;
+}
+const noDmg = (dir) => !fs.readdirSync(dir).some((f) => f.startsWith('varic-'));
+
+// Serves `manifest` for the manifest url and `dmgBytes` for the dmg url. No network.
+function fakeFetch(manifest, dmgBytes) {
+  return async (url) => {
+    if (url === manifest.url) {
+      return { ok: true, arrayBuffer: async () => dmgBytes };
+    }
+    return { ok: true, json: async () => manifest };
+  };
+}
+
+test('signedShellPayload is shell_version\\ncontract_version\\nsha256', () => {
+  const m = { shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: 'deadbeef' };
+  assert.strictEqual(shell.signedShellPayload(m), `${m.shell_version}\n${m.contract_version}\n${m.sha256}`);
+});
+
+test('happy path downloads and stages a newer verified shell update', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, true);
+  assert.strictEqual(r.version, '0.2.0');
+  assert.ok(fs.existsSync(r.dmgPath));
+  const staged = readStagedUpdate({ cacheDir: dir });
+  assert.ok(staged);
+  assert.strictEqual(staged.version, '0.2.0');
+  assert.strictEqual(staged.dmgPath, r.dmgPath);
+});
+
+test('bad signature is rejected', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  manifest.platforms[HOST].sha256 = sha(Buffer.from('OTHER'));
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.match(r.reason, /bad signature/);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+});
+
+test('contract downgrade is rejected', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 2, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.match(r.reason, /contract downgrade/);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+});
+
+test('newer contract is accepted (shell carries its own stack)', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 2, url: DURL, sha256: sha(buf) });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, true);
+});
+
+test('not-newer version is not downloaded', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.1.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.match(r.reason, /not newer/);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+});
+
+test('sha256 mismatch rejects and deletes the dmg', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: 'deadbeef' });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.match(r.reason, /sha256 mismatch/);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+  assert.ok(noDmg(dir));
+});
+
+test('malformed manifest is rejected (no fail-open)', async () => {
+  const dir = tmp();
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: async () => ({ ok: true, json: async () => ({ nope: true }) }), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.match(r.reason, /invalid manifest/);
+});
+
+test('NaN contract_version is rejected', async () => {
+  const dir = tmp();
+  const manifest = signManifest({ shell_version: '9999.0.0', contract_version: NaN, url: DURL, sha256: 'deadbeef' });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, Buffer.from('DMGBYTES')), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+});
+
+test('manifest fetch network error returns updated:false without throwing', async () => {
+  const dir = tmp();
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: async () => { throw new Error('boom'); }, pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+});
+
+test('readStagedUpdate returns null on empty cache', () => {
+  assert.strictEqual(readStagedUpdate({ cacheDir: tmp() }), null);
+});
+
+// FIX 1: an unsigned app stays on the OLD version until the user drag-installs, so
+// the version gate keeps re-passing. Without the already-staged short-circuit the
+// full (multi-hundred-MB) dmg re-downloads every launch. Assert it's fetched ONCE.
+test('does not re-download the dmg on repeated launches with an unchanged manifest', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  let dmgFetches = 0;
+  const countingFetch = async (url) => {
+    if (url === manifest.url) {
+      dmgFetches++;
+      return { ok: true, arrayBuffer: async () => buf };
+    }
+    return { ok: true, json: async () => manifest };
+  };
+  const args = { manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: countingFetch, pubKeyPem: TEST_PUB_PEM };
+  const r1 = await checkForShellUpdate(args); // first launch: downloads + stages
+  assert.strictEqual(r1.updated, true);
+  const r2 = await checkForShellUpdate(args); // second launch: already staged
+  assert.strictEqual(r2.updated, false);
+  assert.match(r2.reason, /already staged/);
+  const r3 = await checkForShellUpdate(args); // third launch: still staged
+  assert.strictEqual(r3.updated, false);
+  assert.match(r3.reason, /already staged/);
+  assert.strictEqual(dmgFetches, 1); // the dmg was fetched exactly once
+});
+
+// FIX 2a: the staged dmg lives in userData/ (writable by any local process). A
+// local attacker who overwrites it AFTER verification but BEFORE the user clicks
+// "Install" must not get their bytes surfaced — readStagedUpdate re-hashes.
+test('readStagedUpdate rejects a staged dmg whose bytes were overwritten after staging', async () => {
+  const dir = tmp();
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, true);
+  assert.ok(readStagedUpdate({ cacheDir: dir })); // staged and valid
+  fs.writeFileSync(r.dmgPath, 'EVIL-BYTES'); // local tamper after verification
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null); // re-hash rejects
+  assert.ok(!fs.existsSync(path.join(dir, 'shell-update.json'))); // state dropped
+});
+
+// --- checkShellUpdateAvailable: CHECK-ONLY gate decision (no download) -------
+test('checkShellUpdateAvailable: available when newer + valid sig', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, true);
+  assert.strictEqual(r.version, '0.2.0');
+});
+
+test('checkShellUpdateAvailable: not available when equal version', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.1.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+  assert.match(r.reason, /not newer/);
+});
+
+test('checkShellUpdateAvailable: not available when older version', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.0.9', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+  assert.match(r.reason, /not newer/);
+});
+
+test('checkShellUpdateAvailable: bad signature rejected', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  manifest.platforms[HOST].sha256 = sha(Buffer.from('OTHER')); // breaks the signed payload
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+  assert.match(r.reason, /bad signature/);
+});
+
+test('checkShellUpdateAvailable: contract downgrade rejected', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 2, fetchFn: fakeFetch(manifest, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+  assert.match(r.reason, /contract downgrade/);
+});
+
+test('checkShellUpdateAvailable: malformed manifest rejected', async () => {
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: async () => ({ ok: true, json: async () => ({ nope: true }) }), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+  assert.match(r.reason, /invalid manifest/);
+});
+
+// The whole point of the check-only path: it must NOT write to disk and must NOT
+// fetch the dmg. fsImpl write methods throw and the dmg url throws if hit.
+test('checkShellUpdateAvailable: does NO fs writes and NO dmg download', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const fsImpl = { ...fs };
+  for (const m of ['writeFileSync', 'mkdirSync', 'renameSync', 'rmSync']) {
+    fsImpl[m] = () => { throw new Error('NO WRITES'); };
+  }
+  const fetchFn = async (url) => {
+    if (url === manifest.url) throw new Error('NO DMG FETCH');
+    return { ok: true, json: async () => manifest };
+  };
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn, fsImpl, pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, true);
+  assert.strictEqual(r.version, '0.2.0');
+});
+
+// FIX 2c: a state file pointing at a dmg OUTSIDE the cache dir (path escape) must
+// be rejected, never opened — even if that file happens to exist.
+test('readStagedUpdate rejects a dmgPath outside the cache dir', () => {
+  const dir = tmp();
+  const outside = tmp();
+  const evil = path.join(outside, 'evil.dmg');
+  fs.writeFileSync(evil, 'EVIL');
+  fs.writeFileSync(
+    path.join(dir, 'shell-update.json'),
+    JSON.stringify({ version: '0.2.0', dmgPath: evil, sha256: sha(Buffer.from('EVIL')) })
+  );
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+  assert.ok(!fs.existsSync(path.join(dir, 'shell-update.json'))); // escape attempt dropped
+});
+
+// NICE-TO-HAVE: a VALID sig over the real sha256 but a tampered `url` serving
+// DIFFERENT bytes → sha256 mismatch + nothing staged. Proves an unsigned-url swap
+// (the url is in the signed payload, but a compromised host could still serve other
+// bytes at it) is neutralized by the post-download hash check.
+test('valid sig but url serving different bytes is caught by sha256 (no staged state)', async () => {
+  const dir = tmp();
+  const realBuf = Buffer.from('DMGBYTES');
+  const evilBuf = Buffer.from('TOTALLY-DIFFERENT-BYTES');
+  // Manifest is honestly signed over sha256(realBuf), but the host serves evilBuf.
+  const manifest = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(realBuf) });
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, cacheDir: dir, fetchFn: fakeFetch(manifest, evilBuf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, false);
+  assert.match(r.reason, /sha256 mismatch/);
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }), null);
+  assert.ok(noDmg(dir));
+});
+
+// --- per-platform signatures ------------------------------------------------
+test('signedPlatformPayload carries the platform key between contract and sha256', () => {
+  const m = { shell_version: '0.2.0', contract_version: 1 };
+  assert.strictEqual(shell.signedPlatformPayload(m, 'linux-x64', { sha256: 'ab' }), '0.2.0\n1\nlinux-x64\nab');
+});
+
+test('each platform verifies its own entry; one platform\'s signature never vouches for another\'s file', () => {
+  const m = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: 'aa' }, ['macos-arm64', 'linux-x64']);
+  assert.ok(shell.verifiedPlatformEntry(m, 'macos-arm64', TEST_PUB_PEM));
+  assert.ok(shell.verifiedPlatformEntry(m, 'linux-x64', TEST_PUB_PEM));
+  assert.strictEqual(shell.verifiedPlatformEntry(m, 'windows-x64', TEST_PUB_PEM), null);
+  const swapped = { ...m, platforms: { ...m.platforms, 'linux-x64': { ...m.platforms['macos-arm64'] } } };
+  assert.strictEqual(shell.verifiedPlatformEntry(swapped, 'linux-x64', TEST_PUB_PEM), null);
+  const other = crypto.generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' });
+  assert.strictEqual(shell.verifiedPlatformEntry(m, 'macos-arm64', other), null);
+});
+
+test('checkShellUpdateAvailable: a release with no build for this platform is not offered', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const m = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) }, ['macos-arm64']);
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, platform: 'linux-x64', fetchFn: fakeFetch(m, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+  assert.match(r.reason, /no linux-x64 build/);
+  const none = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, platform: null, fetchFn: fakeFetch(m, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.match(none.reason, /no build for this platform/);
+});
+
+test('checkShellUpdateAvailable: a manifest with only the legacy top-level signature is refused', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const m = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  delete m.platforms;
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: fakeFetch(m, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.available, false);
+});
+
+test('checkShellUpdateAvailable: a forged version fails the platform signature', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const m = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) });
+  m.shell_version = '9.9.9';
+  const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, fetchFn: fakeFetch(m, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.match(r.reason, /bad signature/);
+});
+
+test('checkShellUpdateAvailable: never a version past the server\'s own', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  const m = signManifest({ shell_version: '0.2.48', contract_version: 1, url: DURL, sha256: sha(buf) });
+  const ask = (serverVersion) => shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.2.40', shellContractVersion: 1, serverVersion, fetchFn: fakeFetch(m, buf), pubKeyPem: TEST_PUB_PEM });
+  assert.match((await ask('0.2.47')).reason, /newer than the server \(0\.2\.47\)/);
+  assert.strictEqual((await ask('0.2.48')).available, true);
+  assert.strictEqual((await ask('0.3.0-rc.1')).available, true);
+  assert.strictEqual((await ask(null)).available, true, 'an unknown server version sets no cap');
+});
+
+test('checkForShellUpdate downloads THIS platform\'s file, named for it', async () => {
+  const dir = tmp();
+  const mac = Buffer.from('MAC');
+  const linux = Buffer.from('LINUX');
+  const m = { shell_version: '0.2.0', contract_version: 1, url: 'http://x/varic-0.2.0-arm64.dmg', sha256: sha(mac) };
+  m.sig = sign(shell.signedShellPayload(m));
+  const entry = (url, bytes, key) => { const e = { url, sha256: sha(bytes) }; e.sig = sign(shell.signedPlatformPayload(m, key, e)); return e; };
+  m.platforms = {
+    'macos-arm64': entry(m.url, mac, 'macos-arm64'),
+    'linux-x64': entry('http://x/v/0.2.0/varic-0.2.0-x86_64.AppImage', linux, 'linux-x64'),
+  };
+  const fetched = [];
+  const fetchFn = async (url) => {
+    fetched.push(url);
+    if (url === MURL) return { ok: true, json: async () => m };
+    return { ok: true, arrayBuffer: async () => (url.endsWith('.AppImage') ? linux : mac) };
+  };
+  const r = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, platform: 'linux-x64', cacheDir: dir, fetchFn, pubKeyPem: TEST_PUB_PEM });
+  assert.strictEqual(r.updated, true, r.reason);
+  assert.deepStrictEqual(fetched, [MURL, 'http://x/v/0.2.0/varic-0.2.0-x86_64.AppImage']);
+  assert.strictEqual(path.basename(r.dmgPath), 'varic-0.2.0-linux-x64.AppImage');
+  assert.strictEqual(readStagedUpdate({ cacheDir: dir }).sha256, sha(linux));
+});

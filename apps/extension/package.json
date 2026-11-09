@@ -1,0 +1,19 @@
+{
+  "name": "varic-extension",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Varic Chrome extension (MV3) — evidence-packet capture surface. Standalone package: deliberately NOT an npm workspace member (see CODEBASE_RULEBOOK.md 'Project type & stack').",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

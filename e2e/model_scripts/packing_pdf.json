@@ -1,0 +1,1 @@
+{"text": "Here is your packing list.", "tool_calls": [{"name": "write_output", "arguments": {"name": "pdf-packing.pdf", "media_type": "application/pdf", "content": "<h1>Packing list</h1><ul><li>tent</li><li>stove</li><li>lantern</li></ul>"}}]}

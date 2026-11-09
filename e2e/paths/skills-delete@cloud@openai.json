@@ -1,0 +1,56 @@
+{
+ "entry": "skills-delete",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Release notes {run.id}-{run.variant}",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Confirm",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills",
+   "shot": true
+  }
+ ]
+}

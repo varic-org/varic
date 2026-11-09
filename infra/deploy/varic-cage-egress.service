@@ -1,0 +1,20 @@
+# The setup cage's egress guard: re-applies /usr/local/sbin/varic-cage-egress (from
+# infra/scripts/varic_cage_egress.sh) at boot and whenever docker restarts, because iptables
+# rules do not survive a reboot and docker rebuilds its own chains when it starts.
+#
+# Install: install_host_agent.sh (phase_cagenet), docker boxes only. PartOf ties it to docker:
+# a docker restart restarts this, so the rules come back with it.
+
+[Unit]
+Description=varic setup cage egress guard
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/varic-cage-egress
+
+[Install]
+WantedBy=multi-user.target docker.service

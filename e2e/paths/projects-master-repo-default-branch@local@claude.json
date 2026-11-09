@@ -1,0 +1,104 @@
+{
+ "entry": "projects-master-repo-default-branch",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Local Runs on this machine"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "arg": [
+    "{fixture.repo-master.branch}-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "{fixture.repo-master.branch}-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "shot": true,
+   "arg": [
+    "{fixture.repo-master.path}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Claude Sonnet 4.6 writes \u00b7 Opus 4.8 reviews"
+  },
+  {
+   "action": "click",
+   "role": "checkbox",
+   "name": "Generate codebase rulebook"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "In one word, what colour is a clear daytime sky? erase-chat-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message"
+  }
+ ]
+}

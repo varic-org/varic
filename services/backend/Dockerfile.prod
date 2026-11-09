@@ -1,0 +1,144 @@
+# Build context is the REPO ROOT (compose: context ., dockerfile services/backend/…)
+# so the shared service libraries are copied next to the app — the
+# structural reason the old backend-dir context forced byte-copied preview code
+# (Phase E dedup, docs/private/CLICKABLE_TWIN_PLAN.md §E). The frontend/nginx image in the
+# same compose already builds from root.
+# ── P3b B1: the vendor-CLI layer (docs/private/P3B_ROUTE_B_PLAN.md) ──────────────────────
+# Pins come from infra/scripts/cli_versions.env — THE one home, shared with the
+# runner boxes and the desktop app, so a ticket cannot behave differently depending
+# on where it ran. Each CLI must report its pin or the build fails. Built in a node
+# stage and copied in whole, so the app layers below stay cache-hot when only app
+# code changes.
+# Under emulation (an amd64 image built on server1's arm64, .github/workflows/server-images.yml)
+# a Bun-compiled CLI aborts on start ("qemu: uncaught target signal 6"), so there the pin is
+# checked from npm's own record instead of by running it. A native build runs every CLI.
+# node 22: pi needs >= 22.19.
+FROM node:22-slim AS vendor-clis
+ARG BUILDPLATFORM
+ARG TARGETPLATFORM
+COPY infra/scripts/cli_versions.env /tmp/cli_versions.env
+RUN . /tmp/cli_versions.env && npm install -g --no-fund --no-audit \
+    "@anthropic-ai/claude-code@${CLAUDE_VERSION}" \
+    "@openai/codex@${CODEX_VERSION}" \
+    "@earendil-works/pi-coding-agent@${AGENT_PI_VERSION}" \
+    && if [ "${BUILDPLATFORM}" = "${TARGETPLATFORM}" ]; then \
+         claude --version | grep -Fw "$CLAUDE_VERSION" \
+         && codex --version | grep -Fw "$CODEX_VERSION" \
+         && pi --version </dev/null 2>&1 | grep -Fw "$AGENT_PI_VERSION"; \
+       else \
+         npm ls -g --depth=0 "@anthropic-ai/claude-code@${CLAUDE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@earendil-works/pi-coding-agent@${AGENT_PI_VERSION}"; \
+       fi \
+    && mkdir /clibin && cp -P /usr/local/bin/claude /usr/local/bin/codex /usr/local/bin/pi /clibin/
+# pi's grep and find run rg and fd, and with PI_OFFLINE=1 it never fetches them: the pinned
+# upstream builds every other plane stages, each checked against its pinned sha256.
+RUN . /tmp/cli_versions.env && set -e; apt-get update && apt-get install -y --no-install-recommends curl ca-certificates; \
+    case "$(dpkg --print-architecture)" in \
+      arm64) cpu=aarch64 rg="$AGENT_RG_SHA256_LINUX_ARM64" fd="$AGENT_FD_SHA256_LINUX_ARM64" ;; \
+      amd64) cpu=x86_64 rg="$AGENT_RG_SHA256_LINUX_X64" fd="$AGENT_FD_SHA256_LINUX_X64" ;; \
+      *) echo "no pinned rg/fd for $(dpkg --print-architecture)"; exit 1 ;; \
+    esac; \
+    cd /tmp; rgs="ripgrep-$AGENT_RG_VERSION-$cpu-unknown-linux-musl"; fds="fd-v$AGENT_FD_VERSION-$cpu-unknown-linux-musl"; \
+    curl -fsSLO "https://github.com/BurntSushi/ripgrep/releases/download/$AGENT_RG_VERSION/$rgs.tar.gz"; \
+    curl -fsSLO "https://github.com/sharkdp/fd/releases/download/v$AGENT_FD_VERSION/$fds.tar.gz"; \
+    printf '%s  %s\n' "$rg" "$rgs.tar.gz" "$fd" "$fds.tar.gz" | sha256sum -c -; \
+    tar -xzf "$rgs.tar.gz"; tar -xzf "$fds.tar.gz"; cp "$rgs/rg" "$fds/fd" /clibin/
+
+FROM python:3.12-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y \
+    gcc \
+    git \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY services/backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# P3b B1: node runtime + the three pinned vendor CLIs (claude / codex / pi) + pi's rg and fd,
+# from the stage above. The web process historically had none — "cloud cannot run a
+# CLI" was only ever "nobody gave it one" (ONE_MODEL_LAYER §2.3). Dispatch stays DARK
+# behind VARIC_CLOUD_CLI_DIALECTS regardless of these binaries existing (B3).
+COPY --from=vendor-clis /usr/local/bin/node /usr/local/bin/node
+COPY --from=vendor-clis /usr/local/lib/node_modules /usr/local/lib/node_modules
+# The bin entries are npm's own RELATIVE symlinks into ../lib/node_modules (claude is a
+# platform ELF launcher, pi a node script, that resolve package resources through that path),
+# so they are carried as a directory copy — single-file COPY dereferences and breaks them.
+COPY --from=vendor-clis /clibin/ /usr/local/bin/
+# The launchers resolve through the copied tree; emulated (see vendor-clis) only the files are checked.
+ARG BUILDPLATFORM
+ARG TARGETPLATFORM
+RUN if [ "${BUILDPLATFORM}" = "${TARGETPLATFORM}" ]; then claude --version && codex --version && pi --version </dev/null && rg --version && fd --version; \
+    else for c in claude codex pi; do test -e "$(readlink -f /usr/local/bin/$c)" || { echo "broken $c"; exit 1; }; done; fi
+
+# Pre-bake the faster-whisper transcription model into the image so the
+# /api/devtools/transcribe/ endpoint never fetches ~145MB from HuggingFace at
+# request time (voice-to-text). Its own layer, cached independently of app code.
+RUN python -c "from faster_whisper import WhisperModel; WhisperModel('base.en', device='cpu', compute_type='int8')"
+
+COPY services/backend /app
+# The shared cores, importable as top-level packages with zero runtime path tricks (/app is on sys.path via cwd for
+# manage.py/gunicorn/celery alike).
+COPY services/credentials_core /app/credentials_core
+COPY services/integrations /app/integrations
+COPY services/llm_core /app/llm_core
+COPY services/rulebook_core /app/rulebook_core
+COPY services/lessons_core /app/lessons_core
+COPY services/knowledge_core /app/knowledge_core
+COPY services/plans_core /app/plans_core
+COPY services/resolver_core /app/resolver_core
+COPY services/setup_core /app/setup_core
+COPY services/agents_core /app/agents_core
+COPY services/setup_engine /app/setup_engine
+# The personas, the council's voices (devtools/api/consul.py → file_utils.get_agents_dir).
+COPY .claude/agents /app/.claude/agents
+# The release this server is: GET /api/version/ (core/release.py).
+COPY VERSION /app/VERSION
+
+# collectstatic only needs settings.py to IMPORT, and python-decouple gives these no
+# default. They are inline on this one RUN, not ENV, ON PURPOSE — the same reasoning the
+# CELERY_BROKER_URL note below records, now applied to the whole block instead of one
+# variable. A build-time ENV persists into the RUNNING container and decouple's config()
+# reads os.environ FIRST, so an ENV placeholder silently WINS over a value the operator
+# left out of .env.prod: the stack boots, looks healthy, and signs every session cookie
+# and password-reset token with a secret published in this repository. Inline values are
+# scoped to this command and never reach the final image's environment, so a missing
+# DJANGO_SECRET_KEY now fails loudly at startup (settings.py has no default for it).
+# (`docker history` still shows this instruction's TEXT, hence the literal placeholders
+# below — which is exactly why the key is a substitution and not one of them.)
+#
+# The key is generated per build rather than fixed: a constant would trip settings.py's
+# own placeholder refusal right here, and a build key that never leaves this line has no
+# reason to be guessable anyway.
+#
+# NOTE: still no CELERY_BROKER_URL — settings.py derives it from REDIS_PASSWORD and has a
+# default, so the build needs no placeholder. A stale ENV one would have made celery
+# silently connect unauthed to localhost.
+RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
+    DJANGO_DEBUG=False \
+    POSTGRES_DB=placeholder \
+    POSTGRES_USER=placeholder \
+    POSTGRES_PASSWORD=placeholder \
+    CELERY_RESULT_BACKEND=django-db \
+    python manage.py collectstatic --noinput
+
+EXPOSE 8000
+
+# timeout 300 (was 120): sync-worker timeout is TOTAL request time and the cold
+# UX-preview sync flow (gate + pick + Sonnet generate) can exceed 120s; also
+# removes the thin margin under long chat streams and seed-build's 30-70s regen.
+# nginx is untouched — its 120s proxy_read_timeout is between reads. The preview
+# SSE streams (generate/sync, incl. refine) emit ~15s heartbeat status frames
+# while LLM calls run, so their pipe never goes quiet. seed-build is a plain
+# POST (no frames): its regen normally finishes in 30-70s, but a >120s spike
+# would 504 at nginx — a documented, accepted exposure.
+CMD ["gunicorn", "config.wsgi:application", \
+     "--bind", "0.0.0.0:8000", \
+     "--workers", "3", \
+     "--timeout", "300", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-"]

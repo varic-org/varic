@@ -1,0 +1,44 @@
+{
+ "entry": "invite-members",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Teams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add people"
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Email addresses",
+   "value": "{persona.member.email},{persona.invited-not-joined.email}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send 2 invitations",
+   "shot": true
+  }
+ ]
+}

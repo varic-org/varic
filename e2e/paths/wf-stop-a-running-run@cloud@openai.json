@@ -1,0 +1,256 @@
+{
+ "entry": "wf-stop-a-running-run",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "",
+   "arg": [
+    "halt-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "value": "halt-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Anything specific this agent should focus on\u2026",
+   "value": "Write a 600-word story about a lighthouse."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Human gate"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "text": "AGENT"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Human gate"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Anything specific this agent should focus on\u2026",
+   "value": "Say done."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 1
+  },
+  {
+   "action": "click",
+   "text": "GATE"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Anything specific this agent should focus on\u2026",
+   "value": "Say done."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save draft",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u2190 Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run halt-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run now"
+  },
+  {
+   "action": "click",
+   "text": "open \u2197",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u2190 Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open halt-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Runs"
+  },
+  {
+   "action": "click",
+   "text": "Waiting",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u2715 Reject",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u2190 Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run halt-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run now"
+  },
+  {
+   "action": "click",
+   "text": "open \u2197",
+   "nth": 0,
+   "timeout": 2.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Stop run",
+   "shot": true,
+   "timeout": 3.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close run"
+  },
+  {
+   "action": "click",
+   "text": "Stopped",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

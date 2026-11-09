@@ -1,0 +1,39 @@
+{
+ "entry": "workspace-owner-removes-member",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Teams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove",
+   "shot": true
+  }
+ ]
+}

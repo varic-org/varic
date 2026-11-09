@@ -1,0 +1,85 @@
+{
+ "entry": "chat-pdf-download",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Haiku 4.5 from Anthropic"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Luna"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "arg": [
+    "make me a one-page PDF titled \"Packing list {run.id}\" listing tent, stove and lantern. Name the file pdf-{run.cell}.pdf"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "make me a one-page PDF titled \"Packing list {run.id}\" listing tent, stove and lantern. Name the file pdf-{run.cell}.pdf"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Download as PDF",
+   "shot": true,
+   "timeout": 240000.0
+  },
+  {
+   "action": "click",
+   "text": "Download as PDF",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Harbour log entry",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "make me a one-page PDF titled",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

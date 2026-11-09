@@ -1,0 +1,78 @@
+from django.db import models
+
+from core.models import TimestampedModel
+
+
+class Workspace(TimestampedModel):
+    """The tenancy boundary: every cloud project belongs to exactly one workspace,
+    and every account belongs to at least one.
+
+    Supersedes the short-lived Team model. Two differences carry all the weight:
+
+    1. `slug` is GLOBALLY unique. Team names were unique per OWNER, so two people
+       could each own an 'Acme' — which makes "type the name, we find it" ambiguous
+       by construction. The slug is also what an invite link hangs off.
+    2. Projects belong to the workspace instead of being shared INTO one, so
+       Project.visibility has no successor — there is nothing to be private FROM.
+
+    `created_by` is provenance, not power: it can leave, and ownership travels with
+    the membership row's role, not with this column.
+    """
+
+    class JoinPolicy(models.TextChoices):
+        # The safe default. Only an invite link or an admin puts you in.
+        INVITE_ONLY = 'invite_only', 'Invite only'
+        # Anyone with a VERIFIED address on a VERIFIED domain may ask; an admin approves.
+        REQUEST = 'request', 'Request to join'
+
+    class RunsOn(models.TextChoices):
+        FLEET = 'fleet', 'The shared fleet'
+        BOX = 'box', "The workspace's own boxes"
+        #: Nothing sets this since the fleet was deleted (#811). Reads as FLEET everywhere; the
+        #: one difference is that a box check-in never flips it.
+        HELD = 'held', 'The shared fleet, held there by an operator'
+
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=40, unique=True)
+    created_by = models.ForeignKey(
+        'auth.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_workspaces',
+    )
+    members = models.ManyToManyField(
+        'auth.User',
+        through='WorkspaceMembership',
+        related_name='workspaces',
+        # WorkspaceMembership has two FKs to User (`user` and `invited_by`), so the
+        # join column has to be named or Django cannot guess which one is membership.
+        through_fields=('workspace', 'user'),
+    )
+    # OFF unless an admin opts in. A workspace nobody opted in is invisible to
+    # search, which is what keeps typed search from being a customer directory.
+    discoverable = models.BooleanField(default=False)
+    join_policy = models.CharField(
+        max_length=12,
+        choices=JoinPolicy.choices,
+        default=JoinPolicy.INVITE_ONLY,
+    )
+    # Where a new project's work goes. The first box a workspace gets becomes it; an admin
+    # changes it. SET_NULL: deleting the box leaves the workspace without one, never deleted.
+    default_box = models.ForeignKey(
+        'WorkerHost', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    # Where tickets and scans run. 'box' hands them to each project's box
+    # (`devtools/host_demand.py`); nothing but a healthy box check-in flips it
+    # (`devtools/box_cutover.py`).
+    runs_on = models.CharField(max_length=8, choices=RunsOn.choices, default=RunsOn.FLEET)
+    # The harness a project with none of its own runs with, and what work with no project
+    # runs with (`Project.harness` overrides it). SET_NULL: a deleted harness leaves no default.
+    harness = models.ForeignKey(
+        'DevToolsHarness', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+
+    class Meta:
+        ordering = ['name', 'id']
+
+    def __str__(self):
+        return self.name

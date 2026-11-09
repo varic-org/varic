@@ -1,0 +1,11 @@
+{
+  "_": "THE same-server rule, said twice: credentials_core.urlguard.same_server (with the host a read publishes, api/endpoint.py _host_of) and the create wizard's warning (apps/frontend/src/pages/ProjectsPage/ProjectModal/replacedServer.ts). Both planes' tests run these pairs: [stored host or address, typed address, one server?].",
+  "pairs": [
+    ["http://localhost:8000", "http://127.0.0.1:8000", true],
+    ["http://[::1]:8000", "http://127.0.0.1:8000/v1", true],
+    ["http://[::1]:8000", "http://[::1]:8000", true],
+    ["https://llm.acme.com", "https://llm.acme.com/v1/", true],
+    ["https://llm.acme.com", "https://llm.acme.com:8443", false],
+    ["http://gpu-01:8000", "http://gpu-02:8000", false]
+  ]
+}

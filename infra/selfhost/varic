@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# varic — this self-hosted varic server (R679). /usr/local/bin/varic links to the current
+# release's copy, so it is always the running version's.
+#
+#   varic status                      what runs, its version, health
+#   varic version                     the current (and previous) release
+#   varic update [install options]    the newest release from get.varic.ai, rolls back on failure
+#   varic update --version X          that release instead
+#   varic rollback [--yes]            back to the previous release (and its pre-update backup)
+#   varic worker add                  run a worker on this machine too
+#   varic logs [service...]           follow the logs
+#   varic backup | restore-backup F | set-domain --domain D --email E | admin-reset EMAIL
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
+cd "$REPO_DIR"
+export VARIC_BACKUP_DIR="${VARIC_ROOT:-}/var/lib/varic/backups"
+# shellcheck source-path=SCRIPTDIR/../..
+. infra/scripts/selfhost/lib.sh
+. infra/scripts/selfhost/env.sh
+. infra/scripts/selfhost/preflight.sh
+. infra/scripts/selfhost/tls.sh
+. infra/scripts/selfhost/backup.sh
+. infra/scripts/selfhost/trial.sh
+. infra/scripts/selfhost/release.sh
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+# One change at a time, shared with install.sh (whose _setup/_apply hand-over keeps its lock
+# open). `update` re-runs install.sh, which takes it itself.
+case "$cmd" in
+  rollback|worker|box|backup|restore-backup|set-domain|start)
+    mkdir -p "$OPT"
+    exec 9>"$OPT/.lock"
+    flock -n 9 || die "another varic install, update or command is running" ;;
+esac
+case "$cmd" in
+  status) status_release ;;
+  version)
+    version_of .
+    p="$(readlink -f "$OPT/previous" 2>/dev/null || true)"
+    [ -z "$p" ] || [ ! -d "$p" ] || echo "previous: $(version_of "$p")" ;;
+  update)
+    url="${VARIC_GET_URL:-https://get.varic.ai}"
+    if [ "${1:-}" = --version ]; then url="$url/v/${2:?--version needs x.y.z}"; shift 2; fi
+    require_root
+    say "fetch $url"
+    script="$(curl -fsSL "$url")" || die "could not fetch $url"
+    exec sh -c "$script" varic-install "$@" ;;
+  rollback) rollback_release "$@" ;;
+  worker|box)
+    [ "${1:-}" = add ] || die "usage: varic worker add"
+    box_add ;;
+  logs) dc logs -f --tail=200 "$@" ;;
+  backup) require_root; backup_now ;;
+  restore-backup)
+    require_root
+    restore_backup "${1:?usage: varic restore-backup /var/lib/varic/backups/<ts>.tar.gz}"
+    say "the app is still stopped: start it with sudo varic start" ;;
+  set-domain) set_domain "$@" ;;
+  admin-reset)
+    require_root
+    dc run --rm -T backend python manage.py bootstrap_admin --email "${1:?usage: varic admin-reset <email>}" --reset-password </dev/null ;;
+  _setup) setup_release "$@" ;;
+  _apply) apply_release ;;
+  start|_ensure) ensure_release ;;
+  *)
+    sed -n '2,13p' "$REPO_DIR/infra/selfhost/varic" | sed 's/^# \{0,1\}//'
+    exit 1 ;;
+esac

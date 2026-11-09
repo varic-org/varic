@@ -1,0 +1,226 @@
+"""`login_ok`: sign in with the run's test login and prove a page PAST the login (R439 §7).
+
+An app whose first screen is a login is not proven by reaching the login screen -- that is the
+one page that works with the whole backend dead. So the check does what a person would: open the
+login page, fill the form it serves (its CSRF token included -- Django's
+`csrfmiddlewaretoken`, Rails' `authenticity_token`, a `<meta name="csrf-token">`), post it with
+the cookies it was handed, then fetch `then_url` and require `contains` there and no password
+field (a failed sign-in lands back on the form).
+
+A login page with no form in its HTML is rendered by JavaScript, which a plain request cannot
+sign in to: the check passes on the page answering and says the run is PARTIAL -- it checked the
+login page, not what is behind it. The same on a box, whose probe cannot hold a session yet.
+
+Stdlib only; shared by both planes. The credentials are read from `env` by NAME and never appear
+in what this returns.
+"""
+
+from __future__ import annotations
+
+import http.client
+import http.cookiejar
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
+
+USER_ENV = 'SETUP_TEST_USER'
+PASS_ENV = 'SETUP_TEST_PASSWORD'
+
+CLIENT_RENDERED = 'the login page is rendered by JavaScript; checked the login page only'
+ON_THE_BOX = 'the box cannot sign in to the app yet; checked the login page only'
+
+_CSRF_META = re.compile(r'<meta[^>]+name=["\']csrf-token["\'][^>]+content=["\']([^"\']+)', re.I)
+_USERISH = re.compile(r'user|email|login|name|identifier', re.I)
+
+
+class _Forms(HTMLParser):
+    """Every `<form>` and its `<input>`s, in order."""
+
+    def __init__(self):
+        super().__init__()
+        self.forms: list = []
+        self._in = False
+
+    def handle_starttag(self, tag, attrs):
+        a = {k: v or '' for k, v in attrs}
+        if tag == 'form':
+            self.forms.append({'action': a.get('action', ''), 'inputs': []})
+            self._in = True
+        elif tag == 'input' and self._in:
+            self.forms[-1]['inputs'].append(a)
+
+    def handle_endtag(self, tag):
+        if tag == 'form':
+            self._in = False
+
+
+def has_password_field(html: str) -> bool:
+    return bool(re.search(r'<input[^>]+type=["\']?password', html or '', re.I))
+
+
+def _login_form(html: str) -> dict | None:
+    parser = _Forms()
+    parser.feed(html or '')
+    for form in parser.forms:
+        if any(i.get('type', '').lower() == 'password' for i in form['inputs']):
+            return form
+    return None
+
+
+def _fields(form: dict, user: str, password: str) -> dict:
+    """The form's own fields (hidden CSRF tokens included), with the login filled in."""
+    out: dict = {}
+    user_set = False
+    for i in form['inputs']:
+        name, kind = i.get('name', ''), i.get('type', 'text').lower()
+        if not name or kind in ('submit', 'button', 'checkbox', 'radio', 'file'):
+            continue
+        if kind == 'password':
+            out[name] = password
+        elif not user_set and kind in ('text', 'email') and _USERISH.search(name):
+            out[name] = user
+            user_set = True
+        else:
+            out[name] = i.get('value', '')
+    return out
+
+
+class _OwnHost(http.cookiejar.DefaultCookiePolicy):
+    """A cookie the app set for its own host goes back to that host. The stock policy treats a
+    dotless `Domain=localhost` as some other site and never returns it -- which is the CSRF
+    cookie of a Django app whose settings name the cookie domain, so every sign-in was a 403."""
+
+    @staticmethod
+    def _own(domain: str, request) -> bool:
+        host = (urllib.parse.urlsplit(request.full_url).hostname or '').lower()
+        return bool(host) and (domain or '').lstrip('.').lower() == host
+
+    def set_ok_domain(self, cookie, request):
+        return self._own(cookie.domain, request) or super().set_ok_domain(cookie, request)
+
+    def return_ok_domain(self, cookie, request):
+        return self._own(cookie.domain, request) or super().return_ok_domain(cookie, request)
+
+    def domain_return_ok(self, domain, request):
+        return self._own(domain, request) or super().domain_return_ok(domain, request)
+
+
+def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, str]:
+    """`(passed, detail, partial_why)`."""
+    user = str(env.get(pred.user_env or USER_ENV) or '')
+    password = str(env.get(pred.pass_env or PASS_ENV) or '')
+    if not user or not password:
+        return (
+            False,
+            (
+                f'no test login is saved ({pred.user_env or USER_ENV} / '
+                f'{pred.pass_env or PASS_ENV}): make one with make_test_login'
+            ),
+            '',
+        )
+    jar = http.cookiejar.CookieJar(policy=_OwnHost())
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    #: Where the last request ended up, after the app's own redirects.
+    landed = {'url': ''}
+
+    def get(url: str, data: bytes | None = None, headers=None) -> tuple[int, str]:
+        req = urllib.request.Request(url, data=data, headers=headers or {})
+        try:
+            with opener.open(req, timeout=pred.timeout_s) as resp:
+                landed['url'] = resp.geturl()
+                return resp.status, resp.read(262144).decode('utf-8', 'replace')
+        except urllib.error.HTTPError as exc:
+            landed['url'] = exc.geturl() or url
+            return exc.code, (exc.read(65536) or b'').decode('utf-8', 'replace')
+
+    try:
+        status, page = get(pred.login_url)
+        if status != 200:
+            return False, f'{pred.login_url} answered {status}, not the login page', ''
+        form = _login_form(page)
+        if contained or form is None:
+            why = ON_THE_BOX if contained else CLIENT_RENDERED
+            return True, f'{pred.login_url} answered 200 ({why})', why
+        # Asked for by nobody first: a page that answers the same without the sign-in proves
+        # nothing past it (a frontend's public shell, a landing page).
+        try:
+            with urllib.request.urlopen(pred.then_url, timeout=pred.timeout_s) as resp:  # noqa: S310
+                public = resp.read(262144).decode('utf-8', 'replace')
+            if pred.contains in public and not has_password_field(public):
+                return (
+                    False,
+                    f'{pred.then_url} answers with {pred.contains!r} to someone who is not signed '
+                    'in, so it proves nothing past the login: check a page only a signed-in '
+                    'person gets',
+                    '',
+                )
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+            pass
+        headers = {'Referer': pred.login_url}
+        meta = _CSRF_META.search(page)
+        if meta:
+            headers['X-CSRF-Token'] = meta.group(1)
+        action = urllib.parse.urljoin(pred.login_url, form['action'] or pred.login_url)
+        body = urllib.parse.urlencode(_fields(form, user, password)).encode()
+        status, _ = get(action, body, headers)
+        status, page = get(pred.then_url)
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
+        return False, f'{pred.login_url} did not answer ({type(exc).__name__})', ''
+    if status != 200 and not has_password_field(page):
+        # Signed in and sent somewhere that does not answer: the page is at fault, not the login.
+        on = landed['url'] if landed['url'] and landed['url'] != pred.then_url else ''
+        return (
+            False,
+            f'signed in as the test login, but {pred.then_url} '
+            + (f'sent it on to {on}, which answered {status}' if on else f'answered {status}')
+            + ': the sign-in worked and that page is not being served',
+            '',
+        )
+    if has_password_field(page) or status != 200:
+        return (
+            False,
+            (
+                f'signed in as the test login, but {pred.then_url} answered {status} with the login '
+                'form again: the sign-in did not take'
+            ),
+            '',
+        )
+    if pred.contains not in page:
+        return (
+            False,
+            (f'signed in, and {pred.then_url} answered 200 but does not contain {pred.contains!r}'),
+            '',
+        )
+    return True, f'signed in as the test login; {pred.then_url} contains {pred.contains!r}', ''
+
+
+class _Hold(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ARG002
+        return None
+
+
+_LOGIN_PATH = re.compile(r'log-?in|sign-?in|auth|session', re.I)
+
+
+def login_wall(url: str, fetch=None) -> str:
+    """Why `url` is a login page and not the app, or ''. A redirect to a login path, or a page
+    that asks for a password. `fetch` is a box's in-container probe: it sees the body only."""
+    try:
+        if fetch is not None:
+            _status, body = fetch(url, 10.0)
+            return f'{url} serves a login form' if has_password_field(body) else ''
+        opener = urllib.request.build_opener(_Hold())
+        try:
+            with opener.open(urllib.request.Request(url), timeout=10.0) as resp:
+                body = resp.read(262144).decode('utf-8', 'replace')
+        except urllib.error.HTTPError as exc:
+            where = exc.headers.get('Location') or ''
+            if 300 <= exc.code < 400 and _LOGIN_PATH.search(where):
+                return f'{url} redirects to a login page ({where})'
+            return ''
+    except Exception:  # noqa: BLE001 -- nothing answered: the end check says so already
+        return ''
+    return f'{url} serves a login form' if has_password_field(body) else ''

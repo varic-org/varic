@@ -1,0 +1,83 @@
+{
+ "entry": "skills-edit",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out"
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "arg": [
+    "{persona.owner.email}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.owner.password"
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "value": "{persona.owner.email}"
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.owner.password"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills"
+  },
+  {
+   "action": "click",
+   "text": "Release notes {run.id}",
+   "nth": 0,
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "One line on what this skill does",
+   "value": "Summarise changes for customers"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Release notes {run.id}",
+   "nth": 0,
+   "exact": true
+  }
+ ]
+}

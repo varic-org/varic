@@ -1,0 +1,110 @@
+{
+ "entry": "workspace-owner-invites-into-second",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Beta {run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Teams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add people"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email addresses",
+   "arg": [
+    "{persona.member.email}"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Email addresses",
+   "arg": [
+    "{persona.member.email}"
+   ]
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Enter"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Email addresses",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Enter"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send invitation",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}"
+  },
+  {
+   "action": "click",
+   "text": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Teams",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,93 @@
+{
+ "entry": "connect-provider",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect",
+   "within": "region:My model",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Server URL",
+   "value_from": "secret.TESTING_AGENTS_MY_MODEL_URL"
+  },
+  {
+   "action": "fill",
+   "label": "API key",
+   "value_from": "secret.TESTING_AGENTS_MY_MODEL_KEY"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Test server",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "pass",
+   "shot": true,
+   "timeout": 120000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "within": "navigation:Project"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI",
+   "within": "navigation:Project settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "exact": true,
+   "shot": true
+  }
+ ]
+}

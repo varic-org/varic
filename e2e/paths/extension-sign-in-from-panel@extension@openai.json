@@ -1,0 +1,65 @@
+{
+ "entry": "extension-sign-in-from-panel",
+ "target": "extension",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "toolbar",
+   "name": "Varic",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension://",
+   "role": "button",
+   "name": "Mark up this page"
+  },
+  {
+   "action": "click",
+   "page": "chrome-extension://",
+   "role": "button",
+   "name": "Sign in",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675/login?next",
+   "role": "textbox",
+   "name": "Email",
+   "arg": [
+    "{persona.owner.email}"
+   ]
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675/login?next",
+   "label": "Password",
+   "value_from": "persona.owner.password"
+  },
+  {
+   "action": "fill",
+   "page": "http://{fixture.shop-db.host_local}:5675/login?next",
+   "role": "textbox",
+   "name": "Email",
+   "value": "{persona.owner.email}"
+  },
+  {
+   "action": "click",
+   "page": "http://{fixture.shop-db.host_local}:5675/login?next",
+   "role": "button",
+   "name": "Sign in",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "toolbar",
+   "page": "http://{fixture.shop-db.host_local}:5675/extension/connect",
+   "name": "Varic",
+   "shot": true
+  }
+ ]
+}

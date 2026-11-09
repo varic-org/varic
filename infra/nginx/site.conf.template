@@ -1,0 +1,65 @@
+# The app vhost: ${VARIC_DOMAIN} over HTTPS. Rendered into conf.d/default.conf by
+# infra/nginx/entrypoint.d/40-varic-site.sh when /etc/letsencrypt/live/${VARIC_DOMAIN}/ holds a
+# certificate; before one exists it renders site-http.conf.template instead. Only the literal
+# ${VARIC_DOMAIN} token is substituted, so nginx's own $variables pass through untouched.
+# The same file serves varic.ai's uat and every self-hosted server (R450); anything only one
+# deployment needs goes in its extras dir (VARIC_NGINX_EXTRAS), never here.
+
+upstream django {
+    server backend:8000;
+}
+
+# boxlink: each worker box's outbound channel (services/backend/boxlink). Its own process, so
+# a box holding a socket for hours never takes a gunicorn worker.
+upstream boxlink {
+    server boxlink:8002;
+}
+
+# `Connection: upgrade` only when the client asked to upgrade. The long-poll fallback is a
+# plain POST down the same /box/ location and must not claim an upgrade it never asked for.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# HSTS over https only (snippets/security-headers.conf): never on plain HTTP, never on an IP.
+map $scheme $varic_hsts {
+    https   "max-age=31536000; includeSubDomains";
+    default "";
+}
+
+# Redirect HTTP → HTTPS (ACME passthrough kept for webroot cert renewal). To the domain, not
+# $host: as the first :80 block this is the default server, so http://<server-ip>/ lands here too.
+server {
+    listen 80;
+    server_name ${VARIC_DOMAIN};
+    # Feedback log-bundles (send-logs, PR #233): up to ~2.8MB gz+b64 attachments
+    # ride the feedback POST - nginx 1MB default would 413 them.
+    client_max_body_size 4m;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+    location / {
+        return 301 https://${VARIC_DOMAIN}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name ${VARIC_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/${VARIC_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${VARIC_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+
+    # Everything the app serves; site-trial.conf.template serves the same over plain HTTP.
+    include /etc/nginx/snippets/app-site.conf;
+}
+
+# Per-site vhosts, owned by the sites themselves (a site repo ships its server block into
+# ${VARIC_DATA_DIR}/vhosts.d/ and its files into ${VARIC_DATA_DIR}/sites/<name>/). A glob
+# matching nothing is not an error, and a reload with a bad vhost is refused, so the running
+# config survives. No vhost may claim default_server.
+include /etc/nginx/vhosts.d/*.conf;

@@ -1,0 +1,64 @@
+name: Feature request
+description: Propose something varic should do that it does not do today.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        varic is built by a very small team, so the honest filter is: a proposal that names a
+        real problem and the smallest thing that would fix it gets read carefully; a feature
+        list does not. Describe the problem first.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: >
+        What are you trying to do, and where does varic get in the way today? Concrete
+        beats general — what you did, what you had to do instead.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: plane
+    attributes:
+      label: Which plane would this touch
+      options:
+        - Backend (Django API / celery; also the desktop app's local server — services/backend)
+        - Runner (services/runner — ticket → PR jobs, the cage)
+        - Desktop app (Electron shell — apps/desktop)
+        - Frontend (browser UI / DevTools — apps/frontend)
+        - Chrome extension (apps/extension)
+        - Docs, CI, or tooling
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would build
+      description: >
+        The smallest change that solves the problem. If it changes user-facing behaviour,
+        say in one sentence what must stay true afterwards — the maintainers turn that into
+        a requirement in their registry.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: >
+        Including doing nothing, and including anything already in the repo that nearly does
+        this. `docs/INDEX.md` is one line per doc if you want to check.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and `docs/INDEX.md`, and this is not already proposed or built.
+          required: true

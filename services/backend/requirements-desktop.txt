@@ -1,0 +1,24 @@
+# The DESKTOP profile's extra: everything the hosted image installs, plus the one package
+# only the app's own backend needs. Hosted (`Dockerfile.prod`) installs requirements.txt
+# and never this file, so `claude_agent_sdk` is not importable there -- the same wall
+# `devtools/subscription_llm.py` keeps in code (it is the only backend importer of
+# `llm_core.harnesses`, lazily, and only for a project that runs on this computer).
+-r requirements.txt
+# The Claude CLI driver behind chat and ticket extraction on a Claude subscription.
+# == CLAUDE_AGENT_SDK_VERSION in infra/scripts/cli_versions.env (pip cannot read it;
+# infra/scripts/tests/test_cli_version_lockstep.py fails on a difference).
+claude-agent-sdk==0.2.175
+# The box agent the app starts for a local project's setup (`host_agent/channel.py` imports
+# it at module level). Named here so the bundle and the dev venv install one file.
+websockets
+# Agents' Slack on this computer: a Socket Mode connection per project (`devtools/agents_socket.py`).
+slack-sdk
+# The desktop server on Windows, where gunicorn cannot run (`config/serve_windows.py`).
+waitress; sys_platform == "win32"
+# Chat's "make a PDF" on a local project: the in-process browser backend
+# (services/llm_core/browser.py) drives the Chromium the app bundles (`pw-browsers`, found
+# through PLAYWRIGHT_BROWSERS_PATH). Hosted renders in the cage or the render sidecar and
+# its image never installs this.
+playwright>=1.64.1
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2

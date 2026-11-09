@@ -1,0 +1,615 @@
+{
+  "cloud": {
+    "anthropic:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Credentials",
+          "detail": "GitHub and Anthropic connected",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "anthropic"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "anthropic:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Credentials",
+          "detail": "Connect Anthropic in Workspace settings → AI providers",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "anthropic"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "openai:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Credentials",
+          "detail": "GitHub and OpenAI connected",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "openai"
+      ],
+      "provider_keys_set": [
+        "openai"
+      ],
+      "endpoint_ready": false
+    },
+    "openai:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Credentials",
+          "detail": "Connect an OpenAI key in Workspace settings → AI providers",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "openai"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "google:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Credentials",
+          "detail": "GitHub and Google Gemini connected",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "google"
+      ],
+      "provider_keys_set": [
+        "google"
+      ],
+      "endpoint_ready": false
+    },
+    "google:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Credentials",
+          "detail": "Connect Google Gemini in Workspace settings → AI providers",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "google"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "endpoint-chat:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Credentials",
+          "detail": "GitHub and your server connected",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": true
+    },
+    "endpoint-chat:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Credentials",
+          "detail": "Connect your server in Settings → AI → My model, then Test server",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "endpoint-messages:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Credentials",
+          "detail": "GitHub and your server connected",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": true
+    },
+    "endpoint-messages:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Credentials",
+          "detail": "Connect your server in Settings → AI → My model, then Test server",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "none:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Credentials",
+          "detail": "No AI chosen for this project — pick one in Settings → AI",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "blocked",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        }
+      ],
+      "harness_providers": [],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    }
+  },
+  "local": {
+    "anthropic:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Claude",
+          "detail": "API key · Working",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "anthropic"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "anthropic:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Connect Claude",
+          "detail": "API key · Not connected",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "anthropic"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "openai:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "OpenAI",
+          "detail": "API key · Saved — no check for this one",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "openai"
+      ],
+      "provider_keys_set": [
+        "openai"
+      ],
+      "endpoint_ready": false
+    },
+    "openai:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Connect OpenAI",
+          "detail": "API key · Not connected",
+          "reason": "Sign in with ChatGPT, or add the key, in Settings → AI providers.",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "openai"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "google:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Google Gemini",
+          "detail": "API key · Saved — no check for this one",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "google"
+      ],
+      "provider_keys_set": [
+        "google"
+      ],
+      "endpoint_ready": false
+    },
+    "google:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Connect Google Gemini",
+          "detail": "API key · Not connected",
+          "reason": "Add the key in Settings → AI providers.",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "google"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "endpoint-chat:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Your server",
+          "detail": "Your server · Tested",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": true
+    },
+    "endpoint-chat:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Connect your server",
+          "detail": "Your server · Not connected",
+          "reason": "Connect your server in Settings → AI → My model, then run Test server on its model.",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "endpoint-messages:paid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "done",
+          "title": "Your server",
+          "detail": "Your server · Tested",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": true
+    },
+    "endpoint-messages:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Connect your server",
+          "detail": "Your server · Not connected",
+          "reason": "Connect your server in Settings → AI → My model, then run Test server on its model.",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "queued",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "todo",
+          "title": "Set up how to run this project",
+          "reason": "Works out how to install, run and check this project, so varic can verify its own changes. It works in a temporary copy and never changes your folder.",
+          "action": "start_setup"
+        }
+      ],
+      "harness_providers": [
+        "endpoint"
+      ],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    },
+    "none:unpaid": {
+      "steps": [
+        {
+          "key": "credentials",
+          "state": "todo",
+          "title": "Choose this project’s AI",
+          "detail": "No AI chosen",
+          "reason": "No AI chosen for this project — pick one in Settings → AI",
+          "action": null
+        },
+        {
+          "key": "rulebook",
+          "state": "blocked",
+          "title": "Codebase rulebook",
+          "reason": "",
+          "action": null
+        },
+        {
+          "key": "setup",
+          "state": "blocked",
+          "title": "Setup",
+          "reason": "No AI chosen for this project — pick one in Settings → AI",
+          "action": null
+        }
+      ],
+      "harness_providers": [],
+      "provider_keys_set": [],
+      "endpoint_ready": false
+    }
+  }
+}

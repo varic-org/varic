@@ -1,0 +1,101 @@
+{
+ "entry": "projects-card-leaves-off-general",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New agent",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Run on this computer",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start blank",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Name",
+   "value": "Helper-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Project"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "agents-{run.base}-{run.variant}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Provider default"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Sol"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create agent",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Delete",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cancel",
+   "shot": true
+  }
+ ]
+}

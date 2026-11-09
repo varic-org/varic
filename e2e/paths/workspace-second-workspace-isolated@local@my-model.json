@@ -1,0 +1,106 @@
+{
+ "entry": "workspace-second-workspace-isolated",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "text": "Create a workspace"
+  },
+  {
+   "action": "fill",
+   "label": "Workspace name",
+   "arg": [
+    "Beta {run.id}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "checkbox",
+   "name": "Let people with an email on my domain find this workspace and request to join"
+  },
+  {
+   "action": "fill",
+   "label": "Workspace name",
+   "value": "Beta {run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workspace",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "within": "navigation:Workspace",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Beta {run.id}"
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings",
+   "within": "navigation:Workspace",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  }
+ ]
+}

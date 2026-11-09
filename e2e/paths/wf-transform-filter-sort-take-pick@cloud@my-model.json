@@ -1,0 +1,374 @@
+{
+ "entry": "wf-transform-filter-sort-take-pick",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "",
+   "arg": [
+    "chain-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 0,
+   "value": "chain-{run.cell}"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Query database"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "{fixture.shop-db.database}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "SELECT * FROM jobs",
+   "value": "select id, customer_id, total, status from orders order by id"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "text": "{fixture.shop-db.database} \u00b7 read-only"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Drop duplicates",
+   "value": "Delivered only"
+  },
+  {
+   "action": "select",
+   "label": "Transform operation",
+   "arg": [
+    "Keep only matching"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Filter field",
+   "value": "status"
+  },
+  {
+   "action": "fill",
+   "label": "Filter value",
+   "value": "delivered"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "Delivered only"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one",
+   "nth": 1
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 2
+  },
+  {
+   "action": "click",
+   "text": "keep only matching"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Drop duplicates",
+   "value": "Biggest first"
+  },
+  {
+   "action": "select",
+   "label": "Transform operation",
+   "arg": [
+    "Sort"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Field",
+   "value": "total"
+  },
+  {
+   "action": "click",
+   "role": "checkbox",
+   "name": "Biggest first"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "text": "sort \u00b7 total"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "click",
+   "text": "sort \u00b7 total"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Drop duplicates",
+   "value": "Top two"
+  },
+  {
+   "action": "select",
+   "label": "Transform operation",
+   "arg": [
+    "Take the first N"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Limit",
+   "value": "2"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "text": "take the first n"
+  },
+  {
+   "action": "click",
+   "text": "dedupe \u00b7 filter \u00b7 sort \u00b7 count"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delete this step",
+   "nth": 1
+  },
+  {
+   "action": "click",
+   "text": "take the first n"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Transform"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Drop duplicates",
+   "value": "Id and total"
+  },
+  {
+   "action": "select",
+   "label": "Transform operation",
+   "arg": [
+    "Keep only these fields"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Field",
+   "value": "id, total, city"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delivered only",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Biggest first",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Top two",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Id and total",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Delivered only",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Top two",
+   "exact": true
+  }
+ ]
+}

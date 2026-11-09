@@ -1,0 +1,39 @@
+{
+ "entry": "ws-ship-to-main",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open workstream ws-{run.id}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Ship this stream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+# Note: GitHub adds its own "Report a security vulnerability" entry to this chooser
+# automatically once private vulnerability reporting is enabled in repo settings and
+# SECURITY.md exists. Enable it — do not rely on people finding the Security tab.
+#
+# The two links below need the public repository's real owner/name, which is still an
+# open item in docs/private/OSS_RELEASE_PLAN.md §7 ("Decide the public repo NAME"). Replace
+# OWNER/REPO before the first public push, or delete the entries.
+blank_issues_enabled: false
+contact_links:
+  - name: Question about how varic works
+    url: https://github.com/OWNER/REPO/discussions
+    about: >
+      Ask in Discussions, not in an issue. Start with docs/ARCHITECTURE.md and
+      docs/INDEX.md — most "how does X work" answers are already written down.
+  - name: How to land a change
+    url: https://github.com/OWNER/REPO/blob/HEAD/docs/CONTRIBUTING.md
+    about: >
+      Setup, every gate and when it runs, the `ready` label, the 500-line ceiling, and the
+      two bookkeeping rules CI enforces.

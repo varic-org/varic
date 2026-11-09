@@ -1,0 +1,6 @@
+# The render sidecar's ONLY dependency (services/renderer/Dockerfile). Pinned exactly: the
+# pip package decides which Chromium `playwright install` bakes into the image, so a range
+# here would let two builds of one commit ship two browsers. At or above the floor in
+# services/backend/requirements-desktop.txt, so the desktop and the cloud render with the same
+# generation of Chromium. Dependabot moves it (.github/dependabot.yml).
+playwright==1.64.1

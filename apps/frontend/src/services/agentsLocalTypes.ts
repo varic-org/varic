@@ -1,0 +1,242 @@
+import type { AgentTrigger, TriggerKind } from './agentsTriggerTypes'
+
+export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+
+export interface AgentInput {
+  name: string
+  instructions: string
+  model: string
+  provider: string
+  /** The project it works on; null works in a scratch folder of its own on its box. */
+  project_id: number | null
+  /** Its workspace (on create: else the active one). */
+  workspace_id?: number | null
+  /** "Runs on": the box an agent with no project runs on; null = the workspace's default. */
+  box_id?: number | null
+  tools: string[]
+  workdir: string
+  effort: string
+  /** The GitHub repos it works on, owner/name; empty = its project's, if any. */
+  repos?: string[]
+  /** May its sandbox reach the internet. On when an agent is created. */
+  network?: boolean
+  /** Run in the sandbox (on) or on this computer with its tools (off). Local agents only. */
+  sandbox?: boolean
+  /** Each chat works in its own git worktree and branch. Local agents only. */
+  worktree?: boolean
+  /** Its own rules, ahead of the built-in ones (allow / ask / block). */
+  rules?: AgentRule[]
+  /** Hours between proactive checks; 0 = off. */
+  proactive?: number
+  /** When a rule would ask: the person, the decision model ('auto'), or nobody ('all'). */
+  approvals?: Approvals
+}
+
+export type Approvals = 'ask' | 'auto' | 'all'
+
+/** Where an agent runs, as the providers and models routes take it: its project, else its
+ *  workspace (null = the active one) on its "Runs on" box (null = the workspace's default). */
+export type AgentScope = { project_id: number } | { workspace_id: number | null; box_id: number | null }
+
+export interface AgentRule { pattern: string; action: 'allow' | 'ask' | 'block' }
+
+/** A skill in an agent's memory folder: skills/<folder>/SKILL.md (or archive/ when archived). */
+export interface MemorySkill { name: string; folder: string; description: string; archived: boolean; pinned: boolean; path: string; text: string }
+export interface AgentMemory {
+  notes: string
+  people: string
+  limits: Record<'MEMORY.md' | 'PEOPLE.md', number>
+  skills: MemorySkill[]
+  tidied_at: string | null
+  pending: PendingMemoryChange[]
+}
+/** A change a memory review made that waits for a person; new_text is the file as it would be. */
+export interface PendingMemoryChange { id: number; at: string; what: string; new_text: string }
+
+export interface LocalAgent extends AgentInput {
+  network: boolean
+  sandbox: boolean
+  rules: AgentRule[]
+  proactive: number
+  id: number
+  session: number
+  created_at: string
+  updated_at: string
+  last_turn: Pick<AgentTurn, 'id' | 'status' | 'started_at' | 'ended_at'> | null
+  /** Chats running a turn right now. */
+  working: number
+  template: string
+  template_version: number | null
+}
+
+export type TemplateNeed = 'provider' | 'slack' | 'github'
+/** Why a template's agent has no AI to run on: none here, several and none chosen, or a server
+ *  none of whose models has passed Test server. */
+export type ProviderGap = '' | 'none' | 'choose' | 'untested'
+export type TemplateCategory = 'slack' | 'schedule' | 'github'
+export interface TemplateInput { key: string; label: string; kind: 'slack_channel' | 'time' | 'text'; default: string }
+
+export interface AgentTemplate {
+  key: string
+  version: number
+  title: string
+  blurb: string
+  category: TemplateCategory
+  needs: TemplateNeed[]
+  missing: TemplateNeed[]
+  provider_gap: ProviderGap
+  inputs: TemplateInput[]
+  triggers: { kind: TriggerKind }[]
+  try_prompt: string
+  setup: string
+}
+
+export type TemplateInputValue = string | { id: string; name: string }
+export interface TemplateCreateBody {
+  project_id?: number
+  workspace_id?: number | null
+  key: string
+  inputs: Record<string, TemplateInputValue>
+  name?: string
+  tz?: string
+  /** Picked when several AIs are connected and none is chosen. */
+  provider?: string
+  model?: string
+  /** A GitHub template's repos, owner/name. */
+  repos?: string[]
+}
+
+/** What an agent's GitHub reaches: the team's in the cloud, the person's own on this computer. */
+export interface AgentGithubRepos { connected: boolean; repos: { full_name: string; private: boolean }[] }
+export interface TemplateCreated { agent: LocalAgent; triggers: AgentTrigger[] }
+
+export interface AgentTurn {
+  id: number
+  agent_id: number
+  session: number
+  source: 'ui' | 'cli' | 'trigger'
+  prompt: string
+  status: TurnStatus
+  final_text: string
+  error: string
+  trigger_id: number | null
+  reply_to?: string | Record<string, unknown> | null
+  origin: string
+  settings?: TurnSettings
+  /** Tokens the turn used; `input` includes `cached`; `model` is the one that ran. Empty while running. */
+  usage?: { input?: number; cached?: number; output?: number; cost?: number; model?: string }
+  started_at: string | null
+  ended_at: string | null
+}
+
+/** A deleted agent's worktree with work in it, left in the repo. `path` is null when only its branch is left. */
+export interface KeptWork { path: string | null; branch: string }
+
+export type TurnSettings = Pick<AgentInput, 'model' | 'effort' | 'tools' | 'worktree'>
+
+export interface AgentStep {
+  id: number
+  turn_id: number
+  seq: number
+  kind: 'model_text' | 'tool_call' | 'tool_result' | 'error' | 'status' | 'approval' | 'approval_result' | 'context'
+  name: string
+  payload: unknown
+  created_at: string
+}
+
+export interface AgentSteps {
+  steps: AgentStep[]
+  turn_status: TurnStatus
+}
+
+/** `installed` null: unknown here — a cloud project's box has the harnesses, and checks them per turn. */
+export interface AgentsHealth {
+  harnesses: Record<AgentProvider['harness'], { installed: boolean | null; version: string | null; bin: string | null; message: string }>
+  installed: boolean | null
+  version: string | null
+  bin: string | null
+  message: string
+  sandbox?: SandboxStatus
+}
+
+/** A cloud project's sandbox is its box's: `ready` and `image` are null (unknown). */
+export interface SandboxStatus {
+  runtime: string | null
+  ready: boolean | null
+  message: string
+  image: boolean | null
+  building: boolean
+  error: string
+  declined: boolean
+  download_mb: number
+  disk_mb: number
+}
+
+/** Model keys saved for every agent in a cloud project's workspace: names only. */
+export interface WorkspaceKeys {
+  workspace: string
+  can_edit: boolean
+  keys: { provider: string; label: string }[]
+}
+
+export interface AgentProvider {
+  id: string
+  label: string
+  harness: 'claude' | 'codex' | 'pi'
+  /** A Claude subscription or ChatGPT sign-in: acts on this computer only, never in the cloud. */
+  sign_in?: boolean
+  /** The default's vendor (the harness writer's): what an agent with no provider runs on. */
+  default?: boolean
+}
+
+export interface AgentSession {
+  session: number
+  title: string
+  turns: number
+  source: AgentTurn['source']
+  origin: string
+  trigger_id: number | null
+  /** The latest turn's: what the chat is doing now. */
+  status: TurnStatus
+  steps: number
+  answer: string
+  error: string | null
+  started_at: string
+  last_at: string
+  /** With a search: the first message or answer that matched. */
+  match: string
+}
+
+/** `cost_usd` is null when every run in the group is unpriced. */
+export interface UsageBucket { runs: number; cost_usd: number | null; tokens: number }
+
+export interface AgentUsageRun {
+  turn_id: number | null
+  session: number
+  source: AgentTurn['source']
+  status: 'done' | 'failed' | 'cancelled'
+  model: string
+  input_tokens: number
+  cached_input_tokens: number
+  output_tokens: number
+  cost_usd: number | null
+  priced_by: 'harness' | 'catalog' | 'none'
+  duration_ms: number | null
+  ended_at: string
+  chat_exists: boolean
+}
+
+export interface AgentUsageReport {
+  days: number
+  tz: string
+  totals: {
+    runs: number; failed: number; cost_usd: number; unpriced_runs: number
+    input_tokens: number; cached_input_tokens: number; output_tokens: number
+  }
+  /** Null when there are no runs; cost is averaged over priced runs only. */
+  per_run: { cost_usd: number | null; tokens: number | null; duration_ms: number | null }
+  daily: { date: string; runs: number; failed: number; cost_usd: number; tokens: number }[]
+  by_model: (UsageBucket & { model: string })[]
+  by_source: (UsageBucket & { source: string })[]
+  recent: AgentUsageRun[]
+}

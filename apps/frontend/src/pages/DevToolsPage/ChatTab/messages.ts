@@ -1,0 +1,140 @@
+import type { MessageOut } from '../../../services/devtoolsService'
+import type { Message } from './types'
+import { STREAM_LINK_PREFIX } from './modes'
+import { decodePlanFence, decodeReviewFence, type Answer, type Question } from './helpers'
+import { toShapeMiss } from './shapeMiss'
+import { toSourcesUsed } from './sourcesConsulted'
+import { toTurnFiles } from './turnFiles'
+
+// ─── Server bytes → client rows, and the small formatters ─────────────────────
+// Split out of helpers.ts. The one place a `MessageOut` becomes a `Message`, plus the
+// fold-back rows and the two label formatters every chat surface renders through.
+// ─── The fold-back rows ───────────────────────────────────────────────────────
+// One row per ASKED question, plus any answer whose question fell out of view — mirroring
+// chat.py _render_answers, for the same reason: a question that simply vanished is
+// indistinguishable from one that was never asked.
+export interface FoldBackRow {
+  key: string
+  question: string
+  answer: string
+  skipped: boolean
+}
+
+export function foldBackRows(questions: Question[], answers: Answer[]): FoldBackRow[] {
+  const byId = new Map(questions.map(q => [q.id, q]))
+  const answered = new Set(answers.map(a => a.id))
+  const rows: FoldBackRow[] = answers.map(a => {
+    const q = byId.get(a.id)
+    const option = q?.options.find(o => o.id === a.option)
+    return {
+      key: a.id,
+      question: q ? q.text : 'A question from earlier in this conversation',
+      answer: a.other ? `“${a.other}”` : a.option ? (option?.label ?? `Option ${a.option}`) : 'Skipped',
+      skipped: a.skip,
+    }
+  })
+  for (const q of questions) {
+    if (!answered.has(q.id)) rows.push({ key: q.id, question: q.text, answer: 'Skipped', skipped: true })
+  }
+  return rows
+}
+
+// Map a server MessageOut to a client Message, decoding the stream-link breadcrumb
+// and (on assistant turns) the plan fence.
+/** A stored message as the transcript draws it. A question whose reply was stopped is
+ *  followed by the empty reply that reads "Stopped" -- as it did when Stop was pressed. */
+export function toClientMessages(m: MessageOut): Message[] {
+  const msg = toClientMessage(m)
+  return m.stopped ? [msg, { role: 'assistant', content: '', trace: { events: [], stopped: true } }] : [msg]
+}
+
+export function toClientMessage(m: MessageOut): Message {
+  if (m.content.startsWith(STREAM_LINK_PREFIX)) {
+    const rest = m.content.slice(STREAM_LINK_PREFIX.length)
+    const sep = rest.indexOf(':')
+    const id = parseInt(rest.slice(0, sep), 10)
+    const name = rest.slice(sep + 1)
+    if (!isNaN(id)) return { role: 'stream-link', content: name, streamId: id, id: m.id }
+  }
+  // The plan id IS the originating message id, so a reloaded row already carries
+  // everything the card needs except `degraded` — which no reload can know, and
+  // which the card therefore does not claim (the pane fetches the truth).
+  // THE FENCE IS NOT EVIDENCE. It proves the model EMITTED a plan, never that one was
+  // stored — a refused turn, or one whose row was later deleted, still carries it, and
+  // the card then opened a pane that 404s. `has_plan` is the server's own answer, sent
+  // by both planes. `!== false` keeps a server that predates the field working.
+  // DECODED ALWAYS, TRUSTED CONDITIONALLY. Gating the decode on `has_plan` killed the
+  // dead card AND the only code path that STRIPS the fence, so a refused or deleted plan
+  // left the raw ```varic-plan JSON sitting in the transcript for the user to read.
+  // The fence still tells us what to strip; `has_plan` only decides whether a CARD is
+  // offered. (PR #451 review 2)
+  const fence = m.has_plan === false ? null : (m.role === 'assistant' ? decodePlanFence(m.content) : null)
+  // A REHYDRATED REVIEW KEEPS ITS SUMMARY AND LOSES ITS BUTTON.
+  //
+  // Live, a review turn is gated on BOTH the fence parsing AND `read_the_diff` — a
+  // review that read nothing is demoted to prose (R145). After a reload that evidence is
+  // gone: nothing on either plane records that THIS review passed the gate. Re-deriving
+  // the whole card from the fence therefore resurrected reviews the gate had refused,
+  // CTA and all, and fix tickets could be drafted from a review of nothing (PR #451).
+  //
+  // Deleting the row instead would be over-correction: the findings text is the model's
+  // own answer and is safe to show. It is the ACTION that consumes an unverified review,
+  // so `rehydrated` marks the row and ReviewCard withholds the CTA. The durable fix is a
+  // `review_id` column recording that the gate passed — already owed for the same row's
+  // ticket link.
+  const reviewFence = m.role === 'assistant' && !fence ? decodeReviewFence(m.content) : null
+  const review = reviewFence ? { ...reviewFence, rehydrated: true } : null
+  const sources = toSourcesUsed(m.sources)
+  // THE RELOAD HALF OF THE DOWNLOAD ROW (R412). The files ride the same `sources` account
+  // the line above reads, because that is where both planes persist them, and they are
+  // read INDEPENDENTLY of it: a project with no connected source that wrote a file has an
+  // account with no `used` key at all, so `toSourcesUsed` returns null while the files are
+  // right there. Gating one on the other would lose the row on exactly the project the
+  // file tool was built for.
+  const files = m.role === 'assistant' ? toTurnFiles(m.sources?.files) : []
+  // The reload half of the shape-miss notice, through the same narrower as the done frame.
+  const shapeMiss = m.role === 'assistant' ? toShapeMiss(m.shape_miss) : null
+  return {
+    role: m.role as Message['role'],
+    content: m.content,
+    ...(fence ? { plan: { id: m.id, title: fence.title } } : {}),
+    ...(review ? { review: { id: m.id, ...review } } : {}),
+    id: m.id,
+    highlighted: m.highlighted,
+    tokens_input: m.tokens_input ?? null,
+    tokens_output: m.tokens_output ?? null,
+    cost_usd: m.cost_usd ?? null,
+    model_used: m.model_used ?? null,
+    attachments: m.attachments,
+    // THE RELOAD HALF OF THE SOURCES ACCOUNT. Validated through the same narrower the live
+    // done frame goes through, so a row and a frame carrying the same bytes produce the
+    // same line — and a host that persists nothing attaches nothing rather than an empty
+    // `used` the renderer would read as "consulted none".
+    ...(sources ? { sources } : {}),
+    ...(files.length ? { files } : {}),
+    ...(shapeMiss ? { shapeMiss } : {}),
+  }
+}
+
+export function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+export function formatCost(cost: number | string | null | undefined): string {
+  if (cost == null) return ''
+  const n = typeof cost === 'string' ? parseFloat(cost) : cost
+  if (isNaN(n)) return ''
+  if (n === 0) return '$0.00'
+  // Three decimals under a dollar: a workflow step costs cents, and "$0.18" vs "$0.19"
+  // is the whole difference between two model choices (NODE_OBSERVABILITY_PLAN, Phase 1).
+  if (n < 0.001) return '< $0.001'
+  return '$' + n.toFixed(n < 1 ? 3 : 2)
+}

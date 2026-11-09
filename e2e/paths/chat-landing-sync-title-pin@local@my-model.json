@@ -1,0 +1,130 @@
+{
+ "entry": "chat-landing-sync-title-pin",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rerun8-20261028-1333",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: GPT-5.6 Luna from OpenAI"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Qwen3.6-35B"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "arg": [
+    "say ok. sync-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "say ok. sync-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Rename conversation",
+   "timeout": 200.0
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Start recording"
+  },
+  {
+   "action": "wait",
+   "text": "Assistant is working",
+   "timeout": 5.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rename conversation"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "say ok. sync-{run.cell}",
+   "value": "Trip \ud83d\ude80 {run.cell}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Enter"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Pin conversation",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "say ok. here-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  }
+ ]
+}

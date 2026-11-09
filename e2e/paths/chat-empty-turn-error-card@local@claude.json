@@ -1,0 +1,71 @@
+{
+ "entry": "chat-empty-turn-error-card",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "embed-{run.id}",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: {fixture.model-server-2.chat_model} from My model, project default"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "{fixture.model-server-2.chat_model}",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "arg": [
+    "Say hello. FX-EMPTY blank-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "shot": true,
+   "value": "Say hello. FX-EMPTY blank-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message"
+  },
+  {
+   "action": "relaunch"
+  },
+  {
+   "action": "click",
+   "text": "embed-{run.id}",
+   "exact": true
+  }
+ ]
+}

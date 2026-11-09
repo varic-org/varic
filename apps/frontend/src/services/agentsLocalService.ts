@@ -1,0 +1,82 @@
+import api from './axios'
+import { isAppBackendHost } from '../utils/runnerStatus'
+import type {
+  AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings,
+  SandboxStatus, WorkspaceKeys, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos,
+} from './agentsLocalTypes'
+
+export const onBox = () => !isAppBackendHost()
+
+export interface ChatGptLogin { login_id: string; url: string; code: string }
+export interface ChatGptLoginState { state: 'pending' | 'done' | 'failed' | 'expired'; account?: string; error?: string }
+
+export const agentsLocalService = {
+  chatgptLogin: (projectId: number): Promise<ChatGptLogin> =>
+    api.post('/api/agents/chatgpt/login/', null, { params: { project_id: projectId } }).then(r => r.data),
+  chatgptLoginState: (projectId: number, loginId: string): Promise<ChatGptLoginState> =>
+    api.get(`/api/agents/chatgpt/login/${loginId}/`, { params: { project_id: projectId } }).then(r => r.data),
+  chatgptSignOut: (projectId: number): Promise<void> =>
+    api.delete('/api/agents/chatgpt/', { params: { project_id: projectId } }).then(() => undefined),
+  sessions: (id: number, q = ''): Promise<AgentSession[]> =>
+    api.get(`/api/agents/${id}/sessions/`, { params: q ? { q } : {} }).then(r => r.data),
+  renameChat: (id: number, session: number, title: string): Promise<{ session: number; title: string }> =>
+    api.patch(`/api/agents/${id}/sessions/${session}/`, { title }).then(r => r.data),
+  deleteChat: (id: number, session: number): Promise<void> =>
+    api.delete(`/api/agents/${id}/sessions/${session}/`).then(() => undefined),
+  sessionTurns: (id: number, session: number): Promise<AgentTurn[]> =>
+    api.get(`/api/agents/${id}/turns/`, { params: { session } }).then(r => r.data),
+  retryTurn: (id: number): Promise<{ turn_id: number; queued: boolean }> =>
+    api.post(`/api/agents/turns/${id}/retry/`).then(r => r.data),
+  listAgents: (): Promise<LocalAgent[]> =>
+    api.get(`/api/agents/`).then(r => r.data),
+  usage: (id: number, days: number, tz: string): Promise<AgentUsageReport> =>
+    api.get(`/api/agents/${id}/usage/`, { params: { days, tz } }).then(r => r.data),
+  memory: (id: number): Promise<AgentMemory> =>
+    api.get(`/api/agents/${id}/memory/`).then(r => r.data),
+  /** `text` null removes the file (a skill's SKILL.md removes the skill). */
+  editMemory: (id: number, path: string, text: string | null): Promise<AgentMemory> =>
+    api.put(`/api/agents/${id}/memory/`, { path, text }).then(r => r.data),
+  settleMemory: (id: number, pid: number, approve: boolean): Promise<AgentMemory> =>
+    api.post(`/api/agents/${id}/memory/pending/${pid}/`, { approve }).then(r => r.data),
+  learn: (id: number, what: string): Promise<{ turn_id: number; session: number }> =>
+    api.post(`/api/agents/${id}/learn/`, { what }).then(r => r.data),
+  templates: (scope: AgentScope): Promise<AgentTemplate[]> =>
+    api.get('/api/agents/templates/', { params: scope }).then(r => r.data),
+  githubRepos: (scope: AgentScope): Promise<AgentGithubRepos> =>
+    api.get('/api/agents/github-repos/', { params: scope }).then(r => r.data),
+  createFromTemplate: (body: TemplateCreateBody): Promise<TemplateCreated> =>
+    api.post('/api/agents/from-template/', body).then(r => r.data),
+  getAgent: (id: number): Promise<LocalAgent> =>
+    api.get(`/api/agents/${id}/`).then(r => r.data),
+  createAgent: (input: AgentInput): Promise<LocalAgent> =>
+    api.post(`/api/agents/`, input).then(r => r.data),
+  updateAgent: (id: number, input: Partial<AgentInput>): Promise<LocalAgent> =>
+    api.patch(`/api/agents/${id}/`, input).then(r => r.data),
+  deleteAgent: (id: number): Promise<KeptWork[]> =>
+    api.delete(`/api/agents/${id}/`).then(r => r.data?.kept ?? []),
+  /** No `session` starts a new chat. `settings` apply to this turn only. */
+  startTurn: (id: number, prompt: string, session?: number, settings?: TurnSettings): Promise<{ turn_id: number; session: number; queued: boolean }> =>
+    api.post(`/api/agents/${id}/turns/`, { prompt, ...(session !== undefined && { session }), ...(settings && { settings }) }).then(r => r.data),
+  steer: (turnId: number, message: string): Promise<{ steered: boolean; turn_id: number }> =>
+    api.post(`/api/agents/turns/${turnId}/steer/`, { message }).then(r => r.data),
+  getTurn: (id: number): Promise<AgentTurn> =>
+    api.get(`/api/agents/turns/${id}/`).then(r => r.data),
+  getSteps: (id: number, after: number): Promise<AgentSteps> =>
+    api.get(`/api/agents/turns/${id}/steps/`, { params: { after } }).then(r => r.data),
+  cancelTurn: (id: number): Promise<void> =>
+    api.post(`/api/agents/turns/${id}/cancel/`).then(() => undefined),
+  /** A cloud agent is never offered a sign-in: those act on this computer only. */
+  providers: (scope: AgentScope): Promise<AgentProvider[]> =>
+    api.get(`/api/agents/providers/`, { params: scope }).then(r => (r.data as AgentProvider[]).filter(p => !(onBox() && p.sign_in))),
+  health: (): Promise<AgentsHealth> =>
+    api.get('/api/agents/health/').then(r => r.data),
+  sandbox: (): Promise<SandboxStatus> => api.get('/api/agents/sandbox/').then(r => r.data),
+  setupSandbox: (): Promise<SandboxStatus> => api.post('/api/agents/sandbox/setup/').then(r => r.data),
+  declineSandbox: (): Promise<SandboxStatus> => api.post('/api/agents/sandbox/decline/').then(r => r.data),
+  workspaceKeys: (projectId: number): Promise<WorkspaceKeys> =>
+    api.get(`/api/agents/workspace-keys/`, { params: { project_id: projectId } }).then(r => r.data),
+  saveWorkspaceKey: (projectId: number, provider: string, key: string): Promise<WorkspaceKeys> =>
+    api.put(`/api/agents/workspace-keys/`, { provider, key }, { params: { project_id: projectId } }).then(r => r.data),
+  answerApproval: (id: string, decision: 'allow' | 'deny', always = false): Promise<unknown> =>
+    api.post(`/api/agents/approvals/${id}/`, { decision, always }).then(r => r.data),
+}

@@ -1,0 +1,77 @@
+{
+ "entry": "setup-cloud-no-box-says-why",
+ "target": "cloud",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Boxes",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects"
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Setup repo",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open setup",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Try it yourself",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Setup repo",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Cancel",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Try it yourself"
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+# The verification gate in a pinned container — `bash infra/scripts/preflight-docker.sh`.
+#
+# Separate from docker-compose.yml on purpose: this is a one-shot gate, not part of the dev
+# stack, and nobody running `docker compose up` for local work should pay for a chromium image.
+services:
+  preflight-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: varic
+      # `pw` is not arbitrary: backend_tests.sh falls back to POSTGRES_PASSWORD:-pw, and CI's
+      # postgres service uses the same literal. Matching it is what lets the gate connect
+      # WITHOUT the password being exported into its own environment — see below.
+      POSTGRES_PASSWORD: pw
+      POSTGRES_DB: varic
+    # No published port: the gate reaches it over the compose network. Publishing would
+    # collide with the dev stack's Postgres on a machine that has both up.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U varic -d varic"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  preflight:
+    # A FIXED image name, so the build cache survives per-run project names: compose would
+    # otherwise tag the image `<project>-preflight` and rebuild python + chromium on every run.
+    image: varic-ci-preflight:local
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.preflight
+      args:
+        # Whoever owns the bind-mounted checkout must be who the container runs as. Defaults
+        # to 1000 (a laptop, and Docker Desktop's mapping); the CI box passes its own uid
+        # because 1000 there belongs to the customer-job runner. See the Dockerfile.
+        PREFLIGHT_UID: ${PREFLIGHT_UID:-1000}
+    depends_on:
+      preflight-db:
+        condition: service_healthy
+    environment:
+      # HOST and PORT ONLY — deliberately not the password, and this is a real finding rather
+      # than tidiness. R25/HIGH-1 asserts a booting customer app can never receive a varic
+      # secret; exporting POSTGRES_PASSWORD here put it in the AMBIENT environment, where it
+      # reached the boot env even though boot_env.py correctly strips it from user app_env.
+      # CI sets the password on the postgres SERVICE container, so its preflight process never
+      # sees it. This mirrors that exactly. backend_tests.sh defaults the password to `pw`.
+      POSTGRES_HOST: preflight-db
+      POSTGRES_PORT: "5432"
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      # The image's own interpreter IS the pinned one; say so explicitly rather than letting
+      # the resolve-loop pick something and hoping.
+      PREFLIGHT_PY: /usr/local/bin/python
+      BACKEND_PY: /usr/local/bin/python
+      # A stray ANTHROPIC_API_KEY on the host must not silently change what the gate does.
+      LC_ALL: C
+    volumes:
+      - .:/repo
+      # node_modules are SHADOWED, never shared. The host's are macOS-native (esbuild, rollup,
+      # @rollup/rollup-darwin-arm64) and would fail inside Linux with an error that names a
+      # missing optional dependency rather than the mount that caused it.
+      - preflight_node_modules:/repo/node_modules
+      - preflight_ext_node_modules:/repo/apps/extension/node_modules
+      # NO volume over the home directory, deliberately. One was tried and removed: a named
+      # volume created while the image still ran as root stayed root-owned, so after the
+      # switch to the non-root user every run died with "could not lock config file
+      # /home/preflight/.gitconfig: Permission denied" — a stale volume outliving the change
+      # that made it wrong. It also bought nothing: the wrapper re-applies git identity on
+      # every run, and node_modules already persist in their own volumes.
+    working_dir: /repo
+
+volumes:
+  preflight_node_modules:
+  preflight_ext_node_modules:

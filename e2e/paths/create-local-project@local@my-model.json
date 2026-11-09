@@ -1,0 +1,128 @@
+{
+ "entry": "create-local-project",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace and account settings",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Back to workspace"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Projects",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New Project",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Local Runs on this machine"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "arg": [
+    "agents-{run.base}-{run.variant}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Name",
+   "value": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Choose folder\u2026"
+  },
+  {
+   "action": "folder",
+   "arg": [
+    "{run.folder}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Initialize git repo in"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Next \u2192"
+  },
+  {
+   "action": "click",
+   "role": "combobox",
+   "name": "Which AI builds this project?"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "My model"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect"
+  },
+  {
+   "action": "fill",
+   "label": "Server URL",
+   "value_from": "secret.TESTING_AGENTS_MY_MODEL_URL"
+  },
+  {
+   "action": "fill",
+   "label": "API key",
+   "value_from": "secret.TESTING_AGENTS_MY_MODEL_KEY"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Test server"
+  },
+  {
+   "action": "wait",
+   "text": "Create project stores this server",
+   "timeout": 600.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Done"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create project",
+   "shot": true
+  }
+ ]
+}

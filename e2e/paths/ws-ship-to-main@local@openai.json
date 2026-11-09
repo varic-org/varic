@@ -1,0 +1,56 @@
+{
+ "entry": "ws-ship-to-main",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open workstream ws-{run.id}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Ship this stream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open workstream ws-{run.id}-{run.variant}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  }
+ ]
+}

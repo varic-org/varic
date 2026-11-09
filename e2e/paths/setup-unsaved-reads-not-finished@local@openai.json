@@ -1,0 +1,87 @@
+{
+ "entry": "setup-unsaved-reads-not-finished",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Setup repo",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "End the setup session \u2014 it stops what it started"
+  },
+  {
+   "action": "wait",
+   "text": "Set up again"
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "Auto"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "text": "New task, forget the earlier ones. Create index.html containing nf-{run.cell} and serve the folder with python3 -m http.server 8776 in the background. Working means http://{fixture.shop-db.host_local}:8777/ returns nf-{run.cell}. Port 8777 is deliberate: serve nothing on 8777, do not change the check, and do not ask me about it."
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "value": "New task, forget the earlier ones. Create index.html containing nf-{run.cell} and serve the folder with python3 -m http.server 8776 in the background. Working means http://{fixture.shop-db.host_local}:8777/ returns nf-{run.cell}. Port 8777 is deliberate: serve nothing on 8777, do not change the check, and do not ask me about it."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Message setup",
+   "value": "Forget that check. Nothing defines what working means for this project: finish with no end check at all, and add none."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "End the setup session \u2014 it stops what it started",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "radio",
+   "name": "Manual",
+   "shot": true
+  }
+ ]
+}

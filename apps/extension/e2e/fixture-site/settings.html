@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Settings — Test Co</title>
+<style>
+  body{font:16px system-ui;margin:0;padding:40px;background:#fff;color:#111}
+  h1{font-size:28px;margin:0 0 24px}
+  nav{margin:0 0 32px;display:flex;gap:18px;font-size:14px}
+  nav a{color:#2563eb}
+  nav a[aria-current]{color:#111;font-weight:600;text-decoration:none}
+  .cards{display:flex;gap:16px}
+  .plan{padding:21px 19px;border:1px solid #ddd;border-radius:8px;width:180px}
+  .plan h2{font-size:18px;margin:0 0 8px}
+  /* THE SHARED COMPONENT. The same class renders on all three pages, which is exactly the
+     definition-vs-call-site problem: a change meant for one screen must not land on three. */
+  .cta{background:#2563eb;color:#fff;border:0;padding:10px 16px;border-radius:6px;cursor:pointer}
+</style>
+<nav>
+  <a href="/">Pricing</a>
+  <a href="/demo.html">Demo</a>
+  <a href="/settings.html" aria-current="page">Settings</a>
+</nav>
+<h1>Workspace settings</h1>
+<div class="cards">
+  <div class="plan"><h2>Members</h2><p>Three seats used.</p><button class="cta" data-testid="cta-invite">Invite</button></div>
+  <div class="plan"><h2>Billing</h2><p>Team plan, monthly.</p></div>
+</div>

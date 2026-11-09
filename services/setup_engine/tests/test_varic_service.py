@@ -1,0 +1,167 @@
+"""A database the project needs, installed INSIDE the setup container (`varic_service.sh`).
+
+The owner's feedback (2026-09-28): asked "dummy DATABASE_URL or a connection string?" in a
+container with no docker, there should be a third answer -- install it into the container --
+and it should be the recommended one. On a laptop it is never offered: a database server
+there is a machine-wide install.
+
+What these pin: the question and its options per plane, that the classifier lets the helper
+and local clients run in the cage unasked, that every cage gets the helper on its PATH, and
+the helper's argument checks. That postgres, redis and mysql really install and answer as the
+cage's unnamed uid was proven by running it in a container with the cage's exact flags (see
+`varic_service.sh`); it needs the internet, so it is not a unit test.
+
+Run: PYTHONPATH=services python -m unittest setup_engine.tests.test_varic_service -v
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+from setup_core.classify import classify
+from setup_core.vocab import RUN
+from setup_engine import container
+from setup_engine.agent_prompt import task_prompt
+from setup_engine.home_harness import isolate_home
+
+INSTALL = 'Install <it> inside the setup container'
+GIVEN = 'Use a connection string I give you'
+PLACEHOLDER = "Skip it with a placeholder (features using it won't work)"
+
+
+def _flat(text: str) -> str:
+    return ' '.join(text.split())
+
+
+class TheQuestionTest(unittest.TestCase):
+    def setUp(self):
+        isolate_home(self)
+
+    def test_the_container_offers_three_answers_with_install_recommended(self):
+        prompt = _flat(task_prompt('/work/app', contained=True))
+        for option in (INSTALL, GIVEN, PLACEHOLDER):
+            self.assertIn(option, prompt)
+        self.assertIn(f'"{INSTALL}" (recommended)', prompt)
+        self.assertIn('`ask_user` before you invent a URL', prompt)
+
+    def test_the_container_says_how_to_install_and_that_the_url_is_real(self):
+        prompt = _flat(task_prompt('/work/app', contained=True))
+        self.assertIn('varic-service up postgres --db NAME --user NAME --password PW', prompt)
+        self.assertIn('a REAL value', prompt)
+        self.assertIn('not in `invented`', prompt)
+        self.assertIn('migrations and seeds', prompt)
+        self.assertIn('how to do the same by hand', prompt)
+
+    def test_a_laptop_is_never_offered_an_install(self):
+        prompt = _flat(task_prompt('/repo', contained=False))
+        self.assertNotIn('varic-service', prompt)
+        self.assertNotIn('inside the setup container', prompt)
+        for option in (GIVEN, PLACEHOLDER, 'already running on this Mac'):
+            self.assertIn(option, prompt)
+        self.assertIn('never without their yes', prompt)
+
+
+class TheCageRunsItUnaskedTest(unittest.TestCase):
+    def setUp(self):
+        isolate_home(self)
+
+    COMMANDS = [
+        ['varic-service', 'up', 'postgres', '--db', 'app', '--user', 'app', '--password', 'pw'],
+        ['varic-service', 'up', 'redis'],
+        ['varic-service', 'url', 'postgres'],
+        ['psql', 'postgresql://app:pw@127.0.0.1:5432/app', '-c', 'select 1'],
+        ['pg_isready', '-h', '127.0.0.1', '-p', '5432'],
+        ['redis-cli', '-u', 'redis://127.0.0.1:6379', 'ping'],
+    ]
+
+    def test_guarded_or_not(self):
+        """It downloads from the internet, and it is ours: no ask even without the guard."""
+        for argv in self.COMMANDS:
+            for guarded in (True, False):
+                verdict, why = classify(argv, disposable=True, guarded=guarded)
+                self.assertEqual(verdict, RUN, f'{argv} guarded={guarded}: {why}')
+
+
+class EveryCageHasTheHelperTest(unittest.TestCase):
+    def setUp(self):
+        isolate_home(self)
+
+    def test_it_is_written_onto_the_path_when_the_container_starts(self):
+        ran = []
+
+        def run(argv, **_kw):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, '/usr/bin:/bin', '')
+
+        with mock.patch.object(container.subprocess, 'run', side_effect=run):
+            path = container.exec_path('docker', 'c1')
+        with open(container.SERVICE_SH, encoding='utf-8') as fh:
+            helper = fh.read()
+        argv = ran[0]
+        self.assertEqual(argv[argv.index(container.BIN_DIR) + 1], helper)
+        self.assertIn('"$1/varic-service"', argv[argv.index('-c') + 1])
+        self.assertTrue(path.startswith(container.BIN_DIR + ':'))
+
+    def test_home_has_room_for_a_database(self):
+        self.assertGreaterEqual(container.HOME_MB, 1024)
+
+
+@unittest.skipUnless(shutil.which('sh'), 'no sh')
+class HelperArgumentsTest(unittest.TestCase):
+    """Everything here is refused before anything is downloaded."""
+
+    def setUp(self):
+        isolate_home(self)
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def sh(self, *args):
+        env = {**os.environ, 'HOME': self.dir, 'VARIC_SERVICES_DIR': self.dir}
+        return subprocess.run(
+            ['sh', container.SERVICE_SH, *args], capture_output=True, text=True, env=env
+        )
+
+    def test_it_parses(self):
+        self.assertEqual(subprocess.run(['sh', '-n', container.SERVICE_SH]).returncode, 0)
+
+    def test_no_arguments_prints_usage(self):
+        done = self.sh()
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('varic-service up <postgres|redis|mysql>', done.stderr)
+
+    def test_an_unknown_database_is_named_back(self):
+        done = self.sh('up', 'mongodb')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('postgres, redis or mysql', done.stderr)
+
+    def test_url_before_up_says_to_start_it(self):
+        done = self.sh('url', 'postgres')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('varic-service up postgres', done.stderr)
+
+    def test_url_prints_what_up_recorded(self):
+        with open(os.path.join(self.dir, 'redis.url'), 'w') as fh:
+            fh.write('redis://127.0.0.1:6379\n')
+        self.assertEqual(self.sh('url', 'redis').stdout, 'redis://127.0.0.1:6379\n')
+
+    def test_names_and_passwords_that_would_break_the_sql_are_refused(self):
+        for args in (
+            ('--db', 'app;drop'),
+            ('--user', "a'b"),
+            ('--password', "it's"),
+            ('--password', 'a b'),
+            ('--port', '54x'),
+            ('--version', 'latest'),
+        ):
+            done = self.sh('up', 'postgres', *args)
+            self.assertEqual(done.returncode, 1, args)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, 'bin', 'micromamba')))
+
+
+if __name__ == '__main__':
+    unittest.main()

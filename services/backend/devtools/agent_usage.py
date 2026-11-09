@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+import logging
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from django.db import transaction
+from django.db.models import Avg, Count, F, Q, Sum
+from django.db.models.functions import TruncDate
+
+from llm_core.catalog.pricing import compute_cost_usd
+
+from .models import AgentTurn, AgentUsage
+
+log = logging.getLogger(__name__)
+PricedBy = AgentUsage.PricedBy
+MICRO = Decimal('0.000001')
+
+
+def _price(model: str, usage: dict, input_tokens: int, output_tokens: int, cached: int):
+    # Pi and Claude report 0 when they know no price, so 0 falls through to the catalog.
+    if usage.get('cost'):
+        return Decimal(str(usage['cost'])).quantize(MICRO), PricedBy.HARNESS
+    cost = (
+        compute_cost_usd(model, input_tokens, output_tokens, cached_input_tokens=cached)
+        if model
+        else None
+    )
+    if cost is None:
+        return None, PricedBy.NONE
+    return cost.quantize(MICRO), PricedBy.CATALOG
+
+
+def row_fields(turn: AgentTurn) -> dict:
+    usage = turn.usage
+    input_tokens, output_tokens = int(usage.get('input') or 0), int(usage.get('output') or 0)
+    cached = int(usage.get('cached') or 0)
+    model = usage.get('model') or turn.settings.get('model') or ''
+    cost, priced_by = _price(model, usage, input_tokens, output_tokens, cached)
+    ended = turn.ended_at
+    return {
+        'agent_id': turn.agent_id, 'session': turn.session, 'source': turn.source,
+        'status': turn.status, 'model': model, 'input_tokens': input_tokens,
+        'cached_input_tokens': cached, 'output_tokens': output_tokens, 'cost_usd': cost,
+        'priced_by': priced_by, 'started_at': turn.started_at, 'ended_at': ended,
+        'duration_ms': max(0, int((ended - turn.started_at).total_seconds() * 1000)),
+    }  # fmt: skip
+
+
+def record(turn: AgentTurn, ran: bool) -> AgentUsage | None:
+    """A run is a turn that reached the box: it was RUNNING when it settled, or it has usage."""
+    if not (ran or turn.usage):
+        return None
+    try:
+        with transaction.atomic():
+            return AgentUsage.objects.get_or_create(turn=turn, defaults=row_fields(turn))[0]
+    except Exception:
+        log.exception('usage for turn %s not recorded', turn.pk)
+        return None
+
+
+RECENT = 25
+
+
+def _f(value) -> float:
+    return float(value or 0)
+
+
+def report(agent, days: int, tz: ZoneInfo) -> dict:
+    today = datetime.now(tz).date()
+    first = today - timedelta(days=days - 1)
+    rows = AgentUsage.objects.filter(
+        agent=agent, ended_at__gte=datetime.combine(first, time.min, tzinfo=tz)
+    )
+    failed = Count('id', filter=Q(status=AgentTurn.Status.FAILED))
+    spend = {'cost': Sum('cost_usd'), 'tokens': Sum(F('input_tokens') + F('output_tokens'))}
+    t = rows.aggregate(
+        runs=Count('id'), failed=failed, cost=Sum('cost_usd'), priced=Count('cost_usd'),
+        unpriced=Count('id', filter=Q(cost_usd__isnull=True) & (Q(input_tokens__gt=0) | Q(output_tokens__gt=0))),
+        input=Sum('input_tokens'), cached=Sum('cached_input_tokens'), output=Sum('output_tokens'),
+        duration=Avg('duration_ms'),
+    )  # fmt: skip
+    runs, priced = t['runs'], t['priced']
+    tokens = (t['input'] or 0) + (t['output'] or 0)
+    by_day = {
+        d['day']: d
+        for d in rows.annotate(day=TruncDate('ended_at', tzinfo=tz))
+        .values('day')
+        .annotate(runs=Count('id'), failed=failed, **spend)
+    }
+
+    def group(key):
+        found = rows.values(key).annotate(runs=Count('id'), priced=Count('cost_usd'), **spend)
+        out = [{key: g[key], 'runs': g['runs'], 'cost_usd': _f(g['cost']) if g['priced'] else None,
+                'tokens': g['tokens'] or 0} for g in found]  # fmt: skip
+        return sorted(out, key=lambda g: -(g['cost_usd'] or 0))
+
+    recent = rows.order_by('-ended_at')[:RECENT]
+    return {
+        'days': days, 'tz': str(tz),
+        'totals': {'runs': runs, 'failed': t['failed'], 'cost_usd': _f(t['cost']),
+                   'unpriced_runs': t['unpriced'], 'input_tokens': t['input'] or 0,
+                   'cached_input_tokens': t['cached'] or 0, 'output_tokens': t['output'] or 0},
+        'per_run': {'cost_usd': _f(t['cost']) / priced if priced else None,
+                    'tokens': tokens / runs if runs else None,
+                    'duration_ms': t['duration']},
+        'daily': [
+            {'date': (d := first + timedelta(days=i)).isoformat(),
+             'runs': (r := by_day.get(d, {})).get('runs', 0), 'failed': r.get('failed', 0),
+             'cost_usd': _f(r.get('cost')), 'tokens': r.get('tokens') or 0}
+            for i in range(days)
+        ],
+        'by_model': group('model'),
+        'by_source': group('source'),
+        'recent': [
+            {'turn_id': u.turn_id, 'session': u.session, 'source': u.source, 'status': u.status,
+             'model': u.model, 'input_tokens': u.input_tokens, 'cached_input_tokens': u.cached_input_tokens,
+             'output_tokens': u.output_tokens,
+             'cost_usd': None if u.cost_usd is None else float(u.cost_usd),
+             'priced_by': u.priced_by, 'duration_ms': u.duration_ms, 'ended_at': u.ended_at,
+             'chat_exists': u.turn_id is not None}
+            for u in recent
+        ],
+    }  # fmt: skip

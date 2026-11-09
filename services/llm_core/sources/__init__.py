@@ -1,0 +1,122 @@
+"""The owned MCP client, as a vendor-neutral sources runtime (docs/private/OWNED_MCP_CLIENT_PLAN.md).
+
+`build(sources, caps, emit)` dials every source the resolver offered — all at once, on
+one event-loop thread per step — drops each one that fails its handshake with the
+session's own reason, lists and namespaces its tools, emits `sources`, and returns the
+`SourcesRuntime` a loop wraps in a `Composite`. Every loop on every plane consumes that
+one object; nothing in here knows a vendor or a host.
+"""
+
+import asyncio
+import time
+import weakref
+
+from .runtime import Budget, Composite, Server, SourcesRuntime, caps, source_line
+
+__all__ = [
+    'Budget',
+    'Composite',
+    'Server',
+    'SourcesRuntime',
+    'build',
+    'caps',
+    'source_line',
+]
+
+
+def _dial(source, loop):
+    from .loop_thread import SyncSession
+    from .mcp_sdk import McpSession
+
+    session = McpSession(
+        source['name'],
+        source['url'],
+        auth=source.get('auth'),
+        transport=source.get('transport') or 'http',
+        pin=source.get('pin'),
+    )
+    return SyncSession(session, loop)
+
+
+def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False):
+    """Dial, drop-alone, list, namespace, report. `caps` is `runtime.caps(config)`.
+
+    The budget's clock starts BEFORE the dial (the minute ceiling watches the wall), and
+    the dial's own duration is charged as busy time, so `sources_used.seconds` is the
+    step's whole source cost, handshakes included — and nothing else. Handshakes run concurrently: a step with
+    three sources waits for the slowest, not the sum. `not_reached` is the resolver's
+    list; the emitted `sources` event carries it merged with the handshake drops. The
+    runtime's own `unreached()` holds only what IT learned (handshake + mid-step), and the
+    step merges the two again for `with_facts` on the way out.
+
+    A runtime nobody closes still releases its loop thread: `weakref.finalize` closes it
+    when the runtime is collected, and no thread is started at all for a step with no
+    sources.
+
+    `read_only=True` is CHAT's build (D1(iii)): the runtime withholds every tool its
+    server marked destructive. A workflow step never passes it and is offered each server
+    whole.
+    """
+    from .loop_thread import LoopThread
+    from .mcp_sdk import HANDSHAKE_SECONDS, SourceDown
+
+    call_cap, seconds_cap, call_timeout = caps
+    budget = Budget(call_cap, seconds_cap)
+    if not sources:
+        emit({'kind': 'sources', 'used': [], 'not_reached': list(not_reached)})
+        return SourcesRuntime([], budget, call_timeout, emit, read_only=read_only)
+
+    loop = LoopThread()
+    sessions = [dial(source, loop) for source in sources]
+    bound = 2 * HANDSHAKE_SECONDS + 1  # open + one tools/list, each with its own 20 s
+
+    async def handshake(sync):
+        try:
+            async with asyncio.timeout(bound):
+                await sync.session.open()
+                return await sync.session.list_tools()
+        except SourceDown as exc:
+            return exc
+        except TimeoutError:
+            return SourceDown(f'did not answer within {bound:g} s')
+        except Exception as exc:  # noqa: BLE001 — a drop reason, never a crashed step
+            return SourceDown(f'failed: {type(exc).__name__}: {str(exc)[:120]}')
+
+    async def dial_all():
+        return await asyncio.gather(*(handshake(s) for s in sessions))
+
+    dialled = time.monotonic()
+    try:
+        results = loop.run(dial_all(), bound + HANDSHAKE_SECONDS)
+    except TimeoutError as exc:
+        results = [SourceDown(str(exc))] * len(sessions)
+    # The handshakes are source cost too: `sources_used.seconds` is busy time (the
+    # calls' own durations, the model's thinking excluded) and the dial is part of it.
+    budget.spent(time.monotonic() - dialled)
+
+    servers, dropped = [], []
+    for source, session, result in zip(sources, sessions, results, strict=True):
+        if isinstance(result, SourceDown):
+            dropped.append({'name': source['name'], 'reason': str(result)})
+            session.close()
+            continue
+        description = source_line(source, getattr(session.session, 'instructions', ''))
+        servers.append(Server(source['name'], session, result, description=description))
+    runtime = SourcesRuntime(
+        servers,
+        budget,
+        call_timeout,
+        emit,
+        unreached=dropped,
+        on_close=loop.close,
+        read_only=read_only,
+    )
+    weakref.finalize(runtime, loop.close)
+    emit(
+        {
+            'kind': 'sources',
+            'used': [s.name for s in servers],
+            'not_reached': [*not_reached, *dropped],
+        }
+    )
+    return runtime

@@ -1,0 +1,171 @@
+{
+ "entry": "chat-sources-database-ticks",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Retry"
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sources \u2014 1 of 1 on",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Project default"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Sol"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sources \u2014 1 of 1 on"
+  },
+  {
+   "action": "click",
+   "role": "checkbox",
+   "name": "{fixture.shop-db.database} {fixture.shop-db.host_cloud}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Chat message",
+   "arg": [
+    "what is the status of order 5003 and its total? untick-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "what is the status of order 5003 and its total? untick-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Sources consulted",
+   "timeout": 90000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sources \u2014 1 of 1 on"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Turn all off"
+  },
+  {
+   "action": "click",
+   "role": "checkbox",
+   "name": "{fixture.shop-db.database} {fixture.shop-db.host_cloud}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Project default"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Sol"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sources \u2014 1 of 1 on",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "what is the status of order 5003 and its total? alone-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sources consulted \u00b7 1 \u2014 show the trace",
+   "shot": true
+  }
+ ]
+}

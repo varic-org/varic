@@ -1,0 +1,72 @@
+{
+ "entry": "skills-create",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "+ New"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Security review",
+   "arg": [
+    "Release notes {run.id}-{run.variant}"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "One line on what this skill does",
+   "arg": [
+    "Summarise changes for users"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "e.g. Security review",
+   "value": "Release notes {run.id}-{run.variant}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "One line on what this skill does",
+   "value": "Summarise changes for users"
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "nth": 2,
+   "value": "End every answer with the exact token SKILL-OK-{run.id}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create skill",
+   "shot": true
+  }
+ ]
+}

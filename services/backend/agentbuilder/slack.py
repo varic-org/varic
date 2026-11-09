@@ -1,0 +1,340 @@
+"""Slack adapter primitives: inbound request-signature verification, thread fetch,
+and outbound posting.
+
+Thin wrapper over the Slack Web API (`chat.postMessage`, `conversations.replies`)
+plus the v0 request-signing check. The bot token lives on a project-scoped
+Connection (integration='slack', secret_config['bot_token']); the signing secret is
+env (VARIC_SLACK_SIGNING_SECRET) for Phase 0. Cloud-only — the desktop orchestrator
+has no public URL to receive events, so there is no orchestrator twin of this file.
+
+Design notes for the reviewer:
+- `verify_signature` fails CLOSED: no secret, missing header, stale timestamp
+  (>5-min replay window), or mismatch → False. The webhook REQUIRES the secret
+  (unlike the GitHub hook's dev fallback) precisely because an inbound Slack mention
+  can spend money.
+- `sanitize_outbound` neutralizes broadcast tokens (<!channel>/<!here>/<!everyone>)
+  and escapes Slack's control chars so an LLM answer that happens to echo "@channel"
+  can't make the bot ping a whole channel.
+"""
+
+import hashlib
+import hmac
+import json
+import re
+import time
+
+import requests
+
+_API = 'https://slack.com/api'
+_TIMEOUT = 15
+
+
+class SlackError(Exception):
+    """A Slack Web API call returned ok:false."""
+
+
+def verify_signature(
+    body: bytes, timestamp: str, signature: str, secret: str, max_skew: int = 60 * 5
+) -> bool:
+    """Validate Slack's `v0=` request signature. Fails CLOSED on anything
+    suspicious: missing secret/header, a timestamp outside the replay window, or an
+    HMAC mismatch."""
+    if not (secret and timestamp and signature):
+        return False
+    try:
+        if abs(time.time() - int(timestamp)) > max_skew:
+            return False
+    except (TypeError, ValueError):
+        return False
+    base = b'v0:' + timestamp.encode() + b':' + body
+    mac = hmac.new(secret.encode(), base, hashlib.sha256)
+    return hmac.compare_digest('v0=' + mac.hexdigest(), signature)
+
+
+def sanitize_outbound(text: str) -> str:
+    """Escape Slack control chars and defuse broadcast mentions so posted text can
+    never ping a whole channel or inject markup. Slack requires only &, <, > to be
+    escaped in message text; doing so also renders any <!channel> inert."""
+    s = str(text or '')
+    s = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    return s
+
+
+def to_mrkdwn(text: str) -> str:
+    """Convert an LLM's Markdown answer into Slack `mrkdwn`, escape-safe.
+
+    LLMs emit CommonMark (`**bold**`, `# headers`, `[t](url)`); Slack's text field
+    wants `*bold*`, has no headers, and links as `<url|text>`. We also escape the raw
+    content's control chars first (neutralizing `<!channel>` broadcasts), protecting
+    real Markdown links from the escape so they can become Slack links. Chat replies
+    fit Slack's ~40k text-field limit, so no block-splitting needed here.
+    """
+    s = str(text or '')
+    # 1) protect Markdown links [text](url) before escaping mangles the ( ) [ ]
+    links = []
+
+    def _stash(m):
+        links.append((m.group(1), m.group(2)))
+        return f'\x00L{len(links) - 1}\x00'
+
+    s = re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', _stash, s)
+    # 2) escape control chars on the remaining content (defuses <!channel> etc.)
+    s = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    # 3) Markdown → mrkdwn
+    s = re.sub(r'^#{1,6}\s+(.+?)\s*$', r'*\1*', s, flags=re.M)  # headers → bold
+    s = re.sub(r'\*\*(.+?)\*\*', r'*\1*', s)  # **bold** → *bold*
+    s = re.sub(r'__(.+?)__', r'*\1*', s)  # __bold__ → *bold*
+    s = re.sub(r'^\s*([-*_])\1{2,}\s*$', '', s, flags=re.M)  # --- rules → gone
+    # 4) re-insert links as <url|text> (escape the visible text, keep the url raw)
+    for i, (txt, url) in enumerate(links):
+        etxt = txt.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        s = s.replace(f'\x00L{i}\x00', f'<{url}|{etxt}>')
+    return s
+
+
+def oauth_authorize_url(state: str) -> str:
+    """The Slack 'Add to Slack' consent URL for the bot-token install."""
+    from urllib.parse import urlencode
+
+    from django.conf import settings
+
+    q = urlencode(
+        {
+            'client_id': settings.SLACK_CLIENT_ID,
+            'scope': settings.SLACK_BOT_SCOPES,
+            'redirect_uri': settings.SLACK_OAUTH_REDIRECT_URI,
+            'state': state,
+        }
+    )
+    return f'https://slack.com/oauth/v2/authorize?{q}'
+
+
+def oauth_exchange(code: str) -> dict:
+    """Exchange the OAuth `code` for a bot token via oauth.v2.access. Returns the
+    raw response (access_token, team, bot_user_id, …). Raises SlackError on failure.
+    redirect_uri MUST match the authorize call and the app's registered value."""
+    from django.conf import settings
+
+    resp = requests.post(
+        f'{_API}/oauth.v2.access',
+        data={
+            'client_id': settings.SLACK_CLIENT_ID,
+            'client_secret': settings.SLACK_CLIENT_SECRET,
+            'code': code,
+            'redirect_uri': settings.SLACK_OAUTH_REDIRECT_URI,
+        },
+        timeout=_TIMEOUT,
+    )
+    data = resp.json()
+    if not data.get('ok'):
+        raise SlackError(data.get('error', 'oauth_failed'))
+    return data
+
+
+APPROVE_ACTION = 'slack_gate_approve'
+REJECT_ACTION = 'slack_gate_reject'
+
+
+def approval_blocks(objective: str, run_id) -> list:
+    """Block Kit for the in-thread approval prompt: the drafted objective + Approve
+    / Reject buttons carrying the run id. Slack section text caps at 3000 chars."""
+    body = to_mrkdwn(objective or 'this change')
+    return [
+        {
+            'type': 'section',
+            'text': {'type': 'mrkdwn', 'text': f'*Ready to build:*\n{body[:2800]}'},
+        },
+        {
+            'type': 'actions',
+            'elements': [
+                {
+                    'type': 'button',
+                    'text': {'type': 'plain_text', 'text': 'Approve & run'},
+                    'style': 'primary',
+                    'action_id': APPROVE_ACTION,
+                    'value': str(run_id),
+                },
+                {
+                    'type': 'button',
+                    'text': {'type': 'plain_text', 'text': 'Reject'},
+                    'style': 'danger',
+                    'action_id': REJECT_ACTION,
+                    'value': str(run_id),
+                },
+            ],
+        },
+    ]
+
+
+#: Slack's section block caps at 3000 characters. Everything posted is clipped to the same
+#: figure, on EVERY branch, because the alternative shipped: only the branch that drew a
+#: button clipped, so the model's second field silently decided whether its first one
+#: arrived whole. The marker is the other half — a message cut off mid-sentence with nothing
+#: saying so is a message a reader trusts as complete.
+POST_LIMIT = 2900
+
+
+def clip(text: str, limit: int = POST_LIMIT) -> str:
+    """`text`, cut to `limit` and SAYING it was cut. Never silently."""
+    s = str(text or '')
+    if len(s) <= limit:
+        return s
+    return (
+        s[:limit].rstrip()
+        + f'\n…[truncated {len(s) - limit} characters — open the run for the rest]'
+    )
+
+
+SHOW_DETAILS_ACTION = 'slack_show_technical'
+SHOW_DETAILS_LABEL = 'Show technical details'
+
+
+def answer_blocks(text: str, run_id, node_id: str) -> list:
+    """Block Kit for an answer written for everyone, with the engineering version one click
+    away.
+
+    THE BUTTON CARRIES A POINTER, NEVER THE TEXT — `<run id>|<node id>`, naming the reply
+    step that published the detail. Slack caps a button `value` at 2000 bytes and a real
+    diagnosis clears that on its own; the text is already durable on that step's NodeRun, so
+    the click reads it back from there. That is also what lets the detail be revealed to ONE
+    person, which is the whole reason it is a button rather than a second paragraph.
+    """
+    return [
+        {'type': 'section', 'text': {'type': 'mrkdwn', 'text': to_mrkdwn(clip(text))}},
+        {
+            'type': 'actions',
+            'elements': [
+                {
+                    'type': 'button',
+                    'text': {'type': 'plain_text', 'text': SHOW_DETAILS_LABEL},
+                    'action_id': SHOW_DETAILS_ACTION,
+                    'value': f'{run_id}|{node_id}',
+                }
+            ],
+        },
+    ]
+
+
+def parse_details_value(value):
+    """(run_id, node_id) from a Show-technical-details button, or None if the value is not
+    one this build wrote. Refusing beats guessing: the value arrives over the interactions
+    webhook and everything downstream of it is a database lookup."""
+    run_id, _, node_id = str(value or '').partition('|')
+    if not (run_id.isdigit() and node_id and '.' not in node_id):
+        return None
+    return int(run_id), node_id
+
+
+def post_to_response_url(response_url: str, payload: dict) -> bool:
+    """Post to an interactive message's `response_url`. True when Slack accepted it.
+
+    Best-effort — a failed update must not crash the settle task — but the ANSWER matters
+    now that one caller has somewhere else to go: the url is valid 30 minutes and 5 posts,
+    and a click on an older message is an ordinary thing a person does, not an error. Slack
+    answers `expired_url` for those, so a caller that can fall back to a thread reply needs
+    to be told rather than left thinking it posted.
+    """
+    if not response_url:
+        return False
+    try:
+        resp = requests.post(response_url, json=payload, timeout=_TIMEOUT)
+    except requests.RequestException as exc:  # pragma: no cover
+        print(f'[slack] response_url post failed: {exc}', flush=True)
+        return False
+    if resp.status_code >= 400:
+        print(f'[slack] response_url refused: {resp.status_code} {resp.text[:120]}', flush=True)
+        return False
+    body = (resp.text or '').strip()
+    try:
+        return json.loads(body).get('ok', True) is not False
+    except ValueError:
+        # Slack's happy path here is the literal body `ok`; anything else that still
+        # carried a 200 is only refused when it says so in words.
+        return 'expired' not in body.lower()
+
+
+class SlackClient:
+    def __init__(self, bot_token: str):
+        self.token = bot_token
+
+    def _headers(self, json_body: bool = False):
+        h = {'Authorization': f'Bearer {self.token}'}
+        if json_body:
+            h['Content-Type'] = 'application/json; charset=utf-8'
+        return h
+
+    def auth_test(self) -> dict:
+        """Who this bot token is: `team_id`, `team`, `user_id`. Raises SlackError if refused,
+        a 502 when Slack could not be asked."""
+        from ninja.errors import HttpError
+
+        try:
+            data = requests.post(
+                f'{_API}/auth.test', headers=self._headers(), timeout=_TIMEOUT
+            ).json()
+        except (requests.RequestException, ValueError):
+            raise HttpError(
+                502, 'Could not reach Slack to check the bot token. Try again.'
+            ) from None
+        if not data.get('ok'):
+            raise SlackError(data.get('error', 'unknown_error'))
+        return data
+
+    def post_message(
+        self, channel: str, text: str, thread_ts: str = None, blocks: list = None
+    ) -> dict:
+        payload = {'channel': channel, 'text': text}  # text = notification fallback
+        if thread_ts:
+            payload['thread_ts'] = thread_ts
+        if blocks:
+            payload['blocks'] = blocks
+        resp = requests.post(
+            f'{_API}/chat.postMessage', headers=self._headers(True), json=payload, timeout=_TIMEOUT
+        )
+        data = resp.json()
+        if not data.get('ok'):
+            raise SlackError(data.get('error', 'unknown_error'))
+        return data
+
+    def add_reaction(self, channel: str, timestamp: str, name: str) -> dict:
+        """`reactions.add` — needs the `reactions:write` scope, which installs older than
+        that scope do not have; Slack answers `missing_scope` and the caller degrades.
+
+        `already_reacted` is SUCCESS. A Slack redelivery, or a second run in the same
+        thread, must not read as a failure and turn into a posted message the channel did
+        not need."""
+        resp = requests.post(
+            f'{_API}/reactions.add',
+            headers=self._headers(True),
+            json={'channel': channel, 'timestamp': timestamp, 'name': name},
+            timeout=_TIMEOUT,
+        )
+        data = resp.json()
+        if not data.get('ok') and data.get('error') != 'already_reacted':
+            raise SlackError(data.get('error', 'unknown_error'))
+        return data
+
+    def download(self, url_private: str, max_bytes: int = 5_000_000) -> bytes:
+        """Download a private Slack file (needs the bot token + files:read). Caps the
+        size so a huge upload can't blow up memory / the model request."""
+        resp = requests.get(url_private, headers=self._headers(), timeout=_TIMEOUT)
+        resp.raise_for_status()
+        if len(resp.content) > max_bytes:
+            raise SlackError('file too large')
+        return resp.content
+
+    def replies(self, channel: str, thread_ts: str, limit: int = 200) -> list:
+        """The whole thread, oldest-first (Slack's default order for
+        conversations.replies). One page (limit ≤ 1000) is plenty for Phase 0; we do
+        not paginate — a thread deeper than `limit` is truncated at the tail, which
+        keeps the ROOT (oldest, the actual request) rather than dropping it."""
+        resp = requests.get(
+            f'{_API}/conversations.replies',
+            headers=self._headers(),
+            params={'channel': channel, 'ts': thread_ts, 'limit': limit},
+            timeout=_TIMEOUT,
+        )
+        data = resp.json()
+        if not data.get('ok'):
+            raise SlackError(data.get('error', 'unknown_error'))
+        return data.get('messages', []) or []

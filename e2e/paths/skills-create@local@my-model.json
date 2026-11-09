@@ -1,0 +1,15 @@
+{
+ "entry": "skills-create",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Skills"
+  }
+ ]
+}

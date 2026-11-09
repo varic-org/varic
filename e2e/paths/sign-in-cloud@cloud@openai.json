@@ -1,0 +1,37 @@
+{
+ "entry": "sign-in-cloud",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Email",
+   "shot": true,
+   "arg": [
+    "{persona.owner.email}"
+   ]
+  },
+  {
+   "action": "type",
+   "label": "Password",
+   "value_from": "persona.owner.password"
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Email",
+   "shot": true,
+   "value": "{persona.owner.email}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in",
+   "shot": true
+  }
+ ]
+}

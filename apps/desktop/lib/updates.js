@@ -1,0 +1,139 @@
+// The two background update channels — a newer signed UI bundle (OTA, applies
+// in-session on the next full page load) and a newer signed SHELL (detect +
+// redirect to the download page; the app is unsigned so macOS cannot silently
+// apply it). Split out of main.js (docs/CONTRIBUTING.md §3b).
+//
+// The two pieces of MUTABLE state they produce live HERE, with the code that
+// writes them, and are read back through accessors. That is deliberate: a
+// re-export of `let availableShellUpdate` would give main.js its own frozen copy
+// of the boot-time null, so the tray and the get-shell-update IPC would keep
+// reporting "no update" forever while this module knew better
+// (docs/CONTRIBUTING.md §3b — "a late-bound view fixes READS, not WRITES").
+//
+// NO ELECTRON — like every other module in lib/. `app.isPackaged`, the app
+// version and the `Notification` class all arrive through `ctx`, the same
+// injection `Supervisor({ spawnFn: spawn })` already uses, so this file stays
+// requirable under a plain `node --test`.
+//
+// `ctx` is the host context main.js builds: { packaged, appVersion, uiCacheDir,
+// shellContractVersion, shellUiVersion, uiManifestUrl, shellManifestUrl, server (lib/server.js's row),
+// Notification, log, send, refreshTray, openDownloadPage, win }.
+const ota = require('./ota');
+const shellUpdate = require('./shell-update');
+const server = require('./server');
+
+// A newer signed shell version detected ({ version }) or null. Surfaced as an
+// in-app "Update" button + tray item + notification; clicking redirects to the
+// download page (no in-app .dmg download in this active path).
+let availableShellUpdate = null;
+
+// A newer UI bundle staged by the background OTA check ({ version }) or null.
+// Surfaced as an in-app "Reload" banner; clicking Reload does a renderer
+// location.reload() which re-hits GET / and serves the hot-swapped bundle
+// (Part 1). Unlike the shell channel this applies IN-SESSION — no relaunch.
+let stagedUiUpdate = null;
+
+function shellUpdateAvailable() {
+  return availableShellUpdate;
+}
+
+function uiUpdateStaged() {
+  return stagedUiUpdate;
+}
+
+// Background OTA check — downloads a newer compatible UI bundle into the cache
+// for the NEXT launch. Disabled by default: a no-op unless VARIC_UI_MANIFEST_URL
+// is set (so the shipped app behaves exactly as today). Never blocks launch,
+// never throws — checkAndDownload swallows all errors and returns a reason.
+// The feed for one channel: the chosen server's, packaged — no variable repoints a shipped app's
+// updates; from source, only the variable, so dev stays inert unless it is set.
+function feedUrl(ctx, envName, own, env = process.env) {
+  return ctx.packaged ? own : env[envName] || undefined;
+}
+
+function scheduleOtaCheck(ctx) {
+  const manifestUrl = feedUrl(ctx, 'VARIC_UI_MANIFEST_URL', ctx.uiManifestUrl);
+  if (!manifestUrl) return;
+  setImmediate(() => {
+    ota
+      .checkAndDownload({
+        manifestUrl,
+        cacheDir: ctx.uiCacheDir,
+        shellContractVersion: ctx.shellContractVersion,
+        currentVersion: ctx.shellUiVersion,
+        fetchFn: (...a) => fetch(...a),
+      })
+      .then((r) => {
+        // Same-session apply: a freshly-staged bundle is served on the next full
+        // page load. Surface an in-app "Reload" banner instead of waiting for a
+        // relaunch — mirror surfaceShellUpdate (module state + PUSH; renderer also
+        // PULLs via get-ui-update to cover a mount-after-detection race).
+        if (r.updated) {
+          stagedUiUpdate = { version: r.version };
+          ctx.send('ui-update-ready', stagedUiUpdate);
+        }
+        ctx.log({ stream: 'stdout', line: `ota: ${r.updated ? 'updated to ' + r.version : 'no update (' + r.reason + ')'}` });
+      })
+      .catch((e) => ctx.log({ stream: 'stderr', line: `ota: check failed ${e && e.message}` }));
+  });
+}
+
+// Surface a detected newer shell version: refresh the tray, PUSH to the renderer
+// (robust to async React load — also pull-able via the get-shell-update IPC), and
+// (once) notify. Clicking anywhere opens the download page — no in-app .dmg pull.
+function surfaceShellUpdate(ctx, update, notify) {
+  if (!update) return;
+  if (availableShellUpdate && availableShellUpdate.version === update.version) return;
+  availableShellUpdate = update;
+  ctx.refreshTray();
+  const win = ctx.win;
+  if (win && !win.isDestroyed()) win.webContents.send('shell-update-available', availableShellUpdate);
+  if (notify && ctx.Notification.isSupported()) {
+    const n = new ctx.Notification({ title: `varic v${update.version} available`, body: 'A new version is ready — click to open the download page.' });
+    n.on('click', () => ctx.openDownloadPage());
+    n.show();
+  }
+}
+
+// Background SHELL self-update CHECK — same packaged-only gating as the UI OTA.
+// Detection only: asks the signed manifest whether a strictly-newer version is
+// offered for this platform and no newer than the server, then surfaces an in-app "Update" button + tray item + notification
+// that redirect to the download page. Never blocks launch, never throws — and
+// never downloads the .dmg in this active path.
+function scheduleShellUpdateCheck(ctx) {
+  const manifestUrl = feedUrl(ctx, 'VARIC_SHELL_MANIFEST_URL', ctx.shellManifestUrl);
+  if (!manifestUrl) return;
+  setImmediate(() => {
+    // Never past the server's own version: an unknown one (offline, an older server) sets no cap.
+    server
+      .version(ctx.apiUrl)
+      .then((facts) => {
+        // Packaged: the chosen server's feed, which for a company server is Varic's release of
+        // exactly that server's version (server.shellFeed); none while that version is unknown.
+        const url = ctx.packaged && ctx.server ? server.shellFeed(ctx.server, facts.version) : manifestUrl;
+        if (!url) return { available: false, reason: 'server version unknown' };
+        return shellUpdate.checkShellUpdateAvailable({
+          manifestUrl: url,
+          shellContractVersion: ctx.shellContractVersion,
+          currentVersion: ctx.appVersion,
+          serverVersion: facts.version || null,
+          pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
+          fetchFn: (...a) => fetch(...a),
+        });
+      })
+      .then((r) => {
+        if (r.available) surfaceShellUpdate(ctx, { version: r.version }, true);
+        ctx.log({ stream: 'stdout', line: `shell-update: ${r.available ? 'available ' + r.version : 'no update (' + r.reason + ')'}` });
+      })
+      .catch((e) => ctx.log({ stream: 'stderr', line: `shell-update: check failed ${e && e.message}` }));
+  });
+}
+
+module.exports = {
+  shellUpdateAvailable,
+  uiUpdateStaged,
+  scheduleOtaCheck,
+  surfaceShellUpdate,
+  scheduleShellUpdateCheck,
+  feedUrl,
+};

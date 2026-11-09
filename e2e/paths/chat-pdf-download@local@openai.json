@@ -1,0 +1,67 @@
+{
+ "entry": "chat-pdf-download",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "make me a one-page PDF titled \"Packing list {run.id}\" listing tent, stove and lantern. Name the file pdf-{run.cell}.pdf"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Download as PDF",
+   "shot": true,
+   "timeout": 240000.0
+  },
+  {
+   "action": "click",
+   "text": "Download as PDF",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "text": "what is 17 times 3? ws-{run.cell}",
+   "nth": 0
+  },
+  {
+   "action": "click",
+   "text": "make me a one-page PDF",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

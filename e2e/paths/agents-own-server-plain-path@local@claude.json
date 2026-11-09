@@ -1,0 +1,119 @@
+{
+ "entry": "agents-own-server-plain-path",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "v1srv-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Settings"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Change",
+   "within": "region:My model",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Server URL",
+   "shot": true,
+   "arg": [
+    "{fixture.model-server.url}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Server URL",
+   "shot": true,
+   "value": "{fixture.model-server.url}"
+  },
+  {
+   "action": "fill",
+   "label": "API key",
+   "value": "{fixture.model-embed-only.key}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Test server",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Connect",
+   "timeout": 100.0
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Connect",
+   "exact": true,
+   "timeout": 150.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Connect",
+   "exact": true,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workspace",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "V1 helper {run.id}"
+  },
+  {
+   "action": "fill",
+   "label": "Start a new chat",
+   "value": "What is 12 times 12?"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start chat",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "144",
+   "timeout": 170.0
+  }
+ ]
+}

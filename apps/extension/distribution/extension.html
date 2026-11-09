@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Varic for Chrome</title>
+  <link rel="icon" href="varic-mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      background: #0F1113; color: #E4E6E9;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 48px 24px;
+    }
+    .page { max-width: 560px; width: 100%; }
+
+    .brand { display: flex; align-items: center; gap: 9px; margin: 0 0 28px; }
+    .brand img { height: 22px; width: auto; display: block; }
+    .brand span { font-weight: 600; font-size: 18px; color: #E4E6E9; letter-spacing: -0.01em; }
+
+    h1.hero { display: flex; align-items: center; gap: 16px; margin: 0 0 14px; line-height: 1; }
+    h1.hero img { height: 56px; width: auto; display: block; }
+    h1.hero span { font-weight: 700; font-size: 54px; color: #E4E6E9; letter-spacing: -0.02em; }
+
+    .tag { font-size: 17px; color: #7C8390; line-height: 1.5; margin: 0 0 20px; }
+
+    .lane {
+      display: inline-flex; align-items: center; gap: 7px;
+      border: 1px solid #2B2F35; border-radius: 999px;
+      padding: 5px 12px; margin: 0 0 26px;
+      font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #7C8390;
+    }
+    .lane b { color: #E4E6E9; font-weight: 600; letter-spacing: 0; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #2E97D4; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #2E97D4; color: #08121A; text-decoration: none;
+      font-family: "DM Sans", sans-serif; font-weight: 600; font-size: 15px;
+      padding: 13px 22px; border-radius: 8px;
+      transition: background .15s, transform .15s;
+    }
+    .btn:hover { background: #49A8E0; transform: translateY(-1px); }
+    .btn:focus-visible { outline: 2px solid #2E97D4; outline-offset: 2px; }
+
+    .sub { font-size: 12.5px; color: #7C8390; margin: 12px 0 32px; }
+
+    h2 { font-size: 15px; font-weight: 600; color: #E4E6E9; margin: 0 0 14px; letter-spacing: -0.01em; }
+
+    ol.steps { margin: 0 0 28px; padding: 0; list-style: none; counter-reset: step; }
+    ol.steps li {
+      counter-increment: step; position: relative;
+      padding: 0 0 0 30px; margin: 0 0 11px;
+      font-size: 13.5px; color: #B7BCC4; line-height: 1.55;
+    }
+    ol.steps li::before {
+      content: counter(step);
+      position: absolute; left: 0; top: 1px;
+      width: 19px; height: 19px; border-radius: 50%;
+      background: #1C1F23; border: 1px solid #2B2F35;
+      font-size: 11px; font-weight: 600; color: #7C8390;
+      display: flex; align-items: center; justify-content: center;
+    }
+    ol.steps code, .note code {
+      background: #1C1F23; padding: 1px 5px; border-radius: 4px;
+      font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+      font-size: .92em; color: #E4E6E9;
+    }
+
+    .code {
+      position: relative;
+      background: #1C1F23; border: 1px solid #2B2F35; border-radius: 8px;
+      padding: 14px 16px; margin: 0 0 28px;
+      font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+      font-size: 13px; color: #E4E6E9; overflow-x: auto;
+    }
+    .copy {
+      position: absolute; top: 8px; right: 8px;
+      background: transparent; border: 1px solid #2B2F35; color: #7C8390;
+      border-radius: 6px; padding: 4px 10px;
+      font-family: "DM Sans", sans-serif; font-size: 11px; cursor: pointer;
+      transition: color .15s, border-color .15s;
+    }
+    .copy:hover { color: #E4E6E9; border-color: #3A3F46; }
+    .copy:focus-visible { outline: 2px solid #2E97D4; outline-offset: 2px; }
+
+    .note {
+      border-top: 1px solid #222629; padding-top: 16px; margin: 0 0 18px;
+      font-size: 12.5px; color: #7C8390; line-height: 1.6;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 20px; }
+      h1.hero img { height: 40px; }
+      h1.hero span { font-size: 38px; }
+      .tag { font-size: 15px; }
+      .btn { display: flex; width: 100%; justify-content: center; }
+      .code { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="brand">
+      <img src="varic-mark.png" alt="" />
+      <span>varic</span>
+    </div>
+
+    <h1 class="hero">
+      <img src="varic-mark.png" alt="" />
+      <span>varic</span>
+    </h1>
+    <p class="tag">Mark up a live page — varic finds the code and opens the pull request. A Chrome side panel for the site your team already ships.</p>
+
+    <p class="lane"><span class="dot"></span> Test build · points at <b id="lane-host">this host</b></p>
+
+    <p>
+      <a class="btn" id="dl" href="varic-extension-uat.zip">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#08121A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        Download for Chrome
+      </a>
+    </p>
+    <p class="sub">Version <span id="ver">latest</span> · <span id="size">a few hundred KB</span> · Chrome 116 or newer</p>
+
+    <h2>Install it</h2>
+    <ol class="steps">
+      <li>Unzip the download. You’ll get a folder called <code>dist</code>.</li>
+      <li>Open a new tab and go to the extensions page — Chrome won’t let this page link there, so paste it:</li>
+    </ol>
+    <div class="code">
+      <button class="copy" data-copy="ext-url" type="button">Copy</button>
+      <code id="ext-url">chrome://extensions</code>
+    </div>
+    <ol class="steps" start="3" style="counter-reset: step 2;">
+      <li>Turn on <strong>Developer mode</strong> — the toggle at the top right.</li>
+      <li>Click <strong>Load unpacked</strong> and select the <code>dist</code> folder.</li>
+      <li>Pin <strong>Varic</strong> to the toolbar, open any page on your site, and click it.</li>
+      <li>Sign in when the panel asks — it opens your varic account in a new tab.</li>
+    </ol>
+
+    <p class="note">
+      <strong>The panel header shows the version and the environment</strong> — e.g. <code>v0.1.0 · UAT</code>.
+      Quote it in any bug report; an unzipped extension carries no other label, and a build
+      pointed at the wrong backend looks identical from the outside.
+    </p>
+
+    <p class="note">
+      <strong>Updating is manual.</strong> There is no Chrome Web Store listing yet, so nothing
+      auto-updates. When a new build lands: download again, unzip over the old folder, then hit
+      <strong>Reload</strong> on the Varic card in <code>chrome://extensions</code>.
+    </p>
+
+    <p class="note">
+      <strong>Chrome will nag you.</strong> “Disable developer mode extensions” appears on every
+      startup while an unpacked extension is loaded. That is expected and safe to dismiss — it
+      goes away once we ship a store listing.
+    </p>
+
+    <p class="note">
+      <strong>Removing it</strong> — click <strong>Remove</strong> on the Varic card in
+      <code>chrome://extensions</code>, then delete the unzipped folder. Nothing else is left on
+      your machine.
+    </p>
+  </div>
+
+  <script>
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('.copy');
+      if (!btn) return;
+      var src = document.getElementById(btn.dataset.copy);
+      navigator.clipboard.writeText(src.textContent.trim()).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+      });
+    });
+
+    // Version and size are written next to the zip on every publish, so this page never has to
+    // be edited to stay accurate. The desktop page went stale for a day by doing it by hand.
+    // The page is served beside the build, so its own host is the lane's host.
+    document.getElementById('lane-host').textContent = location.host || 'this host';
+    fetch('extension-uat.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d) return;
+        if (d.version) document.getElementById('ver').textContent = 'v' + d.version;
+        if (d.size_kb) document.getElementById('size').textContent = '~' + d.size_kb + ' KB';
+        if (d.file) document.getElementById('dl').setAttribute('href', d.file);
+      })
+      .catch(function () {});
+  </script>
+</body>
+</html>

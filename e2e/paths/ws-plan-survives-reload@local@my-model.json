@@ -1,0 +1,147 @@
+{
+ "entry": "ws-plan-survives-reload",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "text": "agents-{run.base}-{run.variant}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "value": "ws-{run.cell}-plan"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Plan",
+   "nth": 1,
+   "exact": true
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Plan a tiny Python module greet.py with hello(name). One ticket."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Created plan",
+   "timeout": 600000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Created plan: Add greet.py with hello(name) function \u2014 open the plan pane",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "textbox",
+   "name": "Plan markdown source"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Meta+ArrowDown"
+   ]
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Enter"
+   ]
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Plan markdown source",
+   "value": "EDITED {run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Meta+r"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Created plan: Add greet.py with hello(name) function \u2014 open the plan pane",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Restore original",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Save",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close plan"
+  },
+  {
+   "action": "type",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Is 2 + 2 equal to 4? Answer yes or no, no plan."
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "role": "button",
+   "name": "Send message",
+   "timeout": 300000.0
+  }
+ ]
+}

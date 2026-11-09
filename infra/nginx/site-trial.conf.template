@@ -1,0 +1,41 @@
+# TRIAL MODE (VARIC_TRIAL=1, `install.sh --trial`): the whole app over PLAIN HTTP on the
+# server's IP, ${VARIC_DOMAIN}. NOT SECURE: passwords, sessions and keys cross the network
+# unencrypted. 40-varic-site.sh renders this instead of either HTTPS template while VARIC_TRIAL=1.
+#
+# The ACME webroot is served too: as the first :80 block this is nginx's default server, so it
+# answers a challenge for ANY name. That is how `varic set-domain` gets the new domain's
+# certificate while the trial keeps serving, before anything is switched.
+# No Strict-Transport-Security: HSTS over HTTP is meaningless, and an IP must never pin it
+# ($varic_hsts is "" over http, so security-headers.conf omits it).
+
+upstream django {
+    server backend:8000;
+}
+
+upstream boxlink {
+    server boxlink:8002;
+}
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# HSTS over https only (snippets/security-headers.conf): never on plain HTTP, never on an IP.
+map $scheme $varic_hsts {
+    https   "max-age=31536000; includeSubDomains";
+    default "";
+}
+
+server {
+    listen 80;
+    server_name ${VARIC_DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    include /etc/nginx/snippets/app-site.conf;
+}
+
+include /etc/nginx/vhosts.d/*.conf;

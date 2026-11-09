@@ -1,0 +1,173 @@
+{
+ "entry": "wf-shaped-list-repeats",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "arg": [
+    "groups-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "shot": true,
+   "value": "groups-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 1,
+   "value": "Agent"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent model",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Terra"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "shot": true,
+   "arg": [
+    "Fruit groups {run.id}-{run.variant}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "text": "1 skill"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 1,
+   "value": "Agent"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent model"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Terra"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Anything specific this agent should focus on\u2026",
+   "value": "Reply with the name of the fruit you were given, nothing else."
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "name": "How this step runs",
+   "shot": true,
+   "arg": [
+    "Once per Agent \u00b7 each groups"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent",
+   "nth": 1,
+   "shot": true
+  }
+ ]
+}

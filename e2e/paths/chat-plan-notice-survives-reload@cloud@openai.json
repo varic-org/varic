@@ -1,0 +1,164 @@
+{
+ "entry": "chat-plan-notice-survives-reload",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New workstream",
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Workstream name",
+   "arg": [
+    "keep-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Create workstream",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Rename"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "arg": [
+    "keep-{run.cell}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rename",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstream options",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Rename"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "value": "keep-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rename",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model:"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "GPT-5.6 Sol",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Plan",
+   "nth": 1,
+   "exact": true
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Do not write a plan or any block. Reply with only the single word OK. keep-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Ran on",
+   "timeout": 60000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Remove Plan mode"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Chat message",
+   "value": "Reply with the word hi. plain-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message"
+  },
+  {
+   "action": "wait",
+   "text": "plain-{run.cell}",
+   "timeout": 60000.0
+  },
+  {
+   "action": "relaunch"
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workstreams"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Open workstream keep-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "tab",
+   "name": "Chat"
+  }
+ ]
+}

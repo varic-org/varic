@@ -1,0 +1,79 @@
+{
+ "entry": "chat-pdf-download",
+ "target": "local",
+ "variants": {
+  "provider": "my-model"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: Haiku 4.5 from Anthropic"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Qwen3.6-35B"
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "shot": true,
+   "value": "make me a one-page PDF titled \"Packing list {run.id}\" listing tent, stove and lantern. Name the file pdf-{run.cell}.pdf"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "Download as PDF",
+   "shot": true,
+   "timeout": 120.0
+  },
+  {
+   "action": "click",
+   "role": "link",
+   "name": "Download as PDF",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "what is 17 times 3? ws-{run.id}-local-r2-openai 51 2h ago",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "make me a one-page PDF",
+   "nth": 0,
+   "shot": true
+  }
+ ]
+}

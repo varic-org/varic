@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>varic</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- The desktop app's cloud window, decided BEFORE first paint (the preload has set the
+         marker by now): the look the local page was in, handed over as `vt` / `vp` and kept in
+         this origin's storage, and a transparent document under the create wizard so the app's
+         own list shows through. Tested as-is: test/cloud_window_look.test.mjs. -->
+    <script>
+      (function () {
+        if (window.varicCloudWindow !== true) return
+        var root = document.documentElement, url = new URL(location.href), q = url.searchParams
+        var theme = q.get('vt'), palette = q.get('vp')
+        var isTheme = function (v) { return v === 'light' || v === 'dark' }
+        var isPalette = function (v) { return v === 'classic' || v === 'iris' }
+        try {
+          if (isTheme(theme)) localStorage.setItem('varic-theme', theme)
+          else theme = localStorage.getItem('varic-theme')
+          if (isPalette(palette)) localStorage.setItem('varic-palette', palette)
+          else palette = localStorage.getItem('varic-palette')
+        } catch (e) { /* storage refused: the asked look still applies to this page */ }
+        if (!isPalette(palette)) palette = 'iris'   // nothing asked or stored: the app's default look
+        if (isTheme(theme)) {
+          root.classList.remove('light', 'dark'); root.classList.add(theme); root.style.colorScheme = theme
+        }
+        if (isPalette(palette)) root.setAttribute('data-palette', palette)
+        if (q.has('vt') || q.has('vp')) {
+          q.delete('vt'); q.delete('vp')
+          history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+        }
+        if (url.pathname === '/devtools/projects' && q.get('new') === '1') root.classList.add('varic-wizard-only')
+      })()
+    </script>
+    <!-- Run-time config: the web image rewrites it at start (infra/nginx/entrypoint.d/40-varic-site.sh). -->
+    <script src="/config.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

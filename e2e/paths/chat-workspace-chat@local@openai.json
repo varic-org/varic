@@ -1,0 +1,49 @@
+{
+ "entry": "chat-workspace-chat",
+ "target": "local",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "AI Chat"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "New chat",
+   "shot": true
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "arg": [
+    "what is 17 times 3? ws-{run.cell}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Chat message",
+   "value": "what is 17 times 3? ws-{run.cell}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Send message",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "51",
+   "timeout": 90.0
+  }
+ ]
+}

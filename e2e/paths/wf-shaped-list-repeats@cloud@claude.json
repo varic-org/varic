@@ -1,0 +1,183 @@
+{
+ "entry": "wf-shaped-list-repeats",
+ "target": "cloud",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "rr-20261029-1251",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Workflows"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\uff0b Create workflow"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "nth": 0,
+   "value": "groups-{run.cell}"
+  },
+  {
+   "action": "click",
+   "text": "Pick a trigger"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Manually"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "text": "Run manually"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Search steps\u2026",
+   "value": "Agent"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent model",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Sonnet 4.6"
+  },
+  {
+   "action": "select",
+   "role": "combobox",
+   "nth": 1,
+   "arg": [
+    "Fruit groups {run.id}-{run.variant}"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "text": "1 skill"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Add a step after this one"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Search steps\u2026",
+   "value": "Agent"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Agent",
+   "exact": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent model"
+  },
+  {
+   "action": "click",
+   "role": "option",
+   "name": "Sonnet 4.6"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Anything specific this agent should focus on\u2026",
+   "value": "Reply with the name of the fruit you were given, nothing else."
+  },
+  {
+   "action": "select",
+   "label": "How this step runs",
+   "arg": [
+    "Once per Agent \u00b7 each groups"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Apply changes"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Close"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "\u25b6 Run",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent",
+   "nth": 0,
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agent",
+   "nth": 1,
+   "shot": true
+  }
+ ]
+}

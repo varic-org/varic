@@ -1,0 +1,124 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { bakeBuildConfig } = require('../scripts/before-pack');
+const { readBakedVoiceToken, resolveVoiceToken } = require('../lib/buildconfig');
+const { runnerSpawn } = require('../lib/spawnargs');
+
+// The bake needs the lane's hosts in the build env — example hosts, never a deployment's.
+const UAT = {
+  VARIC_ENV: 'uat',
+  VARIC_LANE_UAT_API_URL: 'https://staging.example.test',
+  VARIC_LANE_UAT_OTA_BASE: 'https://staging.example.test/desktop',
+};
+
+// before-pack.js bakes the shared voice/feedback token into a bundled module so the PACKAGED
+// app (launched from Finder with a stripped env) can hand it to its server, which presents it
+// to the hosted server with forwarded feedback. It must NOT reach the runner.
+
+test('bakeBuildConfig writes a requireable module carrying the token', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-'));
+  const { out, voiceToken } = bakeBuildConfig(dir, { VOICE_TOKEN: 'tok-abc', ...UAT });
+  assert.equal(voiceToken, 'tok-abc');
+  assert.equal(require(out).voiceToken, 'tok-abc');
+});
+
+test('bakeBuildConfig bakes an empty token when VOICE_TOKEN is unset', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-empty-'));
+  const { out, voiceToken } = bakeBuildConfig(dir, { ...UAT });
+  assert.equal(voiceToken, '');
+  assert.equal(require(out).voiceToken, '');
+});
+
+// The bake is where a build's backend is decided, and a packaged app cannot read an
+// env var — so an unnamed environment must FAIL the build rather than default. The
+// alternative is shipping customers at whichever host the fallback happened to be.
+
+test('bakeBuildConfig bakes the environment alongside the token, and no backend choice', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-env-'));
+  const { out, env, apiUrl } = bakeBuildConfig(dir, { VOICE_TOKEN: 't', ...UAT });
+  assert.equal(env, 'uat');
+  assert.equal(apiUrl, UAT.VARIC_LANE_UAT_API_URL);
+  const baked = require(out);
+  assert.equal(baked.env, 'uat');
+  // The RESOLVED row is baked, not just the name: a packaged app cannot resolve a name.
+  assert.equal(baked.apiUrl, UAT.VARIC_LANE_UAT_API_URL);
+  assert.equal(baked.otaBase, UAT.VARIC_LANE_UAT_OTA_BASE);
+  // A build has one backend: there is nothing to choose.
+  assert.deepEqual(Object.keys(baked).sort(), ['apiUrl', 'appId', 'env', 'label', 'otaBase', 'voiceToken']);
+  // The bundle id travels too: the shipped package.json has no `build` key to read it from.
+  assert.equal(baked.appId, require('../package.json').build.appId);
+});
+
+// electron-builder strips `build` from the package.json it ships. Reading `build.appId` there
+// threw and the packaged app exited on every launch.
+test('readAppId: the baked id when packaged, package.json from source, never a throw', () => {
+  const { readAppId } = require('../lib/buildconfig');
+  const fake = (files) => (name) => { if (name in files) return files[name]; throw new Error(`Cannot find module '${name}'`); };
+  assert.equal(readAppId(fake({ './build-config.generated': { appId: 'ai.baked' }, '../package.json': { name: 'varic' } })), 'ai.baked');
+  // What a packaged app's package.json looks like: no `build`.
+  assert.equal(readAppId(fake({ './build-config.generated': { env: 'production' }, '../package.json': { name: 'varic' } })), '');
+  assert.equal(readAppId(fake({ '../package.json': { build: { appId: 'ai.source' } } })), 'ai.source');
+  assert.equal(readAppId(fake({})), '');
+  assert.equal(readAppId(), require('../package.json').build.appId, 'from source, in this checkout');
+  const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
+  assert.doesNotMatch(main, /package\.json'\)\.build/, 'main.js never reads build.* from package.json');
+  assert.match(main, /try \{ MANAGED = readManaged\(\{ bundleId: buildconfig\.readAppId\(\) \}\); \} catch/);
+});
+
+test('bakeBuildConfig REFUSES a lane whose host is not in the build env', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-nohost-'));
+  assert.throws(() => bakeBuildConfig(dir, { VARIC_ENV: 'uat' }), /VARIC_LANE_UAT_API_URL/);
+});
+
+test('bakeBuildConfig REFUSES to build with VARIC_ENV unset', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-noenv-'));
+  assert.throws(() => bakeBuildConfig(dir, { VOICE_TOKEN: 't' }), /VARIC_ENV is unset/);
+});
+
+test('bakeBuildConfig REFUSES an unknown environment', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-bad-'));
+  assert.throws(() => bakeBuildConfig(dir, { VARIC_ENV: 'staging' }), /unknown lane/);
+});
+
+// localhost:5175 exists only on a developer machine — packaging it would ship an app
+// that can never reach a backend.
+test('bakeBuildConfig REFUSES to package the local lane', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-local-'));
+  assert.throws(() => bakeBuildConfig(dir, { VARIC_ENV: 'local' }), /cannot be packaged/);
+});
+
+// ── resolveVoiceToken (what main.js hands the server) ──
+
+test('resolveVoiceToken: shell env WINS over the baked file (dev override)', () => {
+  assert.equal(resolveVoiceToken({ VOICE_TOKEN: 'from-shell' }, () => 'from-baked'), 'from-shell');
+});
+
+test('resolveVoiceToken: falls back to the baked token when no shell env', () => {
+  assert.equal(resolveVoiceToken({}, () => 'from-baked'), 'from-baked');
+});
+
+test('resolveVoiceToken: returns "" when neither shell nor baked', () => {
+  assert.equal(resolveVoiceToken({}, () => ''), '');
+});
+
+test('readBakedVoiceToken: "" when the generated module is absent (dev), else its .voiceToken', () => {
+  assert.equal(readBakedVoiceToken(() => { throw new Error("Cannot find module './build-config.generated'"); }), '');
+  assert.equal(readBakedVoiceToken(() => ({ voiceToken: 'baked-xyz' })), 'baked-xyz');
+});
+
+// ── the runner never gets the hosted server's voice token ──
+
+test('runnerSpawn NEVER carries VOICE_TOKEN, even if the parent env has it', () => {
+  const prev = process.env.VOICE_TOKEN;
+  process.env.VOICE_TOKEN = 'must-not-leak';
+  try {
+    const s = runnerSpawn({ python: 'python3', port: 8787, token: 't', repoRoot: '/repo', sourceRoot: '/src' });
+    assert.equal(s.env.VOICE_TOKEN, undefined);
+  } finally {
+    if (prev === undefined) delete process.env.VOICE_TOKEN;
+    else process.env.VOICE_TOKEN = prev;
+  }
+});

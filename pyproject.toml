@@ -1,0 +1,124 @@
+[build-system]
+requires = ["setuptools>=77"]  # >=77: PEP 639 SPDX `license` string
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "varic"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31"]
+description = "One copilot for your organization: it answers, plans, builds and ships, on your own hardware."
+readme = "README.md"
+license = "AGPL-3.0-only"
+authors = [{ name = "Varic" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.scripts]
+varic = "runner.main:cli"
+
+[tool.setuptools.packages.find]
+where = ["."]
+
+# ──────────────────────────────────────────────────────────────────────────
+# ruff — the Python lint + format gate. Runs in .husky/pre-commit (staged files
+# only) and as the `python` job in CI (whole tree, --check).
+#
+#   ruff check .          lint
+#   ruff check --fix .    lint + apply safe fixes
+#   ruff format .         format
+#
+# Every setting below was chosen to MATCH THE CODE THAT WAS ALREADY HERE rather
+# than to impose ruff's defaults, because a formatter that rewrites 100k lines
+# destroys `git blame` for no behavioural gain. The two that mattered most:
+#   line-length 100  — 89.5% of lines were already <=88 but a deliberate 19.8k-line
+#                      cluster sits at 89-100. Ruff's default 88 would have rewrapped
+#                      ~10% of every file; 100 rewraps ~1.3%.
+#   quote-style      — the tree is 79% single-quoted (215,678 vs 58,166). Ruff's
+#                      default (double) would have rewritten ~108k string literals.
+# ──────────────────────────────────────────────────────────────────────────
+[tool.ruff]
+line-length = 100
+# NOT py310, despite `requires-python = ">=3.10"` above. CI, every Dockerfile and the
+# runtime bundled into the desktop app are all 3.12, so 3.12 is what this tree actually targets.
+# The `requires-python` floor is the thing that is wrong; fixing it is a separate call.
+target-version = "py312"
+extend-exclude = [
+    "**/migrations/**",              # Django-generated
+    "**/model_catalog_gen.py",       # GENERATED — gen_model_catalog.py --check compares it
+                                     # byte-for-byte against the generator's output, so
+                                     # formatting it here would report permanent false drift.
+    "apps/desktop/build/**",         # bundled CPython + site-packages
+    "**/fixtures/**",                # throwaway sample repos for the boot-box harness
+    "**/memory_bench_fixtures/**",
+    ".claude/worktrees/**",          # a worktree is a COPY of the repo (same reason
+                                     # eslint.config.js excludes it)
+    "graphify-out/**",
+    "dist-releases/**",
+    ".venv/**",
+    # ruff 0.16 formats python code blocks inside markdown. The docs here are hand-set
+    # (aligned comment columns, deliberate elisions) and are not code — leave them alone.
+    "*.md",
+]
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ruff.lint]
+# Deliberately NOT the full "E": that pulls in E501 line-too-long, and line length is the
+# formatter's job. The formatter cannot split a long string or comment, so E501 would leave
+# ~1,700 permanent un-fixable errors and train everyone to ignore the linter.
+select = [
+    "F",    # pyflakes — undefined names, unused imports. Real bugs.
+    "E4",   # imports
+    "E7",   # statement-level mistakes
+    "E9",   # syntax / IO errors
+    "W",    # trailing whitespace etc. (formatter fixes these)
+    "I",    # isort — the "which order do imports go in" argument, settled mechanically
+    "UP",   # pyupgrade — keeps syntax current with the floor
+    "B",    # bugbear — B023 (closure over a loop variable) alone justifies this
+    "C4",   # comprehension misuse
+]
+ignore = [
+    "E741",   # ambiguous name `l` / `I` / `O`. 102 hits, all in throwaway script loops.
+    "B008",   # function-call-in-default-argument IS the django-ninja / FastAPI idiom
+              # (`Depends()`, `Query()`, `File()`), so this rule is wrong for this codebase.
+    "B904",   # `raise ... from err` inside except. 134 hits, each needing a real judgement
+              # about whether the cause belongs in the traceback. Worth doing, not worth
+              # doing blind in a formatting commit.
+    "UP031",  # printf-style % formatting. 111 hits, not auto-fixable, and several are
+              # logging calls where %-style is the correct lazy-interpolation form.
+
+    # ── pure preference, no defect class behind them ──────────────────────────
+    # These are the rules that would turn the linter into a taste argument, which is
+    # the thing it is here to end. `dict(a=1)` and `{'a': 1}` are the same program.
+    "C408",   # unnecessary-collection-call  — dict()/list()/tuple() over literals (64)
+    "C401",   # unnecessary-generator-set
+    "C416",   # unnecessary-comprehension
+    "C420",   # unnecessary-dict-comprehension-for-iterable
+    "E731",   # lambda-assignment — a named lambda is fine for a one-line key function
+    "B007",   # unused-loop-control-variable — `for _i in range(n)` is already the idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Test modules and one-off scripts put `sys.path.insert(...)` above their imports on
+# purpose — services/ is an import root by convention, not by installation (see the
+# structural audit). E402 is the correct complaint and the wrong thing to enforce until
+# that packaging question is answered.
+"**/test_*.py" = ["E402"]
+"**/tests.py" = ["E402"]
+"**/tests/*.py" = ["E402"]
+"infra/scripts/**" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "runner", "llm_core", "rulebook_core", "lessons_core", "knowledge_core",
+    "setup_core", "setup_engine", "host_agent", "renderer", "agents_core",
+    "plans_core", "credentials_core", "integrations", "devtools", "agentbuilder", "opsconsole", "config",
+    "core", "boxlink",
+]

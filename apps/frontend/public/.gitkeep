@@ -1,0 +1,3 @@
+# Vite static root. Drop the favicon set here:
+#   favicon.svg, favicon.ico, apple-touch-icon.png (180x180), og-image.png (optional)
+# See packages/ui/src/assets/brand/README.md for the full brand map.

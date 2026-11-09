@@ -1,0 +1,82 @@
+{
+ "entry": "agents-own-server-v1-chat",
+ "target": "local",
+ "variants": {
+  "provider": "claude"
+ },
+ "recorded_in": "big-20261029-0411",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Agents"
+  },
+  {
+   "action": "click",
+   "text": "V1 helper {run.id}"
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Start a new chat",
+   "arg": [
+    "What is 12 times 12?"
+   ]
+  },
+  {
+   "action": "fill",
+   "role": "textbox",
+   "name": "Start a new chat",
+   "value": "What is 12 times 12?"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Start chat",
+   "shot": true
+  },
+  {
+   "action": "wait",
+   "text": "144",
+   "timeout": 180000.0
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: {fixture.model-server.chat_model} from My model",
+   "shot": true
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "text": "v1srv-{run.id}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Model: {fixture.model-server.chat_model} from My model, project default"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  }
+ ]
+}

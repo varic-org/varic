@@ -1,0 +1,60 @@
+{
+ "entry": "workspace-member-sees-shared-project",
+ "target": "cloud",
+ "variants": {
+  "provider": "openai"
+ },
+ "recorded_in": "r3-20261029-2348",
+ "steps": [
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Log out"
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "arg": [
+    "{persona.member.email}"
+   ]
+  },
+  {
+   "action": "fill",
+   "label": "Password",
+   "value_from": "persona.member.password"
+  },
+  {
+   "action": "fill",
+   "label": "Email",
+   "value": "{persona.member.email}"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Sign in"
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Project actions for cloud-{run.id}",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "menuitem",
+   "name": "Open",
+   "shot": true
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "broken-deps",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@varic/definitely-does-not-exist-9f3a2c": "1.2.3"
+  }
+}
