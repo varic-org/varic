@@ -44,6 +44,9 @@ docs/private/
 docs/requirements/
 
 # ── our release and deploy plumbing ──────────────────────────────────────────
+# Dependency bumps happen HERE and reach the public tree with the next export. A dependabot
+# config in the public repo opened three bump PRs against a derived tree within hours.
+.github/dependabot.yml
 # NOT infra/nginx/varic/: Dockerfile.web COPYs it into the self-host release bundle (R684, the
 # optional VARIC_NGINX_EXTRAS), so a public `docker build` would fail without it. It holds only
 # server blocks for public hostnames — no secret, no box name — and its tests stay with it.
