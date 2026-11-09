@@ -25,6 +25,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: signatures/version1/cla.json
-          path-to-document: https://github.com/varic-org/project-varic/blob/main/docs/CLA.md
+          # This repository's own copy: the workflow runs unchanged in the public export, whose
+          # contributors cannot read a private URL.
+          path-to-document: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/CLA.md
           branch: cla-signatures
           allowlist: cashwanikumar,chiragchamoli,nsht,dependabot[bot],github-actions[bot]
