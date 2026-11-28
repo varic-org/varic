@@ -60,6 +60,15 @@ class LedgerTests(UsageCase):
         agents.settle(turn, Status.DONE, 'late', None, {'input': 9})
         self.assertFalse(self.rows().exists())
 
+    def test_a_turn_stopped_here_replies_once_and_takes_the_box_s_usage_when_it_comes(self):
+        turn = self.mkturn(reply_to={'channel': 'C1', 'thread_ts': '1.0'})
+        with self.captureOnCommitCallbacks() as replies:
+            agents.settle(turn, Status.FAILED, error='Stopped.')
+            agents.settle(turn, Status.DONE, 'late', None, {'input': 9, 'output': 2})
+        self.assertEqual(len(replies), 1)
+        row = self.rows().get()
+        self.assertEqual((row.status, row.input_tokens, row.output_tokens), ('failed', 9, 2))
+
     def test_a_running_turn_that_settles_without_usage_is_a_run_of_zero_tokens(self):
         turn = self.settle(status=Status.FAILED, final='', usage=None)
         row = self.rows().get()

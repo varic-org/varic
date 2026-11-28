@@ -1,5 +1,5 @@
 import { onBox } from '../../../services/agentsLocalService'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Input, Menu, MenuContent, MenuItem, MenuTrigger, Text } from '@varic/ui'
 import { AtSign, Clock, Eye, MessageSquare, MoreHorizontal, Plus, Search, Split, TriangleAlert, X, Plug, Sparkles } from '@varic/ui/icons'
@@ -14,7 +14,8 @@ import { AgentSetup } from './AgentSetup'
 import type { Setup } from './AgentSetup'
 import { TurnComposer } from './TurnComposer'
 import { triggerLabel, triggerName } from './triggerPresentation'
-import { SourceChip, sourceLabel } from './threadParts'
+import { proactiveLabel } from './proactiveSchedule'
+import { SCHEDULED_CHECK, SourceChip, chatTitle, sourceLabel } from './threadParts'
 import { fresh, peek } from './agentsCache'
 import { MemoryView } from './MemoryView'
 import { UsageView } from './UsageView'
@@ -80,14 +81,18 @@ export function AgentHome({ agent, workspace, draft, setup, checked, blocked, tr
   const [error, setError] = useState('')
   const general = agent.name === 'General'
   const q = query.trim()
+  const request = useRef(0)
   const load = useCallback(async () => {
-    try { setChats(await (q ? service.sessions(agent.id, q) : fresh(`chats:${agent.id}`, () => service.sessions(agent.id)))); setError('') }
-    catch (e) { setError(extractError(e, 'Could not read the chats.')) }
+    const version = ++request.current
+    try {
+      const rows = await (q ? service.sessions(agent.id, q) : fresh(`chats:${agent.id}`, () => service.sessions(agent.id)))
+      if (version === request.current) { setChats(rows); setError('') }
+    } catch (e) { if (version === request.current) setError(extractError(e, 'Could not read the chats.')) }
   }, [agent.id, q])
   const edit = useChatEdit(agent.id, () => void load())
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), q ? 250 : 0)
-    return () => window.clearTimeout(timer)
+    return () => { window.clearTimeout(timer); request.current++ }
   }, [load, q])
   const busy = chats?.some(c => c.status === 'running' || c.status === 'queued')
   useEffect(() => {
@@ -114,14 +119,15 @@ export function AgentHome({ agent, workspace, draft, setup, checked, blocked, tr
     const g = q ? '' : group(c.last_at)
     if (g !== last) { rows.push(<Text key={g} {...GROUP}>{g}</Text>); last = g }
     const s = summary(c)
+    const name = chatTitle(c, agent, loaded)
     if (edit.renaming === c.session) { rows.push(<Flex key={c.session} px="12px" py="8px"><RenameField edit={edit} session={c.session} /></Flex>); continue }
     if (edit.deleting === c.session) { rows.push(<Box key={c.session} px="12px" py="6px"><DeleteConfirm edit={edit} session={c.session} /></Box>); continue }
-    rows.push(<Flex key={c.session} align="center" role="group" aria-label={c.title} borderRadius="10px" _hover={{ bg: 'bg.subtle' }}>
+    rows.push(<Flex key={c.session} align="center" role="group" aria-label={name} borderRadius="10px" _hover={{ bg: 'bg.subtle' }}>
       <Button variant="ghost" flex="1" minW="0" h="auto" display="grid" gridTemplateColumns="14px minmax(0, 1fr) 190px 64px 96px" gap="14px"
       alignItems="center" px="12px" py="10px" borderRadius="10px" textAlign="left" fontWeight="normal" _hover={{ bg: 'transparent' }} onClick={() => onOpen(c.session)}>
       <StatusDot status={c.status === 'done' || c.status === 'cancelled' ? undefined : c.status} done={c.status === 'done' || c.status === 'cancelled'} />
       <Flex direction="column" minW="0">
-        <Text fontSize="14px" fontWeight={500} truncate><Marked text={c.title} q={q} /></Text>
+        <Text fontSize="14px" fontWeight={500} truncate><Marked text={name} q={q} /></Text>
         <Text fontSize="12.5px" truncate color={s.color ?? 'fg.muted'}><Marked text={q && c.match && c.match !== c.title ? firstLine(c.match) : s.text} q={q} /></Text>
       </Flex>
       <Box justifySelf="start" maxW="100%"><SourceChip>{sourceLabel(c.source, c.origin)}</SourceChip></Box>
@@ -129,7 +135,7 @@ export function AgentHome({ agent, workspace, draft, setup, checked, blocked, tr
       <Text fontSize="12px" color="fg.muted" textAlign="right">{when(c.last_at)}</Text>
     </Button>
       <Flex opacity={0} _groupHover={{ opacity: 1 }} _focusWithin={{ opacity: 1 }} pr="4px">
-        <ChatMenu running={c.status === 'running' || c.status === 'queued'} onRename={() => edit.rename(c.session, c.title)} onDelete={() => edit.askDelete(c.session)} />
+        <ChatMenu running={c.status === 'running' || c.status === 'queued'} onRename={() => edit.rename(c.session, name)} onDelete={() => edit.askDelete(c.session)} />
       </Flex>
     </Flex>)
   }
@@ -147,8 +153,8 @@ export function AgentHome({ agent, workspace, draft, setup, checked, blocked, tr
           {folder && <> · <Text as="span" fontFamily="mono" fontSize="12px" title={agent.workdir}>{folder}</Text></>}</Text>
         {loaded && (!general || triggers.length) ? <Flex align="center" gap="6px" mt="8px" wrap="wrap">
           <Text fontSize="12.5px" color="fg.muted" mr="2px">{triggers.length || agent.proactive ? 'Started by' : 'No triggers yet — it only runs when you message it.'}</Text>
-          {agent.proactive > 0 && <Button {...CHIP} onClick={onEdit} title="Looks for work on its own, read-only. Change it in Edit → Rules.">
-            <Sparkles size={13} />Looks for work · {agent.proactive === 1 ? 'hourly' : agent.proactive === 24 ? 'daily' : `every ${agent.proactive} h`}</Button>}
+          {!!agent.proactive && <Button {...CHIP} onClick={onEdit} title="Runs on this schedule, read-only: does its job, or raises what it finds. Change it in Edit → Rules.">
+            <Sparkles size={13} />{SCHEDULED_CHECK} · {proactiveLabel(agent.proactive, agent.proactive_tz)}</Button>}
           {triggers.map(t => { const Icon = KIND_ICON[t.kind]; return <Button key={t.id} {...CHIP} opacity={t.enabled ? 1 : 0.6}
             title={triggerName(t)} aria-label={`${triggerName(t)}${t.enabled ? '' : ', off'}`} onClick={() => onTrigger(t.id)}><Icon size={13} />{triggerLabel(t)}{t.enabled ? '' : ' · off'}</Button> })}
           <Button {...CHIP} borderStyle="dashed" bg="transparent" color="fg.muted" onClick={() => onTrigger('new')}><Plus size={13} />Add trigger</Button>

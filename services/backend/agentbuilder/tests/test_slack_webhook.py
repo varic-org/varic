@@ -120,28 +120,24 @@ class WebhookTests(TestCase):
         # triggers (devtools/agents_slack.py), and anything else is ignored outright.
         with (
             patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False),
             patch('agentbuilder.tasks.process_slack_mention') as task,
-            patch('devtools.tasks.agent_slack_message') as agents_task,
-            patch('core.background.submit') as submit,
         ):
             self._post({'event': {'type': 'message', 'ts': '1', 'channel': 'C1', 'text': 'hi'}})
             resp = self._post({'event': {'type': 'reaction_added', 'ts': '2'}})
         self.assertIn('ignored', resp.json())
         task.delay.assert_not_called()
-        self.assertIs(submit.call_args.args[0], agents_task)
-        self.assertEqual(submit.call_args.args[1]['text'], 'hi')
+        [e] = _events()
+        self.assertEqual((e.payload['kind'], e.payload['text']), ('message', 'hi'))
 
     def test_duplicate_dropped(self):
         with (
             patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=True),
             patch('agentbuilder.tasks.process_slack_mention') as task,
         ):
-            resp = self._post(
-                {'event_id': 'Ev1', 'event': {'type': 'app_mention', 'channel': 'C1', 'ts': '1'}}
-            )
-        self.assertEqual(resp.json().get('ignored'), 'duplicate')
+            for _ in range(2):
+                self._post({'event_id': 'Ev1', 'team_id': 'T1',
+                            'event': {'type': 'app_mention', 'channel': 'C1', 'ts': '1'}})  # fmt: skip
+        self.assertEqual(len(_events()), 1)
         task.delay.assert_not_called()
 
     def _slack_conn(self, team='T1', name='ws', **public):
@@ -200,13 +196,8 @@ class WebhookTests(TestCase):
         self.assertEqual(record_state(mine.public_config, can_check=False), EXPIRED)
         self.assertNotEqual(record_state(theirs.public_config, can_check=False), EXPIRED)
 
-    def test_valid_mention_enqueues(self):
-        with (
-            patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False),
-            patch('devtools.tasks.agent_slack_mention') as task,
-            patch('core.background.submit') as submit,
-        ):
+    def test_valid_mention_is_written_for_the_inbox(self):
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
             resp = self._post(
                 {
                     'event_id': 'Ev2',
@@ -221,25 +212,18 @@ class WebhookTests(TestCase):
                 }
             )
         self.assertEqual(resp.json(), {'ok': True})
-        submit.assert_called_once()
-        self.assertIs(submit.call_args.args[0], task)
-        arg = submit.call_args.args[1]
-        self.assertEqual(arg['channel'], 'C1')
-        self.assertEqual(arg['thread_ts'], '9')  # falls back to ts when no thread_ts
-        self.assertTrue(arg['workflow_otherwise'])  # no agent takes it: the workflow does
+        [e] = _events()
+        self.assertEqual((e.status, e.key), ('received', 'mention:T1:C1:9:'))
+        self.assertEqual(e.payload['channel'], 'C1')
+        self.assertEqual(e.payload['thread_ts'], '9')  # falls back to ts when no thread_ts
+        self.assertEqual(e.payload['otherwise'], 'workflow')  # no agent takes it: the workflow
 
     def _event(self, event):
-        with (
-            patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False),
-            patch('core.background.submit') as submit,
-        ):
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
             self._post({'event_id': 'Ev3', 'team_id': 'T1', 'event': event})
-        return submit
+        return _events()
 
-    def test_a_direct_message_enqueues_a_mention_and_a_bot_or_a_join_is_ignored(self):
-        from devtools.tasks import agent_slack_mention
-
+    def test_a_direct_message_is_a_mention_and_a_bot_or_a_join_is_ignored(self):
         dm = {
             'type': 'message',
             'channel_type': 'im',
@@ -248,27 +232,22 @@ class WebhookTests(TestCase):
             'user': 'U1',
             'text': 'hi',
         }
-        submit = self._event(dm)
-        self.assertIs(submit.call_args.args[0], agent_slack_mention)
-        self.assertTrue(submit.call_args.args[1]['dm'])
         for drop in ({'bot_id': 'B1'}, {'subtype': 'channel_join'}):
-            self._event({**dm, **drop}).assert_not_called()
+            self.assertEqual(self._event({**dm, **drop}), [])
+        [e] = self._event(dm)
+        self.assertEqual((e.payload['kind'], e.payload['dm']), ('mention', True))
 
-    def test_an_edit_s_dedup_key_has_its_event_ts_so_it_is_not_the_original_message(self):
+    def test_an_edit_s_key_is_not_the_original_message_s(self):
         msg = {'type': 'message', 'channel': 'C1', 'ts': '9', 'user': 'U1', 'text': 'hi'}
         edit = {'type': 'message', 'subtype': 'message_changed', 'channel': 'C1', 'event_ts': '12',
                 'message': {'user': 'U1', 'ts': '9', 'text': 'hi there'},
                 'previous_message': {'text': 'hi'}}  # fmt: skip
-        keys = []
         for event in (msg, edit, {**msg, 'channel_type': 'im'}):
-            with (
-                patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-                patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False) as seen,
-                patch('core.background.submit'),
-            ):
-                self._post({'event_id': 'Ev4', 'team_id': 'T1', 'event': event})
-            keys.append(seen.call_args.args[1])
-        self.assertEqual(keys, ['msg:C1:9:', 'msg:C1:9:12', 'dm:C1:9:'])
+            self._event(event)
+        keys = [e.key.rsplit(':', 1) for e in _events()]
+        self.assertEqual([k for k, _ in keys], ['message:T1:C1:9', 'message:T1:C1:9',
+                                                'mention:T1:C1:9'])  # fmt: skip
+        self.assertEqual([bool(h) for _, h in keys], [False, True, False])
 
     def test_the_mention_carries_the_files_of_its_message(self):
         file = {
@@ -286,8 +265,14 @@ class WebhookTests(TestCase):
             'text': 'see',
             'files': [file],
         }
-        self.assertEqual(self._event(event).call_args.args[1]['files'],
+        self.assertEqual(self._event(event)[0].payload['files'],
                          [{k: v for k, v in file.items() if k != 'id'}])  # fmt: skip
+
+
+def _events():
+    from devtools.models import AgentEvent
+
+    return list(AgentEvent.objects.order_by('id'))
 
 
 class DedupLatchTests(SimpleTestCase):

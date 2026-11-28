@@ -72,12 +72,18 @@ class Plan(SimpleTestCase):
         self.assertEqual(key, (7, 'unknown'))
         self.assertIn('no.such.task', message)
 
-    def test_a_crontab_row_is_a_problem_not_a_run(self):
-        cron = row(8, 'a', every=None)
-        cron.crontab = CrontabSchedule(minute='0', hour='4')
-        due, problems = scheduler.plan([cron], {'a': 'A'}, NOW, {})
+    def test_a_row_with_no_schedule_is_a_problem_not_a_run(self):
+        due, problems = scheduler.plan([row(8, 'a', every=None)], {'a': 'A'}, NOW, {})
         self.assertEqual(due, [])
         self.assertEqual([key for key, _ in problems], [(8, 'schedule')])
+
+    def test_an_every_minute_crontab_is_due_on_the_minute_not_a_minute_after_the_last_run(self):
+        cron = row(9, 'a', every=None, last=NOW - timedelta(seconds=5))  # ran at 11:59:55
+        cron.crontab = CrontabSchedule(minute='*', hour='*')
+        self.assertEqual(len(scheduler.plan([cron], {'a': 'A'}, NOW, {})[0]), 1)  # 12:00:00
+        cron.last_run_at = NOW
+        later = NOW + timedelta(seconds=59)
+        self.assertEqual(scheduler.plan([cron], {'a': 'A'}, later, {}), ([], []))
 
 
 class Recorder:
@@ -107,11 +113,12 @@ class Pass(SimpleTestCase):
             make(name='t-fails', task='t.fails', interval=every),
             make(name='t-ok', task='t.ok', interval=every, args='[1]', kwargs='{"two": 2}'),
             make(name='t-unknown', task='t.unknown', interval=every),
-            make(name='t-cron', task='t.ok', crontab=cron),
+            make(name='t-cron', task='t.cron', crontab=cron),
         ]
         self.addCleanup(lambda: PeriodicTask.objects.filter(name__startswith='t-').delete())
         self.fails, self.ok = Recorder('t.fails', fail=True), Recorder('t.ok')
-        self.registry = {'t.fails': self.fails, 't.ok': self.ok}
+        self.cron = Recorder('t.cron')
+        self.registry = {'t.fails': self.fails, 't.ok': self.ok, 't.cron': self.cron}
         for name in ('_fired', '_reported'):
             patcher = mock.patch.object(scheduler, name, type(getattr(scheduler, name))())
             patcher.start()
@@ -126,8 +133,9 @@ class Pass(SimpleTestCase):
         errors = self.tick(NOW)
         self.assertEqual(self.fails.calls, [((), {})])
         self.assertEqual(self.ok.calls, [((1,), {'two': 2})])
-        # the failing task's traceback, the unknown name, the crontab row: one each
-        self.assertEqual(len(errors), 3, errors)
+        self.assertEqual(self.cron.calls, [((), {})])
+        # the failing task's traceback, the unknown name: one each
+        self.assertEqual(len(errors), 2, errors)
         ok = PeriodicTask.objects.get(name='t-ok')
         self.assertEqual((ok.last_run_at, ok.total_run_count), (NOW, 1))
 
@@ -143,8 +151,11 @@ class Pass(SimpleTestCase):
     def test_last_run_at_from_an_earlier_process_is_honoured(self):
         PeriodicTask.objects.filter(name__startswith='t-').update(last_run_at=NOW)
         self.registry['t.unknown'] = self.ok
-        self.assertEqual(len(self.tick(NOW + timedelta(minutes=4))), 1)  # the crontab row
-        self.assertEqual((self.ok.calls, self.fails.calls), ([], []))
+        with self.assertNoLogs('varic', level='INFO'):
+            scheduler.tick(NOW + timedelta(minutes=4), self.registry)
+        self.assertEqual((self.ok.calls, self.fails.calls, self.cron.calls), ([], [], []))
+        self.tick(datetime(2026, 10, 6, 4, 0, 3, tzinfo=UTC))  # the crontab's 04:00 slot
+        self.assertEqual(len(self.cron.calls), 1)
 
 
 @tag('desktop')

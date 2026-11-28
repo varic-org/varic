@@ -37,11 +37,12 @@ def _target(login: dict):
 VIA = {decide.JEV: 'openrouter-decisions', decide.LUNA: 'openai-decisions', 'llm': 'chat-model'}
 
 
-def classify(agent, config: dict, message: str) -> dict:
+def classify(agent, config: dict, message: str, context=()) -> dict:
     """{'route', 'agent_id', 'confidence', 'model', 'answer', 'via'} for one message."""
     from llm_core.providers import vendor_complete
 
     routes = config.get('routes') or []
+    message = routing.with_context(message, context)
     ctx = execution.of_agent(agent)
     kind, _, decision_model = decide.which(ctx.project, ctx.workspace)
     if kind and not config.get('model'):

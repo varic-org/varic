@@ -2,8 +2,9 @@ from django.db import models
 
 
 class AgentTurn(models.Model):
-    """One message to an agent and what came of it. A chat (`session`) runs one turn at a time;
-    the rest wait `queued` with no box work until the one before settles."""
+    """One run of an agent and what came of it; its `events` are the messages it answers. Only
+    `agents_inbox` makes one, when its chat (`session`) is free: what waits is an event, never a
+    turn. `queued` means it waits for a box slot."""
 
     class Status(models.TextChoices):
         QUEUED = 'queued', 'Queued'
@@ -46,6 +47,13 @@ class AgentTurn(models.Model):
     class Meta:
         ordering = ['id']
         indexes = [models.Index(fields=['agent', 'session', 'id'], name='agentturn_chat_idx')]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['agent', 'session'],
+                condition=models.Q(status__in=['queued', 'running']),
+                name='one_active_turn_per_chat',
+            )
+        ]
 
     def __str__(self) -> str:
         return f'turn {self.pk} of agent {self.agent_id} ({self.status})'

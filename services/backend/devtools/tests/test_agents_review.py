@@ -20,7 +20,7 @@ Status = AgentTurn.Status
 class ReviewTests(AgentCase):
     def setUp(self):
         super().setUp()
-        self.set(tools=['read', 'write'])
+        self.set(tools=['read', 'write'], session=2)  # chats 1 and 2 are the ones made below
 
     def set(self, **fields):
         Agent.objects.filter(pk=self.agent['id']).update(**fields)
@@ -50,6 +50,45 @@ class ReviewTests(AgentCase):
         for text in ('Message: q0', 'You answered: a8', 'Message: last', 'You answered: a-last'):
             self.assertIn(text, review.prompt)
         self.assertNotEqual(review.session, 2)
+
+    def finish_with_calls(self, count, session=1, name='bash'):
+        agent = Agent.objects.get(pk=self.agent['id'])
+        turn = AgentTurn.objects.create(agent=agent, session=session, prompt='work',
+                                        status=Status.RUNNING)  # fmt: skip
+        for seq in range(count):
+            turn.steps.create(seq=seq, kind='tool_call', name=name, payload={'id': str(seq)})
+        with self.captureOnCommitCallbacks(execute=True):
+            agents.settle(turn, Status.DONE, 'done')
+
+    def test_a_short_tool_heavy_chat_is_reviewed_once_per_span_of_calls(self):
+        self.finish_with_calls(agents_review.REVIEW_STEPS - 1)
+        self.assertFalse(self.reviews().exists())
+        self.finish_with_calls(1)
+        self.assertEqual(self.reviews().count(), 1)
+        self.finish_with_calls(1)
+        self.assertEqual(self.reviews().count(), 1)
+        self.finish_with_calls(agents_review.REVIEW_STEPS)
+        self.assertEqual(self.reviews().count(), 2)
+
+    def test_a_chat_that_already_saved_to_memory_or_skills_is_not_reviewed(self):
+        self.finish_with_calls(agents_review.REVIEW_STEPS - 1)
+        self.finish_with_calls(1, name='mcp__varic__memory')
+        self.assertFalse(self.reviews().exists())
+        self.finish_with_calls(agents_review.REVIEW_STEPS)
+        self.assertEqual(self.reviews().count(), 1)
+
+    def test_the_review_prompt_holds_the_grounding_rules(self):
+        self.finish_turns(10)
+        prompt = self.reviews().get().prompt
+        for rule in (
+            'grounded in this chat',
+            'never infer a person',
+            'one-off request',
+            'never save a setup failure',
+            'correction',
+            'patch the skill that was used',
+        ):
+            self.assertIn(rule, prompt.lower())
 
     def test_the_review_sees_the_tool_calls_of_each_turn_and_which_failed(self):
         agent = Agent.objects.get(pk=self.agent['id'])

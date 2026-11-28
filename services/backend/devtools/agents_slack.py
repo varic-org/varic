@@ -3,18 +3,24 @@ from __future__ import annotations
 import logging
 import re
 
-from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from agents_core import routing
+from agents_core import triggers as shared
 
-from . import agents, agents_router, agents_triggers, this_computer
-from .models import Agent, AgentTrigger, AgentTurn
+from . import agents_inbox as inbox
+from . import (
+    agents_router,
+    agents_slack_read,
+    agents_slack_text,
+    this_computer,
+)
+from .models import Agent, AgentEvent, AgentTrigger, AgentTurn
 
 log = logging.getLogger('varic.devtools')
 WATCH_REMINDER = (
-    'Reply only if it needs attention, and only from what you checked in this project; '
-    'if what it names is not here, say so. Otherwise answer exactly NOTHING.'
+    'Reply only if it needs attention from you, given your job. Otherwise answer exactly NOTHING.'
 )
 NOT_YOURS = ('This message is addressed to someone else, not you. Answer exactly NOTHING unless it '
              'also asks you something.')  # fmt: skip
@@ -136,50 +142,62 @@ def _name(conn, uid, names) -> str:
     return names[uid]
 
 
-def on_mention(conn, event) -> bool:
-    """An @mention: True when an agent trigger owns the channel (the workflow then stays out)."""
+def resolve(event) -> inbox.Addressed:
+    """The inbox's Slack resolver: which agent a message is for, which chat (its thread), and
+    what it tells the agent. A mention no agent takes, from the hosted webhook, goes on to the
+    Slack workflow once the drop has committed."""
+    from agentbuilder.tasks_slack import _resolve_slack_connection
+
+    body = {k: v for k, v in event.payload.items() if k not in ('kind', 'otherwise')}
+    then = None
+    if event.payload.get('otherwise') == 'workflow':
+        from agentbuilder.tasks import process_slack_mention
+
+        then = lambda: process_slack_mention(body)  # noqa: E731
+    conn = _resolve_slack_connection(body.get('team_id'), body.get('channel'))
+    if conn is None or not this_computer.may_run(conn):
+        raise inbox.Drop('No Slack connection here takes it.', then)
+    with this_computer.acting_for(conn):
+        to = (on_mention if event.payload.get('kind') == 'mention' else on_message)(conn, body)
+    if to is None:
+        raise inbox.Drop('No agent takes this message.', then)
+    return to
+
+
+def on_mention(conn, event) -> inbox.Addressed | None:
+    """An @mention: the agent whose trigger owns the channel, or whose thread it is."""
     event = {**event, 'text': plain(event.get('text'))}
     found = _triggers(conn, event.get('channel') or '', ['mention', 'router'])
-    if _to_thread_agent(conn, event, found):
-        return True
+    if to := _to_thread_agent(conn, event, found):
+        return to
     if not found:
-        return False
+        return None
     t = winner(found)
-    try:
-        (_route if t.kind == 'router' else fire)(conn, t, event)
-    except Exception:
-        log.exception('slack agent trigger %s failed', t.id)
-    return True
+    return (_route if t.kind == 'router' else _address)(conn, t, event)
 
 
-def on_message(conn, event) -> None:
+def on_message(conn, event) -> inbox.Addressed | None:
     """A plain channel message: `match` triggers whose words it contains, and, for a new top-level
     message, `watch` triggers (their words, if any, and the decision model's say)."""
     event = {**event, 'text': plain(event.get('text'))}
     bot = (conn.public_config or {}).get('bot_user_id')
     text = event.get('text') or ''
     if bot and f'<@{bot}' in text and f'<@{bot}' not in event.get('edited_from', ''):
-        return  # the app_mention event for the same message (or edit) handles it
+        raise inbox.Drop('The mention of the same message is handled instead.')
     if 'edited_from' in event:
-        _to_thread_agent(conn, event, [])
-        return
+        return _to_thread_agent(conn, event, [])
 
     def says(t):
         return any(w.lower() in text.lower() for w in t.config.get('words') or [] if w)
 
     channel = event.get('channel') or ''
     hit = [t for t in _triggers(conn, channel, ['match']) if says(t)]
-    if _to_thread_agent(conn, event, hit):
-        return
+    if to := _to_thread_agent(conn, event, hit):
+        return to
     if event.get('thread_ts') in (None, '', event.get('ts')):
         hit += [t for t in _triggers(conn, channel, ['watch'])
                 if (says(t) or not t.config.get('only_words')) and _worth(t, text)]  # fmt: skip
-    if hit:
-        t = winner(hit)
-        try:
-            fire(conn, t, event)
-        except Exception:
-            log.exception('slack match trigger %s failed', t.id)
+    return _address(conn, winner(hit), event) if hit else None
 
 
 def _worth(t, text) -> bool:
@@ -197,20 +215,23 @@ def _worth(t, text) -> bool:
     return sure >= 0.5
 
 
-def _to_thread_agent(conn, event, found) -> bool:
-    last = (AgentTurn.objects.filter(_agents(conn), reply_to=_thread(conn, event))
+def _to_thread_agent(conn, event, found) -> inbox.Addressed | None:
+    target = _thread(conn, event)
+    last = (AgentTurn.objects.filter(_agents(conn), reply_to=target)
             .select_related('agent__project', 'trigger').order_by('-id').first())  # fmt: skip
+    if last is None:  # the thread's first message may still wait for its chat's run
+        last = (AgentEvent.objects.filter(_agents(conn), source=AgentEvent.Source.SLACK,
+                                          status=AgentEvent.Status.PENDING,
+                                          payload__channel=target['channel'],
+                                          payload__thread_ts=target['thread_ts'])
+                .select_related('agent__project', 'trigger').order_by('-id').first())  # fmt: skip
     if last is None:
-        return False
+        return None
     mine = last.trigger if last.trigger and 'session' not in last.trigger.config else None
     t = mine or (found[0] if found else None)
     if t and t.config.get('skip_others') and _for_someone_else(conn, event.get('text') or ''):
-        return True
-    try:
-        fire(conn, t, event, agent=last.agent)
-    except Exception:
-        log.exception('slack thread follow-up for agent %s failed', last.agent_id)
-    return True
+        raise inbox.Drop('It is for someone else in the thread.')
+    return _address(conn, t, event, agent=last.agent)
 
 
 def _for_someone_else(conn, text) -> bool:
@@ -235,89 +256,68 @@ def _thread(conn, event) -> dict:
             'thread_ts': event.get('thread_ts') or event.get('ts')}  # fmt: skip
 
 
-def _earlier(agent, target, t):
+def _earlier(agent, target, t, dm=False):
     earlier = AgentTurn.objects.filter(agent=agent, reply_to=target).order_by('id').first()
     if earlier is None and t and t.kind == 'watch':
         earlier = AgentTurn.objects.filter(trigger=t, agent=agent).order_by('-id').first()
+    if earlier is None and dm:
+        earlier = (AgentTurn.objects.filter(agent=agent, reply_to__channel=target['channel'])
+                   .order_by('-id').first())  # fmt: skip
     return earlier
 
 
-def fire(conn, t, event, agent=None) -> AgentTurn | None:
-    """Start `agent` (the trigger's own by default; with no trigger, the thread's agent) on this
-    message. A thread holds one run at a
-    time and is one chat: a follow-up in it continues the chat."""
+def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
+    """This message, said to `agent` (the trigger's own by default; with no trigger, the thread's
+    agent). A thread is one chat: a follow-up in it continues the chat. A direct message
+    continues the chat of the last one."""
     agent = agent or t.agent
     target = _thread(conn, event)
-    earlier = _earlier(agent, target, t)
     names = {}
     prompt = people(conn, event.get('text'), names) or 'Hello'
     sender = _who(conn, event.get('user'), names)
+    tz = names.get(f'tz:{event.get("user")}') or ''
     not_yours = False
     if t and t.kind == 'watch':
         prompt = f'New message in the channel from {sender}:\n{prompt}\n\n({WATCH_REMINDER})'
     elif event.get('user'):
-        tz = names.get(f'tz:{event["user"]}')
         prompt = f'{sender}{f" (time zone {tz})" if tz else ""}: {prompt}'
-        if not_yours := _for_someone_else(conn, event.get('text') or ''):
+        # A direct message is to the agent alone, whoever it names.
+        if not_yours := not event.get('dm') and _for_someone_else(conn, event.get('text') or ''):
             prompt += f'\n\n({NOT_YOURS})'
     edit = 'edited_from' in event
     if edit:
         was = people(conn, plain(event['edited_from']), names)
         prompt += f'\n\n(This edits their earlier message, which said: "{was}". {EDITED})'
-    # Joined mid-thread: give it the thread. A top-level mention arrives with thread_ts = ts.
-    if target['thread_ts'] != event.get('ts') and earlier is None:
-        from agentbuilder.slack import SlackError
-
-        try:
-            msgs = _client(conn).replies(event['channel'], target['thread_ts'], limit=50)
-            lines = [f'- {_who(conn, m.get("user"), names)}: {" ".join(people(conn, plain(m.get("text")), names).split())}'
-                     for m in msgs[:-1]]  # fmt: skip
-            prompt = 'Slack thread so far:\n' + '\n'.join(lines) + f'\n\nRequest: {prompt}'
-        except SlackError as exc:
-            log.warning('slack thread fetch failed: %s', exc)
+    # A top-level mention arrives with thread_ts = ts.
+    if target['thread_ts'] != event.get('ts'):
+        prompt = agents_slack_read.thread_prefix(conn, event, target, agent, names) + prompt
     named = t and t.config.get('channel_id') != ANY and t.config.get('channel_name')
-    channel = named or _channel_name(conn, event.get('channel') or '')
+    if info is None:
+        info = agents_slack_read.channel_info(conn, event.get('channel') or '')
+    channel = named or info.get('name') or event.get('channel') or ''
+    dm = event.get('dm') or info.get('is_im')
+    where = agents_slack_text.where(channel, (info.get('topic') or {}).get('value') or '', dm)
+    origin = 'Slack DM' if dm else f'Slack #{channel}'
     bot = (conn.public_config or {}).get('bot_user_id')
     text = event.get('text') or ''
     unmarked = edit or (t and t.kind == 'watch')
     tagged = not unmarked and (event.get('dm') or not bot or f'<@{bot}' in text)
-    try:
-        with transaction.atomic():
-            Agent.objects.select_for_update().get(pk=agent.pk)
-            earlier = _earlier(agent, target, t)
-            session = earlier.session if earlier else None
-            turn = (agents_triggers.fire(t, prompt, f'Slack #{channel}', agent=agent, reply_to=target, session=session)
-                    if t else agents.start_turn(agent, prompt, session=session, source='trigger',
-                                                origin=f'Slack #{channel}', reply_to=target))  # fmt: skip
-            turn.settings = {
-                **turn.settings,
-                'slack_ts': event.get('ts'),
-                'not_yours': not_yours,
-                'tagged': tagged,
-                'files': event.get('files') or [],
-            }
-            turn.save(update_fields=['settings'])
-    except ValueError as exc:
-        if t and t.kind == 'watch':
-            log.warning('watch %s could not start: %s', t.id, exc)
-        else:
-            _say(conn, event.get('channel'), target['thread_ts'], f'I could not start: {exc}')
-        return None
+    if t:
+        AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:
         _seen(conn, event)
-    return turn
+    return inbox.Addressed(
+        agent=agent, text=prompt, trigger=t,
+        continues=lambda locked: getattr(_earlier(locked, target, t, dm=dm), 'session', None),
+        run={'origin': origin[: shared.MAX_ORIGIN], 'reply_to': target,
+             'approvals': t.config.get('approvals', '') if t else ''},
+        payload={'tagged': tagged, 'not_yours': not_yours, 'where': where, 'tz': tz,
+                 'thread_ts': target['thread_ts']},
+    )  # fmt: skip
 
 
 def _channel_name(conn, channel) -> str:
-    import requests
-
-    try:
-        info = requests.get('https://slack.com/api/conversations.info', timeout=10,
-                            headers={'Authorization': f'Bearer {_client(conn).token}'},
-                            params={'channel': channel}).json()  # fmt: skip
-        return info.get('channel', {}).get('name') or channel
-    except Exception:
-        return channel
+    return agents_slack_read.channel_info(conn, channel).get('name') or channel
 
 
 def _seen(conn, event) -> None:
@@ -329,7 +329,7 @@ def _seen(conn, event) -> None:
         log.warning('slack reaction in %s failed: %s', event.get('channel'), exc)
 
 
-def _route(conn, t, event) -> None:
+def _route(conn, t, event) -> inbox.Addressed:
     target = _thread(conn, event)
     routes = t.config.get('routes') or []
     ids = [r['agent_id'] for r in routes]
@@ -337,20 +337,22 @@ def _route(conn, t, event) -> None:
         AgentTurn.objects.filter(agent_id__in=ids, reply_to=target).select_related('agent').first()
     )
     if taken:
-        fire(conn, t, event, agent=taken.agent)
-        return
+        return _address(conn, t, event, agent=taken.agent)
+    info = agents_slack_read.channel_info(conn, event.get('channel') or '')
     try:
-        pick = agents_router.classify(t.agent, t.config, people(conn, event.get('text')))
+        pick = agents_router.classify(t.agent, t.config, people(conn, event.get('text')),
+                                      agents_slack_read.router_context(conn, t, event, info))  # fmt: skip
     except Exception as exc:
         _say(conn, event.get('channel'), target['thread_ts'], f'I could not pick an agent: {exc}')
-        return
+        raise inbox.Drop(f'The router could not pick an agent: {exc}') from None
     if pick['agent_id'] is None:
         _say(conn, event.get('channel'), target['thread_ts'], routing.ask_text(routes))
-        return
+        raise inbox.Drop('The router asked which agent is meant.')
     # the scope a route is validated against (agents_triggers._routes_ok): the workspace
     agent = Agent.objects.filter(pk=pick['agent_id'], workspace_id=t.agent.workspace_id).first()
-    if agent is not None:
-        fire(conn, t, event, agent=agent)
+    if agent is None:
+        raise inbox.Drop('The router picked an agent that is gone.')
+    return _address(conn, t, event, agent=agent, info=info)
 
 
 def reply(turn: AgentTurn) -> None:
@@ -362,8 +364,8 @@ def reply(turn: AgentTurn) -> None:
     if (turn.settings.get('job') or {}).get('quiet'):
         return
     done = turn.status == AgentTurn.Status.DONE
-    if turn.settings.get('tagged'):
-        ts = turn.settings.get('slack_ts')
+    said = [e.payload for e in turn.events.filter(source=AgentEvent.Source.SLACK)] or [{}]
+    for ts in [p.get('ts') for p in said if p.get('tagged')]:  # every message the run answers
         for method, name in (
             ('reactions.remove', 'eyes'),
             ('reactions.add', 'white_check_mark' if done else 'x'),
@@ -376,7 +378,7 @@ def reply(turn: AgentTurn) -> None:
         turn.status == AgentTurn.Status.DONE and not (turn.final_text or '').strip()
     )
     watch = turn.trigger_id and turn.trigger.kind == 'watch'
-    if silent and turn.settings.get('tagged') and not turn.settings.get('not_yours'):
+    if silent and said[-1].get('tagged') and not said[-1].get('not_yours'):
         _say(conn, target['channel'], target['thread_ts'], f'*{turn.agent.name}*\n{SILENT}')
         return
     if silent:
@@ -394,7 +396,13 @@ def reply(turn: AgentTurn) -> None:
         text = agents_jobs.failed_text(turn, text)
         if not text:
             return
-    _say(conn, target['channel'], target['thread_ts'], f'*{turn.agent.name}*\n{text}')
+    for i, part in enumerate(agents_slack_text.parts(text)):
+        _say(
+            conn,
+            target['channel'],
+            target['thread_ts'],
+            f'*{turn.agent.name}*\n{part}' if not i else part,
+        )
 
 
 def waiting(turn: AgentTurn, card: dict) -> None:

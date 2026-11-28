@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from agents_core import routing
@@ -12,6 +12,8 @@ from core import background
 from . import (
     agent_usage,
     agents_github,
+    agents_inbox,
+    agents_inbox_keys,
     agents_login,
     agents_place,
     execution,
@@ -19,13 +21,21 @@ from . import (
     local_box,
     this_computer,
 )
-from .models import Agent, AgentStep, AgentTurn, HostWork, WorkerHost, WorkspaceMembership
+from .models import (
+    Agent,
+    AgentEvent,
+    AgentStep,
+    AgentTurn,
+    HostWork,
+    WorkerHost,
+    WorkspaceMembership,
+)
 
 TOOLS = frozenset(['read', 'ls', 'grep', 'find', 'write', 'edit', 'bash', 'powershell'])
-EFFORTS = ('', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+EFFORTS = ('', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
 LIMITS = {'name': 200, 'instructions': None, 'model': 200, 'provider': 60}
 EDITABLE = ('name', 'instructions', 'model', 'provider', 'effort', 'tools', 'network', 'sandbox',
-            'worktree', 'rules', 'proactive', 'approvals', 'repos')  # fmt: skip
+            'worktree', 'rules', 'proactive', 'proactive_tz', 'approvals', 'repos')  # fmt: skip
 IGNORED = ('project_id', 'workspace_id', 'box_id', 'workdir')
 TURN_SETTINGS = ('model', 'effort', 'tools', 'worktree')
 APPROVALS = ('ask', 'auto', 'all')
@@ -66,7 +76,7 @@ def validate(data, *, partial=False) -> dict:
         agent_rules.validate(data['rules'])
     if 'repos' in data:
         data = {**data, 'repos': agents_github.check_repos(data['repos'])}
-    routing.check_proactive(data.get('proactive', 0))
+    routing.check_proactive(data.get('proactive', ''), data.get('proactive_tz', ''))
     return {k: data[k] for k in EDITABLE if k in data}
 
 
@@ -74,17 +84,24 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
+def event_out(e: AgentEvent) -> dict:
+    return {'id': e.id, 'text': e.text, 'source': e.source, 'created_at': _iso(e.created_at)}
+
+
 def turn_out(t: AgentTurn) -> dict:
-    return {'id': t.id, 'agent_id': t.agent_id, 'session': t.session, 'source': t.source,
-            'prompt': t.prompt, 'status': t.status, 'final_text': t.final_text, 'error': t.error,
-            'trigger_id': t.trigger_id, 'reply_to': t.reply_to or None, 'origin': t.origin, 'settings': t.settings,
-            'usage': t.usage, 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at)}  # fmt: skip
+    out = {'id': t.id, 'agent_id': t.agent_id, 'session': t.session, 'source': t.source,
+           'prompt': t.prompt, 'status': t.status, 'final_text': t.final_text, 'error': t.error,
+           'trigger_id': t.trigger_id, 'reply_to': t.reply_to or None, 'origin': t.origin, 'settings': t.settings,
+           'usage': t.usage, 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at)}  # fmt: skip
+    if len(asked := agents_inbox.asked(t)) > 1:
+        out['messages'] = [event_out(e) for e in asked]
+    return out
 
 
 def agent_out(a: Agent) -> dict:
     last = a.turns.order_by('-id').first()
     here = a.project_id is not None and local_box.runs_here(a.project)  # only a project has one
-    folder = local_box.repo_path(a.project) if here else ''
+    folder = local_box.repo_path(a.project) if here else a.workdir if a.project_id is None else ''
     return {'id': a.id, 'workspace_id': a.workspace_id, 'project_id': a.project_id,
             'box_id': a.box_id, 'workdir': folder,
             **{k: getattr(a, k) for k in EDITABLE}, 'session': a.session,
@@ -147,7 +164,7 @@ def _saved(agent: Agent, fields) -> Agent:
 
 
 def create(user, workspace, data, *, project=None, **extra) -> Agent:
-    fields = validate(data)
+    fields = {**validate(data), **execution.workdir(project, data)}
     box = _runs_on(workspace, project, data.get('box_id'))
     _unique_name(workspace, fields['name'])
     if project is None:
@@ -157,7 +174,7 @@ def create(user, workspace, data, *, project=None, **extra) -> Agent:
 
 
 def update(agent: Agent, data) -> Agent:
-    fields = validate(data, partial=True)
+    fields = {**validate(data, partial=True), **execution.workdir(agent.project, data, agent)}
     if 'name' in fields:
         _unique_name(agent.workspace, fields['name'], agent.pk)
     if agent.project_id is None and 'worktree' in fields:
@@ -168,10 +185,10 @@ def update(agent: Agent, data) -> Agent:
         moved = agent.project_id is None and getattr(fields['box'], 'pk', None) != agent.box_id
     for key, value in fields.items():
         setattr(agent, key, value)
-    if 'proactive' in fields:
-        was = Agent.objects.filter(pk=agent.pk).values_list('proactive', flat=True).first()
-        if not fields['proactive'] or not was:
-            agent.proactive_at = timezone.now() if fields['proactive'] else None
+    if {'proactive', 'proactive_tz'} & fields.keys():
+        was = Agent.objects.filter(pk=agent.pk).values_list('proactive', 'proactive_tz').first()
+        if was != (agent.proactive, agent.proactive_tz):
+            agent.proactive_at = timezone.now() if agent.proactive else None
             fields['proactive_at'] = agent.proactive_at
     _saved(agent, [*fields, 'updated_at'])
     if moved:  # a project agent's work follows project.box at claim time: never pinned
@@ -198,8 +215,9 @@ def leave_project(project, choice: str) -> None:
     live = [(agent, _live(agent)) for agent in project.agents.all()]
     if choice == 'detach':
         for agent, _ in live:
+            agent.repos = agents_github.repos(agent)
             agent.project, agent.worktree = None, False
-            agent.save(update_fields=['project', 'worktree', 'updated_at'])
+            agent.save(update_fields=['project', 'worktree', 'repos', 'updated_at'])
             _repin(agent)
         return
     for agent, turns in live:
@@ -217,6 +235,7 @@ def _live(agent: Agent) -> list:
 
 
 def _drop(agent: Agent, live) -> None:
+    agent.events.filter(status=AgentEvent.Status.PENDING).update(status=AgentEvent.Status.CANCELLED)
     for t in sorted(live, key=lambda t: t.id, reverse=True):
         cancel(t)
     agent.delete()
@@ -227,8 +246,10 @@ def delete(agent: Agent) -> None:
 
 
 def _chat_settings(agent, session) -> dict:
+    """What the chat picked for itself (`picked`); the rest follows the agent as it is now."""
     last = agent.turns.filter(session=session).exclude(origin='proactive').order_by('-id').first()
-    return {k: v for k, v in last.settings.items() if k in TURN_SETTINGS} if last else {}
+    picked = last.settings.get('picked') or () if last else ()
+    return {k: last.settings[k] for k in picked if k in TURN_SETTINGS and k in last.settings}
 
 
 def resolve(agent, overrides) -> dict:
@@ -238,75 +259,48 @@ def resolve(agent, overrides) -> dict:
     settings = {k: overrides.get(k, getattr(agent, k)) for k in TURN_SETTINGS}
     if agent.project_id is None:
         settings['worktree'] = False  # no repo to branch: its scratch folder is its own
+    # what differs from the agent: the chat's own pick, kept when the agent changes later
+    settings['picked'] = [
+        k for k in TURN_SETTINGS if k in overrides and overrides[k] != getattr(agent, k)
+    ]
     return settings
 
 
-@this_computer.runs_as
-def start_turn(agent: Agent, prompt, *, session=None, settings=None, source='ui', trigger=None,
-               origin='', reply_to=None, approvals='', job=None, review=False,
-               by=None) -> AgentTurn:  # fmt: skip
-    """Continue chat `session`, or start a new chat when it is None. It waits behind the chat's
-    running turn; otherwise it goes to the box now."""
-    if agent.project is not None and agent.project.deleted_at:
-        raise ValueError(f'Project "{agent.project.name}" was deleted.')
-    if not isinstance(prompt, str) or not prompt.replace('\x00', '').strip():
-        raise ValueError('Write a message first.')
-    prompt = prompt.replace('\x00', '')
-    if session is not None:
-        if type(session) is not int:
-            raise ValueError('A chat is a number.')
-        _chat(agent, session)
-    if settings is None:
-        settings = _chat_settings(agent, session) if session is not None else {}
-    settings = resolve(agent, settings)
-    if approvals:
-        settings['approvals'] = approvals
-    if job:
-        settings['job'] = job
-    if review:
-        settings['review'] = True
-    if not reply_to and session is not None:
-        began = agent.turns.filter(session=session, reply_to__has_key='channel').order_by('-id')
-        if thread := began.values_list('reply_to', flat=True).first():
-            settings['slack_thread'] = thread
+def refusal(agent: Agent, settings: dict, unattended=False) -> Exception | None:
+    """Why the agent cannot run now (no login, a model its harness cannot run, no box), or None.
+    A box that is offline refuses a person only: an unattended run's work waits for the box."""
     ctx = execution.of_agent(agent)
-    if provider := agents_login.pick(ctx, agent.provider):
-        check_model(harness_for(provider), settings['model'])
-    if refusal := agents_login.untested(ctx, agent.provider, settings.get('model')):
-        raise ValueError(refusal)
-    if not agents_login.for_box(ctx, agent.provider, model=agent.model or ''):
-        whose = f'Project "{agent.project.name}"' if agent.project else f'Agent "{agent.name}"'
-        raise ValueError(f'{whose} has no {agent.provider or "model"} login. '
-                         'Connect one in Settings → AI providers, or pick another provider.')  # fmt: skip
+    try:
+        if provider := agents_login.pick(ctx, agent.provider):
+            check_model(harness_for(provider), settings['model'])
+        if why := agents_login.untested(ctx, provider, settings.get('model')):
+            return ValueError(why)
+        if not agents_login.for_box(ctx, agent.provider, model=agent.model or ''):
+            whose = f'Project "{agent.project.name}"' if agent.project else f'Agent "{agent.name}"'
+            return ValueError(f'{whose} has no {agent.provider or "model"} login. '
+                              'Connect one in Settings → AI providers, or pick another provider.')  # fmt: skip
+    except ValueError as exc:
+        return exc
+    if agents_place.no_box_at_all(ctx):
+        return Conflict(agents_place.NO_BOX_YET)
     ws = ctx.workspace.id if ctx.workspace else None
-    nowhere = agents_place.no_box_at_all(ctx)
-    if nowhere and source != 'trigger':
-        raise Conflict(agents_place.NO_BOX_YET)
-    if not nowhere and not host_work.live_host_exists(
+    if not unattended and not host_work.live_host_exists(
         ctx.project, HostWork.Kind.AGENTS, ctx.box, ws
     ):
-        raise Conflict(NO_AGENT_HERE if ctx.runs_here else NO_BOX)
-    with transaction.atomic():
-        agent = Agent.objects.select_for_update().get(pk=agent.pk)
-        if session is None:
-            agent.session += 1
-            agent.save(update_fields=['session', 'updated_at'])
-            session = agent.session
-        busy = agent.turns.filter(session=session, status__in=ACTIVE).exists()
-        turn = AgentTurn.objects.create(agent=agent, session=session, source=source, prompt=prompt,
-                                        settings=settings, trigger=trigger, origin=origin,
-                                        reply_to=reply_to or {}, sent_by=by)  # fmt: skip
-        if nowhere:
-            settle(turn, Status.FAILED, error=agents_place.NO_BOX_YET)
-            turn.refresh_from_db()
-        elif not busy:
-            _dispatch(turn)
-    return turn
+        return Conflict(NO_AGENT_HERE if ctx.runs_here else NO_BOX)
+    return None
+
+
+def new_chat(agent: Agent) -> int:
+    """The next chat number. The caller holds the agent's row lock."""
+    agent.session += 1
+    agent.save(update_fields=['session', 'updated_at'])
+    return agent.session
 
 
 def waits(turn: AgentTurn) -> bool:
-    """Whether a new turn does not start at once: it waits behind its chat's running turn, or
-    for one of the box's agent slots (host_work.claim)."""
+    """Whether a turn's run does not start at once: it waits for one of the box's agent slots
+    (host_work.claim)."""
     if turn.work_id is None:
         return True
     units = HostWork.objects.filter(kind=HostWork.Kind.AGENTS).annotate(box=execution.ROUTED_BOX)
@@ -322,20 +316,6 @@ def _dispatch(turn: AgentTurn) -> None:
     turn.save(update_fields=['work'])
 
 
-def next_in_chat(agent_id: int, session: int) -> None:
-    """The chat's next waiting turn goes to the box, once nothing in it is running."""
-    with transaction.atomic():
-        Agent.objects.select_for_update().filter(pk=agent_id).first()
-        chat = AgentTurn.objects.filter(agent_id=agent_id, session=session)
-        if chat.filter(
-            Q(status=Status.RUNNING) | Q(status=Status.QUEUED, work__isnull=False)
-        ).exists():
-            return
-        waiting = chat.filter(status=Status.QUEUED, work__isnull=True).order_by('id').first()
-        if waiting:
-            _dispatch(waiting)
-
-
 def settle(turn: AgentTurn, status, final='', error=None, usage=None) -> None:
     fields = dict(status=status, final_text=final, error=error, usage=usage or {}, live='',
                   ended_at=timezone.now())  # fmt: skip
@@ -344,9 +324,11 @@ def settle(turn: AgentTurn, status, final='', error=None, usage=None) -> None:
     settled = AgentTurn.objects.select_related('agent').filter(pk=turn.pk).first()
     if settled is None:
         return
-    if changed:
-        agent_usage.record(settled, bool(ran))
-    if turn.origin == 'proactive' and status == Status.DONE and routing.found_nothing(final):
+    if not changed:
+        return agent_usage.late(settled, usage)
+    agent_usage.record(settled, bool(ran))
+    found = turn.origin == 'proactive' and status == Status.DONE and routing.proactive_quiet(final)
+    if found and not _busy(settled.agent, turn.session):
         delete_chat(turn.agent, turn.session)
         return
     from . import agents_review
@@ -362,7 +344,7 @@ def settle(turn: AgentTurn, status, final='', error=None, usage=None) -> None:
 
     agents_jobs.report(settled)
     agents_review.maybe(settled)
-    next_in_chat(turn.agent_id, turn.session)
+    agents_inbox.settled(settled)
 
 
 def cancel(turn: AgentTurn) -> None:
@@ -377,63 +359,41 @@ def cancel(turn: AgentTurn) -> None:
         HostWork.objects.filter(pk=work.pk).update(cancel_requested=True)
 
 
-def retry(turn: AgentTurn) -> AgentTurn:
+def _in_chat(turn: AgentTurn, text, **run) -> AgentEvent:
+    """A message to `turn`'s chat, run as `turn` was (model, effort, tools, approvals)."""
+    settings = {k: v for k, v in turn.settings.items() if k in TURN_SETTINGS}
+    return agents_inbox.post(AgentEvent.Source.APP, agent=turn.agent, session=turn.session,
+                             text=text, settings=settings, payload={'tz': turn.settings.get('tz', '')},
+                             approvals=turn.settings.get('approvals', ''), **run)  # fmt: skip
+
+
+def retry(turn: AgentTurn) -> AgentEvent:
     if turn.status in ACTIVE:
         raise Conflict('That turn has not finished yet.')
-    return _again(turn, turn.prompt)
-
-
-def _again(turn: AgentTurn, prompt) -> AgentTurn:
-    settings = {k: v for k, v in turn.settings.items() if k in TURN_SETTINGS}
-    return start_turn(turn.agent, prompt, session=turn.session, settings=settings,
-                      approvals=turn.settings.get('approvals', ''))  # fmt: skip
-
-
-def _push(work: HostWork, item: dict) -> None:
-    with transaction.atomic():
-        work = HostWork.objects.select_for_update().get(pk=work.pk)
-        items = list(work.inbox or [])
-        n = max([i.get('id', 0) for i in items] + [work.inbox_acked]) + 1
-        work.inbox = [*items, {**item, 'id': n}]
-        work.save(update_fields=['inbox', 'updated_at'])
+    return _in_chat(turn, turn.prompt)
 
 
 def steer(turn: AgentTurn, message: str) -> dict:
-    """A Pi turn takes a steering message mid-turn; the CLIs get it as the next message."""
-    provider = agents_login.pick(execution.of_agent(turn.agent), turn.agent.provider)
-    running = turn.status == Status.RUNNING and turn.work is not None
-    if running and provider and harness_for(provider) == 'pi' and str(message).strip():
-        _push(turn.work, {'kind': 'steer', 'message': str(message)})
-        return {'steered': True, 'turn_id': turn.id}
-    queued = _again(turn, message)
-    return {'steered': False, 'turn_id': queued.id}
+    """A Pi turn takes a steering message mid-turn; with the CLIs it is the chat's next message
+    (`agents_inbox._folds`)."""
+    e = _in_chat(turn, message, steer=turn.id)
+    return {'steered': e.turn_id == turn.id, 'turn_id': e.turn_id, 'event_id': e.id}
 
 
 def answer(user, aid: str, decision: str, always: bool) -> None:
-    """The person's answer to a paused tool call, sent to the box; `always` makes it a rule."""
+    """The person's answer to a paused tool call, for its run's box; `always` makes it a rule.
+    The event's key (the card) makes it the only answer."""
     if decision not in ('allow', 'deny'):
         raise ValueError('Answer allow or deny.')
     step = (AgentStep.objects.filter(kind='approval', payload__id=aid, turn__agent__in=visible(user))
-            .select_related('turn__agent', 'turn__work').first())  # fmt: skip
+            .select_related('turn__agent').first())  # fmt: skip
     if step is None:
         raise LookupError('That approval does not exist.')
-    answered = AgentStep.objects.filter(kind='approval_result', payload__id=aid).exists()
-    if answered or step.turn.status != Status.RUNNING or step.turn.work is None:
-        raise Conflict('That approval has already been answered.')
-    with transaction.atomic():
-        mine = AgentStep.objects.filter(pk=step.pk)
-        payload = mine.select_for_update().values_list('payload', flat=True).get()
-        if payload.get('answered'):
-            raise Conflict('That approval has already been answered.')
-        mine.update(payload={**payload, 'answered': True})
-        _answer(step, aid, decision, always)
-
-
-def _answer(step, aid, decision, always) -> None:
-    if always:
-        _save_always(step, decision)
-    _push(step.turn.work, {'kind': 'approval', 'approval': aid, 'decision': decision,
-                           'always': bool(always)})  # fmt: skip
+    e = agents_inbox.post(AgentEvent.Source.APPROVAL, key=agents_inbox_keys.of(step.pk),
+                          agent=step.turn.agent, session=step.turn.session, by=user,
+                          payload={'id': aid, 'decision': decision, 'always': bool(always)})  # fmt: skip
+    if e.duplicate or e.status == AgentEvent.Status.FAILED:
+        raise Conflict(agents_inbox.ANSWERED)
 
 
 def _save_always(step, decision) -> None:
@@ -448,30 +408,6 @@ def _save_always(step, decision) -> None:
         return
     agent.rules = rules
     agent.save(update_fields=['rules', 'updated_at'])
-
-
-def sessions(agent: Agent, q: str = '') -> list[dict]:
-    turns = agent.turns.order_by('id').annotate(
-        tools=Count('steps', filter=Q(steps__kind='tool_call'))
-    )
-    chats: dict = {}
-    for t in turns:
-        chats.setdefault(t.session, []).append(t)
-    titles, needle, out = agent.titles or {}, q.strip().lower(), []
-    for session, ts in chats.items():
-        first, last, title = ts[0], ts[-1], titles.get(str(session), '')
-        match = ''
-        if needle:
-            texts = (text for t in ts for text in (title, t.prompt, t.final_text))
-            match = next((text for text in texts if needle in text.lower()), '')
-            if not match:
-                continue
-        out.append({'session': session, 'title': title or first.prompt, 'turns': len(ts),
-                    'source': first.source, 'origin': first.origin, 'trigger_id': first.trigger_id, 'status': last.status,
-                    'steps': last.tools, 'answer': last.final_text, 'error': last.error,
-                    'started_at': _iso(first.started_at),
-                    'last_at': _iso(last.ended_at or last.started_at), 'match': match})  # fmt: skip
-    return sorted(out, key=lambda c: c['last_at'], reverse=True)
 
 
 def _chat(agent, session):
@@ -491,10 +427,16 @@ def rename(agent: Agent, session: int, title) -> dict:
     return {'session': session, 'title': title}
 
 
+def _busy(agent: Agent, session: int) -> bool:
+    return (agent.turns.filter(session=session, status__in=ACTIVE).exists()
+            or agents_inbox.waiting(agent, session).exists())  # fmt: skip
+
+
 def delete_chat(agent: Agent, session: int) -> None:
     chat = _chat(agent, session)
-    if chat.filter(status__in=ACTIVE).exists():
+    if _busy(agent, session):
         raise Conflict('Stop the running task before deleting this chat.')
+    agent.events.filter(session=session).delete()
     chat.delete()
     agent.titles = {k: v for k, v in (agent.titles or {}).items() if k != str(session)}
     agent.save(update_fields=['titles', 'updated_at'])

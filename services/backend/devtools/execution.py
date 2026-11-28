@@ -14,6 +14,7 @@ decided, so several repos change this module and not its callers.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 from django.db.models.functions import Coalesce
@@ -91,7 +92,23 @@ def folder(ctx: Context) -> str:
     on a server, or, with no project, the agent's scratch folder there."""
     if ctx.project is not None and ctx.runs_here:
         return local_box.repo_path(ctx.project)
+    if ctx.project is None and ctx.agent is not None and ctx.runs_here:
+        return ctx.agent.workdir
     return ''
+
+
+def workdir(project, data, agent=None) -> dict:
+    path = data.get('workdir')
+    if project is not None or path is None:
+        return {}
+    if not isinstance(path, str) or len(path) > 1024:
+        raise ValueError('The working folder is a path.')
+    path = path.strip()
+    if agent is not None and path == agent.workdir:
+        return {}
+    if path and not (local_box.on_this_computer() and os.path.isabs(path) and os.path.isdir(path)):
+        raise ValueError(f'There is no folder at {path} on this computer.')
+    return {'workdir': os.path.realpath(path) if path else ''}
 
 
 def enqueue(ctx: Context, *, kind: str, params: dict) -> HostWork:

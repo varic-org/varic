@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { ChevronLeft, Plus } from '@varic/ui/icons'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
-import type { AgentSession, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
+import type { AgentMessage, AgentSession, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
 import { useTurnSettings } from './turnSettings'
 import { extractError } from '../../../utils/apiError'
 import { ChatThread } from './ChatThread'
 import { TurnComposer } from './TurnComposer'
+import { lastContext } from './ContextRing'
 import { isActive } from './turnPolling'
-import { SourceChip, clock, slackOrigin, sourceLabel } from './threadParts'
+import { SourceChip, chatTitle, clock, slackOrigin, sourceLabel, startedBy } from './threadParts'
+import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { ChatMenu, DeleteConfirm, RenameField, useChatEdit } from './ChatActions'
 import { fresh, peek } from './agentsCache'
 
@@ -17,28 +19,31 @@ interface ChatViewProps {
   session: number
   blocked: string
   focusTurn?: number
+  triggers: AgentTrigger[] | null
   onBack: () => void
   onNew: () => void
   onTrigger: (id: number) => void
   onRefresh: () => void
 }
 
-export function ChatView({ agent, session, blocked, focusTurn, onBack, onNew, onTrigger, onRefresh }: ChatViewProps) {
+export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack, onNew, onTrigger, onRefresh }: ChatViewProps) {
   const key = `turns:${agent.id}:${session}`
   const [turns, setTurns] = useState(() => peek<AgentTurn[]>(key) ?? null)
+  const [waiting, setWaiting] = useState<AgentMessage[]>([])
   const [error, setError] = useState('')
   const request = useRef(0)
   const load = useCallback(async () => {
     const version = ++request.current
     try {
-      const rows = await fresh(key, () => service.sessionTurns(agent.id, session).then(r => r.reverse()))
-      if (version === request.current) { setTurns(rows); setError('') }
+      const [rows, waits] = await Promise.all([fresh(key, () => service.sessionTurns(agent.id, session).then(r => r.reverse())),
+        service.waiting(agent.id, session)])
+      if (version === request.current) { setTurns(rows); setWaiting(waits); setError('') }
     } catch (e) { if (version === request.current) setError(extractError(e, 'Could not load the chat.')) }
   }, [agent.id, session, key])
   useEffect(() => { void load(); return () => { request.current++ } }, [load])
   const turn = useTurnSettings(agent, turns?.[turns.length - 1]?.settings)
   const running = turns?.find(t => t.status === 'running')
-  const busy = turns?.some(t => isActive(t.status))
+  const busy = turns?.some(t => isActive(t.status)) || waiting.length > 0
   useEffect(() => {
     const timer = window.setInterval(() => void load(), busy ? 1500 : 5000)
     return () => window.clearInterval(timer)
@@ -58,13 +63,14 @@ export function ChatView({ agent, session, blocked, focusTurn, onBack, onNew, on
     return r.queued ? 'Up next: it runs when the current task finishes.' : ''
   }
   const first = turns?.[0]
-  const [title, setTitle] = useState(() => peek<AgentSession[]>(`chats:${agent.id}`)?.find(c => c.session === session)?.title ?? '')
-  const loadTitle = useCallback(() => fresh(`chats:${agent.id}`, () => service.sessions(agent.id)).then(all => setTitle(all.find(c => c.session === session)?.title ?? '')).catch(() => {}), [agent.id, session])
+  const [row, setRow] = useState(() => peek<AgentSession[]>(`chats:${agent.id}`)?.find(c => c.session === session))
+  const loadTitle = useCallback(() => fresh(`chats:${agent.id}`, () => service.sessions(agent.id)).then(all => setRow(all.find(c => c.session === session))).catch(() => {}), [agent.id, session])
+  const title = row ? chatTitle(row, agent, triggers) : ''
   useEffect(() => { void loadTitle() }, [loadTitle])
   const edit = useChatEdit(agent.id, () => { if (edit.deleting === session) onBack(); else void loadTitle() })
   const slack = first && slackOrigin(first.origin)
   const started = !first ? '' : slack ? `Started by ${slack.who || 'someone'} · replies go back to the thread`
-    : first.source === 'trigger' ? `Started by a trigger · ${new Date(first.started_at ?? '').toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+    : first.source === 'trigger' ? `Started by ${startedBy(first, triggers)} · ${new Date(first.started_at ?? '').toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
       : first.source === 'cli' ? `Started from the CLI · ${clock(first.started_at)}` : `Started by you · ${clock(first.started_at)}`
 
   return <Flex direction="column" h="100%" minH="0">
@@ -93,10 +99,11 @@ export function ChatView({ agent, session, blocked, focusTurn, onBack, onNew, on
         : turns && <ChatThread turns={turns} agent={agent} agentName={agent.name}
           onRetryWith={(t, model) => void act(async () => { await turn.update({ model }); await service.startTurn(agent.id, t.prompt, session, { ...turn.value, model }) }, 'Could not retry the task.')} onNew={onNew} focusTurn={focusTurn}
           onTrigger={onTrigger} onRetry={id => void act(() => service.retryTurn(id), 'Could not retry the task.')}
-          onSettled={() => { void load(); onRefresh() }} onCancel={id => void act(() => service.cancelTurn(id), 'Could not stop it.')} />}
+          onSettled={() => { void load(); onRefresh() }} onCancel={id => void act(() => service.cancelTurn(id), 'Could not stop it.')}
+          waiting={waiting} onTakeBack={id => void act(() => service.takeBack(id), 'Could not take it back.')} />}
     </Box>
     <Box px="32px" pb="18px">
-      <TurnComposer agent={turn.agent} onUpdate={turn.update} blocked={blocked} disabled={turns === null} working={!!running} onSend={send}
+      <TurnComposer agent={turn.agent} onUpdate={turn.update} blocked={blocked} disabled={turns === null} working={!!running} onSend={send} context={lastContext(turns ?? [])}
         hint={slack ? 'Continues this chat · not posted to Slack' : undefined} />
     </Box>
   </Flex>

@@ -26,8 +26,10 @@ export interface AgentInput {
   worktree?: boolean
   /** Its own rules, ahead of the built-in ones (allow / ask / block). */
   rules?: AgentRule[]
-  /** Hours between proactive checks; 0 = off. */
-  proactive?: number
+  /** Five-field cron for looking for work on its own; '' = off. */
+  proactive?: string
+  /** The zone that cron runs in; '' = UTC. */
+  proactive_tz?: string
   /** When a rule would ask: the person, the decision model ('auto'), or nobody ('all'). */
   approvals?: Approvals
 }
@@ -57,7 +59,8 @@ export interface LocalAgent extends AgentInput {
   network: boolean
   sandbox: boolean
   rules: AgentRule[]
-  proactive: number
+  proactive: string
+  proactive_tz: string
   id: number
   session: number
   created_at: string
@@ -102,6 +105,7 @@ export interface TemplateCreateBody {
   /** Picked when several AIs are connected and none is chosen. */
   provider?: string
   model?: string
+  effort?: string
   /** A GitHub template's repos, owner/name. */
   repos?: string[]
 }
@@ -109,6 +113,9 @@ export interface TemplateCreateBody {
 /** What an agent's GitHub reaches: the team's in the cloud, the person's own on this computer. */
 export interface AgentGithubRepos { connected: boolean; repos: { full_name: string; private: boolean }[] }
 export interface TemplateCreated { agent: LocalAgent; triggers: AgentTrigger[] }
+
+/** What filled the model's context at a turn's last call, in tokens (`agents_core.turn.parts`). */
+export interface ContextParts { instructions: number; memory: number; message: number; turn: number; rest: number; resumed: boolean }
 
 export interface AgentTurn {
   id: number
@@ -123,11 +130,21 @@ export interface AgentTurn {
   reply_to?: string | Record<string, unknown> | null
   origin: string
   settings?: TurnSettings
-  /** Tokens the turn used; `input` includes `cached`; `model` is the one that ran. Empty while running. */
-  usage?: { input?: number; cached?: number; output?: number; cost?: number; model?: string }
+  /** The messages this run answers, when it answers several (they waited together); else `prompt`. */
+  messages?: AgentMessage[]
+  /** Tokens the turn used; `input` includes `cached`; `model` is the one that ran; `context` what the
+   *  model held at its last call and `window` its limit, when the CLI said. Empty while running. */
+  usage?: { input?: number; cached?: number; output?: number; cost?: number; model?: string; context?: number; window?: number
+    parts?: ContextParts }
   started_at: string | null
   ended_at: string | null
 }
+
+/** A message to an agent (an event): one a run answers, or one that waits for its chat's run to end. */
+export interface AgentMessage { id: number; text: string; source: string; created_at: string | null }
+
+/** `turn_id` is null while the message waits behind its chat's run. */
+export interface SentMessage { turn_id: number | null; event_id: number; session: number; queued: boolean }
 
 /** A deleted agent's worktree with work in it, left in the repo. `path` is null when only its branch is left. */
 export interface KeptWork { path: string | null; branch: string }
@@ -138,7 +155,7 @@ export interface AgentStep {
   id: number
   turn_id: number
   seq: number
-  kind: 'model_text' | 'tool_call' | 'tool_result' | 'error' | 'status' | 'approval' | 'approval_result' | 'context'
+  kind: 'model_text' | 'thinking' | 'tool_call' | 'tool_result' | 'error' | 'status' | 'approval' | 'approval_result' | 'context'
   name: string
   payload: unknown
   created_at: string
@@ -192,6 +209,8 @@ export interface AgentProvider {
 export interface AgentSession {
   session: number
   title: string
+  /** True when someone renamed the chat; otherwise `title` is its first message. */
+  renamed?: boolean
   turns: number
   source: AgentTurn['source']
   origin: string

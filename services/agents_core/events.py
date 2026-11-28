@@ -34,6 +34,15 @@ def scrub(value, secrets=()):
     return value
 
 
+def clip(text, cap) -> str:
+    if len(text) <= cap:
+        return text
+    head = cap // 2
+    return (
+        f'{text[:head]}\n[… {len(text) - cap} chars left out …]\n{text[len(text) - (cap - head) :]}'
+    )
+
+
 def scrub_step(kind, payload):
     out = scrub(payload)
     if kind == 'approval' and isinstance(payload, dict):
@@ -45,13 +54,23 @@ def text(content):
     return ''.join(c.get('text', '') for c in content or [] if c.get('type') == 'text')
 
 
+def thinking(e):
+    """A Pi reply's thinking, as one step, when it thought."""
+    m = e.get('message') or {}
+    if e.get('type') != 'message_end' or m.get('role') != 'assistant':
+        return []
+    said = '\n\n'.join(c.get('thinking') or '' for c in m.get('content') or []
+                       if c.get('type') == 'thinking').strip()  # fmt: skip
+    return [('thinking', 'assistant', {'text': said})] if said else []
+
+
 def map_event(e):
     """(kind, name, payload) for the events worth showing, else None."""
     t = e.get('type')
     if t == 'message_end' and e['message'].get('role') == 'assistant':
         m = e['message']
         if m.get('stopReason') in ('error', 'aborted'):
-            return 'error', 'model', {'message': m.get('errorMessage') or m['stopReason']}
+            return 'error', 'model', {'message': readable(m.get('errorMessage') or m['stopReason'])}
         if text(m.get('content')):
             return 'model_text', 'assistant', {'text': text(m['content'])}
     if t == 'tool_execution_start':
@@ -64,19 +83,40 @@ def map_event(e):
             {'id': e['toolCallId'], 'text': out, 'error': e.get('isError')},
         )
     if t == 'auto_retry_end' and e.get('success') is False:
-        return 'error', 'retry', {'message': e.get('finalError') or 'Pi gave up retrying.'}
+        return (
+            'error',
+            'retry',
+            {'message': readable(e.get('finalError') or 'Pi gave up retrying.')},
+        )
     if t == 'response' and e.get('success') is False:
         return 'error', 'pi', {'message': e.get('error') or 'Pi refused the command.'}
     return None
 
 
+CAUSES = (
+    (re.compile(r'credit balance is too low|billing_error|insufficient[_ ]quota|exceeded your current quota', re.I),
+     'The account is out of credit or quota. Check its plan or billing.'),
+    (re.compile(r'\b401\b|unauthoriz|failed to authenticate|not logged in|run /login|invalid[^.\n]{0,20}api key'
+                r'|token[^\n]{0,24}expired|authentication[_ ]?(?:failed|error)', re.I),
+     'The sign-in was refused or has expired. Sign in again in the agent\'s settings.'),
+    (re.compile(r'prompt is too long|context[_ ]length[_ ]exceeded', re.I),
+     'This chat is too long for the model. Start a new chat, or ask for a shorter answer.'),
+    (re.compile(r'rate[_ ]limit|\b429\b|overloaded', re.I),
+     'The provider is busy or limiting requests. Wait a few minutes and send it again.'),
+    (re.compile(r'connection refused|econnrefused|provider unavailable', re.I),
+     'The provider could not be reached. Check the network, then send it again.'),
+)  # fmt: skip
+
+
 def readable(message):
-    """An error codex passes on as the server's JSON (`{"detail": "..."}`): its sentence, and what to
-    do when the model is not one the ChatGPT plan runs."""
     try:
         message = json.loads(message).get('detail') or message
     except (ValueError, AttributeError):
         pass
     if 'not supported when using Codex with a ChatGPT account' in str(message):
         message += " Pick a model your ChatGPT plan offers in the agent's settings (Model)."
+    elif isinstance(message, str):
+        for pattern, advice in CAUSES:
+            if pattern.search(message):
+                return f'{message} {advice}'
     return message

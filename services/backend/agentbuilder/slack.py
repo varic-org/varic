@@ -60,16 +60,32 @@ def sanitize_outbound(text: str) -> str:
     return s
 
 
-def to_mrkdwn(text: str) -> str:
+_CODE = re.compile(r'```[^\n`]*\n?(.*?)```|`([^`\n]+)`', re.S)
+_MENTION = re.compile(
+    r'<(@[A-Z0-9]+|#[A-Z0-9]+|!subteam\^[A-Z0-9]+|(?:https?://|mailto:)[^\s<>|]+)(\|[^<>|]*)?>'
+)
+_BROADCAST = re.compile(r'(?<![\w.])@(channel|here|everyone)\b')
+
+
+def to_mrkdwn(text: str, mentions: bool = False) -> str:
     """Convert an LLM's Markdown answer into Slack `mrkdwn`, escape-safe.
 
     LLMs emit CommonMark (`**bold**`, `# headers`, `[t](url)`); Slack's text field
     wants `*bold*`, has no headers, and links as `<url|text>`. We also escape the raw
     content's control chars first (neutralizing `<!channel>` broadcasts), protecting
-    real Markdown links from the escape so they can become Slack links. Chat replies
-    fit Slack's ~40k text-field limit, so no block-splitting needed here.
+    real Markdown links from the escape so they can become Slack links.
     """
     s = str(text or '')
+    esc = lambda x: x.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')  # noqa: E731
+    stash = []
+
+    def _keep(piece):
+        stash.append(piece)
+        return f'\x00K{len(stash) - 1}\x00'
+
+    s = _CODE.sub(
+        lambda m: _keep(f'```\n{esc(m[1])}```' if m[1] is not None else f'`{esc(m[2])}`'), s
+    )
     # 1) protect Markdown links [text](url) before escaping mangles the ( ) [ ]
     links = []
 
@@ -78,8 +94,11 @@ def to_mrkdwn(text: str) -> str:
         return f'\x00L{len(links) - 1}\x00'
 
     s = re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', _stash, s)
+    if mentions:
+        s = _MENTION.sub(lambda m: _keep(m[0]), s)
     # 2) escape control chars on the remaining content (defuses <!channel> etc.)
-    s = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    s = esc(s)
+    s = _BROADCAST.sub(lambda m: f'@​{m[1]}', s)
     # 3) Markdown → mrkdwn
     s = re.sub(r'^#{1,6}\s+(.+?)\s*$', r'*\1*', s, flags=re.M)  # headers → bold
     s = re.sub(r'\*\*(.+?)\*\*', r'*\1*', s)  # **bold** → *bold*
@@ -89,7 +108,7 @@ def to_mrkdwn(text: str) -> str:
     for i, (txt, url) in enumerate(links):
         etxt = txt.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
         s = s.replace(f'\x00L{i}\x00', f'<{url}|{etxt}>')
-    return s
+    return re.sub(r'\x00K(\d+)\x00', lambda m: stash[int(m[1])], s)
 
 
 def oauth_authorize_url(state: str) -> str:
@@ -323,15 +342,17 @@ class SlackClient:
             raise SlackError('file too large')
         return resp.content
 
-    def replies(self, channel: str, thread_ts: str, limit: int = 200) -> list:
+    def replies(self, channel: str, thread_ts: str, limit: int = 200, oldest: str = '') -> list:
         """The whole thread, oldest-first (Slack's default order for
         conversations.replies). One page (limit ≤ 1000) is plenty for Phase 0; we do
         not paginate — a thread deeper than `limit` is truncated at the tail, which
-        keeps the ROOT (oldest, the actual request) rather than dropping it."""
+        keeps the ROOT (oldest, the actual request) rather than dropping it.
+        `oldest`: only the replies from that ts on."""
+        params = {'channel': channel, 'ts': thread_ts, 'limit': limit}
         resp = requests.get(
             f'{_API}/conversations.replies',
             headers=self._headers(),
-            params={'channel': channel, 'ts': thread_ts, 'limit': limit},
+            params={**params, 'oldest': oldest} if oldest else params,
             timeout=_TIMEOUT,
         )
         data = resp.json()

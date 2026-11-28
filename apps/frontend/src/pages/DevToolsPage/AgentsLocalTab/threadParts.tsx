@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { AtSign, Check, Clock, Terminal, X, Zap } from '@varic/ui/icons'
-import type { AgentTurn } from '../../../services/agentsLocalTypes'
+import type { AgentSession, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
+import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
+import { proactiveLabel } from './proactiveSchedule'
+import { triggerLabel } from './triggerPresentation'
 
 export const clock = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
@@ -32,8 +35,26 @@ export function SourceChip({ icon, children }: { icon?: ReactNode; children: Rea
 }
 
 export function slackOrigin(origin: string) {
-  const m = origin.match(/^Slack\s+(#[^·]+)(?:\s*·\s*(.*))?$/)
+  const m = origin.match(/^Slack\s+(#[^·]+|DM)(?:\s*·\s*(.*))?$/)
   return m ? { channel: m[1].trim(), who: m[2] ?? '' } : null
+}
+
+export const SCHEDULED_CHECK = 'Scheduled check'
+
+/** A chat's name: what someone renamed it to, else what started it (a schedule or trigger), then its first message. */
+export function chatTitle(c: Pick<AgentSession, 'title' | 'renamed' | 'source' | 'origin' | 'trigger_id'>,
+  agent: Pick<LocalAgent, 'proactive' | 'proactive_tz'>, triggers: AgentTrigger[] | null): string {
+  if (c.renamed) return c.title
+  if (c.origin === 'proactive') return agent.proactive ? `${SCHEDULED_CHECK} · ${proactiveLabel(agent.proactive, agent.proactive_tz)}` : SCHEDULED_CHECK
+  const t = c.source === 'trigger' && !slackOrigin(c.origin) ? triggers?.find(x => x.id === c.trigger_id) : undefined
+  return t ? `${triggerLabel(t)} · ${c.title}` : c.title
+}
+
+/** Who started a run nobody typed: "your scheduled check", the trigger by its condition, else "a trigger". */
+export function startedBy(turn: Pick<AgentTurn, 'origin' | 'trigger_id'>, triggers: AgentTrigger[] | null): string {
+  if (turn.origin === 'proactive') return 'your scheduled check'
+  const t = triggers?.find(x => x.id === turn.trigger_id)
+  return t ? `your trigger "${triggerLabel(t)}"` : 'a trigger'
 }
 
 export function sourceLabel(source: AgentTurn['source'], origin: string) {
@@ -47,7 +68,7 @@ export function TurnSource({ turn, onTrigger }: { turn: AgentTurn; onTrigger?: (
   const time = clock(turn.started_at)
   const meta = turn.source === 'ui' ? ['You', time]
     : turn.source === 'cli' ? ['varic agent send', time]
-      : slack ? [slack.who, time] : [turn.origin || 'Scheduled run', time]
+      : slack ? [slack.who, time] : [turn.origin === 'proactive' ? SCHEDULED_CHECK : turn.origin || 'Scheduled run', time]
   return <Flex as="span" align="center" gap="6px" fontSize="11.5px" fontWeight={500} color="fg.muted">
     {turn.source === 'cli' && <SourceChip icon={<Terminal size={11} />}>CLI</SourceChip>}
     {turn.source === 'trigger' && (slack
@@ -59,12 +80,18 @@ export function TurnSource({ turn, onTrigger }: { turn: AgentTurn; onTrigger?: (
   </Flex>
 }
 
+export function Bubble({ text }: { text: string }) {
+  return <Box bg="accent.subtle" px="14px" py="9px" borderRadius="12px" fontSize="14px">
+    <Text whiteSpace="pre-wrap" overflowWrap="anywhere">{text}</Text>
+  </Box>
+}
+
+/** One bubble per message the turn answers: several when they waited together. */
 export function UserMessage({ turn, onTrigger }: { turn: AgentTurn; onTrigger?: (id: number) => void }) {
   return <Flex direction="column" align="flex-end" gap="5px" alignSelf="flex-end" maxW="72%">
     <TurnSource turn={turn} onTrigger={onTrigger} />
-    <Box bg="accent.subtle" px="14px" py="9px" borderRadius="12px" fontSize="14px">
-      <Text whiteSpace="pre-wrap" overflowWrap="anywhere">{turn.prompt}</Text>
-    </Box>
+    {turn.origin === 'proactive' ? <Text fontSize="12.5px" color="fg.muted" textAlign="right">Ran on its schedule: did its job, or looked for something worth raising. Read-only.</Text>
+      : turn.messages?.length ? turn.messages.map(m => <Bubble key={m.id} text={m.text} />) : <Bubble text={turn.prompt} />}
   </Flex>
 }
 

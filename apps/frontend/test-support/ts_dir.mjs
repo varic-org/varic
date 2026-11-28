@@ -26,7 +26,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, basename, resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -94,5 +94,5 @@ export function compileDir(dir) {
 
 /** The surface `from './thatDirectory'` gives an app file. */
 export async function loadDir(dir) {
-  return import(join(compileDir(dir), 'index.mjs'))
+  return import(pathToFileURL(join(compileDir(dir), 'index.mjs')).href)
 }

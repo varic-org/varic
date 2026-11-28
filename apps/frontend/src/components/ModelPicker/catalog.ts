@@ -48,6 +48,7 @@ export const PROVIDER_DOTS: Record<string, string> = Object.fromEntries(REGISTRY
     catalog ships unmodified. */
 export const EFFORT_COPY: Record<string, { label: string; desc: string }> = {
   none: { label: 'None', desc: 'No reasoning' },
+  off: { label: 'Off', desc: 'Answers without thinking first' },
   minimal: { label: 'Minimal', desc: 'Minimal thinking' },
   low: { label: 'Low', desc: 'Faster, lower reasoning effort' },
   medium: { label: 'Medium', desc: 'Balanced reasoning effort' },

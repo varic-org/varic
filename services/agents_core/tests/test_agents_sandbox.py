@@ -1,4 +1,5 @@
 import base64
+import csv
 import http.server
 import json
 import subprocess
@@ -22,6 +23,10 @@ AGENT = {'model': 'm', 'instructions': '', 'effort': '', 'tools': ['read', 'ls']
 
 class Rt:
     bin, name = 'docker', 'docker'
+
+
+def mounts(argv):
+    return [next(csv.reader([v])) for f, v in zip(argv, argv[1:], strict=False) if f == '--mount']
 
 
 def jwt(exp):
@@ -73,7 +78,10 @@ class BoxTests(unittest.TestCase):
             self.assertEqual(len([a for a in argv if f'source={mem}/skills,' in a]), 2)
             agent = {**AGENT, 'memory': mem, 'instructions': f'Notes: {mem}/MEMORY.md'}
             argv, _ = self.wrap(box, agent, Pi)
-            self.assertIn('Notes: /agent/memory/MEMORY.md', argv)
+            prompt = argv[argv.index('--system-prompt') + 1]
+            self.assertTrue(prompt.endswith('Notes: /agent/memory/MEMORY.md'))
+            argv, _ = self.wrap(box, {**AGENT, 'memory': '/w/a,b/memory'}, Pi)
+            self.assertIn('type=bind,"source=/w/a,b/memory",target=/agent/memory,readonly', argv)
         finally:
             box.close()
 
@@ -95,6 +103,15 @@ class BoxTests(unittest.TestCase):
             self.assertEqual(hook, 'node "/agent/home/varic-gate.js"')
         finally:
             box.close()
+
+    def test_a_comma_in_the_work_folder_reaches_docker_as_one_path(self):
+        box = self.open(Login('pi', 'openrouter', {'OPENROUTER_API_KEY': KEY}))
+        try:
+            argv, _ = self.wrap(box, {**AGENT, 'workdir': r'C:\work\a,"b"'}, Pi)
+        finally:
+            box.close()
+        self.assertIn(['type=bind', r'source=C:\work\a,"b"', 'target=/work/app', 'readonly'],
+                      mounts(argv))  # fmt: skip
 
     def test_a_review_gets_its_work_folder_readonly_even_with_write_tools(self):
         box = self.open(Login('pi', 'openrouter', {'OPENROUTER_API_KEY': KEY}))

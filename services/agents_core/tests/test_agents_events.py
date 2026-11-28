@@ -300,6 +300,46 @@ class CardTests(unittest.TestCase):
                 got = turn.run(agent, 'read', login, Scripted(script), home, sink)
             self.assertEqual((got[0], got[1]), ('done', final))
 
+    def test_a_pi_turn_that_ends_with_no_answer_is_asked_once_more_for_it(self):
+        steps = []
+        sink = SimpleNamespace(step=lambda k, n, p: steps.append((k, n)), live=lambda t: None,
+                               cancelled=lambda: False, started=lambda h, p: None,
+                               waiting=lambda: False)  # fmt: skip
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+            agent = {'workdir': home, 'instructions': '', 'model': 'fake', 'effort': '',
+                     'tools': ['read']}  # fmt: skip
+            got = turn.run(agent, 'mute', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink)
+            said = turn.run(agent, 'read', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink)
+            posted = turn.run(agent, 'posted', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink)
+            refused = turn.run(
+                agent, 'refused', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink
+            )
+        self.assertEqual((got[0], got[1]), ('done', 'Answered when asked again.'))
+        self.assertEqual(refused[1], 'Answered when asked again.', 'a refused post said nothing')
+        self.assertEqual(steps.count(('status', 'no answer')), 2, 'asked once per silent turn')
+        self.assertEqual(said[1], 'The file says hello.')
+        self.assertEqual((posted[0], posted[1]), ('done', ''), 'a Slack post is its answer')
+
+    def test_a_turn_says_how_full_the_context_was_at_its_last_model_call(self):
+        class TwoCalls(Pi):  # the fake's transcript ends two model calls (turn_end)
+            calls = [{'context': 1050}, {'context': 1230, 'window': 32768}]
+
+            def context(self, e):
+                return self.calls.pop(0) if self.calls and e.get('type') == 'turn_end' else None
+
+        sink = SimpleNamespace(step=lambda *a: None, live=lambda t: None, cancelled=lambda: False,
+                               started=lambda h, p: None, waiting=lambda: False)  # fmt: skip
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+            notes = '## Your memory\n' + 'n' * 185
+            agent = {'workdir': home, 'instructions': 'r' * 400 + '\n\n' + notes, 'model': 'fake',
+                     'effort': '', 'tools': ['read']}  # fmt: skip
+            pi = TwoCalls(FAKE)
+            pi.calls = list(TwoCalls.calls)
+            *_, usage = turn.run(agent, 'read', Login('pi', 'openrouter', {}), pi, home, sink)
+        self.assertEqual((usage['context'], usage['window']), (1230, 32768), 'the last call')
+        self.assertEqual(usage['parts'], {'instructions': 100, 'memory': 50, 'message': 1,
+                                          'turn': 180, 'rest': 899, 'resumed': False})  # fmt: skip
+
 
 if __name__ == '__main__':
     unittest.main()

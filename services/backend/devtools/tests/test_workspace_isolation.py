@@ -16,7 +16,14 @@ from django.utils import timezone
 from agentbuilder.models import Connection, Skill
 from credentials_core import ANTHROPIC, ANTHROPIC_SUBSCRIPTION, GITHUB
 
-from .. import agents, agents_chatgpt, agents_github, agents_socket, agents_triggers, team_link
+from .. import (
+    agents_chatgpt,
+    agents_github,
+    agents_inbox,
+    agents_socket,
+    agents_triggers,
+    team_link,
+)
 from ..connection_scope import first
 from ..credresolve import (
     chatgpt_auth_for,
@@ -29,6 +36,7 @@ from ..credresolve import (
 from ..factories import workspace_for
 from ..models import (
     Agent,
+    AgentEvent,
     AgentTrigger,
     DevToolsConversation,
     WorkspaceCredential,
@@ -144,18 +152,13 @@ class OneWorkspaceAtATime(_Tagged):
                                           config={'cron': '0 9 * * *'},
                                           next_fire_at=timezone.now())  # fmt: skip
         skills = {f'skills/s{n}/SKILL.md': 'x' for n in range(3)}  # due a tidy
-        Agent.objects.filter(pk=agent.pk).update(proactive=1, memory=skills,
+        Agent.objects.filter(pk=agent.pk).update(proactive='0 * * * *', memory=skills,
                                                  proactive_at=timezone.now() - timedelta(hours=2))  # fmt: skip
         switch_to(BETA)  # signed in to Beta alone
         with self.assertRaisesMessage(ValueError, 'does not run on this computer'):
-            agents.start_turn(agent, 'hello')
-        with (
-            patch.object(agents, 'start_turn') as start,
-            patch.object(agents_triggers, 'fire') as fire,
-        ):
-            agents_triggers.tick()
-        fire.assert_not_called()
-        start.assert_not_called()
+            agents_inbox.post(agents_inbox.Source.APP, agent=agent, text='hello')
+        agents_triggers.tick()
+        self.assertFalse(AgentEvent.objects.exists())
         self.assertEqual(AgentTrigger.objects.get(pk=due.pk).next_fire_at, due.next_fire_at)
 
     def test_a_workspace_with_no_github_has_none_whatever_gh_is_signed_in_to(self):

@@ -17,9 +17,11 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from .. import agents, agents_box, agents_place, llm_tokens
+from .. import agents, agents_box, agents_inbox, agents_place, llm_tokens
 from ..factories import attach_box, mkproject, workspace_for
 from ..models import Agent, AgentTurn, HostWork, ProjectCredential, WorkspaceCredential
+
+Source = agents_inbox.Source
 
 
 @override_settings(BOX_RPC_TRANSPORT='redis')
@@ -44,7 +46,7 @@ class NoBoxAtAll(TestCase):
         self.assertFalse(AgentTurn.objects.exists())
 
     def test_a_trigger_fails_its_turn_naming_why(self):
-        turn = agents.start_turn(self.agent, 'Do your job.', source='trigger')
+        turn = agents_inbox.post(Source.WEBHOOK, agent=self.agent, text='Do your job.').turn
         self.assertEqual((turn.status, turn.error), ('failed', agents_place.NO_BOX_YET))
         self.assertIsNone(turn.work_id)
         self.assertFalse(HostWork.objects.exists())
@@ -53,7 +55,7 @@ class NoBoxAtAll(TestCase):
         attach = mkproject(owner=self.user, name='P', github_repo='o/r', execution_mode='cloud')
         attach_box(attach, work_kinds=['agents'], last_seen_at=None)
         with self.assertRaisesMessage(agents.Conflict, 'Workers'):
-            agents.start_turn(self.agent, 'hi')
+            agents_inbox.post(Source.APP, agent=self.agent, text='hi')
 
 
 @override_settings(BOX_RPC_TRANSPORT='redis', PUBLIC_APP_URL='https://varic.test')
@@ -69,7 +71,7 @@ class TheBoxGetsNoKey(TestCase):
             name='H', workspace=self.project.workspace, project=self.project,
             provider='openrouter', model='m:free',
         )  # fmt: skip
-        self.turn = agents.start_turn(agent, 'hi')
+        self.turn = agents_inbox.post(Source.APP, agent=agent, text='hi').turn
 
     def test_the_spec_holds_a_job_token_and_the_proxy_url(self):
         spec = agents_box.spec(self.turn.work)

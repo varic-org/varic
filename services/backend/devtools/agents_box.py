@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from agents_core import varic_tools
+from agents_core import triggers, varic_tools
+from agents_core.login import harness_for
 
 from . import (
     agents,
     agents_background,
     agents_github,
+    agents_inbox,
     agents_jobs,
     agents_login,
     agents_slack_in,
@@ -37,11 +41,12 @@ GROUNDED = ('Base what you say on what you checked in this project (its code, hi
 WATCH_NOTE = ('You are watching a Slack channel for: {job}. Each new message there comes to you, in '
               'this one chat, so you remember the earlier ones. Reply only when a message needs '
               'attention; your answer is posted in a thread under it. Otherwise answer exactly NOTHING '
-              'and nothing is posted. ' + GROUNDED)  # fmt: skip
+              'and nothing is posted.')  # fmt: skip
 TOOLS = ('Varic gives you these tools in this turn: {names}. They are real tools: use them for what '
-         'they do (with codex, call them inside exec as tools.mcp__varic__<name>(...)). A call that '
-         'needs the person\'s approval waits until they answer, which can take minutes or hours: '
-         'wait for its result; never retry it or take the wait for a failure.')  # fmt: skip
+         'they do{via}. A call that needs the person\'s approval waits until they answer, which can '
+         'take minutes or hours: wait for its result; never retry it or take the wait for a '
+         'failure.')  # fmt: skip
+CODEX_VIA = ' (call them inside exec as tools.mcp__varic__<name>(...))'
 HONEST = ('Never say you did something (posted, scheduled, watched, changed) unless a tool call in '
           'this turn did it; when you could not, say so. You cannot wait or come back later on your '
           'own: to follow up, schedule it with schedule_run, and never promise to without it.')  # fmt: skip
@@ -49,16 +54,15 @@ APP_NOTE = ('This chat began in a Slack thread, but this message came from the V
             'is shown here only. To say something in the thread, post it with slack_post.')  # fmt: skip
 JOB_NOTE = ('This run is a scheduled job of yours, not a message from a person; the job note in the '
             'message says where your answer goes. The slack_ tools read the thread the job reports '
-            'to and the channels you are in. ' + GROUNDED)  # fmt: skip
+            'to and the channels you are in.')  # fmt: skip
 SLACK_NOTE = ('You were started from a Slack message. Your final answer is posted in its thread for '
               'you. The slack_ tools read that thread and the channels you are in, react to a message, '
               'and post elsewhere; read the thread first when the message leans on it. People in the '
-              'thread also talk to each other, and each message says who sent it. Answer exactly '
-              'NOTHING only to a message marked as addressed to someone else; answer every other one. '
-              'React to a message that is for '
-              'you when that fits, as a person would: eyes when you start on it, thumbsup or '
-              'white_check_mark to acknowledge an OK or a thanks; none on talk that is not for you. '
-              + GROUNDED)  # fmt: skip
+              'thread also talk to each other, and each message says who sent it. A message plainly '
+              'meant for other people, with nothing in it for you, gets exactly NOTHING and nothing is '
+              'posted; answer every message that is for you or asks you something. React to a message '
+              'that is for you when that fits, as a person would: thumbsup or white_check_mark to '
+              'acknowledge an OK or a thanks; none on talk that is not for you.')  # fmt: skip
 
 
 def login_refusal(work: HostWork) -> str:
@@ -78,6 +82,37 @@ def _bot_id(agent) -> str:
     return (conn.public_config or {}).get('bot_user_id', '') if conn else ''
 
 
+def _now(tz: str) -> str:
+    now = timezone.now()
+    try:
+        return f'{now.astimezone(ZoneInfo(tz)):%A %Y-%m-%d %H:%M} {tz}'
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return f'{now:%A %Y-%m-%d %H:%M} UTC'
+
+
+def _zone(turn) -> str:
+    """The person's zone when the message did not carry one: its trigger's, else the agent's
+    schedule zone."""
+    config = turn.trigger.config if turn.trigger_id else {}
+    return (config or {}).get('tz') or turn.agent.proactive_tz
+
+
+def started_by(turn) -> str:
+    """What started a run nobody typed: the agent's own scheduled check, or which trigger."""
+    if turn.source != 'trigger':
+        return ''
+    agent = turn.agent
+    if turn.origin == 'proactive':
+        cron = triggers.describe('schedule', {'cron': agent.proactive})
+        what = f'your scheduled check ({cron}, {agent.proactive_tz or "UTC"})'
+    elif t := turn.trigger:
+        what = f'your {t.kind} trigger {t.id} ({triggers.describe(t.kind, t.config)})'
+        what += ', a test run someone started by hand' if turn.origin == 'test' else ''
+    else:
+        what = turn.origin or 'a trigger'
+    return f'(Started by {what}. Nobody typed this; your reply is kept in this chat.)'
+
+
 def spec(work: HostWork) -> dict:
     """H8: the turn to run. Marks it running: the box has it now."""
     turn = turn_of(work)
@@ -95,23 +130,24 @@ def spec(work: HostWork) -> dict:
     if login is None:
         raise LookupError(f'There is no {fields["provider"] or "model"} login for this agent.')
     fields['provider'] = login['provider']
+    if login['provider'] == 'endpoint' and not agents_login.thinks(ctx, fields.get('model')):
+        fields['effort'] = ''  # Pi marks a model with a level as reasoning; a plain one may 400
     fields.pop('slack_thread', None)
+    fields.pop('picked', None)
+    where, tz = fields.pop('where', ''), fields.pop('tz', '') or _zone(turn)
     fresh = bool(fields.pop('job', None)) or bool(fields.get('review'))
     slack = not fields.get('review') and bool(agents_slack_tools.thread_of(turn).get('channel'))
-    note = ''
+    note, lead = '', ''
     if slack:
         watching = turn.trigger_id and turn.trigger.kind == 'watch'
-        note = (
-            WATCH_NOTE.format(job=turn.trigger.config.get('prompt') or 'anything')
-            if watching
-            else JOB_NOTE
-            if fresh
-            else SLACK_NOTE
-            if turn.reply_to
-            else APP_NOTE
-        )
+        if watching:
+            note = WATCH_NOTE.format(job=turn.trigger.config.get('prompt') or 'anything')
+        elif fresh:
+            note = JOB_NOTE
+        else:
+            lead = SLACK_NOTE if turn.reply_to else APP_NOTE
     if slack and (me := _bot_id(agent)):
-        note += f' In Slack you are <@{me}>: messages from it in a thread are yours.'
+        note = f'{note} In Slack you are <@{me}>: messages from it in a thread are yours.'.strip()
     repos = agents_github.repos(agent)
     github = not fields.get('review') and agents_github.available(ctx, repos)
     if github:
@@ -122,9 +158,12 @@ def spec(work: HostWork) -> dict:
         if fields.get('review')
         else ['slack'] * slack + ['github'] * github + ['jobs', 'chats', 'memory']
     )
-    tools = TOOLS.format(names=', '.join(varic_tools.names(groups))) if groups else ''
+    via = CODEX_VIA if harness_for(fields['provider']) == 'codex' else ''
+    tools = TOOLS.format(names=', '.join(varic_tools.names(groups)), via=via) if groups else ''
+    job = (fields.get('instructions') or '').strip()
+    grounded = GROUNDED if project or agent.workdir or repos else ''
     fields['instructions'] = '\n\n'.join(
-        filter(None, [fields.get('instructions'), note, tools, HONEST])
+        filter(None, [job and f'## Your job\n{job}', note, grounded, tools, HONEST])
     )
     AgentTurn.objects.filter(pk=turn.pk, status=Status.QUEUED).update(
         status=Status.RUNNING, started_at=timezone.now()
@@ -132,7 +171,9 @@ def spec(work: HostWork) -> dict:
     past = agent.turns.filter(session=turn.session, id__lt=turn.id, status=Status.DONE).order_by(
         'id'
     )
-    prompt = f'(Now: {timezone.now():%A %Y-%m-%d %H:%M} UTC)\n{turn.prompt}'
+    said = '\n\n'.join(filter(None, [agents_inbox.lead(turn), turn.prompt]))
+    started = '' if slack else started_by(turn)
+    prompt = '\n'.join(filter(None, [f'(Now: {_now(tz)})', started, where, lead, said]))
     if reports := agents_jobs.unseen_reports(turn):
         prompt = f'Since your last message, your scheduled jobs reported:\n\n{reports}\n\n---\n\n{prompt}'
     return {

@@ -40,7 +40,7 @@ const choose = (node, value) => node.props.onValueChange(value)
 test('a new agent works on no project and runs on the workspace’s default box', async () => {
   const { h, asked } = await form()
   assert.equal(select(h.tree, 'Project').props.value, '')
-  assert.deepEqual(options(select(h.tree, 'Project')), ['None', 'Shop'], 'only this workspace’s projects')
+  assert.deepEqual(options(select(h.tree, 'Project')), ['Its own folder', 'Shop'], 'only this workspace’s projects')
   assert.deepEqual(options(select(h.tree, 'Runs on')), ['Workspace default (box-1)', 'box-1', 'gpu · offline'])
   assert.equal(row(h.tree, 'Own worktree per chat'), undefined, 'no repo, no worktree')
   assert.deepEqual(asked.find(([what]) => what === 'providers')[1], { workspace_id: 4, box_id: null })
@@ -77,7 +77,7 @@ test('it is saved with its workspace and box, and a taken name is said on the fo
 
 test('an agent on a project keeps it when edited', async () => {
   const agent = { id: 3, name: 'Fixer', project_id: 1, workspace_id: 4, box_id: null, provider: 'openrouter', model: '', effort: '',
-    instructions: '', tools: ['read'], workdir: '', network: true, sandbox: true, worktree: false, rules: [], proactive: 0 }
+    instructions: '', tools: ['read'], workdir: '', network: true, sandbox: true, worktree: false, rules: [], proactive: '', proactive_tz: '' }
   const { h } = await form({ agent })
   assert.equal(select(h.tree, 'Project').props.disabled, true)
   assert.equal(select(h.tree, 'Runs on'), undefined)

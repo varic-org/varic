@@ -1,6 +1,8 @@
 import base64
 import logging
 
+from . import agents_inbox_keys as keys
+
 log = logging.getLogger('varic.devtools')
 
 KEEP = (None, 'file_share', 'thread_broadcast')
@@ -8,8 +10,16 @@ MAX_FILES = 5
 MAX_BYTES = 10_000_000
 
 
-def inbound(event, team) -> tuple[str, dict] | None:
-    """('mention' or 'message', the body the Slack tasks take), or None."""
+def inbound(event, team) -> tuple[str, dict, str] | None:
+    """('mention' or 'message', the parsed body, its event key), or None."""
+    got = _parse(event, team)
+    if got is None:
+        return None
+    kind, body = got
+    return kind, body, keys.slack(kind, team, body['channel'], body['ts'], body.get('edited_from'))
+
+
+def _parse(event, team) -> tuple[str, dict] | None:
     msg, sub = event, event.get('subtype')
     if sub == 'message_changed':
         new, old = event.get('message') or {}, event.get('previous_message') or {}
@@ -37,7 +47,8 @@ def files(turn) -> list:
     (base64), or {name, error} for one Slack would not give."""
     from . import agents_slack
 
-    wanted = turn.settings.get('files') or []
+    said = turn.events.filter(source='slack').order_by('id').first()
+    wanted = said.payload.get('files') or [] if said else []
     conn = wanted and agents_slack.for_agent(turn.agent)
     out, left = [], MAX_BYTES
     for f in wanted if conn else []:

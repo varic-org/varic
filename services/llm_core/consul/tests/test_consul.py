@@ -90,7 +90,9 @@ class ConveneTests(_AgentsDirCase):
         `.claude/agents` — the container-vs-host lesson: never count levels."""
         found = consul.find_agents_dir(Path(__file__).parent.parent)
         self.assertTrue(found.is_dir(), found)
-        self.assertTrue((found / 'codezilla.md').is_file(), found)
+        self.assertEqual((found.parent.name, found.name), ('.claude', 'agents'), found)
+        # Any seat will do: the open-source tree ships a subset of the roster.
+        self.assertTrue(any((found / f'{p}.md').is_file() for p, _ in consul.ROSTER), found)
 
 
 class VoteTests(_AgentsDirCase):

@@ -39,7 +39,7 @@ def _run(rt, op, repo, name, *more):
     argv = [rt.bin, 'run', '--rm', '-i', '--name', box, '--label', sandbox.LABEL, '--network', 'none',
             *cage_argv.hardening_args(pids=64, mem_mb=512, cpus='1', tmp_mb=64),
             '--env', 'HOME=/tmp', '--env', "GIT_CONFIG_PARAMETERS='safe.directory'='*'",
-            '--mount', f'type=bind,source={repo},target={sandbox.WORK}', '--workdir', '/',
+            *sandbox.bind(repo, sandbox.WORK), '--workdir', '/',
             *sandbox.user(rt), sandbox.tag(), 'python3', '-I', '-', op, sandbox.WORK, name, *more]  # fmt: skip
     try:
         done = subprocess.run(argv, input=SOURCE, capture_output=True, encoding='utf-8',

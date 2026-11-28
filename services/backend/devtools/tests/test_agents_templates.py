@@ -179,7 +179,8 @@ class TemplateApiTests(AgentCase):
         path = '/' + made['triggers'][0]['url'].split('://', 1)[1].split('/', 1)[1]
         self.client.logout()  # GitHub is another app
         pr = {'number': 7, 'pull_request': {'title': 'T', 'html_url': 'u'}}
-        with mock.patch.object(agents_triggers, 'fire', return_value=mock.Mock(id=1)) as fire:
+        started = mock.Mock(turn=mock.Mock(id=1))
+        with mock.patch.object(agents_triggers, '_hook', return_value=started) as fire:
             for body in ({'zen': 'Keep it logically awesome.'}, {**pr, 'action': 'labeled'}):
                 with self.subTest(body=body):
                     r = self.post(path, body)
@@ -349,6 +350,15 @@ class TemplateAiTests(AgentCase):
         self.assertEqual((untested.status_code, untested.json()['detail']),
                          (409, agents_templates.GAPS['untested']))  # fmt: skip
         self.assertEqual((elsewhere.status_code, elsewhere.json()['missing']), (409, ['provider']))
+
+    def test_a_picked_effort_is_what_the_agent_reasons_at_and_a_bad_one_is_a_400(self):
+        with SLACK, self.logins(['anthropic', 'openai']):
+            body = {'key': 'slack-helper', 'inputs': {'channel': CHANNEL}, 'provider': 'openai'}
+            picked = self.post('/api/agents/from-template/', {**body, 'effort': 'high'})
+            bad = self.post('/api/agents/from-template/', {**body, 'effort': 'huge'})
+        self.assertEqual(picked.status_code, 201, picked.content)
+        self.assertEqual(picked.json()['agent']['effort'], 'high')
+        self.assertEqual(bad.status_code, 400, bad.content)
 
     def test_a_workspace_default_does_not_hide_the_choice_among_several_logins(self):
         """R636: the sheet shows no default, so several logins ask -- the agent never saves

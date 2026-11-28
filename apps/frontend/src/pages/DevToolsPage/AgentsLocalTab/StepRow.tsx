@@ -48,6 +48,13 @@ export function StepRow({ step, result, next, working }: StepRowProps) {
     return <Text px="8px" py="4px" fontSize="13px" color="fg.muted" whiteSpace="pre-wrap" overflowWrap="anywhere">{line}</Text>
   }
   if (step.kind === 'context') return <Given step={step} />
+  if (step.kind === 'thinking') return <Box px="8px" py="4px">
+    <Button variant="ghost" size="sm" h="auto" p="0" gap="4px" fontSize="13px" fontWeight="normal" color="fg.muted"
+      aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
+      {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}Thinking</Button>
+    {expanded && <Text mt="6px" pl="17px" fontSize="13px" color="fg.muted" whiteSpace="pre-wrap" overflowWrap="anywhere">
+      {payloadText(step.payload)}</Text>}
+  </Box>
   if (step.kind === 'model_text' || step.kind === 'status') return <Text px="8px" py="4px" fontSize="13px" color="fg.muted"
     whiteSpace="pre-wrap" overflowWrap="anywhere">{payloadText(step.payload)}</Text>
   const payload = step.payload as { args?: unknown; arguments?: unknown; error?: boolean } | null

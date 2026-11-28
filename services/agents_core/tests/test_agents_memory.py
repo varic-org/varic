@@ -88,21 +88,44 @@ class BriefTests(MemoryCase):
 
     def test_entries_are_cut_at_the_counted_limit_and_never_mid_separator(self):
         limit = memory.LIMITS['PEOPLE.md']
-        entry = 'b' * 99
-        (self.folder / 'PEOPLE.md').write_text(memory.ENTRY_SEPARATOR.join([entry] * 20))
+        many = [f'{i:02d}' + 'b' * 97 for i in range(20)]
+        (self.folder / 'PEOPLE.md').write_text(memory.ENTRY_SEPARATOR.join(many))
         out = self.brief().split('### PEOPLE.md')[1]
         kept = out.split(']\n', 1)[1].split('\n(cut here')[0]
         self.assertEqual(memory.size(kept + 'x' * (limit - memory.size(kept))), limit)
         self.assertGreaterEqual(memory.size(kept), limit - 3)
         self.assertFalse(kept.endswith('§'))
-        self.assertIn(f'{memory.size(memory.ENTRY_SEPARATOR.join([entry] * 20))} of {limit}', out)
+        self.assertIn(f'{memory.size(memory.ENTRY_SEPARATOR.join(many))} of {limit}', out)
 
-    def test_a_resumed_chat_keeps_what_it_was_told_and_a_fresh_one_is_rebuilt(self):
+    def test_a_resumed_chat_keeps_its_brief_until_the_notes_change(self):
         (self.folder / 'MEMORY.md').write_text('old')
-        first = self.brief()
+        self.brief()
+        (self.home / memory.SNAPSHOT).write_text('KEPT')
+        self.assertEqual(self.brief(fresh=False), 'KEPT')
         (self.folder / 'MEMORY.md').write_text('new')
-        self.assertEqual(self.brief(fresh=False), first)
+        later = (self.home / memory.SNAPSHOT).stat().st_mtime + 5
+        os.utime(self.folder / 'MEMORY.md', (later, later))
+        self.assertIn('new', self.brief(fresh=False))
+
+    def test_a_new_person_note_reaches_a_resumed_chat(self):
+        self.brief()
+        (self.folder / 'PEOPLE.md').write_text('<@U1> likes terse answers')
+        later = (self.home / memory.SNAPSHOT).stat().st_mtime + 5
+        os.utime(self.folder / 'PEOPLE.md', (later, later))
+        self.assertIn('likes terse answers', self.brief(fresh=False))
+
+    def test_a_fresh_chat_is_rebuilt(self):
+        (self.folder / 'MEMORY.md').write_text('old')
+        self.brief()
+        (self.folder / 'MEMORY.md').write_text('new')
         self.assertIn('new', self.brief(fresh=True))
+
+    def test_an_entry_written_twice_is_told_once(self):
+        both = memory.ENTRY_SEPARATOR.join(['Deploys on Friday.', 'Other.', 'Deploys on Friday.'])
+        (self.folder / 'MEMORY.md').write_text(both)
+        out = self.brief()
+        self.assertEqual(out.count('Deploys on Friday.'), 1)
+        self.assertIn('Other.', out)
 
     def test_tells_the_agent_to_change_memory_with_the_memory_and_skill_tools(self):
         self.assertIn(memory.RULES, self.brief())
@@ -135,16 +158,9 @@ class BriefTests(MemoryCase):
 
 class MountTests(MemoryCase):
     def test_mounts_the_folder_and_its_skills_where_each_cli_looks(self):
-        args = memory.mounts('/m', '/agent/home')
-        self.assertEqual(args[0::2], ['--mount'] * 3)
-        self.assertEqual(args[1], 'type=bind,source=/m,target=/agent/memory,readonly')
-        self.assertEqual(
-            args[3], f'type=bind,source={Path("/m", "skills")},target=/agent/home/skills,readonly'
-        )
-        self.assertEqual(
-            args[5],
-            f'type=bind,source={Path("/m", "skills")},target=/agent/home/codex-home/skills/agent,readonly',
-        )
+        self.assertEqual(memory.mounts('/m', '/agent/home'),
+                         [('/m', '/agent/memory'), ('/m/skills', '/agent/home/skills'),
+                          ('/m/skills', '/agent/home/codex-home/skills/agent')])  # fmt: skip
 
     def test_link_points_the_skill_dirs_at_the_agent_s_skills(self):
         memory.prepare(self.folder, self.home, {})

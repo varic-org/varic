@@ -1,13 +1,13 @@
 import json
 import logging
 
-from django.db import transaction
-
-from .models import AgentTurn
+from .models import AgentStep, AgentTurn
 
 log = logging.getLogger('varic.devtools')
 
 REVIEW_EVERY = 10
+REVIEW_STEPS = 15
+SAVING = ('memory', 'skill')
 SOURCE = 'review'
 FILE_TOOLS = ('read', 'ls', 'find', 'grep')
 MAX_TRANSCRIPT = 24000
@@ -18,7 +18,10 @@ PROMPT = (
     'the skill for that kind of task, facts in the notes. Keep rules, not the story of this chat: '
     'no PR numbers or quotes, and no methods that did not work. Patch an entry or improve a skill '
     'that already says it instead of adding another, and name a skill for a kind of task, never '
-    'for one PR, error or fix. Adds and new skills are saved at once; any other change waits for '
+    "for one PR, error or fix. Save only facts grounded in this chat. Never infer a person's "
+    'traits, and never turn a one-off request into a standing preference. Never save a setup '
+    "failure, a claim that a tool does not work, or an attempt that never worked. A person's "
+    'correction is the strongest signal: patch the skill that was used. Adds and new skills are saved at once; any other change waits for '
     'a person to approve it. If nothing is worth keeping, change nothing and answer "Nothing to '
     'save."\n\n'
     '--- The conversation ---\n{transcript}'
@@ -36,12 +39,18 @@ def maybe(turn: AgentTurn) -> None:
     ):
         return
     done = agent.turns.filter(session=turn.session, status=AgentTurn.Status.DONE)
-    if done.count() % REVIEW_EVERY:
+    mark = done.filter(settings__reviewed=True).order_by('-id').values_list('id', flat=True).first()
+    span = done.filter(id__gt=mark or 0)
+    calls = AgentStep.objects.filter(turn__in=span, kind='tool_call')
+    if done.count() % REVIEW_EVERY and calls.count() < REVIEW_STEPS:
+        return
+    AgentTurn.objects.filter(pk=turn.pk).update(settings={**turn.settings, 'reviewed': True})
+    if any(n.split('__')[-1] in SAVING for n in calls.values_list('name', flat=True)):
         return
     lines = [f'Message: {t.prompt}\n{_did(t)}You answered: {t.final_text}'
-             for t in done.order_by('-id')[:REVIEW_EVERY]][::-1]  # fmt: skip
+             for t in span.order_by('-id')[:REVIEW_EVERY]][::-1]  # fmt: skip
     transcript = '\n\n'.join(lines)[-MAX_TRANSCRIPT:]
-    transaction.on_commit(lambda: start(agent, PROMPT.format(transcript=transcript)))
+    start(agent, PROMPT.format(transcript=transcript), key=str(turn.pk))
 
 
 def _did(turn) -> str:
@@ -57,13 +66,14 @@ def _did(turn) -> str:
     return 'Your tool calls:\n' + '\n'.join(calls) + '\n' if calls else ''
 
 
-def start(agent, prompt, origin='Memory review') -> None:
-    """A hidden run on the agent's memory folder: this review, or its weekly tidy."""
-    from . import agents
+def start(agent, prompt, origin='Memory review', key='') -> None:
+    """A hidden run on the agent's memory folder: this review (`key`: the turn it follows), or
+    its weekly tidy."""
+    from . import agents_inbox
 
     tools = [t for t in agent.tools if t in FILE_TOOLS]
     try:
-        agents.start_turn(agent, prompt, settings={'tools': tools}, source=SOURCE,
-                          origin=origin, approvals='all', review=True)  # fmt: skip
+        agents_inbox.post(agents_inbox.Source.REVIEW, key=key, agent=agent, text=prompt,
+                          settings={'tools': tools}, origin=origin, approvals='all', review=True)  # fmt: skip
     except Exception as exc:
         log.warning('memory review for agent %s could not start: %s', agent.pk, exc)

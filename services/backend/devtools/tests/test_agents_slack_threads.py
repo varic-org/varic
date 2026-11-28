@@ -4,53 +4,50 @@ infra/scripts/backend_tests.sh devtools.tests.test_agents_slack_threads"""
 from types import SimpleNamespace
 from unittest import mock
 
-from django.core.cache import cache
-
-from devtools import agents_socket
-from devtools.models import AgentTurn
+from devtools import agents, agents_slack, agents_socket
+from devtools.models import AgentEvent, AgentTurn
 from devtools.tests.test_cloud_agents import _bearer
-from devtools.tests.test_cloud_agents_slack import SlackCase
+from devtools.tests.test_cloud_agents_slack import SlackCase, addressed
+
+Status = AgentTurn.Status
 
 
 class SlackThreadTests(SlackCase):
-    def test_the_agent_hears_people_talking_to_each_other_and_is_told_it_is_not_asked(self):
-        from devtools import agents_slack
-        from devtools.tasks import agent_slack_message
+    def reply(self, msg, ts, text):
+        self.said('message', {**msg, 'ts': ts, 'text': text})
 
+    def test_the_agent_hears_people_talking_to_each_other_and_is_told_it_is_not_asked(self):
         self.trigger('mention')
+        self.slack.replies.return_value = []
         self.mention(ts='1.0')
-        msg = {'team_id': 'T1', 'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}
-        agent_slack_message({**msg, 'ts': '2.0', 'text': '<@U1> can we connect today?'})
-        agent_slack_message({**msg, 'ts': '4.0', 'text': 'whatever you prefer'})
-        self.assertEqual([x.prompt for x in AgentTurn.objects.order_by('id')],
+        msg = {'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}
+        self.reply(msg, '2.0', '<@U1> can we connect today?')
+        self.reply(msg, '4.0', 'whatever you prefer')
+        self.assertEqual([e.text for e in addressed()],
                          ['Nishit <@U1>: look at the logs',
                           'Ashwani <@U2>: Nishit <@U1> can we connect today?\n\n'
                           f'({agents_slack.NOT_YOURS})',
                           'Ashwani <@U2>: whatever you prefer'])  # fmt: skip
 
     def test_a_trigger_set_to_skip_others_keeps_their_talk_from_the_agent(self):
-        from devtools.tasks import agent_slack_message
-
         self.trigger('mention', skip_others=True)
+        self.slack.replies.return_value = []
         self.mention(ts='1.0')
-        msg = {'team_id': 'T1', 'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}
-        agent_slack_message({**msg, 'ts': '2.0', 'text': '<@U1> can we connect today?'})
-        agent_slack_message({**msg, 'ts': '3.0', 'text': 'and the logs?'})
-        self.assertEqual([x.prompt for x in AgentTurn.objects.order_by('id')],
+        msg = {'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}
+        self.reply(msg, '2.0', '<@U1> can we connect today?')
+        self.reply(msg, '3.0', 'and the logs?')
+        self.assertEqual([e.text for e in addressed()],
                          ['Nishit <@U1>: look at the logs', 'Ashwani <@U2>: and the logs?'])  # fmt: skip
 
     def test_eyes_go_on_a_message_that_tagged_it_and_the_agent_reacts_to_the_rest(self):
-        from unittest import mock
-
         from devtools import agents_slack_tools
-        from devtools.tasks import agent_slack_message
 
         self.trigger('mention')
         self.mention(ts='1.0')
-        agent_slack_message({'team_id': 'T1', 'channel': 'C9', 'thread_ts': '1.0', 'user': 'U1',
-                             'ts': '2.0', 'text': 'thanks!'})  # fmt: skip
+        self.reply({'channel': 'C9', 'thread_ts': '1.0', 'user': 'U1'}, '2.0', 'thanks!')
         self.assertEqual([c.args for c in self.slack.add_reaction.call_args_list],
                          [('C9', '1.0', 'eyes')])  # fmt: skip
+        agents.settle(AgentTurn.objects.get(), Status.DONE, final='ok')  # "thanks!" runs now
         calls = []
         ok = mock.Mock(json=lambda: {'ok': True})
         with mock.patch('requests.request', side_effect=lambda *a, **k: calls.append(k) or ok):
@@ -62,21 +59,24 @@ class SlackThreadTests(SlackCase):
         )
 
     def test_only_talk_addressed_to_someone_else_may_get_silence(self):
-        from devtools import agents, agents_slack
-        from devtools.tasks import agent_slack_message
-
         self.trigger('mention')
+        ran = []
+
+        def ends(status=Status.DONE, **how):
+            turn = AgentTurn.objects.exclude(pk__in=[t.pk for t in ran]).get()
+            agents.settle(turn, status, **how)
+            ran.append(turn)
+
         self.mention(ts='1.0')
-        msg = {'team_id': 'T1', 'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}
-        agent_slack_message({**msg, 'ts': '2.0', 'text': '<@U1> can we connect at 4?'})
+        ends(final='NOTHING')
+        self.reply({'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}, '2.0',
+                   '<@U1> can we connect at 4?')  # fmt: skip
+        ends(final='NOTHING')
         self.mention(ts='3.0')
+        ends(final='')
         self.mention(ts='4.0')
-        asked, aside, empty, failed = AgentTurn.objects.order_by('id')
-        agents.settle(asked, AgentTurn.Status.DONE, final='NOTHING')
-        agents.settle(aside, AgentTurn.Status.DONE, final='NOTHING')
-        agents.settle(empty, AgentTurn.Status.DONE, final='')
-        agents.settle(failed, AgentTurn.Status.FAILED, error='no model')
-        for t in (asked, aside, empty, failed):
+        ends(Status.FAILED, error='no model')
+        for t in ran:
             t.refresh_from_db()
             agents_slack.reply(t)
         said = f'*Helper*\n{agents_slack.SILENT}'
@@ -84,15 +84,12 @@ class SlackThreadTests(SlackCase):
                                       ('C9', '*Helper*\nI could not finish: no model', '4.0')])  # fmt: skip
 
     def test_a_person_mentioned_reaches_the_agent_and_only_the_bot_is_dropped(self):
-        from unittest import mock
-
-        from devtools import agents_slack
-
         self.trigger('mention', channel_name='ops')
         info = mock.Mock(json=lambda: {'ok': True, 'user': {'real_name': 'Ashwani', 'profile': {}}})
         with mock.patch('requests.request', return_value=info):
-            agents_slack.on_mention(self.conn, {'channel': 'C9', 'ts': '1.0',
-                                                'text': '<@UBOT> ask <@U2> to merge'})  # fmt: skip
+            self.said(
+                'mention', {'channel': 'C9', 'ts': '1.0', 'text': '<@UBOT> ask <@U2> to merge'}
+            )
         self.assertEqual(AgentTurn.objects.get().prompt, 'ask Ashwani <@U2> to merge')
 
     def test_a_message_says_the_time_zone_of_its_sender_when_slack_gives_one(self):
@@ -109,9 +106,9 @@ class SlackThreadTests(SlackCase):
         self.mention()
         asked = self.client.get(
             f'/api/devtools/host/work/{self.claim()}/agent/', **_bearer(self.box)
-        ).json()['agent']['instructions']
-        self.assertIn(agents_box.SLACK_NOTE, asked)
-        self.assertIn('In Slack you are <@UBOT>', asked)
+        ).json()
+        self.assertIn(agents_box.SLACK_NOTE, asked['prompt'])
+        self.assertIn('In Slack you are <@UBOT>', asked['agent']['instructions'])
         turn = AgentTurn.objects.get()
         turn.status = AgentTurn.Status.DONE
         turn.save(update_fields=['status'])
@@ -127,93 +124,74 @@ class SlackThreadTests(SlackCase):
 
     def test_a_thread_line_is_one_line_however_many_the_message_has(self):
         self.trigger('mention')
-        self.slack.replies.return_value = [{'text': 'one\ntwo\n\nthree'}, {'text': 'now'}]
+        self.slack.replies.return_value = [
+            {'ts': '2.0', 'text': 'one\ntwo\n\nthree'}, {'ts': '3.0', 'text': 'now'}
+        ]  # fmt: skip
         self.mention(ts='3.0', thread_ts='2.0', text='<@UBOT> join in')
         self.assertIn('- someone: one two three\n', AgentTurn.objects.get().prompt)
 
-    def test_a_turn_has_its_slack_ts_and_whether_it_was_for_someone_else(self):
+    def test_an_event_has_its_slack_ts_and_whether_it_was_for_someone_else(self):
         self.trigger('mention')
         self.mention(ts='1.0')
-        settings = AgentTurn.objects.get().settings
-        self.assertEqual((settings['slack_ts'], settings['not_yours']), ('1.0', False))
+        said = AgentEvent.objects.get().payload
+        self.assertEqual((said['ts'], said['not_yours']), ('1.0', False))
 
     def test_a_mention_and_a_direct_message_are_tagged_and_an_aside_or_a_watch_is_not(self):
-        from devtools import agents_slack
-
         self.trigger('mention', channel_id='*')
-        agents_slack.on_mention(
-            self.conn, {'channel': 'C9', 'ts': '1.0', 'user': 'U1', 'text': '<@UBOT> hi'}
-        )
-        agents_slack.on_mention(
-            self.conn, {'channel': 'D1', 'ts': '2.0', 'user': 'U1', 'text': 'hi', 'dm': True}
-        )
-        agents_slack.on_message(self.conn, {'channel': 'C9', 'ts': '3.0', 'thread_ts': '1.0', 'user': 'U1',
-                                            'text': 'thanks'})  # fmt: skip
-        self.assertEqual([t.settings['tagged'] for t in AgentTurn.objects.order_by('id')],
-                         [True, True, False])  # fmt: skip
+        self.said('mention', {'channel': 'C9', 'ts': '1.0', 'user': 'U1', 'text': '<@UBOT> hi'})
+        self.said('mention', {'channel': 'D1', 'ts': '2.0', 'user': 'U1', 'text': 'hi', 'dm': True})
+        self.said('message', {'channel': 'C9', 'ts': '3.0', 'thread_ts': '1.0', 'user': 'U1',
+                              'text': 'thanks'})  # fmt: skip
+        self.assertEqual([e.payload['tagged'] for e in addressed()], [True, True, False])
+        AgentEvent.objects.all().delete()
         AgentTurn.objects.all().delete()
         self.trigger('watch', channel_id='C7')
-        agents_slack.on_message(
-            self.conn, {'channel': 'C7', 'ts': '5.0', 'user': 'U1', 'text': 'hi'}
-        )
-        self.assertFalse(AgentTurn.objects.get().settings['tagged'])
+        self.said('message', {'channel': 'C7', 'ts': '5.0', 'user': 'U1', 'text': 'hi'})
+        self.assertFalse(AgentEvent.objects.get().payload['tagged'])
 
-    def test_the_files_of_a_message_are_kept_in_its_turn_s_settings(self):
+    def test_the_files_of_a_message_are_kept_with_it(self):
         files = [{'name': 'a.txt', 'url_private': 'u'}]
         self.trigger('mention')
-        self.mention(ts='1.0')
-        AgentTurn.objects.all().delete()
-        from devtools.tasks import agent_slack_mention
+        self.said('mention', {'channel': 'C9', 'ts': '2.0', 'thread_ts': '2.0', 'user': 'U1',
+                              'text': '<@UBOT> see', 'files': files})  # fmt: skip
+        self.assertEqual(AgentEvent.objects.get().payload['files'], files)
 
-        agent_slack_mention({'team_id': 'T1', 'channel': 'C9', 'ts': '2.0', 'thread_ts': '2.0',
-                             'user': 'U1', 'text': '<@UBOT> see', 'files': files})  # fmt: skip
-        self.assertEqual(AgentTurn.objects.get().settings['files'], files)
-
-    def test_a_tagged_turn_swaps_eyes_for_a_check_or_a_cross_and_an_untagged_one_does_not(self):
-        from devtools import agents, agents_slack
-
+    def test_a_tagged_message_swaps_eyes_for_a_check_or_a_cross_and_an_untagged_one_does_not(self):
         self.trigger('mention')
         self.mention(ts='1.0')
-        agents_slack.on_message(self.conn, {'channel': 'C9', 'ts': '2.0', 'thread_ts': '1.0', 'user': 'U1',
-                                            'text': 'thanks'})  # fmt: skip
+        self.reply({'channel': 'C9', 'thread_ts': '1.0', 'user': 'U1'}, '2.0', 'thanks')
         self.mention(ts='3.0', thread_ts='1.0')
-        turns = list(AgentTurn.objects.order_by('id'))
-        for turn, status in zip(turns, ('done', 'done', 'failed'), strict=True):
-            agents.settle(
-                turn, AgentTurn.Status(status), final='ok' if status == 'done' else '', error='x'
-            )
+        first = AgentTurn.objects.get()
+        agents.settle(first, Status.DONE, final='ok')
+        both = AgentTurn.objects.exclude(pk=first.pk).get()  # the two that waited, in one run
+        agents.settle(both, Status.FAILED, error='x')
         seen = []
         with mock.patch.object(agents_slack, '_api') as api:
-            for turn in turns:
+            for turn in (first, both):
                 api.reset_mock()
                 turn.refresh_from_db()
                 agents_slack.reply(turn)
-                seen.append([(c.args[1], c.kwargs['name']) for c in api.call_args_list])
-        eyes = ('reactions.remove', 'eyes')
-        self.assertEqual(seen, [[eyes, ('reactions.add', 'white_check_mark')], [],
-                                [eyes, ('reactions.add', 'x')]])  # fmt: skip
+                seen.append([(c.kwargs['timestamp'], c.kwargs['name']) for c in api.call_args_list])
+        self.assertEqual(seen, [[('1.0', 'eyes'), ('1.0', 'white_check_mark')],
+                                [('3.0', 'eyes'), ('3.0', 'x')]])  # fmt: skip
 
 
 class SlackEditTests(SlackCase):
     def edit(self, old, new, ts='2.0', thread_ts='1.0'):
-        from devtools import agents_slack
-
-        agents_slack.on_message(self.conn, {'channel': 'C9', 'ts': ts, 'thread_ts': thread_ts,
-                                            'user': 'U1', 'text': new, 'edited_from': old})  # fmt: skip
+        self.said('message', {'channel': 'C9', 'ts': ts, 'thread_ts': thread_ts, 'user': 'U1',
+                              'text': new, 'edited_from': old})  # fmt: skip
 
     def test_an_edit_in_an_agent_s_thread_reaches_it_with_the_old_text_and_leave_to_pass(self):
-        from devtools import agents_slack
-
         self.trigger('mention')
         self.mention(ts='1.0')
         self.slack.add_reaction.reset_mock()
         self.edit('the logs?', 'the metrics?')
-        turn = AgentTurn.objects.latest('id')
-        self.assertEqual(AgentTurn.objects.count(), 2)
-        self.assertIn('the metrics?', turn.prompt)
-        self.assertIn('which said: "the logs?"', turn.prompt)
-        self.assertIn(agents_slack.EDITED, turn.prompt)
-        self.assertFalse(turn.settings['tagged'])
+        said = addressed()
+        self.assertEqual(len(said), 2)
+        self.assertIn('the metrics?', said[1].text)
+        self.assertIn('which said: "the logs?"', said[1].text)
+        self.assertIn(agents_slack.EDITED, said[1].text)
+        self.assertFalse(said[1].payload['tagged'])
         self.slack.add_reaction.assert_not_called()
 
     def test_an_edit_where_no_agent_has_the_thread_does_nothing_and_triggers_stay_quiet(self):
@@ -222,28 +200,26 @@ class SlackEditTests(SlackCase):
         self.trigger('watch')
         self.edit('hi', 'the logs', ts='5.0', thread_ts='5.0')
         self.edit('hi', 'the logs', ts='6.0', thread_ts=None)
-        self.assertFalse(AgentTurn.objects.exists())
+        self.assertEqual(addressed(), [])
 
     def test_an_edit_that_newly_tags_the_bot_is_left_to_app_mention_but_an_old_tag_is_not(self):
         self.trigger('mention')
         self.mention(ts='1.0')
         self.edit('look', '<@UBOT> look')
-        self.assertEqual(AgentTurn.objects.count(), 1)
+        self.assertEqual(len(addressed()), 1)
         self.edit('<@UBOT> look', '<@UBOT> look again')
-        self.assertEqual(AgentTurn.objects.count(), 2)
+        self.assertEqual(len(addressed()), 2)
 
-    def test_an_edit_turn_that_answers_nothing_posts_no_silent_notice(self):
-        from devtools import agents, agents_slack
-
+    def test_an_edit_run_that_answers_nothing_posts_no_silent_notice(self):
         self.trigger('mention')
         self.mention(ts='1.0')
         self.edit('the logs?', 'the metrics?')
         self.edit('the logs?', 'the traces?', ts='3.0')
-        asked, nothing, empty = AgentTurn.objects.order_by('id')
-        agents.settle(asked, AgentTurn.Status.DONE, final='ok')
-        agents.settle(nothing, AgentTurn.Status.DONE, final='NOTHING')
-        agents.settle(empty, AgentTurn.Status.DONE, final='')
-        for t in (asked, nothing, empty):
+        asked = AgentTurn.objects.get()
+        agents.settle(asked, Status.DONE, final='ok')
+        edits = AgentTurn.objects.exclude(pk=asked.pk).get()
+        agents.settle(edits, Status.DONE, final='NOTHING')
+        for t in (asked, edits):
             t.refresh_from_db()
             agents_slack.reply(t)
         self.assertEqual(self.posts, [('C9', '*Helper*\nok', '1.0')])
@@ -251,24 +227,22 @@ class SlackEditTests(SlackCase):
 
 class SilentNoticeTests(SlackCase):
     def test_an_untagged_turn_that_answers_nothing_posts_no_notice_but_a_tagged_one_does(self):
-        from devtools import agents, agents_slack
-        from devtools.tasks import agent_slack_message
-
         self.trigger('mention')
         self.mention(ts='1.0')
-        agent_slack_message({'team_id': 'T1', 'channel': 'C9', 'thread_ts': '1.0', 'user': 'U1',
-                             'ts': '2.0', 'text': 'thanks!'})  # fmt: skip
-        tagged, untagged = AgentTurn.objects.order_by('id')
+        self.said('message', {'channel': 'C9', 'thread_ts': '1.0', 'user': 'U1', 'ts': '2.0',
+                              'text': 'thanks!'})  # fmt: skip
+        tagged = AgentTurn.objects.get()
+        agents.settle(tagged, Status.DONE, final='NOTHING')
+        untagged = AgentTurn.objects.exclude(pk=tagged.pk).get()
+        agents.settle(untagged, Status.DONE, final='NOTHING')
         for t in (tagged, untagged):
-            agents.settle(t, AgentTurn.Status.DONE, final='NOTHING')
             t.refresh_from_db()
             agents_slack.reply(t)
         self.assertEqual(self.posts, [('C9', f'*Helper*\n{agents_slack.SILENT}', '1.0')])
 
 
 class SocketTests(SlackCase):
-    def test_an_event_sent_again_after_a_reconnect_runs_once(self):
-        cache.clear()
+    def test_an_event_sent_again_after_a_reconnect_is_written_once(self):
         event = {'type': 'message', 'channel': 'C9', 'ts': '9.0', 'user': 'U1', 'text': 'hi'}
 
         def req(ts):
@@ -280,11 +254,8 @@ class SocketTests(SlackCase):
             n: mock.Mock()
             for n in ('slack_sdk', 'slack_sdk.socket_mode', 'slack_sdk.socket_mode.response')
         }
-        with (
-            mock.patch.dict('sys.modules', sdk),
-            mock.patch.object(agents_socket.background, 'submit') as submit,
-        ):
+        with mock.patch.dict('sys.modules', sdk):
             for ts in ('9.0', '9.0', '9.1'):
                 agents_socket._on_request('T1', client, req(ts))
-        self.assertEqual(submit.call_count, 2)
+        self.assertEqual(AgentEvent.objects.count(), 2)
         self.assertEqual(client.send_socket_mode_response.call_count, 3)

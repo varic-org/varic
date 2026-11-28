@@ -60,6 +60,14 @@ def record(turn: AgentTurn, ran: bool) -> AgentUsage | None:
         return None
 
 
+def late(turn: AgentTurn, usage) -> None:
+    zero = AgentUsage.objects.filter(turn=turn, input_tokens=0, output_tokens=0)
+    if usage and not turn.usage and zero.exists():
+        AgentTurn.objects.filter(pk=turn.pk).update(usage=usage)
+        turn.usage = usage
+        zero.update(**row_fields(turn))
+
+
 RECENT = 25
 
 

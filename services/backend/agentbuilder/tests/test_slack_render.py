@@ -56,6 +56,29 @@ class ToMrkdwnTests(SimpleTestCase):
         self.assertIn('https://github.com/o/r/pull/5', out)
 
 
+class ToMrkdwnForAgentsTests(SimpleTestCase):
+    def test_mentions_and_channel_links_stay_when_asked_and_broadcasts_do_not(self):
+        text = 'ping <@U1> in <#C1|ops> or <#C2>, not <!here>'
+        self.assertEqual(
+            to_mrkdwn(text, mentions=True), 'ping <@U1> in <#C1|ops> or <#C2>, not &lt;!here&gt;'
+        )
+        self.assertIn('&lt;@U1&gt;', to_mrkdwn('<@U1>'))
+
+    def test_slack_links_and_group_mentions_stay_when_asked(self):
+        text = 'see <https://x.io/a?b=1&c=2|the doc>, <mailto:a@b.co> and <!subteam^S1|@oncall>'
+        self.assertEqual(to_mrkdwn(text, mentions=True), text)
+        self.assertEqual(to_mrkdwn('<!channel> <!everyone|x>', mentions=True),
+                         '&lt;!channel&gt; &lt;!everyone|x&gt;')  # fmt: skip
+
+    def test_a_bare_broadcast_word_is_defused(self):
+        out = to_mrkdwn('@here and @channel and @everyone, mail me@here.com', mentions=True)
+        self.assertEqual(out, '@​here and @​channel and @​everyone, mail me@here.com')
+
+    def test_code_is_left_alone_but_escaped(self):
+        out = to_mrkdwn('**a** `x <y> **z**`\n```py\nif a<b: **k**\n```', mentions=True)
+        self.assertEqual(out, '*a* `x &lt;y&gt; **z**`\n```\nif a&lt;b: **k**\n```')
+
+
 class SlackBodyTests(SimpleTestCase):
     def test_pr_url_wins(self):
         self.assertIn('http://pr/1', _slack_body({'pr_url': 'http://pr/1', 'run_status': 'done'}))

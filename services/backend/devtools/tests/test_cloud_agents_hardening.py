@@ -285,16 +285,34 @@ class ScheduleContinuityTests(AgentCase):
 
     def test_a_schedule_set_to_continue_goes_on_in_one_chat(self):
         from devtools import agents_triggers
+        from devtools.models import AgentEvent
 
         t = self.schedule(**{'continue': True})
-        first, second = agents_triggers.fire(t), agents_triggers.fire(t)
-        self.assertEqual(second.session, first.session)
+        first = agents_triggers.fire(t)
+        self.assertIsNone(agents_triggers.fire(t))  # it waits for the first run
+        self.assertEqual(AgentEvent.objects.get(status='pending').session, first.session)
         self.assertEqual(
             self.client.delete(
                 f'/api/agents/{self.agent["id"]}/sessions/{first.session}/'
             ).status_code,
             409,  # its turns are still queued: a running chat is not deleted
         )
+
+    def test_test_runs_a_trigger_that_is_off_and_says_why_when_nothing_runs(self):
+        from unittest import mock
+
+        from devtools import this_computer
+        from devtools.models import AgentTrigger
+
+        t = self.schedule()
+        AgentTrigger.objects.filter(pk=t.pk).update(enabled=False)
+        r = self.post(f'/api/agents/triggers/{t.pk}/test/', {})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIsNotNone(r.json()['turn_id'])
+        with mock.patch.object(this_computer, 'may_run', return_value=False):
+            r = self.post(f'/api/agents/triggers/{t.pk}/test/', {})
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn('does not run here', r.json()['detail'])
 
     def test_without_it_each_run_is_a_new_chat_and_a_bad_value_is_refused(self):
         from devtools import agents_triggers

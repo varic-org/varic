@@ -11,8 +11,6 @@ while leaving the session history in place.
 
 import json
 import os
-import shutil
-import subprocess
 import uuid
 from pathlib import Path
 
@@ -26,78 +24,44 @@ from .codex_trust import (  # noqa: F401
     check_codex_trust,
     codex_trust,
 )
-from .proc import FLAGS, base_env
+from .harness_cli import (  # noqa: F401
+    BOX_HOME,
+    INSTALL,
+    NPM,
+    command,
+    gate_file,
+    gate_hooks,
+    health,
+    host_command,
+    tools_file,
+)
+from .proc import FLAGS, base_env  # noqa: F401
 
-INSTALL = {
-    'pi': 'npm install -g @earendil-works/pi-coding-agent (Node >= 22.19)',
-    'claude': 'npm install -g @anthropic-ai/claude-code',
-    'codex': 'npm install -g @openai/codex',
-}
-
-
-GATE_DIR = Path(__file__).parent
 PI_EXTRAS = ['codemode', 'tool_search']
-BOX_HOME = '/agent/home'
+PI_RULES = ('Run tool calls that do not depend on each other in parallel. Match the style of the '
+            "surrounding code. A change you did not make is another person's work: do not revert it.")  # fmt: skip
+PI_OPENING = (
+    'You are an agent in Varic. Do the job below, using the tools you have when it needs them.'
+)
 
 
-def gate_file(harness, home, name, source):
-    shutil.copyfile(GATE_DIR / source, Path(home, name))
-    return f'{BOX_HOME}/{name}' if harness.box else str(Path(home, name))
-
-
-def tools_file(harness, home, name, source):
-    varic_tools.write_tools(home, harness.tool_groups)
-    return gate_file(harness, home, name, source)
-
-
-def gate_hooks(command, events=('PreToolUse',)):
-    """The gate as a hook on every tool (claude and codex read the same shape)."""
-    hook = {'type': 'command', 'command': command, 'timeout': 7200}
-    return {'hooks': {e: [{'matcher': '.*', 'hooks': [hook]}] for e in events}}
-
-
-def command(name):
-    path = shutil.which(os.environ.get(f'VARIC_{name.upper()}_BIN') or name)
-    if not path:
-        raise Unavailable(f'{name} is not installed. Install it with: {INSTALL[name]}')
-    if name == 'pi' and os.name == 'nt' and path.lower().endswith(('.cmd', '.bat')):
-        # npm's .cmd shim goes through cmd.exe quoting; run the JS entry directly.
-        pkg = Path(path).parent / 'node_modules/@earendil-works/pi-coding-agent'
-        entry = pkg / json.loads((pkg / 'package.json').read_text())['bin']['pi']
-        return [shutil.which('node') or 'node', str(entry)]
-    return [path]
-
-
-def host_command(name, agent, on_box=False):
-    try:
-        return command(name)
-    except Unavailable as exc:
-        if on_box:
-            raise Unavailable(f'{name} is not installed on this worker. Its owner can re-run the '
-                              'installer (install_host_agent.sh upgrade).') from None  # fmt: skip
-        if agent.get('sandbox', True):
-            raise
-        raise Unavailable(f'{exc}. Or turn the sandbox on: it has every CLI.') from None
-
-
-def health():
-    out = {}
-    for name in INSTALL:
-        try:
-            argv = command(name)
-            # stdin closed: Pi reads a piped stdin as input and would wait out the timeout.
-            run = subprocess.run(argv + ['--version'], capture_output=True, timeout=15,
-                                 stdin=subprocess.DEVNULL, creationflags=FLAGS)  # fmt: skip
-            version = run.stdout.decode(errors='replace').strip() or None
-            out[name] = {'installed': True, 'version': version, 'bin': argv[-1], 'message': ''}
-        except (Unavailable, OSError, subprocess.SubprocessError) as exc:
-            out[name] = {'installed': False, 'version': None, 'bin': None, 'message': str(exc)}
-    return out
+def _reasoning(models_json):
+    """Pi's models.json with each listed model marked as one that thinks: Pi sends
+    `--thinking` (`off` included) only to such a model."""
+    data = json.loads(models_json)
+    for entry in data['providers'].values():
+        entry['models'] = [{**m, 'reasoning': True} for m in entry.get('models') or ()]
+    return json.dumps(data)
 
 
 class Pi:
     usage_per_turn = False  # usage arrives with each model call
     abort = {'type': 'abort'}
+    ask_again = {
+        'type': 'prompt',
+        'message': 'I see only your reply, never your thinking, and your reply was empty. '
+        'Write your answer to my last message as your reply now, without calling a tool.',
+    }
     box = ''
     gate = ''
     tools_url, tool_groups = '', ()
@@ -109,6 +73,8 @@ class Pi:
 
     def spawn_args(self, agent, login, home, resume=None):
         for name, text in login.files.items():
+            if name == 'models.json' and agent.get('effort'):
+                text = _reasoning(text)
             Path(home, name).write_text(text)
         self.files = list(login.files)
         # `--session-id` opens the chat's session, or creates it on the first message. Pi keeps
@@ -117,12 +83,13 @@ class Pi:
         env = {**base_env(), **login.env, 'PI_CODING_AGENT_DIR': home, 'PI_SKIP_VERSION_CHECK': '1'}
         args = [*(self.argv or command('pi')), '--mode', 'rpc',
                 '--session-dir', str(Path(home, 'sessions')), '--session-id', self.session_id,
-                '-nc', '-ne', '-ns', '--skill', str(Path(home, 'skills')), '-np', '--no-approve',
+                '-ne', '-ns', '--skill', str(Path(home, 'skills')), '-np', '--no-approve',
                 '--provider', login.provider]  # fmt: skip
         if agent['model']:
             args += ['--model', agent['model']]
-        if agent['instructions']:
-            args += ['--append-system-prompt', agent['instructions']]
+        # Replaces only Pi's opening "expert coding assistant" line; its tool notes stay.
+        opening = '\n\n'.join(filter(None, [PI_OPENING, agent['instructions']]))
+        args += ['--system-prompt', opening, '--append-system-prompt', PI_RULES]
         if agent.get('effort'):
             args += ['--thinking', agent['effort']]
         if self.gate:
@@ -160,6 +127,11 @@ class Pi:
         return {'input': u.get('input', 0) + cached + u.get('cacheWrite', 0), 'cached': cached,
                 'output': u.get('output', 0), 'cost': (u.get('cost') or {}).get('total', 0)}  # fmt: skip
 
+    def context(self, e):
+        """What the model held at this call: its whole input plus what it wrote."""
+        used = self.usage(e)
+        return used and {'context': used['input'] + used['output']}
+
     def model(self, e):
         m = e.get('message') or {}
         if e.get('type') == 'message_end' and m.get('role') == 'assistant':
@@ -167,7 +139,7 @@ class Pi:
 
     def steps(self, e):
         step = events.map_event(e)
-        return [step] if step else []
+        return [*events.thinking(e), *([step] if step else [])]
 
     def done(self, e):
         return e.get('type') == 'agent_settled'
@@ -183,7 +155,7 @@ CLAUDE_TOOLS = {'read': 'Read', 'ls': 'Glob', 'find': 'Glob', 'grep': 'Grep',
 
 class Claude:
     usage_per_turn = True  # one usage for the whole turn, at its result
-    abort = None
+    abort = ask_again = None  # its stdin is closed once the prompt is in
     box = ''
     gate = ''
     tools_url, tool_groups = '', ()
@@ -224,7 +196,7 @@ class Claude:
                 '--strict-mcp-config',
             ]
             env['MCP_TOOL_TIMEOUT'] = '7200000'  # ms
-        if agent.get('effort'):  # claude has no 'minimal'
+        if agent.get('effort') not in ('', None, 'off'):  # 'off' is Pi's; claude has no 'minimal'
             args += ['--effort', {'minimal': 'low'}.get(agent['effort'], agent['effort'])]
         return args, env
 
@@ -246,6 +218,17 @@ class Claude:
                 'cached': cached, 'output': u.get('output_tokens', 0),
                 'cost': e.get('total_cost_usd', 0)}  # fmt: skip
 
+    def context(self, e):
+        """Each reply's usage is one call's; the result names the model's window."""
+        if e.get('type') == 'result':
+            windows = [m.get('contextWindow') or 0 for m in (e.get('modelUsage') or {}).values()]
+            return {'window': max(windows)} if any(windows) else None
+        u = (e.get('message') or {}).get('usage') if e.get('type') == 'assistant' else None
+        if not u:
+            return None
+        return {'context': u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0)
+                + u.get('cache_creation_input_tokens', 0) + u.get('output_tokens', 0)}  # fmt: skip
+
     def model(self, e):
         """The model the CLI starts on (init), then the one each reply came from."""
         if e.get('type') == 'system' and e.get('subtype') == 'init':
@@ -257,7 +240,9 @@ class Claude:
         t, out = e.get('type'), []
         self.session_id = e.get('session_id') or self.session_id
         for c in (e.get('message') or {}).get('content') or []:
-            if t == 'assistant' and c.get('type') == 'text' and c.get('text'):
+            if t == 'assistant' and c.get('type') == 'thinking' and c.get('thinking'):
+                out.append(('thinking', 'assistant', {'text': c['thinking']}))
+            elif t == 'assistant' and c.get('type') == 'text' and c.get('text'):
                 out.append(('model_text', 'assistant', {'text': c['text']}))
             elif t == 'assistant' and c.get('type') == 'tool_use':
                 self.names[c['id']] = c['name']
@@ -269,7 +254,8 @@ class Claude:
                 out.append(('tool_result', name, {'id': c['tool_use_id'], 'text': text,
                                                   'error': c.get('is_error')}))  # fmt: skip
         if t == 'result' and e.get('is_error'):
-            out.append(('error', 'claude', {'message': e.get('result') or e.get('subtype')}))
+            message = events.readable(e.get('result') or e.get('subtype') or '')
+            out.append(('error', 'claude', {'message': message}))
         return out
 
     def done(self, e):
@@ -288,7 +274,7 @@ BRIEF_NOW = 'Your instructions have changed. From now on, follow these:'
 
 class Codex:
     usage_per_turn = True  # one usage for the whole turn, at turn.completed
-    abort = None
+    abort = ask_again = None
     box = ''
     gate = ''
     tools_url, tool_groups = '', ()
@@ -308,7 +294,7 @@ class Codex:
         had = brief.read_text(encoding='utf-8') if resume and brief.exists() else None
         self.instructions = given if resume and had != given else ''
         self.brief = given
-        self.session_id = resume
+        self.session_id, self.home = resume, home
         # `turn.completed` counts the whole thread; the last turn's totals give this turn's share.
         totals = Path(home, 'usage.json')
         self.prior = json.loads(totals.read_text()) if resume and totals.exists() else {}
@@ -352,7 +338,7 @@ class Codex:
                 *(['resume'] if resume else []), '--json', '--skip-git-repo-check',
                 *([] if self.box else ['--ignore-rules']),
                 '-c', f'sandbox_mode="{sandbox}"',  # `exec resume` has no --sandbox flag
-                '-c', 'project_doc_max_bytes=0', '-c', 'tools.web_search=false',
+                '-c', 'project_doc_fallback_filenames=["CLAUDE.md"]', '-c', 'tools.web_search=false',
                 # Off: a fresh CODEX_HOME otherwise git-clones the plugin marketplace before the
                 # turn starts (hung for minutes), and the agent gets only the tools varic grants.
                 *off]  # fmt: skip
@@ -380,7 +366,7 @@ class Codex:
             args += ['-c', f'developer_instructions={json.dumps(given)}']
         if agent['model']:
             args += ['-m', agent['model']]
-        if agent.get('effort'):  # codex tops out at xhigh
+        if agent.get('effort') not in ('', None, 'off'):  # 'off' is Pi's; codex tops out at xhigh
             level = {'max': 'xhigh'}.get(agent['effort'], agent['effort'])
             args += ['-c', f'model_reasoning_effort="{level}"']
         return args + [*([resume] if resume else []), '-'], env  # '-': the prompt on stdin
@@ -400,6 +386,33 @@ class Codex:
         self.totals = {'input': u.get('input_tokens', 0), 'cached': u.get('cached_input_tokens', 0),
                        'output': u.get('output_tokens', 0)}  # fmt: skip
         return {k: v - self.prior.get(k, 0) for k, v in self.totals.items()}
+
+    def context(self, e):
+        """`codex exec --json` counts only totals: the session file has each call and the window."""
+        if e.get('type') != 'turn.completed' or not self.session_id:
+            return None
+        sessions = Path(self.home, 'codex-home', 'sessions')
+        files = sorted(sessions.glob(f'*/*/*/rollout-*{self.session_id}.jsonl'))
+        try:  # codex may still be writing it; the turn's answer does not depend on this
+            text = files[-1].read_text(encoding='utf-8', errors='replace') if files else ''
+            lines = text.splitlines()
+        except OSError:
+            return None
+        calls = []  # this turn's: the file holds the whole thread
+        for line in lines:
+            try:
+                p = json.loads(line).get('payload') or {}
+            except ValueError:
+                continue
+            if p.get('type') == 'task_started':
+                calls = []
+            elif p.get('type') == 'token_count' and p.get('info'):
+                calls.append(p['info'])
+        if not calls:
+            return None
+        held = [(c.get('last_token_usage') or {}).get('total_tokens', 0) for c in calls]
+        return {'context': held[-1], 'window': calls[-1].get('model_context_window') or 0,
+                'first': held[0]}  # fmt: skip
 
     def model(self, e):
         return None  # `codex exec --json` names no model: the turn keeps the one it asked for

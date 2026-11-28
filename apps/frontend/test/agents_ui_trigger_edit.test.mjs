@@ -138,3 +138,17 @@ test('Cron shows its next runs', async () => {
   assert.match(text(h.tree), /Next runs: \S.*·.*·/)
   h.unmount()
 })
+
+test('Test it on a router opens the run on the agent the router sends to', async () => {
+  const { service } = formService()
+  service.slack = async () => ({ connected: true, channels: [{ id: 'C1', name: 'bugs' }] })
+  const runs = []
+  const { TriggerForm } = await loadWith('TriggerForm.tsx', service)
+  const router = trigger(5, 1, { kind: 'router', config: { channel_id: 'C1', routes: [{ agent_id: 2, name: 'Bugs' }] } })
+  const h = mount(TriggerForm, { ...noop, agents, projectId: 2, trigger: router, onRun: (...a) => runs.push(a) })
+  await h.settle()
+  button(h.tree, 'Test it').props.onClick()
+  await h.settle()
+  assert.deepEqual(runs, [[2, 9]])
+  h.unmount()
+})

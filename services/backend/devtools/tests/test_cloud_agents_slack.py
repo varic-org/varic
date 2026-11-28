@@ -20,14 +20,16 @@ from django.utils import timezone  # noqa: E402
 
 # bound to the real _name before setUp patches it
 from devtools import agents_slack_tools  # noqa: E402, F401
-from devtools.models import AgentTrigger, AgentTurn  # noqa: E402
+from devtools.models import AgentTurn  # noqa: E402
 from devtools.tests.test_cloud_agents import AgentCase, _bearer  # noqa: E402
 
 
 class SlackCase(AgentCase):
     def setUp(self):
         super().setUp()
-        from unittest import mock
+        from django.core.cache import cache
+
+        cache.clear()  # channel info is cached by connection id, and ids repeat across tests
 
         from agentbuilder.models import Connection
 
@@ -43,7 +45,9 @@ class SlackCase(AgentCase):
         client.post_message.side_effect = lambda ch, text, thread_ts=None: self.posts.append(
             (ch, text, thread_ts)
         )
-        client.replies.return_value = [{'text': 'earlier'}, {'text': 'now'}]
+        client.replies.return_value = [
+            {'ts': '2.0', 'text': 'earlier'}, {'ts': '3.0', 'text': 'now'}
+        ]  # fmt: skip
         client.token = 'xoxb-1'
         self.slack = client
         self.addCleanup(slack.stop)
@@ -67,13 +71,22 @@ class SlackCase(AgentCase):
         self.assertEqual(r.status_code, 200, r.content)
         return r.json()
 
-    def mention(self, ts='1.0', thread_ts=None, text='<@UBOT> look at the logs'):
-        from devtools.tasks import agent_slack_mention
+    def said(self, kind, event):
+        """A Slack event of team T1 as the app receives it, then the inbox's worker."""
+        from devtools import agents_inbox
+        from devtools import agents_inbox_keys as keys
 
+        event = {'team_id': 'T1', **event}
+        key = keys.slack(
+            kind, 'T1', event.get('channel'), event.get('ts'), event.get('edited_from')
+        )
+        agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**event, 'kind': kind})
+        agents_inbox.drain()
+
+    def mention(self, ts='1.0', thread_ts=None, text='<@UBOT> look at the logs'):
         # as the Slack webhook sends it: a top-level mention is its own thread
-        event = {'team_id': 'T1', 'channel': 'C9', 'ts': ts, 'thread_ts': thread_ts or ts,
-                 'user': 'U1', 'text': text}  # fmt: skip
-        return agent_slack_mention(event)
+        self.said('mention', {'channel': 'C9', 'ts': ts, 'thread_ts': thread_ts or ts,
+                              'user': 'U1', 'text': text})  # fmt: skip
 
 
 class SlackAgentTests(SlackCase):
@@ -103,7 +116,6 @@ class SlackAgentTests(SlackCase):
         self.assertEqual(
             (turn.prompt, turn.reply_to['thread_ts']), ('Nishit <@U1>: look at the logs', '1.0')
         )
-        from unittest import mock
 
         inline = mock.patch('core.background.submit', side_effect=lambda task, *a: task(*a))
         with inline, self.captureOnCommitCallbacks(execute=True):
@@ -115,7 +127,6 @@ class SlackAgentTests(SlackCase):
         self.assertEqual(follow.session, turn.session)
 
     def test_any_channel_answers_everywhere_and_a_named_channel_wins(self):
-        from devtools import agents_slack
 
         self.trigger('mention', channel_id='*')
         other = self.post('/api/agents/', {'name': 'Ops', 'project_id': self.project.id,
@@ -123,18 +134,16 @@ class SlackAgentTests(SlackCase):
         self.post('/api/agents/triggers/', {'agent_id': other['id'], 'kind': 'mention',
                                             'config': {'channel_id': 'C9', 'channel_name': 'ops'}})  # fmt: skip
         self.mention(ts='1.0')  # in C9: the trigger naming it
-        from unittest import mock
 
         info = mock.Mock(json=lambda: {'ok': True, 'channel': {'name': 'random'}})
         with mock.patch('requests.get', return_value=info):
-            agents_slack.on_mention(self.conn, {'channel': 'C7', 'ts': '2.0', 'text': '<@UBOT> hi'})
+            self.said('mention', {'channel': 'C7', 'ts': '2.0', 'text': '<@UBOT> hi'})
         turns = AgentTurn.objects.order_by('id')
         self.assertEqual([(t.agent_id, t.origin) for t in turns],
                          [(other['id'], 'Slack #ops'), (self.agent['id'], 'Slack #random')])  # fmt: skip
         self.slack.add_reaction.assert_called_with('C7', '2.0', 'eyes')
 
     def test_a_slack_turn_has_slack_tools_that_varic_runs(self):
-        from unittest import mock
 
         self.trigger('mention', channel_name='ops')
         self.mention()
@@ -143,7 +152,7 @@ class SlackAgentTests(SlackCase):
         self.assertEqual(
             spec['varic_tools'], ['slack', 'jobs', 'chats', 'memory']
         )  # no GitHub token in this project
-        self.assertIn('slack_ tools', spec['agent']['instructions'])
+        self.assertIn('slack_ tools', spec['prompt'])
         answers = {
             'conversations.replies': {
                 'messages': [{'ts': '1.0', 'user': 'U1', 'text': 'ask <@U2>'}]
@@ -185,7 +194,8 @@ class SlackAgentTests(SlackCase):
             self.assertEqual(ask('slack_find_user', name='@ashwani'),
                              {'text': 'Ashwani Kumar (Ashwani Kumar) <@U2>'})  # fmt: skip
             # its answer goes to the thread anyway: posting there too would say it twice
-            self.assertIn('Not posted', ask('slack_post', text='merge it')['text'])
+            # refused, as an error: the run has not spoken, so it is asked for its answer
+            self.assertIn('Not posted', ask('slack_post', text='merge it')['error'])
             self.assertEqual(ask('slack_react', emoji=':eyes:'), {'text': 'Reacted :eyes:.'})
             self.assertEqual(
                 ask('slack_post', text='shipped', channel='#releases'), {'text': 'Posted.'}
@@ -252,7 +262,6 @@ class SlackAgentTests(SlackCase):
         )
 
     def test_one_trigger_answers_a_message_the_newest_a_router_first(self):
-        from unittest import mock
 
         body = {'project_id': self.project.id, 'provider': 'openrouter', 'model': 'm:free'}
         b = self.post('/api/agents/', {**body, 'name': 'B'}).json()
@@ -272,13 +281,14 @@ class SlackAgentTests(SlackCase):
                         return_value=mock.Mock(text='{"route": 1, "confidence": 0.9}')):  # fmt: skip
             self.mention(ts='3.0')  # a new thread: the router picks
         self.mention(ts='4.0', thread_ts='1.0', text='<@UBOT> still you?')  # B's thread stays B's
-        self.assertEqual([t.agent_id for t in AgentTurn.objects.order_by('id')],
+        self.assertEqual([e.agent_id for e in addressed()],
                          [b['id'], b['id'], self.agent['id'], b['id']])  # fmt: skip
 
     def test_a_plain_reply_in_an_agents_thread_reaches_it_without_a_trigger(self):
         from devtools.tasks import agent_slack_message
 
         t = self.trigger('mention')
+        self.slack.replies.return_value = []
         self.mention(ts='1.0')
         msg = {'team_id': 'T1', 'channel': 'C9', 'user': 'U1'}
         agent_slack_message({**msg, 'ts': '2.0', 'thread_ts': '1.0', 'text': 'any pending PRs?'})
@@ -289,16 +299,16 @@ class SlackAgentTests(SlackCase):
         agent_slack_message(
             {**msg, 'ts': '4.0', 'thread_ts': '1.0', 'text': 'and now?'}
         )  # trigger gone
-        turns = list(AgentTurn.objects.order_by('id'))
+        said = addressed()  # the run, and the two that wait for it
         self.assertEqual(
-            [x.prompt for x in turns],
+            [x.text for x in said],
             [
                 'Nishit <@U1>: look at the logs',
                 'Nishit <@U1>: any pending PRs?',
                 'Nishit <@U1>: and now?',
             ],
         )
-        self.assertEqual({x.session for x in turns}, {turns[0].session})  # one chat
+        self.assertEqual({x.session for x in said}, {said[0].session})  # one chat
 
     def test_a_channel_without_an_agent_trigger_keeps_the_workflow(self):
         from devtools import agents_slack
@@ -317,7 +327,6 @@ class SlackAgentTests(SlackCase):
         self.assertEqual(AgentTurn.objects.filter(agent_id=self.agent['id']).count(), 1)
 
     def test_a_router_picks_an_agent_or_asks(self):
-        from unittest import mock
 
         body = {
             'name': 'Releases',
@@ -340,7 +349,6 @@ class SlackAgentTests(SlackCase):
         self.assertIn('Which of these did you mean?', self.posts[-1][1])
 
     def test_router_try_classifies_without_running(self):
-        from unittest import mock
 
         routes = [{'name': 'Bugs', 'agent_id': self.agent['id']}]
         body = {
@@ -367,125 +375,13 @@ class SlackAgentTests(SlackCase):
         self.trigger('mention')
         self.mention(ts='1.0')
         self.mention(ts='2.0', thread_ts='1.0', text='<@UBOT> also this')
-        first, second = AgentTurn.objects.filter(agent_id=self.agent['id']).order_by('id')
-        self.assertEqual((second.session, second.status), (first.session, 'queued'))
+        first = AgentTurn.objects.get(agent_id=self.agent['id'])
+        second = addressed()[-1]
+        self.assertEqual((second.session, second.status), (first.session, 'pending'))
 
 
-def jev(*sure):
-    """The project's decision model (Jev, on its OpenRouter key) answering `sure` in turn."""
-    answers = iter(sure)
-    return mock.patch('requests.post', side_effect=lambda *a, **k: mock.Mock(
-        status_code=200, json=lambda: {'answers': {'yes': {'noul': next(answers)}}}))  # fmt: skip
+def addressed():
+    """The events an agent got, oldest first: run, or waiting for its chat's run."""
+    from devtools.models import AgentEvent
 
-
-class WatchTests(SlackCase):
-    def message(self, ts, text, thread_ts=None):
-        from devtools.tasks import agent_slack_message
-
-        agent_slack_message({'team_id': 'T1', 'channel': 'C9', 'user': 'U1', 'ts': ts, 'text': text,
-                             **({'thread_ts': thread_ts} if thread_ts else {})})  # fmt: skip
-
-    def test_a_watched_channel_is_one_chat_and_the_model_skips_the_noise(self):
-        self.trigger('watch', prompt='errors in checkout')
-        with jev(0.9, 0.1, 0.8):
-            self.message('1.0', 'TypeError: cart is undefined')
-            self.message('2.0', 'lunch anyone?')  # needs no attention: no run
-            self.message('3.0', 'checkout 500s again')
-        self.message('4.0', 'and the logs say?', thread_ts='3.0')  # a reply under it: the same chat
-        turns = list(AgentTurn.objects.order_by('id'))
-        self.assertEqual(len(turns), 3)
-        self.assertEqual({t.session for t in turns}, {turns[0].session})
-        self.assertIn('TypeError: cart is undefined', turns[0].prompt)
-        self.assertIn('NOTHING', turns[0].prompt)  # a resumed chat still gets the brief
-        self.slack.add_reaction.assert_not_called()  # a watch does not mark what it reads
-
-    def test_words_filter_only_when_switched_on(self):
-        t = self.trigger('watch', prompt='errors', words=['500'])
-        with jev(0.9):
-            self.message('1.0', 'TypeError: cart is undefined')  # no 500, still sent
-        t_row = AgentTrigger.objects.get(id=t['id'])
-        t_row.config = {**t_row.config, 'only_words': True}
-        t_row.save()
-        with jev(0.9):
-            self.message('2.0', 'lunch anyone?')  # not sent: no word, no model call
-            self.message('3.0', 'checkout 500s')
-        self.assertEqual(AgentTurn.objects.count(), 2)
-
-    def test_a_mention_in_a_watch_thread_stays_with_its_agent(self):
-        from devtools.tasks import agent_slack_mention
-
-        self.trigger('watch', prompt='errors')
-        with jev(0.9):
-            self.message('1.0', 'payments failing')
-        event = {'team_id': 'T1', 'channel': 'C9', 'ts': '2.0', 'thread_ts': '1.0', 'user': 'U1',
-                 'text': '<@UBOT> and now?', 'workflow_otherwise': True}  # fmt: skip
-        with mock.patch('agentbuilder.tasks.process_slack_mention') as workflow:
-            agent_slack_mention(event)
-            agent_slack_mention({**event, 'ts': '3.0', 'thread_ts': '3.0'})  # no agent's: workflow
-        self.assertEqual(AgentTurn.objects.count(), 2)  # the thread's chat took the first
-        workflow.assert_called_once()
-        self.assertEqual(workflow.call_args.args[0]['ts'], '3.0')
-
-    def test_a_decision_model_outage_lets_the_agent_decide(self):
-        import requests
-
-        self.trigger('watch', prompt='errors')
-        with mock.patch('requests.post', side_effect=requests.Timeout('slow')):
-            self.message('1.0', 'payments failing')
-        self.assertEqual(AgentTurn.objects.count(), 1)
-
-    def test_a_broken_watch_stays_quiet_in_the_channel(self):
-        from devtools import agents, agents_slack
-
-        self.trigger('watch', prompt='errors')
-        with jev(0.9):
-            self.message('1.0', 'payments failing')
-        turn = AgentTurn.objects.get()
-        agents.settle(turn, AgentTurn.Status.FAILED, error='the box went away')
-        turn.refresh_from_db()
-        agents_slack.reply(turn)
-        type(self.project).objects.filter(pk=self.project.pk).update(deleted_at=timezone.now())
-        with jev(0.9):
-            self.message('2.0', 'payments failing again')  # cannot start: said nowhere
-        self.assertEqual(self.posts, [])
-
-    def test_nothing_posts_nothing_and_a_real_answer_lands_in_the_thread(self):
-        from devtools import agents
-
-        self.trigger('watch', prompt='errors')
-        with jev(0.9, 0.9):
-            self.message('1.0', 'deploy finished')
-            self.message('2.0', 'payments failing')
-        quiet, loud = AgentTurn.objects.order_by('id')
-        agents.settle(quiet, AgentTurn.Status.DONE, final='NOTHING')
-        agents.settle(loud, AgentTurn.Status.DONE, final='Looks like the card API is down.')
-        from devtools import agents_slack
-
-        quiet.refresh_from_db()
-        loud.refresh_from_db()
-        agents_slack.reply(quiet)
-        agents_slack.reply(loud)
-        self.assertEqual(self.posts, [('C9', '*Helper*\nLooks like the card API is down.', '2.0')])
-
-    def test_the_agent_starts_and_stops_a_watch_itself(self):
-        self.trigger('mention')
-        self.mention()
-        work = self.claim()
-        url = f'/api/devtools/host/work/{work}/agent/tools/'
-        info = mock.Mock(json=lambda: {'ok': True, 'channel': {'name': 'errors'}})
-        with (
-            mock.patch('requests.request', return_value=info),
-            mock.patch('requests.get', return_value=info),
-        ):
-            on = self.post(url, {'tool': 'slack_watch', 'input': {'job': 'checkout errors', 'words': ['500']}},
-                           **_bearer(self.box)).json()  # fmt: skip
-            self.assertNotIn('error', on, on)
-            t = AgentTrigger.objects.get(kind='watch')
-            self.assertEqual(
-                (t.agent_id, t.config['channel_id'], t.config.get('words')),
-                (self.agent['id'], 'C9', None),  # the agent cannot narrow what reaches it
-            )
-            self.assertIn('Watching #errors', on['text'])
-            off = self.post(url, {'tool': 'slack_unwatch', 'input': {}}, **_bearer(self.box)).json()
-        self.assertIn('Stopped watching #errors', off['text'])
-        self.assertFalse(AgentTrigger.objects.filter(kind='watch').exists())
+    return list(AgentEvent.objects.exclude(agent=None).order_by('id'))

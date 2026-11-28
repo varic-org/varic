@@ -193,9 +193,11 @@ class RebaseEscalationDispatchTest(_SiteDispatchCase):
         self.assertEqual(len(self.claude.calls), 1)
         self.assertEqual(len(self.codex.calls), 0)
         call = self.claude.calls[0]
-        # The old direct call passed exactly prompt/model/env/cwd — everything
-        # else stays on the adapter's defaults, so nothing new may appear here.
-        self.assertEqual(set(call), {'prompt', 'model', 'env', 'cwd'})
+        # The old direct call passed exactly prompt/model/env/cwd. Since #942 the site
+        # also hands run_model the harness's `effort` (None here: no harness), which
+        # run_model forwards because it was passed explicitly. Nothing else may appear.
+        self.assertEqual(set(call), {'prompt', 'model', 'env', 'cwd', 'effort'})
+        self.assertIsNone(call['effort'])
         self.assertEqual(call['model'], 'claude-sonnet-4-6')
         self.assertEqual(call['cwd'], '/tmp/wt')
         self.assertIn('git rebase run-branch', call['prompt'])

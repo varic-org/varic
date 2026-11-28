@@ -27,37 +27,33 @@ def post_agent_reply(turn_id):
             reply(turn)
 
 
-def _slack(event):
-    """The Slack row this event is for, when its workspace's work runs here (`this_computer`)."""
-    from agentbuilder.tasks_slack import _resolve_slack_connection
+@shared_task(name='devtools.tasks.drain_agent_events')
+def drain_agent_events():
+    """The inbox's wake: waiting agent events become runs (`agents_inbox.drain`)."""
+    from ..agents_inbox import drain
 
-    conn = _resolve_slack_connection(event.get('team_id'), event.get('channel'))
-    return conn if conn is not None and this_computer.may_run(conn) else None
+    return f'started {drain()} agent run(s)'
 
 
-@shared_task(name='devtools.tasks.agent_slack_mention')
-def agent_slack_mention(event):
-    """An @mention: an agent takes it when its trigger or its thread says so. From the hosted
-    webhook (`workflow_otherwise`), one no agent takes goes to the Slack workflow instead."""
-    from agentbuilder.tasks import process_slack_mention
-
-    from ..agents_slack import on_mention
+def _slack_event(kind, event):
+    from .. import agents_inbox
+    from .. import agents_inbox_keys as keys
 
     event = dict(event)
-    otherwise = event.pop('workflow_otherwise', False)
-    taken = False
-    if (conn := _slack(event)) is not None:
-        with this_computer.acting_for(conn):
-            taken = on_mention(conn, event)
-    if not taken and otherwise:
-        process_slack_mention(event)
+    if event.pop('workflow_otherwise', False):
+        event['otherwise'] = 'workflow'
+    key = keys.slack(kind, event.get('team_id'), event.get('channel'), event.get('ts'),
+                     event.get('edited_from'))  # fmt: skip
+    agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**event, 'kind': kind})
+    agents_inbox.drain()  # a task: it is the worker
+
+
+# One release: a message or ledger row the earlier version wrote still lands in the inbox.
+@shared_task(name='devtools.tasks.agent_slack_mention')
+def agent_slack_mention(event):
+    _slack_event('mention', event)
 
 
 @shared_task(name='devtools.tasks.agent_slack_message')
 def agent_slack_message(event):
-    """A plain channel message from varic's Slack app: `match` agent triggers."""
-    from ..agents_slack import on_message
-
-    if (conn := _slack(event)) is not None:
-        with this_computer.acting_for(conn):
-            on_message(conn, event)
+    _slack_event('message', event)

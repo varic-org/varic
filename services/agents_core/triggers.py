@@ -82,7 +82,8 @@ def next_fire(config, after):
         every = config['every']
         if type(every) is not int or not MIN_EVERY <= every <= MAX_EVERY:
             raise ValueError(f'Repeat every {MIN_EVERY} minutes to 7 days, in whole minutes.')
-        return local.replace(second=0, microsecond=0) + timedelta(minutes=every)
+        step = after.astimezone(UTC).replace(second=0, microsecond=0) + timedelta(minutes=every)
+        return step.astimezone(local.tzinfo)
     if 'cron' in config:
         if not isinstance(config['cron'], str):
             raise ValueError('A cron schedule has five fields: minute hour day month weekday.')
@@ -96,9 +97,15 @@ def next_fire(config, after):
     for offset in range(8):
         day = local + timedelta(days=offset)
         at = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        if DAYS[at.weekday()] in days and at > local:
+        if DAYS[at.weekday()] in days and _later(at, after):
             return at
     raise ValueError('That schedule never fires.')
+
+
+def _later(at, after):
+    """Whether wall-clock `at` comes after `after` on the real clock: Python compares two times of
+    one zone by their wall clock, so a time in an hour that happens twice would pass as later."""
+    return at.astimezone(UTC) > after.astimezone(UTC)
 
 
 def _moment(text):
@@ -129,6 +136,10 @@ def _field(text, lo, hi):
     return out
 
 
+def once_an_hour(cron):
+    return len(_field(cron.split()[0], 0, 59)) == 1
+
+
 def _cron_next(expr, after):
     """The next minute a five-field cron (minute hour day month weekday, 0 or 7 = Sunday)
     matches, strictly after `after`. Day and weekday combine as cron does: either, when both set."""
@@ -154,7 +165,7 @@ def _cron_next(expr, after):
         if day.month in month and day_ok:
             for h in sorted(hour):
                 for m in sorted(minute):
-                    if (at := day.replace(hour=h, minute=m)) >= first:
+                    if _later(at := day.replace(hour=h, minute=m), after):
                         return at
         day += timedelta(days=1)
     raise ValueError('That cron schedule never fires.')

@@ -62,3 +62,12 @@ test('picking a model picks its provider; a server model is stored by its own na
   h.tree.onChange({ model: 'claude-opus-4-8', effort: 'high' })
   assert.deepEqual(picks.at(-1), { provider: 'anthropic', model: 'claude-opus-4-8', effort: 'high' })
 })
+
+test('a server model Test server saw think offers Pi thinking levels; the rest offer none', async () => {
+  const rows = [...ROWS, { id: 'endpoint/qwen3.5', name: 'qwen3.5', provider: 'endpoint', runtime: 'endpoint', capabilities: ['thinks'] }]
+  const { h } = await mountPicker({ rows })
+  const by = Object.fromEntries(h.tree.models.map(m => [m.id, m]))
+  assert.deepEqual(by['endpoint/qwen3.5'].reasoning_levels, ['off', 'low', 'medium', 'high'])
+  assert.equal(by['endpoint/qwen3.5'].default_reasoning_level, 'medium', 'what the model does when nothing is sent')
+  assert.deepEqual(by['endpoint/llama'].reasoning_levels ?? [], [])
+})

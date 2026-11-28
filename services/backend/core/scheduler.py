@@ -13,13 +13,14 @@ every task twice), and raises on a second call in the same process.
 WHEN A TASK IS DUE. `last_run_at` is honoured and written, as beat does: a row is due when it
 has never run, or its interval has passed since `last_run_at`. So the first pass after a
 first boot runs everything once, and a laptop that is opened for two minutes at a time still
-reaps — the interval is measured across restarts, not from each boot. The write is one
+reaps — the interval is measured across restarts, not from each boot. A crontab row is due once
+one of its slots has passed since `last_run_at` (`cron_due`). The write is one
 `UPDATE` per fired task, made BEFORE the task and outside any transaction; the scheduler
 never holds the write lock while a task runs. If the clock went backwards past `last_run_at`
 the row is due, rather than silent until the old time comes round again.
 
 WHAT IS NOT HONOURED: `one_off`, `start_time`, `expires`, queues and routing. No row uses
-them. A crontab, solar or clocked row is reported as an ERROR once per process and skipped,
+them. A solar or clocked row is reported as an ERROR once per process and skipped,
 as is a row naming a task that is not registered.
 
 `DESKTOP_PERIODIC_SKIP` is empty. `reclaim_stale_work` runs: the box agent on this
@@ -61,6 +62,20 @@ def is_due(last, every, now) -> bool:
     return last is None or now < last or now - last >= every
 
 
+def cron_due(crontab, last, now) -> bool:
+    """A crontab row is due once a slot of its five fields has passed since `last`: on the
+    clock, as beat runs it, not one interval after the process happened to start."""
+    from agents_core.triggers import next_fire
+
+    expr = ' '.join((crontab.minute, crontab.hour, crontab.day_of_month, crontab.month_of_year,
+                     crontab.day_of_week))  # fmt: skip
+    return (
+        last is None
+        or now < last
+        or next_fire({'cron': expr, 'tz': str(crontab.timezone)}, last) <= now
+    )
+
+
 def plan(rows, registry, now, fired):
     """Split enabled `PeriodicTask` rows into `(due, problems)`. Pure: no query, no clock.
 
@@ -71,12 +86,12 @@ def plan(rows, registry, now, fired):
     for row in rows:
         if row.task in DESKTOP_PERIODIC_SKIP:
             continue
-        if row.interval is None:
+        if row.interval is None and row.crontab is None:
             problems.append(
                 (
                     (row.id, 'schedule'),
-                    f'periodic task {row.name!r} ({row.task}) has no interval schedule; '
-                    'the desktop scheduler runs interval rows only',
+                    f'periodic task {row.name!r} ({row.task}) has no interval or crontab schedule; '
+                    'the desktop scheduler runs those only',
                 )
             )
             continue
@@ -89,8 +104,11 @@ def plan(rows, registry, now, fired):
                 )
             )
             continue
-        every = timedelta(**{row.interval.period: row.interval.every})
-        if is_due(fired.get(row.id, row.last_run_at), every, now):
+        last = fired.get(row.id, row.last_run_at)
+        if row.crontab is not None:
+            if cron_due(row.crontab, last, now):
+                due.append((row, task))
+        elif is_due(last, timedelta(**{row.interval.period: row.interval.every}), now):
             due.append((row, task))
     return due, problems
 
@@ -109,7 +127,11 @@ def tick(now, tasks):
     """One pass: fire what is due, one after another, on the calling thread."""
     from django_celery_beat.models import PeriodicTask
 
-    rows = list(PeriodicTask.objects.filter(enabled=True).select_related('interval').order_by('id'))
+    rows = list(
+        PeriodicTask.objects.filter(enabled=True)
+        .select_related('interval', 'crontab')
+        .order_by('id')
+    )
     due, problems = plan(rows, tasks, now, _fired)
     for key, message in problems:
         if key not in _reported:

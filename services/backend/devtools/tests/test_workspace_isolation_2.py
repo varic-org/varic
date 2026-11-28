@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from agentbuilder.models import Connection
 
-from .. import agents, agents_socket, agents_triggers, team_link
+from .. import agents_inbox, agents_socket, agents_triggers, team_link
 from ..factories import workspace_for
 from ..models import Agent, AgentTrigger, AgentTurn, WorkerHost, WorkspaceCredential
 from .test_cloud_workspace_tag import TOKEN
@@ -75,6 +75,10 @@ class EverySignedInWorkspaceRuns(TestCase):
                                        HTTP_AUTHORIZATION=f'Bearer {bearer[box]}')  # fmt: skip
         self.assertEqual(spec.status_code, 200, spec.content)
         return spec.json()['login']
+
+    def start(self, text):
+        bot = Agent.objects.get(pk=self.bot.pk)
+        return agents_inbox.post(agents_inbox.Source.APP, agent=bot, text=text).turn
 
     def live_box(self):
         self.client_class().post('/api/devtools/host/local-box/', HTTP_X_VARIC_HOST_TOKEN=TOKEN)
@@ -136,14 +140,14 @@ class EverySignedInWorkspaceRuns(TestCase):
         }
         self.signed_in(BETA, ACME)
         self.live_box()
-        turn = agents.start_turn(Agent.objects.get(pk=self.bot.pk), 'hi')
+        turn = self.start('hi')
         self.assertEqual(self.login(turn), {'provider': 'openai', 'key': self.passes[7]['token'],
                                             'base_url': 'https://varic.test/llm/7/openai/v1'})  # fmt: skip
 
     def test_removed_from_acme_its_agents_stop_and_say_why(self):
         self.keys(ACME, 'sk-acme')
         self.live_box()
-        turn = agents.start_turn(Agent.objects.get(pk=self.bot.pk), 'hi')
+        turn = self.start('hi')
         due = AgentTrigger.objects.create(agent=self.bot, kind='schedule', enabled=True,
                                           config={'cron': '0 9 * * *'}, next_fire_at=timezone.now())  # fmt: skip
         self.signed_in(BETA)  # Acme no longer among the person's workspaces
@@ -154,12 +158,12 @@ class EverySignedInWorkspaceRuns(TestCase):
         self.assertEqual(agents_triggers.tick(), 0)
         self.assertEqual(AgentTrigger.objects.get(pk=due.pk).next_fire_at, due.next_fire_at)
         with self.assertRaisesMessage(ValueError, 'does not run on this computer'):
-            agents.start_turn(Agent.objects.get(pk=self.bot.pk), 'again')
+            self.start('again')
 
     def test_not_a_member_any_more_stops_it_too(self):
         self.keys(ACME, 'sk-acme')
         self.live_box()
-        turn = agents.start_turn(Agent.objects.get(pk=self.bot.pk), 'hi')
+        turn = self.start('hi')
         res = self.client_class().post(PUSH, {'workspace': BETA, 'pass': None, 'reason': 'offline',
                                               'others': [{'workspace': ACME, 'pass': None,
                                                           'reason': 'not_member'}]},
@@ -179,7 +183,7 @@ class EverySignedInWorkspaceRuns(TestCase):
     def test_after_a_restart_a_workspace_left_meanwhile_runs_nothing(self):
         self.keys(ACME, 'sk-acme')
         self.live_box()
-        turn = agents.start_turn(Agent.objects.get(pk=self.bot.pk), 'hi')
+        turn = self.start('hi')
         team_link._links, team_link._active = {}, None  # the backend restarted: nothing held
         self.assertEqual({r.status_code for r in self.claim()}, {204})  # it waits for a push
         self.signed_in(BETA)  # the app's first push: Acme was left while the app was closed
@@ -191,7 +195,7 @@ class EverySignedInWorkspaceRuns(TestCase):
     def test_after_a_restart_a_workspace_still_signed_in_runs_on(self):
         self.keys(ACME, 'sk-acme')
         self.live_box()
-        turn = agents.start_turn(Agent.objects.get(pk=self.bot.pk), 'hi')
+        turn = self.start('hi')
         team_link._links, team_link._active = {}, None
         self.signed_in(BETA, ACME)
         claimed = [r.json()['work_id'] for r in self.claim() if r.status_code == 200]

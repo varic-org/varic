@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from . import agents_triggers
+from . import agents_slack_text, agents_triggers
 from .agents_slack import PERSON, _api, _channel_name, _name, for_agent, plain
 from .models import AgentTrigger
 
@@ -44,6 +44,12 @@ def thread_of(turn) -> dict:
     return turn.reply_to or turn.settings.get('slack_thread') or {}
 
 
+def _said_ts(turn):
+    """The Slack message the run answers (the newest, when it answers several)."""
+    said = turn.events.filter(source='slack').order_by('-id').first()
+    return said and said.payload.get('ts')
+
+
 def tool(turn, name, args) -> str:
     """Run one Slack tool for `turn` in its project's workspace. -> what the model reads."""
     target = thread_of(turn)
@@ -74,7 +80,7 @@ def tool(turn, name, args) -> str:
             conn,
             'reactions.add',
             channel=channel,
-            timestamp=args.get('ts') or turn.settings.get('slack_ts') or thread,
+            timestamp=args.get('ts') or _said_ts(turn) or thread,
             name=emoji,
         )
         return f'Reacted :{emoji}:.'
@@ -85,15 +91,18 @@ def tool(turn, name, args) -> str:
         channel = _channel(conn, args.get('channel'), here)
         if channel == here:
             if turn.reply_to and not (turn.settings.get('job') or {}).get('quiet'):
-                return (
+                raise ValueError(
                     'Not posted: your answer is posted in this thread when you finish, so put '
                     'this message in your answer instead.'
                 )
-            _api(conn, 'chat.postMessage', channel=here, text=text, thread_ts=thread)
+            for part in agents_slack_text.parts(text):
+                _api(conn, 'chat.postMessage', channel=here, text=part, thread_ts=thread)
             return 'Posted in your thread.'
         link = _api(conn, 'chat.getPermalink', channel=here, message_ts=thread).get('permalink', '')
-        said = f'{text}\n_{turn.agent.name}, asked in <{link}|this thread>_'
-        _api(conn, 'chat.postMessage', channel=channel, text=said)
+        body = agents_slack_text.parts(text)
+        body[-1] += f'\n_{turn.agent.name}, asked in <{link}|this thread>_'
+        for part in body:
+            _api(conn, 'chat.postMessage', channel=channel, text=part)
         return 'Posted.'
     if name == 'slack_find_user':
         return _find_user(conn, str(args.get('name') or '').strip().lstrip('@').lower())

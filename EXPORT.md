@@ -1,7 +1,7 @@
 # About this repository
 
 This is the open-source edition of Varic, exported from the private development
-repository at commit `d33f3b367afbb332390b405236c91f4a713b5663` (release 1.0.0). Everything a user or contributor needs
+repository at commit `3959bc1672d698218d5d1ad9ae58796ca69dea34` (release 1.0.1). Everything a user or contributor needs
 is here: every service, app and test, and the self-host path (`docs/SELF_HOSTING.md`).
 
 What is not here: the maintainers' own deploy and release automation, internal plans and

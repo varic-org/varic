@@ -6,7 +6,7 @@ import sys
 import time
 
 
-def transcript(text='The file says hello.'):
+def transcript(text='The file says hello.', tool='read', refused=False):
     assistant = {
         'role': 'assistant',
         'content': [{'type': 'text', 'text': text}],
@@ -29,7 +29,7 @@ def transcript(text='The file says hello.'):
                 'type': 'toolcall_start',
                 'contentIndex': 0,
                 'id': 'call_1',
-                'toolName': 'read',
+                'toolName': tool,
             },
         },
         {
@@ -40,7 +40,7 @@ def transcript(text='The file says hello.'):
                 'toolCall': {
                     'type': 'toolCall',
                     'id': 'call_1',
-                    'name': 'read',
+                    'name': tool,
                     'arguments': {'path': 'README.md'},
                 },
             },
@@ -48,21 +48,21 @@ def transcript(text='The file says hello.'):
         {
             'type': 'tool_execution_start',
             'toolCallId': 'call_1',
-            'toolName': 'read',
+            'toolName': tool,
             'args': {'path': 'README.md'},
         },
         {
             'type': 'tool_execution_update',
             'toolCallId': 'call_1',
-            'toolName': 'read',
+            'toolName': tool,
             'partialResult': {'content': [{'type': 'text', 'text': 'hel'}]},
         },
         {
             'type': 'tool_execution_end',
             'toolCallId': 'call_1',
-            'toolName': 'read',
+            'toolName': tool,
             'result': {'content': [{'type': 'text', 'text': 'hello'}]},
-            'isError': False,
+            'isError': refused,
         },
         {
             'type': 'turn_end',
@@ -119,6 +119,14 @@ def main():
             text = 'Echo: ' + os.environ['OPENAI_API_KEY']
         if prompt == 'unicode':
             text = 'hello\u2028world\u2029!'
+        tool = 'read'
+        if prompt == 'mute':  # a small model that ends on its thinking, with no answer
+            text = ''
+        if prompt == 'posted':  # it said its piece in Slack and means to add nothing
+            text, tool = '', 'slack_post'
+        refused = prompt == 'refused'  # its post was refused, and it ended on its thinking
+        if refused:
+            text, tool = '', 'slack_post'
         if prompt == 'retry':
             emit(
                 {
@@ -134,7 +142,7 @@ def main():
             emit({'type': 'agent_end', 'messages': [], 'willRetry': True})
             emit({'type': 'auto_retry_start', 'attempt': 1, 'delayMs': 1})
             time.sleep(0.03)
-        stream = transcript(text)
+        stream = transcript(text, tool, refused)
         if prompt == 'fail':
             stream[-4]['message'] = {
                 'role': 'assistant',
@@ -145,7 +153,11 @@ def main():
         for event in stream:
             emit(event)
     # RPC is long-lived, even after agent_settled. Parent must close/kill it.
-    sys.stdin.buffer.read()
+    for line in sys.stdin.buffer:
+        asked = json.loads(line)
+        if asked.get('type') == 'prompt':
+            for event in transcript('Answered when asked again.'):
+                emit(event)
 
 
 if __name__ == '__main__':

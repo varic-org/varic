@@ -22,6 +22,19 @@ from .proc import Proc
 from .trace import NULL
 
 TURN_TIMEOUT = 15 * 60
+SPEAKS = ('slack_post', 'slack_react')  # a turn one of these did may end with no answer on purpose
+
+
+def parts(given, usage) -> dict:
+    """What filled the context at the turn's last call, in tokens. The text Varic gave is
+    counted at 4 characters a token; this turn's work is what the context grew by since its
+    first call; the rest is the CLI's own prompt and tools (and, resumed, the chat so far)."""
+    rules, head, notes = given['instructions'].partition(memory.HEAD)
+    named = {'instructions': len(rules.strip()) // 4, 'memory': len(head + notes) // 4,
+             'message': len(given['message']) // 4}  # fmt: skip
+    work = usage['context'] - usage.get('first', usage['context'])
+    rest = max(0, usage['context'] - sum(named.values()) - work)
+    return {**named, 'turn': work, 'rest': rest, 'resumed': given['resumed']}
 
 
 def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, name='',
@@ -33,12 +46,12 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
     when it got a sandbox. `tools`: (handler(tool, input) -> text, groups) for Varic's own tools (varic_tools.py).
     `trace`: a guarded trace.TurnTrace, told of each model call and tool call, and the end."""
     secrets = [*login.secrets, *([gate] if gate else [])]
-    status, final, error, usage, text = 'done', '', None, {}, ''
+    status, final, error, usage, text, given = 'done', '', None, {}, '', None
+    asked = spoke = False
     model = agent.get('model') or ''
     deadline = time.monotonic() + timeout
     proc = box = None
     try:
-        Path(agent['workdir']).mkdir(parents=True, exist_ok=True)
         real = not harness.argv
         note = lambda m: sink.step('status', 'sandbox', {'message': m})  # noqa: E731
         wanted = real and agent.get('sandbox', True)
@@ -85,9 +98,10 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
         proc = Proc(args, env, cwd=agent['workdir'])
         sink.started(harness, proc)
         first = harness.first_input(prompt)
-        sink.step('context', 'given', {'instructions': agent.get('instructions') or '',
-                                       'message': first.get('message', '') if isinstance(first, dict) else first,
-                                       'resumed': bool(resume), 'harness': login.harness})  # fmt: skip
+        given = {'instructions': agent.get('instructions') or '',
+                 'message': first.get('message', '') if isinstance(first, dict) else first,
+                 'resumed': bool(resume), 'harness': login.harness}  # fmt: skip
+        sink.step('context', 'given', given)
         if isinstance(first, dict):
             proc.send(first)  # Pi: an RPC command; stdin stays open for steer/abort
         else:
@@ -114,6 +128,9 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
                 )
             deadline = time.monotonic() + timeout
             model = harness.model(e) or model
+            if seen := harness.context(e):
+                usage.setdefault('first', seen.get('first', seen.get('context')))
+                usage.update(seen)
             if used := harness.usage(e):
                 for k, v in used.items():
                     usage[k] = usage.get(k, 0) + (v or 0)
@@ -133,13 +150,24 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
                     final = ''
                     trace.tool_started(payload.get('id'), step)
                 elif kind == 'tool_result':
+                    spoke = spoke or (step.endswith(SPEAKS) and not payload.get('error'))
                     trace.tool_ended(payload.get('id'), bool(payload.get('error')))
                     if not harness.usage_per_turn:
                         call_started_ns = time.time_ns()
                 elif kind == 'error':
                     status, error = 'failed', payload['message']
             if harness.done(e):
-                break
+                silent = status == 'done' and not final and not asked and not spoke
+                ask = harness.ask_again if silent else None
+                if not ask:
+                    break
+                asked = True  # a small model can end on its thinking: ask once, in the same run
+                sink.step(
+                    'status',
+                    'no answer',
+                    {'message': 'It ended without an answer, so it was asked again.'},
+                )
+                proc.send(ask)
     except Exception as exc:
         status, error = 'failed', sanitize_error(exc)
         sink.step('error', 'runner', {'message': events.scrub(error, secrets)})
@@ -151,6 +179,8 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
             box.close()
     if model:
         usage['model'] = model
+    if given and usage.get('context'):
+        usage['parts'] = parts(given, usage)
     error = error and events.scrub(error, secrets)
     trace.end(status, model or None, usage, error)
     return status, events.scrub(final, secrets), error, usage

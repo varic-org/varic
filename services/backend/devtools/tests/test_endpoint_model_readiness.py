@@ -77,6 +77,22 @@ class OnlyTestedModelsRun(TestCase):
         # Not the project's server: nothing to say.
         self.assertEqual(vendor_route.untested(self.project, 'claude-haiku-4-5'), '')
 
+    def test_an_agent_on_the_default_server_runs_only_a_tested_model(self):
+        from .. import agents, agents_inbox
+
+        self.project.harness = None
+        self.project.save(update_fields=['harness'])
+        self._save('qwen3:8b')
+        data = {'name': 'Blank', 'provider': '', 'model': 'llama3:8b'}
+        with self.assertRaisesRegex(ValueError, "hasn't passed Test server"):
+            agents.create(self.user, self.project.workspace, data, project=self.project)
+        agent = agents.create(
+            self.user, self.project.workspace, {**data, 'model': 'qwen3:8b'}, project=self.project
+        )
+        with self.assertRaisesRegex(ValueError, "hasn't passed Test server"):
+            agents_inbox.post(agents_inbox.Source.APP, agent=agent, text='hi',
+                              settings={'model': 'llama3:8b'})  # fmt: skip
+
     def test_the_agents_list_marks_untested_models(self):
         self._save('qwen3:8b')
         listed = [{'id': m, 'name': m} for m in LISTED]

@@ -126,7 +126,9 @@ test('a chat buffer belongs to its project or workspace: a switch never shows th
   assert.equal((life.match(/const at = `\$\{scopeKey\(scope\)\}\|\$\{sid\}`/g) ?? []).length, 2, 'reset and rebind key on scope + stream')
   assert.match(life, /setConvStats\(\{ tokens: 0, input: 0, output: 0, cost: 0 \}\)/)
   const page = read('pages/DevToolsPage/index.tsx')
-  assert.match(page, /setPendingOpenConv\(null\) \}, \[streamParam, projectId\]\)/)
+  // The open-target carries the room it was set in and reads as null anywhere else (#1090).
+  assert.match(page, /const roomKey = `\$\{projectId\}\|\$\{streamParam\}`/)
+  assert.match(page, /pendingOpen\?\.room === roomKey \? pendingOpen\.id : null/)
   assert.match(page, /activeConvKeyRef\.current = null\n {2}\}, \[streamParam, projectId\]\)/)
 })
 

@@ -57,9 +57,11 @@ class Agent(TimestampedModel):
     session = models.PositiveIntegerField(default=0)
     #: Chats the person renamed: {session: title}.
     titles = models.JSONField(default=dict, blank=True)
-    #: Hours between proactive checks (agents_core.routing.INTERVALS); 0 = off. Fired by beat
-    #: (`devtools.tasks.fire_agent_schedules`); `proactive_at` is the last one.
-    proactive = models.PositiveSmallIntegerField(default=0)
+    #: When it looks for work on its own: a five-field cron in `proactive_tz`; '' = off
+    #: (agents_core.routing.check_proactive). Fired by beat (`devtools.tasks.fire_agent_schedules`);
+    #: `proactive_at` is the last one.
+    proactive = models.CharField(max_length=100, blank=True, default='')
+    proactive_tz = models.CharField(max_length=64, blank=True, default='')  # IANA; '' = UTC
     proactive_at = models.DateTimeField(null=True, blank=True)
     # Its memory, {path: text} (agents_memory.py): its box writes it into a folder before each turn.
     memory = models.JSONField(default=dict, blank=True)
@@ -68,6 +70,8 @@ class Agent(TimestampedModel):
     #: The GitHub repositories it works on, ['owner/name']; empty = its project's, if any
     #: (`agents_github.repos`).
     repos = models.JSONField(default=list, blank=True)
+    #: Desktop only, no project: the folder on this computer it works in; '' = its scratch folder.
+    workdir = models.CharField(max_length=1024, blank=True, default='')
     template = models.CharField(max_length=60, blank=True, default='')
     #: `template` of the ready-to-chat agent the app makes itself (`agents_here.ensure_general`):
     #: the project card leaves it off its agents line, since nobody chose it.

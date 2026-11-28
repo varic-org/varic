@@ -106,6 +106,45 @@ class ScriptJobTests(test_agents_jobs.JobCase):
         self.assertEqual(job.config['check_state']['hash'], agents_jobs._state('passed')['hash'])
         self.assertEqual(runs(), 1)
 
+    def test_a_once_script_job_waits_for_the_box_and_ends_when_it_answers(self):
+        self.turn()
+        with mock.patch('devtools.decide.choice', return_value=('ok', 0.9)):
+            self.call('schedule_run', when='in 10m', prompt='p', check_script='gh pr checks 7')
+        self.done(AgentTurn.objects.get(), 'ok')
+        once = AgentTrigger.objects.filter(kind='schedule')
+        agents_jobs.on_check(HostWork.objects.get(kind=HostWork.Kind.CHECK), True, 'pending', None)
+        self.assertTrue(once.exists())
+        self.assertEqual(self.due(), 0)
+        self.assertTrue(once.exists())
+        asked = HostWork.objects.filter(kind=HostWork.Kind.CHECK).latest('id')
+        agents_jobs.on_check(asked, True, 'pending', None)
+        self.assertFalse(once.exists())
+
+    def test_a_once_script_job_whose_check_starts_its_run_is_turned_off(self):
+        self.turn()
+        with mock.patch('devtools.decide.choice', return_value=('ok', 0.9)):
+            self.call('schedule_run', when='in 10m', prompt='p', check_script='gh pr checks 7')
+        self.done(AgentTurn.objects.get(), 'ok')
+        once = AgentTrigger.objects.get(kind='schedule')
+        agents_jobs.on_check(HostWork.objects.get(kind=HostWork.Kind.CHECK), True, 'pending', None)
+        self.due()
+        asked = HostWork.objects.filter(kind=HostWork.Kind.CHECK).latest('id')
+        agents_jobs.on_check(asked, True, 'passed', None)
+        self.assertEqual(AgentTurn.objects.filter(trigger=once).count(), 1)
+        once.refresh_from_db()
+        self.assertFalse(once.enabled)
+
+    def test_a_once_script_job_whose_check_fails_is_turned_off(self):
+        self.turn()
+        with mock.patch('devtools.decide.choice', return_value=('ok', 0.9)):
+            self.call('schedule_run', when='in 10m', prompt='p', check_script='gh pr checks 7')
+        self.done(AgentTurn.objects.get(), 'ok')
+        once = AgentTrigger.objects.get(kind='schedule')
+        agents_jobs.on_check(HostWork.objects.get(kind=HostWork.Kind.CHECK), False, '', 'exit 1')
+        once.refresh_from_db()
+        self.assertFalse(once.enabled)
+        self.assertEqual(once.config['check_state']['error'], 'exit 1')
+
     def test_an_answer_for_a_cancelled_job_or_a_changed_script_runs_nothing(self):
         job = self.script_job()
         pk = job.pk

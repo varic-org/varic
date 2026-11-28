@@ -62,6 +62,24 @@ class AgentOnABoxTests(AgentCase):
         self.assertEqual(login['llm_base_urls'], {'endpoint': 'https://varic.test/llm/endpoint'})
         self.assertEqual(login['wire'], 'messages')
 
+    def test_a_model_on_the_users_server_gets_an_effort_only_when_it_was_seen_to_think(self):
+        cred = ProjectCredential.objects.get(project=self.project)
+        models = {'qwen3:8b': {'thinks': True}, 'llama3:8b': {}}
+        cred.endpoint = {'base_url': 'https://gpu.acme.example', 'compat': {'models': models},
+                         'checks': {'v': 2, 'models': {m: {'verdict': 'ready'} for m in models}}}  # fmt: skip
+        cred.save()
+        Agent.objects.filter(pk=self.agent['id']).update(effort='medium')
+        sent = {}
+        for model in models:
+            self.uses('endpoint', model)
+            with mock.patch.object(
+                socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]
+            ):
+                work_id, res = self.spec()
+            sent[model] = res.json()['agent']['effort']
+            self.finish(work_id)
+        self.assertEqual(sent, {'qwen3:8b': 'medium', 'llama3:8b': ''})
+
     def test_a_chatgpt_sign_in_is_refused_on_a_box_with_a_sentence(self):
         agents_chatgpt.save(self.project, auth_json(9_999_999_999))
         self.uses('openai', 'gpt-5.5')

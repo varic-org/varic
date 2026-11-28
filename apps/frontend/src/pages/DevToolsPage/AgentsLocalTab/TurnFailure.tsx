@@ -16,7 +16,8 @@ export function TurnFailure({ agent, turn, steps, onRetry, onRetryWith, supersed
   const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, lockProvider: true,
     enabled: choose && !superseded, value: { provider: agent.provider, model, effort: '' }, onChange: p => setModel(p.model) })
   const log = steps.filter(s => s.kind === 'error').map(s => payloadText(s.payload)).join('\n') || turn.error
-  const edits = agent.tools.includes('write') || agent.tools.includes('edit')
+  const tools = turn.settings?.tools ?? agent.tools
+  const edits = tools.includes('write') || tools.includes('edit')
   return <Flex direction="column" gap="10px" maxW="920px" p="14px 16px" bg="bg.canvas" borderWidth="1px" borderColor="danger.solid/30" borderRadius="10px">
     <Box><Text fontSize="14.5px" fontWeight={600}>The task stopped with an error</Text>
       <Text fontSize="13.5px" color="fg.muted">{turn.error || 'The engine could not finish this task.'}{edits ? '' : ' Nothing in your folder was changed — this agent can’t edit files.'}</Text></Box>

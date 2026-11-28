@@ -29,6 +29,8 @@ IMAGES = 'images'
 #: shows it, disabled, with "test this model first". The host names them; a connection with
 #: no test record names every model (E1).
 UNTESTED = 'untested'
+#: A model Test server saw think before it answered: an agent may set its thinking level.
+THINKS = 'thinks'
 
 
 def _wire_capabilities():
@@ -37,7 +39,9 @@ def _wire_capabilities():
     return registry.REGISTRY[_catalog.ENDPOINT_PROVIDER].capabilities
 
 
-def rows_from(model_ids, embedding_ids=(), untested_ids=(), source='') -> list:
+def rows_from(
+    model_ids, embedding_ids=(), untested_ids=(), source='', thinking_ids=(), windows=None
+) -> list:
     """One picker row per model a project's own server said it serves.
 
     THE OVERLAY LIVES AT THE API LAYER AND NOWHERE LOWER. `model_catalog_gen.py` is
@@ -68,7 +72,8 @@ def rows_from(model_ids, embedding_ids=(), untested_ids=(), source='') -> list:
       * `reasoning_levels` — [] is exactly what makes the picker draw NO thinking row
         (FB-19: the control exists only where a flag can deliver it). There is no
         per-call effort knob on this wire.
-      * `context_window` 0 — the meta line prints nothing rather than a guessed number.
+      * `context_window` — the window Test server measured (`windows`), else 0: the meta
+        line prints nothing rather than a guessed number.
       * `tier` '' — tiers are a spend ladder across a vendor's own lineup; one box
         serving two unrelated open models has no cheap/mid/best to rank.
 
@@ -86,12 +91,15 @@ def rows_from(model_ids, embedding_ids=(), untested_ids=(), source='') -> list:
     """
     embedders = {str(n).strip() for n in (embedding_ids or []) if str(n).strip()}
     untested = {str(n).strip() for n in (untested_ids or []) if str(n).strip()}
+    thinkers = {str(n).strip() for n in (thinking_ids or []) if str(n).strip()}
     wire = [IMAGES] if IMAGES in _wire_capabilities() else []
 
     def capabilities(name):
         if name in embedders:
             return [EMBEDDING]
-        return [UNTESTED] if name in untested else wire
+        if name in untested:
+            return [UNTESTED]
+        return [*wire, THINKS] if name in thinkers else wire
 
     return [
         {
@@ -101,7 +109,7 @@ def rows_from(model_ids, embedding_ids=(), untested_ids=(), source='') -> list:
             'runtime': _catalog.ENDPOINT_PROVIDER,
             'capabilities': capabilities(str(name).strip()),
             'reasoning_levels': [],
-            'context_window': 0,
+            'context_window': (windows or {}).get(str(name).strip()) or 0,
             'default_reasoning_level': '',
             'aliases': [],
             'tier': '',

@@ -23,7 +23,7 @@ def from_template(request, data: AgentFromTemplate):
     try:
         made = call(agents_templates.create_from, request.user, workspace, data.key, data.inputs,
                     data.name, data.tz, project=project, provider=data.provider,
-                    model=data.model, repos=data.repos)  # fmt: skip
+                    model=data.model, effort=data.effort, repos=data.repos)  # fmt: skip
     except agents_templates.Missing as exc:
         return 409, {'detail': str(exc), 'missing': exc.missing}
     triggers = [{**t.row, **({'url': t.url_once} if t.url_once else {})} for t in made.triggers]

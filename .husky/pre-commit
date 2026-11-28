@@ -15,4 +15,5 @@ done
 [ -n "${PY:-}" ] || { echo "pre-commit: no working Python 3 found (tried python3, python, py)"; exit 1; }
 "$PY" infra/scripts/check_file_size.py
 # Same shape, same reason: what the public tree may not say is a property of the tree.
-[ -f infra/scripts/check_public_words.py ] && "$PY" infra/scripts/check_public_words.py
+# `[ -f ] &&` would exit 1 under `sh -e` where the file is absent (the public tree).
+[ ! -f infra/scripts/check_public_words.py ] || "$PY" infra/scripts/check_public_words.py

@@ -171,6 +171,22 @@ test('several AIs and none chosen: the sheet’s pick is sent with the agent', a
   assert.deepEqual(all(h.tree, 'Needs')[0].props.missing, ['github'])
 })
 
+test('the reasoning effort picked on the sheet is the agent’s', async () => {
+  const made = []
+  const { SetupSheet } = await load(`${DIR}TemplateGallery/SetupSheet.tsx`, {
+    '../../../../services/agentsLocalService': { agentsLocalService: { createFromTemplate: async body => { made.push(body); return {} } } },
+    '../agentModels': await agentModels(),
+  })
+  const h = mount(SetupSheet, { template: { ...TEMPLATE, needs: ['provider'], missing: ['provider'] }, scope: WS, runs: 'computer',
+    workspace: 'Acme', onBack() {}, onRecheck() {}, onConnections() {}, onCreated() {} })
+  await h.settle()
+  all(h.tree, 'Needs')[0].props.picker.props.onChange({ provider: 'openai', model: 'openai/gpt-x', effort: 'high' })
+  h.flush()
+  all(h.tree, 'Button', /^Create agent$/)[0].props.onClick()
+  await h.settle()
+  assert.deepEqual([made[0].provider, made[0].model, made[0].effort], ['openai', 'gpt-x', 'high'])
+})
+
 test('the agent form on a server none of whose models passed Test server says so, offers the test, and makes nothing', async () => {
   let tested = 0
   const { AgentForm, UNTESTED } = await load(`${DIR}AgentForm.tsx`, {

@@ -265,6 +265,15 @@ def _passwd(uid, gid):
     return path
 
 
+def bind(source, target, mode=''):
+    """Docker reads a --mount value as CSV: a field with a comma or a quote is quoted."""
+
+    def field(v):
+        return f'"{v.replace(chr(34), chr(34) * 2)}"' if ',' in v or '"' in v else v
+
+    return ['--mount', f'type=bind,{field(f"source={source}")},{field(f"target={target}")}{mode}']
+
+
 def user(rt):
     """Rootful docker writes as root: a container that writes the person's files runs as them."""
     return (
@@ -303,11 +312,12 @@ class Box:
                 *cage_argv.hardening_args(pids=512, mem_mb=4096, cpus='2', tmp_mb=1024),
                 '--tmpfs', '/tmp/home:rw,exec,size=1024m,mode=1777', '--env', 'HOME=/tmp/home',
                 '--env', 'npm_config_cache=/tmp/npmcache', '--env', 'IS_SANDBOX=1',  # claude as root
-                '--mount', f'type=bind,source={mount},target={WORK}{mode}',
-                '--mount', f'type=bind,source={home},target={HOME}',
+                *bind(mount, WORK, mode), *bind(home, HOME),
                 '--workdir', swap(agent['workdir']), '--network', self.network, *self.egress()]  # fmt: skip
         if mem:
-            argv += memory.mounts(mem, HOME)
+            argv += [
+                x for src, dst in memory.mounts(mem, HOME) for x in bind(src, dst, ',readonly')
+            ]
         if hasattr(os, 'getuid') and self.rt.name == 'docker':
             uid, gid = os.getuid(), os.getgid()
             argv += ['--user', f'{uid}:{gid}', '--env', 'USER=agent',

@@ -10,7 +10,7 @@ from django.utils import timezone
 from agents_core import memory
 
 from . import agents_review
-from .models import Agent, AgentTurn
+from .models import Agent
 
 PATH = re.compile(r'^(MEMORY\.md|PEOPLE\.md|(skills|archive)/\w[\w.-]*(/\w[\w.-]*)+)$')
 MAX_TEXT = memory.MAX_FILE
@@ -375,12 +375,13 @@ def _without(files, path) -> dict:
     return {k: v for k, v in files.items() if not (k == path or skill and k.startswith(skill))}
 
 
-def learn(agent: Agent, what: str) -> AgentTurn:
-    from . import agents
+def learn(agent: Agent, what: str, by=None):
+    from . import agents_inbox
 
     if not isinstance(what, str) or not what.strip():
         raise ValueError('Say what it should learn.')
-    return agents.start_turn(agent, LEARN.format(what=what.strip()), origin='Learn')
+    return agents_inbox.post(agents_inbox.Source.APP, agent=agent, by=by,
+                             text=LEARN.format(what=what.strip()), origin='Learn')  # fmt: skip
 
 
 def tidy_due() -> int:

@@ -63,7 +63,7 @@ export function AgentDetail({ agent, workspace, draft, onDraftSent, health, onCh
       ? <AgentHome agent={agent} workspace={workspace} draft={draft} setup={setup} checked={checked} blocked={blocked} triggers={triggers} onTrigger={onTrigger}
         onOpen={setChat} onStarted={s => { setChat(s); onRefresh() }} onDraftSent={onDraftSent} onEdit={onEdit} onDelete={() => setConfirmDelete(true)}
         onCheck={() => { onCheck(); setChecked('just now') }} />
-      : <ChatView key={chat} agent={agent} session={chat} blocked={blocked} focusTurn={focusTurn} onBack={home} onNew={home}
+      : <ChatView key={chat} agent={agent} session={chat} blocked={blocked} focusTurn={focusTurn} triggers={triggers} onBack={home} onNew={home}
         onTrigger={id => onTrigger(id)} onRefresh={onRefresh} />}
   </Flex>
 }

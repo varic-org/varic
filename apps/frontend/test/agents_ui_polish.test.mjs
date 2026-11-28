@@ -32,20 +32,49 @@ test('while agents and triggers load, the rail does not say there are no trigger
   tab.unmount()
 })
 
+test('a chat nobody typed says what started it', async () => {
+  const { startedBy } = await load(`${DIR}threadParts.tsx`)
+  const daily = { id: 6, kind: 'schedule', enabled: true, config: { days: [], time: '09:00' } }
+  assert.equal(startedBy({ origin: 'proactive', trigger_id: null }, []), 'your scheduled check')
+  assert.match(startedBy({ origin: '', trigger_id: 6 }, [daily]), /^your trigger ".*09:00.*"$/)
+  assert.equal(startedBy({ origin: '', trigger_id: 7 }, [daily]), 'a trigger')
+})
+
 test('the rules card lets the interval control wrap under its label', async () => {
   const { RulesCard } = await load(`${DIR}RulesCard.tsx`)
-  const tree = mount(RulesCard, { rules: [], proactive: 0, disabled: false, onChange() {} }).tree
-  const row = [...walk(tree)].find(n => kind(n) === 'Flex' && /Look for work on its own/.test(text(n)) && all(n, 'SegmentedControl').length)
+  const tree = mount(RulesCard, { rules: [], proactive: '', tz: '', disabled: false, onChange() {} }).tree
+  const row = [...walk(tree)].find(n => kind(n) === 'Flex' && /Scheduled check/.test(text(n)) && all(n, 'SegmentedControl').length)
   assert.equal(row.props.wrap, 'wrap')
 })
 
 const queued = (id) => ({ id, status: 'queued', prompt: 'hi', started_at: null, ended_at: null })
-async function thread(box, turns) {
+async function thread(box, turns, more = {}) {
   const { ChatThread } = await load(`${DIR}ChatThread.tsx`, plane(box))
   const tree = mount(ChatThread, { turns, agentName: 'General', onNew() {}, agent: { id: 1, project_id: 2, tools: [] },
-    onRetryWith() {}, onSettled() {}, onCancel() {}, onRetry() {}, onTrigger() {} }).tree
+    onRetryWith() {}, onSettled() {}, onCancel() {}, onRetry() {}, onTrigger() {}, ...more }).tree
   return { said: all(tree, 'Divider').map(d => d.props.right).join(' ') + text(tree), tree }
 }
+const message = (id, text) => ({ id, text, source: 'app', created_at: null })
+
+test('messages that wait show under Up next, each can be taken back, and they are answered together', async () => {
+  const taken = []
+  const { said, tree } = await thread(true, [{ ...queued(1), status: 'running' }],
+    { waiting: [message(7, 'second'), message(8, 'third')], onTakeBack: id => taken.push(id) })
+  assert.match(said, /They run when the current task finishes/)
+  assert.deepEqual(all(tree, 'Bubble').map(b => b.props.text), ['second', 'third'])
+  assert.match(said, /Answered together when the current task finishes/)
+  all(tree, 'Button').filter(b => /Take back/.test(text(b)))[1].props.onClick()
+  assert.deepEqual(taken, [8])
+})
+
+test('a run that answered several messages shows one bubble for each', async () => {
+  const { UserMessage } = await load(`${DIR}threadParts.tsx`)
+  const turn = { id: 1, source: 'ui', origin: '', prompt: 'second\n\nthird', started_at: null,
+    messages: [message(7, 'second'), message(8, 'third')] }
+  assert.deepEqual(all(mount(UserMessage, { turn }).tree, 'Bubble').map(b => b.props.text), ['second', 'third'])
+  assert.deepEqual(all(mount(UserMessage, { turn: { ...turn, messages: undefined } }).tree, 'Bubble').map(b => b.props.text),
+    ['second\n\nthird'])
+})
 
 test('a first turn with nothing running before it does not claim to wait for a current task', async () => {
   const cloud = await thread(true, [queued(1)])
@@ -55,7 +84,7 @@ test('a first turn with nothing running before it does not claim to wait for a c
   assert.match(local.said, /Starting…/)
   assert.doesNotMatch(local.said, /current task/)
   const behind = await thread(true, [{ ...queued(1), status: 'running' }, queued(2)])
-  assert.match(behind.said, /They run in order when the current task finishes/)
+  assert.match(behind.said, /They run when the current task finishes/)
   assert.match(behind.said, /Starts after the current task/)
 })
 
@@ -141,4 +170,42 @@ test('the app page lists the team’s agents apart from this computer’s; the c
   assert.equal(all(web, 'MineLink').length, 0)
   const cloudWindow = mount(AgentList, { ...base, own: 'cloud', mineLink: '/devtools?tab=agents' }).tree
   assert.equal(all(group(cloudWindow, 'Runs on this computer'), 'MineLink')[0].props.path, '/devtools?tab=agents')
+})
+
+test('a turn’s thinking is one folded step, opened on a click', async () => {
+  const { StepRow } = await load(`${DIR}StepRow.tsx`)
+  const step = { id: 1, seq: 1, kind: 'thinking', name: 'assistant', payload: { text: 'Compare 9.11 and 9.9.' }, created_at: '2026-11-15T10:00:00Z' }
+  const h = mount(StepRow, { step, working: false })
+  const folded = h.flush()
+  assert.match(text(folded), /Thinking/)
+  assert.doesNotMatch(text(folded), /Compare/)
+  all(folded, 'Button')[0].props.onClick()
+  assert.match(text(h.flush()), /Compare 9\.11 and 9\.9\./)
+})
+
+test('a ring by the model shows how full its context was at the chat’s last answer', async () => {
+  const { ContextRing, lastContext } = await load(`${DIR}ContextRing.tsx`)
+  const meter = props => [...walk(mount(ContextRing, props).tree)].find(n => n.props?.role === 'meter')
+  const ring = meter({ used: 5420, window: 32768 })
+  assert.equal(ring.props['aria-valuenow'], 17)
+  assert.match(ring.props.title, /5\.4k of 32\.8k tokens/)
+  assert.equal(meter({ used: 5420, window: 0 }), undefined, 'no window measured: no ring')
+  assert.equal(meter({ used: 0, window: 32768 }), undefined)
+  const turn = (id, usage) => ({ id, usage })
+  assert.deepEqual(lastContext([turn(1, { context: 900 }), turn(2, { input: 5 }), turn(3, { context: 1200, window: 200000 }), turn(4, undefined)]),
+    { used: 1200, window: 200000, parts: undefined }, 'the CLI’s own window, when it named one')
+  assert.deepEqual(lastContext([]), { used: 0, window: 0, parts: undefined })
+})
+
+test('clicking the ring says what fills the context, like a breakdown by part', async () => {
+  const { ContextRing } = await load(`${DIR}ContextRing.tsx`)
+  const parts = { instructions: 500, memory: 300, message: 20, turn: 1800, rest: 2800, resumed: false }
+  const shown = text(mount(ContextRing, { used: 5420, window: 32768, parts }).tree)
+  assert.match(shown, /17% used/)
+  assert.match(shown, /5\.4k \/ 32\.8k/)
+  for (const row of [/Agent’s job and Varic rules\s*500\s*1\.5%/, /Memory notes\s*300/, /Your message\s*20/,
+    /This turn’s work\s*1\.8k/, /The CLI’s own prompt and tools\s*2\.8k/, /Free\s*27\.3k/]) assert.match(shown, row)
+  assert.match(text(mount(ContextRing, { used: 5420, window: 32768, parts: { ...parts, resumed: true } }).tree),
+    /The CLI’s own prompt and tools, and the chat so far/)
+  assert.doesNotMatch(text(mount(ContextRing, { used: 5420, window: 32768 }).tree), /Memory notes/, 'an older turn has no parts')
 })

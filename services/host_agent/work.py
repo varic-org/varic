@@ -11,6 +11,7 @@ import time
 from setup_engine import container
 
 from . import executor_git
+from .client import Refused
 
 log = logging.getLogger('varic.host_agent')
 
@@ -78,13 +79,13 @@ class _Pipe:
                 answer = self.client.progress(
                     self.work_id, seq=seq, frames=frames, phase=now_phase, **extra
                 )
+            except Refused as exc:
+                if exc.status not in (401, 409):
+                    return self._requeue(exc, frames, checkpoint, secrets)
+                log.warning("work %s is no longer this box's (%s); stopping it", self.work_id, exc)
+                answer = {'cancel': True}
             except Exception as exc:
-                log.warning('progress post failed for work %s: %s', self.work_id, exc)
-                with self._lock:
-                    self._pending[:0] = frames
-                    self.checkpoint = self.checkpoint or checkpoint
-                    self.secrets = {**secrets, **self.secrets}
-                return
+                return self._requeue(exc, frames, checkpoint, secrets)
         self._heard(answer or {})
         if (answer or {}).get('cancel') and not self.cancel.is_set():
             log.info('varic stopped work %s', self.work_id)
@@ -93,6 +94,13 @@ class _Pipe:
                 self.on_cancel()
             except Exception:
                 log.warning('work %s: the command in flight could not be interrupted', self.work_id)
+
+    def _requeue(self, exc, frames, checkpoint, secrets) -> None:
+        log.warning('progress post failed for work %s: %s', self.work_id, exc)
+        with self._lock:
+            self._pending[:0] = frames
+            self.checkpoint = self.checkpoint or checkpoint
+            self.secrets = {**secrets, **self.secrets}
 
     def _heard(self, answer: dict) -> None:
         receiver = self.on_inbox
@@ -184,9 +192,13 @@ def checkout(cfg, *, work, token: str, workspace: str = '', clone=False) -> tupl
         os.makedirs(os.path.dirname(workspace), exist_ok=True)
         ref = work.get('ref') or work.get('default_branch') or 'main'
         if clone:
-            _git(['clone', '--quiet', '--no-checkout', mirror, workspace], protocols=('file',))
-            _git(['remote', 'set-url', 'origin', remote], cwd=workspace)
-            _git(['checkout', '--quiet', '--detach', ref], cwd=workspace)
+            try:
+                _git(['clone', '--quiet', '--no-checkout', mirror, workspace], protocols=('file',))
+                _git(['remote', 'set-url', 'origin', remote], cwd=workspace)
+                _git(['checkout', '--quiet', '--detach', ref], cwd=workspace)
+            except CloneFailed:
+                shutil.rmtree(workspace, onerror=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
+                raise
         else:
             _git(['worktree', 'add', '--detach', workspace, ref], cwd=mirror)
     head = executor_git._git(workspace, ['rev-parse', 'HEAD'], 30)
@@ -218,8 +230,6 @@ def run_unit(
 
 
 def _post(client, work_id: int, payload: dict) -> None:
-    from .client import Refused
-
     deadline = time.monotonic() + RESULT_TRY_S
     waits = iter(RESULT_BACKOFF_S)
     while True:

@@ -64,7 +64,7 @@ export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck
       const channel = slack?.channels.find(c => c.id === values[i.key])
       inputs[i.key] = i.kind === 'slack_channel' && channel ? { id: channel.id, name: channel.name } : values[i.key]
     }
-    const ai = choosing && pick.provider ? { provider: pick.provider, model: pick.model } : {}
+    const ai = choosing && pick.provider ? { provider: pick.provider, model: pick.model, effort: pick.effort } : {}
     try { onCreated(await service.createFromTemplate({ ...place, ...ai, ...(repos.length ? { repos } : {}), key: template.key, inputs, tz: tz() })) }
     catch (e) { setError(extractError(e, 'Could not create the agent.')); onRecheck() }
     finally { setBusy(false) }

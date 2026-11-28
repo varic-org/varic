@@ -20,7 +20,7 @@ const shared = (service = {}, more = {}) => ({
 })
 const agent = (more = {}) => ({ id: 3, name: 'Fixer', project_id: 2, provider: 'p', model: '', effort: '', instructions: '',
   tools: ['read', 'write', 'edit', 'bash'], workdir: 'C:\\code\\todo', network: true, sandbox: true, worktree: false,
-  rules: [], proactive: 0, working: 0, last_turn: null, ...more })
+  rules: [], proactive: '', proactive_tz: '', working: 0, last_turn: null, ...more })
 
 test('the permissions chip warns only when a wanted sandbox is not ready', async () => {
   const { PermissionsChip } = await load(`${DIR}ComposerSettings.tsx`, shared())
@@ -91,8 +91,8 @@ test('the project list holds only projects that run where this app runs agents',
   const projects = [{ id: 1, name: 'Varic', execution_mode: 'local' }, { id: 2, name: 'todo', execution_mode: 'local' },
     { id: 3, name: 'agents-demo', execution_mode: 'cloud' }]
   const names = async projectId => all(await agentForm({ projectId }, projects), 'OptionSelect').find(n => n.props['aria-label'] === 'Project').props.items.map(i => i.label)
-  assert.deepEqual(await onBox(() => names(3)), ['None', 'agents-demo'])
-  assert.deepEqual(await names(2), ['None', 'Varic', 'todo'])
+  assert.deepEqual(await onBox(() => names(3)), ['Its own folder', 'agents-demo'])
+  assert.deepEqual(await names(2), ['Its own folder', 'Varic', 'todo'])
 })
 
 test('with the sandbox off the form does not promise one', async () => {
@@ -105,7 +105,7 @@ test('with the sandbox off the form does not promise one', async () => {
 
 test('the rules card says rules can be worked around and the sandbox is the wall', async () => {
   const { RulesCard } = await load(`${DIR}RulesCard.tsx`, shared())
-  const said = text(mount(RulesCard, { rules: [], proactive: 0, disabled: false, onChange() {} }).tree)
+  const said = text(mount(RulesCard, { rules: [], proactive: '', tz: '', disabled: false, onChange() {} }).tree)
   assert.match(said, /Rules match commands as written, so an agent can get around them/)
   assert.match(said, /The sandbox is what keeps an agent in\./)
 })
@@ -159,6 +159,27 @@ test('trigger chips on an agent’s page have their own accessible names', async
   assert.equal(names.length, 2)
   assert.equal(new Set(names).size, 2, names.join(' | '))
   assert.ok(names.every(n => /trigger \d/.test(n)), names.join(' | '))
+})
+
+test('a slow unfiltered load does not replace the chats a search found', async () => {
+  let land
+  const sessions = (_id, q) => q ? Promise.resolve([]) : new Promise(r => { land = r })
+  const { AgentHome } = await load(`${DIR}AgentHome.tsx`, shared({ sessions }))
+  const h = mount(AgentHome, { agent: agent({ id: 77 }), setup: null, checked: '', blocked: '', triggers: [], onTrigger() {}, onOpen() {},
+    onStarted() {}, onDraftSent() {}, onEdit() {}, onCheck() {}, onDelete() {} })
+  try {
+    await new Promise(r => setTimeout(r, 10))
+    ;[...walk(h.tree)].find(n => n.props['aria-label'] === 'Search chats').props.onChange({ target: { value: 'bug' } })
+    h.flush()
+    await new Promise(r => setTimeout(r, 300))
+    await h.settle()
+    assert.match(text(h.tree), /No chats mention “bug”/)
+    const chat = session => ({ session, title: 'a', turns: 1, source: 'ui', origin: '', trigger_id: null, status: 'done', steps: 0,
+      answer: 'ok', error: null, started_at: '', ended_at: '' })
+    land([chat(1), chat(2)])
+    await h.settle()
+    assert.match(text(h.tree), /No chats mention “bug”/)
+  } finally { h.unmount() }
 })
 
 test('a failed turn has one Retry, and one step is singular', async () => {

@@ -19,7 +19,7 @@ import unittest
 from unittest import mock
 
 from .. import model_catalog_gen as catalog
-from ..endpoint_rows import EMBEDDING, IMAGES, UNTESTED, rows_from
+from ..endpoint_rows import EMBEDDING, IMAGES, THINKS, UNTESTED, rows_from
 
 SERVED = ['qwen2.5-coder:7b', 'qwen3:8b']
 EMBEDDER = 'nomic-embed-text:latest'
@@ -138,6 +138,23 @@ class AModelThatHasNotPassedTestServer(unittest.TestCase):
 
     def test_an_embedder_stays_an_embedder(self):
         self.assertEqual(rows_from(['e'], ['e'], ['e'])[0]['capabilities'], [EMBEDDING])
+
+
+class AModelTestServerSawThink(unittest.TestCase):
+    def test_carries_the_thinks_capability_and_its_ladder_stays_empty(self):
+        rows = {r['name']: r for r in rows_from(['a', 'b'], thinking_ids=['a'])}
+        self.assertEqual(rows['a']['capabilities'], [IMAGES, THINKS])
+        self.assertEqual(rows['b']['capabilities'], [IMAGES])
+        self.assertEqual(rows['a']['reasoning_levels'], [], 'AI Chat and workflows are unchanged')
+
+    def test_carries_the_window_test_server_measured_and_0_when_none(self):
+        rows = {r['name']: r for r in rows_from(['a', 'b'], windows={'a': 32768})}
+        self.assertEqual((rows['a']['context_window'], rows['b']['context_window']), (32768, 0))
+
+    def test_an_untested_one_is_only_untested(self):
+        self.assertEqual(
+            rows_from(['a'], [], ['a'], thinking_ids=['a'])[0]['capabilities'], [UNTESTED]
+        )
 
 
 if __name__ == '__main__':

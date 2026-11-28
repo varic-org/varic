@@ -70,6 +70,12 @@ POLICY = {
     # Test server: a person is watching it, and its key was wiped or is about to be. A run
     # nobody finished is failed, its row too (`endpoint_checks.sweep`); they press Test again.
     'devtools.tasks.run_endpoint_checks': (FAIL, FAIL),
+    # The agent event inbox's wake: idempotent, and the event rows are the truth.
+    'devtools.tasks.drain_agent_events': (REDRIVE, REDRIVE),
+    # One release: a Slack event an earlier version left as a ledger row lands in the inbox,
+    # where its key starts one run at most.
+    'devtools.tasks.agent_slack_mention': (REDRIVE, REDRIVE),
+    'devtools.tasks.agent_slack_message': (REDRIVE, REDRIVE),
 }
 # A task this table does not name: never run something twice on a guess.
 UNKNOWN = (FAIL, FAIL)

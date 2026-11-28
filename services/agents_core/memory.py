@@ -10,6 +10,7 @@ SKILL_DIRS = ('skills', 'codex-home/skills/agent')
 # one level down: codex keeps its own bundled skills in codex-home/skills/.system
 MAX_FILE = 64 * 1024
 SNAPSHOT = 'memory.md'
+HEAD = '## Your memory\n'
 
 ENTRY_SEPARATOR = '\n§\n'
 RULES = (
@@ -168,17 +169,19 @@ def prepare(folder, home, given) -> None:
 
 def brief(folder, home, *, fresh, boxed) -> str:
     kept = Path(home, SNAPSHOT)
-    if kept.exists() and not fresh:
+    if kept.exists() and not fresh and not _changed_since(kept, folder):
         return kept.read_text(encoding='utf-8')
     where = MEM if boxed else str(folder)
-    parts = [f'## Your memory\nKept across all your chats and scheduled runs, and readable in {where}: '
+    parts = [f'{HEAD}Kept across all your chats and scheduled runs, and readable in {where}: '
              'MEMORY.md (your notes: this project, its tools, conventions), PEOPLE.md (anything '
              'about one person: who they are and how they want things, by name and Slack id <@U…> '
              f'when known) and skills/. {RULES} What the notes held when this chat began:']  # fmt: skip
     for name, limit in LIMITS.items():
         text = ENTRY_SEPARATOR.join(
             _shown(e)
-            for e in entries(Path(folder, name).read_text(encoding='utf-8', errors='replace'))
+            for e in dict.fromkeys(
+                entries(Path(folder, name).read_text(encoding='utf-8', errors='replace'))
+            )
         )
         counted = size(text)
         if counted > limit:
@@ -193,6 +196,13 @@ def brief(folder, home, *, fresh, boxed) -> str:
     return out
 
 
+def _changed_since(kept, folder) -> bool:
+    try:
+        return any(Path(folder, n).stat().st_mtime > kept.stat().st_mtime for n in LIMITS)
+    except OSError:
+        return True
+
+
 def _shown(entry) -> str:
     why = threat_reason(entry)
     return (
@@ -203,10 +213,7 @@ def _shown(entry) -> str:
 
 
 def mounts(folder, home) -> list:
-    skills = Path(folder, 'skills')
-    return [*('--mount', f'type=bind,source={folder},target={MEM},readonly'),
-            *[x for d in SKILL_DIRS
-              for x in ('--mount', f'type=bind,source={skills},target={home}/{d},readonly')]]  # fmt: skip
+    return [(folder, MEM), *[(f'{folder}/skills', f'{home}/{d}') for d in SKILL_DIRS]]
 
 
 def link(folder, home) -> None:

@@ -11,7 +11,12 @@ from agents_core import routing
 from agents_core import triggers as shared
 
 from . import agents, this_computer
-from .models import AgentTrigger, AgentTurn
+from . import agents_inbox as inbox
+from . import agents_inbox_keys as keys
+from .models import AgentEvent, AgentTrigger, AgentTurn
+
+Source = AgentEvent.Source
+DELIVERY_HEADERS = ('Idempotency-Key', 'X-GitHub-Delivery', 'webhook-id')
 
 log = logging.getLogger('varic.devtools')
 
@@ -150,50 +155,78 @@ def new_url(t: AgentTrigger) -> dict:
     return {'url': hook_url(t, token)}
 
 
-def fire(t: AgentTrigger, prompt: str = '', origin: str = '', *, agent=None, reply_to=None,
-         session=None) -> AgentTurn:  # fmt: skip
-    """The trigger's agent (or the one a router picked), in a new chat or continuing `session`. A
-    schedule set to continue goes on in the chat its last run used, while that chat exists.
-    It runs for its agent's workspace, whichever one is viewed (`this_computer`)."""
-    agent = agent or t.agent
-    with this_computer.running(agent):
-        AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
-        from . import agents_jobs
-
-        if agents_jobs.is_job(t) and not prompt:
-            return _run_job(t, agent)
-        if session is None and t.kind == 'schedule' and t.config.get('continue'):
-            last = AgentTurn.objects.filter(trigger=t, agent=agent).order_by('-id').first()
-            session = last.session if last else None
-        text = prompt or t.config.get('prompt') or 'Do your job.'
-        origin = (origin or shared.describe(t.kind, t.config))[: shared.MAX_ORIGIN]
-        return agents.start_turn(agent, text, session=session, source='trigger', trigger=t,
-                                 origin=origin, reply_to=reply_to, approvals=t.config.get('approvals', ''))  # fmt: skip
+def fire(t: AgentTrigger, prompt: str = '', origin: str = '') -> AgentTurn | None:
+    """Fire `t` now, as a person pressing Test: a webhook as if called with `prompt`, any other
+    kind as if it came due. -> its turn, once its run has started."""
+    if t.kind == 'webhook':
+        return _hook(t, '', prompt, origin).turn
+    e = inbox.post(Source.SCHEDULE, trigger=t, payload={'origin': origin} if origin else {})
+    inbox.resolve(e)
+    e.refresh_from_db()
+    if e.status in (AgentEvent.Status.DROPPED, AgentEvent.Status.FAILED):
+        raise ValueError(e.error or 'It did not run.')
+    return e.turn
 
 
-def _run_job(t: AgentTrigger, agent, out=None) -> AgentTurn | None:
-    with this_computer.running(agent):
-        return _job_turn(t, agent, out)
+def _hook(t, delivery, prompt, origin='webhook'):
+    AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
+    return inbox.post(Source.WEBHOOK, key=keys.webhook(t.pk, delivery), agent=t.agent, trigger=t,
+                      text=prompt or t.config.get('prompt') or 'Do your job.',
+                      origin=origin[: shared.MAX_ORIGIN], approvals=t.config.get('approvals', ''))  # fmt: skip
 
 
-def _job_turn(t: AgentTrigger, agent, out) -> AgentTurn | None:
+def resolve(event: AgentEvent) -> inbox.Addressed:
+    """The inbox's schedule resolver: a schedule or job that came due, said as its run. A job's
+    check may fetch a URL or ask the box first; a one-time job ends here."""
     from . import agents_jobs
 
-    text = agents_jobs.run_prompt(t, out)
-    if text is None:
-        return None
-    chat = t.config.get('chat')
-    if chat is not None and not agent.turns.filter(session=chat).exists():
-        chat = None
-    turn = agents.start_turn(agent, text, session=chat, source='trigger', trigger=t,
-                             origin=f'Job {t.id} · {shared.describe(t.kind, t.config)}'[: shared.MAX_ORIGIN],
-                             reply_to=t.config.get('reply_to') or None, approvals=t.config.get('approvals', ''),
-                             job={'id': t.id, 'report_to': t.config['session'], 'quiet': bool(t.config.get('quiet')),
-                                  'once': 'at' in t.config, 'what': shared.describe(t.kind, t.config)})  # fmt: skip
-    if chat is None:
-        t.config = {**t.config, 'chat': turn.session}
-        AgentTrigger.objects.filter(pk=t.pk).update(config=t.config)
-    return turn
+    found = AgentTrigger.objects.filter(pk=event.trigger_id).select_related('agent__project')
+    if event.payload.get('origin') != 'test':  # Test fires a trigger that is off, too
+        found = found.filter(enabled=True)
+    t = found.first()
+    if t is None or not this_computer.may_run(t.agent):
+        raise inbox.Drop('The trigger is off or gone, or its agent does not run here.')
+    AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
+    if agents_jobs.is_job(t):
+        text = agents_jobs.run_prompt(t)
+        once = 'at' in t.config
+        if text is None:
+            if once and 'script' not in t.config.get('check', {}):
+                t.delete()
+            raise inbox.Drop('The check saw no change, or the box was asked to run it.')
+        if once:
+            AgentTrigger.objects.filter(pk=t.pk).update(enabled=False)
+        return job(t, text)
+    origin = event.payload.get('origin') or shared.describe(t.kind, t.config)
+
+    def last_chat(agent):
+        if t.kind != 'schedule' or not t.config.get('continue'):
+            return None
+        last = AgentTurn.objects.filter(trigger=t, agent=agent).order_by('-id').first()
+        return last.session if last else None
+
+    return inbox.Addressed(agent=t.agent, text=t.config.get('prompt') or 'Do your job.', trigger=t,
+                           continues=last_chat, run={'origin': origin[: shared.MAX_ORIGIN],
+                                                     'approvals': t.config.get('approvals', '')})  # fmt: skip
+
+
+def job(t: AgentTrigger, text: str) -> inbox.Addressed:
+    """A job's run: in the chat its runs share, made at its first run."""
+
+    def chat(agent):
+        had = t.config.get('chat')
+        if had is not None and agent.turns.filter(session=had).exists():
+            return had
+        made = agents.new_chat(agent)
+        AgentTrigger.objects.filter(pk=t.pk).update(config={**t.config, 'chat': made})
+        return made
+
+    what = shared.describe(t.kind, t.config)
+    return inbox.Addressed(agent=t.agent, text=text, trigger=t, continues=chat, run={
+        'origin': f'Job {t.id} · {what}'[: shared.MAX_ORIGIN],
+        'reply_to': t.config.get('reply_to') or {}, 'approvals': t.config.get('approvals', ''),
+        'job': {'id': t.id, 'report_to': t.config['session'], 'quiet': bool(t.config.get('quiet')),
+                'once': 'at' in t.config, 'what': what}})  # fmt: skip
 
 
 def fires(user, limit: int = 20) -> list[dict]:
@@ -208,9 +241,9 @@ def fires(user, limit: int = 20) -> list[dict]:
 
 
 def tick() -> int:
-    """Fire every enabled schedule whose time has come, then set its next time. A schedule
-    missed while beat was down fires once, not once per missed slot. Returns how many fired."""
-    fired = 0
+    """Every enabled schedule whose time has come is an event, and its next time is set, in one
+    transaction. A schedule missed while beat was down fires once, not once per missed slot.
+    Then the inbox drains (the net for a lost wake). Returns the runs started."""
     due = AgentTrigger.objects.filter(
         this_computer.runs_q('agent__'),  # every signed-in workspace's, not the viewed one's alone
         kind='schedule',
@@ -219,62 +252,70 @@ def tick() -> int:
         agent__project__deleted_at__isnull=True,
     )
     for t in due.select_related('agent__project'):
-        with transaction.atomic():
-            if not AgentTrigger.objects.filter(pk=t.pk, next_fire_at=t.next_fire_at).update(
-                next_fire_at=_next(t)
-            ):
-                continue
-        turn = None
         try:
-            turn = fire(t)
-            fired += turn is not None
-        except Exception as exc:
-            log.warning('agent trigger %s could not start: %s', t.id, exc)
-        if 'at' in t.config:
-            t.delete() if turn is None else AgentTrigger.objects.filter(pk=t.pk).update(
-                enabled=False
-            )
+            after = _next(t)
+        except ValueError as exc:  # it can never fire: turn it off, keep the rest going
+            log.warning('agent trigger %s has a broken schedule: %s', t.id, exc)
+            AgentTrigger.objects.filter(pk=t.pk).update(enabled=False)
+            continue
+        with transaction.atomic():
+            if AgentTrigger.objects.filter(pk=t.pk, next_fire_at=t.next_fire_at).update(
+                next_fire_at=after
+            ):
+                inbox.post(Source.SCHEDULE, key=keys.schedule(t.pk, t.next_fire_at), trigger=t)
     from . import agents_memory
 
-    return fired + proactive() + agents_memory.tidy_due()
+    return inbox.drain() + proactive() + agents_memory.tidy_due()
 
 
 def proactive() -> int:
-    """Agents due a proactive check: idle, and their interval since the last one has passed.
+    """Agents due a proactive check: idle, and a slot of their cron has passed since the last check.
     Read-only tools; a run with nothing to raise leaves no chat (`agents.settle`)."""
-    from datetime import timedelta
-
     from .models import Agent
 
     started, now = 0, timezone.now()
-    for agent in Agent.objects.filter(
-        this_computer.runs_q(), proactive__gt=0, project__deleted_at__isnull=True
-    ).select_related('project'):
+    for agent in (
+        Agent.objects.filter(this_computer.runs_q(), project__deleted_at__isnull=True)
+        .exclude(proactive='')
+        .select_related('project')
+    ):
         last = agent.proactive_at
         if last is None:
-            Agent.objects.filter(pk=agent.pk, proactive_at=None, proactive__gt=0).update(
+            Agent.objects.filter(pk=agent.pk, proactive_at=None).exclude(proactive='').update(
                 proactive_at=now
             )
             continue
-        if (last and now - last < timedelta(hours=agent.proactive)) or agent.turns.filter(
-            status='running'
-        ).exists():
+        try:
+            due = routing.proactive_due(agent.proactive, agent.proactive_tz, last, now)
+        except ValueError as exc:
+            log.warning('agent %s has a broken proactive schedule: %s', agent.id, exc)
             continue
-        if not Agent.objects.filter(pk=agent.pk, proactive_at=last, proactive__gt=0).update(
-            proactive_at=now
-        ):
+        if not due or agent.turns.filter(status='running').exists():
             continue
         try:
-            agents.start_turn(agent, routing.PROACTIVE_PROMPT, source='trigger', origin='proactive',
-                              settings={'tools': routing.READ_ONLY})  # fmt: skip
-            started += 1
+            with transaction.atomic():
+                if not Agent.objects.filter(pk=agent.pk, proactive_at=last).update(
+                    proactive_at=now
+                ):
+                    continue
+                e = inbox.post(Source.PROACTIVE, key=keys.proactive(agent.pk, now), agent=agent,
+                               text=routing.PROACTIVE_PROMPT, origin='proactive',
+                               settings={'tools': routing.READ_ONLY})  # fmt: skip
+            started += e.turn_id is not None
         except Exception as exc:
             log.warning('proactive check for agent %s could not start: %s', agent.id, exc)
     return started
 
 
-def receive(trigger_id: int, token: str, body: str, wait: bool = False) -> tuple[int, dict]:
-    """(status, answer) for one webhook call. Unknown and wrong-token calls look the same."""
+def delivery(headers) -> str:
+    """A sender's own id for one webhook call, from either listener's headers."""
+    return next(filter(None, map(headers.get, DELIVERY_HEADERS)), '')
+
+
+def receive(trigger_id: int, token: str, body: str, wait: bool = False,
+            delivery: str = '') -> tuple[int, dict]:  # fmt: skip
+    """(status, answer) for one webhook call. Unknown and wrong-token calls look the same. A
+    sender's retry of one `delivery` (its own id for the call) is the same event: one run."""
     t = AgentTrigger.objects.select_related('agent__project').filter(pk=trigger_id).first()
     if (
         t is None
@@ -289,7 +330,7 @@ def receive(trigger_id: int, token: str, body: str, wait: bool = False) -> tuple
     if not shared.accepts(t.config.get('only'), payload):
         return 200, {'skipped': 'The event does not match the webhook filter.'}
     try:
-        turn = fire(t, shared.render(t.config.get('prompt', ''), payload), 'webhook')
+        turn = _hook(t, delivery, shared.render(t.config.get('prompt', ''), payload)).turn
     except ValueError as exc:
         return 503, {'error': str(exc)}
     if not wait:

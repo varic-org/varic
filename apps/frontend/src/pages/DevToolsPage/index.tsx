@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useCallback, useId, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { conversationToReopen } from './reopenOnChat'
 import { devtoolsService } from '../../services'
 import type { TicketRow, Stream } from '../../services/devtoolsService'
@@ -46,11 +46,22 @@ export default function DevToolsPage() {
   // ?conv is consumed once: copied into pendingOpenConv (ChatTab loads it, then
   // clears it via the consumed callback) and stripped from the URL.
   const convParam = searchParams.get('conv')
-  const [pendingOpenConv, setPendingOpenConv] = useState<string | null>(null)
-  // Stale-guard: an unconsumed open-target (e.g. set while the board view had ChatTab
-  // unmounted) must not leak into another room. Declared BEFORE the consume effect so
-  // that on a stream+conv navigation the clear runs first and the fresh set wins.
-  useEffect(() => { setPendingOpenConv(null) }, [streamParam, projectId])
+  // An open-target belongs to the room it was set in: one left unconsumed (ChatTab unmounted,
+  // e.g. the rail left Chat before the latest-chat seed landed) must not open in the next
+  // room. Clearing it in an effect on room change was too late: the new room's ChatTab
+  // consumes it in its own effect, which runs before the parent's.
+  const roomKey = `${projectId}|${streamParam}`
+  const roomKeyRef = useRef(roomKey)
+  roomKeyRef.current = roomKey
+  const [pendingOpen, setPendingOpen] = useState<{ id: string; room: string } | null>(null)
+  const pendingOpenConv = pendingOpen?.room === roomKey ? pendingOpen.id : null
+  const setPendingOpenConv = useCallback((next: SetStateAction<string | null>) => {
+    setPendingOpen(prev => {
+      const room = roomKeyRef.current
+      const id = typeof next === 'function' ? next(prev?.room === room ? prev.id : null) : next
+      return id ? { id, room } : null
+    })
+  }, [])
   useEffect(() => {
     // Never mid-redirect: the strip below would undo it, and the retry reads as leaving a
     // room, which the stale-guard above answers by dropping this very claim (navigation.ts,

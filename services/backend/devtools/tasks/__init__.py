@@ -48,8 +48,9 @@ from django.db import (  # noqa: F401
 from django.utils import timezone  # noqa: F401  (re-exported: the original module bound it)
 
 from .agents import (
-    agent_slack_mention,  # noqa: F401  (re-exported: task, the Slack webhook enqueues it)
-    agent_slack_message,  # noqa: F401  (re-exported: task, the Slack webhook enqueues it)
+    agent_slack_mention,  # noqa: F401  (re-exported: task, an earlier version enqueued it)
+    agent_slack_message,  # noqa: F401  (re-exported: task, an earlier version enqueued it)
+    drain_agent_events,  # noqa: F401  (re-exported: task, agents_inbox wakes with it)
     fire_agent_schedules,  # noqa: F401  (re-exported: task, beat row 0141 names it)
     post_agent_reply,  # noqa: F401  (re-exported: task, agents.settle enqueues it)
 )

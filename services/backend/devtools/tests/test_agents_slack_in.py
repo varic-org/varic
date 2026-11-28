@@ -7,11 +7,10 @@ import base64
 from types import SimpleNamespace
 from unittest import mock
 
-from django.core.cache import cache
 from django.test import SimpleTestCase
 
 from devtools import agents_slack_in, agents_socket
-from devtools.models import AgentTurn
+from devtools.models import AgentEvent, AgentTurn
 from devtools.tests.test_cloud_agents_slack import SlackCase
 
 MSG = {'type': 'message', 'channel': 'C9', 'ts': '1.0', 'user': 'U1', 'text': 'hi'}
@@ -25,13 +24,14 @@ def edit(old, new, **kw):
 
 class InboundTests(SimpleTestCase):
     def test_a_message_a_mention_and_a_direct_message(self):
-        kind, body = agents_slack_in.inbound(MSG, 'T1')
+        kind, body, key = agents_slack_in.inbound(MSG, 'T1')
+        self.assertEqual(key, 'message:T1:C9:1.0:')
         self.assertEqual((kind, body['dm'], body['thread_ts'], body['text']),
                          ('message', False, '1.0', 'hi'))  # fmt: skip
         self.assertEqual(
             agents_slack_in.inbound({**MSG, 'type': 'app_mention'}, 'T1')[0], 'mention'
         )
-        kind, body = agents_slack_in.inbound({**MSG, 'channel_type': 'im'}, 'T1')
+        kind, body, _ = agents_slack_in.inbound({**MSG, 'channel_type': 'im'}, 'T1')
         self.assertEqual((kind, body['dm']), ('mention', True))
 
     def test_a_broadcast_and_a_shared_file_are_kept_and_joins_and_bots_are_not(self):
@@ -42,7 +42,7 @@ class InboundTests(SimpleTestCase):
 
     def test_an_edit_by_a_person_is_a_message_with_the_old_text_and_the_original_ts(self):
         got = agents_slack_in.inbound(edit('hi', 'hi there', files=[{'url_private': 'u'}]), 'T1')
-        kind, body = got
+        kind, body, _ = got
         self.assertEqual((kind, body['text'], body['edited_from'], body['ts'], body['files']),
                          ('message', 'hi there', 'hi', '1.0', []))  # fmt: skip
         self.assertEqual((body['channel'], body['user'], body['dm']), ('C9', 'U1', False))
@@ -73,7 +73,8 @@ class FilesTests(SlackCase):
         self.trigger('mention')
         self.mention()
         turn = AgentTurn.objects.get()
-        turn.settings = {**turn.settings, 'files': files}
+        said = AgentEvent.objects.get(turn=turn)
+        AgentEvent.objects.filter(pk=said.pk).update(payload={**said.payload, 'files': files})
         return turn
 
     def test_files_come_as_base64_and_a_failure_is_named_with_why(self):
@@ -92,25 +93,20 @@ class SocketTests(SlackCase):
     def send(self, *events):
         sdk = {n: mock.Mock()
                for n in ('slack_sdk', 'slack_sdk.socket_mode', 'slack_sdk.socket_mode.response')}  # fmt: skip
-        cache.clear()
-        with (
-            mock.patch.dict('sys.modules', sdk),
-            mock.patch.object(agents_socket.background, 'submit') as submit,
-        ):
+        with mock.patch.dict('sys.modules', sdk):
             for event in events:
                 req = SimpleNamespace(type='events_api', envelope_id='e', payload={'event': event})
                 agents_socket._on_request('T1', mock.Mock(), req)
-        return submit
+        return list(AgentEvent.objects.order_by('id'))
 
-    def test_a_direct_message_goes_to_the_mention_task(self):
-        from devtools.tasks import agent_slack_mention
+    def test_a_direct_message_is_a_mention(self):
+        [e] = self.send({**MSG, 'channel': 'D1', 'channel_type': 'im'})
+        self.assertEqual(
+            (e.status, e.payload['kind'], e.payload['dm']), ('received', 'mention', True)
+        )
 
-        submit = self.send({**MSG, 'channel': 'D1', 'channel_type': 'im'})
-        self.assertIs(submit.call_args.args[0], agent_slack_mention)
-        self.assertTrue(submit.call_args.args[1]['dm'])
-
-    def test_an_edit_is_not_dropped_as_a_repeat_of_its_message_but_a_resent_edit_is(self):
+    def test_an_edit_is_not_a_repeat_of_its_message_but_a_resent_edit_is(self):
         event = edit('hi', 'hi there')
-        self.assertEqual(self.send(MSG, event, {**event, 'event_ts': '6.0'}).call_count, 3)
-        self.assertEqual(self.send(MSG, event, event).call_count, 2)
-        self.assertIn('edited_from', self.send(event).call_args.args[1])
+        sent = self.send(MSG, event, {**event, 'event_ts': '6.0'}, edit('hi there', 'hi again'))
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(sent[1].payload['edited_from'], 'hi')

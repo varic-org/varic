@@ -1,7 +1,7 @@
 import api from './axios'
 import { isAppBackendHost } from '../utils/runnerStatus'
 import type {
-  AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings,
+  AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings, AgentMessage, SentMessage,
   SandboxStatus, WorkspaceKeys, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos,
 } from './agentsLocalTypes'
 
@@ -25,8 +25,13 @@ export const agentsLocalService = {
     api.delete(`/api/agents/${id}/sessions/${session}/`).then(() => undefined),
   sessionTurns: (id: number, session: number): Promise<AgentTurn[]> =>
     api.get(`/api/agents/${id}/turns/`, { params: { session } }).then(r => r.data),
-  retryTurn: (id: number): Promise<{ turn_id: number; queued: boolean }> =>
+  retryTurn: (id: number): Promise<SentMessage> =>
     api.post(`/api/agents/turns/${id}/retry/`).then(r => r.data),
+  /** The chat's messages that wait for its run to end. */
+  waiting: (id: number, session: number): Promise<AgentMessage[]> =>
+    api.get(`/api/agents/${id}/events/`, { params: { session } }).then(r => r.data),
+  takeBack: (eventId: number): Promise<void> =>
+    api.delete(`/api/agents/events/${eventId}/`).then(() => undefined),
   listAgents: (): Promise<LocalAgent[]> =>
     api.get(`/api/agents/`).then(r => r.data),
   usage: (id: number, days: number, tz: string): Promise<AgentUsageReport> =>
@@ -55,9 +60,12 @@ export const agentsLocalService = {
   deleteAgent: (id: number): Promise<KeptWork[]> =>
     api.delete(`/api/agents/${id}/`).then(r => r.data?.kept ?? []),
   /** No `session` starts a new chat. `settings` apply to this turn only. */
-  startTurn: (id: number, prompt: string, session?: number, settings?: TurnSettings): Promise<{ turn_id: number; session: number; queued: boolean }> =>
-    api.post(`/api/agents/${id}/turns/`, { prompt, ...(session !== undefined && { session }), ...(settings && { settings }) }).then(r => r.data),
-  steer: (turnId: number, message: string): Promise<{ steered: boolean; turn_id: number }> =>
+  startTurn: (id: number, prompt: string, session?: number, settings?: TurnSettings): Promise<SentMessage> =>
+    api.post(`/api/agents/${id}/turns/`, {
+      prompt, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...(session !== undefined && { session }), ...(settings && { settings }),
+    }).then(r => r.data),
+  steer: (turnId: number, message: string): Promise<{ steered: boolean; turn_id: number | null; event_id: number }> =>
     api.post(`/api/agents/turns/${turnId}/steer/`, { message }).then(r => r.data),
   getTurn: (id: number): Promise<AgentTurn> =>
     api.get(`/api/agents/turns/${id}/`).then(r => r.data),

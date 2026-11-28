@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { ChevronDown, ChevronRight, Folder, Plus, Square, X } from '@varic/ui/icons'
-import type { AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
+import type { AgentMessage, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
 import { StepRow } from './StepRow'
 import { elapsed, pairSteps, stepCount } from './turnPresentation'
 import { isActive } from './turnPolling'
@@ -12,7 +12,7 @@ import { CopyButton } from './CopyButton'
 import { AnswerMarkdown } from '../ChatTab/AnswerMarkdown'
 import { TurnFailure } from './TurnFailure'
 import { ApprovalCards } from './ApprovalCards'
-import { Reply, StatusChip, UserMessage } from './threadParts'
+import { Bubble, Reply, StatusChip, UserMessage } from './threadParts'
 import { EFFORTS, permissionLabel } from './agentOptions'
 
 const tokens = (n = 0) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
@@ -21,7 +21,6 @@ const usageLabel = ({ input = 0, cached = 0, output = 0, cost = 0 }: NonNullable
     cost > 0 && `$${cost.toFixed(cost < 0.01 ? 4 : 2)}`].filter(Boolean).join(' · ')
 
 const RECENT = 3
-const ORDINAL = ['1st', '2nd', '3rd']
 const LABEL = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase' } as const
 
 interface TurnBlockProps {
@@ -106,13 +105,17 @@ const day = (iso: string) => {
 }
 const GAP = 2 * 60 * 60 * 1000
 
-interface ChatThreadProps extends Omit<TurnBlockProps, 'turn'> { turns: AgentTurn[]; agentName: string; onNew: () => void; focusTurn?: number }
-export function ChatThread({ turns, agentName, onNew, focusTurn, ...actions }: ChatThreadProps) {
+interface ChatThreadProps extends Omit<TurnBlockProps, 'turn'> {
+  turns: AgentTurn[]; agentName: string; onNew: () => void; focusTurn?: number
+  /** Messages that wait for the chat's run to end; `onTakeBack` removes one. */
+  waiting?: AgentMessage[]; onTakeBack?: (eventId: number) => void
+}
+export function ChatThread({ turns, agentName, onNew, focusTurn, waiting = [], onTakeBack, ...actions }: ChatThreadProps) {
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusTurn) document.getElementById(`agent-turn-${focusTurn}`)?.scrollIntoView({ block: 'center' })
     else end.current?.scrollIntoView({ block: 'end' })
-  }, [turns.length, focusTurn])
+  }, [turns.length, waiting.length, focusTurn])
   if (!turns.length && actions.readOnly) return <Text color="fg.muted">This chat has no turns.</Text>
   if (!turns.length) return <Flex direction="column" justify="flex-end" h="100%" maxW="520px" pb="24px">
     <Text fontSize="20px" fontWeight={600}>Ask {agentName} about this project</Text>
@@ -135,17 +138,28 @@ export function ChatThread({ turns, agentName, onNew, focusTurn, ...actions }: C
         <TurnBlock turn={t} {...actions} superseded={i < ran.length - 1} />
       </Fragment>
     })}
-    {!!queued.length && <>
-      <Divider dashed left={<Text {...LABEL} color="info.solid">Up next · {queued.length} waiting</Text>}
-        right={wait ?? 'They run in order when the current task finishes'} />
-      {queued.map((t, i) => <Flex key={t.id} direction="column" gap="18px" id={`agent-turn-${t.id}`}>
+    {!!(queued.length + waiting.length) && <>
+      <Divider dashed left={<Text {...LABEL} color="info.solid">Up next · {queued.length + waiting.length} waiting</Text>}
+        right={wait ?? 'They run when the current task finishes'} />
+      {queued.map(t => <Flex key={t.id} direction="column" gap="18px" id={`agent-turn-${t.id}`}>
         <UserMessage turn={t} onTrigger={actions.onTrigger} />
         <Reply><Flex align="center" gap="10px" fontSize="12.5px" color="fg.muted">
-          <StatusChip tone="queued">queued · {ORDINAL[i] ?? `${i + 1}th`}</StatusChip>
-          <Text>{i ? 'Starts after the one above' : wait ?? 'Starts after the current task'}</Text>
+          <StatusChip tone="queued">queued</StatusChip>
+          <Text>{wait ?? 'Starts after the current task'}</Text>
           {!actions.readOnly && <Button ml="auto" size="sm" variant="ghost" onClick={() => actions.onCancel(t.id)}><X size={13} />Remove</Button>}
         </Flex></Reply>
       </Flex>)}
+      {!!waiting.length && <Flex direction="column" gap="18px">
+        {waiting.map(m => <Flex key={m.id} direction="column" align="flex-end" gap="2px" alignSelf="flex-end" maxW="72%">
+          <Bubble text={m.text} />
+          {!actions.readOnly && onTakeBack && <Button size="sm" variant="ghost" h="auto" py="2px" fontSize="12px" color="fg.muted"
+            onClick={() => onTakeBack(m.id)}><X size={12} />Take back</Button>}
+        </Flex>)}
+        <Reply><Flex align="center" gap="10px" fontSize="12.5px" color="fg.muted">
+          <StatusChip tone="queued">waiting</StatusChip>
+          <Text>{waiting.length > 1 ? 'Answered together when the current task finishes' : 'Starts after the current task'}</Text>
+        </Flex></Reply>
+      </Flex>}
     </>}
     <Box ref={end} />
   </Flex>

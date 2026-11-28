@@ -1,8 +1,11 @@
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from agents_core import login as login_mod
 from agents_core.harnesses import BRIEF_NOW, Claude, Codex, Pi
 from agents_core.login import Login
 
@@ -36,6 +39,24 @@ class ClaudeTests(unittest.TestCase):
         )
         self.assertEqual(args[args.index('--tools') + 1], 'Grep,Read,Skill')
         self.assertEqual((env['X'], env['CLAUDE_CONFIG_DIR']), ('k', 'H'))
+
+    def test_off_is_pi_s_level_so_claude_and_codex_are_sent_none(self):
+        with tempfile.TemporaryDirectory() as home:
+            for effort, flag in (('off', None), ('high', 'high')):
+                claude, _ = Claude(['claude']).spawn_args(
+                    {**AGENT, 'effort': effort}, Login('claude', 'anthropic', {}), home
+                )
+                codex, _ = Codex(['codex']).spawn_args(
+                    {**AGENT, 'effort': effort}, Login('codex', 'openai', {}), home
+                )
+                said = ' '.join(claude + codex)
+                self.assertEqual('--effort' in said, flag is not None, effort)
+                self.assertEqual('model_reasoning_effort' in said, flag is not None, effort)
+
+    def test_an_error_result_reads_as_its_sentence_like_codex_s(self):
+        raw = '{"detail":"The model is not available."}'
+        result = {'type': 'result', 'is_error': True, 'result': raw}
+        self.assertEqual(Claude().steps(result)[0][2]['message'], 'The model is not available.')
 
     def test_skill_is_a_tool_even_for_an_agent_with_none(self):
         args, _ = Claude(['claude']).spawn_args(
@@ -94,6 +115,50 @@ class UsageTests(unittest.TestCase):
         )
         self.assertEqual(Codex().usage(codex), {'input': 1000, 'cached': 900, 'output': 20})
         self.assertIsNone(Codex().usage({'type': 'item.completed'}))
+
+    def test_each_harness_says_how_full_its_context_was_at_its_last_call(self):
+        pi = {'type': 'message_end', 'message': {'role': 'assistant', 'usage': {
+            'input': 100, 'cacheRead': 900, 'cacheWrite': 0, 'output': 20}}}  # fmt: skip
+        self.assertEqual(Pi().context(pi), {'context': 1020})
+        reply = {'type': 'assistant', 'message': {'model': 'm', 'content': [], 'usage': {
+            'input_tokens': 10, 'cache_read_input_tokens': 900,
+            'cache_creation_input_tokens': 90, 'output_tokens': 20}}}  # fmt: skip
+        result = {'type': 'result', 'modelUsage': {'m': {'contextWindow': 200000}}}
+        self.assertEqual((Claude().context(reply), Claude().context(result)),
+                         ({'context': 1020}, {'window': 200000}))  # fmt: skip
+        with tempfile.TemporaryDirectory() as home:
+            codex = Codex(['codex'])
+            codex.spawn_args(AGENT, Login('codex', 'openai', {'OPENAI_API_KEY': 'k'}), home, 't1')
+            day = Path(home, 'codex-home', 'sessions', '2026', '11', '15')
+            day.mkdir(parents=True)
+            count = lambda total: {'type': 'event_msg', 'payload': {'type': 'token_count', 'info': {  # noqa: E731
+                'last_token_usage': {'total_tokens': total}, 'model_context_window': 258400}}}  # fmt: skip
+            lines = [
+                count(900),  # an earlier turn's last call
+                {'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                count(14784),
+                {'type': 'event_msg', 'payload': {'type': 'agent_message'}},
+                count(15241),
+            ]
+            rollout = Path(day, 'rollout-2026-11-15T10-00-00-t1.jsonl')
+            rollout.write_text(
+                '\n'.join(map(json.dumps, lines)) + '\n{"type": "event_m', encoding='utf-8'
+            )
+            done = {'type': 'turn.completed', 'usage': {}}
+            self.assertEqual(
+                codex.context(done), {'context': 15241, 'window': 258400, 'first': 14784}
+            )
+            self.assertIsNone(codex.context({'type': 'item.completed'}))
+            rollout.write_bytes(
+                rollout.read_bytes() + '\n{"text": "€'.encode()[:-1]
+            )  # mid-character
+            self.assertEqual(codex.context(done)['context'], 15241)
+            with mock.patch.object(Path, 'read_text', side_effect=PermissionError('locked')):
+                self.assertIsNone(codex.context(done))
+
+    def test_a_claude_model_with_no_window_named_does_not_break_the_turn(self):
+        result = {'type': 'result', 'modelUsage': {'haiku': {}, 'm': {'contextWindow': 200000}}}
+        self.assertEqual(Claude().context(result), {'window': 200000})
 
     def test_each_harness_names_the_model_that_ran(self):
         pi = {'type': 'message_end', 'message': {'role': 'assistant', 'model': 'glm-5'}}
@@ -244,6 +309,31 @@ class PiToolsTests(unittest.TestCase):
             self.assertNotIn('builtin:codemode', bare)
 
 
+class PiRulesTests(unittest.TestCase):
+    def args(self, instructions):
+        agent = {'model': '', 'instructions': instructions, 'effort': '', 'tools': ['read']}
+        login = Login('pi', 'openrouter', {'OPENROUTER_API_KEY': 'k'})
+        with tempfile.TemporaryDirectory() as home:
+            args, _ = Pi(['pi']).spawn_args(agent, login, home)
+        return args
+
+    def test_pi_is_told_to_batch_calls_match_the_code_and_leave_the_persons_changes(self):
+        for given in ('Be brief.', ''):
+            args = self.args(given)
+            text = args[args.index('--append-system-prompt') + 1]
+            self.assertIn('in parallel', text)
+            self.assertIn('style of the surrounding code', text)
+            self.assertIn("another person's work", text)
+
+    def test_the_agents_job_opens_the_system_text_not_pis_coding_assistant_line(self):
+        # A small model read "You are an expert coding assistant" and asked a quote bot for code.
+        args = self.args('## Your job\nWrite a nice quote')
+        opening = args[args.index('--system-prompt') + 1]
+        self.assertTrue(opening.endswith('## Your job\nWrite a nice quote'), opening)
+        self.assertNotIn('coding assistant', opening)
+        self.assertNotIn('Write a nice quote', args[args.index('--append-system-prompt') + 1])
+
+
 class DeadCliTests(unittest.TestCase):
     def test_a_cli_that_dies_says_why(self):
         from agents_core.proc import Proc
@@ -292,3 +382,81 @@ class CodexErrorTests(unittest.TestCase):
         step = Codex().steps({'type': 'turn.failed', 'error': {'message': raw}})[0]
         self.assertTrue(step[2]['message'].startswith("The 'gpt-5.4-nano' model is not supported"))
         self.assertIn('Pick a model your ChatGPT plan offers', step[2]['message'])
+
+
+@unittest.skipUnless(sys.platform == 'win32', 'npm makes .cmd shims on Windows only')
+class NpmShimTests(unittest.TestCase):
+    def test_an_npm_installed_cli_runs_its_entry_so_cmd_cannot_cut_an_argument_at_a_newline(self):
+        from unittest import mock
+
+        from agents_core.harnesses import command
+
+        for name, pkg, bin_ in (('claude', '@anthropic-ai/claude-code', 'cli.js'),
+                                ('codex', '@openai/codex', 'bin/codex.js')):  # fmt: skip
+            with tempfile.TemporaryDirectory() as npm:
+                shim = Path(npm, f'{name}.cmd')
+                shim.write_text('@echo off\n')
+                Path(npm, 'node_modules', pkg).mkdir(parents=True)
+                Path(npm, 'node_modules', pkg, 'package.json').write_text(
+                    f'{{"bin": {{"{name}": "{bin_}"}}}}'
+                )
+                with mock.patch.dict('os.environ', {f'VARIC_{name.upper()}_BIN': str(shim)}):
+                    argv = command(name)
+            self.assertEqual(Path(argv[-1]), Path(npm, 'node_modules', pkg, bin_), name)
+            self.assertIn('node', Path(argv[0]).name.lower(), name)
+
+
+class RepoInstructionsTests(unittest.TestCase):
+    def test_pi_and_codex_read_the_repos_agents_md_and_claude_md_as_claude_does(self):
+        with tempfile.TemporaryDirectory() as home:
+            pi, _ = Pi(['pi']).spawn_args(AGENT, Login('pi', 'openrouter', {}), home)
+            codex, _ = Codex(['codex']).spawn_args(AGENT, Login('codex', 'openai', {}), home)
+        self.assertNotIn('-nc', pi)
+        self.assertNotIn('project_doc_max_bytes=0', codex)
+        self.assertIn('project_doc_fallback_filenames=["CLAUDE.md"]', codex)
+
+
+class ThinkingTests(unittest.TestCase):
+    """A model on the user's own server: Pi sends `--thinking` only to a model it was told thinks."""
+
+    def _models(self, effort):
+        login = login_mod.endpoint('http://localhost:11434', '', 'qwen3.5-9b', 'messages')
+        with tempfile.TemporaryDirectory() as home:
+            args, _ = Pi(['pi']).spawn_args(
+                {**AGENT, 'model': 'qwen3.5-9b', 'effort': effort}, login, home
+            )
+            written = json.loads(Path(home, 'models.json').read_text())
+        return args, written['providers']['endpoint']['models']
+
+    def test_a_level_marks_the_model_as_thinking_and_is_sent(self):
+        args, models = self._models('off')
+        self.assertEqual(models, [{'id': 'qwen3.5-9b', 'reasoning': True}])
+        self.assertEqual(args[args.index('--thinking') + 1], 'off')
+
+    def test_no_level_leaves_the_server_to_decide(self):
+        args, models = self._models('')
+        self.assertEqual(models, [{'id': 'qwen3.5-9b'}])
+        self.assertNotIn('--thinking', args)
+
+    def test_pi_and_claude_show_the_thinking_as_a_step(self):
+        pi = {
+            'type': 'message_end',
+            'message': {
+                'role': 'assistant',
+                'content': [
+                    {'type': 'thinking', 'thinking': 'Compare 9.11 and 9.9.'},
+                    {'type': 'text', 'text': '9.9'},
+                ],
+            },
+        }
+        claude = {
+            'type': 'assistant',
+            'message': {'content': [{'type': 'thinking', 'thinking': 'Compare.'}]},
+        }
+        self.assertEqual(
+            Pi(['pi']).steps(pi)[0], ('thinking', 'assistant', {'text': 'Compare 9.11 and 9.9.'})
+        )
+        self.assertEqual(Pi(['pi']).steps(pi)[1][0], 'model_text')
+        self.assertEqual(
+            Claude(['claude']).steps(claude), [('thinking', 'assistant', {'text': 'Compare.'})]
+        )

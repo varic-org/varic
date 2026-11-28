@@ -142,7 +142,7 @@ test.describe('Agents', () => {
         page.getByRole('heading', { level: 1, name: 'Reply with only the word MANGO.' }),
       ).toBeVisible({ timeout: 30_000 })
       await expect(page.getByText('Trigger · test', { exact: true })).toBeVisible()
-      await expect(page.getByText(/^Started by a trigger · /)).toBeVisible()
+      await expect(page.getByText(/^Started by your trigger ".*09:00.*" · /)).toBeVisible()
       await expect(page.getByText('done', { exact: true })).toBeVisible({ timeout: 90_000 })
       await expectReply(page, app.lane, 'MANGO', 1)
 

@@ -131,14 +131,19 @@ def no_tool_needed(ctx):
     RECOMMENDED,
     'Gives a short labelled answer',
     features='W',
-    explain='Workflow Classify steps ask for one short label with a tiny budget. Checked this '
-    'model can give one.',
+    explain='Workflow Classify steps ask for one short label with a tiny budget and thinking '
+    'switched off. Checked this model can give one.',
 )
 def short_label(ctx):
     cases, requests = [], []
+    off = _thinking_off(ctx)
     for instruction, data, options, expected in LABEL_CASES:
         system, user = ctx.kit.classify(instruction, data, list(options))
-        ex = ctx.call(ctx.payload(_user(user), system=system, max_tokens=16), label=instruction)
+        body = ctx.payload(_user(user), system=system, max_tokens=16)
+        ex = ctx.call({**body, **off}, label=instruction)
+        if ex.status == 400 and off:
+            off = {}
+            ex = ctx.call(body, label=instruction)
         requests.append(ex.detail)
         problem = ctx.problem(ex, empty_ok=True)
         if problem:
@@ -182,12 +187,7 @@ THINKING_OFF = {
 def sampling(ctx):
     """Varic and pi send no sampling settings, so the server's default decides: a server
     started with none (mlx_lm.server) decodes at temperature 0, ignoring the model's own."""
-    if ctx.chat:
-        window = ctx.results.get('window')
-        accepted = window.facts.get('accepts') or () if window else ()
-        off = THINKING_OFF['chat'] if 'enable_thinking' in accepted else {}
-    else:
-        off = THINKING_OFF['messages']
+    off = _thinking_off(ctx)
     answers, requests = [], []
     for n in (1, 2):
         ex = _ask(ctx, off, f'Asked {"again" if n == 2 else "once"}')
@@ -205,6 +205,14 @@ def sampling(ctx):
     if answers[0] == answers[1]:
         return Result('sampling', FAILED, GREEDY, requests=requests)
     return Result('sampling', PASSED, requests=requests)
+
+
+def _thinking_off(ctx):
+    if not ctx.chat:
+        return THINKING_OFF['messages']
+    window = ctx.results.get('window')
+    accepted = window.facts.get('accepts') or () if window else ()
+    return THINKING_OFF['chat'] if 'enable_thinking' in accepted else {}
 
 
 def _ask(ctx, off, label):

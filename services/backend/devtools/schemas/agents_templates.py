@@ -10,4 +10,5 @@ class AgentFromTemplate(Schema):
     tz: str | None = None
     provider: str = ''
     model: str = ''
+    effort: str = ''
     repos: list[str] = []

@@ -112,9 +112,12 @@ GROUPS = {
     'chats': [
         {'name': 'search_chats', 'description': 'Search your earlier chats (with anyone, and your '
          'scheduled runs) when someone refers to an earlier conversation or you need what was said '
-         'before. query finds messages and answers holding all its words, newest first; chat (an '
-         'id from a result) reads that chat in order.',
-         'input_schema': {'type': 'object', 'properties': {'query': _S, 'chat': {'type': 'integer'}}}},
+         'before. query finds messages and answers holding all its words (else the most of them), one '
+         'hit per chat; chat (an id from a result) reads that chat in order: with query it shows '
+         'the part around the match, else its end, and before pages back from the end by that '
+         'many characters.',
+         'input_schema': {'type': 'object', 'properties': {
+             'query': _S, 'chat': {'type': 'integer'}, 'before': {'type': 'integer'}}}},
     ],
     'github': [
         {'name': 'github', 'description': 'Call the GitHub REST API for one of your repositories. '

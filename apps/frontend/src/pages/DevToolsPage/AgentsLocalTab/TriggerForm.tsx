@@ -110,7 +110,7 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
         let payload: unknown = sample
         try { payload = JSON.parse(sample) } catch { }
         const run = await service.test(saved.id, kind === 'webhook' ? payload : undefined)
-        onRun(agentId, run.turn_id)
+        onRun(saved.agent_id, run.turn_id)
       } else onSaved()
     } catch (e) { setError(extractError(e, 'Could not save the trigger.')) }
     finally { setBusy(false) }

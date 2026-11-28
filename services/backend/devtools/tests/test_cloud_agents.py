@@ -142,9 +142,10 @@ class CloudAgentTests(AgentCase):
         first = self.turn()
         second = self.turn('next', session=first['session'])
         self.assertTrue(second['queued'])
+        self.assertIsNone(second['turn_id'])  # it waits as a message, not a run
         work_id = self.claim()
         self.finish(work_id)
-        waiting = AgentTurn.objects.get(pk=second['turn_id'])
+        waiting = AgentTurn.objects.get(events=second['event_id'])
         self.assertIsNotNone(waiting.work_id)  # dispatched once the first settled
 
     def test_stop_and_approvals_ride_the_beat(self):
@@ -227,6 +228,30 @@ class CloudTriggerTests(AgentCase):
         fires = self.client.get('/api/agents/triggers/fires/').json()
         self.assertEqual([(f['turn_id'], f['kind']) for f in fires], [(turn.id, None)])
 
+    def test_one_broken_schedule_or_proactive_cron_does_not_stop_the_rest(self):
+        from datetime import timedelta
+        from unittest import mock
+
+        from devtools import agents_triggers
+        from devtools.models import Agent, AgentTrigger
+
+        for prompt in ('Broken', 'Summarise'):
+            self.post('/api/agents/triggers/', {'agent_id': self.agent['id'], 'kind': 'schedule',
+                                                'config': {'time': '09:00', 'prompt': prompt}})  # fmt: skip
+        AgentTrigger.objects.filter(kind='schedule').update(
+            next_fire_at=timezone.now() - timedelta(minutes=5)
+        )
+        broken = AgentTrigger.objects.get(config__prompt='Broken')
+        broken.config = {**broken.config, 'tz': 'Not/AZone'}
+        broken.save(update_fields=['config'])
+        Agent.objects.filter(pk=self.agent['id']).update(
+            proactive='not a cron', proactive_at=timezone.now() - timedelta(days=1)
+        )
+        with mock.patch('devtools.agents_memory.tidy_due', return_value=0) as tidy:
+            self.assertEqual(agents_triggers.tick(), 1)
+        tidy.assert_called_once()
+        self.assertEqual(AgentTurn.objects.get().prompt, 'Summarise')
+
     def test_a_deleted_project_s_agents_start_nothing(self):
         from datetime import timedelta
 
@@ -282,10 +307,13 @@ class CloudTriggerTests(AgentCase):
         follow = self.post(
             f'/api/agents/{self.agent["id"]}/turns/', {'prompt': 'and?', 'session': turn.session}
         )
-        self.assertNotIn('approvals', AgentTurn.objects.get(pk=follow.json()['turn_id']).settings)
         from devtools import agents
+        from devtools.models import AgentEvent
 
-        agents.settle(turn, AgentTurn.Status.FAILED, error='x')
+        agents.settle(turn, AgentTurn.Status.FAILED, error='x')  # the follow-up runs now
+        ran = AgentEvent.objects.get(pk=follow.json()['event_id']).turn
+        self.assertNotIn('approvals', ran.settings)
+        agents.settle(ran, AgentTurn.Status.DONE, final='ok')
         again = self.post(f'/api/agents/turns/{turn.id}/retry/', {})
         self.assertEqual(again.status_code, 200, again.content)  # Retry keeps the trigger's choice
         retried = AgentTurn.objects.order_by('-id').first()
@@ -391,8 +419,7 @@ class ProactiveTests(AgentCase):
     def test_a_due_agent_looks_read_only_and_nothing_leaves_no_chat(self):
         from devtools import agents_triggers
 
-        url = f'/api/agents/{self.agent["id"]}/'
-        self.client.patch(url, data={'proactive': 4}, content_type='application/json')
+        self.patch({'proactive': '0 */4 * * *', 'proactive_tz': 'UTC'})
         from datetime import timedelta
 
         from devtools.models import Agent
@@ -407,3 +434,53 @@ class ProactiveTests(AgentCase):
         self.assertEqual(turn.settings['tools'], ['read', 'ls', 'find', 'grep'])
         self.finish(self.claim(), final='NOTHING')
         self.assertFalse(AgentTurn.objects.filter(pk=turn.pk).exists())
+
+    def test_nothing_keeps_the_chat_when_a_message_waits_in_it(self):
+        from devtools import agents_inbox
+
+        agent = Agent.objects.get(pk=self.agent['id'])
+        look = agents_inbox.post(agents_inbox.Source.PROACTIVE, agent=agent, text='look',
+                                 origin='proactive').turn  # fmt: skip
+        work_id = self.claim()
+        waiting = self.turn('and this?', session=look.session)
+        self.finish(work_id, final='NOTHING')
+        self.assertEqual(AgentTurn.objects.get(pk=look.pk).status, 'done')
+        self.assertEqual(HostWork.objects.get(pk=work_id).state, 'done')
+        queued = AgentTurn.objects.get(events=waiting['event_id'])
+        self.assertEqual(self.claim(), queued.work_id)
+
+    def patch(self, body):
+        url = f'/api/agents/{self.agent["id"]}/'
+        r = self.client.patch(url, data=body, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        return Agent.objects.get(pk=self.agent['id'])
+
+    def test_changing_the_schedule_restarts_the_count_and_resaving_it_does_not(self):
+        from datetime import timedelta
+
+        on = {'proactive': '30 9 * * *', 'proactive_tz': 'Asia/Kolkata'}
+        self.assertIsNotNone(self.patch(on).proactive_at)
+        old = timezone.now() - timedelta(days=2)
+        Agent.objects.filter(pk=self.agent['id']).update(proactive_at=old)
+        self.assertEqual(self.patch({**on, 'name': 'Renamed'}).proactive_at, old)
+        self.assertGreater(self.patch({'proactive_tz': 'UTC'}).proactive_at, old)
+        Agent.objects.filter(pk=self.agent['id']).update(proactive_at=old)
+        self.assertGreater(self.patch({'proactive': '0 * * * *'}).proactive_at, old)
+        self.assertIsNone(self.patch({'proactive': ''}).proactive_at)
+
+    def test_a_busy_agent_is_not_stamped_and_looks_once_it_is_idle(self):
+        from datetime import timedelta
+
+        from devtools import agents_triggers
+
+        self.patch({'proactive': '0 * * * *'})
+        stale = timezone.now() - timedelta(hours=3)
+        Agent.objects.filter(pk=self.agent['id']).update(proactive_at=stale)
+        self.turn()
+        work_id = self.claim()
+        self.client.get(f'/api/devtools/host/work/{work_id}/agent/', **_bearer(self.box))
+        self.assertEqual(agents_triggers.proactive(), 0)
+        self.assertEqual(Agent.objects.get(pk=self.agent['id']).proactive_at, stale)
+        self.finish(work_id)
+        self.assertEqual(agents_triggers.proactive(), 1)
+        self.assertEqual(agents_triggers.proactive(), 0)

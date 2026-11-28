@@ -225,6 +225,7 @@ def projection(ctx, stopped):
             'needs': needs,
             'needs_tokens': count,
             'verdict': _budget.fit(ctx.window, needs, count),
+            'thinks': bool(facts.get('thinks')),
         }
     }
     others = [m for m in ctx.models if m not in entries and m not in ctx.embedders]

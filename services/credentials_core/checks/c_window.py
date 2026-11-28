@@ -163,7 +163,7 @@ def thinking_fit(ctx):
             FAILED,
             'It spent its whole budget before it finished a simple answer.',
             requests=[ex.detail],
-            facts={'needs': compat.EXCEEDED},
+            facts={'needs': compat.EXCEEDED, 'thinks': ex.reply.thought},
         )
     problem = ctx.problem(ex)
     if problem or not ex.reply.text.strip():
@@ -171,7 +171,8 @@ def thinking_fit(ctx):
         return Result('thinking_fit', status, reason, requests=[ex.detail])
     count = ex.reply.out_tokens
     verdict = _budget.fit(ctx.window, compat.FITS, count)
-    facts = {'needs': compat.FITS, 'needs_tokens': count, 'verdict': verdict}
+    facts = {'needs': compat.FITS, 'needs_tokens': count, 'verdict': verdict,
+             'thinks': ex.reply.thought}  # fmt: skip
     if verdict == _budget.FIT_TIGHT:
         reason = (
             f'Your server gives this model {ctx.window:,} tokens of room; after a simple answer '

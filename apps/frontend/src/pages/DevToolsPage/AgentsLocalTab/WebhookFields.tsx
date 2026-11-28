@@ -6,7 +6,7 @@ const LABEL = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', text
 export const SAMPLE = '{\n  "action": "opened",\n  "issue": { "title": "Saving a todo fails", "user": "maya" }\n}'
 
 export const webhookReach = (cloud: boolean) => cloud
-  ? 'It is public: GitHub and other services can call it directly, and it runs on the project’s worker.'
+  ? 'It is public: GitHub and other services can call it directly, and it runs on the agent’s worker.'
   : 'It answers on this computer; for GitHub and other services, point a tunnel (such as cloudflared) at its port.'
 
 export function renderPrompt(template: string, payload: unknown): string {

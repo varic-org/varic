@@ -29,7 +29,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -109,7 +109,7 @@ for (const name of FAMILY) {
 // something to resolve by import order.
 const family = {}
 for (const name of FAMILY) {
-  const mod = await import(join(out, `${name}.mjs`))
+  const mod = await import(pathToFileURL(join(out, `${name}.mjs`)).href)
   for (const [k, v] of Object.entries(mod)) {
     if (k in family) throw new Error(`ChatTab/: two members both export ${k} (second: ${name}.ts)`)
     family[k] = v

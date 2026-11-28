@@ -136,9 +136,9 @@ class Created:
 
 def create_from(user, workspace, key: str, inputs: dict, name: str | None = None,
                 tz: str | None = None, *, project=None, provider: str = '',
-                model: str = '', repos=()) -> Created:  # fmt: skip
+                model: str = '', effort: str = '', repos=()) -> Created:  # fmt: skip
     """An agent made from template `key` in `workspace`, on `project` or on none, the way New
-    agent makes one (`agents.create`), on the login and model picked (`provider`), if any, and
+    agent makes one (`agents.create`), on the login, model and effort picked, if any, and
     working on `repos` (a GitHub template: its project's repo when none is picked)."""
     t = TEMPLATES.get(key)
     if t is None:
@@ -154,7 +154,7 @@ def create_from(user, workspace, key: str, inputs: dict, name: str | None = None
         raise ValueError(NO_REPOS)
     made = materialize(t, parse_inputs(t, inputs), tz or '')
     fields = {**made.agent, 'name': name if name is not None else _free_name(workspace, t.title),
-              **({'repos': repos} if repos else {})}  # fmt: skip
+              **({'repos': repos} if repos else {}), **({'effort': effort} if effort else {})}  # fmt: skip
     if ai.provider:
         fields.update(provider=ai.provider, **({'model': ai.model} if ai.model else {}))
     with transaction.atomic():

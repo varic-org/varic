@@ -4,6 +4,8 @@ import { Button, Checkbox, Flex, Text, Textarea } from '@varic/ui'
 import { Check, Clock, SendHorizontal, TriangleAlert } from '@varic/ui/icons'
 import type { AgentInput, LocalAgent } from '../../../services/agentsLocalTypes'
 import { PermissionsChip } from './ComposerSettings'
+import { ContextRing } from './ContextRing'
+import type { lastContext } from './ContextRing'
 import { ModelPicker } from '../../../components/ModelPicker'
 import { useAgentModelPicker } from './agentModels'
 import { agentScope } from './agentScope'
@@ -23,10 +25,12 @@ interface TurnComposerProps {
   hero?: boolean
   hint?: string
   initialMessage?: string
+  /** What the model held at this chat's last answer (`lastContext`). */
+  context?: ReturnType<typeof lastContext>
   onSend: (message: string) => Promise<string | void>
 }
 
-export function TurnComposer({ agent, onUpdate, blocked, disabled, working, startsChat, hero, hint, initialMessage, onSend }: TurnComposerProps) {
+export function TurnComposer({ agent, onUpdate, blocked, disabled, working, startsChat, hero, hint, initialMessage, context, onSend }: TurnComposerProps) {
   const [message, setMessage] = useState(initialMessage ?? '')
   const cloud = onBox()
   const [sandboxed, setSandboxed] = useState<boolean | null>(cloud || null)
@@ -49,7 +53,7 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
     finally { setSettingUp(false) }
   }
   const [busy, setBusy] = useState(false)
-  const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null,
+  const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, lockProvider: true,
     enabled: !blocked, disabled: busy, value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onUpdate(p) })
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -73,7 +77,10 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
     {note && <Flex pl="4px" align="center" gap="6px" fontSize="12px" fontWeight={500} color={queued ? 'info.solid' : 'accent.solid'}>
       {queued ? <Clock size={13} /> : <Check size={13} />}{note}</Flex>}
     {error && <Text pl="4px" role="alert" fontSize="12px" color="danger.solid">{error}</Text>}
-    {!blocked && <Flex justify="flex-end"><ModelPicker {...picker} /></Flex>}
+    {!blocked && <Flex justify="flex-end" align="center" gap="8px">
+      <ContextRing used={context?.used ?? 0} parts={context?.parts}
+        window={context?.window || (picker.models.find(m => m.id === picker.value.model)?.context_window ?? 0)} />
+      <ModelPicker {...picker} /></Flex>}
     <Flex direction="column" borderWidth="1px" borderRadius="10px" overflow="hidden" bg={blocked ? 'bg.subtle' : 'bg.canvas'}
       borderColor={glow ? 'accent.solid' : 'border.default'} boxShadow={glow ? 'focus' : 'none'}
       _focusWithin={blocked ? undefined : { borderColor: 'accent.solid', boxShadow: 'focus' }}
@@ -83,7 +90,7 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
         <TriangleAlert size={14} />
         <Text flex="1"><Text as="strong" fontWeight={600}>Not sandboxed yet.</Text> {riskText(agent.tools, folder)}</Text>
         <Button size="sm" h="26px" variant="outline" disabled={settingUp} onClick={() => void setUpSandbox()}>{settingUp ? 'Setting up…' : 'Set up sandbox'}</Button>
-        <Button size="sm" h="26px" variant="ghost" color="warning.solid" title="Take away editing and commands: it can only read"
+        <Button size="sm" h="26px" variant="ghost" color="warning.solid" title="Take away editing and commands in this chat: it can only read"
           onClick={() => void onUpdate({ tools: agent.tools.filter(t => !RISKY.includes(t)) }).catch(e => setError(extractError(e, 'Could not change permissions.')))}>Make read-only</Button>
       </Flex>}
       {live && <Text px="14px" pt="10px" fontSize="12px" fontWeight={600} color="accent.solid">Send to running task</Text>}
@@ -95,7 +102,7 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
       <Flex align="center" gap="6px" px="10px" py="6px" minH="46px">
         {!blocked && <PermissionsChip agent={agent} sandboxed={sandboxed} disabled={busy} onChange={onUpdate} />}
-        {startsChat && <Checkbox checked={agent.worktree ?? false} disabled={busy} onChange={worktree => void onUpdate({ worktree })}>
+        {startsChat && agent.project_id && <Checkbox checked={agent.worktree ?? false} disabled={busy} onChange={worktree => void onUpdate({ worktree })}>
           <Text fontSize="12.5px" title="This chat works on its own branch in a copy of the repo; removed if a run changes nothing">Worktree</Text></Checkbox>}
         {footer && <Text ml="auto" mr="4px" fontSize="12px" color="fg.muted" truncate>{footer}</Text>}
         <Button ml={footer ? 0 : 'auto'} w="34px" h="34px" minW="34px" p="0" borderRadius="10px" flexShrink={0}

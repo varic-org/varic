@@ -189,6 +189,11 @@ def untested(ctx, provider, model) -> str:
     return readiness.refusal(server, model) if server.get('base_url') else ''
 
 
+def thinks(ctx, model) -> bool:
+    """Test server saw this model on the user's own server think before answering."""
+    return bool(model) and model in readiness.thinking(_server(ctx, model))
+
+
 def check_choice(agent, fields=None) -> None:
     """The model an agent is saved with, when the save sets its model or provider: any vendor's id
     as typed, listed or not -- a wrong one fails when it runs, with the provider's error -- but one
@@ -201,7 +206,8 @@ def check_choice(agent, fields=None) -> None:
         raise ValueError('A model ID has no spaces.')
     from . import execution
 
-    if refusal := untested(execution.of_agent(agent), agent.provider, agent.model):
+    ctx = execution.of_agent(agent)
+    if refusal := untested(ctx, pick(ctx, agent.provider), agent.model):
         raise ValueError(refusal)
 
 

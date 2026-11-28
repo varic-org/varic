@@ -29,6 +29,7 @@ const ENGINE: Record<AgentProvider['harness'], string> = {
   claude: 'Runs on the claude CLI', codex: 'Runs on the codex CLI', pi: 'Runs on Pi',
 }
 export const UNTESTED = 'Pick a model that passed Test server. None has yet? Test your server, then pick it.'
+const FOLDER = 'folder'
 const LABEL = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'fg.subtle' } as const
 
 function Card({ title, children }: { title?: string; children: ReactNode }) {
@@ -67,10 +68,10 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
   const [draft, setDraft] = useState<AgentInput>(agent
     ? { name: agent.name, instructions: agent.instructions, model: agent.model, provider: agent.provider,
       project_id: agent.project_id, box_id: agent.box_id ?? null, tools: [...agent.tools], workdir: agent.workdir, effort: agent.effort,
-      network: agent.network, sandbox: agent.sandbox, worktree: agent.worktree, rules: agent.rules, proactive: agent.proactive, approvals: agent.approvals,
+      network: agent.network, sandbox: agent.sandbox, worktree: agent.worktree, rules: agent.rules, proactive: agent.proactive, proactive_tz: agent.proactive_tz, approvals: agent.approvals,
       repos: agent.repos ?? [] }
     : { name: '', instructions: '', model: '', provider: '', project_id: projectId || null, workspace_id: workspaceId ?? null, box_id: null,
-      tools: ['read', 'ls', 'find', 'grep'], workdir: '', effort: '', network: true, rules: [], proactive: 0, repos: [] })
+      tools: ['read', 'ls', 'find', 'grep'], workdir: '', effort: '', network: true, rules: [], proactive: '', proactive_tz: '', repos: [] })
   const [projects, setProjects] = useState<Project[]>([])
   const folder = projects.find(p => p.id === draft.project_id)?.folder || draft.workdir
   const wsId = agent?.workspace_id ?? workspaceId ?? null
@@ -120,6 +121,13 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
   const cloud = onBox()
   const noProject = draft.project_id === null
   const boxed = draft.sandbox ?? true
+  const pickable = !cloud && typeof window !== 'undefined' && !!window.varic?.pickFolder
+  const workOn = (project_id: number | null, workdir: string) => set({ project_id, workdir,
+    ...(project_id !== draft.project_id && { box_id: null, provider: '', model: '' }), ...(project_id === null && { worktree: false }) })
+  const pickFolder = () => void window.varic?.pickFolder().then(r => {
+    const dir = (r as { dir?: string } | null)?.dir
+    if (dir) workOn(null, dir)
+  })
   const ready = cloud || (health === undefined ? null : !!(health?.sandbox?.image && health.sandbox.ready))
   const installed = cloud || (provider ? health?.harnesses?.[provider.harness]?.installed : undefined)
 
@@ -153,11 +161,21 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
             </Box>
           </Card>
           <Card title="Where it works">
-            <Row first label="Works on" desc={noProject ? 'No project: a folder of its own on the worker it runs on' : 'The project’s repo, on the project’s worker'}>
-              <Box w="200px" flexShrink={0} title={agent ? 'An agent keeps the project it was made with' : undefined}>
-                <OptionSelect size="sm" aria-label="Project" value={String(draft.project_id ?? '')} disabled={busy || !!agent}
-                  items={[{ value: '', label: 'None' }, ...projects.map(p => ({ value: String(p.id), label: p.name }))]}
-                  onValueChange={v => set({ project_id: v ? Number(v) : null, box_id: null, provider: '', model: '', ...(!v && { worktree: false }) })} />
+            <Row first label="Works on" desc={<>
+                {noProject && !draft.workdir ? 'A folder of its own on the worker it runs on' : noProject ? 'This folder, when it runs on this computer' : 'The project’s repo, on the project’s worker'}
+                {!cloud && folder && <Text fontFamily="mono" fontSize="12px" wordBreak="break-all">{folder}</Text>}
+                {!cloud && <Flex gap="10px">
+                  {noProject && draft.workdir && <Button variant="link" size="sm" fontSize="12.5px" disabled={busy} onClick={pickFolder}>Change folder</Button>}
+                  {folder && window.varic?.openFolder && <Button variant="link" size="sm" fontSize="12.5px" onClick={() => void window.varic?.openFolder?.(folder)}>Open folder</Button>}
+                </Flex>}
+              </>}>
+              <Box w="200px" flexShrink={0} title={agent && !noProject ? 'An agent keeps the project it was made with' : undefined}>
+                <OptionSelect size="sm" aria-label="Project" value={draft.project_id ? String(draft.project_id) : draft.workdir ? FOLDER : ''}
+                  disabled={busy || (!!agent && !noProject)}
+                  items={[{ value: '', label: 'Its own folder' },
+                    ...(pickable ? [{ value: FOLDER, label: draft.workdir ? draft.workdir.split(/[\\/]/).filter(Boolean).pop() ?? draft.workdir : 'A folder on this computer…' }] : []),
+                    ...projects.filter(p => !agent || p.id === draft.project_id).map(p => ({ value: String(p.id), label: p.name }))]}
+                  onValueChange={v => v === FOLDER ? pickFolder() : workOn(v ? Number(v) : null, '')} />
               </Box>
             </Row>
             {noProject && <Row label="Runs on" desc="The worker its turns run on">
@@ -167,10 +185,6 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
                     ...boxes.map(b => ({ value: String(b.id), label: b.online ? b.name : `${b.name} · offline` }))]}
                   onValueChange={v => set({ box_id: v ? Number(v) : null, provider: '', model: '' })} />
               </Box>
-            </Row>}
-            {!cloud && <Row label="Working folder"
-              desc={<Text fontFamily="mono" fontSize="12px" wordBreak="break-all">{folder || (noProject ? 'A folder of its own' : 'The project’s folder')}</Text>}>
-              {folder && window.varic?.openFolder && <Button size="sm" variant="outline" onClick={() => void window.varic?.openFolder?.(folder)}>Open folder</Button>}
             </Row>}
             <Row stack label="GitHub repos" desc={noProject ? 'The repos it works on through GitHub' : 'Its project’s repo, unless you pick others'}>
               <AgentRepos scope={scope} value={draft.repos ?? []} disabled={busy} onChange={repos => set({ repos })} />
@@ -213,20 +227,20 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
               <Box flexShrink={0}><Switch aria-label="Internet access" disabled={busy} checked={draft.network ?? true} onChange={network => set({ network })} /></Box>
             </Row>
             <Row label="Run in a sandbox" desc={boxed ? 'A Linux container that sees only the working folder'
-              : `Runs ${cloud ? 'straight on the project’s worker, as its own user,' : 'on this computer'} with its own tools. Touching a file outside the working folder asks first; only the sandbox fully walls it in.`}>
+              : `Runs ${cloud ? `straight on ${noProject ? 'its' : 'the project’s'} worker, as its own user,` : 'on this computer'} with its own tools. Touching a file outside the working folder asks first; only the sandbox fully walls it in.`}>
               <Box flexShrink={0}><Switch aria-label="Run in a sandbox" disabled={busy} checked={boxed} onChange={sandbox => set({ sandbox })} /></Box>
             </Row>
             {!noProject && <Row label="Own worktree per chat" desc="Each new chat works on its own branch in a copy of the repo, so chats in parallel never clash. Removed after a run that changed nothing.">
               <Box flexShrink={0}><Switch aria-label="Own worktree per chat" disabled={busy} checked={draft.worktree ?? false} onChange={worktree => set({ worktree })} /></Box>
             </Row>}
-            {boxed && (cloud ? <Text px="16px" pb="10px" fontSize="12.5px" color="fg.muted">Runs in a sandbox on the project’s worker, or the turn stops if it can’t start; with Internet access on it can reach the web, never the worker or its network.</Text>
+            {boxed && (cloud ? <Text px="16px" pb="10px" fontSize="12.5px" color="fg.muted">Runs in a sandbox on {noProject ? 'its' : 'the project’s'} worker, or the turn stops if it can’t start; with Internet access on it can reach the web, never the worker or its network.</Text>
               : health?.sandbox && <Text px="16px" pb="10px" fontSize="12.5px" color="fg.muted">
               {ready ? `Runs in a ${health.sandbox.runtime === 'podman' ? 'Podman' : 'Docker'} sandbox, or the turn stops if it can’t start; with Internet access on it can reach the web, never this computer or your network.`
                 : health.sandbox.ready ? 'The sandbox isn’t set up yet — set it up from the Agents page.' : health.sandbox.message}</Text>)}
             {unsandboxed(draft, ready) && <Box m="0 12px 12px" p="9px 12px" borderRadius="9px" bg="warning.subtle"
               color="warning.solid" fontSize="13px" role="note">Not sandboxed yet. {riskText(draft.tools)}</Box>}
           </Card>
-          <RulesCard rules={draft.rules ?? []} proactive={draft.proactive ?? 0} approvals={draft.approvals ?? 'ask'} disabled={busy} onChange={set} />
+          <RulesCard rules={draft.rules ?? []} proactive={draft.proactive ?? ''} tz={draft.proactive_tz ?? ''} approvals={draft.approvals ?? 'ask'} disabled={busy} onChange={set} />
         </Flex>
       </Grid>
   </Flex>

@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, tag
 from django.utils import timezone
 
-from .. import agents, agents_box, execution, host_work, llm_tokens
+from .. import agents, agents_box, agents_inbox, execution, host_work, llm_tokens
 from ..factories import attach_box, mint_host, mkproject, workspace_for
 from ..models import Agent, AgentTurn, HostWork, ProjectCredential, WorkspaceCredential
 
@@ -43,7 +43,8 @@ class ProjectlessWorkTests(TestCase):
         )
 
     def turn(self, agent=None):
-        return agents.start_turn(Agent.objects.get(pk=(agent or self.agent).pk), 'hi')
+        agent = Agent.objects.get(pk=(agent or self.agent).pk)
+        return agents_inbox.post(agents_inbox.Source.APP, agent=agent, text='hi').turn
 
     def next_work(self, host, caps='projectless'):
         url = f'/api/devtools/host/next-work/?kinds=agents&protocol=2&caps={caps}'

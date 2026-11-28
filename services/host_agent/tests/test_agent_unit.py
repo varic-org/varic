@@ -95,7 +95,7 @@ class AgentUnitTests(unittest.TestCase):
         client = FakeClient(spec)
         with (
             mock.patch.dict(agent_unit.HARNESSES, {'pi': Pi}),
-            mock.patch('agents_core.harnesses.shutil.which', return_value=None),
+            mock.patch('agents_core.harness_cli.shutil.which', return_value=None),
         ):
             cfg = replace(self.cfg, allow_host_agents=True)
             payload = agent_unit.run(cfg, client, {'work_id': 13}, runtime=None)
@@ -126,6 +126,16 @@ class AgentUnitTests(unittest.TestCase):
         )
         self.assertEqual(payload['detail']['status'], 'done', payload)
         self.assertFalse(self.folder().exists())
+
+    def test_on_this_computer_a_moved_folder_fails_the_turn_and_is_not_recreated(self):
+        folder = Path(self.root.name, 'moved')
+        spec = {**self.spec, 'agent': {**self.spec['agent'], 'sandbox': False},
+                'folder': str(folder)}  # fmt: skip
+        payload = agent_unit.run(
+            self.cfg, FakeClient(spec), {'work_id': 19}, runtime=None, local=True
+        )
+        self.assertEqual(payload['error'], f'There is no folder at {folder} on this computer.')
+        self.assertFalse(folder.exists())
 
     def test_an_agent_with_no_project_works_in_a_scratch_folder_of_its_own(self):
         spec = {**self.spec, 'project_id': None, 'agent_id': 9, 'github_repo': 'o/r',
@@ -161,7 +171,7 @@ class AgentUnitTests(unittest.TestCase):
         with (
             mock.patch.dict(agent_unit.HARNESSES, {'pi': Pi}),
             mock.patch.object(agent_unit.sandbox, 'runtime', return_value=None),
-            mock.patch('agents_core.harnesses.shutil.which', return_value='/bin/pi'),
+            mock.patch('agents_core.harness_cli.shutil.which', return_value='/bin/pi'),
             mock.patch.object(Pi, 'spawn_args', side_effect=AssertionError('ran on the host')),
         ):
             payload = agent_unit.run(self.cfg, client, {'work_id': 16}, runtime=None)
@@ -293,6 +303,15 @@ class AttachTests(unittest.TestCase):
         self.assertIn('big.zip (Slack did not give it: too large)', said)
         self.assertEqual(os.listdir(Path(self.home.name, 'files')), ['passwd'])
         self.assertIn('/agent/home/files/passwd', said)
+
+    def test_a_name_windows_forbids_is_written_with_underscores(self):
+        data = base64.b64encode(b'x').decode()
+        said = agent_unit.attach(self.home.name, [{'name': 'Why?.pdf', 'data': data},
+                                                  {'name': 'notes 10:30.txt', 'data': data},
+                                                  {'name': '?', 'data': data}], boxed=True)  # fmt: skip
+        self.assertEqual(sorted(os.listdir(Path(self.home.name, 'files'))),
+                         ['Why_.pdf', '_', 'notes 10_30.txt'])  # fmt: skip
+        self.assertIn('/agent/home/files/notes 10_30.txt', said)
 
     def test_no_files_add_nothing(self):
         self.assertEqual(agent_unit.attach(self.home.name, [], boxed=True), '')

@@ -8,12 +8,14 @@ const DIR = fileURLToPath(new URL('../src/pages/DevToolsPage/AgentsLocalTab/', i
 const SERVICE = '../../../services/agentsLocalService'
 const service = { agentsLocalService: {} }
 
-test('an old turn without tools takes the agent’s, and a missing tool list is not risky', async () => {
+test('a chat keeps only what it picked; the rest, and an old turn, follow the agent; a missing tool list is not risky', async () => {
   const { useTurnSettings } = await load(`${DIR}turnSettings.ts`)
   const agent = { id: 1, model: 'm', effort: 'high', tools: ['read', 'bash'], worktree: true }
-  const h = mount(() => useTurnSettings(agent, { model: '', effort: 'low' }))
-  assert.deepEqual(h.tree.value, { model: '', effort: 'low', tools: ['read', 'bash'], worktree: true })
-  assert.deepEqual(h.tree.agent.tools, ['read', 'bash'])
+  const picked = mount(() => useTurnSettings(agent, { model: 'old', effort: 'low', picked: ['effort'] }))
+  assert.deepEqual(picked.tree.value, { model: 'm', effort: 'low', tools: ['read', 'bash'], worktree: true })
+  const old = mount(() => useTurnSettings(agent, { model: 'old', effort: 'low' }))
+  assert.deepEqual(old.tree.value, { model: 'm', effort: 'high', tools: ['read', 'bash'], worktree: true })
+  assert.deepEqual(old.tree.agent.tools, ['read', 'bash'])
   const { isRisky } = await load(`${DIR}agentOptions.ts`)
   assert.equal(isRisky(undefined), false)
 })

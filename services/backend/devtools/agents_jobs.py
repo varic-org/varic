@@ -11,7 +11,7 @@ import requests
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
-from agents_core import routing
+from agents_core import events, routing
 from agents_core import triggers as shared
 
 from . import agents_github, agents_triggers
@@ -141,10 +141,14 @@ def _check_of(agent, args) -> dict:
     return (check, _state(_read(agent, check))) if check else ({}, {})
 
 
+def _clip(text, cap=MAX_OUTPUT) -> str:
+    return events.clip(text, cap)
+
+
 def _state(out) -> dict:
     return {
         'hash': hashlib.sha256(out.encode()).hexdigest(),
-        'output': out[:MAX_OUTPUT],
+        'output': _clip(out),
         'changed_at': timezone.now().isoformat(),
     }
 
@@ -205,11 +209,11 @@ def run_prompt(t: AgentTrigger, out=None) -> str | None:
         last = (AgentTurn.objects.filter(trigger_id=after, trigger__agent_id=t.agent_id,
                                          status=AgentTurn.Status.DONE)
                 .order_by('-id').values_list('final_text', flat=True).first())  # fmt: skip
-        parts.append(f'Job {after} last said:\n{(last or "(nothing yet)")[:MAX_OUTPUT]}')
+        parts.append(f'Job {after} last said:\n{_clip(last or "(nothing yet)")}')
     said = (AgentTurn.objects.filter(trigger_id=t.id, status=AgentTurn.Status.DONE)
             .order_by('-id').values_list('final_text', flat=True).first())  # fmt: skip
     if said and not routing.found_nothing(said):
-        parts.append(f'Your last report (do not repeat it):\n{said[:MAX_OUTPUT]}')
+        parts.append(f'Your last report (do not repeat it):\n{_clip(said)}')
     if notes := t.config.get('notes'):
         parts.append(
             'Your notes from earlier runs:\n' + '\n'.join(f'- {k}: {v}' for k, v in notes.items())
@@ -237,9 +241,9 @@ def _checked(t, out=None) -> str | None:
     _keep(t, now)
     if not state.get('hash'):
         return None
-    shown = out[:MAX_OUTPUT]
-    diff = '\n'.join(difflib.unified_diff(state.get('output', '').splitlines(), shown.splitlines(),
-                                          'before', 'now', lineterm=''))[:MAX_DIFF]  # fmt: skip
+    shown = _clip(out)
+    diff = _clip('\n'.join(difflib.unified_diff(state.get('output', '').splitlines(), shown.splitlines(),
+                                                'before', 'now', lineterm='')), MAX_DIFF)  # fmt: skip
     return f'The check ({_name(t)}) CHANGED. What changed:\n{diff}\n\nIt now reads:\n{shown}'
 
 
@@ -336,22 +340,39 @@ def _ask_box(t) -> None:
 
 def on_check(work, ok, out, error) -> None:
     """The box ran a job's script: compare what it printed, and run the job if it changed."""
-    from . import host_work
+    from . import agents_inbox, agents_inbox_keys, host_work
 
     state = HostWork.State.DONE if ok else HostWork.State.FAILED
     host_work.finish(work, state=state, reason='' if ok else str(error or 'The script failed.'))
     asked = work.params or {}
-    t = (AgentTrigger.objects.filter(pk=asked.get('job'), enabled=True)
+    e = agents_inbox.post(agents_inbox.Source.CHECK, key=agents_inbox_keys.of(work.pk), payload={
+        'job': asked.get('job'), 'script': asked.get('script'), 'ok': bool(ok),
+        'output': str(out or ''), 'error': str(error or '')})  # fmt: skip
+    agents_inbox.resolve(e)  # nothing to fetch: the box said it
+
+
+def resolve(event):
+    """The inbox's check resolver: the job runs when what its script printed changed."""
+    from . import agents_inbox
+
+    p = event.payload
+    t = (AgentTrigger.objects.filter(pk=p.get('job'), enabled=True)
          .select_related('agent__project').first())  # fmt: skip
-    if t is None or (t.config.get('check') or {}).get('script') != asked.get('script'):
-        return
-    if not ok:
-        _keep(t, {**t.config.get('check_state', {}), 'error': str(error or 'failed')[:200]})
-        return
-    try:
-        agents_triggers._run_job(t, t.agent, out=str(out or ''))
-    except Exception:
-        log.exception('job %s could not run after its check', t.pk)
+    if t is None or (t.config.get('check') or {}).get('script') != p.get('script'):
+        raise agents_inbox.Drop('The job is gone, or its check script changed.')
+    if not p.get('ok'):
+        _keep(t, {**t.config.get('check_state', {}), 'error': (p.get('error') or 'failed')[:200]})
+        if 'at' in t.config:  # a one-time job has no next time: it ends here
+            AgentTrigger.objects.filter(pk=t.pk).update(enabled=False)
+        raise agents_inbox.Drop('The check script failed.')
+    text = run_prompt(t, out=p.get('output') or '')
+    if text is None:
+        if 'at' in t.config and t.last_fired_at:
+            t.delete()
+        raise agents_inbox.Drop('The check saw no change.')
+    if 'at' in t.config:
+        AgentTrigger.objects.filter(pk=t.pk).update(enabled=False)
+    return agents_triggers.job(t, text)
 
 
 def _fetch(ctx, url) -> str:
@@ -410,11 +431,11 @@ def report(turn: AgentTurn) -> None:
     last = turn.agent.turns.filter(session=origin).order_by('-id').first()
     if last is None:
         return
-    AgentTurn.objects.create(agent=turn.agent, session=origin, source='trigger',
-                             prompt=f'({REPORT.format(id=jid)} from its run.)',
-                             final_text=turn.final_text, status=AgentTurn.Status.DONE,
-                             origin=REPORT.format(id=jid), settings={k: v for k, v in last.settings.items() if k != 'job'},
-                             ended_at=timezone.now())  # fmt: skip
+    from . import agents_inbox
+
+    agents_inbox.note(turn.agent, origin, f'({REPORT.format(id=jid)} from its run.)',
+                      turn.final_text, REPORT.format(id=jid),
+                      {k: v for k, v in last.settings.items() if k != 'job'})  # fmt: skip
 
 
 def unseen_reports(turn: AgentTurn) -> str:

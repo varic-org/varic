@@ -72,6 +72,29 @@ def merged(stored, base_url, token, model, summary):
     return {'v': V, 'models': models}
 
 
+def _models(stored) -> dict:
+    """What a test found per model (`compat.models`): {model: facts dict}."""
+    compat = (stored or {}).get('compat') if isinstance(stored, dict) else None
+    models = compat.get('models') if isinstance(compat, dict) else None
+    return (
+        {m: f for m, f in models.items() if isinstance(f, dict)} if isinstance(models, dict) else {}
+    )
+
+
+def thinking(stored):
+    """The models a test saw think before answering (`compat.models[m].thinks`)."""
+    return [m for m, facts in _models(stored).items() if facts.get('thinks')]
+
+
+def windows(stored):
+    """Each model's context window a test measured (`compat.models[m].window`)."""
+    return {
+        m: facts['window']
+        for m, facts in _models(stored).items()
+        if isinstance(facts.get('window'), int) and facts['window'] > 0
+    }
+
+
 def merged_compat(stored, base_url, token, found):
     """The `compat` record after a test found `found`: the ONE rule both writers (the save and a
     check run on the saved connection) use. What was just found wins, per model; what other

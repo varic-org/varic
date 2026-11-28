@@ -15,7 +15,15 @@ from .accounts import (
     WorkspaceInvite,
     WorkspaceMembership,
 )
-from .agents import Agent, AgentStep, AgentTrigger, AgentTurn, AgentUsage, ChatGptLogin
+from .agents import (
+    Agent,
+    AgentEvent,
+    AgentStep,
+    AgentTrigger,
+    AgentTurn,
+    AgentUsage,
+    ChatGptLogin,
+)
 from .conversations import DevToolsAttachment, DevToolsConversation, DevToolsMessage
 from .extension import (
     ExtensionAsset,
@@ -56,6 +64,7 @@ from .tickets import DevToolsExtractedTicket, DevToolsPlan, DevToolsTicket
 
 __all__ = [
     'Agent',
+    'AgentEvent',
     'AgentStep',
     'AgentTrigger',
     'ChatGptLogin',

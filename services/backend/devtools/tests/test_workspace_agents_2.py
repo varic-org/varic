@@ -9,7 +9,7 @@ from unittest import mock
 
 from django.test import tag
 
-from .. import agents_jobs, execution
+from .. import agents_github, agents_jobs, execution
 from ..factories import mkproject
 from ..models import Agent, AgentTrigger, AgentTurn, HostWork
 from .test_workspace_agents import Case, _box
@@ -55,6 +55,15 @@ class DetachMovesTheQueuedWorkTests(Case):
         ctx = execution.of_work(work)
         self.assertIsNone(ctx.project, 'never the deleted project: no repo, no GitHub token')
         self.assertEqual(ctx.box, self.box)
+
+    def test_a_detached_agent_keeps_the_project_s_repo_and_its_own(self):
+        own = Agent.objects.get(pk=self.create(name='Own', project_id=self.project.id).json()['id'])
+        Agent.objects.filter(pk=own.pk).update(repos=['acme/api'])
+        self.project.github_repo = 'acme/web'
+        self.project.save(update_fields=['github_repo'])
+        self.assertEqual(self.client.delete(self.url + '?agents=detach').status_code, 204)
+        self.assertEqual(agents_github.repos(Agent.objects.get(pk=self.agent.pk)), ['acme/web'])
+        self.assertEqual(agents_github.repos(Agent.objects.get(pk=own.pk)), ['acme/api'])
 
     def test_a_running_turn_refuses_the_detach_and_moves_nothing(self):
         work = _turn(self.agent, HostWork.State.RUNNING, AgentTurn.Status.RUNNING).work

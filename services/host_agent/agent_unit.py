@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from pathlib import Path
@@ -107,7 +108,7 @@ def _turn(cfg, spec, pipe, runtime, local=False):
     if not (local or spec['agent'].get('sandbox', True) or cfg.allow_host_agents):
         raise RuntimeError(HOST_RUNS_OFF)
     sink = _Sink(pipe)
-    workdir = spec['folder'] if local and spec.get('folder') else _workdir(cfg, spec)
+    workdir = _folder(cfg, spec, local)
     agent = {**spec['agent'], 'id': spec['agent_id'], 'workdir': workdir}
     login = _login(spec)
     if agent.get('sandbox', True) and not local:
@@ -170,7 +171,7 @@ def _background(cfg, spec, pipe, local) -> dict:
     boxed = spec['agent'].get('sandbox', True)
     if not (local or boxed or cfg.allow_host_agents):
         raise RuntimeError(HOST_RUNS_OFF)
-    workdir = spec['folder'] if local and spec.get('folder') else _workdir(cfg, spec)
+    workdir = _folder(cfg, spec, local)
     sandbox.ON_BOX = not local
     rt = worktrees._box(boxed, not local or _set_up(cfg), log.info)
     job = spec['background']
@@ -197,6 +198,14 @@ def _login(spec):
     if given.get('codex_auth'):
         return logins.Login('codex', 'openai', files={'auth.json': given['codex_auth']})
     return logins.from_key(given['provider'], given['key'], given.get('base_url', ''))
+
+
+def _folder(cfg, spec, local) -> str:
+    if not (local and spec.get('folder')):
+        return _workdir(cfg, spec)
+    if not Path(spec['folder']).is_dir():
+        raise RuntimeError(f'There is no folder at {spec["folder"]} on this computer.')
+    return spec['folder']
 
 
 def _workdir(cfg, spec) -> str:
@@ -237,7 +246,8 @@ def attach(home, files, *, boxed) -> str:
     folder.mkdir(exist_ok=True)
     said = []
     for f in files:
-        name = Path(str(f.get('name') or 'file')).name.lstrip('.') or 'file'
+        name = Path(str(f.get('name') or 'file')).name.lstrip('.')
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name) or 'file'
         if f.get('error'):
             said.append(f'{name} (Slack did not give it: {f["error"]})')
             continue

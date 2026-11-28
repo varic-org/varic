@@ -9,6 +9,9 @@ from agents_core import triggers as shared_triggers
 
 from .. import (
     agents,
+    agents_chats,
+    agents_inbox,
+    agents_inbox_keys,
     agents_login,
     agents_memory,
     agents_router,
@@ -17,7 +20,7 @@ from .. import (
     execution,
 )
 from .. import workspace_keys as ws_keys
-from ..models import AgentTurn
+from ..models import AgentEvent, AgentTurn
 from . import devtools_auth, get_project_or_404
 
 router = Router(auth=devtools_auth)
@@ -206,7 +209,7 @@ def test_trigger(request, trigger_id: int, data: dict = Body(default={})):
             t.config.get('prompt', ''), (data or {}).get('payload') or {}
         )
     turn = call(agents_triggers.fire, t, prompt, 'test')
-    return {'turn_id': turn.id}
+    return {'turn_id': turn and turn.id}
 
 
 @router.post('/hooks/{trigger_id}/{token}/', auth=None)
@@ -216,8 +219,9 @@ def webhook(request, trigger_id: int, token: str, wait: int = 0):
     if len(request.body) > shared_triggers.MAX_BODY:
         return JsonResponse({'error': 'That body is too large.'}, status=413)
     status, answer = agents_triggers.receive(
-        trigger_id, token, request.body.decode('utf-8', 'replace'), wait=bool(wait)
-    )
+        trigger_id, token, request.body.decode('utf-8', 'replace'), wait=bool(wait),
+        delivery=agents_triggers.delivery(request.headers),
+    )  # fmt: skip
     return JsonResponse(answer, status=status)
 
 
@@ -352,8 +356,7 @@ def cancel_turn(request, turn_id: int):
 
 @router.post('/turns/{turn_id}/retry/')
 def retry_turn(request, turn_id: int):
-    turn = call(agents.retry, _turn(request, turn_id))
-    return {'turn_id': turn.id, 'queued': True}
+    return _sent(call(agents.retry, _turn(request, turn_id)))
 
 
 @router.post('/turns/{turn_id}/steer/')
@@ -406,8 +409,8 @@ def settle_memory(request, agent_id: int, pid: int, data: dict = Body(...)):
 @router.post('/{agent_id}/learn/')
 def learn(request, agent_id: int, data: dict = Body(...)):
     """{what}: a chat in which the agent learns it and writes it down as a skill."""
-    turn = call(agents_memory.learn, _agent(request, agent_id), data.get('what'))
-    return {'turn_id': turn.id, 'session': turn.session}
+    e = call(agents_memory.learn, _agent(request, agent_id), data.get('what'), request.user)
+    return {'turn_id': e.turn_id, 'session': e.session}
 
 
 @router.patch('/{int:agent_id}/')
@@ -428,7 +431,7 @@ def delete_agent(request, agent_id: int):
 
 @router.get('/{agent_id}/sessions/')
 def list_sessions(request, agent_id: int, q: str = ''):
-    return agents.sessions(_agent(request, agent_id), q)
+    return agents_chats.sessions(_agent(request, agent_id), q)
 
 
 @router.patch('/{agent_id}/sessions/{session}/')
@@ -444,15 +447,44 @@ def delete_chat(request, agent_id: int, session: int):
 
 @router.get('/{agent_id}/turns/')
 def list_turns(request, agent_id: int, session: int | None = None):
-    turns = _agent(request, agent_id).turns.order_by('-id')
+    turns = _agent(request, agent_id).turns.prefetch_related('events').order_by('-id')
     if session is not None:
         turns = turns.filter(session=session)
     return [agents.turn_out(t) for t in turns]
 
 
+def _sent(e) -> dict:
+    """`turn_id` is null while the message waits behind its chat's run (GET .../events/)."""
+    return {'turn_id': e.turn_id, 'event_id': e.id, 'session': e.session,
+            'queued': e.turn_id is None or agents.waits(e.turn)}  # fmt: skip
+
+
 @router.post('/{agent_id}/turns/')
-def start_turn(request, agent_id: int, data: dict = Body(...)):
+def send_message(request, agent_id: int, data: dict = Body(...)):
     agent = _agent(request, agent_id)
-    turn = call(agents.start_turn, agent, data.get('prompt'), session=data.get('session'),
-                settings=data.get('settings'), by=request.user)  # fmt: skip
-    return {'turn_id': turn.id, 'session': turn.session, 'queued': agents.waits(turn)}
+    key = agents_inbox_keys.app(agent.pk, request.headers.get('Idempotency-Key', ''))
+    return _sent(call(agents_inbox.post, AgentEvent.Source.APP, key=key, agent=agent,
+                      session=data.get('session'), text=data.get('prompt'), by=request.user,
+                      settings=data.get('settings'), payload=_zone(data)))  # fmt: skip
+
+
+def _zone(data) -> dict:
+    """The sender's IANA zone, so the agent is told their local time."""
+    tz = data.get('tz')
+    return {'tz': tz} if isinstance(tz, str) and 0 < len(tz) <= 64 else {}
+
+
+@router.get('/{agent_id}/events/')
+def waiting_events(request, agent_id: int, session: int):
+    """The chat's messages that wait for its run to end."""
+    return [agents.event_out(e) for e in agents_inbox.waiting(_agent(request, agent_id), session)]
+
+
+@router.delete('/events/{event_id}/', response={204: None})
+def cancel_event(request, event_id: int):
+    """Take back a message that still waits."""
+    found = AgentEvent.objects.filter(pk=event_id, agent__in=agents.visible(request.user)).first()
+    if found is None:
+        raise HttpError(404, 'That message does not exist.')
+    call(agents_inbox.cancel, found)
+    return 204, None

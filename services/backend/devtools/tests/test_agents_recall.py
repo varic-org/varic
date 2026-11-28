@@ -4,6 +4,7 @@ Run:
     infra/scripts/backend_tests.sh devtools.tests.test_agents_recall"""
 
 import os
+import re
 
 import django
 
@@ -63,13 +64,73 @@ class RecallTests(AgentCase):
         self.assertIn('You answered: two', out)
         self.assertNotIn('other chat', out)
 
-    def test_a_long_chat_keeps_its_end(self):
+    def test_a_long_chat_shows_its_end_and_says_what_was_left_out(self):
         self.make(4, 'start', 'a' * 9000)
         self.make(4, 'finish', 'last words')
         out = self.search(chat=4)
-        self.assertTrue(out.endswith('(the start is cut: this is its end)'))
         self.assertIn('last words', out)
         self.assertNotIn('Message: start', out)
+        self.assertRegex(out, r'\d+ characters before this are left out.*before=\d+')
+
+    def test_a_chat_read_with_a_query_shows_the_part_around_the_match(self):
+        self.make(4, 'start', 'a' * 9000 + ' needle ' + 'b' * 9000)
+        self.make(4, 'finish', 'last words')
+        out = self.search(chat=4, query='needle')
+        self.assertIn('needle', out)
+        self.assertNotIn('last words', out)
+        self.assertNotIn('Message: start', out)
+        self.assertIn('characters before this are left out', out)
+        self.assertIn('characters after this are left out', out)
+
+    def test_before_pages_a_chat_back_from_its_end(self):
+        self.make(4, 'start', 'a' * 100 + ' early ' + 'b' * 9000)
+        self.make(4, 'finish', 'last words')
+        end = self.search(chat=4)
+        before = int(re.search(r'before=(\d+)', end).group(1))
+        out = self.search(chat=4, before=before)
+        self.assertIn('Message: start', out)
+        self.assertNotIn('last words', out)
+
+    def test_the_part_of_the_asking_chat_its_replay_left_out_always_has_a_place(self):
+        self.make(9, 'deploy script, the old plan', 'seen')
+        for _ in range(9):
+            self.make(9, 'more', 'x' * 3000)
+        self.make(9, 'deploy script again', 'replayed')
+        self.asking.delete()
+        self.asking = self.make(9, 'where is it?', '', status=Status.RUNNING)
+        for chat in range(10, 22):
+            self.make(chat, 'deploy script', 'other chat')
+        out = self.search(query='deploy script')
+        self.assertIn('chat 9 (this chat, the part not replayed)', out)
+        self.assertIn('the old plan', out)
+        self.assertNotIn('deploy script again', out)
+        self.assertEqual(out.count('\nMessage: '), agents_recall.SHOWN)
+
+    def test_an_asking_chat_replayed_whole_is_not_searched(self):
+        self.make(9, 'deploy script earlier', 'seen')
+        self.assertEqual(
+            self.search(query='deploy script'), 'Nothing in your chats says deploy script.'
+        )
+
+    def test_a_chat_gives_one_hit_the_newest(self):
+        self.make(1, 'deploy script one', 'old')
+        self.make(1, 'deploy script two', 'new')
+        out = self.search(query='deploy script')
+        self.assertEqual(out.count('chat 1'), 1)
+        self.assertIn('deploy script two', out)
+
+    def test_scheduled_runs_rank_below_chats(self):
+        self.make(1, 'deploy script', 'chat')
+        self.make(2, 'deploy script', 'run', settings={'job': {'id': 5}})
+        out = self.search(query='deploy script')
+        self.assertLess(out.index('chat 1'), out.index('chat 2'))
+
+    def test_no_chat_with_every_word_falls_back_to_the_best_matching_words(self):
+        self.make(1, 'deploy script', 'two of three')
+        self.make(2, 'deploy only', 'one of three')
+        out = self.search(query='deploy script zebra')
+        self.assertIn('No chat has all of these words', out)
+        self.assertLess(out.index('chat 1'), out.index('chat 2'))
 
     def test_no_query_and_an_unknown_chat_are_errors(self):
         with self.assertRaisesRegex(ValueError, 'Give a query'):

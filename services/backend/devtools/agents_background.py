@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from . import agents, execution, host_work
+from . import agents_inbox, agents_inbox_keys, execution, host_work
 from .models import AgentTurn, HostWork
 
 log = logging.getLogger('varic.devtools')
@@ -82,7 +82,8 @@ def _follow_up(work, job, said) -> None:
     note = f'\n\nYour note when you started it: {job["note"]}' if job.get('note') else ''
     prompt = f'Your background command {work.id} (`{job["command"]}`) {said}{note}'
     try:
-        agents.start_turn(turn.agent, prompt, session=turn.session, source='trigger',
+        agents_inbox.post(agents_inbox.Source.COMMAND, key=agents_inbox_keys.of(work.pk),
+                          agent=turn.agent, session=turn.session, text=prompt,
                           origin='Background command', reply_to=turn.reply_to or None)  # fmt: skip
     except ValueError as exc:
         log.warning('background command %s: no follow-up: %s', work.id, exc)

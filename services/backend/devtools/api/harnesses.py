@@ -283,6 +283,8 @@ def _server_rows(stored, source='') -> list[ModelCatalogEntryOut]:
             stored.get('embedding_models'),
             readiness.blocked(stored, stored.get('models')),
             source,
+            readiness.thinking(stored),
+            readiness.windows(stored),
         )
     ]
 

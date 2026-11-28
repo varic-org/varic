@@ -44,6 +44,12 @@ interface AgentModelsArgs {
   enabled?: boolean
 }
 
+/** Pi's thinking levels, for a model on the user's own server that Test server saw think
+ *  (`endpoint_rows.THINKS`). Medium is what such a model does when nothing is sent. */
+export const PI_THINKING = ['off', 'low', 'medium', 'high']
+export const withThinking = (m: CatalogModel): CatalogModel => m.capabilities.includes('thinks')
+  ? { ...m, reasoning_levels: PI_THINKING, default_reasoning_level: 'medium' } : m
+
 /** AI Chat's model list for a scope, with an agent's rule on sign-ins (`signIns`). */
 export async function agentChoices(projectId: number | null, workspaceId: number | null, signIns: boolean): Promise<Listed> {
   const [list, held, teamServer] = await Promise.all([
@@ -54,7 +60,7 @@ export async function agentChoices(projectId: number | null, workspaceId: number
   const sources = withTeamServer(list.key_sources ?? {}, teamServer)
   const team = Object.values(sources).includes('team')
   const online = team ? await devtoolsService.thisComputer().then(s => s.team.online, () => true) : true
-  return { all: toCatalogModels(list.models ?? []), connected: withTeam(held, sources),
+  return { all: toCatalogModels(list.models ?? []).map(withThinking), connected: withTeam(held, sources),
     sources: sourceLabels(sources, list.team_workspace?.name ?? '', online, { hosted: onBox(), held }) }
 }
 

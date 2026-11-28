@@ -3,10 +3,6 @@ from __future__ import annotations
 import logging
 import threading
 
-from django.core.cache import cache
-
-from core import background
-
 from . import this_computer
 from .models import Project
 
@@ -148,20 +144,16 @@ def _connect(conn) -> dict:
 def _on_request(team, client, req) -> None:
     from slack_sdk.socket_mode.response import SocketModeResponse
 
+    from . import agents_inbox
     from .agents_slack_in import inbound
-    from .tasks import agent_slack_mention, agent_slack_message
 
     if req.type != 'events_api':
         return
+    # The event row commits before Slack hears it arrived (R915); one sent again is the same key.
+    if got := inbound(req.payload.get('event') or {}, team):
+        kind, body, key = got
+        agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**body, 'kind': kind})
     client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
-    event = req.payload.get('event') or {}
-    if not (got := inbound(event, team)):
-        return
-    kind, body = got
-    edit = event.get('event_ts') if 'edited_from' in body else ''
-    if not cache.add(f'slack:{team}:{kind}:{body["channel"]}:{body["ts"]}:{edit}', 1, 3600):
-        return  # sent again after a reconnect
-    background.submit(agent_slack_mention if kind == 'mention' else agent_slack_message, body)
 
 
 def start() -> None:

@@ -222,17 +222,12 @@ def slack_webhook(request):
         # A message, a direct message or an edit: only cloud agents listen (needs the app's
         # message.channels / message.groups / message.im subscriptions). The workflow answers
         # mentions only.
+        from devtools import agents_inbox
         from devtools.agents_slack_in import inbound
-        from devtools.tasks import agent_slack_mention, agent_slack_message
 
         if got := inbound(event, payload.get('team_id')):
-            kind, body = got
-            edit = event.get('event_ts') if 'edited_from' in body else ''
-            key = f'{"dm" if kind == "mention" else "msg"}:{body["channel"]}:{body["ts"]}:{edit}'
-            if not aw._slack_dedup_seen(payload.get('event_id') or '', key):
-                background.submit(
-                    agent_slack_mention if kind == 'mention' else agent_slack_message, body
-                )
+            kind, body, key = got  # a resend is the same key: the inbox dedupes it
+            agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**body, 'kind': kind})
         return {'ok': True}
     if event.get('type') != 'app_mention':
         return {'ok': True, 'ignored': f'event {event.get("type")}'}
@@ -241,31 +236,25 @@ def slack_webhook(request):
     if event.get('bot_id') or event.get('subtype') == 'bot_message':
         return {'ok': True, 'ignored': 'bot message'}
 
-    channel = event.get('channel') or ''
-    ts = event.get('ts') or ''
-    event_id = payload.get('event_id') or ''
-    if aw._slack_dedup_seen(event_id, f'{channel}:{ts}'):
-        return {'ok': True, 'ignored': 'duplicate'}
-
+    team, channel, ts = payload.get('team_id'), event.get('channel') or '', event.get('ts') or ''
     # An agent takes the mention when its trigger names the channel or it answers the thread
-    # (devtools/agents_slack.py); any other goes on to the workflow.
+    # (devtools/agents_slack.py); any other goes on to the workflow. A resend is the same key.
+    from devtools import agents_inbox
+    from devtools import agents_inbox_keys as keys
     from devtools.agents_slack_in import inbound
-    from devtools.tasks import agent_slack_mention
 
-    background.submit(
-        agent_slack_mention,
-        {
-            'workflow_otherwise': True,
-            'team_id': payload.get('team_id'),
-            'channel': channel,
-            'ts': ts,
-            'thread_ts': event.get('thread_ts') or ts,
-            'user': event.get('user'),
-            'text': event.get('text') or '',
-            'event_id': event_id,
-            'files': (inbound(event, payload.get('team_id')) or ('', {}))[1].get('files') or [],
-        },
-    )
+    body = {
+        'team_id': team,
+        'channel': channel,
+        'ts': ts,
+        'thread_ts': event.get('thread_ts') or ts,
+        'user': event.get('user'),
+        'text': event.get('text') or '',
+        'event_id': payload.get('event_id') or '',
+        'files': (inbound(event, team) or ('', {}))[1].get('files') or [],
+    }
+    agents_inbox.post(agents_inbox.Source.SLACK, key=keys.slack('mention', team, channel, ts),
+                      payload={**body, 'kind': 'mention', 'otherwise': 'workflow'})  # fmt: skip
     return {'ok': True}
 
 

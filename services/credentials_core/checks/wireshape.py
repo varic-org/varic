@@ -28,6 +28,12 @@ class Reply(NamedTuple):
     exhausted: bool
     in_tokens: int | None
     out_tokens: int | None
+    #: The model thought before it answered (a thinking block, or chat's reasoning field).
+    thought: bool = False
+
+
+#: The chat wire's field for a model's thinking, on a message or a delta; servers spell it both ways.
+REASONING_KEYS = ('reasoning_content', 'reasoning')
 
 
 def payload(chat, model, messages, *, system='', tools=None, max_tokens=1500, stream=False):
@@ -71,6 +77,7 @@ def parse(parsed, chat):
             stop == 'length',
             prompt_in(usage, chat=True),
             _int(usage.get('completion_tokens')),
+            any(msg.get(k) for k in REASONING_KEYS),
         )
     content = parsed.get('content')
     if not isinstance(content, list):
@@ -84,6 +91,7 @@ def parse(parsed, chat):
         stop == 'max_tokens',
         prompt_in(usage, chat=False),
         _int(usage.get('output_tokens')),
+        any(b.get('type') == 'thinking' for b in blocks),
     )
 
 
@@ -91,7 +99,7 @@ def from_events(events, chat):
     """A stream's events → `(Reply | None, content_events, ended)`. `ended` is the wire's own
     end marker (`[DONE]` / `message_stop`); content events are the ones that carried text
     or tool-call fragments."""
-    text, calls, stop, content, ended = [], {}, '', 0, False
+    text, calls, stop, content, ended, thought = [], {}, '', 0, False, False
     in_tokens = out_tokens = None
     for e in events:
         if e == '[DONE]':
@@ -107,6 +115,7 @@ def from_events(events, chat):
                 if not isinstance(choice, dict):
                     continue
                 delta = choice.get('delta') if isinstance(choice.get('delta'), dict) else {}
+                thought = thought or any(delta.get(k) for k in REASONING_KEYS)
                 if delta.get('content'):
                     text.append(str(delta['content']))
                     content += 1
@@ -129,6 +138,7 @@ def from_events(events, chat):
             in_tokens = prompt_in(usage, chat=False)
         elif kind == 'content_block_start':
             block = e.get('content_block') or {}
+            thought = thought or block.get('type') == 'thinking'
             if block.get('type') == 'tool_use':
                 calls[e.get('index', len(calls))] = [block.get('id', ''), block.get('name', ''), '']
         elif kind == 'content_block_delta':
@@ -153,6 +163,7 @@ def from_events(events, chat):
         stop in ('length', 'max_tokens'),
         in_tokens,
         out_tokens,
+        thought,
     )
     return reply, content, ended
 

@@ -8,6 +8,7 @@ export const TOOL_GROUPS = [
 
 export const EFFORTS = [
   { value: '', label: 'Model default' },
+  { value: 'off', label: 'Thinking off' },
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },

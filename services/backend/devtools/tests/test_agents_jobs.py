@@ -17,9 +17,9 @@ from unittest import mock
 from django.utils import timezone
 
 from devtools import agents, agents_box, agents_jobs, agents_slack, agents_triggers
-from devtools.models import Agent, AgentTrigger, AgentTurn, HostWork
+from devtools.models import Agent, AgentTrigger, AgentTurn, HostWork, WorkerHost
 from devtools.tests.test_cloud_agents import _bearer
-from devtools.tests.test_cloud_agents_slack import SlackCase
+from devtools.tests.test_cloud_agents_slack import SlackCase, addressed
 
 Status = AgentTurn.Status
 
@@ -267,6 +267,19 @@ class JobTests(JobCase):
         self.due()
         self.assertNotIn('Your last report', self.last().prompt)
 
+    def test_a_long_last_report_keeps_its_head_and_its_conclusion(self):
+        self.turn()
+        self.call('schedule_run', when='every 1h', prompt='Collect failing tests.')
+        self.done(AgentTurn.objects.get(), 'ok')
+        self.due()
+        self.done(self.last(), 'HEAD ' + 'x' * 20000 + ' CONCLUSION')
+        self.due()
+        prompt = self.last().prompt
+        self.assertIn('HEAD', prompt)
+        self.assertTrue(prompt.count('CONCLUSION'))
+        self.assertRegex(prompt, r'\[… \d+ chars left out …\]')
+        self.assertLess(len(prompt), 12000)
+
     def test_a_job_that_stops_itself_saying_nothing_still_says_it_stopped(self):
         self.trigger('mention')
         self.mention()
@@ -320,6 +333,17 @@ class JobTests(JobCase):
         self.assertFalse(AgentTrigger.objects.filter(kind='schedule').exists())
         self.assertEqual(agents_jobs.failed_text(run, 'boom'), 'boom')
 
+    def test_a_once_job_for_an_offline_box_waits_for_it_and_fires_once(self):
+        self.trigger('mention')
+        self.mention()
+        self.call('schedule_run', when='in 10m', prompt='Check CI.')
+        self.done(AgentTurn.objects.get(), 'ok')
+        gone = timezone.now() - timedelta(days=1)
+        WorkerHost.objects.filter(pk=self.box.pk).update(last_seen_at=gone)
+        self.assertEqual(self.due(), 1)  # its run waits for the box (R916)
+        self.assertEqual(self.last().work.state, HostWork.State.QUEUED)
+        self.assertFalse(AgentTrigger.objects.get(kind='schedule').enabled)
+
     def test_a_good_run_resets_the_count_of_failures_in_a_row(self):
         self.trigger('mention')
         self.mention()
@@ -357,7 +381,7 @@ class JobTests(JobCase):
         spec = agents_box.spec(HostWork.objects.get(pk=typed.work_id))
         self.assertIn('slack', spec['varic_tools'])
         self.assertIn('jobs', spec['varic_tools'])
-        self.assertIn('your answer is shown here only', spec['agent']['instructions'])
+        self.assertIn('your answer is shown here only', spec['prompt'])
         self.assertIn('Never say you did something', spec['agent']['instructions'])
         self.assertIn('these tools in this turn: slack_read_thread', spec['agent']['instructions'])
         self.assertIn('schedule_run, run_in_background', spec['agent']['instructions'])
@@ -399,7 +423,7 @@ class BackgroundTests(JobCase):
         lost = HostWork.objects.create(project=self.project, kind=HostWork.Kind.AGENTS,
                                        params={**unit.params, 'background': {'command': 'make', 'timeout_s': 60}})  # fmt: skip
         agents_background.on_lost(lost)
-        self.assertIn('was lost', self.last().prompt)
+        self.assertIn('was lost', addressed()[-1].text)  # it waits for the follow-up's run
         queued = HostWork.objects.create(project=self.project, kind=HostWork.Kind.AGENTS,
                                          params={**unit.params, 'background': {'command': 'sleep 99', 'timeout_s': 60}})  # fmt: skip
         stop = agents_background.tool(

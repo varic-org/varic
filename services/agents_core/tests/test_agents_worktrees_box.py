@@ -28,6 +28,21 @@ class BoxedGitTests(unittest.TestCase):
         self.assertEqual(argv[-7:-1], ['python3', '-I', '-', 'leave', '/work/app', '5-1'])
         self.assertEqual(run.call_args.kwargs['input'], worktrees.SOURCE)
 
+    def test_a_comma_in_the_repo_path_reaches_docker_as_one_path(self):
+        from agents_core.tests.test_agents_sandbox import mounts
+
+        repo = Path(tempfile.mkdtemp(), 'a,b')
+        done = SimpleNamespace(stdout='{"ok": null}', stderr='')
+        rt = SimpleNamespace(bin='docker', name='docker')
+        with (
+            patch.object(sandbox, 'runtime', return_value=rt),
+            patch.object(sandbox, 'has_image', return_value=True),
+            patch.object(worktrees.subprocess, 'run', return_value=done) as run,
+        ):
+            worktrees.leave(repo, repo / worktrees.DIR / '5-1', boxed=True)
+        self.assertIn(['type=bind', f'source={repo}', 'target=/work/app'],
+                      mounts(run.call_args.args[0]))  # fmt: skip
+
     def test_with_the_sandbox_on_and_not_ready_no_git_runs_at_all(self):
         repo = Path(tempfile.mkdtemp())
         git(repo, 'init', '-q')
