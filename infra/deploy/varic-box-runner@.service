@@ -6,7 +6,7 @@
 # systemd reads that file as root; the runner user cannot read it or any other unit's.
 #
 # A DIFFERENT NAME from the fleet's `varic-runner@` on purpose, so both can live on one box
-# (hetzner-1 runs the fleet) without either touching the other's units.
+# (one of our boxes runs both) without either touching the other's units.
 #
 # `varic-runner` is NOT in the docker group: that group is root-equivalent, and a ticket runs
 # an agent with --dangerously-skip-permissions over a customer's repository.

@@ -9,7 +9,7 @@ docker with no podman and no gVisor: a `node:18` container built a project on a 
 host and left the host's node, python and apt untouched. That is the whole product promise
 -- environment hygiene, not containment of hostile code -- so requiring podman or gVisor
 would block the only box a self-hoster actually has for a guarantee we are not making.
-gVisor, an `--internal` network and the allowlist proxy stay available as knobs (varic-prod
+gVisor, an `--internal` network and the allowlist proxy stay available as knobs (the production server
 runs all three, measured working) and are NEVER required.
 
 **Three measured facts are compiled into the argv here, and each one was a real failure:**

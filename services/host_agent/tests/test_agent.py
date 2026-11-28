@@ -16,7 +16,7 @@ from host_agent.main import Agent
 from setup_engine import container
 from setup_engine.inbox import Inbox
 
-CFG = config.Config(url='https://uat.varic.ai', token='t' * 8, name='hetzner-1')
+CFG = config.Config(url='https://uat.varic.ai', token='t' * 8, name='ci-box-1')
 DOCKER = container.Runtime(bin='docker', version='28.4.0')
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 

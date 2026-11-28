@@ -16,7 +16,7 @@ desktop-releases
 graphify-out
 # The docs site's VitePress dev cache. No image needs it.
 apps/docs/.vitepress/cache
-# The rest of a server's state in the clone (VARIC_DATA_DIR defaults here; varic-prod's is the
+# The rest of a server's state in the clone (VARIC_DATA_DIR defaults here; the production server's is the
 # clone itself): backups, box bundles, site roots, and the secrets files. No image needs any.
 backups
 .varic-data

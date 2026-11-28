@@ -46,7 +46,7 @@ class TestSweeper(TestCase):
         self.project = mkproject(
             owner=self.user, name='acme', github_repo='o/acme', execution_mode='cloud'
         )
-        self.host = attach_box(self.project, name='hetzner-1', last_seen_at=timezone.now())
+        self.host = attach_box(self.project, name='ci-box-1', last_seen_at=timezone.now())
 
     def _running(self, *, lease_minutes):
         work = hw.enqueue(self.project)

@@ -59,7 +59,7 @@ class HostWorkTestCase(TestCase):
         )
         give_anthropic(self.project)
         self.host = attach_box(
-            self.project, name='hetzner-1', disk_free_gb=60, observed_at=timezone.now()
+            self.project, name='ci-box-1', disk_free_gb=60, observed_at=timezone.now()
         )
 
     def _project(self, name, key=True):
@@ -93,7 +93,7 @@ class HostWorkTestCase(TestCase):
 class TestNextWork(HostWorkTestCase):
     def test_claim_is_single_flight_under_the_advisory_lock(self):
         hw.enqueue(self.project)
-        other = self._box('hetzner-2')
+        other = self._box('ci-box-2')
 
         first = self._claim()
         self.assertEqual(first.status_code, 200)

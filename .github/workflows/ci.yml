@@ -31,7 +31,7 @@ jobs:
   python:
     # Same-repository PRs only, like `tests`: a self-hosted runner executes whatever the PR contains.
     if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    # server1, since 2026-10-17: hosted minutes were blocked by billing, so these two never started.
+    # The arm64 CI runner, since 2026-10-17: hosted minutes were blocked by billing, so these two never started.
     # Inside the pinned box like `tests` — a self-hosted box is still a host.
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -66,8 +66,8 @@ jobs:
     # Same-repository PRs only: a self-hosted runner executes whatever the PR contains, and on
     # a public repository a fork's PR would run it on the maintainers' own box.
     if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    # server1: arm64, since 2026-09-30 (was x64 `varic-ci` on hetzner-1). docs/RUNNER_SETUP.md,
-    # "arm64 box — server1", has the box, its isolation and the trial numbers.
+    # The arm64 CI runner, since 2026-09-30 (an x64 box before). docs/RUNNER_SETUP.md,
+    # "arm64 box", has the box, its isolation and the trial numbers.
     runs-on: ubuntu-latest
     # A GitHub-hosted job dies with its VM; a self-hosted one holds a runner instance until it
     # is told otherwise, and a wedged job would block every later run behind it. ~17 min is the
@@ -104,7 +104,7 @@ jobs:
   frontend:
     # Same-repository PRs only, like `tests`: a self-hosted runner executes whatever the PR contains.
     if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    # server1, since 2026-10-17: hosted minutes were blocked by billing, so these two never started.
+    # The arm64 CI runner, since 2026-10-17: hosted minutes were blocked by billing, so these two never started.
     # Inside the pinned box like `tests` — a self-hosted box is still a host.
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -148,7 +148,7 @@ jobs:
     # a public repository a fork's PR would run it on the maintainers' own box.
     if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    # Observed 15-21 min on GitHub's 2-core VMs and ~11 min on server1's 4 cores, so this
+    # Observed 15-21 min on GitHub's 2-core VMs and ~11 min on the arm64 runner's 4 cores, so this
     # ceiling is for a hang, not for a slow run.
     timeout-minutes: 60
     env:

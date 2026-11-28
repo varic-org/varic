@@ -204,7 +204,7 @@ services:
     # One setup (R450): the image's 40-varic-site.sh renders conf.d from its baked templates
     # for VARIC_DOMAIN (HTTPS once its cert exists, HTTP + ACME before), copies in the extras
     # dir's blocks whose certs exist, and writes the SPA's /config.js. varic.ai and a
-    # self-hosted server run the same image and differ only by .env.prod: varic-prod sets
+    # self-hosted server run the same image and differ only by .env.prod: varic.ai's own server sets
     # VARIC_DOMAIN=uat.varic.ai, VARIC_DATA_DIR=/opt/maestro and
     # VARIC_NGINX_EXTRAS=./infra/nginx/varic (varic.ai's coming-soon + control.varic.ai).
     # Nothing below is a repo file unless VARIC_NGINX_EXTRAS names one: the rest is data.
@@ -224,7 +224,7 @@ services:
       # Static "coming soon" page served at varic.ai / www.varic.ai (extras only)
       - ${VARIC_DATA_DIR:-./.varic-data}/coming-soon:/usr/share/nginx/coming-soon:ro
       # Per-site vhosts and their static roots. A site repo owns its own config and content
-      # and ships both here with its own deploy script (staging1.varic.ai comes from
+      # and ships both here with its own deploy script (the staging site comes from
       # project-varic-website); the app vhost includes /etc/nginx/vhosts.d/*.conf generically.
       - ${VARIC_DATA_DIR:-./.varic-data}/vhosts.d:/etc/nginx/vhosts.d:ro
       - ${VARIC_DATA_DIR:-./.varic-data}/sites:/usr/share/nginx/sites:ro

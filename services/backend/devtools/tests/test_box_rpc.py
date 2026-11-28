@@ -116,7 +116,7 @@ class BoxRpcTestCase(TransactionTestCase):
         self.pump, boxlink.PUMP_HOLD_S = boxlink.PUMP_HOLD_S, 0.2
         self.addCleanup(setattr, boxlink, 'PUMP_HOLD_S', self.pump)
         # The row stores only a hash since 0128; the bearer exists in clear only as minted.
-        self.host, self.bearer = mint_host(None, name='hetzner-1')
+        self.host, self.bearer = mint_host(None, name='ci-box-1')
         self.http = TestClient(boxlink.app)
 
     def connect(self, token=None):

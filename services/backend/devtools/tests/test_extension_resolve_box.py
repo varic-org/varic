@@ -59,7 +59,7 @@ class ResolveOnTheBoxTest(TestCase):
         self.addCleanup(patcher.stop)
 
     def _box_up(self):
-        box = attach_box(self.project, name='hetzner-1')
+        box = attach_box(self.project, name='ci-box-1')
         fake = FakeBox(self.redis, box.id, self.ws, self.project.id)
         self.addCleanup(fake.close)
         return fake
@@ -103,11 +103,11 @@ class ResolveOnTheBoxTest(TestCase):
         self.assertEqual(fake.ops, ['sync'])
 
     def test_an_offline_box_is_a_named_failure(self):
-        attach_box(self.project, name='hetzner-1')
+        attach_box(self.project, name='ci-box-1')
         with self.assertRaises(ResolverUnavailable) as caught:
             repo_tools_for(self.project, branch='feature')
         self.assertTrue(str(caught.exception).startswith('Worker offline:'), caught.exception)
-        self.assertIn('hetzner-1', str(caught.exception))
+        self.assertIn('ci-box-1', str(caught.exception))
 
     def test_a_project_without_a_box_is_a_named_failure(self):
         with self.assertRaises(ResolverUnavailable) as caught:

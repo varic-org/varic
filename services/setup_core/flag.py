@@ -30,7 +30,7 @@ RUNTIME_ENV = 'VARIC_SETUP_CAGE_RUNTIME'
 #: `runsc` on a box with gVisor installed.
 OCI_RUNTIME_ENV = 'VARIC_SETUP_CAGE_OCI_RUNTIME'
 #: The container network. Empty ⇒ the CLI's default network with ordinary egress. Set to an
-#: `--internal` network fronted by the allowlist proxy (`varic-cage-egress` on varic-prod),
+#: `--internal` network fronted by the allowlist proxy (`varic-cage-egress` on the production server),
 #: and `--dns=none` rides with it so the container cannot resolve its way around the proxy.
 NETWORK_ENV = 'VARIC_SETUP_CAGE_NETWORK'
 #: Where the container's HTTP(S)_PROXY points when `NETWORK_ENV` is set, e.g.

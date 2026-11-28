@@ -75,7 +75,7 @@ WORKSPACE_ROOT_DEFAULT="/var/lib/varic-host/workspaces"
 # gate: with egress open the container pulls its own image if this was skipped.
 DEFAULT_IMAGE="node:22"
 
-# The kernel-enforced backstop, and it is NOT optional. MEASURED on varic-prod 2026-09-24:
+# The kernel-enforced backstop, and it is NOT optional. MEASURED on the production server 2026-09-24:
 # under rootless podman with the cgroupfs manager a 256m-capped container allocated 800MB and
 # /sys/fs/cgroup/memory.max was absent — the container's own --memory/--cpus/--pids-limit are
 # ACCEPTED AND IGNORED there. These three lines are the only thing that actually protects the
@@ -501,7 +501,7 @@ RestartSec=10
 
 # THE RESOURCE BACKSTOP, AND IT IS NOT OPTIONAL. The container's own --memory/--cpus/
 # --pids-limit are ACCEPTED AND IGNORED under rootless podman with the cgroupfs manager
-# (measured on varic-prod: a 256m container allocated 800MB). These three are kernel
+# (measured on the production server: a 256m container allocated 800MB). These three are kernel
 # enforced and are the only thing standing between a runaway install and the box.
 MemoryMax=$MEMORY_MAX
 MemorySwapMax=0

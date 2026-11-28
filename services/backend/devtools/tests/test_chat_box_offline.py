@@ -49,7 +49,7 @@ class _Offline(_CloudSourced):
         super().setUp()
         box_rpc._client = rpc.FakeRedis()
         self.addCleanup(setattr, box_rpc, '_client', None)
-        self.box = attach_box(self.project, name='hetzner-1', last_seen_at=timezone.now())
+        self.box = attach_box(self.project, name='ci-box-1', last_seen_at=timezone.now())
 
 
 class CodeToolsFailFastAndOtherSourcesAnswer(_Offline):
@@ -64,7 +64,7 @@ class CodeToolsFailFastAndOtherSourcesAnswer(_Offline):
     def test_read_file_names_the_offline_box_in_under_a_second_without_asking_it(self):
         _resp, round_, elapsed, call = self._offline_turn()
         results = self._results(round_)
-        self.assertIn('[unavailable] Worker offline: hetzner-1 is not connected', results)
+        self.assertIn('[unavailable] Worker offline: ci-box-1 is not connected', results)
         self.assertLess(elapsed, 1.0)
         call.assert_not_called()
 
@@ -79,7 +79,7 @@ class CodeToolsFailFastAndOtherSourcesAnswer(_Offline):
         _resp, round_, _elapsed, _call = self._offline_turn()
         system = round_.call_args.kwargs['system']
         self.assertIn('Make NO claim about code you have not read', system)
-        self.assertIn('hetzner-1 is offline, so I couldn’t read the code for this.', system)
+        self.assertIn('ci-box-1 is offline, so I couldn’t read the code for this.', system)
         self.assertIn('Ask again once the worker is back', system)
         self.assertNotIn('Extract tickets', system)
 

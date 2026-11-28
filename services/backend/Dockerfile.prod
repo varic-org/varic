@@ -9,7 +9,7 @@
 # on where it ran. Each CLI must report its pin or the build fails. Built in a node
 # stage and copied in whole, so the app layers below stay cache-hot when only app
 # code changes.
-# Under emulation (an amd64 image built on server1's arm64, .github/workflows/server-images.yml)
+# Under emulation (an amd64 image built on the arm64 CI runner, .github/workflows/server-images.yml)
 # a Bun-compiled CLI aborts on start ("qemu: uncaught target signal 6"), so there the pin is
 # checked from npm's own record instead of by running it. A native build runs every CLI.
 # node 22: pi needs >= 22.19.

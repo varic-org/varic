@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Let's Encrypt via distro certbot + its timer + webroot — the shape varic-prod already runs
+# Let's Encrypt via distro certbot + its timer + webroot — the shape the production server already runs
 # (docs/RUNNER_SETUP.md "TLS certificates"). nginx serves /.well-known from /var/www/certbot on
 # :80 before any cert exists, so issuing never stops it. Sourced by infra/selfhost/varic; uses lib.sh.
 

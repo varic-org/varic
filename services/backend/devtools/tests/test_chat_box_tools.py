@@ -121,7 +121,7 @@ class _OnTheBox(_Base):
         self.redis = rpc.FakeRedis()
         box_rpc._client = self.redis
         self.addCleanup(setattr, box_rpc, '_client', None)
-        box = attach_box(self.project, name='hetzner-1', last_seen_at=timezone.now())
+        box = attach_box(self.project, name='ci-box-1', last_seen_at=timezone.now())
         self.ws = tempfile.mkdtemp(prefix='box-ws-')
         self.addCleanup(shutil.rmtree, self.ws, ignore_errors=True)
         ref = Path(self.ws, 'projects', str(self.project.id), 'ref')

@@ -8,7 +8,7 @@ reads or writes the real /etc or $HOME. The rendered conf.d is parsed and reduce
 client can reach: per server block its listens, names, certificates and location paths
 (snippets inlined, as nginx does).
 
-VARIC_PROD below is that surface for today's varic-prod, derived with this file's own parser
+VARIC_PROD below is that surface for today's production server, derived with this file's own parser
 from origin/main @ d4c69430 (infra/nginx/nginx.conf + control.conf + control-ssl.conf, the
 three files the compose mounted), before they were retired into the template + infra/nginx/varic/.
 A literal, not a parse of the old files: they no longer exist once this lands, and the varic.ai
@@ -392,7 +392,7 @@ def compose_ok():
 class ComposeMounts(unittest.TestCase):
     """`docker compose config` resolves nginx's host paths from .env.prod alone."""
 
-    #: varic-prod's nginx data mounts before the switch (origin/main @ d4c69430), unchanged but
+    #: the production server's nginx data mounts before the switch (origin/main @ d4c69430), unchanged but
     #: for box-releases: the box bundle now ships inside the web image.
     VARIC_DATA = {
         ('/opt/maestro/desktop-releases', '/usr/share/nginx/desktop'),
