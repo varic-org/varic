@@ -82,6 +82,7 @@ setup_release() {
   fi
   install_varic_backup_timer
   health "$domain"
+  workers_check
   renderer_check
 
   say "admin $admin"
@@ -149,7 +150,7 @@ EOF
 }
 
 # Update to THIS release from `current` (R448's order): the images are already here (install.sh
-# pulled or loaded them) → nginx -t → stop the app → backup → migrate → up → health. A failure
+# pulled or loaded them) → nginx -t → stop the app → backup → migrate → up → health → workers. A failure
 # from the stop on rolls back to `current` and, once migrate ran, restores this update's own
 # backup. `current`/`previous` move only after the new release is healthy. `.update-backup`
 # records "<version it came from> <backup>": only a rollback to exactly that version restores it.
@@ -181,6 +182,8 @@ apply_release() {
   dc restart nginx
   UPD_STEP=health
   health "$UPD_DOMAIN"
+  UPD_STEP=workers
+  workers_check
   trap - EXIT
   echo "$(version_of "$UPD_OLD") $UPD_BACKUP" >.update-backup
   ln -sfn "$UPD_OLD" "$OPT/previous"
@@ -228,6 +231,7 @@ roll_back_release() {
       dc restart nginx ;;
   esac
   health "$UPD_DOMAIN"
+  workers_check
 }
 
 # `varic rollback`: back to `previous`. When `current` came from exactly that version by an
@@ -264,6 +268,7 @@ rollback_release() {
   isolate_box
   dc restart nginx
   health "$(env_get .env.prod VARIC_DOMAIN)"
+  workers_check
   ln -sfn "$cur" "$OPT/previous"
   ln -sfn "$prev" "$OPT/current"
   say "rolled back to $(version_of "$prev")"
@@ -277,6 +282,7 @@ ensure_release() {
   isolate_box
   dc restart nginx
   health "$(env_get .env.prod VARIC_DOMAIN)"
+  workers_check
   say "varic $(version_of .) is running"
 }
 

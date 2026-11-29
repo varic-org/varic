@@ -12,12 +12,25 @@ import textwrap
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SOURCED = 'set -euo pipefail; REPO_DIR="$PWD"; for f in lib env preflight tls backup trial; do . infra/scripts/selfhost/$f.sh; done\n'
 
+# The celery stanzas: RESTARTING=<svc> crash-loops that one, PING_FAIL=<svc> runs it without a
+# pong, both only from the release WORKERS_BAD_IN names when it is set; every other container
+# runs with 0 restarts and answers. `logs` is 1.0.0's traceback.
 DOCKER = r"""#!/bin/bash
 printf '%s\n' "$*" >>"$STUB_LOG"
 for a in "$@"; do
   case "$a" in *.yml) [ "$(basename "$a")" = docker-compose.prod.yml ] || cat "$a" >>"$STUB_LOG" ;; esac
 done
+if [ -n "${WORKERS_BAD_IN:-}" ] && [ "$(basename "$PWD")" != "$WORKERS_BAD_IN" ]; then unset RESTARTING PING_FAIL; fi
+prev=''; for a in "$@"; do [ "$prev" = -T ] && svc="$a"; prev="$a"; done
 case "$*" in
+  *"config --services"*) printf 'db\nredis\nbackend\nboxlink\ncelery\ncelery-checks\ncelery-beat\nrenderer\nnginx\n' ;;
+  *" ps -aq "*) echo "ctr_${@: -1}" ;;
+  "inspect -f "*)
+    id="${@: -1}"
+    case "$id" in *beat*) cmd='celery -A config beat -l info' ;; *) cmd='celery -A config worker -l info -Q default' ;; esac
+    if [ "$id" = "ctr_${RESTARTING:-}" ]; then echo "restarting 3 $cmd"; else echo "running 0 $cmd"; fi ;;
+  *"inspect ping"*) [ "${svc:-}" != "${PING_FAIL:-}" ] || exit 69; echo '-> celery@0a1b2c3d4e5f: OK pong' ;;
+  *" logs --tail "*) printf 'Traceback (most recent call last):\n  File "/usr/local/lib/python3.12/site-packages/kombu/transport/redis.py", line 285, in <module>\nkombu.exceptions.VersionMismatch: Redis transport requires redis-py versions 5.4.0 or later. You have 5.3.1\n' ;;
   *pg_isready*) exit "${PG_READY_RC:-0}" ;;
   *ON_ERROR_STOP*) cat >"$STUB_LOG.psql" ;;
   *"-C /app -xzf -"*) cat >"$STUB_LOG.volumes" ;;

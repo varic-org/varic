@@ -20,6 +20,7 @@ STEPS = (
 )
 FAKES = ''.join(f'{f}() {{ echo "{f}${{*:+ $*}}" >>"$STUB_LOG"; }}\n' for f in STEPS.split())
 FAKES += 'health() { echo "health $1 $(app_scheme)" >>"$STUB_LOG"; }\n'
+FAKES += 'workers_check() { echo workers_check >>"$STUB_LOG"; }\n'
 TRIAL_IP = '203.0.113.7'  # TEST-NET-3: documentation only
 
 
@@ -92,6 +93,7 @@ class SetupFlow(Harness, unittest.TestCase):
                 'up -d',
                 'restart nginx',
                 'health varic.example.com https',
+                'workers_check',
                 'box_script_check varic.example.com',
             ],
         )

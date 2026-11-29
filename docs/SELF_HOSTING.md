@@ -185,8 +185,9 @@ In order, and every step is safe to re-run:
 7. Issues a Let's Encrypt certificate (webroot), installs the renew hook, restarts nginx on HTTPS
    (skipped with `--trial`, which serves plain HTTP; so is the DNS check).
 8. Installs the daily backup timer.
-9. Health check: `/` must answer 200 and `/api/devtools/projects/` 401. Then the render
-   sidecar check (below) — it only warns.
+9. Health check: `/` must answer 200 and `/api/devtools/projects/` 401, and every celery
+   container must be up — each worker answering its own ping, beat running without a
+   restart (up to 60 s). Then the render sidecar check (below) — it only warns.
 10. Creates the admin (`manage.py bootstrap_admin`): verified email, staff, personal workspace.
 11. Checks `https://<domain>/box/install.sh` names your domain — otherwise every box would
     install against the wrong server.
@@ -312,7 +313,8 @@ sudo varic update --version 0.2.48   # that one
 It gets the new release's images (pulled by digest, or `--images-from`), copies its bundle to
 `/opt/varic/releases/<new>`, then from there: tests the new nginx config **before** touching
 anything, stops the app (nginx, db and redis stay up) and takes a backup into
-`/var/lib/varic/backups`, migrates, starts the new containers, restarts nginx and health-checks.
+`/var/lib/varic/backups`, migrates, starts the new containers, restarts nginx and health-checks
+(`/` 200, `/api` 401, then every celery container: workers answer their ping, beat stays up).
 Only then do `current` and `previous` move. On the same version it only makes sure the stack
 is up.
 
@@ -344,7 +346,7 @@ then checks the render sidecar (§3); that check only warns.
 
 **It rolls back on its own.** A failed build or nginx check changes nothing: the old stack keeps
 serving and the clone goes back to the previous commit. A failure from the stop on (backup,
-migrate, swap, health) puts the clone back, rebuilds and starts the previous commit, restores the
+migrate, swap, health, workers) puts the clone back, rebuilds and starts the previous commit, restores the
 database and data volumes from the backup *this* update took (once migrate has run), and
 health-checks it; it exits non-zero naming the failed step, the backup and the log. If the
 rollback itself fails it stops and prints the manual commands. `varic update --no-rollback`
@@ -444,6 +446,7 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | Asked for an email verification code | No email is configured. The code is in the backend log: `sudo varic logs backend`, look for `email verification for <email>: code=...`. |
 | Box install fails, or a box connects to the wrong server | `PUBLIC_APP_URL` in `.env.prod` is wrong; every install command is built from it. Fix it, then `sudo varic start`. |
 | `unhealthy: / 000` | TLS or DNS. `/ 502`: backend not up — `dc ps`, `dc logs backend`. |
+| `celery <svc> is not up` | That container restarts, or its worker never answered `celery inspect ping`; its last 20 log lines are printed above the error (1.0.0: `kombu.exceptions.VersionMismatch`). An update rolls back on it; `sudo varic logs <svc>` for the rest. |
 | `ports 80/443 are taken` | Another web server is running. Stop it; varic's nginx needs both ports. |
 | `DNS: <domain> does not resolve` | No A record yet. Add it, or pass `--skip-dns-check` (certbot still needs it). |
 | `not enough disk for a backup` | Free space, or delete old `backups/*.tar.gz`. `update` backs up first, so it stops too. |

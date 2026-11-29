@@ -33,7 +33,6 @@
 # They are listed so the gate can go green WITHOUT pretending they are understood.
 # Whoever picks them up should replace this block with a real explanation.
 #   run them with:  infra/scripts/test_gate.py --suite runner
-runner.tests.test_dispatch_sites.RebaseEscalationDispatchTest.test_claude_model_reaches_claude_with_unchanged_arguments
 runner.tests.test_local_mode_integration.TestLocalModeIntegration.test_local_with_creds_attempts_push_and_stays_done
 
 # ── (7) FIXED 2026-08-20 — four entries removed, none of them a real code bug ──

@@ -234,6 +234,60 @@ class Release(unittest.TestCase):
         up = max(i for i, ln in enumerate(log) if ln.endswith('prod.yml up -d'))
         self.assertGreater(log.index('box_isolation apply'), up)
 
+    # ── celery (1.0.0: three containers crash-looped 18 days behind a green health) ──
+    def test_workers_check_pings_each_worker_by_its_own_node_and_only_watches_beat(self):
+        self.installed()
+        r = self.run_in(self.new, 'workers_check', VARIC_WORKERS_WAIT='10')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for svc in (
+            'celery: running, answers ping',
+            'celery-checks: running, answers ping',
+            'celery-beat: running, no restart',
+        ):
+            self.assertIn(f'  ok   {svc}', r.stdout)
+        pings = [ln for ln in self.lines() if 'inspect ping' in ln]
+        self.assertEqual(len(pings), 2, pings)
+        self.assertEqual(
+            {ln.split('exec -T ')[1].split(' ')[0] for ln in pings}, {'celery', 'celery-checks'}
+        )
+        for ln in pings:
+            self.assertIn('celery -A config inspect ping -d "celery@$HOSTNAME" --timeout 10', ln)
+        self.assertNotIn(
+            'exec -T celery-beat', '\n'.join(self.lines()), 'beat is a scheduler: nothing to ping'
+        )
+
+    def test_workers_check_dies_at_once_on_a_restarting_container_with_its_log(self):
+        self.installed()
+        r = self.run_in(
+            self.new, 'workers_check', RESTARTING='celery-checks', VARIC_WORKERS_WAIT='60'
+        )
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('  xx   celery-checks: restarting 3', r.stderr)
+        self.assertIn('kombu.exceptions.VersionMismatch', r.stderr)
+        self.assertIn('celery celery-checks is not up', r.stderr)
+        self.assertIn('prod.yml logs --tail 20 celery-checks', '\n'.join(self.lines()))
+
+    def test_workers_check_dies_when_a_worker_never_answers_its_ping(self):
+        self.installed()
+        r = self.run_in(self.new, 'workers_check', PING_FAIL='celery', VARIC_WORKERS_WAIT='0')
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('  ok   celery-checks: running, answers ping', r.stdout)
+        self.assertIn('  xx   celery: running, no answer to ping after 0s', r.stderr)
+        self.assertIn('kombu.exceptions.VersionMismatch', r.stderr)
+
+    def test_r679_an_update_whose_worker_crash_loops_rolls_back(self):
+        self.installed()
+        r = self.run_in(self.new, 'apply_release', RESTARTING='celery', WORKERS_BAD_IN='0.3.1')
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('failed at: workers', r.stderr)
+        self.assertIn('kombu.exceptions.VersionMismatch', r.stderr)
+        self.assertIn('database: restored from', r.stderr)
+        self.assertEqual(self.link('current'), self.old, '`current` never moved')
+        old = [ln for ln in self.lines() if ln.startswith('0.3.0| ')]
+        self.assertTrue(
+            any('inspect ping' in ln for ln in old), 'the rolled-back workers are checked too'
+        )
+
     # ── first install ──
     def test_r679_setup_writes_etc_varic_and_runs_from_images(self):
         os.makedirs(os.path.join(self.root, 'etc', 'systemd', 'system'))

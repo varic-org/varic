@@ -66,6 +66,7 @@ set_domain() {
   say "restart nginx (serves HTTPS now)"
   dc restart nginx
   health "$domain"
+  workers_check
   box_script_check "$domain"
 
   cat <<EOF

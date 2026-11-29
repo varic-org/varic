@@ -95,6 +95,69 @@ health() {
   die "unhealthy: / $root, /api $api (want 200 / 401; 502 = upstream, 000 = TLS or DNS)"
 }
 
+# The celery containers. 1.0.0 shipped a kombu that refused its redis-py: `celery`,
+# `celery-checks` and `celery-beat` crash-looped for 18 days behind a green health(), because
+# nginx and the backend answer 200/401 without them. Every celery* service the compose file
+# defines must be running, and each worker must answer its own ping. `inspect ping` is a
+# broadcast over the broker all workers share (-Q only picks the task queues a worker consumes),
+# so from inside `celery` a pong from `celery-checks` would count: the ping names this
+# container's node, -d celery@$HOSTNAME, which is celery's default `%h` nodename. beat is a
+# scheduler with nothing to ping: it counts once it has stayed running across two polls with
+# no restart. A restarting/exited container fails at once with its last log lines (the
+# traceback); the rest get VARIC_WORKERS_WAIT seconds (60) to come up.
+workers_check() {
+  local wait="${VARIC_WORKERS_WAIT:-60}" start=$SECONDS svcs=() seen=() why=() svc id st count cmd i pending
+  while IFS= read -r svc; do svcs+=("$svc"); seen+=(''); why+=(''); done < <(dc config --services | grep '^celery' || true)
+  [ "${#svcs[@]}" -gt 0 ] || die "docker-compose.prod.yml defines no celery service"
+  say "celery: every worker up and answering its ping, beat running (up to ${wait}s)"
+  while :; do
+    pending=0
+    for i in "${!svcs[@]}"; do
+      svc="${svcs[i]}"
+      [ "${seen[i]}" = ok ] && continue
+      id="$(dc ps -aq "$svc" | head -n1)"
+      [ -n "$id" ] || workers_fail "$svc" "no container"
+      st="$(docker inspect -f '{{.State.Status}} {{.RestartCount}} {{join .Config.Cmd " "}}' "$id" 2>/dev/null || echo 'gone -')"
+      count="${st#* }"; cmd="${count#* }"; count="${count%% *}"
+      case "${st%% *}" in
+        running) ;;
+        restarting|exited|dead|gone) workers_fail "$svc" "$st" ;;
+        *) pending=1; why[i]="${st%% *}"; continue ;;
+      esac
+      [ -z "${seen[i]}" ] || [ "${seen[i]}" = "$count" ] \
+        || workers_fail "$svc" "restarted while being watched (${seen[i]} → $count restarts)"
+      case " $cmd " in
+        *' beat '*)
+          if [ -n "${seen[i]}" ]; then
+            seen[i]=ok; printf '  ok   %s: running, no restart\n' "$svc"
+          else
+            seen[i]="$count"; why[i]="running, watching for a restart"; pending=1
+          fi ;;
+        *)
+          seen[i]="$count"
+          # shellcheck disable=SC2016  # $HOSTNAME is the container's, expanded by its shell
+          if dc exec -T "$svc" sh -c 'exec celery -A config inspect ping -d "celery@$HOSTNAME" --timeout 10' </dev/null >/dev/null 2>&1; then
+            seen[i]=ok; printf '  ok   %s: running, answers ping\n' "$svc"
+          else
+            why[i]="running, no answer to ping"; pending=1
+          fi ;;
+      esac
+    done
+    [ "$pending" = 1 ] || return 0
+    if [ $((SECONDS - start)) -ge "$wait" ]; then
+      for i in "${!svcs[@]}"; do
+        [ "${seen[i]}" = ok ] || workers_fail "${svcs[i]}" "${why[i]} after ${wait}s"
+      done
+    fi
+    sleep 3
+  done
+}
+
+workers_fail() {
+  { printf '  xx   %s: %s\n' "$1" "$2"; dc logs --tail 20 "$1" 2>&1 | sed 's/^/       /'; } >&2
+  die "celery $1 is not up ($2); its last 20 log lines are above. Look at: sudo varic logs $1"
+}
+
 box_script_check() {
   local d="$1" s script
   s="$(app_scheme)"
