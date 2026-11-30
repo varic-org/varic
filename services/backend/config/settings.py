@@ -8,7 +8,7 @@ from .settings_common import CREDENTIAL_RUN_GATE_ENFORCED
 SECRET_KEY = config('DJANGO_SECRET_KEY')
 
 # Keys this repository ships, which therefore protect nothing. `.env.example` carries a
-# working local default and README's Configuration section lists DJANGO_SECRET_KEY among
+# working local default and docs/LOCAL_DEV.md's Configuration section lists DJANGO_SECRET_KEY among
 # the values to replace "for production" — so the copy-and-forget path ends with a live
 # deployment signing every session cookie and password-reset token with a string anyone
 # can read here. Dockerfile.prod's is the build-time value `collectstatic` needs; it is
