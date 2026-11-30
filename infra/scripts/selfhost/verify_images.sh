@@ -4,9 +4,10 @@
 # (GitHub OIDC, Fulcio certificate, Rekor entry). Exit 0 = all three verified, or cosign is not
 # installed (a loud warning, nothing checked); anything else = do not use the images.
 #
-# The packages are private until launch, so cosign needs a read login: an existing
-# `docker login ghcr.io` is used as is, or VARIC_REGISTRY_USER + VARIC_REGISTRY_TOKEN (a token
-# with read:packages) go into a throwaway DOCKER_CONFIG, never onto the command line.
+# The packages are public (since 2026-11-30), so cosign needs no login for them. A private copy
+# still can be checked: an existing `docker login ghcr.io` is used as is, or VARIC_REGISTRY_USER +
+# VARIC_REGISTRY_TOKEN (a token with read:packages) go into a throwaway DOCKER_CONFIG, never onto
+# the command line.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

@@ -15,6 +15,10 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+### Fixed
+- The installer no longer asks for a registry token: the images are public, so it pulls them
+  straight away and asks for a token only if a pull is refused (a private copy of the images).
+
 ### Changed
 - The public repository's CI is a quick-checks workflow (lint, types, builds, unit tests) on
   every pull request; the real-stack gate runs on the contributor's machine and its last line is

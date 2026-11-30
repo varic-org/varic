@@ -26,8 +26,8 @@ Install or update varic on this machine:
   --domain D --email E [--admin-email A] [--skip-dns-check]   or   --trial [--ip X]
   --worker | --no-worker        also run a worker on this machine (asked; needs 8 GB RAM)
   --images-from DIR             `docker load` every *.tar / *.tar.gz in DIR first
-  --registry-token-file F       ghcr.io token (read:packages) while the images are private;
-                                without it the token is asked for, hidden
+  --registry-token-file F       ghcr.io token (read:packages) for a PRIVATE copy of the images;
+                                the public ones need none. Asked for, hidden, only if a pull is refused
   --registry-user U             the ghcr.io user for that token (default: varic)
 EOF
 }
@@ -220,30 +220,39 @@ main() {
 "
   done
 
+  # The varic images are public: no token, no question. A token given up front (file or env) is
+  # used from the first pull. Otherwise a REFUSED pull — a private mirror, or a registry that
+  # wants a login — asks for one, once, hidden, and retries; without a terminal it says what to do.
+  registry_login() {
+    TMPCFG="$(mktemp -d "${TMPDIR:-/tmp}/varic-registry.XXXXXX")"
+    say "docker login $REGISTRY (this run only)"
+    printf '%s\n' "$TOKEN" | DOCKER_CONFIG="$TMPCFG" docker login "$REGISTRY" -u "$REG_USER" --password-stdin >/dev/null \
+      || die "docker login $REGISTRY refused the token"
+  }
+  pull_one() { DOCKER_CONFIG="${TMPCFG:-${DOCKER_CONFIG:-$HOME/.docker}}" docker pull "$1"; }
   if [ -n "$PULL" ]; then
     if [ -n "$TOKEN_FILE" ]; then
       [ -r "$TOKEN_FILE" ] || die "cannot read $TOKEN_FILE"
       TOKEN="$(tr -d '[:space:]' <"$TOKEN_FILE")"
     fi
-    if [ -z "$TOKEN" ] && [ "$ASK" = 1 ]; then
-      ECHO_OFF=1
-      stty -echo <&3 2>/dev/null || true
-      ask "ghcr.io token for the varic images (empty = public images; not shown):"
-      stty echo <&3 2>/dev/null || true
-      ECHO_OFF=0
-      printf '\n' >&2
-      TOKEN="$ANSWER" ANSWER=''
-    fi
-    if [ -n "$TOKEN" ]; then
-      TMPCFG="$(mktemp -d "${TMPDIR:-/tmp}/varic-registry.XXXXXX")"
-      say "docker login $REGISTRY (this run only)"
-      printf '%s\n' "$TOKEN" | DOCKER_CONFIG="$TMPCFG" docker login "$REGISTRY" -u "$REG_USER" --password-stdin >/dev/null \
-        || die "docker login $REGISTRY refused the token"
-    fi
+    [ -z "$TOKEN" ] || registry_login
     for r in $PULL; do
       say "pull $r"
-      DOCKER_CONFIG="${TMPCFG:-${DOCKER_CONFIG:-$HOME/.docker}}" docker pull "$r" \
-        || die "could not pull $r (private images need --registry-token-file or --images-from)"
+      if ! pull_one "$r"; then
+        [ -z "$TOKEN" ] && [ "$ASK" = 1 ] \
+          || die "could not pull $r (a private copy of the images needs --registry-token-file; offline, --images-from)"
+        warn "$REGISTRY refused the pull. The public varic images need no token; a private copy does."
+        ECHO_OFF=1
+        stty -echo <&3 2>/dev/null || true
+        ask "ghcr.io token for the varic images (not shown):"
+        stty echo <&3 2>/dev/null || true
+        ECHO_OFF=0
+        printf '\n' >&2
+        TOKEN="$ANSWER" ANSWER=''
+        [ -n "$TOKEN" ] || die "could not pull $r (a private copy of the images needs --registry-token-file; offline, --images-from)"
+        registry_login
+        pull_one "$r" || die "could not pull $r even with the token (a private copy of the images needs --registry-token-file; offline, --images-from)"
+      fi
     done
   fi
 

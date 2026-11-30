@@ -25,7 +25,6 @@ curl -fsSL https://get.varic.ai | sudo sh -s -- --domain varic.example.com --ema
 | **DNS** | One A record, e.g. `varic.example.com` → the server's public IP. Not needed for a trial. |
 | **An AI provider** | Any one — Anthropic, OpenAI, Google, OpenRouter, or your own endpoint (a local model counts). |
 | **GitHub token** | A personal access token for the repositories varic will work on. |
-| **Registry token (until launch)** | The images on `ghcr.io/varic-org` are private for now: a token with `read:packages`. Not needed with `--images-from`. |
 
 Nothing is cloned or built on the server: the installer pulls the release's images **by
 digest**. A server under 6 GB RAM with no swap gets a 2 GB `/swapfile`.
@@ -63,8 +62,8 @@ Yes needs 8 GB RAM; under that the prompt reads `[y/N]` with the reason. Without
 | `--skip-dns-check` | Continue when the domain does not resolve to this host (NAT, a proxy in front). |
 | `--trial` / `--ip X` | Plain HTTP on this server's IP, no domain (below). |
 | `--box` / `--no-box` | Run a box on this machine too, or not, without asking. |
-| `--registry-token-file F` | The ghcr.io token (`read:packages`), from a root-only file (`install -m 600`). Without it the installer asks for it at a hidden prompt. It goes to `docker login` on stdin into a throwaway Docker config for this run only (root's own login is untouched), and is never printed. Do not pass it as `sudo VARIC_REGISTRY_TOKEN=… sh`: that shows it in `ps`. (`VARIC_REGISTRY_TOKEN` is read only when already root.) `--registry-user U` names the ghcr.io user. |
-| `--images-from DIR` | `docker load` every `*.tar` / `*.tar.gz` in `DIR` first (an air-gapped server, or before launch). Every image the stack runs is pinned, `postgres` and `redis` too, so an offline server needs all five archives. An image that lost its registry digest in `docker save` is accepted only when its image id and its layers are exactly the pinned ones for this architecture. Loaded images skip signature verification, with a warning. |
+| `--registry-token-file F` | Only for a **private copy** of the images (your own mirror). The public `ghcr.io/varic-org` images need no token. From a root-only file (`install -m 600`); if a pull is refused and no token was given, the installer asks for one at a hidden prompt. It goes to `docker login` on stdin into a throwaway Docker config that is removed before anything else runs; root's own login is never touched. |
+| `--images-from DIR` | `docker load` every `*.tar` / `*.tar.gz` in `DIR` first (an air-gapped server). Every image the stack runs is pinned, `postgres` and `redis` too, so an offline server needs all five archives. An image that lost its registry digest in `docker save` is accepted only when its image id and its layers are exactly the pinned ones for this architecture. Loaded images skip signature verification, with a warning. |
 
 It ends with:
 

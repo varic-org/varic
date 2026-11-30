@@ -6,4 +6,4 @@
 # ruff is PINNED, and the pin is load-bearing: `ruff format` output changes between minor
 # versions, so an unpinned local ruff would reformat files a pinned CI then rejects. CI
 # installs this same file — bump in one place.
-ruff==0.17.4
+ruff==0.17.5
