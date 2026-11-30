@@ -16,6 +16,7 @@ import {
   imagesRefusedNote, partitionByPolicy, toOutgoing,
 } from './attachments'
 import { composeAnswersFence } from './helpers'
+import { randomUUID } from '../../../utils/clientId'
 import { releasesQueued, sendVerdict } from './queuedSend'
 import type { QueuedSend } from './queuedSend'
 import { isGeneralChat, mintClientKey, mintProvisionalKey, PROJECT_DEFAULT_MODEL } from './modes'
@@ -68,7 +69,7 @@ function useAttachments({
     const valid = sendable.filter(f => f.size <= MAX_ATTACHMENT_BYTES)
     if (valid.length < sendable.length) setAttachError('Some files exceed the 5 MiB limit and were skipped.')
     if (valid.length === 0) return
-    const built = await Promise.all(valid.map(buildPendingAttachment))
+    const built = await Promise.all(valid.map(f => buildPendingAttachment(f, randomUUID())))
     setPendingAttachments(prev => {
       const room = MAX_ATTACHMENTS - prev.length
       if (room <= 0) {

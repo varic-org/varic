@@ -96,11 +96,13 @@ export function readFileToBase64(file: File): Promise<string> {
   })
 }
 
-export async function buildPendingAttachment(file: File): Promise<PendingAttachment> {
+// `id` is minted by the caller (utils/clientId's randomUUID, which also works on a plain-http
+// trial server): this leaf stays import-free and touches no global, so tests run it as is.
+export async function buildPendingAttachment(file: File, id: string): Promise<PendingAttachment> {
   const kind = isImageFile(file) ? 'image' : 'file'
   const data_b64 = await readFileToBase64(file)
   return {
-    id: crypto.randomUUID(),
+    id,
     kind,
     media_type: file.type || 'application/octet-stream',
     name: file.name,

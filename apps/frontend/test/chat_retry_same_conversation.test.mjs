@@ -25,8 +25,10 @@ const ts = f => transformSync(readFileSync(join(SRC, f), 'utf8'), { loader: 'ts'
 writeFileSync(join(outDir, 'axios_stub.mjs'), 'export default {}\nexport const csrfHeaders = () => ({})\n')
 writeFileSync(join(outDir, 'apiError_stub.mjs'), 'export async function responseDetail(_r, fb) { return fb }\n')
 writeFileSync(join(outDir, 'chatTypes.mjs'), ts('chatTypes.ts'))
+writeFileSync(join(outDir, 'clientId.mjs'), transformSync(readFileSync(join(here, '../src/utils/clientId.ts'), 'utf8'), { loader: 'ts', format: 'esm' }).code)
 writeFileSync(join(outDir, 'streamingApi.mjs'), ts('streamingApi.ts')
   .replace(/(['"])\.\.\/axios\1/, "'./axios_stub.mjs'")
+  .replace(/(['"])\.\.\/\.\.\/utils\/clientId\1/, "'./clientId.mjs'")
   .replace(/(['"])\.\.\/\.\.\/utils\/apiError\1/, "'./apiError_stub.mjs'")
   .replace(/(['"])\.\/chatTypes\1/, "'./chatTypes.mjs'"))
 globalThis.window = { __VARIC_API_BASE__: 'http://x' }

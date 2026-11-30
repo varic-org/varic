@@ -60,6 +60,15 @@ setup_release() {
   ensure_memory
   require_ports_free
   [ "$trial" = 1 ] || check_dns "$domain" "$skip_dns"
+  # A database volume left by an earlier install (same compose project, `varic_postgres_data`)
+  # holds THAT install's password: with this install's fresh env, migrate died in a bare
+  # psycopg2 traceback (first stranger install, 2026-11-30). Only a first install can meet it — a restore
+  # puts /etc/varic/varic.env back before running the installer, and an update has one.
+  if [ ! -e "$ENV_FILE" ] && docker volume inspect varic_postgres_data >/dev/null 2>&1; then
+    die "a varic database from an earlier install is still here (docker volume varic_postgres_data) and its password is not this install's.
+  Keep that data: put its /etc/varic/varic.env back first (docs/SELF_HOSTING.md, Restore onto a fresh server), then re-run.
+  Start over: docker volume rm varic_postgres_data (destroys that data), then re-run."
+  fi
 
   install -d -m 700 "$ETC"
   if [ ! -e "$ENV_FILE" ]; then

@@ -332,6 +332,34 @@ class Release(unittest.TestCase):
         self.assertIn('sudo varic worker add', r.stdout)
         self.assertIn('sudo varic set-domain', r.stderr)
 
+    def test_a_first_install_over_an_earlier_installs_database_volume_stops_before_touching_it(
+        self,
+    ):
+        r = self.run_in(
+            self.new, SETUP_FAKES + 'setup_release --trial --ip 203.0.113.7 --box 0', OLD_VOLUME='1'
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('docker volume varic_postgres_data', r.stderr)
+        self.assertIn('docker volume rm varic_postgres_data', r.stderr)
+        self.assertIn('Restore onto a fresh server', r.stderr)
+        self.assertFalse(
+            os.path.exists(self.env), 'no env was written for a database it cannot open'
+        )
+        log = self.lines()
+        self.assertNotIn('migrate', log)
+        self.assertFalse(any(' up -d' in ln for ln in log), 'nothing started')
+
+    def test_a_restore_or_a_rerun_with_its_env_in_place_is_not_a_first_install(self):
+        self.installed()
+        r = self.run_in(
+            self.new,
+            SETUP_FAKES
+            + 'setup_release --domain varic.example.com --email ops@example.com --box 0',
+            OLD_VOLUME='1',
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('migrate', self.lines())
+
     def test_r679_setup_never_rewrites_the_env_for_another_domain(self):
         self.installed()
         r = self.run_in(

@@ -32,6 +32,7 @@ case "$*" in
   *"inspect ping"*) [ "${svc:-}" != "${PING_FAIL:-}" ] || exit 69; echo '-> celery@0a1b2c3d4e5f: OK pong' ;;
   *" logs --tail "*) printf 'Traceback (most recent call last):\n  File "/usr/local/lib/python3.12/site-packages/kombu/transport/redis.py", line 285, in <module>\nkombu.exceptions.VersionMismatch: Redis transport requires redis-py versions 5.4.0 or later. You have 5.3.1\n' ;;
   *pg_isready*) exit "${PG_READY_RC:-0}" ;;
+  *"volume inspect"*) [ -n "${OLD_VOLUME:-}" ] || exit 1 ;;
   *ON_ERROR_STOP*) cat >"$STUB_LOG.psql" ;;
   *"-C /app -xzf -"*) cat >"$STUB_LOG.volumes" ;;
   *"manage.py migrate"*) exit "${MIGRATE_RC:-0}" ;;

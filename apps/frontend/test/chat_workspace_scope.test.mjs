@@ -138,7 +138,7 @@ test('Stop reaches a workspace chat the desktop backend runs, and the stopped ch
   assert.match(actions, /localTurn, {2}\/\/ arms the byte-silence watchdog/)
   const stream = read('services/devtoolsService/streamingApi.ts')
   // Every send carries a key and every Stop says it: the page's guess at the plane decides nothing.
-  assert.match(stream, /const turnKey = crypto\.randomUUID\(\)\n {4}sentTurns\.set\(controller, turnKey\)/)
+  assert.match(stream, /const turnKey = randomUUID\(\)\n {4}sentTurns\.set\(controller, turnKey\)/)
   assert.match(stream, /else if \(parsed\.conversation_id\) onConversation\?\.\(parsed\.conversation_id\)/)
   assert.match(actions, /\(convId\) => \{ rekey\(convId\); bumpBuffers\(\) \}/, 'the early frame re-keys the buffer')
   const conv = read('pages/DevToolsPage/ChatTab/conversationActions.ts')

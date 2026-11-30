@@ -173,7 +173,7 @@ test('File → PendingAttachment happens on exactly one seam', () => {
   const src = readFileSync(join(here, '../src/pages/DevToolsPage/ChatTab/sendPipeline.ts'), 'utf8')
   // …and that seam runs the policy BEFORE it builds anything.
   const gate = src.indexOf('partitionByPolicy(files')
-  const build = src.indexOf('valid.map(buildPendingAttachment)')
+  const build = src.indexOf('valid.map(f => buildPendingAttachment(f, randomUUID()))')
   assert.ok(gate > 0 && build > 0, 'the seam no longer looks like itself')
   assert.ok(gate < build, 'addFiles builds attachments before applying the policy')
 })

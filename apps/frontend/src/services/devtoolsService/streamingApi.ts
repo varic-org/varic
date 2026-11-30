@@ -1,5 +1,6 @@
 import { csrfHeaders } from '../axios'
 import { responseDetail } from '../../utils/apiError'
+import { randomUUID } from '../../utils/clientId'
 import { isWorkspaceScope } from './chatTypes'
 import type { ChatScope, DevConsulStreamCallbacks, DoneFramePlan, DoneFrameReview, DoneFrameShapeMiss, DoneFrameSources, ExtractSource, ExtractedTicket, OutgoingAttachment } from './chatTypes'
 
@@ -91,7 +92,7 @@ export const streamingApi = {
   ): AbortController => {
     const controller = new AbortController()
     const base = (window as unknown as { __VARIC_API_BASE__?: string }).__VARIC_API_BASE__ ?? (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8000'
-    const turnKey = crypto.randomUUID()
+    const turnKey = randomUUID()
     sentTurns.set(controller, turnKey)
 
     // Byte-silence watchdog, LOCAL ONLY: the local live pipe sends {keepalive}

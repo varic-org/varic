@@ -27,7 +27,8 @@ curl -fsSL https://get.varic.ai | sudo sh -s -- --domain varic.example.com --ema
 | **GitHub token** | A personal access token for the repositories varic will work on. |
 
 Nothing is cloned or built on the server: the installer pulls the release's images **by
-digest**. A server under 6 GB RAM with no swap gets a 2 GB `/swapfile`.
+digest** and checks their signatures with cosign, which it installs (pinned, checksum
+verified) when the host has none. A server under 6 GB RAM with no swap gets a 2 GB `/swapfile`.
 
 ---
 
@@ -452,6 +453,8 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | `an extras site would be dropped (above: WARNING skipped)` | A block in `VARIC_NGINX_EXTRAS` names a certificate that does not exist. Issue it, or `sudo VARIC_ALLOW_SKIPPED_EXTRAS=1 varic update` to serve without that site. (Unset extras: never happens.) |
 | Chat hands back an `.html` file instead of a PDF, or `the render sidecar did not pass` | The `renderer` container is down or cannot start Chromium. `dc ps renderer`, `dc logs renderer` (a `self-test failed: ...` line names the cause), then `dc up -d renderer` and `sudo bash infra/scripts/renderer_smoke.sh`. Nothing else is affected. |
 | `postgres did not become ready` | `dc logs db`. Usually disk full or a damaged volume. |
+| `a varic database from an earlier install is still here` | A first install found `docker volume varic_postgres_data` from a previous varic on this machine; its password is not this install's. Keep it: put that install's `/etc/varic/varic.env` back first (Restore onto a fresh server). Start over: `docker volume rm varic_postgres_data`. |
+| `could not fetch cosign` | The installer could not download the pinned cosign (or its checksum did not match); the images ran unverified. Install cosign and re-run the install command. |
 | `update failed before the new stack started` | Run the rollback it prints, then fix the cause. Do not restart single containers in between. |
 | Lost the admin password | `sudo varic admin-reset ops@example.com` prints a new one. |
 | `.env.prod is for 'x', not 'y'` | Setup never rewrites `.env.prod`. Use the original `--domain`, or edit `VARIC_DOMAIN` (and the URLs that carry it) by hand. |

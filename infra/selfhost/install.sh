@@ -92,6 +92,31 @@ resolve() {
   return 1
 }
 
+# cosign checks the image signatures (verify_images.sh). A fresh Ubuntu has none, so every
+# first install was warned and ran unverified images (first stranger install, 2026-11-30). The pinned
+# release for this arch, its sha256 checked against the sums published with it
+# (https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign_checksums.txt); a
+# download that fails leaves the warning, never the install.
+COSIGN_VERSION=3.1.6
+# shellcheck disable=SC2034  # read through eval by arch
+COSIGN_SHA256_amd64=318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+# shellcheck disable=SC2034
+COSIGN_SHA256_arm64=bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334
+ensure_cosign() {
+  command -v cosign >/dev/null 2>&1 && return 0
+  say "cosign $COSIGN_VERSION (checks the image signatures)"
+  eval "want=\$COSIGN_SHA256_$ARCH"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/cosign.XXXXXX")"
+  if curl -fsSL -o "$tmp" "https://github.com/sigstore/cosign/releases/download/v$COSIGN_VERSION/cosign-linux-$ARCH" \
+     && [ "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$want" ]; then
+    mkdir -p "$BIN"
+    install -m 755 "$tmp" "$BIN/cosign"
+  else
+    warn "could not fetch cosign $COSIGN_VERSION for $ARCH (or its checksum did not match): the image signatures will NOT be checked. Install cosign (https://docs.sigstore.dev/cosign/system_config/installation/) and re-run the same command."
+  fi
+  rm -f "$tmp"
+}
+
 main() {
   SETUP_ARGS='' BOX='' IMAGES_FROM='' TOKEN_FILE='' REG_USER="${VARIC_REGISTRY_USER:-varic}"
   while [ $# -gt 0 ]; do
@@ -303,6 +328,7 @@ main() {
   # one has no registry to be checked against: said, not hidden.
   if [ -f "$DIR.new/infra/scripts/selfhost/verify_images.sh" ]; then
     if [ -n "$PULL" ]; then
+      ensure_cosign
       say "verify the image signatures"
       DOCKER_CONFIG="${TMPCFG:-${DOCKER_CONFIG:-$HOME/.docker}}" VARIC_REGISTRY_USER="$REG_USER" VARIC_REGISTRY_TOKEN="$TOKEN" \
         bash "$DIR.new/infra/scripts/selfhost/verify_images.sh" "$VARIC_VERSION" \

@@ -2,7 +2,7 @@ django==5.2.19
 django-cors-headers==4.9.0
 django-ninja==1.8.0
 psycopg2-binary>=2.9.13
-PyMySQL>=1.2.3
+PyMySQL>=1.2.4
 celery==5.7.0
 redis==6.4.0
 # celery pulls kombu unpinned; kombu 5.7.0 (2026-11-03) refuses redis-py <6.4 and celery

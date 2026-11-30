@@ -59,3 +59,9 @@ test('it is mounted once, outside the routes, so every page (login too) shows it
   assert.equal(app.match(/<TrialBanner \/>/g)?.length, 1)
   assert.ok(app.indexOf('<TrialBanner />') > app.indexOf('</Routes>'), 'after </Routes>, not inside a gated route')
 })
+
+test('it sits in the header\'s empty middle, never over the rail\'s bottom buttons', () => {
+  const src = read('../src/components/TrialBanner.tsx')
+  assert.match(src, /position="fixed" top="6px" left="50%" transform="translateX\(-50%\)"/)
+  assert.doesNotMatch(src, /bottom="/, 'a bottom-left banner covered Workers and Settings on the rail')
+})

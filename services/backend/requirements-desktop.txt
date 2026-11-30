@@ -21,6 +21,6 @@ waitress; sys_platform == "win32"
 # its image never installs this.
 # Pinned, not floored: 1.65.0 ships a node driver that needs libatomic.so.1 and broke the
 # Linux arm64 AppImage build on 2026-11-10. Same version the renderer image pins.
-playwright==1.65.1
+playwright==1.65.2
 opentelemetry-sdk==1.45.2
 opentelemetry-exporter-otlp-proto-http==1.45.2

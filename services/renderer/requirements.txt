@@ -3,4 +3,4 @@
 # here would let two builds of one commit ship two browsers. At or above the floor in
 # services/backend/requirements-desktop.txt, so the desktop and the cloud render with the same
 # generation of Chromium. Dependabot moves it (.github/dependabot.yml).
-playwright==1.65.1
+playwright==1.65.2

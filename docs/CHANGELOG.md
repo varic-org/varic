@@ -16,6 +16,15 @@ Fixed, Removed, Security.
 ## Unreleased
 
 ### Fixed
+- AI Chat on a trial server (plain HTTP) answers again. The browser removes `crypto.randomUUID`
+  outside a secure context, so sending a message threw before any request left and the
+  composer said "working" forever; attaching a file had the same hole.
+- The trial banner no longer covers the rail's Workers and Settings buttons: it sits in the
+  header's empty middle.
+- The installer installs cosign (pinned, checksum verified) when the host has none, so the
+  image signatures are actually checked instead of warned about on every fresh Ubuntu.
+- A first install on a machine that still holds an earlier install's database volume stops
+  with the volume's name and the two ways out, instead of a bare Python traceback at migrate.
 - The installer no longer asks for a registry token: the images are public, so it pulls them
   straight away and asks for a token only if a pull is refused (a private copy of the images).
 
