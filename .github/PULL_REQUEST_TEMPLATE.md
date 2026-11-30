@@ -9,10 +9,15 @@
 
 ## Gates
 
-- [ ] **CI is green.** It only runs once a maintainer puts the **`ready`** label on this PR
-      (only collaborators can label) — and a later push does not re-trigger it, so after pushing
-      ask for the label to be removed and added back.
+- [ ] **CI is green.** On the public repository that is the *quick checks* workflow, on every
+      push. In the maintainers' repository the full pipeline runs once a maintainer puts the
+      **`ready`** label on the PR — a later push does not re-trigger it, the label is removed
+      and added back.
 - [ ] `npm run check` and `ruff check .` pass locally.
+- [ ] **Preflight ran on what I pushed** (`infra/scripts/preflight-docker.sh`), required for any
+      change under `apps/` or `services/`. Its last line, pasted:
+      `preflight: PASS <commit> <time>` → ______
+      *(docs-only or comment-only change: write "docs only" here instead.)*
 - [ ] **Rulebook.** The change conforms to `CODEBASE_RULEBOOK.md`. If it needed a new rule,
       the rulebook edit is in this PR — no rule was invented on the side.
 - [ ] **File-size ceiling.** No file over 500 lines

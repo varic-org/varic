@@ -15,9 +15,11 @@ keep your copyright.
 
 ## The five things that will bite you first
 
-- **CI does not run until a maintainer adds the `ready` label to the PR** — the workflow
-  triggers on the label, not on pushes, and only collaborators can label. A later push does not
-  re-trigger it: the label is removed and added back.
+- **CI here is the quick checks only** — lint, types, builds and the unit-test gate, on every
+  push, no secrets. The real-stack gate is on you: run `infra/scripts/preflight-docker.sh` before
+  opening a PR that touches `apps/` or `services/`, and paste the `preflight: PASS …` line it
+  prints into the PR template. The maintainers run the whole pipeline again when they import
+  the PR (docs/CONTRIBUTING.md §2).
 - **[CODEBASE_RULEBOOK.md](CODEBASE_RULEBOOK.md) is binding**, and it is the only source of
   truth for how this codebase does things. Do not invent a rule that is not in it; if a
   change needs one, propose the rulebook edit in the same PR.

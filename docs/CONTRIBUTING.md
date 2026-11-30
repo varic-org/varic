@@ -54,31 +54,39 @@ Two things that catch everyone:
 
 Nothing here is advisory. Every one of these fails a PR.
 
-| Gate | When | Time | What it does |
+| Gate | Where it runs | Time | What it does |
 |---|---|---|---|
 | `ruff` | pre-commit (staged `.py`) + CI `python` | ~15s | Lint + format. `npm run lint:py`, `npm run format:py`. |
 | `eslint` | pre-commit (staged `.ts/.tsx`) + CI `frontend` | — | Design-system bans. |
 | `tsc`, build, palettes | CI `frontend` | ~1m | All four TS projects, `strict`. |
 | `test_gate.py` | CI `tests` | ~15m | **Discovers** every test — 7,400+. |
-| `preflight.sh` | CI `preflight` | ~11m | Real-stack golden journeys. **Needs the `ready` label.** |
+| `preflight.sh` | **your machine**, then the maintainers' CI | ~11m | Real-stack golden journeys. |
 
-**The `ready` label.** `preflight` is required *and* expensive, so it is spent on request:
-the job fails in seconds until you add the `ready` label to the PR. Add it when you think
-the PR is done. A red `preflight` that says *"Add the 'ready' label"* is not a failure, it
-is the gate waiting for you.
+**Two repositories, one gate.** The public repository (`varic-org/varic`) is an export of the
+maintainers' one. On a public PR, CI is the **quick checks** workflow: the first four rows,
+on GitHub's hosted runners, on every push, with no secrets. It does **not** run `preflight`,
+the renderer check or the AI tests — those need the maintainers' machines and keys. A maintainer
+imports an accepted PR into their repository, where the full pipeline runs once more (there it
+waits for the `ready` label, which only they can add; a later push does not re-trigger it, the
+label is removed and added back). A green quick-checks run means *worth importing*, not *shipped*.
 
-Run things locally before pushing:
+### Before you open a PR
+
+Nothing here is optional for a code change; a PR that skipped it gets one reply asking for it.
 
 ```bash
 npm run check                       # eslint + tsc + palettes
 ruff check . && ruff format .       # python
-infra/scripts/test_gate.py          # everything (~15m)
-infra/scripts/test_gate.py --suite runner    # one suite
-infra/scripts/preflight.sh          # the real-stack gate (uses YOUR python/node/chromium)
-infra/scripts/preflight-docker.sh   # the same gate, pinned — prefer this
+infra/scripts/test_gate.py          # every unit test (~15m; needs Postgres for the Django apps)
+infra/scripts/test_gate.py --suite runner    # one suite while iterating
+infra/scripts/preflight-docker.sh   # the real-stack gate, pinned — REQUIRED for anything under apps/ or services/
+infra/scripts/preflight.sh          # the same gate on YOUR python/node/chromium (see below)
 ```
 
-`test_gate.py` needs Postgres for the Django apps.
+`preflight` ends with one line — `preflight: PASS <commit> <time>` — paste it into the PR
+template's *Gates* section. `+dirty` on the commit means the tree had uncommitted changes when it
+ran; run it again on what you actually pushed. A docs-only or comment-only change may skip
+preflight and say so in that field.
 
 **Prefer `preflight-docker.sh`.** `preflight.sh` reads the host's python, node and chromium,
 so its verdict depends on the machine. On 2026-08-27 a Python **3.14** venv turned it red for

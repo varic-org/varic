@@ -1,122 +1,72 @@
-name: CI
+# Quick checks — the PUBLIC repository's CI.
+#
+# Where this file lives and why: in the maintainers' repository it sits at infra/oss/ci.yml,
+# where no workflow trigger can see it; oss_export.sh installs it as .github/workflows/ci.yml in
+# the public tree, in place of the maintainers' own ci.yml. That one runs on their machines, on a
+# label, with their secrets, and includes gates that need all three. None of that exists here.
+#
+# What runs, on every pull request, on GitHub's free hosted runners, with a read-only token and
+# no secrets: lint, format, the file-size ceiling, the unit-test gate, and the frontend checks —
+# all inside the pinned preflight container (infra/scripts/preflight-docker.sh), the same box the
+# maintainers' CI uses, so a verdict here is the verdict they will get on import.
+#
+# NOT here, by design: the real-stack golden journeys (preflight.sh), the renderer sidecar check,
+# and the AI tests. Run preflight on your own machine before opening the PR and paste the summary
+# line it prints into the PR template (docs/CONTRIBUTING.md §2). A maintainer runs the whole
+# pipeline again when the PR is imported; a green run here means "worth importing", not "shipped".
+name: quick checks
 
 on:
   pull_request:
-    # ONLY run when the "ready" label is explicitly added
-    # No runs on: open, push (synchronize), reopen, or label removal
-    types: [labeled]
 
-# ...and only for THAT label, which every job below now checks. `types: [labeled]`
-# fires on ANY label, so until this guard existed a Dependabot PR started all four
-# jobs — including the two on the self-hosted box — the moment the bot applied its
-# own `dependencies` label. The comment above described an intent the workflow did
-# not implement.
-
-# One CI run per ref. Without this, every push to an open PR started a full run and
-# the superseded one kept going to completion, which doubled the cost of every push.
-# Keyed on the label too: ANY label fires this workflow (every job then skips), and with a
-# group of just the ref, adding `ci-arm64` or `dependencies` to a PR cancelled its live
-# `ready` run. A non-`ready` event gets a group of its own and cancels nothing.
-concurrency:
-  group: ci-${{ github.ref }}-${{ github.event.label.name == 'ready' && 'ready' || github.run_id }}
-  cancel-in-progress: true
-
-# Every job only reads the repo. The self-hosted ones run PR code on a box we own; a token that
-# can write would outlive the job in anything that code left behind.
 permissions:
   contents: read
 
+# One run per PR: a new push cancels the one in flight.
+concurrency:
+  group: quick-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # ── Python lint + format gate ─────────────────────────────────────────────
   python:
-    # Same-repository PRs only, like `tests`: a self-hosted runner executes whatever the PR contains.
-    if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    # The arm64 CI runner, since 2026-10-17: hosted minutes were blocked by billing, so these two never started.
-    # Inside the pinned box like `tests` — a self-hosted box is still a host.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       PREFLIGHT_PROJECT: varic-ci-python-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
-      - name: ruff check, ruff format --check, file-size ceiling, public words — in the pinned box
+      - name: ruff check, ruff format --check, file-size ceiling — in the pinned box
         run: |
           bash infra/scripts/preflight-docker.sh --run '
             ruff check --output-format=github .
             ruff format --check . || { echo "::error title=unformatted python::Run npm run format:py (or ruff format .) and commit the result."; exit 1; }
-            python infra/scripts/check_file_size.py
-            [ -f infra/scripts/check_public_words.py ] && python infra/scripts/check_public_words.py || true'
+            python infra/scripts/check_file_size.py'
       - name: tear down the box
         if: always()
         run: |
           docker compose -p "$PREFLIGHT_PROJECT" -f docker-compose.preflight.yml down --volumes --remove-orphans || true
 
-  # ── Unit-test gate: DISCOVERS every test, tolerates only declared known failures ──
-  #
-  # SELF-HOSTED SINCE 2026-09-02, and the setup ladder went with it. This job used to install
-  # python, node, playwright and a Postgres service on a GitHub VM — a second, hand-maintained
-  # description of an environment that docker-compose.preflight.yml already describes exactly.
-  # Two descriptions of one environment is how they drift. The container brings its own 3.12,
-  # its own node 20, its own chromium and its own Postgres, so what is left here is a checkout
-  # and one command.
-  #
-  # Cost was the trigger: this job and `preflight` were the bulk of the hosted-runner bill,
-  # and self-hosted minutes are not billed at all.
   tests:
-    # Same-repository PRs only: a self-hosted runner executes whatever the PR contains, and on
-    # a public repository a fork's PR would run it on the maintainers' own box.
-    if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    # The arm64 CI runner, since 2026-09-30 (an x64 box before). docs/RUNNER_SETUP.md,
-    # "arm64 box", has the box, its isolation and the trial numbers.
     runs-on: ubuntu-latest
-    # A GitHub-hosted job dies with its VM; a self-hosted one holds a runner instance until it
-    # is told otherwise, and a wedged job would block every later run behind it. ~17 min is the
-    # observed time, so this is generous without being unbounded.
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
-      # Its OWN compose project: this job and `preflight` run concurrently on the same box, and
-      # a shared project name would mean shared containers — the first job to finish would tear
-      # down the other's database mid-run.
-      # PER RUN AND PER ATTEMPT, never a fixed name. Two self-hosted runners share one Docker
-      # daemon; with both jobs under the same project name, one job's `down` — at exit, in
-      # preflight-docker.sh's cleanup trap, or in the teardown step below — removed the OTHER
-      # runner's live containers, and both died in the same second with exit 137. Three
-      # times on #781 (17:20:46, 18:03:58, 18:05:13 on 2026-09-24), each within one second of
-      # a peer job starting or finishing. Misread as OOM for a night; the kernel log had zero.
       PREFLIGHT_PROJECT: varic-ci-tests-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
-      # apps/frontend/dist is built by preflight-docker.sh's setup block, so both gates get
-      # it from one place.
       - name: unit-test gate (discovery), in the pinned box
         run: bash infra/scripts/preflight-docker.sh --run 'python infra/scripts/test_gate.py'
-      # The script's own EXIT trap covers a normal failure; it does NOT cover a cancelled job,
-      # which is SIGKILL. Without this, `concurrency: cancel-in-progress` would leave a Postgres
-      # container and a half-run gate on the box on every superseded push.
-      # --volumes: compose names a volume <project>_<name>, and the project is per run, so the
-      # node_modules volumes are never reused — they only pile up (~260 MB a job) and the weekly
-      # prune never touches volumes. A laptop's fixed project keeps its warm cache; CI has none.
       - name: tear down the gate's stack
         if: always()
         run: |
           docker compose -p "$PREFLIGHT_PROJECT" -f docker-compose.preflight.yml down --volumes --remove-orphans || true
 
   frontend:
-    # Same-repository PRs only, like `tests`: a self-hosted runner executes whatever the PR contains.
-    if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    # The arm64 CI runner, since 2026-10-17: hosted minutes were blocked by billing, so these two never started.
-    # Inside the pinned box like `tests` — a self-hosted box is still a host.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       PREFLIGHT_PROJECT: varic-ci-frontend-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
-      # The box's setup runs `npm ci` (workspaces AND apps/extension, which is deliberately not a
-      # workspace member) and builds apps/frontend; the rest is the old hosted job's list, in order.
-      # apps/extension's own tsconfig.test.json is the only thing that typechecks its tests; its
-      # build fails on a manifest/CLIENT_VERSION drift or a src/background/ module reaching the
-      # page bundle; the docs build fails on a dead link.
       - name: lint, typecheck, builds, dedupe guards — in the pinned box
         run: |
           bash infra/scripts/preflight-docker.sh --run '
@@ -137,206 +87,3 @@ jobs:
         if: always()
         run: |
           docker compose -p "$PREFLIGHT_PROJECT" -f docker-compose.preflight.yml down --volumes --remove-orphans || true
-
-  # ── Verification gate: the real-stack golden journeys ─────────────────────
-  # Same move as `tests` above, same reasoning. This is the job the containerised path was
-  # BUILT for (.claude/references/a-gate-must-not-depend-on-the-host.md), so running it here
-  # via anything other than preflight-docker.sh would reintroduce the host dependency the
-  # container exists to remove — a self-hosted box is still a host.
-  preflight:
-    # Same-repository PRs only: a self-hosted runner executes whatever the PR contains, and on
-    # a public repository a fork's PR would run it on the maintainers' own box.
-    if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    # Observed 15-21 min on GitHub's 2-core VMs and ~11 min on the arm64 runner's 4 cores, so this
-    # ceiling is for a hang, not for a slow run.
-    timeout-minutes: 60
-    env:
-      # Per run and per attempt — see the tests job for why a fixed name was a collision.
-      PREFLIGHT_PROJECT: varic-ci-preflight-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: verification gate (golden journeys), in the pinned box
-        run: bash infra/scripts/preflight-docker.sh
-      # The e2e smoke's report by case (summary.md, results.csv) and a trace per failure.
-      - name: e2e report
-        if: always()
-        # Evidence, not a gate: the org's artifact storage quota must not red a passed run.
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-report-${{ github.run_id }}-${{ github.run_attempt }}
-          # Not the session cookies the boot wrote, nor the UI build.
-          path: |
-            e2e/.out/
-            !e2e/.out/*/app_state.json
-            !e2e/.out/*/dist/
-          retention-days: 7
-          if-no-files-found: ignore
-          include-hidden-files: true  # .out is a dot-folder
-      - name: tear down the gate's stack
-        if: always()
-        run: |
-          docker compose -p "$PREFLIGHT_PROJECT" -f docker-compose.preflight.yml down --volumes --remove-orphans || true
-
-  # ── AI testing (Stage 1 of docs/AI_TESTING_PLAN.md, R698) ─────────────────
-  # The AI writer adds tests for what the PR changes in the UI, the whole e2e suite runs (no AI
-  # in it), and on red the AI fixer sorts each failure. The model is the owner's own server
-  # (E2E_AI_BASE_URL / E2E_AI_API_KEY secrets, E2E_AI_MODEL variable). Like every job here it runs PR code with a read-only token; what it
-  # produces (the report, a patch of new/fixed tests) is handed to ai-tests-publish.
-  ai-tests:
-    if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    # The suite (~5 min), plus each AI write/repair: a model call and a one-file run.
-    timeout-minutes: 90
-    env:
-      PREFLIGHT_PROJECT: varic-ci-ai-${{ github.run_id }}-${{ github.run_attempt }}
-    # The report and the tests patch reach ai-tests-publish as job outputs, not an artifact: an
-    # artifact needs the account's storage quota, and a full quota must not lose the report.
-    outputs:
-      report: ${{ steps.hand.outputs.report }}
-      patch: ${{ steps.hand.outputs.patch }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the writer and fixer read the PR's diff against its base
-      - name: AI writer, e2e suite, AI fixer (in the pinned box)
-        id: ai
-        env:
-          E2E_AI_BASE_URL: ${{ secrets.E2E_AI_BASE_URL }}
-          E2E_AI_API_KEY: ${{ secrets.E2E_AI_API_KEY }}
-          E2E_AI_MODEL: ${{ vars.E2E_AI_MODEL }} # a variable: a secret would be masked and block the report output
-          E2E_AI_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
-          PREFLIGHT_PASS_ENV: E2E_AI_BASE_URL E2E_AI_API_KEY E2E_AI_MODEL E2E_AI_BASE_REF
-        run: bash infra/scripts/preflight-docker.sh --run "bash infra/scripts/e2e_ai.sh"
-      - name: hand the report and patch to ai-tests-publish
-        id: hand
-        # Only this run's files: after a failed checkout an earlier run's report is still there.
-        if: always() && steps.ai.outcome != 'skipped'
-        run: |
-          enc() { [ -s "$1" ] && [ "$(stat -c %s "$1")" -lt 400000 ] && base64 -w0 "$1" || true; }
-          echo "report=$(enc e2e/.out/ai/ai-report.md)" >> "$GITHUB_OUTPUT"
-          echo "patch=$(enc e2e/.out/ai/tests.patch)" >> "$GITHUB_OUTPUT"
-      - name: AI testing files (best effort; the storage quota can be full)
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-ai-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            e2e/.out/ai/ai-report.md
-            e2e/.out/ai/ai-report.json
-            e2e/.out/ai/tests.patch
-            e2e/.out/ai/write.json
-            e2e/.out/ai/fix.json
-          retention-days: 14
-          if-no-files-found: ignore
-          include-hidden-files: true # .out is a dot-folder
-      - name: tear down the box's stack
-        if: always()
-        run: |
-          docker compose -p "$PREFLIGHT_PROJECT" -f docker-compose.preflight.yml down --volumes --remove-orphans || true
-
-  # Posts what ai-tests produced. It holds the only write token, so it runs NO PR code: a fresh
-  # container, the patch applied as data with git hooks off, and only e2e/specs + e2e/cases
-  # accepted. The new/fixed tests go to branch ai-tests/pr-<n> (Actions may not open PRs in this
-  # repo, so the comment links to opening one); the report becomes one PR comment, kept updated.
-  ai-tests-publish:
-    needs: ai-tests
-    if: >-
-      always() && needs.ai-tests.result != 'skipped' && needs.ai-tests.result != 'cancelled'
-      && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    container: ubuntu:22.04
-    permissions:
-      contents: write
-      pull-requests: write
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash # the container's sh has no arrays
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      BRANCH: ai-tests/pr-${{ github.event.pull_request.number }}
-      # Everything lives in the container's own /tmp, never the runner's work dir: a root-owned
-      # file there breaks the next checkout on that runner (it did, 2026-11-05).
-      W: /tmp/publish
-    steps:
-      - name: tools
-        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl jq ca-certificates >/dev/null
-      - name: the report and patch from ai-tests
-        env:
-          REPORT_B64: ${{ needs.ai-tests.outputs.report }}
-          PATCH_B64: ${{ needs.ai-tests.outputs.patch }}
-        run: |
-          mkdir -p "$W/ai"
-          [ -z "$REPORT_B64" ] || printf '%s' "$REPORT_B64" | base64 -d > "$W/ai/ai-report.md"
-          [ -z "$PATCH_B64" ] || printf '%s' "$PATCH_B64" | base64 -d > "$W/ai/tests.patch"
-      # Inline on purpose: a script from the PR's checkout would be PR code running with this token.
-      - name: tests branch
-        id: tests
-        run: |
-          if [ ! -s "$W/ai/tests.patch" ]; then echo "no new or fixed tests"; exit 0; fi
-          git clone -q --depth 1 --branch "$HEAD_REF" "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git" "$W/repo"
-          bad=$(git -C "$W/repo" apply --numstat "$W/ai/tests.patch" | cut -f3 | grep -Ev '^e2e/(specs|cases)/' || true)
-          if [ -n "$bad" ]; then echo "::error::the tests patch touches more than e2e/specs and e2e/cases: $bad"; exit 1; fi
-          cd "$W/repo"
-          git config user.name "varic-ai-tests"
-          git config user.email "ai-tests@varic.local"
-          git checkout -q -B "$BRANCH"
-          git apply "$W/ai/tests.patch"
-          git add e2e/specs e2e/cases
-          git -c core.hooksPath=/dev/null commit -q --no-verify -m "AI tests for #$PR" -m "Written or repaired by the AI writer/fixer; review before merging."
-          git push -q -f origin "$BRANCH"
-          echo "url=https://github.com/$REPO/compare/$HEAD_REF...$BRANCH?expand=1" >> "$GITHUB_OUTPUT"
-      - name: PR comment
-        env:
-          TESTS_URL: ${{ steps.tests.outputs.url }}
-        run: |
-          marker='<!-- e2e-ai-report -->'
-          if [ -s "$W/ai/ai-report.md" ]; then body=$(cat "$W/ai/ai-report.md")
-          else body="$marker"$'\n'"## ⚠️ AI testing"$'\n\n'"The AI testing job wrote no report: see its log."; fi
-          if [ -n "${TESTS_URL:-}" ]; then
-            body="$body"$'\n\n'"**New or fixed tests:** branch \`$BRANCH\` — [open the tests PR]($TESTS_URL) (based on this PR's branch)."
-          fi
-          api="https://api.github.com/repos/$REPO/issues"
-          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
-          id=$(curl -fsS "${auth[@]}" "$api/$PR/comments?per_page=100" | jq -r --arg m "$marker" '[.[] | select(.body | startswith($m))][0].id // empty')
-          data=$(jq -n --arg b "$body" '{body: $b}')
-          if [ -n "$id" ]; then curl -fsS -X PATCH "${auth[@]}" "$api/comments/$id" -d "$data" >/dev/null
-          else curl -fsS -X POST "${auth[@]}" "$api/$PR/comments" -d "$data" >/dev/null; fi
-      # Belt and braces (as desktop-release): anything the container did write into the
-      # runner's dirs goes back to the runner's user.
-      - name: Hand the runner's directories back to its user
-        if: always()
-        run: |
-          owner="$(stat -c '%u:%g' "$RUNNER_TEMP/..")"
-          for d in "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$HOME"; do
-            [ -n "$d" ] && [ -d "$d" ] && chown -R "$owner" "$d"
-          done || true
-
-  # ── The render sidecar, as a container ────────────────────────────────────
-  # The one thing about chat's cloud PDFs no unit test can reach: whether Chromium launches at
-  # all under the `renderer` stanza (read-only rootfs, every capability dropped, no network,
-  # non-root) and whether its socket is reachable from a neighbour. The preflight box has no
-  # docker socket, so this runs on the runner itself, in a compose project of its own.
-  renderer:
-    # Same-repository PRs only, for the reason `preflight` gives.
-    if: github.event.label.name == 'ready' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    # A cold build downloads a Chromium (minutes); a warm one is seconds. The ceiling is for a hang.
-    timeout-minutes: 30
-    env:
-      RENDERER_CHECK_PROJECT: varic-ci-renderer-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: build the sidecar, render through it, and check the seal
-        run: bash infra/scripts/renderer_container_check.sh
-      - name: tear down the check's project
-        if: always()
-        run: |
-          # By project name alone: the compose file cannot be read here without a .env.
-          docker compose -p "$RENDERER_CHECK_PROJECT" down --volumes --remove-orphans || true

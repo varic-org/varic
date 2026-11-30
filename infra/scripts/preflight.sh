@@ -1105,9 +1105,17 @@ else
   echo "⚠ preflight: node not found — skipping the desktop suite"
 fi
 
+# One line a contributor can paste into the PR template, and a maintainer can read at a glance:
+# verdict, the commit it ran on (+dirty when the tree had uncommitted changes), when. Not proof —
+# the maintainers' pipeline runs the gate again on import — but it says which bytes were tried.
+SUMMARY_SHA=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
+[ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] || SUMMARY_SHA="$SUMMARY_SHA+dirty"
+SUMMARY_WHEN=$(date -u +%Y-%m-%dT%H:%MZ)
 echo ""
 if [ "$FAILED" -ne 0 ]; then
   echo "✗ PREFLIGHT FAILED — do not ship. Fix the red check above."
+  echo "preflight: FAIL $SUMMARY_SHA $SUMMARY_WHEN"
   exit 1
 fi
 echo "✓ PREFLIGHT PASSED — all golden journeys green."
+echo "preflight: PASS $SUMMARY_SHA $SUMMARY_WHEN"

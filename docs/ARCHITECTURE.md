@@ -174,7 +174,8 @@ rediscover them, and none of them is a secret.
 
 - **Releases** run in GitHub Actions: `/full-deploy` merges a version bump, then
   `.github/workflows/release.yml` gates main, builds, deploys and publishes — from any machine,
-  with the secrets in the `production` environment (`docs/RUNNER_SETUP.md`).
+  with the secrets in the `production` environment (the maintainers' runner notes, not part
+  of the public tree).
 - **Web** — the release's GHCR images, pinned by digest at get.varic.ai and run by the box's own
   `varic update --version <v>` (the self-host path, R684), reached through the root wrapper
   `infra/deploy/varic-deploy`; `uat.varic.ai` is the live
@@ -191,6 +192,6 @@ rediscover them, and none of them is a secret.
 - **Runner** — deploys standalone onto a provisioned box; it ships only `services/runner`,
   which is why that package must not import the other services.
 
-Release tooling is `infra/scripts/release.sh` + `release-ui.mjs`. Server setup is
-[RUNNER_SETUP.md](RUNNER_SETUP.md), which is kept accurate by a rule in
-`.claude/rules/runner-setup.md` and a test in preflight.
+Release tooling is `infra/scripts/release.sh` + `release-ui.mjs`. Server and runner setup is
+the maintainers' `docs/RUNNER_SETUP.md` (not part of the public tree), kept accurate by a rule
+in `.claude/rules/runner-setup.md` and a test in preflight.
