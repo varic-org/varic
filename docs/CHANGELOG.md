@@ -1,0 +1,81 @@
+---
+status: live
+summary: What each release changed for people who run a server, use the desktop app or build on the code — one entry per version, newest first, written in the release's version-bump PR.
+---
+
+# Changelog
+
+One version number covers the server, its worker boxes and the desktop app (`VERSION`;
+`GET /api/version/` answers it). The Chrome extension carries its own number and is listed only
+when it changed. Dates are the day the release reached the server. Entries are written in the
+same PR that bumps the version, under **Unreleased** until then.
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sections: Added, Changed,
+Fixed, Removed, Security.
+
+## Unreleased
+
+### Changed
+- The public repository's CI is a quick-checks workflow (lint, types, builds, unit tests) on
+  every pull request; the real-stack gate runs on the contributor's machine and its last line is
+  pasted into the PR. `preflight.sh` now ends with that line: `preflight: PASS <commit> <time>`.
+
+## 1.0.2 — 2026-11-28
+
+Desktop builds for all five platforms published 2026-11-29.
+
+### Added
+- **Agents: pick the folder a desktop agent works in.** An agent with no project can work in its
+  own folder, in a folder you choose on this computer, or in a project. The choice shows on the
+  agent with *Change folder* and *Open folder*. A cloud server refuses a picked folder.
+- **Agents: look for work on a schedule.** Off, hourly, every four hours, daily at a time, or a
+  custom cron (at most once an hour). The form shows the next check times. A check missed while
+  the box was down runs once.
+
+### Changed
+- **A server update or install fails and rolls back unless every background worker is up.**
+  Each worker must answer its own ping and the scheduler must stay running; otherwise the update
+  stops, prints the worker's last log lines, and the previous release and its database backup
+  come back. The 1.0.0 outage below would have been caught at install time.
+
+### Fixed
+- Agents: a schedule in the hour that happens twice at the end of daylight-saving time fired
+  every minute; a repeating schedule lost an hour. Times now compare on the real clock.
+- Agents: a one-time schedule was deleted when its run never started; it now stays, disabled,
+  until it ran or its check decided.
+- Agents: a proactive check that found nothing, while a message waited in the agent's chat, left
+  that message stuck. The waiting turn now runs.
+
+## 1.0.1 — 2026-11-28
+
+Server only; no desktop build. If your server runs 1.0.0, update.
+
+### Fixed
+- **Background workers did not start on 1.0.0 servers.** The task queue library refused the
+  pinned Redis client, so every worker crash-looped while the health check stayed green: web
+  pages and the API answered, but nothing that runs in the background (agent turns, scheduled
+  checks, cleanups) happened. The client is pinned to a compatible version.
+
+## 1.0.0 — 2026-11-10
+
+The first 1.x release. The server, its boxes and the desktop app move to one shared version
+number (the previous line was 0.2.x on the server and desktop, 0.4.x on the extension; the
+extension becomes 1.0.0 too).
+
+### Added
+- **Self-hosting from prebuilt, signed images.** `curl -fsSL https://get.varic.ai | sudo sh`
+  installs or updates a server from images pinned by digest for that version; nothing is built
+  on your machine. Updates keep the previous release and a database backup and roll back on a
+  failed health check. See `docs/SELF_HOSTING.md`.
+- **Desktop app for five platforms:** macOS (Apple Silicon and Intel), Windows x64, Linux x64
+  and arm64, all at the server's version; installed apps are told when a newer one exists.
+
+### Changed
+- **Licence: AGPL-3.0-only**, with a Contributor Licence Agreement signed once, on your first
+  pull request, by replying to the bot. `LICENSE`, `docs/CLA.md`.
+- The desktop app pins the browser-automation runtime at a version whose Linux arm64 build
+  works (the newer one needed a library the image does not ship).
+
+### Security
+- The public repository is generated from the maintainers' repository by an export that runs a
+  secret scan and a hostname scan on every push; nothing reaches it by hand.

@@ -14,6 +14,7 @@ release, not at the first line of code.
 | **New to the codebase** | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the one design decision everything follows from, the map, and the known debt |
 | **About to make a change** | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — setup, the gates, the `ready` label, where tests go |
 | **Conventions** | [CODEBASE_RULEBOOK.md](CODEBASE_RULEBOOK.md) — the only source of truth for "how this codebase does it" |
+| **What changed in a release** | [docs/CHANGELOG.md](docs/CHANGELOG.md) — one entry per version: what it means for a server, the desktop app, the code |
 | **Looking for a doc** | [docs/INDEX.md](docs/INDEX.md) — one status-tagged line per doc, so you never read every file to find context |
 
 ## Local dev
