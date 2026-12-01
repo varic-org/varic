@@ -89,7 +89,7 @@ VARIC_AI_443 = (
     ('443', 'ssl', 'default_server'),
     ('varic.ai', 'www.varic.ai'),
     ('/etc/letsencrypt/live/varic.ai/fullchain.pem', '/etc/letsencrypt/live/varic.ai/privkey.pem'),
-    ('/',) + BOX_CHANNEL + OTA + ('= /download',),
+    BOX_CHANNEL + OTA + ('= /download',),
 )
 VARIC_PROD = app_vhost('uat.varic.ai') | {CONTROL_80, CONTROL_443, VARIC_AI_80, VARIC_AI_443}
 

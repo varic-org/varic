@@ -8,10 +8,13 @@ three packages away from anything the bundle listed):
 
   1. IMPORT every module. A missing top-level import fails here, on the box's own python.
   2. RESOLVE every `import` statement in the source, the ones inside functions included, whose
-     top-level name is one of this repo's packages. A lazy import runs only on the path that
-     needs it -- often the path a person is waiting on -- so it is checked by name, not run.
-     A line marked `HOST HOOK` is a seam the host plane fills (the orchestrator) and is the
-     one declared exception.
+     top-level name is one of this repo's packages OR a third-party distribution (anything
+     that is not the standard library). A lazy import runs only on the path that needs it --
+     often the path a person is waiting on -- so it is checked by name, not run. The runner's
+     venv held `requests` alone while llm_core reaches for httpx inside a function: the first
+     self-hosted rulebook scan died in "No module named 'httpx'" (2026-11-30) with this check
+     green, because it only resolved the repo's own names. A line marked `HOST HOOK` is a
+     seam the host plane fills (the orchestrator) and is the one declared exception.
 
     python box_bundle_check.py agent  <repo-packages,csv>
     python box_bundle_check.py runner <repo-packages,csv> <runner-src/services>
@@ -26,6 +29,9 @@ import importlib.util
 import os
 import sys
 import traceback
+
+# The interpreter's own modules: the only imports that need no distribution installed.
+STDLIB = frozenset(sys.stdlib_module_names) | {'__future__'}
 
 
 def _files(root: str):
@@ -69,10 +75,13 @@ def check(packages, repo_pkgs, base_of) -> list:
                 for mod in mods:
                     top = mod.split('.')[0]
                     span = '\n'.join(lines[node.lineno - 1 : node.end_lineno])
-                    if top not in repo_pkgs or 'HOST HOOK' in span:
+                    if top in STDLIB or 'HOST HOOK' in span:
                         continue
                     if importlib.util.find_spec(top) is None:
-                        failures.append(f'{name}:{node.lineno} imports {mod}, not installed')
+                        what = 'repo package' if top in repo_pkgs else 'third-party'
+                        failures.append(
+                            f'{name}:{node.lineno} imports {mod}, not installed ({what})'
+                        )
     return failures
 
 

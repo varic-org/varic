@@ -56,7 +56,7 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
     <Field
       label="Which AI builds this project?"
       required
-      helperText={harnessId ? 'You can change this any time in project settings.' : CHOOSE_AI}
+      helperText={harnessId ? 'You can change this any time in project Settings › Harness.' : CHOOSE_AI}
       maxW="360px"
     >
       <OptionSelect

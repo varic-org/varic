@@ -206,7 +206,7 @@ services:
     # dir's blocks whose certs exist, and writes the SPA's /config.js. varic.ai and a
     # self-hosted server run the same image and differ only by .env.prod: varic.ai's own server sets
     # VARIC_DOMAIN=uat.varic.ai, VARIC_DATA_DIR=/opt/maestro and
-    # VARIC_NGINX_EXTRAS=./infra/nginx/varic (varic.ai's coming-soon + control.varic.ai).
+    # VARIC_NGINX_EXTRAS=./infra/nginx/varic (the shell of varic.ai's block + control.varic.ai).
     # Nothing below is a repo file unless VARIC_NGINX_EXTRAS names one: the rest is data.
     environment:
       VARIC_DOMAIN: ${VARIC_DOMAIN:?set VARIC_DOMAIN in .env.prod}
@@ -221,11 +221,16 @@ services:
       - ${VARIC_NGINX_EXTRAS:-${VARIC_DATA_DIR:-./.varic-data}/nginx-extras}:/etc/nginx/extras.d:ro
       - static_volume:/app/staticfiles:ro
       - ${VARIC_DATA_DIR:-./.varic-data}/desktop-releases:/usr/share/nginx/desktop:ro
-      # Static "coming soon" page served at varic.ai / www.varic.ai (extras only)
+      # The static "coming soon" page varic.ai served before its marketing site. varic.ai's
+      # block (extras) falls back to it only when the website's rules are absent (below).
       - ${VARIC_DATA_DIR:-./.varic-data}/coming-soon:/usr/share/nginx/coming-soon:ro
       # Per-site vhosts and their static roots. A site repo owns its own config and content
       # and ships both here with its own deploy script (the staging site comes from
       # project-varic-website); the app vhost includes /etc/nginx/vhosts.d/*.conf generically.
+      # varic.ai's own site ships the same two halves, but its rules are a fragment, not a
+      # server block: vhosts.d/varic.ai/site.conf, read inside the extras' varic.ai block (a
+      # subdirectory, so the *.conf include above never takes it for a server block), serving
+      # sites/varic — which must never be empty or missing while those rules are in place.
       - ${VARIC_DATA_DIR:-./.varic-data}/vhosts.d:/etc/nginx/vhosts.d:ro
       - ${VARIC_DATA_DIR:-./.varic-data}/sites:/usr/share/nginx/sites:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro

@@ -2,9 +2,9 @@
 // option sets. It imports nothing from the family, so every sibling can reach it
 // without a cycle (CODEBASE_RULEBOOK.md, "File size & structure").
 
-type Section = 'providers' | 'knowledge' | 'rulebook' | 'reasoningbank' | 'delivery' | 'naming' | 'reviews' | 'environment' | 'box' | 'runner' | 'workers' | 'siteorigins'
+type Section = 'providers' | 'harness' | 'knowledge' | 'rulebook' | 'reasoningbank' | 'delivery' | 'naming' | 'reviews' | 'environment' | 'box' | 'runner' | 'workers' | 'siteorigins'
 
-const SECTIONS: Section[] = ['providers', 'knowledge', 'rulebook', 'reasoningbank', 'delivery', 'naming', 'reviews', 'environment', 'box', 'runner', 'workers', 'siteorigins']
+const SECTIONS: Section[] = ['providers', 'harness', 'knowledge', 'rulebook', 'reasoningbank', 'delivery', 'naming', 'reviews', 'environment', 'box', 'runner', 'workers', 'siteorigins']
 
 /**
  * The section a `?section=` deep link asked for, or the default when it named nothing this

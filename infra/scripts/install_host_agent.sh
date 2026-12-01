@@ -340,7 +340,12 @@ phase_runner() {
   $SUDO rm -rf "$RUNNER_ROOT/src"
   $SUDO mv "$new" "$RUNNER_ROOT/src"
   [ -d "$RUNNER_ROOT/venv" ] || $SUDO python3 -m venv "$RUNNER_ROOT/venv"
-  $SUDO "$RUNNER_ROOT/venv/bin/pip" install -q --upgrade requests
+  # Everything the runner's package set reaches for, the LAZY imports included: llm_core
+  # completes every HTTP wire over httpx, its sources speak MCP, and its SDK wire needs the
+  # anthropic client. The first self-hosted box had `requests` alone, so the rulebook scan
+  # died in "No module named 'httpx'" (first stranger install, 2026-11-30); the bundle check
+  # imports modules and never ran the lazy paths. Same pins as the agent's pyproject.
+  $SUDO "$RUNNER_ROOT/venv/bin/pip" install -q --upgrade requests "httpx>=0.28,<1" "mcp>=1.30.0,<2" "anthropic>=2.8.0,<3.0.0"
   $SUDO tee "$RUNNER_ROOT/bin/varic-runner" >/dev/null <<EOF
 #!/bin/sh
 PYTHONPATH=$RUNNER_ROOT/src/services exec $RUNNER_ROOT/venv/bin/python $RUNNER_ROOT/src/services/runner/main.py "\$@"

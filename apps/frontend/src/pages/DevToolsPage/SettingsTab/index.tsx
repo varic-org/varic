@@ -27,6 +27,7 @@ import { BoxSection } from './BoxSection'
 import { WorkersSection } from './WorkersSection'
 import SiteOriginsSection from './SiteOriginsSection'
 import { ProjectAISection } from './ProjectAISection'
+import HarnessSection from '../Harness/HarnessSection'
 import { SectionNav } from './SectionNav'
 import type { SectionNavItem } from './SectionNav'
 
@@ -64,6 +65,10 @@ export default function SettingsTab({
   // null until the project loads, so the token pane cannot flash up for a box project.
   const [onBox, setOnBox] = useState<boolean | null>(null)
   const [workspaceId, setWorkspaceId] = useState<number | null>(null)
+  // The project's harness (which models run its tickets): null until it loads, '' = none of
+  // its own (the workspace default runs it). The wizard promises it can be changed here.
+  const [harnessId, setHarnessId] = useState<string | null>(null)
+  const [harnessName, setHarnessName] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -79,6 +84,8 @@ export default function SettingsTab({
         setCurrentReviewIdentity(p.review_identity ?? 'account')
         setOnBox(p.runs_on === 'box')
         setWorkspaceId(p.workspace_id ?? null)
+        setHarnessId(p.harness_id ?? '')
+        setHarnessName(p.harness_name ?? null)
       })
       .catch(() => { if (active) setLoadError(true) })
     return () => { active = false }
@@ -91,6 +98,7 @@ export default function SettingsTab({
   const allNav: NavItem[] = [
     { id: 'box', label: 'Worker', caption: isLocal ? 'This computer' : undefined },
     { id: 'providers', label: 'AI' },
+    { id: 'harness', label: 'Harness', caption: harnessName || undefined },
     // The three memories, together: what you told it (Knowledge), how the repo is written
     // (Rulebook), what the agents learned (ReasoningBank). Knowledge and Rulebook were rail
     // capabilities until they moved here; their old `?tab=` addresses redirect (navigation.ts).
@@ -130,6 +138,7 @@ export default function SettingsTab({
 
   const paneTitle =
     section === 'providers' ? 'AI'
+    : section === 'harness' ? 'Harness'
     : section === 'siteorigins' ? 'Site origins'
     : section === 'reasoningbank' ? 'ReasoningBank'
     : section === 'delivery' ? 'Delivery'
@@ -161,6 +170,12 @@ export default function SettingsTab({
         </Heading>
         {section === 'providers'
           ? <ProjectAISection projectId={projectId} isLocal={isLocal} open={open} />
+          : section === 'harness'
+          ? (harnessId === null
+              ? <Text color="fg.muted" fontSize="13px">{loadError ? 'Couldn’t read this project’s harness.' : 'Loading…'}</Text>
+              : <HarnessSection projectId={projectId} workspaceId={workspaceId} savedHarnessId={harnessId || null}
+                  onAssigned={(id, name) => { setHarnessId(id); setHarnessName(name || null) }}
+                  onOpenProviders={() => setSection('providers')} />)
           : section === 'reasoningbank'
           ? (loadError
               ? <Text textStyle="bodySmall" color="danger.solid">

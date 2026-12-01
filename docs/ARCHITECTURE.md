@@ -179,7 +179,7 @@ rediscover them, and none of them is a secret.
 - **Web** — the release's GHCR images, pinned by digest at get.varic.ai and run by the box's own
   `varic update --version <v>` (the self-host path, R684), reached through the root wrapper
   `infra/deploy/varic-deploy`; `uat.varic.ai` is the live
-  environment. `varic.ai` is a coming-soon page. Ops console at `control.varic.ai`.
+  environment. `varic.ai` is the marketing site: the project-varic-website repo owns its content and its nginx rules and ships both; `infra/nginx/varic/` keeps only the shell of the block (certificate, update feed, box channel, `/download`). Ops console at `control.varic.ai`.
 - **Desktop** — electron-builder produces a signed `.dmg` (macOS arm64 + x64), an NSIS installer
   (Windows x64) and an AppImage (Linux x64 + arm64), built by
   `.github/workflows/desktop-release.yml` (called by `release.yml`) and published by

@@ -7,7 +7,7 @@ name = "varic-runner"
 license = "AGPL-3.0-only"
 version = "1.0.0"
 requires-python = ">=3.10"
-dependencies = ["requests"]
+dependencies = ["requests", "httpx>=0.28,<1", "mcp>=1.30.0,<2", "anthropic>=2.8.0,<3.0.0"]
 
 [project.scripts]
 varic-runner = "runner.main:cli"

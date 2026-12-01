@@ -16,6 +16,21 @@ Fixed, Removed, Security.
 ## Unreleased
 
 ### Fixed
+- A self-hosted worker's runner environment now carries everything the model layer reaches for
+  (`httpx`, `mcp`, `anthropic`), so the rulebook scan and every HTTP model call on a box work;
+  it had `requests` alone and the scan died with "No module named 'httpx'". The bundle check
+  now resolves third-party imports too, lazy ones included.
+- A project's harness (which models run its tickets) can be changed in project Settings ›
+  Harness, as the wizard promised; before, nothing offered it after the wizard.
+
+### Changed
+- An export to the public repository is titled by what it is: `Release x.y.z (sha)` when the
+  version changed since the previous export, otherwise `Sync private main <sha>: <subject>`,
+  with the private commits since the previous export listed in the body.
+
+## 1.0.3 — 2026-11-30
+
+### Fixed
 - AI Chat on a trial server (plain HTTP) answers again. The browser removes `crypto.randomUUID`
   outside a secure context, so sending a message threw before any request left and the
   composer said "working" forever; attaching a file had the same hole.
@@ -29,6 +44,9 @@ Fixed, Removed, Security.
   straight away and asks for a token only if a pull is refused (a private copy of the images).
 
 ### Changed
+- varic.ai's web server block no longer hardcodes a "coming soon" page: it serves the public
+  website's own rules and pages when they are present, and keeps the desktop update feed and
+  the worker channel exactly as they were. A server you host yourself is not affected.
 - The public repository's CI is a quick-checks workflow (lint, types, builds, unit tests) on
   every pull request; the real-stack gate runs on the contributor's machine and its last line is
   pasted into the PR. `preflight.sh` now ends with that line: `preflight: PASS <commit> <time>`.

@@ -107,6 +107,27 @@ class HeadersOnEveryRoute(unittest.TestCase):
         self.assertEqual(returns, [('301', f'https://{DOMAIN}$request_uri')])
 
 
+class SiteRulesAreTheWebsites(unittest.TestCase):
+    """varic.ai's block is a shell: the site's own rules come from the website repo's file."""
+
+    def test_the_block_includes_the_websites_rules_and_defines_none_itself(self):
+        r, nodes = n.render(self, 'uat.varic.ai', n.VARIC_EXTRAS, n.VARIC_CERTS)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (site,) = [
+            s
+            for s in servers(nodes, '443')
+            if ('server_name', ('varic.ai', 'www.varic.ai'), None) in s
+        ]
+        # A subdirectory: the http-level include takes vhosts.d/*.conf as whole server blocks.
+        self.assertIn(('include', ('/etc/nginx/vhosts.d/varic.ai/*.conf',), None), site)
+        # No file there: the coming-soon page, never nginx's own default root.
+        self.assertIn(('root', ('/usr/share/nginx/coming-soon',), None), site)
+        # The pages' own rules (and the www redirect in them) are not the monorepo's to carry.
+        own = [' '.join(a) for name, a, _ in site if name == 'location']
+        self.assertNotIn('/', own)
+        self.assertEqual([name for name, _, _ in site if name == 'if'], [])
+
+
 class OtaCacheRule(unittest.TestCase):
     """Only what never changes is cached as immutable: a versioned name, or anything under v/<version>/."""
 
