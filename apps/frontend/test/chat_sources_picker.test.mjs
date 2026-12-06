@@ -73,6 +73,25 @@ test('the empty state is an offer, not a shrug: chip, headline, body, example, d
     'the example is not set in its own bg.subtle block')
 })
 
+// A workspace's AI Chat has no project: its empty state must not speak of one. And GitHub is
+// promised only with where to connect it — the Integrations page on a Varic server, the
+// person's own under Settings › This computer in the desktop app.
+test('the empty state fits the chat it is in: workspace or project, server or this computer', () => {
+  const src = read(PICKER)
+  const body = name => new RegExp(`^const ${name} =([\\s\\S]*?)\\n(?=//|const|\\n)`, 'm').exec(src)?.[1] ?? ''
+  const project = body('EMPTY_BODY'), workspace = body('EMPTY_BODY_WORKSPACE')
+  assert.match(project, /this project's services on the Integrations page/)
+  assert.match(workspace, /this workspace's services on the Integrations page/)
+  assert.doesNotMatch(workspace, /project|the code/i, 'a chat with no project is told about a project')
+  assert.doesNotMatch(project + workspace, /GitHub/, 'GitHub is named without saying where it is connected')
+  assert.match(body('EMPTY_GITHUB'), /Connect GitHub there too[\s\S]*repositories/)
+  assert.match(body('EMPTY_GITHUB_HERE'), /your own GitHub under Settings › This computer/)
+  assert.match(src, /workspace \? EMPTY_BODY_WORKSPACE : EMPTY_BODY/, 'the picker never picks between them')
+  assert.match(src, /isAppBackendHost\(\) \? EMPTY_GITHUB_HERE : EMPTY_GITHUB/)
+  assert.match(read(join(CHAT, 'composerCard.tsx')), /workspace=\{onWorkspace\}/,
+    'the composer never tells the picker it is a workspace chat')
+})
+
 test('the Done button is gone — ticks apply live, so a confirm button was decoration', () => {
   const src = read(PICKER)
   assert.doesNotMatch(src, />\s*Done\s*</, 'the popover still offers a Done button')

@@ -45,6 +45,8 @@ const jsxRuntime = { jsx: element, jsxs: element, Fragment: 'Fragment' }
 export async function load(entry, modules = {}) {
   const { outputFiles } = await build({
     entryPoints: [entry], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', logLevel: 'silent',
+    // A lazy `import()` is a require too, so it also comes from `modules`.
+    supported: { 'dynamic-import': false },
     plugins: [{ name: 'outside', setup(b) { b.onResolve({ filter: /.*/ }, a => a.kind === 'entry-point' || (a.path.startsWith('./') && !(a.path in modules)) ? undefined : { path: a.path, external: true }) } }],
   })
   const require = spec => spec === 'react' ? react : spec === 'react/jsx-runtime' ? jsxRuntime : modules[spec] ?? stub()
@@ -75,6 +77,8 @@ export function mount(component, props = {}) {
   return {
     get tree() { return inst.tree },
     flush,
+    /** Renders again as a parent's render would: `props`, mutated by the test, are read anew. */
+    render() { render(); return flush() },
     /** Lets pending promises land, flushing the state they set. */
     async settle() { for (let i = 0; i < 8; i++) { await new Promise(r => setImmediate(r)); flush() } return inst.tree },
     unmount() { inst.slots.forEach(s => s?.cleanup?.()) },

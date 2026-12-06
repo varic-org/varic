@@ -14,10 +14,10 @@ from django.test import override_settings, tag
 
 from agentbuilder.models import Connection, Skill
 
-from .. import team_link, workspace_keys
+from .. import provider_models, team_link, workspace_keys
 from ..credresolve import resolved_keys
 from ..factories import builtin_harness
-from ..models import Project, WorkspaceCredential
+from ..models import Project, WorkspaceCredential, WorkspaceModelUse
 from .test_cloud_workspace_tag import TOKEN, _Tagged, switch_to
 
 
@@ -78,6 +78,20 @@ class PreTagRows(_Tagged):
         self.assertEqual(row.cloud_workspace_id, 7)
         self.assertEqual(row.extra_provider_keys, {'openai': 'sk-old', 'google': 'g-new'})
         self.assertEqual(row.endpoint['base_url'], 'http://new:1')
+
+    def test_a_model_used_before_and_after_the_tag_is_listed_once(self):
+        team_link.forget()
+        provider_models.record_use(self.ws, 'openrouter', 'anthropic/claude-x')
+        provider_models.record_use(self.ws, 'openrouter', 'meta-llama/y')
+        self.old(WorkspaceModelUse.objects.all(), 'devtools', '0189_workspace_model_use')
+        switch_to(7)
+        provider_models.record_use(self.ws, 'openrouter', 'anthropic/claude-x')
+        self.push(7)
+        self.assertEqual(
+            sorted(u['id'] for u in provider_models.used(self.ws, 'openrouter')),
+            ['anthropic/claude-x', 'meta-llama/y'],
+        )
+        self.assertEqual(WorkspaceModelUse.objects.count(), 2)
 
     def test_an_old_credential_row_alone_is_adopted(self):
         team_link.forget()

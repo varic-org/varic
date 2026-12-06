@@ -31,17 +31,20 @@ export function useWorkspaceHolders(workspaceId: number | null, app: boolean, wo
   const ws = named || 'the workspace'
   const holders: Holder[] = []
   if (workspaceId === null) return { holders, ws, named, local, team }
-  if (team) {
-    holders.push({ who: 'team', target: team, personal: false, server: { team: team.hosted ?? 0 },
-      locked: team.offline ? 'Back online to change team keys.' : '', stale: team.offline && team.at ? `last seen ${hhmm(team.at)}` : '',
-      unknown: !!team.offline && !team.known })
-  }
+  if (team) holders.push(teamHolder(team))
   if (local) {
     holders.push(app
       ? { who: 'mine', target: local, personal: true, server: { workspaceId }, locked: '', stale: '', unknown: false }
       : { who: 'team', target: local, personal: false, server: { workspaceId }, locked: '', stale: '', unknown: false })
   }
   return { holders, ws, named, local, team }
+}
+
+/** The team's line in the app. `locked`: why it cannot be changed from where it is drawn. */
+export function teamHolder(team: TeamTarget, locked = ''): Holder {
+  return { who: 'team', target: team, personal: false, server: { team: team.hosted ?? 0 },
+    locked: locked || (team.offline ? 'Back online to change team keys.' : ''), stale: team.offline && team.at ? `last seen ${hhmm(team.at)}` : '',
+    unknown: !!team.offline && !team.known }
 }
 
 /** A project's own line. `local`: it runs on this computer. */

@@ -14,16 +14,16 @@ import { useId } from 'react'
  * fixed.
  *
  * Deliberately PLAIN React + SVG — no Chakra, no theme: consumers may render
- * it outside the provider (the desktop boot screen). The brand gradient hexes
- * are literal ON PURPOSE: they are the mark's own colors, a brand asset like
- * the logo PNG, not theme tokens.
+ * it outside the provider. The brand colour is therefore named as the CSS
+ * variable the theme emits for `brand.solid`, with its light-ground value as
+ * the fallback where no provider has set one (BRAND_FILL).
  *
  * Variants:
- *   <VaricLoader />                  — 'brand' (default): the Varic gradient mark
+ *   <VaricLoader />                  — 'brand' (default): the mark in flat brand indigo
  *   <VaricLoader variant="mono" />   — currentColor mark; inherits the context's color
  * The GHOST silhouette is CHROME, not brand — in both variants it follows the
  * theme (currentColor at low opacity: fg.muted in-app, whatever a boot screen
- * sets). The gradient mark is brand and never follows the theme.
+ * sets). The brand mark follows light/dark and never the palette.
  *
  * Self-contained animation: keyframes + classes live in a <style> INSIDE the
  * SVG, every name suffixed with this instance's useId — two loaders on one
@@ -44,6 +44,9 @@ const GLYPH_A = 'M134 59 C131.82 62.24 129.94 65.64 128.06 69.06 C127.53 70.00 1
 // ViewBox cropped to the mark: union of the glyph bboxes — v (13,51)-(130,129),
 // loop (88,50)-(167,128) — with a few px of padding. 160×90 ⇒ 16:9.
 const VIEW_BOX = '10 45 160 90'
+// `brand.solid`: flat indigo, the same under both palettes. `npm run check:palettes` holds
+// this string to the variable the theme emits and to the token's light value.
+const BRAND_FILL = 'var(--chakra-colors-brand-solid, #5E5CE6)'
 const ASPECT = 160 / 90
 
 export interface VaricLoaderProps {
@@ -54,7 +57,7 @@ export interface VaricLoaderProps {
   /** Accessible label. Absent = decorative (aria-hidden); present = the
       loader announces as role="status". */
   label?: string
-  /** 'brand' (default): the Varic gradient mark. 'mono': the mark fills with
+  /** 'brand' (default): the mark in flat brand indigo. 'mono': the mark fills with
       currentColor — same masks and animation, only the fill changes. */
   variant?: 'brand' | 'mono'
 }
@@ -66,7 +69,6 @@ export function VaricLoader({ height = 48, durationS = 1.8, label, variant = 'br
   // different durations overwrite each other's timing; suffixing every name
   // makes each instance's CSS disjoint by construction.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
-  const gradId = `vlGrad${uid}`
   const wipeId = `vlWipe${uid}`
   const maskVId = `vlMaskV${uid}`
   const maskAId = `vlMaskA${uid}`
@@ -98,15 +100,6 @@ export function VaricLoader({ height = 48, durationS = 1.8, label, variant = 'br
     >
       <style>{css}</style>
       <defs>
-        {/* Brand gradient — literal hexes on purpose (the mark's own colors,
-            a brand asset, never theme tokens). Skipped entirely in mono. */}
-        {variant === 'brand' && (
-          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#1B6E86" />
-            <stop offset=".55" stopColor="#20B2AA" />
-            <stop offset="1" stopColor="#3FD9C6" />
-          </linearGradient>
-        )}
         {/* Soft reveal edge: solid white to transparent over the last 18%. */}
         <linearGradient id={wipeId} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="white" />
@@ -123,12 +116,12 @@ export function VaricLoader({ height = 48, durationS = 1.8, label, variant = 'br
       </defs>
       {/* Ghost silhouette beneath the write — CHROME, not brand: it follows
           the theme via currentColor (fg.muted in-app, whatever a boot screen
-          sets), in BOTH variants. The gradient mark is brand and never does. */}
+          sets), in BOTH variants. The brand mark never does. */}
       <g fill="currentColor" opacity="0.12">
         <path fillRule="evenodd" d={GLYPH_V} />
         <path fillRule="evenodd" d={GLYPH_A} />
       </g>
-      <g className={fade} fill={variant === 'brand' ? `url(#${gradId})` : 'currentColor'}>
+      <g className={fade} fill={variant === 'brand' ? BRAND_FILL : 'currentColor'}>
         <path fillRule="evenodd" d={GLYPH_V} mask={`url(#${maskVId})`} />
         <path fillRule="evenodd" d={GLYPH_A} mask={`url(#${maskAId})`} />
       </g>

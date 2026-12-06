@@ -177,7 +177,7 @@ test('taken away from the wizard, the kept view is warmed again; one that is rea
   t.mock.timers.tick(WARM_DELAY_MS);
   await tick(); await tick();
   assert.equal(views.length, 1);
-  assert.deepEqual(views[0].webContents.loaded.map((u) => new URL(u).search), ['?new=1&vt=dark', '?tab=skills&vt=dark']);
+  assert.deepEqual(views[0].webContents.loaded.map((u) => new URL(u).search), ['?new=1&vt=dark&vp=iris', '?tab=skills&vt=dark&vp=iris']);
   await tick();
   cloud.open('/devtools?tab=models&vt=dark');
   await handBack(views[0]);

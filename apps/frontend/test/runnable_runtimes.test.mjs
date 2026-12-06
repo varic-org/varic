@@ -15,31 +15,23 @@
  *     disabled — refusing the configuration it had just written.
  *
  * Every roster the frontend states that a server module owns is read back out of it.
- * There is no endpoint to fetch instead — `GET /harnesses/` returns each row's
- * `runtime` but never which runtimes are runnable — so a pin is the honest mechanism.
+ * Chat's and the workflow agent step's are SERVED (`GET /harnesses/` `chat_runtimes`,
+ * `agent_runtimes`); the ticket-run roster has no endpoint, so a pin is the honest mechanism.
+ * A gateway is named in a roster by its own id, the catalog's (`namespaces`).
  *
  *     cd apps/frontend && npm test
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
+import { loadTs } from '../test-support/ts_bundle.mjs'
 
-const require = createRequire(import.meta.url)
-const { transformSync } = require('esbuild')
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(here, '../../..')
 
-const SRC = join(here, '../src/components/runnableRuntimes.ts')
-const out = mkdtempSync(join(tmpdir(), 'runnable-'))
-writeFileSync(
-  join(out, 'runnableRuntimes.mjs'),
-  transformSync(readFileSync(SRC, 'utf8'), { loader: 'ts', format: 'esm' }).code,
-)
-const ui = await import(join(out, 'runnableRuntimes.mjs'))
+const ui = await loadTs('../src/components/runnableRuntimes.ts')
 
 /** The string literals in a top-level Python assignment — `NAME = frozenset({...})`,
  *  `NAME = [...]`, `NAME = {...}`. Reads the balanced bracket span, so a multi-line
@@ -62,10 +54,15 @@ function pyRoster(relpath, name) {
     }
   }
   if (end < 0) throw new Error(`${relpath}: ${name} literal never closes`)
-  const found = [...src.slice(m.index, end).matchAll(/'([^']+)'/g)].map(x => x[1])
+  const span = src.slice(m.index, end)
+  const found = [...span.matchAll(/'([^']+)'/g)].map(x => x[1])
   if (found.length === 0) throw new Error(`${relpath}: ${name} holds no dialects`)
-  return new Set(found)
+  // `*_CATALOG_NAMESPACES`: every gateway the catalog reserves a namespace for.
+  return new Set([...found, ...(/\*_CATALOG_NAMESPACES\b/.test(span) ? NAMESPACES : [])])
 }
+
+const NAMESPACES = JSON.parse(readFileSync(join(ROOT, 'services/model_catalog.json'), 'utf8')).namespaces.map(n => n.provider)
+const DIALECTS = ['claude', 'codex', 'pi', 'endpoint']
 
 const set = xs => new Set(xs)
 
@@ -74,12 +71,11 @@ const PINS = [
   ['ticketRun', 'services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES'],
 ]
 
-/** The rosters with no server constant to pin: each is EVERY runtime — the ticket-run
- *  CLIs plus `endpoint`, the user's own server. Chat's roster is SERVED (`chat_runtimes`,
- *  pinned by `chat_plane_roster.test.mjs`); this is only its answer while the reply is in
- *  flight, and it singles out no vendor. Workflow agents run every connected vendor on
- *  both planes through the vendor loop. */
-const EVERY_RUNTIME = ['chatUnserved', 'localWorkflowAgent', 'cloudWorkflowAgent']
+/** The rosters the server SERVES (`chat_runtimes`, pinned by `chat_plane_roster.test.mjs`;
+ *  `agent_runtimes`): what is stated here is only the answer while the reply is in flight —
+ *  EVERY runtime, singling out no vendor, and no gateway, which only the server can say is
+ *  switched on. */
+const EVERY_RUNTIME = ['chatUnserved', 'workflowAgentUnserved']
 test('every roster the frontend states is pinned to a server that owns it', () => {
   // Guard the guard: a sixth roster added to runnableRuntimes.ts with no pin here would
   // be a fifth uncoordinated copy wearing the new file's name.
@@ -97,16 +93,36 @@ for (const [key, relpath, name] of PINS) {
 
 for (const key of EVERY_RUNTIME) {
   test(`${key} is every runtime, no vendor singled out`, () => {
-    const every = new Set([...pyRoster('services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES'), 'endpoint'])
+    const every = pyRoster('services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES')
+    for (const ns of NAMESPACES) every.delete(ns)
     assert.deepEqual(set(ui.ROSTERS[key]), every)
+    assert.deepEqual(set(ui.ROSTERS[key]), set(DIALECTS))
   })
 }
 
 test('the selectors hand back the plane the caller asked for', () => {
   assert.deepEqual(ui.chatRuntimes(undefined), ui.ROSTERS.chatUnserved)
-  assert.deepEqual(ui.workflowAgentRuntimes(true), ui.ROSTERS.localWorkflowAgent)
-  assert.deepEqual(ui.workflowAgentRuntimes(false), ui.ROSTERS.cloudWorkflowAgent)
+  assert.deepEqual(ui.chatRuntimes(['claude']), ['claude'])
+  assert.deepEqual(ui.workflowAgentRuntimes(undefined), ui.ROSTERS.workflowAgentUnserved)
+  assert.deepEqual(ui.workflowAgentRuntimes(['claude', NAMESPACES[0]]), ['claude', NAMESPACES[0]], 'the server’s answer, as served')
   assert.deepEqual(ui.TICKET_RUN_RUNTIMES, ui.ROSTERS.ticketRun)
+})
+
+test('a ticket run serves every gateway; a surface the server has not answered for serves none', () => {
+  assert.ok(NAMESPACES.length > 0)
+  for (const ns of NAMESPACES) {
+    assert.ok(ui.TICKET_RUN_RUNTIMES.includes(ns), ns)
+    for (const key of EVERY_RUNTIME) assert.ok(!ui.ROSTERS[key].includes(ns), `${key} ${ns}`)
+  }
+})
+
+test('the workflow agent step’s roster is served beside chat’s, and the inspector reads it', () => {
+  const read = rel => readFileSync(join(ROOT, rel), 'utf8')
+  assert.match(read('services/backend/devtools/schemas/harnesses.py'), /^ {4}agent_runtimes: list\[str\]$/m)
+  assert.match(read('services/backend/devtools/api/harnesses.py'), /agent_runtimes=api\.agent_runtimes\(\)/)
+  assert.match(read('apps/frontend/src/services/devtoolsService/projectTypes.ts'), /agent_runtimes\?: string\[\]/)
+  assert.match(read('apps/frontend/src/pages/DevToolsPage/WorkflowsTab/WorkflowBuilder.tsx'), /setAgentRuntimes\(d\.agent_runtimes\)/)
+  assert.match(read('apps/frontend/src/pages/DevToolsPage/WorkflowsTab/Inspector.tsx'), /workflowAgentRuntimes\(agentRuntimes\)/)
 })
 
 test('no surface keeps a roster of its own', () => {

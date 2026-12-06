@@ -66,6 +66,22 @@ def from_key(provider, key, base_url=''):
 PI_API = {'messages': 'anthropic-messages', 'chat-completions': 'openai-completions'}
 
 
+#: OpenRouter itself, where neither Varic's relay nor the sandbox's proxy stands in front of it.
+OPENROUTER = 'https://openrouter.ai/api/v1'
+
+
+def openrouter_models(model, given=''):
+    """Pi's models.json for one OpenRouter turn: `model`, by OpenRouter's own id, on Chat
+    Completions at the `…/v1` base `given` names (the relay, the sandbox's proxy), else
+    OpenRouter's. Pi's own list puts `anthropic/*` on the Messages API, which the relay does not
+    serve, and holds no id newer than its release; a model listed here is on this wire whatever
+    its id. The provider stays pi's `openrouter`: its key and its OpenRouter handling go by that
+    name, not by the address."""
+    base = json.loads(given)['providers']['openrouter']['baseUrl'] if given else OPENROUTER
+    entry = {'baseUrl': base, 'models': [{'id': model, 'api': PI_API['chat-completions']}]}
+    return json.dumps({'providers': {'openrouter': entry}})
+
+
 def endpoint(url, token, model, wire=''):
     """pi on the project's own server, on the wire the connection detected (chat completions
     when it says none — a connection stored before the wire was recorded)."""

@@ -84,6 +84,56 @@ class BootstrapAdminTest(TestCase):
                 run('--email', 'admin@example.com', '--password-stdin', stdin=bad)
         self.assertFalse(User.objects.filter(email__iexact='admin@example.com').exists())
 
+    def test_a_refused_password_exits_3_so_the_cli_can_ask_again(self):
+        with self.assertRaises(CommandError) as cm:
+            run('--email', 'admin@example.com', '--password-stdin', stdin='1234567890\n')
+        self.assertEqual(cm.exception.returncode, 3)
+        with self.assertRaises(CommandError) as cm:
+            run('--email', 'not-an-address', '--password-stdin', stdin=STRONG + '\n')
+        self.assertEqual(cm.exception.returncode, 1)
+
+    def workspace_name(self, email='admin@example.com'):
+        return WorkspaceMembership.objects.get(user__email=email).workspace.name
+
+    def test_the_first_workspace_takes_the_name_given(self):
+        run('--email', 'admin@example.com', '--workspace-name', "  Dana's Team ")
+        self.assert_one_admin('admin@example.com')
+        self.assertEqual(self.workspace_name(), "Dana's Team")
+
+    def test_a_name_that_starts_with_a_dash_is_still_a_name(self):
+        # The form the installer uses: one argument, so nothing is read as an option.
+        for i, name in enumerate(('-=Acme=-', '-x', '--')):
+            run('--email', f'a{i}@example.com', f'--workspace-name={name}')
+            self.assertEqual(self.workspace_name(f'a{i}@example.com'), name)
+
+    def test_no_name_or_a_blank_one_keeps_the_default(self):
+        run('--email', 'admin@example.com')
+        run('--email', 'b@example.com', '--workspace-name', '   ')
+        self.assertEqual(self.workspace_name(), "admin's workspace")
+        self.assertEqual(self.workspace_name('b@example.com'), "b's workspace")
+
+    def test_a_rerun_never_renames_the_workspace_that_exists(self):
+        run('--email', 'admin@example.com', '--workspace-name', 'Acme')
+        run('--email', 'admin@example.com', '--workspace-name', 'Other')
+        run('--email', 'admin@example.com')
+        self.assertEqual(self.workspace_name(), 'Acme')
+
+    def test_a_workspace_name_over_120_characters_is_refused_and_nothing_is_created(self):
+        with self.assertRaises(CommandError):
+            run('--email', 'admin@example.com', '--workspace-name', 'x' * 121)
+        self.assertFalse(User.objects.exists())
+        run('--email', 'admin@example.com', '--workspace-name', 'x' * 120)
+        self.assertEqual(self.workspace_name(), 'x' * 120)
+
+    def test_a_workspace_name_with_a_control_character_is_refused_and_nothing_is_created(self):
+        for name in ('Ac\nme', 'Ac\tme', 'Ac\x1b[31mme', 'Ac\x00me', 'Ac\x85me'):
+            with self.assertRaises(CommandError) as cm:
+                run('--email', 'admin@example.com', f'--workspace-name={name}')
+            self.assertIn('control character', str(cm.exception))
+        self.assertFalse(User.objects.exists())
+        run('--email', 'admin@example.com', '--workspace-name', ' Zoë 🚀 & Co. \n')
+        self.assertEqual(self.workspace_name(), 'Zoë 🚀 & Co.')
+
     def test_r442_existing_email_in_other_case_is_reused_and_promoted(self):
         existing = User.objects.create_user('Admin@Example.com', 'Admin@Example.com', STRONG)
         out = run('--email', 'admin@example.com')

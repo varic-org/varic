@@ -59,17 +59,14 @@ def writer(project, workspace=None) -> str:
 
 def model_at(project, tier: str, selected: str = '', workspace=None) -> str:
     """The model a call runs on: `selected`'s vendor (the project default's when nothing is
-    selected) at `tier`. A model on the user's own server is itself — it has no ladder — and
-    an id no catalog names is kept as chosen. '' when the project selected nothing. With no
-    project, `workspace`'s default."""
+    selected) at `tier`. A model whose vendor has no ladder is itself — the user's own server
+    and a gateway list no tiers — and an id no catalog names is kept as chosen. '' when the
+    project selected nothing. With no project, `workspace`'s default."""
     base = (selected or '').strip()
     if base.startswith(TIER_PREFIX):
         tier, base = base[len(TIER_PREFIX) :], ''
     base = base or writer(project, workspace)
-    provider = _catalog.provider_for(base)
-    if not provider or provider == _catalog.ENDPOINT_PROVIDER:
-        return base
-    return _catalog.model_for_tier(tier, provider) or base
+    return _catalog.model_for_tier(tier, _catalog.provider_for(base)) or base
 
 
 def chosen(project, value: str, tier: str) -> str:
@@ -85,6 +82,8 @@ def route(project, model: str, surface: str) -> Route:
     Anthropic leg may not spend for."""
     if not model:
         raise vendor_complete.VendorRefused('', NO_AI)
+    if refusal := vendor_route.no_route(model, f'{surface} calls', surface):
+        raise vendor_complete.VendorRefused(_catalog.provider_for(model), refusal)
     provider = vendor_route.elect(project, model, surface)
     if provider:
         resolved = vendor_route.model_for(provider, model)

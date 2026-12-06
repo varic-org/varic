@@ -53,6 +53,6 @@ export default function AIProviders({ projectId, open }: AIProvidersProps) {
       Nothing connected yet — agents and AI Chat in this project can’t run until you connect at least one account.</Flex>}
     {/* The same card as Settings › AI providers, its one line this project's own (R623). */}
     {target && <ProviderList scope={{ projectId }} usedBy={usedBy} open={open} holders={{ workspace: '', list: [projectHolder(projectId, target, local)] }} />}
-    {target?.ready && <DecisionModelCard projectId={projectId} holds={p => target.held(p).key} />}
+    {target?.ready && <DecisionModelCard projectId={projectId} holds={p => target.held(p).key} refused={p => target.held(p).check?.ok === false} />}
   </Flex>
 }

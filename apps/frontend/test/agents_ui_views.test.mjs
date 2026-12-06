@@ -11,7 +11,11 @@ const DIR = fileURLToPath(new URL('../src/pages/DevToolsPage/AgentsLocalTab/', i
 // The hosted app runs every project on its box; the desktop app runs them on this computer.
 let box = false
 const onBox = async fn => { box = true; try { return await fn() } finally { box = false } }
+// How a model id reads as text is the picker's one label, the real one.
+const { loadTs } = await import('../test-support/ts_bundle.mjs')
+const gatewayLabels = await loadTs('../src/components/ModelPicker/gateway.ts')
 const shared = (service = {}, more = {}) => ({
+  '../../../components/ModelPicker/gateway': gatewayLabels,
   '../../../services/agentsLocalService': { agentsLocalService: service, onBox: () => box },
   '../../../utils/apiError': { extractError: (_e, fallback) => fallback },
   '../../../components/ConnectProvider': { useConnectProvider: () => ({ connectAny: async () => false, dialog: null }) },
@@ -76,16 +80,30 @@ test('while health loads, nothing claims or denies a sandbox', async () => {
 
 const READY = { image: true, ready: true, runtime: 'docker', message: '' }
 const STOPPED = { image: true, ready: false, runtime: 'docker', message: 'Docker is installed but not running.' }
-async function agentForm(props, projects = [], sandbox = READY, more = {}) {
+async function agentForm(props, projects = [], sandbox = READY, more = {}, modules = {}) {
   const service = { health: async () => ({ sandbox }),
     providers: async () => [], models: async () => ({ models: [] }), ...more }
   const { AgentForm } = await load(`${DIR}AgentForm.tsx`, shared(service, {
-    '../../../services/devtoolsService': { devtoolsService: { listProjects: async () => projects } },
+    '../../../services/devtoolsService': { devtoolsService: { listProjects: async () => projects } }, ...modules,
   }))
   const h = mount(AgentForm, { onSave: async () => {}, onClose() {}, ...props })
   await h.settle()
   return h.tree
 }
+
+test('an agent on a gateway cannot be saved with no model: nothing is picked for it, and every turn would be refused', async () => {
+  const registry = await loadTs('../src/providers/registry.ts')
+  const gw = registry.REGISTRY.find(p => p.live_models)
+  const login = { providers: async () => [{ id: gw.id, label: gw.label, harness: gw.harness }], sandbox: async () => READY }
+  const form = model => agentForm({ projectId: 2, agent: agent({ provider: gw.id, model }) }, [], READY, login,
+    { '../../../providers/registry': registry })
+  const none = await form('')
+  assert.equal(byText(none, 'Button', /^Save changes$/).props.disabled, true)
+  assert.match(text(none), new RegExp(`Choose the ${gw.label} model this agent runs on\\.`))
+  const picked = await form('z-ai/glm-5.3')
+  assert.equal(byText(picked, 'Button', /^Save changes$/).props.disabled, false)
+  assert.doesNotMatch(text(picked), /model this agent runs on/)
+})
 
 test('the project list holds only projects that run where this app runs agents', async () => {
   const projects = [{ id: 1, name: 'Varic', execution_mode: 'local' }, { id: 2, name: 'todo', execution_mode: 'local' },
@@ -210,6 +228,26 @@ test('a turn names the model that ran, not the default it asked for', async () =
     onRetry() {}, onRetryWith() {} }).tree)
   assert.match(said, /glm-5/)
   assert.doesNotMatch(said, /default model/)
+  // An agent on a gateway keeps the gateway's own id: its line names the model and the gateway.
+  const gw = gatewayLabels.gatewayProviders()[0]
+  const ran = { ...done, settings: { model: '', provider: gw }, usage: { ...done.usage, model: 'z-ai/glm-5.3' } }
+  const { TurnBlock: OnGateway } = await load(`${DIR}ChatThread.tsx`, shared({}, { '../../../services/agentsStream': { streamTurn: (_i, _a, on) => { on.done(ran); return () => {} } } }))
+  const line = text(mount(OnGateway, { agent: agent({ provider: gw }), turn: ran, onSettled() {}, onCancel() {}, onTrigger() {}, onRetry() {}, onRetryWith() {} }).tree)
+  assert.match(line, new RegExp(`glm-5\\.3 · ${gatewayLabels.viaLabel(gw)}`))
+  assert.doesNotMatch(line, /z-ai\//)
+  // The agent was moved to the gateway since: a reply that ran elsewhere is not said to be the
+  // gateway's, whatever its model id looks like. One still waiting to run is the agent's of now.
+  const draw = async turn => {
+    const { TurnBlock: Then } = await load(`${DIR}ChatThread.tsx`, shared({}, { '../../../services/agentsStream': { streamTurn: (_i, _a, on) => { on.done(turn); return () => {} } } }))
+    return text(mount(Then, { agent: agent({ provider: gw }), turn, onSettled() {}, onCancel() {}, onTrigger() {}, onRetry() {}, onRetryWith() {} }).tree)
+  }
+  for (const settings of [{ model: '', provider: 'endpoint' }, { model: '' }]) {
+    const before = await draw({ ...done, settings, usage: { ...done.usage, model: 'mlx-community/Qwen3.6-35B' } })
+    assert.match(before, /mlx-community\/Qwen3\.6-35B/)
+    assert.doesNotMatch(before, new RegExp(gatewayLabels.viaLabel(gw)))
+  }
+  const waiting = await draw({ ...done, status: 'queued', settings: { model: 'z-ai/glm-5.3' }, usage: {} })
+  assert.match(waiting, new RegExp(`glm-5\\.3 · ${gatewayLabels.viaLabel(gw)}`))
 })
 
 test('deleting an agent names the work it leaves in the repo', async () => {

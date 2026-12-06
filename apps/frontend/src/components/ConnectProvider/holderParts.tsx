@@ -63,11 +63,18 @@ export function HeldLine({ def, holder, held, inUse }: { def: ProviderDef; holde
     {held.plan && plan && <>{plan.label}{held.account && <Text as="span" color="fg.muted">{` · ${held.account}`}</Text>}</>}
     {held.plan && held.key && ' · '}
     {held.key && <>API key{held.tail && <Text as="span" fontFamily="mono" fontSize="12.5px">{` ··${held.tail}`}</Text>}</>}
-    {held.check?.ok === false && <Text as="span" color="danger.solid">{` · Refused by ${def.vendor}`}</Text>}
+    {held.key && held.check && checkLine(def, held.check)}
     {held.inherited && <Text as="span" color="fg.muted">{' · from your workspace'}</Text>}
     {holder.stale && <Text as="span" color="fg.muted">{` · ${holder.stale}`}</Text>}
     {inUse && <Box as="span" ml="8px" fontSize="12px" fontWeight={600} color="accent.solid">In use</Box>}
   </Text>
+}
+
+/** What the vendor's last check of a key said: accepted (quiet), refused, or could not be asked. */
+function checkLine(def: ProviderDef, check: NonNullable<Held['check']>) {
+  if (check.ok === false) return <Text as="span" color="danger.solid">{` · Refused by ${def.vendor}`}</Text>
+  return check.ok ? <Text as="span" color="success.solid">{` · Key accepted by ${def.vendor}`}</Text>
+    : <Text as="span" color="fg.muted">{` · Couldn’t reach ${def.vendor} to check`}</Text>
 }
 
 export type Removing = 'key' | 'plan' | 'server'

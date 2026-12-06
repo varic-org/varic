@@ -30,17 +30,17 @@ class SlackRouterScopeTests(SlackCase):
         ws.save(update_fields=['default_box'])
         WorkspaceCredential.objects.create(workspace=ws, extra_provider_keys={'openrouter': 'k'})
         solo = self.post('/api/agents/', {'name': 'Solo', 'workspace_id': ws.id,
-                                          'provider': 'openrouter', 'model': 'm:free'}).json()  # fmt: skip
+                                          'provider': 'openrouter', 'model': 'acme/m:free'}).json()  # fmt: skip
         other = mkproject(name='Q', owner=self.user, github_repo='o/q', execution_mode='cloud')
         cred = ProjectCredential(project=other)
         cred.extra_provider_keys = {'openrouter': 'k'}
         cred.save()
         attach_box(other, work_kinds=['agents'], last_seen_at=timezone.now())
         theirs = self.post('/api/agents/', {'name': 'Theirs', 'project_id': other.id,
-                                            'provider': 'openrouter', 'model': 'm:free'}).json()  # fmt: skip
+                                            'provider': 'openrouter', 'model': 'acme/m:free'}).json()  # fmt: skip
         routes = [{'name': 'Solo', 'agent_id': solo['id']},
                   {'name': 'Theirs', 'agent_id': theirs['id']}]  # fmt: skip
-        self.trigger('router', routes=routes, model='m:free')
+        self.trigger('router', routes=routes, model='acme/m:free')
         answers = iter(['{"route": 1, "confidence": 0.9}', '{"route": 2, "confidence": 0.9}'])
         with mock.patch(
             'llm_core.providers.vendor_complete.complete',

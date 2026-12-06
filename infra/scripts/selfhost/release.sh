@@ -17,12 +17,25 @@ export VARIC_HOOK_DIR="$OPT/current"
 
 version_of() { tr -d '[:space:]' <"$1/VERSION"; }
 
-# First install: --domain D --email E [--admin-email A] [--skip-dns-check] | --trial [--ip X], plus --box 0|1; safe to re-run (the
+# How many characters $1 has, counted under a UTF-8 locale this machine has (Debian and Ubuntu
+# ship C.UTF-8) whatever locale the script runs in. Prints nothing where there is none: bytes
+# would overcount, so the caller lets the name through and the backend decides.
+char_count() (
+  for l in C.UTF-8 en_US.UTF-8; do
+    { LC_ALL="$l"; } 2>/dev/null
+    probe='é'
+    [ "${#probe}" != 1 ] || { printf '%s' "${#1}"; exit 0; }
+  done
+)
+
+# First install: --domain D --email E [--admin-email A] [--skip-dns-check] | --trial [--ip X], plus --box 0|1
+# and [--workspace-name N]; safe to re-run (the
 # env file, the certificate and the admin are kept), which is how a half-done install finishes.
 setup_release() {
-  local domain='' email='' admin='' skip_dns=0 trial=0 ip='' box=0
+  local domain='' email='' admin='' skip_dns=0 trial=0 ip='' box=0 workspace=''
   while [ $# -gt 0 ]; do
     case "$1" in
+      --workspace-name) [ $# -ge 2 ] || die "--workspace-name needs a value"; workspace="$2"; shift 2 ;;
       --trial) trial=1; shift ;;
       --ip) ip="${2:?--ip needs a value}"; shift 2 ;;
       --domain) domain="${2:?--domain needs a value}"; shift 2 ;;
@@ -47,6 +60,14 @@ setup_release() {
     admin="${admin:-$email}"
     [[ "$email" == *@* && "$admin" == *@* ]] || die "not an email address: $email / $admin"
   fi
+  # The name as bootstrap_admin will read it (trimmed; blank = the default), checked here so a
+  # bad one stops before the server is set up rather than at its last step. bootstrap_admin
+  # holds the rules; this only mirrors them early.
+  workspace="${workspace#"${workspace%%[![:space:]]*}"}"
+  workspace="${workspace%"${workspace##*[![:space:]]}"}"
+  [[ "$workspace" != *[[:cntrl:]]* ]] || die "a workspace name cannot contain a line break or other control character"
+  local chars; chars="$(char_count "$workspace")"
+  [ "${chars:-0}" -le 120 ] || die "a workspace name is at most 120 characters"
   require_root
   if [ -f "$ENV_FILE" ]; then
     local was was_trial
@@ -96,15 +117,27 @@ setup_release() {
 
   say "admin $admin"
   local out password
-  out="$(dc run --rm -T backend python manage.py bootstrap_admin --email "$admin" </dev/null)"
+  # The name applies only to a workspace this run creates (bootstrap_admin): a re-run renames
+  # nothing. One argument, so a name that starts with a dash is still a name.
+  out="$(dc run --rm -T backend python manage.py bootstrap_admin --email "$admin" ${workspace:+"--workspace-name=$workspace"} </dev/null)"
   printf '%s\n' "$out" | grep -v '^password: '
   password="$(printf '%s\n' "$out" | sed -n 's/^password: //p')"
+  # No provider key in the env file = nothing is ever emailed: the same test as the backend's
+  # mailer.is_configured() (services/backend/devtools/mailer.py); a second provider changes
+  # both. Said at the very end, and also
+  # with the password when a worker install comes in between and would bury it.
+  local email_note='' early_note=''
+  [ -n "$(env_get "$ENV_FILE" RESEND_API_KEY)" ] || email_note="
+  Email is not set up: sign-up and verification emails need a provider (Resend). Set
+  RESEND_API_KEY and DEFAULT_FROM_EMAIL in $ENV_FILE, then: sudo varic start
+  Until then verification codes are only in the backend log: sudo varic logs backend | grep code="
+  [ "$box" = 0 ] || early_note="$email_note"
   # Here, not at the end: the password exists only now, and the steps after it can fail.
   cat <<EOF
 
   varic $(version_of .) is up: $(app_scheme)://$domain
   Sign in as: $admin
-  Password:   ${password:-(unchanged; to reset: sudo varic admin-reset $admin)}
+  Password:   ${password:-(unchanged; to set a new one: sudo varic admin-reset $admin)}$early_note
 EOF
   box_script_check "$domain"
   : >"$OPT/.installed"
@@ -116,7 +149,7 @@ EOF
 
   Next: add an AI provider (any) + a GitHub token in the app.
   $([ "$box" = 1 ] && echo 'This machine is also a worker: Settings → All workers shows it.' || echo 'A worker on this machine later: sudo varic worker add (or connect another machine from the app).')
-  Update later with the same command, or: sudo varic update. Status: varic status
+  Update later with the same command, or: sudo varic update. Status: varic status$email_note
 EOF
   if [ "$trial" = 1 ]; then trial_notice "http://$domain"; fi
 }
@@ -305,6 +338,35 @@ box_add() {
   token="$(dc run --rm -T backend python manage.py mint_box_token </dev/null | tail -n1)"
   [[ "$token" == vbx_* ]] || die "could not get a worker install token (above)"
   curl -fsSL "$url/box/install.sh" | sh -s -- --token "$token"
+}
+
+# `varic admin-reset EMAIL`. At a terminal (stdin AND stdout: `PW=$(varic admin-reset E)` still
+# captures a generated one) the operator picks the password: typed twice, hidden,
+# and handed to the backend on stdin only (never an argument, never printed). bootstrap_admin
+# exits 3 when it refuses the password itself, which asks again; any other failure stops. With
+# no terminal there is nobody to ask: a generated one is printed once. Echo is off from before
+# the first prompt to the exit, not per prompt (`read -s` leaves a gap between two prompts where
+# fast typing shows, and leaves echo off when interrupted); the EXIT trap puts the terminal back.
+admin_reset() {
+  local email="$1" pw again rc cancelled="cancelled: the password is unchanged"
+  if [ ! -t 0 ] || [ ! -t 1 ]; then
+    dc run --rm -T backend python manage.py bootstrap_admin --email "$email" --reset-password </dev/null
+    return
+  fi
+  ADMIN_RESET_TTY="$(stty -g)"
+  trap 'stty "$ADMIN_RESET_TTY"' EXIT
+  trap 'echo >&2; exit 130' INT TERM
+  stty -echo
+  while :; do
+    IFS= read -r -p "New password for $email: " pw || { echo >&2; die "$cancelled"; }
+    echo >&2
+    IFS= read -r -p "Again: " again || { echo >&2; die "$cancelled"; }
+    echo >&2
+    if [ "$pw" != "$again" ]; then warn "the two did not match: nothing was changed"; continue; fi
+    rc=0
+    printf '%s\n' "$pw" | dc run --rm -T backend python manage.py bootstrap_admin --email "$email" --reset-password --password-stdin || rc=$?
+    [ "$rc" = 3 ] || return "$rc"
+  done
 }
 
 status_release() {

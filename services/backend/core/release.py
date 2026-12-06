@@ -27,7 +27,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core import checks
 
-SHELL_CONTRACT_VERSION = 21
+SHELL_CONTRACT_VERSION = 22
 
 #: `1.5`, `1.5.2`, `1.5.2-rc.1`, `1.5.2+build`: what `parse` accepts.
 _SEMVER = re.compile(r'^(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$')

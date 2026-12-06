@@ -99,6 +99,34 @@ test('every team key or server change mints the team pass again and tells the pa
   assert.equal(minted.length, 3, 'a Test changes nothing yet: its result is read back');
 });
 
+test('Check asks the vendor about the team\'s stored key: the verdict comes back, no key, no new pass', async () => {
+  assert.deepEqual(built({ workspace_id: 7, action: 'team-key-check', provider: 'openai' }).pathname, '/api/devtools/workspaces/7/ai-keys/openai/check/');
+  for (const args of [
+    { workspace_id: 7, action: 'team-key-check', provider: 'subscription' },
+    { workspace_id: 7, action: 'team-key-check', provider: '../logout' },
+    { workspace_id: 7, action: 'team-key-check', provider: 'openai', key: 'sk-1' },
+    { action: 'team-key-check', provider: 'openai' },
+  ]) assert.deepEqual(cloudkeys.ask(args), refused, JSON.stringify(args));
+  const minted = [];
+  const r = await rig({ hooks: { onChange: async () => { minted.push(1); } } });
+  cloudwrite.install(r.ctx, r.ipcMain, r.cloud);
+  minted.length = 0;
+  const write = (args) => r.channels['cloud-project-write'](r.page, args);
+  const table = { 'GET /api/devtools/workspaces/': WORKSPACES, 'GET /api/devtools/csrf/': {},
+    'POST /api/devtools/workspaces/7/ai-keys/openai/check/': { ok: false, at: '2026-12-06T10:00:00Z', error: 'Refused', key: 'sk-SECRET' } };
+  serve(r.jar, table);
+  assert.deepEqual(await write({ workspace_id: 7, action: 'team-key-check', provider: 'openai' }),
+    { ok: true, data: { ok: false, at: '2026-12-06T10:00:00Z', error: 'Refused' } });
+  assert.equal(minted.length, 0, 'nothing the pass carries moved');
+  assert.deepEqual(r.sent, []);
+  // The vendor could not be asked (`ok: null`) is an answer; anything else is not a verdict.
+  table['POST /api/devtools/workspaces/7/ai-keys/openai/check/'] = { ok: null, at: '', error: '' };
+  assert.equal((await write({ workspace_id: 7, action: 'team-key-check', provider: 'openai' })).data.ok, null);
+  table['POST /api/devtools/workspaces/7/ai-keys/openai/check/'] = { ok: 'yes' };
+  assert.equal((await write({ workspace_id: 7, action: 'team-key-check', provider: 'openai' })).ok, false);
+  assert.equal((await write({ workspace_id: 4, action: 'team-key-check', provider: 'openai' })).error, cloudkeys.SWITCHED);
+});
+
 test('a read finding the team’s rows changed since (a teammate) mints the pass again; the same rows do not', async () => {
   const minted = [];
   const r = await rig({ hooks: { onChange: async () => { minted.push(1); } } });
@@ -318,4 +346,75 @@ test('a Test server run’s rows are one request each, never a workspace lookup 
   r.fetched.length = 0;
   await r.channels['cloud-read'](r.page, { kind: 'endpointRun', id: RUN, after: 3 });
   assert.equal(r.fetched.length, 1);
+});
+
+const HID = 'ab'.repeat(16);
+const GW = 'openrouter/meta-llama/llama-4-maverick';
+const ROLES = { name: ' Ours ', description: 'For everyone.\nOn the gateway.', worker_model: GW, review_model: GW, worker_effort: '', review_effort: 'high',
+  premap_enabled: true, arch_review_enabled: false, agent_models: { bughunter: GW } };
+
+test('a team harness: made, changed and deleted in the drawn workspace, each one fixed request', () => {
+  const sent = { ...ROLES, name: 'Ours' };
+  assert.deepEqual(built({ workspace_id: 7, action: 'team-harness-create', ...ROLES }).body, { ...sent, workspace_id: 7 });
+  const made = built({ workspace_id: 7, action: 'team-harness-create', ...ROLES });
+  assert.deepEqual([made.method, made.pathname], ['POST', '/api/devtools/harnesses/']);
+  const changed = built({ workspace_id: 7, action: 'team-harness-update', harness_id: HID, ...ROLES });
+  assert.deepEqual([changed.method, changed.pathname, changed.body], ['PUT', `/api/devtools/harnesses/${HID}/?workspace_id=7`, sent]);
+  const gone = built({ workspace_id: 7, action: 'team-harness-delete', harness_id: HID });
+  assert.deepEqual([gone.method, gone.pathname, gone.body], ['DELETE', `/api/devtools/harnesses/${HID}/?workspace_id=7`, undefined]);
+});
+
+test('a team harness is checked field by field: nothing of another shape, and nothing else, rides', () => {
+  const create = (over) => ({ workspace_id: 7, action: 'team-harness-create', ...ROLES, ...over });
+  for (const bad of [
+    create({ name: '   ' }), create({ name: 'x'.repeat(101) }), create({ name: 'a\u0007b' }), create({ description: 'd'.repeat(501) }),
+    create({ description: 'a\u0000b' }), create({ worker_model: 'm'.repeat(101) }), create({ worker_model: 'two words' }),
+    create({ review_model: 'a\nb' }), create({ review_model: '' }), create({ worker_effort: 'HIGH!' }), create({ review_effort: null }),
+    create({ premap_enabled: 'yes' }), create({ arch_review_enabled: 1 }), create({ agent_models: { codezilla: GW } }),
+    create({ agent_models: { bughunter: 'two words' } }), create({ agent_models: [GW] }), create({ is_builtin: true }),
+    create({ workspace_id: 0 }), create({ id: HID }), (({ description, ...rest }) => rest)(create({})),
+    { workspace_id: 7, action: 'team-harness-update', harness_id: 'claude', ...ROLES },
+    { workspace_id: 7, action: 'team-harness-update', harness_id: `${HID}/../x`, ...ROLES },
+    { workspace_id: 7, action: 'team-harness-update', ...ROLES },
+    { workspace_id: 7, action: 'team-harness-delete', harness_id: 'claude' },
+    { workspace_id: 7, action: 'team-harness-delete', harness_id: HID, name: 'x' },
+  ]) assert.equal(cloudkeys.ask(bad).refused, cloudkeys.NOT_A_CHANGE, JSON.stringify(bad));
+});
+
+test('a team harness write lands on the active workspace alone, mints the pass again, and answers its row and nothing more', async () => {
+  const minted = [];
+  const r = await rig({ hooks: { onChange: async () => { minted.push(1); } } });
+  cloudwrite.install(r.ctx, r.ipcMain, r.cloud);
+  minted.length = 0;
+  const write = (args) => r.channels['cloud-project-write'](r.page, args);
+  const row = { id: HID, team: true, is_builtin: false, ...ROLES, name: 'Ours', provider: '', listed: true, owner_email: 'x@acme.com' };
+  serve(r.jar, { 'GET /api/devtools/workspaces/': WORKSPACES, 'GET /api/devtools/csrf/': {}, 'POST /api/devtools/harnesses/': row,
+    [`PUT /api/devtools/harnesses/${HID}/?workspace_id=7`]: row, [`DELETE /api/devtools/harnesses/${HID}/?workspace_id=7`]: { ok: true } });
+  const made = await write({ workspace_id: 7, action: 'team-harness-create', ...ROLES });
+  const { provider, listed, owner_email, ...picked } = row;
+  assert.deepEqual(made, { ok: true, data: picked });
+  assert.equal((await write({ workspace_id: 7, action: 'team-harness-update', harness_id: HID, ...ROLES })).ok, true);
+  assert.deepEqual(await write({ workspace_id: 7, action: 'team-harness-delete', harness_id: HID }), { ok: true, data: { ok: true } });
+  assert.equal(minted.length, 3, 'each one mints the pass again: the default may be the one changed');
+  assert.equal((await write({ workspace_id: 8, action: 'team-harness-create', ...ROLES })).error, cloudkeys.SWITCHED);
+  // The team's default is not deleted from under it: the server's own sentence, never an "agents" ask.
+  r.jar.answer = async (url, opts = {}) => (opts.method === 'DELETE' ? json(409, { detail: 'It is the team’s default — choose another first.' })
+    : json(200, url.endsWith('/workspaces/') ? WORKSPACES : {}));
+  assert.deepEqual(await write({ workspace_id: 7, action: 'team-harness-delete', harness_id: HID }),
+    { ok: false, error: 'It is the team’s default — choose another first.' });
+  // A row that is not a team's is never handed back as one.
+  r.jar.answer = async (url) => json(200, url.endsWith('/workspaces/') ? WORKSPACES : { ...row, team: false });
+  assert.equal((await write({ workspace_id: 7, action: 'team-harness-create', ...ROLES })).ok, false);
+});
+
+test('the team’s harnesses are read for the active workspace: its team rows alone, picked field by field', async () => {
+  const r = await app();
+  const row = { id: HID, team: true, is_builtin: false, ...ROLES, name: 'Ours', listed: true };
+  serve(r.jar, { 'GET /api/devtools/workspaces/': WORKSPACES, 'GET /api/devtools/harnesses/?workspace_id=7': {
+    harnesses: [{ id: 'claude', is_builtin: true, team: false, name: 'Claude' }, { ...row, id: 'cd'.repeat(16), team: false }, row],
+    models: [{ id: 'm' }], key_sources: { openai: 'workspace' } } });
+  const { listed, ...picked } = row;
+  assert.deepEqual(await r.read({ kind: 'teamHarnesses' }), { signedIn: true, data: { harnesses: [picked] }, workspace: { id: 7, name: 'Acme' } });
+  serve(r.jar, { 'GET /api/devtools/workspaces/': WORKSPACES, 'GET /api/devtools/harnesses/?workspace_id=7': { models: [] } });
+  assert.match((await r.read({ kind: 'teamHarnesses' })).error, /did not list its harnesses/);
 });

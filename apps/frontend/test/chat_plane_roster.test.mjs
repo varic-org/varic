@@ -20,24 +20,15 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
+import { loadTs } from '../test-support/ts_bundle.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const { transformSync } = createRequire(import.meta.url)('esbuild')
-const out = mkdtempSync(join(tmpdir(), 'chat-plane-roster-'))
 
-const load = async (src, name) => {
-  const file = join(out, name)
-  writeFileSync(file, transformSync(readFileSync(join(here, src), 'utf8'), { loader: 'ts', format: 'esm' }).code)
-  return import(file)
-}
 
-const { chatRuntimes, CHAT_RUNTIMES_UNSERVED } =
-  await load('../src/components/runnableRuntimes.ts', 'runnableRuntimes.mjs')
+const { chatRuntimes, CHAT_RUNTIMES_UNSERVED } = await loadTs('../src/components/runnableRuntimes.ts')
 
 const read = rel => readFileSync(join(here, rel), 'utf8')
 

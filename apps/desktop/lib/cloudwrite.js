@@ -118,7 +118,7 @@ function install(ctx, ipcMain, cloud) {
       const told = said ? { harness_set: safeDecode(said) } : {};
       if (ask.pathname.endsWith('/activate/')) await cloud.changed(); // another workspace's pass and rows
       // A new pass carries it. The change landed whatever the re-mint does: never an error here.
-      else if (cloudkeys.isTeam(args) && !ask.pathname.includes('/checks/')) await cloud.teamMoved().catch(() => {});
+      else if (cloudkeys.isTeam(args) && ask.changes !== false && !ask.pathname.includes('/checks/')) await cloud.teamMoved().catch(() => {});
       const answer = ask.answer || (ask.pathname.endsWith('/sync/') ? cloudchat.syncAnswer : ask.pathname.endsWith('/copy/') ? cloudchat.copyAnswer : null);
       if (!answer) return { ok: true, ...told };
       let body = null;

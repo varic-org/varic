@@ -375,6 +375,7 @@ from . import team_pass as api_team_pass  # noqa: E402, F401
 from . import conversations_sync as api_conversations_sync  # noqa: E402, F401
 from . import conversations_workspace as api_conversations_workspace  # noqa: E402, F401
 from . import my_harness as api_my_harness  # noqa: E402, F401
+from . import provider_models as api_provider_models  # noqa: E402, F401
 
 # isort: on
 
@@ -402,6 +403,7 @@ from .chat_modes import _append_mode_tail, _apply_plan_fold  # noqa: E402, F401
 from .chat_modes import _assert_chat_mode, _assert_chat_model  # noqa: E402, F401
 from .chat_modes import (  # noqa: E402, F401
     _resolve_chat_model,
+    agent_runtimes,
     chat_default_model,
     chat_effort_runtimes,
     chat_runtimes,

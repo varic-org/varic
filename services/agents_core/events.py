@@ -64,13 +64,15 @@ def thinking(e):
     return [('thinking', 'assistant', {'text': said})] if said else []
 
 
-def map_event(e):
-    """(kind, name, payload) for the events worth showing, else None."""
+def map_event(e, provider=''):
+    """(kind, name, payload) for the events worth showing, else None. `provider`: the login
+    the turn runs on, named in a vendor's error."""
     t = e.get('type')
     if t == 'message_end' and e['message'].get('role') == 'assistant':
         m = e['message']
         if m.get('stopReason') in ('error', 'aborted'):
-            return 'error', 'model', {'message': readable(m.get('errorMessage') or m['stopReason'])}
+            said = readable(m.get('errorMessage') or m['stopReason'], provider)
+            return 'error', 'model', {'message': said}
         if text(m.get('content')):
             return 'model_text', 'assistant', {'text': text(m['content'])}
     if t == 'tool_execution_start':
@@ -86,7 +88,7 @@ def map_event(e):
         return (
             'error',
             'retry',
-            {'message': readable(e.get('finalError') or 'Pi gave up retrying.')},
+            {'message': readable(e.get('finalError') or 'Pi gave up retrying.', provider)},
         )
     if t == 'response' and e.get('success') is False:
         return 'error', 'pi', {'message': e.get('error') or 'Pi refused the command.'}
@@ -108,11 +110,58 @@ CAUSES = (
 )  # fmt: skip
 
 
-def readable(message):
+#: Pi's error for a vendor's non-2xx: the status, then the vendor's JSON error as it came.
+VENDOR_SAID = re.compile(r'^(\d{3}):? (\{.*\})\s*$', re.S)
+
+
+#: How much of what the vendor behind a gateway said rides the gateway's own sentence.
+UPSTREAM_CAP = 300
+
+
+def _upstream(error):
+    """What the vendor BEHIND a gateway said (`metadata.raw`, its error as JSON or as plain
+    words): the gateway's own message for that is only "Provider returned error". '' for none."""
+    from llm_core.providers.refusal import _redact, fit_words
+
+    meta = error.get('metadata')
+    raw = meta.get('raw') if isinstance(meta, dict) else None
+    if not isinstance(raw, str) or not raw.strip():
+        return ''
+    try:
+        inner = json.loads(raw)
+        inner = inner.get('error', inner) if isinstance(inner, dict) else None
+        said = inner.get('message') if isinstance(inner, dict) else inner
+    except ValueError:
+        said = None
+    said = said if isinstance(said, str) and said.strip() else raw
+    return fit_words(_redact(' '.join(said.split())), UPSTREAM_CAP)
+
+
+def _vendor_said(message, provider):
+    """`VENDOR_SAID` as a sentence naming the provider, with its own words; else `message`."""
+    from llm_core.providers.base import _who
+
+    found = VENDOR_SAID.match(message)
+    try:
+        body = json.loads(found[2])
+        error = body['error'] if isinstance(body.get('error'), dict) else body
+        words = error.get('message')
+    except (TypeError, ValueError):
+        return message
+    if not isinstance(words, str) or not words.strip():
+        return message
+    who = _who(provider)
+    words = ': '.join(w for w in (words.strip(), _upstream(error)) if w)
+    return f'{who} answered {found[1]}. In {who}’s words: “{words}”'
+
+
+def readable(message, provider=''):
     try:
         message = json.loads(message).get('detail') or message
     except (ValueError, AttributeError):
         pass
+    if provider and isinstance(message, str):
+        message = _vendor_said(message, provider)
     if 'not supported when using Codex with a ChatGPT account' in str(message):
         message += " Pick a model your ChatGPT plan offers in the agent's settings (Model)."
     elif isinstance(message, str):

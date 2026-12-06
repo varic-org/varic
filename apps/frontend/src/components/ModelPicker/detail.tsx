@@ -18,6 +18,7 @@ import { ProviderDot } from './rows'
 import type { PickerView } from './viewArgs'
 import { STALE_DETAIL, TYPED_KEY, typedModelId } from './typedId'
 import { TypedIdPane } from './TypedIdPane'
+import { GatewayPane } from './GatewayPane'
 import { serverId } from './shortName'
 
   // ── Right pane content for the highlighted row ─────────────────────────────
@@ -210,18 +211,30 @@ function renderDetailBody({
 
 function renderRightPane(view: PickerView) {
   const {
-    rowKeys, models, effectiveHighlight, detailModel, inheritModel, detailTitle,
+    rowKeys, models, effectiveHighlight, detailModel, inheritProvider, detailTitle,
     inheritDetailMeta, detailPreset, typedChoices, query, value, onChange, typedRef, stale,
+    gateway, connectBlockedFor, runConnect, baseId, open,
   } = view
+  const gatewayRow = gateway.rows.find(r => r.key === effectiveHighlight)
   const detailBody = renderDetailBody(view)
   return (
-          <Box flex="1 1 0" minW="0" minH="0" p="16px" overflowY="auto" overflowWrap="anywhere">
+          <Box flex="1 1 0" minW="0" minH="0" p="16px" overflowY="auto" overflowWrap="anywhere"
+            // Stacked under the list, the pane is as tall as what it holds: a basis of 0 in a
+            // column of no set height left it its padding and nothing else.
+            css={{ '@media (max-width: 503px)': { flex: '0 0 auto' } }}>
             {stale && (
               <Text textStyle="bodySmall" color="fg.default" mb="12px">{STALE_DETAIL}</Text>
             )}
             {effectiveHighlight === TYPED_KEY && (
               <TypedIdPane key={query} providers={typedChoices} initial={query} value={value} inputRef={typedRef}
                 onUse={(model, provider) => onChange({ model: typedModelId(provider, model), provider })} />
+            )}
+            {gatewayRow && (
+              <GatewayPane key={gatewayRow.provider} row={gatewayRow} data={gateway.data(gatewayRow.provider)}
+                text={gateway.text} setText={gateway.setText} selectedId={gatewayRow.selected ? gateway.selectedId : ''}
+                onPick={id => gateway.pick(gatewayRow.provider, id)} open={open} onShow={() => gateway.load(gatewayRow.provider)}
+                connectBlocked={connectBlockedFor(gatewayRow.provider)} onConnect={() => runConnect(gatewayRow.provider)}
+                inputRef={gateway.inputRef} baseId={baseId} />
             )}
             {rowKeys.length === 0 && models.length > 0 && (
               <Text textStyle="caption" color="fg.muted">Nothing to configure.</Text>
@@ -231,9 +244,9 @@ function renderRightPane(view: PickerView) {
                 <Flex align="center" gap="8px">
                   {/* The dot gate covers a RESOLVED inherit row too — the title
                       reads `● Project default` at the same y as `● Haiku 4.5`. */}
-                  {(detailModel ?? (effectiveHighlight === INHERIT_KEY ? inheritModel : undefined)) && (
+                  {(detailModel?.provider ?? (effectiveHighlight === INHERIT_KEY ? inheritProvider : undefined)) && (
                     <ProviderDot
-                      color={PROVIDER_DOTS[(detailModel ?? inheritModel)!.provider] ?? 'fg.muted'}
+                      color={PROVIDER_DOTS[(detailModel?.provider ?? inheritProvider)!] ?? 'fg.muted'}
                       size="10px"
                       radius="3px"
                     />

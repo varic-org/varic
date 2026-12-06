@@ -2,7 +2,7 @@
 // API key. Never for a server the user runs — there only a model that passed Test server runs (D2).
 // A wrong id is not caught here: it fails when it runs, with the provider's own error.
 import type { CatalogModel } from '../modelCatalog'
-import { providerDef, providerVendor } from '../../providers/registry'
+import { ID_NAMESPACES, NAMESPACE_ID, TYPED_VENDORS, providerDef, providerVendor } from '../../providers/registry'
 import { shortModelName } from './shortName'
 
 export const TYPED_KEY = 'typed'
@@ -21,10 +21,11 @@ export function typedIdError(id: string, provider = ''): string | null {
   return null
 }
 
-/** A vendor a typed id may name: one that takes an API key, never the user's own server. */
+/** A vendor "Use a model ID…" offers: one with catalog models that takes an API key and is
+ *  shown. Never the user's own server, never a gateway namespace (its ids are its own list's). */
 const typedVendor = (p: string) => {
   const def = providerDef(p)
-  return !!def && !def.hidden && def.methods.some(m => m.kind === 'api_key')
+  return TYPED_VENDORS.includes(p) && !!def && !def.hidden && def.methods.some(m => m.kind === 'api_key')
 }
 
 /** The providers a typed id may name here: the vendors among `models` this surface can use,
@@ -38,17 +39,29 @@ export function typedProviders(models: CatalogModel[], usable: (provider: string
  *  model on the user's server: it always runs on that vendor, never one its shape suggests. */
 export const typedModelId = (provider: string, id: string) => `${provider}/${id}`
 
-/** The vendor and its own id of a stored typed id; null when `model` names no vendor first. */
+/** The provider and its own id of a stored `<prefix>/<id>`, as the catalog's `typed()` reads it:
+ *  a catalog vendor's id, or a gateway namespace's `<vendor>/<model>`. Null when `model` opens
+ *  with neither. Parsing only: what "Use a model ID…" offers is `typedProviders`. */
 export function splitTyped(model: string): { provider: string; id: string } | null {
   const at = model.indexOf('/')
+  if (at <= 0) return null
   const provider = model.slice(0, at)
   const id = model.slice(at + 1)
-  return at > 0 && id.trim() && typedVendor(provider) ? { provider, id } : null
+  if (ID_NAMESPACES.includes(provider)) return NAMESPACE_ID.test(id) ? { provider, id } : null
+  return id.trim() && TYPED_VENDORS.includes(provider) ? { provider, id } : null
 }
+
+/** The vendor and its own id of a stored id that was typed in "Use a model ID…": a typed
+ *  vendor's, never a namespace's (it parses, but its ids come from its own list). */
+export function typedPick(model: string): { provider: string; id: string } | null {
+  const t = splitTyped(model)
+  return t && typedVendor(t.provider) ? t : null
+}
+const wasTyped = (model: string) => !!typedPick(model)
 
 /** A saved id no row holds that was never typed (a server gone, a model it no longer lists). */
 export const isStale = (model: string, provider = '') =>
-  !splitTyped(model) && !(provider && splitTyped(`${provider}/${model}`))
+  !wasTyped(model) && !(provider && wasTyped(`${provider}/${model}`))
 export const staleLabel = (model: string) => `No longer available · ${shortModelName(model)}`
 export const STALE_DETAIL = 'This model isn’t offered by any connected provider anymore. Pick another.'
 

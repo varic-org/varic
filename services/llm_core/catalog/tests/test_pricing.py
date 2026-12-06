@@ -45,5 +45,22 @@ class CacheWriteRateTests(unittest.TestCase):
                 )
 
 
+class AGatewaysModelIsUnpricedByDesign(unittest.TestCase):
+    def test_in_either_form_it_has_no_price_and_nothing_is_logged(self):
+        with self.assertNoLogs(pricing.logger, 'WARNING'):
+            self.assertIsNone(pricing.compute_cost_usd('openrouter/openai/gpt-4o-mini', 10, 5))
+            self.assertIsNone(
+                pricing.compute_cost_usd('openai/gpt-4o-mini', 10, 5, provider='openrouter')
+            )
+
+    def test_an_id_no_catalog_prices_is_still_warned_about(self):
+        for model, provider in (('openai/gpt-4o-mini', ''), ('gpt-99', 'openai')):
+            with self.assertLogs(pricing.logger, 'WARNING'):
+                self.assertIsNone(pricing.compute_cost_usd(model, 10, 5, provider=provider))
+
+    def test_a_priced_model_is_priced_whoever_ran_it(self):
+        self.assertIsNotNone(pricing.compute_cost_usd('gpt-5.6-luna', 10, 5, provider='openai'))
+
+
 if __name__ == '__main__':
     unittest.main()

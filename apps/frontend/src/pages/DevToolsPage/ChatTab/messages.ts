@@ -138,3 +138,25 @@ export function formatCost(cost: number | string | null | undefined): string {
   if (n < 0.001) return '< $0.001'
   return '$' + n.toFixed(n < 1 ? 3 : 2)
 }
+
+/** The model turns among `messages` that are unpriced BY DESIGN: metered, with no `cost_usd`, on
+ *  a gateway's model (`<gateway>/<vendor>/<model>`), whose price only the gateway knows. Any other
+ *  turn with no price keeps counting as nothing, as it always has. */
+export function unpricedTurns(
+  messages: readonly Pick<Message, 'role' | 'cost_usd' | 'tokens_input' | 'tokens_output' | 'model_used'>[],
+  gateways: readonly string[],
+): number {
+  return messages.filter(m => m.role === 'assistant' && m.cost_usd == null
+    && (m.tokens_input != null || m.tokens_output != null)
+    && gateways.includes((m.model_used ?? '').split('/')[0])).length
+}
+
+/** The conversation's cost as the composer says it. The server's total counts an unpriced turn
+ *  as nothing, so with any: `—` when no turn was priced (the run view's `cost —`), else the
+ *  priced sum marked as not the whole of it -- never a `$0.00` nobody was charged. */
+export function convCost(stats: { cost: number | null; unpriced?: number; tokens?: number }): { label: string; note: string } {
+  const cost = stats.cost ?? 0
+  const sum = formatCost(cost) || '$0.00'
+  if (!stats.unpriced) return { label: sum, note: '' }
+  return { label: cost > 0 ? `${sum} + unpriced` : '—', note: `${stats.unpriced} unpriced, not counted` }
+}

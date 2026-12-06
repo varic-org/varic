@@ -4,6 +4,8 @@
 import logging
 from decimal import Decimal
 
+from .model_catalog_gen import NAMESPACES, provider_for
+
 logger = logging.getLogger(__name__)
 
 MODEL_PRICING: dict[str, tuple[Decimal, Decimal]] = {
@@ -82,6 +84,7 @@ def compute_cost_usd(
     output_tokens: int,
     cached_input_tokens: int = 0,
     cache_write_tokens: int = 0,
+    provider: str = '',
 ) -> Decimal | None:
     """Return cost in USD as a Decimal, or None if the model is not in MODEL_PRICING.
 
@@ -90,11 +93,18 @@ def compute_cost_usd(
     written part once at the cache-write rate when known, else both at the full input
     rate. Defaults of 0 keep every existing call byte-identical.
 
-    A model on the user's own server (`endpoint/<name>`) costs Varic nothing: 0, unlooked-up."""
+    A model on the user's own server (`endpoint/<name>`) costs Varic nothing: 0, unlooked-up.
+
+    `provider` is the one the call ran on, where the caller holds it: an id no row prices that
+    ran on a gateway is the gateway's own form of its model (`openai/gpt-4o-mini` on
+    OpenRouter), unpriced by design like its stored form, and says nothing in the log."""
     if model.startswith('endpoint/'):
         return Decimal('0')
+    if provider_for(model) in NAMESPACES:
+        return None  # a gateway's model is billed by the gateway, at a price not held here
     if model not in MODEL_PRICING:
-        logger.warning(f'Unknown model for pricing: {model}')
+        if provider not in NAMESPACES:
+            logger.warning(f'Unknown model for pricing: {model}')
         return None
     input_rate, output_rate = MODEL_PRICING[model]
     cached = min(max(cached_input_tokens or 0, 0), input_tokens)

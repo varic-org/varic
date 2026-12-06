@@ -59,7 +59,8 @@ case "$1 $2" in
     present "$last" || exit 1
     case "$*" in *RootFS*) printf '%s\n' $IMAGE_LAYERS; echo ;; *.Id*) echo "$IMAGE_ID" ;; esac ;;
   "load -i"*) printf '%s\n' $LOADS >>"$STUB_PRESENT" ;;
-  "login "*) cat >"$STUB_LOG.login"; echo "login-config $DOCKER_CONFIG" >>"$STUB_LOG" ;;
+  "login "*) cat >"$STUB_LOG.login"; echo "login-config $DOCKER_CONFIG" >>"$STUB_LOG"
+    [ -z "${LOGIN_RC:-}" ] || { rm -f "$STUB_LOG.login"; exit 1; } ;;
   "pull "*) echo "pull-config $DOCKER_CONFIG" >>"$STUB_LOG"
     case "${PULL_RC:-0}" in 0) ;; auth) [ -f "$STUB_LOG.login" ] || exit 1 ;; *) exit 1 ;; esac
     echo "$2" >>"$STUB_PRESENT" ;;
@@ -160,6 +161,7 @@ class Install(unittest.TestCase):
             full['VARIC_TTY'] = os.path.join(self.dir, 'tty')
             with open(full['VARIC_TTY'], 'w') as fh:
                 fh.write(tty)
+        full = {k: v for k, v in full.items() if v is not None}  # None = unset it
         return subprocess.run(
             [SH, script or self.script(version, tag), *args],
             env=full,

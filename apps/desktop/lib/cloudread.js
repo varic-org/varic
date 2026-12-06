@@ -4,6 +4,7 @@
 //
 // Electron-free like the rest of lib/.
 const cloudgate = require('./cloudgate');
+const cloudkeys = require('./cloudkeys');
 const teamnote = require('./teamnote');
 const paint = require('./cloudview-paint');
 const { NOT_HTTPS } = require('./cloudroutes');
@@ -32,6 +33,8 @@ const KINDS = {
   aiKeys: { noun: 'AI providers', path: (ws) => `${WORKSPACES}${ws.id}/ai-keys/`, scoped: true, keep: true },
   // The team's model server (My model): host, models and their Test server results, never the key.
   endpoint: { noun: 'model server', path: (ws) => `${WORKSPACES}${ws.id}/endpoint/`, scoped: true, keep: true },
+  // The workspace's team harnesses (lib/cloudkeys.js writes them): `pick` hands the page those rows alone.
+  teamHarnesses: { noun: 'harnesses', path: (ws) => `/api/devtools/harnesses/?workspace_id=${ws.id}`, scoped: true, pick: cloudkeys.teamRows },
   endpointRun: { noun: 'test results', path: (_ws, id, after) => `/api/devtools/endpoint/checks/${id}/?after=${after}`, scoped: true, id: true, after: true, own: true },
   workspace: { noun: 'workspaces' },
   // Every workspace the person is an active member of: `{ active, others }` (lib/teampass.js).
@@ -44,9 +47,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 const member = (w) => w && w.status === 'active' && Number.isSafeInteger(w.id) && w.id > 0;
 const ref = (w) => ({ id: w.id, name: String(w.name || '') });
-// A workspace as the team pass needs it: `harness`, its default's id, so a change made on the
-// hosted page mints its pass again (lib/teampass.js).
-const withHarness = (w) => ({ ...ref(w), harness: w.harness_id || null });
+// A workspace as the team pass needs it: `harness`, its default's id, and `rev`, what that
+// harness runs (`harness_rev`; absent from an older server), so a change made on the hosted page
+// or by a teammate -- another default, or an edit of this one -- mints its pass again (lib/teampass.js).
+// `githubRev` does the same for the team's GitHub (`github_rev`), which chat here reads through the server.
+const withHarness = (w) => ({ ...ref(w), harness: w.harness_id || null, ...(typeof w.harness_rev === 'string' && { rev: w.harness_rev }), ...(typeof w.github_rev === 'string' && { githubRev: w.github_rev }) });
 // What is noted for offline: the rows less any address -- the team's server is shown by name.
 const keep = (body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
@@ -149,6 +154,10 @@ function install(ctx, ipcMain, view) {
       // each re-mint makes the page read again -- a loop.
       if (wsNum === undefined && was && changed && written) moved();
       return { signedIn: true, data: got.body, workspace: ref(ws) };
+    }
+    if (spec.pick) {
+      const data = spec.pick(got.body);
+      return data ? { signedIn: true, data, workspace: ref(ws) } : { signedIn: false, error: `Your Varic server did not list its ${spec.noun} (HTTP 200).` };
     }
     return spec.rows ? { signedIn: true, rows: got.body } : { signedIn: true, data: got.body };
   }

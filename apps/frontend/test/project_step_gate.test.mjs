@@ -209,7 +209,9 @@ test('the picker, then the one connect list for a project not yet created, in bo
   const section = STEPS.slice(STEPS.indexOf('const aiAccess'), STEPS.indexOf('const configureStep'))
   assert.ok(section.indexOf('{harnessField}') > 0)
   assert.ok(section.indexOf('{harnessField}') < section.indexOf('<ProviderList'))
-  assert.match(section, /<ProviderList scope=\{\{ local: !isCloudFlow \}\} holders=\{\{ workspace: claude\.workspace\?\.name \?\? '', list: \[draftHolder\(draft, !isCloudFlow, aiScope === 'workspace'\)\] \}\}/)
+  // The draft's own line, and in the app the team's beside it (as Settings › AI providers draws them).
+  assert.match(section, /<ProviderList scope=\{\{ local: !isCloudFlow \}\} holders=\{\{ workspace: teamLine\?\.workspace \|\| \(claude\.workspace\?\.name \?\? ''\), list: aiHolders \}\}/)
+  assert.match(STEPS, /const aiHolders = \[\.\.\.\(teamLine \? \[teamHolder\(teamLine, TEAM_KEYS_ELSEWHERE\)\] : \[\]\), draftHolder\(draft, !isCloudFlow, aiScope === 'workspace'\)\]/)
   assert.equal(STEPS.slice(STEPS.indexOf('const configureStep')).split('{aiAccess}').length, 3)
 })
 

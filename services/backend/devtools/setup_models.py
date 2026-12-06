@@ -4,8 +4,8 @@ A project says which AI builds it (its harness). Setup is part of building it, s
 the provider of the harness's WRITER -- `worker_model` -- and takes that provider's models
 from the one shared rule (`llm_core.catalog.ladder`): the middle tier to start, the same
 provider's best when it keeps failing. A crew that mixes vendors (Claude writes, ChatGPT
-reviews) sets up on the one that writes. A project on its own endpoint sets up on the model
-it named.
+reviews) sets up on the one that writes. A project on its own endpoint, or on a gateway's
+model, sets up on the model it named.
 
 It never falls back to another vendor: a project that chose ChatGPT and has no OpenAI key
 does not quietly run on a Claude key that happens to be stored. It stops, and says which key
@@ -19,17 +19,20 @@ from llm_core.catalog import model_catalog_gen as _catalog
 
 from . import providers
 
-#: The vendors as Integrations names them.
-VENDOR = {p['id']: p['long_label'] for p in providers.REGISTRY if p['integration']}
+#: The providers by their full names.
+VENDOR = {p['id']: p['long_label'] for p in providers.REGISTRY}
+
+
+def _writer(project) -> str:
+    from . import api
+
+    return str((api._harness_config(project) or {}).get('worker_model') or '')
 
 
 def provider_of(project) -> str:
     """The provider that writes this project's code, '' when its AI names no writer we know:
     nothing selected is never read as Claude."""
-    from . import api
-
-    cfg = api._harness_config(project) or {}
-    return _catalog.provider_for(str(cfg.get('worker_model') or '')) or ''
+    return _catalog.provider_for(_writer(project)) or ''
 
 
 def refusal(project) -> str:
@@ -75,14 +78,12 @@ def endpoint_for(project, *, with_address: bool) -> dict:
 
 
 def models_for(project) -> dict:
-    """`{provider, model, stronger}` for a setup run of this project."""
-    from . import api
-
+    """`{provider, model, stronger}` for a setup run of this project. A provider with no tier
+    ladder (a server the user runs, a gateway) sets up on the very model the writer names."""
     provider = provider_of(project)
-    if provider == 'endpoint':
-        writer = str((api._harness_config(project) or {}).get('worker_model') or '')
-        return {'provider': provider, 'model': writer, 'stronger': ''}
     model, stronger = ladder.ladder('setup', [provider])
+    if provider and not model:
+        return {'provider': provider, 'model': _writer(project), 'stronger': ''}
     return {'provider': provider, 'model': model, 'stronger': stronger}
 
 

@@ -73,6 +73,31 @@ class OnThisComputerTest(unittest.TestCase):
                 conversation_kwargs(cred, '/zz')['provider_keys'], {'google': 'zz-google'}
             )
 
+    def test_a_project_on_openrouter_spends_its_openrouter_key_on_the_model_it_named(self):
+        model = 'openrouter/anthropic/claude-sonnet-4.5'
+        cred = {'setup_model': model, 'provider_keys': {'openrouter': 'zz-or'}, 'oauth_token': 'zz'}
+        with _found():
+            spends = conversation_kwargs(cred, '/zz')
+        self.assertEqual((spends['model'], spends['stronger']), (model, ''))
+        self.assertEqual(spends['provider_keys'], {'openrouter': 'zz-or'})
+        self.assertEqual(spends['base_urls'], {})
+        self.assertNotIn('oauth_token', spends)
+        with _found(), self.assertRaises(NotReady) as caught:
+            conversation_kwargs({'setup_model': model}, '/zz')
+        self.assertIn('builds with OpenRouter and has no key saved', str(caught.exception))
+
+    def test_on_a_box_it_spends_the_job_token_at_varics_relay(self):
+        relay = 'https://zz.example/llm/openrouter/v1'
+        cred = {
+            'setup_model': 'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+            'llm_token': 'vjt_zz',
+            'llm_base_urls': {**PROXY, 'openrouter': relay},
+        }
+        with _found():
+            spends = conversation_kwargs(cred, '/zz', where='the worker')
+        self.assertEqual(spends['provider_keys'], {'openrouter': 'vjt_zz'})
+        self.assertEqual(spends['base_urls'], {'openrouter': relay})
+
     def test_a_credential_naming_no_model_is_refused_never_claude(self):
         with _found('claude'), self.assertRaises(NotReady) as caught:
             conversation_kwargs({'auth_mode': 'api_key', 'anthropic_key': 'zz-key'}, '/zz')

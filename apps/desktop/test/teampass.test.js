@@ -12,60 +12,7 @@ const path = require('path');
 
 const cloudgate = require('../lib/cloudgate');
 const teampass = require('../lib/teampass');
-
-const LOCAL = 'http://127.0.0.1:5000';
-const TOKEN = 'vmp_SECRETSECRET';
-const ACME = { id: 7, name: 'Acme' };
-const BETA = { id: 8, name: 'Other' };
-const signedIn = (active, others = []) => ({ signedIn: true, data: { active, others } });
-const pass = (ws = ACME, hoursLeft = 12) => ({
-  token: TOKEN, prefix: 'vmp_SECR', vendors: ['openai'], base_urls: { openai: 'https://uat.varic.ai/llm/openai' },
-  expires_at: new Date(Date.now() + hoursLeft * 3600e3).toISOString(), spend_cap_usd: 25, workspace: ws,
-});
-const res = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
-
-function harness(over = {}) {
-  const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teampass-test-'));
-  const h = {
-    appDir, admitted: true, ws: signedIn(ACME), mint: (ws) => res(201, pass(ws)),
-    keys: { signedIn: true, data: { keys: [{ provider: 'openai', label: 'OpenAI' }] } },
-    server: { signedIn: true, data: { connected: false } },
-    pushes: [], hosted: [], logs: [], timers: [], pushAnswer: () => res(200, {}), switched: 0, keysRead: [],
-  };
-  h.tp = teampass.create({
-    appDir,
-    baseUrl: () => LOCAL,
-    hostToken: () => 'HOST',
-    admitted: () => h.admitted,
-    read: async (kind, id, wsId) => {
-      assert.ok(['workspaces', 'aiKeys', 'endpoint'].includes(kind), kind);
-      if (kind === 'workspaces') return h.ws;
-      if (kind === 'endpoint') return h.server;
-      // The workspace `run` just read from the server's own list: never asked for again.
-      assert.equal(typeof wsId, 'object', 'a pass read names a vetted workspace');
-      h.keysRead.push(wsId.id);
-      return h.keys;
-    },
-    send: async (method, pathname) => {
-      h.hosted.push(`${method} ${pathname}`);
-      const id = Number(pathname.split('/')[4]);
-      return method === 'POST' ? h.mint({ id, name: id === 7 ? 'Acme' : 'Other' }) : res(204, null);
-    },
-    fetch: async (url, opts) => {
-      const answer = h.pushAnswer();
-      if (answer instanceof Error) throw answer;
-      h.pushes.push({ url, headers: opts.headers, body: JSON.parse(opts.body), method: opts.method });
-      return answer;
-    },
-    log: (line) => h.logs.push(line),
-    switched: () => { h.switched += 1; },
-    setTimeout: (fn, ms) => { const t = { fn, ms }; h.timers.push(t); return t; },
-    clearTimeout: (t) => { h.timers = h.timers.filter((x) => x !== t); },
-    ...over,
-  });
-  h.fire = async () => { h.timers.sort((a, b) => a.ms - b.ms); const due = h.timers.shift(); await due.fn(); };
-  return h;
-}
+const { LOCAL, TOKEN, ACME, BETA, signedIn, pass, res, harness } = require('./teampass_kit');
 
 test('signed in: mints the active workspace\'s pass and pushes it with the host token', async () => {
   const h = harness();
@@ -140,7 +87,7 @@ test('a pass with time left is not minted again; a workspace left is revoked, th
   await h.tp.refresh();
   await h.tp.refresh();
   assert.deepEqual(h.hosted, ['POST /api/devtools/workspaces/7/team-pass/'], 'one mint');
-  assert.equal(h.pushes.length, 1, 'nothing changed: nothing pushed again');
+  assert.equal(h.pushes.length, 2, 'the held pass is handed over again: the backend may have lost it');
   h.ws = signedIn(BETA);
   await h.tp.refresh();
   assert.deepEqual(h.hosted.slice(1), ['DELETE /api/devtools/workspaces/7/team-pass/', 'POST /api/devtools/workspaces/8/team-pass/']);
@@ -170,6 +117,47 @@ test('a switch keeps every pass: nothing is revoked or minted, only the active o
   const { body } = h.pushes.at(-1);
   assert.deepEqual([body.workspace, body.others.map((o) => o.workspace)], [BETA, [ACME]]);
   assert.equal(h.switched, 2);
+});
+
+test('the team’s default edited in place (same id, another revision) mints again; an unchanged one does not', async () => {
+  const h = harness();
+  const made = (rev) => (ws) => res(201, { ...pass(ws), server: {}, harness: { id: 'ours', name: 'Ours' }, harness_rev: rev });
+  h.ws = signedIn({ ...ACME, harness: 'ours', rev: 'r1' });
+  h.mint = made('r1');
+  await h.tp.refresh();
+  await h.tp.refresh();
+  assert.equal(h.hosted.length, 1, 'same id, same revision: the pass held stands');
+  h.ws = signedIn({ ...ACME, harness: 'ours', rev: 'r2' });
+  h.mint = made('r2');
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2, 'a teammate edited it: minted again');
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2);
+  // A server that names no revision (older than this) says nothing: never a mint on every refresh.
+  h.ws = signedIn({ ...ACME, harness: 'ours' });
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2);
+});
+
+test('the team’s GitHub connected, refused or removed since the mint mints again, and the pass that lists it is pushed', async () => {
+  const h = harness();
+  const made = (github) => (ws) => res(201, { ...pass(ws), server: {}, github });
+  h.ws = signedIn({ ...ACME, githubRev: '' });
+  h.mint = made({});
+  await h.tp.refresh();
+  await h.tp.refresh();
+  assert.equal(h.hosted.length, 1, 'none then, none now: the pass held stands');
+  const listed = { connection_id: 12, name: 'GitHub', usable: true, url: 'https://uat.varic.ai/llm/github/read', rev: 'g1' };
+  h.ws = signedIn({ ...ACME, githubRev: 'g1' });
+  h.mint = made(listed);
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2, 'a teammate connected GitHub: minted again');
+  assert.deepEqual(h.pushes.at(-1).body.pass.github, listed);
+  await h.tp.refresh();
+  // A server that names no revision (older than this) says nothing: never a mint on every refresh.
+  h.ws = signedIn(ACME);
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2);
 });
 
 test('a team key moved in another workspace re-mints that workspace\'s pass, read for it', async () => {
@@ -290,7 +278,7 @@ test('a refused re-mint keeps the pass that still works; not_member drops it', a
   await h.tp.refresh();
   h.mint = () => res(429, { detail: 'slow down' });
   await h.tp.refresh();
-  assert.equal(h.pushes.length, 1, 'nothing new pushed: the held pass stands');
+  assert.equal(h.pushes.at(-1).body.pass.token, TOKEN, 'the held pass stands');
   h.mint = () => res(403, {});
   await h.tp.refresh();
   assert.deepEqual(h.pushes.at(-1).body, { workspace: ACME, pass: null, reason: 'not_member', others: [] });

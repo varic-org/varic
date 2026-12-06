@@ -35,6 +35,7 @@ from .harness_cli import (  # noqa: F401
     host_command,
     tools_file,
 )
+from .login import openrouter_models
 from .proc import FLAGS, base_env  # noqa: F401
 
 PI_EXTRAS = ['codemode', 'tool_search']
@@ -69,14 +70,17 @@ class Pi:
     def __init__(self, argv=None):
         self.argv = argv
         self.session_id = None
-        self.files = []
+        self.files, self.provider = [], ''
 
     def spawn_args(self, agent, login, home, resume=None):
-        for name, text in login.files.items():
-            if name == 'models.json' and agent.get('effort'):
-                text = _reasoning(text)
+        files = dict(login.files)
+        if agent.get('effort') and 'models.json' in files:
+            files['models.json'] = _reasoning(files['models.json'])
+        if login.provider == 'openrouter' and agent['model']:  # after: no effort reaches it
+            files['models.json'] = openrouter_models(agent['model'], files.get('models.json'))
+        for name, text in files.items():
             Path(home, name).write_text(text)
-        self.files = list(login.files)
+        self.files, self.provider = list(files), login.provider
         # `--session-id` opens the chat's session, or creates it on the first message. Pi keeps
         # the history, compacts it, and switches models inside it.
         self.session_id = resume or f'varic-{uuid.uuid4().hex}'
@@ -138,7 +142,7 @@ class Pi:
             return m.get('model')
 
     def steps(self, e):
-        step = events.map_event(e)
+        step = events.map_event(e, self.provider)
         return [*events.thinking(e), *([step] if step else [])]
 
     def done(self, e):

@@ -38,7 +38,7 @@ test('no platform key: nothing names a fallback past the team', () => {
 test('the composer shows the note beside the model picker, from the server\'s key sources', () => {
   assert.match(read('../src/pages/DevToolsPage/ChatTab/composerModeRow.tsx'), /\{teamKeyNote && <Text[^>]*>\{teamKeyNote\}<\/Text>\}/)
   const models = read('../src/pages/DevToolsPage/ChatTab/modelState.ts')
-  assert.match(models, /setKeySources\(\{ sources: withTeamServer\(d\.key_sources \?\? \{\}, teamServer\), ws: d\.team_workspace\?\.name \?\? '' \}\)/)
+  assert.match(models, /setKeySources\(\{ sources: withTeamServer\(d\.key_sources \?\? \{\}, teamServer\), ws: d\.team_workspace\?\.name \?\? '', linked: !!d\.team_workspace \}\)/)
   assert.match(read('../src/pages/DevToolsPage/ChatTab/index.tsx'), /teamNote\(sendingRow \? keySources\.sources\?\.\[sourceKey\(sendingRow\)\] : undefined, keySources\.ws, sendingRow\?\.source === 'team'\)/)
 })
 
@@ -125,7 +125,7 @@ test('key sources not answered yet: the composer waits, it never reads them as n
   assert.equal(K.withTeam(['anthropic'], null), null)
   assert.equal(K.withTeam(undefined, null), undefined)
   const models = read('../src/pages/DevToolsPage/ChatTab/modelState.ts')
-  assert.match(models, /const NO_SOURCES: KeySources = \{ sources: null, ws: '' \}/)
+  assert.match(models, /const NO_SOURCES: KeySources = \{ sources: null, ws: '', linked: false \}/)
   assert.match(models, /setKeySources\(NO_SOURCES\)/)
 })
 

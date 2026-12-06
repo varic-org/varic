@@ -1,16 +1,28 @@
 #!/usr/bin/env bash
 # varic — this self-hosted varic server (R679). /usr/local/bin/varic links to the current
-# release's copy, so it is always the running version's.
-#
-#   varic status                      what runs, its version, health
-#   varic version                     the current (and previous) release
-#   varic update [install options]    the newest release from get.varic.ai, rolls back on failure
-#   varic update --version X          that release instead
-#   varic rollback [--yes]            back to the previous release (and its pre-update backup)
-#   varic worker add                  run a worker on this machine too
-#   varic logs [service...]           follow the logs
-#   varic backup | restore-backup F | set-domain --domain D --email E | admin-reset EMAIL
+# release's copy, so it is always the running version's. The commands: usage() below.
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+varic: this self-hosted varic server. Commands that change it need sudo.
+
+  varic status                      what runs, its version, health
+  varic version                     the current (and previous) release
+  varic update [install options]    the newest release from get.varic.ai; rolls back on failure
+  varic update --version X          that release instead
+  varic rollback [--yes]            back to the previous release (and its pre-update backup)
+  varic start                       start, or restart after editing /etc/varic/varic.env
+  varic worker add                  run a worker on this machine too
+  varic logs [-f] [service...]      follow the logs; in a pipe: the last 24 hours, then stop
+                                    (-f follows there too). e.g. varic logs backend | grep code=
+  varic backup                      back up the database and data now (/var/lib/varic/backups)
+  varic restore-backup FILE         replace the database and data with that backup
+  varic set-domain --domain D --email E [--skip-dns-check]   move a trial server to a domain, HTTPS
+  varic admin-reset EMAIL           set a new password for that admin (asks for it, hidden)
+  varic help                        this list
+EOF
+}
 
 REPO_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 cd "$REPO_DIR"
@@ -51,7 +63,12 @@ case "$cmd" in
   worker|box)
     [ "${1:-}" = add ] || die "usage: varic worker add"
     box_add ;;
-  logs) dc logs -f --tail=200 "$@" ;;
+  logs)
+    # Following never ends, so a pipe (| grep) gets the last day and an end instead.
+    follow=0
+    [ ! -t 1 ] || follow=1
+    case "${1:-}" in -f|--follow) follow=1; shift ;; esac
+    if [ "$follow" = 1 ]; then dc logs -f --tail=200 "$@"; else dc logs --since 24h "$@"; fi ;;
   backup) require_root; backup_now ;;
   restore-backup)
     require_root
@@ -60,11 +77,12 @@ case "$cmd" in
   set-domain) set_domain "$@" ;;
   admin-reset)
     require_root
-    dc run --rm -T backend python manage.py bootstrap_admin --email "${1:?usage: varic admin-reset <email>}" --reset-password </dev/null ;;
+    admin_reset "${1:?usage: varic admin-reset <email>}" ;;
   _setup) setup_release "$@" ;;
   _apply) apply_release ;;
   start|_ensure) ensure_release ;;
+  help|-h|--help) usage ;;
   *)
-    sed -n '2,13p' "$REPO_DIR/infra/selfhost/varic" | sed 's/^# \{0,1\}//'
+    usage >&2
     exit 1 ;;
 esac

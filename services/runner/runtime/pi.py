@@ -1,5 +1,5 @@
 """The pi runtime: tickets on the user's own server (D2, docs/private/ANY_MODEL_PLAN.md) and
-on a hosted vendor pi speaks natively (Gemini).
+on a hosted vendor pi reaches (`HOSTED_SERVERS`: Gemini, OpenRouter).
 
 Two catalog dialects run here, on the pinned pi CLI (`@earendil-works/pi-coding-agent`,
 AGENT_PI_VERSION in infra/scripts/cli_versions.env) -- the same CLI agents run on:
@@ -66,6 +66,18 @@ PI_API = {
 }
 #: Where pi's google-generative-ai API is served; the relay's google base ends the same way.
 GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
+#: The hosted vendors pi runs, by provider: (the vendor's own base URL, the wire it is spoken
+#: to on -- a `PI_API` key). Under a box the base is Varic's relay instead, the wire the same.
+#: One with no row has no route on this runner: its run is refused by name, and its key is
+#: sent to no other vendor's address.
+HOSTED_SERVERS = {
+    'google': (GOOGLE_BASE_URL, 'google'),
+    'openrouter': ('https://openrouter.ai/api/v1', 'chat-completions'),
+}
+NO_ROUTE = (
+    '{model} is a model on {provider}, which ticket runs cannot reach yet — choose another '
+    'in Settings → AI. No other model is run in its place.'
+)
 #: The seam's claude-shaped tool names -> pi's own.
 PI_TOOLS = {
     'Read': ('read',),
@@ -95,6 +107,17 @@ def server_from(creds) -> dict:
     return server if isinstance(server, dict) and server.get('base_url') else {}
 
 
+def hosted_server(creds, provider: str) -> dict | None:
+    """Where a hosted vendor's model is served and the key it is called with: the vendor's own
+    address, or under a box Varic's relay and a job token. None for a vendor with no address."""
+    if provider not in HOSTED_SERVERS:
+        return None
+    base_url, wire = HOSTED_SERVERS[provider]
+    relay = ((creds or {}).get('llm_base_urls') or {}).get(provider)
+    token = _creds.provider_key_from(creds, provider)
+    return {'base_url': relay or base_url, 'token': token, 'wire': wire}
+
+
 def models_json(server: dict, model: str) -> dict:
     """pi's provider `endpoint` for this one model: where it is, on which wire, and the key
     as an env reference."""
@@ -118,7 +141,8 @@ def models_json(server: dict, model: str) -> dict:
 
 def bare(model: str) -> str:
     """The id the server knows: the `endpoint/` namespace off (what follows is the server's
-    own id, `openai/gpt-oss-20b` included), else a typed `<provider>/` prefix off."""
+    own id, `openai/gpt-oss-20b` included), else a typed `<provider>/` prefix off -- ONE: an
+    `openrouter/anthropic/x` is `anthropic/x` to OpenRouter."""
     model = model or ''
     if model.startswith(_catalog.ENDPOINT_PREFIX):
         return model.removeprefix(_catalog.ENDPOINT_PREFIX)
@@ -308,8 +332,8 @@ class PiRuntime:
         `env` comes from `child_env`."""
         if not self.available():
             raise OSError(
-                f"'{self._binary()}' not found on PATH -- the pi runtime, which runs Gemini "
-                'and models on your own server, is unavailable on this machine'
+                f"'{self._binary()}' not found on PATH -- the pi runtime, which runs Gemini, "
+                'OpenRouter and models on your own server, is unavailable on this machine'
             )
         if env and env.get('PI_CODING_AGENT_DIR'):
             link_helpers(shutil.which(self._binary()), env['PI_CODING_AGENT_DIR'])

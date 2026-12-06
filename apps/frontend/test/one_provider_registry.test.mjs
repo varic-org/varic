@@ -22,11 +22,17 @@ const R = await loadTs('../src/providers/registry.ts')
 const read = rel => readFileSync(join(SRC, rel), 'utf8')
 const IDS = new Set(R.REGISTRY.map(p => p.id))
 
-test('the registry: every provider once, OpenRouter in it and hidden', () => {
+test('the registry: every provider once, and every one offered', () => {
   assert.equal(IDS.size, R.REGISTRY.length)
-  assert.ok(IDS.has('openrouter'))
-  assert.deepEqual(R.PROVIDERS.map(p => p.id), ['anthropic', 'openai', 'google', 'endpoint'])
-  assert.deepEqual(R.PROVIDERS.map(p => p.label), ['Claude', 'OpenAI', 'Gemini', 'My model'])
+  assert.deepEqual(R.PROVIDERS.map(p => p.id), ['anthropic', 'openai', 'google', 'openrouter', 'endpoint'])
+  assert.deepEqual(R.PROVIDERS.map(p => p.label), ['Claude', 'OpenAI', 'Gemini', 'OpenRouter', 'My model'])
+  assert.deepEqual(R.REGISTRY.filter(p => p.hidden), [])
+})
+
+test('Automatic tries a gateway after every vendor’s own Decisions API', () => {
+  const order = R.PROVIDERS.filter(p => p.decides).sort((a, b) => a.decides.rank - b.decides.rank)
+  assert.deepEqual(order.map(p => p.id), ['openai', 'openrouter'])
+  assert.deepEqual(order.map(p => !!p.live_models), order.map(p => !!p.live_models).sort())
 })
 
 test('a personal plan is a Claude subscription or a ChatGPT sign-in, and nothing else', () => {
@@ -34,20 +40,23 @@ test('a personal plan is a Claude subscription or a ChatGPT sign-in, and nothing
   assert.deepEqual(personal, ['anthropic:subscription', 'openai:chatgpt'])
 })
 
-const view = (scope, methods) => ({ scope, providers: [...IDS].filter(id => id !== 'openrouter').map(id => ({ id, label: id, methods: methods[id] ?? ['api_key'] })) })
+const view = (scope, methods) => ({ scope, providers: [...IDS].map(id => ({ id, label: id, methods: methods[id] ?? ['api_key'] })) })
 
 test('a draft (a project not yet created) is offered every provider, but no ChatGPT sign-in', () => {
   const v = view('project', { anthropic: ['api_key', 'subscription'], openai: ['api_key', 'chatgpt'], endpoint: ['server'] })
   const rows = R.scopedRows(v, { draft: true })
-  // The user's own server first, then vendors by name (R585): My model, Claude, Gemini, OpenAI.
-  assert.deepEqual(rows.map(r => r.def.id), ['endpoint', 'anthropic', 'google', 'openai'])
+  // The user's own server first, then vendors by name (R585): My model, Claude, Gemini, OpenAI, OpenRouter.
+  assert.deepEqual(rows.map(r => r.def.id), ['endpoint', 'anthropic', 'google', 'openai', 'openrouter'])
   assert.deepEqual(rows.find(r => r.def.id === 'openai').methods, ['api_key'])
   assert.deepEqual(rows.find(r => r.def.id === 'anthropic').methods, ['api_key', 'subscription'])
 })
 
 test('a hidden provider is never drawn, even if a server offers it', () => {
   const v = { scope: 'team', providers: [{ id: 'openrouter', label: 'OpenRouter', methods: ['api_key'] }, { id: 'google', label: 'Gemini', methods: ['api_key'] }] }
-  assert.deepEqual(R.scopedRows(v).map(r => r.def.id), ['google'])
+  assert.deepEqual(R.scopedRows(v).map(r => r.def.id), ['google', 'openrouter'])
+  const def = R.providerDef('openrouter')  // none is hidden today: the mechanism, on one switched off
+  def.hidden = true
+  try { assert.deepEqual(R.scopedRows(v).map(r => r.def.id), ['google']) } finally { def.hidden = false }
 })
 
 test('the dialog opened for one provider draws that one, My model included', () => {

@@ -57,6 +57,8 @@ _BASE_URLS = {
     # server the project pointed at, so an empty URL means "no server connected" — a
     # refusal with something to press — not a broken vendor quietly posting somewhere.
     'endpoint': ('VARIC_ENDPOINT_BASE_URL', ''),
+    # The root: `_base_url` drops a trailing `/v1` and the wire adds its own.
+    'openrouter': ('VARIC_OPENROUTER_BASE_URL', 'https://openrouter.ai/api'),
 }
 
 #: The other half of that empty default: the sentence a project with no server connected
@@ -231,6 +233,7 @@ _WHO = {
     'openai': 'OpenAI',
     'google': 'Google',
     'endpoint': 'your server',
+    'openrouter': 'OpenRouter',
 }
 
 #: Where a rejected key is replaced, for the far ends whose key is not on Integrations.
@@ -285,6 +288,10 @@ def _refuse_http(provider, resp, forced_shape=False):
 #: envelope, redacted and capped (`_words`): the vendor's own sentence, which is the one
 #: fact a person can act on when the class alone ("denied", "no quota") does not say why.
 ANSWERED = '{who} answered {code} — retry, and check that server’s own log for the reason.'
+#: The same, of a hosted vendor: there is no log of it the user can read, and a 4xx is its
+#: answer to THIS request (a model id it does not know) -- sent again, it answers the same.
+ANSWERED_HOSTED = '{who} answered {code} — retry in a moment.'
+REFUSED_REQUEST = '{who} refused this request ({code}).'
 
 
 SPENT_THINKING = (  # measured (D2): qwen3:8b at 4096 thinks the whole budget, writes nothing

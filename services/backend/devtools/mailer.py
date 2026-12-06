@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 
 RESEND_ENDPOINT = 'https://api.resend.com/emails'
 TIMEOUT_SECONDS = 10
+# Mail is drawn on white, in the default palette's light values: packages/ui's accent.solid,
+# fg.onAccent, fg.default, fg.muted (Iris). Copies, checked by `npm run check:palettes`.
+EMAIL_COLOURS = {'accent': '#5E5CE6', 'on_accent': '#FFFFFF', 'text': '#171A2C', 'muted': '#5F6584'}
 
 
 def is_configured() -> bool:
@@ -29,6 +32,9 @@ def is_configured() -> bool:
     developer poking at endpoints should never be able to spend it. The dev email
     code already lets every flow complete without mail; sending as well buys nothing
     and costs deliverability for real users.
+
+    The self-host installer mirrors the key check in bash to say "email is not set up"
+    (setup_release, infra/scripts/selfhost/release.sh): a second provider changes both.
     """
     if bool(getattr(settings, 'VARIC_DEV_EMAIL_CODE', '')) and settings.DEBUG:
         return False
@@ -77,16 +83,17 @@ def send_verification_email(to: str, code: str, link: str) -> bool:
     reading mail on a phone while signing up on a laptop, which is the common case
     and the one a link-only flow dead-ends.
     """
+    c = EMAIL_COLOURS
     html = f"""
-      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:15px;color:#151310">
+      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:15px;color:{c['text']}">
         <p>Confirm your email to finish setting up varic.</p>
         <p style="margin:24px 0">
-          <a href="{link}" style="background:#3D7A58;color:#fff;padding:10px 18px;
+          <a href="{link}" style="background:{c['accent']};color:{c['on_accent']};padding:10px 18px;
              border-radius:6px;text-decoration:none;font-weight:600">Confirm email</a>
         </p>
-        <p style="color:#5D5850">Or enter this code: <strong
+        <p style="color:{c['muted']}">Or enter this code: <strong
            style="font-size:20px;letter-spacing:2px">{code}</strong></p>
-        <p style="color:#5D5850;font-size:13px">If you did not sign up for varic,
+        <p style="color:{c['muted']};font-size:13px">If you did not sign up for varic,
            you can ignore this — no account is active until it is confirmed.</p>
       </div>
     """

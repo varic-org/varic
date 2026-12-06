@@ -100,8 +100,8 @@ interface VaricBridge {
   // active hosted workspace. `id` names a chat ('messages') or a Test server run
   // ('endpointRun', with `after`, the rows after it). Rows for a list, data for one record; no
   // cookie or token. `at`: offline, the team's last answer and when. Absent on a shell older
-  // than contract 20; 'endpoint' and 'endpointRun' need 21.
-  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'workspace' | 'conversations' | 'messages',
+  // than contract 20; 'endpoint' and 'endpointRun' need 21, 'teamHarnesses' 22.
+  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages',
     id?: string, after?: number) => Promise<{
     signedIn: boolean
     rows?: unknown[]

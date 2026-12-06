@@ -159,9 +159,10 @@ def create_project(request, data: ProjectCreate):
         if data.workspace_id is not None:
             raise
         workspace = _auto_create_workspace(request)
-    from .credentials import refuse_github_token
+    from .credentials import _refuse_refused_gateway_keys, refuse_github_token
 
     refuse_github_token(data)
+    _refuse_refused_gateway_keys(data.provider_keys)
     if data.execution_mode not in Project.ExecutionMode.values:
         raise HttpError(400, f'Invalid execution_mode: {data.execution_mode}')
     if data.execution_mode == 'local' and not local_box.on_this_computer():

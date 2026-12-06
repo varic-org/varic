@@ -29,7 +29,7 @@ def revoke(token):
 
 def _join(upstream, rest) -> str:
     """The upstream URL of a request path. An upstream that ends in /v1 takes a path that starts
-    with it too once: an Anthropic-API client adds /v1 itself (Claude on OpenRouter, in Pi)."""
+    with it too once: an Anthropic-API client adds /v1 itself."""
     if upstream.endswith('/v1') and rest.startswith('v1/'):
         rest = rest[3:]
     return f'{upstream}/{rest}'

@@ -14,7 +14,8 @@ from .credresolve import model_keys, route_for
 #: The Decisions APIs a project can use, in Automatic's order, from the registry
 #: (`providers.deciders`). Served on the project, so the settings card renders from it.
 OPTIONS = providers.deciders()
-JEV, LUNA = (o['id'] for o in OPTIONS)
+_BY_PROVIDER = {o['provider']: o['id'] for o in OPTIONS}
+JEV, LUNA = _BY_PROVIDER['openrouter'], _BY_PROVIDER['openai']
 TIMEOUT = 20
 TOOL_CONTEXT = (
     'A coding agent is working in its repository, which is its working folder. It wants '
@@ -154,14 +155,11 @@ def predicate(project, instructions: str, fields: dict, workspace=None) -> float
 def _llm(model, key, prompt) -> dict:
     from llm_core.providers import vendor_complete
 
-    provider, name = model.split('/', 1)
-    vendor, base = (
-        ('endpoint', route_for('openrouter', key, root=True) or 'https://openrouter.ai/api/v1')
-        if provider == 'openrouter'
-        else (provider, None)
-    )
-    text = vendor_complete.complete(vendor, name, key, prompt, max_tokens=300, timeout=TIMEOUT,
-                                    base_url=base).text  # fmt: skip
+    # The whole `<provider>/<id>`: the vendor takes its own prefix off, once, so a gateway's
+    # `anthropic/claude-x` reaches it intact (`vendor_complete.wire_model`).
+    provider = model.split('/', 1)[0]
+    text = vendor_complete.complete(provider, model, key, prompt, max_tokens=300, timeout=TIMEOUT,
+                                    base_url=route_for(provider, key, root=True) or None).text  # fmt: skip
     found = re.search(r'\{[^{}]*\}', text or '')
     try:
         return json.loads(found.group(0)) if found else {}

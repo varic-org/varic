@@ -76,6 +76,40 @@ class Install(base.Install):
         self.assertIn('--registry-token-file', r.stderr)
         self.assertNotIn('docker login', self.calls())
 
+    def test_an_expired_token_given_up_front_does_not_block_the_public_images(self):
+        # Prod kept a token file from before the images went public; once it expired, every
+        # release stopped at the login (2026-12-06, v1.0.4). The public images need none.
+        f = os.path.join(self.dir, 'token')
+        with open(f, 'w') as fh:
+            fh.write(TOKEN + '\n')
+        r = self.run_install('0.3.0', '--trial', '--registry-token-file', f, LOGIN_RC='1')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('pulling without one', r.stderr)
+        self.assertNotIn(TOKEN, r.stdout + r.stderr)
+        log = self.calls()
+        self.assertNotIn(TOKEN, log)
+        cfg = re.search(r'login-config (\S+)', log).group(1)
+        self.assertNotIn(f'pull-config {cfg}', log, 'pulled without the refused login')
+        self.assertFalse(os.path.exists(cfg))
+        for img in release('1').values():
+            self.assertIn(img['digest'], log)
+
+    def test_the_public_images_pull_with_no_home_set(self):
+        # varic-deploy runs the update in a systemd-run unit with no HOME (2026-12-06, v1.0.4).
+        r = self.run_install('0.3.0', '--trial', HOME=None)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('parameter not set', r.stderr)
+
+    def test_an_expired_token_with_private_images_still_fails_the_pull(self):
+        f = os.path.join(self.dir, 'token')
+        with open(f, 'w') as fh:
+            fh.write(TOKEN + '\n')
+        r = self.run_install(
+            '0.3.0', '--trial', '--registry-token-file', f, LOGIN_RC='1', PULL_RC='auth'
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('--registry-token-file', r.stderr)
+
     def test_r679_pulled_images_must_pass_signature_verification(self):
         r = self.run_install('0.3.0', '--trial')
         self.assertEqual(r.returncode, 0, r.stderr)

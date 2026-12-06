@@ -61,8 +61,8 @@ def journey(api, repo, openai_port, stub_dir):
     gpt = _project(api, repo, 'e2e-gpt', harness_id='codex')
     s, listed = api.call('GET', f'/harnesses/?project_id={gpt}')
     base.check(
-        'GET harnesses/ says chat runs every runtime here: claude, codex, endpoint, pi',
-        s == 200 and sorted(listed.get('chat_runtimes') or []) == ['claude', 'codex', 'endpoint', 'pi'],
+        'GET harnesses/ says chat runs every runtime here: claude, codex, endpoint, openrouter, pi',
+        s == 200 and sorted(listed.get('chat_runtimes') or []) == ['claude', 'codex', 'endpoint', 'openrouter', 'pi'],
         f'{s} {listed.get("chat_runtimes") if s == 200 else listed}',
     )  # fmt: skip
 

@@ -26,7 +26,7 @@ const compile = (src, name, edit = (s) => s) => {
 // The leaf's one runtime specifier is the address predicate it shares with Integrations and
 // the node's picker, pointed at that util compiled here (source_picker.test.mjs does the same).
 const IS_SOURCE = compile('../src/utils/isSource.ts', 'isSource.mjs')
-const { chatSources, defaultSelection, listedOnly } = await import(compile(
+const { chatSources, defaultSelection, listedOnly, GITHUB_SOURCE_LINE, teamGithubLine } = await import(compile(
   '../src/pages/DevToolsPage/ChatTab/chatSources.ts', 'chatSources.mjs',
   s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`),
 ))
@@ -35,16 +35,35 @@ const row = (id, integration, name, public_config, enabled = true) => ({ id, int
 const logs = row(1, 'http', 'logs', { transport: 'http', url: 'https://logs.example.test/v1' })
 const warehouse = row(2, 'database', 'warehouse', { engine: 'postgres', host: 'db.internal', port: '5432', database: 'app' })
 const parked = row(3, 'database', 'parked', { engine: 'postgres', host: 'old.internal', database: 'app' }, false)
-const github = row(4, 'github', 'github', { repo: 'o/r' })
+const github = { ...row(4, 'github', 'GitHub', { repo: 'o/r' }), state: 'valid' }
 const slack = row(5, 'slack', 'slack', {})
 const piped = row(6, 'http', 'piped', { transport: 'stdio', url: 'https://piped.example.test' })
 const all = [slack, warehouse, github, parked, logs, piped]
 
 test('a connected database is listed beside the sources, with its host under its name', () => {
-  assert.deepEqual(chatSources(all), [
+  assert.deepEqual(chatSources(all.filter(c => c !== github)), [
     { id: '1', name: 'logs', host: 'logs.example.test' },
     { id: '2', name: 'warehouse', host: 'db.internal' },
   ])
+})
+
+// The connected GitHub account is a source of its own: chat reads the repositories it can see.
+test('a connected GitHub account is listed, saying what a tick lets chat read', () => {
+  assert.deepEqual(chatSources([slack, github]), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE }])
+  assert.match(GITHUB_SOURCE_LINE, /repositories this account can read/)
+})
+
+test('it is ticked by default, like every other row', () => {
+  assert.deepEqual(defaultSelection([github]), ['4'])
+})
+
+test('a GitHub account switched off, refused or expired is not offered', () => {
+  for (const dead of [{ ...github, enabled: false }, { ...github, state: 'invalid' }, { ...github, state: 'expired' }]) {
+    assert.deepEqual(chatSources([dead]), [])
+  }
+  for (const state of ['unchecked', 'stored']) {
+    assert.equal(chatSources([{ ...github, state }]).length, 1, `${state} is usable, so it is offered`)
+  }
 })
 
 test('a database turned off in Integrations is not listed — no turn would query it', () => {
@@ -54,7 +73,7 @@ test('a database turned off in Integrations is not listed — no turn would quer
 
 test('a row is a database by its integration, never by carrying a host', () => {
   const hosted = row(7, 'ssh', 'bastion', { host: 'bastion.internal' })
-  assert.deepEqual(chatSources([hosted, github, slack]), [])
+  assert.deepEqual(chatSources([hosted, slack]), [])
 })
 
 test('a source the client cannot dial is still not listed', () => {
@@ -62,7 +81,7 @@ test('a source the client cannot dial is still not listed', () => {
 })
 
 test('with nothing chosen, every listed row is ticked — the database included', () => {
-  assert.deepEqual(defaultSelection(all), ['1', '2'])
+  assert.deepEqual(defaultSelection(all), ['4', '1', '2'])
 })
 
 test('a database row with no config at all is listed with an empty host, not a crash', () => {
@@ -74,7 +93,7 @@ test('a database row with no config at all is listed with an empty host, not a c
 // picker has no row to untick, so the ghost is dropped before it is counted or sent.
 test('an id that is no longer a listed row is dropped from the selection', () => {
   const listed = chatSources(all)
-  assert.deepEqual(listedOnly(['2', '21', '1', '3'], listed), ['2', '1'])
+  assert.deepEqual(listedOnly(['2', '21', '1', '3', '4'], listed), ['2', '1', '4'])
   assert.deepEqual(listedOnly([], listed), [])
 })
 
@@ -85,4 +104,34 @@ test('while the list is unknown the selection is left exactly as stored', () => 
 test('nobody having narrowed stays "nobody has narrowed"', () => {
   assert.equal(listedOnly(null, chatSources(all)), null)
   assert.equal(listedOnly(null, null), null)
+})
+
+// In the desktop app the TEAM'S GitHub (connected on its Varic server, read through it) is a
+// row too: its own id, and a line saying whose it is. This computer's own GitHub wins.
+const team = { id: 'team-12', name: 'GitHub', usable: true }
+
+test('the team’s GitHub is a row when this computer has none of its own, labelled as the team’s', () => {
+  assert.deepEqual(chatSources([slack, logs], team, 'Acme'), [
+    { id: 'team-12', name: 'GitHub', host: 'Acme’s GitHub · the repositories it can read' },
+    { id: '1', name: 'logs', host: 'logs.example.test' },
+  ])
+  assert.equal(teamGithubLine('Acme'), 'Acme’s GitHub · the repositories it can read')
+  assert.deepEqual(defaultSelection([logs], team), ['team-12', '1'])
+  // A stored tick on it survives while it is listed, and is dropped once it is not.
+  assert.deepEqual(listedOnly(['team-12', '9'], chatSources([logs], team, 'Acme')), ['team-12'])
+  assert.deepEqual(listedOnly(['team-12'], chatSources([logs], null)), [])
+})
+
+test('this computer’s own GitHub wins: one GitHub row, never two', () => {
+  assert.deepEqual(chatSources([github], team, 'Acme'), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE }])
+  // Its own, refused by GitHub, is still the one the turn names: the team's is not offered beside it.
+  assert.deepEqual(chatSources([{ ...github, state: 'invalid' }], team, 'Acme'), [])
+  // Switched off, it acts for nothing, so the team's is the source.
+  assert.deepEqual(chatSources([{ ...github, enabled: false }], team, 'Acme').map(s => s.id), ['team-12'])
+})
+
+test('a team GitHub that cannot be read, or none, is no row', () => {
+  assert.deepEqual(chatSources([logs], { ...team, usable: false }, 'Acme').map(s => s.id), ['1'])
+  assert.deepEqual(chatSources([logs], null, 'Acme').map(s => s.id), ['1'])
+  assert.deepEqual(chatSources([logs]).map(s => s.id), ['1'])
 })

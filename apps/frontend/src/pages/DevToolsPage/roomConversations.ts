@@ -24,6 +24,8 @@ function useRoomConversations(
   // list, and the pill lives outside ChatTab — so the parent owns it.
   const roomStreamId = typeof selectedStream === 'number' ? selectedStream : null
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  // Whose chats `conversations` holds: it stays the last scope's until this one's list lands.
+  const [conversationsFor, setConversationsFor] = useState<ChatScope | null>(null)
   const sortConversations = (list: ConversationSummary[]): ConversationSummary[] =>
     [...list].sort((a, b) => {
       if (a.pinned === b.pinned) return new Date(b.latest_activity).getTime() - new Date(a.latest_activity).getTime()
@@ -41,6 +43,7 @@ function useRoomConversations(
       .then(list => {
         const sorted = sortConversations(list)
         setConversations(sorted)
+        setConversationsFor(scope)
         return sorted
       })
       .catch((): ConversationSummary[] | null => null)
@@ -77,7 +80,7 @@ function useRoomConversations(
   const [pendingFreshChat, setPendingFreshChat] = useState(false)
 
   return {
-    roomStreamId, conversations, setConversations, refreshConversations,
+    roomStreamId, conversations, conversationsFor, setConversations, refreshConversations,
     handlePinConversation, newChatToken, newChatTokenRef, requestNewChat,
     pendingFreshChat, setPendingFreshChat,
   }

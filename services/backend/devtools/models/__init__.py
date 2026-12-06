@@ -14,6 +14,7 @@ from .accounts import (
     WorkspaceDomain,
     WorkspaceInvite,
     WorkspaceMembership,
+    WorkspaceModelUse,
 )
 from .agents import (
     Agent,
@@ -110,6 +111,7 @@ __all__ = [
     'WorkspaceDomain',
     'WorkspaceInvite',
     'WorkspaceMembership',
+    'WorkspaceModelUse',
     'generate_runner_token',
     'generate_worker_host_token',
 ]

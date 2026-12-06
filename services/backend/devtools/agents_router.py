@@ -3,14 +3,15 @@ from __future__ import annotations
 from agents_core import routing
 from agents_core.models import FASTISH
 
-from . import agents_login, decide, execution
-
-OPENROUTER = 'https://openrouter.ai/api/v1'
+from . import agents_login, decide, execution, providers
 
 
 def fast(ctx, provider: str, agent_model: str = '') -> str:
-    """The quickest model on this provider: the curated fast pick (a free one when the agent runs
-    free), else a fast-sounding live model, else the agent's own."""
+    """The quickest model on this provider: the catalog's fast pick, else a fast-sounding live
+    model, else the agent's own. On a provider whose models are looked up live (a gateway) it
+    is the agent's own: the key is never spent on a model its owner did not choose."""
+    if providers.BY_ID.get(provider, {}).get('live_models'):
+        return agent_model
     listing = agents_login.list_models(ctx, provider)
     free = agent_model.endswith(':free')
     # Never a model on the project's own server that has not passed Test server (D2, G3).
@@ -29,8 +30,6 @@ def fast(ctx, provider: str, agent_model: str = '') -> str:
 def _target(login: dict):
     if login['provider'] == 'endpoint':
         return 'endpoint', login['endpoint'].get('token') or 'none', login['endpoint']['base_url']
-    if login['provider'] == 'openrouter':
-        return 'endpoint', login['key'], OPENROUTER
     return login['provider'], login['key'], None
 
 
@@ -50,11 +49,14 @@ def classify(agent, config: dict, message: str, context=()) -> dict:
     login = agents_login.for_box(
         ctx, agent.provider, model=config.get('model') or agent.model or ''
     )
+    owner = f'Project "{ctx.project.name}"' if ctx.project else f'Agent "{agent.name}"'
     if login is None or not login.get('key') and login['provider'] != 'endpoint':
-        owner = f'Project "{ctx.project.name}"' if ctx.project else f'Agent "{agent.name}"'
         raise ValueError(f'{owner} has no key for its router: add an OpenRouter or '
                          'OpenAI key in Settings → AI providers, for the decision model.')  # fmt: skip
     model = config.get('model') or fast(ctx, login['provider'], agent.model)
+    if not model:  # a gateway agent with no model: nothing its owner chose to ask
+        raise ValueError(f'{owner} has no model for its router: pick the router’s model, '
+                         'or give the agent one.')  # fmt: skip
     if login['provider'] == 'endpoint':  # the server that serves the model it settled on
         login = agents_login.for_box(ctx, agent.provider, model=model) or login
     if refusal := agents_login.untested(ctx, login['provider'], model):

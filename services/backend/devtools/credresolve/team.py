@@ -59,6 +59,15 @@ def team_harness(project=None, agent=None) -> dict:
     return dict(link.harness) if link is not None else {}
 
 
+def team_github(project=None, agent=None) -> dict:
+    """The team's GitHub as the pass listed it (`team_github.listing`), with the pass that
+    reads it and the workspace's name; {} for none."""
+    link = _link(project, agent)
+    if link is None or not link.github:
+        return {}
+    return {**link.github, 'token': link.token, 'workspace': link.workspace_name}
+
+
 def route_for(provider: str, key: str, *, root: bool = False) -> str:
     """The address `key` is spent at: the proxy's for the team pass, '' (the vendor's) else.
     `root`: the form `llm_core` dials, which adds the API version itself (`Link.root`)."""

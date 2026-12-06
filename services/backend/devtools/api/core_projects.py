@@ -7,10 +7,11 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 
 from ninja.errors import HttpError
 
-from .. import decide, local_box
+from .. import decide, local_box, team_github
 from ..credresolve import ai_source
 from ..models import Agent, WorkspaceMembership
 from ..schemas import ProjectOut, WorkspaceOut
+from ..team_pass import harness_rev
 
 
 def _email_verified(user) -> bool:
@@ -38,8 +39,9 @@ def _implicit_membership(user):
     )
 
 
-def _membership_out(m, active_id=None) -> 'WorkspaceOut':
-    """A list reads `active_members` as an annotation (`list_workspaces`); one row counts."""
+def _membership_out(m, active_id=None, github_revs=None) -> 'WorkspaceOut':
+    """A list reads `active_members` as an annotation and `github_revs` (`team_github.revs`)
+    for all its rows at once (`list_workspaces`); one row counts and asks for itself."""
     count = getattr(m, 'active_members', None)
     if count is None:
         count = m.workspace.memberships.filter(status=WorkspaceMembership.Status.ACTIVE).count()
@@ -54,6 +56,12 @@ def _membership_out(m, active_id=None) -> 'WorkspaceOut':
         is_active=(m.workspace_id == active_id),
         harness_id=m.workspace.harness_id,
         harness_name=(m.workspace.harness.name if m.workspace.harness_id else None),
+        harness_rev=harness_rev(m.workspace.harness) if m.workspace.harness_id else '',
+        github_rev=(
+            team_github.rev(m.workspace)
+            if github_revs is None
+            else github_revs.get(m.workspace_id, '')
+        ),
     )
 
 

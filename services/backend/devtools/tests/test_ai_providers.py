@@ -15,6 +15,13 @@ WORKS = {'ok': True, 'at': '2026-09-25T10:00:00Z', 'error': ''}
 
 
 class AiProvidersCloudTests(_Base):
+    def setUp(self):
+        super().setUp()
+        # A gateway's key is asked of the gateway at save (`test_provider_keys`): no network here.
+        asked = patch('devtools.workspace_keys.vendor_keys.check', return_value=WORKS)
+        asked.start()
+        self.addCleanup(asked.stop)
+
     def _check(self, vendor):
         return self.client.post(
             f'/api/devtools/projects/{self.project.id}/credentials/check/',

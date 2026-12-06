@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import httpx
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from agents_core import login as logins
@@ -24,6 +25,7 @@ from credentials_core import (
     record_state,
     stamps,
     unasked,
+    vendor_keys,
 )
 
 from . import github_probe, providers
@@ -73,6 +75,14 @@ def _guard(user, workspace):
 
 
 def _check(provider: str, key: str) -> None:
+    """ValueError when the vendor refuses `key`. A check that cannot reach the vendor (network,
+    5xx) raises nothing: the key is stored unverified, by design -- a vendor outage never blocks
+    a save, and Check now asks again."""
+    if providers.BY_ID[provider]['live_models']:
+        # Its model listing is public and proves nothing of a key: ask what the key itself is.
+        if vendor_keys.check(provider, key)['ok'] is False:
+            raise ValueError(f'{LABELS[provider]} refused that key.')
+        return
     try:
         agent_models.fetch(logins.from_key(provider, key))
     except httpx.HTTPStatusError as exc:
@@ -97,6 +107,7 @@ def check(user, workspace, provider: str, key: str) -> str:
 
 def write(user, workspace, provider: str, key: str) -> None:
     """A key `check` passed: DB writes only, so a caller's transaction holds no network call."""
+    _forget_check(workspace, provider)
     if provider == SUBSCRIPTION:
         write_secret(None, ANTHROPIC, key, ANTHROPIC_SUBSCRIPTION, workspace=workspace, owner=user)
     elif provider == ANTHROPIC:
@@ -113,8 +124,36 @@ def save(user, workspace, provider: str, key: str) -> dict:
     return out(user, workspace)
 
 
+def _forget_check(workspace, provider: str) -> None:
+    """A check speaks for the key it checked: a new or removed key has none yet."""
+    row = WorkspaceCredential.of(workspace)
+    if row is not None and provider in row.provider_checks:
+        row.provider_checks = {k: v for k, v in row.provider_checks.items() if k != provider}
+        row.save(update_fields=['provider_checks'])
+
+
+def recheck(user, workspace, provider: str) -> dict:
+    """Check now: ask the vendor whether the workspace's own key still works and keep the
+    answer -- {ok, at, error}, what `providers.view` reads `refused` from."""
+    _guard(user, workspace)
+    key, whose = resolved_keys(None, workspace=workspace).get(provider, ('', ''))
+    if provider not in vendor_keys.VENDORS or whose != WORKSPACE:
+        raise ValueError(f'This workspace holds no {providers.label(provider)} key.')
+    stamp = vendor_keys.check(provider, key)
+    with transaction.atomic():
+        row = WorkspaceCredential.objects.select_for_update().get(
+            pk=WorkspaceCredential.of(workspace, create=True).pk
+        )
+        # The vendor took its time: a key replaced or removed meanwhile is not the one asked about.
+        if resolved_keys(None, workspace=workspace).get(provider, ('', ''))[0] == key:
+            row.provider_checks = {**row.provider_checks, provider: stamp}
+            row.save(update_fields=['provider_checks'])
+    return stamp
+
+
 def remove(user, workspace, provider: str) -> dict:
     _guard(user, workspace)
+    _forget_check(workspace, provider)
     if provider in (SUBSCRIPTION, ANTHROPIC):
         # One secret off the row, the other kept; a row left holding nothing goes.
         kind = ANTHROPIC_SUBSCRIPTION if provider == SUBSCRIPTION else ANTHROPIC_API_KEY

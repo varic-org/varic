@@ -1478,18 +1478,17 @@ def run_model(
             )
             ambient = None  # claude-dialect arg; codex has no equivalent
         elif dialect == 'pi':
-            # A hosted vendor's model on pi (Gemini): the project's own key for the model's
-            # own catalog row, at the vendor -- or at Varic's relay under a box, its job token.
+            # A hosted vendor's model on pi (`HOSTED_SERVERS`): the project's own key for its
+            # own provider, at the vendor -- or at Varic's relay under a box, its job token.
             provider = _catalog.provider_for(model)
-            key = provider_key_from(creds, provider)
-            if not key:
+            if not (server := _rt_pi.hosted_server(creds, provider)):
+                raise UnknownModel(_rt_pi.NO_ROUTE.format(model=model, provider=provider))
+            if not server['token']:
                 raise NoProjectCredential(
                     f'this project has no {provider} credential — {model} runs on the pi '
                     f"CLI, which needs that vendor's API key. Connect it in the project's "
                     f"settings; no other vendor's key will be substituted."
                 )
-            relay = ((creds or {}).get('llm_base_urls') or {}).get(provider)
-            server = {'base_url': relay or _rt_pi.GOOGLE_BASE_URL, 'token': key, 'wire': provider}
             env = _rt_pi.child_env(source, jail, server, model, full_tools=full_tools)
             # pi reads AGENTS.md and works where it starts: never the runner's own checkout.
             cwd = cwd or jail

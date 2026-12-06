@@ -48,6 +48,7 @@ function renderComposerCard({
   isGeneral,
   chatEmpty,
   onOpenIntegrations,
+  onWorkspace,
   stopReady,
   handleStop,
   sendHovered,
@@ -414,6 +415,7 @@ function renderComposerCard({
             selected={selectedSources}
             onChange={setSelectedSources}
             onOpenIntegrations={onOpenIntegrations}
+            workspace={onWorkspace}
           />
 
           {!isGeneral && (councilLoading || extracting) && (

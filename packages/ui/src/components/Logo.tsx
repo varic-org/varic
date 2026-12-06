@@ -15,10 +15,12 @@ export interface LogoProps {
 /**
  * Brand logo that fits any background. The wordmark is dark navy — invisible on
  * dark surfaces — so in dark mode we swap to the white-wordmark lockup. The mark
- * itself is the same teal in both. If the dark asset is missing, we fall back to
- * the light lockup (via onError) so the logo never renders broken.
- *   light → /varic-logo.png       (teal mark + navy wordmark)
- *   dark  → /varic-logo-dark.png  (teal mark + white wordmark)
+ * is the brand indigo in both (`brand.solid`: #5E5CE6 on light, lifted to #7D7AFF
+ * on dark), whichever palette is picked. If the dark asset is missing, we fall
+ * back to the light lockup (via onError) so the logo never renders broken.
+ *   light → /varic-logo.png       (indigo mark + navy wordmark)
+ *   dark  → /varic-logo-dark.png  (lifted indigo mark + white wordmark)
+ * The pair is repainted by infra/scripts/gen_brand_rasters.py.
  * Both apps serve the pair from their own public/.
  */
 export function Logo({ height = 28, fallbackMode = 'light' }: LogoProps) {

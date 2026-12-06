@@ -193,6 +193,7 @@ _TAGGED_BY = {
     ('devtools', 'Agent'): ('devtools', '0171_cloud_workspace_tag'),
     ('devtools', 'DevToolsConversation'): ('devtools', '0172_conversation_cloud_sync'),
     ('devtools', 'WorkspaceCredential'): ('devtools', '0177_workspace_isolation'),
+    ('devtools', 'WorkspaceModelUse'): ('devtools', '0189_workspace_model_use'),
     ('agentbuilder', 'Connection'): ('agentbuilder', '0025_workspace_isolation'),
     ('agentbuilder', 'Skill'): ('agentbuilder', '0025_workspace_isolation'),
 }
@@ -220,6 +221,8 @@ def adopt_untagged(workspace_id: int) -> None:
                 _merge_credentials(rows, workspace_id)
             elif m.__name__ == 'Connection':
                 _drop_taken_slots(rows, workspace_id)
+            elif m.__name__ == 'WorkspaceModelUse':
+                _drop_used_again(rows, workspace_id)
             rows.update(cloud_workspace_id=workspace_id)
 
 
@@ -236,6 +239,16 @@ def _merge_credentials(rows, workspace_id: int) -> None:
         new.endpoint_enc = new.endpoint_enc or old.endpoint_enc
         new.save()
         old.delete()
+
+
+def _drop_used_again(rows, workspace_id: int) -> None:
+    """An untagged "Used before" row whose model the workspace already lists under
+    `workspace_id` goes: one row a model, and the tagged one is the later use."""
+    held = rows.model.objects.filter(cloud_workspace_id=workspace_id)
+    taken = set(held.values_list('workspace_id', 'provider', 'model'))
+    for old in rows:
+        if (old.workspace_id, old.provider, old.model) in taken:
+            old.delete()
 
 
 #: What a workspace holds one of here: one GitHub, one Slack, one Anthropic account.

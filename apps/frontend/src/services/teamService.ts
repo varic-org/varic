@@ -1,7 +1,9 @@
-// The team's AI keys, model server and default harness, from the desktop app's own page: read and changed on the
+// The team's AI keys, model server, harnesses and default harness, from the desktop app's own page: read and changed on the
 // Varic server through the shell (apps/desktop/lib/cloudread.js, cloudkeys.js), which holds the
 // sign-in. A key typed here goes to the shell and on to the server; nothing keeps it. Offline the
 // shell answers the team's last read, with when (`at`).
+import type { Harness, HarnessInput } from './devtoolsService/harnessTypes'
+import type { CredentialCheck } from './devtoolsService/credentialTypes'
 import type { WorkspaceKeys } from './devtoolsService/projectTypes'
 import type { CheckRun, EndpointIn, EndpointStatus } from './endpointTypes'
 import { harnessSetNote } from '../utils/harnessNote'
@@ -19,7 +21,7 @@ export const hasTeamBridge = (): boolean => !!bridge()?.cloudRead && !!bridge()?
 /** An error `extractError` reads, as it reads an axios refusal. */
 const refusal = (detail: string) => Object.assign(new Error(detail), { response: { data: { detail } } })
 
-async function read<T>(kind: 'aiKeys' | 'endpoint' | 'endpointRun', id?: string, after?: number): Promise<TeamRead<T>> {
+async function read<T>(kind: 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses', id?: string, after?: number): Promise<TeamRead<T>> {
   const a = await bridge()!.cloudRead!(kind, id, after)
   return { data: (a.data as T | undefined) ?? null, error: a.error ?? '', at: a.at ?? '', workspace: a.workspace?.id ?? null }
 }
@@ -45,10 +47,19 @@ async function must<T>(kind: 'endpoint' | 'endpointRun', id?: string, after?: nu
   return got.data
 }
 
+/** A harness as the shell takes one: every field, nothing else. */
+const roles = (h: HarnessInput) => ({
+  name: h.name, description: h.description, worker_model: h.worker_model, review_model: h.review_model,
+  worker_effort: h.worker_effort ?? '', review_effort: h.review_effort ?? '', premap_enabled: h.premap_enabled,
+  arch_review_enabled: h.arch_review_enabled, agent_models: { ...h.agent_models } as Record<string, string>,
+})
+
 export const teamService = {
   keys: () => read<WorkspaceKeys>('aiKeys'),
   saveKey: (ws: number | null, provider: string, key: string) => write(ws, { action: 'team-key-save', provider, key }).then(() => undefined),
   removeKey: (ws: number | null, provider: string) => write(ws, { action: 'team-key-remove', provider }).then(() => undefined),
+  /** Ask the vendor whether the team's stored key works. */
+  checkKey: (ws: number | null, provider: string) => write<CredentialCheck>(ws, { action: 'team-key-check', provider }),
 
   server: () => read<Partial<EndpointStatus>>('endpoint'),
   serverNow: () => must<Partial<EndpointStatus>>('endpoint'),
@@ -60,5 +71,14 @@ export const teamService = {
   run: (runId: string, after: number) => must<Partial<CheckRun>>('endpointRun', runId, after),
   saveHarness: (ws: number | null, harnessId: string) => write(ws, { action: 'team-harness-save', harness_id: harnessId }).then(() => ({})),
   clearHarness: (ws: number | null) => write(ws, { action: 'team-harness-clear' }).then(() => undefined),
+  /** The workspace's TEAM harnesses, as the Varic server holds them (it is their only home). */
+  harnesses: async (): Promise<Harness[]> => {
+    const got = await read<{ harnesses: Harness[] }>('teamHarnesses')
+    if (got.error || !got.data) throw refusal(got.error || 'Your Varic server did not answer.')
+    return got.data.harnesses
+  },
+  createHarness: (ws: number | null, h: HarnessInput) => write<Harness>(ws, { action: 'team-harness-create', ...roles(h) }),
+  updateHarness: (ws: number | null, id: string, h: HarnessInput) => write<Harness>(ws, { action: 'team-harness-update', harness_id: id, ...roles(h) }),
+  deleteHarness: (ws: number | null, id: string) => write(ws, { action: 'team-harness-delete', harness_id: id }).then(() => undefined),
   stop: (ws: number, runId: string) => write<Partial<CheckRun>>(ws, { action: 'team-server-stop', run_id: runId }),
 }

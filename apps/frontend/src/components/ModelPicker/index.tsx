@@ -28,31 +28,33 @@
 // Split 2026-08-22: the catalog derivations, the prop shapes, the two row leaves and
 // the two panes are siblings in this directory; what stays here is the state, the
 // handlers and the popover shell that composes them.
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Button, Flex, Popover, PopoverContent, PopoverTrigger, Text } from '@varic/ui'
+import { Flex, Popover, PopoverContent, PopoverTrigger } from '@varic/ui'
 import type { CatalogModel } from './../modelCatalog'
 import { sourceKey } from '../../utils/keyLookup'
 import {
-  INHERIT_KEY, PROVIDER_DOTS, armedEffort, blockedBy, connectionsLoading, contextLabel,
-  defaultModel, effortLabel, hasThinkingToggle, ladderFor, modelKey, neutralOrder, nothingConnected, presetKey,
+  INHERIT_KEY, armedEffort, blockedBy, connectionsLoading, contextLabel,
+  defaultModel, effortLabel, hasThinkingToggle, ladderFor, modelKey, neutralOrder, nothingConnected, providerConnected, presetKey,
   pickedEffort, providerLabel, rowFor, sendBlock, shadowed, OTHER_SERVER_RUNS,
 } from './catalog'
 import type { Effort } from './catalog'
 import type { ModelPickerProps, PickerPreset } from './types'
-import { ProviderDot } from './rows'
 import { renderLeftPane } from './list'
 import { renderRightPane } from './detail'
 import type { PickerView } from './viewArgs'
 import { withShortNames } from './shortName'
 import { TYPED_KEY, isStale, splitTyped, staleLabel, typedLabel, typedProviders } from './typedId'
+import { gatewayKey, gatewayLabel, gatewayPick, idParts, storedId, triggerProblem, viaLabel } from './gateway'
+import { useGateway } from './useGateway'
+import { renderTrigger } from './trigger'
 
 const NO_PRESETS: PickerPreset[] = []
 
 export function ModelPicker({
   models: given, searchModels: searchGiven, value, onChange, connectedProviders, connect, disabled, size = 'md',
   runnableRuntimes, effortRuntimes, inherit, presets = NO_PRESETS, ariaLabel, hideThinking, thinkingToggle,
-  providerSources,
+  providerSources, scope, onlyProvider,
 }: ModelPickerProps) {
   // A server's ids read short ("Qwen3.6-35B"); the full id stays in the detail and the tooltip.
   const models = useMemo(() => withShortNames(given), [given])
@@ -62,14 +64,21 @@ export function ModelPicker({
   const rowDomId = (key: string) => `${baseId}-row-${key}`
   const searchRef = useRef<HTMLInputElement>(null)
   const typedRef = useRef<HTMLInputElement>(null)
+  const gatewayRef = useRef<HTMLInputElement>(null)
 
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  // A gateway (a provider whose models are typed and looked up live) is one row, not a list.
+  const gw = useGateway({ value, scope, open, query, runnableRuntimes, only: onlyProvider,
+    usable: p => ({ connected: !connectedProviders || connectedProviders.includes(p), blocked: providerSources?.[p]?.blocked }) })
   const inherited = !!inherit && value.model === inherit.value
   const selectedPreset = inherited ? undefined : presets.find(p => p.value === value.model)
   // A model both servers list is two rows: the one that runs it is the one that passed Test
   // server (mine first when both did, as runs on this computer are -- `credresolve.server_for`).
   const selected = inherited || selectedPreset ? undefined : rowFor(models, value.model)
   // An id no row holds, once the rows are in: one the person typed ("Use a model ID…").
-  const unheld = !inherited && !selectedPreset && !selected && !!value.model && models.length > 0
+  const onGateway = !inherited && !selectedPreset && !selected ? gw.pick : null
+  const unheld = !inherited && !selectedPreset && !selected && !onGateway && !!value.model && models.length > 0
     && !(searchModels ?? []).some(m => m.id === value.model)
   // ...unless it was saved from a row since gone: then it is no longer available, not typed.
   const stale = unheld && isStale(value.model, value.provider)
@@ -84,28 +93,50 @@ export function ModelPicker({
   const inheritModel = inherit?.resolvedModelId
     ? models.find(m => m.id === inherit.resolvedModelId)
     : undefined
-  const inheritName = inheritModel?.name
-  // `Haiku 4.5 · Anthropic · 200k context`, or the bare id when the catalog has
-  // no row for it, or nothing at all when the caller named nothing.
+  // ...or a gateway's model, which no catalog row holds: named as the closed picker names it.
+  const inheritGateway = !inheritModel && inherit?.resolvedModelId ? gatewayPick({ model: inherit.resolvedModelId }) : null
+  const inheritProvider = inheritModel?.provider ?? inheritGateway?.provider
+  const inheritName = inheritModel?.name ?? (inheritGateway ? gatewayLabel(inheritGateway.provider, inheritGateway.id) : undefined)
+  // `Haiku 4.5 · Anthropic · 200k context`, a gateway's own id, or the bare id when the catalog
+  // has no row for it, or nothing at all when the caller named nothing.
   const inheritDetailMeta = inheritModel
     ? [inheritModel.name, providerLabel(inheritModel.provider), contextLabel(inheritModel.context_window)]
         .filter(Boolean).join(' · ')
-    : inherit?.resolvedModelId
+    : inheritGateway ? `${inheritName} · ${inheritGateway.id}` : inherit?.resolvedModelId
   // The armed model may not be in the catalog (a static fallback list, a BYO id,
   // or a row retired since it was stored). Show the id rather than "Choose a
   // model" — claiming nothing is selected while a model is being SENT is a lie.
   const selectedLabel = inherited
     ? (inheritName ?? inherit!.label)
+    : onGateway ? idParts(onGateway.id).model
     : typed ? typedLabel(typed.id)
     : stale ? staleLabel(value.model)
     : (selectedPreset?.label ?? selected?.name ?? value.model)
 
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   // Where to land on the reopen. Set only by the connect round trip, and consumed
   // by the open handler in place of its usual "reopen on the selected row" rule.
   const reopenOn = useRef<string | null>(null)
+  // A connect made from a gateway's pane comes back to that pane with its model field focused.
+  // The field draws only once the key is read again, and the closing dialog hands the focus
+  // back to the button meanwhile: so the field takes it whenever it draws or the focus lands
+  // elsewhere, until the person presses a key or the pointer (every render re-arms it).
+  const [returning, setReturning] = useState(false)
+  useEffect(() => {
+    if (!open || !returning) return
+    const pull = () => { const el = gatewayRef.current; if (el && document.activeElement !== el) el.focus() }
+    const end = () => setReturning(false)
+    pull()
+    if (highlightKey) scrollRowIntoView(highlightKey)
+    document.addEventListener('focusin', pull)
+    document.addEventListener('pointerdown', end, true)
+    document.addEventListener('keydown', end, true)
+    return () => {
+      document.removeEventListener('focusin', pull)
+      document.removeEventListener('pointerdown', end, true)
+      document.removeEventListener('keydown', end, true)
+    }
+  })
 
   // Why a model can't be picked, and the ladder it may be armed on here — both answered in
   // the catalog leaf, where a test can run them.
@@ -118,8 +149,9 @@ export function ModelPicker({
     ?? (shadowed(models, m) ? OTHER_SERVER_RUNS : null)
   const ladderOf = (m: CatalogModel | undefined) => ladderFor(m, { hideThinking, effortRuntimes })
   // Asked, not answered yet: the list waits rather than flash rows it may have to disable.
-  const loading = models.length === 0 || connectionsLoading(connectedProviders)
-  const unconnected = nothingConnected(models, connectedProviders)
+  // A picker locked to a gateway has no rows to wait for: its one row is the whole list.
+  const loading = (models.length === 0 && !gw.alone) || connectionsLoading(connectedProviders)
+  const unconnected = nothingConnected(models, connectedProviders) && !gw.rows.some(r => r.state === 'ok')
   // Nothing armed: a placeholder, never an empty pill. With nothing connected, its click connects one.
   const placeholder = !inherited && !selectedLabel ? (unconnected ? 'Connect an AI provider' : 'Choose a model') : null
   const connectFirst = !!placeholder && unconnected && !!connect
@@ -150,21 +182,25 @@ export function ModelPicker({
   ), [presets, q])
   const groups = useMemo(() => {
     // One group per provider -- and per server for My model, so the team's and mine each say whose.
-    const out: { provider: string; key: string; label?: string; rows: CatalogModel[] }[] = []
+    const out: { provider: string; key: string; label?: string; connected: boolean; rows: CatalogModel[] }[] = []
     for (const m of visibleModels) {
       const last = out[out.length - 1]
       const key = sourceKey(m) ?? m.provider
       if (last && last.key === key) last.rows.push(m)
-      else out.push({ provider: m.provider, key, label: sourceOf(m)?.label, rows: [m] })
+      else out.push({ provider: m.provider, key, label: sourceOf(m)?.label, connected: providerConnected(m.provider, connectedProviders), rows: [m] })
     }
-    return out
-  }, [visibleModels])
+    // What is connected comes first, a usable gateway's row with it; the rest follows (`list.tsx`).
+    return [...out.filter(g => g.connected), ...out.filter(g => !g.connected)]
+  }, [visibleModels, connectedProviders])
   const rowKeys = useMemo(() => [
     ...(inheritVisible ? [INHERIT_KEY] : []),
     ...visiblePresets.map(p => presetKey(p.value)),
-    ...visibleModels.map(m => modelKey(m)),
+    ...groups.filter(g => g.connected).flatMap(g => g.rows.map(m => modelKey(m))),
+    ...(loading ? [] : gw.rows.filter(r => r.state === 'ok').map(r => r.key)),
+    ...groups.filter(g => !g.connected).flatMap(g => g.rows.map(m => modelKey(m))),
+    ...(loading ? [] : gw.rows.filter(r => r.state !== 'ok').map(r => r.key)),
     ...(typedChoices.length ? [TYPED_KEY] : []),
-  ], [inheritVisible, visiblePresets, visibleModels, typedChoices])
+  ], [inheritVisible, visiblePresets, groups, typedChoices, loading, gw.rows.map(r => r.key + r.state).join()])
 
   // The right pane previews the HIGHLIGHTED row (hover/keyboard), falling back
   // to the selected row, then the first visible row.
@@ -173,6 +209,7 @@ export function ModelPicker({
       : inherited && inheritVisible ? INHERIT_KEY
         : selectedPreset && rowKeys.includes(presetKey(selectedPreset.value)) ? presetKey(selectedPreset.value)
         : selected && rowKeys.includes(modelKey(selected)) ? modelKey(selected)
+          : onGateway && rowKeys.includes(gatewayKey(onGateway.provider)) ? gatewayKey(onGateway.provider)
           : typedSelected && rowKeys.includes(TYPED_KEY) ? TYPED_KEY
           : rowKeys[0] ?? null
   const detailModel = effectiveHighlight && effectiveHighlight !== INHERIT_KEY
@@ -244,6 +281,14 @@ export function ModelPicker({
       requestAnimationFrame(() => typedRef.current?.focus())
       return
     }
+    const row = gw.rows.find(r => r.key === key)
+    if (row) {
+      // A search that names no gateway is what the person is looking for there.
+      if (row.carries) gw.setText(query.trim())
+      setHighlightKey(key)
+      requestAnimationFrame(() => gatewayRef.current?.focus())
+      return
+    }
     if (key === INHERIT_KEY) {
       if (!inheritBlock) onChange({ model: inherit!.value })
       return
@@ -286,6 +331,9 @@ export function ModelPicker({
       // it answers, so reopening here can't land on a still-unconnected provider.
       if (!ok) return
       reopenOn.current = provider
+      // This open is ours, not the popover's: `onOpenChange` does not run, so the landing is set here.
+      const row = gw.rows.find(r => r.provider === provider)
+      if (row) { setQuery(''); gw.setText(''); setHighlightKey(row.key); scrollRowIntoView(row.key); setReturning(true) }
       setOpen(true)
     }), 0)
   }
@@ -320,40 +368,51 @@ export function ModelPicker({
     ? (inheritName ? [inherit!.label] : [])
     : [...(effort ? [effort] : []), ...(thinkingOn ? ['thinking'] : [])]
 
+  // A gateway's model carries no effort and no thinking: there is no ladder to arm it on.
+  const pickGateway = (provider: string, id: string) => {
+    onChange({ model: storedId(provider, id), provider })
+    setOpen(false)
+  }
+  const gwTrigger = onGateway ? { via: viaLabel(onGateway.provider), id: onGateway.id,
+    problem: triggerProblem(onGateway.provider, gw.stateOf(onGateway.provider)) } : null
+
   // Whose dot the trigger paints. An unresolved inherit row has no vendor, so it
   // falls through to fg.muted — the same neutral dot it draws today.
-  const triggerProvider = inherited ? (inheritModel?.provider ?? '')
-    : (selected?.provider ?? typed?.provider ?? '')
+  const triggerProvider = inherited ? (inheritProvider ?? '')
+    : (selected?.provider ?? onGateway?.provider ?? typed?.provider ?? '')
 
   // One bag for both panes: they read the same highlighted row, and threading two
   // near-identical argument lists is how the two would start disagreeing about it.
   const view: PickerView = {
     models, value, onChange, inherit, ariaLabel, hideThinking, thinkingToggle, providerSources,
     baseId, listboxId, rowDomId, searchRef, open, query, setQuery, setHighlightKey,
-    onSearchKeyDown, inherited, inheritModel, inheritName, inheritDetailMeta,
+    onSearchKeyDown, inherited, inheritModel, inheritProvider, inheritName, inheritDetailMeta,
     inheritVisible, visiblePresets, presets, selectedPreset, selected, detailPreset, groups, rowKeys, effectiveHighlight, detailModel, detailTitle,
     effort, thinkingOn, blockedReason, isConnected, connectBlockedFor, runConnect,
     pick, armEffort, toggleThinking, ladderOf, effortFor, loading, unconnected,
     inheritBlock, runConnectAny, canConnect: !!connect, typedChoices, typedSelected, typedRef, activateRow,
     stale: stale && !highlightKey,
+    gateway: { rows: loading ? [] : gw.rows, data: gw.data, load: gw.load, text: gw.text, setText: gw.setText, inputRef: gatewayRef,
+      selectedId: onGateway?.id ?? '', pick: pickGateway },
   }
 
   return (
     <Popover
       open={open}
       positioning={{ placement: 'bottom-start', flip: true, gutter: 6 }}
-      initialFocusEl={() => searchRef.current}
+      initialFocusEl={() => (returning && gatewayRef.current) || searchRef.current}
       onOpenChange={(d: { open: boolean }) => {
         if (d.open && connectFirst) { runConnectAny(); return }
         setOpen(d.open)
         if (d.open) {
           setQuery('')
+          gw.setText('')
           // Land on the row you are actually using — unless you just connected
           // a provider, in which case its default model is the thing you chose.
           const landing = reopenOn.current
-            ? modelKey(defaultModel(models, [reopenOn.current]) ?? '')
+            ? (gw.rows.find(r => r.provider === reopenOn.current)?.key ?? modelKey(defaultModel(models, [reopenOn.current]) ?? ''))
             : inherited ? INHERIT_KEY : selectedPreset ? presetKey(selectedPreset.value)
-              : selected ? modelKey(selected) : typedSelected ? TYPED_KEY : null
+              : selected ? modelKey(selected) : onGateway ? gatewayKey(onGateway.provider) : typedSelected ? TYPED_KEY : null
           reopenOn.current = null
           setHighlightKey(landing)
           if (landing) scrollRowIntoView(landing)
@@ -361,45 +420,8 @@ export function ModelPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size={size}
-          bg="bg.subtle"
-          maxW="100%"
-          disabled={disabled}
-          aria-label={
-            `${ariaLabel ?? 'Model'}: ${placeholder ?? selectedLabel}` +
-            (selected ? ` from ${providerLabel(selected.provider)}` : '') +
-            (typed?.provider ? ` from ${providerLabel(typed.provider)}` : '') +
-            (inherited && inheritModel
-              ? ` from ${providerLabel(inheritModel.provider)}, ${inherit!.label.toLowerCase()}`
-              : '') +
-            (effort ? `, thinking ${effort}` : '') +
-            (thinkingOn ? ', thinking on' : '')
-          }
-        >
-          <Flex align="center" gap="7px" minW="0">
-            {!placeholder && <ProviderDot color={stale ? 'warning.solid' : PROVIDER_DOTS[triggerProvider] ?? 'fg.muted'} size="6px" radius="2px" />}
-            <Text as="span" textStyle="bodySmall" fontWeight={placeholder ? '500' : '600'} color={stale || placeholder ? 'fg.muted' : undefined} truncate>
-              {placeholder ?? selectedLabel}
-            </Text>
-            {suffixBits.length > 0 && (
-              // flexShrink is what makes "the parenthetical clips first" TRUE, and
-              // it is not decoration. `truncate` sets overflow:hidden, which gives
-              // BOTH siblings an automatic min-size of 0; with the default
-              // flex-shrink:1 on each they then shrink in proportion and the model
-              // NAME truncates too — the opposite of the intent. A large shrink
-              // weight makes this half absorb effectively all the deficit until it
-              // is fully clipped, and only then does the name give ground (it keeps
-              // shrink:1 rather than 0 on purpose — 0 would push this and the ▾ out
-              // of a button whose recipe sets no overflow:hidden).
-              <Text as="span" textStyle="caption" color="fg.muted" truncate flexShrink={100}>
-                ({suffixBits.join(', ')})
-              </Text>
-            )}
-            <Text as="span" textStyle="caption" color="fg.muted">▾</Text>
-          </Flex>
-        </Button>
+        {renderTrigger({ size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider: typed?.provider,
+          inherited, inheritModel, inheritLabel: inherit?.label, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway: gwTrigger })}
       </PopoverTrigger>
 
       {/* The shell height is FIXED, and that is the whole fix for "it jumps".
@@ -417,7 +439,8 @@ export function ModelPicker({
         maxH="calc(100dvh - 96px)"
         p="0"
         overflow="hidden"
-        css={{ '@media (max-width: 503px)': { height: 'auto' } }}
+        // Narrow: the list sits above the pane, and the whole of it scrolls inside the popover.
+        css={{ '@media (max-width: 503px)': { height: 'auto', overflowY: 'auto' } }}
       >
         <Flex
           align="stretch"

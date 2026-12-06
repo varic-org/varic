@@ -2,6 +2,7 @@ import React from 'react'
 import { Box, Flex, Text } from '@varic/ui'
 import { CircleAlert } from '@varic/ui/icons'
 import { shapeMissText } from './shapeMiss'
+import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import type { ShapeMiss } from './shapeMiss'
 
 // The row a Plan/Review turn renders WHERE ITS CARD WOULD HAVE BEEN when the reply
@@ -34,7 +35,7 @@ export const ShapeMissNotice = React.memo(function ShapeMissNotice({ miss }: Sha
         <Box as="span" display="inline-flex" color="fg.muted" flexShrink={0} aria-hidden="true">
           <CircleAlert size={12} />
         </Box>
-        <Text textStyle="codeSmall" color="fg.muted" minW={0}>{shapeMissText(miss)}</Text>
+        <Text textStyle="codeSmall" color="fg.muted" minW={0}>{shapeMissText({ ...miss, model: modelIdLabel(miss.model) })}</Text>
       </Flex>
     </Flex>
   )

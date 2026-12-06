@@ -12,6 +12,15 @@
     "default": "true on the ONE row per provider that new projects/chats start on; without it the first selectable row wins (so list order can't silently change the default)"
   },
   "_codex_ladder_note": "The gpt-5.6 ladder is LIVE-PROVEN 2026-08-10 against the real API via `codex exec`: model_reasoning_effort=minimal -> HTTP 400 unsupported_value ('Supported values are: none, low, medium, high, xhigh, and max' \u2014 'minimal' belongs to the older 5.4/5.5 family); 'none' and 'max' both completed live. 'none' is a real selectable level (no reasoning), distinct from unset (no flag sent).",
+  "_namespaces": "RESERVED id prefixes for a gateway: a provider with NO model rows here, because its models are the gateway's own list, unknown at build time (the precedent is `endpoint/<name>`, a model on the user's server). An id is `<provider>/<the gateway's own id>`, and a gateway's own id is always `<vendor>/<model>`: `openrouter/anthropic/claude-sonnet-4.5` runs on `dialect` and is handed `anthropic/claude-sonnet-4.5`. A bare `anthropic/x` stays a typed Anthropic id. A namespace may not be a provider of any model row. The app's copy of the prefixes is written by `python3 infra/scripts/gen_providers.py`.",
+  "_namespace_id": "what follows a namespace's prefix, as ONE pattern every plane matches whole (Python re.fullmatch; the app's copy anchors it): `<vendor>/<model>`, both non-empty, VISIBLE ASCII ONLY (0x21-0x7E), so no whitespace or control character of any kind is in an id and no plane's own idea of 'blank' is consulted.",
+  "namespace_id": "[!-.0-~]+/[!-~]+",
+  "namespaces": [
+    {
+      "provider": "openrouter",
+      "dialect": "pi"
+    }
+  ],
   "models": [
     {
       "id": "claude-fable-5",

@@ -18,6 +18,8 @@ export const REGISTRY: ProviderDef[] = [
     "builtin": "claude",
     "hidden": false,
     "decides": null,
+    "live_models": null,
+    "models_page": null,
     "methods": [
       {
         "kind": "api_key",
@@ -55,6 +57,8 @@ export const REGISTRY: ProviderDef[] = [
       "label": "OpenAI decisions",
       "rank": 1
     },
+    "live_models": null,
+    "models_page": null,
     "methods": [
       {
         "kind": "api_key",
@@ -87,6 +91,8 @@ export const REGISTRY: ProviderDef[] = [
     "builtin": "gemini",
     "hidden": false,
     "decides": null,
+    "live_models": null,
+    "models_page": null,
     "methods": [
       {
         "kind": "api_key",
@@ -105,18 +111,20 @@ export const REGISTRY: ProviderDef[] = [
     "vendor": "OpenRouter",
     "long_label": "OpenRouter",
     "harness": "pi",
-    "dot": "type.backend.solid",
+    "dot": "type.gateway.solid",
     "integration": null,
     "proxy": "openrouter/v1",
     "proxied": true,
     "builtin": null,
-    "hidden": true,
+    "hidden": false,
     "decides": {
       "model": "jev",
       "name": "Jev 1.13",
       "label": "OpenRouter decisions",
-      "rank": 0
+      "rank": 1000
     },
+    "live_models": "https://openrouter.ai/api/v1/models",
+    "models_page": "https://openrouter.ai/models",
     "methods": [
       {
         "kind": "api_key",
@@ -142,6 +150,8 @@ export const REGISTRY: ProviderDef[] = [
     "builtin": null,
     "hidden": false,
     "decides": null,
+    "live_models": null,
+    "models_page": null,
     "methods": [
       {
         "kind": "server",

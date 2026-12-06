@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from credentials_core.checks.fake_servers_harness import FakeServer, serving
 from llm_core.catalog import model_catalog_gen as catalog
@@ -27,6 +28,7 @@ from setup_engine.runner_session import RunnerSession
 SERVER_KEY = 'zz-own-server-key'
 SERVER = {'base_url': 'http://127.0.0.1:11434', 'token': SERVER_KEY, 'execution_mode': 'local'}
 KEYS = {'openai': 'sk-own-openai', 'google': 'own-gemini'}
+GATEWAY = 'openrouter/anthropic/claude-sonnet-4.5'
 PATHS = {'chat-completions': '/v1/chat/completions', 'messages': '/v1/messages'}
 
 
@@ -82,6 +84,44 @@ class EverySetupModelOpensOnItsOwnRunner(unittest.TestCase):
             base.pass_route('google', 'vjt_job', 'https://varic.test/llm/google'),
             'https://varic.test/llm/google',
         )
+
+    def test_an_openrouter_model_runs_on_varics_own_loop_on_the_openrouter_key(self):
+        from llm_core.providers.tests.vendor_stub_harness import ANSWER, VendorStub
+
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, 'README.md'), 'w') as f:
+            f.write('hello from the folder\n')
+        session = _open(GATEWAY, provider_keys={**KEYS, 'openrouter': 'sk-or-own'})
+        runner = session._runner_for(GATEWAY)
+        self.assertIsInstance(runner, OwnedRunner)
+        self.assertEqual((runner.provider, runner.key), ('openrouter', 'sk-or-own'))
+        with (
+            VendorStub() as stub,
+            mock.patch.dict(os.environ, {'VARIC_OPENROUTER_BASE_URL': stub.url}),
+        ):
+            out = runner.run_turn('What is here?', 'SYSTEM', GATEWAY, root, 5, 'cap', sources=_Shell())  # fmt: skip
+        self.assertEqual(out.text, ANSWER + 'hello from the folder')
+        self.assertEqual(
+            {(s['wire'], s['key'], s['model']) for s in stub.seen},
+            {('chat-completions', 'sk-or-own', 'anthropic/claude-sonnet-4.5')},
+        )
+
+    def test_on_a_box_it_spends_its_job_token_at_the_relay_and_nowhere_else(self):
+        from llm_core.providers import base
+        from llm_core.providers.tests.vendor_stub_harness import VendorStub
+
+        self.addCleanup(base.allow_relays, dict(base._RELAYS))
+        with VendorStub() as stub:
+            relay = f'{stub.url}/llm/openrouter/v1'
+            session = _open(
+                GATEWAY, provider_keys={'openrouter': 'vjt_job'}, base_urls={'openrouter': relay}
+            )
+            runner = session._runner_for(GATEWAY)
+            self.assertEqual(runner._target(), (f'{stub.url}/llm/openrouter', 'vjt_job'))
+            self.assertEqual(
+                base.pass_route('openrouter', 'vjt_job', f'{stub.url}/llm/openrouter'),
+                f'{stub.url}/llm/openrouter',
+            )
 
     def test_a_chatgpt_sign_in_opens_codex_on_the_sign_in_and_no_key(self):
         model = catalog.model_for_tier('mid', 'openai')

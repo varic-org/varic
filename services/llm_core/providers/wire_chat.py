@@ -12,10 +12,27 @@ Wire constants are named by ROUTE, never by vendor — the same rule
 import json
 
 from . import sse
-from .base import CompletionResult, RoundResult, VendorRefused, _who
+from .base import CompletionResult, RoundResult, VendorRefused, _who, refusal_sentence
 
 #: The route, off a resolved host.
 CHAT_PATH = '/v1/chat/completions'
+
+
+def _refuse_error_body(provider, body):
+    """A 200 that is an error: a gateway answers 200 and reports its upstream's failure in
+    the body, as a top-level `error` or on the choice (`finish_reason: error`). Read as the
+    refusal it is, so its class and the gateway's own words reach the person."""
+    first = (body.get('choices') or [{}])[0]
+    error = body.get('error') or first.get('error')
+    if not error and first.get('finish_reason') != 'error':
+        return
+    error = error if isinstance(error, dict) else {'message': str(error or '')}
+    code = error.get('code')
+    code = int(code) if str(code).isdigit() else None
+    kind, said = refusal_sentence(provider, code, error)
+    if not kind and code is None:
+        raise sse.broke_off(provider, error)
+    raise VendorRefused(provider, said, status=code)
 
 
 def to_chat_messages(messages, system):
@@ -131,6 +148,7 @@ def complete(
         provider, url, headers, payload, timeout, transport, assembled,
         stream=stream, forced_shape=bool(json_schema),
     )  # fmt: skip
+    _refuse_error_body(provider, body)
     choices = body.get('choices') or []
     if not choices:
         raise VendorRefused(provider, f'{_who(provider)} returned no choices — retry.')
@@ -173,6 +191,7 @@ def round_(
     if tools:
         payload['tools'] = _tools_param(tools)
     body = sse.answer(provider, url, headers, payload, timeout, transport, assembled, stream=stream)
+    _refuse_error_body(provider, body)
     choices = body.get('choices') or []
     if not choices:
         raise VendorRefused(provider, f'{_who(provider)} returned no choices — retry.')

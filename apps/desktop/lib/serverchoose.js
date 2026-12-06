@@ -50,17 +50,17 @@ function typed(text, local = false) {
 
 /** The chooser's page. `own` is the current server when it is not the default. */
 function chooserUrl({ dark, palette = null, defaultName, defaultHost, own }) {
-  const c = colours(dark);
+  const c = colours(dark, palette);
   const a = accent(dark, palette);
   const html = `<!doctype html><meta charset="utf-8">${CSP}<title>Change server</title><style>
 body{margin:0;padding:22px 24px;${FONT};background:${c.bg};color:${c.fg}}
 h1{font-size:17px;margin:0 0 14px}
-.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:${c.soft};cursor:pointer}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:${c.fill};cursor:pointer}
 .opt input[type=radio]{margin:3px 0 0}.opt span{flex:1;min-width:0}.opt small{display:block;color:${c.muted}}
 #url{box-sizing:border-box;width:100%;margin-top:6px;padding:6px 8px;font:inherit;color:${c.fg};background:${c.bg};border:1px solid ${c.muted};border-radius:6px}
-#msg{min-height:1.45em;margin:6px 0 0;color:#c0392b}
+#msg{min-height:1.45em;margin:6px 0 0;color:${c.danger}}
 .row{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
-button{font:inherit;padding:5px 16px;border:0;border-radius:6px;color:${c.fg};background:${c.soft}}
+button{font:inherit;padding:5px 16px;border:0;border-radius:6px;color:${c.fg};background:${c.fill}}
 #go{background:${a.bg};color:${a.fg}}button:disabled{opacity:.6}
 </style><form id="f"><h1>Where is your Varic?</h1>
 <label class="opt"><input type="radio" name="where" value="default"${own ? '' : ' checked'}><span><b>${escapeHtml(defaultName)}</b>${defaultName === defaultHost ? '' : `<small>${escapeHtml(defaultHost)}</small>`}</span></label>
@@ -84,8 +84,8 @@ window.answer = (text) => { go.disabled = false; go.textContent = 'Continue'; ms
 }
 
 /** The strip under the sign-in: which server, and the way to another. See-through. */
-function stripUrl({ dark, host }) {
-  const c = colours(dark);
+function stripUrl({ dark, palette = null, host }) {
+  const c = colours(dark, palette);
   const html = `<!doctype html><meta charset="utf-8">${CSP}<style>
 html,body{margin:0;height:100%;background:transparent}
 body{display:flex;align-items:center;justify-content:center;gap:6px;font:12px/1 -apple-system,system-ui,sans-serif;color:${c.muted};-webkit-user-select:none}
@@ -200,7 +200,7 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
     chooser = new ctx.BrowserWindow({
       ...(parent ? { parent, modal: true } : {}),
       width: 440, height: 330, useContentSize: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      show: false, title: 'Change server', backgroundColor: colours(dark).bg, autoHideMenuBar: true, webPreferences,
+      show: false, title: 'Change server', backgroundColor: colours(dark, paint.palette(ctx)).bg, autoHideMenuBar: true, webPreferences,
     });
     const mine = chooser;
     // Not `ready-to-show`: a hidden modal child never paints, so it never fires (measured).
@@ -239,7 +239,7 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
         try { v.webContents.close(); } catch { /* already gone */ }
         if (bar === v) { bar = null; barOn = null; }
       });
-      v.webContents.loadURL(stripUrl({ dark: paint.isDark(ctx), host: row.host })).catch(() => {});
+      v.webContents.loadURL(stripUrl({ dark: paint.isDark(ctx), palette: paint.palette(ctx), host: row.host })).catch(() => {});
     }
     win.contentView.addChildView(bar); // again: on top of whatever was added since (the cloud view)
     fitBar();

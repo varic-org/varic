@@ -68,9 +68,11 @@ async function extras(fail = {}, workspaces = [ws, other]) {
   const calls = []
   const call = (name) => (...args) => { calls.push([name, ...args]); return name in fail ? Promise.reject(fail[name]) : Promise.resolve(fail.result ?? {}) }
   const devtoolsService = {
-    listWorkspaces: () => Promise.resolve(workspaces),
+    listWorkspaces: () => Promise.resolve([...workspaces]),
     saveWorkspaceKeys: call('saveWorkspaceKeys'), putCredentials: call('putCredentials'),
     setDefaultHarness: call('setDefaultHarness'), updateAppEnv: call('updateAppEnv'),
+    // No harness of the person's own to share: a refusal stays a refusal (`create_gateway_ai.test.mjs`).
+    listHarnesses: () => Promise.resolve({ harnesses: [] }),
   }
   const endpointService = { save: call('endpoint.save') }
   const [routeCaveat, apiError] = await Promise.all([loadTs('../src/utils/routeCaveat.ts'), loadTs('../src/utils/apiError.ts')])
@@ -106,6 +108,21 @@ test('a workspace that already chose its AI keeps that choice', async () => {
   const { X, calls } = await extras({}, [{ ...ws, harness_id: 'claude' }])
   await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, harnessId: 'h1' }, 'workspace', 9)
   assert.deepEqual(named(calls, 'setDefaultHarness'), [])
+})
+
+test('a harness of the person’s own the workspace refuses is no caveat when the connect already chose the team’s', async () => {
+  // The Varic server never runs everyone's work on one person's harness: the connect itself
+  // made the team's on what was connected (`harness/autopick.py`), so nothing is missing.
+  const rows = [ws]
+  const { X, calls } = await extras({ setDefaultHarness: refusal('Make it a team harness to use it for everyone.') }, rows)
+  const mine = { myModel, harnessId: 'my-own' }
+  const first = X.storeCreateExtras(7, mine, 'workspace', 9)
+  rows[0] = { ...ws, harness_id: 'the-teams' } // what the save of the server chose, read after the refusal
+  assert.equal(await first, null)
+  assert.deepEqual(named(calls, 'setDefaultHarness'), [['setDefaultHarness', 9, 'my-own']])
+  rows[0] = ws
+  const caveat = await X.storeCreateExtras(7, mine, 'workspace', 9)
+  assert.match(caveat.parts.join(' '), /Make it a team harness/, 'still none chosen: said')
 })
 
 test("'project' is today's path: the project's own keys and server, and no workspace read", async () => {

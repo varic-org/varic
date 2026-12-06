@@ -35,6 +35,7 @@ interface InspectorCtx extends InspectorForm {
   refs: RefOpt[]
   models: HarnessModel[]
   connectedProviders: string[] | undefined
+  projectId: number
   connect?: ProviderConnect
   isLocal: boolean
   onManageSkills: () => void

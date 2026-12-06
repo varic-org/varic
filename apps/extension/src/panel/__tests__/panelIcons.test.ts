@@ -41,8 +41,9 @@ describe('the header mark is the brand vector', () => {
    * it sits on its own navy tile and is the one thing in the panel that is never restyled by
    * its surroundings.
    */
-  it('paints itself in the brand teal rather than inheriting', () => {
-    expect(MARK).toContain(`fill="${BRAND.teal}"`)
+  it('paints itself in the brand indigo rather than inheriting', () => {
+    expect(BRAND.mark).toBe('#7D7AFF')
+    expect(MARK).toContain(`fill="${BRAND.mark}"`)
     expect(MARK).not.toContain('currentColor')
   })
 

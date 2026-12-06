@@ -44,7 +44,7 @@ test('My model is first, then the vendors in alphabetical order, so no vendor is
   assert.equal(names[0], 'My model')
   const vendors = names.slice(1)
   assert.deepEqual(vendors, [...vendors].sort((a, b) => a.localeCompare(b)))
-  assert.deepEqual(names, ['My model', 'Claude', 'Gemini', 'OpenAI'])
+  assert.deepEqual(names, ['My model', 'Claude', 'Gemini', 'OpenAI', 'OpenRouter'])
 })
 
 test('a personal plan this scope does not offer is explained on its own card, and only there', () => {

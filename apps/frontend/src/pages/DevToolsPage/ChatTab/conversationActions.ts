@@ -96,6 +96,16 @@ function useConversationActions({
       .finally(() => setMessagesLoading(false))
   }, [scope, getBuffer])
 
+  // Opened before its row was read (a link, the app's start): its model is shown when the row
+  // arrives, once -- a model picked for it afterwards stays.
+  const owedModel = useRef<string | null>(null)
+  useEffect(() => {
+    const conv = owedModel.current === conversationId ? conversations.find(c => c.id === conversationId) : undefined
+    if (!conv) return
+    owedModel.current = null
+    setSelectedModel(conv.model)
+  }, [conversations, conversationId])
+
   const handleSelectConversation = (id: string) => {
     // A plain conversation switch must NOT abort — leave the current conversation streaming
     // in the background (its buffer lives in the parent and keeps filling). We only change
@@ -105,6 +115,7 @@ function useConversationActions({
     const conv = conversations.find(c => c.id === id)
     // '' is the default, which the conversation follows turn by turn.
     if (conv) setSelectedModel(conv.model)
+    owedModel.current = conv ? null : id
     // The desktop's landing chat (Addendum W): a hosted chat of one's own with no copy here is
     // taken in, then opened; a synced one opens at once and takes in what the hosted copy has
     // that this one lacks (by id, never by time). A teammate's shared chat is read where it is,

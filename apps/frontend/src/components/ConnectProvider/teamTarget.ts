@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { teamService } from '../../services/teamService'
 import { statusOf } from '../../services/endpointService'
-import type { WorkspaceKeys } from '../../services/devtoolsService'
+import type { CredentialCheck, WorkspaceKeys } from '../../services/devtoolsService'
 import type { EndpointStatus } from '../../services/endpointTypes'
 import type { ConnKind } from '../../types/providers'
 import { REGISTRY, keyRejection } from '../../providers/registry'
@@ -47,6 +47,8 @@ export function useTeamTarget(workspaceId: number | null): TeamTarget | null {
   const [snap, setSnap] = useState<Snapshot | null>(kept ?? null)
   const { keys = null, server = null, offline = '', at = '', hosted = null } = snap ?? {}
   const ready = !!snap
+  // What Check answered since the last read, per provider.
+  const [checks, setChecks] = useState<Record<string, CredentialCheck>>({})
 
   const reload = useCallback(async (): Promise<string[]> => {
     if (!enabled) return []
@@ -68,6 +70,7 @@ export function useTeamTarget(workspaceId: number | null): TeamTarget | null {
         readAt: offline ? before?.readAt ?? '' : new Date().toISOString(), hosted: k.workspace ?? s.workspace ?? before?.hosted ?? null }
     last.set(workspaceId!, next)
     setSnap(next)
+    setChecks({})
     return REGISTRY.map(p => p.id).filter(id => isHeld(workspaceHeld(next.keys, next.server, id)))
   }, [enabled, workspaceId])
 
@@ -96,7 +99,7 @@ export function useTeamTarget(workspaceId: number | null): TeamTarget | null {
     const then = (p: Promise<unknown>) => p.then(() => reload()).then(() => undefined)
     // Offline the shell keeps no address: the team's server is shown by name.
     const held = (id: ProviderId) => {
-      const h = workspaceHeld(keys, server, id)
+      const h = workspaceHeld(keys, server, id, null, checks[id])
       return { ...h, plan: false, account: '', server: h.server && !server?.host ? 'Team server' : h.server }
     }
     return {
@@ -111,6 +114,7 @@ export function useTeamTarget(workspaceId: number | null): TeamTarget | null {
           e => ({ ok: false, error: extractError(e, 'That didn’t save. Try again.') })),
       } : { reject: () => 'A sign-in works only on this computer, so the team uses an API key.' }),
       removeKey: id => then(teamService.removeKey(hosted, id)),
+      check: keys?.can_edit && !offline ? id => teamService.checkKey(hosted, id).then(c => setChecks(prev => ({ ...prev, [id]: c }))) : undefined,
       signOut: () => Promise.reject(new Error('A team holds no sign-in.')),
       serverStatus: server,
       workspace: keys?.workspace ?? '',
@@ -118,5 +122,5 @@ export function useTeamTarget(workspaceId: number | null): TeamTarget | null {
       known: !!keys,
       hosted,
     }
-  }, [enabled, workspaceId, ready, keys, server, offline, at, hosted, reload])
+  }, [enabled, workspaceId, ready, keys, server, offline, at, hosted, checks, reload])
 }

@@ -370,6 +370,31 @@ class Server(_Case):
                 self.assertIn(body['error']['message'], str(exc))
 
 
+class ARequestTheVendorWillNotTake(_Case):
+    """A 4xx no class above names (a model id the vendor does not know): the vendor's words
+    are the diagnosis. "Check that server's own log" is advice about the user's OWN server,
+    and the same request sent again gets the same answer."""
+
+    WORDS = 'acme-labs/brand-new-1 is not a valid model ID'
+
+    def test_a_hosted_vendor_is_not_called_your_server_and_retry_is_not_the_advice(self):
+        for provider in ('openrouter', 'openai'):
+            with self.subTest(provider=provider):
+                said = str(_refused(provider, 400, _OPENAI(self.WORDS, code=400)))
+                who = base._who(provider)
+                self.assertEqual(
+                    said, f'{who} refused this request (400). In {who}’s words: “{self.WORDS}”'
+                )
+
+    def test_a_hosted_vendors_5xx_says_retry_and_names_no_log(self):
+        said = str(_refused('openrouter', 502, None, text='<html>Bad Gateway</html>'))
+        self.assertEqual(said, 'OpenRouter answered 502 — retry in a moment.')
+
+    def test_the_users_own_server_is_still_pointed_at_its_log(self):
+        said = str(_refused('endpoint', 400, _OPENAI('no such model'), base_url=HOST))
+        self.assertIn('your server answered 400 — retry, and check that server’s own log', said)
+
+
 class TheWordsAreSafeToShow(_Case):
     def test_the_key_that_was_spent_never_comes_back(self):
         words = f'Incorrect API key provided: {KEY}. Find yours at the dashboard.'

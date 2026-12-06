@@ -137,7 +137,7 @@ class AgentKeepsRunningTest(_OwnerLeft):
                 'name': 'Helper',
                 'project_id': self.project.id,
                 'provider': 'openrouter',
-                'model': 'm:free',
+                'model': 'acme/m:free',
             },
             content_type='application/json',
         )

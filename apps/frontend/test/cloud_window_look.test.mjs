@@ -82,12 +82,20 @@ test('a page opened without them keeps the look it was last handed', () => {
   assert.deepEqual(r.replaced, [], 'nothing to strip, so the address is not rewritten')
 })
 
-test('a value it does not know is ignored and still stripped; the palette falls back to Iris', () => {
+test('a value it does not know is ignored and still stripped; the palette stays the page\'s own', () => {
   const r = boot('/devtools/projects?vt=neon&vp=%22%3E', { stored: { 'varic-theme': 'light' } })
   assert.deepEqual(r.classes, ['light'])
-  assert.deepEqual(r.attrs, { 'data-palette': 'iris' })
+  assert.deepEqual(r.attrs, {}, 'nothing asked or stored: the markup\'s palette is left alone')
   assert.deepEqual(r.store, { 'varic-theme': 'light' })
   assert.deepEqual(r.replaced, [[{ k: 1 }, '/devtools/projects']])
+})
+
+test('a plain browser is Iris from the markup alone; the cloud window still gets the palette it asked for', () => {
+  // On the element itself, not from a script: no flash, and it holds with storage refused.
+  assert.match(html, /<html\b[^>]*\sdata-palette="iris"/)
+  assert.deepEqual(boot('/login?vp=classic', { marker: false, storage: false }).attrs, {}, 'no script is involved in a browser')
+  assert.deepEqual(boot('/login?vt=light&vp=classic').attrs, { 'data-palette': 'classic' })
+  assert.deepEqual(boot('/login', { stored: { 'varic-palette': 'classic' } }).attrs, { 'data-palette': 'classic' })
 })
 
 test('storage that refuses does not stop the asked look applying', () => {

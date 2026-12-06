@@ -13,7 +13,7 @@ from setup_core import cage_argv
 from setup_engine import container
 
 from . import memory, proxy
-from .login import Login
+from .login import OPENROUTER, Login
 from .proc import FLAGS
 
 IMAGE_FILE = Path(__file__).with_name('agent.Dockerfile')
@@ -131,7 +131,7 @@ def _plan(login):
     env = login.env
     if login.harness == 'pi' and login.provider == 'openrouter':
         key = env['OPENROUTER_API_KEY']
-        return (login.base_url or 'https://openrouter.ai/api/v1', {'Authorization': f'Bearer {key}'},
+        return (login.base_url or OPENROUTER, {'Authorization': f'Bearer {key}'},
                 lambda url, tok: ({'OPENROUTER_API_KEY': tok}, _models('openrouter', {'baseUrl': url})))  # fmt: skip
     if login.harness == 'pi' and login.provider == 'google':
         key = env['GEMINI_API_KEY']

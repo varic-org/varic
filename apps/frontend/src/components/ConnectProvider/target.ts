@@ -11,7 +11,8 @@ import type { EndpointStatus } from '../../services/endpointTypes'
 import type { ConnTransport } from '../../hooks/useProviderConnections'
 import type { ConnKind } from '../../types/providers'
 import { OAUTH_TOKEN_RE, REGISTRY, keyRejection } from '../../providers/registry'
-import type { ProviderId, ProviderScope } from '../../providers/types'
+import type { ActingKey, ProviderId, ProviderScope } from '../../providers/types'
+import { providersService } from '../../services/providersService'
 import { extractError } from '../../utils/apiError'
 import { useCloudEpoch } from '../../hooks/useCloudEpoch'
 import { projectConnected } from '../ModelPicker/catalog'
@@ -69,21 +70,30 @@ function projectHeld(status: CredentialStatus | null, server: EndpointStatus | n
   const key = !!tail
   const account = id === 'openai' ? status.chatgpt_account ?? '' : ''
   return {
-    key, tail, account: account === 'signed in' ? '' : account,
+    key, tail: keyTail(tail), account: account === 'signed in' ? '' : account,
     plan: id === 'anthropic' ? !!status.subscription_set : !!account,
     check: status.provider_checks?.[id],
     server: id === 'endpoint' && server?.connected ? server.host || 'connected' : '',
   }
 }
 
-export function workspaceHeld(keys: WorkspaceKeys | null, server: EndpointStatus | null, id: ProviderId): Held {
+/** `acting`: the key work here would spend (`GET /providers/` `key`). One with a tail is the
+ *  workspace's own stored key, so its ending and its vendor's last check are this line's. */
+export function workspaceHeld(keys: WorkspaceKeys | null, server: EndpointStatus | null, id: ProviderId,
+  acting?: ActingKey | null, checked?: CredentialCheck): Held {
   const account = id === 'openai' ? keys?.chatgpt_account ?? '' : ''
+  const key = keyOf(keys, id)
+  const own = key && acting?.tail ? acting : null
   return {
-    key: keyOf(keys, id), tail: '', account: account === 'signed in' ? '' : account,
+    key, tail: own ? keyTail(own.tail!) : '', account: account === 'signed in' ? '' : account,
     plan: id === 'anthropic' ? keyOf(keys, 'subscription') : !!account,
+    check: checked ?? (own?.refused ? { ok: false, at: '', error: '' } : undefined),
     server: id === 'endpoint' && server?.connected ? server.host || 'connected' : '',
   }
 }
+
+/** A key's last four characters, as every line shows it (`··x7Qa`). */
+export const keyTail = (tail: string) => tail.slice(-4)
 
 /** The accounts a project or a workspace holds, read when `enabled`. `onStatus`: a project's
  *  fresh credential status after every read; `onProviders`: the connected providers. */
@@ -100,6 +110,9 @@ export function useSavedTarget(
   const [status, setStatus] = useState<CredentialStatus | null>(null)
   const [keys, setKeys] = useState<WorkspaceKeys | null>(null)
   const [server, setServer] = useState<EndpointStatus | null>(null)
+  // A workspace's: whose key acts per provider, and what Check answered since the last read.
+  const [acting, setActing] = useState<Record<string, ActingKey | null | undefined>>({})
+  const [checks, setChecks] = useState<Record<string, CredentialCheck>>({})
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const cb = useRef({ onStatus, onProviders })
@@ -120,8 +133,13 @@ export function useSavedTarget(
         held = id => projectHeld(s, srv, id)
         also = projectConnected([], s)
       } else {
-        const k = await devtoolsService.getWorkspaceKeys(workspaceId!)
+        // The acting keys are an addition to the names: a read of them that fails costs the
+        // tails, never the card.
+        const [k, view] = await Promise.all([devtoolsService.getWorkspaceKeys(workspaceId!),
+          providersService.list({ workspaceId: workspaceId! }).catch(() => null)])
         setKeys(k)
+        setActing(Object.fromEntries((view?.providers ?? []).map(p => [p.id, p.key])))
+        setChecks({})
         held = id => workspaceHeld(k, srv, id)
       }
       setServer(srv)
@@ -167,7 +185,7 @@ export function useSavedTarget(
       scope: project ? { projectId: projectId! } : { workspaceId: workspaceId! },
       ready, error,
       canEdit: project || !!keys?.can_edit,
-      held: id => (project ? projectHeld(status, server, id) : workspaceHeld(keys, server, id)),
+      held: id => (project ? projectHeld(status, server, id) : workspaceHeld(keys, server, id, acting[id], checks[id])),
       reload,
       transport,
       removeKey: id => then(project
@@ -181,8 +199,9 @@ export function useSavedTarget(
         value: status.model_access ?? 'subscription',
         set: v => devtoolsService.setModelAccess(projectId!, v).then(() => reload()).then(() => undefined),
       } : undefined,
-      check: project ? id => devtoolsService.checkCredential(projectId!, id).then(s => { setStatus(s); cb.current.onStatus?.(s) }) : undefined,
+      check: project ? id => devtoolsService.checkCredential(projectId!, id).then(s => { setStatus(s); cb.current.onStatus?.(s) })
+        : keys?.can_edit ? id => devtoolsService.checkWorkspaceKey(workspaceId!, id).then(c => setChecks(prev => ({ ...prev, [id]: c }))) : undefined,
       serverStatus: server,
     }
-  }, [projectId, workspaceId, ready, error, status, keys, server, reload])
+  }, [projectId, workspaceId, ready, error, status, keys, server, acting, checks, reload])
 }

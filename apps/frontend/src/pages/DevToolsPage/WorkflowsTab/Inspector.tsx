@@ -32,7 +32,7 @@ import {
 } from './formsData'
 import { queueForm } from './formsPointer'
 
-function Inspector({ step, problems, skills, connections, connectionsStatus, projectRepo, projectId, refs, repeatTargets, feeders, tools, models, connectedProviders, isLocal, connect, agentPrefill, readOnly = false, onManageSkills, onClose, onApply, onDelete }: {
+function Inspector({ step, problems, skills, connections, connectionsStatus, projectRepo, projectId, refs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders, isLocal, connect, agentPrefill, readOnly = false, onManageSkills, onClose, onApply, onDelete }: {
   step: NodeStep | null
   /** View-only (the built-in Pointer): the form renders inside a disabled fieldset so
    *  every input is inert, and the Apply/Delete footer is ABSENT. */
@@ -52,6 +52,9 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   refs: RefOpt[]
   /** Shared model catalog (GET /harnesses/) — the same rows chat and the harness editor use. */
   models: HarnessModel[]
+  /** The runtimes an agent step runs on this server (GET /harnesses/ `agent_runtimes`);
+      undefined until it answers. */
+  agentRuntimes?: string[]
   connectedProviders: string[] | undefined
   /** Connect-a-provider, so the picker's Connect button actually connects. */
   connect?: ProviderConnect
@@ -118,13 +121,12 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
     || (isRead && actIntg === 'github' && actCap === 'pr.comments')
   const title = step.type === 'loop' ? '⟲ For-each loop' : step.type === 'branch' ? `◇ ${step.label || 'Branch'}` : `${step.ic || '•'} ${step.label}`
   const dirtify = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setDirty(true) }
-  // Which runtimes can actually execute this project's agent node — from the ONE
-  // roster (components/runnableRuntimes.ts), pinned against the server's own constants
-  // by apps/frontend/test/runnable_runtimes.test.mjs. It used to be a ternary of dialect
-  // names written out here, and it had already gone stale: workflow_models runs Gemini
-  // now, so a Google project's SEEDED Gemini model was drawn disabled by the very form
-  // that seeded it.
-  const agentRunnableRuntimes = workflowAgentRuntimes(isLocal)
+  // Which runtimes can actually execute this project's agent node — the server's answer
+  // (GET /harnesses/ `agent_runtimes`, read off the gate a save runs). It used to be a
+  // ternary of dialect names written out here, and it had already gone stale: workflow_models
+  // runs Gemini now, so a Google project's SEEDED Gemini model was drawn disabled by the very
+  // form that seeded it.
+  const agentRunnableRuntimes = workflowAgentRuntimes(agentRuntimes)
   // "Use only these" with nothing ticked is not a saveable state: the engine would offer
   // nothing and the node would say so only in the JSON.
   const sourcesInvalid = isAgent && f.sourcesMode === 'selected' && f.sourceIds.length === 0
@@ -161,7 +163,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   }
   const c: InspectorCtx = {
     ...f, step, pal, note, help, sec, flabel, lref, dirtify, skills, repeatTargets, feeders,
-    tools, refs, models, connectedProviders, connect, isLocal, onManageSkills, onApply,
+    tools, refs, models, connectedProviders, projectId, connect, isLocal, onManageSkills, onApply,
     connections, connectionsStatus, projectRepo,
     dbConns, ghConns, actIntg, actCap, isGithubComment, isGithubRead, readIsDiff,
     runsWithoutForm, agentRunnableRuntimes, addOption, removeOption, startEdit,

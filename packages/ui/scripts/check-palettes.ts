@@ -17,6 +17,10 @@ import { system } from '../src/theme/system'
 import { chartSeries } from '../src/theme/tokens/colors'
 import { serializeStyles } from '@emotion/serialize'
 import { compile, serialize, stringify, middleware, prefixer } from 'stylis'
+import { readFileSync } from 'node:fs'
+// The desktop shell's own pages are plain Node outside the workspace and cannot import a
+// token, so they carry copies. Bundled in from here, so the copy is checked at the source.
+import { colours as shellColours } from '../../../apps/desktop/lib/backend/page.js'
 
 interface Rule {
   selector: string
@@ -139,6 +143,12 @@ const cases: { label: string; token: string; palette: string; mode: string; expe
   { label: 'classic light Plan pill takes off-white', token: 'mode-plan-fg', palette: 'classic', mode: 'light', expected: '#F4F5F6' },
   { label: 'iris dark Plan pill takes INK (off-white would fail)', token: 'mode-plan-fg', palette: 'iris', mode: 'dark', expected: '#0C1526' },
   { label: 'classic dark Review pill takes INK', token: 'mode-review-fg', palette: 'classic', mode: 'dark', expected: '#2A150A' },
+  // The BRAND is not the accent: the mark and the loader are indigo whichever palette was
+  // picked (the owner's call, 2026-12-05). Classic's accent stays green; its brand does not.
+  { label: 'brand is indigo on a light ground under iris', token: 'brand-solid', palette: 'iris', mode: 'light', expected: '#5E5CE6' },
+  { label: 'brand is the SAME indigo under classic light', token: 'brand-solid', palette: 'classic', mode: 'light', expected: '#5E5CE6' },
+  { label: 'brand lifts for a dark ground under iris', token: 'brand-solid', palette: 'iris', mode: 'dark', expected: '#7D7AFF' },
+  { label: 'brand is the SAME lifted indigo under classic dark', token: 'brand-solid', palette: 'classic', mode: 'dark', expected: '#7D7AFF' },
   // Chart series are ONE light set and ONE dark set for both palettes — `fixed()` tokens
   // carry no iris value, so under iris they must fall through to the base/_dark rule
   // rather than resolve to nothing. All four combinations, first slot and a later one.
@@ -169,9 +179,56 @@ chartSeries.forEach((ref, i) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  chartSeries[${i}] names an emitted variable (${ref})`)
 })
 
+// HAND COPIES of tokens, held where no stylesheet reaches. Each is checked against the token
+// it mirrors, resolved the same way as above: a token that moves fails here until the copy
+// follows. (A copy drifted once already: the shell's Classic button was #4a7c59.)
+let copies = 0
+function copyOf(where: string, field: string, actual: string | undefined, token: string, palette: string, mode: string) {
+  copies++
+  const expected = resolve(rules, varName(token), palette, mode)
+  const ok = !!actual && actual.toLowerCase() === expected?.toLowerCase()
+  if (!ok) failed++
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${palette}/${mode}  ${where} ${field} is ${token}`)
+  if (!ok) console.log(`      token resolves to ${expected ?? '(no rule matched)'}, the copy says ${actual ?? '(nothing)'}`)
+}
+
+// apps/desktop/lib/backend/page.js `colours`: the window before its first page, the boot
+// page, the server chooser, the version block, "can't reach".
+const SHELL: Record<string, string> = {
+  bg: 'bg-canvas', fg: 'fg-default', muted: 'fg-muted', fill: 'bg-hover', soft: 'border-default',
+  accent: 'accent-solid', onAccent: 'fg-on-accent', danger: 'danger-solid', brand: 'brand-solid',
+}
+for (const palette of ['iris', 'classic']) {
+  for (const mode of ['light', 'dark']) {
+    const copy = shellColours(mode === 'dark', palette) as Record<string, string>
+    for (const [field, token] of Object.entries(SHELL)) copyOf('desktop shell', field, copy[field], token, palette, mode)
+    for (const field of Object.keys(copy)) {
+      if (!(field in SHELL)) { copies++; failed++; console.log(`FAIL  ${palette}/${mode}  desktop shell ${field} mirrors no token named here`) }
+    }
+  }
+}
+
+// services/backend/devtools/mailer.py EMAIL_COLOURS: mail is drawn on white, in the default
+// palette's light values. Run from the repo root (npm run check:palettes).
+const MAIL: Record<string, string> = { accent: 'accent-solid', on_accent: 'fg-on-accent', text: 'fg-default', muted: 'fg-muted' }
+const mailTable = readFileSync('services/backend/devtools/mailer.py', 'utf8').match(/^EMAIL_COLOURS = \{([^}]*)\}/m)?.[1] ?? ''
+const mail = Object.fromEntries([...mailTable.matchAll(/'(\w+)':\s*'(#[0-9A-Fa-f]{6})'/g)].map(m => [m[1], m[2]]))
+for (const [field, token] of Object.entries(MAIL)) copyOf('email', field, mail[field], token, 'iris', 'light')
+
+// VaricLoader is plain SVG, usable with no provider around it, so it names the brand variable
+// by hand and carries the light-ground value as its fallback.
+{
+  copies++
+  const want = `var(${varName('brand-solid')}, ${resolve(rules, varName('brand-solid'), 'iris', 'light')})`
+  const ok = readFileSync('packages/ui/src/components/VaricLoader.tsx', 'utf8').includes(`'${want}'`)
+  if (!ok) failed++
+  console.log(`${ok ? 'PASS' : 'FAIL'}  VaricLoader fills its brand variant with ${want}`)
+}
+
+const total = cases.length + chartSeries.length + copies
 console.log(
   failed === 0
-    ? `\nAll ${cases.length + chartSeries.length} palette cascade checks passed.`
-    : `\n${failed} of ${cases.length + chartSeries.length} palette cascade checks FAILED.`,
+    ? `\nAll ${total} palette cascade checks passed.`
+    : `\n${failed} of ${total} palette cascade checks FAILED.`,
 )
 process.exit(failed === 0 ? 0 : 1)

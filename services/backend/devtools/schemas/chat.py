@@ -110,7 +110,7 @@ class ConversationMessagesResponse(Schema):
     total_input_tokens: int = 0
     total_output_tokens: int = 0
     total_tokens_used: int = 0
-    total_cost_usd: float = 0.0
+    total_cost_usd: float | None = None
 
 
 class AttachmentIn(Schema):

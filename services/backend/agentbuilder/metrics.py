@@ -81,7 +81,7 @@ def _add(a, b):
     return {k: (a[k] + b[k]) if (a[k] is not None and b[k] is not None) else None for k in a}
 
 
-def cost_usd(model, tokens):
+def cost_usd(model, tokens, provider=''):
     """Dollars for one pass from the one price seam, or None when the seam does not know
     the model or the response did not report its tokens.
 
@@ -99,6 +99,7 @@ def cost_usd(model, tokens):
         tokens['output_tokens'],
         cached_input_tokens=read,
         cache_write_tokens=write,
+        provider=provider,
     )
     return None if cost is None else float(round(cost, 6))
 
@@ -127,7 +128,7 @@ class Usage:
         }
         self.tokens = got if self.tokens is None else _add(self.tokens, got)
 
-    def event(self, model, calls=0):
+    def event(self, model, calls=0, provider=''):
         """The pass's trace event. `turns` is how many times the model was asked (the
         runner's word for it); `calls` is what the pass called BESIDES the model — tool
         reads and source calls — and is what the panel prints as "N calls".
@@ -141,7 +142,7 @@ class Usage:
             'calls': calls,
             'model': model,
             **tokens,
-            'cost_usd': cost_usd(model, tokens),
+            'cost_usd': cost_usd(model, tokens, provider),
         }
 
 

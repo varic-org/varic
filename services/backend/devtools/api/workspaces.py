@@ -14,9 +14,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from ninja.errors import HttpError
 
-from .. import api, runner_tokens
+from .. import api, runner_tokens, team_github
+from ..harness import scope
 from ..models import (
-    DevToolsHarness,
     RunnerToken,
     Workspace,
     WorkspaceDomain,
@@ -199,7 +199,8 @@ def list_workspaces(request):
     ):
         implicit = api._implicit_membership(request.user)
         active_id = implicit.workspace_id if implicit else None
-    return [api._membership_out(m, active_id) for m in rows]
+    revs = team_github.revs([m.workspace_id for m in rows])
+    return [api._membership_out(m, active_id, revs) for m in rows]
 
 
 def create_workspace_with_owner(
@@ -247,8 +248,11 @@ def create_workspace_with_owner(
     return ws, m
 
 
-def ensure_personal_workspace(user):
+def ensure_personal_workspace(user, *, name: str | None = None):
     """The workspace every account owns from its first request. Idempotent.
+
+    `name` names it only when this call creates it (the self-host installer's first
+    workspace, bootstrap_admin); an existing one is never renamed.
 
     Signup mints one (unless an invitation was redeemed — the invitee's home is the
     team they joined), and a project create with no workspace falls back to it, so
@@ -290,7 +294,7 @@ def ensure_personal_workspace(user):
     for slug in (base, f'{base}-{secrets.token_hex(2)}', f'{base}-{secrets.token_hex(3)}'):
         try:
             ws, _ = create_workspace_with_owner(
-                user, f"{local_part}'s workspace", slug, claim_domain=False
+                user, name or f"{local_part}'s workspace", slug, claim_domain=False
             )
             return ws
         except IntegrityError:
@@ -453,22 +457,12 @@ def patch_workspace(request, workspace_id: int, data: WorkspacePatch):
             Workspace.JoinPolicy.REQUEST if ws.discoverable else Workspace.JoinPolicy.INVITE_ONLY
         )
     if data.harness_id is not None:
-        # A built-in, which every member sees; one of the caller's own only for an admin --
-        # harnesses are not shared, and a member's private one would run every member's work
-        # on a harness they cannot see. '' clears it.
-        admin = WorkspaceMembership.objects.filter(
-            workspace=ws,
-            user=request.user,
-            status=WorkspaceMembership.Status.ACTIVE,
-            role__in=[WorkspaceMembership.Role.OWNER, WorkspaceMembership.Role.ADMIN],
-        ).exists()
-        ws.harness = None
-        if data.harness_id:
-            ws.harness = DevToolsHarness.objects.filter(
-                Q(is_builtin=True) | (Q(owner=request.user) if admin else Q()), pk=data.harness_id
-            ).first()
-            if ws.harness is None:
-                raise HttpError(400, f'Invalid harness_id: {data.harness_id}')
+        # A built-in or one of this workspace's TEAM harnesses, both of which every member
+        # sees; on the Varic server never a private one, whoever asks (`harness/scope.py`).
+        # '' clears it.
+        ws.harness = (
+            scope.team_default(ws, data.harness_id, request.user) if data.harness_id else None
+        )
     ws.save()
     m = WorkspaceMembership.objects.filter(workspace=ws, user=request.user).first()
     m.workspace = ws

@@ -15,6 +15,20 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.4 — 2026-12-06
+
+### Added
+- OpenRouter is a full AI provider. Connect it in Settings › AI providers, then pick an
+  OpenRouter model anywhere a model is chosen: one OpenRouter row where you type a model name or
+  ID, live matches from OpenRouter's list, and the models your workspace already used. Its turns
+  show no dollar cost yet. On a Varic server, AI Chat and workflow agent steps on OpenRouter stay
+  off until a recorded run there; tickets, agents and setup work everywhere.
+- Team harnesses: a harness made on the workspace is shared with every member and can be the
+  workspace default.
+- AI Chat can read your connected GitHub repositories (read-only). In the desktop app the
+  workspace's GitHub from Integrations is read through the Varic server, and its token never
+  reaches the computer.
+
 ### Fixed
 - A self-hosted worker's runner environment now carries everything the model layer reaches for
   (`httpx`, `mcp`, `anthropic`), so the rulebook scan and every HTTP model call on a box work;
@@ -22,11 +36,12 @@ Fixed, Removed, Security.
   now resolves third-party imports too, lazy ones included.
 - A project's harness (which models run its tickets) can be changed in project Settings ›
   Harness, as the wizard promised; before, nothing offered it after the wizard.
+- In the desktop app, connected providers stay connected after the computer sleeps; the chat
+  keeps the model you picked across tabs and restarts; create project offers OpenRouter.
+- A provider's error sent inside a successful reply now shows as that provider's error, not an
+  empty answer.
+- Pages you land on (sign-in, installer, docs) carry the indigo brand and logo.
 
-### Changed
-- An export to the public repository is titled by what it is: `Release x.y.z (sha)` when the
-  version changed since the previous export, otherwise `Sync private main <sha>: <subject>`,
-  with the private commits since the previous export listed in the body.
 
 ## 1.0.3 — 2026-11-30
 

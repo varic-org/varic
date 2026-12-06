@@ -64,9 +64,11 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
             onConnectTeam={() => { setTeamOnly(true); setSection('providers') }} />
           : <Flex direction="column" gap="12px">
           {mineElsewhere && <Text role="note" fontSize="12.5px" color="fg.muted">Your own harness (Only me) lives in the Varic desktop app.</Text>}
+          {/* The team's own: a harness made here is a TEAM harness (`workspace_id`). */}
           <HarnessSection
             projectId={null}
             workspaceId={workspace.id}
+            team={{ workspace: 'this workspace' }}
             assign={assign}
             savedHarnessId={workspace.harness_id ?? null}
             onAssigned={(_id, name) => setHarnessName(name || null)}

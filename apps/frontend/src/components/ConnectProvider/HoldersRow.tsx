@@ -14,6 +14,7 @@ import { keyHome, statusToView } from './server/endpointState'
 import { endpointService } from '../../services/endpointService'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ConnectDialog } from './ConnectDialog'
+import { forgetProviders } from '../ModelPicker/gatewayReads'
 import type { ConnectStep } from './ConnectDialog'
 import { MarkTile } from './rowParts'
 import { HolderBadge, holderText } from './HolderBadge'
@@ -64,9 +65,18 @@ export function HoldersRow({ def, methods, holders, workspace, open: openAsked, 
   const of = (who: Who) => lines.find(l => l.h.who === who)!
   const editable = (h: Holder) => !h.locked && !h.target.error && h.target.canEdit
 
-  const settled = useCallback(() => {
+  // A key changed or was checked: what a picker read of it is out of date -- and so is what one
+  // read while the vendor was still being asked.
+  const check = (h: Holder) => { forgetProviders(); return h.target.check!(def.id).finally(forgetProviders) }
+  // A key just saved is checked with its vendor at once, so its line says what the vendor said.
+  const settled = useCallback((keyOf?: Who) => {
     setForm(null)
-    void Promise.all(holders.map(h => h.target.reload())).then(() => onChange(def.id))
+    forgetProviders()
+    const saved = holders.find(h => h.who === keyOf)
+    void Promise.all(holders.map(h => h.target.reload())).then(() => {
+      onChange(def.id)
+      if (saved?.target.check) void check(saved).catch(() => {})
+    })
   }, [holders, onChange, def.id])
   // Each line knows whose it is: the dialog starts there, with no "who" to ask.
   const ask = (who: Who, replace = false) => {
@@ -82,7 +92,7 @@ export function HoldersRow({ def, methods, holders, workspace, open: openAsked, 
     // The wizard's line holds nothing stored yet: its own removeKey drops what it holds.
     const act = removing.what === 'plan' ? h.target.signOut(def.id) : h.target.draft ? h.target.removeKey(def.id) : removing.what === 'server'
       ? endpointService.disconnect(h.server).then(() => h.target.reload()) : h.target.removeKey(def.id)
-    act.then(() => { setRemoving(null); onChange(def.id) })
+    act.then(() => { forgetProviders(); setRemoving(null); onChange(def.id) })
       .catch(e => setError(extractError(e, 'That didn’t change. Try again.'))).finally(() => setBusy(false))
   }
 
@@ -101,7 +111,7 @@ export function HoldersRow({ def, methods, holders, workspace, open: openAsked, 
     if (!isHeld(x) || x.inherited) return <Button variant="outline" {...LINE_BUTTON} disabled={off} title={title} onClick={() => ask(h.who)}>{server ? 'Connect' : 'Add'}</Button>
     return <>
       {h.target.check && x.key && <Button variant="ghost" {...LINE_BUTTON} disabled={busy} title="Ask the vendor whether the key works"
-        onClick={() => { setBusy(true); setError(''); h.target.check!(def.id).catch(() => setError('Couldn’t run the check — try again.')).finally(() => setBusy(false)) }}>
+        onClick={() => { setBusy(true); setError(''); check(h).catch(() => setError('Couldn’t run the check — try again.')).finally(() => setBusy(false)) }}>
         <RefreshCw size={12} />Check</Button>}
       {(x.key || x.server) && <Button variant="ghost" {...LINE_BUTTON} disabled={off} title={title} onClick={() => ask(h.who, true)}>{server ? 'Change' : 'Replace'}</Button>}
       {(x.key || x.server) && <Button {...drop} onClick={() => { setForm(null); setRemoving({ who: h.who, what: x.server ? 'server' : 'key' }) }}>

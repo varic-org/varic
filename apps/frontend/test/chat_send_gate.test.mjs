@@ -117,6 +117,15 @@ test('a pick is never dropped on an answer that has not arrived, or for an id of
   assert.equal(P.validPick('', MODELS, on([])), '')
 })
 
+test('a kept model of a server since disconnected, with nothing connected: it says so and cannot be sent', () => {
+  // Its row left the catalog with the server, so no row can say why; nothing connected still does.
+  assert.deepEqual(P.sendBlock({ model: 'endpoint/gone', defaultModel: '' }, MODELS, on([])),
+    { reason: P.NOTHING_CONNECTED, provider: null, any: true, chooseAI: false })
+  assert.equal(P.validPick('endpoint/gone', MODELS, on([])), '', 'and the chat falls back off it')
+  assert.equal(P.sendBlock({ model: 'endpoint/gone' }, MODELS, on(null)), null, 'not while connections load')
+  assert.equal(P.validPick('my-own-id', MODELS, on(['openai'])), 'my-own-id', 'something connected: the server judges it')
+})
+
 // ── the wiring ───────────────────────────────────────────────────────────────────────
 
 test('the composer cannot send while its selection is blocked, and offers the Connect', () => {
@@ -161,8 +170,8 @@ test('the picker lists connected providers first, then by name — no vendor fir
 
 test('the chat keeps its pick per project and re-checks it against what this project runs', () => {
   const state = read('../src/pages/DevToolsPage/ChatTab/chatState.ts')
-  assert.match(state, /const selectedModel = pickFor\(pick, projectId\)/)
-  assert.match(state, /setPick\(\{ projectId, model \}\)/)
+  assert.match(state, /const selectedModel = pick\.scope === scope \? pickFor\(pick, projectId\) : readPick\(scope\)/)
+  assert.match(state, /setPick\(\{ projectId, scope, model, dropped: '' \}\)/)
   const models = read('../src/pages/DevToolsPage/ChatTab/modelState.ts')
   assert.match(models, /validPick\(selectedModel, catalog, \{ connectedProviders: sendable, runnableRuntimes: servedRuntimes \}\)/)
 })
@@ -178,4 +187,27 @@ test('the picker disables Project default on the same answer, with the Connect i
   // '' is the server saying "nothing answers" — it must reach the picker, not be dropped.
   assert.match(read('../src/pages/DevToolsPage/ChatTab/composerModeRow.tsx'),
     /resolvedDefaultModelId !== undefined \? \{ resolvedModelId: resolvedDefaultModelId \}/)
+})
+
+test('only a gateway connected: that is a connection, and with nothing picked the composer asks for a model, not a provider', () => {
+  const on = connectedProviders => ({ connectedProviders })
+  // Found by the owner 2026-12-05: OpenRouter connected, and the composer still said "Nothing is connected yet."
+  assert.equal(P.nothingConnected(MODELS, ['openrouter']), false)
+  assert.equal(P.nothingConnected(MODELS, []), true)
+  assert.deepEqual(P.sendBlock({ model: '', defaultModel: '' }, MODELS, on(['openrouter'])),
+    { reason: 'Choose a model below: OpenRouter has no default one.', provider: null, any: false, chooseAI: false })
+  // ...also when the project chose no AI: Settings → AI has no built-in for a gateway to choose.
+  assert.equal(P.sendBlock({ model: '', noAI: true }, MODELS, on(['openrouter'])).chooseAI, false)
+  assert.equal(P.sendBlock({ model: '', noAI: true }, MODELS, on(['openrouter', 'anthropic'])).reason, P.NO_AI)
+  // A model picked on the gateway is no catalog row: nothing blocks it here.
+  assert.equal(P.sendBlock({ model: 'openrouter/openai/gpt-4o-mini', defaultModel: '' }, MODELS, on(['openrouter'])), null)
+  // With a vendor connected as well, the usual sentence stands.
+  assert.equal(P.sendBlock({ model: '', defaultModel: '' }, MODELS, on(['openrouter', 'anthropic'])).reason, P.NOTHING_ANSWERS)
+})
+
+test('the picker lists what is connected first, a usable gateway row with it, then the rest', () => {
+  const src = read('../src/components/ModelPicker/index.tsx')
+  assert.match(src, /\[\.\.\.out\.filter\(g => g\.connected\), \.\.\.out\.filter\(g => !g\.connected\)\]/)
+  assert.match(src, /gw\.rows\.filter\(r => r\.state === 'ok'\)\.map\(r => r\.key\)\),\n\s+\.\.\.groups\.filter\(g => !g\.connected\)/)
+  assert.match(read('../src/components/ModelPicker/list.tsx'), /\{\[true, false\]\.map\(on => \(/)
 })

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Box, Flex, Text } from '../../../design-system'
 import type { HarnessModel } from '../../../services/devtoolsService'
+import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import type { NType, CanvasPalette } from './workflowCanvas'
 import { TRIGGER_OPTIONS } from './workflowRunInputs'
 
@@ -95,7 +96,7 @@ function resolveModelId(models: HarnessModel[], stored: string): string {
 
 function modelLabel(models: HarnessModel[], stored: string): string {
   const id = resolveModelId(models, stored)
-  return TIER_PRESETS.find(t => t.value === id)?.label ?? models.find(m => m.id === id)?.name ?? stored
+  return TIER_PRESETS.find(t => t.value === id)?.label ?? models.find(m => m.id === id)?.name ?? modelIdLabel(stored)
 }
 
 function typeNote(pal: CanvasPalette, t: NType): ReactNode {

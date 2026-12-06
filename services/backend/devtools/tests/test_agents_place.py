@@ -33,7 +33,7 @@ class NoBoxAtAll(TestCase):
         row.extra_provider_keys = {'openrouter': 'sk-or-team'}
         row.save()
         self.agent = Agent.objects.create(
-            name='Helper', workspace=self.ws, provider='openrouter', model='m:free'
+            name='Helper', workspace=self.ws, provider='openrouter', model='acme/m:free'
         )
         self.client.force_login(self.user)
 
@@ -69,7 +69,7 @@ class TheBoxGetsNoKey(TestCase):
         attach_box(self.project, work_kinds=['setup', 'agents'], last_seen_at=timezone.now())
         agent = Agent.objects.create(
             name='H', workspace=self.project.workspace, project=self.project,
-            provider='openrouter', model='m:free',
+            provider='openrouter', model='acme/m:free',
         )  # fmt: skip
         self.turn = agents_inbox.post(Source.APP, agent=agent, text='hi').turn
 

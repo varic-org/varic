@@ -449,7 +449,8 @@ test('a model both servers list is a row under each, with that server’s own st
     onChange: v => picked.push(v), connectedProviders: ['endpoint'], providerSources })
   const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model/.test(n.props['aria-label'] ?? ''))
   trigger.props.onClick?.()
-  const rows = ofKind(h.flush(), 'ModelRow')
+  // A gateway is one row of its own, under the models.
+  const rows = ofKind(h.flush(), 'ModelRow').filter(r => !r.props.id.includes('-row-g:'))
   assert.equal(rows.length, 2, 'one row per server')
   assert.deepEqual(rows.map(r => [!!r.props.disabled, !!r.props.selected]), [[true, false], [false, true]],
     'mine untested and not pickable; the team’s passed, and it is the one the value runs on')
@@ -738,16 +739,16 @@ test('with nothing the team holds, the team’s harness picker says so plainly, 
   assert.equal(went, 1)
 })
 
-test('the team’s library offers the built-ins alone: nothing of mine, no New, no Duplicate', async () => {
+test('a person’s library never shows a team word; the team’s shows no "Yours"', async () => {
   const { LibraryView } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessLibrary.tsx`, { '../../../providers/registry': R, ...SHORT })
   const hs = [{ id: 'claude', name: 'Claude Code', is_builtin: true, description: '', worker_model: '', review_model: '', agent_models: {} },
-    { id: 'zz', name: 'Mine', is_builtin: false, description: '', worker_model: '', review_model: '', agent_models: {} }]
+    { id: 'zz', name: 'Ours', is_builtin: false, team: true, description: '', worker_model: '', review_model: '', agent_models: {} }]
   const props = { where: 'Acme', harnesses: hs, models: [], assignedId: null, pendingId: null, busy: false, saving: false, justSaved: false,
     error: null, onPick() {}, onSave() {}, onNew() {}, onOpen() {}, onDuplicate() {}, onDelete() {} }
-  const team = mount(LibraryView, { ...props, builtinOnly: true }).tree
-  assert.doesNotMatch(text(team), /Mine|New harness|Duplicate|Yours/)
-  assert.match(text(team), /Claude Code/)
-  assert.match(text(mount(LibraryView, props).tree), /Mine/)
+  const team = mount(LibraryView, { ...props, team: true }).tree
+  assert.doesNotMatch(text(team), /Yours/)
+  assert.match(text(team), /Claude Code[^]*Your team’s[^]*Ours/)
+  assert.doesNotMatch(text(mount(LibraryView, props).tree), /Your team’s/)
 })
 
 test('the connect dialog is the same cards, scoped to the caller, with one Done; Done after a change reads again', async () => {
@@ -797,6 +798,32 @@ test('the create wizard connects through the same dialog: a key is held on its l
   assert.deepEqual(rows.conn.map(r => [r.kind, r.status, r.token]), [['openai', 'token', 'sk-1']], 'held, not stored')
   await t.transport('subscription').start('anthropic')
   assert.deepEqual(rows.subscription.map(r => [r.kind, r.status]), [['anthropic', 'connected']])
+})
+
+test('the Local create wizard draws the team’s line beside its own, as Settings does: the team’s key is said once, on the team’s', async () => {
+  const lane = { setRows() {}, rows: [], remove() {} }
+  const { useDraftTarget } = await load(`${SRC}pages/ProjectsPage/ProjectModal/draft.tsx`, {
+    './transport': { useConnTransport: () => ({}) },
+    '../../../components/ProviderConnections': { credRejection: () => null, rowDelivers: () => false },
+    '../../../components/ConnectProvider/target': { NOTHING: NONE },
+  })
+  const claude = { held: ['api_key'], heldProviders: ['openai', 'anthropic', 'openrouter'], teamProviders: ['anthropic', 'openrouter'],
+    own: {}, lanes: { api_key: lane, subscription: lane } }
+  const draft = teamShown => mount(p => useDraftTarget(p), { isCloudFlow: false, conn: lane, disabled: false, myModel: { payload: null, reset() {} }, claude, teamShown }).tree
+  const beside = draft(true)
+  assert.deepEqual(['openrouter', 'anthropic'].map(id => beside.held(id).key), [false, false], 'the team’s line says it')
+  assert.deepEqual([beside.held('openai').key, beside.held('openai').inherited], [true, true], 'just me: still this line’s')
+  // No team line to say it (the team’s rows not read yet): this line still says a key is there.
+  assert.deepEqual(['openrouter', 'anthropic'].map(id => draft(false).held(id).inherited), [true, true])
+
+  const { teamHolder, draftHolder } = await load(`${SRC}components/ConnectProvider/holders.ts`)
+  const team = target({ openrouter: { key: true } }, { workspace: 'Acme', hosted: 9, offline: '', at: '', known: true })
+  const h = card('openrouter', [teamHolder(team, 'Change the team’s keys in Settings › AI providers.'), draftHolder(beside, true, true)], ['api_key'])
+  assert.deepEqual(lines(h.tree).map(r => ofKind(r, 'HolderBadge')[0].props.who), ['team', 'mine'])
+  assert.deepEqual(lines(h.tree).map(r => ofKind(r, 'HeldLine')[0].props.held.key), [true, false])
+  const acts = all(lines(h.tree)[0], 'Button')
+  assert.deepEqual(acts.map(b => [text(b), !!b.props.disabled]), [['Replace', true], ['Remove', true]], 'changed in Settings, not from a create')
+  assert.equal(teamHolder(team).locked, '')
 })
 
 test('the wizard’s "replaces the workspace’s server" warning agrees with the backend on every shared pair', async () => {

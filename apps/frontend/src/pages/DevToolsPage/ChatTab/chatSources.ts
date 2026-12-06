@@ -9,8 +9,16 @@
 // node's picker and the Sources group in Integrations read it through that same function),
 // on a transport in `DIALABLE`. A DATABASE is `integration === 'database'` and still
 // switched on — `integrations/database/chat_tool.py` `databases`, the rows `query_database`
-// may reach. One selection narrows both on the send. A row failing both is one no turn
-// could consult, so offering it would be a tick that quietly does nothing.
+// may reach. THE CONNECTED GITHUB ACCOUNT is the third: `integration === 'github'`, switched
+// on and not refused by GitHub — `devtools/chat_sources.py` `github_for`, which reads the
+// repositories that account can see. One selection narrows all three on the send. A row
+// failing every test is one no turn could consult, so offering it would be a tick that
+// quietly does nothing.
+//
+// IN THE DESKTOP APP THERE CAN BE A FOURTH, AND IT IS NOT A CONNECTION OF THIS COMPUTER: the
+// TEAM'S GitHub, connected on its Varic server and read through that server
+// (`devtools/team_github.py`). The backend offers it only when this computer has no GitHub of
+// its own switched on (`github_for`), so the same rule decides the row here.
 
 import type { Connection } from '../../../services/connectionTypes'
 import { isSource } from '../../../utils/isSource'
@@ -43,30 +51,59 @@ function isDatabase(c: Connection): boolean {
   return c.integration === 'database' && c.enabled
 }
 
+/** The line under the GitHub account's name: what a tick lets chat read. */
+export const GITHUB_SOURCE_LINE = 'GitHub · the repositories this account can read'
+
+/** The connected GitHub account chat reads repositories through. A grant GitHub has refused
+ *  or ended (`credentials_core.state.USABLE` holds neither) reads nothing, so it is not offered. */
+function isGithub(c: Connection): boolean {
+  return c.integration === 'github' && c.enabled && c.state !== 'invalid' && c.state !== 'expired'
+}
+
+function lineOf(c: Connection): string {
+  if (isGithub(c)) return GITHUB_SOURCE_LINE
+  return isDatabase(c) ? String(c.public_config?.host ?? '').trim() : hostOf(String(c.public_config.url).trim())
+}
+
+/** The team's GitHub as the desktop's backend lists it (`GET /this-computer/` `team.github`):
+ *  `id` is what a tick sends, never a connection id of this computer. */
+export interface TeamGithub { id: string; name: string; usable: boolean }
+/** An id of the team's (`team_github.offered`), never a connection of this computer. */
+const TEAM_ID = /^team-/
+
+/** The line under the team's GitHub: whose it is, and what a tick lets chat read. */
+export const teamGithubLine = (workspace: string) =>
+  `${workspace}’s GitHub · the repositories it can read`
+
+/** The team's row, or none: this computer's own GitHub, switched on, is the one chat reads
+ *  with, and a team account GitHub refused reads nothing. */
+function teamRow(connections: Connection[], team?: TeamGithub | null, workspace = ''): ChatSource[] {
+  if (!team || !team.usable || connections.some(c => c.integration === 'github' && c.enabled)) return []
+  return [{ id: team.id, name: team.name, host: teamGithubLine(workspace || 'Your team') }]
+}
+
 /** The rows the picker offers, by name. */
-export function chatSources(connections: Connection[]): ChatSource[] {
+export function chatSources(connections: Connection[], team?: TeamGithub | null, workspace?: string): ChatSource[] {
   return connections
-    .filter(c => isDatabase(c) || (isSource(c) && DIALABLE.includes(transportOf(c))))
-    .map(c => ({
-      id: String(c.id),
-      name: c.name,
-      host: isDatabase(c) ? String(c.public_config?.host ?? '').trim() : hostOf(String(c.public_config.url).trim()),
-    }))
+    .filter(c => isDatabase(c) || isGithub(c) || (isSource(c) && DIALABLE.includes(transportOf(c))))
+    .map(c => ({ id: String(c.id), name: c.name, host: lineOf(c) }))
+    .concat(teamRow(connections, team, workspace))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** What is ticked when the conversation has said nothing: every row offered. */
-export function defaultSelection(connections: Connection[]): string[] {
-  return chatSources(connections).map(s => s.id)
+export function defaultSelection(connections: Connection[], team?: TeamGithub | null): string[] {
+  return chatSources(connections, team).map(s => s.id)
 }
 
 /** A stored selection, minus the ids that are no longer rows — a connection deleted in
  *  Integrations, a database switched off while ticked. The server answers a foreign id
  *  with a 400 and the picker has no row to untick, so a ghost would block every send.
  *  `listed` null means the list is not known (loading, or the request failed): nothing is
- *  dropped then, because a turn must not lose its narrowing to a failed request. */
-export function listedOnly(ids: string[] | null, listed: ChatSource[] | null): string[] | null {
+ *  dropped then, because a turn must not lose its narrowing to a failed request. The same
+ *  holds for the team's half alone (`teamKnown` false): its id stays until the team answers. */
+export function listedOnly(ids: string[] | null, listed: ChatSource[] | null, teamKnown = true): string[] | null {
   if (!ids || !listed) return ids
   const have = new Set(listed.map(s => s.id))
-  return ids.filter(id => have.has(id))
+  return ids.filter(id => have.has(id) || (!teamKnown && TEAM_ID.test(id)))
 }

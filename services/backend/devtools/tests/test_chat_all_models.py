@@ -36,12 +36,13 @@ from ..endpoint_checks_harness import passed
 from ..factories import mkproject
 from ..models import DevToolsMessage, Project, ProjectCredential
 from .test_local_box import _Create
-from .test_plane_parity import _SHIPPED_HTTP_FLAGS
+from .test_plane_parity import _SHIPPED_HTTP_FLAGS, PROVEN_ON_DESKTOP_ONLY
 
 GPT, GEMINI, CLAUDE = 'gpt-5.6-luna', 'gemini-3.6-flash', 'claude-sonnet-4-6'
 SERVED = f'{model_catalog_gen.ENDPOINT_PREFIX}stub-model'
 ON_DESKTOP = settings.SETTINGS_MODULE == 'config.settings_desktop'
-EVERY_RUNTIME = ['claude', 'codex', 'endpoint', 'pi']
+HOSTED_RUNTIMES = ['claude', 'codex', 'endpoint', 'pi']
+EVERY_RUNTIME = sorted(HOSTED_RUNTIMES + list(PROVEN_ON_DESKTOP_ONLY) * ON_DESKTOP)
 
 
 def shipped(**extra):
@@ -97,8 +98,10 @@ class _Chat:
 @skipUnless(ON_DESKTOP, 'the desktop profile is what is under test')
 @tag('desktop')
 class TheDesktopProfileIsLit(TestCase):
-    def test_it_ships_the_vendors_and_surfaces_hosted_ships(self):
+    def test_it_ships_what_hosted_ships_plus_only_the_vendors_proven_here_first(self):
         want = {k: set(v.split(',')) for k, v in _SHIPPED_HTTP_FLAGS.items()}
+        self.assertFalse(want['VARIC_HTTP_PROVIDERS'] & set(PROVEN_ON_DESKTOP_ONLY))
+        want['VARIC_HTTP_PROVIDERS'] |= set(PROVEN_ON_DESKTOP_ONLY)
         self.assertEqual(
             (set(vendor_complete.enabled_providers()), set(vendor_complete.http_surfaces())),
             (want['VARIC_HTTP_PROVIDERS'], want['VARIC_HTTP_SURFACES']),
@@ -275,7 +278,7 @@ class Hosted(_Chat, TestCase):
 
     def test_the_served_roster_is_what_this_server_is_lit_for(self):
         with patch.dict(os.environ, _SHIPPED_HTTP_FLAGS):
-            self.assertEqual(sorted(self.roster(self.project)['chat_runtimes']), EVERY_RUNTIME)
+            self.assertEqual(sorted(self.roster(self.project)['chat_runtimes']), HOSTED_RUNTIMES)
         with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''}):
             self.assertEqual(self.roster(self.project)['chat_runtimes'], ['claude'])
         with patch.dict(

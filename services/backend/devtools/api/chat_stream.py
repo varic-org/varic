@@ -15,7 +15,7 @@ from ninja.errors import HttpError
 from integrations.database import chat_tool as chat_db
 from llm_core import outputs as chat_out
 from llm_core.catalog.pricing import compute_cost_usd
-from llm_core.providers.base import refuse_sdk
+from llm_core.providers.base import VendorRefused, refuse_sdk
 
 from .. import (
     api,
@@ -27,6 +27,7 @@ from .. import (
     chat_vendor_rounds,
     chat_workspace,
     conversation_access,
+    provider_models,
     subscription_llm,
 )
 from ..models import DevToolsConversation, DevToolsMessage
@@ -365,7 +366,12 @@ def _turn(request, data, project, workspace):
                 chunks.append(final_text)
 
         except Exception as exc:
-            api.logger.exception('Chat streaming failed for conversation %s', conv_id)
+            # A vendor's 4xx is its answer to THIS request (a key it refuses, a model id it
+            # does not know): expected, and said to the person below. Anything else is ours.
+            if isinstance(exc, VendorRefused) and 400 <= (exc.status or 0) < 500:
+                api.logger.warning('Chat turn refused for conversation %s: %s', conv_id, exc)
+            else:
+                api.logger.exception('Chat streaming failed for conversation %s', conv_id)
             # A REFUSAL WE CAN NAME BEATS THE VENDOR'S OWN SENTENCE. Reaching into
             # `exc.body` yields Anthropic's wording verbatim, and for a dead key that is
             # "API key is invalid." — which never says WHICH key, so a reader cannot tell
@@ -420,6 +426,8 @@ def _turn(request, data, project, workspace):
             project, assistant_msg, outputs, sources_account
         )
         conversation.save(update_fields=['updated_at'])
+        if vendor:  # answered: the picker's "Used before" (a gateway's models only)
+            provider_models.record_stored(workspace, stream_model, request.user)
         done_frame = {
             'done': True,
             'message_id': str(assistant_msg.id),

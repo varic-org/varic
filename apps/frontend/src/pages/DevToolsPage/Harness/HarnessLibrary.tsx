@@ -3,11 +3,12 @@
 // assignment. No hooks — a plain render component, so the element tree is unchanged.
 
 import { Box, Flex, Text, Button, Radio, Badge, Link } from '@varic/ui'
+import { ChevronDown, ChevronRight } from '@varic/ui/icons'
 import type { Harness, HarnessModel } from '../../../services/devtoolsService'
 import { AGENTS, agentEnabled, missingProviders, modelName, vendorName } from './harnessDefs'
 import { crewDescription, reviewerModel } from './reviewer'
 
-// One radio group across BOTH lists (Built-in and Yours). Two <Box>es, one
+// One radio group across BOTH lists (Built-in and Yours, or the team's). Two <Box>es, one
 // group — the browser keys grouping off the shared name, not the DOM parent, so
 // splitting the name would let a row in each list read as checked at once.
 const HARNESS_RADIO_NAME = 'harness-assignment'
@@ -40,17 +41,26 @@ interface LibraryViewProps {
   onOpen: (h: Harness) => void
   onDuplicate: (h: Harness) => void
   onDelete: (h: Harness) => void
-  /** The team's default: built-ins only (a harness of yours lives on this computer, not the team's). */
-  builtinOnly?: boolean
+  /** The TEAM's default: the customs here are the workspace's team harnesses ("Your team’s"),
+   *  which every member sees and changes; a new one is the team's. */
+  team?: boolean
+  /** The chooser leads with "New harness", the built-ins folded beneath: none of them runs on
+   *  what the team holds, and it has made none of its own (`leadsWithNew`). */
+  leadWithNew?: boolean
+  builtinsOpen?: boolean
+  onToggleBuiltins?: () => void
 }
 
-function LibraryView({ where, harnesses, models, assignedId, pendingId, connectedProviders, onConnect, busy, saving, justSaved, error, onPick, onSave, onNew, onMyModel, onOpen, onDuplicate, onDelete, builtinOnly }: LibraryViewProps) {
+function LibraryView({ where, harnesses, models, assignedId, pendingId, connectedProviders, onConnect, busy, saving, justSaved, error, onPick, onSave, onNew, onMyModel, onOpen, onDuplicate, onDelete, team, leadWithNew, builtinsOpen, onToggleBuiltins }: LibraryViewProps) {
   // Same visibility rule as the picker: quick_fix and the legacy tier
   // harnesses ship listed:false and stay resolvable but unrendered — except
   // the one this project is actually on, which hiding would make look unset.
-  const visible = harnesses.filter(h => (h.listed !== false || h.id === assignedId) && (!builtinOnly || h.is_builtin))
+  const visible = harnesses.filter(h => h.listed !== false || h.id === assignedId)
   const builtins = visible.filter(h => h.is_builtin)
   const customs = visible.filter(h => !h.is_builtin)
+
+  // Folded under "New harness" unless opened, or one of them is the pick or what runs now.
+  const builtinsShown = !!builtinsOpen || builtins.some(h => h.id === assignedId || h.id === pendingId)
 
   const dirty = pendingId !== null && pendingId !== assignedId
   const vendorOf = (id: string) => {
@@ -128,7 +138,7 @@ function LibraryView({ where, harnesses, models, assignedId, pendingId, connecte
             {h.is_builtin ? (
               <>
                 <Button variant="ghost" size="sm" aria-label={`View ${h.name}`} onClick={() => onOpen(h)}>View</Button>
-                {!builtinOnly && <Button variant="ghost" size="sm" aria-label={`Duplicate ${h.name}`} onClick={() => onDuplicate(h)}>Duplicate</Button>}
+                <Button variant="ghost" size="sm" aria-label={`Duplicate ${h.name}`} onClick={() => onDuplicate(h)}>Duplicate</Button>
               </>
             ) : (
               <>
@@ -157,18 +167,26 @@ function LibraryView({ where, harnesses, models, assignedId, pendingId, connecte
       <Flex align="flex-start" gap="12px" mb="16px" wrap="wrap">
         <Box flex="1" minW="220px">
           <Text textStyle="bodySmall" color="fg.muted" lineHeight="1.5">
-            {builtinOnly ? `Which models run each agent for everyone in ${where}, on the AI your team holds.`
+            {team ? `Which models run each agent for everyone in ${where}, on the AI your team holds. A harness made here is the team’s: every member sees it and can change it.`
               : <>Which models run each agent on {where}{'’'}s tickets. One library for your
             whole account — the workspace default runs every project that picks none.</>}
           </Text>
         </Box>
-        {onMyModel && !builtinOnly && <Button variant="outline" size="sm" onClick={onMyModel} disabled={busy}>Use My model</Button>}
-        {!builtinOnly && <Button variant="solid" size="sm" onClick={onNew} disabled={busy}>＋ New harness</Button>}
+        {onMyModel && <Button variant="outline" size="sm" onClick={onMyModel} disabled={busy}>Use My model</Button>}
+        {!leadWithNew && <Button variant="solid" size="sm" onClick={onNew} disabled={busy}>＋ New harness</Button>}
       </Flex>
       {error && (
         <Box mb="16px" p="10px 14px" borderRadius="6px" bg="danger.subtle" border="1px solid" borderColor="danger.solid">
           <Text textStyle="bodySmall" color="danger.solid">{error}</Text>
         </Box>
+      )}
+      {leadWithNew && (
+        <Flex direction="column" align="flex-start" gap="12px" mb="20px" p="16px" border="1px solid" borderColor="accent.solid" borderRadius="8px" bg="accent.subtle">
+          <Text textStyle="bodySmall" color="fg.default">
+            No built-in harness runs on the AI your team holds. Make one: pick a model for each agent, and it is the team’s.
+          </Text>
+          <Button variant="solid" size="sm" onClick={onNew} disabled={busy}>＋ New harness</Button>
+        </Flex>
       )}
       {visible.length === 0 ? (
         <Box border="1px solid" borderColor="border.default" borderRadius="8px" overflow="hidden">
@@ -178,20 +196,32 @@ function LibraryView({ where, harnesses, models, assignedId, pendingId, connecte
         </Box>
       ) : (
         <>
-          {builtins.length > 0 && (
+          {builtins.length > 0 && (leadWithNew ? (
+            // Folded, not gone: none runs on what the team holds, and each still says why.
+            <Box>
+              <Button variant="ghost" size="sm" h="auto" p="0" gap="4px" mb="8px" fontSize="12px" fontWeight={700} color="fg.default"
+                aria-expanded={builtinsShown} onClick={onToggleBuiltins}>
+                {builtinsShown ? <ChevronDown size={13} /> : <ChevronRight size={13} />}Built-in ({builtins.length}) · none runs on what your team holds
+              </Button>
+              {builtinsShown && <Box border="1px solid" borderColor="border.default" borderRadius="8px" overflow="hidden">
+                {builtins.map(row)}
+              </Box>}
+            </Box>
+          ) : (
             <Box>
               <Text textStyle="label" css={{ fontWeight: 700, fontSize: "12px" }} color="fg.default" mb="8px">Built-in</Text>
               <Box border="1px solid" borderColor="border.default" borderRadius="8px" overflow="hidden">
                 {builtins.map(row)}
               </Box>
             </Box>
-          )}
-          {!builtinOnly && <Box mt={builtins.length > 0 ? '20px' : undefined}>
-            <Text textStyle="label" css={{ fontWeight: 700, fontSize: "12px" }} color="fg.default" mb="8px">Yours</Text>
+          ))}
+          {!leadWithNew && <Box mt={builtins.length > 0 ? '20px' : undefined}>
+            <Text textStyle="label" css={{ fontWeight: 700, fontSize: "12px" }} color="fg.default" mb="8px">{team ? 'Your team’s' : 'Yours'}</Text>
             <Box border="1px solid" borderColor="border.default" borderRadius="8px" overflow="hidden">
               {customs.length === 0 ? (
                 <Box p="14px 16px">
-                  <Text textStyle="bodySmall" color="fg.muted">No custom harnesses yet — duplicate a built-in to make your own.</Text>
+                  <Text textStyle="bodySmall" color="fg.muted">{team ? 'No team harness yet — make one, or duplicate a built-in.'
+                    : 'No custom harnesses yet — duplicate a built-in to make your own.'}</Text>
                 </Box>
               ) : customs.map(row)}
             </Box>
@@ -202,10 +232,10 @@ function LibraryView({ where, harnesses, models, assignedId, pendingId, connecte
           row buttons above have already committed. A Save button sitting under
           controls that write immediately is exactly the mixed mode that teaches
           people not to trust it. */}
-      {!builtinOnly && <Text textStyle="caption" fontSize="12px" color="fg.muted" mt="10px" lineHeight="1.5">
+      <Text textStyle="caption" fontSize="12px" color="fg.muted" mt="10px" lineHeight="1.5">
         Save applies your choice to {where}. Editing, duplicating and deleting a harness
-        happen right away and affect every project.
-      </Text>}
+        happen right away{team ? ', for everyone on the team.' : ' and affect every project.'}
+      </Text>
       <Flex align="center" gap="14px" mt="20px">
         <Button variant="solid" onClick={onSave} disabled={!dirty || saving || busy}>
           {saving ? 'Saving…' : 'Save'}

@@ -87,8 +87,8 @@ class ChatSettingsTests(AgentCase):
 
     def test_what_a_chat_picked_stays_and_the_rest_follows_the_agent(self):
         # the composer sends every setting each time: only what differs from the agent is a pick
-        self.said(1, {'model': 'm:free', 'effort': 'high'})
-        self.said(2, {'model': 'm:free', 'effort': ''})
+        self.said(1, {'model': 'acme/m:free', 'effort': 'high'})
+        self.said(2, {'model': 'acme/m:free', 'effort': ''})
         Agent.objects.filter(pk=self.row.pk).update(effort='low', model='m:new')
         self.assertEqual(agents._chat_settings(self.row, 1), {'effort': 'high'})
         self.assertEqual(agents._chat_settings(self.row, 2), {})

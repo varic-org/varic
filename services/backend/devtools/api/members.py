@@ -256,16 +256,17 @@ def create_invitations(request, workspace_id: int, data: InviteCreate):
         )
         link, who, name, to = (escape(v) for v in (_invite_link(invite), request.user.username,
                                                    ws.name, email))  # fmt: skip
+        c = mailer.EMAIL_COLOURS
         mailer.send_email(
             email,
             ' '.join(f'{request.user.username} invited you to {ws.name} on varic'.split()),
-            f'<div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:15px">'
+            f'<div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:15px;color:{c["text"]}">'
             f'<p><strong>{who}</strong> invited you to join '
             f'<strong>{name}</strong> on varic.</p>'
-            f'<p style="margin:24px 0"><a href="{link}" style="background:#3D7A58;color:#fff;'
+            f'<p style="margin:24px 0"><a href="{link}" style="background:{c["accent"]};color:{c["on_accent"]};'
             f'padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600">'
             f'Join {name}</a></p>'
-            f'<p style="color:#5D5850;font-size:13px">This invitation is for {to} and '
+            f'<p style="color:{c["muted"]};font-size:13px">This invitation is for {to} and '
             f'expires in 7 days.</p></div>',
         )
         created.append(invite)

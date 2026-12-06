@@ -126,12 +126,12 @@ const api = {
 contextBridge.exposeInMainWorld('varic', api);
 
 // ---------------------------------------------------------------------------
-// Colour theme (desktop only).
+// Colour theme (the choice is desktop only).
 //
 // Applied HERE rather than in the React app, and that is the point: apps/frontend
-// contains nothing about this feature, so varic.ai on the web keeps exactly one
-// palette. The design system reads `data-palette` off <html> and treats its
-// absence as classic, which is precisely what the web renders.
+// has no way to choose, so varic.ai on the web keeps exactly one palette — the
+// default, Iris, which its index.html carries as a static `data-palette` on <html>.
+// The design system reads that attribute; this stamps the stored choice over it.
 //
 // sendSync, deliberately: preload runs after the document exists but before the
 // page's own scripts, so stamping the attribute here means the very first paint is
@@ -159,8 +159,9 @@ try {
     applyPalette(stored);
   }
 } catch {
-  // An older main process without the handler: no attribute, classic palette,
-  // app boots normally. Never let a colour preference break the shell.
+  // An older main process without the handler: nothing is stamped, the page keeps
+  // its own default palette, app boots normally. Never let a colour preference
+  // break the shell.
 }
 
 // The View → Colour Theme menu pushes here. No reload: every colour in the app

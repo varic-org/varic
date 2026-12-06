@@ -149,7 +149,7 @@ class RunsOnTests(Case):
         self.assertEqual(self.create(project_id=project.id, box_id=self.b.id).status_code, 400)
 
     def test_changing_runs_on_moves_its_queued_work(self):
-        agent = self.create(provider='openrouter', model='m').json()
+        agent = self.create(provider='openrouter', model='acme/m').json()
         r = self.post(f'/api/agents/{agent["id"]}/turns/', {'prompt': 'hi'})
         self.assertEqual(r.status_code, 200, r.content)
         work = AgentTurn.objects.get(pk=r.json()['turn_id']).work
@@ -164,7 +164,7 @@ class RunsOnTests(Case):
         self.assertEqual(work.pinned_to_id, self.a.id)
 
     def test_running_work_stays_where_it_is(self):
-        agent = self.create(provider='openrouter', model='m').json()
+        agent = self.create(provider='openrouter', model='acme/m').json()
         r = self.post(f'/api/agents/{agent["id"]}/turns/', {'prompt': 'hi'})
         work = AgentTurn.objects.get(pk=r.json()['turn_id']).work
         HostWork.objects.filter(pk=work.pk).update(state=HostWork.State.RUNNING, host=self.a)

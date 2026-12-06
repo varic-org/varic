@@ -48,21 +48,22 @@ With no options it asks for the domain (empty = trial) and email on the terminal
 more thing:
 
 ```
-Install a box on this machine too? [Y/n]
+Run a worker on this machine too? [Y/n]
 ```
 
 Yes needs 8 GB RAM; under that the prompt reads `[y/N]` with the reason. Without a terminal
-(cloud-init, CI) a box is installed when there is room, unless `--no-box`. Add one later with
-`sudo varic box add`.
+(cloud-init, CI) a box is installed when there is room, unless `--no-worker`. Add one later with
+`sudo varic worker add`.
 
 | Option | |
 |---|---|
 | `--domain` | The hostname from your A record. |
 | `--email` | Let's Encrypt contact, and the first admin unless `--admin-email` is given. |
 | `--admin-email` | A different address for the first admin. |
+| `--workspace-name NAME` | The first workspace's name. Asked for when the installer asks for the domain; default `<email local part>'s workspace`. A re-run never renames an existing workspace. |
 | `--skip-dns-check` | Continue when the domain does not resolve to this host (NAT, a proxy in front). |
 | `--trial` / `--ip X` | Plain HTTP on this server's IP, no domain (below). |
-| `--box` / `--no-box` | Run a box on this machine too, or not, without asking. |
+| `--worker` / `--no-worker` | Run a box (a worker) on this machine too, or not, without asking. |
 | `--registry-token-file F` | Only for a **private copy** of the images (your own mirror). The public `ghcr.io/varic-org` images need no token. From a root-only file (`install -m 600`); if a pull is refused and no token was given, the installer asks for one at a hidden prompt. It goes to `docker login` on stdin into a throwaway Docker config that is removed before anything else runs; root's own login is never touched. |
 | `--images-from DIR` | `docker load` every `*.tar` / `*.tar.gz` in `DIR` first (an air-gapped server). Every image the stack runs is pinned, `postgres` and `redis` too, so an offline server needs all five archives. An image that lost its registry digest in `docker save` is accepted only when its image id and its layers are exactly the pinned ones for this architecture. Loaded images skip signature verification, with a warning. |
 
@@ -103,7 +104,7 @@ curl -fsSL https://varic.example.com/box/install.sh | sudo sh -s -- --token vbx_
 | `/usr/local/bin/varic` | The CLI, always the current release's. |
 
 ```
-varic status | version | logs [service] | update | rollback | box add | backup | set-domain | admin-reset EMAIL
+varic status | version | update | rollback | start | worker add | logs [-f] [service] | backup | restore-backup FILE | set-domain | admin-reset EMAIL | help
 ```
 
 ### From a clone (retired)
@@ -163,7 +164,7 @@ Settings → Box → Reinstall). `set-domain` refuses on an install that already
 The installer copies the release out of its pinned web image, then runs the same steps as
 `install.sh` below, minus the clone check and the image build (and with `/etc/varic/varic.env`
 for `.env.prod`); its renew hook and daily backup run through `/opt/varic/current`. With a box
-chosen, it ends by running `varic box add`: `manage.py mint_box_token` mints a single-use install
+chosen, it ends by running `varic worker add`: `manage.py mint_box_token` mints a single-use install
 token for a box named `this-server` in the admin's workspace and the server's own
 `/box/install.sh` spends it. A re-run reinstalls that same box.
 
@@ -189,6 +190,9 @@ In order, and every step is safe to re-run:
    container must be up — each worker answering its own ping, beat running without a
    restart (up to 60 s). Then the render sidecar check (below) — it only warns.
 10. Creates the admin (`manage.py bootstrap_admin`): verified email, staff, personal workspace.
+    The workspace is named `<email local part>'s workspace` unless `--workspace-name NAME` is
+    given (the installer asks when it asks for the domain); a re-run never renames it. The
+    summary says so when no email provider is configured, and where the verification codes are.
 11. Checks `https://<domain>/box/install.sh` names your domain — otherwise every box would
     install against the wrong server.
 
@@ -443,7 +447,7 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | `TLS pending: no certificate for <domain> yet` | No certificate was issued: the A record does not point here, or port 80 is blocked inbound. Fix that, re-run the install command with the same `--domain` and `--email`. nginx only picks up a new certificate on restart: `dc restart nginx`. |
 | `certbot` fails during setup | Same two causes. Behind NAT or a proxy, `--skip-dns-check` skips setup's check but Let's Encrypt must still reach port 80. |
 | 502 after recreating `backend` by hand | nginx cached the old container IP: `dc restart nginx`. (`update` does this for you.) |
-| Asked for an email verification code | No email is configured. The code is in the backend log: `sudo varic logs backend`, look for `email verification for <email>: code=...`. |
+| Asked for an email verification code | No email is configured. The code is in the backend log: `sudo varic logs backend \| grep code=` prints the lines `email verification for <email>: code=...` from the last 24 hours and ends (in a pipe `varic logs` does not follow; `-f` makes it). To send the emails instead: `RESEND_API_KEY` and `DEFAULT_FROM_EMAIL` in `/etc/varic/varic.env`, then `sudo varic start`. |
 | Box install fails, or a box connects to the wrong server | `PUBLIC_APP_URL` in `.env.prod` is wrong; every install command is built from it. Fix it, then `sudo varic start`. |
 | `unhealthy: / 000` | TLS or DNS. `/ 502`: backend not up — `dc ps`, `dc logs backend`. |
 | `celery <svc> is not up` | That container restarts, or its worker never answered `celery inspect ping`; its last 20 log lines are printed above the error (1.0.0: `kombu.exceptions.VersionMismatch`). An update rolls back on it; `sudo varic logs <svc>` for the rest. |
@@ -456,5 +460,5 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | `a varic database from an earlier install is still here` | A first install found `docker volume varic_postgres_data` from a previous varic on this machine; its password is not this install's. Keep it: put that install's `/etc/varic/varic.env` back first (Restore onto a fresh server). Start over: `docker volume rm varic_postgres_data`. |
 | `could not fetch cosign` | The installer could not download the pinned cosign (or its checksum did not match); the images ran unverified. Install cosign and re-run the install command. |
 | `update failed before the new stack started` | Run the rollback it prints, then fix the cause. Do not restart single containers in between. |
-| Lost the admin password | `sudo varic admin-reset ops@example.com` prints a new one. |
+| Lost the admin password | `sudo varic admin-reset ops@example.com` asks for a new one twice (hidden) when run at a terminal; one the server's password rules refuse is asked for again, with the reason. When its input or output is not a terminal (a script, `PW=$(sudo varic admin-reset ...)`) it generates one and prints it once. |
 | `.env.prod is for 'x', not 'y'` | Setup never rewrites `.env.prod`. Use the original `--domain`, or edit `VARIC_DOMAIN` (and the URLs that carry it) by hand. |

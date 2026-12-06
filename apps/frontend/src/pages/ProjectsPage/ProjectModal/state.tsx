@@ -20,10 +20,12 @@ import { useConnTransport } from './transport'
 import { useCreateClaudeAccess } from './claudeChoice'
 import { editRepoField, githubStepStatus } from './githubStatus'
 import { canLeaveProjectStep, canSubmit, createSteps } from './stepGate'
-import { MY_MODEL, MY_MODEL_ITEM, accessNotice, connectedVendors, laneKinds, missingLanes } from './aiLane'
+import { MY_MODEL, accessNotice, aiItems, chosenModel, connectedVendors, followed, laneKinds, missingLanes, modelOn, picksModel } from './aiLane'
 import { AI_SCOPE_DEFAULT, draftHoldsAi } from './aiScope'
 import type { AiScope } from './aiScope'
 import { useDraftTarget } from './draft'
+import { useTeamTarget } from '../../../components/ConnectProvider/teamTarget'
+import { hasTeamBridge } from '../../../services/teamService'
 import { useMyModel } from './myModel'
 import { useReplacedServer, useWorkspaceServer } from './replacedServer'
 import { missingProviders, myModelHarness, ownHarnessOn } from '../../DevToolsPage/Harness/harnessDefs'
@@ -49,6 +51,8 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   // bug this whole screen replaces.
   const [harnessId, setHarnessId] = useState('')
   const [harnessTouched, setHarnessTouched] = useState(false)
+  // The model picked for a gateway chosen as the AI (`aiLane.picksModel`); '' until one is.
+  const [aiModel, setAiModel] = useState('')
   // Whose the AI connected here is (`aiScope.ts`): the workspace's unless the user says this
   // project only. Asked once the draft holds one.
   const [aiScope, setAiScope] = useState<AiScope>(AI_SCOPE_DEFAULT)
@@ -118,7 +122,10 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   const showMyModel = harnessId === MY_MODEL || myModel.url.trim() !== ''
   // Every provider, connected in the one list, held here until Create.
   const workspaceServer = useWorkspaceServer(claude.workspace?.id)
-  const draft = useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled: submitting, workspaceServer })
+  // In the app, a local create: the team's own line beside the draft's, once its rows are known.
+  const team = useTeamTarget(!isCloudFlow && hasTeamBridge() ? claude.workspace?.id ?? null : null)
+  const teamLine = team?.ready && team.known ? team : null
+  const draft = useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled: submitting, workspaceServer, teamShown: !!teamLine })
 
   // The GitHub grant this modal is looking at. `enabled` is not an optimisation: this modal
   // stays MOUNTED across close and reopen, so an unconditional read would ask GitHub for a
@@ -191,38 +198,30 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
     return `${writer.name} writes · ${reviewer.name} reviews`
   }
 
-  // The single-vendor AIs, then "My model" beside them — a fourth place to run, not a
-  // crew — then the mixed crews. A choice that is not a harness, placed where the approved
-  // mock put it: above the fold, after the vendors a returning user expects.
-  const harnessItems = useMemo(() => {
-    const item = (b: Harness) => {
-      const provider = b.provider ?? ''
-      const connected = !provider || connectedProviders.has(provider)
-      return {
-        value: b.id,
-        label: b.name,
-        subtext: crewOf(provider) ?? b.description ?? '',
-        endLabel: connected ? undefined : <Badge tone="warning">Not connected</Badge>,
-      }
-    }
-    const singles = builtins.filter((b) => b.provider)
-    const crews = builtins.filter((b) => !b.provider)
-    return [...singles.map(item), MY_MODEL_ITEM, ...crews.map(item)]
-  }, [builtins, connectedProviders, catalog])
+  // The list (`aiLane.aiItems`): the vendors' AIs and the gateways, connected first; "My model"
+  // -- a fourth place to run, not a crew -- where the approved mock put it; the mixed crews.
+  const harnessItems = useMemo(() => aiItems(builtins, connectedProviders, crewOf).map(({ connected, ...item }) => ({
+    ...item, endLabel: connected ? undefined : <Badge tone="warning">Not connected</Badge>,
+  })), [builtins, connectedProviders, catalog])
 
   // FOLLOW the first provider connected — until the human picks for themselves.
   // After that their choice is final: connecting a second vendor must never
   // silently re-point the project, which is exactly what used to happen.
   useEffect(() => {
-    if (harnessTouched) return
-    const match = builtins.find((b) => b.provider && connectedProviders.has(b.provider))
-    if (match && match.id !== harnessId) setHarnessId(match.id)
-  }, [builtins, connectedProviders, harnessTouched, harnessId])
+    if (harnessTouched || isEditMode) return
+    const match = followed(builtins, connectedProviders)
+    if (match && match !== harnessId) setHarnessId(match)
+  }, [builtins, connectedProviders, harnessTouched, harnessId, isEditMode])
 
   // The chosen AI's credential lanes (`aiLane.ts`), the only access Configure draws: its
   // one vendor, or for a mixed crew every vendor its models run on.
   const harness = builtins.find((b) => b.id === harnessId)
-  const aiLanes = laneKinds(!harness ? [] : harness.provider ? [harness.provider] : missingProviders(catalog, harness, []))
+  const aiLanes = laneKinds(!harness ? (picksModel(harnessId) ? [harnessId] : [])
+    : harness.provider ? [harness.provider] : missingProviders(catalog, harness, []))
+  // A gateway chosen: its model, asked for in the one model picker once the gateway is connected.
+  const pickedModel = modelOn(harnessId, aiModel)
+  const modelMissing = picksModel(harnessId) && !pickedModel
+  const aiModelFor = picksModel(harnessId) && connectedProviders.has(harnessId) ? harnessId : ''
   // Rows the user started but never finished, for a provider the chosen AI does not need. These
   // WARN, they don't block: silently dropping a key someone began to add is worse.
   const unfinished = conns.filter(r => !aiLanes.includes(r.kind) && r.status !== 'staged' && !willDeliver(r))
@@ -230,11 +229,12 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   // yet. A ChatGPT project is not warned about a Claude it does not use.
   const aiNotice = isEditMode ? null : accessNotice({
     harnessId, harnessesFailed, missing: missingLanes(aiLanes, connectedProviders).map(providerLabel),
+    needsModel: modelMissing ? providerLabel(harnessId) : undefined,
   })
   // Something to place: a credential this draft holds of its own, or its tested server.
   // A workspace-wide My model replaces the workspace's server: said, never silent.
   const replacesServer = useReplacedServer(claude.workspace?.id, myModel.payload?.base_url ?? '', !!myModel.payload)
-  const holdsAi = draftHoldsAi({ keys: conns.some(willDeliver), claudeOwn: claude.own, server: !!myModel.payload })
+  const holdsAi = draftHoldsAi({ keys: conns.some(willDeliver), claudeOwn: claude.own, server: !!myModel.payload, model: !!pickedModel })
 
   // Parse the optional app-env paste for the live reserved-warning / error hint.
   const envParsed = useMemo(() => parseEnv(appEnvText), [appEnvText])
@@ -250,6 +250,7 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
     envInvalid: !!envParsed.error,
     harnessMissing: !isEditMode && !harnessId,
     serverUnready: showMyModel && !myModel.payload,
+    modelMissing,
   }
   const isValid = canSubmit(gate)
 
@@ -278,6 +279,7 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
     setExecutionMode(hasDesktopBridge ? 'local' : 'cloud')
     setHarnessId('')
     setHarnessTouched(false)
+    setAiModel('')
     setAiScope(AI_SCOPE_DEFAULT)
     setConns([])
     claude.reset()
@@ -391,29 +393,31 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
           throw e
         })
       : Promise.resolve(githubRepo)
-    // "My model" is the endpoint harness, built here on the model Test server passed: its
-    // writer and every other role start on that model, each editable later in Settings.
-    // The model the run actually TESTED: with the field left empty, Test server picks the
-    // server's first chat model, and that is the one that passed.
+    // A choice that is a provider, not a harness ("My model", a gateway): its harness is built
+    // here on the model -- the writer and every other role start on it, each editable later in
+    // Settings. My model's is the one the run actually TESTED: with the field left empty, Test
+    // server picks the server's first chat model, and that is the one that passed.
     const served = harnessId === MY_MODEL && myModel.payload
-      ? (myModel.payload.model || myModel.checks.run?.tested_model || '').trim() || undefined
-      : undefined
+      ? (myModel.payload.model || myModel.checks.run?.tested_model || '').trim() : ''
+    const ownModel = harnessId === MY_MODEL || picksModel(harnessId)
+    const model = isEditMode ? null : chosenModel(harnessId, served, aiModel)
     // Listed fresh, not from the list fetched on open: a create that failed after this made
     // the harness must reuse it on retry, never add another to the account's library.
-    const aiToSave: Promise<string | undefined> = served && !isEditMode
+    const aiToSave: Promise<string | undefined> = model
       ? devtoolsService.listHarnesses(null)
-        .then(d => ownHarnessOn(d.harnesses, `endpoint/${served}`)?.id
-          ?? devtoolsService.createHarness(null, myModelHarness(`endpoint/${served}`, served)).then(h => h.id))
+        .then(d => ownHarnessOn(d.harnesses, model.id)?.id
+          ?? devtoolsService.createHarness(null, myModelHarness(model.id, model.label)).then(h => h.id))
         .catch((e) => {
           linkError = extractError(e, 'Your model couldn’t be set as this project’s AI.')
           throw e
         })
-      : harnessId === MY_MODEL && !isEditMode
-        ? Promise.reject(new Error('no tested model')).catch((e) => {
-          linkError = 'Pick the model to use, test it, then create the project.'
+      : ownModel && !isEditMode
+        ? Promise.reject(new Error('no model')).catch((e) => {
+          linkError = harnessId === MY_MODEL ? 'Pick the model to use, test it, then create the project.'
+            : 'Pick the model to use, then create the project.'
           throw e
         })
-        : Promise.resolve(harnessId && harnessId !== MY_MODEL ? harnessId : undefined)
+        : Promise.resolve(harnessId && !ownModel ? harnessId : undefined)
     // How to pay for Claude is sent only where Claude is in play: the AI runs on it, or a Claude
     // credential was added in the list (beside My model, say). Otherwise nothing about Claude.
     const claudeDrawn = aiLanes.includes('anthropic') || !!(claude.payload.anthropicKey || claude.payload.oauthToken)
@@ -467,9 +471,9 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
     folderPath, folderIsGit, folderBasename, gitInitState, gitInitError,
     submitError, submitting, appEnvText, setAppEnvText, envParsed,
     stepIdx, setStepIdx, steps, currentStep, isLastStep, canAdvance,
-    nextButtonRef, nameInputRef, isEditMode, isCloudFlow, conn, conns, draft,
+    nextButtonRef, nameInputRef, isEditMode, isCloudFlow, conn, conns, draft, teamLine,
     nameError, repoError, harnessItems, unfinished, isValid, claude, aiLanes, aiNotice, myModel, showMyModel,
-    aiScope, setAiScope, holdsAi, replacesServer,
+    aiScope, setAiScope, holdsAi, replacesServer, aiModel: pickedModel, setAiModel, aiModelFor,
     handlePickFolder, handleInitGit, handleSubmit, openExternal,
   }
 }

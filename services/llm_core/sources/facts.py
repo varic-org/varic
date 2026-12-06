@@ -23,6 +23,7 @@ def brief(
     prompted=False,
     databases='',
     outputs=False,
+    github='',
 ):
     """What the model is TOLD about what it can reach, as system text.
 
@@ -106,6 +107,11 @@ def brief(
         # is `integrations.database.chat_tool.describe` — the tool's own words, so what the
         # model is promised and what the tool does cannot be written twice.
         lines.append(databases)
+    if github:
+        # The connected GitHub account is one of `sources`; this says what it IS, in the
+        # source's own words (`github_chat.brief`), so a question about "this repo" becomes
+        # a lookup instead of "no repository is attached".
+        lines.append(github)
     if prompted and (sources or databases or outputs):
         # `outputs` IS A BOOL, NOT A LINE, and it is here for one reason: on a server with
         # no tool-calling wire the protocol IS the only channel a tool can travel, and

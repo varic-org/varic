@@ -18,8 +18,9 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { devtoolsService } from '../../../services'
+import { scopeKey } from '../../../services/devtoolsService'
 import { extractError } from '../../../utils/apiError'
-import { useChatState } from './chatState'
+import { useChatState, useStartingPick } from './chatState'
 import { useChatLifecycle, useStickToBottom, useStreamBinding } from './lifecycle'
 import { useChatModels, useModeRoster } from './modelState'
 import { useConversationActions } from './conversationActions'
@@ -60,6 +61,7 @@ export default function ChatTab({
   startExtract,
   stopChatStream,
   conversations,
+  conversationsFor,
   onConversationsChange,
   refreshConversations,
   onPinConversation,
@@ -82,7 +84,7 @@ export default function ChatTab({
   const {
     messages, setMessages, messagesLoading, setMessagesLoading, loadError, setLoadError,
     conversationId, setConversationId, seedConvIdRef,
-    selectedModel, setSelectedModel, selectedEffort, setSelectedEffort,
+    selectedModel, setSelectedModel, dropPick, droppedModel, pickModel, startOnModel, selectedEffort, setSelectedEffort,
     selectedThinking, setSelectedThinking, mode, setMode,
     catalog, setCatalog, chatDefaultModel, setChatDefaultModel,
     connectedProviders, setConnectedProviders, input, setInput,
@@ -94,11 +96,13 @@ export default function ChatTab({
     micHovered, setMicHovered, sendHovered, setSendHovered, sendActive, setSendActive,
     pendingAttachments, setPendingAttachments, attachError, setAttachError,
     dropActive, setDropActive,
-  } = useChatState({ projectId, seedConversationId, chatSetInputRef })
+  } = useChatState({ projectId, workspaceId, seedConversationId, chatSetInputRef })
 
   // R560: a teammate's SHARED chat is read here, never continued — the composer gives way
   // to a strip that offers a copy of one's own. Everything below reads `readOnly`.
   const activeSummary = conversations.find(c => c.id === conversationId)
+  useStartingPick({ conversations, listedHere: conversationsFor !== null && scopeKey(conversationsFor) === scopeKey(scope),
+    projectId, workspaceId, selectedModel, conversationId, pickModel })
   const sharedBy = activeSummary?.mine === false ? (activeSummary.author || 'a teammate') : null
   const readOnly = streamReadOnly || sharedBy !== null
 
@@ -154,6 +158,7 @@ export default function ChatTab({
   const { chatRunnableRuntimes, chatEffortRuntimes, noAI, connectProvider, keySources, teamOnline } = useChatModels({
     projectId, workspaceId, setCatalog, setChatDefaultModel, setConnectedProviders,
     selectedModel, setSelectedModel, catalog, connectedProviders, chatDefaultModel,
+    dropPick, droppedModel,
   })
   // The note names what this send really spends: the team's server only for a row it serves.
   const teamKeyNote = teamNote(sendingRow ? keySources.sources?.[sourceKey(sendingRow)] : undefined, keySources.ws, sendingRow?.source === 'team')
@@ -171,7 +176,7 @@ export default function ChatTab({
     dismissBuffer, stopChatStream, openConversationId, onOpenConversationConsumed,
     openFreshChat, onOpenFreshChatConsumed, newChatToken, rePin,
     activeConvKey, conversationId, setConversationId, provisionalKeyRef, setMessages,
-    setMessagesLoading, setLoadError, setSelectedModel, setSelectedEffort,
+    setMessagesLoading, setLoadError, setSelectedModel: startOnModel, setSelectedEffort,
     setSelectedThinking, setMode, setConvStats, setDeleteError, stopReadyRef,
     setStopReady, refreshConversations,
   })
@@ -255,7 +260,7 @@ export default function ChatTab({
     scrollRef, shouldAutoScroll, rePin, scrollToBottom,
     loading, councilLoading,
     extracting, toolStatus, composerLocked, micError, setMicError, selectedModel,
-    setSelectedModel, selectedEffort, setSelectedEffort, selectedThinking,
+    setSelectedModel: pickModel, selectedEffort, setSelectedEffort, selectedThinking,
     setSelectedThinking, catalog, chatDefaultModel, connectedProviders: sendable, connectProvider,
     chatRunnableRuntimes, chatEffortRuntimes, noAI, teamKeyNote, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
     isRecording, isTranscribing, committedTextRef, handleSend, handleToggleRecording,

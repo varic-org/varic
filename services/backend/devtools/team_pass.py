@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import llm_tokens
+from . import llm_tokens, team_github
 from .credresolve import ANY_MODEL, WORKSPACE, resolved_keys, server_for
 from .models import JobLlmToken
 
@@ -67,6 +67,15 @@ def harness_row(h) -> dict:
     }  # fmt: skip
 
 
+def harness_rev(h) -> str:
+    """What a harness runs, as one string: the same on the pass and on `WorkspaceOut`, so the
+    desktop sees an EDIT of the team's default (its id unchanged) and mints again."""
+    import hashlib
+    import json
+
+    return hashlib.sha256(json.dumps(harness_row(h), sort_keys=True).encode()).hexdigest()[:16]
+
+
 def mint(user, workspace) -> dict:
     recent = JobLlmToken.objects.filter(
         kind=JobLlmToken.Kind.MEMBER, user=user, created_at__gte=timezone.now() - timedelta(hours=1)
@@ -91,6 +100,10 @@ def mint(user, workspace) -> dict:
         # The team's default harness, so work on the desktop with none of its own (and none of
         # the person's own) runs on it (`harness.resolve.workspace_default`). Model ids, no secret.
         'harness': harness_row(workspace.harness) if workspace.harness_id else {},
+        'harness_rev': harness_rev(workspace.harness) if workspace.harness_id else '',
+        # The team's GitHub, so chat on the desktop can read its repositories through this
+        # server (`team_github`): a name, an id and whether it is usable, never the token.
+        'github': team_github.listing(workspace),
     }
 
 

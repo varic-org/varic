@@ -20,7 +20,7 @@ test points them at a MockTransport, and LOCAL_MODELS_PLAN L14's hosted/open-wei
 future is exactly this seam with a different URL.
 """
 
-from ..catalog.model_catalog_gen import vendor_model
+from ..catalog.model_catalog_gen import typed
 from . import base as _base
 from .base import (  # noqa: F401  (this module is the public face of these)
     CompletionResult,
@@ -33,6 +33,17 @@ from .registry import (  # noqa: F401  (same: `vendor_complete.enabled_providers
     enabled_providers,
     http_surfaces,
 )
+
+
+def wire_model(provider, model):
+    """The id `provider` itself knows `model` by: its OWN typed prefix taken off, once.
+
+    Another vendor's name at the head is part of the id. A gateway's `anthropic/claude-x`
+    is that gateway's model, not Anthropic's `claude-x`: `openrouter/anthropic/claude-x`
+    reaches OpenRouter as `anthropic/claude-x`, and so does a bare `anthropic/claude-x`
+    handed to it (the form an agent holds)."""
+    found = typed(model)
+    return found[1] if found and found[0] == provider else model
 
 
 def complete(
@@ -91,7 +102,7 @@ def complete(
         )
     fn = REGISTRY[provider].complete
     result = fn(
-        vendor_model(model),
+        wire_model(provider, model),
         api_key,
         system,
         prompt,

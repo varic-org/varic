@@ -32,6 +32,8 @@ interface ComposerProps {
   setSelectedThinking: (on: boolean) => void
   /** The workspace's AI Chat (no project): its default row is the workspace's. */
   onWorkspace?: boolean
+  /** Where the chat is, for the model picker: whose key pays and what the workspace used before. */
+  pickerScope?: { projectId: number } | { workspaceId: number }
   /** Live model catalog (GET /harnesses/). Empty until it loads — the picker then
       shows only the default row and lists no vendor of its own. */
   catalog?: CatalogModel[]
@@ -63,7 +65,8 @@ interface ComposerProps {
   isLocal?: boolean
   loading: boolean
   conversationId: string | null
-  convStats: { tokens: number; input: number; output: number; cost: number }
+  /** `unpriced`: the model turns in view the server put no price on (`messages.unpricedTurns`). */
+  convStats: { tokens: number; input: number; output: number; cost: number | null; unpriced?: number }
   isFocused: boolean
   setIsFocused: (v: boolean) => void
   input: string
@@ -129,7 +132,7 @@ interface ComposerProps {
 export interface ModeRowArgs extends Pick<ComposerProps,
   'selectedModel' | 'setSelectedModel' | 'selectedEffort' | 'setSelectedEffort' |
   'selectedThinking' | 'setSelectedThinking' | 'connectedProviders' | 'connect' |
-  'runnableRuntimes' | 'effortRuntimes' | 'teamKeyNote' | 'providerSources' | 'loading' | 'convStats' | 'mode' | 'setMode' | 'modeChips'> {
+  'runnableRuntimes' | 'effortRuntimes' | 'teamKeyNote' | 'providerSources' | 'pickerScope' | 'loading' | 'convStats' | 'mode' | 'setMode' | 'modeChips'> {
   isLocal: boolean
   onWorkspace: boolean
   catalogModels: CatalogModel[]
@@ -152,7 +155,8 @@ export interface ComposerCardArgs extends Pick<ComposerProps,
   'handleStop' | 'sendHovered' | 'setSendHovered' | 'sendActive' | 'setSendActive' |
   'showAttach' | 'attachPolicy' | 'onAddFiles' | 'dropActive' | 'setDropActive' | 'micError' |
   'handleToggleRecording' | 'micHovered' | 'setMicHovered' | 'chatSources' |
-  'selectedSources' | 'setSelectedSources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations'> {
+  'selectedSources' | 'setSelectedSources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations' |
+  'onWorkspace'> {
   canSend: boolean
   armedChip: ModeChip | undefined
   armedTone: (typeof MODE_TONE)[ChatMode] | undefined

@@ -6,7 +6,12 @@ from llm_core.runtime.scrub import NO_AI
 
 _CLI = {'claude': 'claude', 'codex': 'codex'}
 _NAMED = {'claude': 'Claude', 'codex': 'Codex'}
-_VENDOR = {'anthropic': 'Claude', 'openai': 'OpenAI', 'google': 'Google Gemini'}
+_VENDOR = {
+    'anthropic': 'Claude',
+    'openai': 'OpenAI',
+    'google': 'Google Gemini',
+    'openrouter': 'OpenRouter',
+}
 
 #: Setup was handed no model: nothing is chosen in its place.
 NO_MODEL = NO_AI

@@ -1,0 +1,172 @@
+{
+  "_comment": "How a stored model id parses, asserted by all three planes so they cannot disagree: services/backend/devtools/tests/test_typed_model_ids.py, services/runner/tests/test_typed_model_ids.py and apps/frontend/test/typed_model_ids.test.mjs. Test data only; nothing reads it at runtime. A namespace id's own part is visible ASCII only (the catalog's `namespace_id` pattern): any whitespace or control character, anywhere, makes it no id on every plane.",
+  "_fields": {
+    "provider": "the vendor the id names (catalog provider_for); null = it names none and no plane runs it",
+    "model": "the id the vendor itself knows (catalog vendor_model); the id unchanged when no prefix is taken off",
+    "dialect": "the runtime that executes it (catalog dialect_for); null when provider is null",
+    "typed": "a `<prefix>/<id>` form (catalog typed, the app's splitTyped): a catalog vendor or a reserved namespace first",
+    "storable": "well-formed and within the shortest store (100 characters; the app's typedIdError agrees for a typed id). NOT whether a surface accepts it: each surface's own suite says that, and a namespace id is refused by every one until it gains a route"
+  },
+  "cases": [
+    {
+      "id": "openrouter/anthropic/claude-sonnet-4.5",
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-4.5",
+      "dialect": "pi",
+      "typed": true,
+      "storable": true
+    },
+    {
+      "id": "openrouter/meta-llama/llama-3.3-70b-instruct:free",
+      "provider": "openrouter",
+      "model": "meta-llama/llama-3.3-70b-instruct:free",
+      "dialect": "pi",
+      "typed": true,
+      "storable": true
+    },
+    {
+      "id": "openrouter/anthropic/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "provider": "openrouter",
+      "model": "anthropic/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "dialect": "pi",
+      "typed": true,
+      "storable": true
+    },
+    {
+      "id": "openrouter/anthropic/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "provider": "openrouter",
+      "model": "anthropic/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "dialect": "pi",
+      "typed": true,
+      "storable": false
+    },
+    {
+      "id": "openrouter/",
+      "provider": null,
+      "model": "openrouter/",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/novendor",
+      "provider": null,
+      "model": "openrouter/novendor",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/anthropic/",
+      "provider": null,
+      "model": "openrouter/anthropic/",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter//claude-sonnet-4.5",
+      "provider": null,
+      "model": "openrouter//claude-sonnet-4.5",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "anthropic/claude-sonnet-4.5",
+      "provider": "anthropic",
+      "model": "claude-sonnet-4.5",
+      "dialect": "claude",
+      "typed": true,
+      "storable": true
+    },
+    {
+      "id": "claude-fable-5",
+      "provider": "anthropic",
+      "model": "claude-fable-5",
+      "dialect": "claude",
+      "typed": false,
+      "storable": true
+    },
+    {
+      "id": "endpoint/qwen3:8b",
+      "provider": "endpoint",
+      "model": "endpoint/qwen3:8b",
+      "dialect": "endpoint",
+      "typed": false,
+      "storable": true
+    },
+    {
+      "id": "meta-llama/llama-3.3-70b-instruct:free",
+      "provider": null,
+      "model": "meta-llama/llama-3.3-70b-instruct:free",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/\u001c/x",
+      "provider": null,
+      "model": "openrouter/\u001c/x",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/x/\u001f",
+      "provider": null,
+      "model": "openrouter/x/\u001f",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/\u0085/x",
+      "provider": null,
+      "model": "openrouter/\u0085/x",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/\ufeff/x",
+      "provider": null,
+      "model": "openrouter/\ufeff/x",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/anthropic/claude x",
+      "provider": null,
+      "model": "openrouter/anthropic/claude x",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/anthropic/claude\u00a0x",
+      "provider": null,
+      "model": "openrouter/anthropic/claude\u00a0x",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/anthropic/claude\u200bx",
+      "provider": null,
+      "model": "openrouter/anthropic/claude\u200bx",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    },
+    {
+      "id": "openrouter/anthropic/x\n",
+      "provider": null,
+      "model": "openrouter/anthropic/x\n",
+      "dialect": null,
+      "typed": false,
+      "storable": false
+    }
+  ]
+}

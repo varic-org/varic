@@ -3,15 +3,18 @@
 import { Cloud, Laptop } from '@varic/ui/icons'
 import { Box, Checkbox, Field, Grid, OptionSelect, Text } from '@varic/ui'
 import { ProviderList } from '../../../components/ConnectProvider'
-import { draftHolder } from '../../../components/ConnectProvider/holders'
+import { draftHolder, teamHolder } from '../../../components/ConnectProvider/holders'
 import { COPY } from '../../../components/ClaudeAccess/claudeAccess'
 import { providerLabel } from '../../../providers/registry'
 import { Section } from './Section'
 import { CHOOSE_AI } from './aiLane'
 import { GitHubStep } from './GitHubStep'
+import { AiModelField } from './AiModelField'
 import { AiScopeField } from './AiScopeField'
 import type { ProjectModalState } from './state'
 import type { ProjectFields } from './fields'
+
+const TEAM_KEYS_ELSEWHERE = 'Change the team’s keys in Settings › AI providers.'
 
 function buildSteps(s: ProjectModalState, f: ProjectFields) {
   const {
@@ -19,8 +22,8 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
     githubTokenLane, setGithubTokenLane, github, githubStatus,
     rulebookEnabled, setRulebookEnabled,
     harnessItems, harnessId, setHarnessId,
-    setHarnessTouched, unfinished, submitError, aiLanes, aiNotice, draft,
-    aiScope, setAiScope, holdsAi, claude, replacesServer,
+    setHarnessTouched, unfinished, submitError, aiLanes, aiNotice, draft, teamLine,
+    aiScope, setAiScope, holdsAi, claude, replacesServer, aiModel, setAiModel, aiModelFor,
   } = s
   const { nameField, repoField, folderField, envField, modeTile } = f
 
@@ -72,11 +75,20 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
 
   // ONE body for both flows: the picker, then every provider in the one connect list — the same
   // cards Settings › AI providers draws, held here until Create. The chosen AI's are marked.
+  // In the app the team's line is drawn too: what it holds, a local project spends.
+  const aiHolders = [...(teamLine ? [teamHolder(teamLine, TEAM_KEYS_ELSEWHERE)] : []), draftHolder(draft, !isCloudFlow, aiScope === 'workspace')]
   const aiAccess = (
     <Section first title="AI access" description={COPY.createDescription}>
       {harnessField}
+      {/* A gateway chosen and connected: its model, in the one model picker. */}
+      {aiModelFor && (
+        <Box mt="12px">
+          <AiModelField provider={aiModelFor} value={aiModel} onChange={setAiModel}
+            workspaceId={claude.workspace?.id} disabled={submitting} />
+        </Box>
+      )}
       <Box mt="16px">
-        <ProviderList scope={{ local: !isCloudFlow }} holders={{ workspace: claude.workspace?.name ?? '', list: [draftHolder(draft, !isCloudFlow, aiScope === 'workspace')] }}
+        <ProviderList scope={{ local: !isCloudFlow }} holders={{ workspace: teamLine?.workspace || (claude.workspace?.name ?? ''), list: aiHolders }}
           note={(id) => (aiLanes.includes(id) || (id === 'endpoint' && harnessId === id) ? 'Needed by the AI you chose' : undefined)} />
       </Box>
       <Text textStyle="caption" color="fg.muted" mt="6px">{COPY.createHelper}</Text>

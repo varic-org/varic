@@ -172,22 +172,22 @@ export const WASHES = {
  * THE MARK'S OWN TWO COLOURS, and the only pair in this file that is not the panel's palette.
  *
  * Everything else here is the mock's light chrome. These two are the PRODUCT's identity — the
- * same navy tile and teal glyph the desktop app puts in the dock and the toolbar button puts
+ * same navy tile and indigo glyph the desktop app puts in the dock and the toolbar button puts
  * beside the address bar — and they are deliberately not reconciled with `--pick`. A logo that
  * gets repainted to match the surface it lands on stops being a logo; the panel's green stays
  * the colour of things you can press.
  *
- * FLAT TEAL, NOT THE BRAND GRADIENT. The mark's gradient runs #336F82 -> #32B8B1, and against
- * this navy the dark end is 2.87:1 — under the 3:1 WCAG 1.4.11 sets for a meaningful graphic.
- * Across the ~16px the header slot gives it the gradient is invisible anyway, so it buys
- * nothing and costs legibility. Flat #32B8B1 on #0B2239 is 6.63:1. The gradient survives at
- * 48px and 128px, where there is room to see it — see infra/scripts/gen_extension_icons.py.
+ * FLAT, AND THE DARK-GROUND VALUE. The brand is flat indigo (packages/ui `brand.solid`):
+ * #5E5CE6 on a light ground, #7D7AFF on a dark one. The tile is dark, so the glyph takes the
+ * second: 4.68:1 on #0B2239, over the 3:1 WCAG 1.4.11 sets for a meaningful graphic (#5E5CE6
+ * there is 3.19:1). The toolbar icons are drawn the same way —
+ * see infra/scripts/gen_extension_icons.py.
  */
 export const BRAND = {
   /** The tile. 14.42:1 against the panel's #F4F2ED paper. */
   navy: '#0B2239',
-  /** The glyph on that tile. 6.63:1. */
-  teal: '#32B8B1',
+  /** The glyph on that tile. 4.68:1. */
+  mark: '#7D7AFF',
 } as const
 
 /**

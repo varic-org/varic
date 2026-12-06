@@ -28,8 +28,8 @@ export interface ConnectDialogProps {
   workspace: string
   start: ConnectStep
   onClose: () => void
-  /** It landed: the card reads again. */
-  onDone: () => void
+  /** It landed: the card reads again. `keyOf`: whose API key was just saved, when one was. */
+  onDone: (keyOf?: Who) => void
 }
 
 const howFor = (server: boolean, ways: MethodKind[], replace: boolean): MethodKind | null =>
@@ -78,7 +78,7 @@ export function ConnectDialog({ def, lines, workspace, start, onClose, onDone }:
     setBusy(true); setError('')
     const res = await lane?.save?.(def.id, value.trim()).catch(() => ({ ok: false, error: 'That didn’t save. Try again.' }))
     setBusy(false)
-    if (res?.ok) onDone()
+    if (res?.ok) onDone(method === 'api_key' ? holder.who : undefined)
     else setError(res?.error || 'That didn’t save. Try again.')
   }
   const signIn = async () => {
@@ -118,10 +118,10 @@ export function ConnectDialog({ def, lines, workspace, start, onClose, onDone }:
     : !step.how ? <>{holder?.who === 'team' && plan && <Text fontSize="12.5px" color="fg.muted">{plan.label} works only on this computer, so the team uses an API key.</Text>}{howCards}</>
       : step.how === 'server' && holder?.target.serverFields ? holder.target.serverFields
       : step.how === 'server' && holder ? <ConnectForm scope={holder.server} keyNote={keyHome(holder.server, isAppBackendHost())}
-        urlPlaceholder={holder.placeholder ?? PLACEHOLDER[holder.who]} initialUrl={step.replace ? of(holder.who).server : ''} onConnected={onDone}
+        urlPlaceholder={holder.placeholder ?? PLACEHOLDER[holder.who]} initialUrl={step.replace ? of(holder.who).server : ''} onConnected={() => onDone()}
         actions={slot} onSaving={setSaving} />
         : step.how === 'chatgpt' && holder ? <ChatGptSignIn {...('projectId' in holder.target.scope ? { projectId: holder.target.scope.projectId }
-          : { workspaceId: (holder.target.scope as { workspaceId: number }).workspaceId })} onDone={onDone} />
+          : { workspaceId: (holder.target.scope as { workspaceId: number }).workspaceId })} onDone={() => onDone()} />
           : oneClick ? <Text fontSize="13px" color="fg.muted">{waiting ? 'Finish signing in in your browser. This stays open 5 minutes.'
             : `Signs ${plan?.label ?? def.label} in on this computer. Never sent to the Varic server.`}</Text>
             : keyField
@@ -138,6 +138,8 @@ export function ConnectDialog({ def, lines, workspace, start, onClose, onDone }:
       <Modal.Body>
         <Box display="flex" flexDirection="column" gap="12px">
           {step.who && step.how !== 'server' && <Text fontSize="14px">{whose(step.who)}</Text>}
+          {/* What a key of this provider is, in the registry's one line -- every provider's. */}
+          {step.who && step.how === 'api_key' && <Text fontSize="12.5px" color="fg.muted">{providerMethod(def.id, 'api_key')?.blurb}</Text>}
           {team}
           {body}
           {error && <Text role="alert" fontSize="13px" color="danger.solid">{error}</Text>}

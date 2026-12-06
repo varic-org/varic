@@ -185,7 +185,7 @@ class VendorCall:
         usage.add_counts(
             result.input_tokens, result.output_tokens, result.cache_read, result.cache_write
         )
-        metrics.emit(usage.event(model))
+        metrics.emit(usage.event(model, provider=self.provider))
         return result.text or '', result.input_tokens, result.output_tokens
 
 

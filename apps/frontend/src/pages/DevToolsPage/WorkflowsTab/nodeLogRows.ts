@@ -4,6 +4,7 @@
  *  dock shows are the strings this file is tested on.
  */
 import type { NodeMetrics, NodeRunRow, TraceEvent, WorkflowRunDetail } from '../../../services/workflowTypes'
+import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import { fmtCost, rowNumbers, ticketIdOf, ticketLine, tokensLabel, type NumberSegment } from './nodeLogFormat'
 
 export type LogTone = 'danger' | 'warning' | 'strong'
@@ -70,7 +71,7 @@ export function shapeEvent(ev: TraceEvent, opts?: { last?: boolean; live?: boole
     case 'agent': {
       if (ev.stub) return { ...base, kind: 'agent', message: `stub · ${str(ev.error) || str(ev.note)}`, tone: 'danger' }
       const attempts = num(ev.attempts)
-      const parts = [str(ev.model), ev.shaped ? 'shaped' : '', attempts == null ? '' : plural(attempts, 'attempt')].filter(Boolean)
+      const parts = [modelIdLabel(str(ev.model)), ev.shaped ? 'shaped' : '', attempts == null ? '' : plural(attempts, 'attempt')].filter(Boolean)
       return { ...base, kind: 'agent', message: parts.join(' · ') }
     }
     case 'confidence_capped':

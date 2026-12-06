@@ -67,13 +67,15 @@ class _RepoReads:
             _raise_status(f'get_repo_file {repo}:{path}', resp, target=repo)
         return resp.text
 
-    def _repo_is_visible(self, repo: str) -> bool:
+    def _repo_is_visible(self, repo: str, timeout: float | None = None) -> bool:
         """Whether this sign-in can see the repo at all — asked ONLY to tell two 404s
         apart, so a failure to answer must not become the answer: anything other than a
         clean 200 reads as "cannot tell", which leaves the original message in place."""
         try:
             resp = self.session.get(
-                f'{self.base_url}/repos/{repo}', headers=self._headers(), timeout=self.timeout
+                f'{self.base_url}/repos/{repo}',
+                headers=self._headers(),
+                timeout=timeout or self.timeout,
             )
             return resp.status_code == 200
         except Exception:  # noqa: BLE001 — a probe that fails tells us nothing

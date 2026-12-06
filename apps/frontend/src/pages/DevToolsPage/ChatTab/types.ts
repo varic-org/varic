@@ -170,6 +170,8 @@ export interface MicProps {
   // the parent owns it. ChatTab reads it, mutates via onConversationsChange, and asks
   // for a server refresh via refreshConversations.
   conversations: ConversationSummary[]
+  /** Whose chats `conversations` holds; null until a list has landed. */
+  conversationsFor: ChatScope | null
   onConversationsChange: (updated: ConversationSummary[]) => void
   refreshConversations: () => void
   onPinConversation: (id: string) => void

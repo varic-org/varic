@@ -43,7 +43,8 @@ PROJECT_KEY = {
     'openai': 'sk-PROJECT-own-openai',
     'google': 'PROJECT-own-gemini',
 }
-#: What the desktop and the prod compose light (`settings_desktop`, docker-compose.prod.yml).
+#: What the prod compose lights (docker-compose.prod.yml), and the desktop with it
+#: (`settings_desktop` adds only `test_plane_parity.PROVEN_ON_DESKTOP_ONLY`).
 LIT = {
     'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint',
     'VARIC_HTTP_SURFACES': 'extract,classify,chat,agent,consul,plan-review,premap',

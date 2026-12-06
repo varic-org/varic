@@ -53,6 +53,12 @@ type Palette = {
       is the one hue no other provider holds. */
   typeServer: string
   typeServerBg: string
+  /** A GATEWAY: one key for many vendors' models, billed by the gateway — the picker's fifth
+      provider dot. Its own tone for the reason `typeServer` has one: a model reached through
+      a gateway is billed to another account than the same model under its maker, and a
+      borrowed vendor colour would say otherwise. Rose, the one hue no other provider holds. */
+  typeGateway: string
+  typeGatewayBg: string
   /** CHAT MODE tones (2026-08-16). Plan is blue, Review is orange, and neither is
       the accent: before this, an armed Plan and an armed Review painted the composer
       with the SAME colour, so the one signal that says which mode is on said nothing.
@@ -128,6 +134,8 @@ const CLASSIC_LIGHT: Palette = {
   typeFullstackBg: '#E1F3EE',
   typeServer: '#0E7490',
   typeServerBg: '#E0F0F4',
+  typeGateway: '#B4326E',
+  typeGatewayBg: '#F9E6EE',
   // WARM blue — dusty denim/slate (h 220°, s 37%), not azure and not a notification
   // badge. Gallery Warm is warm off-white paper with warm hairlines and a muted green
   // accent; a cyan-leaning blue sits outside that world and reads as pasted in from
@@ -176,6 +184,8 @@ const CLASSIC_DARK: Palette = {
   typeFullstackBg: '#081E1A',
   typeServer: '#5EEAD4',
   typeServerBg: '#062226',
+  typeGateway: '#F08CB8',
+  typeGatewayBg: '#2B0F1C',
   // Lifted to read on graphite, the way `accent` goes #3D7A58 → #4A9470 — but warm
   // tones go MUDDY in dark if you lift value and drop saturation together, so these
   // lift value and hold saturation (s 41% / 61%, l 64% / 62%). Same hues as light.
@@ -221,6 +231,8 @@ const IRIS_LIGHT: Palette = {
   typeFullstackBg: '#E1F3EE',
   typeServer: '#0E7490',
   typeServerBg: '#E0F0F4',
+  typeGateway: '#B4326E',
+  typeGatewayBg: '#F9E6EE',
   // The one palette where a WARM blue is genuinely at risk: the accent is already a
   // warm blue's neighbour (#5E5CE6 indigo-violet, hue 241°), so the two cannot be told
   // apart on hue. They are told apart on SATURATION AND VALUE instead — this is a deep
@@ -271,6 +283,8 @@ const IRIS_DARK: Palette = {
   typeFullstackBg: '#081E1A',
   typeServer: '#5EEAD4',
   typeServerBg: '#062226',
+  typeGateway: '#F08CB8',
+  typeGatewayBg: '#2B0F1C',
   // Same problem as iris-light and the same answer: a dusty STEEL blue (s 51%) beside
   // an electric periwinkle accent (s 100%). ΔE 46 — the saturation gap carries it, so
   // the blue can stay warm instead of fleeing to cyan. 6.36:1 on the card, 5.70:1 on
@@ -343,6 +357,14 @@ export const colors = defineSemanticTokens.colors({
     solid: fixed('#7C9EE8', '#7C9EE8'),
     subtle: fixed('#7C9EE822', '#7C9EE822'),
   },
+  // THE BRAND — the mark and the loader. Not the accent, and not on the palette axis: the
+  // logo is indigo whichever palette was picked (the owner's call, 2026-12-05), so Classic's
+  // green accent sits beside an indigo mark. `fixed`, so both palettes resolve the same
+  // pair: the first for a light ground, the second for a dark one. The rasters carry the
+  // same two values (infra/scripts/gen_brand_rasters.py).
+  brand: {
+    solid: fixed('#5E5CE6', '#7D7AFF'),
+  },
   // Domain Badge tones
   status: {
     inProgress: {
@@ -366,6 +388,10 @@ export const colors = defineSemanticTokens.colors({
     server: {
       solid: quad('typeServer'),
       subtle: quad('typeServerBg'),
+    },
+    gateway: {
+      solid: quad('typeGateway'),
+      subtle: quad('typeGatewayBg'),
     },
   },
   // Chat mode tones — `type`'s neighbour and its precedent: a family of sibling tones

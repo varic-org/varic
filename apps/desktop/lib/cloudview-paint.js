@@ -18,13 +18,15 @@
 // on the paths the local page asks for and on every address the shell opens itself. The
 // shell's own pages are drawn in it too (lib/backend/page.js `colours`). What the local page
 // was last seen in is kept in the app data dir, because at launch — the sign-in gate — there
-// is no local page to ask. Never seen: the system's appearance.
+// is no local page to ask. Never seen: the system's appearance. The shell's own pages take
+// their palette from the View menu's stored choice (lib/theme.js), there from the first launch.
 //
 // Electron-free: `nativeTheme` arrives on ctx.
 const fs = require('fs');
 const path = require('path');
 
 const { accent, colours, escapeHtml } = require('./backend/page');
+const { readTheme } = require('./theme');
 
 const REVEAL_TIMEOUT_MS = 2500;
 const FRAMES_TIMEOUT_MS = 1200;
@@ -94,7 +96,8 @@ function look(ctx) {
 }
 
 const isDark = (ctx, fallback = true) => { const now = look(ctx); return now ? now.vt === 'dark' : fallback; };
-const palette = (ctx) => { const now = look(ctx); return now ? now.vp : null; };
+/** The palette the shell's own pages are drawn in: the one picked in the View menu, else the default. */
+const palette = (ctx) => readTheme(ctx.appDir);
 
 function learn(ctx, { vt, vp }) {
   if (!one('vt', vt)) return;
@@ -130,8 +133,9 @@ function withLook(ctx, url) {
   try { at = new URL(url); } catch { return url; }
   if (!now || !/^https?:$/.test(at.protocol)) return url;
   at.searchParams.set('vt', now.vt);
-  if (now.vp) at.searchParams.set('vp', now.vp);
-  else at.searchParams.delete('vp');
+  // The palette the address itself asks for (the local page's own, on a path it sent), else
+  // the one the shell's pages are drawn in — never the one last seen, which can be stale.
+  if (!at.searchParams.has('vp')) at.searchParams.set('vp', palette(ctx));
   return at.href;
 }
 
@@ -175,7 +179,7 @@ function underneath() {
  *  At the gate (`gate`) there is nothing to go back to: Retry is the one way on.
  *  `retryOk(url)` says whether the failed page is one the view may be at. */
 function errorPageUrl(origin, failedUrl, { gate = false, dark = false, vp = null, retryOk, listPath }) {
-  const c = colours(dark);
+  const c = colours(dark, vp);
   const a = accent(dark, vp);
   const retry = retryOk(failedUrl) ? failedUrl : `${origin}/`;
   const button = 'display:inline-block;margin:1.4em .4em 0;padding:.5em 1.4em;border-radius:6px;text-decoration:none;-webkit-app-region:no-drag;';
@@ -185,7 +189,7 @@ function errorPageUrl(origin, failedUrl, { gate = false, dark = false, vp = null
     + '<div style="max-width:34em;padding:0 2em;text-align:center"><h1 style="font-size:20px;margin:0 0 .4em">Can’t reach your Varic server</h1>'
     + `<p style="margin:0;color:${c.muted}">${escapeHtml(origin)} did not answer. ${gate ? 'Varic needs it to sign you in.' : 'Your projects on this computer are not affected.'}</p>`
     + `<a id="retry" href="${escapeHtml(retry)}" style="${button}background:${a.bg};color:${a.fg}">Retry</a>`
-    + `${gate ? '' : `<a id="back" href="${escapeHtml(`${origin}${listPath}`)}" style="${button}background:${c.soft};color:${c.fg}">Back to projects</a>`}</div></body>`;
+    + `${gate ? '' : `<a id="back" href="${escapeHtml(`${origin}${listPath}`)}" style="${button}background:${c.fill};color:${c.fg}">Back to projects</a>`}</div></body>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 

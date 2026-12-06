@@ -121,7 +121,7 @@ class ProjectlessWorkTests(TestCase):
         agent = Agent.objects.create(
             workspace=self.ws, name='O', provider='openai', box=self.runs_on
         )
-        with self.assertRaisesMessage(ValueError, 'no openai login'):
+        with self.assertRaisesMessage(ValueError, 'no OpenAI login'):
             self.turn(agent)
 
     def test_a_turn_with_no_live_box_is_refused(self):

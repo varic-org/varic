@@ -169,6 +169,16 @@ def _refusal_class(code, error):
     return 'server' if (code or 0) >= 500 else ''
 
 
+def _answered(provider, code) -> str:
+    """The sentence for a status no class names. Keyed on whose server it is (the registry's
+    capability, never the provider's name): only the user's own has a log they can read."""
+    from . import base, target
+
+    if target.is_per_project(provider):
+        return base.ANSWERED
+    return base.REFUSED_REQUEST if code and 400 <= code < 500 else base.ANSWERED_HOSTED
+
+
 def refusal_sentence(provider, code, error, resp=None):
     """`(class, sentence)` for a vendor's refusal: the class decides the advice, and the
     vendor's own sentence is appended to every one. Every sentence goes through `_who` (D5).
@@ -221,7 +231,7 @@ def refusal_sentence(provider, code, error, resp=None):
             f' (in about {_about(wait)}).' if timed else '.'
         )
     else:
-        said = base.ANSWERED.format(who=who, code=code)
+        said = _answered(provider, code).format(who=who, code=code)
     words = _words(resp, error, timed)
     if words:
         said = f'{said} In {who}’s words: “{words}”'

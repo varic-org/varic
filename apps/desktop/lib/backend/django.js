@@ -49,7 +49,7 @@ const { loadInstallSecret } = require('./install-secret');
 const { SERVER_ARGS, INHERITED, paths, serverEnv, cliPath, python: findPython } = require('./launch');
 const { MIGRATE_ARGS, REFUSED, runMigrate } = require('./migrate');
 const { pageUrl } = require('./page');
-const { isDark } = require('../cloudview-paint');
+const { isDark, palette } = require('../cloudview-paint');
 const session = require('./session');
 
 const READY_MARKER = '__VARIC_API_BASE__';
@@ -62,7 +62,7 @@ const state = { preparing: false, cancel: null, secret: null, python: null, fail
 function showPage(ctx, text, opts) {
   const win = ctx.win;
   if (!win || win.isDestroyed()) return;
-  Promise.resolve(win.loadURL(pageUrl(text, { ...opts, dark: isDark(ctx) }))).catch(() => {});
+  Promise.resolve(win.loadURL(pageUrl(text, { ...opts, dark: isDark(ctx), palette: palette(ctx) }))).catch(() => {});
 }
 
 function fail(ctx, sentence, opts) {

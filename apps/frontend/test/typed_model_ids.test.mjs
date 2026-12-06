@@ -1,9 +1,11 @@
 // Run: node --test apps/frontend/test/typed_model_ids.test.mjs
 // A typed model id ("Use a model ID…") is stored with its vendor (R602): chat, workflow steps and
 // harness roles get `<provider>/<id>`, an agent its own `provider` column and the vendor's id. The
-// prefix is only ever a vendor that takes an API key: never My model, a hidden gateway or a stranger.
+// prefix is a catalog vendor or a reserved namespace (a gateway's `openrouter/<vendor>/<model>`),
+// never My model or a stranger; only a catalog vendor is offered in "Use a model ID…".
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { all, load, mount, walk } from '../test-support/hook_runtime.mjs'
 import { loadTs } from '../test-support/ts_bundle.mjs'
@@ -13,13 +15,31 @@ globalThis.window ??= globalThis
 const SRC = fileURLToPath(new URL('../src/', import.meta.url))
 const registry = await loadTs('../src/providers/registry.ts')
 const typed = await loadTs('../src/components/ModelPicker/typedId.ts')
+// One table of id -> what it names, read by the backend's and the runner's suites too.
+const { cases } = JSON.parse(readFileSync(new URL('../../../services/model_id_cases.json', import.meta.url), 'utf8'))
 const row = (id, provider) => ({ id, name: id, provider, runtime: 'codex', capabilities: [] })
 
 test('a typed id is namespaced by its vendor, and only a vendor is a prefix', () => {
   assert.equal(typed.typedModelId('openai', 'gpt-5.7'), 'openai/gpt-5.7')
   assert.deepEqual(typed.splitTyped('google/gemini-9/pro'), { provider: 'google', id: 'gemini-9/pro' })
-  for (const not of ['endpoint/qwen', 'openrouter/anthropic/claude-x', 'meta/llama', 'gpt-5.7', 'openai/', '/x'])
+  for (const not of ['endpoint/qwen', 'meta/llama', 'gpt-5.7', 'openai/', '/x'])
     assert.equal(typed.splitTyped(not), null, not)
+})
+
+test('every plane reads a stored id the same way', () => {
+  for (const c of cases) {
+    assert.deepEqual(typed.splitTyped(c.id), c.typed ? { provider: c.provider, id: c.model } : null, c.id)
+    if (c.typed) assert.equal(typed.typedIdError(c.model, c.provider) === null, c.storable, c.id)
+  }
+})
+
+test('the prefixes are the catalog’s, and "Use a model ID…" never offers a namespace', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../../services/model_catalog.json', import.meta.url), 'utf8'))
+  assert.deepEqual(registry.TYPED_VENDORS, [...new Set(catalog.models.map(m => m.provider))])
+  assert.deepEqual(registry.ID_NAMESPACES, catalog.namespaces.map(n => n.provider))
+  assert.ok(registry.ID_NAMESPACES.every(n => registry.providerDef(n) && !registry.TYPED_VENDORS.includes(n)))
+  const rows = [row('gpt-5.6-luna', 'openai'), row('openrouter/anthropic/claude-x', 'openrouter')]
+  assert.deepEqual(typed.typedProviders(rows, () => true), ['openai'])
 })
 
 test('the stored form, vendor included, fits the shortest store', () => {
@@ -57,17 +77,33 @@ test('an agent keeps the vendor in its provider and the vendor’s own id as its
     { provider: 'openrouter', model: 'anthropic/claude-x', effort: '' }, { provider: 'endpoint', model: 'qwen', effort: '' }])
 })
 
+test('the typed pane prefills only an id that was typed, never a namespace id’s tail on another vendor', async () => {
+  const { TypedIdPane } = await load(`${SRC}components/ModelPicker/TypedIdPane.tsx`, { '../../providers/registry': registry })
+  const pane = model => {
+    const h = mount(TypedIdPane, { providers: ['anthropic', 'openai'], initial: '', value: { model }, onUse() {} })
+    return [all(h.tree, 'SegmentedControl')[0].props.value, all(h.tree, 'Input')[0].props.value]
+  }
+  assert.deepEqual(pane('openai/gpt-5.7'), ['openai', 'gpt-5.7'])
+  assert.deepEqual(pane('openrouter/anthropic/claude-x'), ['', ''])
+  assert.equal(typed.typedPick('openrouter/anthropic/claude-x'), null)
+})
+
 test('a saved id no provider offers anymore reads "No longer available", never typed, and says why', () => {
   for (const model of ['endpoint/mine-model-x', 'retired-model']) {
     const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model }, onChange() {} })
     const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? ''))
-    assert.equal(trigger.props['aria-label'], `Model: No longer available · ${model.replace(/^endpoint\//, '')}`, model)
+    assert.equal(trigger.props['aria-label'], `Model: No longer available · ${model.slice(model.lastIndexOf('/') + 1)}`, model)
     assert.ok(all(h.tree, 'ProviderDot').some(d => d.props.color === 'warning.solid'), 'a warning dot')
     trigger.props.onClick?.()
     const open = h.flush()
     assert.equal(all(open, 'TypedIdPane').length, 0, 'not offered as typed')
     assert.ok(all(open, 'Text', /isn’t offered by any connected provider anymore\. Pick another\./).length, 'the detail says why')
   }
+  // A gateway's id is never called gone: any exact id may be typed, so one its list dropped
+  // reads like any other and fails when it runs, with the gateway's own error.
+  const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model: 'openrouter/anthropic/claude-x' }, onChange() {} })
+  const label = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? '')).props['aria-label']
+  assert.equal(label, 'Model: claude-x · via OpenRouter')
 })
 
 test('nothing armed: the trigger says "Choose a model", muted, no dot; nothing connected: "Connect an AI provider" and its click connects', async () => {

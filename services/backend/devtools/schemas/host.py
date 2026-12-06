@@ -214,6 +214,8 @@ class TeamPassIn(Schema):
     server: dict = {}
     # The team's default harness (`team_pass.harness_row`), {} when it has none.
     harness: dict = {}
+    # The team's GitHub as chat may read it (`team_github.listing`), {} when it has none.
+    github: dict = {}
     workspace: CloudWorkspaceRef
 
 
@@ -243,8 +245,16 @@ class TeamStatusOut(Schema):
     vendors: list[str]
     reason: str
     expires_at: datetime | None
+    # The team's GitHub the Sources picker offers here: {id, name, usable}; null for none.
+    github: dict | None = None
 
 
 class ThisComputerOut(Schema):
     workspace: CloudWorkspaceRef | None
     team: TeamStatusOut
+
+
+class TeamPushOut(ThisComputerOut):
+    #: The active workspace this process showed before the push; null for none -- a worker that
+    #: has just started, so the app tells its page to read again.
+    held: int | None

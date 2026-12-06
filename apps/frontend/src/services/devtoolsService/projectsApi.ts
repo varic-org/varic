@@ -1,6 +1,7 @@
 import api from '../axios'
 import type { ModelAccessOptions } from './credentialTypes'
-import type { AppEnvStatus, CredentialStatus, Harness, HarnessInput, HarnessList, KnowledgeEntry, NamingPreview, Project, ReasoningBankStats, RulebookOut, SiteOrigin } from './projectTypes'
+import type { Harness, HarnessInput } from './harnessTypes'
+import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, NamingPreview, Project, ReasoningBankStats, RulebookOut, SiteOrigin } from './projectTypes'
 
 const credentialStatus = (r: { data: unknown }) => r.data as CredentialStatus
 

@@ -130,7 +130,7 @@ class SlackAgentTests(SlackCase):
 
         self.trigger('mention', channel_id='*')
         other = self.post('/api/agents/', {'name': 'Ops', 'project_id': self.project.id,
-                                           'provider': 'openrouter', 'model': 'm:free'}).json()  # fmt: skip
+                                           'provider': 'openrouter', 'model': 'acme/m:free'}).json()  # fmt: skip
         self.post('/api/agents/triggers/', {'agent_id': other['id'], 'kind': 'mention',
                                             'config': {'channel_id': 'C9', 'channel_name': 'ops'}})  # fmt: skip
         self.mention(ts='1.0')  # in C9: the trigger naming it
@@ -236,7 +236,7 @@ class SlackAgentTests(SlackCase):
             'name': 'Q agent',
             'project_id': other.id,
             'provider': 'openrouter',
-            'model': 'm:free',
+            'model': 'acme/m:free',
         }
         q_agent = self.post('/api/agents/', body).json()
         self.post('/api/agents/triggers/', {'agent_id': q_agent['id'], 'kind': 'mention',
@@ -263,7 +263,7 @@ class SlackAgentTests(SlackCase):
 
     def test_one_trigger_answers_a_message_the_newest_a_router_first(self):
 
-        body = {'project_id': self.project.id, 'provider': 'openrouter', 'model': 'm:free'}
+        body = {'project_id': self.project.id, 'provider': 'openrouter', 'model': 'acme/m:free'}
         b = self.post('/api/agents/', {**body, 'name': 'B'}).json()
         self.trigger('mention')
         self.post(
@@ -276,7 +276,7 @@ class SlackAgentTests(SlackCase):
         )  # the newest only
         self.mention(ts='2.0', thread_ts='1.0', text='<@UBOT> and?')  # a follow-up stays with B
         routes = [{'name': 'Helper', 'agent_id': self.agent['id']}]
-        self.trigger('router', routes=routes, model='m:free')
+        self.trigger('router', routes=routes, model='acme/m:free')
         with mock.patch('llm_core.providers.vendor_complete.complete',
                         return_value=mock.Mock(text='{"route": 1, "confidence": 0.9}')):  # fmt: skip
             self.mention(ts='3.0')  # a new thread: the router picks
@@ -332,12 +332,12 @@ class SlackAgentTests(SlackCase):
             'name': 'Releases',
             'project_id': self.project.id,
             'provider': 'openrouter',
-            'model': 'm:free',
+            'model': 'acme/m:free',
         }
         other = self.post('/api/agents/', body).json()
         routes = [{'name': 'Bugs', 'agent_id': self.agent['id']},
                   {'name': 'Releases', 'agent_id': other['id']}]  # fmt: skip
-        self.trigger('router', routes=routes, model='m:free')  # a named model: the chat path
+        self.trigger('router', routes=routes, model='acme/m:free')  # a named model: the chat path
         answers = iter(['{"route": 2, "confidence": 0.9}', '{"route": 0, "confidence": 0.2}'])
         with mock.patch(
             'llm_core.providers.vendor_complete.complete',

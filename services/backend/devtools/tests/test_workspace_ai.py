@@ -158,26 +158,41 @@ class WorkspaceHarnessTest(_Workspace):
         self.assertEqual(listed[self.ws.id]['harness_id'], 'codex')
         self.assertEqual(self._patch(self.member, harness_id='').json()['harness_id'], None)
 
-    def test_only_a_builtin_or_the_callers_own_harness(self):
+    @override_settings(BOX_RPC_TRANSPORT='redis')
+    def test_only_a_builtin_or_one_of_the_teams_own(self):
         theirs = DevToolsHarness.objects.create(
             id='x' * 32, name='Theirs', owner=self.owner, worker_model='w', review_model='r'
         )
         self.assertEqual(self._patch(self.member, harness_id=theirs.id).status_code, 400)
         self.assertEqual(self._patch(self.member, harness_id='nope').status_code, 400)
-
-    def test_a_members_private_harness_is_never_the_workspaces(self):
-        mine = DevToolsHarness.objects.create(
-            id='m' * 32, name='Mine', owner=self.member, worker_model='w', review_model='r'
+        ours = DevToolsHarness.objects.create(
+            id='t' * 32, name='Ours', workspace=self.ws, worker_model='w', review_model='r'
         )
-        self.assertEqual(self._patch(self.member, harness_id=mine.id).status_code, 400)
+        r = self._patch(self.member, harness_id=ours.id)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['harness_id'], ours.id)
+
+    @override_settings(BOX_RPC_TRANSPORT='inproc')
+    def test_on_this_computer_the_workspace_row_takes_the_persons_own(self):
+        # The desktop profile: its workspace row is this computer's alone (the team's default is
+        # the Varic server's, on the pass), and it holds no team harness to name instead.
+        mine = DevToolsHarness.objects.create(
+            id='d' * 32, name='Mine', owner=self.owner, worker_model='w', review_model='r'
+        )
+        r = self._patch(self.owner, harness_id=mine.id)
+        self.assertEqual((r.status_code, r.json()['harness_id']), (200, mine.id))
+
+    @override_settings(BOX_RPC_TRANSPORT='redis')
+    def test_a_private_harness_is_never_the_workspaces_an_admins_included(self):
+        for user in (self.member, self.owner):
+            mine = DevToolsHarness.objects.create(
+                id=f'{user.id:032x}', name='Mine', owner=user, worker_model='w', review_model='r'
+            )
+            r = self._patch(user, harness_id=mine.id)
+            self.assertEqual(r.status_code, 400, user.username)
+            self.assertIn('Make it a team harness', r.json()['detail'])
         self.ws.refresh_from_db()
         self.assertIsNone(self.ws.harness_id)
-        own = DevToolsHarness.objects.create(
-            id='o' * 32, name='Admins', owner=self.owner, worker_model='w', review_model='r'
-        )
-        r = self._patch(self.owner, harness_id=own.id)
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()['harness_id'], own.id)
 
     def test_renaming_stays_an_admins(self):
         self.assertEqual(self._patch(self.member, name='Mine').status_code, 403)

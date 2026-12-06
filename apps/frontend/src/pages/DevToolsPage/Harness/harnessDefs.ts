@@ -7,6 +7,7 @@ import { defaultEffort } from '../../../components/ModelPicker'
 import { TICKET_RUN_RUNTIMES } from '../../../components/runnableRuntimes'
 import { REGISTRY, providerLabel } from '../../../providers/registry'
 import { serverId, withShortNames } from '../../../components/ModelPicker/shortName'
+import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import type { Harness, HarnessAgentKey, HarnessInput, HarnessModel } from '../../../services/devtoolsService'
 
 interface AgentDef {
@@ -43,7 +44,7 @@ function agentEnabled(h: { premap_enabled: boolean; arch_review_enabled: boolean
 function modelName(models: HarnessModel[], id: string): string {
   // A server's model by its short name, full where two on one server read alike (`withShortNames`).
   const model = withShortNames(models).find(m => m.id === id)
-  return model ? model.name : serverId(id) ?? id
+  return model ? model.name : serverId(id) ?? modelIdLabel(id)
 }
 
 // The badge names a provider the way the connect flow does (the registry's label), and lists
@@ -79,6 +80,28 @@ function missingProviders(models: HarnessModel[], h: Harness, connectedProviders
       if (bi === -1) return -1
       return ai - bi
     })
+}
+
+/** Whether `h` can run on what is held: every model it names is a held provider's. False while
+ *  what is held is unknown. */
+function runsOnHeld(models: HarnessModel[], h: Harness, connectedProviders?: string[]): boolean {
+  return !!connectedProviders && missingProviders(models, h, connectedProviders).length === 0
+}
+
+/** The team's chooser LEADS with "New harness": the team has made none, and no built-in runs on
+ *  what it holds (a provider with no built-in harness, whichever it is). */
+function leadsWithNew(models: HarnessModel[], harnesses: Harness[], connectedProviders?: string[]): boolean {
+  return !!connectedProviders && !harnesses.some(h => !h.is_builtin)
+    && !harnesses.some(h => h.is_builtin && h.listed !== false && runsOnHeld(models, h, connectedProviders))
+}
+
+/** The model a new harness starts every role on: the first one a HELD provider lists that a role
+ *  can run on now. '' when it holds none with a listed model (a gateway's are typed in the
+ *  picker), so the roles are the person's to pick. What is held unknown: the catalog's first. */
+function firstHeldModel(models: HarnessModel[], connectedProviders?: string[]): string {
+  if (!connectedProviders) return models[0]?.id ?? ''
+  const ready = (m: HarnessModel) => !(m.capabilities ?? []).some(c => c === 'untested' || c === 'embedding')
+  return models.find(m => !!m.provider && connectedProviders.includes(m.provider) && ready(m))?.id ?? ''
 }
 
 interface Draft {
@@ -153,11 +176,14 @@ function ownHarnessOn<H extends Pick<Harness, 'is_builtin' | 'worker_model'>>(ha
 }
 
 /** "My model": the project's AI on its own server — the writer is the tested model and every
- *  other role starts on it too; each stays editable, like any provider's crew. */
+ *  other role starts on it too; each stays editable, like any provider's crew. The same harness
+ *  for any provider with no built-in one, named for the provider its model id opens with
+ *  (`endpoint/<name>`, a gateway's `<gateway>/<vendor>/<model>`). */
 function myModelHarness(modelId: string, label: string): HarnessInput {
+  const provider = REGISTRY.find(p => modelId.startsWith(`${p.id}/`))
   return {
-    name: `My model · ${label}`,
-    description: 'Runs on the model server you connected.',
+    name: `${provider?.label ?? 'My model'} · ${label}`.slice(0, 100),
+    description: provider?.live_models ? `Runs on the ${provider.label} model you chose.` : 'Runs on the model server you connected.',
     worker_model: modelId,
     review_model: modelId,
     worker_effort: '',
@@ -175,5 +201,5 @@ function myModelHarness(modelId: string, label: string): HarnessInput {
 // harness vocabulary, and the editor reaches its roster through it — but the roster
 // itself lives in components/runnableRuntimes.ts with the other four and is pinned
 // against the server there.
-export { AGENTS, agentEnabled, draftFromHarness, HARNESS_SLOT_RUNTIMES, harnessProviders, missingProviders, offersMyModel, modelName, myModelHarness, ownHarnessOn, testedServerModel, TICKET_RUN_RUNTIMES, vendorName }
+export { AGENTS, agentEnabled, draftFromHarness, firstHeldModel, HARNESS_SLOT_RUNTIMES, harnessProviders, leadsWithNew, missingProviders, offersMyModel, modelName, myModelHarness, ownHarnessOn, testedServerModel, TICKET_RUN_RUNTIMES, vendorName }
 export type { AgentDef, Draft }

@@ -124,7 +124,7 @@ class ChannelContextTests(SpecCase):
 class RouterContextTests(SpecCase):
     def asked(self, **event):
         self.trigger('router', routes=[{'name': 'Bugs', 'agent_id': self.agent['id']}],
-                     model='m:free', channel_name='ops')  # fmt: skip
+                     model='acme/m:free', channel_name='ops')  # fmt: skip
         seen = []
 
         def complete(*args, **kwargs):
@@ -154,7 +154,7 @@ class RouterContextTests(SpecCase):
 
     def test_a_routed_message_asks_slack_about_its_channel_once(self):
         self.trigger('router', routes=[{'name': 'Bugs', 'agent_id': self.agent['id']}],
-                     model='m:free')  # fmt: skip
+                     model='acme/m:free')  # fmt: skip
         picked = mock.Mock(text='{"route": 1, "confidence": 0.9}')
         with (
             self.channel(name='ops') as get,

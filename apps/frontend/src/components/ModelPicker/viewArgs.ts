@@ -8,6 +8,7 @@ import type { KeyboardEvent, RefObject } from 'react'
 import type { CatalogModel } from '../modelCatalog'
 import type { Effort, SendBlock } from './catalog'
 import type { ModelPickerProps, ModelSelection, PickerPreset } from './types'
+import type { GatewayData, GatewayRow } from './useGateway'
 
 interface PickerView {
   models: CatalogModel[]
@@ -29,6 +30,8 @@ interface PickerView {
   onSearchKeyDown: (e: KeyboardEvent) => void
   inherited: boolean
   inheritModel: CatalogModel | undefined
+  /** Whose the inherit row's model is: its catalog row's, or the gateway its id names. */
+  inheritProvider: string | undefined
   inheritName: string | undefined
   inheritDetailMeta: string | undefined
   inheritVisible: boolean
@@ -39,7 +42,7 @@ interface PickerView {
   /** The model row that runs the value (of two a model both servers list, the one that passed). */
   selected: CatalogModel | undefined
   detailPreset: PickerPreset | undefined
-  groups: { provider: string; key: string; label?: string; rows: CatalogModel[] }[]
+  groups: { provider: string; key: string; label?: string; connected: boolean; rows: CatalogModel[] }[]
   providerSources?: Record<string, { label: string; blocked?: string }>
   rowKeys: string[]
   effectiveHighlight: string | null
@@ -76,6 +79,18 @@ interface PickerView {
   typedRef: RefObject<HTMLInputElement>
   /** Picks the highlighted row, or opens the typed-id field. */
   activateRow: (key: string | null) => void
+  /** The gateways' rows (one each), what each pane reads, and its pick. */
+  gateway: {
+    rows: GatewayRow[]
+    data: (provider: string) => GatewayData
+    load: (provider: string) => void
+    text: string
+    setText: (text: string) => void
+    inputRef: RefObject<HTMLInputElement>
+    /** The gateway's own id of the model held now, '' when the value is on none. */
+    selectedId: string
+    pick: (provider: string, id: string) => void
+  }
 }
 
 export type { PickerView }

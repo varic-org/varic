@@ -19,7 +19,7 @@ from credentials_core import (
     vendor_keys,
 )
 
-from .. import api, app_env, box_move
+from .. import api, app_env, box_move, providers, workspace_keys
 from ..credresolve import (
     SUBSCRIPTION_FIELD,
     TEAM,
@@ -120,6 +120,18 @@ def model_access_options(request, execution_mode: str):
     )
 
 
+def _refuse_refused_gateway_keys(provider_keys) -> None:
+    """A gateway's key (`live_models`) is asked of the gateway before it is kept, exactly as a
+    workspace's is (`workspace_keys._check`): refused there, refused here; unreachable, kept."""
+    for name, value in (provider_keys or {}).items():
+        name, value = str(name).strip().lower(), str(value or '').strip()
+        if value and (providers.BY_ID.get(name) or {}).get('live_models'):
+            try:
+                workspace_keys._check(name, value)
+            except ValueError as exc:
+                raise HttpError(400, str(exc)) from None
+
+
 @router.put('/projects/{project_id}/credentials/', response=CredentialStatusOut)
 def put_credentials(request, project_id: int, data: CredentialWriteIn):
     project = api.get_owned_project_or_404(request, project_id)
@@ -128,6 +140,7 @@ def put_credentials(request, project_id: int, data: CredentialWriteIn):
     if subscription_token:
         # Before anything is written: a refused request changes nothing.
         api._refuse_storing_subscription(project)
+    _refuse_refused_gateway_keys(data.provider_keys)
     cred, _ = ProjectCredential.objects.get_or_create(project=project)
 
     if data.github_repo is not None:

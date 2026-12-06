@@ -47,7 +47,7 @@ class AgentCase(TestCase):
         )
         self.client.force_login(self.user)
         r = self.post('/api/agents/', {'name': 'Helper', 'project_id': self.project.id,
-                                       'provider': 'openrouter', 'model': 'm:free'})  # fmt: skip
+                                       'provider': 'openrouter', 'model': 'acme/m:free'})  # fmt: skip
         self.assertEqual(r.status_code, 200, r.content)
         self.agent = r.json()
 
@@ -102,7 +102,7 @@ class CloudAgentTests(AgentCase):
         self.assertTrue(spec['login']['llm_token'].startswith('vjt_'))
         self.assertNotIn('sk-or-test', str(spec))
         self.assertTrue(spec['prompt'].startswith('(Now: ') and spec['prompt'].endswith('\nhi'))
-        self.assertEqual((spec['agent']['model'], spec['history']), ('m:free', []))
+        self.assertEqual((spec['agent']['model'], spec['history']), ('acme/m:free', []))
         self.assertEqual(AgentTurn.objects.get(pk=started['turn_id']).status, 'running')
         self.beat(work_id, 1, [{'event': 'live', 'text': 'wri'},
                                {'event': 'step', 'kind': 'model_text', 'name': '', 'payload': {'text': 'ok'}}])  # fmt: skip
@@ -330,7 +330,7 @@ class CloudTriggerTests(AgentCase):
             'name': 'helper',
             'project_id': self.project.id,
             'provider': 'openrouter',
-            'model': 'm:free',
+            'model': 'acme/m:free',
         }
         self.assertEqual(self.post('/api/agents/', body).status_code, 400)  # 'Helper' exists
         other = self.post('/api/agents/', {**body, 'name': 'Other'}).json()

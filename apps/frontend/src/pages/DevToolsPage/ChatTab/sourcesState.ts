@@ -21,6 +21,9 @@ import { connectionService } from '../../../services/connectionService'
 import { devtoolsService } from '../../../services'
 import type { Connection } from '../../../services/connectionTypes'
 import { chatSources, defaultSelection, listedOnly } from './chatSources'
+import type { TeamGithub } from './chatSources'
+import { isAppBackendHost } from '../../../utils/runnerStatus'
+import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
 import type { MicProps } from './types'
 import type { ChatScope } from '../../../services/devtoolsService'
 
@@ -47,7 +50,26 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
   }, [scope])
   useEffect(() => { setConnections(null); load() }, [load])
 
-  const sources = useMemo(() => connections && chatSources(connections), [connections])
+  // The team's GitHub, in the desktop app alone: connected on the Varic server, read through
+  // it. A failed read offers no row; the hosted workspace changing reads again. `known` is
+  // false until the team has answered (a read in flight, or failed): no row is not "none".
+  const [team, setTeam] = useState<{ github: TeamGithub | null; workspace: string; known: boolean }>(
+    { github: null, workspace: '', known: !isAppBackendHost() })
+  const epoch = useCloudEpoch()
+  useEffect(() => {
+    if (!isAppBackendHost()) return
+    let live = true
+    devtoolsService.thisComputer().then(
+      s => { if (live) setTeam({ github: s.team.github ?? null, workspace: s.workspace?.name ?? '', known: true }) },
+      () => { if (live) setTeam({ github: null, workspace: '', known: false }) },
+    )
+    return () => { live = false }
+  }, [scope, epoch])
+
+  const sources = useMemo(
+    () => connections && chatSources(connections, team.github, team.workspace),
+    [connections, team],
+  )
 
   // Read through refs: hydration keys on the CONVERSATION CHANGING, never on the list
   // refreshing. `refreshConversations` mints new summary objects after every turn, and an
@@ -74,8 +96,8 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
     setNarrowed(stored ? [...stored] : null)
   }, [conversationId, scope])
 
-  const kept = useMemo(() => listedOnly(narrowed, sources), [narrowed, sources])
-  const selected = kept ?? defaultSelection(connections ?? [])
+  const kept = useMemo(() => listedOnly(narrowed, sources, team.known), [narrowed, sources, team.known])
+  const selected = kept ?? defaultSelection(connections ?? [], team.github)
 
   const setSelected = useCallback((ids: string[]) => {
     setNarrowed(ids)

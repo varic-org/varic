@@ -98,7 +98,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
   const origin = hostedOrigin(ctx.apiUrl);
   // The addresses the shell opens itself carry the local page's look, as the page's own do.
   const login = () => paint.withLook(ctx, `${origin}${LOGIN_PATH}`);
-  const blank = () => pageUrl('', { dark: paint.isDark(ctx) });
+  const blank = () => pageUrl('', { dark: paint.isDark(ctx), palette: paint.palette(ctx) });
   const failed = (url) => errorPageUrl(origin, url, { gate: !admitted, dark: paint.isDark(ctx, false), vp: paint.palette(ctx) });
   const server = cloudgate.hosted(() => ctx.session.fromPartition(PARTITION), origin);
   let view = null; // kept until its window closes (see the top of this file)

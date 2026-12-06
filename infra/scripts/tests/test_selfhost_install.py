@@ -209,12 +209,83 @@ class Install(base.Install):
 
     def test_r679_asks_for_the_domain_when_given_nothing(self):
         self.have('0.3.0')
-        r = self.run_install('0.3.0', tty='varic.example.com\nops@example.com\nn\n')
+        r = self.run_install('0.3.0', tty='varic.example.com\nops@example.com\n\nn\n')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(
             self.varic_line()[-1],
             'VARIC 0.3.0 _setup --domain varic.example.com --email ops@example.com --box 0',
         )
+
+    # ── the first workspace's name ──
+    def test_asks_for_the_workspace_name_showing_the_default(self):
+        self.have('0.3.0')
+        r = self.run_install('0.3.0', tty="varic.example.com\nops@example.com\nDana's Team\nn\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Name for your workspace (empty = ops's workspace):", r.stderr)
+        self.assertEqual(
+            self.varic_line()[-1],
+            'VARIC 0.3.0 _setup --domain varic.example.com --email ops@example.com'
+            " --workspace-name Dana's Team --box 0",
+        )
+
+    def test_a_trial_asked_for_at_the_prompt_is_asked_the_workspace_name_too(self):
+        self.have('0.3.0')
+        r = self.run_install('0.3.0', tty='\nAcme\nn\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("(empty = admin's workspace)", r.stderr)
+        self.assertEqual(
+            self.varic_line()[-1], 'VARIC 0.3.0 _setup --trial --workspace-name Acme --box 0'
+        )
+
+    def test_workspace_name_flag_reaches_setup_whole_and_is_not_asked_again(self):
+        self.have('0.3.0')
+        r = self.run_install(
+            '0.3.0', '--trial', '--workspace-name', "Dana's  Team", '--no-worker', tty=''
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('Name for your workspace', r.stderr)
+        self.assertEqual(
+            self.varic_line()[-1],
+            "VARIC 0.3.0 _setup --trial --workspace-name Dana's  Team --box 0",
+        )
+
+    def test_a_workspace_name_alone_still_asks_for_the_domain_email_and_worker(self):
+        self.have('0.3.0')
+        r = self.run_install(
+            '0.3.0', '--workspace-name', 'Acme', tty='varic.example.com\nops@example.com\nn\n'
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('Domain for this server', r.stderr)
+        self.assertIn('Run a worker on this machine too?', r.stderr)
+        self.assertNotIn('Name for your workspace', r.stderr)
+        self.assertEqual(
+            self.varic_line()[-1],
+            'VARIC 0.3.0 _setup --domain varic.example.com --email ops@example.com'
+            ' --workspace-name Acme --box 0',
+        )
+
+    def test_an_empty_workspace_name_keeps_the_default_without_asking(self):
+        self.have('0.3.0')
+        r = self.run_install('0.3.0', '--workspace-name', '', tty='\nn\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('Name for your workspace', r.stderr)
+        self.assertEqual(self.varic_line()[-1], 'VARIC 0.3.0 _setup --trial --box 0')
+
+    def test_the_default_shown_is_the_name_that_will_be_made(self):
+        self.have('0.3.0')
+        r = self.run_install('0.3.0', tty='varic.example.com\nOps.Team+x@Example.com\n\nn\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("(empty = ops.team+x's workspace)", r.stderr)
+
+    def test_a_workspace_name_on_an_installed_server_is_refused_like_any_setup_option(self):
+        self.installed()
+        r = self.run_install('0.3.0', '--workspace-name', 'Acme')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('takes no setup options', r.stderr)
+
+    def test_help_names_the_workspace_name_option(self):
+        r = self.run_install('0.3.0', '--help')
+        self.assertIn('--workspace-name', r.stdout)
 
 
 if __name__ == '__main__':

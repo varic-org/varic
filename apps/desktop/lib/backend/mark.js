@@ -1,5 +1,5 @@
 // The Varic mark for the app's own pages (./page.js), which are drawn before there is a
-// server or a bundle to import anything from. The two glyph paths, the gradient and the
+// server or a bundle to import anything from. The two glyph paths, the colour and the
 // write (the 'v', then the loop, hold, dissolve) are packages/ui's VaricLoader, copied: the
 // shell is plain Node outside the workspace and cannot import a .tsx. A change to the mark
 // is made there first and carried here.
@@ -20,10 +20,10 @@ function stillMark() {
   return svg('aria-hidden="true"', `<g fill="currentColor" opacity=".3">${glyphs()}</g>`);
 }
 
-// The mark writing itself in its own colours over a faint silhouette, and a thin line
-// moving under it. No words: the only text is what a screen reader is told.
-function writingMark({ soft }) {
-  const gradient = '<stop offset="0" stop-color="#1B6E86"/><stop offset=".55" stop-color="#20B2AA"/><stop offset="1" stop-color="#3FD9C6"/>';
+// The mark writing itself in the brand colour (./page.js `colours`: flat indigo, the same
+// under both palettes) over a faint silhouette, and a thin line moving under it. No words:
+// the only text is what a screen reader is told.
+function writingMark({ soft, brand }) {
   const mask = (id, cls, x, width) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="180" height="180">`
     + `<rect class="${cls}" x="${x}" y="0" width="${width}" height="180" fill="url(#vw)"/></mask>`;
   const css = '@keyframes bv{0%{transform:translateX(0)}38%,100%{transform:translateX(140px)}}'
@@ -32,16 +32,15 @@ function writingMark({ soft }) {
     + '@keyframes sl{0%{transform:translateX(-110%)}100%{transform:translateX(270%)}}'
     + `.bv{animation:bv ${SECONDS}s linear infinite}.ba{animation:ba ${SECONDS}s linear infinite}.fd{animation:fd ${SECONDS}s linear infinite}`
     + `.bar{width:128px;height:2px;border-radius:2px;overflow:hidden;background:${soft}}`
-    + '.bar i{display:block;width:38%;height:100%;background:linear-gradient(90deg,#1B6E86,#20B2AA 55%,#3FD9C6);animation:sl 1.5s cubic-bezier(.45,0,.55,1) infinite}'
+    + `.bar i{display:block;width:38%;height:100%;background:${brand};animation:sl 1.5s cubic-bezier(.45,0,.55,1) infinite}`
     + '@media (prefers-reduced-motion:reduce){.bv{animation:none;transform:translateX(140px)}.ba{animation:none;transform:translateX(110px)}'
     + '.fd,.bar i{animation:none}.bar i{width:100%;opacity:.4}}';
-  const defs = `<defs><linearGradient id="vg" x1="0" y1="0" x2="1" y2="0">${gradient}</linearGradient>`
-    + '<linearGradient id="vw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="white"/><stop offset=".82" stop-color="white"/>'
+  const defs = '<defs><linearGradient id="vw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="white"/><stop offset=".82" stop-color="white"/>'
     + '<stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>'
     + `${mask('mv', 'bv', -127, 132)}${mask('ma', 'ba', -24, 110)}</defs>`;
   return `<style>${css}</style>`
     + svg('role="status" aria-label="Varic is loading"', `${defs}<g fill="currentColor" opacity=".12">${glyphs()}</g>`
-      + `<g class="fd" fill="url(#vg)">${glyphs(' mask="url(#mv)"', ' mask="url(#ma)"')}</g>`)
+      + `<g class="fd" fill="${brand}">${glyphs(' mask="url(#mv)"', ' mask="url(#ma)"')}</g>`)
     + '<div class="bar"><i></i></div>';
 }
 

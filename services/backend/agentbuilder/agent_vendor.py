@@ -7,7 +7,7 @@ The SAME agent-step prompts run through the owned tool-round engine
 the vendor in VARIC_HTTP_PROVIDERS and 'agent' in VARIC_HTTP_SURFACES.
 """
 
-from devtools import vendor_route
+from devtools import provider_models, vendor_route
 from llm_core import budget, provider_target, vendor_complete, vendor_tools
 from llm_core import effort as effort_mod
 from llm_core.providers import base
@@ -43,7 +43,19 @@ def run_agent(
 
     `tools` is the step's `agent_tools._Runtime` (catalog tools beside the owned sources
     runtime, OWNED_MCP_CLIENT §2), or None. A step with sources and no catalog tools still
-    runs the loop: the sources are tools too."""
+    runs the loop: the sources are tools too.
+
+    A step that answered is remembered for the picker's "Used before" (a gateway's models)."""
+    out = _run(
+        project, provider, model, instructions, skill_bodies, data, system_extra, user_extra, tools
+    )
+    provider_models.record_stored(getattr(project, 'workspace', None), model, owner=project)
+    return out
+
+
+def _run(
+    project, provider, model, instructions, skill_bodies, data, system_extra, user_extra, tools
+):
     system = (
         'You are an autonomous agent step inside a workflow. Apply the SKILLS '
         'and INSTRUCTION to the DATA and produce a clear, actionable result.'
@@ -87,7 +99,7 @@ def run_agent(
         usage.add_counts(
             result.input_tokens, result.output_tokens, result.cache_read, result.cache_write
         )
-        metrics.emit(usage.event(model))
+        metrics.emit(usage.event(model, provider=provider))
         out = (result.text or '').strip()
         if not out:
             raise vendor_complete.VendorRefused(
@@ -178,7 +190,7 @@ def _tool_loop(provider, model, api_key, system, text, runtime, base_url=None, w
     # `calls` is what the pass called BESIDES the model — catalog reads AND source calls,
     # the same sum `agent_tools._finish` reports.
     sourced = runtime.sources.report()['calls'] if runtime.sources is not None else 0
-    metrics.emit(usage.event(model, calls=runtime.step_calls + sourced))
+    metrics.emit(usage.event(model, calls=runtime.step_calls + sourced, provider=provider))
     text = (result.text or '').strip()
     if not text:
         # Tools ran, but a step that writes nothing is not done — its output is the text.

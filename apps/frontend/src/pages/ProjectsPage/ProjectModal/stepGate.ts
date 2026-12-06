@@ -30,6 +30,9 @@ export interface ProjectFormGate {
   /** "My model" chosen and its server not yet answered a Test. Create would make a project
    *  pointed at nothing; the fields that fix it are on this step. */
   serverUnready: boolean
+  /** A gateway chosen and no model picked on it: there is nothing to build the project's
+   *  harness on, and the picker that fixes it is on this step. */
+  modelMissing?: boolean
 }
 
 /** Can Next leave the "Project" step? Name, plus the folder on the flow that shows one. */
@@ -54,5 +57,5 @@ export function canLeaveProjectStep(g: ProjectFormGate): boolean {
 /** Can Create/Save fire? Every earlier gate, plus the fields the last step draws. */
 export function canSubmit(g: ProjectFormGate): boolean {
   return canLeaveProjectStep(g) && g.isRepoValid && !g.isRepoMissing && !g.envInvalid
-    && !g.harnessMissing && !g.serverUnready
+    && !g.harnessMissing && !g.serverUnready && !g.modelMissing
 }

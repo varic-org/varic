@@ -1,5 +1,6 @@
 import api from '../axios'
 import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
+import type { CredentialCheck } from './credentialTypes'
 import type { Workspace, WorkspaceInvitation, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
 /** One holder's harness here: its name, and whether everything it names can run now. */
@@ -35,6 +36,9 @@ export const workspacesApi = {
     api.put(`/api/devtools/workspaces/${id}/ai-keys/`, { keys }).then(r => r.data as WorkspaceKeys),
   removeWorkspaceKey: (id: number, provider: string): Promise<WorkspaceKeys> =>
     api.delete(`/api/devtools/workspaces/${id}/ai-keys/${provider}/`).then(r => r.data as WorkspaceKeys),
+  // Check now: ask the vendor whether the workspace's own key still works.
+  checkWorkspaceKey: (id: number, provider: string): Promise<CredentialCheck> =>
+    api.post(`/api/devtools/workspaces/${id}/ai-keys/${provider}/check/`).then(r => r.data as CredentialCheck),
   // The person's own GitHub, kept on this computer (the desktop app; hosted refuses it).
   // `state` is an Integrations row's: 'unchecked' when there was no repo to prove the token on.
   getMyGithub: (id: number): Promise<MyGithub> =>
@@ -124,5 +128,9 @@ export const workspacesApi = {
 
 export interface ThisComputer {
   workspace: { id: number; name: string } | null
-  team: { online: boolean; vendors: string[]; reason: string; expires_at: string | null }
+  team: {
+    online: boolean; vendors: string[]; reason: string; expires_at: string | null
+    // The team's GitHub chat may read here through its Varic server; null or absent for none.
+    github?: { id: string; name: string; usable: boolean } | null
+  }
 }

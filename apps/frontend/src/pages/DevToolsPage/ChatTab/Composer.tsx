@@ -29,6 +29,7 @@ export function Composer({
   selectedThinking,
   setSelectedThinking,
   onWorkspace = false,
+  pickerScope,
   catalog,
   chatDefaultModel,
   noAI = false,
@@ -107,7 +108,7 @@ export function Composer({
     catalogModels, { connectedProviders, runnableRuntimes },
   )
   const canSend = (!!input.trim() || attachments.length > 0) && !isRecording && !isTranscribing && !blocked
-  const showCost = convStats.tokens > 0 || convStats.cost > 0
+  const showCost = convStats.tokens > 0 || (convStats.cost ?? 0) > 0
   // The mode row stays put while you type — unlike the old prefill chips (which
   // HAD to vanish, since pasting text over a draft would destroy it), arming a
   // mode never touches the draft, so hiding it mid-sentence would only put the
@@ -185,6 +186,7 @@ export function Composer({
         effortRuntimes,
         teamKeyNote,
         providerSources,
+        pickerScope,
         isLocal,
         onWorkspace,
         loading,
@@ -241,6 +243,7 @@ export function Composer({
         isGeneral,
         chatEmpty,
         onOpenIntegrations,
+        onWorkspace,
         micError,
         handleToggleRecording,
         micHovered,

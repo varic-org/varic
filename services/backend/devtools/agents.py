@@ -273,12 +273,14 @@ def refusal(agent: Agent, settings: dict, unattended=False) -> Exception | None:
     try:
         if provider := agents_login.pick(ctx, agent.provider):
             check_model(harness_for(provider), settings['model'])
+            # The agent's own model passed this at save; a chat's pick for one turn has not.
+            if 'model' in settings.get('picked', ()):
+                agents_login.check_gateway_id(provider, settings['model'])
         if why := agents_login.untested(ctx, provider, settings.get('model')):
             return ValueError(why)
         if not agents_login.for_box(ctx, agent.provider, model=agent.model or ''):
             whose = f'Project "{agent.project.name}"' if agent.project else f'Agent "{agent.name}"'
-            return ValueError(f'{whose} has no {agent.provider or "model"} login. '
-                              'Connect one in Settings → AI providers, or pick another provider.')  # fmt: skip
+            return ValueError(agents_login.no_login(ctx, agent.provider, whose))
     except ValueError as exc:
         return exc
     if agents_place.no_box_at_all(ctx):
@@ -327,6 +329,10 @@ def settle(turn: AgentTurn, status, final='', error=None, usage=None) -> None:
     if not changed:
         return agent_usage.late(settled, usage)
     agent_usage.record(settled, bool(ran))
+    if ran and status == Status.DONE:
+        from . import agents_box
+
+        agents_box.remember_model(settled)
     found = turn.origin == 'proactive' and status == Status.DONE and routing.proactive_quiet(final)
     if found and not _busy(settled.agent, turn.session):
         delete_chat(turn.agent, turn.session)

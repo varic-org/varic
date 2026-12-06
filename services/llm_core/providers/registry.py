@@ -12,6 +12,7 @@ from . import anthropic as _anthropic
 from . import endpoint as _endpoint
 from . import google as _google
 from . import openai as _openai
+from . import openrouter as _openrouter
 from .base import _BASE_URLS
 
 
@@ -64,6 +65,13 @@ REGISTRY = {
         _endpoint._complete_endpoint,
         _endpoint._round_endpoint,
         frozenset({'tools', 'images', 'json-schema', 'endpoint-target', 'keyless', 'tool-effort'}),
+    ),
+    # A gateway at a fixed address. No effort capability on either leg: no reasoning level
+    # is sent (`openrouter.py`), so a surface that reads these rows draws no dial for it.
+    'openrouter': Provider(
+        _openrouter._complete_openrouter,
+        _openrouter._round_openrouter,
+        frozenset({'tools', 'images'}),
     ),
 }
 

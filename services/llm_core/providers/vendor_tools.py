@@ -25,9 +25,8 @@ working without a real run recorded first.
 """
 
 from .. import budget as _budget
-from ..catalog.model_catalog_gen import vendor_model
 from . import base as _base
-from . import vendor_complete as _vc  # noqa: F401  (kept: `vt._vc` is reached by a test)
+from . import vendor_complete as _vc
 from .base import RoundResult, VendorRefused  # noqa: F401  (the public face)
 from .registry import PROVIDERS, REGISTRY
 from .sse import StreamStopped, stop_on  # noqa: F401  (the public face: a caller's Stop)
@@ -121,7 +120,7 @@ def tool_round(
             f'connect one in Settings → AI providers and retry.',
         )
     fn = REGISTRY[provider].tool_round
-    model = vendor_model(model)
+    model = _vc.wire_model(provider, model)
     result = fn(
         model, api_key, messages, tools, system, max_tokens, timeout, transport, base_url, effort
     )

@@ -25,6 +25,7 @@ from credentials_core.checks import readiness
 from llm_core import budget, provider_target, vendor_complete
 
 from . import model_catalog_gen as _catalog
+from . import providers
 from .provider_gate import pin_for
 
 
@@ -138,6 +139,37 @@ def needs_a_key(provider) -> bool:
     """
     row = vendor_complete.REGISTRY.get(provider)
     return row is None or not row.can('keyless')
+
+
+def no_route(model, surface: str, lit: str = '') -> str:
+    """Why `model` cannot run on `surface`, '' when that is not this function's business: it
+    is a gateway namespace's id (`model_catalog_gen.NAMESPACES`), which parses on every plane
+    and which this surface does not route. Each surface asks at its own door, before anything
+    is stored.
+
+    `lit` is the surface's dark-launch key (`elect`'s `surface`), named by a surface the owned
+    HTTP loop serves: with the gateway among `enabled_providers()` and `lit` among
+    `http_surfaces()` the id runs there, and nothing is refused (R272). A surface that names
+    none has no route at all."""
+    provider = _catalog.provider_for(model or '')
+    if provider not in _catalog.NAMESPACES:
+        return ''
+    if (
+        lit
+        and provider in vendor_complete.enabled_providers()
+        and lit in vendor_complete.http_surfaces()
+    ):
+        return ''
+    return (
+        f"{model} is a model on {providers.label(provider)}, which {surface} can't reach "
+        'yet — choose another model. No other model is run in its place.'
+    )
+
+
+def step_refusal(model) -> str:
+    """`no_route` at the workflow agent step's door: what a save refuses, and what the step's
+    picker is told it may offer (`api.chat_modes.agent_runtimes`)."""
+    return no_route(model, 'agent steps', 'agent')
 
 
 def elect(project, model: str, surface: str) -> str:

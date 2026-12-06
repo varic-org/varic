@@ -98,6 +98,7 @@ interface BuilderView {
   feeders: string[]
   tools: ToolRow[]
   models: HarnessModel[]
+  agentRuntimes: string[] | undefined
   connectedProviders: string[] | undefined
   connectProvider: ReturnType<typeof useConnectProvider>
   agentPrefill: { base: string; review: string }
@@ -140,7 +141,7 @@ function renderBuilder({
   tidy, builderView, setBuilderView, notice, problems, problemCount, cost, runBtnRef,
   running, onRunClick, saving, persist, defIdRef, activeRun, openRun,
   addCtxVal, insertOnEdge, runStatus, selId, setSelId, setSelEdgeId, selStep, skills,
-  connections, connectionsStatus, projectRepo, upstreamRefs, repeatTargets, feeders, tools, models, connectedProviders,
+  connections, connectionsStatus, projectRepo, upstreamRefs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders,
   connectProvider, agentPrefill, applyPatch, del, pal, palQ, setPalQ, closePal, addStep,
   stampSources, onStamp,
   liveIntegrations, runPop, runInputs, trigNode, runNow, closeRunPop, skillsModal,
@@ -261,7 +262,7 @@ function renderBuilder({
         <Box w="328px" flexShrink={0} bg={cp.surface} borderLeft={`1px solid ${cp.border}`} overflow="auto" scrollPaddingBottom="64px">
           <Inspector step={selStep} problems={selId ? problems[selId] : undefined} readOnly={readOnly}
             skills={skills} connections={connections} connectionsStatus={connectionsStatus} projectRepo={projectRepo} projectId={projectId} refs={upstreamRefs} repeatTargets={repeatTargets} feeders={feeders} tools={tools}
-            models={models} connectedProviders={connectedProviders} isLocal={isLocal} connect={connectProvider}
+            models={models} agentRuntimes={agentRuntimes} connectedProviders={connectedProviders} isLocal={isLocal} connect={connectProvider}
             agentPrefill={selId ? agentPrefillFor(selId, nodes, edges, agentPrefill) : ''}
             onManageSkills={() => setSkillsModal(true)} onClose={() => setSelId(null)} onApply={applyPatch} onDelete={del} />
         </Box>

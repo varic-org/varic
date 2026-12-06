@@ -9,6 +9,10 @@
 # POSIX sh: `curl | sh` runs dash on Ubuntu. Everything is inside main(), called on the last
 # line, so a download cut short runs nothing.
 set -eu
+# varic-deploy runs us in a systemd-run unit with no HOME; docker's config path reads it.
+[ -n "${HOME:-}" ] || HOME="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)"
+HOME="${HOME:-/root}"
+export HOME
 
 VARIC_VERSION=''
 VARIC_PINS=''
@@ -24,6 +28,7 @@ Install or update varic on this machine:
   curl -fsSL https://get.varic.ai | sudo sh                                  # again later = update
 
   --domain D --email E [--admin-email A] [--skip-dns-check]   or   --trial [--ip X]
+  --workspace-name NAME         the first workspace's name (asked; default "<admin>'s workspace")
   --worker | --no-worker        also run a worker on this machine (asked; needs 8 GB RAM)
   --images-from DIR             `docker load` every *.tar / *.tar.gz in DIR first
   --registry-token-file F       ghcr.io token (read:packages) for a PRIVATE copy of the images;
@@ -118,12 +123,17 @@ ensure_cosign() {
 }
 
 main() {
-  SETUP_ARGS='' BOX='' IMAGES_FROM='' TOKEN_FILE='' REG_USER="${VARIC_REGISTRY_USER:-varic}"
+  SETUP_ARGS='' WS='' WS_SET='' BOX='' IMAGES_FROM='' TOKEN_FILE='' REG_USER="${VARIC_REGISTRY_USER:-varic}"
   while [ $# -gt 0 ]; do
     case "$1" in
       --domain|--email|--admin-email|--ip)
         [ $# -ge 2 ] || die "$1 needs a value"
         SETUP_ARGS="$SETUP_ARGS $1 $(q "$2")"; shift 2 ;;
+      # Apart from SETUP_ARGS: a name alone does not say where the server lives, so the
+      # questions below are still asked. An empty one = the default name, not asked again.
+      --workspace-name)
+        [ $# -ge 2 ] || die "$1 needs a value"
+        WS="$2" WS_SET=1; shift 2 ;;
       --trial|--skip-dns-check) SETUP_ARGS="$SETUP_ARGS $1"; shift ;;
       --worker|--box) BOX=1; shift ;;
       --no-worker|--no-box) BOX=0; shift ;;
@@ -170,7 +180,7 @@ main() {
   [ -e "$OPT/.installed" ] && UPDATE=1
   if [ "$UPDATE" = 1 ]; then
     CUR_V="$(tr -d '[:space:]' <"$OPT/current/VERSION")"
-    [ -z "$SETUP_ARGS$BOX" ] || die "varic $CUR_V is already installed here: this updates it and takes no setup options. Domain later: sudo varic set-domain; a worker: sudo varic worker add"
+    [ -z "$SETUP_ARGS$BOX$WS_SET" ] || die "varic $CUR_V is already installed here: this updates it and takes no setup options. Domain later: sudo varic set-domain; a worker: sudo varic worker add"
     if [ "$CUR_V" != "$VARIC_VERSION" ] && [ "$(printf '%s\n%s\n' "$CUR_V" "$VARIC_VERSION" | sort -V | tail -n1)" = "$CUR_V" ]; then
       die "$VARIC_VERSION is older than the running $CUR_V: an update never goes back (its database is ahead). To return to the release before this one: sudo varic rollback"
     fi
@@ -183,13 +193,20 @@ main() {
       ask "Domain for this server (empty = trial: plain HTTP on this IP, NOT secure):"
       if [ -z "$ANSWER" ]; then
         SETUP_ARGS=' --trial'
+        ANSWER='admin' # a trial's admin is admin@<ip>.invalid (trial.sh)
       else
         SETUP_ARGS=" --domain $(q "$ANSWER")"
         ask "Email for the certificate and the first admin:"
         [ -n "$ANSWER" ] || die "an email is needed for the certificate"
         SETUP_ARGS="$SETUP_ARGS --email $(q "$ANSWER")"
       fi
+      if [ -z "$WS_SET" ]; then
+        # The default as the server will make it: from the admin's address, lowercased.
+        ask "Name for your workspace (empty = $(printf '%s' "${ANSWER%%@*}" | tr '[:upper:]' '[:lower:]')'s workspace):"
+        WS="$ANSWER"
+      fi
     fi
+    [ -z "$WS" ] || SETUP_ARGS="$SETUP_ARGS --workspace-name $(q "$WS")"
     # A box on the server's machine: the default is yes only with room for both (8 GB).
     if [ "$MEM_KB" -ge "$BOX_MIN_KB" ]; then dflt=1 why=''; else dflt=0 why="this machine has $(GB "$MEM_KB") GB RAM; a worker here too needs 8 GB"; fi
     if [ -z "$BOX" ]; then
@@ -251,8 +268,7 @@ main() {
   registry_login() {
     TMPCFG="$(mktemp -d "${TMPDIR:-/tmp}/varic-registry.XXXXXX")"
     say "docker login $REGISTRY (this run only)"
-    printf '%s\n' "$TOKEN" | DOCKER_CONFIG="$TMPCFG" docker login "$REGISTRY" -u "$REG_USER" --password-stdin >/dev/null \
-      || die "docker login $REGISTRY refused the token"
+    printf '%s\n' "$TOKEN" | DOCKER_CONFIG="$TMPCFG" docker login "$REGISTRY" -u "$REG_USER" --password-stdin >/dev/null
   }
   pull_one() { DOCKER_CONFIG="${TMPCFG:-${DOCKER_CONFIG:-$HOME/.docker}}" docker pull "$1"; }
   if [ -n "$PULL" ]; then
@@ -260,7 +276,12 @@ main() {
       [ -r "$TOKEN_FILE" ] || die "cannot read $TOKEN_FILE"
       TOKEN="$(tr -d '[:space:]' <"$TOKEN_FILE")"
     fi
-    [ -z "$TOKEN" ] || registry_login
+    # A token given up front that the registry refuses (expired, rotated) must not block the
+    # public images: drop it and pull without one. A private copy then fails the pull below.
+    if [ -n "$TOKEN" ] && ! registry_login; then
+      warn "$REGISTRY refused the token given up front; pulling without one (the public images need none)"
+      rm -rf "$TMPCFG"; TMPCFG='' TOKEN=''
+    fi
     for r in $PULL; do
       say "pull $r"
       if ! pull_one "$r"; then
@@ -275,7 +296,7 @@ main() {
         printf '\n' >&2
         TOKEN="$ANSWER" ANSWER=''
         [ -n "$TOKEN" ] || die "could not pull $r (a private copy of the images needs --registry-token-file; offline, --images-from)"
-        registry_login
+        registry_login || die "docker login $REGISTRY refused the token"
         pull_one "$r" || die "could not pull $r even with the token (a private copy of the images needs --registry-token-file; offline, --images-from)"
       fi
     done

@@ -18,7 +18,7 @@ import type { InspectorCtx } from './inspectorCtx'
 
 function agentForm({
   flabel, lref, note, help, sec, pal, dirtify, setDirty, step, refs, name, setName, models,
-  model, setModel, connectedProviders, connect, agentRunnableRuntimes,
+  model, setModel, connectedProviders, projectId, connect, agentRunnableRuntimes,
   skills, skillIds, setSkillIds, onManageSkills, stepTools, setStepTools, tools,
   sourcesMode, setSourcesMode, sourceIds, setSourceIds, connections, connectionsStatus,
   feeders, repeatOver, setRepeatOver, repeatTargets, mergeItem, setMergeItem,
@@ -36,6 +36,7 @@ function agentForm({
                 connectedProviders={connectedProviders}
                 connect={connect}
                 runnableRuntimes={agentRunnableRuntimes}
+                scope={{ projectId }}
                 // Workflow agent nodes store a MODEL only — no effort field
                 // exists on the node, so the thinking row must not render
                 // (FB-19: no control that persists nowhere).

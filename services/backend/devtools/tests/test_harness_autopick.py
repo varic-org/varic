@@ -44,6 +44,9 @@ class FirstConnect(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.ws.refresh_from_db()
         self.assertEqual(self.ws.harness.worker_model, FIRST_OPENAI['id'])
+        self.assertEqual(
+            (self.ws.harness.workspace_id, self.ws.harness.owner_id), (self.ws.id, None)
+        )
         self.assertEqual(self.ws.harness.review_model, FIRST_OPENAI['id'])
         self.assertEqual(set(self.ws.harness.agent_models.values()), {FIRST_OPENAI['id']})
         self.assertEqual(unquote(r[autopick.HEADER]), FIRST_OPENAI['name'])
@@ -94,9 +97,8 @@ class FirstConnect(TestCase):
 
 
 class AMemberOfTheTeam(TestCase):
-    """Any member may change the team's KEYS, but a member's private harness never runs every
-    member's work (`patch_workspace`): a non-admin's first connect picks the provider's built-in,
-    or nothing."""
+    """Any member may change the team's KEYS, and the harness their first connect chooses is the
+    TEAM's (`harness/scope.py`), never a private one; a gateway, which lists no model, sets none."""
 
     def setUp(self):
         from ..models import WorkspaceMembership
@@ -111,18 +113,18 @@ class AMemberOfTheTeam(TestCase):
         vendor.start()
         self.addCleanup(vendor.stop)
 
-    def test_a_members_key_sets_the_providers_built_in_never_a_private_harness(self):
-        builtin_harness('codex')
+    def test_a_members_key_sets_a_team_harness_never_a_private_one(self):
         with _plane(False):
             r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'provider': 'openai', 'key': 'sk-x'},
                                 content_type='application/json')  # fmt: skip
         self.ws.refresh_from_db()
-        self.assertEqual(self.ws.harness_id, 'codex')
-        self.assertTrue(self.ws.harness.is_builtin)
-        self.assertEqual(unquote(r[autopick.HEADER]), self.ws.harness.name)
+        chosen = self.ws.harness
+        self.assertEqual((chosen.workspace_id, chosen.owner_id), (self.ws.id, None))
+        self.assertEqual(chosen.worker_model, FIRST_OPENAI['id'])
+        self.assertEqual(unquote(r[autopick.HEADER]), FIRST_OPENAI['name'])
 
-    def test_a_provider_with_no_built_in_sets_nothing_for_a_member(self):
-        with _plane(False):
+    def test_a_gateway_lists_no_model_so_nothing_is_picked_for_it(self):
+        with _plane(False), mock.patch.object(workspace_keys.vendor_keys, 'check', return_value={'ok': True}):  # fmt: skip
             r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'provider': 'openrouter', 'key': 'sk-or-x'},
                                 content_type='application/json')  # fmt: skip
         self.ws.refresh_from_db()

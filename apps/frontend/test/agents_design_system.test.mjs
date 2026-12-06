@@ -58,7 +58,7 @@ test('a typed id is non-empty, has no whitespace and a sensible length', () => {
   assert.equal(typed.typedIdError('x'.repeat(typed.MODEL_ID_MAX)), null)
 })
 
-test('only vendor providers take a typed id: never My model, never a hidden or unusable one', () => {
+test('only vendor providers take a typed id: never My model, a gateway or an unusable one', () => {
   const models = [row('endpoint/qwen', 'endpoint'), row('gpt-5.6-luna', 'openai'), row('claude-x', 'anthropic'), row('or/x', 'openrouter')]
   assert.deepEqual(typed.typedProviders(models, () => true), ['anthropic', 'openai'])
   assert.deepEqual(typed.typedProviders(models, p => p !== 'openai'), ['anthropic'])

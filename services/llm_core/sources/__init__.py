@@ -38,7 +38,7 @@ def _dial(source, loop):
     return SyncSession(session, loop)
 
 
-def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False):
+def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False, builtin=()):
     """Dial, drop-alone, list, namespace, report. `caps` is `runtime.caps(config)`.
 
     The budget's clock starts BEFORE the dial (the minute ceiling watches the wall), and
@@ -56,15 +56,26 @@ def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False):
     `read_only=True` is CHAT's build (D1(iii)): the runtime withholds every tool its
     server marked destructive. A workflow step never passes it and is offered each server
     whole.
+
+    `builtin` is CHAT's too: ready `Server`s that are not dialled — the connected GitHub
+    account — listed first and offered, counted and reported like any other. A workflow step
+    never passes it.
     """
     from .loop_thread import LoopThread
     from .mcp_sdk import HANDSHAKE_SECONDS, SourceDown
 
     call_cap, seconds_cap, call_timeout = caps
     budget = Budget(call_cap, seconds_cap)
+    builtin = list(builtin)
     if not sources:
-        emit({'kind': 'sources', 'used': [], 'not_reached': list(not_reached)})
-        return SourcesRuntime([], budget, call_timeout, emit, read_only=read_only)
+        emit(
+            {
+                'kind': 'sources',
+                'used': [s.name for s in builtin],
+                'not_reached': list(not_reached),
+            }
+        )
+        return SourcesRuntime(builtin, budget, call_timeout, emit, read_only=read_only)
 
     loop = LoopThread()
     sessions = [dial(source, loop) for source in sources]
@@ -94,7 +105,7 @@ def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False):
     # calls' own durations, the model's thinking excluded) and the dial is part of it.
     budget.spent(time.monotonic() - dialled)
 
-    servers, dropped = [], []
+    servers, dropped = builtin, []
     for source, session, result in zip(sources, sessions, results, strict=True):
         if isinstance(result, SourceDown):
             dropped.append({'name': source['name'], 'reason': str(result)})

@@ -79,6 +79,8 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
     return () => { live = false }
   }, [key, reload, enabled])
   const all = lockProvider ? list.all.filter(m => m.provider === value.provider) : list.all
+  // A gateway lists no models: locked to one, the picker is its one row, where another is typed.
+  const gateway = !!lockProvider && !!providerDef(value.provider)?.live_models && list.connected !== null
   const byId = new Map(all.map(m => [m.id, m]))
   // A row of a provider's own namespace (`endpoint/<name>`) is the agent's provider + bare name.
   const own = (m: CatalogModel) => m.id.startsWith(`${m.provider}/`) ? m.id.slice(m.provider.length + 1) : m.id
@@ -90,8 +92,10 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
   useEffect(() => {
     if (enabled && pi && !value.model && first && !disabled) onChange({ ...value, model: own(first) })
   }, [pi, value.model, first?.id, disabled, enabled])
-  return { size, models: all, ariaLabel: 'Model', disabled: disabled || !all.length, connect,
+  return { size, models: all, ariaLabel: 'Model', disabled: disabled || (!all.length && !gateway), connect,
+    onlyProvider: lockProvider ? value.provider : undefined,
     connectedProviders: list.connected, providerSources: list.sources,
+    scope: projectId !== null ? { projectId } : workspaceId !== null ? { workspaceId } : undefined,
     value: { model: shownId, ...(value.effort ? { effort: value.effort } : {}), ...(value.provider ? { provider: value.provider } : {}) },
     // An agent keeps a typed id's vendor in its own `provider` and the vendor's id as its model.
     onChange: sel => {

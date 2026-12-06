@@ -5,11 +5,16 @@ Run:
     cd services && python3 -m pytest runner/tests/test_typed_model_ids.py -q
 """
 
+import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+#: One table of id -> what it names, read by the backend's and the app's suites too.
+with open(os.path.join(os.path.dirname(HERE), 'model_id_cases.json')) as _f:
+    CASES = json.load(_f)['cases']
 sys.path.insert(0, HERE)
 
 import main  # noqa: E402
@@ -47,9 +52,38 @@ class TypedModelIdTest(unittest.TestCase):
         for row in catalog.MODEL_CATALOG:
             self.assertIsNone(catalog.typed(row['id']))
             self.assertEqual(catalog.vendor_model(row['id']), row['id'])
-        for gateway in ('openrouter/anthropic/claude-x', 'meta/llama-9', 'endpoint/x', 'google/'):
+        for gateway in ('meta/llama-9', 'endpoint/x', 'google/'):
             self.assertIsNone(catalog.typed(gateway), gateway)
         self.assertEqual(catalog.vendor_model('endpoint/qwen3:8b'), 'endpoint/qwen3:8b')
+
+    def test_every_plane_reads_a_stored_id_the_same_way(self):
+        for case in CASES:
+            mid, provider = case['id'], case['provider']
+            with self.subTest(id=mid):
+                self.assertEqual(catalog.provider_for(mid), provider)
+                self.assertEqual(catalog.vendor_model(mid), case['model'])
+                self.assertEqual(
+                    catalog.typed(mid), (provider, case['model']) if case['typed'] else None
+                )
+                if provider:
+                    self.assertEqual(catalog.dialect_for(mid), case['dialect'])
+                    self.assertTrue(catalog.supported_by_runtime(mid, case['dialect']))
+                    self.assertEqual(main.runtime_for(mid).profile.id, case['dialect'])
+                else:
+                    with self.assertRaises(main.UnknownModel):
+                        main.runtime_for(mid)
+
+    def test_a_namespace_id_runs_on_pi_at_its_own_provider_with_its_own_key(self):
+        # Held key or a box's relay: the run reaches pi, and OpenRouter is asked for its own id.
+        model = 'openrouter/anthropic/claude-sonnet-4.5'
+        relay = {'openrouter': 'https://app.example/llm/openrouter/v1'}
+        for creds in ({'provider_keys': {'openrouter': 'sk-or-own'}},
+                      {'provider_keys': {'openrouter': 'vjt_job'}, 'llm_base_urls': relay}):  # fmt: skip
+            with self.subTest(creds=creds), mock.patch.object(pi_rt.HOSTED, 'run') as run:
+                main.run_model(prompt='p', model=model, creds=creds)
+                env = run.call_args.kwargs['env']
+                self.assertEqual(env['VARIC_ENDPOINT_KEY'], creds['provider_keys']['openrouter'])
+        self.assertEqual(pi_rt.bare(model), 'anthropic/claude-sonnet-4.5')
 
 
 if __name__ == '__main__':

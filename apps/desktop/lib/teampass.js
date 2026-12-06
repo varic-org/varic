@@ -18,8 +18,14 @@
 //
 // When: at sign-in, on cloud-changed (a switch, a hand-back), hourly, after the local backend
 // starts again (it forgot), and soon again while offline. A pass with time left is not minted
-// again unless what it carries moved since -- the team's keys, its model server's listing or its
-// default harness: the hosted server caps live passes and mints per hour.
+// again unless what it carries moved since -- the team's keys, its model server's listing, its
+// default harness or its GitHub: the hosted server caps live passes and mints per hour.
+//
+// PUSHED EVERY TIME, minted rarely. The local backend holds the passes in its one worker's
+// memory, and its master replaces that worker under a running app (a crash, a stall): what it
+// took an hour ago says nothing about what it holds now. So every refresh pushes what the shell
+// holds, a worker boot in the backend's log (`WORKER_BOOT`) pushes it at once, and the push's
+// answer says what the backend showed before (`held`) -- nothing, and the page reads again.
 //
 // Each hosted workspace is its own on this computer too: the local backend lists only the
 // active one's rows. So when the one it holds changes (the first after it starts included), the
@@ -36,21 +42,22 @@ const REMINT_BEFORE_MS = 2 * HOUR; // a pass with less left than this is replace
 const OFFLINE_RETRY_MS = 60e3;
 const PUSH_RETRY_MS = [1000, 2000, 5000, 10000, 30000, 60000];
 const PUSH_TIMEOUT_MS = 10000;
+// gunicorn's master, each time it starts a worker (lib/supervisor.js forwards the backend's lines).
+const WORKER_BOOT = 'Booting worker with pid';
 
 const passPath = (id) => `/api/devtools/workspaces/${id}/team-pass/`;
-const ref = (ws) => ({ id: ws.id, name: String(ws.name || ''), harness: ws.harness });
+const ref = (ws) => ({ id: ws.id, name: String(ws.name || ''), harness: ws.harness, ...(typeof ws.rev === 'string' && { rev: ws.rev }), ...(typeof ws.githubRev === 'string' && { githubRev: ws.githubRev }) });
 
 /**
  * `deps`: `appDir`, `baseUrl()` and `hostToken()` (the local backend), `admitted()` (the hosted
  * sign-in), `read(kind, id, wsId)` (lib/cloudread.js), `send(method, path, body)`
  * (cloudgate.hosted), `switched()` (the workspace the local backend shows changed), and
  * `fetch`, `log(line)`, `setTimeout`, `clearTimeout`.
- * Returns `{ refresh, signedOut, serverStatus, holding, stop }`.
+ * Returns `{ refresh, signedOut, serverStatus, serverLog, holding, stop }`.
  */
 function create(deps) {
   const held = new Map(); // workspace id -> { workspace, pass }: the passes this computer holds
   let body = null; // the last push, for a backend that started again
-  let pushed = ''; // what the local backend took last
   let pushTimer = null;
   let nextTimer = null;
   let serverUp = false;
@@ -66,6 +73,7 @@ function create(deps) {
     if (pushTimer) { deps.clearTimeout(pushTimer); pushTimer = null; }
     const base = deps.baseUrl();
     let ok = false;
+    let held; // the workspace the backend showed before this push; undefined when it does not say
     if (base) {
       try {
         const res = await deps.fetch(`${base}/api/devtools/host/team-pass/`, {
@@ -76,12 +84,12 @@ function create(deps) {
         });
         ok = res.ok;
         if (!ok) deps.log(`team pass: the local server answered HTTP ${res.status}`);
+        else held = ((await res.json().catch(() => null)) || {}).held;
       } catch { /* not up yet: tried again below */ }
     }
     if (ok) {
-      pushed = JSON.stringify(next);
       const id = next.workspace ? next.workspace.id : null;
-      if (id !== holds) { holds = id; deps.switched(); }
+      if (id !== holds || (held !== undefined && held !== id)) { holds = id; deps.switched(); }
       return;
     }
     if (body !== next) return;
@@ -119,6 +127,13 @@ function create(deps) {
   async function keysMoved(workspace, pass) {
     // The team's default harness changed (here or on the hosted page). Unknown on either side: no word.
     if (workspace.harness !== undefined && pass.harness && typeof pass.harness === 'object' && (pass.harness.id || null) !== workspace.harness) return true;
+    // The same harness, edited (a team harness keeps its id): what it runs is the server's one
+    // string, on the pass and on the workspace alike (`team_pass.harness_rev`). Either side
+    // without one (an older server) says nothing.
+    if (typeof workspace.rev === 'string' && typeof pass.harness_rev === 'string' && workspace.rev !== pass.harness_rev) return true;
+    // The team's GitHub, which chat here reads through the server (`team_github.rev`, on the pass
+    // and on the workspace alike): connected, renamed, refused or removed since the mint.
+    if (typeof workspace.githubRev === 'string' && pass.github && typeof pass.github === 'object' && (pass.github.rev || '') !== workspace.githubRev) return true;
     // Both at once, on the workspace `run` just read from the server's list (no second ask).
     const [got, srv] = await Promise.all([deps.read('aiKeys', undefined, workspace), deps.read('endpoint', undefined, workspace)]);
     if (!got.data || !Array.isArray(got.data.keys) || got.error) return false;
@@ -169,9 +184,8 @@ function create(deps) {
     for (const id of [...held.keys()]) if (!listed.has(id)) await revoke(id);
     // Every workspace at once: a team write waits on this, and each link is its own reads.
     const [first, ...rest] = await Promise.all([active, ...others].map(link));
-    const next = { ...first, others: rest };
-    if (JSON.stringify(next) === pushed) return undefined;
-    return push(next);
+    // Always: the backend's memory is not the shell's to assume (the header).
+    return push({ ...first, others: rest });
   }
 
   async function signedOutNow() {
@@ -183,6 +197,9 @@ function create(deps) {
   // One at a time: a sign-out must revoke before the next mint.
   const serial = (fn) => { busy = busy.then(fn, fn); return busy; };
 
+  // The backend holds nothing now: the last push again, and the page told once it is taken.
+  const forgot = () => { holds = null; return body ? push(body) : Promise.resolve(); };
+
   return {
     refresh: () => serial(run),
     signedOut: () => serial(signedOutNow),
@@ -192,9 +209,10 @@ function create(deps) {
     serverStatus(status) {
       const was = serverUp;
       serverUp = status === 'up';
-      if (!was && serverUp) { pushed = ''; holds = null; }
-      return !was && serverUp && body ? push(body) : Promise.resolve();
+      return !was && serverUp ? forgot() : Promise.resolve();
     },
+    // One line of a supervised process (lib/supervisor.js `log`). A new backend worker holds nothing.
+    serverLog: ({ source, line }) => (source === 'backend' && String(line).includes(WORKER_BOOT) ? forgot() : Promise.resolve()),
     stop() {
       for (const t of [pushTimer, nextTimer]) if (t) deps.clearTimeout(t);
       pushTimer = null;

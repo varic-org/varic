@@ -10,7 +10,6 @@ address per helper, and never a by-value import, so a test that patches it on
 import re
 import uuid
 
-from django.db.models import Q
 from ninja import Query
 from ninja.errors import HttpError
 
@@ -32,7 +31,9 @@ from llm_core import endpoint_rows
 from .. import api
 from ..credresolve import TEAM, key_sources, servers_for, team_workspace
 from ..harness import resolve as harness_resolve
+from ..harness import scope
 from ..model_catalog_gen import ENDPOINT_PREFIX
+from ..model_catalog_gen import NAMESPACES as _CATALOG_NAMESPACES
 from ..model_catalog_gen import SELECTABLE as _CATALOG_SELECTABLE
 from ..model_catalog_gen import reasoning_levels as _catalog_reasoning_levels
 from ..model_catalog_gen import typed as _catalog_typed
@@ -83,6 +84,7 @@ def _harness_out(h) -> HarnessOut:
         agent_models=h.agent_models or {},
         provider=HARNESS_PROVIDER.get(h.id, ''),
         listed=(not h.is_builtin) or h.id in LISTED_BUILTIN_IDS,
+        team=h.workspace_id is not None,
     )
 
 
@@ -151,9 +153,10 @@ LISTED_BUILTIN_IDS = (
 # Runtimes a ticket run can actually execute: the runner routes every ticket-lifecycle model
 # call through run_model dispatch (runner/main.py), which picks the CLI per model and delivers
 # the matching credential -- `endpoint` (a model on the project's own server) on pi since
-# 2026-10-19. Mirrored in frontend `components/runnableRuntimes.ts` (TICKET_RUN_RUNTIMES),
-# pinned equal by `apps/frontend/test/runnable_runtimes.test.mjs`.
-RUNNABLE_RUNTIMES = frozenset({'claude', 'codex', 'pi', 'endpoint'})
+# 2026-10-19 -- and a gateway's models (named here by the gateway's own id, as every served
+# roster names one) on pi too. Mirrored in frontend `components/runnableRuntimes.ts`
+# (TICKET_RUN_RUNTIMES), pinned equal by `apps/frontend/test/runnable_runtimes.test.mjs`.
+RUNNABLE_RUNTIMES = frozenset({'claude', 'codex', 'pi', 'endpoint', *_CATALOG_NAMESPACES})
 #: The longest typed model id, the picker's `MODEL_ID_MAX` (chat's `model` field holds 100).
 TYPED_MAX = 100
 
@@ -175,9 +178,10 @@ def _assert_runnable(model_id):
 def _known(model_id) -> bool:
     """A catalog id, a model on a project's own server (`endpoint/<name>`, the id its picker
     rows carry; which server is the project's, and whether that model passed Test server there,
-    read when it runs), or a vendor's id typed in the picker ("Use a model ID…") stored with its
-    vendor, `<provider>/<id>`: one word of a sensible length, whose wrong spelling fails when it
-    runs, with the provider's error. A bare id no catalog holds names no vendor and is refused."""
+    read when it runs), or an id stored with its provider -- a vendor's, typed in the picker
+    ("Use a model ID…"), `<provider>/<id>`, or a gateway's (`openrouter/<vendor>/<model>`): one
+    word of a sensible length, whose wrong spelling fails when it runs, with the provider's
+    error. A bare id no catalog holds names no vendor and is refused."""
     name = model_id or ''
     if name.startswith(ENDPOINT_PREFIX):
         return bool(name[len(ENDPOINT_PREFIX) :].strip())
@@ -201,16 +205,6 @@ def _validate_harness_models(worker_model, review_model, agent_models):
         _assert_runnable(model_id)
         if not _known(model_id):
             raise HttpError(400, f'Unknown model: {model_id}')
-
-
-def _get_visible_harness_or_404(request, harness_id: str) -> DevToolsHarness:
-    h = DevToolsHarness.objects.filter(
-        Q(is_builtin=True) | Q(owner=request.user),
-        pk=harness_id,
-    ).first()
-    if h is None:
-        raise HttpError(404, 'Harness not found')
-    return h
 
 
 def _endpoint_models(request, project_id, workspace_id=None) -> list[ModelCatalogEntryOut]:
@@ -315,7 +309,8 @@ def _workspace_or_none(request, workspace_id):
 def list_harnesses(
     request, project_id: int | None = Query(None), workspace_id: int | None = Query(None)
 ):
-    """The built-ins, the user's own harnesses, and the models any of them may name.
+    """The built-ins, the user's own harnesses, and the models any of them may name; with a
+    `workspace_id` they are a member of, that workspace's TEAM harnesses too (`harness/scope`).
 
     `project_id` is OPTIONAL and additive: with one in scope the rows that project's own
     server serves are appended. The SPA has always sent it here (`projectsApi.listHarnesses`)
@@ -326,7 +321,7 @@ def list_harnesses(
     shrink-only ratchet and a new one-sided path would need a row in it, while the shared
     frontend already calls this one path on both planes.
     """
-    qs = DevToolsHarness.objects.filter(Q(is_builtin=True) | Q(owner=request.user))
+    qs = scope.listed(request.user, workspace_id)
     models = [_model_out(m) for m in _CATALOG_SELECTABLE] + _endpoint_models(
         request, project_id, workspace_id
     )
@@ -338,6 +333,7 @@ def list_harnesses(
         models=models,
         chat_runtimes=api.chat_runtimes(project),
         chat_effort_runtimes=api.chat_effort_runtimes(project),
+        agent_runtimes=api.agent_runtimes(),
         # What the stream route runs a send that names no model on; '' = nothing answers.
         chat_default_model=api.chat_default_model(project, workspace),
         ai_chosen=(
@@ -360,11 +356,14 @@ def create_harness(request, data: HarnessCreate):
     if len(data.description or '') > 500:
         raise HttpError(400, 'Description too long (max 500 characters)')
     _validate_harness_models(data.worker_model, data.review_model, data.agent_models)
+    # A team harness is its workspace's, no one person's: a member leaving never deletes it.
+    team = None if data.workspace_id is None else scope.team_home(request.user, data.workspace_id)
     h = DevToolsHarness.objects.create(
         id=uuid.uuid4().hex,
         name=name,
         description=data.description,
-        owner=request.user,
+        owner=None if team else request.user,
+        workspace_id=team,
         is_builtin=False,
         worker_model=data.worker_model,
         review_model=data.review_model,
@@ -378,8 +377,10 @@ def create_harness(request, data: HarnessCreate):
 
 
 @router.put('/harnesses/{harness_id}/', response=HarnessOut)
-def update_harness(request, harness_id: str, data: HarnessUpdate):
-    h = _get_visible_harness_or_404(request, harness_id)
+def update_harness(
+    request, harness_id: str, data: HarnessUpdate, workspace_id: int | None = Query(None)
+):
+    h = scope.changeable(request.user, harness_id, workspace_id)
     if h.is_builtin:
         raise HttpError(400, 'Built-in harnesses are read-only')
     if data.name is not None and not data.name.strip():
@@ -421,10 +422,11 @@ def update_harness(request, harness_id: str, data: HarnessUpdate):
 
 
 @router.delete('/harnesses/{harness_id}/', response=dict)
-def delete_harness(request, harness_id: str):
-    h = _get_visible_harness_or_404(request, harness_id)
+def delete_harness(request, harness_id: str, workspace_id: int | None = Query(None)):
+    h = scope.changeable(request.user, harness_id, workspace_id)
     if h.is_builtin:
         raise HttpError(400, 'Built-in harnesses are read-only')
+    scope.refuse_default(h)
     # PROTECT would raise anyway — surface it as a clean 409 with the count instead.
     assigned = h.projects.count()
     if assigned:

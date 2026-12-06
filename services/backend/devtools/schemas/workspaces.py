@@ -19,6 +19,12 @@ class WorkspaceOut(Schema):
     # no project runs with. None: none chosen (the vendor built-in for what is connected).
     harness_id: str | None = None
     harness_name: str | None = None
+    # What that harness runs, hashed (`team_pass.harness_rev`): the desktop mints its pass again
+    # when the id OR this moves, so an edit reaches every member. '' with none chosen.
+    harness_rev: str = ''
+    # The team's GitHub as the pass lists it, hashed (`team_github.rev`): the desktop mints
+    # again when it moves. '' with none connected.
+    github_rev: str = ''
 
 
 class WorkspaceCreate(Schema):

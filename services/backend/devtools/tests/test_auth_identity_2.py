@@ -140,6 +140,16 @@ class SignupFlowTest(TestCase):
         self.assertEqual(len(ev.code), 6)
         self.assertTrue(ev.code.isdigit())
 
+    def test_with_no_email_provider_the_log_carries_the_code_and_never_the_link_token(self):
+        """The operator reads the code from the log; logs travel in support bundles, and the
+        token alone verifies the address."""
+        with self.assertLogs('varic.devtools', level='INFO') as logs:
+            self._signup(email='logged@acme.com')
+        ev = EmailVerification.objects.get(user__email='logged@acme.com')
+        out = '\n'.join(logs.output)
+        self.assertIn(f'email verification for logged@acme.com: code={ev.code}', out)
+        self.assertNotIn(ev.token, out)
+
     def test_me_reports_verification_so_nothing_has_to_probe_for_it(self):
         """Before this, the only way to learn the state was to RESEND the code — a
         read that destroyed what it read. The Account screen consequently explained an

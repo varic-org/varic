@@ -3,6 +3,8 @@
   WS   /box/ws/          Authorization: Bearer <box token>, X-Varic-Agent: <version>
   POST /box/rpc/poll/    hold <=25s, answer {"reqs": [req frames]}
   POST /box/rpc/reply/   {"results": [res frames]}
+  POST /llm/github/read  a member's desktop reads the team's GitHub, with its team pass
+                         (`github_read.py`)
   POST /llm/{vendor}/…   a box job's model calls, with a job token (`llm_proxy.py`)
 
 Frames are JSON: `req` {id, op, args, deadline_ms} down; `res` {id, ok, data|error} up;
@@ -29,6 +31,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState 
 
 from . import auth  # noqa: E402
 from . import bridge_async as bridge  # noqa: E402
+from .github_read import github_read  # noqa: E402
 from .llm_proxy import proxy  # noqa: E402
 
 log = logging.getLogger('varic.boxlink')
@@ -185,6 +188,7 @@ app = Starlette(
         WebSocketRoute('/box/ws/', box_ws),
         Route('/box/rpc/poll/', rpc_poll, methods=['POST']),
         Route('/box/rpc/reply/', rpc_reply, methods=['POST']),
+        Route('/llm/github/read', github_read, methods=['POST']),
         Route('/llm/{vendor}/{path:path}', proxy, methods=['POST']),
     ]
 )

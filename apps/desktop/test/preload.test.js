@@ -80,7 +80,7 @@ function loadPreloadWithListenerSpy(overrides = {}) {
       on: (channel, handler) => { calls.on.push({ channel, handler }); },
       removeListener: (channel, handler) => { calls.removeListener.push({ channel, handler }); },
       // Absent by default, which is how the startup read behaves against an older
-      // main process: preload's catch swallows it and the app boots classic.
+      // main process: preload's catch swallows it and the page keeps its own palette.
       ...overrides,
     },
   };
@@ -184,8 +184,8 @@ test('preload subscribes to the palette push and stamps data-palette', () => {
   try {
     on[0].handler({}, 'iris');
     assert.equal(attrs['data-palette'], 'iris');
-    // A missing/blank palette must leave the attribute alone — absence is how the
-    // design system spells "classic", and stamping an empty value is not that.
+    // A missing/blank palette must leave the attribute alone — an empty value is no
+    // palette the design system knows, so stamping one would drop the page to Classic.
     on[0].handler({}, '');
     assert.equal(attrs['data-palette'], 'iris');
   } finally {

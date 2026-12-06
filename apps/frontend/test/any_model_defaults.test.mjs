@@ -122,8 +122,10 @@ test('an agent with no provider is checked against the default, never the first 
   const gpt = { id: 'openai', label: 'OpenAI', harness: 'codex' }
   const health = { harnesses: { claude: { installed: false }, codex: { installed: true } } }
   assert.equal(M.setupNeeded({ provider: '', project_id: 1 }, [claude, { ...gpt, default: true }], health), null)
-  assert.equal(M.setupBlocker(M.setupNeeded({ provider: '', project_id: 1 }, [claude, gpt], health)),
-    'Sign in to an AI provider to message this agent')
+  // Logins exist but none is the default (the default model is on a gateway the agent will not
+  // follow by itself): the truth is "pick a provider", never "no login".
+  assert.deepEqual(M.setupNeeded({ provider: '', project_id: 1 }, [claude, gpt], health), { kind: 'choose' })
+  assert.equal(M.setupBlocker({ kind: 'choose' }), 'Pick a provider for this agent to message it')
 })
 
 test('the get-running card names the default, else counts the logins', () => {

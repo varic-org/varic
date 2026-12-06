@@ -7,7 +7,9 @@ its `provider` column, every other surface as `<provider>/<id>`.
 Run: infra/scripts/backend_tests.sh devtools.tests.test_typed_model_ids
      SQLITE_LANE_ALL=1 infra/scripts/backend_tests_sqlite.sh devtools.tests.test_typed_model_ids"""
 
+import json
 import os
+from pathlib import Path
 from unittest import mock
 
 import django
@@ -24,7 +26,7 @@ from devtools import model_catalog_gen as catalog
 from devtools import providers, utility_llm, vendor_route
 from devtools.api.chat_input import _dialect_for as chat_dialect
 from devtools.api.chat_modes import _resolve_chat_model
-from devtools.api.harnesses import _validate_harness_models
+from devtools.api.harnesses import _known, _validate_harness_models
 from devtools.models import Agent
 from devtools.tests.test_cloud_agents import AgentCase
 
@@ -36,6 +38,8 @@ LIT = mock.patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': 'openai',
 SERVER = {'base_url': 'https://model1.example', 'checks': {'v': 2, 'models': {
     'qwen': {'verdict': 'ready'}, 'llama': {'verdict': 'not_ready'}}}}  # fmt: skip
 ON_SERVER = mock.patch('devtools.agents_login._server', lambda ctx, model='': SERVER)
+#: One table of id -> what it names, read by the runner's and the app's suites too.
+CASES = json.loads((Path(__file__).parents[3] / 'model_id_cases.json').read_text())['cases']
 
 
 @tag('desktop')
@@ -90,7 +94,15 @@ class AgentTypedModelTests(AgentCase):
 class SurfaceTypedModelTests(AgentCase):
     def test_a_harness_role_takes_a_typed_id_with_its_vendor_but_not_a_bare_or_malformed_one(self):
         _validate_harness_models(OPENAI_TYPED, 'claude-opus-4-8', {'bughunter': GEMINI_TYPED})
-        for bad in ('gemini-9-pro', 'openai/gpt 5.7', '', 'openai/' + 'x' * 100, 'openrouter/x/y'):
+        _validate_harness_models('openrouter/x/y', None, None)
+        for bad in (
+            'gemini-9-pro',
+            'openai/gpt 5.7',
+            '',
+            'openai/' + 'x' * 100,
+            'openrouter/x',
+            'openrouter/x/' + 'y' * 100,
+        ):
             with self.subTest(bad=bad), self.assertRaises(HttpError):
                 _validate_harness_models(bad, None, None)
 
@@ -104,12 +116,34 @@ class SurfaceTypedModelTests(AgentCase):
         for row in catalog.MODEL_CATALOG:
             self.assertEqual(catalog.provider_for(row['id']), row['provider'])
             self.assertEqual(catalog.vendor_model(row['id']), row['id'])
-        self.assertIsNone(catalog.provider_for('openrouter/anthropic/claude-x'))
 
-    def test_the_prefixes_are_the_vendors_the_picker_offers_a_typed_id(self):
-        # The app's `splitTyped` takes a registry vendor that has an API key and is not hidden.
-        offered = {p for p in providers.keyed() if not providers.BY_ID[p].get('hidden')}
-        self.assertEqual(offered, {r['provider'] for r in catalog.MODEL_CATALOG})
+    def test_every_plane_reads_a_stored_id_the_same_way(self):
+        for case in CASES:
+            mid, provider = case['id'], case['provider']
+            with self.subTest(id=mid):
+                self.assertEqual(catalog.provider_for(mid), provider)
+                self.assertEqual(catalog.vendor_model(mid), case['model'])
+                self.assertEqual(
+                    catalog.typed(mid), (provider, case['model']) if case['typed'] else None
+                )
+                if provider:
+                    self.assertEqual(catalog.dialect_for(mid), case['dialect'])
+                    self.assertTrue(catalog.supported_by_runtime(mid, case['dialect']))
+                # Acceptance is the surface's own answer: a harness role takes every storable id.
+                self.assertEqual(_known(mid), case['storable'])
+
+    def test_a_reserved_namespace_is_a_keyed_provider_and_never_a_typed_vendor(self):
+        # "Use a model ID…" offers the catalog's vendors (the app's `TYPED_VENDORS`). A
+        # namespace is a registry provider too, but its ids are its own list's, never typed.
+        vendors = {r['provider'] for r in catalog.MODEL_CATALOG}
+        self.assertEqual(set(catalog.NAMESPACES), {'openrouter'})
+        self.assertLessEqual(set(catalog.NAMESPACES), set(providers.keyed()))
+        self.assertEqual(set(providers.keyed()) - set(catalog.NAMESPACES), vendors)
+
+    def test_a_project_is_not_pinned_to_a_namespace_and_the_refusal_says_so(self):
+        refusal = catalog.provider_pin_error('openrouter')
+        self.assertIn('cannot be pinned', refusal)
+        self.assertNotIn('Unknown provider', refusal)
 
     def test_chat_runs_a_typed_openai_id_on_openai(self):
         self.assertEqual(_resolve_chat_model(OPENAI_TYPED, self.project), OPENAI_TYPED)

@@ -31,7 +31,10 @@ const compile = (name, rewrite = s => s) => {
   writeFileSync(join(out, `${name}.mjs`), transformSync(src, { loader: 'ts', format: 'esm' }).code)
 }
 compile('nodeLogFormat', s => s.replace("'../ChatTab/messages'", "'./messages.mjs'"))
-compile('nodeLogRows', s => s.replace("'./nodeLogFormat'", "'./nodeLogFormat.mjs'"))
+// ...and names a model through the picker's one label, bundled with the registry it reads.
+const { bundleTo } = await import('../test-support/ts_bundle.mjs')
+bundleTo(join(here, '../src/components/ModelPicker/gateway.ts'), join(out, 'gateway.mjs'))
+compile('nodeLogRows', s => s.replace("'./nodeLogFormat'", "'./nodeLogFormat.mjs'").replace("'../../../components/ModelPicker/gateway'", "'./gateway.mjs'"))
 compile('nodeLogRules')
 const R = await import(join(out, 'nodeLogRows.mjs'))
 const D = await import(join(out, 'nodeLogRules.mjs'))
@@ -130,6 +133,8 @@ describe('NodeLogRow', () => {
     assert.equal(R.shapeEvent({ kind: 'agent', t: 62, model: 'claude-opus-4-8', shaped: true, attempts: 1 }).message, 'claude-opus-4-8 · shaped · 1 attempt')
     assert.equal(R.shapeEvent({ kind: 'agent', model: 'claude-opus-4-8', shaped: true, attempts: 2 }).message, 'claude-opus-4-8 · shaped · 2 attempts')
     assert.equal(R.shapeEvent({ kind: 'agent', model: 'claude-opus-4-8' }).message, 'claude-opus-4-8')
+    // A gateway's stored id reads as the closed picker says it, never raw.
+    assert.equal(R.shapeEvent({ kind: 'agent', model: 'openrouter/openai/gpt-4o-mini', shaped: true }).message, 'gpt-4o-mini · via OpenRouter · shaped')
     const stub = R.shapeEvent({ kind: 'agent', stub: true, error: 'no key' })
     assert.deepEqual([stub.message, stub.tone], ['stub · no key', 'danger'])
     assert.equal(R.shapeEvent({ kind: 'agent', stub: true, note: 'agent skipped' }).message, 'stub · agent skipped')

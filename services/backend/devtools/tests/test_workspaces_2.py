@@ -377,6 +377,19 @@ class InvitationAbuseTest(TestCase):
         self.assertIn('&lt;a href=&quot;https://evil&quot;&gt;', html)
         self.assertNotIn('\n', subject)
 
+    def test_the_emails_are_in_the_brand_colour(self):
+        from devtools import mailer
+
+        with mock.patch('devtools.mailer.send_email') as send:
+            self.assertEqual(self._invite(['new@acme.com']).status_code, 200)
+            mailer.send_verification_email('new@acme.com', '123456', 'https://varic.test/v')
+        for call in send.call_args_list:
+            html = call.args[2]
+            self.assertIn('background:#5E5CE6;color:#FFFFFF', html)
+            self.assertIn('color:#171A2C', html)
+            self.assertIn('color:#5F6584', html)
+            self.assertNotIn('#3D7A58', html)
+
     def test_an_address_gets_one_a_hour_and_an_account_fifty_a_day(self):
         with mock.patch('devtools.mailer.send_email') as send:
             self._invite(['new@acme.com'])

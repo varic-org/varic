@@ -164,11 +164,21 @@ export function neutralOrder(models: CatalogModel[], connected: Connected): Cata
     || providerLabel(a.provider).localeCompare(providerLabel(b.provider)))
 }
 
+/** Whether `provider`'s rows can be used with what is connected (unknown counts as yes). */
+export const providerConnected = (provider: string, connected: Connected) => isConnected(provider, connected)
+
+/** A connected gateway (a provider with no catalog rows: its model is typed), if any. */
+export function connectedGateway(connected: Connected): string | null {
+  if (!Array.isArray(connected)) return null
+  return REGISTRY.find(p => p.live_models && !p.hidden && connected.includes(p.id))?.id ?? null
+}
+
 /** The status answered and no row's provider is connected: the list says to connect an AI
- *  first rather than leaving ten disabled rows to explain themselves one at a time. */
+ *  first rather than leaving ten disabled rows to explain themselves one at a time. A connected
+ *  gateway is a connection, though no row is its. */
 export function nothingConnected(models: CatalogModel[], connected: Connected): boolean {
   return Array.isArray(connected) && models.length > 0
-    && !models.some(m => isConnected(m.provider, connected))
+    && !models.some(m => isConnected(m.provider, connected)) && !connectedGateway(connected)
 }
 
 export const NOTHING_CONNECTED = 'Nothing is connected yet.'
@@ -176,6 +186,8 @@ export const CONNECT_AN_AI = `${NOTHING_CONNECTED} Pick a model to connect its A
 /** Something is connected and none of it holds a chat (the server served no default). */
 export const NOTHING_ANSWERS = 'Nothing connected to this project can answer a chat yet.'
 /** The project chose no AI: the server's own refusal (`llm_core.runtime.scrub.NO_AI`). */
+/** Only a gateway is connected and nothing is picked: a gateway has no default model. */
+export const chooseOn = (provider: string) => `Choose a model below: ${providerLabel(provider)} has no default one.`
 export const NO_AI = 'No AI chosen for this project — pick one in Settings → AI'
 
 /** Why a selection cannot be sent, in the picker's own words, and what fixes it: one vendor's
@@ -219,10 +231,19 @@ export function sendBlock(
     if (nothingConnected(models, on.connectedProviders)) {
       return { reason: NOTHING_CONNECTED, provider: null, any: true, chooseAI: false }
     }
+    // Only a gateway is connected: there is no default to wait for and no built-in to choose in
+    // Settings → AI -- the fix is picking a model right here.
+    const gateway = models.some(m => isConnected(m.provider, on.connectedProviders)) ? null : connectedGateway(on.connectedProviders)
+    if (gateway && (sel.noAI || sel.defaultModel === '')) return { reason: chooseOn(gateway), provider: null, any: false, chooseAI: false }
     if (sel.noAI) return { reason: NO_AI, provider: null, any: false, chooseAI: true }
     if (sel.defaultModel === '') return { reason: NOTHING_ANSWERS, provider: null, any: true, chooseAI: false }
   }
   const row = rowFor(models, sel.model || sel.defaultModel)
+  // A model no row carries (kept from a server since disconnected) is the server's to judge --
+  // but with nothing connected there is nothing to run it, and no row here to say so.
+  if (!row && sel.model && nothingConnected(models, on.connectedProviders)) {
+    return { reason: NOTHING_CONNECTED, provider: null, any: true, chooseAI: false }
+  }
   const blocked = row ? blockedBy(row, on) : null
   if (!row || !blocked) return null
   const connected = isConnected(row.provider, on.connectedProviders)

@@ -80,6 +80,13 @@ _SHIPPED_HTTP_FLAGS = {
     'VARIC_HTTP_SURFACES': 'extract,classify,chat,agent,consul,plan-review,premap',
 }
 
+# Vendors the desktop profile lights that no cloud deploy does yet. R272/R359: a vendor joins a
+# plane's list after a recorded real-model run ON THAT PLANE, and the desktop run does not
+# transfer. `openrouter`: run on the desktop profile 2026-12-05; the hosted run is owed. Lighting
+# hosted = record that run, then move the name from here into the line above and both compose
+# files in one commit (`TheShippedFlagsAreTheFlagsWeShip`, `TheDesktopProfileIsLit`).
+PROVEN_ON_DESKTOP_ONLY = ('openrouter',)
+
 # One plane since the orchestrator was retired; the key stays so a second host is a column.
 PLANES = ('cloud',)
 

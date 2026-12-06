@@ -3,7 +3,7 @@ import type { ChatScope, CompactionPoint, ConversationSummary, CreatedMessage, E
 import { isWorkspaceScope } from './chatTypes'
 import type { UnsyncedChat } from '../../pages/DevToolsPage/ChatTab/cloudSync'
 
-type Transcript = { compaction_log: CompactionPoint[]; messages: MessageOut[]; total_input_tokens: number; total_output_tokens: number; total_tokens_used: number; total_cost_usd: number }
+type Transcript = { compaction_log: CompactionPoint[]; messages: MessageOut[]; total_input_tokens: number; total_output_tokens: number; total_tokens_used: number; total_cost_usd: number | null }
 
 // A conversation route in its scope: the workspace's path, else the project's with
 // `?project_id=`. Each caller spells both paths literally so the API parity scan sees them.

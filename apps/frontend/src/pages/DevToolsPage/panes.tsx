@@ -77,7 +77,7 @@ function renderChatTab({
   openPlanPane, plansBuilt, reviewsBuilt, activeConvKey, buildingPlan, setPlansBuilt,
   setBuildingPlan, buildingReview, setReviewsBuilt, setBuildingReview,
   projectId, chatScope, workspaceId, selectedStream, streamReadOnly,
-  conversations, setConversations, refreshConversations, handlePinConversation,
+  conversations, conversationsFor, setConversations, refreshConversations, handlePinConversation,
   railHandover, pendingOpenConv, setPendingOpenConv, pendingFreshChat,
   setPendingFreshChat, newChatToken, requestNewChat, lastRekey, isLocal, isRecording, micError,
   setMicError, isTranscribing, committedTextRef, handleToggleRecording, chatSetInputRef,
@@ -119,6 +119,7 @@ function renderChatTab({
       streamId={typeof selectedStream === 'number' ? selectedStream : null}
       readOnly={streamReadOnly}
       conversations={conversations}
+      conversationsFor={conversationsFor}
       onConversationsChange={setConversations}
       refreshConversations={refreshConversations}
       onPinConversation={handlePinConversation}

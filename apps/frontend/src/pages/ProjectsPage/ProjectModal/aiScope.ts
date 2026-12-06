@@ -18,9 +18,10 @@ export const AI_SCOPE_OPTIONS: { value: AiScope; label: string }[] = [
 ]
 
 /** Whether the draft holds an AI of its own: a vendor key on a row, a Claude key or plan pasted
- *  or signed in here (not one the workspace already has), or a tested server. */
-export function draftHoldsAi(d: { keys: boolean; claudeOwn: { api_key: boolean; subscription: boolean }; server: boolean }): boolean {
-  return d.keys || d.claudeOwn.api_key || d.claudeOwn.subscription || d.server
+ *  or signed in here (not one the workspace already has), a tested server, or a model picked on
+ *  a provider with no built-in AI (the harness Create makes on it is what is placed). */
+export function draftHoldsAi(d: { keys: boolean; claudeOwn: { api_key: boolean; subscription: boolean }; server: boolean; model?: boolean }): boolean {
+  return d.keys || d.claudeOwn.api_key || d.claudeOwn.subscription || d.server || !!d.model
 }
 
 /** Where the chosen scope stores it, by plane. The project's sentences are Project Settings › AI's

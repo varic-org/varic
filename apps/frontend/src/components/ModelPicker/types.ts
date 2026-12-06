@@ -96,4 +96,13 @@ export interface ModelPickerProps {
       Varic)"), drawn beside the vendor; `blocked` disables that vendor's rows with the reason.
       Rows of a paying group come first. Nothing is preselected by it. */
   providerSources?: Record<string, { label: string; blocked?: string }>
+  /** This picker offers ONE provider's models (an agent's "Try another model", on the same
+      login): no other provider's gateway row is drawn, and when it is itself a gateway -- which
+      lists no models -- the picker is that one row and its pane. */
+  onlyProvider?: string
+  /** Where this picker is: a gateway's "Used before" is this scope's workspace's, and whose key
+      pays is read for it. Without one a gateway still takes a typed model, with neither.
+      `team` (the team's name, in the desktop app): the pick is for the TEAM, so its key pays
+      whatever this computer holds -- nothing of mine is read or named. */
+  scope?: { projectId: number } | { workspaceId: number; team?: string }
 }

@@ -122,6 +122,38 @@ test('a team-server read that fails alone keeps the server drawn and locks no te
   assert.equal(t.held('endpoint').server, 'https://llm.acme.com', 'the server last drawn stays')
 })
 
+test('the team’s key has Check on the desktop: asked through the shell, its line says what the vendor said', async () => {
+  const asked = []
+  let offline = ''
+  const { useTeamTarget } = await load(`${SRC}components/ConnectProvider/teamTarget.ts`, {
+    '../../services/teamService': { teamService: {
+      keys: async () => ({ data: { workspace: 'Acme', can_edit: true, keys: [{ provider: 'openai' }] }, error: offline, at: '', workspace: 9 }),
+      server: async () => ({ data: null, error: '', at: '', workspace: 9 }),
+      checkKey: async (ws, id) => { asked.push([ws, id]); return { ok: false, at: '2026-12-06T10:00:00Z', error: 'Refused' } } } },
+    '../../services/endpointService': { statusOf: s => s },
+    '../../providers/registry': R,
+    '../../hooks/useCloudEpoch': { useCloudEpoch: () => 0 },
+  })
+  const Probe = ({ id }) => ({ type: 'probe', props: { t: useTeamTarget(id) } })
+  const h = mount(Probe, { id: 42 })
+  await h.settle()
+  assert.equal(h.tree.props.t.held('openai').check, undefined)
+  await h.tree.props.t.check('openai')
+  assert.deepEqual(asked, [[9, 'openai']], 'on the hosted workspace the card drew')
+  assert.equal(h.flush().props.t.held('openai').check.ok, false)
+  // The card draws it as it draws a project's: a Check button, and the vendor's word on the line.
+  const row = mount(HoldersRow, { def: R.providerDef('openai'), methods: ['api_key'], workspace: 'Acme', onChange() {},
+    holders: [{ who: 'team', target: h.tree.props.t, server: { team: 9 }, locked: '', stale: '', unknown: false }] })
+  assert.ok(all(row.tree, 'Button').map(text).includes('Check'))
+  assert.equal(ofKind(row.tree, 'HeldLine')[0].props.held.check.ok, false)
+  // Offline nothing can be asked: no Check.
+  globalThis.setInterval = () => 0 // the offline re-read's timer
+  globalThis.clearInterval = () => {}
+  offline = 'Your Varic server could not be reached.'
+  await h.tree.props.t.reload()
+  assert.equal(h.flush().props.t.check, undefined)
+})
+
 test('a model two servers list: only the row that runs it is pickable, and only it is ticked', async () => {
   const { ModelPicker } = await load(`${SRC}components/ModelPicker/index.tsx`, { '../../providers/registry': R })
   const row = (source, untested) => ({ id: 'endpoint/q', name: 'q', provider: 'endpoint', runtime: 'endpoint', source,
@@ -130,7 +162,7 @@ test('a model two servers list: only the row that runs it is pickable, and only 
   const h = mount(ModelPicker, { models: [row(undefined, false), row('team', false)], value: { model: 'endpoint/q' }, onChange() {},
     connectedProviders: ['endpoint'] })
   ofKind(h.tree, 'Popover')[0].props.onOpenChange({ open: true })
-  const rows = [...walk(h.flush())].filter(n => n.props?.onPick)
+  const rows = [...walk(h.flush())].filter(n => n.props?.onPick && !n.props.id?.includes('-row-g:'))  // a gateway's one row aside
   assert.deepEqual(rows.map(r => [!!r.props.selected, r.props.title ?? null]),
     [[true, null], [false, 'Runs on the other server that lists it: a model runs on one server.']])
 })

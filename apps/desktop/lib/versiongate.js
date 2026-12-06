@@ -74,7 +74,7 @@ function downloadUrl(releasesBase, serverVersion, platform) {
 
 /** The block's page. `kind` is verdict()'s 'older' or 'newer'; `ask` is where it asks (ASK). */
 function blockUrl(o) {
-  const c = colours(o.dark);
+  const c = colours(o.dark, o.palette);
   const a = accent(o.dark, o.palette);
   const t = copy(o);
   const esc = escapeHtml;
@@ -87,7 +87,7 @@ main{display:flex;flex-direction:column;align-items:center;gap:18px;padding:0 32
 h1{font-size:20px;line-height:1.3;font-weight:600;margin:0;max-width:30em}
 p{margin:0;max-width:34em}
 .row{display:flex;gap:8px;justify-content:center}
-button{-webkit-app-region:no-drag;font:inherit;font-size:14px;padding:6px 18px;border:0;border-radius:6px;background:${c.soft};color:${c.fg}}
+button{-webkit-app-region:no-drag;font:inherit;font-size:14px;padding:6px 18px;border:0;border-radius:6px;background:${c.fill};color:${c.fg}}
 button.go{background:${a.bg};color:${a.fg}}button:disabled{opacity:.6}
 button:focus-visible{outline:2px solid ${a.bg};outline-offset:2px}
 #still{min-height:1.5em;color:${c.muted};font-size:13px}

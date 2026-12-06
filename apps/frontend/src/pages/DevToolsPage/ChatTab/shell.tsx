@@ -11,6 +11,8 @@ import { ArrowDown, Sparkles, TriangleAlert, X } from '@varic/ui/icons'
 import { colors } from '../../../design-system'
 import { ChatEmptyState } from './EmptyState'
 import { Composer } from './Composer'
+import { unpricedTurns } from './messages'
+import { ID_NAMESPACES } from '../../../providers/registry'
 import { ConversationSidebar } from './ConversationSidebar'
 import { ReadOnlyStrip } from './ReadOnlyStrip'
 import { BoxOfflineNotice } from './BoxOfflineNotice'
@@ -204,6 +206,7 @@ function renderChat({
           <ReadOnlyStrip sharedBy={sharedBy} onCopy={workspaceId !== null ? handleCopyShared : undefined} />
         ) : (
         <Composer
+          pickerScope={isWorkspaceScope(scope) ? scope : { projectId: scope }}
           micError={micError}
           setMicError={setMicError}
           selectedModel={selectedModel}
@@ -225,7 +228,7 @@ function renderChat({
           isLocal={isLocal}
           loading={loading}
           conversationId={conversationId}
-          convStats={convStats}
+          convStats={{ ...convStats, unpriced: unpricedTurns(displayMessages, ID_NAMESPACES) }}
           isFocused={isFocused}
           setIsFocused={setIsFocused}
           input={input}

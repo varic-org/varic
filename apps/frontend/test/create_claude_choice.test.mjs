@@ -23,23 +23,28 @@ const src = (rel) => fileURLToPath(new URL(`../src/${rel}`, import.meta.url))
 const ws = { id: 9, name: 'Acme', status: 'active', is_active: true }
 const KEY = 'sk-ant-api03-0123456789abcdef'
 
-async function hook({ workspaceHolds = [] } = {}) {
+async function hook({ workspaceHolds = [], sources = {}, harnessesFail = false } = {}) {
   const devtoolsService = {
     getModelAccessOptions: () => Promise.resolve({ subscription_available: true }),
     listWorkspaces: () => Promise.resolve([ws]),
     getWorkspaceKeys: () => Promise.resolve({ keys: workspaceHolds.map(provider => ({ provider })) }),
+    // Whose key acts per provider in the workspace the create lands in (`key_sources`).
+    listHarnesses: (_project, workspaceId) => (harnessesFail ? Promise.reject(new Error('down'))
+      : Promise.resolve({ harnesses: [], key_sources: workspaceId === ws.id ? sources : {} })),
   }
-  const [connections, providers, claudeAccess, activeWorkspace] = await Promise.all([
+  const [connections, providers, claudeAccess, activeWorkspace, keyLookup] = await Promise.all([
     load(src('hooks/useProviderConnections.ts')),
     loadTs('../src/components/ProviderConnections/providers.ts'),
     loadTs('../src/components/ClaudeAccess/claudeAccess.ts'),
     loadTs('../src/utils/activeWorkspace.ts'),
+    loadTs('../src/utils/keyLookup.ts'),
   ])
   const { useCreateClaudeAccess } = await load(src('pages/ProjectsPage/ProjectModal/claudeChoice.ts'), {
     '../../../hooks/useProviderConnections': connections,
     '../../../components/ProviderConnections': providers,
     '../../../components/ClaudeAccess/claudeAccess': claudeAccess,
     '../../../utils/activeWorkspace': activeWorkspace,
+    '../../../utils/keyLookup': keyLookup,
     '../../../services/devtoolsService': { devtoolsService },
   })
   const h = mount(useCreateClaudeAccess, { isOpen: true, isCloudFlow: false })
@@ -87,4 +92,30 @@ test("an emptied lane with no other lane holding goes back to the default: the w
   h.tree.lanes.subscription.remove('anthropic'); h.flush()
   assert.deepEqual(h.tree.payload, { modelAccess: 'api_key', anthropicKey: undefined })
   assert.equal(h.tree.delivers, true, 'the workspace supplies it')
+})
+
+// The desktop: this computer holds no key of its own and the TEAM holds them. Local work spends
+// the team's through the Varic server, so the wizard reads them as connected -- any provider.
+const GATEWAY = (await loadTs('../src/providers/registry.ts')).REGISTRY.find(p => p.live_models && !p.builtin && !p.hidden).id
+
+test('what the team holds is connected for a local create: a gateway and a vendor alike', async () => {
+  const h = await hook({ sources: { [GATEWAY]: 'team', anthropic: 'team', openai: 'workspace' }, workspaceHolds: ['openai'] })
+  assert.deepEqual([...h.tree.heldProviders].sort(), ['anthropic', GATEWAY, 'openai'].sort())
+  assert.deepEqual([...h.tree.teamProviders].sort(), ['anthropic', GATEWAY].sort(), 'which of them are the team’s, for its own line')
+  assert.deepEqual(h.tree.held, ['api_key'], 'the team’s Claude key is a key the project can spend')
+  assert.deepEqual(h.tree.payload, { modelAccess: 'api_key', anthropicKey: undefined })
+  assert.equal(h.tree.delivers, true, 'the team supplies it')
+  const lane = await loadTs('../src/pages/ProjectsPage/ProjectModal/aiLane.ts')
+  const connected = lane.connectedVendors([], h.tree.delivers, h.tree.heldProviders)
+  assert.ok(connected.has(GATEWAY) && connected.has('anthropic'))
+  assert.equal(lane.accessNotice({ harnessId: GATEWAY, harnessesFailed: false, needsModel: 'It',
+    missing: lane.missingLanes([GATEWAY], connected) }), 'Choose the It model that builds this project.')
+})
+
+test('my own sign-in still wins over the team’s key, and a sources read that fails costs nothing held here', async () => {
+  const mine = await hook({ sources: { anthropic: 'workspace' }, workspaceHolds: ['subscription'] })
+  assert.deepEqual(mine.tree.held, ['subscription'])
+  assert.deepEqual(mine.tree.teamProviders, [])
+  const down = await hook({ harnessesFail: true, workspaceHolds: ['openai'] })
+  assert.deepEqual(down.tree.heldProviders, ['openai'])
 })

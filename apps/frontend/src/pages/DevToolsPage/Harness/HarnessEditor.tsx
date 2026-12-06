@@ -45,6 +45,8 @@ interface EditorViewProps {
   connectedProviders?: string[]
   /** The connect-a-provider flow, shared by all five pickers below. */
   connect?: ProviderConnect
+  /** Where the harness is edited, for the pickers: whose key pays, what the workspace used before. */
+  scope?: { projectId: number } | { workspaceId: number; team?: string }
   busy: boolean
   error: string | null
   onChange: (d: Draft) => void
@@ -53,7 +55,7 @@ interface EditorViewProps {
   onCancel: () => void
 }
 
-function EditorView({ draft, models, connectedProviders, connect, busy, error, onChange, onDuplicate, onSave, onCancel }: EditorViewProps) {
+function EditorView({ draft, models, connectedProviders, connect, scope, busy, error, onChange, onDuplicate, onSave, onCancel }: EditorViewProps) {
   const ro = draft.readOnly
 
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch })
@@ -109,6 +111,7 @@ function EditorView({ draft, models, connectedProviders, connect, busy, error, o
             connectedProviders={connectedProviders}
             connect={connect}
             runnableRuntimes={HARNESS_SLOT_RUNTIMES}
+            scope={scope}
             // Override slots store a MODEL only (agent_models: {persona: id}) —
             // an effort picked here would persist nowhere, so the row must not
             // render (FB-19). Effort rides the worker/review slots above.
@@ -206,6 +209,7 @@ function EditorView({ draft, models, connectedProviders, connect, busy, error, o
                 connectedProviders={connectedProviders}
                 connect={connect}
                 runnableRuntimes={HARNESS_SLOT_RUNTIMES}
+                scope={scope}
                 disabled={ro || busy}
                 ariaLabel="codezilla model"
               />
@@ -233,6 +237,7 @@ function EditorView({ draft, models, connectedProviders, connect, busy, error, o
                   connectedProviders={connectedProviders}
                   connect={connect}
                   runnableRuntimes={HARNESS_SLOT_RUNTIMES}
+                  scope={scope}
                   disabled={ro || busy}
                   ariaLabel="Review model — the default these agents use"
                 />
@@ -245,7 +250,8 @@ function EditorView({ draft, models, connectedProviders, connect, busy, error, o
         {!ro && (
           <Flex gap="10px" justify="flex-end" p="14px 18px" borderTop="1px solid" borderColor="border.subtle">
             <Button variant="outline" size="sm" onClick={onCancel} disabled={busy}>Cancel</Button>
-            <Button variant="solid" size="sm" onClick={onSave} disabled={busy || !draft.name.trim()}>
+            {/* A role with no model yet (nothing held lists one): picked first, then saved. */}
+            <Button variant="solid" size="sm" onClick={onSave} disabled={busy || !draft.name.trim() || !draft.worker_model || !draft.review_model}>
               {busy ? 'Saving…' : 'Save harness'}
             </Button>
           </Flex>

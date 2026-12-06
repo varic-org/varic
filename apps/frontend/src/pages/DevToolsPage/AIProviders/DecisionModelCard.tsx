@@ -7,7 +7,7 @@ import { devtoolsService } from '../../../services'
 import { agentsLocalService } from '../../../services/agentsLocalService'
 import type { DecisionOption } from '../../../services/devtoolsService/projectTypes'
 import { extractError } from '../../../utils/apiError'
-import { PROVIDERS, providerLabel } from '../../../providers/registry'
+import { PROVIDERS, providerLabel, providerVendor } from '../../../providers/registry'
 import type { ProviderId } from '../../../providers/types'
 
 const OTHER = 'llm:'
@@ -15,7 +15,12 @@ const OTHER = 'llm:'
 const OPTIONS: DecisionOption[] = PROVIDERS.filter(p => p.decides).sort((a, b) => a.decides!.rank - b.decides!.rank)
   .map(p => ({ id: p.decides!.model, provider: p.id, label: p.decides!.label, model: p.decides!.name }))
 
-export function DecisionModelCard({ projectId, holds }: { projectId: number; holds: (provider: ProviderId) => boolean }) {
+export function DecisionModelCard({ projectId, holds, refused }: {
+  projectId: number
+  holds: (provider: ProviderId) => boolean
+  /** This project's own key for the provider was refused at its vendor's last check. */
+  refused?: (provider: ProviderId) => boolean
+}) {
   const [saved, setSaved] = useState<string | null>(null)
   const [choice, setChoice] = useState('')
   const [model, setModel] = useState('')
@@ -31,7 +36,9 @@ export function DecisionModelCard({ projectId, holds }: { projectId: number; hol
   if (saved === null || shared === null) return null
   const unread = shared === 'failed'
   const has = (p: string) => holds(p as ProviderId) ? 'this project’s' : !unread && shared.includes(p) ? 'the workspace’s' : ''
-  const runs = (o: DecisionOption) => `${o.label} (${o.model}) on ${has(o.provider)} ${providerLabel(o.provider)} key`
+  // A key its vendor refused still "has a key": say so, or the line names a model that cannot answer.
+  const bad = (p: string) => (holds(p as ProviderId) && refused?.(p as ProviderId) ? `, which ${providerVendor(p)} refused — replace it above` : '')
+  const runs = (o: DecisionOption) => `${o.label} (${o.model}) on ${has(o.provider)} ${providerLabel(o.provider)} key${bad(o.provider)}`
   const unknown = saved !== '' && !saved.startsWith(OTHER) && !OPTIONS.some(o => o.id === saved)
   const now = (v: string, needs: string[]) => {
     if (unread && !needs.some(p => holds(p as ProviderId))) return 'Couldn’t read the workspace’s keys, so it isn’t known which model runs.'

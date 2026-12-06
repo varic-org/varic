@@ -16,7 +16,7 @@ import unittest
 from .. import registry, vendor_complete, vendor_tools
 
 _HERE = pathlib.Path(__file__).resolve().parent.parent
-_VENDOR_MODULES = {'anthropic', 'openai', 'google', 'endpoint'}
+_VENDOR_MODULES = {'anthropic', 'openai', 'google', 'endpoint', 'openrouter'}
 
 
 class RegistryIsTheOnlyMap(unittest.TestCase):

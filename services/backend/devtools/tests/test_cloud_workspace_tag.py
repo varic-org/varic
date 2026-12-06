@@ -13,7 +13,7 @@ from unittest import skipIf, skipUnless
 from django.conf import settings
 from django.test import override_settings, tag
 
-from .. import team_link
+from .. import provider_models, team_link
 from ..models import Agent, Project
 from .test_local_box import _Create
 
@@ -84,6 +84,23 @@ class OnTheDesktop(_Tagged):
         switch_to(8)
         self.assertEqual(self.listed(), [])
         self.assertNotIn(aid, self.agents_listed())
+
+    def test_a_model_used_before_any_workspace_stays_used_before_after_the_first_push(self):
+        pid = self.create(repo_path=str(self.repo)).json()['id']
+        ws = Project.objects.get(pk=pid).workspace
+        provider_models.record_use(ws, 'openrouter', 'anthropic/claude-x')
+        self.assertEqual(
+            [u['id'] for u in provider_models.used(ws, 'openrouter')], ['anthropic/claude-x']
+        )
+        self.client_class().post(
+            '/api/devtools/host/team-pass/',
+            {'workspace': {'id': 7, 'name': 'Acme'}, 'pass': None, 'reason': 'offline'},
+            content_type='application/json',
+            HTTP_X_VARIC_HOST_TOKEN=TOKEN,
+        )
+        self.assertEqual(
+            [u['id'] for u in provider_models.used(ws, 'openrouter')], ['anthropic/claude-x']
+        )
 
     def test_a_later_push_never_adopts_what_was_made_signed_out(self):
         push = lambda ws: self.client_class().post(  # noqa: E731

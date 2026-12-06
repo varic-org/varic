@@ -137,10 +137,27 @@ export type CloudChange = { action: 'rename'; id: number; name: string } | { act
   // `workspace_id`: the hosted workspace whose rows the page drew; the shell refuses any other.
   | ({ workspace_id: number } & (
     | { action: 'team-key-save'; provider: string; key: string } | { action: 'team-key-remove'; provider: string }
+    | { action: 'team-key-check'; provider: string }
     | { action: 'team-server-test'; base_url: string; token: string; model: string; stored: boolean }
     | { action: 'team-server-save'; base_url: string; token: string; model: string; check_run_id: string }
     | { action: 'team-server-remove' } | { action: 'team-server-stop'; run_id: string }
-    | { action: 'team-harness-save'; harness_id: string } | { action: 'team-harness-clear' }))
+    | { action: 'team-harness-save'; harness_id: string } | { action: 'team-harness-clear' }
+    // A team harness of that workspace: made, changed, deleted (any member). Needs shell contract 22.
+    | ({ action: 'team-harness-create' } & TeamHarnessFields) | ({ action: 'team-harness-update'; harness_id: string } & TeamHarnessFields)
+    | { action: 'team-harness-delete'; harness_id: string }))
+
+/** What a team harness is made of, every field sent: the shell checks each one's shape. */
+export interface TeamHarnessFields {
+  name: string
+  description: string
+  worker_model: string
+  review_model: string
+  worker_effort: string
+  review_effort: string
+  premap_enabled: boolean
+  arch_review_enabled: boolean
+  agent_models: Record<string, string>
+}
 
 /** What a deleted project's agents do: go with it, or stay in the workspace with no project. */
 export type AgentsChoice = 'delete' | 'detach'

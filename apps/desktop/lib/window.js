@@ -18,7 +18,7 @@ const path = require('path');
 const mainlock = require('./mainlock');
 const webui = require('./webui');
 const { colours } = require('./backend/page');
-const { isDark } = require('./cloudview-paint');
+const { isDark, palette } = require('./cloudview-paint');
 
 // Split out of main.js at the window-lifecycle seam: the file sat at exactly 500 lines
 // against a hard 500-line ceiling it is not grandfathered under, so the next feature
@@ -39,7 +39,7 @@ function windowOptions(ctx) {
     // generic one in the dock and the switcher unless it is named here.
     ...(process.platform === 'linux' ? { icon: path.join(ctx.appRoot, 'assets', 'icon.png') } : {}),
     // What the window is before its first page has drawn: the colour of that page, not white.
-    backgroundColor: colours(isDark(ctx)).bg,
+    backgroundColor: colours(isDark(ctx), palette(ctx)).bg,
     webPreferences: {
       preload: path.join(ctx.appRoot, 'preload.js'),
       contextIsolation: true,

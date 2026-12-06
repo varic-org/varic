@@ -30,10 +30,26 @@ test('the sign-in leaves a no-drag hole over the Change server strip', () => {
 // palette — Iris is the default, so an unknown palette is Iris, never Classic's green.
 test('shell buttons take the palette accent, Iris by default', () => {
   const { accent } = require('../lib/backend/page');
-  assert.deepEqual(accent(false, null), { bg: '#5E5CE6', fg: '#ffffff' });
+  assert.deepEqual(accent(false, null), { bg: '#5E5CE6', fg: '#FFFFFF' });
   assert.deepEqual(accent(true, 'iris'), { bg: '#7D7AFF', fg: '#101040' });
-  assert.equal(accent(false, 'classic').bg, '#4a7c59');
+  assert.deepEqual(accent(false, 'classic'), { bg: '#3D7A58', fg: '#F4F5F6' });
+  assert.deepEqual(accent(true, 'classic'), { bg: '#4A9470', fg: '#F4F5F6' });
   const { chooserUrl } = require('../lib/serverchoose');
   const page = decodeURIComponent(chooserUrl({ dark: true, defaultName: 'Varic Cloud', defaultHost: 'varic.ai', own: '' }));
   assert.match(page, /#go\{background:#7D7AFF;color:#101040\}/);
+});
+
+// The whole chooser, not only its button: ground, ink and the error line follow the palette.
+test('the server chooser is drawn in the chosen palette', () => {
+  const { chooserUrl } = require('../lib/serverchoose');
+  const page = (o) => decodeURIComponent(chooserUrl({ defaultName: 'Varic Cloud', defaultHost: 'varic.ai', own: '', ...o }));
+  assert.match(page({ dark: false }), /background:#FDFDFE;color:#171A2C/);
+  assert.match(page({ dark: false }), /\.opt\{[^}]*background:#EDEEF4/, 'an option is a fill, not a hairline colour');
+  assert.match(page({ dark: true, palette: 'iris' }), /background:#0F1017;color:#EDEEF5/);
+  assert.match(page({ dark: false, palette: 'classic' }), /background:#FFFFFF;color:#151310/);
+  const classicDark = page({ dark: true, palette: 'classic' });
+  assert.match(classicDark, /background:#0F1113;color:#E4E6E9/);
+  assert.match(classicDark, /#go\{background:#4A9470;color:#F4F5F6\}/);
+  assert.match(classicDark, /#msg\{[^}]*color:#D94F47\}/);
+  assert.match(classicDark, /\.opt\{[^}]*background:#232830/);
 });

@@ -1,8 +1,9 @@
 // Colour theme (desktop only) — the on-disk half.
 //
 // The design system treats a missing `data-palette` as "classic"; the app's default is
-// Iris, stamped here for the local window and by index.html's cloud-window script when
-// nothing was asked or stored. The View menu is the entire surface area of the choice.
+// Iris, which the page's own markup carries (apps/frontend/index.html). The stored choice
+// is stamped over it for the local window, and by index.html's cloud-window script for the
+// cloud one. The View menu is the entire surface area of the choice.
 //
 // The renderer is not involved either: preload stamps the attribute on <html>
 // before the page's own scripts run, which is why switching cannot flash.

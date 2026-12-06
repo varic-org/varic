@@ -47,6 +47,15 @@ class LockstepTest(unittest.TestCase):
         self.assertEqual(runner_mod.MODEL_CATALOG, gen.MODEL_CATALOG)
 
 
+class NamespaceTest(unittest.TestCase):
+    """A reserved id namespace (the JSON's `namespaces`) is a prefix with one meaning."""
+
+    def test_a_namespace_is_no_rows_provider_and_not_the_own_server(self):
+        taken = {m['provider'] for m in gen.MODEL_CATALOG} | {gen.ENDPOINT_PROVIDER}
+        self.assertTrue(gen.NAMESPACES)
+        self.assertFalse(taken & set(gen.NAMESPACES))
+
+
 class GoldenValuesTest(unittest.TestCase):
     """The three Anthropic rows are the regression guard: they existed before the
     catalog was introduced and their ids/names/ORDER must never drift, because

@@ -59,6 +59,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
   const skills = loadedSkills ?? NO_SKILLS
   const [skillsModal, setSkillsModal] = useState(false)
   const [models, setModels] = useState<HarnessModel[]>([])
+  const [agentRuntimes, setAgentRuntimes] = useState<string[] | undefined>(undefined)
   const [connectedProviders, setConnectedProviders] = useState<string[] | undefined>(undefined)
   const defIdRef = useRef<number | undefined>(def?.id)
   // The definition's persisted activeness. A ref, not state: nothing renders from
@@ -125,7 +126,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
   useEffect(() => {
     let active = true
     devtoolsService.listHarnesses(projectId)
-      .then(d => { if (active) setModels(d.models) }).catch(() => {})
+      .then(d => { if (active) { setModels(d.models); setAgentRuntimes(d.agent_runtimes) } }).catch(() => {})
     devtoolsService.getCredentialStatus(projectId)
       .then(s => { if (active) setConnectedProviders(connectedProvidersFrom(s)) }).catch(() => {})
     return () => { active = false }
@@ -326,7 +327,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
     tidy, builderView, setBuilderView, notice, problems, problemCount, cost, runBtnRef,
     running, onRunClick, saving, persist, defIdRef, activeRun, openRun,
     addCtxVal, insertOnEdge, runStatus, selId, setSelId, setSelEdgeId, selStep, skills,
-    connections, connectionsStatus, projectRepo, upstreamRefs, repeatTargets, feeders, tools, models, connectedProviders,
+    connections, connectionsStatus, projectRepo, upstreamRefs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders,
     connectProvider, agentPrefill, applyPatch, del, pal, palQ, setPalQ, closePal,
     addStep, stampSources, onStamp, liveIntegrations, runPop, runInputs, trigNode, runNow, closeRunPop,
     skillsModal, setSkillsModal, loadSkills, runRefreshing, refreshActiveRun, approveRun,

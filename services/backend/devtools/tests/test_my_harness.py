@@ -81,6 +81,18 @@ class OnThisComputer(TestCase):
         self.assertEqual(resolve.workspace_default(None, self.ws)['id'], 'claude')
         self.assertEqual(body['in_use'], 'team', 'the one the resolution runs, refusal and all')
 
+    def test_a_team_harness_on_a_gateways_models_runs_on_the_pass_and_not_without(self):
+        model = 'openrouter/meta-llama/llama-4-maverick'
+        ours = {'id': 'f' * 32, 'name': 'Ours', 'worker_model': model, 'review_model': model,
+                'agent_models': {'bughunter': model}}  # fmt: skip
+        push(ours, vendors=('openrouter',))
+        self.assertEqual(resolve.workspace_default(None, self.ws)['worker_model'], model)
+        self.assertTrue(resolve.runnable(ours, None, self.ws))
+        self.assertEqual(self.client.get(self.url).json()['team'],
+                         {'id': 'f' * 32, 'name': 'Ours', 'runnable': True})  # fmt: skip
+        push(ours, vendors=('anthropic',))  # the team no longer holds the gateway's key
+        self.assertFalse(resolve.runnable(ours, None, self.ws))
+
     def test_removing_mine_falls_back_to_the_team(self):
         self.serve(READY)
         self.client.put(self.url, {'harness_id': 'zz-mine'}, content_type='application/json')

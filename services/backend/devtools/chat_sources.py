@@ -23,6 +23,7 @@ from and WHO may ask for them.
 from ninja.errors import HttpError
 
 from credentials_core.sources import addressed_ids, guard, resolve_sources
+from credentials_core.state import USABLE, row_state
 from integrations.database import chat_tool as chat_db
 from llm_core import sources as sources_mod
 from llm_core.sources.facts import account as facts_account
@@ -68,10 +69,83 @@ def selection(project, requested, workspace=None):
     from .connection_scope import visible
 
     have = {str(cid) for cid in visible(project, workspace).values_list('id', flat=True)}
+    # The team's GitHub, read through its Varic server, is a row here too (`team_github`).
+    have |= {team['id'] for team in [_team(project)] if team}
     missing = [w for w in wanted if w not in have]
     if missing:
         raise HttpError(400, UNKNOWN_SOURCE.format(ids=', '.join(missing)))
     return set(wanted)
+
+
+def github_for(project, selected, workspace=None, taken=()):
+    """`(server, unreached, brief)` — the connected GitHub account as this turn's built-in,
+    read-only source (`agentbuilder.integrations.github_chat`); `(None, [], '')` when there
+    is none, it is switched off, or the person unticked it.
+
+    WHOSE ACCOUNT is `credresolve.resolved_github`'s answer — the one every other GitHub
+    action in this scope takes — so chat reads as exactly the account the scope acts as. Its
+    row is ticked by its connection id, like every other row of the picker. A grant the
+    vendor has already refused is named in `unreached` with the remedy, never offered.
+
+    ON THE DESKTOP, WITH NO GITHUB OF THIS COMPUTER'S OWN, the team's is the source: the one
+    the workspace connected on its Varic server, read through that server on the team pass
+    (`team_github`). The token stays there. This computer's own always wins.
+
+    CHAT ONLY. A workflow step resolves through `agent_sources`, which never calls this.
+    """
+    from agentbuilder.integrations import github_chat
+    from agentbuilder.integrations.github import GitHubClient
+
+    from .connection_scope import visible
+    from .credresolve import resolved_github
+
+    found = resolved_github(project, workspace=workspace)
+    if found is None:
+        return _team_github_for(project, selected, taken)
+    if found.connection_id is None:
+        return None, [], ''
+    if selected is not None and str(found.connection_id) not in selected:
+        return None, [], ''
+    row = visible(project, workspace).filter(pk=found.connection_id).first()
+    if row is None:
+        return None, [], ''
+    name = row.name or 'GitHub'
+    if name in taken:
+        name = f'{name}#{row.id}'
+    state = row_state(row.public_config, row.integration, _mode_of(project))
+    if state not in USABLE:
+        reason = f'connection is {state} — {github_chat.RECONNECT}'
+        return None, [{'name': name, 'reason': reason}], ''
+    return github_chat.server(GitHubClient(found.value), name), [], github_chat.brief(name)
+
+
+def _team(project) -> dict:
+    from . import team_github
+
+    return team_github.offered(project)
+
+
+def _team_github_for(project, selected, taken=()):
+    """`github_for`'s answer for the team's GitHub: ticked by its own id, named so the person
+    sees whose it is, and unusable or unticked exactly as this computer's own would be."""
+    from agentbuilder.integrations import github_chat
+
+    from . import team_github
+
+    team = _team(project)
+    if not team or (selected is not None and team['id'] not in selected):
+        return None, [], ''
+    name = team['label']
+    if name in taken:
+        name = f'{name}#{team["connection_id"]}'
+    if not team.get('usable'):
+        reason = (
+            f'connection is {team.get("state") or "not usable"} — {github_chat.RECONNECT} '
+            f'of {team["workspace"]}’s Varic server'
+        )
+        return None, [{'name': name, 'reason': reason}], ''
+    reads = team_github.TeamReads(team['url'], team['token'], team['workspace'])
+    return github_chat.server(None, name, reads), [], github_chat.brief(name)
 
 
 def has_any(project, workspace=None) -> bool:
@@ -90,7 +164,12 @@ def has_any(project, workspace=None) -> bool:
     """
     rows = _rows_of(project, workspace)
     sources, _unreached = resolve_sources(rows, _mode_of(project), None)
-    return bool(sources) or bool(chat_db.databases(rows))
+    if sources or chat_db.databases(rows):
+        return True
+    # The connected GitHub account is one too: chat reads repositories through it.
+    from .credresolve import resolved_github
+
+    return resolved_github(project, workspace=workspace) is not None or bool(_team(project))
 
 
 def databases_for(project, selected, workspace=None):
@@ -138,13 +217,21 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
     rows = _rows_of(project, workspace)
     sources, unreached = resolve_sources(rows, _mode_of(project), addressed_ids(rows, selected))
     sources, refused = guard(sources, private_ok=local_box.on_this_computer())
-    unreached = [*unreached, *refused]
-    if not sources:
+    github, github_unreached, github_line = github_for(
+        project, selected, workspace, taken=[s['name'] for s in sources]
+    )
+    unreached = [*unreached, *refused, *github_unreached]
+    if not sources and github is None and not github_unreached:
         return None, brief([], [], databases=databases_line, outputs=has_outputs)
     # A chat turn has no node config, so the package's own ceilings apply: 60 calls,
     # 10 minutes, 30 s per call.
     runtime = sources_mod.build(
-        sources, sources_mod.caps({}), emit, not_reached=unreached, read_only=True
+        sources,
+        sources_mod.caps({}),
+        emit,
+        not_reached=unreached,
+        read_only=True,
+        builtin=[github] if github is not None else [],
     )
     # The resolver's own drops join the runtime's, so ONE list answers "what could this turn
     # not ask" — the brief the model reads and the account the person reads then cannot
@@ -156,6 +243,7 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
         refused=runtime.refused(),
         databases=databases_line,
         outputs=has_outputs,
+        github=github_line,
     )
 
 

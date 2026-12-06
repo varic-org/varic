@@ -53,8 +53,8 @@ def lit_provider_for(model: str, creds: dict | None = None) -> str | None:
 
     None means the CLI path — on ANY doubt: llm_core absent from the deployment,
     uncataloged model, provider not proven (enabled_providers), the premap
-    surface not switched on (http_surfaces), or an OpenAI model on a ChatGPT
-    sign-in, which only the codex CLI can spend."""
+    surface not switched on (http_surfaces), an OpenAI model on a ChatGPT
+    sign-in, which only the codex CLI can spend, or a gateway namespace's model."""
     try:
         vc = _vendor_complete()
     except ImportError:
@@ -62,6 +62,8 @@ def lit_provider_for(model: str, creds: dict | None = None) -> str | None:
     provider = main._catalog.provider_for(model)
     if provider == 'openai' and main.codex_auth_from(creds):
         return None
+    if provider in main._catalog.NAMESPACES:
+        return None  # a gateway's model has one route on the runner: `run_model`, on pi
     if provider in vc.enabled_providers() and 'premap' in vc.http_surfaces():
         return provider
     return None

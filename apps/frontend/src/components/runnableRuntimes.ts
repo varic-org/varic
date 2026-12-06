@@ -14,26 +14,29 @@
 // (workflow_store_seed.seed_agent_model) and the inspector then drew that very row
 // disabled, refusing a configuration the engine runs fine.
 //
-// So: one home, one name per (plane, surface), naming the server constant it mirrors
+// So: one home, one name per surface, naming the server constant it mirrors
 // where there is one — and `apps/frontend/test/runnable_runtimes.test.mjs` reads those
 // constants out of the Python and asserts equality. Adding a runtime on the server
 // turns that test red here, which is the whole point: the copy cannot silently
 // outlive its source.
 //
-// CHAT IS SERVED, the rest are mirrors: `GET /harnesses/` states `chat_runtimes`, and
-// nothing yet states the ticket-run or workflow rosters. The day it does, delete those
-// arrays too and read the field.
+// CHAT AND WORKFLOW AGENT STEPS ARE SERVED, ticket runs are a mirror: `GET /harnesses/`
+// states `chat_runtimes` and `agent_runtimes`, and nothing yet states the ticket-run
+// roster. The day it does, delete that array too and read the field.
+//
+// A GATEWAY (a provider whose models are typed, never listed) is named in a roster by its
+// own id — its runtime is one a vendor shares, and whether a surface serves it is its own
+// answer. The ids are the catalog's (`ID_NAMESPACES`), never written here.
+import { ID_NAMESPACES } from '../providers/modelIds_gen'
 
-/** Ticket runs — the runner dispatches per dialect for the whole ticket lifecycle.
- *  Mirrors `services/backend/devtools/api/harnesses.py` `RUNNABLE_RUNTIMES`.
- *
- *  `pi` runs Gemini, and `endpoint` (a model on the project's own server) runs on pi too
- *  (`services/runner/runtime/pi.py`). */
-export const TICKET_RUN_RUNTIMES = ['claude', 'codex', 'pi', 'endpoint']
+/** Every runtime the catalog names: the CLIs plus `endpoint`, the user's own server (it and
+ *  Gemini run on pi, `services/runner/runtime/pi.py`). */
+const ALL_RUNTIMES = ['claude', 'codex', 'pi', 'endpoint']
 
-/** Every runtime the catalog names: the ticket-run CLIs plus `endpoint`, the user's own
- *  server. Chat and workflow agents run all of them on both planes. */
-const ALL_RUNTIMES = [...TICKET_RUN_RUNTIMES, 'endpoint']
+/** Ticket runs — the runner dispatches per dialect for the whole ticket lifecycle, and a
+ *  gateway's models on pi. Mirrors `services/backend/devtools/api/harnesses.py`
+ *  `RUNNABLE_RUNTIMES`. */
+export const TICKET_RUN_RUNTIMES = [...ALL_RUNTIMES, ...ID_NAMESPACES]
 
 /** Chat has NO list here: the server states it. `GET /harnesses/` carries `chat_runtimes`
  *  for the project the picker is open on, read off the gate the stream route runs
@@ -43,21 +46,25 @@ const ALL_RUNTIMES = [...TICKET_RUN_RUNTIMES, 'endpoint']
  *  three, and a cloud project was refused all three while the server ran them.
  *
  *  What is left is the answer while a reply is still in flight: every runtime, singling
- *  out no vendor. The server refuses honestly at send for anything it cannot run. */
+ *  out no vendor, and no gateway (only the server knows whether it is switched on). The
+ *  server refuses honestly at send for anything it cannot run. */
 export const CHAT_RUNTIMES_UNSERVED = ALL_RUNTIMES
 
-/** Workflow agent nodes. Both planes dispatch per dialect through the vendor loop, every
- *  vendor the project connects — `endpoint` included (`workflow_vendor.serving_provider`
- *  answers before a runner exists). No server constant states this roster. */
-const LOCAL_WORKFLOW_AGENT_RUNTIMES = ALL_RUNTIMES
-const CLOUD_WORKFLOW_AGENT_RUNTIMES = ALL_RUNTIMES
+/** Workflow agent steps have no list here either: `GET /harnesses/` carries `agent_runtimes`,
+ *  read off the gate a save runs (`chat_modes.agent_runtimes`). Unserved, the same answer
+ *  as chat's. */
+export const WORKFLOW_AGENT_RUNTIMES_UNSERVED = ALL_RUNTIMES
+
+/** Whether `roster` is that in-flight answer (the read unanswered, or failed) rather than the
+ *  server's: a gateway it does not name is then UNKNOWN here, never refused. */
+export const rosterUnserved = (roster: string[] | undefined): boolean => roster === ALL_RUNTIMES
 
 export function chatRuntimes(served: string[] | undefined): string[] {
   return served ?? CHAT_RUNTIMES_UNSERVED
 }
 
-export function workflowAgentRuntimes(isLocal: boolean): string[] {
-  return isLocal ? LOCAL_WORKFLOW_AGENT_RUNTIMES : CLOUD_WORKFLOW_AGENT_RUNTIMES
+export function workflowAgentRuntimes(served: string[] | undefined): string[] {
+  return served ?? WORKFLOW_AGENT_RUNTIMES_UNSERVED
 }
 
 // Read by the parity test, which has to pin every roster this file states — a new
@@ -66,6 +73,5 @@ export function workflowAgentRuntimes(isLocal: boolean): string[] {
 export const ROSTERS: Record<string, string[]> = {
   ticketRun: TICKET_RUN_RUNTIMES,
   chatUnserved: CHAT_RUNTIMES_UNSERVED,
-  localWorkflowAgent: LOCAL_WORKFLOW_AGENT_RUNTIMES,
-  cloudWorkflowAgent: CLOUD_WORKFLOW_AGENT_RUNTIMES,
+  workflowAgentUnserved: WORKFLOW_AGENT_RUNTIMES_UNSERVED,
 }

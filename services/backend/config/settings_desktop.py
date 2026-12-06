@@ -139,10 +139,11 @@ FEEDBACK_FORWARD_TOKEN = (
 # (`llm_core/providers/registry.py` reads both from the environment at call time). Hosted
 # gets them from its compose files; the app passes no such variable (`serverEnv` in
 # `apps/desktop/lib/backend/launch.js` is an allowlist), so the profile states them — the
-# same two values hosted ships, held equal by `devtools/tests/test_chat_all_models.py`.
-# Without them a project on this computer whose AI is ChatGPT, Gemini or its own server
-# is refused in chat.
-os.environ['VARIC_HTTP_PROVIDERS'] = 'openai,google,endpoint'
+# same two values hosted ships, plus `openrouter`: run on this profile 2026-12-05, dark on
+# hosted until a run is recorded there (R272; `test_plane_parity.PROVEN_ON_DESKTOP_ONLY`).
+# Held to exactly that by `devtools/tests/test_chat_all_models.py`. Without them a project
+# on this computer whose AI is ChatGPT, Gemini, OpenRouter or its own server is refused in chat.
+os.environ['VARIC_HTTP_PROVIDERS'] = 'openai,google,endpoint,openrouter'
 os.environ['VARIC_HTTP_SURFACES'] = 'extract,classify,chat,agent,consul,plan-review,premap'
 
 BACKGROUND_BACKEND = 'threads'

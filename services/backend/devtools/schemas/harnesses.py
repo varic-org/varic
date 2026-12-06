@@ -62,6 +62,8 @@ class HarnessOut(Schema):
     # (still resolvable so old projects keep working) and for quick_fix.
     provider: str = ''
     listed: bool = True
+    # A TEAM harness: its workspace's, seen and changed by every member (`harness/scope.py`).
+    team: bool = False
 
 
 class HarnessListOut(Schema):
@@ -74,6 +76,10 @@ class HarnessListOut(Schema):
     # The subset of those whose chat turn applies the effort a send carries
     # (`api.chat_modes.chat_effort_runtimes`). A laddered row outside it draws no dial.
     chat_effort_runtimes: list[str]
+    # The `runtime` values a workflow agent step runs on this server
+    # (`api.chat_modes.agent_runtimes`): the step's picker offers a row only when its runtime
+    # is in here, and a gateway (named by its own id) only where steps are switched on for it.
+    agent_runtimes: list[str]
     # The model a send that names none runs on for this project — what the picker's
     # "Project default" row shows (`api.chat_modes.chat_default_model`). '' before a
     # project exists, and when nothing the project has connected can answer.
@@ -100,6 +106,9 @@ class HarnessCreate(Schema):
     premap_enabled: bool = False
     arch_review_enabled: bool = False
     agent_models: dict[str, str] = {}
+    # Makes a TEAM harness of that workspace (any member; the Varic server only). None: the
+    # caller's own.
+    workspace_id: int | None = None
 
 
 class HarnessUpdate(Schema):

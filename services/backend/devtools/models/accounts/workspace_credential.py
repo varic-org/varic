@@ -27,6 +27,10 @@ class WorkspaceCredential(ModelSecrets):
         'DevToolsHarness', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
     )
 
+    #: {provider: {ok, at, error}}: what its vendor last said of each key here
+    #: (`credentials_core.vendor_keys.check`), as `ProjectCredential.provider_checks`.
+    provider_checks = models.JSONField(default=dict, blank=True)
+
     class Meta:
         constraints = [
             models.UniqueConstraint(

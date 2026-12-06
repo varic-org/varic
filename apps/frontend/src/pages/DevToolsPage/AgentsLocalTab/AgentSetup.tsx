@@ -13,12 +13,14 @@ const ENGINE = { claude: 'claude CLI', codex: 'codex CLI', pi: 'Pi engine' }
 const VENDOR = { claude: 'Anthropic agents', codex: 'OpenAI agents', pi: 'These agents' }
 
 // `server`: the agent runs on the project's own server, which is connected on the Models page, not signed in to.
-export type Setup = { kind: 'login'; provider: string; server?: boolean } | { kind: 'engine'; harness: AgentProvider['harness'] }
+// `choose`: logins exist, but the agent names no provider and the default is none it can follow.
+export type Setup = { kind: 'login'; provider: string; server?: boolean } | { kind: 'choose' } | { kind: 'engine'; harness: AgentProvider['harness'] }
 
 export function setupNeeded(agent: LocalAgent, providers: AgentProvider[] | null, health: AgentsHealth | null): Setup | null {
   if (!providers) return null
   // No provider: the default's login, never the first one listed (R636).
   const chosen = providers.find(p => (agent.provider ? p.id === agent.provider : p.default))
+  if (!chosen && !agent.provider && providers.length) return { kind: 'choose' }
   if (!chosen) return agent.provider === 'endpoint'
     ? { kind: 'login', provider: 'your server', server: true }
     : { kind: 'login', provider: agent.provider ? providerLabel(agent.provider) : 'an AI provider' }
@@ -27,7 +29,7 @@ export function setupNeeded(agent: LocalAgent, providers: AgentProvider[] | null
 }
 
 export const setupBlocker = (s: Setup | null) =>
-  !s ? '' : s.kind === 'login'
+  !s ? '' : s.kind === 'choose' ? 'Pick a provider for this agent to message it' : s.kind === 'login'
     ? (s.server ? 'Connect your server on the Models page to message this agent' : `Sign in to ${s.provider} to message this agent`)
     : `Install the ${ENGINE[s.harness]} to message this agent`
 
@@ -60,7 +62,13 @@ export function AgentSetup({ agent, setup, checked, onEdit, onCheck }: AgentSetu
       <Button variant="link" size="sm" fontSize="12.5px" textDecoration="underline" onClick={onEdit}>Edit</Button>.</Text>
     {connect.dialog}
   </Notice>
-  if (setup.kind === 'login') return <Notice icon={<Lock size={16} />} title={`This ${where} has no ${setup.provider} login`}>
+  if (setup.kind === 'choose') return <Notice icon={<Lock size={16} />} title="This agent has no provider chosen">
+    <Text color="fg.muted" fontSize="14px">The default model here is on a provider this agent won’t follow by itself, so it can’t run yet. Pick the provider this agent runs on.</Text>
+    <Flex gap="8px" wrap="wrap">
+      <Button onClick={onEdit}>Pick a provider</Button>
+    </Flex>
+  </Notice>
+  if (setup.kind === 'login') return <Notice icon={<Lock size={16} />} title={`This ${where} has no ${setup.provider.replace(/^an? /, '')} login`}>
     <Text color="fg.muted" fontSize="14px">Agents bill every turn to their {where}’s login, so this one can’t run yet. Sign in once and every agent in this {where} can use it.</Text>
     <Flex gap="8px" wrap="wrap">
       <Button onClick={() => void (agent.provider ? connect.connect(agent.provider) : connect.connectAny())}>Connect {setup.provider}</Button>

@@ -1,7 +1,7 @@
 """The ONE provider registry (`devtools/providers.py`): which AI providers the app offers, how
 each one connects, and in which scope. A personal plan (Claude subscription, ChatGPT sign-in) is
 "Just me, on this computer" or a local project's -- never the team's, never a cloud project's.
-OpenRouter is in the registry and hidden.
+A `hidden` provider keeps its plumbing and is drawn on no screen; none is hidden today.
 
 infra/scripts/backend_tests.sh devtools.tests.test_provider_registry
 """
@@ -17,7 +17,8 @@ from ..factories import attach_box, mkproject, workspace_for
 
 DESKTOP = {'PERSONAL_LOGINS_STORE': True, 'MODEL_ACCESS_SUBSCRIPTION_STORE': True}
 HOSTED = {'PERSONAL_LOGINS_STORE': False, 'MODEL_ACCESS_SUBSCRIPTION_STORE': False}
-SHOWN = ['anthropic', 'openai', 'google', 'endpoint']
+SHOWN = ['anthropic', 'openai', 'google', 'openrouter', 'endpoint']
+HIDDEN = mock.patch.dict(providers.BY_ID['openrouter'], {'hidden': True})
 
 
 def _methods(view):
@@ -25,11 +26,30 @@ def _methods(view):
 
 
 class RegistryTest(TestCase):
-    def test_every_provider_once_and_openrouter_hidden(self):
+    def test_every_provider_once_and_every_one_shown(self):
         ids = [p['id'] for p in providers.REGISTRY]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertIn('openrouter', ids)
+        self.assertEqual(ids, SHOWN)
         self.assertEqual([p['id'] for p in providers.visible()], SHOWN)
+
+    def test_a_hidden_provider_is_on_no_screen_and_keeps_its_plumbing(self):
+        with HIDDEN:
+            shown = [p['id'] for p in providers.visible()]
+            self.assertEqual(shown, [p for p in SHOWN if p != 'openrouter'])
+            self.assertEqual([p['id'] for p in providers.view()['providers']], shown)
+            self.assertIn('openrouter', providers.keyed())
+
+    def test_automatic_tries_a_gateway_after_every_vendors_own_decisions(self):
+        gateway = [
+            bool(providers.BY_ID[o['provider']]['live_models']) for o in providers.deciders()
+        ]
+        self.assertEqual(gateway, sorted(gateway))
+        self.assertEqual(providers.deciders()[-1]['provider'], 'openrouter')
+        for p in providers.REGISTRY:
+            if p['decides']:
+                self.assertEqual(
+                    p['decides']['rank'] >= providers.LAST, bool(p['live_models']), p['id']
+                )
 
     def test_a_personal_plan_is_never_a_team_method(self):
         for p in providers.REGISTRY:
@@ -54,7 +74,7 @@ class ScopeTest(TestCase):
         self.assertEqual(
             _methods(view),
             {'anthropic': ['api_key'], 'openai': ['api_key'], 'google': ['api_key'],
-             'endpoint': ['server']},
+             'openrouter': ['api_key'], 'endpoint': ['server']},
         )  # fmt: skip
 
     @override_settings(**DESKTOP)
@@ -95,8 +115,10 @@ class ScopeTest(TestCase):
             p['id']: p['connected'] for p in self._get(workspace_id=self.ws.id).json()['providers']
         }
         self.assertEqual(
-            connected, {'anthropic': False, 'openai': False, 'google': True, 'endpoint': False}
-        )
+            connected,
+            {'anthropic': False, 'openai': False, 'google': True, 'openrouter': False,
+             'endpoint': False},
+        )  # fmt: skip
 
     def test_another_workspace_is_refused(self):
         other = workspace_for(User.objects.create_user('x', 'x@t.com', 'pw'))
@@ -138,8 +160,10 @@ class DerivedListsTest(TestCase):
             mock.patch.object(agents_login, '_server', return_value={}),
             mock.patch.object(agents_login, '_default', return_value=''),
         ):
-            self.assertEqual(agents_login.offered(ctx), [])
-            self.assertEqual([p['id'] for p in agents_login.available(ctx)], ['openrouter'])
+            self.assertEqual([p['id'] for p in agents_login.offered(ctx)], ['openrouter'])
+            with HIDDEN:
+                self.assertEqual(agents_login.offered(ctx), [])
+                self.assertEqual([p['id'] for p in agents_login.available(ctx)], ['openrouter'])
 
 
 class OneListTest(TestCase):

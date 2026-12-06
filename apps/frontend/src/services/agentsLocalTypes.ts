@@ -149,7 +149,8 @@ export interface SentMessage { turn_id: number | null; event_id: number; session
 /** A deleted agent's worktree with work in it, left in the repo. `path` is null when only its branch is left. */
 export interface KeptWork { path: string | null; branch: string }
 
-export type TurnSettings = Pick<AgentInput, 'model' | 'effort' | 'tools' | 'worktree'>
+/** `provider`: the one the turn ran on, kept once it starts (the agent may move to another). */
+export type TurnSettings = Pick<AgentInput, 'model' | 'effort' | 'tools' | 'worktree'> & { provider?: string }
 
 export interface AgentStep {
   id: number

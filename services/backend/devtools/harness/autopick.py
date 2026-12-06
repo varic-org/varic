@@ -4,14 +4,14 @@ no harness yet sets one, every role on what was just connected (owner ask 2026-1
 Whose: a project's own connect sets the project's harness; a workspace's sets, on the desktop,
 MY harness for the hosted workspace this computer is on (`WorkspaceCredential.harness`), and on
 the Varic server the team's (`Workspace.harness`, which the team pass carries to every desktop)
--- by `patch_workspace`'s rule: an admin's own harness, else the provider's BUILT-IN, else
-nothing (a member's private harness never runs every member's work). A harness someone set is
-never replaced, and removing what it runs on leaves it as is.
+-- a TEAM harness of that workspace, whichever member connected (`harness/scope.py`: a private
+one never runs every member's work). A harness someone set is never replaced, and removing what
+it runs on leaves it as is.
 
 What: a key or sign-in -> the provider's first model in the catalog's order (no vendor first);
-a server -> the model its saved Test passed, else its first model that passed. The harness is
-the person's own on that model (one made once, then found again), the way "Use My model" makes
-one.
+a server -> the model its saved Test passed, else its first model that passed; a gateway lists no model of
+its own, so nothing is picked for one. The harness is the holder's on that model (one made
+once, then found again), the way "Use My model" makes one.
 
 The request that did it carries the model's name back (`HEADER`, set by `Announce`), so the page
 can say so whichever surface connected.
@@ -77,19 +77,21 @@ def model_for(provider: str, endpoint: dict | None = None, tested: str = '') -> 
     return (rows[0]['id'], rows[0].get('name') or rows[0]['id']) if rows else ('', '')
 
 
-def _harness_on(user, model: str, name: str):
+def _harness_on(model: str, name: str, **holder):
+    """The harness of `holder` (`owner=` a person, `workspace=` a team) with every role on
+    `model`: found, else made."""
     from ..models import DevToolsHarness
 
     every = dict.fromkeys(AGENT_MODEL_PERSONAS, model)
     found = DevToolsHarness.objects.filter(
-        owner=user, is_builtin=False, worker_model=model, review_model=model
+        is_builtin=False, worker_model=model, review_model=model, **holder
     ).first()
     return found or DevToolsHarness.objects.create(
         id=uuid.uuid4().hex,
         name=name[:100],
         description='Chosen when you connected it. Change it in Settings › Harness.',
-        owner=user,
         is_builtin=False,
+        **holder,
         worker_model=model,
         review_model=model,
         premap_enabled=True,
@@ -111,25 +113,6 @@ def _holder(project, workspace):
     return (workspace, 'harness') if workspace.harness_id is None else (None, '')
 
 
-def _team_choice(request, workspace, provider: str, model: str, name: str):
-    """The team's default as `patch_workspace` allows it: an admin's own harness, else the
-    provider's BUILT-IN -- a member's private harness never runs everyone's work. None: skip."""
-    from django.db.models import Q
-
-    from ..models import DevToolsHarness, WorkspaceMembership
-
-    admin = WorkspaceMembership.objects.filter(
-        Q(role=WorkspaceMembership.Role.OWNER) | Q(role=WorkspaceMembership.Role.ADMIN),
-        workspace=workspace,
-        user=request.user,
-        status=WorkspaceMembership.Status.ACTIVE,
-    ).exists()
-    if admin:
-        return _harness_on(request.user, model, name)
-    builtin = (providers.BY_ID.get(_vendor(provider)) or {}).get('builtin')
-    return DevToolsHarness.objects.filter(pk=builtin, is_builtin=True).first() if builtin else None
-
-
 def after_connect(
     request, provider: str, *, project=None, workspace=None, endpoint=None, tested=''
 ):
@@ -140,13 +123,8 @@ def after_connect(
     model, name = model_for(provider, endpoint, tested)
     if not model:
         return
-    if row is workspace:
-        harness = _team_choice(request, workspace, provider, model, name)
-        if harness is None:
-            return
-        name = harness.name if harness.is_builtin else name
-    else:
-        harness = _harness_on(request.user, model, name)
+    holder = {'workspace': workspace} if row is workspace else {'owner': request.user}
+    harness = _harness_on(model, name, **holder)
     setattr(row, field, harness)
     row.save(update_fields=[field])
     request.harness_set = name

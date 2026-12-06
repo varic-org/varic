@@ -1,6 +1,5 @@
 import json
 import re
-from pathlib import Path
 
 import httpx
 
@@ -11,7 +10,6 @@ NOT_AGENT = ('audio', 'realtime', 'live', 'tts', 'transcribe', 'image', 'imagen'
              ':batch')  # fmt: skip
 LEGACY = re.compile(r'^(gpt-3\.5|gpt-4(-|$)|chatgpt-|o1-mini)')
 SNAPSHOT = re.compile(r'-(\d{4}-\d{2}-\d{2}|\d{4})$')
-CURATED = json.loads(Path(__file__).with_name('curated_models.json').read_text(encoding='utf8'))
 TIERS = {'frontier': 'best', 'best': 'best', 'mid': 'balanced', 'cheap': 'fast'}
 FASTISH = re.compile(r'flash|mini|nano|haiku|lite|lightning|turbo|small', re.I)
 
@@ -22,11 +20,10 @@ def usable(model_id):
 
 
 def curated(provider, models, catalog):
-    """The short list the picker shows first ([{id, tier, fast?}]), limited to live models;
-    search reaches the rest. `catalog`: varic's model catalog rows, for providers without a
-    hand-picked list. Empty for a provider with no list (endpoints show all)."""
+    """The provider's selectable catalog rows ([{id, tier, fast?}]), limited to live models.
+    `catalog`: varic's model catalog rows. Empty for a provider the catalog does not list."""
     live = {m['id'] for m in models}
-    rows = CURATED.get(provider) or [
+    rows = [
         {
             'id': m['id'],
             'tier': TIERS.get(m.get('tier'), 'balanced'),
@@ -70,10 +67,6 @@ def fetch(login):
             for r in rows
             if 'generateContent' in r.get('supportedGenerationMethods', [])
         ]
-    if p == 'openrouter':
-        rows = _get('https://openrouter.ai/api/v1/models')['data']
-        return _sorted([r for r in rows if 'tools' in r.get('supported_parameters', [])
-                        and r.get('architecture', {}).get('output_modalities', ['text']) == ['text']])  # fmt: skip
     if p == 'endpoint':
         entry = json.loads(login.files['models.json'])['providers']['endpoint']
         key = env['VARIC_ENDPOINT_KEY']

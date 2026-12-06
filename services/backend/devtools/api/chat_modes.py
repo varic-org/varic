@@ -29,9 +29,10 @@ from credentials_core.checks import readiness
 from llm_core import endpoint_rows
 from llm_core.prompts.chat import REVIEW_MODE_INSTRUCTIONS
 
-from .. import api, providers
+from .. import api, providers, vendor_route
 from ..model_catalog_gen import ENDPOINT_PREFIX as _ENDPOINT_PREFIX
 from ..model_catalog_gen import ENDPOINT_PROVIDER as _ENDPOINT_PROVIDER
+from ..model_catalog_gen import NAMESPACES as _CATALOG_NAMESPACES
 from ..model_catalog_gen import SELECTABLE as _CATALOG_SELECTABLE
 from ..model_catalog_gen import dialect_for as _catalog_dialect_for
 from ..model_catalog_gen import model_for as _catalog_model_for
@@ -76,8 +77,9 @@ def _resolve_chat_model(model_id, project=None) -> str:
 
     A chosen AI that cannot answer still has to be REFUSED in its own words, and the gates
     downstream do that against a model: the cheap tier of the vendor its AI runs on (so a
-    Claude project with no key is told Claude is not connected). A project that chose no AI
-    is refused here, whatever keys it holds: a saved key is not a choice (R577).
+    Claude project with no key is told Claude is not connected) -- or, on a gateway, which
+    has no tiers, the model its AI names there. A project that chose no AI is refused here,
+    whatever keys it holds: a saved key is not a choice (R577).
 
     A NAMED model is returned untouched — including an id in no catalog, which may
     be a BYO id. Chat is not the place to start rejecting values that used to work
@@ -88,6 +90,8 @@ def _resolve_chat_model(model_id, project=None) -> str:
     chosen = chat_default_model(project)
     if not chosen and project is not None:
         chosen = _catalog_model_for('classifier', sorted(api._harness_providers(project)))
+        gateway = (m for m in _chosen_models(project) if _runtime_of(m) in _CATALOG_NAMESPACES)
+        chosen = chosen or next(gateway, '')
     if not chosen:
         raise HttpError(400, NO_CHAT_MODEL)
     return chosen
@@ -151,6 +155,13 @@ def _default_order(project, workspace=None) -> list:
     pin = pin_for(project)
     if pin in _catalog_providers():
         return [pin]
+    chosen = map(_catalog_provider_for, _chosen_models(project, workspace))
+    return list(dict.fromkeys(p for p in chosen if p))
+
+
+def _chosen_models(project, workspace=None) -> list:
+    """The models the chosen AI names, the writer's first: the project's harness; with no
+    project, the workspace's default harness."""
     if project is not None:
         cfg = api._harness_config(project) or {}
     else:
@@ -160,14 +171,18 @@ def _default_order(project, workspace=None) -> list:
         cfg = harness_resolve.workspace_default(None, workspace) or {}
     slots = [cfg.get('worker_model'), cfg.get('review_model')]
     slots += (cfg.get('agent_models') or {}).values()
-    return list(dict.fromkeys(p for p in map(_catalog_provider_for, filter(None, slots)) if p))
+    return [m for m in slots if m]
 
 
 def _default_candidates(project, provider, workspace=None) -> list:
-    """The models a default on `provider` may be: its cheap tier -- or, for the server
-    connected, which has no tiers, each model it serves that can hold a chat."""
+    """The models a default on `provider` may be: its cheap tier. A vendor with no tiers has
+    none to stand in: the server connected offers each model it serves that can hold a chat,
+    and any other (a gateway) the models the chosen AI itself names on it."""
     if provider != _ENDPOINT_PROVIDER:
-        return [m for m in (_catalog_model_for_tier('cheap', provider),) if m]
+        cheap = _catalog_model_for_tier('cheap', provider)
+        return [cheap] if cheap else [
+            m for m in _chosen_models(project, workspace) if _catalog_provider_for(m) == provider
+        ]  # fmt: skip
     from ..credresolve import servers_for
 
     # Every server the work may pick from: this one's own, then the team's (`servers_for`).
@@ -256,6 +271,11 @@ def _assert_chat_model(model_id, project=None, vendor=''):
                 "mode, where your server's models do run."
             ),
         )
+    # A gateway namespace's id is in no catalog either, so the roster below would say nothing
+    # and the Anthropic client would be sent it, on the project's Anthropic key. Unserved
+    # (`vendor` is ''), so its provider is not switched on for chat here.
+    if refusal := vendor_route.no_route(model_id, 'chat'):
+        raise HttpError(400, refusal)
     refusal = anthropic_only_refusal(project, 'cloud chat')
     if refusal:
         raise HttpError(400, refusal)
@@ -290,9 +310,33 @@ def chat_runtimes(project=None) -> list[str]:
             return False
         return True
 
-    # One id per selectable row, and the bare namespace for a server the project connected.
-    ids = [m['id'] for m in _CATALOG_SELECTABLE] + [_ENDPOINT_PREFIX]
-    return sorted({_catalog_dialect_for(i) for i in ids if admitted(i)})
+    return sorted({_runtime_of(i) for i in _roster_ids() if admitted(i)})
+
+
+def agent_runtimes() -> list[str]:
+    """The catalog `runtime` values a workflow agent step runs on this server: what the step's
+    picker may offer (`GET /harnesses/` serves it as `agent_runtimes`). Read off the step's own
+    save gate (`vendor_route.step_refusal`): every vendor's models, and a gateway's where it
+    is switched on for steps."""
+    return sorted({_runtime_of(i) for i in _roster_ids() if not vendor_route.step_refusal(i)})
+
+
+def _roster_ids() -> list:
+    """One id per kind of model a picker can hold: every selectable row, the bare namespace
+    for a server the project connected, and one well-formed id per gateway namespace."""
+    return (
+        [m['id'] for m in _CATALOG_SELECTABLE]
+        + [_ENDPOINT_PREFIX]
+        + [f'{ns}/vendor/model' for ns in _CATALOG_NAMESPACES]
+    )
+
+
+def _runtime_of(model_id) -> str:
+    """The roster's word for `model_id`: its catalog runtime -- or, for a gateway's id, the
+    gateway. Its runtime (`pi`) is one a catalog vendor shares, and whether chat serves the
+    gateway is its own answer (its own key, its own switch)."""
+    provider = _catalog_provider_for(model_id)
+    return provider if provider in _CATALOG_NAMESPACES else _catalog_dialect_for(model_id)
 
 
 def chat_effort_runtimes(project=None) -> list[str]:
@@ -310,8 +354,7 @@ def chat_effort_runtimes(project=None) -> list[str]:
         return not vendor or chat_vendor_rounds.applies_effort(vendor)
 
     served = set(chat_runtimes(project))
-    ids = [m['id'] for m in _CATALOG_SELECTABLE] + [_ENDPOINT_PREFIX]
-    return sorted({d for i in ids if applies(i) and (d := _catalog_dialect_for(i)) in served})
+    return sorted({d for i in _roster_ids() if applies(i) and (d := _runtime_of(i)) in served})
 
 
 # What each mode appends to the TAIL of the turn (§6a — never to the cached system prefix).

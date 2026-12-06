@@ -12,6 +12,8 @@ import { devtoolsService } from '../../../services/devtoolsService'
 import type { ModelAccessOptions } from '../../../services/devtoolsService'
 import type { ConnRow } from '../../../types/providers'
 import { pickActiveWorkspace } from '../../../utils/activeWorkspace'
+import { withTeam } from '../../../utils/keyLookup'
+import type { KeySource } from '../../../utils/keyLookup'
 import type { ExecutionMode } from './types'
 import { useConnTransport } from './transport'
 
@@ -22,8 +24,11 @@ export interface CreateClaudeAccess {
   lanes: Record<Access, ProviderConnectionsState>
   /** What the workspace already holds, which a project created with none of its own spends. */
   held: Access[]
-  /** Every provider the workspace holds a key for, by name. */
+  /** Every provider a project created here has a key for, by name: the workspace's own and, in
+   *  the app, the team's that this computer spends through the Varic server (`key_sources`). */
   heldProviders: string[]
+  /** Those of `heldProviders` that are the team's alone: its own line says so, not this one. */
+  teamProviders: string[]
   /** What Create sends: the choice, and the chosen option's credential if one is held here. */
   payload: { modelAccess: Access; anthropicKey?: string; oauthToken?: string }
   /** The project will have the chosen option's credential the moment it exists. */
@@ -50,10 +55,12 @@ export function useCreateClaudeAccess({ isOpen, isCloudFlow }: { isOpen: boolean
   }, [isOpen, mode])
   const [held, setHeld] = useState<Access[]>([])
   const [heldProviders, setHeldProviders] = useState<string[]>([])
+  const [teamProviders, setTeamProviders] = useState<string[]>([])
   const [workspace, setWorkspace] = useState<{ id: number; name: string } | null>(null)
   useEffect(() => {
     setHeld([])
     setHeldProviders([])
+    setTeamProviders([])
     setWorkspace(null)
     if (!isOpen) return
     let live = true
@@ -61,12 +68,18 @@ export function useCreateClaudeAccess({ isOpen, isCloudFlow }: { isOpen: boolean
       .then(ws => {
         const active = pickActiveWorkspace(ws)
         if (live && active) setWorkspace({ id: active.id, name: active.name })
-        return active ? devtoolsService.getWorkspaceKeys(active.id) : null
+        // Whose key acts per provider there (`key_sources`), the same answer AI Chat reads: a
+        // read of it that fails costs the team's, never what is held here.
+        const sources = (): Promise<Record<string, KeySource>> => devtoolsService.listHarnesses(null, active!.id).then(d => d.key_sources ?? {}, () => ({}))
+        return active ? Promise.all([devtoolsService.getWorkspaceKeys(active.id), sources()] as const) : null
       })
-      .then(keys => {
+      .then(got => {
         if (!live) return
-        setHeld(workspaceAccesses(keys))
-        setHeldProviders((keys?.keys ?? []).map(k => k.provider))
+        const own = (got?.[0].keys ?? []).map(k => k.provider)
+        const all = withTeam(own, got?.[1] ?? {}) ?? own
+        setHeld(workspaceAccesses({ keys: all.map(provider => ({ provider })) }))
+        setHeldProviders(all)
+        setTeamProviders(all.filter(p => !own.includes(p)))
       })
       .catch(() => {})
     return () => { live = false }
@@ -102,6 +115,7 @@ export function useCreateClaudeAccess({ isOpen, isCloudFlow }: { isOpen: boolean
     lanes,
     held,
     heldProviders,
+    teamProviders,
     own,
     workspace,
     payload: value === 'subscription' ? { modelAccess: value, oauthToken } : { modelAccess: value, anthropicKey },

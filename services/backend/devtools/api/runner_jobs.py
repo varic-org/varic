@@ -375,6 +375,13 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
     except Exception:
         api.logger.exception('credential stamp from run failed for job %s', job.id)
 
+    # "Used before": the model this run finished on, when its provider's are looked up live.
+    if data.status == 'done' and job.run is not None:
+        from .. import provider_models
+
+        worker = (job.run.harness_config or {}).get('worker_model')
+        provider_models.record_stored(job.project.workspace, worker, job.run.owner, job.project)
+
     # Close the run-session once the drain's queue is empty (the last ticket finished).
     # Primary close point; next_job_v2 has a polling safety net.
     api._close_drained_sessions(request.auth.project)

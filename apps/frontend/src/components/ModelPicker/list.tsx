@@ -5,6 +5,7 @@
 // appears between the picker and its rows. The body below is the pre-split code,
 // unchanged, indentation included.
 
+import { Fragment } from 'react'
 import { Badge, Box, Flex, Input, Text, VStack } from '@varic/ui'
 import { Search } from '@varic/ui/icons'
 import { CONNECT_AN_AI, INHERIT_KEY, PROVIDER_DOTS, effortLabel, modelKey, presetKey, providerLabel } from './catalog'
@@ -16,9 +17,9 @@ import { serverId } from './shortName'
 function renderLeftPane({
   searchRef, query, setQuery, models, inherit, onSearchKeyDown, open, listboxId,
   effectiveHighlight, rowDomId, ariaLabel, inheritVisible, inherited, setHighlightKey,
-  onChange, inheritName, inheritModel, groups, value, blockedReason, effort, thinkingOn,
+  onChange, inheritName, inheritProvider, groups, value, blockedReason, effort, thinkingOn,
   pick, rowKeys, loading, unconnected, inheritBlock, presets, visiblePresets, selectedPreset, selected,
-  typedChoices, typedSelected, activateRow,
+  typedChoices, typedSelected, activateRow, gateway,
 }: PickerView) {
   return (
           <Flex
@@ -118,7 +119,7 @@ function renderLeftPane({
                       {inheritName && (
                         <Flex align="center" gap="10px" mt="3px">
                           <ProviderDot
-                            color={PROVIDER_DOTS[inheritModel!.provider] ?? 'fg.muted'}
+                            color={PROVIDER_DOTS[inheritProvider ?? ''] ?? 'fg.muted'}
                             size="6px"
                             radius="2px"
                           />
@@ -148,7 +149,10 @@ function renderLeftPane({
                       </ModelRow>
                     )
                   })}
-                  {groups.map(g => (
+                  {/* What is connected first -- a usable gateway's row with it -- then the rest. */}
+                  {[true, false].map(on => (
+                    <Fragment key={String(on)}>
+                  {groups.filter(g => g.connected === on).map(g => (
                     <Box key={g.key}>
                       <Text textStyle="label" color="fg.muted" px="10px" pt="10px" pb="4px">
                         {providerLabel(g.provider)}{g.label ? ` · ${g.label}` : ''}
@@ -200,6 +204,41 @@ function renderLeftPane({
                         })}
                       </VStack>
                     </Box>
+                  ))}
+                  {gateway.rows.filter(r => (r.state === 'ok') === on).map(r => {
+                    // One row a gateway, never a list: its pane takes the model. A second line
+                    // names the model held on it; a gateway that cannot run says why, quietly.
+                    const ok = r.state === 'ok'
+                    return (
+                      <ModelRow
+                        key={r.key}
+                        id={rowDomId(r.key)}
+                        selected={r.selected}
+                        highlighted={effectiveHighlight === r.key}
+                        onHover={() => setHighlightKey(r.key)}
+                        onPick={() => activateRow(r.key)}
+                      >
+                        <Flex align="center" gap="10px" w="100%" minW="0">
+                          <Box opacity={ok ? 1 : 0.5} display="inline-flex">
+                            <ProviderDot color={PROVIDER_DOTS[r.provider] ?? 'fg.muted'} size="6px" radius="2px" />
+                          </Box>
+                          <Text textStyle="bodySmall" fontWeight="600" truncate
+                            color={r.state === 'bad' ? 'danger.solid' : ok ? undefined : 'fg.muted'}>
+                            {r.reason ? `${r.text} · ${r.reason}` : r.text}
+                          </Text>
+                          <Text as="span" textStyle="caption" color={r.selected ? 'accent.solid' : 'fg.muted'} ml="auto" aria-hidden={!r.selected}>
+                            {r.selected ? '✓' : '›'}
+                          </Text>
+                        </Flex>
+                        {r.selected && (
+                          <Text textStyle="caption" color="fg.muted" fontFamily="mono" mt="3px" ml="16px" truncate title={gateway.selectedId}>
+                            {gateway.selectedId}
+                          </Text>
+                        )}
+                      </ModelRow>
+                    )
+                  })}
+                    </Fragment>
                   ))}
                   {typedChoices.length > 0 && (
                     <ModelRow

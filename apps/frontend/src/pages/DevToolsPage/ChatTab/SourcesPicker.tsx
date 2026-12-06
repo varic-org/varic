@@ -29,14 +29,26 @@
 import { useRef, useState } from 'react'
 import { Box, Button, Checkbox, Flex, Popover, PopoverContent, PopoverTrigger, Text } from '@varic/ui'
 import { PlugIcon } from '../tabIcons'
+import { isAppBackendHost } from '../../../utils/runnerStatus'
 import type { ChatSource } from './chatSources'
 
 /** What the popover offers with nothing connected. Never names the protocol (R322,
  *  test/mcp_word.test.mjs) — "source" is the word the Integrations page uses for the
  *  same rows. */
 const EMPTY_HEADLINE = 'Answer from live data'
-const EMPTY_BODY = "Connect this project's services — logs, a database, GitHub — and chat "
-  + 'can look things up instead of reasoning from the code alone.'
+const EMPTY_BODY = "Connect this project's services on the Integrations page — logs, a database — "
+  + 'and chat can look things up instead of reasoning from the code alone.'
+// The workspace's AI Chat has no project and no code of its own.
+const EMPTY_BODY_WORKSPACE = "Connect this workspace's services on the Integrations page — logs, a "
+  + 'database — and chat can look things up instead of answering from memory.'
+// WHERE GitHub is connected differs by plane, so the sentence does: the team's on the
+// Integrations page of a Varic server, a person's own in the desktop app (the team's token
+// never reaches a computer; the app reads through the server, and lists it as a row when the
+// team has one — `chatSources.ts`). Connected, it is a source of its own — the repositories it
+// can read.
+const EMPTY_GITHUB = 'Connect GitHub there too and chat can read the repositories that account can see.'
+const EMPTY_GITHUB_HERE = 'Connect your own GitHub under Settings › This computer and chat can '
+  + 'read the repositories it can see.'
 // TWO examples, and the pair is the point. One question about the CODE, one analytic
 // question about the project's data: this chat answers from both, and a person who reads
 // only one kind assumes that is the whole surface. The old single line told a made-up
@@ -56,9 +68,11 @@ interface SourcesPickerProps {
   onChange: (ids: string[]) => void
   /** Opens the Integrations page — DevToolsPage's `selectCapability`, handed down. */
   onOpenIntegrations: () => void
+  /** The workspace's AI Chat: no project, so the empty state speaks of the workspace. */
+  workspace?: boolean
 }
 
-export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations }: SourcesPickerProps) {
+export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations, workspace }: SourcesPickerProps) {
   const [open, setOpen] = useState(false)
   // Opening lands on the first tick rather than on the frame, so the whole list is one
   // arrow away. Closing returns focus to the trigger — the Popover's own behaviour.
@@ -132,7 +146,10 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations 
               <PlugIcon size={16} strokeWidth={2} />
             </Flex>
             <Text mt="12px" textStyle="h4" color="fg.default">{EMPTY_HEADLINE}</Text>
-            <Text mt="6px" textStyle="bodySmall" color="fg.muted">{EMPTY_BODY}</Text>
+            <Text mt="6px" textStyle="bodySmall" color="fg.muted">
+              {workspace ? EMPTY_BODY_WORKSPACE : EMPTY_BODY}{' '}
+              {isAppBackendHost() ? EMPTY_GITHUB_HERE : EMPTY_GITHUB}
+            </Text>
             <Box mt="12px" px="10px" py="8px" borderRadius="md" bg="bg.subtle">
               <Text textStyle="caption" color="fg.muted">{EMPTY_EXAMPLE_CODE}</Text>
               <Text mt="4px" textStyle="caption" color="fg.muted">{EMPTY_EXAMPLE_DATA}</Text>

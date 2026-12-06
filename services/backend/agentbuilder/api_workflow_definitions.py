@@ -14,6 +14,8 @@ reaches the real call site.
 
 from ninja.errors import HttpError
 
+from devtools import vendor_route
+
 from .api_workflow_ns import aw
 from .models import WorkflowDefinition, WorkflowRun
 from .schemas import WorkflowDefIn, WorkflowDefRow
@@ -47,6 +49,9 @@ def _validate_agent_models(nodes):
         raw = cfg.get('model')
         model = '' if raw is None else str(raw).strip()
         if model:
+            # A gateway namespace's id runs only where its provider is switched on for steps.
+            if refusal := vendor_route.step_refusal(model):
+                raise HttpError(400, refusal)
             continue
         label = str(config.get('label') or '').strip() or node.id
         raise HttpError(

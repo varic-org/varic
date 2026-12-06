@@ -63,7 +63,7 @@ const serverchoose = require('./lib/serverchoose');
 // whose UI an older shell must not load, together with infra/scripts/release-ui.mjs.
 // (infra/scripts/release.sh and release-ui.mjs both GREP this line out of this
 // file — keep the declaration here, and keep it a plain `const … = <int>;`.)
-const SHELL_CONTRACT_VERSION = 21;
+const SHELL_CONTRACT_VERSION = 22;
 
 // The UI version shipped inside this shell (the bundled frontend/dist baseline).
 // OTA only installs bundles strictly newer than this (or the active cached one).
@@ -280,7 +280,7 @@ ipcMain.handle('open-folder', async (_e, { path: dir } = {}) => {
 // ('cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out').
 const cloud = cloudview.install(ctx, ipcMain, {
   showLocal: () => booted.then(() => backend.loadUi(ctx)),
-  showSentence: (text) => booted.then(() => { if (win && !win.isDestroyed()) win.loadURL(backend.pageUrl(text, { dark: cloudpaint.isDark(ctx) })); }),
+  showSentence: (text) => booted.then(() => { if (win && !win.isDestroyed()) win.loadURL(backend.pageUrl(text, { dark: cloudpaint.isDark(ctx), palette: cloudpaint.palette(ctx) })); }),
   onChange: () => team.refresh(),
   beforeSignOut: () => team.signedOut(),
   onGate: (up) => servers.gate(up), // the "Change server" strip under the sign-in
@@ -425,7 +425,7 @@ async function startServices() {
   const { serverSpec, runnerSpecs } = backend.buildSpecs(ctx, { port });
 
   supervisor = new Supervisor({ serverSpec, runnerSpecs, spawnFn: spawn });
-  supervisor.on('log', (e) => forwardLog(e));
+  supervisor.on('log', (e) => { forwardLog(e); team.serverLog(e); }); // a new worker forgot the pass
   supervisor.on('status', (snap) => {
     lastSnapshot = snap;
     team.serverStatus(snap.orchestrator.status); // a server that started again forgot the pass

@@ -49,6 +49,12 @@ import re
 ENDPOINT_PROVIDER = 'endpoint'
 ENDPOINT_PREFIX = ENDPOINT_PROVIDER + '/'
 
+#: Id namespaces RESERVED for a gateway, {{provider: dialect}} (the JSON's `namespaces`). Like
+#: `endpoint` it has no rows here, its models being the gateway's own list, so `typed` routes
+#: its ids by PREFIX; unlike `endpoint` the prefix comes off for the vendor (`vendor_model`).
+NAMESPACES = {namespaces}
+NAMESPACE_ID = {namespace_id}  # what follows the prefix: `<vendor>/<model>`, visible ASCII
+
 MODEL_CATALOG = {catalog}
 
 _BY_ID = {{m['id']: m for m in MODEL_CATALOG}}
@@ -59,10 +65,11 @@ SELECTABLE = [m for m in MODEL_CATALOG if m['selectable']]
 
 #: A model id TYPED in the picker ("Use a model ID…") is stored as `<provider>/<id>`, the way
 #: `endpoint/<name>` names a model on the user's server: the vendor is stated, never guessed.
-#: Only a catalog vendor is a prefix, so a gateway's slashed id (OpenRouter's
-#: `anthropic/claude-x`, which this catalog never routes) is no typed id, and a catalog id is
-#: always itself.
-_PROVIDER_DIALECT = {{}}
+#: A prefix is a catalog vendor or a reserved namespace, and the id is everything after the
+#: FIRST slash: `anthropic/claude-x` is Anthropic's `claude-x`, `<namespace>/anthropic/claude-x`
+#: the gateway's `anthropic/claude-x`. A slashed id with any other head (`meta-llama/x`) names
+#: no vendor and is no typed id, and a catalog id is always itself.
+_PROVIDER_DIALECT = dict(NAMESPACES)
 for _m in MODEL_CATALOG:
     _PROVIDER_DIALECT.setdefault(_m['provider'], _m['dialect'])
 
@@ -72,6 +79,8 @@ def typed(model_id):
     if not model_id or model_id in _BY_ID:
         return None
     head, sep, tail = model_id.partition('/')
+    if head in NAMESPACES:
+        return (head, tail) if re.fullmatch(NAMESPACE_ID, tail) else None
     return (head, tail) if sep and head in _PROVIDER_DIALECT and tail.strip() else None
 
 
@@ -181,6 +190,11 @@ def provider_pin_error(pin):
             'A project cannot be pinned to your own server. Connect the server under '
             'Models and pick one of its models in the picker — the pin names a vendor '
             'from the built-in catalog, which never lists a model on your box.'
+        )
+    if pin in NAMESPACES:
+        return (
+            f'A project cannot be pinned to {{pin}}. The pin names a vendor from the built-in '
+            f'catalog, which never lists a model {{pin}} routes.'
         )
     return (
         f'Unknown provider: {{pin!r}} — valid values: '
@@ -442,7 +456,9 @@ def render() -> str:
     lit = json.dumps(models, indent=4, ensure_ascii=False)
     # JSON true/false/null → Python literals.
     lit = lit.replace(': true', ': True').replace(': false', ': False').replace(': null', ': None')
-    return HEADER.format(catalog=lit)
+    namespaces = {n['provider']: n['dialect'] for n in data['namespaces']}
+    pattern = repr(data['namespace_id'])
+    return HEADER.format(catalog=lit, namespaces=repr(namespaces), namespace_id=pattern)
 
 
 def main() -> int:

@@ -5,9 +5,11 @@ workspace runs here (`this_computer`); the active one is only what is viewed.
 
 The app pushes them (`POST /host/team-pass/`, `api/local_host.py`) on sign-in, on a switch, on
 a refresh and when it goes offline. It is held in this process's memory only: the desktop
-backend is one worker (`config/gunicorn_desktop.py`), so the pass is never at rest, and a
-restart is answered by the app pushing again. The pass is a bearer token: it is never
-answered back and never logged.
+backend is one worker (`config/gunicorn_desktop.py`), so the pass is never at rest. A worker
+that starts -- the app's restart, or the master replacing one under a running app -- holds
+nothing and answers as signed out until the app pushes again, which it does on reading the
+worker's boot in the log and on every refresh; the push's answer says what was held before
+(`api/local_host.py`). The pass is a bearer token: it is never answered back and never logged.
 """
 
 import logging
@@ -37,6 +39,8 @@ class Link:
     server: dict = field(default_factory=dict)
     #: The team's default harness (`team_pass.harness_row`), {} when it has none.
     harness: dict = field(default_factory=dict)
+    #: The team's GitHub as chat may read it (`team_github.listing`), {} when it has none.
+    github: dict = field(default_factory=dict)
 
     def base_url(self, vendor: str) -> str:
         return self.base_urls.get(vendor, '')
@@ -64,6 +68,7 @@ def _link(workspace: dict, team_pass: dict | None, reason: str) -> Link:
         expires_at=p.get('expires_at'),
         server=dict(p.get('server') or {}),
         harness=dict(p.get('harness') or {}),
+        github=dict(p.get('github') or {}),
     )
 
 

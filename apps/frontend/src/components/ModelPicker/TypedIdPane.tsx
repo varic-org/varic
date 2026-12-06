@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { RefObject } from 'react'
 import { Button, Input, SegmentedControl, Text, VStack } from '@varic/ui'
 import { providerVendor } from '../../providers/registry'
-import { splitTyped, typedIdError } from './typedId'
+import { typedIdError, typedPick } from './typedId'
 import type { ModelSelection } from './types'
 
 interface TypedIdPaneProps {
@@ -17,7 +17,7 @@ interface TypedIdPaneProps {
 }
 
 export function TypedIdPane({ providers, initial, value, onUse, inputRef }: TypedIdPaneProps) {
-  const typed = splitTyped(value.model)
+  const typed = typedPick(value.model)
   const was = typed?.provider ?? value.provider
   const [provider, setProvider] = useState(
     was && providers.includes(was) ? was : providers.length === 1 ? providers[0] : '')

@@ -22,7 +22,7 @@ import { agentScope, placeable, providersHref, scopeKey } from './agentScope'
 import { useAgentModelPicker } from './agentModels'
 import { ModelPicker } from '../../../components/ModelPicker'
 import { useConnectProvider } from '../../../components/ConnectProvider'
-import { SIGN_IN_CLOUD_NOTE } from '../../../providers/registry'
+import { SIGN_IN_CLOUD_NOTE, providerDef, providerLabel } from '../../../providers/registry'
 import { RunsBadge, RunsDetail } from './runsWhere'
 
 const ENGINE: Record<AgentProvider['harness'], string> = {
@@ -118,6 +118,8 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
   const provider = providers?.find(p => p.id === draft.provider)
   // On the user's own server only a model that passed Test server runs (D2); none yet is said here.
   const untested = draft.provider === 'endpoint' && !draft.model
+  // A gateway lists no model, so none is picked for the agent: with none, every turn is refused.
+  const needsModel = !!providerDef(draft.provider)?.live_models && !draft.model
   const cloud = onBox()
   const noProject = draft.project_id === null
   const boxed = draft.sandbox ?? true
@@ -140,7 +142,7 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
       </Box>
       <Flex ml="auto" gap="6px">
         <Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button disabled={busy || !draft.name.trim() || !draft.provider || untested} onClick={() => void save()}>
+        <Button disabled={busy || !draft.name.trim() || !draft.provider || untested || needsModel} onClick={() => void save()}>
           {busy ? 'Saving…' : agent ? 'Save changes' : 'Create agent'}</Button>
       </Flex>
     </Flex>
@@ -213,6 +215,7 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
             {untested && <Row label="Your server" desc={UNTESTED}>
               <Button size="sm" onClick={() => void connect.test().then(() => setReload(n => n + 1))}>Test your server</Button>
             </Row>}
+            {needsModel && <Text px="16px" pb="10px" fontSize="12.5px" color="fg.muted" role="note">Choose the {providerLabel(draft.provider)} model this agent runs on.</Text>}
             {cloud && <Text px="16px" pb="10px" fontSize="12.5px" color="fg.muted" role="note">{SIGN_IN_CLOUD_NOTE}</Text>}
           </Card>
           {connect.dialog}

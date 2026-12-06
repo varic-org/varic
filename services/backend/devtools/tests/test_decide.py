@@ -36,13 +36,16 @@ class DecideTests(AgentCase):
         cred.save()
         self.project = type(self.project).objects.get(pk=self.project.pk)  # not its cached keys
 
-    def test_automatic_prefers_jev_then_luna_and_a_choice_is_kept(self):
+    def test_automatic_keeps_its_provider_when_openrouter_is_added_and_a_choice_is_kept(self):
         self.keys(openai='sk-o')
         self.assertEqual(decide.which(self.project)[0], 'gpt-6-luna')
         self.keys(openai='sk-o', openrouter='sk-r')
-        self.assertEqual(decide.which(self.project)[:2], ('jev', 'sk-r'))
-        self.project.decision_model = 'gpt-6-luna'
         self.assertEqual(decide.which(self.project)[:2], ('gpt-6-luna', 'sk-o'))
+        self.keys(openrouter='sk-r')  # the only key: Automatic uses it
+        self.assertEqual(decide.which(self.project)[:2], ('jev', 'sk-r'))
+        self.keys(openai='sk-o', openrouter='sk-r')
+        self.project.decision_model = 'jev'
+        self.assertEqual(decide.which(self.project)[:2], ('jev', 'sk-r'))
         self.project.decision_model = 'llm:openrouter/openai/gpt-5.4-nano'
         self.assertEqual(
             decide.which(self.project), ('llm', 'sk-r', 'openrouter/openai/gpt-5.4-nano')
@@ -60,11 +63,55 @@ class DecideTests(AgentCase):
             with self.assertRaisesRegex(ValueError, 'did not answer'):
                 decide.choice(self.project, 'q', {'a': 'A'}, 'x')
 
+    def wire(self, text):
+        """`base._post` answering `text` on the chat wire; what it was sent lands in `.sent`."""
+        reply = {'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}], 'usage': {}}
+        sent = []
+
+        def post(url, headers, payload, *_rest):
+            sent.append((url, headers['Authorization'], payload['model']))
+            return Answer(reply)
+
+        patcher = mock.patch('llm_core.providers.base._post', side_effect=post)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return sent
+
+    def test_a_chat_model_on_openrouter_is_asked_at_openrouter_under_its_whole_name(self):
+        # `anthropic/` heads OpenRouter's own id: it is not a prefix of ours to take off.
+        self.keys(openrouter='sk-r', anthropic='sk-ant-other')
+        sent = self.wire('{"choice": "a", "confidence": 0.9, "yes": 0.8}')
+        for chosen, wire in (('openrouter/anthropic/claude-haiku-4.5', 'anthropic/claude-haiku-4.5'),
+                             ('openrouter/meta-llama/y:free', 'meta-llama/y:free')):  # fmt: skip
+            self.project.decision_model = f'llm:{chosen}'
+            self.assertEqual(decide.choice(self.project, 'q', {'a': 'A'}, 'x'), ('a', 0.9))
+            self.assertEqual(decide.predicate(self.project, 'q?', {'f': 'v'}), 0.8)
+            self.assertEqual(
+                sent, [('https://openrouter.ai/api/v1/chat/completions', 'Bearer sk-r', wire)] * 2
+            )
+            sent.clear()
+
+    def test_a_router_on_an_openrouter_agent_asks_openrouter_for_the_agents_own_id(self):
+        from devtools.models import Agent
+
+        routes = [{'agent_id': self.agent['id'], 'name': 'Helper', 'description': 'everything'}]
+        self.keys(openrouter='sk-r')
+        sent = self.wire('1')
+        agent = Agent.objects.get(pk=self.agent['id'])
+        agent.provider = 'openrouter'
+        for model in ('anthropic/claude-haiku-4.5', 'meta-llama/y:free'):
+            got = agents_router.classify(agent, {'routes': routes, 'model': model}, 'hi')
+            self.assertEqual((got['via'], got['model']), ('router-model', model))
+            self.assertEqual(
+                sent, [('https://openrouter.ai/api/v1/chat/completions', 'Bearer sk-r', model)]
+            )
+            sent.clear()
+
     def test_a_second_opinion_comes_from_another_model_or_none(self):
         self.keys(openai='sk-o', openrouter='sk-r')
-        self.assertEqual(decide._second(self.project)[:2], ('gpt-6-luna', 'sk-o'))
-        self.project.decision_model = 'gpt-6-luna'
         self.assertEqual(decide._second(self.project)[:2], ('jev', 'sk-r'))
+        self.project.decision_model = 'jev'
+        self.assertEqual(decide._second(self.project)[:2], ('gpt-6-luna', 'sk-o'))
         self.keys(openai='sk-o')
         self.assertEqual(decide.choice(self.project, 'q', {'a': 'A'}, 'x', second=True), (None, 0))
 
@@ -79,6 +126,7 @@ class DecideTests(AgentCase):
             return Answer({'answers': [{'type': 'predicate', 'probability': 0.12}]})
 
         self.keys(openrouter='sk-r', openai='sk-o')
+        self.project.decision_model = 'jev'
         with mock.patch('requests.post', side_effect=post):
             got = decide.choice(
                 self.project, 'Who?', {'1. Releases': 'r', '2. Oncall': 'o'}, 'site is down'
@@ -162,7 +210,7 @@ class DecideTests(AgentCase):
         ]
         self.assertEqual(
             [(o['id'], o['provider']) for o in got],
-            [('jev', 'openrouter'), ('gpt-6-luna', 'openai')],
+            [('gpt-6-luna', 'openai'), ('jev', 'openrouter')],
         )
         for o in got:
             self.assertEqual(decide.check(o['id']), o['id'])

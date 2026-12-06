@@ -75,19 +75,38 @@ def available(ctx) -> list[dict]:
     whose.update(dict.fromkeys(signed_in, SIGN_IN))  # a sign-in acts ahead of any key
     own = [*(p for p, (_, source) in keys.items() if source == PROJECT), *signed_in]
     names = [*own, *(['endpoint'] if _server(ctx, '').get('base_url') else []), *keys]
-    preferred = _default(ctx)
+    preferred = _default(ctx, names)
     return [{'id': n, 'label': LABELS['endpoint'] if n == 'endpoint' else f'{LABELS.get(n, n)} · {whose[n]}',
              'harness': providers.BY_ID[n]['harness'], 'sign_in': n in signed_in,
              'default': n == preferred}
             for n in dict.fromkeys(names) if n in providers.BY_ID]  # fmt: skip
 
 
-def _default(ctx) -> str:
+def _default(ctx, found=()) -> str:
     """The default's vendor (the harness writer's: the project's, or with no project the
-    workspace's), '' when none is chosen -- the login an agent with no provider runs on."""
+    workspace's), '' when none is chosen -- the login an agent with no provider runs on.
+    A gateway (a reserved namespace) is that default only while its provider is shown and it
+    is the one login in `found`: beside a login the workspace already had, an agent runs on
+    the gateway because it names it, never because the default moved."""
     from .utility_llm import writer
 
-    return catalog.provider_for(writer(ctx.project, ctx.workspace)) or ''
+    provider = catalog.provider_for(writer(ctx.project, ctx.workspace)) or ''
+    if provider not in catalog.NAMESPACES:
+        return provider
+    alone = set(found) == {provider} and not providers.BY_ID[provider]['hidden']
+    return provider if alone else ''
+
+
+def no_login(ctx, provider: str, whose: str = 'This agent') -> str:
+    """Why an agent has nothing to run on, and what to do: its provider has no login; or it
+    names none and there is no default to follow (`_default`); or nothing is connected."""
+    if provider:
+        return (f'{whose} has no {LABELS.get(provider, provider)} login. Connect one in '
+                'Settings → AI providers, or pick another provider.')  # fmt: skip
+    if available(ctx):
+        return ('This agent has no provider chosen, and the default model is not on one it '
+                'can follow. Pick a provider for this agent in its settings.')  # fmt: skip
+    return 'This agent has no AI provider to run on. Connect an AI provider in Settings → AI providers.'
 
 
 def offered(ctx) -> list[dict]:
@@ -104,7 +123,7 @@ def pick(ctx, provider: str) -> str:
     found = [p['id'] for p in available(ctx)]
     if provider:
         return provider if provider in found else ''
-    preferred = _default(ctx)
+    preferred = _default(ctx, found)
     return preferred if preferred in found else ''
 
 
@@ -197,7 +216,8 @@ def thinks(ctx, model) -> bool:
 def check_choice(agent, fields=None) -> None:
     """The model an agent is saved with, when the save sets its model or provider: any vendor's id
     as typed, listed or not -- a wrong one fails when it runs, with the provider's error -- but one
-    word, and on its own server only a model that passed Test server there (D2)."""
+    word, on a gateway the gateway's own id, and on its own server only a model that passed Test
+    server there (D2)."""
     if fields is not None and not {'model', 'provider'} & set(fields):
         return
     if fields is not None and _unchanged(agent):  # the form sends the whole draft
@@ -207,8 +227,23 @@ def check_choice(agent, fields=None) -> None:
     from . import execution
 
     ctx = execution.of_agent(agent)
-    if refusal := untested(ctx, pick(ctx, agent.provider), agent.model):
+    provider = pick(ctx, agent.provider) or agent.provider
+    check_gateway_id(provider, agent.model)
+    if refusal := untested(ctx, provider, agent.model):
         raise ValueError(refusal)
+
+
+def check_gateway_id(provider, model) -> None:
+    """An agent keeps the gateway's own id, `<vendor>/<model>`, beside its provider: the
+    `<provider>/<vendor>/<model>` form other surfaces store would be sent on as it is. Asked of
+    the model it is saved with and of the one a chat picks for a turn."""
+    if provider not in catalog.NAMESPACES or not model:
+        return
+    name = LABELS.get(provider, provider)
+    if catalog.typed(model) and catalog.provider_for(model) == provider:
+        raise ValueError(f'Give the {name} model ID without "{provider}/" in front.')
+    if not catalog.typed(f'{provider}/{model}'):
+        raise ValueError(f'A model ID on {name} is vendor/model, as {name} lists it.')
 
 
 def _unchanged(agent) -> bool:
@@ -228,9 +263,7 @@ def tested(ctx) -> list[str]:
 def _login(ctx, provider, model=''):
     given = for_box(ctx, provider, model=model)
     if not given:
-        raise ValueError(
-            f'There is no {provider or "model"} login here. Connect one in Settings → AI providers.'
-        )
+        raise ValueError(no_login(ctx, provider))
     if given['provider'] == 'endpoint':
         server = given['endpoint']
         return logins.endpoint(server['base_url'], server['token'], '', server.get('wire', ''))

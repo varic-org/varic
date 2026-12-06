@@ -5,6 +5,8 @@ import { REGISTRY } from './registry_gen'
 import type { MethodKind, ProviderDef, ProviderMethod, ProvidersView } from './types'
 
 export { REGISTRY }
+/** The prefixes a stored model id may open with, generated from the model catalog. */
+export { ID_NAMESPACES, NAMESPACE_ID, TYPED_VENDORS } from './modelIds_gen'
 
 /** Every provider a screen offers, in order. A `hidden` one stays out until it is switched on. */
 export const PROVIDERS: ProviderDef[] = REGISTRY.filter(p => !p.hidden)

@@ -37,7 +37,9 @@ function ModelRow({
       opacity={disabled ? 0.55 : 1}
       bg={selected ? 'accent.subtle' : highlighted ? 'bg.hover' : undefined}
       _hover={{ bg: selected ? 'accent.subtle' : 'bg.hover' }}
-      onMouseEnter={onHover}
+      // The pointer MOVING over a row, not a row drawn under a pointer at rest: a picker that
+      // reopens where a dialog's button was would land on whatever row is there.
+      onMouseMove={onHover}
       onClick={onPick}
     >
       {children}

@@ -18,12 +18,16 @@ PricedBy = AgentUsage.PricedBy
 MICRO = Decimal('0.000001')
 
 
-def _price(model: str, usage: dict, input_tokens: int, output_tokens: int, cached: int):
+def _price(
+    model: str, usage: dict, input_tokens: int, output_tokens: int, cached: int, provider: str = ''
+):
     # Pi and Claude report 0 when they know no price, so 0 falls through to the catalog.
     if usage.get('cost'):
         return Decimal(str(usage['cost'])).quantize(MICRO), PricedBy.HARNESS
     cost = (
-        compute_cost_usd(model, input_tokens, output_tokens, cached_input_tokens=cached)
+        compute_cost_usd(
+            model, input_tokens, output_tokens, cached_input_tokens=cached, provider=provider
+        )
         if model
         else None
     )
@@ -37,7 +41,8 @@ def row_fields(turn: AgentTurn) -> dict:
     input_tokens, output_tokens = int(usage.get('input') or 0), int(usage.get('output') or 0)
     cached = int(usage.get('cached') or 0)
     model = usage.get('model') or turn.settings.get('model') or ''
-    cost, priced_by = _price(model, usage, input_tokens, output_tokens, cached)
+    provider = turn.settings.get('provider') or turn.agent.provider
+    cost, priced_by = _price(model, usage, input_tokens, output_tokens, cached, provider)
     ended = turn.ended_at
     return {
         'agent_id': turn.agent_id, 'session': turn.session, 'source': turn.source,

@@ -166,9 +166,11 @@ class TestListIsThePage(_PaneTest):
         expect(self.page.get_by_text('Manage harnesses')).to_have_count(0)
         # quick_fix stays resolvable but unoffered.
         expect(self.page.get_by_text('Quick Fix')).to_have_count(0)
-        # Both group headers survive: "Yours" is what tells you a row is editable.
+        # Both group headers survive: "Your team’s" is what tells you a row is editable, and
+        # that it is everyone's -- the workspace's default is never one person's own.
         expect(self.page.get_by_text('Built-in', exact=True)).to_be_visible()
-        expect(self.page.get_by_text('Yours', exact=True)).to_be_visible()
+        expect(self.page.get_by_text('Your team’s', exact=True)).to_be_visible()
+        expect(self.page.get_by_text('Yours', exact=True)).to_have_count(0)
 
     def test_arrival_state_is_clean(self):
         expect = self.expect
@@ -336,6 +338,7 @@ TEAM_BRIDGE = """(() => {
   window.varic.cloudRead = async (kind) => kind === 'aiKeys' ? team
     : kind === 'endpoint' ? { signedIn: true, data: { connected: false }, workspace: { id: 1, name: 'Acme' } }
     : kind === 'workspace' ? { signedIn: true, data: { id: 1, name: 'Acme', harness_name: null } }
+    : kind === 'teamHarnesses' ? { signedIn: true, data: { harnesses: [] }, workspace: { id: 1, name: 'Acme' } }
     : { signedIn: true, rows: [] }
   window.varic.cloudProjectWrite = async (change) => {
     window.__writes.push(change)
@@ -426,9 +429,10 @@ class TestAppPageChoosesTheTeamHarness(unittest.TestCase):
             expect(dialog).to_be_visible()
             for name in ('Claude', TO_HARNESS[1]):  # the built-ins the team's keys run
                 expect(dialog.get_by_label(f'Use {name} on Acme', exact=True)).to_be_visible()
-            expect(dialog.get_by_text('Yours', exact=True)).to_have_count(
-                0
-            )  # never a private harness
+            # The team's own, never a private harness: one made here is everyone's.
+            expect(dialog.get_by_text('Yours', exact=True)).to_have_count(0)
+            expect(dialog.get_by_text('Your team’s', exact=True)).to_be_visible()
+            expect(dialog.get_by_role('button', name='＋ New harness')).to_be_visible()
             dialog.get_by_label(f'Use {TO_HARNESS[1]} on Acme', exact=True).check()
             self.assertEqual(
                 page.evaluate('window.__writes'), [], 'a pick is a draft: nothing sent'

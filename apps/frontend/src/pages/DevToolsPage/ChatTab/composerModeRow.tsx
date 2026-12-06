@@ -2,7 +2,7 @@ import { Box, Flex, Text, Button } from '@varic/ui'
 import { X } from '@varic/ui/icons'
 import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import { ModelPicker } from '../../../components/ModelPicker'
-import { formatCost } from './messages'
+import { convCost } from './messages'
 import { MODE_TONE, PROJECT_DEFAULT_MODEL } from './modes'
 import type { ModeRowArgs } from './composerArgs'
 
@@ -25,6 +25,7 @@ function renderModeRow({
   effortRuntimes,
   teamKeyNote,
   providerSources,
+  pickerScope,
   isLocal,
   onWorkspace,
   loading,
@@ -223,6 +224,7 @@ function renderModeRow({
             runnableRuntimes={runnableRuntimes}
             effortRuntimes={effortRuntimes}
             providerSources={providerSources}
+            scope={pickerScope}
             // A project chat follows its project's default; a workspace chat has no such row --
             // it opens on the harness model as a pick of its own (`useChatModels`).
             inherit={onWorkspace ? undefined : {
@@ -269,7 +271,7 @@ function renderModeRow({
             >
               <Text as="span" fontFamily="body" fontSize="11px" color={colors.muted}>Cost</Text>
               <Text as="span" fontFamily="mono" fontSize="11px" color={colors.muted}>
-                {formatCost(convStats.cost) || '$0.00'}
+                {convCost(convStats).label}
               </Text>
             </Button>
           </TooltipTrigger>
@@ -288,6 +290,7 @@ function renderModeRow({
                 boxShadow="0 4px 12px rgba(0,0,0,0.28)"
               >
                 Tokens {convStats.tokens} · in {convStats.input} · out {convStats.output}
+                {convCost(convStats).note && ` · ${convCost(convStats).note}`}
               </TooltipContent>
             </TooltipPositioner>
           </Portal>

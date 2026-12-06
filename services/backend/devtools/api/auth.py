@@ -265,7 +265,7 @@ def _issue_verification(user, email: str) -> 'EmailVerification':
         # succeeded. The account exists and /verify-email/resend/ is the recovery.
         sent = mailer.send_verification_email(email, code, link)
     else:
-        api.logger.info('email verification for %s: code=%s token=%s', email, code, ev.token)
+        api.logger.info('email verification for %s: code=%s', email, code)
     # Carried on the instance rather than the row: whether THIS attempt was accepted
     # is about the request, not durable state, and a resend re-answers it.
     ev.just_sent = sent

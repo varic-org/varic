@@ -6,6 +6,7 @@ import { Box, Flex, Span, Text, Code, Button, Image } from '@varic/ui'
 import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import type { ChatMode, Message } from './types'
 import { formatCost } from './messages'
+import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import { MODE_TONE } from './modes'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { MarkdownLink } from '../../../design-system/components/MarkdownLink'
@@ -346,7 +347,7 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHi
               msg.tokens_input != null ? `in ${msg.tokens_input}` : null,
               msg.tokens_output != null ? `out ${msg.tokens_output}` : null,
               msg.cost_usd != null ? formatCost(msg.cost_usd) : null,
-              msg.model_used ?? null,
+              msg.model_used ? modelIdLabel(msg.model_used) : null,
             ].filter((s): s is string => s != null).join(' · ')}
           </Text>
         )}

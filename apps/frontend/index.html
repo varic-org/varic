@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- data-palette="iris": the default look, on the element itself so a plain browser is in it
+     from the first paint, with no script and with storage refused (no attribute at all is
+     Classic). The desktop app stamps its own choice over it: its preload, and the
+     cloud-window script below. -->
+<html lang="en" data-palette="iris">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,11 +32,10 @@
           if (isPalette(palette)) localStorage.setItem('varic-palette', palette)
           else palette = localStorage.getItem('varic-palette')
         } catch (e) { /* storage refused: the asked look still applies to this page */ }
-        if (!isPalette(palette)) palette = 'iris'   // nothing asked or stored: the app's default look
         if (isTheme(theme)) {
           root.classList.remove('light', 'dark'); root.classList.add(theme); root.style.colorScheme = theme
         }
-        if (isPalette(palette)) root.setAttribute('data-palette', palette)
+        if (isPalette(palette)) root.setAttribute('data-palette', palette)   // else: the markup's own
         if (q.has('vt') || q.has('vp')) {
           q.delete('vt'); q.delete('vp')
           history.replaceState(history.state, '', url.pathname + url.search + url.hash)

@@ -1,11 +1,12 @@
 // Settings › Harness on the desktop app: the same two lines as AI providers. "Everyone in <ws>"
-// is the team's default, chosen here among the built-ins and saved on the Varic server through the
-// shell (`teamService.saveHarness`), judged against what the team holds; "Only me · this computer" is MY
+// is the team's default, chosen here among the built-ins and the team's own harnesses -- made,
+// changed and saved on the Varic server through the shell (`teamStore`, `teamService.saveHarness`)
+// and judged against what the team holds; "Only me · this computer" is MY
 // harness for this workspace, kept here and never sent. Work here with no harness of its own runs
 // on mine while it can run, else the team's (`harness/resolve.workspace_default`); "In use" marks
 // the one that runs. Mine is chosen with the one harness picker (`HarnessSection`), scoped to what
 // I can run here: my keys and sign-ins, my server's passing models, and what the team holds.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Modal, Text } from '@varic/ui'
 import { devtoolsService } from '../../../services'
@@ -17,6 +18,7 @@ import { HolderBadge } from '../../../components/ConnectProvider/HolderBadge'
 import { HOLDER_LINE, LINE_BUTTON } from '../../../components/ConnectProvider/holderParts'
 import type { Who } from '../../../components/ConnectProvider/holderParts'
 import HarnessSection from '../Harness/HarnessSection'
+import type { HarnessStore } from '../Harness/harnessStore'
 
 function Value({ held, inUse }: { held: HeldHarness | null; inUse: boolean }) {
   if (!held) return <Text color="fg.muted" fontSize="13.5px">Not set up</Text>
@@ -33,6 +35,20 @@ async function teamHeld(): Promise<TeamHeld> {
   if (!keys.data || keys.at) throw new Error(keys.error || 'Back online to change the team’s harness.')
   const providers = keys.data.keys.map(k => k.provider).filter(p => p !== 'subscription')
   return { providers: [...new Set([...providers, ...(server.data?.connected ? ['endpoint'] : [])])], ws: keys.workspace }
+}
+
+/** The team's harnesses for the one picker: the built-ins and models as this computer lists them,
+ *  the team's own read from -- and written to -- the Varic server, on hosted workspace `ws`. */
+function teamStore(workspaceId: number, ws: number | null): HarnessStore {
+  return {
+    list: async () => {
+      const [here, team] = await Promise.all([devtoolsService.listHarnesses(null, workspaceId), teamService.harnesses()])
+      return { ...here, harnesses: [...here.harnesses.filter(h => h.is_builtin), ...team] }
+    },
+    create: data => teamService.createHarness(ws, data),
+    update: (id, data) => teamService.updateHarness(ws, id, data),
+    remove: id => teamService.deleteHarness(ws, id),
+  }
 }
 
 export function HarnessHolders({ workspaceId, workspace, onConnectTeam }: {
@@ -77,6 +93,7 @@ export function HarnessHolders({ workspaceId, workspace, onConnectTeam }: {
       <Flex flexShrink={0} gap="2px" justify="flex-end" align="center">{acts}</Flex>
     </Flex>
   const mine = state?.mine ?? null
+  const store = useMemo(() => teamStore(workspaceId, team?.ws ?? null), [workspaceId, team?.ws])
 
   return (
     <Flex direction="column" gap="12px" maxW="1000px">
@@ -97,7 +114,7 @@ export function HarnessHolders({ workspaceId, workspace, onConnectTeam }: {
         <Modal.Body>
           {choosing === 'team' && team
             ? <HarnessSection projectId={null} workspaceId={workspaceId} savedHarnessId={state?.team?.id ?? null}
-              team={{ providers: team.providers, workspace }}
+              team={{ providers: team.providers, workspace }} store={store}
               assign={id => teamService.saveHarness(team.ws, id)}
               onOpenProviders={onConnectTeam && (() => { setChoosing(null); onConnectTeam() })}
               onAssigned={() => { setChoosing(null); void load() }} />

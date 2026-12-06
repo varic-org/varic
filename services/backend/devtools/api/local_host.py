@@ -6,7 +6,8 @@ one box agent beside them.
     POST /api/devtools/host/local-box/          header `X-Varic-Host-Token`
       -> [{box_id, token}]
     POST /api/devtools/host/team-pass/          header `X-Varic-Host-Token`
-      {workspace, pass, reason} -> the `this-computer` status (never the pass)
+      {workspace, pass, reason} -> the `this-computer` status (never the pass) and `held`,
+      the workspace this process showed before
 
 `local-box` makes a "This computer" box for any workspace without one, then mints a NEW token
 for each and ends what the last agent held (`local_box.mint_local_token`), so the app calls it
@@ -33,7 +34,7 @@ from ninja.errors import HttpError
 from .. import agents_socket, api, local_box, team_link, this_computer
 from ..models import RunnerToken, WorkerHost, WorkerHostProject, Workspace
 from ..schemas import LocalBoxRow, LocalProjectRow
-from ..schemas.host import TeamPushIn, ThisComputerOut
+from ..schemas.host import TeamPushIn, TeamPushOut
 from .auth import require_host_token
 from .this_computer import status
 
@@ -84,6 +85,7 @@ def _team_pass(request, response: HttpResponse, data: TeamPushIn):
     if data.workspace is None and data.others:
         raise HttpError(400, 'Name the active workspace.')
     others = [o.dict(by_alias=True) for o in data.others]
+    before = team_link.current()
     dropped = team_link.push(
         data.workspace.dict() if data.workspace else None,
         data.team_pass.dict() if data.team_pass else None,
@@ -94,10 +96,10 @@ def _team_pass(request, response: HttpResponse, data: TeamPushIn):
         this_computer.adopt_untagged(data.workspace.id)
     this_computer.stop({**this_computer.strays(), **dropped})
     agents_socket.wake()  # Slack listens for every signed-in workspace
-    return status()
+    return {**status(), 'held': before.workspace_id if before else None}
 
 
 if getattr(settings, 'VARIC_HOST_TOKEN', ''):
-    router.post('/host/team-pass/', response=ThisComputerOut, auth=None)(_team_pass)
+    router.post('/host/team-pass/', response=TeamPushOut, auth=None)(_team_pass)
     router.post('/host/local-box/', response=list[LocalBoxRow], auth=None)(_local_box)
     router.get('/host/local-projects/', response=list[LocalProjectRow], auth=None)(_local_projects)

@@ -1,4 +1,4 @@
-// The team's AI keys, model server and default harness, changed from the app's own page (Settings › AI providers and Harness,
+// The team's AI keys, model server, harnesses and default harness, changed from the app's own page (Settings › AI providers and Harness,
 // "Everyone in <workspace>"), sent by lib/cloudwrite.js on the ACTIVE hosted workspace. The page
 // names an action and hands the fields; their shape is checked HERE and the request built from a
 // fixed table, so no path, method or other field can ride along.
@@ -18,6 +18,15 @@ const SECRET_MAX = 4096;
 const URL_MAX = 2048;
 const MODEL_MAX = 200;
 const HARNESS = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+// A team harness's id, as the server mints it; its fields as devtools/schemas/harnesses.py holds them.
+const TEAM_HARNESS = /^[0-9a-f]{32}$/;
+const [NAME_MAX, DESCRIPTION_MAX, MODEL_ID_MAX] = [100, 500, 100];
+// A reasoning effort as the catalog names one ('' for none).
+const EFFORT = /^[a-z]{0,16}$/;
+// devtools/harness/resolve.py `AGENT_MODEL_PERSONAS`.
+const PERSONAS = ['sherlock', 'bughunter', 'architect', 'auditor'];
+const HARNESS_FIELDS = ['name', 'description', 'worker_model', 'review_model', 'worker_effort', 'review_effort', 'premap_enabled',
+  'arch_review_enabled', 'agent_models'];
 
 const own = (o, key) => (Object.hasOwn(o, key) ? o[key] : undefined);
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -25,8 +34,8 @@ const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 const text = (v, max, required = false) => typeof v === 'string' && v.length <= max && !CONTROL.test(v) && (!required || !!v.trim());
 const ws = (id) => `/api/devtools/workspaces/${id}`;
 
-const ACTIONS = ['team-key-save', 'team-key-remove', 'team-server-test', 'team-server-save', 'team-server-remove', 'team-server-stop',
-  'team-harness-save', 'team-harness-clear'];
+const ACTIONS = ['team-key-save', 'team-key-remove', 'team-key-check', 'team-server-test', 'team-server-save', 'team-server-remove', 'team-server-stop',
+  'team-harness-save', 'team-harness-clear', 'team-harness-create', 'team-harness-update', 'team-harness-delete'];
 
 const isTeam = (args) => isObject(args) && ACTIONS.includes(own(args, 'action'));
 const workspaceId = (v) => Number.isSafeInteger(v) && v >= 1;
@@ -40,12 +49,34 @@ function server(args, extra) {
   return { base_url: url, token, model, ...extra };
 }
 
+const modelId = (v) => text(v, MODEL_ID_MAX, true) && !/\s/.test(v);
+
+/** A team harness as the page drew it: every field, each of its own shape, or null. */
+function harness(args) {
+  const f = Object.fromEntries(HARNESS_FIELDS.map((k) => [k, own(args, k)]));
+  const agents = f.agent_models;
+  // A description may run over lines; nothing else holds a control character.
+  const described = typeof f.description === 'string' && text(f.description.replace(/[\n\t]/g, ' '), DESCRIPTION_MAX);
+  if (!text(f.name, NAME_MAX, true) || !described || !modelId(f.worker_model) || !modelId(f.review_model)) return null;
+  if (![f.worker_effort, f.review_effort].every((e) => typeof e === 'string' && EFFORT.test(e))) return null;
+  if (typeof f.premap_enabled !== 'boolean' || typeof f.arch_review_enabled !== 'boolean') return null;
+  if (!isObject(agents) || !onlyKeys(agents, PERSONAS) || !Object.values(agents).every(modelId)) return null;
+  return { ...f, name: f.name.trim(), agent_models: Object.fromEntries(PERSONAS.filter((k) => Object.hasOwn(agents, k)).map((k) => [k, agents[k]])) };
+}
+
 // What a run or a status may say back: the server's own non-secret fields, nothing else.
 const pick = (keys) => (body) => (isObject(body) ? Object.fromEntries(keys.filter((k) => Object.hasOwn(body, k)).map((k) => [k, body[k]])) : null);
 const STATUS = pick(['connected', 'host', 'models', 'embedding_models', 'tool_support', 'compat', 'token_set', 'checks']);
 const RUN = pick(['run_id', 'state', 'seq', 'tested_model', 'requested_model', 'rows', 'error', 'verdict', 'blocking', 'unfinished',
   'unconfirmed', 'warnings', 'models', 'embedding_models', 'needs_model', 'requests', 'min_window', 'wire', 'queued_s', 'note']);
 const HARNESS_SET = pick(['harness_id', 'harness_name']);
+const ROW = pick(['id', 'team', 'is_builtin', ...HARNESS_FIELDS]);
+/** A harness row the server answered, when it is a team's: nothing else is handed to the page. */
+const teamRow = (body) => { const row = ROW(body); return row && TEAM_HARNESS.test(row.id ?? '') && row.team === true ? row : null; };
+const teamRows = (body) => (isObject(body) && Array.isArray(body.harnesses) ? { harnesses: body.harnesses.map(teamRow).filter(Boolean) } : null);
+// What the vendor said of a stored key: `ok` null when it could not be asked.
+const VERDICT = (body) => (isObject(body) && [true, false, null].includes(own(body, 'ok')) ? pick(['ok', 'at', 'error'])(body) : null);
+const DONE = (body) => (isObject(body) && body.ok === true ? { ok: true } : null);
 const STARTED = (body) => (isObject(body) && typeof body.run_id === 'string' && UUID.test(body.run_id) ? { run_id: body.run_id } : null);
 
 /** `{ workspace, build(workspaceId) → { method, pathname, body?, answer? } }`, or `{ refused }`.
@@ -71,6 +102,11 @@ function asked(args) {
     if (!onlyKeys(args, WITH(['provider'])) || !PROVIDER.test(provider ?? '') || provider === 'subscription') return refused;
     return { build: (id) => ({ method: 'DELETE', pathname: `${ws(id)}/ai-keys/${provider}/` }) };
   }
+  // Asks the vendor whether the team's stored key works; `changes: false`, nothing a pass carries moves.
+  if (action === 'team-key-check') {
+    if (!onlyKeys(args, WITH(['provider'])) || !PROVIDER.test(provider ?? '') || provider === 'subscription') return refused;
+    return { build: (id) => ({ method: 'POST', pathname: `${ws(id)}/ai-keys/${provider}/check/`, body: {}, answer: VERDICT, changes: false }) };
+  }
   if (action === 'team-server-test') {
     const stored = own(args, 'stored') ?? false;
     const body = onlyKeys(args, WITH(['base_url', 'token', 'model', 'stored'])) && typeof stored === 'boolean' && server(args, { stored });
@@ -90,6 +126,21 @@ function asked(args) {
   if (action === 'team-harness-clear') {
     return onlyKeys(args, WITH([])) ? { build: (id) => ({ method: 'PATCH', pathname: `${ws(id)}/`, body: { harness_id: '' }, answer: HARNESS_SET }) } : refused;
   }
+  // A team harness: made, changed or deleted in the drawn workspace (the query names it, so the
+  // server refuses a row of any other), by any active member.
+  const made = own(args, 'harness_id');
+  if (action === 'team-harness-create') {
+    const body = onlyKeys(args, WITH(HARNESS_FIELDS)) && harness(args);
+    return body ? { build: (id) => ({ method: 'POST', pathname: '/api/devtools/harnesses/', body: { ...body, workspace_id: id }, answer: teamRow }) } : refused;
+  }
+  if (action === 'team-harness-update') {
+    const body = onlyKeys(args, WITH(['harness_id', ...HARNESS_FIELDS])) && TEAM_HARNESS.test(made ?? '') && harness(args);
+    return body ? { build: (id) => ({ method: 'PUT', pathname: `/api/devtools/harnesses/${made}/?workspace_id=${id}`, body, answer: teamRow }) } : refused;
+  }
+  if (action === 'team-harness-delete') {
+    if (!onlyKeys(args, WITH(['harness_id'])) || !TEAM_HARNESS.test(made ?? '')) return refused;
+    return { build: (id) => ({ method: 'DELETE', pathname: `/api/devtools/harnesses/${made}/?workspace_id=${id}`, answer: DONE }) };
+  }
   if (action === 'team-server-remove') {
     return onlyKeys(args, WITH([])) ? { build: (id) => ({ method: 'DELETE', pathname: `${ws(id)}/endpoint/`, answer: STATUS }) } : refused;
   }
@@ -100,4 +151,4 @@ function asked(args) {
   return refused;
 }
 
-module.exports = { ask, isTeam, NOT_A_CHANGE, SWITCHED };
+module.exports = { ask, isTeam, teamRows, NOT_A_CHANGE, SWITCHED };

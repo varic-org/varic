@@ -71,6 +71,7 @@ class OnTheDesktop(_Link):
                     'vendors': ['anthropic', 'openai'],
                     'reason': '',
                     'expires_at': status.json()['team']['expires_at'],
+                    'github': None,
                 },
             },
         )
@@ -102,7 +103,14 @@ class OnTheDesktop(_Link):
         body = self.client.get(STATUS).json()
         self.assertEqual(body['workspace'], {'id': 7, 'name': 'Acme'})
         self.assertEqual(
-            body['team'], {'online': False, 'vendors': [], 'reason': 'offline', 'expires_at': None}
+            body['team'],
+            {
+                'online': False,
+                'vendors': [],
+                'reason': 'offline',
+                'expires_at': None,
+                'github': None,
+            },
         )
 
     def test_a_pass_for_another_workspace_than_the_pushed_one_is_refused(self):
@@ -120,12 +128,55 @@ class OnTheDesktop(_Link):
                     'vendors': [],
                     'reason': 'signed_out',
                     'expires_at': None,
+                    'github': None,
                 },
             },
         )
 
     def test_the_status_needs_a_session(self):
         self.assertEqual(self.client_class().get(STATUS).status_code, 401)
+
+    def new_worker(self):
+        """gunicorn's master replaced the one worker: the module as a fresh process has it."""
+        team_link._links, team_link._active = {}, None
+
+    def test_the_push_answers_what_this_worker_showed_before_it(self):
+        acme = {'workspace': {'id': 7, 'name': 'Acme'}, 'pass': a_pass()}
+        self.assertIsNone(self.push(acme).json()['held'])
+        self.assertEqual(self.push(acme).json()['held'], 7)
+        # The worker is replaced under the running app: the next push learns it held nothing.
+        self.new_worker()
+        again = self.push(acme)
+        self.assertIsNone(again.json()['held'])
+        self.assertNotIn(SECRET, again.content.decode())
+        self.assertTrue(self.client.get(STATUS).json()['team']['online'])
+
+    def test_a_new_worker_holding_no_pass_answers_signed_out_and_never_errors(self):
+        from ..factories import workspace_for
+
+        ws = workspace_for(User.objects.get(username='me'))
+        self.push({'workspace': {'id': 7, 'name': 'Acme'}, 'pass': a_pass()})
+        self.new_worker()
+        status = self.client.get(STATUS)
+        self.assertEqual(status.status_code, 200, status.content)
+        self.assertEqual(status.json()['workspace'], None)
+        self.assertEqual(status.json()['team']['reason'], 'signed_out')
+        harnesses = self.client.get(f'/api/devtools/harnesses/?workspace_id={ws.id}')
+        self.assertEqual(harnesses.status_code, 200, harnesses.content)
+        self.assertEqual(harnesses.json()['team_workspace'], None)
+        self.assertNotIn('team', harnesses.json()['key_sources'].values())
+        providers = self.client.get(f'/api/devtools/providers/?workspace_id={ws.id}')
+        self.assertEqual(providers.status_code, 200, providers.content)
+        self.assertIsNone(providers.json()['team_workspace'])
+
+    def test_the_providers_view_names_the_team_workspace_whose_key_is_spent_here(self):
+        from ..factories import workspace_for
+
+        ws = workspace_for(User.objects.get(username='me'))
+        self.push({'workspace': {'id': 7, 'name': 'Acme'}, 'pass': a_pass()})
+        view = self.client.get(f'/api/devtools/providers/?workspace_id={ws.id}').json()
+        self.assertEqual(view['team_workspace'], {'id': 7, 'name': 'Acme'})
+        self.assertNotEqual(ws.name, 'Acme')  # this computer's own record is not the team's name
 
 
 @skipIf(TOKEN, 'hosted profile only')

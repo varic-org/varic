@@ -20,6 +20,7 @@ from . import (
     agents_slack_tools,
     execution,
     host_work,
+    provider_models,
 )
 from .models import AgentStep, AgentTurn, HostWork
 
@@ -113,6 +114,22 @@ def started_by(turn) -> str:
     return f'(Started by {what}. Nobody typed this; your reply is kept in this chat.)'
 
 
+def _fields(turn) -> dict:
+    """What a turn runs with: the agent as it is, the turn's own settings over it."""
+    return {**{k: getattr(turn.agent, k) for k in agents.EDITABLE}, **turn.settings}
+
+
+def remember_model(turn) -> None:
+    """A turn that ended done: its model joins the picker's "Used before" (a gateway's models
+    only), under the provider `spec` ran it on -- the agent's, or with none the default's."""
+    fields = _fields(turn)
+    agent = turn.agent
+    provider = fields['provider'] or agents_login.pick(execution.of_agent(agent), '')
+    provider_models.record_use(
+        agent.workspace, provider, fields.get('model') or '', turn.sent_by, agent
+    )
+
+
 def spec(work: HostWork) -> dict:
     """H8: the turn to run. Marks it running: the box has it now."""
     turn = turn_of(work)
@@ -120,7 +137,7 @@ def spec(work: HostWork) -> dict:
         raise LookupError('This turn is gone.')
     ctx = execution.of_work(work)
     agent, project = turn.agent, ctx.project
-    fields = {**{k: getattr(agent, k) for k in agents.EDITABLE}, **turn.settings}
+    fields = _fields(turn)
     try:
         login = agents_login.for_box(
             ctx, fields['provider'], work=work, model=fields.get('model') or ''
@@ -128,7 +145,7 @@ def spec(work: HostWork) -> dict:
     except ValueError as exc:
         raise LookupError(str(exc)) from None
     if login is None:
-        raise LookupError(f'There is no {fields["provider"] or "model"} login for this agent.')
+        raise LookupError(agents_login.no_login(ctx, fields['provider']))
     fields['provider'] = login['provider']
     if login['provider'] == 'endpoint' and not agents_login.thinks(ctx, fields.get('model')):
         fields['effort'] = ''  # Pi marks a model with a level as reasoning; a plain one may 400
@@ -165,8 +182,11 @@ def spec(work: HostWork) -> dict:
     fields['instructions'] = '\n\n'.join(
         filter(None, [job and f'## Your job\n{job}', note, grounded, tools, HONEST])
     )
+    # The provider it runs on is kept on the turn: the agent may be moved to another later.
     AgentTurn.objects.filter(pk=turn.pk, status=Status.QUEUED).update(
-        status=Status.RUNNING, started_at=timezone.now()
+        status=Status.RUNNING,
+        started_at=timezone.now(),
+        settings={**turn.settings, 'provider': login['provider']},
     )
     past = agent.turns.filter(session=turn.session, id__lt=turn.id, status=Status.DONE).order_by(
         'id'

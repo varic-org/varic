@@ -59,6 +59,15 @@ const page = (over) => decodeURIComponent(gate.blockUrl({ ...base, ...over }).sp
 const buttons = (html) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 const words = (html) => html.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+test('the block is drawn in the chosen palette, Iris when none was picked', () => {
+  assert.match(page({ kind: 'older' }), /background:#FDFDFE;color:#171A2C/);
+  assert.match(page({ kind: 'older', dark: true }), /background:#0F1017;color:#EDEEF5/);
+  assert.match(page({ kind: 'older', palette: 'classic' }), /background:#FFFFFF;color:#151310/);
+  const classicDark = page({ kind: 'older', dark: true, palette: 'classic' });
+  assert.match(classicDark, /background:#0F1113;color:#E4E6E9/);
+  assert.match(classicDark, /button\.go\{background:#4A9470;color:#F4F5F6\}/);
+});
+
 test('the block, app too old: update and download, or change server', () => {
   const html = page({ kind: 'older' });
   assert.match(words(html), /Update Varic to use this server/);
