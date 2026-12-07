@@ -6,7 +6,9 @@ Drop the app icon here — electron-builder picks these up automatically by name
 - `icon.ico`  — Windows (multi-size)
 - `icon.png`  — Linux AppImage, 512×512
 
-Source: the **varic mark** (#2 / dark variant) on a solid app-icon tile.
+`icon.png` (and `assets/icon.png`) are rendered from the brand vector by
+`python infra/scripts/gen_desktop_icon.py` — indigo mark on a white tile, on the macOS icon grid —
+then `icon.ico` by `python infra/scripts/gen_desktop_ico.py`. Do not hand-edit them.
 See `packages/ui/src/assets/brand/README.md` for the full brand map.
 
 ## What else lands here at build time (gitignored)

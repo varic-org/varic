@@ -40,11 +40,11 @@ function buildTrayMenu(ctx) {
     { label: statusLine(ctx.lastSnapshot), enabled: false },
     { type: 'separator' },
   ];
-  // Only appears once a newer signed version is detected. Clicking opens the
-  // download page in the browser (the user downloads + reinstalls manually).
+  // Only appears once a newer signed version is detected. Clicking installs it once it is
+  // downloaded (lib/shell-install.js), else opens the download page.
   const shellUpdate = updates.shellUpdateAvailable();
   if (shellUpdate) {
-    items.push({ label: `Download update (v${shellUpdate.version})…`, click: () => ctx.openDownloadPage() });
+    items.push({ label: shellUpdate.ready ? `Update to v${shellUpdate.version}` : `Download update (v${shellUpdate.version})…`, click: () => ctx.installShellUpdate() });
     items.push({ type: 'separator' });
   }
   items.push({ label: 'Open varic', click: () => ctx.showWindow() });

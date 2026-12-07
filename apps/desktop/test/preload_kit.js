@@ -45,7 +45,7 @@ const SURFACE = {
   appVersion: 'app-version', server: 'server', servers: 'servers', serverVersion: 'server-version', switchServer: 'switch-server', chooseServer: 'choose-server', forgetServer: 'forget-server', start: 'start', stop: 'stop', restart: 'restart', status: 'status',
   recentLogs: 'recent-logs', setDebug: 'set-debug', revealLogFile: 'reveal-log-file', getLogBundle: 'get-log-bundle',
   runnerControl: 'runner-control',
-  getShellUpdate: 'get-shell-update', openDownloadPage: 'open-download-page', getUiUpdate: 'get-ui-update',
+  getShellUpdate: 'get-shell-update', openDownloadPage: 'open-download-page', installShellUpdate: 'install-shell-update', getUiUpdate: 'get-ui-update',
 };
 const SUBSCRIBERS = ['onLog', 'onStatus', 'onShellUpdate', 'onUiUpdate', 'onCloudChanged'];
 // What the bridge offered when the shell stored project secrets and proxied the hosted

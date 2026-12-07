@@ -112,6 +112,8 @@ const api = {
     return () => ipcRenderer.removeListener('shell-update-available', handler);
   },
   openDownloadPage: () => ipcRenderer.invoke('open-download-page'),
+  // Update pressed: install the downloaded update, or open the download page when it cannot.
+  installShellUpdate: () => ipcRenderer.invoke('install-shell-update'),
   // Same-session UI OTA. getUiUpdate PULLS the staged version (mount-after-detect
   // race); onUiUpdate subscribes to the push and RETURNS an unsubscribe fn (like
   // onLog/onStatus) so a remounting banner doesn't leak listeners.

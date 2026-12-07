@@ -6,9 +6,10 @@ WHY A SCRIPT AND NOT FOUR COMMITTED BLOBS NOBODY CAN REDRAW. The mark's vector s
 hand-exported PNGs would be four copies of it that drift the day the brand does, with no way
 to tell which one is stale. Running this reproduces every byte from the vector.
 
-WHY #7D7AFF AND NOT #5E5CE6. The brand is flat indigo (packages/ui `brand.solid`): #5E5CE6 on
-a light ground, #7D7AFF on a dark one. The tile is #0B2239, so the mark takes the dark-ground
-value: 4.68:1, over the 3:1 WCAG 1.4.11 sets for a meaningful graphic. One flat fill at every
+WHITE TILE, #5E5CE6 MARK -- the desktop app icon's pair (gen_desktop_icon.py). The brand is
+flat indigo (packages/ui `brand.solid`): #5E5CE6 on a light ground, #7D7AFF on a dark one. The
+tile is white, so the mark takes the light-ground value: 4.9:1, over the 3:1 WCAG 1.4.11 sets
+for a meaningful graphic. One flat fill at every
 size -- the brand has no gradient.
 
 Rendered through headless Chromium rather than a rasteriser library: Chromium is what actually
@@ -35,10 +36,9 @@ ROOT = Path(__file__).resolve().parents[2]
 VECTOR = ROOT / 'packages/ui/src/assets/brand/varic-mark.svg'
 OUT_DIR = ROOT / 'apps/extension/icons'
 
-# The tile, taken from the desktop app icon (apps/desktop/build/icon.png) so the toolbar
-# button, the dock icon and the panel header are the same object at three sizes.
-NAVY = '#0B2239'
-MARK = '#7D7AFF'
+# The desktop app icon's tile and mark, so the toolbar button and the dock icon match.
+TILE = '#FFFFFF'
+MARK = '#5E5CE6'
 # 22.3% of the edge -- measured off the desktop icon's corner radius, expressed as a ratio so
 # every size gets the same silhouette instead of a radius that looks right at one of them.
 RADIUS_RATIO = 0.223
@@ -74,7 +74,7 @@ def page(size: int, path_d: str) -> str:
 </style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 180 180">
-  <rect width="180" height="180" rx="{180 * RADIUS_RATIO:.2f}" fill="{NAVY}"/>
+  <rect width="180" height="180" rx="{180 * RADIUS_RATIO:.2f}" fill="{TILE}"/>
   <path fill-rule="evenodd" fill="{MARK}" d="{path_d}"/>
 </svg>
 </body></html>"""

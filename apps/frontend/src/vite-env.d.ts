@@ -148,9 +148,13 @@ interface VaricBridge {
   // AI providers → Remove the Claude API key ('anthropic') or sign out of a subscription.
   clearProjectCredential?: (projectId: number, kind: 'anthropic' | 'claude' | 'codex') =>
     Promise<{ ok: boolean; live?: boolean; error?: string }>
-  getShellUpdate: () => Promise<{ version: string } | null>
-  onShellUpdate: (cb: (info: { version: string }) => void) => () => void
+  // `ready`: the update is downloaded and verified, so installShellUpdate installs it.
+  getShellUpdate: () => Promise<{ version: string; ready?: boolean } | null>
+  onShellUpdate: (cb: (info: { version: string; ready?: boolean }) => void) => () => void
   openDownloadPage: () => Promise<void>
+  // Install the downloaded update (quits the app), or open the download page when it cannot.
+  // Absent on a shell older than this page.
+  installShellUpdate?: () => Promise<{ ok: boolean; how?: string; reason?: string }>
   // Same-session UI OTA: pull the staged bundle version + subscribe to the push.
   // onUiUpdate returns an unsubscribe fn (call it in effect cleanup).
   getUiUpdate: () => Promise<{ version: string } | null>

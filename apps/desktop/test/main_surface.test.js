@@ -31,7 +31,7 @@ test('main.js registers these channels, in this order', () => {
     'pick-folder', 'set-project-token', 'generate-subscription-token-pending', 'cancel-pending-token',
     'generate-subscription-token', 'cancel-subscription-token',
     'generate-workspace-subscription-token', 'cancel-workspace-subscription-token', 'open-external', 'open-folder', 'cloud-projects', 'cloud-read', 'cloud-account', 'open-cloud', 'cloud-sign-out', 'cloud-project-write',
-    'get-config', 'app-version', 'server', 'servers', 'server-version', 'switch-server', 'choose-server', 'forget-server', 'get-shell-update', 'open-download-page', 'get-ui-update',
+    'get-config', 'app-version', 'server', 'servers', 'server-version', 'switch-server', 'choose-server', 'forget-server', 'get-shell-update', 'open-download-page', 'install-shell-update', 'get-ui-update',
     'start', 'stop', 'restart', 'status', 'recent-logs', 'set-debug', 'reveal-log-file', 'get-log-bundle',
     'runner-control', 'pick-project-folder', 'init-git-repo', 'add-project', 'project-deleted',
   ]);

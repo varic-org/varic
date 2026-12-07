@@ -104,7 +104,7 @@ curl -fsSL https://varic.example.com/box/install.sh | sudo sh -s -- --token vbx_
 | `/usr/local/bin/varic` | The CLI, always the current release's. |
 
 ```
-varic status | version | update | rollback | start | worker add | logs [-f] [service] | backup | restore-backup FILE | set-domain | admin-reset EMAIL | help
+varic status | version | update | rollback | start | worker add | logs [-f] [service] | backup | restore-backup FILE | set-domain | admin-reset EMAIL | uninstall | help
 ```
 
 ### From a clone (retired)
@@ -407,7 +407,8 @@ the server; that is not automated.
 
 ### Restore onto a fresh server
 
-As root, on a new server with the DNS record moved to it:
+As root, on a new server with the DNS record moved to it. The archive is any backup — the
+daily ones, or the final `/root/varic-final-<UTC time>.tar.gz` that `varic uninstall` writes:
 
 ```bash
 mkdir /root/restore && tar -xzf /path/to/<ts>.tar.gz -C /root/restore
@@ -462,3 +463,40 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | `update failed before the new stack started` | Run the rollback it prints, then fix the cause. Do not restart single containers in between. |
 | Lost the admin password | `sudo varic admin-reset ops@example.com` asks for a new one twice (hidden) when run at a terminal; one the server's password rules refuse is asked for again, with the reason. When its input or output is not a terminal (a script, `PW=$(sudo varic admin-reset ...)`) it generates one and prints it once. |
 | `.env.prod is for 'x', not 'y'` | Setup never rewrites `.env.prod`. Use the original `--domain`, or edit `VARIC_DOMAIN` (and the URLs that carry it) by hand. |
+
+---
+
+## 10. Uninstalling
+
+```bash
+sudo varic uninstall               # asks you to type the server's domain (or IP for a trial)
+sudo varic uninstall --keep-data   # keep the database, config and certificate for a reinstall
+sudo varic uninstall --yes         # no question: for a script
+```
+
+Before anything is touched it refuses when docker is not answering, when a compose project
+named `varic` runs from anywhere but `/opt/varic/releases`, or when `VARIC_DATA_DIR` is inside
+`/opt/varic`. Then, in order: a backup to `/root/varic-final-<UTC time>.tar.gz` (0600) — the
+only backup that survives, since `/var/lib/varic/backups` goes with `/var/lib/varic`. A failed
+backup removes nothing; `--no-backup` skips it, and so does a re-run after `/etc/varic` is gone.
+Next a worker on the same machine (`varic-box uninstall`, `--keep-data` passed through). Then the daily backup timer, the
+`varic` compose project's containers, network and images (by label and exact repo; `postgres`
+and `redis` only when nothing else uses them), the worker isolation guard, the certificate's
+renew hook and the certificate, `/etc/varic`, `/var/lib/varic`, and last `/opt/varic` and
+`/usr/local/bin/varic`.
+
+`--keep-data` keeps every `varic_*` volume, `/etc/varic` (with a `kept-data` note) and
+`/var/lib/varic`, and the certificate. The install command with the same domain brings the
+server back on that data. The installer refuses when the kept database volume is gone (restore
+the final backup, or `sudo rm -r /etc/varic /var/lib/varic` to start over) or comes from a
+newer varic than it installs. To drop kept data later, the summary prints the exact commands:
+`docker volume rm` with the kept `varic_*` names, `rm -r /etc/varic /var/lib/varic`, and
+`certbot delete --cert-name <domain>`.
+
+Never removed, and listed at the end with the command for each: docker, certbot, cosign,
+`/swapfile`, `/etc/apt/apt.conf.d/90varic-lock-wait`, `/var/www/certbot`, other certificates,
+and a `VARIC_DATA_DIR` outside `/var/lib/varic` (no remove command when it is a system
+directory or a migrated clone's). A step that fails keeps `/opt/varic` and the `varic` command,
+and a failed docker step also keeps `/etc/varic` and `/var/lib/varic` with the volumes: fix the
+cause and run `sudo varic uninstall` again to finish. A symlinked `/opt/varic` loses only the
+link; the directory it pointed to is listed.

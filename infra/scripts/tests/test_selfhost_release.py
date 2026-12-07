@@ -287,7 +287,7 @@ class VaricWorkerCommand(unittest.TestCase):
             os.path.join(ROOT, 'infra', 'selfhost', 'varic'),
             os.path.join(self.tmp, 'infra', 'selfhost'),
         )
-        for f in ('lib', 'env', 'preflight', 'tls', 'backup', 'trial'):
+        for f in ('lib', 'env', 'preflight', 'tls', 'backup', 'trial', 'uninstall'):
             open(os.path.join(lib, f + '.sh'), 'w').close()
         with open(os.path.join(lib, 'release.sh'), 'w') as fh:
             fh.write(

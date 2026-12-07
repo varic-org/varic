@@ -15,7 +15,32 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.5 — 2026-12-07
+
+Update installs the desktop app, outdated workers are flagged, and `varic uninstall`
+
+### Added
+- Update in the desktop app installs the new version. The app downloads and verifies it in
+  the background; on Windows and a Linux AppImage Update installs and restarts, on macOS it
+  opens the disk image to drag into Applications. Anything that cannot install opens the
+  download page. Takes effect from the next release onward.
+- Every page says when a worker runs another release than its server. Admins get Open Workers
+  to reinstall it; others are told to ask a workspace admin.
+- The desktop app says when it is older than its server and offers Update.
+- `sudo varic uninstall` removes a self-hosted server from a machine. It writes a final backup
+  first and removes nothing if the backup fails; `--keep-data` keeps the data.
+
+### Changed
+- The desktop app, tray and Chrome extension icons are a white tile with the indigo mark.
+  The Chrome extension is now 1.0.2.
+
+### Fixed
+- The server installer pulls the public images past an expired registry token and when it
+  runs with no home folder set, so `varic update` no longer fails on either.
+
 ## 1.0.4 — 2026-12-06
+
+OpenRouter as an AI provider, team harnesses and GitHub in AI Chat
 
 ### Added
 - OpenRouter is a full AI provider. Connect it in Settings › AI providers, then pick an

@@ -14,6 +14,9 @@ import WorkspaceSwitcher from './WorkspaceSwitcher'
 // chip slot.
 import { RunRepoControl } from '../../pages/DevToolsPage/HowToRunTab/RunRepoControl'
 import { UpdateBanner } from './UpdateBanner'
+import { updateApp } from '../../utils/updateApp'
+import { WorkersBehindBanner } from '../../components/WorkersBehindBanner'
+import { AppBehindBanner } from '../../components/AppBehindBanner'
 import { ServerChip } from '../../components/ServerChip'
 import { isCloudWindowHost, isFixedUserHost } from '../../utils/runnerStatus'
 import { logoutLane } from '../../utils/cloudAccount'
@@ -23,12 +26,18 @@ import { Sun, Moon, Users, Bug, Puzzle } from '@varic/ui/icons'
 // to the web app by checking for the Electron preload bridge.
 const isDesktop = typeof window !== 'undefined' && !!window.varic
 
+function updateLabel(u: { version: string; ready?: boolean }): string {
+  return u.ready && window.varic?.installShellUpdate
+    ? `Update to v${u.version} — installs it and restarts Varic`
+    : `Update to v${u.version} — opens the download page`
+}
+
 export default function Nav() {
   const { colorMode, toggleColorMode } = useColorMode()
   const navigate = useNavigate()
   const { markConnected } = useCloudSessionControls()
   const { open: debugOpen, toggle: toggleDebug } = useDebugDrawer()
-  const [update, setUpdate] = useState<{ version: string } | null>(null)
+  const [update, setUpdate] = useState<{ version: string; ready?: boolean } | null>(null)
   // Same-session UI OTA: a staged bundle → the Reload banner. Pull-on-mount covers
   // detection before React loaded; the subscription covers detection after. "Later"
   // dismisses for this session (the staged bundle still applies on next relaunch).
@@ -46,7 +55,7 @@ export default function Nav() {
   useEffect(() => {
     if (!isDesktop) return
     window.varic?.getShellUpdate?.()
-      .then((u) => { if (u?.version) setUpdate({ version: u.version }) })
+      .then((u) => { if (u?.version) setUpdate({ version: u.version, ready: u.ready }) })
       .catch(() => {})
     const off = window.varic?.onShellUpdate?.((info) => { if (info?.version) setUpdate(info) })
     // A shell older than this page hands back no unsubscribe (the page updates on its own).
@@ -258,10 +267,10 @@ export default function Nav() {
           </Tooltip>
         )}
         {isDesktop && update && (
-          <Tooltip label={`Update to v${update.version} — opens the download page`}>
+          <Tooltip label={updateLabel(update)}>
             <Button
               variant="plain"
-              onClick={() => window.varic?.openDownloadPage?.()}
+              onClick={updateApp}
               aria-label={`Update to v${update.version}`}
               px="8px"
               py="4px"
@@ -307,6 +316,8 @@ export default function Nav() {
         )}
       </Flex>
     </Flex>
+    {isDesktop && <AppBehindBanner />}
+    <WorkersBehindBanner />
     </>
   )
 }

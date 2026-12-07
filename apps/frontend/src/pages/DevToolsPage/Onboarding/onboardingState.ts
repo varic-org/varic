@@ -359,6 +359,29 @@ export function versionNotice(
   return { strong, text: `${said} ${then}`, reinstall: admin }
 }
 
+/** The strip under the header on every page while a workspace worker runs another release
+ *  than its server: a server update (`varic update`) does not reach its workers, and a notice
+ *  only in Settings › Worker went unread. Null when every worker matches (or never connected).
+ *  `key` changes when the server or the set of workers behind does, so "Later" lasts until then. */
+export function workersBehindBanner(
+  boxes: (Pick<BoxRow, 'id' | 'name' | 'online' | 'enrolled'> & VersionFields)[],
+  admin: boolean,
+): { strong: boolean; text: string; action: string | null; key: string } | null {
+  const off = boxes.filter(b => versionNotice(b, admin) !== null)
+  if (!off.length) return null
+  const server = off[0].server_version
+  const strong = off.some(b => b.version_state === 'incompatible')
+  const who = off.length === 1 ? `Worker ${off[0].name} runs v${off[0].agent_version}` : `${off.length} workers run another release`
+  const tail = admin ? 'Reinstall to update.' : 'Ask a workspace admin to reinstall.'
+  const risk = !strong ? '' : off.length === 1 ? ' Work on it may fail until then.' : ' Work on them may fail until then.'
+  return {
+    strong,
+    text: `This server is now v${server}. ${who}. ${tail}${risk}`,
+    action: admin ? 'Open Workers' : null,
+    key: `${server}:${off.map(b => `${b.id}@${b.agent_version}`).sort().join(',')}`,
+  }
+}
+
 /** The version a box's caption names: `vX`, `version unknown`, or '' for a box that never
  *  connected and for "This computer". */
 export function versionLabel(b: Pick<BoxRow, 'agent_version' | 'version_state' | 'last_seen_at' | 'this_computer'>): string {

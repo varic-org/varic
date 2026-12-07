@@ -116,3 +116,25 @@ test('the ops console reads the server verdict, never re-derives it', () => {
   assert.match(shell, /on another version/)
   assert.doesNotMatch(shell, /v !== server/)
 })
+
+test('a worker behind its server puts a banner on every page; an admin gets the way to it', () => {
+  assert.equal(S.workersBehindBanner([box(), box({ this_computer: true, version_state: 'differs' })], true), null)
+  assert.equal(S.workersBehindBanner([box({ enrolled: false, version_state: 'differs' })], true), null, 'never connected')
+  const one = S.workersBehindBanner([box({ id: 1, agent_version: '0.2.46', version_state: 'differs' })], true)
+  assert.equal(one.text, 'This server is now v0.2.47. Worker box-a runs v0.2.46. Reinstall to update.')
+  assert.equal(one.action, 'Open Workers')
+  assert.equal(one.strong, false)
+  const two = S.workersBehindBanner([
+    box({ id: 1, agent_version: '0.2.46', version_state: 'differs' }),
+    box({ id: 2, name: 'box-b', agent_version: '0.1.9', version_state: 'incompatible' }),
+  ], false)
+  assert.equal(two.text, 'This server is now v0.2.47. 2 workers run another release. Ask a workspace admin to reinstall. Work on them may fail until then.')
+  assert.equal(two.action, null)
+  assert.equal(two.strong, true)
+  assert.notEqual(one.key, two.key, '"Later" ends when the set behind changes')
+})
+
+test('the banner is mounted in the header every signed-in page draws', () => {
+  const nav = read('apps/frontend/src/design-system/components/Nav.tsx')
+  assert.match(nav, /<WorkersBehindBanner \/>/)
+})

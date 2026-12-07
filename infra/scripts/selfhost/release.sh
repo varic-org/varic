@@ -81,6 +81,20 @@ setup_release() {
   ensure_memory
   require_ports_free
   [ "$trial" = 1 ] || check_dns "$domain" "$skip_dns"
+  # What `varic uninstall --keep-data` kept (uninstall.sh). Its env file is still here, so the
+  # check above already held this install to the same domain.
+  if [ -f "$ETC/kept-data" ]; then
+    local kept_v kept_at
+    kept_v="$(env_get "$ETC/kept-data" version)"
+    kept_at="$(env_get "$ETC/kept-data" at)"
+    docker volume inspect varic_postgres_data >/dev/null 2>&1 || die "the data \`varic uninstall --keep-data\` kept is gone (docker volume varic_postgres_data).
+  Restore: /root/varic-final-*.tar.gz (docs/SELF_HOSTING.md, Restore onto a fresh server).
+  Start over: sudo rm -r /etc/varic /var/lib/varic, then re-run."
+    if [ "$kept_v" != "$(version_of .)" ] && [ "$(printf '%s\n%s\n' "$kept_v" "$(version_of .)" | sort -V | tail -n1)" = "$kept_v" ]; then
+      die "this data is from varic $kept_v, newer than $(version_of .): install $kept_v or newer: curl -fsSL https://get.varic.ai/v/$kept_v | sudo sh -s -- <the same options>"
+    fi
+    say "picking up the data kept on $kept_at (varic $kept_v)"
+  fi
   # A database volume left by an earlier install (same compose project, `varic_postgres_data`)
   # holds THAT install's password: with this install's fresh env, migrate died in a bare
   # psycopg2 traceback (first stranger install, 2026-11-30). Only a first install can meet it — a restore
@@ -141,6 +155,7 @@ setup_release() {
 EOF
   box_script_check "$domain"
   : >"$OPT/.installed"
+  rm -f "$ETC/kept-data"
   if [ "$box" = 1 ]; then
     ( box_add ) || warn "the worker on this machine did not install (above); the server is fine. Again: sudo varic worker add"
   fi

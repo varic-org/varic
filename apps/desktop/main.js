@@ -211,6 +211,7 @@ const ctx = hostctx.makeHostContext({
   appRoot: __dirname,
   appDir: APP_DIR,
   uiCacheDir: UI_CACHE_DIR,
+  shellCacheDir: path.join(APP_DIR, 'shell-update'),
   shellContractVersion: SHELL_CONTRACT_VERSION,
   shellUiVersion: SHELL_UI_VERSION,
   uiManifestUrl: SERVER.uiManifestUrl,
@@ -227,17 +228,19 @@ const ctx = hostctx.makeHostContext({
   appVersion: app.getVersion(),
   safeStorage, dialog, shell, session, Notification, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, nativeTheme,
   log: forwardLog, send, showWindow, quitApp,
+  relaunchAs: (execPath) => app.relaunch({ execPath }),
   getWin: () => win,
   getSupervisor: () => supervisor,
   getRuntime: () => runtime,
   getHostToken: () => hostToken,
   getLastSnapshot: () => lastSnapshot,
 });
+ctx.installShellUpdate = () => updates.installShellUpdate(ctx);
 
 // ===========================================================================
 // IPC SURFACE — every channel the renderer can reach, in one block.
 //
-// 38 channels: 37 `handle` (five of them — 'cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out' — inside
+// 39 channels: 38 `handle` (five of them — 'cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out' — inside
 // lib/cloudview.js and lib/cloudread.js, and 'cloud-project-write' inside lib/cloudwrite.js) + 1
 // `on`. The page reaches the backend over HTTP for everything else, and no project secret is
 // stored in this process. The bodies live in lib/; what is load-bearing HERE is the channel
@@ -323,6 +326,7 @@ ipcMain.handle('forget-server', (e, args) => (fromAppWindow(e) ? server.forget(B
 // 'shell-update-available'.
 ipcMain.handle('get-shell-update', () => updates.shellUpdateAvailable());
 ipcMain.handle('open-download-page', () => shell.openExternal(SERVER.downloadPageUrl));
+ipcMain.handle('install-shell-update', () => ctx.installShellUpdate());
 
 // Same-session UI OTA: the renderer PULLS on mount (covers the case where the
 // bundle was staged before React loaded); updates.scheduleOtaCheck also PUSHES via

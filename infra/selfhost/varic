@@ -20,6 +20,7 @@ varic: this self-hosted varic server. Commands that change it need sudo.
   varic restore-backup FILE         replace the database and data with that backup
   varic set-domain --domain D --email E [--skip-dns-check]   move a trial server to a domain, HTTPS
   varic admin-reset EMAIL           set a new password for that admin (asks for it, hidden)
+  varic uninstall [--keep-data] [--no-backup] [--yes]   remove varic from this machine (takes a backup first)
   varic help                        this list
 EOF
 }
@@ -35,6 +36,7 @@ export VARIC_BACKUP_DIR="${VARIC_ROOT:-}/var/lib/varic/backups"
 . infra/scripts/selfhost/backup.sh
 . infra/scripts/selfhost/trial.sh
 . infra/scripts/selfhost/release.sh
+. infra/scripts/selfhost/uninstall.sh
 
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
@@ -45,6 +47,8 @@ case "$cmd" in
     mkdir -p "$OPT"
     exec 9>"$OPT/.lock"
     flock -n 9 || die "another varic install, update or command is running" ;;
+  # Not created when it is not there: nothing to lock, and nothing to leave behind.
+  uninstall) [ ! -d "$OPT" ] || { exec 9>"$OPT/.lock"; flock -n 9 || die "another varic install, update or command is running"; } ;;
 esac
 case "$cmd" in
   status) status_release ;;
@@ -75,6 +79,7 @@ case "$cmd" in
     restore_backup "${1:?usage: varic restore-backup /var/lib/varic/backups/<ts>.tar.gz}"
     say "the app is still stopped: start it with sudo varic start" ;;
   set-domain) set_domain "$@" ;;
+  uninstall) uninstall_server "$@" ;;
   admin-reset)
     require_root
     admin_reset "${1:?usage: varic admin-reset <email>}" ;;

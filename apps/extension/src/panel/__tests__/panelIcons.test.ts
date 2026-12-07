@@ -38,11 +38,11 @@ describe('the header mark is the brand vector', () => {
   /**
    * FILL, NOT `currentColor`. Every other glyph in panelIcons.ts inherits the color of the
    * control it sits in — that is how a pressed mode button tints its icon. The mark must not:
-   * it sits on its own navy tile and is the one thing in the panel that is never restyled by
+   * it sits on its own white tile and is the one thing in the panel that is never restyled by
    * its surroundings.
    */
   it('paints itself in the brand indigo rather than inheriting', () => {
-    expect(BRAND.mark).toBe('#7D7AFF')
+    expect(BRAND.mark).toBe('#5E5CE6')
     expect(MARK).toContain(`fill="${BRAND.mark}"`)
     expect(MARK).not.toContain('currentColor')
   })

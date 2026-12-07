@@ -39,8 +39,8 @@ export const PANEL_TOKENS = `
   --pick-line: ${WASHES.accentLine};
 
   /* THE LOGO'S TILE, and the only brand colour in the panel — see BRAND in ui/tokens.ts for
-     why it is deliberately not reconciled with --pick. Navy is the mark; green is a control. */
-  --brand-navy: ${BRAND.navy};
+     why it is deliberately not reconciled with --pick. Indigo is the mark; green is a control. */
+  --brand-tile: ${BRAND.tile};
 
   --ok: ${PALETTE.ok};
   --ok-wash: ${WASHES.okWash};

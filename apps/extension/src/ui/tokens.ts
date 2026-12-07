@@ -172,22 +172,22 @@ export const WASHES = {
  * THE MARK'S OWN TWO COLOURS, and the only pair in this file that is not the panel's palette.
  *
  * Everything else here is the mock's light chrome. These two are the PRODUCT's identity — the
- * same navy tile and indigo glyph the desktop app puts in the dock and the toolbar button puts
+ * same white tile and indigo glyph the desktop app puts in the dock and the toolbar button puts
  * beside the address bar — and they are deliberately not reconciled with `--pick`. A logo that
  * gets repainted to match the surface it lands on stops being a logo; the panel's green stays
  * the colour of things you can press.
  *
- * FLAT, AND THE DARK-GROUND VALUE. The brand is flat indigo (packages/ui `brand.solid`):
- * #5E5CE6 on a light ground, #7D7AFF on a dark one. The tile is dark, so the glyph takes the
- * second: 4.68:1 on #0B2239, over the 3:1 WCAG 1.4.11 sets for a meaningful graphic (#5E5CE6
- * there is 3.19:1). The toolbar icons are drawn the same way —
+ * FLAT, AND THE LIGHT-GROUND VALUE. The brand is flat indigo (packages/ui `brand.solid`):
+ * #5E5CE6 on a light ground, #7D7AFF on a dark one. The tile is white, so the glyph takes the
+ * first: 4.9:1, over the 3:1 WCAG 1.4.11 sets for a meaningful graphic. The toolbar icons are
+ * drawn the same way —
  * see infra/scripts/gen_extension_icons.py.
  */
 export const BRAND = {
-  /** The tile. 14.42:1 against the panel's #F4F2ED paper. */
-  navy: '#0B2239',
-  /** The glyph on that tile. 4.68:1. */
-  mark: '#7D7AFF',
+  /** The tile. Barely off the panel's #F4F2ED paper, so it carries a --panel-line hairline. */
+  tile: '#FFFFFF',
+  /** The glyph on that tile. 4.9:1. */
+  mark: '#5E5CE6',
 } as const
 
 /**

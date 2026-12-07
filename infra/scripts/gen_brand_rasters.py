@@ -7,17 +7,14 @@ brand is flat indigo -- packages/ui's `brand.solid`: #5E5CE6 on a light ground, 
 dark one -- and the artwork was teal. This repaints the mark and nothing else: every pixel
 keeps its alpha, so the edges stay as they were drawn and nothing moves.
 
-Three kinds of file:
+Two kinds of file (the app, tray and extension icons are drawn from the vector instead:
+gen_desktop_icon.py, gen_extension_icons.py):
 
   logo    the mark and the wordmark side by side. Columns up to MARK_RIGHT are the mark (the
           two are separated by empty columns); the wordmark is left as it is. A four-point
           sparkle bottom right of the wordmark -- an image generator's stamp, not artwork --
           is cleared.
   mark    the mark alone on transparency: every pixel takes the colour.
-  tile    the mark on the navy app-icon tile, opaque. Each pixel is read as navy mixed with
-          the mark's own teal at that column, and redrawn as navy mixed with the brand in
-          the same proportion. A tile with no teal left in it is left alone, so a second
-          run changes nothing.
 
 Usage:  python infra/scripts/gen_brand_rasters.py [--check]      (needs Pillow)
 
@@ -37,10 +34,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 ON_LIGHT = (0x5E, 0x5C, 0xE6)
 ON_DARK = (0x7D, 0x7A, 0xFF)
-NAVY = (0x0B, 0x22, 0x39)
-# The mark's old gradient, left to right, as gen_extension_icons.py measured it off the icon.
-TEAL_FROM = (0x33, 0x6F, 0x82)
-TEAL_TO = (0x32, 0xB8, 0xB1)
 
 MARK_RIGHT = 169
 SPARKLE = (338, 86, 357, 102)  # left, top, right, bottom (exclusive)
@@ -50,7 +43,6 @@ LOGOS = [(f'{d}/{name}', colour) for d in WEB for name, colour in (('varic-logo.
 MARKS = [(f'{d}/{name}', ON_LIGHT) for d in WEB for name in ('favicon-16.png', 'favicon-32.png', 'apple-touch-icon.png')]  # fmt: skip
 MARKS.append(('apps/desktop/distribution/varic-mark.png', ON_DARK))  # its pages are dark
 ICOS = [(f'{d}/favicon.ico', ON_LIGHT) for d in WEB]
-TILES = ['apps/desktop/build/icon.png', 'apps/desktop/assets/icon.png', 'apps/desktop/assets/tray.png']  # fmt: skip
 
 
 def pixels(im: Image.Image) -> list[tuple[int, ...]]:
@@ -77,42 +69,6 @@ def logo(im: Image.Image, colour) -> Image.Image:
     out = paint(im, colour, (0, 0, MARK_RIGHT, im.height))
     out.paste((0, 0, 0, 0), SPARKLE)
     return out
-
-
-def tile(im: Image.Image) -> Image.Image:
-    im = im.convert('RGBA')
-    w, _h = im.size
-    px = pixels(im)
-    at = [divmod(i, w) for i, p in enumerate(px) if is_teal(p)]
-    if not at:
-        return im
-    xs, ys = [x for _y, x in at], [y for y, _x in at]
-    left, span = min(xs), max(max(xs) - min(xs), 1)
-    top, bottom = min(ys), max(ys)
-    out = []
-    for i, p in enumerate(px):
-        y, x = divmod(i, w)
-        # Two pixels of margin take in the mark's soft edge; past that it is the tile.
-        if not (left - 2 <= x <= left + span + 2 and top - 2 <= y <= bottom + 2):
-            out.append(p)
-            continue
-        s = min(max((x - left) / span, 0), 1)
-        teal = [a + (b - a) * s for a, b in zip(TEAL_FROM, TEAL_TO, strict=True)]
-        axis = [t - n for t, n in zip(teal, NAVY, strict=True)]
-        share = sum((c - n) * d for c, n, d in zip(p[:3], NAVY, axis, strict=True)) / sum(
-            d * d for d in axis
-        )
-        share = min(max(share, 0), 1)
-        if share < 0.04:  # the tile itself: left exactly as it was
-            out.append(p)
-        else:
-            out.append(
-                tuple(round(n + (c - n) * share) for n, c in zip(NAVY, ON_DARK, strict=True))
-                + (p[3],)
-            )
-    done = Image.new('RGBA', im.size)
-    done.putdata(out)
-    return done
 
 
 def ico_frames(path: Path) -> list[Image.Image]:
@@ -164,20 +120,13 @@ def main() -> int:
                 bad.append(rel)
         else:
             path.write_bytes(ico_bytes([paint(f, colour) for f in frames]))
-    for rel in TILES:
-        path = ROOT / rel
-        if check:
-            if stale(Image.open(path)):
-                bad.append(rel)
-        else:
-            tile(Image.open(path)).save(path)
     if check:
         for rel in bad:
             print(f'{rel}: not in the brand colour', file=sys.stderr)
         if bad:
             print('\nre-run: python infra/scripts/gen_brand_rasters.py', file=sys.stderr)
         return 1 if bad else 0
-    print(f'recoloured {len(LOGOS) + len(MARKS) + len(ICOS) + len(TILES)} files')
+    print(f'recoloured {len(LOGOS) + len(MARKS) + len(ICOS)} files')
     return 0
 
 

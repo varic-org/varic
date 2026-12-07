@@ -1,7 +1,7 @@
 // The two background update channels — a newer signed UI bundle (OTA, applies
-// in-session on the next full page load) and a newer signed SHELL (detect +
-// redirect to the download page; the app is unsigned so macOS cannot silently
-// apply it). Split out of main.js (docs/CONTRIBUTING.md §3b).
+// in-session on the next full page load) and a newer signed SHELL (detected, then
+// downloaded and verified in the background; Update installs it — lib/shell-install.js —
+// or, when it cannot, opens the download page). Split out of main.js (docs/CONTRIBUTING.md §3b).
 //
 // The two pieces of MUTABLE state they produce live HERE, with the code that
 // writes them, and are read back through accessors. That is deliberate: a
@@ -18,13 +18,16 @@
 // `ctx` is the host context main.js builds: { packaged, appVersion, uiCacheDir,
 // shellContractVersion, shellUiVersion, uiManifestUrl, shellManifestUrl, server (lib/server.js's row),
 // Notification, log, send, refreshTray, openDownloadPage, win }.
+const fs = require('fs');
 const ota = require('./ota');
+const shellInstall = require('./shell-install');
+const { platformKey } = require('./releases');
 const shellUpdate = require('./shell-update');
 const server = require('./server');
 
-// A newer signed shell version detected ({ version }) or null. Surfaced as an
-// in-app "Update" button + tray item + notification; clicking redirects to the
-// download page (no in-app .dmg download in this active path).
+// A newer signed shell version detected ({ version, ready }) or null. `ready`: its installer
+// is downloaded and verified, so Update installs it. Surfaced as an in-app "Update" button,
+// tray item and notification.
 let availableShellUpdate = null;
 
 // A newer UI bundle staged by the background OTA check ({ version }) or null.
@@ -83,14 +86,16 @@ function scheduleOtaCheck(ctx) {
 // (once) notify. Clicking anywhere opens the download page — no in-app .dmg pull.
 function surfaceShellUpdate(ctx, update, notify) {
   if (!update) return;
-  if (availableShellUpdate && availableShellUpdate.version === update.version) return;
-  availableShellUpdate = update;
+  const ready = !!update.ready;
+  if (availableShellUpdate && availableShellUpdate.version === update.version && !!availableShellUpdate.ready === ready) return;
+  notify = notify && !availableShellUpdate;
+  availableShellUpdate = { version: update.version, ready };
   ctx.refreshTray();
   const win = ctx.win;
   if (win && !win.isDestroyed()) win.webContents.send('shell-update-available', availableShellUpdate);
   if (notify && ctx.Notification.isSupported()) {
-    const n = new ctx.Notification({ title: `varic v${update.version} available`, body: 'A new version is ready — click to open the download page.' });
-    n.on('click', () => ctx.openDownloadPage());
+    const n = new ctx.Notification({ title: `varic v${update.version} available`, body: 'A new version is ready — click to update.' });
+    n.on('click', () => installShellUpdate(ctx));
     n.show();
   }
 }
@@ -112,6 +117,7 @@ function scheduleShellUpdateCheck(ctx) {
         // exactly that server's version (server.shellFeed); none while that version is unknown.
         const url = ctx.packaged && ctx.server ? server.shellFeed(ctx.server, facts.version) : manifestUrl;
         if (!url) return { available: false, reason: 'server version unknown' };
+        dropInstalled(ctx);
         return shellUpdate.checkShellUpdateAvailable({
           manifestUrl: url,
           shellContractVersion: ctx.shellContractVersion,
@@ -119,17 +125,63 @@ function scheduleShellUpdateCheck(ctx) {
           serverVersion: facts.version || null,
           pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
           fetchFn: (...a) => fetch(...a),
-        });
+        }).then((r) => ({ ...r, manifestUrl: url, serverVersion: facts.version || null }));
       })
       .then((r) => {
-        if (r.available) surfaceShellUpdate(ctx, { version: r.version }, true);
         ctx.log({ stream: 'stdout', line: `shell-update: ${r.available ? 'available ' + r.version : 'no update (' + r.reason + ')'}` });
+        if (!r.available) return;
+        surfaceShellUpdate(ctx, { version: r.version }, true);
+        // Download and verify it now, so a press on Update installs at once.
+        if (!ctx.shellCacheDir) return;
+        return shellUpdate
+          .checkForShellUpdate({
+            manifestUrl: r.manifestUrl,
+            shellContractVersion: ctx.shellContractVersion,
+            currentVersion: ctx.appVersion,
+            serverVersion: r.serverVersion,
+            pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
+            cacheDir: ctx.shellCacheDir,
+            fetchFn: (...a) => fetch(...a),
+          })
+          .then((d) => {
+            ctx.log({ stream: 'stdout', line: `shell-update: ${d.updated ? 'downloaded ' + d.version : 'download: ' + d.reason}` });
+            const staged = shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir });
+            if (staged && staged.version === r.version) surfaceShellUpdate(ctx, { version: r.version, ready: true }, false);
+          });
       })
       .catch((e) => ctx.log({ stream: 'stderr', line: `shell-update: check failed ${e && e.message}` }));
   });
 }
 
+// A downloaded update this app already runs (or passed): its installer is dead weight.
+function dropInstalled(ctx, fsImpl = fs) {
+  if (!ctx.shellCacheDir) return;
+  const staged = shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir, fsImpl });
+  if (!staged || ota.compareVersions(staged.version, ctx.appVersion) > 0) return;
+  try { fsImpl.rmSync(ctx.shellCacheDir, { recursive: true, force: true }); } catch { /* next launch */ }
+}
+
+// Update pressed (the header button, the tray, the notification, the banner): install the
+// downloaded update, or open the download page when there is none or it cannot install here.
+async function installShellUpdate(ctx, deps = {}) {
+  const staged = ctx.shellCacheDir ? shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir }) : null;
+  const r = await shellInstall.installStaged({
+    staged,
+    platform: deps.platform || platformKey(),
+    env: deps.env || process.env,
+    spawn: deps.spawn || require('child_process').spawn,
+    openPath: (p) => ctx.shell.openPath(p),
+    relaunch: ctx.relaunchAs,
+    quit: ctx.quitApp,
+  });
+  ctx.log({ stream: r.ok ? 'stdout' : 'stderr', line: `shell-update: install ${r.ok ? 'started (' + r.how + ')' : 'not possible (' + r.reason + '), opening the download page'}` });
+  if (!r.ok) ctx.openDownloadPage();
+  return r;
+}
+
 module.exports = {
+  installShellUpdate,
+  dropInstalled,
   shellUpdateAvailable,
   uiUpdateStaged,
   scheduleOtaCheck,
