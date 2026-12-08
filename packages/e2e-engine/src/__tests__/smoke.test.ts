@@ -30,7 +30,7 @@ describe('a real run through npx playwright test', () => {
     expect(doc.run).toMatchObject({ status: 'passed', errors: [], counts: { passed: 2, failed: 0, flaky: 0, skipped: 0, not_run: 0 } })
     expect(doc.tests.map((t: any) => t.case_id).sort()).toEqual(['SITE-001', 'SITE-002'])
     expect(doc.coverage).toMatchObject({ written: 3, covered: 2, missing: { P1: ['SITE-003'] } })
-    expect(events[0]).toMatchObject({ type: 'run.started', project: 'site', lane: 'fake', total: 2, playwright_version: '1.65.1', trigger: 'manual' })
+    expect(events[0]).toMatchObject({ type: 'run.started', project: 'site', lane: 'fake', total: 2, playwright_version: '1.65.2', trigger: 'manual' })
     expect(events[0].git.sha).toMatch(/^[0-9a-f]{40}$/)
     expect(events.at(-1)).toMatchObject({ type: 'run.finished', status: 'passed' })
     const state = JSON.parse(readFileSync(join(out, 'worker-0', 'state.json'), 'utf8'))

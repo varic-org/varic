@@ -86,8 +86,8 @@ definition. One role alone is not a seam. Its corollary is worth stating twice: 
 branches on an id.** `if provider == 'openai'` outside `providers/openai.py` is the
 dispatch table growing back, and there is an AST test that says so.
 
-Run `python -m llm_core.providers` to see which vendor serves which surface **on the box
-you are standing on**, and which of the two dark-launch keys withheld every dark cell.
+Every vendor in `llm_core.providers.registry.HTTP_VENDORS` (all but Anthropic) serves every
+surface, on every plane. There is no switch.
 
 **Import roots.** `services/` is the Python import root — `runner`, `llm_core`
 and the `*_core` packages are imported as top-level names, and Django's

@@ -1,4 +1,4 @@
-django==5.2.19
+django==5.2.20
 django-cors-headers==4.9.0
 django-ninja==1.8.0
 psycopg2-binary>=2.9.13
@@ -22,7 +22,7 @@ httpx==0.28.1
 # and the disagreement surfaces as a 400 from Anthropic rather than as an ImportError.
 # Verified against the running container: `anthropic == 1.4.0`. Major bumps are a
 # human decision here (dependabot ignores them), hence the ceiling.
-anthropic>=2.8.0,<3.0.0
+anthropic>=2.17.0,<3.0.0
 # The OWNED MCP client (docs/private/OWNED_MCP_CLIENT_PLAN.md D1): `llm_core/sources/` speaks to a
 # project's sources through the official SDK's client side, on both planes. Same major as
 # the desktop image already resolves transitively via claude-agent-sdk; a major bump is a

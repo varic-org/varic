@@ -5,6 +5,8 @@ import { captureViewport } from './tabCapture'
 import { forgetTab, loadBranch, loadDraft, markOpen, saveBranch, saveDraft } from './tabSessions'
 import { fetchBranches, fetchBuildStatus, fetchSite, submitPacket, createAsset } from './transport'
 import { attachOrigin, fetchProjects } from './transportProjects'
+import { switchServer, tokenSenderAllowed } from './serverSwitch'
+import { loadServer } from '../server'
 import type { ContentToWorker, WorkerResponse } from '../types/messages'
 
 /**
@@ -223,20 +225,19 @@ async function handle(
       return { kind: 'draft-loaded', draft: stored, branch: await loadBranch(tabId, message.origin) }
     }
     case 'submit-build':
-      return submitPacket(message.packet)
+      return submitPacket(message.packet, (await loadServer()).apiBase)
     case 'create-asset':
       // The bytes arrived base64 over the message hop (JSON serialization); the wire body
       // is raw. Decoding HERE keeps `atob` off the hot path in the customer's page.
-      return createAsset(fromBase64(message.data_base64), {
-        role: message.role,
-        w: message.w,
-        h: message.h,
-        sha256: message.sha256,
-      })
+      return createAsset(
+        fromBase64(message.data_base64),
+        { role: message.role, w: message.w, h: message.h, sha256: message.sha256 },
+        (await loadServer()).apiBase,
+      )
     case 'capture-viewport':
       return captureViewport(message.format)
     case 'sign-in': {
-      const settled = await beginSignIn()
+      const settled = await beginSignIn((await loadServer()).appBase)
       return settled.phase === 'signed_in'
         ? { kind: 'sign-in', signed_in: true, account: settled.account }
         : {
@@ -246,8 +247,22 @@ async function handle(
           }
     }
     case 'token-granted':
+      // ONLY FROM THE CHOSEN SERVER'S OWN PAGE, checked here on Chrome's word for the sender's
+      // origin (R730): the connect bridge runs on every site and no longer knows the server.
+      if (!tokenSenderAllowed(sender, await loadServer())) {
+        return { ok: false, error: 'not_allowed', retryable: false }
+      }
       await storeToken(message.token, message.account || 'your account')
       return { ok: true }
+    case 'server-set': {
+      // Our own pages only, like the gate below: changing server signs out and drops every
+      // tab's unsent work, which no page may trigger.
+      if (!(sender?.url ?? '').startsWith(`chrome-extension://${chrome.runtime.id}/`)) {
+        return { ok: false, error: 'not_allowed', retryable: false }
+      }
+      const switched = await switchServer(message.origin)
+      return switched.ok ? { ok: true } : { ok: false, error: switched.error, retryable: false }
+    }
     case 'sign-out':
       cancelSignIn()
       await clearToken()
@@ -259,7 +274,7 @@ async function handle(
       // NOT SCOPED TO A TAB, and it does not need to be: the poll is scoped SERVER-side to
       // the projects this token's human can reach (404 otherwise), and a build id is not a
       // secret to the person who pressed Build. The panel asks for the ids it stored itself.
-      return fetchBuildStatus(message.build_id)
+      return fetchBuildStatus(message.build_id, (await loadServer()).apiBase)
     case 'site':
     case 'branches':
     case 'projects':
@@ -286,10 +301,11 @@ async function handle(
       }
       // Narrowed by `kind`, which is how each message's own fields are readable here without
       // splitting the shared gate above into four cases that could then drift apart.
-      if (message.kind === 'site') return fetchSite(message.origin)
-      if (message.kind === 'branches') return fetchBranches(message.origin, message.q)
-      if (message.kind === 'projects') return fetchProjects()
-      return attachOrigin(message.project_id, message.origin)
+      const { apiBase } = await loadServer()
+      if (message.kind === 'site') return fetchSite(message.origin, apiBase)
+      if (message.kind === 'branches') return fetchBranches(message.origin, message.q, apiBase)
+      if (message.kind === 'projects') return fetchProjects(apiBase)
+      return attachOrigin(message.project_id, message.origin, apiBase)
     }
     case 'crop-load': {
       // WHO IS ALLOWED TO NAME A TAB. Our own pages are; a customer's page is not.

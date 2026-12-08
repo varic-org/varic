@@ -43,7 +43,7 @@ class SetupModelsTest(TestCase):
         cred.extra_provider_keys = keys
         cred.save()
 
-    def test_each_vendor_sets_up_on_its_own_middle_tier_and_steps_up_to_its_own_best(self):
+    def test_each_vendor_sets_up_on_its_own_middle_tier_and_never_steps_up(self):
         for hid, provider in (('zz-gpt', 'openai'), ('zz-gem', 'google'), ('zz-cl', 'anthropic')):
             writer = catalog.model_for_tier('best', provider)
             self._builds_with(hid, writer, writer)
@@ -52,8 +52,7 @@ class SetupModelsTest(TestCase):
                 self.assertEqual(chosen['provider'], provider)
                 self.assertEqual(chosen['model'], catalog.model_for_tier('mid', provider))
                 self.assertEqual(catalog.provider_for(chosen['model']), provider)
-                if chosen['stronger']:
-                    self.assertEqual(catalog.provider_for(chosen['stronger']), provider)
+                self.assertNotIn('stronger', chosen)
 
     def test_a_mixed_crew_sets_up_on_the_one_that_writes(self):
         self._builds_with('zz-mix', 'claude-sonnet-4-6', 'gpt-5.6-sol')
@@ -122,9 +121,8 @@ class SetupModelsTest(TestCase):
         self.assertEqual(out['provider_keys'], {'openai': 'sk-zz-openai'})
         self.assertNotIn('anthropic_key', out)
         self.assertNotIn('llm_token', out)
-        self.assertEqual(
-            (out['setup_model'], out['setup_stronger']), ('gpt-5.6-terra', 'gpt-5.6-sol')
-        )
+        self.assertEqual(out['setup_model'], 'gpt-5.6-terra')
+        self.assertNotIn('setup_stronger', out)
 
     def test_the_cloud_checklist_names_the_vendor_the_project_builds_with(self):
         from unittest import mock

@@ -76,6 +76,9 @@ class WorkProgressIn(Schema):
     #: Setup: credentials the person gave the conversation, `{NAME: value}`, stored on the
     #: project's app-env (`ProjectCredential.app_env`) and masked in everything kept.
     secrets: dict[str, str] = {}
+    #: Setup: what the run is doing right now (`setup_engine.live.snapshot`), kept as the
+    #: unit's latest (`HostWork.live_status`), never as a frame (R733).
+    status: dict = {}
 
 
 class WorkProgressOut(Schema):
@@ -155,11 +158,10 @@ class HostCredentialOut(Schema):
     repo_path: str = ''
     auth_mode: str = 'api_key'
     oauth_token: str = ''
-    #: The model a setup run of this project starts on and the one it moves to when it keeps
-    #: failing ('' for none), both on the provider that writes this project's code
-    #: (`setup_models`). '' on an older backend: the agent then picks as it used to.
+    #: The model a setup run of this project runs on, exactly: the one picked for setup, else
+    #: the writer's provider's middle tier (`setup_models`). '' on an older backend: the agent
+    #: then picks as it used to.
     setup_model: str = ''
-    setup_stronger: str = ''
     #: "This computer" only: `{provider: key}` for that provider when it is not Claude.
     provider_keys: dict = {}
     #: "This computer" only: the ChatGPT sign-in (codex's `auth.json`) an OpenAI writer spends

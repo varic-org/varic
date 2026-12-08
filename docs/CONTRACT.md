@@ -228,9 +228,8 @@ project as `decision_options`): a vendor's own first, a gateway last (`providers
 
 `GET /api/devtools/harnesses/` tells each picker which runtimes its surface runs on this server:
 `chat_runtimes` (AI Chat) and `agent_runtimes` (a workflow agent step). Each is a list of catalog
-runtimes plus, by its own id, every gateway that surface is switched on for
-(`VARIC_HTTP_PROVIDERS` / `VARIC_HTTP_SURFACES`). Both are read off the gate that refuses the
-work, so the picker and the route cannot disagree.
+runtimes plus, by its own id, every gateway (always served -- there is no switch). Both are
+read off the gate that refuses the work, so the picker and the route cannot disagree.
 
 | # | Method + path | Called | Auth | Request → Response |
 |---|---|---|---|---|

@@ -14,7 +14,6 @@ import os
 from unittest.mock import patch
 
 from django.test import override_settings, tag
-from ninja.errors import HttpError
 
 from agentbuilder.api_workflow import _validate_agent_models
 from agentbuilder.contracts import NodeContext
@@ -36,11 +35,10 @@ FREE = 'openrouter/meta-llama/llama-3.3-70b-instruct:free'
 KEY = 'sk-or-mine'
 
 
-def lit(providers='openrouter', surfaces='chat,agent', **extra):
-    return patch.dict(
-        os.environ,
-        {'VARIC_HTTP_PROVIDERS': providers, 'VARIC_HTTP_SURFACES': surfaces, **extra},
-    )
+def lit(**extra):
+    """The environment a turn runs in, plus `extra` (a stub's base URL). Nothing switches
+    OpenRouter on: it is always served."""
+    return patch.dict(os.environ, extra)
 
 
 class _Anthropic:
@@ -159,7 +157,7 @@ class ChatOnOpenRouter(_Project):
 
     def test_with_no_openrouter_key_it_is_refused_by_name_and_no_other_key_is_spent(self):
         self.keys(self.project, openai='sk-oai-other', google='g-other')
-        with VendorStub() as stub, lit('openrouter,openai,google', VARIC_OPENROUTER_BASE_URL=stub.url,
+        with VendorStub() as stub, lit(VARIC_OPENROUTER_BASE_URL=stub.url,
                                        VARIC_OPENAI_BASE_URL=stub.url):  # fmt: skip
             detail = self.refused(GATEWAY)
         self.assertEqual(
@@ -175,28 +173,14 @@ class ChatOnOpenRouter(_Project):
         self.assertIn('has no thinking levels', detail)
         self.assertEqual(stub.seen, [])
 
-    def test_where_openrouter_is_not_switched_on_for_chat_it_is_refused_in_words(self):
-        self.keys(self.project, openrouter=KEY)
-        for flags in (('', ''), ('openai,google,endpoint', 'chat,agent'), ('openrouter', 'agent')):
-            with self.subTest(flags=flags), VendorStub() as stub:
-                with lit(*flags, VARIC_OPENROUTER_BASE_URL=stub.url):
-                    detail = self.refused(GATEWAY)
-                self.assertIn("OpenRouter, which chat can't reach yet", detail)
-                self.assertEqual(stub.seen, [])
-
-    def test_the_picker_is_told_whether_chat_serves_openrouter(self):
+    def test_the_chat_picker_is_served_openrouter(self):
         def roster():
             res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
             return res.json()['chat_runtimes'], res.json()['chat_effort_runtimes']
 
-        with lit('openai,google,endpoint,openrouter', 'chat'):
-            runtimes, dials = roster()
+        runtimes, dials = roster()
         self.assertEqual(runtimes, ['claude', 'codex', 'endpoint', 'openrouter', 'pi'])
         self.assertNotIn('openrouter', dials)  # no reasoning dial: none is sent
-        # Gemini runs on the same runtime (`pi`) and must not answer for the gateway.
-        for flags in (('openai,google,endpoint', 'chat'), ('openrouter,google', 'agent')):
-            with lit(*flags):
-                self.assertNotIn('openrouter', roster()[0])
 
     def test_a_project_whose_ai_is_on_openrouter_chats_on_it_by_default(self):
         # A harness stored with the id: the default is the model it names, never a tier.
@@ -276,45 +260,24 @@ def _node(model):
 @tag('desktop')
 @override_settings(BOX_RPC_TRANSPORT='inproc', MODEL_ACCESS_SUBSCRIPTION_STORE=True)
 class AWorkflowAgentStepOnOpenRouter(_Project):
-    def test_a_step_naming_it_is_saved_where_openrouter_is_switched_on_for_steps(self):
-        with lit():
-            _validate_agent_models([_node(GATEWAY), _node(FREE)])
-        for flags in (('', ''), ('openai,google,endpoint', 'agent'), ('openrouter', 'chat')):
-            with self.subTest(flags=flags), lit(*flags):
-                with self.assertRaises(HttpError) as refused:
-                    _validate_agent_models([_node(GATEWAY)])
-                self.assertIn(
-                    "OpenRouter, which agent steps can't reach yet", str(refused.exception)
-                )
+    def test_a_step_naming_it_is_saved(self):
+        _validate_agent_models([_node(GATEWAY), _node(FREE)])
 
-    def test_the_steps_picker_is_told_whether_steps_serve_openrouter(self):
+    def test_the_steps_picker_is_served_openrouter(self):
         def roster():
             res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
             return res.json()['agent_runtimes']
 
-        with lit('openrouter', 'agent'):
-            self.assertEqual(roster(), ['claude', 'codex', 'endpoint', 'openrouter', 'pi'])
-        # Every vendor's own models run in a step whatever is switched on; the gateway only
-        # where the save gate admits its id. Chat's switch is not the step's.
-        for flags in (('', ''), ('openrouter', 'chat'), ('openai,google,endpoint', 'chat,agent')):
-            with lit(*flags):
-                self.assertEqual(roster(), ['claude', 'codex', 'endpoint', 'pi'], flags)
+        self.assertEqual(roster(), ['claude', 'codex', 'endpoint', 'openrouter', 'pi'])
 
     def test_a_malformed_id_is_not_openrouters_and_is_not_let_through_as_one(self):
-        with lit():
-            for bad in ('openrouter/novendor', 'openrouter//x', 'openrouter/a/b c'):
-                with self.assertRaises(VendorRefused, msg=bad) as refused:
-                    utility_llm.route(self.project, bad, 'agent')
-                self.assertIn('is not a model Varic knows', str(refused.exception))
+        for bad in ('openrouter/novendor', 'openrouter//x', 'openrouter/a/b c'):
+            with self.assertRaises(VendorRefused, msg=bad) as refused:
+                utility_llm.route(self.project, bad, 'agent')
+            self.assertIn('is not a model Varic knows', str(refused.exception))
 
     def test_the_step_is_routed_to_openrouter_on_its_own_id(self):
-        with lit():
-            self.assertEqual(
-                utility_llm.route(self.project, GATEWAY, 'agent'), ('openrouter', GATEWAY)
-            )
-        with lit('openrouter', 'chat'), self.assertRaises(VendorRefused) as refused:
-            utility_llm.route(self.project, GATEWAY, 'agent')
-        self.assertIn("OpenRouter, which agent calls can't reach yet", str(refused.exception))
+        self.assertEqual(utility_llm.route(self.project, GATEWAY, 'agent'), ('openrouter', GATEWAY))
 
     def test_a_step_with_tools_calls_them_and_answers_on_the_projects_key(self):
         self.keys(self.project, openrouter=KEY, openai='sk-oai-other')
@@ -343,7 +306,7 @@ class AWorkflowAgentStepOnOpenRouter(_Project):
     def test_a_step_with_no_openrouter_key_fails_by_name_and_spends_no_other_key(self):
         self.keys(self.project, openai='sk-oai-other')
         self.project = Project.objects.get(pk=self.project.pk)
-        with VendorStub() as stub, lit('openrouter,openai', VARIC_OPENROUTER_BASE_URL=stub.url,
+        with VendorStub() as stub, lit(VARIC_OPENROUTER_BASE_URL=stub.url,
                                        VARIC_OPENAI_BASE_URL=stub.url):  # fmt: skip
             with self.assertRaises(NodeFailure) as failed:
                 AgentExec(self.project).run(_step(input='summarize'))

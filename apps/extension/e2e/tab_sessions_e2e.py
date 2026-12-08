@@ -2,8 +2,7 @@
 
 RUN IT:
     cd apps/extension
-    VARIC_ENV=local VARIC_API_BASE=http://localhost:8002 \
-      VARIC_APP_BASE=http://localhost:5175 node build.mjs
+    VARIC_ENV=local node build.mjs
     cd ../.. && python3 -m http.server 8899 \
       --directory apps/extension/e2e/fixture-site &
     <venv>/bin/python apps/extension/e2e/tab_sessions_e2e.py
@@ -25,6 +24,7 @@ import pathlib
 import sys
 import time
 
+from e2e_server import choose_server
 from playwright.sync_api import sync_playwright
 
 EXT = str(pathlib.Path('apps/extension/dist').resolve())
@@ -60,6 +60,7 @@ with sync_playwright() as pw:
             time.sleep(0.2)
         warm.close()
         check('service worker started', sw is not None)
+        choose_server(sw)  # R730: no build has a server; a designer names it once
         if sw is None:
             raise SystemExit(1)
 

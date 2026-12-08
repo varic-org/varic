@@ -246,13 +246,6 @@ class Hosted(_Default, TestCase):
             done = frames(res)[-1]
         self.assertEqual(done['model_used'], LUNA)
 
-    def test_a_vendor_this_server_is_not_lit_for_is_never_the_default(self):
-        self.chose('codex')
-        self.keys(self.project, openai='sk-oai-mine')
-        write_secret(self.project, ANTHROPIC, 'sk-ant-api03-added')
-        with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''}):
-            self.assertEqual(self.default(), '')
-
     def test_no_ai_chosen_is_refused_whatever_keys_are_saved(self):
         self.chose(None)
         write_secret(self.project, ANTHROPIC, 'sk-ant-api03-mine')

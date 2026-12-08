@@ -118,8 +118,6 @@ def message(conv, prompt: str, fresh: bool = True) -> None:
     A correction gives way to the person: anything they said is the next message. `fresh`:
     the person typed it; else it is Varic's own note, continuing their last message."""
     conv._set(WORKING)
-    if fresh:
-        conv.step_up()
     conv.shell.begin_message()
     # A new budget only for a message from the person; Varic's own notes continue theirs.
     budget = conv.shell.budget
@@ -194,11 +192,6 @@ def message(conv, prompt: str, fresh: bool = True) -> None:
     report = budget.report()
     if report and not conv.cancel.is_set():
         conv.outcome = conv.redactor.event(verdict.stopped(conv, report, time.monotonic()))
-    # A message that asked for work and did not end verified is a miss (`Conversation.step_up`).
-    out = conv.outcome or {}
-    worked = judged is not None or report or verdict.acted(conv.shell, conv.shell.mark)
-    if fresh and worked and not out.get('verified') and not conv.cancel.is_set():
-        conv.misses += 1
 
 
 def settle(conv) -> None:

@@ -50,6 +50,7 @@ class _Pipe:
         self.secrets: dict = {}
         self.fast = lambda: False
         self.phase_of = lambda: ''
+        self.status_of = lambda: None
 
     def event(self, event: dict) -> None:
         with self._lock:
@@ -72,6 +73,7 @@ class _Pipe:
                     ('inbox_ack', self.inbox_ack),
                     ('checkpoint', checkpoint),
                     ('secrets', secrets),
+                    ('status', self.status_of()),
                 )
                 if v
             }

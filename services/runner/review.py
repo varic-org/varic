@@ -177,11 +177,10 @@ def _sherlock_premap(
     # (it runs under --dangerously-skip-permissions; the prompt's "do not edit" is not an
     # enforcement boundary). Read/Grep/Glob let it explore; no Bash/Edit/Write means it
     # cannot mutate the tree and pollute the worker/review diffs.
-    # Dark owned-loop path: when this model's provider is proven (enabled_providers)
-    # AND the premap surface is switched on (http_surfaces), drive the vendor's HTTP
-    # tool loop ourselves with jailed read tools over THIS worktree — the parity fix
+    # Owned-loop path: when this model's provider is in HTTP_VENDORS, drive the vendor's
+    # HTTP tool loop ourselves with jailed read tools over THIS worktree — the parity fix
     # for the codex dialect, where the Read/Grep/Glob allowlist maps onto nothing but
-    # a read-only sandbox. Dark default: exactly today's CLI path.
+    # a read-only sandbox. An Anthropic model keeps the CLI path.
     vendor = review_vendor.lit_provider_for(model, creds)
     res = None
     try:

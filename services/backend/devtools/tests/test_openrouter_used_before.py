@@ -80,7 +80,7 @@ class AChatTurn(_Project):
 
     def test_a_model_the_catalog_lists_is_not(self):
         self.keys(self.project, openai='sk-oai-mine')
-        with VendorStub() as stub, lit('openai', VARIC_OPENAI_BASE_URL=stub.url):
+        with VendorStub() as stub, lit(VARIC_OPENAI_BASE_URL=stub.url):
             self.turn(self.project, GPT)
         self.assertEqual(uses(), [])
 
@@ -122,7 +122,7 @@ class AWorkflowAgentStep(_Project):
 
     def test_a_model_the_catalog_lists_is_not(self):
         self.keys(self.project, openai='sk-oai-mine')
-        with VendorStub() as stub, lit('openai', VARIC_OPENAI_BASE_URL=stub.url):
+        with VendorStub() as stub, lit(VARIC_OPENAI_BASE_URL=stub.url):
             self.run_step(model=GPT)
         self.assertEqual(uses(), [])
 

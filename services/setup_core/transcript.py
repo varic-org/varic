@@ -32,6 +32,14 @@ WORKING, WAITING, DONE, PAUSED, STOPPED, IDLE = (
 #: Entries that mean the run is doing something after it last paused for the person.
 _ACTIVE = ('you', 'said', 'answered', 'step', 'secret', 'retry')
 
+#: A status question and Varic's reply (R733): kept in the thread, but no word the run said or
+#: heard -- no state, no first time, no digest reads it.
+STATUS = 'status'
+
+
+def _run(transcript) -> list:
+    return [e for e in transcript or [] if e.get('kind') != STATUS]
+
 
 def wire(ev: dict) -> dict:
     """The event as it goes on a wire: an `outcome` rides as the terminal frame it renders."""
@@ -79,6 +87,10 @@ def entries(ev: dict) -> list:
         return [{'kind': 'you', 'text': str(ev.get('text') or '')}]
     if name == 'said':
         return [{'kind': 'said', 'text': str(ev.get('text') or '')}]
+    if name == 'status_exchange':
+        return [
+            {'kind': STATUS, 'asked': str(ev.get('asked') or ''), 'text': str(ev.get('text') or '')}
+        ]
     if name == 'needs_you' and isinstance(ev.get('ask'), dict) and ev['ask'].get('id'):
         return [{'kind': 'ask', 'ask': dict(ev['ask'])}]
     if name == 'answered':
@@ -151,6 +163,7 @@ def pending(transcript) -> list:
 def state(transcript, running: bool) -> str:
     """Where the conversation stands. A run that is not live can only be paused, stopped or
     idle: whatever it last said about working or waiting died with it."""
+    transcript = _run(transcript)
     last = IDLE
     for e in reversed(transcript or []):
         if e.get('kind') == 'state':
@@ -294,6 +307,6 @@ def queued_view(items) -> list:
 def first_time(*, history, running: bool, ran: bool, mode: str) -> tuple[bool, str]:
     """`(first_time, mode)`: the one moment the page offers "Try it yourself" or "I'll tell you
     how" -- nothing said, never run, nothing chosen -- and that choice, until a run starts."""
-    started = bool(history or running or ran)
+    started = bool(_run(history) or running or ran)
     mode = '' if started else (mode or '')
     return not (started or mode), mode

@@ -47,6 +47,7 @@ import sys
 import threading
 import time
 
+from e2e_server import choose_server
 from playwright.sync_api import sync_playwright
 from site_state_picker import drive_attach, drive_picker
 from site_state_wildcard import drive_wildcard
@@ -184,6 +185,7 @@ with sync_playwright() as pw:
         if sw is None:
             raise SystemExit('no service worker')
         ext_id = sw.url.split('/')[2]
+        choose_server(sw)  # R730: no build has a server; a designer names it once
 
         # ---- 1. THE BUILD UNDER TEST -------------------------------------------------
         # Start signed out so check 2 measures a state and not a leftover.

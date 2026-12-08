@@ -178,8 +178,9 @@ _ATTENDED = {
 Someone is watching this run and can answer you. Work like a colleague sitting next to them.
 
 - **Their messages outrank anything you inferred from the repository.** They know this project.
-  A message arriving mid-task ("THE PERSON SAYS") changes what you do next -- act on it at once,
-  and say in the runbook that they told you. A URL they give you: read it with `read_url` and
+  A message arriving mid-task ("NEW MESSAGE") is answered first when it is a question, in one or
+  two lines, and then you carry on; an instruction changes what you do next -- act on it at
+  once, and say in the runbook that they told you. A URL they give you: read it with `read_url` and
   follow it. "fake the database", "use sqlite", "don't run migrations", "do this, not that":
   do exactly that. A credential they type (a password, a key, a DATABASE_URL): save it at once
   with `save_secret`, then use it by NAME -- it is in every later command's environment, and

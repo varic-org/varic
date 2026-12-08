@@ -2,8 +2,8 @@
 
 A project says which AI builds it (its harness). Setup is part of building it, so it runs on
 the provider of the harness's WRITER -- `worker_model` -- and takes that provider's models
-from the one shared rule (`llm_core.catalog.ladder`): the middle tier to start, the same
-provider's best when it keeps failing. A crew that mixes vendors (Claude writes, ChatGPT
+from the one shared rule (`llm_core.catalog.ladder`): its middle tier, and that model to the
+end -- setup never steps up (R732). A model picked for setup in How to run is run exactly. A crew that mixes vendors (Claude writes, ChatGPT
 reviews) sets up on the one that writes. A project on its own endpoint, or on a gateway's
 model, sets up on the model it named.
 
@@ -29,35 +29,50 @@ def _writer(project) -> str:
     return str((api._harness_config(project) or {}).get('worker_model') or '')
 
 
+def picked(project) -> str:
+    """The model picked for setup in How to run (R732), '' for the project's AI."""
+    from .models import ProjectSetupRecipe
+
+    rows = ProjectSetupRecipe.objects.filter(project=project)
+    return rows.values_list('setup_model', flat=True).first() or ''
+
+
 def provider_of(project) -> str:
-    """The provider that writes this project's code, '' when its AI names no writer we know:
-    nothing selected is never read as Claude."""
-    return _catalog.provider_for(_writer(project)) or ''
+    """The provider setup runs on: the pick's, else the one that writes this project's code;
+    '' when neither names a model we know -- nothing selected is never read as Claude."""
+    return _catalog.provider_for(picked(project) or _writer(project)) or ''
+
+
+#: A pick the catalog no longer holds, in the picker's own word for it (`staleLabel`).
+GONE = 'That model is no longer available — pick another.'
 
 
 def refusal(project) -> str:
     """Why setup cannot run for this project at all, '' when it can be tried: no model is
-    selected. A missing key or an untested server model is not this: setup waits for one
-    (`host_work_gate.credential_missing`)."""
+    selected, or the one picked for setup is gone. A missing key or an untested server model
+    is not this: setup waits for one (`host_work_gate.credential_missing`)."""
     from .api.core_harness import NO_MODEL
 
-    return '' if provider_of(project) else NO_MODEL
+    if provider_of(project):
+        return ''
+    return GONE if picked(project) else NO_MODEL
 
 
 def is_server(provider: str) -> bool:
     return provider == _catalog.ENDPOINT_PROVIDER
 
 
-def server_missing(project) -> str:
-    """'' when the writer's server is stored and the writer passed Test server there (D5),
-    else the sentence. Only the writer: setup runs on nothing else."""
+def server_missing(project, model: str = '') -> str:
+    """'' when the server serving `model` (setup's, by default) is stored and the model passed
+    Test server there (D5), else the sentence."""
     from llm_core.providers.base import NO_SERVER_CONNECTED
 
     from . import vendor_route
 
-    if not vendor_route.served(project, model=models_for(project)['model']).get('base_url'):
+    model = model or models_for(project)['model']
+    if not vendor_route.served(project, model=model).get('base_url'):
         return NO_SERVER_CONNECTED
-    return vendor_route.untested(project, models_for(project)['model'])
+    return vendor_route.untested(project, model)
 
 
 def endpoint_for(project, *, with_address: bool) -> dict:
@@ -78,13 +93,21 @@ def endpoint_for(project, *, with_address: bool) -> dict:
 
 
 def models_for(project) -> dict:
-    """`{provider, model, stronger}` for a setup run of this project. A provider with no tier
-    ladder (a server the user runs, a gateway) sets up on the very model the writer names."""
-    provider = provider_of(project)
-    model, stronger = ladder.ladder('setup', [provider])
-    if provider and not model:
-        return {'provider': provider, 'model': _writer(project), 'stronger': ''}
-    return {'provider': provider, 'model': model, 'stronger': stronger}
+    """`{provider, model}` for a setup run of this project, run exactly (R732): the model
+    picked for setup, else `default`."""
+    pick = picked(project)
+    if pick:
+        return {'provider': _catalog.provider_for(pick) or '', 'model': pick}
+    return default(project)
+
+
+def default(project) -> dict:
+    """`{provider, model}` from the project's AI: the writer's provider's middle tier. A
+    provider with no tier ladder (a server the user runs, a gateway) sets up on the very model
+    the writer names. Stored as the pick when the first run starts (`setup_pick.fix_default`)."""
+    provider = _catalog.provider_for(_writer(project)) or ''
+    model = ladder.ladder('setup', [provider])[0]
+    return {'provider': provider, 'model': model or (_writer(project) if provider else '')}
 
 
 def key_for(project, provider: str) -> dict:
@@ -143,7 +166,7 @@ def for_a_box(work, project) -> dict:
 
     chosen = models_for(project)
     provider = chosen['provider']
-    out = {'setup_model': chosen['model'], 'setup_stronger': chosen['stronger']}
+    out = {'setup_model': chosen['model']}
     if is_server(provider):
         out['endpoint'] = endpoint_for(project, with_address=not settings.VARIC_BOX_LLM_PROXY)
     if settings.VARIC_BOX_LLM_PROXY:
@@ -156,3 +179,34 @@ def for_a_box(work, project) -> dict:
     elif not is_server(provider):
         out['provider_keys'] = key_for(project, provider)
     return out
+
+
+def runs_on(project, provider: str, model: str) -> str:
+    """'' when setup can spend `model` of `provider` for this project where it runs, else the
+    sentence the unit waits on (`host_work_gate`). The same rule on both planes: the vendor's
+    key -- a box under Varic's proxy is handed a job token in its place, so there the vendor
+    must be one the proxy carries -- or Claude's own credential, or the tested server."""
+    from . import local_box
+    from .credresolve import anthropic_key_for, subscription_token_for
+    from .host_work_words import NO_CREDENTIAL
+
+    if not provider:
+        return GONE
+    if is_server(provider):
+        return server_missing(project, model)
+    if provider != 'anthropic':
+        vendor = VENDOR.get(provider, provider)
+        if missing := key_missing(project, provider):
+            return missing
+        if not local_box.runs_here(project) and not reaches_a_box(provider):
+            return (
+                f"This project builds with {vendor}, which Varic's server proxy does not "
+                'carry yet, so a worker cannot be handed a credential for it.'
+            )
+        return ''
+    if local_box.runs_here(project):
+        from . import api
+
+        if api._spends_subscription(project):
+            return '' if subscription_token_for(project) else local_box.NO_CREDENTIAL
+    return '' if anthropic_key_for(project) else NO_CREDENTIAL

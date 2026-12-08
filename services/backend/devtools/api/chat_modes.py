@@ -29,7 +29,7 @@ from credentials_core.checks import readiness
 from llm_core import endpoint_rows
 from llm_core.prompts.chat import REVIEW_MODE_INSTRUCTIONS
 
-from .. import api, providers, vendor_route
+from .. import api, providers
 from ..model_catalog_gen import ENDPOINT_PREFIX as _ENDPOINT_PREFIX
 from ..model_catalog_gen import ENDPOINT_PROVIDER as _ENDPOINT_PROVIDER
 from ..model_catalog_gen import NAMESPACES as _CATALOG_NAMESPACES
@@ -243,39 +243,6 @@ def _assert_chat_model(model_id, project=None, vendor=''):
     (MODEL_PICKER_SPEC.md §5)."""
     if vendor:
         return
-    # THE RESERVED NAMESPACE IS REFUSED *AFTER* THE `vendor` EARLY-RETURN, and that
-    # ordering moved deliberately. It used to sit ABOVE, because `vendor_provider` elects
-    # from `provider_for(model)` gated only on `enabled_providers()` — and `endpoint` is
-    # already in `_BASE_URLS` — so lighting the env var would have skipped this refusal and
-    # dropped the turn into a loop that could not serve it: no model resolved, no base_url
-    # on the wire, and a 400 telling a KEYLESS box to add an API key. That loop can serve it
-    # now (`chat_vendor_rounds.vendor_target` + `run_rounds(base_url=…)`), so a SERVED turn
-    # must pass, and the refusal is what an UNSERVED one still gets — which is every turn
-    # until an operator lights the vendor after a recorded proof run (R272).
-    if (model_id or '').startswith(_ENDPOINT_PREFIX):
-        # These ids are in no checked-in catalog by construction (they name a model on the
-        # user's own box), so the roster check below sees `row is None`, says nothing, and
-        # the id goes to the in-process Anthropic client: a post to api.anthropic.com
-        # carrying a model it has never heard of, billed to the user's Anthropic credential.
-        # That is the shape `bcc1e0ac` reverted, and it became reachable here the moment the
-        # picker started offering these rows on this plane.
-        #
-        # NOT the roster sentence next door: "it is available for ticket runs" is false for
-        # this dialect on either plane (a ticket run is a CLI driving a checkout, and no CLI
-        # dials a host the project named), and the cure is a different one.
-        raise HttpError(
-            400,
-            (
-                "This model runs on the server you connected, and cloud chat can't dial it "
-                'yet. Pick a hosted model to chat here, or run this project in desktop '
-                "mode, where your server's models do run."
-            ),
-        )
-    # A gateway namespace's id is in no catalog either, so the roster below would say nothing
-    # and the Anthropic client would be sent it, on the project's Anthropic key. Unserved
-    # (`vendor` is ''), so its provider is not switched on for chat here.
-    if refusal := vendor_route.no_route(model_id, 'chat'):
-        raise HttpError(400, refusal)
     refusal = anthropic_only_refusal(project, 'cloud chat')
     if refusal:
         raise HttpError(400, refusal)
@@ -316,9 +283,8 @@ def chat_runtimes(project=None) -> list[str]:
 def agent_runtimes() -> list[str]:
     """The catalog `runtime` values a workflow agent step runs on this server: what the step's
     picker may offer (`GET /harnesses/` serves it as `agent_runtimes`). Read off the step's own
-    save gate (`vendor_route.step_refusal`): every vendor's models, and a gateway's where it
-    is switched on for steps."""
-    return sorted({_runtime_of(i) for i in _roster_ids() if not vendor_route.step_refusal(i)})
+    every vendor's models and every gateway's."""
+    return sorted({_runtime_of(i) for i in _roster_ids()})
 
 
 def _roster_ids() -> list:

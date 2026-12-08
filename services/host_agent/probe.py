@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import uuid
 
 from setup_engine import cage_net, container
 
@@ -58,7 +59,9 @@ def run(cfg, rt: container.Runtime | None = None) -> dict:
         argv = container.run_argv(
             rt,
             image=PROBE_IMAGE,
-            name='varic-probe',
+            # Unique per run: the agent probes on start while the installer's `probe` phase
+            # runs right after restarting it, and a fixed name made the second one fail.
+            name=f'varic-probe-{uuid.uuid4().hex[:8]}',
             workspace=workspace,
             user=agent_user(rt),
             wall_s=60,

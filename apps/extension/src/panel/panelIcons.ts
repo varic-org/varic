@@ -54,3 +54,9 @@ export const EMPTY_GLYPH = svg(
 export const DEVTOOLS = svg(
   '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
 )
+
+/** The server row's locked state: the organisation set the server (R730). */
+export const LOCK = svg(
+  '<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>',
+  11,
+)

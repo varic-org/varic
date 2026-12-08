@@ -49,7 +49,7 @@ TIERS = {'summary': 'cheap', 'extract': 'mid', 'classify': 'cheap', 'agent': 'ch
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY)
 class _Calls(TestCase):
     def setUp(self):
-        vm.environ(self, {**vm.LIT, **vm.OPERATOR_ENV})
+        vm.environ(self, vm.OPERATOR_ENV)
         vm.resolve_dns(self)
         self.calls = []
         real = vendor_complete.complete

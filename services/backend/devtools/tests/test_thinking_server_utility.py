@@ -37,7 +37,7 @@ _ASKED = 4096  # what the extract routes ask for: the answer's room
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY)
 class ExtractOnAThinkingServer(TestCase):
     def setUp(self):
-        vm.environ(self, {**vm.LIT, **vm.OPERATOR_ENV})
+        vm.environ(self, vm.OPERATOR_ENV)
         vm.resolve_dns(self)
         base._SERVER_FACTS.clear()
         self.addCleanup(base._SERVER_FACTS.clear)

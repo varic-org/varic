@@ -16,8 +16,7 @@ assertion here checks the VALUE that reached the wire and not merely that nothin
   * the agent door elected from the PIN, and an `endpoint` pin is refused at storage by
     design, so no agent step could ever reach this vendor.
 
-DARK (R272): every test here lights `VARIC_HTTP_PROVIDERS` / `VARIC_HTTP_SURFACES` itself.
-Nothing ships lit, and `test_plane_parity._SHIPPED_HTTP_FLAGS` still says so.
+Every vendor is served (no switch), the project's own server included.
 
 Hermetic: the wire is mocked. The real-model proof is a recorded run against a real
 server, not this file — a green suite that fakes the model is not evidence (R1).
@@ -26,7 +25,6 @@ Run: bash infra/scripts/backend_tests.sh devtools.tests.test_cloud_endpoint_dial
 """
 
 import json
-import os
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -58,9 +56,6 @@ SERVER = 'https://gpu-01.acme.example/v1'
 DIALLED = canonical(SERVER)
 TOKEN = 'sk-my-own-box'
 MODEL = f'{ENDPOINT_PREFIX}qwen3:8b'
-
-_LIT = {'VARIC_HTTP_PROVIDERS': 'endpoint', 'VARIC_HTTP_SURFACES': 'chat,agent'}
-_DARK = {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''}
 
 
 def _detail(resp):
@@ -134,7 +129,6 @@ class ACloudChatTurnDialsTheProjectsServer(_Base):
             return _final()
 
         with (
-            patch.dict(os.environ, _LIT),
             patch('llm_core.providers.vendor_tools.tool_round', _round),
         ):
             resp = self._post()
@@ -163,7 +157,6 @@ class ACloudChatTurnDialsTheProjectsServer(_Base):
             return _final()
 
         with (
-            patch.dict(os.environ, _LIT),
             patch('llm_core.providers.vendor_tools.tool_round', _round),
         ):
             resp = self._post()
@@ -173,7 +166,6 @@ class ACloudChatTurnDialsTheProjectsServer(_Base):
 
     def test_a_project_with_no_connection_refuses_by_name_and_never_dials(self):
         with (
-            patch.dict(os.environ, _LIT),
             patch('llm_core.providers.vendor_tools.tool_round') as round_,
         ):
             resp = self._post()
@@ -186,25 +178,11 @@ class ACloudChatTurnDialsTheProjectsServer(_Base):
         private host is refused here even though something once stored it."""
         self._connect(base_url='http://127.0.0.1:11434')
         with (
-            patch.dict(os.environ, _LIT),
             patch('llm_core.providers.vendor_tools.tool_round') as round_,
         ):
             resp = self._post()
         self.assertEqual(resp.status_code, 400)
         self.assertIn('https', resp.json().get('detail', ''))
-        round_.assert_not_called()
-
-    def test_unlit_the_namespace_is_still_refused_by_name(self):
-        """R272: the code lands dark. Nothing routes here until an operator flips the env
-        var after a recorded proof run."""
-        self._connect()
-        with (
-            patch.dict(os.environ, _DARK),
-            patch('llm_core.providers.vendor_tools.tool_round') as round_,
-        ):
-            resp = self._post()
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn('server you connected', resp.json().get('detail', ''))
         round_.assert_not_called()
 
 
@@ -217,7 +195,6 @@ class ANonOwnerGetsNothing(_Base):
         theirs = mkproject(name='B', owner=other, github_repo='b/b')
         self._connect(project=theirs)
         with (
-            patch.dict(os.environ, _LIT),
             patch('llm_core.providers.vendor_tools.tool_round') as round_,
         ):
             resp = self._post()
@@ -263,24 +240,14 @@ class TheAgentDoorElectsFromTheModel(_Base):
     def test_an_endpoint_model_elects_the_vendor_for_an_unpinned_project(self):
         from .. import utility_llm
 
-        with patch.dict(os.environ, _LIT):
-            self.assertEqual(utility_llm.route(self.project, MODEL, 'agent').provider, 'endpoint')
-
-    def test_unlit_it_is_refused_by_name(self):
-        from llm_core.providers.vendor_complete import VendorRefused
-
-        from .. import utility_llm
-
-        with patch.dict(os.environ, _DARK), self.assertRaises(VendorRefused):
-            utility_llm.route(self.project, MODEL, 'agent')
+        self.assertEqual(utility_llm.route(self.project, MODEL, 'agent').provider, 'endpoint')
 
     def test_a_pinned_project_on_its_own_vendors_model_is_unchanged(self):
         from .. import utility_llm
 
         self.project.provider_pin = 'openai'
         self.project.save(update_fields=['provider_pin'])
-        with patch.dict(os.environ, {**_LIT, 'VARIC_HTTP_PROVIDERS': 'openai'}):
-            r = utility_llm.route(self.project, 'gpt-5.6-terra', 'agent')
+        r = utility_llm.route(self.project, 'gpt-5.6-terra', 'agent')
         self.assertEqual(r, ('openai', 'gpt-5.6-terra'))
 
     def test_the_step_dials_the_projects_server_with_its_token(self):
@@ -294,7 +261,6 @@ class TheAgentDoorElectsFromTheModel(_Base):
             return CompletionResult('done', 'qwen3:8b', 3, 4)
 
         with (
-            patch.dict(os.environ, _LIT),
             patch('llm_core.providers.vendor_complete.complete', _complete),
         ):
             out = agent_vendor.run_agent(

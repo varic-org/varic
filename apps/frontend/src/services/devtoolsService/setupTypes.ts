@@ -178,6 +178,10 @@ export interface SetupStatus {
   /** Auto runs machine-level steps without asking (destructive ones and secrets still ask);
    *  Manual asks first. Remembered per project; absent on an older server means Manual. */
   autonomy?: Autonomy
+  /** What the run is doing right now, the box's latest snapshot; {} with nothing live (R733). */
+  live_status?: SetupLiveStatus
+  /** The model setup runs on and what this plane can run (R732). Absent on an older server. */
+  setup_model?: SetupModelBlock
   recipe: SetupRecipe | null
   /** null: unreachable by construction — nothing stays up on this plane after a run. */
   healthy?: boolean | null
@@ -228,6 +232,37 @@ export interface SetupAsk {
 
 export type Autonomy = 'auto' | 'manual'
 
+/** `setup_engine.live.snapshot` as the server keeps it, stamped `at` (epoch seconds). */
+export interface SetupLiveStatus {
+  state?: ConversationState | string
+  command?: string
+  command_s?: number
+  done?: number
+  failed?: number
+  last_failed?: string
+  questions?: number
+  elapsed_s?: number
+  /** Null when the run has no budget (yet). */
+  left_s?: number | null
+  at?: number
+}
+
+/** `devtools/setup_pick.block`. `models` are `GET /harnesses/` rows this plane can run. */
+export interface SetupModelBlock {
+  /** The model setup runs on: the pick, else the default the first run will fix. '' only for
+   *  a project with no AI and nothing picked. */
+  picked: string
+  models: Array<{ id: string; name: string; provider?: string; runtime?: string; capabilities?: string[];
+    reasoning_levels?: string[]; context_window?: number; default_reasoning_level?: string; source?: string }>
+  /** Providers whose credential setup can spend here. */
+  connected: string[]
+  /** Providers setup can run on here; the rest are blocked in the picker, so it offers only
+   *  what the server takes (gateways, typed ids). */
+  runnable: string[]
+  /** What the pick lacks here, '' when nothing. */
+  missing: string
+}
+
 /** Varic's own account of a run it stopped at a limit: never the agent's words. */
 export interface SetupStopReport {
   why: string
@@ -252,6 +287,8 @@ export type ConversationState = 'idle' | 'working' | 'waiting_for_you' | 'done' 
 
 export type TranscriptEntry =
   | { kind: 'you' | 'said'; text: string }
+  /** A status question and Varic's reply (R733): drawn as both, moves nothing. */
+  | { kind: 'status'; asked: string; text: string }
   | { kind: 'ask'; ask: SetupAsk }
   | { kind: 'answered'; id: string; value: unknown }
   /** Withdrawn unanswered: the run finished or stopped with it open. Not an answer. */
@@ -299,6 +336,8 @@ export interface SetupFrame {
    *  it "Save it for the team" flashes between the frame landing and the status re-read, and
    *  a press writes the same thing a second time. */
   stored?: boolean
+  /** `live_status` — what the run is doing right now (R733). */
+  status?: SetupLiveStatus
   /** `said` / `you_said` — a line of the conversation. Server-masked. */
   text?: string
   /** `answered` — the answer to ask `id`. */

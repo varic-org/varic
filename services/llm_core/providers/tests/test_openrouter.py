@@ -220,12 +220,9 @@ class AnErrorInsideA200IsARefusal(unittest.TestCase):
 
 
 class OpenRouterIsDarkUntilLit(unittest.TestCase):
-    def test_it_is_a_provider_only_the_environment_lights(self):
-        self.assertIn('openrouter', vc.PROVIDERS)
-        with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint'}):
-            self.assertNotIn('openrouter', vc.enabled_providers())
-        with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': 'openrouter'}):
-            self.assertIn('openrouter', vc.enabled_providers())
+    def test_it_is_always_served_whatever_the_environment_says(self):
+        with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': ''}):
+            self.assertIn('openrouter', vc.HTTP_VENDORS)
 
     def test_it_declares_tools_and_no_reasoning_control(self):
         row = vc.REGISTRY['openrouter']

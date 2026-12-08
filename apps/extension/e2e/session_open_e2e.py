@@ -32,11 +32,10 @@ as a background tab (the harness's standing idiom — browser_e2e.py on why the 
 cannot be driven) and the active tab is re-read after the first press to prove it stayed put.
 
 RUN IT with the fixture site on 8899 and a build pointed at the stack under test:
-    VARIC_API_BASE=http://localhost:8001 VARIC_APP_BASE=http://localhost:5175 \\
-      npm run build --prefix apps/extension
+    VARIC_ENV=local npm run build --prefix apps/extension
     <venv>/bin/python apps/extension/e2e/session_open_e2e.py
-VARIC_E2E_APP is the app base the links must carry (default http://localhost:5175) — it
-must match the VARIC_APP_BASE the extension was built with.
+VARIC_E2E_APP is the app base the links must carry (default http://localhost:5175) — it is
+also the server the run chooses for the extension.
 """
 
 import datetime
@@ -46,6 +45,7 @@ import shutil
 import sys
 import time
 
+from e2e_server import choose_server
 from playwright.sync_api import sync_playwright
 
 EXT = str(pathlib.Path('apps/extension/dist').resolve())
@@ -150,6 +150,7 @@ with sync_playwright() as pw:
         if sw is None:
             raise SystemExit('no service worker')
         ext_id = sw.url.split('/')[2]
+        choose_server(sw, APP)  # R730: no build has a server; a designer names it once
 
         # Signed in the way the worker reads it (authStatus is the stored token, nothing
         # else; only an explicit sign-out clears it). Not the thing under test — the list

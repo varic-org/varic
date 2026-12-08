@@ -40,8 +40,6 @@ from .test_agent_tools import _Base, _reply, _text, _use
 _dns = public_dns()
 setUpModule, tearDownModule = _dns.start, _dns.stop
 
-LIT_OPENAI = {'VARIC_HTTP_PROVIDERS': 'openai', 'VARIC_HTTP_SURFACES': 'agent'}
-
 
 class _Server:
     """An `McpSession`-shaped fake: what the owned client would have dialled."""

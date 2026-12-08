@@ -55,7 +55,7 @@ def conversation_kwargs(cred: dict, home: str, *, where: str = 'this computer') 
     cli = _cli(name) if name else None
     token = str(cred.get('llm_token') or '')
     urls = dict(cred.get('llm_base_urls') or {})
-    out = {'model': model, 'stronger': str(cred.get('setup_stronger') or '')}
+    out = {'model': model}
     if dialect == 'endpoint':
         return {**out, 'endpoint': _endpoint(cred, token, urls)}
     if dialect == 'claude':

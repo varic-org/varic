@@ -109,6 +109,11 @@ class ProjectSetupRecipe(TimestampedModel):
     #: `running` row means the worker died without releasing, and the row is failed on read.
     run_lease_expires_at = models.DateTimeField(null=True, blank=True)
 
+    #: The model setup runs on for this project, picked in How to run (R732); '' = the project's
+    #: AI, as `setup_models.models_for` resolves it. Setup only: the project's coding AI is its
+    #: harness. A column, not `run_detail`: Forget wipes that, and the pick outlives it.
+    setup_model = models.CharField(max_length=200, blank=True, default='')
+
     #: Stamped because the classifier runs at capture AND at replay and must agree with itself.
     classifier_version = models.PositiveIntegerField(default=1)
 

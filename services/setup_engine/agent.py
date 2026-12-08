@@ -9,7 +9,7 @@ What stays with Varic, and why it is not the model's to decide:
 
 - **Every command goes through `setup_core.classify`.** RUN goes; STOP is refused with the
   reason; ASK is put to the person (or refused, when nobody is there). The wall holds when the
-  model is wrong, so it cannot be the model's judgement (R5).
+  model is wrong, so it cannot be the model's judgement (R372).
 - **"Working" is Varic's verdict.** The agent proposes the end check; `setup_core.predicates`
   evaluates it. An agent that says "it works" when a page loads has verified nothing -- Phase 0
   caught a 200 with the whole sign-in dead.
@@ -39,7 +39,6 @@ from setup_core.predicates_login import ON_THE_BOX, login_wall
 from setup_engine.llm import (  # noqa: F401  (re-export)
     PlannerUnavailable,
     setup_model,
-    stronger_model,
 )
 
 log = logging.getLogger(__name__)

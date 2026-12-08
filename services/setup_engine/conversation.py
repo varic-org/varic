@@ -6,7 +6,7 @@ mid-run killed the run and started it again from the top. Here the run is a sess
 while it works, the answer to a question it asked -- lands in the SAME conversation, with
 everything the agent already read and ran still in context.
 
-What stays Varic's is unchanged: every command goes through the classifier (R5), and
+What stays Varic's is unchanged: every command goes through the classifier (R372), and
 "working" is Varic's verdict on the agent's proposed end check, taken per setup-result block
 (R370). After a verified result the session stays open for follow-up messages; after
 `IDLE_S` with nobody talking it pauses -- services stopped, workspace and session torn down,
@@ -32,7 +32,7 @@ from setup_engine.agent_prompt import task_prompt
 from setup_engine.budget import AUTONOMY
 from setup_engine.digest import digest as digest_of
 from setup_engine.inbox import ASK_HOLD_S, Inbox
-from setup_engine.llm import NO_MODEL, STEP_UP_AFTER, PlannerUnavailable
+from setup_engine.llm import NO_MODEL, PlannerUnavailable
 from setup_engine.local_key import MAKE_LOCAL_KEY_TOOL, LocalKey
 from setup_engine.make_login import MAKE_TEST_LOGIN_TOOL, TestLogin, literal_login
 from setup_engine.project_secrets import SAVE_SECRET_TOOL, ProjectSecrets
@@ -68,7 +68,6 @@ class Conversation:
         *,
         project=None,
         model: str = '',
-        stronger: str | None = None,
         oauth_token='',
         provider_keys: dict | None = None,
         codex_auth: str = '',
@@ -95,12 +94,6 @@ class Conversation:
         self.model = model or setup_agent.setup_model(project)
         if not self.model:
             raise PlannerUnavailable(NO_MODEL)
-        #: The stronger model a setup that keeps failing moves to; none when one was named.
-        if stronger is None:
-            stronger = '' if model else setup_agent.stronger_model(self.model)
-        self._stronger = stronger
-        #: The person's messages that ended without a verified result.
-        self.misses = 0
         self.oauth_token = oauth_token
         #: The project's own key for the provider `model` belongs to, for a runner that is
         #: not Claude's (`open_session`).
@@ -392,23 +385,6 @@ class Conversation:
         if self.cancel.is_set():
             self._interrupt()
         return (getattr(result, 'text', '') or '').strip()
-
-    def step_up(self) -> None:
-        """After `STEP_UP_AFTER` messages that did not end verified, the rest of the
-        conversation runs on the provider's best model. Once, and only up."""
-        if not self._stronger or self.misses < STEP_UP_AFTER:
-            return
-        switch = getattr(self.session, 'set_model', None)
-        if switch is None:
-            return
-        try:
-            switch(self._stronger)
-        except Exception:  # noqa: BLE001 — it carries on with the model it has
-            log.warning('setup: could not move to %s', self._stronger, exc_info=True)
-            self._stronger = ''
-            return
-        log.info('setup: %s misses, moving from %s to %s', self.misses, self.model, self._stronger)
-        self.model, self._stronger = self._stronger, ''
 
     def _message(self, prompt: str, fresh: bool = True) -> None:
         return turns.message(self, prompt, fresh)

@@ -25,7 +25,6 @@ from credentials_core.checks import readiness
 from llm_core import budget, provider_target, vendor_complete
 
 from . import model_catalog_gen as _catalog
-from . import providers
 from .provider_gate import pin_for
 
 
@@ -141,38 +140,7 @@ def needs_a_key(provider) -> bool:
     return row is None or not row.can('keyless')
 
 
-def no_route(model, surface: str, lit: str = '') -> str:
-    """Why `model` cannot run on `surface`, '' when that is not this function's business: it
-    is a gateway namespace's id (`model_catalog_gen.NAMESPACES`), which parses on every plane
-    and which this surface does not route. Each surface asks at its own door, before anything
-    is stored.
-
-    `lit` is the surface's dark-launch key (`elect`'s `surface`), named by a surface the owned
-    HTTP loop serves: with the gateway among `enabled_providers()` and `lit` among
-    `http_surfaces()` the id runs there, and nothing is refused (R272). A surface that names
-    none has no route at all."""
-    provider = _catalog.provider_for(model or '')
-    if provider not in _catalog.NAMESPACES:
-        return ''
-    if (
-        lit
-        and provider in vendor_complete.enabled_providers()
-        and lit in vendor_complete.http_surfaces()
-    ):
-        return ''
-    return (
-        f"{model} is a model on {providers.label(provider)}, which {surface} can't reach "
-        'yet — choose another model. No other model is run in its place.'
-    )
-
-
-def step_refusal(model) -> str:
-    """`no_route` at the workflow agent step's door: what a save refuses, and what the step's
-    picker is told it may offer (`api.chat_modes.agent_runtimes`)."""
-    return no_route(model, 'agent steps', 'agent')
-
-
-def elect(project, model: str, surface: str) -> str:
+def elect(project, model: str) -> str:
     """The vendor that serves this call, or '' for the Anthropic path (incl. its refusals).
 
     THE MODEL DECIDES — the question the desktop has always answered this way
@@ -187,21 +155,13 @@ def elect(project, model: str, surface: str) -> str:
       2. an ANTHROPIC model on a project pinned elsewhere — `provider_gate` forbids that
          project from spending Anthropic at all, so the pinned vendor serves it instead.
 
-    DARK on two keys (R272): the vendor must be in `enabled_providers()` AND `surface` in
-    `http_surfaces()`. Unlit, this answers '' and every existing refusal fires unchanged.
+    Every vendor but Anthropic is served on every surface (`HTTP_VENDORS`, no switch).
     """
     pin = pin_for(project)
     provider = _catalog.provider_for(model) or pin
     if provider == 'anthropic' and pin and pin != 'anthropic':
         provider = pin
-    if (
-        provider
-        and provider != 'anthropic'
-        and provider in vendor_complete.enabled_providers()
-        and surface in vendor_complete.http_surfaces()
-    ):
-        return provider
-    return ''
+    return provider if provider in vendor_complete.HTTP_VENDORS else ''
 
 
 def model_for(provider: str, configured: str) -> str:

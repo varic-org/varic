@@ -27,8 +27,6 @@ from ..models import DevToolsConversation, DevToolsHarness, DevToolsMessage, Pro
 from ..utility_llm import NO_AI, UNKNOWN_MODEL
 
 _LIT = {
-    'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint',
-    'VARIC_HTTP_SURFACES': 'extract,classify,chat,agent,consul',
     'ANTHROPIC_API_KEY': 'sk-ant-api03-OPERATOR-key-in-this-process',
     'OPENAI_API_KEY': 'sk-OPERATOR-openai',
 }

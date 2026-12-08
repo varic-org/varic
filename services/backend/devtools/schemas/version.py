@@ -9,3 +9,4 @@ class VersionOut(Schema):
     api_contract: int | None
     shell_contract: int
     runner_contract: int
+    extension_contract: int

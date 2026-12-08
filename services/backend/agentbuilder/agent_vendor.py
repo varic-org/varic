@@ -3,8 +3,7 @@
 The SAME agent-step prompts run through the owned tool-round engine
 (`llm_core.providers.vendor_tools`) when the step selected tools, or one
 `vendor_complete.complete` when it did not, against the vendor the step's model belongs to
-(`utility_llm.route` elects it), on that vendor's OWN credential. Lit on two keys (R272):
-the vendor in VARIC_HTTP_PROVIDERS and 'agent' in VARIC_HTTP_SURFACES.
+(`utility_llm.route` elects it), on that vendor's OWN credential.
 """
 
 from devtools import provider_models, vendor_route

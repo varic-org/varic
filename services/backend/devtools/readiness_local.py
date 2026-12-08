@@ -26,6 +26,7 @@ from . import (
     setup_follow,
     setup_inbox,
     setup_models,
+    setup_pick,
     setup_store,
     vendor_route,
 )
@@ -321,6 +322,9 @@ def _setup(project, folder_ok: bool) -> dict:
         )
     if refused := setup_models.refusal(project):
         return _step('setup', 'blocked', title, refused.split('. ')[0], refused)
+    if missing := setup_pick.missing(project):
+        # Setup's own model, picked in How to run, lacks its credential here (R732).
+        return _step('setup', 'blocked', title, missing.split('. ')[0], missing)
     if not folder_ok:
         return _step('setup', 'blocked', title, 'Needs the project folder first')
     last = extras.get('last_attempt') or {}

@@ -45,7 +45,7 @@ class SetupRunsOnTheModelTheWriterNames(_OnOpenRouter):
         self.assertEqual(setup_models.refusal(project), '')
         self.assertEqual(
             setup_models.models_for(project),
-            {'provider': 'openrouter', 'model': GATEWAY, 'stronger': ''},
+            {'provider': 'openrouter', 'model': GATEWAY},
         )
 
     def test_with_its_key_it_may_start_here_and_on_a_box(self):
@@ -75,7 +75,8 @@ class EachPlaceGetsTheOpenRouterCredential(_OnOpenRouter):
         project = self.project(execution_mode=Project.ExecutionMode.LOCAL)
         host = local_box.attach(project, self._repo())
         out = host_work_api._here(host, Project.objects.get(pk=project.pk), secret=True)
-        self.assertEqual((out['setup_model'], out['setup_stronger']), (GATEWAY, ''))
+        self.assertEqual(out['setup_model'], GATEWAY)
+        self.assertNotIn('setup_stronger', out)
         self.assertEqual(out['provider_keys'], {'openrouter': KEY})
         self.assertNotIn('anthropic_key', out)
         self.assertNotIn('llm_token', out)

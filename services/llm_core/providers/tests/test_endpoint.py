@@ -9,8 +9,8 @@ and is pinned by test_vendor_complete / test_prompt_cache; duplicating it here w
 give the two copies somewhere to disagree.
 
 What this suite cannot prove, as ever (docs/BUILDING_SMART_FEATURES.md R1), is that a
-real vLLM / llama-server / LiteLLM accepts these bytes today. That is the recorded
-real-run proof `endpoint` owes before it joins `enabled_providers()`.
+real vLLM / llama-server / LiteLLM accepts these bytes today; only a recorded real run
+says so.
 """
 
 import json

@@ -1,4 +1,4 @@
-import { DEFAULT_APP_BASE } from '../lanes'
+import { initPanelServer, panelServer } from './panelServer'
 import { wireBuildPress } from './buildPress'
 import { createDevtoolsMode } from './devtoolsMode'
 import { createSessions, footerFor, linkFor } from './sessionController'
@@ -30,8 +30,8 @@ import type { Screen } from './panelView'
  * What has NOT changed: the credential still never comes near here (the worker answers
  * yes/no), and the draft still lives in the page, not in this panel.
  */
+await initPanelServer() // R730: the server is fixed for this panel's life; choosing reloads it
 const view = createPanelView()
-
 let armed: Mode | null = null
 
 /**
@@ -57,7 +57,7 @@ let lastView: DraftView = {
  * including the 5s status poll — so a name written straight from an async reply would be on
  * screen for one tick and then silently revert.
  */
-const site = createSiteLookup(repaint, DEFAULT_APP_BASE)
+const site = createSiteLookup(repaint, panelServer().appBase)
 
 /** Which branch THIS build opens against. The answer lives in the page — see branchAction.ts. */
 const branchPick = createBranchPicker(repaint)
@@ -401,7 +401,7 @@ view.el('authBtn').addEventListener('click', () => {
 view.el('resetBtn').addEventListener('click', () => {
   const current = sessions.current()
   if (current !== null && current.sent_at !== '') {
-    const url = current.pr_url || linkFor(DEFAULT_APP_BASE, current)
+    const url = current.pr_url || linkFor(panelServer().appBase, current)
     if (url === null || url === '') {
       view.status('Varic is still starting this build — the link opens as soon as it has.')
       return

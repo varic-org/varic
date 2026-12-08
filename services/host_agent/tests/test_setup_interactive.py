@@ -32,14 +32,25 @@ class Recorder(FakeClient):
         self.checkpoints = []
         self.secrets = []
         self.inbox = []
+        self.statuses = []
         self.stop = threading.Event()
         self._lock = threading.Lock()
 
     def progress(
-        self, work_id, *, seq, frames, phase='', inbox_ack=0, checkpoint=None, secrets=None
+        self,
+        work_id,
+        *,
+        seq,
+        frames,
+        phase='',
+        inbox_ack=0,
+        checkpoint=None,
+        secrets=None,
+        status=None,
     ):
         with self._lock:
             self.wire.append(('progress', list(frames)))
+            self.statuses.append(status)
             self.acks.append(inbox_ack)
             if secrets:
                 self.secrets.append(dict(secrets))

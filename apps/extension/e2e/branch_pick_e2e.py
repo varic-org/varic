@@ -34,8 +34,7 @@ one file over, in `branch_search_e2e.py`; this file stays the PICK journey.
 PREREQUISITES (the harness's standing ones):
     cd apps/extension/e2e/fixture-site && python3 -m http.server 8899 &
     the local stack on 8002/5175, with http://localhost:8899 claimed by a project
-    VARIC_API_BASE=http://localhost:8002 VARIC_APP_BASE=http://localhost:5175 \
-      npm run build --prefix apps/extension
+    VARIC_ENV=local npm run build --prefix apps/extension
 
 The panel is opened as a TAB and the SITE tab is kept active — the whole harness's idiom, and
 the reason `settle()` nudges with `draft-changed`. Playwright cannot drive Chrome's docked

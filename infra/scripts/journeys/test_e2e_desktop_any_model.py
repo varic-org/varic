@@ -13,7 +13,9 @@ One run per AI, all through the app's own routes, as a person goes:
 
 NO MODEL RUNS. `codex` and `pi` on PATH are `e2e_desktop_vendor_stub.py`; `pi`
 dials the journey's fake server (`fake_servers_harness.OverHttp`), the server the project
-connected and tested. `claude` on PATH only writes down that it was started: nothing here may
+connected and tested. The read-only stages (pre-map, rulebook scan) run on Varic's own HTTP
+loop on the project's key, so OpenAI and Google are fakes on loopback too.
+`claude` on PATH only writes down that it was started: nothing here may
 start it, and the project's stored Claude token is never what pays.
 
     python -m unittest infra.scripts.journeys.test_e2e_desktop_any_model -v
@@ -59,6 +61,20 @@ NOTE_CLAUDE = (
 )
 
 
+PREMAP = 'CODEBASE MAP\n\nThe change belongs in calc.'
+
+
+def kind_of(said):
+    """Which read-only stage, or setup, a request to a vendor is -- '' for anything else."""
+    if 'pre-mapping the codebase' in said:
+        return 'premap'
+    return 'scan' if '<<<RULEBOOK>>>' in said else 'setup' if 'setup-result' in said else ''
+
+
+def answer_for(kind):
+    return {'scan': f'<<<RULEBOOK>>>\n{RULEBOOK}\n<<<END>>>', 'setup': RUNBOOK}.get(kind, PREMAP)
+
+
 class OwnServer:
     """The user's model server: `FakeServer` for the connect and Test server, and the answer a
     scan or a setup is waiting for when one asks -- on the one wire it speaks."""
@@ -73,12 +89,11 @@ class OwnServer:
         chat = path.endswith('/chat/completions')
         if request.method == 'POST' and (chat or path.endswith('/messages')):
             body = json.loads(request.content or b'{}')
-            said = json.dumps(body)
-            kind = 'scan' if '<<<RULEBOOK>>>' in said else 'setup' if 'setup-result' in said else ''
+            kind = kind_of(json.dumps(body))
             served = self.fake.chat if chat else self.fake.messages
             if kind and served and body.get('model') == SERVED:
                 self.asked.append((kind, path))
-                text = f'<<<RULEBOOK>>>\n{RULEBOOK}\n<<<END>>>' if kind == 'scan' else RUNBOOK
+                text = answer_for(kind)
                 if body.get('stream'):
                     sse_body = ''.join(fsh._sse(text, [], chat, body)).encode()
                     return fsh.httpx.Response(
@@ -88,17 +103,43 @@ class OwnServer:
         return self.fake(request)
 
 
-class Google:
-    """Google's API for a Gemini setup, which runs on Varic's own loop (not on pi): the runbook
-    the setup is waiting for, on the project's own key."""
+class OpenAI:
+    """OpenAI's API for a ChatGPT project's pre-map and scan, which run on Varic's own loop
+    (not on codex): the answer each is waiting for, on the project's own key."""
 
     def __init__(self):
-        self.keys = []
+        self.asked = []  # (kind, key)
+
+    def __call__(self, request):
+        if request.method == 'POST' and request.url.path.endswith('/chat/completions'):
+            body = json.loads(request.content or b'{}')
+            kind = kind_of(json.dumps(body))
+            key = (request.headers.get('authorization') or '').removeprefix('Bearer ')
+            self.asked.append((kind, key))
+            text = answer_for(kind)
+            if body.get('stream'):
+                sse_body = ''.join(fsh._sse(text, [], True, body)).encode()
+                return fsh.httpx.Response(
+                    200, headers={'content-type': 'text/event-stream'}, content=sse_body
+                )
+            return fsh.httpx.Response(200, json=fsh._reply(text, [], True, body))
+        return fsh.httpx.Response(404, json={'error': {'message': 'not found'}})
+
+
+class Google:
+    """Google's API for a Gemini setup, pre-map and scan, which run on Varic's own loop (not on
+    pi): the answer each is waiting for, on the project's own key."""
+
+    def __init__(self):
+        self.keys, self.asked = [], []
 
     def __call__(self, request):
         if request.method == 'POST' and request.url.path.endswith(':generateContent'):
-            self.keys.append(request.headers.get('x-goog-api-key'))
-            part = {'text': RUNBOOK}
+            key = request.headers.get('x-goog-api-key')
+            kind = kind_of((request.content or b'').decode('utf-8', 'replace'))
+            self.keys.append(key)
+            self.asked.append((kind, key))
+            part = {'text': answer_for(kind)}
             return fsh.httpx.Response(200, json={
                 'candidates': [{'content': {'role': 'model', 'parts': [part]}, 'finishReason': 'STOP'}],
                 'usageMetadata': {'promptTokenCount': 1, 'candidatesTokenCount': 1},
@@ -135,9 +176,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
     def test_every_ai_runs_end_to_end(self):
         """One journey per AI, each on a fresh stack (R596 names this one test)."""
         cells = {
-            'chatgpt_on_codex': lambda: self.journey(
-                'openai', choose=lambda: self.choose_builtin('codex', 'openai'), cli='codex',
-                asks='Connect OpenAI', title='OpenAI'),
+            'chatgpt_on_codex': self.chatgpt,
             'gemini_on_pi': self.gemini,
             'own_server_on_chat_completions': lambda: self.assertEqual(
                 self.own_server('chat-completions'), {'/v1/chat/completions'}),
@@ -151,6 +190,18 @@ class TestE2EDesktopAnyModel(DesktopJourney):
             with self.subTest(name):
                 cell()
 
+    def chatgpt(self):
+        openai = OpenAI()
+        with fsh.OverHttp(openai) as http:
+            self.S['clean']['VARIC_OPENAI_BASE_URL'] = http.url
+            try:
+                self.journey('openai', choose=lambda: self.choose_builtin('codex', 'openai'),
+                             cli='codex', asks='Connect OpenAI', title='OpenAI')  # fmt: skip
+            finally:
+                self.S['clean'].pop('VARIC_OPENAI_BASE_URL', None)
+        self.assertIn('scan', {k for k, _ in openai.asked}, openai.asked)
+        self.assertEqual({key for _, key in openai.asked}, {KEYS['openai']}, openai.asked)
+
     def gemini(self):
         google = Google()
         with fsh.OverHttp(google) as http:
@@ -160,7 +211,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                              cli='pi', asks='Connect Google Gemini', title='Google Gemini')  # fmt: skip
             finally:
                 self.S['clean'].pop('VARIC_GOOGLE_BASE_URL', None)
-        self.assertTrue(google.keys, 'setup never asked Google')
+        self.assertTrue({'setup', 'scan'} <= {k for k, _ in google.asked}, google.asked)
         self.assertEqual(set(google.keys), {KEYS['google']}, google.keys)
 
     def own_server(self, wire):
@@ -209,9 +260,9 @@ class TestE2EDesktopAnyModel(DesktopJourney):
 
         rulebook = self.scan()
         self.assertIn('Tests live beside the code', rulebook.get('system_md') or '', rulebook)
-        scans = [n for n in self.notes(cli) if n['kind'] == 'scan']
-        self.assertTrue(scans, self.evidence())
-        self.assertOwnKey(scans, provider)
+        # The scan reads on Varic's own loop (each cell asserts its vendor was asked, on
+        # the project's key); the CLI is never started for it.
+        self.assertEqual([n for n in self.notes(cli) if n['kind'] == 'scan'], [])
         self.assertEqual(self.notes('claude'), [], 'claude was started for a project not on it')
 
     # -- the steps --------------------------------------------------------------------------

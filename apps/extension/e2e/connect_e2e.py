@@ -9,6 +9,7 @@ import pathlib
 import sys
 import time
 
+from e2e_server import choose_server
 from playwright.sync_api import sync_playwright
 
 EXT = str(pathlib.Path('apps/extension/dist').resolve())
@@ -48,6 +49,7 @@ with sync_playwright() as pw:
                 break
             time.sleep(0.2)
         w.close()
+        choose_server(sw)  # R730: no build has a server; a designer names it once
         if sw is None:
             raise SystemExit('no worker')
 

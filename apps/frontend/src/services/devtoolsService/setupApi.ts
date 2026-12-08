@@ -19,13 +19,16 @@ export interface TalkHooks {
   /** The pipe died but the run did not — it carries on without this page. Without it the
    *  loss is reported through `onError`. */
   onLost?: (detail: string) => void
+  /** A status question the server answered itself (202 `{status_reply}`): nothing reached the
+   *  run, and this is the reply (R733). */
+  onReplied?: (reply: string) => void
 }
 
 /** A raw JSON line that is one of the 202 answers (`delivered`, `next`, queued for a box). */
 function opened202(line: string): boolean {
   try {
-    const o = JSON.parse(line) as { delivered?: boolean; next?: boolean; state?: string; kind?: string }
-    return !o.kind && (Boolean(o.delivered) || Boolean(o.next) || o.state === 'queued')
+    const o = JSON.parse(line) as { delivered?: boolean; next?: boolean; state?: string; kind?: string; status_reply?: string }
+    return !o.kind && (Boolean(o.delivered) || Boolean(o.next) || o.state === 'queued' || typeof o.status_reply === 'string')
   } catch { return false }
 }
 
@@ -80,10 +83,11 @@ function streamSetup(
     // No stream behind a 202: either a live run took what was said (`delivered`), or no box
     // is connected yet and the press is queued (R425). Read as a stream, either one was a
     // pipe with no frames in it, reported as a dropped connection.
-    const accepted = (body: SetupQueued & { delivered?: boolean; next?: boolean }) => {
+    const accepted = (body: SetupQueued & { delivered?: boolean; next?: boolean; status_reply?: string }) => {
       clearStall()
       terminal = true
-      if (body.delivered) hooks.onDelivered?.()
+      if (typeof body.status_reply === 'string') hooks.onReplied?.(body.status_reply)
+      else if (body.delivered) hooks.onDelivered?.()
       else if (body.next) hooks.onNext?.()
       else onQueued(body)
     }
@@ -172,7 +176,8 @@ export const setupApi = {
     onQueued: (q: SetupQueued) => void,
     hooks: TalkHooks,
   ): AbortController =>
-    streamSetup('/api/devtools/setup/capture/', projectId, body, onFrame, onDone, onError, onQueued, hooks),
+    // `replies`: this client renders a status reply the server gives at once (R733).
+    streamSetup('/api/devtools/setup/capture/', projectId, 'say' in body ? { ...body, replies: true } : body, onFrame, onDone, onError, onQueued, hooks),
 
   /** "I'll tell you how": remembered by the server, so a reload goes straight to the brief.
    *  Starts nothing. Same path, for the parity gate's reason below. */
@@ -185,6 +190,12 @@ export const setupApi = {
    *  path, for the parity gate's reason below. */
   setAutonomy: (projectId: number, autonomy: Autonomy): Promise<void> =>
     api.post('/api/devtools/setup/capture/', { autonomy }, { params: { project_id: projectId } })
+      .then(() => undefined),
+
+  /** The model setup runs on (R732): '' is the project's AI. Saved for the project; refused
+   *  (409) while a run is live. Same path, for the parity gate's reason below. */
+  setSetupModel: (projectId: number, model: string): Promise<void> =>
+    api.post('/api/devtools/setup/capture/', { setup_model: model }, { params: { project_id: projectId } })
       .then(() => undefined),
 
   /** Stop the run that is going for this project.

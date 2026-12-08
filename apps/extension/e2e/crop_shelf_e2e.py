@@ -16,6 +16,7 @@ import pathlib
 import sys
 import time
 
+from e2e_server import choose_server
 from playwright.sync_api import sync_playwright
 
 EXT = str(pathlib.Path('apps/extension/dist').resolve())
@@ -69,6 +70,7 @@ with sync_playwright() as pw:
         if sw is None:
             raise SystemExit('no worker')
         ext_id = sw.url.split('/')[2]
+        choose_server(sw)  # R730: no build has a server; a designer names it once
 
         # A real site tab, kept ACTIVE — this is the tab a docked panel belongs to.
         site = ctx.new_page()

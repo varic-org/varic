@@ -59,7 +59,7 @@ export function setupGates({ status, thread, streaming, serverRun }: GateInput):
   const queued = Boolean(status?.queued) && (!running || Boolean(status?.queued_reason))
   // A press that failed before anything ran (no Claude, say) is not a run: the choice stays.
   const neverRan = thread.phase === 'failed' && !thread.steps.length && !thread.scanned.length
-  const fresh = !running && !queued && (thread.phase === 'idle' || neverRan) && !thread.stopped && !thread.messages.length
+  const fresh = !running && !queued && (thread.phase === 'idle' || neverRan) && !thread.stopped && !thread.messages.some(m => !m.status)
   return {
     canStop: !noTranscript,
     noTranscript,

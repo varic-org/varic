@@ -39,6 +39,12 @@ afterEach(() => {
 })
 
 describe('begin', () => {
+  it('with no server chosen, opens nothing and says to choose one (R730)', async () => {
+    const tabs = stubTabs()
+    expect(await begin('')).toEqual({ phase: 'failed', reason: 'Choose your Varic server first.' })
+    expect(tabs.create).not.toHaveBeenCalled()
+  })
+
   it('opens the connect page once, resolves when a token arrives, and leaves the tab open', async () => {
     const tabs = stubTabs()
     vi.mocked(authStatus)

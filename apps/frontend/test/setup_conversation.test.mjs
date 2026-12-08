@@ -85,6 +85,15 @@ test('the chooser gives way the moment anything starts', () => {
   assert.equal(gates({ first_time: true }, briefing).chooser, false, '"I\'ll tell you how" was chosen')
 })
 
+test('a status question asked before anything ran keeps the first-time choice (R733)', () => {
+  const status = { first_time: true, transcript: [{ kind: 'status', asked: 'status?', text: 'Nothing is running.' }] }
+  const reloaded = V.threadFromStatus({ supported: true, recipe: null, ...status })
+  assert.equal(reloaded.messages.length, 2, 'the exchange still shows')
+  assert.equal(gates(status, reloaded).chooser, true, 'after a reload')
+  const spoke = { ...T.emptyThread(), messages: [{ kind: 'you', text: 'use port 4000', at: 0 }] }
+  assert.equal(gates(status, spoke).chooser, false, 'a real message still ends the choice')
+})
+
 test('"Try it yourself" is the recommendation, and the copy promises the right machine', () => {
   assert.match(V.tryItLine(true), /this computer, and ask before installing anything on the machine/)
   assert.match(V.tryItLine(false), /on the worker\. Message me any time\./)
@@ -107,7 +116,7 @@ test('a message sent while setup runs is a `say`, never a replace', async () => 
     setupApi.talk(1, { say: 'use pnpm' }, () => {}, () => {}, d => s.errors.push(d), () => { s.queued += 1 },
       { onDelivered: () => { s.delivered += 1; done(s) }, onOpen: () => { s.opened += 1 } })
   })
-  assert.deepEqual(bodies, [{ say: 'use pnpm' }])
+  assert.deepEqual(bodies, [{ say: 'use pnpm', replies: true }])
   assert.equal(seen.delivered, 1, 'the live run took it')
   assert.equal(seen.queued, 0, 'a delivered message is not a queued press')
   assert.equal(seen.opened, 0, 'and no second stream was opened')

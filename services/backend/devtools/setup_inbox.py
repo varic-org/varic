@@ -22,7 +22,7 @@ from django.db import transaction
 from setup_core import transcript as tx
 from setup_core.redact import Redactor, lift, split_lifted, unsafe_name
 
-from . import app_env, setup_follow, setup_store
+from . import app_env, setup_follow, setup_live, setup_store
 from .models import HostWork, ProjectCredential, ProjectSetupRecipe
 
 log = logging.getLogger(__name__)
@@ -237,8 +237,9 @@ def _ack(work: HostWork, upto: int) -> HostWork:
     return work
 
 
-def _record_frames(project, frames) -> None:
-    """Fold fresh frames into the row's transcript (and the digest a pause or Stop leaves)."""
+def record_frames(project, frames, own: bool = False) -> None:
+    """Fold fresh frames into the row's transcript (and the digest a pause or Stop leaves).
+    `own`: frames Varic wrote itself (`setup_live`), kept on a project that never ran too."""
     wanted = [f for f in frames or [] if isinstance(f, dict) and tx.entries(f)]
     ended = [
         f
@@ -248,6 +249,8 @@ def _record_frames(project, frames) -> None:
     if not wanted:
         return
     with transaction.atomic():
+        if own:
+            ProjectSetupRecipe.objects.get_or_create(project=project)
         row = ProjectSetupRecipe.objects.select_for_update().filter(project=project).first()
         if row is None:
             return
@@ -288,7 +291,7 @@ def on_progress(
     if setup_store.deleted(work.project):
         return [], None
     if fresh:
-        _record_frames(work.project, frames)
+        record_frames(work.project, frames)
     if secrets:
         _store_secrets(work, secrets)
     work = _ack(work, inbox_ack)
@@ -343,6 +346,7 @@ def status(project, row, running: bool) -> dict:
         history=history, running=running, ran=ran, mode=str(detail.get('mode') or '')
     )
     out['autonomy'] = autonomy(project)
+    out['live_status'] = setup_live.view(work)
     return out
 
 

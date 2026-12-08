@@ -425,7 +425,6 @@ class WhatStaysRefused(_Steps):
         self.project.provider_pin = 'openai'
         self.project.save(update_fields=['provider_pin'])
         with (
-            patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint'}),
             self.assertRaises(NodeFailure) as failed,
         ):
             self.run_step(ClassifyExec(self.project), _ctx(options=['a', 'b'], input='x'))

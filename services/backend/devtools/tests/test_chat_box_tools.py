@@ -35,7 +35,7 @@ from llm_core.providers.vendor_tools import RoundResult
 from .. import box_rpc
 from ..factories import attach_box
 from . import test_box_rpc as rpc
-from .test_chat_vendor_rounds import _LIT, _Base
+from .test_chat_vendor_rounds import _Base
 
 SECRET = 'PRICE_CAP = 4217  # set by finance'
 
@@ -136,7 +136,6 @@ class _OnTheBox(_Base):
 
     def _turn(self, *rounds):
         with (
-            patch.dict(os.environ, _LIT),
             patch(
                 'llm_core.providers.vendor_tools.tool_round',
                 side_effect=_script(rounds),

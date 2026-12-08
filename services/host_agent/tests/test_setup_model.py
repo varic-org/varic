@@ -47,7 +47,6 @@ class OnThisComputerTest(unittest.TestCase):
     def test_a_chatgpt_project_spends_its_openai_key_and_no_claude_credential(self):
         cred = {
             'setup_model': 'gpt-5.6-terra',
-            'setup_stronger': 'gpt-5.6-sol',
             'provider_keys': {'openai': 'zz-openai'},
             'oauth_token': 'zz-claude-canary',
         }
@@ -55,7 +54,8 @@ class OnThisComputerTest(unittest.TestCase):
             spends = conversation_kwargs(cred, '/zz/home')
         self.assertEqual(spends['provider_keys'], {'openai': 'zz-openai'})
         self.assertEqual(spends['base_urls'], {})
-        self.assertEqual((spends['model'], spends['stronger']), ('gpt-5.6-terra', 'gpt-5.6-sol'))
+        self.assertEqual(spends['model'], 'gpt-5.6-terra')
+        self.assertNotIn('stronger', spends, 'setup runs exactly the model it was handed')
         self.assertNotIn('oauth_token', spends)
 
     def test_a_chatgpt_sign_in_is_spent_with_no_key_beside_it(self):
@@ -78,7 +78,8 @@ class OnThisComputerTest(unittest.TestCase):
         cred = {'setup_model': model, 'provider_keys': {'openrouter': 'zz-or'}, 'oauth_token': 'zz'}
         with _found():
             spends = conversation_kwargs(cred, '/zz')
-        self.assertEqual((spends['model'], spends['stronger']), (model, ''))
+        self.assertEqual(spends['model'], model)
+        self.assertNotIn('stronger', spends)
         self.assertEqual(spends['provider_keys'], {'openrouter': 'zz-or'})
         self.assertEqual(spends['base_urls'], {})
         self.assertNotIn('oauth_token', spends)

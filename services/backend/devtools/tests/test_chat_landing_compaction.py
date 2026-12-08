@@ -7,7 +7,6 @@ Run:
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_chat_landing_compaction
 """
 
-import os
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -21,14 +20,9 @@ from .. import api
 from ..factories import builtin_harness, workspace_for
 from ..models import DevToolsConversation, DevToolsMessage, WorkspaceCredential
 
-_LIT = {'VARIC_HTTP_PROVIDERS': 'openai', 'VARIC_HTTP_SURFACES': 'chat'}
-
 
 class ALandingChatCompactsOnTheWorkspace(TestCase):
     def setUp(self):
-        env = patch.dict(os.environ, _LIT)
-        env.start()
-        self.addCleanup(env.stop)
         self.calls = []
 
         def answer(provider, model, key, prompt, **kw):

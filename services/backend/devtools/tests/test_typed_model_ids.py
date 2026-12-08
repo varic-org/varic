@@ -33,8 +33,6 @@ from devtools.tests.test_cloud_agents import AgentCase
 TYPED = 'gpt-5.7-unreleased'
 OPENAI_TYPED = f'openai/{TYPED}'
 GEMINI_TYPED = 'google/gemini-9-pro'
-LIT = mock.patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': 'openai',
-                                   'VARIC_HTTP_SURFACES': 'chat,agent'})  # fmt: skip
 SERVER = {'base_url': 'https://model1.example', 'checks': {'v': 2, 'models': {
     'qwen': {'verdict': 'ready'}, 'llama': {'verdict': 'not_ready'}}}}  # fmt: skip
 ON_SERVER = mock.patch('devtools.agents_login._server', lambda ctx, model='': SERVER)
@@ -148,15 +146,13 @@ class SurfaceTypedModelTests(AgentCase):
     def test_chat_runs_a_typed_openai_id_on_openai(self):
         self.assertEqual(_resolve_chat_model(OPENAI_TYPED, self.project), OPENAI_TYPED)
         self.assertEqual(chat_dialect(OPENAI_TYPED), 'codex')
-        with LIT:
-            self.assertEqual(vendor_route.elect(self.project, OPENAI_TYPED, 'chat'), 'openai')
+        self.assertEqual(vendor_route.elect(self.project, OPENAI_TYPED), 'openai')
 
     def test_a_workflow_agent_step_saves_and_routes_a_typed_id_to_its_vendor(self):
         node = NodeSchema(id='a', type='agent', position={'x': 0, 'y': 0},
                           config={'label': 'A', 'cfg': {'model': OPENAI_TYPED}})  # fmt: skip
         _validate_agent_models([node])
-        with LIT:
-            route = utility_llm.route(self.project, OPENAI_TYPED, 'agent')
+        route = utility_llm.route(self.project, OPENAI_TYPED, 'agent')
         self.assertEqual((route.provider, route.model), ('openai', OPENAI_TYPED))
 
     def test_the_run_gate_passes_a_typed_vendor_id_and_refuses_an_untested_own_model(self):

@@ -8,9 +8,8 @@ the parity plan's answer for the "narrowed tool allowlist" cells: drive
 llm_core.providers.vendor_tools.tool_round ourselves, with small jailed read tools rooted at the
 runner's worktree — the runner owns the tree, so plain file tools, not refscope.
 
-DARK BY DEFAULT (R272). Nothing routes here until the stage's model's provider is in
-vendor_complete.enabled_providers() AND 'premap' is in http_surfaces(); dark keeps
-today's CLI path byte-identical. The credential is the runner's per-vendor key exactly
+A stage whose model's provider is in vendor_complete.HTTP_VENDORS routes here (always
+on); an Anthropic model keeps the CLI path. The credential is the runner's per-vendor key exactly
 as run_model resolves it (never ambient — an empty key becomes tool_round's own
 VendorRefused, which lands on the stage's normal failure surface).
 
@@ -52,8 +51,7 @@ def lit_provider_for(model: str, creds: dict | None = None) -> str | None:
     """The provider name when this stage may run the owned HTTP loop, else None.
 
     None means the CLI path — on ANY doubt: llm_core absent from the deployment,
-    uncataloged model, provider not proven (enabled_providers), the premap
-    surface not switched on (http_surfaces), an OpenAI model on a ChatGPT
+    uncataloged or Anthropic model (not in HTTP_VENDORS), an OpenAI model on a ChatGPT
     sign-in, which only the codex CLI can spend, or a gateway namespace's model."""
     try:
         vc = _vendor_complete()
@@ -64,7 +62,7 @@ def lit_provider_for(model: str, creds: dict | None = None) -> str | None:
         return None
     if provider in main._catalog.NAMESPACES:
         return None  # a gateway's model has one route on the runner: `run_model`, on pi
-    if provider in vc.enabled_providers() and 'premap' in vc.http_surfaces():
+    if provider in vc.HTTP_VENDORS:
         return provider
     return None
 

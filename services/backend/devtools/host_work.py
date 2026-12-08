@@ -359,7 +359,9 @@ def holder_gone(work: HostWork) -> bool:
     return host.this_computer or not box_code.online(host)  # here: quiet is gone
 
 
-def progress(work: HostWork, *, seq: int, frames, phase: str = '') -> HostWork:
+def progress(
+    work: HostWork, *, seq: int, frames, phase: str = '', status: dict | None = None
+) -> HostWork:
     """Extend the lease, append the tail, DROP a replay. H4 is the only heartbeat.
 
     Two endpoints where one does the job is two contract surfaces and two ways to disagree
@@ -372,6 +374,10 @@ def progress(work: HostWork, *, seq: int, frames, phase: str = '') -> HostWork:
     }
     if phase:
         fields['phase'] = phase
+    if status:
+        from .setup_live import stamped
+
+        fields['live_status'] = stamped(status)
     if seq > work.frame_seq:
         # Each frame is numbered as it lands (`i`), so a watcher following this unit can ask
         # for "everything after n" off a tail that drops its head.

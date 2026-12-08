@@ -1,5 +1,4 @@
 import { authorize } from './auth'
-import { DEFAULT_API_BASE } from '../lanes'
 import { serverReason } from './transport'
 import type { AttachOriginResult, ProjectsResult } from '../types/messagesProjects'
 
@@ -27,7 +26,7 @@ const ATTACH_PATH = '/api/devtools/extension/site-origins/'
  * frames before anyone has signed in.
  */
 export async function fetchProjects(
-  apiBase: string = DEFAULT_API_BASE,
+  apiBase: string,
 ): Promise<ProjectsResult> {
   const headers = await authorize({})
   if (headers === null) {
@@ -80,7 +79,7 @@ export async function fetchProjects(
 export async function attachOrigin(
   projectId: number,
   origin: string,
-  apiBase: string = DEFAULT_API_BASE,
+  apiBase: string,
 ): Promise<AttachOriginResult> {
   const headers = await authorize({ 'Content-Type': 'application/json' })
   if (headers === null) {

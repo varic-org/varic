@@ -15,7 +15,7 @@
 
 import type { TraceStep } from '../ChatTab/types'
 import type {
-  SetupRecipe, SetupReport, SetupStatus, SetupStep, StepResult,
+  SetupLiveStatus, SetupRecipe, SetupReport, SetupStatus, SetupStep, StepResult,
 } from '../../../services/devtoolsService/setupTypes'
 import type { ThreadState } from './setupThread'
 
@@ -345,4 +345,20 @@ export const SAVED_HERE = 'Saved in Varic on this computer. Nothing is written i
  *  "Paused. Send a message to continue." under "Verified" told people it had not finished. */
 export function restingOnSuccess(thread: Pick<ThreadState, 'phase' | 'verified'>): boolean {
   return thread.phase === 'paused' && thread.verified
+}
+
+/** The answer to "what's the status?" in the server's words (`devtools/setup_live.reply`), for
+ *  a live snapshot: the server writes it, this mirrors it so the two never drift. */
+export function statusReply(snap: SetupLiveStatus): string {
+  const lead = snap.state === 'waiting_for_you' ? 'Waiting for your answer, running for ' : 'Running for '
+  const left = snap.left_s == null ? '' : snap.left_s <= 0 ? ', out of time' : `, ${formatSeconds(snap.left_s)} left`
+  const failed = snap.failed ?? 0
+  const last = failed && snap.last_failed ? ` — last failed: \`${snap.last_failed}\`.` : '.'
+  const n = snap.questions ?? 0
+  return [
+    `${lead}${formatSeconds(snap.elapsed_s ?? 0)}${left}.`,
+    snap.command ? `Now: running \`${snap.command}\`.` : 'Now: thinking.',
+    `${snap.done ?? 0} done, ${failed} failed${last}`,
+    n ? `${n} question${n === 1 ? '' : 's'} waiting for you.` : 'No questions open.',
+  ].join('\n')
 }

@@ -30,7 +30,7 @@
 // handlers and the popover shell that composes them.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Flex, Popover, PopoverContent, PopoverTrigger } from '@varic/ui'
+import { Flex, Popover, PopoverContent, PopoverTrigger, Tooltip } from '@varic/ui'
 import type { CatalogModel } from './../modelCatalog'
 import { sourceKey } from '../../utils/keyLookup'
 import {
@@ -54,7 +54,7 @@ const NO_PRESETS: PickerPreset[] = []
 export function ModelPicker({
   models: given, searchModels: searchGiven, value, onChange, connectedProviders, connect, disabled, size = 'md',
   runnableRuntimes, effortRuntimes, inherit, presets = NO_PRESETS, ariaLabel, hideThinking, thinkingToggle,
-  providerSources, scope, onlyProvider,
+  providerSources, scope, onlyProvider, disabledReason,
 }: ModelPickerProps) {
   // A server's ids read short ("Qwen3.6-35B"); the full id stays in the detail and the tooltip.
   const models = useMemo(() => withShortNames(given), [given])
@@ -396,6 +396,12 @@ export function ModelPicker({
       selectedId: onGateway?.id ?? '', pick: pickGateway },
   }
 
+  const trigger = renderTrigger({ size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider: typed?.provider,
+    inherited, inheritModel, inheritLabel: inherit?.label, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway: gwTrigger,
+    disabledReason, reasonId: `${baseId}-why` })
+  // Locked: no popover at all, so a click, Enter or Space opens nothing; the reason is the tooltip.
+  if (disabledReason) return <Tooltip label={disabledReason} placement="top">{trigger}</Tooltip>
+
   return (
     <Popover
       open={open}
@@ -419,10 +425,7 @@ export function ModelPicker({
         }
       }}
     >
-      <PopoverTrigger asChild>
-        {renderTrigger({ size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider: typed?.provider,
-          inherited, inheritModel, inheritLabel: inherit?.label, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway: gwTrigger })}
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
 
       {/* The shell height is FIXED, and that is the whole fix for "it jumps".
           flip/shift is computed once at open against the content box; with a

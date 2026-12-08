@@ -115,9 +115,12 @@ class GeminiOnPiPremapTest(unittest.TestCase):
         lines = self._lines(fixture)
         res = _Res(text=''.join(lines), lines=lines)
         out = io.StringIO()
+        # The CLI route on pi; an API-key Gemini pre-map otherwise runs on the owned HTTP loop.
+        rvv = rm._seam_module('review_vendor')
         with (
             mock.patch.object(rm, 'run_model', return_value=res),
             mock.patch.object(rm, '_SHERLOCK_PERSONA', 'persona'),
+            mock.patch.object(rvv, 'lit_provider_for', return_value=None),
             redirect_stdout(out),
         ):
             pack = rm._sherlock_premap(

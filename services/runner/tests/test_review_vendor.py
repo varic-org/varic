@@ -6,8 +6,7 @@ the tool names dropped (runtime_codex.build_cmd), and every codex call pins
 `project_doc_max_bytes=0` + `--ignore-rules`, so the stage runs blind to the repo's
 own instruction docs with only a generic shell to explore with. The close is the
 owned loop: vendor_tools.tool_round with jailed read tools rooted at the worktree —
-DARK by default (today's CLI path byte-identical), lit per R272 by
-VARIC_HTTP_PROVIDERS + 'premap' in VARIC_HTTP_SURFACES.
+for every vendor in HTTP_VENDORS; an Anthropic model keeps the CLI path.
 """
 
 import os
@@ -31,8 +30,7 @@ from llm_core import vendor_tools as vt
 OPENAI_MODEL = 'gpt-5.6-terra'
 GOOGLE_MODEL = 'gemini-3.6-flash'
 
-DARK_ENV = {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''}
-LIT_ENV = {'VARIC_HTTP_PROVIDERS': 'openai,google', 'VARIC_HTTP_SURFACES': 'premap'}
+CLAUDE_MODEL = 'claude-sonnet-4-6'
 
 TICKET = {'id': 'T-1', 'raw_markdown': 'Change the login copy.'}
 
@@ -56,36 +54,20 @@ def _round(text='', tool_calls=None, stop_reason=None):
 
 
 class LitGateTest(unittest.TestCase):
-    def test_dark_by_default(self):
-        with mock.patch.dict(os.environ, DARK_ENV):
-            self.assertIsNone(rvv.lit_provider_for(OPENAI_MODEL))
-
-    def test_provider_without_surface_stays_dark(self):
-        with mock.patch.dict(
-            os.environ, {'VARIC_HTTP_PROVIDERS': 'openai', 'VARIC_HTTP_SURFACES': ''}
-        ):
-            self.assertIsNone(rvv.lit_provider_for(OPENAI_MODEL))
-
-    def test_surface_without_provider_stays_dark(self):
-        with mock.patch.dict(
-            os.environ, {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': 'premap'}
-        ):
-            self.assertIsNone(rvv.lit_provider_for(OPENAI_MODEL))
+    def test_an_anthropic_model_keeps_the_cli(self):
+        self.assertIsNone(rvv.lit_provider_for(CLAUDE_MODEL))
 
     def test_lit_names_the_provider(self):
-        with mock.patch.dict(os.environ, LIT_ENV):
-            self.assertEqual(rvv.lit_provider_for(OPENAI_MODEL), 'openai')
-            self.assertEqual(rvv.lit_provider_for(GOOGLE_MODEL), 'google')
+        self.assertEqual(rvv.lit_provider_for(OPENAI_MODEL), 'openai')
+        self.assertEqual(rvv.lit_provider_for(GOOGLE_MODEL), 'google')
 
     def test_a_chatgpt_sign_in_runs_on_the_codex_cli_even_lit(self):
         # A sign-in has no API key to drive the owned HTTP loop with; only codex spends it.
-        with mock.patch.dict(os.environ, LIT_ENV):
-            self.assertIsNone(rvv.lit_provider_for(OPENAI_MODEL, {'codex_auth': '{"tokens": {}}'}))
-            self.assertEqual(rvv.lit_provider_for(GOOGLE_MODEL, {'codex_auth': '{}'}), 'google')
+        self.assertIsNone(rvv.lit_provider_for(OPENAI_MODEL, {'codex_auth': '{"tokens": {}}'}))
+        self.assertEqual(rvv.lit_provider_for(GOOGLE_MODEL, {'codex_auth': '{}'}), 'google')
 
     def test_uncataloged_model_stays_dark_even_lit(self):
-        with mock.patch.dict(os.environ, LIT_ENV):
-            self.assertIsNone(rvv.lit_provider_for('not-a-model'))
+        self.assertIsNone(rvv.lit_provider_for('not-a-model'))
 
 
 class StageKeyTest(unittest.TestCase):
@@ -351,20 +333,18 @@ class PremapDispatchTest(unittest.TestCase):
             TICKET, self.root, model, 'http://x', 'tok', None, creds=creds or {}
         )
 
-    def test_dark_uses_run_model_and_never_the_loop(self):
+    def test_a_claude_model_uses_run_model_and_never_the_loop(self):
         res = mock.MagicMock(text='', lines=[])
         with (
-            mock.patch.dict(os.environ, DARK_ENV),
             mock.patch.object(rm, 'run_model', return_value=res) as m_run,
             mock.patch.object(rvv, 'run_readonly_stage', side_effect=AssertionError('lit!')),
         ):
-            self._premap(OPENAI_MODEL)
+            self._premap(CLAUDE_MODEL)
         m_run.assert_called_once()
         self.assertEqual(m_run.call_args.kwargs['tools'], 'Read,Grep,Glob')
 
     def test_lit_uses_the_loop_and_never_the_cli(self):
         with (
-            mock.patch.dict(os.environ, LIT_ENV),
             mock.patch.object(rm, 'run_model', side_effect=AssertionError('CLI spawned')),
             mock.patch.object(rvv, 'run_readonly_stage', return_value=(FINAL_MAP, 0.01)) as m_loop,
         ):
@@ -377,7 +357,6 @@ class PremapDispatchTest(unittest.TestCase):
 
     def test_vendor_refused_skips_like_any_stage_failure(self):
         with (
-            mock.patch.dict(os.environ, LIT_ENV),
             mock.patch.object(rm, 'run_model', side_effect=AssertionError('CLI spawned')),
             mock.patch.object(
                 rvv,
@@ -393,12 +372,9 @@ class PremapDispatchTest(unittest.TestCase):
         # declared contract; but a model with NO enabled provider must stay dark.
         res = mock.MagicMock(text='', lines=[])
         with (
-            mock.patch.dict(
-                os.environ, {'VARIC_HTTP_PROVIDERS': 'openai', 'VARIC_HTTP_SURFACES': 'premap'}
-            ),
             mock.patch.object(rm, 'run_model', return_value=res) as m_run,
         ):
-            self._premap('claude-sonnet-4-6')
+            self._premap(CLAUDE_MODEL)
         m_run.assert_called_once()
 
 
@@ -441,7 +417,6 @@ class ScanDispatchTest(unittest.TestCase):
     def test_lit_scan_routes_through_the_loop(self, m_git, m_post):
         m_git.return_value = mock.MagicMock(stdout='deadbeef\n', returncode=0)
         with (
-            mock.patch.dict(os.environ, LIT_ENV),
             mock.patch.object(rm, 'run_model', side_effect=AssertionError('CLI spawned')),
             mock.patch.object(
                 rvv, 'run_readonly_stage', return_value=(self.RULEBOOK, 0.02)
@@ -463,7 +438,6 @@ class ScanDispatchTest(unittest.TestCase):
     def test_lit_scan_vendor_refused_posts_not_ok(self, m_git, m_post):
         m_git.return_value = mock.MagicMock(stdout='deadbeef\n', returncode=0)
         with (
-            mock.patch.dict(os.environ, LIT_ENV),
             mock.patch.object(rm, 'run_model', side_effect=AssertionError('CLI spawned')),
             mock.patch.object(
                 rvv,
@@ -478,11 +452,11 @@ class ScanDispatchTest(unittest.TestCase):
 
     @mock.patch('runner.main.requests.post', return_value=mock.Mock(status_code=200))
     @mock.patch('runner.main.subprocess.run')
-    def test_dark_scan_never_touches_the_loop(self, m_git, m_post):
+    def test_a_claude_scan_never_touches_the_loop(self, m_git, m_post):
         m_git.return_value = mock.MagicMock(stdout='deadbeef\n', returncode=0)
         res = mock.MagicMock(text=self.RULEBOOK, lines=[])
+        self.scan_data['agent_models'] = {'auditor': CLAUDE_MODEL}
         with (
-            mock.patch.dict(os.environ, DARK_ENV),
             mock.patch.object(rm, 'run_model', return_value=res) as m_run,
             mock.patch.object(rvv, 'run_readonly_stage', side_effect=AssertionError('lit!')),
         ):

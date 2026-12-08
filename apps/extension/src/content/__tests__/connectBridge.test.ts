@@ -23,7 +23,6 @@ function harness(reply: unknown | (() => Promise<unknown>) = { ok: true }, over:
   const sent: Harness['sent'] = []
   const posted: Harness['posted'] = []
   const deps: ConnectDeps = {
-    appOrigin: APP,
     here: APP,
     window: PAGE_WINDOW,
     send: async (message) => {
@@ -77,13 +76,6 @@ describe('handleConnectMessage', () => {
     expect(h.posted).toEqual([])
   })
 
-  it('ignores everything when the page is not the app origin', async () => {
-    const h = harness({ ok: true }, { here: 'https://shop.example' })
-    await handleConnectMessage(grant(), h.deps)
-    expect(h.sent).toEqual([])
-    expect(h.posted).toEqual([])
-  })
-
   it('ignores a message posted from another origin', async () => {
     const h = harness()
     await handleConnectMessage(grant({ origin: 'https://evil.example' }), h.deps)
@@ -110,10 +102,17 @@ describe('handleConnectMessage', () => {
     expect(h.posted).toEqual([])
   })
 
-  it('does nothing when the build has no app origin baked in', async () => {
-    const h = harness({ ok: true }, { appOrigin: '', here: '' })
-    await handleConnectMessage(grant({ origin: '' }), h.deps)
+  it('does nothing on a page with no real origin', async () => {
+    const h = harness({ ok: true }, { here: 'null' })
+    await handleConnectMessage(grant({ origin: 'null' }), h.deps)
     expect(h.sent).toEqual([])
+    expect(h.posted).toEqual([])
+  })
+
+  it('leaves the server check to the worker: any page may forward, only the worker decides', async () => {
+    const h = harness({ ok: false, error: 'not_allowed' }, { here: 'https://shop.example' })
+    await handleConnectMessage(grant({ origin: 'https://shop.example' }), h.deps)
+    expect(h.sent).toHaveLength(1)
     expect(h.posted).toEqual([])
   })
 })

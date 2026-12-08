@@ -18,6 +18,8 @@ import pathlib
 import sys
 from contextlib import contextmanager
 
+from e2e_server import choose_server
+
 EXT = str(pathlib.Path('apps/extension/dist').resolve())
 
 COMMIT = 'Meta+Enter' if sys.platform == 'darwin' else 'Control+Enter'
@@ -190,6 +192,7 @@ def boot(ctx, claimed, app):
     every claim still lives in a suite next to the reason it is made.
     """
     sw = worker(ctx)
+    choose_server(sw, app)  # R730: no build has a server; a designer names it once
     sw.evaluate(
         "async () => chrome.storage.session.remove(['varic_extension_token','varic_account'])"
     )

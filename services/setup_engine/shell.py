@@ -3,7 +3,8 @@
 Split from `setup_agent.py` for the 500-line ceiling, and the cut is a real boundary: this
 module is what varic REFUSES, `setup_agent` is what it does with a model. Every tool here is
 gated by `setup_core.classify` before anything runs, and the gate is code rather than a
-sentence in a prompt precisely because it has to hold when the model is wrong (R5).
+sentence in a prompt precisely because it has to hold when the model is wrong (R372: the
+executor asks before it destroys or installs).
 
 It is shaped as a `SourcesRuntime` -- `tools()`, `call()`, `withdrawn()`, `call_cap` -- so the
 Claude harness proxies it with no change to `llm_core`, and its own default-deny PreToolUse
@@ -26,6 +27,7 @@ from setup_engine.local import SCRATCH, LocalMachine
 from setup_engine.shell_checks import INTERPRETERS  # noqa: F401 -- its old address
 from setup_engine.shell_tools import SHELL_TOOLS
 from setup_engine.tracked_guard import Originals, TrackedGuard
+from setup_engine.turn_wait import _LetGo, until_cancelled  # noqa: F401 -- their old address
 
 log = logging.getLogger(__name__)
 
@@ -56,41 +58,6 @@ def _tail(text: str, n: int = 4000) -> str:
 
 def _last_line(text: str) -> str:
     return next((ln.strip() for ln in reversed(text.splitlines()) if ln.strip()), '')
-
-
-class _LetGo:
-    """A model turn abandoned because the person pressed Stop: no text, so no block."""
-
-    text = ''
-
-
-def until_cancelled(cancel, call):
-    """Run one model turn, but return the moment `cancel` is set instead of waiting it out.
-
-    A stopped run used to sit through the rest of the turn -- the model reading "shell tools
-    are withdrawn" and then writing a whole runbook -- for a minute after Stop. The abandoned
-    turn finishes on its own daemon thread (every tool it reaches is withdrawn) and nothing
-    reads what it says.
-    """
-    if cancel is None:
-        return call()
-    box: dict = {}
-
-    def work():
-        try:
-            box['out'] = call()
-        except BaseException as exc:  # noqa: BLE001 -- re-raised on the caller's thread
-            box['err'] = exc
-
-    t = threading.Thread(target=work, daemon=True, name='setup-turn')
-    t.start()
-    while t.is_alive():
-        if cancel.wait(0.5):
-            return _LetGo()
-        t.join(0.5)
-    if 'err' in box:
-        raise box['err']
-    return box['out']
 
 
 class SetupShell:
@@ -157,6 +124,10 @@ class SetupShell:
         self.started = time.time() - 2.0
         self._calls = 0
         self._total = 0
+        #: `(command, monotonic start)` of the foreground command running now, else None, and
+        #: when this message began: what the live status reads (`live.snapshot`).
+        self.current = None
+        self.began = time.monotonic()
         #: The person's side of the conversation (`inbox.Inbox`), or None when nobody is there.
         self._inbox = inbox
         #: Tools run in THIS process, not on the machine: `{name: (schema, handler(args))}` --
@@ -205,6 +176,7 @@ class SetupShell:
         with self._lock:
             self._calls = 0
             self.mark = len(self.log)
+            self.began = time.monotonic()
 
     def uncount(self, total: bool = True) -> None:
         """Give one shell call back to this message: a failure that was the machine's
@@ -253,6 +225,7 @@ class SetupShell:
             self._calls += 1
             self._total += 1
         text, is_error = self._dispatch(name, args)
+        self.current = None
         text = self._redact(text)
         # Whatever the person typed since the last call rides back with this result, so the
         # agent reads it before its next step rather than after the whole turn.
@@ -381,6 +354,7 @@ class SetupShell:
                 False,
             )
         timeout = float(args.get('timeout_s') or COMMAND_TIMEOUT_S)
+        self.current = (self._step_id(argv), time.monotonic())
         result = self.machine.run(argv, cwd=cwd, timeout_s=timeout)
         exit_code = result.get('exit_code')
         entry.update({'exit_code': exit_code, 'seconds': round(result.get('duration_s') or 0, 1)})

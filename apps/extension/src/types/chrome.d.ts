@@ -33,8 +33,6 @@ interface ChromePort {
 }
 
 interface ChromePermissions {
-  /** MUST be called from a user gesture or Chrome rejects it without prompting. */
-  request(perms: { permissions?: string[]; origins?: string[] }): Promise<boolean>
   contains(perms: { permissions?: string[]; origins?: string[] }): Promise<boolean>
 }
 
@@ -54,6 +52,9 @@ declare const chrome: {
   runtime: {
     id: string
     getURL(path: string): string
+    /** The installed manifest. `update_url` is present when Chrome installed it from the
+     *  Web Store (which then keeps it updated), absent for Load unpacked. */
+    getManifest(): { version: string; update_url?: string }
     sendMessage<T = unknown, R = unknown>(message: T): Promise<R>
     onMessage: ChromeEvent<
       (
@@ -70,6 +71,9 @@ declare const chrome: {
   storage: {
     local: ChromeStorageArea
     session: ChromeSessionStorageArea
+    /** Read-only: what an organisation set through Chrome policy (`managed_schema.json`).
+     *  `get` REJECTS on a browser or profile with no managed storage — callers catch. */
+    managed: Pick<ChromeStorageArea, 'get'>
   }
   permissions: ChromePermissions
   /**

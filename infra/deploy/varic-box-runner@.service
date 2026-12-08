@@ -27,13 +27,9 @@ Group=varic-runner
 Slice=varic-box.slice
 WorkingDirectory=/var/lib/varic-runner
 # The runner's runtime env: these lines ARE `host_agent/launchers.py` RUNNER_ENV, which the
-# subprocess launcher applies off systemd (`test_launchers.RunnerEnvTest` pins the two). The
-# vendor-HTTP pair lights the owned read-only loop; `endpoint` reaches the project's own
-# server through Varic's relay (R435). pi is the agent CLIs' pinned copy (AGENT_PI_VERSION):
+# subprocess launcher applies off systemd (`test_launchers.RunnerEnvTest` pins the two). pi is the agent CLIs' pinned copy (AGENT_PI_VERSION):
 # a model on the project's own server runs its tickets there.
 Environment=PYTHONUNBUFFERED=1
-Environment=VARIC_HTTP_PROVIDERS=openai,google,endpoint
-Environment=VARIC_HTTP_SURFACES=premap
 Environment=VARIC_PI_BIN=/opt/varic-host/agent-clis/bin/pi
 EnvironmentFile=/etc/varic-box-runner/%i.env
 ExecStart=/opt/varic-box/runner/bin/varic-runner session --base-url ${VARIC_URL} --max-concurrency ${VARIC_MAX_CONCURRENCY}

@@ -103,8 +103,6 @@ services:
       - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
       # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
       - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
-      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
-      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
     env_file:
       - .env
     networks:
@@ -192,8 +190,6 @@ services:
       - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
       # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
       - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
-      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
-      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
     env_file:
       - .env
     networks:
@@ -239,8 +235,6 @@ services:
       - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
       - VARIC_EXTENSION_ASSET_ROOT=/opt/extension-assets
       - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
-      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
-      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
     env_file:
       - .env
     networks:

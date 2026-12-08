@@ -61,16 +61,15 @@ class _Setup(TestCase):
 
 @tag('desktop')
 class SetupRunsOnTheWriter(_Setup):
-    def test_the_setup_model_and_its_stronger_step_are_the_writers_vendor(self):
+    def test_the_setup_model_is_the_writers_vendor_and_there_is_no_step_up(self):
         for v in vm.VENDORS:
             with self.subTest(vendor=v.key):
                 chosen = setup_models.models_for(vm.make(self.user, v))
                 self.assertEqual(chosen['provider'], v.provider)
                 self.assertEqual(provider_for(chosen['model']), v.provider)
+                self.assertNotIn('stronger', chosen)
                 if v.on_server:
-                    self.assertEqual((chosen['model'], chosen['stronger']), (vm.OWN, ''))
-                else:
-                    self.assertEqual(provider_for(chosen['stronger']), v.provider)
+                    self.assertEqual(chosen['model'], vm.OWN)
 
     def test_paid_it_may_start_here_and_on_a_box(self):
         for v in vm.VENDORS:

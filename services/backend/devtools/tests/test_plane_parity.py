@@ -19,9 +19,7 @@ HOW IT WORKS — the same mechanism as the dialect half, kept deliberately:
      A silent drop is indistinguishable from the feature working, and it is the whole
      bug class here.
   3. The probes drive REAL code — the actual gates and resolvers each plane ships —
-     never a re-description of them. Nothing is stubbed any more: the only patch left
-     in the file is `os.environ`, so the cloud chat probe asks with the flags a real
-     deploy carries rather than with a process default nobody runs.
+     never a re-description of them. Nothing is stubbed.
 
 THE DIALECT ROSTER IS READ FROM THE CATALOG, not hardcoded: a retired id would
 otherwise leave this file testing nothing while staying green. The two planes'
@@ -52,10 +50,8 @@ call), and every real-model quality comparison (D12 corpus, real spend).
 Run: infra/scripts/backend_tests.sh devtools.tests.test_plane_parity
 """
 
-import os
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
 
 from ninja.errors import HttpError
 
@@ -70,22 +66,6 @@ from ..harness import chat_modes as harness_chat_modes  # noqa: F401
 
 WORKS = 'works'
 REFUSED = 'refused'
-
-# The vendor-HTTP flags every cloud deploy ships (docker-compose.yml /
-# docker-compose.prod.yml, lit 2026-09-05 on recorded real-run proofs, R272). The
-# cloud chat probe asks with these because a real user's request carries them; the
-# process default is empty, which is a deploy nobody runs.
-_SHIPPED_HTTP_FLAGS = {
-    'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint',
-    'VARIC_HTTP_SURFACES': 'extract,classify,chat,agent,consul,plan-review,premap',
-}
-
-# Vendors the desktop profile lights that no cloud deploy does yet. R272/R359: a vendor joins a
-# plane's list after a recorded real-model run ON THAT PLANE, and the desktop run does not
-# transfer. `openrouter`: run on the desktop profile 2026-12-05; the hosted run is owed. Lighting
-# hosted = record that run, then move the name from here into the line above and both compose
-# files in one commit (`TheShippedFlagsAreTheFlagsWeShip`, `TheDesktopProfileIsLit`).
-PROVEN_ON_DESKTOP_ONLY = ('openrouter',)
 
 # One plane since the orchestrator was retired; the key stays so a second host is a column.
 PLANES = ('cloud',)
@@ -182,34 +162,26 @@ def probe_chat_cloud(dialect, model):
     by name. Probing only the second half would answer for a gate the route never
     reaches alone.
 
-    THE FLAGS ARE THE SHIPPED ONES, not the process default. This seam is dark until
-    `VARIC_HTTP_PROVIDERS` / `VARIC_HTTP_SURFACES` name it (R272), and every cloud
-    deploy names it — docker-compose.yml and docker-compose.prod.yml both carry
-    `openai,google` and a surface list including `chat`, lit 2026-09-05 on recorded
-    real-run proofs. This file answers what a real user gets, so it asks with the
-    flags a real user's request carries. (The dark answer — the same refusal as
-    before, byte-identical — is pinned in `test_chat_vendor_rounds.DarkByDefaultTests`.)"""
-    with patch.dict(os.environ, _SHIPPED_HTTP_FLAGS):
-        vendor = chat_vendor_rounds.vendor_provider(None, model)
-        try:
-            api_chat_modes._assert_chat_model(model, project=None, vendor=vendor)
-        except HttpError as exc:
-            return _refused(str(exc))
+    Every vendor is served; there is no switch."""
+    vendor = chat_vendor_rounds.vendor_provider(None, model)
+    try:
+        api_chat_modes._assert_chat_model(model, project=None, vendor=vendor)
+    except HttpError as exc:
+        return _refused(str(exc))
     return _works(f'admitted by the cloud chat gate (served by {vendor or "anthropic"})')
 
 
 def probe_extract_cloud(dialect, model):
     """The one election all four cloud extract routes make (`utility_llm.route`, surface
-    'extract'), with the shipped flags: the model's own vendor serves it, or a refusal says
+    'extract'): the model's own vendor serves it, or a refusal says
     by name why not. Route-by-route HTTP depth stays `test_utility_vendor`'s job."""
     from devtools import utility_llm
     from llm_core.providers.vendor_complete import VendorRefused
 
-    with patch.dict(os.environ, _SHIPPED_HTTP_FLAGS):
-        try:
-            r = utility_llm.route(_pinned_project(model), model, 'extract')
-        except VendorRefused as exc:
-            return _refused(str(exc))
+    try:
+        r = utility_llm.route(_pinned_project(model), model, 'extract')
+    except VendorRefused as exc:
+        return _refused(str(exc))
     return _works(f'extracted on {r.provider or "anthropic"}')
 
 
@@ -298,55 +270,3 @@ class PlaneParitySurfaceTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-
-
-class TheShippedFlagsAreTheFlagsWeShip(unittest.TestCase):
-    """`_SHIPPED_HTTP_FLAGS` is a HAND-WRITTEN COPY of the compose files, and until now
-    nothing asserted the two agreed.
-
-    Its own comment says the intent — "a real user's request carries them" — which is only
-    true while someone remembers to edit both. A literal that silently stops describing the
-    deploy does not fail: it keeps answering this whole parity table with the flags of a
-    deploy nobody runs, and every cell stays green while describing a system that is not
-    live. That is the quietest kind of wrong a gate can be.
-
-    Read off disk rather than imported, the technique `apps/frontend/test/embedding_rows.
-    test.mjs` already uses to pin vocabulary across a plane hop. A gate that names a file
-    stops checking the moment the file moves, so the path is resolved from this module and
-    asserted to exist before it is parsed — a missing compose file fails loudly here instead
-    of passing vacuously.
-    """
-
-    #: Both deploys. docker-compose.yml is the dev/uat stack, .prod.yml is production; they
-    #: have never disagreed on these keys and this test is what keeps that true.
-    _COMPOSE = ('docker-compose.yml', 'docker-compose.prod.yml')
-
-    def _repo_root(self):
-        from pathlib import Path
-
-        # devtools/ -> backend/ -> services/ -> repo root
-        root = Path(__file__).resolve().parents[4]
-        self.assertTrue((root / 'docker-compose.yml').is_file(), f'repo root moved: {root}')
-        return root
-
-    def _declared(self, text, key):
-        """Every value the file gives `key`, as a set — so 4 identical lines read as one
-        answer and a 5th that disagrees is caught rather than averaged."""
-        import re
-
-        found = re.findall(rf'{key}=([^\s#]+)', text)
-        self.assertTrue(found, f'{key} not found — did the compose format change?')
-        return set(found)
-
-    def test_every_compose_file_ships_exactly_the_flags_this_module_claims(self):
-        root = self._repo_root()
-        for name in self._COMPOSE:
-            text = (root / name).read_text()
-            for key, expected in _SHIPPED_HTTP_FLAGS.items():
-                with self.subTest(file=name, key=key):
-                    self.assertEqual(
-                        self._declared(text, key),
-                        {expected},
-                        f'{name} and _SHIPPED_HTTP_FLAGS disagree about {key}. This table '
-                        f'then answers with flags no deploy carries — update both.',
-                    )

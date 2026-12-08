@@ -1,4 +1,4 @@
-import { DEFAULT_APP_BASE } from '../lanes'
+import { panelServer } from './panelServer'
 import { anyLive, renderAllSessions, renderSessions } from './sessionList'
 import { loadSessions, saveSessions } from '../tabSessionStore'
 import {
@@ -270,7 +270,7 @@ export function createSessions(repaint: () => void): SessionsController {
     chunk() {
       const html = renderSessions(sessions, shownId(), {
         renaming,
-        appBase: DEFAULT_APP_BASE,
+        appBase: panelServer().appBase,
         openLedgers,
         ledgerNotes,
       })
@@ -280,7 +280,7 @@ export function createSessions(repaint: () => void): SessionsController {
     all() {
       const html = renderAllSessions(sessions, {
         renaming,
-        appBase: DEFAULT_APP_BASE,
+        appBase: panelServer().appBase,
         openLedgers,
         ledgerNotes,
       })
@@ -453,7 +453,7 @@ export function footerFor(
   // A LOCAL-plane build gets the same go-button: `linkFor` keys it by the cloud twin and
   // the web hand-off fires `varic://` at the desktop app. (It was a static caption while
   // the web app was the wrong door.)
-  if (sent && current !== null) return { kind: 'see-build', url: linkFor(DEFAULT_APP_BASE, current) }
+  if (sent && current !== null) return { kind: 'see-build', url: linkFor(panelServer().appBase, current) }
   return { kind: 'clear', enabled: marks > 0 }
 }
 

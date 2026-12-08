@@ -46,7 +46,7 @@ def commands_so_far(log: list) -> str:
 
 
 class RunnerSession:
-    """`say`, `set_model`, `interrupt`, `close`: the part of a session setup uses."""
+    """`say`, `interrupt`, `close`: the part of a session setup uses."""
 
     def __init__(
         self,
@@ -131,10 +131,6 @@ class RunnerSession:
         # The same line Claude's session leaves, so a sent log says which model answered.
         log.info('turn done (model=%s): %s answer chars', self._model, len(text))
         return result
-
-    def set_model(self, model: str) -> None:
-        """The model for every later turn. The conversation is this object's, so it is kept."""
-        self._model = model
 
     def interrupt(self) -> None:
         """A turn in flight ends on its own: the shell answers every call with its refusal

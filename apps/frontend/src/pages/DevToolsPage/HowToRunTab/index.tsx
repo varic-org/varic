@@ -6,6 +6,8 @@ import { setupApi } from '../../../services/devtoolsService/setupApi'
 import { extractError } from '../../../utils/apiError'
 import { EarlierSetupCard, QueuedCard } from './SetupCards'
 import { SetupAutonomyControl } from './SetupAutonomyControl'
+import { SetupModelControl } from './SetupModelControl'
+import { modelLocked, newerLive, setupModelGate } from './setupLive'
 import { SetupDock } from './SetupDock'
 import { useConnectProvider } from '../../../components/ConnectProvider'
 import { SetupModeChooser } from './SetupModeChooser'
@@ -41,7 +43,7 @@ import type { ModelGate } from '../Onboarding/onboardingState'
 // docked composer — the composer is the last child of a full-height column whose transcript
 // carries flex="1". The loading state uses the same three bands so nothing jumps.
 
-export default function HowToRunTab({ projectId, isLocal, needsModel = null, onChooseAI }: {
+export default function HowToRunTab({ projectId, isLocal, needsModel: projectGate = null, onChooseAI }: {
   projectId: number
   isLocal: boolean
   /** This local project's AI is not ready: no run is offered, and the dock fixes it in place —
@@ -49,7 +51,8 @@ export default function HowToRunTab({ projectId, isLocal, needsModel = null, onC
   needsModel?: ModelGate | null
   onChooseAI: () => void
 }) {
-  const connect = useConnectProvider({ projectId })
+  // A provider connected here changes what setup's model picker may offer: the status re-reads.
+  const connect = useConnectProvider({ projectId, onConnected: () => refreshRef.current() })
   const [recheckOpen, setRecheckOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -137,6 +140,11 @@ export default function HowToRunTab({ projectId, isLocal, needsModel = null, onC
   }, [questions.length])
   const gates = useSetupGates({ status, thread: t, recipe, streaming: run.streaming, serverRun }, stopServerRun, run.letGo)
   const live = gates.running
+  // What the run is doing right now (R733), and whether setup's model may change (R732): with
+  // a pick, what blocks setup is the pick's credential, not the project's AI.
+  const liveStatus = newerLive(run.live, status?.live_status)
+  const runState = liveStatus?.state ?? status?.state ?? ''
+  const needsModel = setupModelGate(status?.setup_model, projectGate)
 
   const onAnswer = useCallback((qs: Question[], given: ComposedAnswer[]) => {
     rePin()
@@ -256,7 +264,12 @@ export default function HowToRunTab({ projectId, isLocal, needsModel = null, onC
       onCapture={() => capture([])}
       onReplay={replay}
       onStop={gates.stop}
-      autonomy={<SetupAutonomyControl projectId={projectId} isLocal={isLocal} value={status?.autonomy} loading={loading} />}
+      live={liveStatus}
+      toolbar={<Flex align="center" gap="8px">
+        <SetupAutonomyControl projectId={projectId} isLocal={isLocal} value={status?.autonomy} loading={loading} />
+        <SetupModelControl projectId={projectId} block={status?.setup_model} connect={connect}
+          locked={modelLocked({ live, state: runState, stopping })} nextRun={live && runState === 'done'} />
+      </Flex>}
     />
     {connect.dialog}
   </>)

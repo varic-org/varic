@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "server": {
+      "title": "Varic server",
+      "description": "The Varic server this extension uses, for example https://varic.example.com. When set, people cannot change it from the panel.",
+      "type": "string"
+    }
+  }
+}

@@ -1,5 +1,8 @@
 import { CLIENT_VERSION } from '../clientVersion'
-import { LANE_LABEL, DEFAULT_APP_BASE } from '../lanes'
+import { LANE_LABEL } from '../lanes'
+import { panelServer } from './panelServer'
+import { hasServer } from '../server'
+import { createServerSheet, serverControlHtml, serverControlLabel } from './serverSheet'
 import { updateChip, updateState } from './updateNotice'
 import { PANEL_CSS } from './panelStyles'
 import { SHELL_HTML } from './panelShell'
@@ -102,17 +105,31 @@ export function createPanelView(): PanelView {
   ver.textContent = LANE_LABEL ? `v${CLIENT_VERSION} · ${LANE_LABEL}` : `v${CLIENT_VERSION}`
   if (LANE_LABEL) ver.classList.add('lane')
   ver.title = `Extension build ${CLIENT_VERSION}${LANE_LABEL ? ` — ${LANE_LABEL} lane` : ''}`
+  // WHICH SERVER, always on screen (R730), and the way to change it. Painted once: choosing
+  // another server reloads the panel.
+  const server = panelServer()
+  const srv = el('serverBtn') as HTMLButtonElement
+  srv.innerHTML = serverControlHtml(server)
+  srv.title = server.label
+  srv.setAttribute('aria-label', serverControlLabel(server))
+  srv.classList.toggle('locked', server.locked)
+  const serverSheet = createServerSheet({ server, host: el('serverSheet'), opener: () => srv, reload: () => location.reload() })
+  srv.addEventListener('click', () => serverSheet.open())
   // ...and then, once, asynchronously: is this still the CURRENT build? An unpacked
   // extension never auto-updates, so without this a designer runs a superseded build
   // indefinitely with nothing anywhere saying so. Deliberately fire-and-forget and
   // deliberately silent on every failure — `updateState` returns 'unknown' for a 404, an
   // offline panel or the local lane, and 'unknown' renders nothing. A false "you are out of
   // date" would burn the credibility of the true one.
-  void (async () => {
+  // NOT ASKED when Chrome installed this from the Web Store (it updates it). Asked of the
+  // CHOSEN server — there is no default — and a server that publishes no build for this lane
+  // answers 404, which is 'unknown' and says nothing.
+  const fromStore = typeof chrome.runtime.getManifest().update_url === 'string'
+  if (!fromStore && hasServer(server)) void (async () => {
     const lane = (LANE_LABEL || 'production').toLowerCase()
     let published = null
     try {
-      const res = await fetch(`${DEFAULT_APP_BASE}/desktop/extension-${lane}.json`, {
+      const res = await fetch(`${server.appBase}/desktop/extension-${lane}.json`, {
         cache: 'no-store',
       })
       if (res.ok) published = await res.json()
@@ -127,7 +144,7 @@ export function createPanelView(): PanelView {
     ver.setAttribute('role', 'button')
     ver.setAttribute('tabindex', '0')
     const openPage = () => {
-      void chrome.tabs.create({ url: `${DEFAULT_APP_BASE}/desktop/extension.html` })
+      void chrome.tabs.create({ url: `${server.appBase}/desktop/extension.html` })
     }
     ver.addEventListener('click', openPage)
     // A chip that only answers the mouse is unreachable for anyone driving the panel from

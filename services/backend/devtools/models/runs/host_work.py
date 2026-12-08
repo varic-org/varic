@@ -106,6 +106,10 @@ class HostWork(TimestampedModel):
     #: once; the box drops an id it has already had.
     inbox = models.JSONField(default=list, blank=True)
     inbox_acked = models.PositiveIntegerField(default=0)
+    #: Setup: what the run is doing right now (`setup_engine.live.snapshot`), the latest the box
+    #: posted, with the server's `at`. Not a frame: the tail evicts frames, and only the
+    #: newest snapshot means anything (R733).
+    live_status = models.JSONField(default=dict, blank=True)
 
     #: WHY, in a word a surface can branch on: 'host_lost', 'no_host', 'no_credential'.
     #: Separate from `reason`, which is the sentence a person reads.

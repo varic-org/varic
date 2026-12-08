@@ -2,10 +2,8 @@
 
 The council is loop-free — six votes plus one synthesis, all plain completions — so a
 pinned project can be served through `llm_core.providers.vendor_complete` instead of being
-refused. Two keys gate the branch, both dark by default: the vendor must be in
-`VARIC_HTTP_PROVIDERS` (proven wire path) AND 'consul' in `VARIC_HTTP_SURFACES`.
-Until BOTH are lit, a pinned project gets today's refusal byte-for-byte — that
-sentence is asserted verbatim here, so the mutation "skip one of the two checks"
+refused. Every vendor is served (no switch); the old dark refusal is gone, and with it the
+mutation "skip one of the two checks"
 fails a test instead of quietly widening the launch.
 
 The core's behavior is untouched by the swap: these tests drive the REAL
@@ -17,7 +15,6 @@ DB-GATED: Django TestCases needing the Postgres `db` host (docker compose).
 Run: infra/scripts/backend_tests.sh devtools.tests.test_consul_vendor
 """
 
-import os
 from unittest.mock import patch
 
 from llm_core import consul, vendor_complete
@@ -33,13 +30,6 @@ _REFUSAL = (
     'it would spend a credential this project was not set up with. '
     'Use the desktop app, or unpin the project.'
 )
-
-
-def _lit(providers='', surfaces=''):
-    """Pin both dark-launch env keys for one test — ''/'' is the shipped default."""
-    return patch.dict(
-        os.environ, {'VARIC_HTTP_PROVIDERS': providers, 'VARIC_HTTP_SURFACES': surfaces}
-    )
 
 
 def _answer(provider, model, api_key, prompt, *, system='', max_tokens=1024, **kw):
@@ -73,43 +63,11 @@ class _VendorBase(_Base):
         return resp, done, text
 
 
-class DarkByDefaultTests(_VendorBase):
-    """Not lit → today's refusal, byte-identical, and nothing spent anywhere."""
-
-    def test_default_refusal_is_byte_identical_and_spends_nothing(self):
-        with _lit('', ''):
-            resp, done, _text = self._run(_answer)
-        self.assertEqual(resp.status_code, 400, _seen(resp))
-        self.assertEqual(resp.json().get('detail'), _REFUSAL)
-        done.assert_not_called()
-        self.key.assert_not_called()
-
-    def test_a_lit_surface_alone_does_not_open_the_branch(self):
-        """The pin∈enabled_providers check must hold on its own: surface lit, vendor
-        dark → the same refusal. This is the test the mutation-check bends."""
-        with _lit('', 'consul'):
-            resp, done, _text = self._run(_answer)
-        self.assertEqual(resp.status_code, 400, _seen(resp))
-        self.assertEqual(resp.json().get('detail'), _REFUSAL)
-        done.assert_not_called()
-
-    def test_a_lit_vendor_alone_does_not_open_the_branch(self):
-        """The second key: a proven vendor whose consul surface is not switched on
-        still refuses — enabled_providers answers vendors, http_surfaces answers
-        surfaces, and each must hold alone."""
-        with _lit('google', ''):
-            resp, done, _text = self._run(_answer)
-        self.assertEqual(resp.status_code, 400, _seen(resp))
-        self.assertEqual(resp.json().get('detail'), _REFUSAL)
-        done.assert_not_called()
-
-
 class LitCouncilTests(_VendorBase):
     """Both keys lit → the full council runs on the vendor wire, Anthropic untouched."""
 
     def test_a_full_council_is_seven_vendor_calls_and_the_synthesis_hears_all_six(self):
-        with _lit('google', 'consul'):
-            resp, done, text = self._run(_answer)
+        resp, done, text = self._run(_answer)
         self.assertEqual(resp.status_code, 200, _seen(resp))
         self.assertEqual(done.call_count, len(consul.ROSTER) + 1)  # 6 votes + 1 synthesis
         self.key.assert_not_called()
@@ -146,8 +104,7 @@ class LitCouncilTests(_VendorBase):
                 )
             return _answer(provider, model, api_key, prompt, system=system, **kw)
 
-        with _lit('google', 'consul'):
-            resp, done, text = self._run(_bughunter_refused)
+        resp, done, text = self._run(_bughunter_refused)
         self.assertEqual(resp.status_code, 200, _seen(resp))
         self.assertIn('bughunter', text)
         self.assertIn('could not be convened', text)
@@ -169,8 +126,7 @@ class LitCouncilTests(_VendorBase):
         cred = self.project.credential
         cred.extra_provider_keys = {}
         cred.save()
-        with _lit('google', 'consul'):
-            resp, done, _text = self._run(_answer)
+        resp, done, _text = self._run(_answer)
         self.assertEqual(resp.status_code, 400, _seen(resp))
         detail = resp.json().get('detail', '')
         self.assertIn('Google credential', detail)

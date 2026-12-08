@@ -1,11 +1,10 @@
-"""Which vendors exist, which are lit, and which surfaces may use them.
+"""Which vendors exist, and which of them run on Varic's own HTTP loop.
 
 The ONLY place a vendor name maps to code. Consumers resolve by key and never import
 a vendor module directly — that indirection is what lets a provider be added, or
 swapped, without touching a call site.
 """
 
-import os
 from typing import NamedTuple
 
 from . import anthropic as _anthropic
@@ -78,23 +77,7 @@ REGISTRY = {
 PROVIDERS = frozenset(_BASE_URLS)
 
 
-def enabled_providers():
-    """The vendors this process may complete against over HTTP. Dark by default.
-
-    A vendor enters this set only after a real completion has been run and recorded
-    against its wire path (R1). The suite flips it via env to exercise the dark code.
-    """
-    raw = os.environ.get('VARIC_HTTP_PROVIDERS', '')
-    return frozenset(p.strip() for p in raw.split(',') if p.strip()) & PROVIDERS
-
-
-def http_surfaces():
-    """Which SURFACES may drive the vendor HTTP paths — the second key of the dark
-    launch. `enabled_providers()` answers "which vendors are proven"; this answers
-    "which product surfaces are switched on", from VARIC_HTTP_SURFACES (comma-
-    separated: e.g. 'extract,classify,preview,chat,agent,consul,plan-review').
-    Empty by default: a surface lights only after ITS integration carries a real
-    run, same R272 rule, one env var per flip, never a code change.
-    """
-    raw = os.environ.get('VARIC_HTTP_SURFACES', '')
-    return frozenset(x.strip() for x in raw.split(',') if x.strip())
+#: The vendors a surface completes against over Varic's own HTTP loop: every registered
+#: vendor but Anthropic, whose turns run on its own client. Always on -- no switch: a
+#: vendor added to `REGISTRY` is served on every surface the moment it lands.
+HTTP_VENDORS = PROVIDERS - {'anthropic'}

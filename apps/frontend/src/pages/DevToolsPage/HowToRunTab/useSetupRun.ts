@@ -4,8 +4,9 @@ import { setupApi } from '../../../services/devtoolsService/setupApi'
 import { SETUP_QUEUED } from './unwatchedCopy'
 import { answerThread, applyFrame, emptyThread, stopThread } from './setupThread'
 import { continueThread, markQueued, maskSecrets, resumedThread, threadFromStatus, turnActive } from './setupConversation'
+import { repliedThread } from './setupLive'
 import type { SetupTalk } from '../../../services/devtoolsService/setupApi'
-import type { SetupStatus } from '../../../services/devtoolsService/setupTypes'
+import type { SetupLiveStatus, SetupStatus } from '../../../services/devtoolsService/setupTypes'
 import type { Phase, ThreadState } from './setupThread'
 
 // The one place a setup stream is driven. `setupApi` already owns framing, the stall
@@ -31,6 +32,8 @@ export interface SetupRun {
   /** This tab's pipe to a conversation died while the run went on: the page follows it by
    *  the status until a stream is open again. */
   lost: boolean
+  /** What the run is doing right now, from this tab's stream (`live_status` frames, R733). */
+  live: SetupLiveStatus | null
   /** A fresh auto-try, nothing said: a new thread. */
   capture: (approve: string[]) => void
   replay: () => void
@@ -65,6 +68,7 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
   const [elapsedS, setElapsedS] = useState(0)
   const [queuedAt, setQueuedAt] = useState<number | null>(null)
   const [lost, setLost] = useState(false)
+  const [live, setLive] = useState<SetupLiveStatus | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   // The thread a just-started run will begin from, claimed by the first frame that proves it
   // started. Null the rest of the time. Read and cleared OUTSIDE the state updater on
@@ -80,6 +84,7 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
   // Abort on unmount AND on project switch: a stream left running writes its frames into
   // the next project's thread, which is the worst kind of wrong — plausible and silent.
   useEffect(() => {
+    setLive(null)
     return () => { controllerRef.current?.abort(); controllerRef.current = null }
   }, [projectId])
 
@@ -107,6 +112,8 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
   }, [])
 
   const onFrame = useCallback((frame: Parameters<typeof applyFrame>[1]) => {
+    // Not the agent's activity and not a line of the thread: the status line's source.
+    if (frame.event === 'live_status') { if (frame.status) setLive(frame.status); return }
     setLastActivityAt(Date.now())
     const started = takeStart()
     setThread(prev => applyFrame(started ?? prev, frame))
@@ -172,6 +179,7 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
       onQueued,
       {
         onDelivered,
+        onReplied: reply => setThread(prev => repliedThread(prev, reply)),
         onNext: () => setThread(markQueued),
         onLost,
         onOpen: () => {
@@ -239,10 +247,11 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
     setStreaming(false)
     setLastActivityAt(null)
     setElapsedS(0)
+    setLive(null)
     setThread(emptyThread())
   }, [])
 
   return {
-    thread, streaming, lastActivityAt, elapsedS, queuedAt, lost, capture, replay, send, resume, answer, brief, seed, letGo, reset,
+    thread, streaming, lastActivityAt, elapsedS, queuedAt, lost, live, capture, replay, send, resume, answer, brief, seed, letGo, reset,
   }
 }

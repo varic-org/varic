@@ -19,8 +19,7 @@ append `assistant_blocks(...)` + `tool_results_message(...)` to the transcript, 
 call again. `stop_reason == 'tool_use'` means the model wants tools; anything else is
 the final answer.
 
-DARK like everything on this seam (R272): callers gate on `vendor_complete.
-enabled_providers()` plus their own surface flag, and no vendor path is claimed
+Every vendor in `vendor_complete.HTTP_VENDORS` is served; no vendor path is claimed
 working without a real run recorded first.
 """
 

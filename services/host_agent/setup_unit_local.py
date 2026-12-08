@@ -7,6 +7,7 @@ import threading
 
 from llm_core.runtime.scrub import AuthoredRefusal, sanitize_authored
 from setup_core import transcript
+from setup_engine import live
 
 from . import executor_git, local
 from .setup_model import NotReady, conversation_kwargs
@@ -89,6 +90,7 @@ def run(cfg, client, work: dict, pipe, post) -> dict:
         pipe.on_inbox = lambda items: deliver(conv, items)
         pipe.fast = lambda: resting(work_id) or bool(conv.inbox.pending())
         pipe.phase_of = lambda: conv.state if resting(work_id) else ''
+        pipe.status_of = lambda: live.snapshot(conv)
         LIVE[work_id] = OPEN[work_id] = conv
         closer = CLOSING[work_id] = threading.Thread(
             target=_closed,

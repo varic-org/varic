@@ -209,12 +209,18 @@ def watch(work_id: int, since: int = 0, deadline: float | None = None):
     `follow` frame naming where to pick up."""
     deadline = deadline if deadline is not None else time.monotonic() + WATCH_S
     beat = time.monotonic() + BEAT_S
+    seen_at = None
     yield sse({'kind': 'event', 'event': 'still_working'})
     while True:
         work = HostWork.objects.filter(pk=work_id).first()
         if work is None:
             yield sse({'kind': 'error', 'detail': ROW_GONE, 'blocked': False})
             return
+        live = work.live_status or {}
+        if live.get('at') != seen_at and work.state in ACTIVE:
+            # The status line's source on a tab that streams and never polls (R733).
+            seen_at = live.get('at')
+            yield sse({'kind': 'event', 'event': 'live_status', 'status': live})
         for f in work.frames or []:
             i = f.get('i', -1)
             if i >= since:

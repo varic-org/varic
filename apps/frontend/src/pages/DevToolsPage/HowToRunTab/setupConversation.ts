@@ -241,6 +241,7 @@ export function threadFromStatus(status: SetupStatus, prev: ThreadState = emptyT
       // Spoken to again: a new attempt, judged afresh. The last verdict stays where it landed.
       if (e.kind === 'you') Object.assign(t, { verified: false, partial: false, blockedBy: '', whyNotRecorded: '', closedAsks: 0, stopReport: null })
     }
+    else if (e.kind === 'status') for (const [kind, text] of [['you', e.asked], ['said', e.text]] as const) t.messages.push({ kind, text, at: rowCount(t), status: true })
     else if (e.kind === 'secret') t.messages.push({ kind: 'secret', text: e.name, at: rowCount(t) })
     else if (e.kind === 'ask' && e.ask.id) asked.set(e.ask.id, e.ask)
     else if (e.kind === 'auto') t.autoAllowed.push({ name: e.name, key: e.key, at: rowCount(t) })

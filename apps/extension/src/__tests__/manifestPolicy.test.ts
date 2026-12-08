@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import manifest from '../../manifest.json'
-import { DEFAULT_API_BASE } from '../background/transport'
+import { EXTENSION_CONTRACT } from '../server'
 
 /**
  * MV3 permissions are the extension's blast radius and the thing a Chrome Web Store review
@@ -63,21 +63,31 @@ describe('manifest permissions', () => {
     expect(manifest.permissions).not.toContain('tabs')
   })
 
-  // The ONLY cross-origin fetch the extension makes. host_permissions must cover it and must
-  // not reach past it: "https://*/*" is a grant over every site the designer visits, bought
-  // for one API call.
-  it('grants host access to the API origin and nothing wider', () => {
-    // The COMMITTED manifest carries the LOCAL lane and nothing else: no deployment's host
-    // lives in this repo (environments.mjs reads the deployed lanes from the build env), and
-    // every build — including the one a store reviewer sees — replaces host_permissions with
-    // exactly its lane's origins (build.mjs). Two entries because the local stack serves the
-    // API and the app on two ports; a deployed lane collapses them to one origin.
-    expect(manifest.host_permissions).toEqual(['http://localhost:8001/*', 'http://localhost:5174/*'])
-    expect(manifest.host_permissions[0]).toBe(`${DEFAULT_API_BASE}/*`)
+  // NO SERVER IS NAMED (R730): no build points anywhere, so no single server's origin is
+  // granted — only the any-server grant below, plus loopback for development builds.
+  it('names no server in host_permissions', () => {
+    expect(manifest.host_permissions).toEqual(['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'])
   })
 
   // Guarded, not asserted-away: the all-sites injection model is deliberate. This test
   // exists so narrowing host_permissions is never mistaken for narrowing injection.
+  // Choosing another server must not stop on Chrome's "Allow access?" dialog, so every https
+  // site is granted at install (build.mjs explains why that adds no install warning). Plain
+  // http stays out of host_permissions: a remote server must be https.
+  it('can reach any https Varic server without a prompt (R730)', () => {
+    expect(manifest.host_permissions).toContain('https://*/*')
+    expect(manifest.host_permissions).not.toContain('http://*/*')
+    expect('optional_host_permissions' in manifest).toBe(false)
+  })
+
+  it('lets an organisation set the server through Chrome policy, and ships that schema', () => {
+    expect(manifest.storage.managed_schema).toBe('managed_schema.json')
+    const schema = JSON.parse(
+      readFileSync(join(dirname(dirname(fileURLToPath(import.meta.url))), '..', 'managed_schema.json'), 'utf8'),
+    )
+    expect(schema.properties.server.type).toBe('string')
+  })
+
   it('still injects on all sites — that is a separate, deliberate decision', () => {
     expect(manifest.content_scripts[0].matches).toEqual(['http://*/*', 'https://*/*'])
   })
@@ -125,6 +135,13 @@ describe('the toolbar icon', () => {
 })
 
 describe('the wire vocabulary matches the backend', () => {
+  it('EXTENSION_CONTRACT equals core/release.py EXTENSION_CONTRACT (R730)', () => {
+    const repoRoot = join(dirname(dirname(dirname(fileURLToPath(import.meta.url)))), '..', '..')
+    const py = readFileSync(join(repoRoot, 'services/backend/core/release.py'), 'utf8')
+    const served = /^EXTENSION_CONTRACT = (\d+)$/m.exec(py)?.[1]
+    expect(Number(served)).toBe(EXTENSION_CONTRACT)
+  })
+
   /**
    * These two lists drifted once and only 'region' overlapped, so every other entry the
    * extension sent took the backend's unknown-mode warning path — silently, because open

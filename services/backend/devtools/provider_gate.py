@@ -67,8 +67,7 @@ def executable_refusal(project, surface: str) -> str:
     """`anthropic_only_refusal`, minus the vendors this process can actually execute.
 
     The P3a thin loop (`llm_core.providers.vendor_complete`) lets a surface run a pinned vendor
-    over HTTP once that vendor is in `enabled_providers()` (dark by default, lit only
-    after a real-run proof). An entry point that has a vendor branch behind that
+    over HTTP when that vendor is in `HTTP_VENDORS` (always on). An entry point that has a vendor branch behind that
     roster gates HERE, so the refusal disappears exactly when the capability appears
     — and nowhere else. Surfaces with no vendor branch keep calling
     `assert_anthropic_only`, whose refusal never lifts.
@@ -76,7 +75,7 @@ def executable_refusal(project, surface: str) -> str:
     from llm_core import vendor_complete
 
     pin = pin_for(project)
-    if pin and pin in vendor_complete.enabled_providers():
+    if pin and pin in vendor_complete.HTTP_VENDORS:
         return ''
     return anthropic_only_refusal(project, surface)
 

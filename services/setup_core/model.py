@@ -3,7 +3,7 @@
 A SetupRecipe is a SIBLING of `preview_core.recipe.RunRecipe`, sharing its vocabulary and its
 `to_dict`/`from_dict` discipline, and deliberately not an extension of it. The reasons are in
 SETUP_RECIPE_PLAN.md §4; the short version is that putting a `dropdb` in an artifact something
-else executes unattended is R5 wearing a hat.
+else executes unattended is R372 wearing a hat.
 
 Two ownership rules are encoded here rather than documented:
 
@@ -111,7 +111,7 @@ class Step:
     and a string handed to a shell re-opens all of them at once through `;`, `&&` and `$( )`.
 
     `precondition` is what makes a re-run safe: replay's most common invocation is the second
-    one, after the first died at step 7, and without it the database is dropped again (R5).
+    one, after the first died at step 7, and without it the database is dropped again (R372).
     """
 
     id: str

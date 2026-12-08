@@ -188,24 +188,6 @@ class RefusedByNameWhereThisPlaneCannotDialIt(TestCase):
         self.project = mkproject(name='C', github_repo='c/c', owner=self.user)
         self.model = f'{ENDPOINT_PREFIX}qwen3:8b'
 
-    def test_cloud_chat_refuses_it_instead_of_spending_the_anthropic_key(self):
-        """THE WRONG-VENDOR SPEND, one door further in. No catalog row means the roster
-        check below says nothing, and the id reaches the in-process Anthropic client — a
-        post to api.anthropic.com carrying a model it has never heard of, on the user's
-        own credential. That is `bcc1e0ac`'s shape arriving through the picker."""
-        from ninja.errors import HttpError
-
-        from ..api import chat_modes
-
-        with self.assertRaises(HttpError) as caught:
-            chat_modes._assert_chat_model(self.model, project=self.project)
-        self.assertEqual(caught.exception.status_code, 400)
-        detail = str(caught.exception)
-        self.assertIn('server you connected', detail)
-        # NOT the roster sentence: a ticket run cannot execute one either, so promising
-        # it there sends the user somewhere it also does not work.
-        self.assertNotIn('ticket runs', detail)
-
     def test_a_served_vendor_turn_is_still_admitted_whole(self):
         """The `vendor` early-return is how openai/google reach cloud chat, and this gate
         must keep passing those through untouched."""
@@ -221,7 +203,7 @@ class RefusedByNameWhereThisPlaneCannotDialIt(TestCase):
 
         That test held the refusal ABOVE the `vendor` early-return for a measured reason:
         `vendor_provider` elects from `provider_for(model)` gated only on
-        `enabled_providers()` = `VARIC_HTTP_PROVIDERS ∩ frozenset(_BASE_URLS)`, and
+        the then-switch (`VARIC_HTTP_PROVIDERS`, removed 2026-12-07), and
         `endpoint` is already IN `_BASE_URLS` — so adding it to that env var would have
         skipped the refusal and dropped the turn into a loop that could not serve it: the
         model resolved to None, no base_url reached the wire, and the key lookup 400'd a

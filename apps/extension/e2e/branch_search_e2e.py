@@ -38,8 +38,7 @@ fits inside the page — never faked.
 PREREQUISITES (branch_pick_e2e.py's, verbatim):
     cd apps/extension/e2e/fixture-site && python3 -m http.server 8899 &
     the local stack on 8002/5175, with http://localhost:8899 claimed by a project
-    VARIC_API_BASE=http://localhost:8002 VARIC_APP_BASE=http://localhost:5175 \
-      npm run build --prefix apps/extension
+    VARIC_ENV=local npm run build --prefix apps/extension
 """
 
 import json

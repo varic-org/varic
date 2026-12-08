@@ -27,7 +27,6 @@ here because its client is not a seam a test can hand a runtime through — the 
 """
 
 import json
-import os
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -39,7 +38,7 @@ from llm_core.providers.vendor_tools import RoundResult
 
 from ..factories import public_dns
 from ..prompts import assemble_system_prompt
-from .test_chat_vendor_rounds import _LIT, _Base, _final_result
+from .test_chat_vendor_rounds import _Base, _final_result
 
 _dns = public_dns()
 setUpModule, tearDownModule = _dns.start, _dns.stop
@@ -166,7 +165,6 @@ class _CloudSourced(_Base):
     def _turn(self, expect=200, rounds=(), **extra):
         """One turn; `rounds` are the tool rounds the model runs before its final answer."""
         with (
-            patch.dict(os.environ, _LIT),
             patch(
                 'llm_core.providers.vendor_tools.tool_round',
                 side_effect=[*rounds, _final_result()],

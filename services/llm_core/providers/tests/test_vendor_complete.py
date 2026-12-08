@@ -3,8 +3,7 @@
 Every request `vendor_complete` sends is asserted byte-for-byte against what the
 vendor's HTTP API documents, via httpx.MockTransport — no network, no credential, no
 spend. What this suite CANNOT prove, by design, is that the vendors accept these
-shapes today: that is the real-run proof each provider owes before it enters
-`enabled_providers()` (docs/BUILDING_SMART_FEATURES.md R1 — this suite tests plumbing,
+shapes today: that is a real-run proof (docs/BUILDING_SMART_FEATURES.md R1 — this suite tests plumbing,
 and only a real model run may be quoted as the feature working).
 """
 
@@ -184,17 +183,12 @@ class Refusals(unittest.TestCase):
                 self.assertTrue(str(ctx.exception).strip())
 
 
-class DarkByDefault(unittest.TestCase):
-    """The roster ships empty; a vendor joins only after its real-run proof."""
+class NoSwitch(unittest.TestCase):
+    """Every registered vendor but Anthropic is served; nothing turns one on."""
 
-    def test_default_is_no_http_providers(self):
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop('VARIC_HTTP_PROVIDERS', None)
-            self.assertEqual(vc.enabled_providers(), frozenset())
-
-    def test_env_flips_a_vendor_on_and_ignores_unknown_names(self):
-        with mock.patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': 'openai, mistral'}):
-            self.assertEqual(vc.enabled_providers(), frozenset({'openai'}))
+    def test_every_registered_vendor_but_anthropic_is_served_with_no_switch(self):
+        # A vendor added to REGISTRY is served the moment it lands: no env var lights it.
+        self.assertEqual(vc.HTTP_VENDORS, vc.PROVIDERS - {'anthropic'})
 
     def test_base_urls_are_env_overridable(self):
         with mock.patch.dict(os.environ, {'VARIC_OPENAI_BASE_URL': 'http://127.0.0.1:1/'}):

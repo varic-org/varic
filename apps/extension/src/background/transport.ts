@@ -1,4 +1,3 @@
-import { DEFAULT_API_BASE } from '../lanes'
 import { authorize } from './auth'
 import { checkPacketSize } from '../packet/packetSize'
 import type { EvidencePacket } from '../types/packet'
@@ -6,19 +5,10 @@ import type { AssetUploadResult, BranchesResult, BuildStatusResult, SiteResult }
 import type { PacketWarning, SubmitResult } from '../types/messages'
 
 /**
- * Overridden per-install for local-plane (desktop orchestrator) use.
- *
- * manifest.json's `host_permissions` is narrowed to exactly this origin, so pointing a build
- * at anything else needs a matching host permission added there — most likely an OPTIONAL
- * one the human grants, rather than re-widening the manifest to all of http and https for a
- * single localhost port. The wide grant was the default and bought nothing: content-script
- * injection comes from `content_scripts.matches`, not from host_permissions, and this is the
- * extension's only cross-origin fetch.
- *
- * RESOLVED IN src/lanes.ts and re-exported here under the name every caller already uses —
- * the panel needs the app half of the same pair and may not import from this directory.
+ * Every call takes the CHOSEN server's API base (src/server.ts `loadServer`, read by the
+ * worker per message). There is no default: an install with no server chosen has nothing to
+ * call (R730).
  */
-export { DEFAULT_API_BASE }
 
 import { trace } from '../trace'
 
@@ -60,7 +50,7 @@ export async function serverReason(res: Response): Promise<string> {
 
 export async function submitPacket(
   packet: EvidencePacket,
-  apiBase: string = DEFAULT_API_BASE,
+  apiBase: string,
 ): Promise<SubmitResult> {
   const headers = await authorize({
     'Content-Type': 'application/json',
@@ -152,7 +142,7 @@ export async function submitPacket(
 export async function createAsset(
   bytes: Uint8Array,
   meta: { role: string; w: number; h: number; sha256: string },
-  apiBase: string = DEFAULT_API_BASE,
+  apiBase: string,
 ): Promise<AssetUploadResult> {
   const headers = await authorize({ 'Content-Type': 'application/octet-stream' })
   if (headers === null) {
@@ -212,7 +202,7 @@ export async function createAsset(
  */
 export async function fetchBuildStatus(
   buildId: string,
-  apiBase: string = DEFAULT_API_BASE,
+  apiBase: string,
 ): Promise<BuildStatusResult> {
   const headers = await authorize({})
   if (headers === null) {
@@ -309,7 +299,7 @@ export async function fetchBuildStatus(
  */
 export async function fetchSite(
   origin: string,
-  apiBase: string = DEFAULT_API_BASE,
+  apiBase: string,
 ): Promise<SiteResult> {
   const headers = await authorize({})
   if (headers === null) {
@@ -363,13 +353,9 @@ export async function fetchBranches(
    * unfiltered first page. Only its length is checked before it gets this far
    * (`branchAction.MAX_FILTER`) — it is a query parameter here and a GraphQL variable at
    * GitHub, so there are no bytes to quote and none to reject.
-   *
-   * BEFORE `apiBase`, not after it. `apiBase` is defaulted and unused by every caller, and a
-   * third positional behind it would mean every call site had to name the base to pass a
-   * filter.
    */
-  q = '',
-  apiBase: string = DEFAULT_API_BASE,
+  q: string,
+  apiBase: string,
 ): Promise<BranchesResult> {
   const headers = await authorize({})
   if (headers === null) {

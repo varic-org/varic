@@ -338,8 +338,10 @@ class Inbox:
         if not said:
             return ''
         return (
-            '\n\nNEW MESSAGE, typed to you while you were working (it outranks what you '
-            'inferred from the repository: act on it now):\n' + said
+            '\n\nNEW MESSAGE, typed while you were working. If it is a question, answer it in '
+            'one or two lines first, then carry on with what you were doing. If it is an '
+            'instruction, adjust to it now: it outranks what you inferred from the '
+            'repository.\n' + said
         )
 
     def pose(

@@ -26,11 +26,14 @@ interface TriggerArgs {
   /** The value is a gateway's model: the words after its name (`via OpenRouter`), the full id,
       and why it cannot run here ('' when it can). */
   gateway: { via: string; id: string; problem: string } | null
+  /** Locked, and why: focusable but aria-disabled, described by the reason (`reasonId`). */
+  disabledReason?: string
+  reasonId?: string
 }
 
 function renderTrigger({
   size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider, inherited, inheritModel,
-  inheritLabel, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway,
+  inheritLabel, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway, disabledReason, reasonId,
 }: TriggerArgs) {
   const off = stale || !!gateway?.problem
   return (
@@ -40,6 +43,8 @@ function renderTrigger({
           bg="bg.subtle"
           maxW="100%"
           disabled={disabled}
+          aria-disabled={disabledReason ? true : undefined}
+          aria-describedby={disabledReason ? reasonId : undefined}
           title={gateway?.id}
           aria-label={
             `${ariaLabel ?? 'Model'}: ${placeholder ?? selectedLabel}` +
@@ -84,6 +89,10 @@ function renderTrigger({
             )}
             <Text as="span" textStyle="caption" color="fg.muted">▾</Text>
           </Flex>
+          {disabledReason && (
+            <Box as="span" id={reasonId} position="absolute" w="1px" h="1px" overflow="hidden"
+              clip="rect(0 0 0 0)" whiteSpace="nowrap">{disabledReason}</Box>
+          )}
         </Button>
   )
 }

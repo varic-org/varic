@@ -32,9 +32,6 @@ class PlannerUnavailable(AuthoredRefusal):
 #: A setup with no model named and none to infer: refused, never run on a vendor nobody chose.
 NO_MODEL = NO_AI
 
-#: Messages that ended without a verified result before setup moves to the stronger model.
-STEP_UP_AFTER = 2
-
 
 def setup_model(project=None, providers=None) -> str:  # noqa: ARG001 -- the seam tests name
     """The model setup starts on: the middle tier of the provider the project connected
@@ -47,12 +44,3 @@ def setup_model(project=None, providers=None) -> str:  # noqa: ARG001 -- the sea
     own run on a page that answers without signing in.
     """
     return _ladder.ladder('setup', providers)[0] or ''
-
-
-def stronger_model(model: str) -> str:
-    """The same provider's best model, for a setup that keeps failing; '' when `model` is
-    already it or the catalog does not know."""
-    try:
-        return _ladder.stronger(model)
-    except Exception:  # noqa: BLE001 — no step up is not a failure
-        return ''

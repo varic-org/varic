@@ -336,6 +336,10 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
     )
 
 
+#: Every vendor Varic's own loop can dial (`llm_core.providers.base._BASE_URLS`).
+VENDOR_URLS = ('ANTHROPIC', 'OPENAI', 'GOOGLE', 'OPENROUTER')
+
+
 def start_runner(state):
     """The real runner for the project, with the environment the desktop shell gives it
     (`apps/desktop/lib/spawnargs.js` `runnerSpawn`) -- VARIC_BASE_BRANCH=1 above all, without
@@ -344,6 +348,7 @@ def start_runner(state):
     token = session(state).call('GET', f'/api/devtools/runner-token/?project_id={state["pid"]}')[
         'token'
     ]
+    closed = f'http://127.0.0.1:{free_port()}'
     tag = f'-journey-{os.getpid()}-{state["port"]}'
     state['runner_tag'] = tag
     return subprocess.Popen(
@@ -359,6 +364,9 @@ def start_runner(state):
         ],
         cwd=state['tmp'],
         env={
+            # Nothing leaves this machine: Varic's own loop dials a closed port for every
+            # vendor unless the journey points one at its fake (in `clean`, which wins).
+            **{f'VARIC_{v}_BASE_URL': closed for v in VENDOR_URLS},
             **state['clean'],
             'PATH': state['binhome'] + os.pathsep + state['clean']['PATH'],
             'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),

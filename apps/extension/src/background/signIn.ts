@@ -1,4 +1,3 @@
-import { DEFAULT_APP_BASE } from '../lanes'
 import { authStatus } from './auth'
 
 /**
@@ -30,22 +29,6 @@ import { authStatus } from './auth'
  */
 const CONNECT_PATH = '/extension/connect'
 
-/**
- * WHERE THE LOGIN PAGE LIVES, which is not always where the API lives.
- *
- * In production nginx serves the app and proxies `/api/` from ONE origin, so the API base is
- * also the app base and this default is right. A local stack is split — Vite on one port,
- * Django on another — and pointing the login tab at the API origin opens a 404 that the
- * poll then waits on until it times out. That reads as "signing in is broken" with nothing
- * anywhere saying why, which is why this is a separate knob rather than an assumption.
- *
- * `VARIC_APP_BASE=http://localhost:5175 npm run build` for the split case.
- *
- * RESOLVED IN src/lanes.ts, beside the API base it falls back to, and re-exported here under
- * the name it has always had. The panel opens app URLs too now (`See the build ↗`) and may
- * not import from this directory — the credential lives here.
- */
-export { DEFAULT_APP_BASE }
 
 /** Long enough for a real sign-in including a password manager and a second factor. */
 export const SIGN_IN_TIMEOUT_MS = 3 * 60 * 1000
@@ -96,7 +79,10 @@ async function tokenArrived(): Promise<{ account: string } | null> {
  * The caller is NOT told to retry: a failed sign-in leaves the marks untouched and the same
  * control on screen, which is the whole retry mechanism.
  */
-export async function begin(appBase: string = DEFAULT_APP_BASE): Promise<SignInState> {
+export async function begin(appBase: string): Promise<SignInState> {
+  // No server chosen (R730): there is no login page to open, and a relative URL would open
+  // one of this extension's own pages instead.
+  if (appBase === '') return { phase: 'failed', reason: 'Choose your Varic server first.' }
   const mine = ++attempt
   state = { phase: 'waiting' }
 

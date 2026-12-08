@@ -66,7 +66,7 @@ class FakeConversation:
         self.agent, self.workspace, self.kw = agent, workspace, kw
         self.cancel = kw['cancel']
         self.inbox = Inbox(kw.get('on_event'), hold_s=5, approved=kw.get('approved'))
-        self.state = 'working'
+        self.state, self.shell = 'working', None  # no shell: nothing to snapshot (`live`)
         self.said: list = []
         self.secrets: list = []
 
@@ -445,6 +445,25 @@ class TestTheProbeSaysWhetherCagesAreGuarded(unittest.TestCase):
     def test_a_box_without_the_egress_guard_reports_it(self):
         self.assertFalse(self._probe('')['egress_guard'])
         self.assertTrue(self._probe('varic-setup-cage')['egress_guard'])
+
+    def test_two_probes_at_once_do_not_share_a_container_name(self):
+        out = 'START ROOT_READONLY TMP_WRITABLE HOME_WRITABLE WORKSPACE_WRITABLE max'
+        names = []
+
+        def run(argv, timeout=None):
+            names.append(argv[argv.index('--name') + 1])
+            return 0, out
+
+        with (
+            mock.patch.object(probe, '_run', side_effect=run),
+            mock.patch.object(probe, '_tool_versions', return_value={}),
+            mock.patch.object(probe.cage_net, 'network', return_value=''),
+            mock.patch.object(probe, '_free_gb', return_value=50),
+            mock.patch.object(probe, '_probe_dir', return_value=None),
+        ):
+            probe.run(CFG, DOCKER)
+            probe.run(CFG, DOCKER)
+        self.assertEqual(len(set(names)), 2)
 
 
 class TestClientRetry(unittest.TestCase):

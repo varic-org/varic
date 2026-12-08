@@ -163,7 +163,7 @@ class TheTeamStep(TestCase):
         self.project.model_access = 'api_key'
         host = SimpleNamespace(this_computer=True, id=self.project.box_id)
         for provider, model in (('anthropic', 'claude-x'), ('openai', 'gpt-x')):
-            chosen = {'model': model, 'stronger': '', 'provider': provider}
+            chosen = {'model': model, 'provider': provider}
             with patch.object(local_box, 'runs_here', return_value=True), \
                     patch.object(local_box, 'repo_path', return_value='/r'), \
                     patch.object(setup_models, 'models_for', return_value=chosen):  # fmt: skip

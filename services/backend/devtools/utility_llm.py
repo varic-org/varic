@@ -78,13 +78,11 @@ def chosen(project, value: str, tier: str) -> str:
 
 def route(project, model: str, surface: str) -> Route:
     """The vendor and model for one call, or a `VendorRefused` with the sentence: nothing
-    selected, the vendor not switched on for `surface` here, or a pinned project the
-    Anthropic leg may not spend for."""
+    selected, a model the vendor does not run, or a pinned project the Anthropic leg may
+    not spend for."""
     if not model:
         raise vendor_complete.VendorRefused('', NO_AI)
-    if refusal := vendor_route.no_route(model, f'{surface} calls', surface):
-        raise vendor_complete.VendorRefused(_catalog.provider_for(model), refusal)
-    provider = vendor_route.elect(project, model, surface)
+    provider = vendor_route.elect(project, model)
     if provider:
         resolved = vendor_route.model_for(provider, model)
         if not resolved:
@@ -95,10 +93,6 @@ def route(project, model: str, surface: str) -> Route:
     owner = _catalog.provider_for(model)
     if not owner:  # an id no catalog names is no vendor's -- least of all Anthropic's
         raise vendor_complete.VendorRefused('', UNKNOWN_MODEL.format(model=model))
-    if owner != _ANTHROPIC:
-        raise vendor_complete.VendorRefused(
-            owner, f'{_who(owner)} is not switched on for {surface} on this server.'
-        )
     if refusal := anthropic_only_refusal(project, surface):
         raise vendor_complete.VendorRefused(_ANTHROPIC, refusal)
     return Route('', model)

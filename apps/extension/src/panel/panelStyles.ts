@@ -1,3 +1,4 @@
+import { SERVER_CSS } from './serverSheet'
 import { CHROME_CSS } from './panelChromeStyles'
 import { LIST_CSS } from './panelListStyles'
 import { PICKER_CSS } from './panelPickerStyles'
@@ -23,4 +24,4 @@ import { PANEL_TOKENS } from './panelTokens'
 // PICKER_CSS AFTER CHROME_CSS, not before: the picker's menu reuses `.bs` and overrides
 // several of its rules, and a few of those overrides tie on specificity and are settled
 // by source order.
-export const PANEL_CSS = [PANEL_TOKENS, CHROME_CSS, PICKER_CSS, LIST_CSS].join('\n')
+export const PANEL_CSS = [PANEL_TOKENS, CHROME_CSS, PICKER_CSS, LIST_CSS, SERVER_CSS].join('\n')

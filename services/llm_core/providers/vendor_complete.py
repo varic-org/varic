@@ -7,13 +7,9 @@ HTTP call to the vendor the project actually selected. It lives in llm_core so b
 planes run the same code, and it speaks raw HTTP over httpx — already a dependency on
 every plane — so owning it adds no package to any image.
 
-DARK BY DEFAULT (the `RUNNABLE_RUNTIMES` precedent, merged dark in #368). Nothing calls
-a non-Anthropic vendor until that vendor's wire path has carried a real completion:
-`docs/BUILDING_SMART_FEATURES.md` R1 — a MockTransport suite proves the request shape,
-and only a real run may be quoted as the feature working. Surfaces gate their non-claude
-branch on `enabled_providers()`, which reads `VARIC_HTTP_PROVIDERS` (comma-separated)
-and defaults to nothing. Flipping a vendor on is one env var AFTER its proof run —
-never a code change, never before.
+Every vendor in `registry.HTTP_VENDORS` is served on every surface — there is no
+switch. A MockTransport suite proves the request shape; only a real run may be quoted
+as the feature working (`docs/BUILDING_SMART_FEATURES.md` R1).
 
 Base URLs are env-overridable for two reasons that will outlive this file: a hermetic
 test points them at a MockTransport, and LOCAL_MODELS_PLAN L14's hosted/open-weight
@@ -27,11 +23,10 @@ from .base import (  # noqa: F401  (this module is the public face of these)
     SpentThinking,
     VendorRefused,
 )
-from .registry import (  # noqa: F401  (same: `vendor_complete.enabled_providers` is the API)
+from .registry import (  # noqa: F401  (same: `vendor_complete.HTTP_VENDORS` is the API)
+    HTTP_VENDORS,
     PROVIDERS,
     REGISTRY,
-    enabled_providers,
-    http_surfaces,
 )
 
 

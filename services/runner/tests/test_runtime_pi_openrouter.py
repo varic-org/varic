@@ -90,16 +90,11 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index('--tools') + 1], 'read,grep,find,ls')
 
     def test_a_review_stage_runs_on_the_same_route_never_another_vendors_loop(self):
-        """Lit or dark, OpenRouter has one route on the runner: pi. With every provider lit
-        the owned HTTP loop still does not take it, so `review.py` falls to `run_model`."""
+        """OpenRouter has one route on the runner: pi. The owned HTTP loop does not take it,
+        so `review.py` falls to `run_model`."""
         review_vendor = main._seam_module('review_vendor')
-        lit = mock.Mock(
-            enabled_providers=lambda: {'openai', 'google', 'endpoint', 'openrouter'},
-            http_surfaces=lambda: {'premap'},
-        )
-        with mock.patch.object(review_vendor, '_vendor_complete', return_value=lit):
-            self.assertIsNone(review_vendor.lit_provider_for(MODEL, CREDS))
-            self.assertEqual(review_vendor.lit_provider_for('gemini-3.6-flash', CREDS), 'google')
+        self.assertIsNone(review_vendor.lit_provider_for(MODEL, CREDS))
+        self.assertEqual(review_vendor.lit_provider_for('gemini-3.6-flash', CREDS), 'google')
 
 
 class RouteTableTest(unittest.TestCase):

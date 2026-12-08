@@ -8,7 +8,7 @@ import tempfile
 from llm_core.runtime.scrub import AuthoredRefusal, sanitize_authored
 from setup_core import transcript
 from setup_core.frames import done_frame
-from setup_engine import cage, container
+from setup_engine import cage, container, live
 
 from . import work as unit
 from .setup_model import NotReady, conversation_kwargs
@@ -183,6 +183,7 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
         pipe.on_inbox = lambda items: deliver(conv, items)
         pipe.fast = lambda: resting(work_id) or bool(conv.inbox.pending())
         pipe.phase_of = lambda: conv.state if resting(work_id) else ''
+        pipe.status_of = lambda: live.snapshot(conv)
         LIVE[work_id] = conv
         out = conv.run(
             str(work.get('note') or ''),

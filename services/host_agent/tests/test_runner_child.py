@@ -161,8 +161,6 @@ class TestSpawn(ChildCase):
         self.assertEqual(seen['env']['VARIC_SESSION_LANES'], 'tickets')
         self.assertEqual(seen['env']['VARIC_EXIT_WHEN_IDLE'], str(runner_child.IDLE_EXIT_S))
         self.assertEqual(seen['env']['VARIC_RUN_DB'], '0')
-        self.assertEqual(seen['env']['VARIC_HTTP_PROVIDERS'], 'openai,google,endpoint')
-        self.assertEqual(seen['env']['VARIC_HTTP_SURFACES'], 'premap')
         self.assertEqual(seen['env']['PYTHONUNBUFFERED'], '1')
         self.assertEqual(seen['argv'][0], 'session')
         self.assertIn('http://localhost:8000', seen['argv'])
@@ -444,8 +442,7 @@ class RunnerEnvTest(unittest.TestCase):
             lines = [ln[len('Environment=') :].strip() for ln in f if ln.startswith('Environment=')]
         self.assertEqual(dict(ln.split('=', 1) for ln in lines), runner_child.RUNNER_ENV)
 
-    def test_the_projects_own_server_is_lit(self):
-        self.assertIn('endpoint', runner_child.RUNNER_ENV['VARIC_HTTP_PROVIDERS'].split(','))
+    def test_the_runner_has_its_pinned_pi(self):
         self.assertTrue(runner_child.RUNNER_ENV['VARIC_PI_BIN'].endswith('/agent-clis/bin/pi'))
 
 

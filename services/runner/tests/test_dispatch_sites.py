@@ -367,7 +367,13 @@ class ScanCellDispatchTest(_SiteDispatchCase):
         return self.posts[-1]
 
     def test_gpt_auditor_reaches_codex_and_markdown_is_decoded(self):
-        posted = self._scan({'auditor': 'gpt-5.6-sol'})
+        # The CLI route: an API-key GPT auditor runs on the owned HTTP loop
+        # (`review_vendor.lit_provider_for`); a ChatGPT sign-in still runs here, on codex.
+        from unittest import mock
+
+        rvv = main._seam_module('review_vendor')
+        with mock.patch.object(rvv, 'lit_provider_for', return_value=None):
+            posted = self._scan({'auditor': 'gpt-5.6-sol'})
         self.assertEqual(len(self.codex.calls), 1, posted.get('error'))
         self.assertEqual(len(self.claude.calls), 0)
         self.assertNotIn('ANTHROPIC_API_KEY', self.codex.calls[0]['env'])

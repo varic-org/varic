@@ -29,8 +29,6 @@ from ..run_builder import AgentExec, ClassifyExec, _resolve_agent_model
 from ..workflow.executor import NodeFailure
 
 _ENV = {
-    'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint',
-    'VARIC_HTTP_SURFACES': 'extract,classify,chat,agent,consul',
     'ANTHROPIC_API_KEY': 'sk-ant-api03-OPERATOR-key-in-this-process',
 }
 _REVIEW = '{"summary": "one issue", "findings": []}'

@@ -9,9 +9,8 @@ through `_chunk_text` exactly the way the Anthropic path replays its buffered an
 a tool round's narration text stays in the transcript but never reaches the client,
 mirroring the buffered-narration discard.
 
-DARK like everything on this seam (R272): `vendor_provider` lights only when the
-serving provider is in `vendor_complete.enabled_providers()` AND 'chat' is in
-`http_surfaces()` — unlit, the turn falls back to the Anthropic path and its refusals.
+`vendor_provider` answers the serving vendor for every model but Anthropic's
+(`vendor_complete.HTTP_VENDORS`); an Anthropic model takes the Anthropic path.
 
 Shared names are read as `api.<name>` (the split-module convention), so a test that
 patches `devtools.api` reaches the real call site.
@@ -31,9 +30,6 @@ from . import (
     chat_detach,
     vendor_route,
 )
-
-# The dark launch's surface key (vendor_complete.http_surfaces) — one flip lights chat.
-_SURFACE = 'chat'
 
 # ONE wording for the at-the-cap instruction — api_chat_stream sends this same text on
 # the Anthropic path, so the two loops cannot drift apart on what the cap means.
@@ -118,15 +114,14 @@ def applies_effort(provider) -> bool:
 def vendor_provider(project, model: str) -> str:
     """The provider to run vendor rounds on, or '' for the Anthropic path (incl. refusal).
 
-    THE MODEL DECIDES, and the rule — with the pin's exactly two remaining words and the
-    two dark-launch keys — now lives in `vendor_route.elect`, because the cloud workflow
+    THE MODEL DECIDES, and the rule — with the pin's exactly two remaining words — lives in `vendor_route.elect`, because the cloud workflow
     agent step owes the identical answer and used to give a different one (it elected from
     the PIN, which `provider_pin_error` refuses to set for a project's own server, so that
     node could never reach one). `docs/ARCHITECTURE.md` §5: shared code beats a mirror test.
 
     This wrapper stays because `chat_stream` reads it as `chat_vendor_rounds.vendor_provider`
     and the suite patches it there."""
-    return vendor_route.elect(project, model, _SURFACE)
+    return vendor_route.elect(project, model)
 
 
 def vendor_chat_model(model: str, provider: str) -> str:

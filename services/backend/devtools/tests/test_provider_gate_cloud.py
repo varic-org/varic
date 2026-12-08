@@ -91,7 +91,10 @@ class ExtractRoutePinTests(_Base):
             ),
         ]
 
-    def test_every_extract_route_refuses_a_pinned_project_before_building_a_client(self):
+    def test_a_pinned_project_extracts_on_its_vendor_and_without_its_key_is_refused_by_name(self):
+        """Every vendor is served (no switch): a project pinned to OpenAI extracts on OpenAI,
+        so with no OpenAI key connected it is refused naming that credential -- and the
+        Anthropic client is never built in its place."""
         self._pin('openai')
         sink = []
         for path, body in self._cases():
@@ -104,7 +107,7 @@ class ExtractRoutePinTests(_Base):
                 self.assertEqual(resp.status_code, 400, resp.content[:300])
                 detail = resp.json().get('detail', '')
                 self.assertIn('OpenAI', detail)  # names the vendor the project chose
-                self.assertIn('desktop', detail)  # and where the work does happen
+                self.assertIn('credential', detail)  # and what is missing to run it there
                 self.assertEqual(sink, [], 'the Anthropic client must never be built')
 
     def test_an_unpinned_project_still_extracts(self):

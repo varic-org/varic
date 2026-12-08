@@ -80,15 +80,6 @@ class RunnerSessionTest(unittest.TestCase):
         self.assertTrue(prompt.rstrip().endswith('Carry on.'))
         self.assertEqual(runner.turns[2]['cap'], 5)
 
-    def test_a_step_up_keeps_the_conversation_and_changes_only_the_model(self):
-        runner = _Runner(['a', 'b'])
-        session = _session(runner)
-        session.say('Set up the project.')
-        session.set_model('zz-best')
-        session.say('Carry on.')
-        self.assertEqual([t['model'] for t in runner.turns], ['zz-mid', 'zz-best'])
-        self.assertIn('Set up the project.', runner.turns[1]['prompt'])
-
     def test_what_the_model_says_between_commands_reaches_the_page(self):
         rounds = []
         _session(_Runner(['done']), rounds=rounds).say('go')

@@ -127,7 +127,7 @@ def _here(host, project, *, secret: bool) -> dict:
         from ..credresolve import anthropic_key_for, subscription_token_for
 
         chosen = setup_models.models_for(project)
-        out['setup_model'], out['setup_stronger'] = chosen['model'], chosen['stronger']
+        out['setup_model'] = chosen['model']
         if chosen['provider'] == 'anthropic':
             token = subscription_token_for(project) if on_subscription else None
             out['oauth_token'] = token or ''
@@ -326,7 +326,9 @@ def work_progress(request, work_id: int, payload: WorkProgressIn):
     if work.kind == HostWork.Kind.SETUP:
         # Masked BEFORE anything keeps them: a value never lands in the frame tail raw.
         frames = setup_inbox.masked(work.project, frames, payload.secrets)
-    work = host_work.progress(work, seq=payload.seq, frames=frames, phase=payload.phase)
+    work = host_work.progress(
+        work, seq=payload.seq, frames=frames, phase=payload.phase, status=payload.status
+    )
     out = WorkProgressOut(cancel=work.cancel_requested, lease_seconds=host_work.LEASE_S)
     if work.kind == HostWork.Kind.AGENTS:
         from .. import agents_box

@@ -46,6 +46,8 @@ from .. import (
     setup_flag,
     setup_follow,
     setup_inbox,
+    setup_live,
+    setup_pick,
     setup_store,
 )
 from ..models import ProjectSetupRecipe
@@ -80,7 +82,7 @@ _NO_REPLAY = (
 #: desktop one release old (a correction restarted the run then): accepted, and ignored.
 _BODY_KEYS = {
     'stop', 'say', 'answer', 'mode', 'approve', 'note', 'follow', 'work_id', 'since',
-    'replace', 'started', 'autonomy',
+    'replace', 'started', 'autonomy', 'setup_model', 'replies',
 }  # fmt: skip
 
 
@@ -179,6 +181,8 @@ def setup_status(request, project_id: int):
         # Where the run happens, for the words only: a sandbox thrown away after every run, so
         # nothing stays up and "not running now" is the resting state, never a fault.
         'sandboxed': True,
+        # The model setup runs on, and what this plane can run (R732).
+        'setup_model': setup_pick.block(request, project),
         **extras,
         **talk,
         **host_work.queued_extras(project, 'setup'),
@@ -272,12 +276,25 @@ def setup_capture(request, project_id: int, payload: dict = Body(default=None)):
         if body['autonomy'] not in setup_inbox.AUTONOMY:
             raise HttpError(400, 'autonomy is "auto" or "manual".')
         return JsonResponse(setup_inbox.set_autonomy(project, body['autonomy']), status=202)
+    if 'setup_model' in body:
+        # The model setup runs on (R732): remembered, refused under a live run. Starts nothing.
+        try:
+            return JsonResponse(setup_pick.save(request, project, body['setup_model']), status=202)
+        except setup_pick.Refused as exc:
+            raise HttpError(exc.status, str(exc)) from exc
+    if body.get('replies') is True and setup_live.asked(body.get('say'), project):
+        # "What's the status?" (R733): answered here from the box's last snapshot, no model.
+        # Only to a client that says it renders the reply (`replies`): an older desktop would
+        # read the 202 as queued and never show it, so its question goes to the run as before.
+        return JsonResponse(setup_live.answer(project, str(body['say']).strip()), status=202)
     delivered = setup_inbox.deliver(project, body)
     if delivered is not None:
         return JsonResponse(delivered, status=202)
     refusal = _cannot_start(project)
     if refusal:
         raise HttpError(400, refusal)
+    # A run starts: the model it runs on becomes setup's pick, fixed from here (R732).
+    setup_pick.fix_default(project)
     params = {**_params(body, project), **setup_inbox.opening(project, body)}
     # NO BOX YET, SO IT WAITS (R425): queued, not refused, and no stream over a queue nothing
     # is listening to. The run slot is NOT taken -- its lease would sweep a run still waiting

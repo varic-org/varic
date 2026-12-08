@@ -15,8 +15,6 @@ TEMPLATE = 'varic-box-runner'
 
 RUNNER_ENV = {
     'PYTHONUNBUFFERED': '1',
-    'VARIC_HTTP_PROVIDERS': 'openai,google,endpoint',
-    'VARIC_HTTP_SURFACES': 'premap',
     'VARIC_PI_BIN': '/opt/varic-host/agent-clis/bin/pi',
 }
 

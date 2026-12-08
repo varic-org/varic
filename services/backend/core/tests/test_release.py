@@ -47,6 +47,7 @@ class VersionEndpoint(TestCase):
                 'api_contract': None,
                 'shell_contract': release.SHELL_CONTRACT_VERSION,
                 'runner_contract': CONTRACT_VERSION,
+                'extension_contract': release.EXTENSION_CONTRACT,
             },
         )
         self.assert_cacheable_and_cookieless(r)

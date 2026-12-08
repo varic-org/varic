@@ -31,7 +31,6 @@ from ..factories import mkproject
 from ..models import DevToolsConversation, DevToolsMessage, Project
 from .test_chat_all_models import GEMINI, GPT, _Chat, frames, shipped
 from .test_local_box import _Create
-from .test_plane_parity import _SHIPPED_HTTP_FLAGS
 
 DENIED = {
     'error': {
@@ -263,14 +262,3 @@ class Hosted(_Truth, TestCase):
             status = self.status()
         self.assertNotIn('platform_anthropic', status)
         self.assertEqual((status['anthropic_set'], status['provider_keys_set']), (False, []))
-
-    def test_dark_vendors_have_no_effort_row_either(self):
-        with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''}):
-            body = self.roster(self.project)
-        self.assertEqual(body['chat_effort_runtimes'], ['claude'])
-        self.assertEqual(body['chat_runtimes'], ['claude'])
-        with patch.dict(os.environ, _SHIPPED_HTTP_FLAGS):
-            # A project's own server renders what its connect found it accepts.
-            self.assertEqual(
-                self.roster(self.project)['chat_effort_runtimes'], ['claude', 'endpoint']
-            )

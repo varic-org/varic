@@ -41,6 +41,7 @@ export interface Message {
   queued?: boolean // sent while a Stop landed: kept by the server as the next run's opening
   answer?: string
   key?: string
+  status?: boolean // a status question and the server's reply: not a turn of the conversation
 }
 
 export interface ThreadState {

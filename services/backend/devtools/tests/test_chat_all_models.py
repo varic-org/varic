@@ -18,7 +18,6 @@ import json
 import os
 from decimal import Decimal
 from pathlib import Path
-from unittest import skipUnless
 from unittest.mock import patch
 
 from django.conf import settings
@@ -26,7 +25,6 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
 from credentials_core import ANTHROPIC, ANTHROPIC_SUBSCRIPTION
-from llm_core import vendor_complete
 from llm_core.providers.tests.vendor_stub_harness import ANSWER, PLAIN, VendorStub
 
 from .. import api, model_catalog_gen, subscription_llm, vendor_route  # noqa: F401
@@ -36,19 +34,17 @@ from ..endpoint_checks_harness import passed
 from ..factories import mkproject
 from ..models import DevToolsMessage, Project, ProjectCredential
 from .test_local_box import _Create
-from .test_plane_parity import _SHIPPED_HTTP_FLAGS, PROVEN_ON_DESKTOP_ONLY
 
 GPT, GEMINI, CLAUDE = 'gpt-5.6-luna', 'gemini-3.6-flash', 'claude-sonnet-4-6'
 SERVED = f'{model_catalog_gen.ENDPOINT_PREFIX}stub-model'
 ON_DESKTOP = settings.SETTINGS_MODULE == 'config.settings_desktop'
-HOSTED_RUNTIMES = ['claude', 'codex', 'endpoint', 'pi']
-EVERY_RUNTIME = sorted(HOSTED_RUNTIMES + list(PROVEN_ON_DESKTOP_ONLY) * ON_DESKTOP)
+#: Every runtime chat serves, on every plane: there is no switch.
+EVERY_RUNTIME = ['claude', 'codex', 'endpoint', 'openrouter', 'pi']
 
 
 def shipped(**extra):
-    """The environment a real turn runs in. The desktop profile lights the vendors itself,
-    so there nothing is added; hosted is lit by its compose files, whose values are these."""
-    return patch.dict(os.environ, {**({} if ON_DESKTOP else _SHIPPED_HTTP_FLAGS), **extra})
+    """The environment a real turn runs in, plus `extra` (a stub's base URL)."""
+    return patch.dict(os.environ, extra)
 
 
 def frames(response) -> list:
@@ -93,19 +89,6 @@ class _Chat:
         res = self.client.get(f'/api/devtools/harnesses/?project_id={project.id}')
         self.assertEqual(res.status_code, 200, res.content)
         return res.json()
-
-
-@skipUnless(ON_DESKTOP, 'the desktop profile is what is under test')
-@tag('desktop')
-class TheDesktopProfileIsLit(TestCase):
-    def test_it_ships_what_hosted_ships_plus_only_the_vendors_proven_here_first(self):
-        want = {k: set(v.split(',')) for k, v in _SHIPPED_HTTP_FLAGS.items()}
-        self.assertFalse(want['VARIC_HTTP_PROVIDERS'] & set(PROVEN_ON_DESKTOP_ONLY))
-        want['VARIC_HTTP_PROVIDERS'] |= set(PROVEN_ON_DESKTOP_ONLY)
-        self.assertEqual(
-            (set(vendor_complete.enabled_providers()), set(vendor_complete.http_surfaces())),
-            (want['VARIC_HTTP_PROVIDERS'], want['VARIC_HTTP_SURFACES']),
-        )
 
 
 @tag('desktop')
@@ -231,8 +214,8 @@ class OnThisComputer(_Chat, _Create):
         write_secret(project, ANTHROPIC, 'sk-ant-oat01-FAKE', kind=ANTHROPIC_SUBSCRIPTION)
         self.keys(project, openai='sk-oai-mine')
         with shipped():
-            self.assertEqual(vendor_route.elect(project, GPT, 'chat'), 'openai')
-            self.assertEqual(vendor_route.elect(project, CLAUDE, 'chat'), '')
+            self.assertEqual(vendor_route.elect(project, GPT), 'openai')
+            self.assertEqual(vendor_route.elect(project, CLAUDE), '')
             self.assertTrue(subscription_llm.serves(project, CLAUDE))
 
     def test_the_picker_is_served_every_runtime_and_each_is_one_the_route_runs(self):
@@ -243,7 +226,7 @@ class OnThisComputer(_Chat, _Create):
             for model in body['models']:
                 with self.subTest(model=model['id']):
                     self.assertIn(model['runtime'], body['chat_runtimes'])
-                    vendor = vendor_route.elect(self.project, model['id'], 'chat')
+                    vendor = vendor_route.elect(self.project, model['id'])
                     chat_modes._assert_chat_model(model['id'], self.project, vendor)
 
 
@@ -259,7 +242,7 @@ class Hosted(_Chat, TestCase):
         self.keys(self.project, openai='sk-oai-cloud')
         with (
             VendorStub() as stub,
-            patch.dict(os.environ, {**_SHIPPED_HTTP_FLAGS, 'VARIC_OPENAI_BASE_URL': stub.url}),
+            patch.dict(os.environ, {'VARIC_OPENAI_BASE_URL': stub.url}),
         ):
             answer, done = self.turn(self.project, GPT)
         self.assertTrue(answer.startswith(ANSWER), answer)
@@ -270,36 +253,23 @@ class Hosted(_Chat, TestCase):
         self.keys(self.project, google='AIza-cloud')
         with (
             VendorStub() as stub,
-            patch.dict(os.environ, {**_SHIPPED_HTTP_FLAGS, 'VARIC_GOOGLE_BASE_URL': stub.url}),
+            patch.dict(os.environ, {'VARIC_GOOGLE_BASE_URL': stub.url}),
         ):
             answer, _ = self.turn(self.project, GEMINI)
         self.assertTrue(answer.startswith(ANSWER), answer)
         self.assertEqual({s['key'] for s in stub.seen}, {'AIza-cloud'})
 
-    def test_the_served_roster_is_what_this_server_is_lit_for(self):
-        with patch.dict(os.environ, _SHIPPED_HTTP_FLAGS):
-            self.assertEqual(sorted(self.roster(self.project)['chat_runtimes']), HOSTED_RUNTIMES)
-        with patch.dict(os.environ, {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''}):
-            self.assertEqual(self.roster(self.project)['chat_runtimes'], ['claude'])
-        with patch.dict(
-            os.environ, {'VARIC_HTTP_PROVIDERS': 'openai', 'VARIC_HTTP_SURFACES': 'chat'}
-        ):
-            self.assertEqual(self.roster(self.project)['chat_runtimes'], ['claude', 'codex'])
+    def test_the_served_roster_is_every_runtime(self):
+        self.assertEqual(sorted(self.roster(self.project)['chat_runtimes']), EVERY_RUNTIME)
 
     def test_every_served_runtime_is_admitted_and_every_other_is_refused(self):
-        for flags in (
-            _SHIPPED_HTTP_FLAGS,
-            {'VARIC_HTTP_PROVIDERS': '', 'VARIC_HTTP_SURFACES': ''},
-            {'VARIC_HTTP_PROVIDERS': 'google', 'VARIC_HTTP_SURFACES': 'chat'},
-        ):
-            with patch.dict(os.environ, flags):
-                served = self.roster(self.project)['chat_runtimes']
-                for model in (GPT, GEMINI, CLAUDE, SERVED):
-                    with self.subTest(flags=flags['VARIC_HTTP_PROVIDERS'], model=model):
-                        vendor = vendor_route.elect(self.project, model, 'chat')
-                        try:
-                            chat_modes._assert_chat_model(model, self.project, vendor)
-                            admitted = True
-                        except Exception:  # noqa: BLE001 -- the refusal is the answer
-                            admitted = False
-                        self.assertEqual(admitted, model_catalog_gen.dialect_for(model) in served)
+        served = self.roster(self.project)['chat_runtimes']
+        for model in (GPT, GEMINI, CLAUDE, SERVED):
+            with self.subTest(model=model):
+                vendor = vendor_route.elect(self.project, model)
+                try:
+                    chat_modes._assert_chat_model(model, self.project, vendor)
+                    admitted = True
+                except Exception:  # noqa: BLE001 -- the refusal is the answer
+                    admitted = False
+                self.assertEqual(admitted, model_catalog_gen.dialect_for(model) in served)

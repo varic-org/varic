@@ -19,7 +19,7 @@ from llm_core.sources.mcp_sdk import SourceDown
 
 from ..agent_tools import MAX_TOOL_CALLS_PER_STEP
 from ..models import Connection
-from .test_agent_owned_client import LIT_OPENAI, _round, _Sourced
+from .test_agent_owned_client import _round, _Sourced
 from .test_agent_tools import _reply, _text, _use
 
 
@@ -181,7 +181,7 @@ class TheOwnedClientOnTheVendorLoopTests(_Sourced):
             self.addCleanup(p.stop)
 
     def _vendor_run(self, cfg, rounds=None, complete=None):
-        env = {**LIT_OPENAI}
+        env = {}
         # `metrics.emit` writes to the step the EXECUTOR binds; this fixture drives
         # `AgentExec` directly, so the pass event is captured at the seam instead.
         passes = []

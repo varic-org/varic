@@ -41,13 +41,14 @@ import time
 
 import browser_e2e_devtools
 import browser_e2e_pick
+from e2e_server import SERVER, choose_server
 from playwright.sync_api import sync_playwright
 
 EXT = str(pathlib.Path('apps/extension/dist').resolve())
 PROFILE = os.environ.get('VARIC_E2E_PROFILE', '/tmp/varic-e2e-profile')
 
 SITE = 'http://localhost:8899/'
-APP = os.environ.get('VARIC_APP_BASE', 'http://localhost:5175')
+APP = SERVER  # the chosen server serves the app too (VARIC_SERVER, e2e_server.py)
 # The Varic account the panel signs in as. NOT a token: the panel has no paste-a-token field
 # any more, so the credential this script needs is the one a designer actually types, into the
 # app, once — and the extension mints its own token off that session.
@@ -102,6 +103,7 @@ with sync_playwright() as pw:
         warmup.close()
         check('service worker started', sw is not None)
         ext_id = sw.url.split('/')[2]
+        choose_server(sw)  # R730: no build has a server; a designer names it once
 
         # The site tab. Opened FIRST, then the extension talks to it.
         site = ctx.new_page()

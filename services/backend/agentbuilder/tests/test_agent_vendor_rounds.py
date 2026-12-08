@@ -1,11 +1,10 @@
 """The workflow agent node on a non-Anthropic vendor (ONE_MODEL_LAYER_PLAN P3b).
 
-`utility_llm.route` elects the vendor the step's model belongs to; when that vendor is lit via VARIC_HTTP_PROVIDERS AND the 'agent' surface via
-VARIC_HTTP_SURFACES (both EMPTY everywhere today), the SAME agent-step prompts run
+`utility_llm.route` elects the vendor the step's model belongs to (always served, no switch),
+and the SAME agent-step prompts run
 through `llm_core.providers.vendor_tools.tool_round` (tools selected) or
 `llm_core.providers.vendor_complete.complete` (tool-less) on the project's OWN key. These pin
-both sides of the switch: dark = today's named refusal, untouched; lit = the vendor
-runs the node's own contract (tool cap included) and a VendorRefused fails the node
+that the vendor runs the node's own contract (tool cap included) and a VendorRefused fails the node
 with its sentence (B5/R251 — never the stub swallow).
 
 Hermetic: env via patch.dict, the loop seams via patches of
@@ -16,7 +15,6 @@ before any HTTP.
 Run: infra/scripts/backend_tests.sh agentbuilder.tests.test_agent_vendor_rounds
 """
 
-import os
 import unittest
 from unittest.mock import patch
 
@@ -68,13 +66,6 @@ def _ctx(**config):
     return NodeContext(node_id='agent', node_type='agent', config=config, inputs=config)
 
 
-def _env(providers='', surfaces=''):
-    """Pin both dark-launch keys for one test — ''/'' is the shipped default."""
-    return patch.dict(
-        os.environ, {'VARIC_HTTP_PROVIDERS': providers, 'VARIC_HTTP_SURFACES': surfaces}
-    )
-
-
 def _round(text='', calls=()):
     return RoundResult(
         text, list(calls), 'tool_use' if calls else 'end_turn', 'gpt-5.6-luna', 10, 5
@@ -85,50 +76,6 @@ def _call(path, cid='t1'):
     return {'id': cid, 'name': 'read_file', 'input': {'path': path}}
 
 
-class DarkDefaultTests(unittest.TestCase):
-    def test_default_env_keeps_the_named_refusal_and_never_dispatches(self):
-        with (
-            _env('', ''),
-            patch('agentbuilder.run_builder._anthropic_key', return_value='sk-ant-metered'),
-            patch('llm_core.providers.vendor_tools.tool_round') as tool_round,
-            patch('llm_core.providers.vendor_complete.complete') as complete,
-        ):
-            with self.assertRaises(NodeFailure) as raised:
-                AgentExec(_Project('openai', keys={'openai': 'sk-oai'})).run(
-                    _ctx(input='summarize the thread')
-                )
-        msg = str(raised.exception)
-        self.assertIn('openai', msg.lower())  # names the vendor that is not lit here
-        self.assertEqual(raised.exception.error_kind, 'agent')
-        tool_round.assert_not_called()
-        complete.assert_not_called()
-
-    def test_provider_lit_without_the_agent_surface_still_refuses(self):
-        """The two-key rule: enabled_providers alone must not light this surface."""
-        with (
-            _env('openai', ''),
-            patch('agentbuilder.run_builder._anthropic_key', return_value='sk-ant-metered'),
-            patch('llm_core.providers.vendor_complete.complete') as complete,
-        ):
-            with self.assertRaises(NodeFailure) as raised:
-                AgentExec(_Project('openai', keys={'openai': 'sk-oai'})).run(_ctx(input='x'))
-        self.assertIn('openai', str(raised.exception).lower())
-        complete.assert_not_called()
-
-    def test_surface_lit_without_the_provider_still_refuses(self):
-        with (
-            _env('', 'agent'),
-            patch('agentbuilder.run_builder._anthropic_key', return_value='sk-ant-metered'),
-            patch('llm_core.providers.vendor_complete.complete') as complete,
-        ):
-            with self.assertRaises(NodeFailure) as raised:
-                AgentExec(_Project('google', keys={'google': 'g-key'})).run(
-                    _ctx(input='x', model=_catalog.model_for_tier('mid', 'google'))
-                )
-        self.assertIn('google', str(raised.exception).lower())
-        complete.assert_not_called()
-
-
 class LitVendorTests(unittest.TestCase):
     def test_a_step_with_one_tool_round_completes_and_its_output_parses(self):
         """Round 1 calls read_file, the runtime serves it through the connector,
@@ -137,7 +84,6 @@ class LitVendorTests(unittest.TestCase):
         connector = _Connector('FILE BODY')
         rounds = [_round(calls=[_call('a.py')]), _round('the answer')]
         with (
-            _env('openai', 'agent'),
             # No Anthropic key AT ALL: the vendor branch must run anyway, on its own key.
             patch('agentbuilder.run_builder._anthropic_key', return_value=''),
             patch('llm_core.providers.vendor_tools.tool_round', side_effect=rounds) as tool_round,
@@ -168,7 +114,6 @@ class LitVendorTests(unittest.TestCase):
 
     def _tooled(self, rounds):
         with (
-            _env('openai', 'agent'),
             patch('agentbuilder.run_builder._anthropic_key', return_value=''),
             patch('llm_core.providers.vendor_tools.tool_round', side_effect=rounds) as tool_round,
         ):
@@ -193,7 +138,6 @@ class LitVendorTests(unittest.TestCase):
 
     def test_a_toolless_step_runs_one_completion_not_a_loop(self):
         with (
-            _env('openai', 'agent'),
             patch('agentbuilder.run_builder._anthropic_key', return_value=''),
             patch('llm_core.providers.vendor_tools.tool_round') as tool_round,
             patch(
@@ -213,7 +157,6 @@ class LitVendorTests(unittest.TestCase):
 
     def test_a_configured_model_of_the_pins_own_provider_wins(self):
         with (
-            _env('openai', 'agent'),
             patch(
                 'llm_core.providers.vendor_complete.complete',
                 return_value=CompletionResult('hi', _OPENAI_BEST),
@@ -228,7 +171,6 @@ class LitVendorTests(unittest.TestCase):
         for configured in ('claude-haiku-4-5-20251001', 'opus', 'byo-mystery-model'):
             with self.subTest(configured=configured):
                 with (
-                    _env('openai', 'agent'),
                     patch(
                         'llm_core.providers.vendor_complete.complete',
                         return_value=CompletionResult('hi', _OPENAI_MID),
@@ -248,7 +190,6 @@ class LitVendorTests(unittest.TestCase):
         ] + [_round('capped answer')]
         ctx = _ctx(input='dig in', tools=['read_file'], connection='c-1', repo='o/r', ref='main')
         with (
-            _env('openai', 'agent'),
             patch('llm_core.providers.vendor_tools.tool_round', side_effect=rounds) as tool_round,
         ):
             out = AgentExec(
@@ -273,7 +214,6 @@ class VendorRefusedTests(unittest.TestCase):
             'reconnect the OpenAI key for this project and retry.',
         )
         with (
-            _env('openai', 'agent'),
             patch('llm_core.providers.vendor_complete.complete', side_effect=refusal),
         ):
             with self.assertRaises(NodeFailure) as raised:
@@ -283,7 +223,6 @@ class VendorRefusedTests(unittest.TestCase):
 
     def test_a_refusal_mid_tool_loop_fails_the_node_too(self):
         with (
-            _env('openai', 'agent'),
             patch(
                 'llm_core.providers.vendor_tools.tool_round',
                 side_effect=VendorRefused(
@@ -301,16 +240,14 @@ class VendorRefusedTests(unittest.TestCase):
 
     def test_a_missing_vendor_key_is_a_refusal_naming_the_credential(self):
         # deliberately unpatched: the seam itself refuses a missing key before HTTP
-        with _env('openai', 'agent'):
-            with self.assertRaises(NodeFailure) as raised:
-                AgentExec(_Project('openai', keys={})).run(_ctx(input='x'))
+        with self.assertRaises(NodeFailure) as raised:
+            AgentExec(_Project('openai', keys={})).run(_ctx(input='x'))
         self.assertIn('no OpenAI credential', str(raised.exception))
 
     def test_any_other_error_keeps_the_freeform_degrade(self):
         """Only a REFUSAL fails the node; a transport blowup keeps the existing
         stub-and-say-so contract (the Slack lane must never end in silence)."""
         with (
-            _env('openai', 'agent'),
             patch('llm_core.providers.vendor_complete.complete', side_effect=RuntimeError('boom')),
         ):
             out = AgentExec(_Project('openai', keys={'openai': 'sk-oai'})).run(_ctx(input='x'))

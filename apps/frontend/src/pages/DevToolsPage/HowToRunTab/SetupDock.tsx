@@ -2,10 +2,12 @@ import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { Sparkles } from '@varic/ui/icons'
 import { SetupComposer } from './SetupComposer'
+import { SetupStatusLine } from './SetupStatusLine'
+import { showsLive } from './setupLive'
 import { dockLine, dockShowsStart, turnActive } from './setupConversation'
 import type { ModelGate } from '../Onboarding/onboardingState'
 import { stopControl, stoppingNote } from './unwatchedCopy'
-import type { SetupRecipe, SetupStatus } from '../../../services/devtoolsService/setupTypes'
+import type { SetupLiveStatus, SetupRecipe, SetupStatus } from '../../../services/devtoolsService/setupTypes'
 import type { ThreadState } from './setupThread'
 
 // The docked band: the composer, the page's ONE Stop, and the two controls that start a run.
@@ -43,16 +45,20 @@ export interface SetupDockProps {
   onCapture: () => void
   onReplay: () => void
   onStop: () => void
-  /** The Auto / Manual control (or a box's sentence), in the composer's toolbar. */
-  autonomy?: ReactNode
+  /** The composer's toolbar: Auto / Manual and the setup model. */
+  toolbar?: ReactNode
+  /** What the run is doing right now (R733), the newer of the stream's and the poll's. */
+  live?: SetupLiveStatus | null
 }
 
 export function SetupDock({
   thread, status, recipe, loading, running, elapsedS, canStop, stopping, chooser, placeholder,
-  draft, onDraft, focusKey, needsModel, onConnectModel, onSend, onCapture, onReplay, onStop, autonomy,
+  draft, onDraft, focusKey, needsModel, onConnectModel, onSend, onCapture, onReplay, onStop, toolbar, live,
 }: SetupDockProps) {
   const idle = dockShowsStart({ running, stopping, loading, chooser, phase: thread.phase })
   const brake = stopControl(turnActive(thread, running))
+  // The snapshot's line only while the run works or waits: an ended turn keeps its own words.
+  const busy = turnActive(thread, running) || thread.phase === 'needs-you'
   return (
     <Box flexShrink={0} borderTop="1px solid" borderColor="border.default" bg="bg.surface"
       px="28px" pt="10px" pb="14px">
@@ -61,9 +67,11 @@ export function SetupDock({
           <Box as="span" display="inline-flex" color="accent.solid" flexShrink={0} aria-hidden="true">
             <Sparkles size={14} />
           </Box>
-          <Text fontSize="12px" color="fg.default" flex="1" minW={0}>
-            {stopping ? stoppingNote(status?.running_kind, Boolean(status?.sandboxed)) : dockLine(thread, elapsedS)}
-          </Text>
+          {!stopping && busy && showsLive(live) ? <SetupStatusLine snap={live} /> : (
+            <Text fontSize="12px" color="fg.default" flex="1" minW={0}>
+              {stopping ? stoppingNote(status?.running_kind, Boolean(status?.sandboxed)) : dockLine(thread, elapsedS)}
+            </Text>
+          )}
           {canStop && !stopping && (
             <Button variant="ghost" size="sm" onClick={onStop} aria-label={brake.name}>{brake.label}</Button>
           )}
@@ -78,7 +86,7 @@ export function SetupDock({
           </Flex>
         )}
         {canStop && (
-          <SetupComposer value={draft} onChange={onDraft} onSend={onSend} disabled={loading || (!!needsModel && !running)} placeholder={placeholder} focusKey={focusKey} leading={autonomy} />
+          <SetupComposer value={draft} onChange={onDraft} onSend={onSend} disabled={loading || (!!needsModel && !running)} placeholder={placeholder} focusKey={focusKey} leading={toolbar} />
         )}
         {idle && (
           <Flex gap="8px" mt="8px" align="center" wrap="wrap">

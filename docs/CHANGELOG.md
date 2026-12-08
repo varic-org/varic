@@ -15,6 +15,35 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.6 — 2026-12-08
+
+Live setup status, a setup model picker, every AI vendor on every server, and the extension chooses its server
+
+### Added
+- Setup shows what it is doing while it runs. The dock carries one status line with the
+  current command and how long it has run, steps done and failed, and time left; asking
+  "status?" during setup is answered at once, without waiting for the running command.
+- Setup has its own model picker. "Project's AI" keeps today's behaviour; picking a model
+  runs exactly that model. The choice is saved per project and cannot change while a run is
+  working.
+- The Chrome extension can work with any Varic server. A new install asks for the server's
+  address on first use; the server row under the panel header changes or disconnects it. An
+  administrator can set the server for everyone through Chrome policy.
+
+### Changed
+- Every AI provider is available on every server. OpenRouter and any provider added later
+  run in AI Chat and agent steps on a server, not only in the desktop app; there is no
+  setting to switch one on.
+- A message sent while setup runs is treated as a question to answer or a change to make,
+  not an order to act on at once.
+- No extension build points at a server any more: local, test and production builds all
+  start unconnected. Extension 1.0.3.
+
+### Fixed
+- Installing a worker no longer ends with a false "cannot start a container" failure when
+  its first container check races the agent's own.
+- Dependency updates.
+
 ## 1.0.5 — 2026-12-07
 
 Update installs the desktop app, outdated workers are flagged, and `varic uninstall`

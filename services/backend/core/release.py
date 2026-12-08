@@ -18,6 +18,12 @@ to run outside that range is the app's job, not this module's.
 runner counter, `devtools.api.CONTRACT_VERSION`. There is no `api_contract`: nothing versions
 the customer API apart from the release itself, so the field is null rather than a number that
 never moves.
+
+`extension_contract` is the Chrome extension API this server serves. One store-installed
+extension talks to Varic Cloud and to self-hosted servers of many releases (R730), and it
+refuses a server whose contract is older than its own `EXTENSION_CONTRACT`
+(`apps/extension/src/server.ts`). Bump BOTH together when the extension's endpoints change in a
+way an older server cannot serve; a server from before the field counts as 1.
 """
 
 import re
@@ -28,6 +34,7 @@ from django.conf import settings
 from django.core import checks
 
 SHELL_CONTRACT_VERSION = 22
+EXTENSION_CONTRACT = 1
 
 #: `1.5`, `1.5.2`, `1.5.2-rc.1`, `1.5.2+build`: what `parse` accepts.
 _SEMVER = re.compile(r'^(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$')
@@ -98,6 +105,7 @@ def facts() -> dict:
         'api_contract': None,
         'shell_contract': SHELL_CONTRACT_VERSION,
         'runner_contract': CONTRACT_VERSION,
+        'extension_contract': EXTENSION_CONTRACT,
     }
 
 

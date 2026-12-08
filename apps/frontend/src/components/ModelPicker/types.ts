@@ -81,6 +81,9 @@ export interface ModelPickerProps {
       surface that cannot connect gets the reason in place of the button. */
   connect?: ProviderConnect
   disabled?: boolean
+  /** Why it cannot be changed right now. The trigger stays focusable (aria-disabled, not
+      disabled), never opens, and its tooltip -- on hover and on focus -- says this. */
+  disabledReason?: string
   /** 'sm' trims padding for the chat composer (trigger only). */
   size?: 'sm' | 'md'
   /** This surface has NO way to deliver an effort to the model. ALL effort UI

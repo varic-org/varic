@@ -52,6 +52,7 @@ export type ContentToWorker =
   // never held in the page — it crosses this hop and lives in the worker.
   | { kind: 'token-granted'; token: string; account: string }
   | { kind: 'sign-out' }
+  | { kind: 'server-set'; origin: string | null } // R730, panel-only: background/serverSwitch.ts
   // Crops are shelved in the worker so they survive the page they were taken on.
   | { kind: 'crop-save'; asset_id: string; media_type: string; data_base64: string }
   // `tab_id` is supplied BY THE PANEL, which knows which tab its list came from. A message
@@ -106,7 +107,6 @@ export type ContentToWorker =
  * per-channel threshold. Crops are re-encoded to WebP afterwards, in the page.
  */
 export type ShotFormat = 'png' | 'jpeg'
-
 export type ViewportShot =
   | { ok: true; data_url: string; taken_at: number }
   | { ok: false; error: string }

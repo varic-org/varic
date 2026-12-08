@@ -51,8 +51,6 @@ services:
       # The render sidecar's socket (`renderer` below). Read-only: this side only connects.
       - renderer_sock:/run/renderer:ro
     environment:
-      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
-      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
       # Where the chat_attachments mount above lands — declared rather than inherited:
       # the default in settings.py is the DEV path, so a missing line here would put the bytes in the container's writable
       # layer and lose them on the next redeploy.
@@ -96,8 +94,6 @@ services:
       # The render sidecar's socket (`renderer` below), read-only, for a PDF rendered in a task.
       - renderer_sock:/run/renderer:ro
     environment:
-      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
-      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
       # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
       - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
     env_file:
@@ -139,8 +135,6 @@ services:
       # files. Unmounted, the rows go and the files stay.
       - chat_attachments:/app/chat_attachments
     environment:
-      - VARIC_HTTP_PROVIDERS=openai,google,endpoint  # +endpoint 2026-09-15, proof in R359 (R272)
-      - VARIC_HTTP_SURFACES=extract,classify,chat,agent,consul,plan-review,premap  # each lit on a recorded real-run proof, 2026-09-05
       - CHAT_ATTACHMENTS_ROOT=/app/chat_attachments
     env_file:
       - .env.prod

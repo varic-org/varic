@@ -182,9 +182,11 @@ export const SHELL_HTML = `
 <div class="ph">
   <span class="mk" id="logo">${MARK}</span>
   <button class="mk bk" id="screenBtn" hidden aria-label="Back to sessions">‹</button>
-  <div><div class="nm">Varic Pointer <span class="ver" id="ver"></span></div><div class="pj" id="project" data-site="checking" aria-live="polite">${whereLine(CHECKING).html}</div></div>
+  <div class="who"><div class="nm">Varic Pointer <span class="ver" id="ver"></span></div><div class="pj" id="project" data-site="checking" aria-live="polite">${whereLine(CHECKING).html}</div></div>
   <button class="auth" id="authBtn">Sign in</button>
 </div>
+<!-- THE SERVER ROW (R730), full width under the header and outside .ph so it spans the panel. -->
+<button class="srv" id="serverBtn" aria-haspopup="dialog"></button>
 <div class="screen" id="listScreen" hidden>
   <div class="listwrap" id="sessions"></div>
   <div class="pf">
@@ -212,6 +214,8 @@ export const SHELL_HTML = `
      used to hold was read out in full on every open, with focus left behind on the button
      that opened it. Empty and hidden until branchSheet.ts fills it. -->
 <div class="bs-wrap" id="sheet" hidden></div>
+<!-- THE SERVER SHEET'S HOST (R730), outside both screens for the same reasons as the two above. -->
+<div class="bs-wrap" id="serverSheet" hidden></div>
 <!-- THE PROJECT DROPDOWN'S HOST. A SECOND host rather than a shared one: the two are
      mutually exclusive by the SiteState union (branch on a connected site, project on an
      unconnected one), so one would provably be safe today — but two modules writing the same
