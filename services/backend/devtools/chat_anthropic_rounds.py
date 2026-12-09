@@ -8,7 +8,7 @@ test that patches it there reaches this call site.
 import json
 import time
 
-from . import api, chat_detach, chat_usage, chat_vendor_rounds
+from . import api, chat_budget, chat_detach, chat_usage
 from .credresolve import anthropic_client
 
 
@@ -28,14 +28,14 @@ def run_rounds(
 ):
     chunks = []
     client = anthropic_client(anthropic_key)
-    tool_call_count = 0
+    count = chat_budget.CallCount()
     spent = chat_usage.TurnUsage()
     _turn_started = time.monotonic()
     while True:
         chat_detach.heed()
         _elapsed = time.monotonic() - _turn_started
         if _elapsed > api._chat_turn_ceiling_s():
-            raise api.ChatTurnCeiling(_elapsed, tool_call_count)
+            raise api.ChatTurnCeiling(_elapsed, count.counted)
         # Buffer this round's text instead of streaming it live. If the
         # round ends in a tool call, its text is narration ("Let me
         # read…") and is discarded — only the status pill is shown. The
@@ -68,7 +68,7 @@ def run_rounds(
         tool_use_blocks = [b for b in response.content if b.type == 'tool_use']
         messages_list.append({'role': 'assistant', 'content': response.content})
 
-        if tool_call_count >= api._TOOL_CALL_CAP:
+        if count.spent:
             # Cap reached: execute this round's tools then ask Claude to summarise.
             reader.prefetch([(b.name, b.input) for b in tool_use_blocks])
             cap_results = []
@@ -89,7 +89,7 @@ def run_rounds(
                         ),
                     }
                 )
-            cap_results.append({'type': 'text', 'text': chat_vendor_rounds.CAP_SUMMARISE_TEXT})
+            cap_results.append({'type': 'text', 'text': count.summarise_text()})
             messages_list.append({'role': 'user', 'content': cap_results})
             # Buffer the final summary answer, then replay in chunks.
             summary_buffer = []
@@ -130,7 +130,7 @@ def run_rounds(
                     ),
                 }
             )
-            tool_call_count += 1
+            count.add(tool_results[-1]['content'])
         messages_list.append({'role': 'user', 'content': tool_results})
 
     # Every round of the turn (absent usage degrades to None).

@@ -329,6 +329,7 @@ from . import runner_merge as api_runner_merge  # noqa: E402, F401
 from . import runner_jobs as api_runner_jobs  # noqa: E402, F401
 from . import attachments as api_attachments  # noqa: E402, F401
 from . import chat_stream as api_chat_stream  # noqa: E402, F401
+from . import chat_projects as api_chat_projects  # noqa: E402, F401
 from . import harnesses as api_harnesses  # noqa: E402, F401
 from . import members as api_members  # noqa: E402, F401
 from . import knowledge as api_knowledge  # noqa: E402, F401

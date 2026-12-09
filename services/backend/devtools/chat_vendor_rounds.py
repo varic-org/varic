@@ -27,6 +27,7 @@ from llm_core.providers import base
 
 from . import (
     api,  # noqa: F401
+    chat_budget,
     chat_detach,
     vendor_route,
 )
@@ -275,7 +276,7 @@ def run_rounds(
             text = f'{text}\n\n{note}' if text else note
         return text
 
-    tool_call_count = 0
+    count = chat_budget.CallCount()
     tokens_input = tokens_output = 0
     nudged = asked_answer = False
     _turn_started = time.monotonic()
@@ -283,7 +284,7 @@ def run_rounds(
         chat_detach.heed()
         _elapsed = time.monotonic() - _turn_started
         if _elapsed > api._chat_turn_ceiling_s():
-            raise api.ChatTurnCeiling(_elapsed, tool_call_count)
+            raise api.ChatTurnCeiling(_elapsed, count.counted)
         result = _round()
         tokens_input += result.input_tokens
         tokens_output += result.output_tokens
@@ -330,7 +331,7 @@ def run_rounds(
 
         messages_list.append(vendor_tools.assistant_blocks(result))
 
-        if tool_call_count >= api._TOOL_CALL_CAP:
+        if count.spent:
             # Cap reached: execute this round's tools, then one summarise round.
             reader.prefetch([(c['name'], c['input']) for c in result.tool_calls])
             cap_results = []
@@ -351,7 +352,7 @@ def run_rounds(
                     )
                 )
             cap_message = vendor_tools.tool_results_message(cap_results)
-            cap_message['content'].append({'type': 'text', 'text': CAP_SUMMARISE_TEXT})
+            cap_message['content'].append({'type': 'text', 'text': count.summarise_text()})
             messages_list.append(cap_message)
             turn.after(result, messages_list[-2], messages_list[-1])
             final = _round()
@@ -384,6 +385,6 @@ def run_rounds(
                     ),
                 )
             )
-            tool_call_count += 1
+            count.add(tool_results[-1][1])
         messages_list.append(vendor_tools.tool_results_message(tool_results))
         turn.after(result, messages_list[-2], messages_list[-1])

@@ -12,6 +12,7 @@ Everything is real but the model, as in `test_chat_turn_outlives`.
     infra/scripts/backend_tests.sh devtools.tests.test_chat_stop
 """
 
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -327,13 +328,15 @@ class AWorkspaceChatStopsToo(_Stops):
         self.assertEqual(stopped(), [True], 'reopened, the chat would not read Stopped')
 
     def test_hosted_a_workspace_chat_ends_with_its_request(self):
-        # Hosted is never `inproc`: the turn runs with its request, so nothing names it
-        # first and there is nothing to stop by name; aborting the request is its Stop.
+        # Hosted is never `inproc`: the turn runs with its request, so there is nothing to
+        # stop by name; aborting the request is its Stop. It still names its conversation.
         with self.settings(BOX_RPC_TRANSPORT='redis'):
             res = self.post('chat/stream', {'message': 'Hi?', 'model': MODEL, 'turn_key': TURN})
             self.assertEqual(res.status_code, 200, getattr(res, 'content', b''))
-            first = next(iter(res.streaming_content)).decode()
-            self.assertEqual(first, 'data: {"status": "Reading notes.txt..."}\n\n')
+            body = iter(res.streaming_content)
+            named = json.loads(next(body).decode()[6:])
+            self.assertEqual(named, {'conversation_id': str(DevToolsConversation.objects.get().id)})
+            self.assertEqual(next(body).decode(), 'data: {"status": "Reading notes.txt..."}\n\n')
             stop = self.post('chat/stop', {'turn_key': TURN})
             self.assertEqual((stop.status_code, stop.json()), (200, {'stopped': False}))
             self.assertEqual(chat_detach._turns, {})
@@ -361,9 +364,11 @@ class HostedStopsWithItsRequest(TransactionTestCase):
                 content_type='application/json',
             )
             self.assertEqual(res.status_code, 200, getattr(res, 'content', b''))
-            # Its first frame is the turn's own, as it always was.
-            first = next(iter(res.streaming_content)).decode()
-            self.assertEqual(first, 'data: {"status": "Reading notes.txt..."}\n\n')
+            # Its first frame names its conversation, as on this computer; then the turn's own.
+            body = iter(res.streaming_content)
+            named = json.loads(next(body).decode()[6:])
+            self.assertEqual(named, {'conversation_id': str(DevToolsConversation.objects.get().id)})
+            self.assertEqual(next(body).decode(), 'data: {"status": "Reading notes.txt..."}\n\n')
             stop = self.client.post(
                 f'/api/devtools/chat/stop/?project_id={self.project.id}',
                 {'conversation_id': str(DevToolsConversation.objects.get().id)},

@@ -1,3 +1,5 @@
+from unittest import mock
+
 from django.contrib.auth.models import User
 from django.test import Client, TestCase, override_settings
 
@@ -149,6 +151,18 @@ class SignupFlowTest(TestCase):
         out = '\n'.join(logs.output)
         self.assertIn(f'email verification for logged@acme.com: code={ev.code}', out)
         self.assertNotIn(ev.token, out)
+
+    def test_a_failed_send_still_logs_the_code_so_a_broken_provider_locks_no_one_out(self):
+        with (
+            mock.patch('devtools.mailer.is_configured', return_value=True),
+            mock.patch('devtools.mailer.send_verification_email', return_value=False),
+            self.assertLogs('varic.devtools', level='INFO') as logs,
+        ):
+            self._signup(email='failed@acme.com')
+        ev = EmailVerification.objects.get(user__email='failed@acme.com')
+        self.assertIn(
+            f'email verification for failed@acme.com: code={ev.code}', '\n'.join(logs.output)
+        )
 
     def test_me_reports_verification_so_nothing_has_to_probe_for_it(self):
         """Before this, the only way to learn the state was to RESEND the code — a

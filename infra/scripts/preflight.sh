@@ -208,6 +208,7 @@ run "two wires, one connection — detected, never chosen (R369)"  "$PY" -m unit
 # is in no checked-in catalog, so every cloud gate that asks "is there a row for this" says
 # nothing — and the id reaches the Anthropic client on the user's own key.
 run "a connected server's models are selectable on the cloud, and refused by name (R354)"  "$ROOT/infra/scripts/backend_tests.sh" devtools.tests.test_endpoint_catalog_overlay
+run "email sends through Resend or any SMTP provider; Resend wins when both (R737)"  "$ROOT/infra/scripts/backend_tests.sh" devtools.tests.test_mailer
 run "a project chooses API key or Claude subscription, and the runner is served that choice"  "$ROOT/infra/scripts/backend_tests.sh" \
   devtools.tests.test_model_access devtools.tests.test_model_access_store
 # The desktop profile reads a local project's folder in-process, through the box agent's own

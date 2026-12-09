@@ -179,6 +179,8 @@ VARIC_GITHUB_WEBHOOK_SECRET / VARIC_SLACK_SIGNING_SECRET  (webhooks 503 until se
 GITHUB_OAUTH_REDIRECT_URI / GITHUB_OAUTH_SUCCESS_URL   (no default — your own callback)
 SLACK_OAUTH_REDIRECT_URI / SLACK_OAUTH_SUCCESS_URL     (no default — your own callback)
 RESEND_API_KEY / DEFAULT_FROM_EMAIL                    (optional email; both or neither)
+EMAIL_HOST / EMAIL_PORT / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD / EMAIL_USE_TLS / EMAIL_USE_SSL
+                                                       (or any SMTP provider; Resend wins if both)
 ```
 
 Nothing in the code names a deployment. Two addresses are build-time, not runtime: the desktop and

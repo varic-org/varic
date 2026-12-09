@@ -17,6 +17,8 @@ WHICH TURN it plays is read off the tools it is offered and the words in the pro
         outside the project. `STUB-SLOW`: reads, then answers only once the test says
         so, by making `$E2E_STUB_DIR/release` -- a turn caught mid-way.
         `STUB-AUTHFAIL`: ends the turn as the API refusing the credential.
+        Another project ticked in Sources (the system prompt's `OTHER PROJECTS YOU CAN
+        READ`): also reads that project's `settings.py`, `project` set to its name.
     setup (a `run` proxy is offered)
         writes `ready.txt`, asks to run `git add -A` (a question for the person), then
         ends verified. `STUB-STOP` in the prompt: runs `sleep 600` in the foreground.
@@ -231,7 +233,27 @@ class Stub:
             self.tool(src + 'read_file', {'path': '../../../../../../etc/hosts'})
             self.tool(src + 'grep_code', {'pattern': 'seed'})
         first = (readme.strip().splitlines() or ['(nothing read)'])[0]
+        other = self.ticked_project(prompt)
+        if other:
+            got = self.tool(src + 'read_file', {'path': 'settings.py', 'project': other})
+            line = (got.strip().splitlines() or ['(nothing read)'])[0]
+            self.say(f'STUB ANSWER. README starts: {first}. {other} settings.py: {line}')
+            return
         self.say(f'STUB ANSWER. README starts: {first}')
+
+    def ticked_project(self, prompt):
+        """The first project the system prompt lists as ticked in Sources, '' for none.
+        The SDK hands the system prompt over in argv or in `initialize`: both are read."""
+        init = getattr(self, 'init_text', '')  # json: its newlines are '\\n'
+        text = '\n'.join([*self.argv, init, prompt])
+        text = text.replace('\\n', '\n')
+        head = 'OTHER PROJECTS YOU CAN READ'
+        if head not in text:
+            return ''
+        for line in text.split(head, 1)[1].splitlines()[1:]:
+            if line.startswith('- ') and ' — ' in line:
+                return line[2:].split(' — ', 1)[0].strip()
+        return ''
 
     def hold(self, seconds=600):
         gate = os.path.join(os.path.dirname(self.path), 'release')
@@ -280,6 +302,7 @@ class Stub:
             if kind == 'control_request':
                 request = msg.get('request') or {}
                 if request.get('subtype') == 'initialize':
+                    self.init_text = json.dumps(request, ensure_ascii=False)
                     for matcher in (request.get('hooks') or {}).get('PreToolUse') or []:
                         self.hooks += matcher.get('hookCallbackIds') or []
                 self.send(

@@ -43,6 +43,10 @@ export interface ConversationSummary {
 // Chat). A bare number keeps every project caller as it was.
 export type ChatScope = number | { workspaceId: number }
 
+/** Another project a chat may read (`GET …/chat/projects/`). `id` is what a tick sends:
+ *  `project-<id>`, never a connection id. */
+export interface ChatProjectRow { id: string; name: string; repo: string }
+
 export const isWorkspaceScope = (scope: ChatScope): scope is { workspaceId: number } =>
   typeof scope !== 'number'
 

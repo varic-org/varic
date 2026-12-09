@@ -2,7 +2,7 @@
 
 Exists because "does mail actually arrive" is the only question that matters and it
 is the one nobody can answer by reading code. Every failure mode here — no key, an
-unverified sending domain, a sandbox recipient that is not the account owner — looks
+unverified sending domain, a sandbox recipient, an SMTP login refused — looks
 identical from the application's side: the signup succeeds and the user waits
 forever for a mail that was never accepted.
 
@@ -31,11 +31,14 @@ class Command(BaseCommand):
         if not mailer.is_configured():
             self.stderr.write(
                 self.style.ERROR(
-                    'RESEND_API_KEY is not set — nothing would be sent. '
-                    'Add it to .env and restart the backend.'
+                    'Neither RESEND_API_KEY nor EMAIL_HOST is set — nothing would be sent. '
+                    'Add one to .env and restart the backend.'
                 )
             )
             return
+        resend = bool(settings.RESEND_API_KEY)
+        via = 'Resend' if resend else f'SMTP {settings.EMAIL_HOST}:{settings.EMAIL_PORT}'
+        self.stdout.write(f'via:  {via}')
         self.stdout.write(f'from: {settings.DEFAULT_FROM_EMAIL}')
         self.stdout.write(f'to:   {to}')
 
@@ -55,11 +58,16 @@ class Command(BaseCommand):
                 'spam, the sending domain needs SPF/DKIM/DMARC records.'
             )
         else:
+            hint = (
+                'an unverified sending domain, or the sandbox sender (onboarding@resend.dev) '
+                "which only delivers to the Resend account owner's own address."
+                if resend
+                else 'a wrong host/port/TLS setting, a refused login, or a sender address '
+                'the provider does not allow.'
+            )
             self.stderr.write(
                 self.style.ERROR(
                     'REJECTED — see the backend log for the provider reason. The usual '
-                    'causes are an unverified sending domain, or the sandbox sender '
-                    '(onboarding@resend.dev) which only delivers to the Resend account '
-                    "owner's own address."
+                    f'causes are {hint}'
                 )
             )

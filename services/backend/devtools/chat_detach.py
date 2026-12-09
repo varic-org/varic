@@ -277,9 +277,16 @@ def outlive(frames, turn: Turn, slot=None):
     return relay()
 
 
-def respond(frames, *, project, slot=None) -> StreamingHttpResponse:
-    """The streamed response for a turn's `frames`. `slot` is the subscription turn's, if
-    it holds one: given back when the turn ends, however the response does."""
+def _named(frames, conversation: str):
+    yield _frame({'conversation_id': conversation})
+    yield from frames
+
+
+def respond(frames, *, project, conversation: str, slot=None) -> StreamingHttpResponse:
+    """The streamed response for a turn's `frames`, its first frame naming `conversation`
+    (as `outlive`'s does) so the app lists a new chat before its answer. `slot` is the
+    subscription turn's, if it holds one: given back when the turn ends, however the
+    response does."""
     turn = getattr(_here, 'arriving', None)
     if turn is not None:
         try:
@@ -297,6 +304,7 @@ def respond(frames, *, project, slot=None) -> StreamingHttpResponse:
                 'it will not outlive the response',
                 getattr(project, 'id', None),
             )
+        frames = _named(frames, conversation)
         body = Held(frames, slot) if slot else frames
     response = StreamingHttpResponse(body, content_type='text/event-stream')
     response['X-Accel-Buffering'] = 'no'

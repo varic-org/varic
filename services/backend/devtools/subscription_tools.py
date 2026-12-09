@@ -10,6 +10,8 @@ import logging
 
 from django.db import connections
 
+from . import chat_budget
+
 log = logging.getLogger('varic.subscription_llm')
 
 
@@ -24,7 +26,12 @@ class ReaderTools:
         self._execute = execute
         self._on_call = on_call
         self.call_cap = cap
-        self.calls = 0
+        # Answers only: a call the source never answered is not counted (`chat_budget`).
+        self.count = chat_budget.CallCount(cap)
+
+    @property
+    def calls(self) -> int:
+        return self.count.counted
 
     def tools(self) -> list:
         return [
@@ -37,19 +44,19 @@ class ReaderTools:
         ]
 
     def withdrawn(self, name: str) -> str:  # noqa: ARG002 -- one cap for every tool
-        from . import chat_vendor_rounds
-
-        return chat_vendor_rounds.CAP_SUMMARISE_TEXT if self.calls >= self.call_cap else ''
+        return self.count.summarise_text() if self.count.spent else ''
 
     def call(self, name: str, args: dict) -> tuple[str, bool]:
         """On one of the harness's worker threads: a Django connection opened here is this
         call's, and is closed with it."""
-        self.calls += 1
         self._on_call(name, args or {})
         try:
-            return str(self._execute(name, args or {})), False
+            text = str(self._execute(name, args or {}))
+            self.count.add(text)
+            return text, False
         except Exception:  # noqa: BLE001 -- a tool that broke is a sentence the model reads
             log.exception('chat tool %s failed', name)
+            self.count.add('')
             return f'[error] {name} could not be run.', True
         finally:
             connections.close_all()

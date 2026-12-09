@@ -20,12 +20,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { connectionService } from '../../../services/connectionService'
 import { devtoolsService } from '../../../services'
 import type { Connection } from '../../../services/connectionTypes'
-import { chatSources, defaultSelection, listedOnly } from './chatSources'
+import { chatSources, defaultSelection, listedOnly, projectSources } from './chatSources'
 import type { TeamGithub } from './chatSources'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
 import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
 import type { MicProps } from './types'
-import type { ChatScope } from '../../../services/devtoolsService'
+import type { ChatProjectRow, ChatScope } from '../../../services/devtoolsService'
 
 interface SourcesStateArgs {
   scope: ChatScope
@@ -66,9 +66,22 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
     return () => { live = false }
   }, [scope, epoch])
 
+  // The workspace's other projects (`chat_projects`): code chat reads directly. `null` until
+  // known; a failed read offers none and keeps any ticked project id (`listedOnly`).
+  const [projects, setProjects] = useState<ChatProjectRow[] | null>(null)
+  useEffect(() => {
+    let live = true
+    setProjects(null)
+    devtoolsService.chatProjects(scope).then(rows => { if (live) setProjects(rows) }, () => {})
+    return () => { live = false }
+  }, [scope])
+
   const sources = useMemo(
-    () => connections && chatSources(connections, team.github, team.workspace),
-    [connections, team],
+    () => connections && [
+      ...chatSources(connections, team.github, team.workspace),
+      ...projectSources(projects ?? []),
+    ],
+    [connections, team, projects],
   )
 
   // Read through refs: hydration keys on the CONVERSATION CHANGING, never on the list
@@ -96,7 +109,10 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
     setNarrowed(stored ? [...stored] : null)
   }, [conversationId, scope])
 
-  const kept = useMemo(() => listedOnly(narrowed, sources, team.known), [narrowed, sources, team.known])
+  const kept = useMemo(
+    () => listedOnly(narrowed, sources, team.known, projects !== null),
+    [narrowed, sources, team.known, projects],
+  )
   const selected = kept ?? defaultSelection(connections ?? [], team.github)
 
   const setSelected = useCallback((ids: string[]) => {

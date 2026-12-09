@@ -9,6 +9,15 @@ from decimal import Decimal
 from ninja import Field, Schema
 
 
+class ChatProjectRow(Schema):
+    """One of the workspace's other projects the Sources picker offers (`chat_projects`).
+    `id` is what a tick sends: `project-<id>`, never a connection id."""
+
+    id: str
+    name: str
+    repo: str
+
+
 class ConversationSummary(Schema):
     id: str
     title: str

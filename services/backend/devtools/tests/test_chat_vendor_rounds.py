@@ -168,10 +168,13 @@ class LitVendorTurnTests(_Base):
 
     def test_cap_reached_triggers_the_summarise_turn(self):
         # Cap 1, one tool call per round: round 1 spends the budget, round 2 trips the
-        # cap — its tools still execute, then ONE summarise round ends the turn.
+        # cap — its tools still execute, then ONE summarise round ends the turn. The tool
+        # ANSWERS: this project has no box, and a no-box sentence is not counted
+        # (`chat_budget`) — that is test_chat_budget's case.
         rounds = [_tool_result(), _tool_result(), _final_result('Ran out of searches.')]
         with (
             patch.object(api, '_TOOL_CALL_CAP', 1),
+            patch.object(api, '_execute_tool', return_value='app/pricing.py:1: x = 1'),
             patch('llm_core.providers.vendor_tools.tool_round', side_effect=rounds) as round_,
         ):
             resp = self._post()

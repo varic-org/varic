@@ -231,7 +231,8 @@ Setup writes these from `.env.prod.example`; change them by editing `.env.prod`,
 | `VARIC_BOX_EXECUTION` | `1` | Boxes run tickets and scans, not only setup. |
 | `VARIC_DATA_DIR` | empty | Desktop updates, site roots, extras; empty = `.varic-data/` inside the clone. |
 | `VARIC_NGINX_EXTRAS` | empty | A directory of extra nginx server blocks. Leave empty. |
-| `RESEND_API_KEY`, `DEFAULT_FROM_EMAIL` | empty | Optional email; set both or neither. |
+| `RESEND_API_KEY`, `DEFAULT_FROM_EMAIL` | empty | Optional email via Resend; set both or neither. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | empty, `587`, empty, empty, `1`, empty (on for port 465) | Optional email via any SMTP provider (with `DEFAULT_FROM_EMAIL`). Both this and Resend set = Resend. Cloud hosts often block mail ports: try 2525 or Resend. |
 | `VARIC_GITHUB_WEBHOOK_SECRET`, `VARIC_SLACK_SIGNING_SECRET` | empty | Webhooks answer 503 until set. |
 | `GITHUB_CLIENT_ID`/`SECRET`, `SLACK_CLIENT_ID`/`SECRET` | empty | OAuth "Connect" flows stay off until set. |
 
@@ -448,7 +449,7 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | `TLS pending: no certificate for <domain> yet` | No certificate was issued: the A record does not point here, or port 80 is blocked inbound. Fix that, re-run the install command with the same `--domain` and `--email`. nginx only picks up a new certificate on restart: `dc restart nginx`. |
 | `certbot` fails during setup | Same two causes. Behind NAT or a proxy, `--skip-dns-check` skips setup's check but Let's Encrypt must still reach port 80. |
 | 502 after recreating `backend` by hand | nginx cached the old container IP: `dc restart nginx`. (`update` does this for you.) |
-| Asked for an email verification code | No email is configured. The code is in the backend log: `sudo varic logs backend \| grep code=` prints the lines `email verification for <email>: code=...` from the last 24 hours and ends (in a pipe `varic logs` does not follow; `-f` makes it). To send the emails instead: `RESEND_API_KEY` and `DEFAULT_FROM_EMAIL` in `/etc/varic/varic.env`, then `sudo varic start`. |
+| Asked for an email verification code | No email is configured. The code is in the backend log: `sudo varic logs backend \| grep code=` prints the lines `email verification for <email>: code=...` from the last 24 hours and ends (in a pipe `varic logs` does not follow; `-f` makes it). To send the emails instead: `RESEND_API_KEY` (or `EMAIL_HOST` + `EMAIL_HOST_USER` + `EMAIL_HOST_PASSWORD` for any SMTP provider) and `DEFAULT_FROM_EMAIL` in `/etc/varic/varic.env`, then `sudo varic start`. |
 | Box install fails, or a box connects to the wrong server | `PUBLIC_APP_URL` in `.env.prod` is wrong; every install command is built from it. Fix it, then `sudo varic start`. |
 | `unhealthy: / 000` | TLS or DNS. `/ 502`: backend not up — `dc ps`, `dc logs backend`. |
 | `celery <svc> is not up` | That container restarts, or its worker never answered `celery inspect ping`; its last 20 log lines are printed above the error (1.0.0: `kombu.exceptions.VersionMismatch`). An update rolls back on it; `sudo varic logs <svc>` for the rest. |

@@ -26,7 +26,7 @@ const compile = (src, name, edit = (s) => s) => {
 // The leaf's one runtime specifier is the address predicate it shares with Integrations and
 // the node's picker, pointed at that util compiled here (source_picker.test.mjs does the same).
 const IS_SOURCE = compile('../src/utils/isSource.ts', 'isSource.mjs')
-const { chatSources, defaultSelection, listedOnly, GITHUB_SOURCE_LINE, teamGithubLine } = await import(compile(
+const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, teamGithubLine } = await import(compile(
   '../src/pages/DevToolsPage/ChatTab/chatSources.ts', 'chatSources.mjs',
   s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`),
 ))
@@ -134,4 +134,19 @@ test('a team GitHub that cannot be read, or none, is no row', () => {
   assert.deepEqual(chatSources([logs], { ...team, usable: false }, 'Acme').map(s => s.id), ['1'])
   assert.deepEqual(chatSources([logs], null, 'Acme').map(s => s.id), ['1'])
   assert.deepEqual(chatSources([logs]).map(s => s.id), ['1'])
+})
+
+// Other projects (`devtools/chat_projects.py`): code chat reads directly. Their rows follow the
+// connections, carry the repo, are never ticked by default, and a stored tick on one survives a
+// projects read that has not answered (or failed) — the turn must not lose it on a guess.
+test('a project row carries its repo, is flagged, and is never on by default', () => {
+  const rows = projectSources([{ id: 'project-9', name: 'backend', repo: 'o/backend' }])
+  assert.deepEqual(rows, [{ id: 'project-9', name: 'backend', host: projectLine('o/backend'), project: true }])
+  assert.match(projectLine('o/backend'), /no GitHub/)
+  assert.deepEqual(defaultSelection([]), [])
+})
+
+test('a ticked project survives an unknown project list, and goes once the list says so', () => {
+  assert.deepEqual(listedOnly(['project-9'], [], true, false), ['project-9'])
+  assert.deepEqual(listedOnly(['project-9'], [], true, true), [])
 })

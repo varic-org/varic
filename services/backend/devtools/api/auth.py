@@ -264,7 +264,9 @@ def _issue_verification(user, email: str) -> 'EmailVerification':
         # Best-effort: a provider outage must not fail a signup that already
         # succeeded. The account exists and /verify-email/resend/ is the recovery.
         sent = mailer.send_verification_email(email, code, link)
-    else:
+    if not sent:
+        # Also after a FAILED send: a broken provider must not lock a new user out, and
+        # this line is the installer's recovery hint (`varic logs backend | grep code=`).
         api.logger.info('email verification for %s: code=%s', email, code)
     # Carried on the instance rather than the row: whether THIS attempt was accepted
     # is about the request, not durable state, and a resend re-answers it.

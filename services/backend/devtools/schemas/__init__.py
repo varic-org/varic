@@ -18,6 +18,7 @@ from .auth import (
 from .chat import (
     AttachmentIn,
     AttachmentOut,
+    ChatProjectRow,
     ChatRequest,
     ChatStopOut,
     ChatStopRequest,
@@ -213,6 +214,7 @@ __all__ = [
     'BatchCreateRequest',
     'BranchesOut',
     'ChangedFileOut',
+    'ChatProjectRow',
     'ChatRequest',
     'ChatStopOut',
     'ChatStopRequest',

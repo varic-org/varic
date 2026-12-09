@@ -13,8 +13,8 @@ from selfhost_release_base import SETUP_FAKES
 DOMAIN = 'setup_release --domain varic.example.com --email ops@example.com'
 TRIAL = 'setup_release --trial --ip 203.0.113.7'
 NOTE = (
-    'RESEND_API_KEY and DEFAULT_FROM_EMAIL in {env}',
-    'Resend',
+    'RESEND_API_KEY (Resend) or EMAIL_HOST + EMAIL_HOST_USER + EMAIL_HOST_PASSWORD (any SMTP',
+    'and DEFAULT_FROM_EMAIL in {env}',
     'sudo varic start',
     'sudo varic logs backend | grep code=',
 )
@@ -52,6 +52,14 @@ class Setup(base.Release):
         r = self.setup(DOMAIN + ' --box 0')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn('RESEND_API_KEY', r.stdout)
+
+    def test_setup_with_only_an_smtp_host_does_not_say_email_is_missing(self):
+        self.installed()
+        with open(self.env, 'a') as fh:
+            fh.write('EMAIL_HOST=smtp.example.com\nDEFAULT_FROM_EMAIL=varic@example.com\n')
+        r = self.setup(DOMAIN + ' --box 0')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('Email is not set up', r.stdout)
 
     # ── the first workspace's name ──
     def test_setup_hands_the_backend_any_name_whole_even_one_that_looks_like_an_option(self):

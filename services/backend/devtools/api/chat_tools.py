@@ -107,10 +107,10 @@ CHAT_TOOL_DEFINITIONS = [
 
 # KEEP IN SYNC with the local plane (services/llm_core/prompts/chat.py)
 # — nothing ties the two constants together, so raise both or they drift.
-# CLOUD CAVEAT: this plane is metered API keys and still buffers per round (no
-# live pipe here yet) — if 40 proves expensive or slow on cloud, decoupling the
-# two values is a deliberate decision, not drift.
-_TOOL_CALL_CAP = 40
+# 100 since 2026-12-08: 40 ran out mid-search on an org-wide question. Only ANSWERED calls
+# count (`chat_budget`): a rate-limited or offline call does not, and five of those in a
+# row end the turn. The wall clock below is what bounds time and spend.
+_TOOL_CALL_CAP = 100
 
 
 # THE OTHER HALF OF THE BOUND, and cloud went without it until 2026-08-17. A step cap
@@ -118,7 +118,7 @@ _TOOL_CALL_CAP = 40
 # a customer's metered key, and this plane has no `timeout=` on the anthropic client and
 # no per-turn spend guard either — cost is only computed after the fact. Local has had
 # `VARIC_CHAT_TURN_CEILING_S` (900s) since the chat epic; this is its twin, so a cap of
-# 40 means the same thing on both planes. Raise or lower them together.
+# 100 means the same thing on both planes. Raise or lower them together.
 #
 # Enforced between ROUNDS, not inside one: a single in-flight `messages.create` cannot be
 # interrupted from here, so the ceiling stops the LOOP rather than the call. That bounds
@@ -168,13 +168,17 @@ def _tool_status_text(tool_name: str, tool_input: dict) -> str:
         return (
             f'Reading the changes to {path}...' if path else "Reading this workstream's changes..."
         )
+    # Another project's code (`chat_projects`) is named: the person must see WHICH repo.
+    other = tool_input.get('project')
     if tool_name == 'read_file':
-        return f'Reading {tool_input.get("path", "file")}...'
+        where = f' in {other}' if other else ''
+        return f'Reading {tool_input.get("path", "file")}{where}...'
     if tool_name == 'grep_code':
         pattern = tool_input.get('pattern', '')
         ext = tool_input.get('extension', '')
         scope = tool_input.get('path', '')
-        suffix = f' in {ext} files' if ext else ''
+        suffix = f' {other}' if other else ''
+        suffix += f' in {ext} files' if ext else ''
         # The scope is part of what the search MEANS (FB-33) — a user watching
         # "Searching for X" must be able to see it only looked under frontend/.
         suffix += f' under {scope}' if scope else ''
@@ -291,7 +295,7 @@ def _execute_tool(
     """
     from llm_core.sources import catalog
 
-    from .. import box_code
+    from .. import box_code, chat_projects
 
     code = reader if reader is not None else box_code.NoBoxCodeReader()
     started = time.monotonic()
@@ -336,14 +340,25 @@ def _execute_tool(
             len(result or ''),
         )
         return result
+    # Another project ticked in Sources (`chat_projects`): only its `ChatCode` can route it.
+    target = str(tool_input.get('project') or '')
+    if (
+        target
+        and tool_name in ('read_file', 'grep_code')
+        and not isinstance(code, chat_projects.ChatCode)
+    ):
+        return f'[error] {target} is not a project ticked for this chat. Read this project instead.'
+    routed = {'project': target} if target else {}
     if tool_name == 'read_file':
         path = tool_input.get('path', '')
-        result = code.read(path)
+        result = code.read(path, **routed)
         shown = f'path={path[:120]}'
     elif tool_name == 'grep_code':
         pattern = tool_input.get('pattern', '')
         extension = tool_input.get('extension')
-        result = code.grep(pattern, extension=extension, path=tool_input.get('path') or None)
+        result = code.grep(
+            pattern, extension=extension, path=tool_input.get('path') or None, **routed
+        )
         shown = ', '.join(
             part
             for part in (
@@ -355,6 +370,8 @@ def _execute_tool(
         )
     else:
         return f'[error] Unknown tool: {tool_name}'
+    if target:
+        shown = f'project={target[:60]}, {shown}'
     api.logger.info(
         'tool %s(%s) → %s in %dms, %d chars',
         tool_name,

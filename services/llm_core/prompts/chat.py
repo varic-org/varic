@@ -247,9 +247,10 @@ _GREP_PATH_ARG_DESCRIPTION = (
 # half-edit"). Held at 5 until the live pipe existed — a 40-call turn behind a
 # buffer-everything SSE stream was minutes of silence; with live statuses, the
 # ceiling (VARIC_CHAT_TURN_CEILING_S) bounds the runaway, not this number.
-# KEEP IN SYNC with the cloud twin (services/backend/devtools/api/__init__.py) — nothing
+# 100 since 2026-12-08 (40 ran out mid-search).
+# KEEP IN SYNC with the cloud twin (services/backend/devtools/api/chat_tools.py) — nothing
 # ties the two constants together, so raise both or they drift.
-_TOOL_CALL_CAP = 40
+_TOOL_CALL_CAP = 100
 
 # ── the twinned prompt text — ONE definition, in plans_core ──────────────────
 # Re-exported rather than moved-and-forgotten, so every existing importer of this

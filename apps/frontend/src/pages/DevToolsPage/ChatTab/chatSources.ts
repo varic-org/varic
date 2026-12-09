@@ -35,6 +35,9 @@ export interface ChatSource {
    *  is reached at — which is what tells two rows apart and is what Integrations and the
    *  node's picker already show for a source. It was called `kind` and never held one. */
   host: string
+  /** A Varic project whose code chat reads directly (`devtools/chat_projects.py`), rather
+   *  than a connection. Listed under its own heading, and OFF until ticked. */
+  project?: boolean
 }
 
 function hostOf(url: string): string {
@@ -91,7 +94,21 @@ export function chatSources(connections: Connection[], team?: TeamGithub | null,
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** What is ticked when the conversation has said nothing: every row offered. */
+/** The id a tick on another project sends (`chat_projects.PREFIX`). */
+export const PROJECT_ID = /^project-/
+
+/** The line under a project row: its repository, read from Varic's own checkout. */
+export const projectLine = (repo: string) => (repo ? `${repo} · read directly, no GitHub` : 'Read directly, no GitHub')
+
+/** The workspace's other projects as rows, after the connections, by name. */
+export function projectSources(rows: { id: string; name: string; repo: string }[]): ChatSource[] {
+  return rows
+    .map(r => ({ id: r.id, name: r.name, host: projectLine(r.repo), project: true }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** What is ticked when the conversation has said nothing: every CONNECTION offered. Never a
+ *  project: each ticked project is code the model is told to search, so it is opted into. */
 export function defaultSelection(connections: Connection[], team?: TeamGithub | null): string[] {
   return chatSources(connections, team).map(s => s.id)
 }
@@ -101,9 +118,13 @@ export function defaultSelection(connections: Connection[], team?: TeamGithub | 
  *  with a 400 and the picker has no row to untick, so a ghost would block every send.
  *  `listed` null means the list is not known (loading, or the request failed): nothing is
  *  dropped then, because a turn must not lose its narrowing to a failed request. The same
- *  holds for the team's half alone (`teamKnown` false): its id stays until the team answers. */
-export function listedOnly(ids: string[] | null, listed: ChatSource[] | null, teamKnown = true): string[] | null {
+ *  holds for the team's half alone (`teamKnown` false): its id stays until the team answers,
+ *  and for the projects' (`projectsKnown` false). */
+export function listedOnly(
+  ids: string[] | null, listed: ChatSource[] | null, teamKnown = true, projectsKnown = true,
+): string[] | null {
   if (!ids || !listed) return ids
   const have = new Set(listed.map(s => s.id))
-  return ids.filter(id => have.has(id) || (!teamKnown && TEAM_ID.test(id)))
+  return ids.filter(id =>
+    have.has(id) || (!teamKnown && TEAM_ID.test(id)) || (!projectsKnown && PROJECT_ID.test(id)))
 }

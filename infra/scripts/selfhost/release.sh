@@ -136,14 +136,15 @@ setup_release() {
   out="$(dc run --rm -T backend python manage.py bootstrap_admin --email "$admin" ${workspace:+"--workspace-name=$workspace"} </dev/null)"
   printf '%s\n' "$out" | grep -v '^password: '
   password="$(printf '%s\n' "$out" | sed -n 's/^password: //p')"
-  # No provider key in the env file = nothing is ever emailed: the same test as the backend's
-  # mailer.is_configured() (services/backend/devtools/mailer.py); a second provider changes
-  # both. Said at the very end, and also
+  # Neither a Resend key nor an SMTP host in the env file = nothing is ever emailed: the same
+  # test as the backend's mailer.is_configured() (services/backend/devtools/mailer.py); a new
+  # transport changes both. Said at the very end, and also
   # with the password when a worker install comes in between and would bury it.
   local email_note='' early_note=''
-  [ -n "$(env_get "$ENV_FILE" RESEND_API_KEY)" ] || email_note="
-  Email is not set up: sign-up and verification emails need a provider (Resend). Set
-  RESEND_API_KEY and DEFAULT_FROM_EMAIL in $ENV_FILE, then: sudo varic start
+  [ -n "$(env_get "$ENV_FILE" RESEND_API_KEY)$(env_get "$ENV_FILE" EMAIL_HOST)" ] || email_note="
+  Email is not set up: sign-up and verification emails need a provider. Set
+  RESEND_API_KEY (Resend) or EMAIL_HOST + EMAIL_HOST_USER + EMAIL_HOST_PASSWORD (any SMTP
+  provider), and DEFAULT_FROM_EMAIL in $ENV_FILE, then: sudo varic start
   Until then verification codes are only in the backend log: sudo varic logs backend | grep code="
   [ "$box" = 0 ] || early_note="$email_note"
   # Here, not at the end: the password exists only now, and the steps after it can fail.

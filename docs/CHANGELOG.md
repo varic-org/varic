@@ -15,6 +15,29 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.7 — 2026-12-09
+
+Other projects as chat sources, email through any SMTP provider, and new chats listed at once
+
+### Added
+- AI Chat can read your other projects' code. The Sources picker has a Projects section listing
+  the workspace's other projects with code, off by default; a ticked project is read from
+  Varic's own copy of it, not through GitHub, and the line under the answer names each project
+  read.
+- Email can go through any SMTP provider, not only Resend. Set `EMAIL_HOST` and its
+  `EMAIL_*` companions; when `RESEND_API_KEY` is also set, Resend still wins, so existing
+  servers are unchanged. On an existing install, run `varic update`, then add the `EMAIL_*`
+  lines to `/etc/varic/varic.env`.
+
+### Changed
+- A chat answer can make up to 100 source calls instead of 40. Calls a source never answered
+  (rate-limited, timed out, server offline or busy) no longer count, and five such failures in a
+  row end the search with an answer that says so.
+
+### Fixed
+- A new chat appears in the chat history as soon as it is sent. It used to appear only when
+  its answer finished, everywhere except projects running on this computer.
+
 ## 1.0.6 — 2026-12-08
 
 Live setup status, a setup model picker, every AI vendor on every server, and the extension chooses its server

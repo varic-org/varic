@@ -26,7 +26,7 @@
 // Checkbox primitive, which owns the focus ring. Copy never names the protocol
 // (test/mcp_word.test.mjs, R322).
 
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { Box, Button, Checkbox, Flex, Popover, PopoverContent, PopoverTrigger, Text } from '@varic/ui'
 import { PlugIcon } from '../tabIcons'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
@@ -184,8 +184,14 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
 
             <Box maxH="280px" overflowY="auto" pr="2px">
               {sources.map((s, i) => (
+                <Fragment key={s.id}>
+                {s.project && !sources[i - 1]?.project && (
+                  // The workspace's other projects: code read directly, not a connection.
+                  <Text px="9px" pt={i === 0 ? '2px' : '8px'} pb="2px" textStyle="label" color="fg.muted">
+                    Projects
+                  </Text>
+                )}
                 <Checkbox
-                  key={s.id}
                   ref={i === 0 ? firstRow : undefined}
                   checked={selected.includes(s.id)}
                   onChange={on => toggle(s.id, on)}
@@ -217,6 +223,7 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
                     </Box>
                   }
                 />
+                </Fragment>
               ))}
             </Box>
 
@@ -229,7 +236,9 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
               borderColor="border.subtle"
             >
               <Text fontSize="11px" color="fg.muted">
-                All on by default · this conversation only
+                {sources.some(s => s.project)
+                  ? 'Connections on, projects off by default · this conversation only'
+                  : 'All on by default · this conversation only'}
               </Text>
             </Box>
           </>

@@ -21,6 +21,7 @@ async function picker({ app = true, team }) {
     '../../../services/connectionService': { connectionService: { list: async () => [logs] } },
     '../../../services': { devtoolsService: {
       thisComputer: () => team(),
+      chatProjects: async () => [],
       setConversationSources: async (id, ids) => { saved.push(ids) },
     } },
     '../../../utils/isSource': await loadTs('../src/utils/isSource.ts'),

@@ -1,8 +1,12 @@
-"""Outbound transactional email (Resend).
+"""Outbound transactional email: Resend, or any SMTP provider.
 
-Deliberately NOT the `resend` SDK: `requests` is already a dependency, the API is
-one POST, and adding a package means rebuilding the backend image for four lines of
-HTTP. Swapping providers later means editing `_post` and nothing else.
+The transport is picked by which config is present, never by a provider name:
+RESEND_API_KEY → Resend's HTTP API; EMAIL_HOST → SMTP (Mailgun, SES, SendGrid, Postmark,
+Gmail… all speak it). Both set → Resend, so a deployment that adds SMTP settings beside a
+working key keeps sending exactly as before.
+
+Resend is deliberately NOT the `resend` SDK: `requests` is already a dependency, the API
+is one POST, and a package means rebuilding the backend image for four lines of HTTP.
 
 Sending is BEST-EFFORT by design. A provider outage must not fail a signup that
 already succeeded — the account exists, and `POST /verify-email/resend/` is the
@@ -10,9 +14,14 @@ recovery. Callers get a bool and decide what to tell the user; nothing here rais
 """
 
 import logging
+import re
+import smtplib
+import time
 
 import requests
 from django.conf import settings
+from django.core.mail import EmailMultiAlternatives, get_connection
+from django.utils.html import strip_tags
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +42,12 @@ def is_configured() -> bool:
     code already lets every flow complete without mail; sending as well buys nothing
     and costs deliverability for real users.
 
-    The self-host installer mirrors the key check in bash to say "email is not set up"
-    (setup_release, infra/scripts/selfhost/release.sh): a second provider changes both.
+    The self-host installer mirrors this check in bash to say "email is not set up"
+    (setup_release, infra/scripts/selfhost/release.sh): a new transport changes both.
     """
     if bool(getattr(settings, 'VARIC_DEV_EMAIL_CODE', '')) and settings.DEBUG:
         return False
-    return bool(getattr(settings, 'RESEND_API_KEY', ''))
+    return bool(getattr(settings, 'RESEND_API_KEY', '') or getattr(settings, 'EMAIL_HOST', ''))
 
 
 def _post(payload: dict) -> bool:
@@ -62,10 +71,63 @@ def _post(payload: dict) -> bool:
     return True
 
 
+_LINK = re.compile(r'<a\s[^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.S)
+_BLOCK_END = re.compile(r'</(?:p|div|h\d|li|tr)>|<br\s*/?>', re.I)
+
+
+def _plain_text(html: str) -> str:
+    # One paragraph per block, whitespace collapsed; a link keeps its URL, since an
+    # invite's only way in is its "Join" link.
+    html = _LINK.sub(lambda m: f'{strip_tags(m[2]).strip()}: {m[1]}', html)
+    blocks = (' '.join(strip_tags(b).split()) for b in _BLOCK_END.split(html))
+    return '\n\n'.join(b for b in blocks if b)
+
+
+# After an unreachable server, fail fast for a while instead of paying the timeout per mail:
+# an invite batch is up to 50 sends inside one request, and 50 x 10s outlives the worker.
+SMTP_BACKOFF_SECONDS = 60
+_smtp_down_until = 0.0
+
+
+def _smtp(to: str, subject: str, html: str) -> bool:
+    global _smtp_down_until
+    where = f'{settings.EMAIL_HOST}:{settings.EMAIL_PORT}'
+    if time.monotonic() < _smtp_down_until:
+        logger.warning('email send skipped (smtp): %s was unreachable moments ago', where)
+        return False
+    if '@resend.dev' in settings.DEFAULT_FROM_EMAIL:
+        logger.warning('email via smtp with the Resend sandbox sender: set DEFAULT_FROM_EMAIL')
+    try:
+        msg = EmailMultiAlternatives(subject, _plain_text(html), settings.DEFAULT_FROM_EMAIL, [to])
+        msg.attach_alternative(html, 'text/html')
+        # SSL wins over the TLS default: Django refuses both, and port 465 should need one knob.
+        sent = get_connection(
+            backend='django.core.mail.backends.smtp.EmailBackend',
+            fail_silently=False,
+            timeout=TIMEOUT_SECONDS,
+            use_ssl=settings.EMAIL_USE_SSL,
+            use_tls=settings.EMAIL_USE_TLS and not settings.EMAIL_USE_SSL,
+        ).send_messages([msg])
+    # ValueError: Django refuses a malformed or empty address, or a header with a newline,
+    # while building the message — a bad signup address must not become a 500.
+    except (smtplib.SMTPException, OSError, ValueError) as e:
+        # Class and SMTP code only: the server's text can echo the AUTH exchange, and this
+        # ends up in shipped log bundles.
+        code = getattr(e, 'smtp_code', '')
+        logger.warning('email send failed (smtp %s): %s %s', where, e.__class__.__name__, code)
+        # SMTPException is an OSError too; only a transport failure means "down".
+        if isinstance(e, OSError) and not isinstance(e, smtplib.SMTPException):
+            _smtp_down_until = time.monotonic() + SMTP_BACKOFF_SECONDS
+        return False
+    return bool(sent)
+
+
 def send_email(to: str, subject: str, html: str) -> bool:
     if not is_configured():
         logger.info('email not configured — would have sent %r to %s', subject, to)
         return False
+    if not settings.RESEND_API_KEY:
+        return _smtp(to, subject, html)
     return _post(
         {
             'from': settings.DEFAULT_FROM_EMAIL,

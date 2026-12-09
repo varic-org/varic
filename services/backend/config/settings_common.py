@@ -228,19 +228,41 @@ VARIC_DEV_EMAIL_CODE = config('VARIC_DEV_EMAIL_CODE', default='')
 # safety property you cannot re-check is not one — Django's own test runner turns
 # DEBUG off after settings load, and a stale True would have survived it.
 
-# Transactional email (Resend). Empty key = no mail is sent and the code is logged,
-# which is the local-dev path — a developer never needs a provider.
+# Transactional email: Resend (RESEND_API_KEY) or any SMTP provider (EMAIL_HOST). Neither
+# set = no mail is sent and the code is logged, which is the local-dev path — a developer
+# never needs a provider. Both set = Resend (devtools/mailer.py).
 RESEND_API_KEY = config('RESEND_API_KEY', default='')
+EMAIL_HOST = config('EMAIL_HOST', default='')
+# Blank = default, like every other knob here; garbage still fails at boot.
+EMAIL_PORT = int(config('EMAIL_PORT', default='') or 587)
+EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+# Only an explicit off turns TLS off: an empty or mistyped value must not send the login
+# in the clear.
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default='').strip().lower() not in {
+    '0',
+    'false',
+    'no',
+    'off',
+}
+# Blank = on for port 465 (implicit TLS), off otherwise.
+EMAIL_USE_SSL = (
+    config('EMAIL_USE_SSL', default='').strip().lower() or ('1' if EMAIL_PORT == 465 else '0')
+) in {'1', 'true', 'yes', 'on'}
 # A test run must NEVER reach the provider. Not merely to save quota: the suite signs
 # up fixture addresses like new@acme.com, which a verified domain happily accepts and
 # then hard-bounces — and bounce rate is what sender reputation is made of. Enforced
 # here rather than per-test so no future test can opt back in by forgetting.
+# mailer.py names Django's SMTP backend explicitly, which bypasses the test runner's switch
+# to the in-memory one: this guard is what keeps tests off the network.
 if 'test' in sys.argv:
     RESEND_API_KEY = ''
-# Must be an address on a domain VERIFIED in Resend. `onboarding@resend.dev` is
-# their sandbox sender and only delivers to the Resend account owner's own address,
-# so it is fine for a smoke test and useless for real signups.
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='varic <onboarding@resend.dev>')
+    EMAIL_HOST = ''
+# Must be an address the provider is allowed to send from (a domain verified with it).
+# The default, `onboarding@resend.dev`, is Resend's sandbox sender and only delivers to
+# the Resend account owner's own address: fine for a smoke test, useless for signups.
+# `or`: the env template ships the key empty, and decouple keeps an empty string.
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='') or 'varic <onboarding@resend.dev>'
 # Where the "Confirm email" button points. Must match the environment the account was
 # created in, or the link verifies a session that does not exist there.
 PUBLIC_APP_URL = config('PUBLIC_APP_URL', default='http://localhost:5174').rstrip('/')

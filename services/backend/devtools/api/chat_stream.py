@@ -22,6 +22,7 @@ from .. import (
     chat_anthropic_rounds,
     chat_detach,
     chat_output,
+    chat_projects,
     chat_review,
     chat_sources,
     chat_vendor_rounds,
@@ -130,7 +131,9 @@ def _turn(request, data, project, workspace):
     # project has, `[]` = none, an id this project does not own = a 400 naming it — the
     # same pre-stream discipline as the three guards above, and before a conversation is
     # minted, a message stored or a source dialled.
-    sources_selected = chat_sources.selection(project, data.sources, **where)
+    # Other projects ticked there (`project-<id>`, `chat_projects`) split off first.
+    ticked, connection_ids = chat_projects.ticked(request.user, workspace, project, data.sources)
+    sources_selected = chat_sources.selection(project, connection_ids, **where)
     # An armed Review reads its diff HERE or is refused here: before any row (`chat_review`).
     review = chat_review.arm(project, mode, data, vendor, stream_model)
     # The conversation keeps what the person CHOSE: '' (the default) is resolved per turn, so
@@ -175,13 +178,13 @@ def _turn(request, data, project, workspace):
 
     # File I/O and DB lookups outside the generator so errors surface before
     # streaming starts. system_block is built here and closed over by generate().
-    from .. import box_code
     from ..prompts import assemble_system_prompt, assemble_workspace_prompt
 
     conv_id = str(conversation.id)
     # Where this turn reads code from, picked ONCE per request (closed over by generate()):
     # the clone, the project's box, or — box offline — a sentence with no network call.
-    reader = box_code.reader_for(project) if project is not None else box_code.NoBoxCodeReader()
+    reader = chat_projects.reader(project, ticked)  # + the ticked projects' checkouts
+    others = chat_projects.names(reader)
     # GENERAL OR A STREAM'S. The CONVERSATION's stream decides — it is what
     # `_resolve_stream_or_409` stamped at create time, and an existing conversation's own
     # stream must win over a request field that disagrees (the local twin's
@@ -286,10 +289,12 @@ def _turn(request, data, project, workspace):
             # told what it may ask, what it may not and why, and which tools were withheld
             # as this turn is read-only.
             turn_system = f'{system_prompt}\n\n{sources_brief}' if sources_brief else system_prompt
+            if others:  # the ticked projects: names, repos, heads, and search-these-first
+                turn_system = f'{turn_system}\n\n{reader.brief()}'
             chat_detach.heed()  # stopped while the sources were dialled: ask nothing
             # No project, no code: its databases, the file it hands back, and its sources.
-            code_tools = (
-                api.CHAT_TOOL_DEFINITIONS if project is not None else [chat_db.SPEC, chat_out.SPEC]
+            code_tools = chat_projects.turn_code_tools(
+                project, others, api.CHAT_TOOL_DEFINITIONS, [chat_db.SPEC, chat_out.SPEC]
             )
             turn_tools = chat_sources.turn_tools(code_tools, runtime)
             if no_tools:
@@ -399,6 +404,8 @@ def _turn(request, data, project, workspace):
             # server dropped mid-turn is not in it, and a turn with nothing selected
             # reports the empty list rather than nothing at all.
             sources_account = chat_sources.account(runtime, sources_account, databases, outputs)
+            if others:  # the other projects it read, at which commit (`chat_projects`)
+                sources_account = chat_projects.account(reader, sources_account)
             if runtime is not None:
                 runtime.close()
 
@@ -485,4 +492,4 @@ def _turn(request, data, project, workspace):
     frames = api._round_deltas(stoppable()) if replayed else stoppable()
     # A turn on this computer: the turn runs to its end and is saved whether or not the
     # app is still reading (`chat_detach`). Everywhere else it ends with the request.
-    return chat_detach.respond(frames, project=project, slot=slot)
+    return chat_detach.respond(frames, project=project, conversation=conv_id, slot=slot)
