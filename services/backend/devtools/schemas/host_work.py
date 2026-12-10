@@ -48,6 +48,9 @@ class NextWorkOut(Schema):
     script: str = ''
     #: Setup: Auto / Manual (R439) as the project has it NOW, not when the unit was queued.
     autonomy: str = 'manual'
+    #: Setup: the saved recipe's `plan.runtimes` (R743), which the next capture prefers while
+    #: they still satisfy what the repository declares.
+    prior_runtimes: dict[str, str] = {}
     #: "This computer" only ('' and 'api_key' to every other box): the project's folder, and
     #: which Claude credential H6 will hand over. No secret rides the claim.
     repo_path: str = ''

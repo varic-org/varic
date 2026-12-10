@@ -67,15 +67,25 @@ export function partlyUp(whyPartial: string): boolean {
 export const STOP_CAPTION = 'It stops here so it doesn’t loop.'
 
 export function stopTitle(r: SetupStopReport): string {
+  if (r.kind === 'blocked') return 'Setup can’t finish this here'
   const tries = r.tries ?? r.tried.length
   const used = r.minutes ? `, ${r.minutes} min used` : ''
   return r.step ? `Setup stopped — ${tries} tries on ${r.step}${used}` : `Setup stopped${used ? ` —${used.slice(1)}` : ''}`
 }
 
-/** What failed, then one dash line per attempt, then the one thing to do. */
+/** What failed, then one dash line per attempt, the cause, how production does it, what is
+ *  different here, then the one thing to do (R745). */
 export function stopDetail(r: SetupStopReport): string {
   const tried = r.tried.length ? `\nTried:\n${r.tried.map(t => `- ${t}`).join('\n')}` : ''
-  return `${r.failed}${tried}\nYou do: ${r.you_do}`
+  const cause = r.cause && r.cause !== r.failed ? `\nWhy: ${r.cause}` : ''
+  const prod = r.production ? `\nProduction: ${r.production}` : ''
+  const here = r.differs?.length ? `\nDifferent here:\n${r.differs.map(d => `- ${d}`).join('\n')}` : ''
+  return `${r.failed || r.why}${tried}${cause}${prod}${here}\nYou do: ${r.you_do}`
+}
+
+/** Only Varic's own limit stops so it doesn't loop; a named block says nothing of the kind. */
+export function stopCaption(r: SetupStopReport): string | undefined {
+  return r.kind === 'blocked' ? undefined : STOP_CAPTION
 }
 
 /** The runbook names the test login setup made (`make_login.RUNBOOK_LINE`); never its value. */

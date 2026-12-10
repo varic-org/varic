@@ -116,9 +116,11 @@ from .scope import (
     _ABSENT_HINT_SEARCH,  # noqa: F401  (re-exported: reached as tools._ABSENT_HINT_SEARCH)
     _ANY_EXTENSION,  # noqa: F401  (re-exported: reached as tools._ANY_EXTENSION)
     _EXT_SHAPE,  # noqa: F401  (re-exported: reached as tools._EXT_SHAPE)
+    ALIASES,  # noqa: F401  (re-exported: reached as tools.ALIASES)
     _matches_extension,  # noqa: F401  (re-exported: reached as tools._matches_extension)
     _normalise_extensions,  # noqa: F401  (re-exported: reached as tools._normalise_extensions)
     _resolve_search_scope,  # noqa: F401  (re-exported: reached as tools._resolve_search_scope)
+    unalias,  # noqa: F401  (re-exported: reached as tools.unalias)
 )
 from .tree import (
     LIST_FILES_DESCRIPTION,  # noqa: F401  (re-exported: reached as tools.LIST_FILES_DESCRIPTION)

@@ -26,7 +26,7 @@ function renderChat({
   handleDeleteConversation, onPinConversation, messagesContainerRef,
   handleMessagesScroll, displayMessages, loadError, loadConversation, messagesLoading,
   modeChips, mode, setMode, isGeneral, chatEmpty, onOpenIntegrations, boxOffline,
-  chatSources, selectedSources, setSelectedSources,
+  chatSources, selectedSources, setSelectedSources, sourcesUnreached, retrySources,
   renderedMessages, scrollRef, shouldAutoScroll, rePin, scrollToBottom,
   loading, councilLoading,
   extracting, toolStatus, composerLocked, micError, setMicError, selectedModel,
@@ -265,6 +265,8 @@ function renderChat({
           chatSources={chatSources}
           selectedSources={selectedSources}
           setSelectedSources={setSelectedSources}
+          sourcesUnreached={sourcesUnreached}
+          retrySources={retrySources}
           mode={mode}
           setMode={setMode}
           modeChips={modeChips}

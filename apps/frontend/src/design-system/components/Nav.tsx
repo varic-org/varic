@@ -20,7 +20,7 @@ import { AppBehindBanner } from '../../components/AppBehindBanner'
 import { ServerChip } from '../../components/ServerChip'
 import { isCloudWindowHost, isFixedUserHost } from '../../utils/runnerStatus'
 import { logoutLane } from '../../utils/cloudAccount'
-import { Sun, Moon, Users, Bug, Puzzle } from '@varic/ui/icons'
+import { Sun, Moon, Bug, Puzzle } from '@varic/ui/icons'
 
 // Desktop app: a Download button inside the installed shell is wrong. Gate it
 // to the web app by checking for the Electron preload bridge.
@@ -186,21 +186,6 @@ export default function Nav() {
             and the log-bundle attach on its own side. Rendering the button here instead
             would drag all of that into the nav. */}
         <Box id={FEEDBACK_SLOT_ID} display="flex" alignItems="center" />
-        <Tooltip label="Workspace and account settings">
-          <Button
-            variant="plain"
-            onClick={() => navigate('/settings')}
-            aria-label="Workspace and account settings"
-            fontSize="16px"
-            px="8px"
-            py="4px"
-            borderRadius="6px"
-            color={colors.muted}
-            _hover={{ color: colors.text, bg: colors.sectionBg }}
-          >
-            <Users size={15} />
-          </Button>
-        </Tooltip>
         <Tooltip label={colorMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
           <Button
             aria-label={colorMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}

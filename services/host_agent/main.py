@@ -225,6 +225,7 @@ class Agent:
             )
         self.supervisor.adopt()
         log.info('sweeping %s leftovers from a previous run', work.sweep(self.cfg, self.runtime))
+        setup_unit.gc_store(self.cfg, 'cage')
         self.channel = self.channel or Channel(self.cfg, self.client)
         self.channel.start()
 
@@ -260,6 +261,7 @@ class Agent:
 
     def run_local(self) -> int:
         local.prune(self.cfg)
+        setup_unit.gc_store(self.cfg, 'native')
         next_observed = 0.0
         while not self.stopping:
             try:

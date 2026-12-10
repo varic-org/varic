@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Badge, Box, Flex, Heading, Link, Text } from '@varic/ui'
 import { SettingsCard } from './TeamsPane'
 import { InfoRow } from './InfoRow'
-import type { MeOut, Workspace } from '../../services/devtoolsService'
-import { versionService } from '../../services/versionService'
-import { isPlainBrowserHost } from '../../utils/plainBrowser'
+import type { MeOut, Workspace } from '../../../services/devtoolsService'
+import { versionService } from '../../../services/versionService'
+import { isPlainBrowserHost } from '../../../utils/plainBrowser'
 
 const WORKSPACE_STATUS_LABEL: Record<string, string> = {
   active: 'Joined',

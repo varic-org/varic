@@ -27,6 +27,7 @@ from setup_engine import agent as setup_agent
 from setup_engine import cage as setup_cage
 from setup_engine import container
 from setup_engine.home_harness import isolate_home
+from setup_engine.tests.cage_shim import exec_through_run
 
 CHECK = [{'kind': 'http_ok', 'url': 'http://localhost:5173/', 'status': 200, 'contains': 'todo'}]
 
@@ -119,7 +120,10 @@ class CommandCheckInsideTheCageTest(unittest.TestCase):
         self.machine._started = True
 
     def _judge(self, checks, *answers):
-        with mock.patch.object(setup_cage.subprocess, 'run', side_effect=list(answers)) as run:
+        with (
+            mock.patch.object(setup_cage.subprocess, 'run', side_effect=list(answers)) as run,
+            exec_through_run(),
+        ):
             out = setup_agent._judge(
                 {'end_check': checks}, [], self.checkout, lambda e: None, self.machine, 0
             )

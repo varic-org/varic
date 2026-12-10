@@ -236,7 +236,12 @@ def journey(api, agent, pid, other_pid, repo, git, origin, host_token, db_path):
     agent.start(box_token)
 
     # --- press Set up: a question, an answer, verified --------------------------------
-    run = capture(api, pid)
+    run, branch = sse.press_setup(api, pid)
+    base.check(
+        'the first press asks to confirm the checked-out branch, and yes starts the run',
+        bool(branch) and '`feature/wip`' in branch['question'] and run.status == 200,
+        f'{branch} {run.status} {run.detail}',
+    )
     ask = run.until(lambda f: f.get('event') == 'needs_you', 60)
     base.check(
         'capture streams, and reaches a question for the person',

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass
 
@@ -15,8 +17,17 @@ LAUNCHER_ENV = 'VARIC_BOX_LAUNCHER'
 RUNNER_CMD_ENV = 'VARIC_BOX_RUNNER_CMD'
 RUNNER_STATE_ENV = 'VARIC_BOX_RUNNER_STATE'
 ALLOW_HOST_AGENTS_ENV = 'VARIC_ALLOW_HOST_AGENTS'
+#: The runtime store (plan R743): box /var/lib/varic-host/runtimes (install_host_agent.sh),
+#: Mac ~/Library/Application Support/varic-runtimes (children.js). Empty: no pre-step.
+RUNTIME_STORE_ENV = 'VARIC_RUNTIME_STORE'
+MISE_BIN_ENV = 'VARIC_MISE_BIN'
+RUNTIME_MAX_ENV = 'VARIC_RUNTIME_STORE_MAX_GB'
 
 VERSIONS_FILE = '/etc/varic-host/versions'
+DEFAULT_RUNTIME_MAX_GB = 20.0
+_GB = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*(?:gb?|gib)?\s*$', re.IGNORECASE)
+
+log = logging.getLogger(__name__)
 
 DEFAULT_ROOT = '/var/lib/varic-host/workspaces'
 
@@ -40,6 +51,9 @@ class Config:
     runner_cmd: str = 'varic-runner'
     runner_state: str = '/var/lib/varic-host/runners'
     allow_host_agents: bool = False
+    runtime_store: str = ''
+    mise_bin: str = ''
+    runtime_store_max_gb: float = DEFAULT_RUNTIME_MAX_GB
 
     @property
     def base(self) -> str:
@@ -70,7 +84,22 @@ def from_env(env=None) -> Config:
         runner_cmd=(env.get(RUNNER_CMD_ENV) or 'varic-runner').strip(),
         runner_state=(env.get(RUNNER_STATE_ENV) or '/var/lib/varic-host/runners').strip(),
         allow_host_agents=(env.get(ALLOW_HOST_AGENTS_ENV) or '').strip() == '1',
+        runtime_store=(env.get(RUNTIME_STORE_ENV) or '').strip(),
+        mise_bin=(env.get(MISE_BIN_ENV) or '').strip(),
+        runtime_store_max_gb=store_cap_gb(env.get(RUNTIME_MAX_ENV)),
     )
+
+
+def store_cap_gb(raw) -> float:
+    """`20`, `20GB`, `1.5` all read; anything else is logged and the default used -- a typo in
+    host.env must not crash-loop the agent (a test box, `20GB`)."""
+    m = _GB.match(raw or '')
+    if m and float(m.group(1)) > 0:
+        return float(m.group(1))
+    if (raw or '').strip():
+        log.warning('%s=%r is not a size in GB; using %s', RUNTIME_MAX_ENV, raw,
+                    DEFAULT_RUNTIME_MAX_GB)  # fmt: skip
+    return DEFAULT_RUNTIME_MAX_GB
 
 
 def _installed(name: str, path: str) -> str:

@@ -96,6 +96,7 @@ class TheTeamsGitHubIsASourceHere(_Team):
         got, rnd = self.ask(
             [self.called('list_repositories', {}), _answer()],
             _Said(200, {'text': REPOS, 'is_error': False}),
+            sources=['team-12'],
         )
         done = got[-1]
         self.assertEqual(done['sources']['used'], [NAME])
@@ -121,6 +122,7 @@ class TheTeamsGitHubIsASourceHere(_Team):
             [self.called('list_repositories', {}), _answer()],
             _Said(200, {'text': REPOS, 'is_error': False}),
             url=f'/api/devtools/chat/stream/?project_id={self.project.id}',
+            sources=['team-12'],
         )
         self.assertEqual(got[-1]['sources']['used'], [NAME])
         self.assertEqual(len(self.server.calls), 1)
@@ -164,6 +166,7 @@ class TheTeamsGitHubIsASourceHere(_Team):
             ],
             requests.ConnectionError('boom'),
             _Said(502, None),
+            sources=['team-12'],
         )
         self.assertEqual(len(got[-1]['sources']['calls']), 2, got[-1])
         self.assertIn('message_id', got[-1])
@@ -201,7 +204,7 @@ class ATeamGitHubThatCannotBeRead(_Team):
     github_listed = {**LISTED, 'usable': False, 'state': 'invalid'}
 
     def test_it_is_named_with_the_remedy_never_offered(self):
-        got, rnd = self.ask([_answer()])
+        got, rnd = self.ask([_answer()], sources=['team-12'])
         self.assertEqual(
             got[-1]['sources'],
             {

@@ -326,7 +326,7 @@ class TestStop(unittest.TestCase):
         self.assertEqual(payload, {'ok': False, 'error_kind': 'stopped'})
         self.assertEqual(client.wire[-1], ('result', payload))
 
-    def test_a_stop_after_the_conversation_verified_ends_stopped_and_hands_the_work_in(self):
+    def test_a_stop_after_the_conversation_verified_is_recorded_verified_then_ended(self):
         client = Recorder()
 
         def agent(on_event, cancel, **_k):
@@ -336,7 +336,9 @@ class TestStop(unittest.TestCase):
             return VERIFIED
 
         _client, _seen, payload = run(agent, client)
-        self.assertEqual(payload, {'ok': False, 'error_kind': 'stopped'})
+        # Verified, then ended: never `failed / stopped` (e2e cloud, final round).
+        self.assertEqual((payload['ok'], payload['verified']), (True, True))
+        self.assertTrue(payload['detail']['ended'])
         self.assertEqual(len(client.checkpoints), 1, 'the verified work was never handed in')
 
     def test_a_stop_pressed_just_before_a_command_is_seen_at_that_command(self):
@@ -365,7 +367,7 @@ class TestStop(unittest.TestCase):
         run(agent, client)
         built['box'].interrupt.assert_called_once()
 
-    def test_a_stop_that_lands_after_the_work_verified_ends_stopped_and_keeps_the_work(self):
+    def test_a_stop_that_lands_after_the_work_verified_keeps_the_work_as_verified(self):
         client = Recorder()
 
         def agent(cancel, **_k):
@@ -374,7 +376,8 @@ class TestStop(unittest.TestCase):
             return VERIFIED
 
         _client, _seen, payload = run(agent, client)
-        self.assertEqual(payload, {'ok': False, 'error_kind': 'stopped'})
+        self.assertEqual((payload['ok'], payload['verified']), (True, True))
+        self.assertTrue(payload['detail']['ended'])
         self.assertEqual([c['verified'] for c in client.checkpoints], [True])
 
 

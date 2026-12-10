@@ -25,7 +25,8 @@ await build({
       export * as C from '${TAB}/setupCopy'
       export { setupApi } from '${SVC}/setupApi'
       export { emptyThread } from '${TAB}/setupThread'
-      export { threadFromStatus } from '${TAB}/setupConversation'
+      export { threadFromStatus, pendingQuestions } from '${TAB}/setupConversation'
+      export { foldOf } from '${TAB}/setupAsks'
       export { setupGates } from '${TAB}/useSetupGates'
     `,
     resolveDir: here,
@@ -48,7 +49,7 @@ await build({
   }],
 })
 const mod = createRequire(import.meta.url)(out)
-const { L, C, setupApi, emptyThread, threadFromStatus } = mod
+const { L, C, setupApi, emptyThread, threadFromStatus, pendingQuestions, foldOf } = mod
 
 const SNAP = { state: 'working', command: 'npm install', command_s: 12, done: 2, failed: 1, last_failed: 'npm test',
   questions: 1, elapsed_s: 370, left_s: 540, at: 100 }
@@ -210,4 +211,29 @@ test('a status reply in this tab keeps the first-time choice (R733)', () => {
   assert.equal(thread.messages.length, 2)
   const g = setupGates({ status: { supported: true, recipe: null, first_time: true }, thread, recipe: null, streaming: false, serverRun: false })
   assert.equal(g.chooser, true)
+})
+
+// ── Fix round F8: runtime installs, said as they happen ───────────────────────────────────
+
+test('before any row, a runtime install is the line, not "Reading the repo…"', () => {
+  const t = emptyThread()
+  assert.equal(C.scanPhaseLine(t, 'Installing Ruby 3.1.4 (compiling, can take ~5 min)'),
+    'Installing Ruby 3.1.4 (compiling, can take ~5 min)…')
+  assert.equal(C.scanPhaseLine(t), 'Reading the repo…')
+})
+
+test('the runtime card\'s no says the run stops; every other card keeps its own', () => {
+  const card = { id: 'a1', kind: 'permission', name: 'varic-runtimes install python@3.9.25', question: 'Install?' }
+  const t = { ...emptyThread(), asks: [card] }
+  const [q] = pendingQuestions(t, null, true)
+  assert.ok(q.options.some(o => o.label === 'Don’t install (setup stops)'), JSON.stringify(q.options))
+  assert.equal(foldOf(card, 'no').answer, 'Don’t install (setup stops)')
+  assert.equal(foldOf({ ...card, name: 'brew install jq' }, 'no').answer, 'Don’t, find another way')
+})
+
+test('a refused write is a row that says varic will not write it', () => {
+  const t = { ...emptyThread(), steps: [{ id: 'write settings.py', state: 'failed', refused: true, reason: 'tracked' }] }
+  const [row] = C.runTraceSteps(t, null)
+  assert.equal(row.stateSuffix, '— refused: varic won’t write this')
+  assert.equal(row.detail, 'tracked')
 })

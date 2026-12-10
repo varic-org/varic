@@ -21,6 +21,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -29,6 +30,13 @@ from collections import deque
 
 _TERM_GRACE_S = 3.0
 _OUTPUT_RING = 200
+#: Output that ends without a newline in one of these words is a program waiting for a person
+#: to type. Nothing here can: stdin is closed, so a wait past `PROMPT_S` is the prompt, never
+#: progress (`createdb` sat on `Password:` for the whole ten-minute limit).
+_PROMPT = re.compile(
+    r'(password|passphrase|username|login|token|\[y/n\]|\(y/n\)|\(yes/no\)|\?)\s*:?\s*$', re.I
+)
+PROMPT_S = 15.0
 
 #: Every service still running. Each sits in its own session, so nothing takes it down with
 #: this process: `stop_all` at exit and `reap_on_signals` on SIGTERM/SIGINT do.
@@ -75,6 +83,33 @@ def _drain(stream, ring) -> None:
             stream.close()
 
 
+def _watch(stream, ring, seen) -> None:
+    """`_drain` for a command being waited on: chunks as they arrive, so a prompt that never
+    ends its line is seen (`seen['tail']`) along with when anything last arrived."""
+    pending = b''
+    try:
+        for chunk in iter(lambda: stream.read1(65536), b''):
+            seen['at'] = time.monotonic()
+            *lines, pending = (pending + chunk).split(b'\n')
+            ring.extend((ln + b'\n').decode('utf-8', 'replace') for ln in lines)
+            seen['tail'] = pending[-200:].decode('utf-8', 'replace')
+    except (ValueError, OSError):
+        pass
+    finally:
+        if pending:
+            ring.append(pending.decode('utf-8', 'replace'))
+        with contextlib.suppress(Exception):
+            stream.close()
+
+
+def _stalled(seen: dict, idle_s: float) -> str:
+    """'input' when it waits on a prompt, 'idle' when it has printed nothing for `idle_s`."""
+    quiet = time.monotonic() - seen['at']
+    if quiet >= PROMPT_S and seen['tail'].strip() and _PROMPT.search(seen['tail']):
+        return 'input'
+    return 'idle' if idle_s and quiet >= idle_s else ''
+
+
 def stop_group(proc) -> None:
     """SIGTERM the group, reap, then SIGKILL what is left. Never raises."""
     if proc is None or proc.poll() is not None:
@@ -117,12 +152,16 @@ def run_once(
     timeout_s: float = 300.0,
     cancel=None,
     keep: int = _OUTPUT_RING,
+    idle_s: float = 0.0,
 ) -> dict:
     """Run to completion. Returns a dict; raises only for a programming error, never for a
     command that merely failed — a failed command is an outcome the caller reports. `cancel`
     (an Event): the person pressed Stop, so the command's whole group is taken down now rather
     than waited out -- an `npm run build` held a Stop for a minute. `keep`: how many lines of
-    output are kept, from the end; a probe whose whole output is read as data asks for more."""
+    output are kept, from the end; a probe whose whole output is read as data asks for more.
+    `idle_s`: stop it after this long with no output at all (0: never) -- `timeout_s` is then
+    only the hard cap, so a slow install that is still printing is never cut off. A command
+    waiting on a typed answer is stopped after `PROMPT_S` either way; `stalled` says which."""
     if isinstance(argv, str):
         raise TypeError('argv must be a list; a string would be handed to a shell')
     env = dict(env or os.environ)
@@ -138,20 +177,22 @@ def run_once(
             'output': f'{argv[0]} could not start: {exc}',
             'start_error': True,
         }
-    reader = threading.Thread(target=_drain, args=(proc.stdout, ring), daemon=True)
+    seen = {'at': started, 'tail': ''}
+    reader = threading.Thread(target=_watch, args=(proc.stdout, ring, seen), daemon=True)
     reader.start()
     if stdin_text:
         with contextlib.suppress(OSError, ValueError):
             proc.stdin.write(stdin_text.encode('utf-8'))
             proc.stdin.close()
-    timed_out = False
+    timed_out, stalled = False, ''
     end = started + timeout_s
     while proc.poll() is None:
         if cancel is not None and cancel.is_set():
             stop_group(proc)
             break
         left = end - time.monotonic()
-        if left <= 0:
+        stalled = '' if stdin_text else _stalled(seen, idle_s)
+        if left <= 0 or stalled:
             timed_out = True
             stop_group(proc)
             break
@@ -164,6 +205,7 @@ def run_once(
         'duration_s': round(time.monotonic() - started, 2),
         'output': ''.join(ring),
         'start_error': False,
+        'stalled': stalled,
     }
 
 

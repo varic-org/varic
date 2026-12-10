@@ -9,7 +9,7 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Workspace and account settings",
+   "name": "Teams & account",
    "shot": true
   },
   {
@@ -17,11 +17,6 @@
    "role": "button",
    "name": "{persona.owner.workspace}",
    "shot": true
-  },
-  {
-   "action": "click",
-   "role": "button",
-   "name": "Back to workspace"
   },
   {
    "action": "click",

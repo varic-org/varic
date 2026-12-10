@@ -69,6 +69,7 @@ def read_file_outcome(path: str, project_root=_UNSET, scope=None) -> tuple:
         return tools._NO_REPO_RESULT, 'no-repo'
     root = tools._get_project_root() if project_root is tools._UNSET else Path(project_root)
 
+    path = tools.unalias(root, path)
     # Resolve to an absolute path; this collapses any ../ segments.
     try:
         resolved = (root / path).resolve()

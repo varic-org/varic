@@ -77,9 +77,11 @@ def _check_predicate(raw, where, problems):
                 f"satisfied by the app's own error page"
             )
     if kind == LOGIN_OK:
-        for key in ('login_url', 'then_url', 'contains'):
+        for key in ('then_url', 'contains'):
             if not raw.get(key):
                 problems.append(f'{where}: login_ok needs {key}')
+        if not raw.get('login_url') and not raw.get('api_login_url'):
+            problems.append(f'{where}: login_ok needs login_url (a sign-in form) or api_login_url')
     if kind in (PORT_LISTENING, PORT_FREE) and not raw.get('port'):
         problems.append(f'{where}: {kind} needs a port')
     if kind == FILE_EXISTS and not raw.get('path'):

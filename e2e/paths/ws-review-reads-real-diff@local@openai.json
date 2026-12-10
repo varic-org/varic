@@ -9,12 +9,7 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Workspace and account settings"
-  },
-  {
-   "action": "click",
-   "role": "button",
-   "name": "Back to workspace"
+   "name": "Teams & account"
   },
   {
    "action": "click",

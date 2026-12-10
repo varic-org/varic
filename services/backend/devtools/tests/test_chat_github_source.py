@@ -112,7 +112,7 @@ class _Scope(TestCase):
 @tag('desktop')
 class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
     def test_the_model_lists_repositories_reads_a_file_and_the_answer_says_so(self):
-        self.connect()
+        row = self.connect()
         got, rnd = self.turn(
             [
                 _calls('list_repositories', {}),
@@ -120,6 +120,7 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
                 _answer(),
             ],
             _GitHub(_Resp(200, REPOS), _Resp(200, README)),
+            sources=[str(row.id)],
         )
         done = got[-1]
         self.assertEqual(done['sources']['used'], ['GitHub'])
@@ -154,8 +155,11 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
             DevToolsMessage.objects.get(pk=done['message_id']).sources, done['sources']
         )
 
-    def test_it_is_on_by_default_and_ticked_by_its_connection_id(self):
+    def test_it_is_off_by_default_and_ticked_by_its_connection_id(self):
         row = self.connect()
+        got, rnd = self.turn([_answer()])  # a send that names nothing: projects, not GitHub
+        self.assertNotIn('source_call', [t['name'] for t in rnd.call_args.args[4]])
+        self.assertEqual(self.github.calls, [])
         got, rnd = self.turn([_answer()], sources=[str(row.id)])
         self.assertEqual(got[-1]['sources'], {'used': ['GitHub']})
         self.assertIn('source_call', [t['name'] for t in rnd.call_args.args[4]])
@@ -184,7 +188,7 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
         row = self.connect()
         row.public_config = {**row.public_config, VALIDATION_ERROR: 'Bad credentials'}
         row.save()
-        got, rnd = self.turn([_answer()])
+        got, rnd = self.turn([_answer()], sources=[str(row.id)])
         self.assertEqual(
             got[-1]['sources'],
             {
@@ -203,10 +207,11 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
         self.assertEqual(self.github.calls, [])
 
     def test_a_token_github_rejects_mid_turn_becomes_the_unreached_line(self):
-        self.connect()
+        row = self.connect()
         got, _rnd = self.turn(
             [_calls('list_repositories', {}), _answer('I could not reach GitHub.')],
             _GitHub(_Resp(401, {'message': 'Bad credentials'})),
+            sources=[str(row.id)],
         )
         self.assertEqual(got[-1]['sources']['used'], [])
         self.assertEqual(
@@ -224,11 +229,12 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
 @tag('desktop')
 class WhoseAccount(_Scope):
     def test_a_projects_chat_reads_its_workspaces_account(self):
-        self.connect()
+        row = self.connect()
         got, _rnd = self.turn(
             [_calls('list_repositories', {}), _answer()],
             _GitHub(_Resp(200, REPOS)),
             url=f'/api/devtools/chat/stream/?project_id={self.project.id}',
+            sources=[str(row.id)],
         )
         self.assertEqual(got[-1]['sources']['used'], ['GitHub'])
 
@@ -260,9 +266,9 @@ class WhoseAccount(_Scope):
         self.assertFalse(DevToolsMessage.objects.exists())
 
     def test_a_source_of_the_same_name_does_not_hide_it(self):
-        self.connect()
+        row = self.connect()
         server, _unreached, line = chat_sources.github_for(
-            None, None, workspace=self.ws, taken=['GitHub']
+            None, {str(row.id)}, workspace=self.ws, taken=['GitHub']
         )
         self.assertRegex(server.name, r'^GitHub#\d+$')
         self.assertIn(server.name, line)

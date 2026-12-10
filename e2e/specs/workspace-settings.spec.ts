@@ -1,4 +1,4 @@
-// Workspace and account settings, and the workspace switcher, on the app's own backend.
+// Teams & account, and the workspace switcher, on the app's own backend.
 import type { Page } from '@playwright/test'
 import { test, expect } from 'e2e-engine'
 import { type Goto, cleanups, escape } from './helpers/settings'
@@ -6,10 +6,10 @@ import { type Goto, cleanups, escape } from './helpers/settings'
 const OWNER_EMAIL = 'local@desktop.invalid'
 const later = cleanups()
 
-/** Top bar → Workspace and account settings → the section whose name starts `section`. */
+/** Rail → Teams & account → the section whose name starts `section`. */
 async function openSettings(page: Page, goto: Goto, section: string) {
   await goto('/devtools?tab=chat')
-  await page.getByRole('button', { name: 'Workspace and account settings' }).click()
+  await page.getByRole('button', { name: 'Teams & account' }).click()
   await page
     .getByRole('navigation', { name: 'Settings sections' })
     .getByRole('button', { name: new RegExp('^' + escape(section) + ' ') })

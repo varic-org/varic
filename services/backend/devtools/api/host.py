@@ -23,7 +23,7 @@ from ninja.security import HttpBearer
 
 from core import release
 
-from .. import api, box_code, box_cutover, box_move, boxes, local_box
+from .. import api, box_code, box_cutover, box_move, boxes, branch_truth, local_box
 from ..models import WorkerHost, WorkerHostProject, Workspace
 from ..schemas import (
     BoxChoice,
@@ -215,7 +215,7 @@ def host_assignments(request, response: HttpResponse):
                 project_id=p.id,
                 name=p.name,
                 github_repo=p.github_repo or '',
-                default_branch=p.default_branch or 'main',
+                default_branch=branch_truth.known(p),
                 work_kinds=_effective_kinds(host, edges.get(p.id)),
             )
             for p in projects

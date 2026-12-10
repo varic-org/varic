@@ -207,6 +207,39 @@ class WhatSetupMaySaveTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(unsafe_name(name), '')
 
+    def test_a_name_that_picks_the_runtime_is_refused(self):
+        """R743: Varic puts the declared runtimes on the PATH; a saved GOTOOLCHAIN, JAVA_HOME or
+        MISE_* would hand every later command another one."""
+        from setup_core.redact import _UNSAFE, unsafe_name
+
+        names = [
+            'GOROOT', 'GOTOOLCHAIN', 'GOFLAGS', 'GOENV', 'GOSUMDB', 'GONOSUMDB', 'GONOSUMCHECK',
+            'GOINSECURE', 'JAVA_HOME', 'JDK_HOME', 'JRE_HOME', 'MAVEN_OPTS', 'MAVEN_ARGS',
+            'M2_HOME', 'MAVEN_HOME', 'GRADLE_OPTS', 'GRADLE_USER_HOME', 'CARGO_HOME', 'RUSTC',
+            'RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER', 'RUSTFLAGS', 'RUSTDOCFLAGS', 'GEM_HOME',
+            'GEM_PATH', 'BUNDLE_GEMFILE', 'BUNDLE_PATH', 'BUNDLE_BIN', 'BUNDLE_APP_CONFIG',
+            'NVM_DIR', 'N_PREFIX', 'VOLTA_HOME', 'FNM_DIR', 'COREPACK_HOME', 'VIRTUAL_ENV',
+            'UV_PYTHON', 'UV_PYTHON_INSTALL_DIR', 'UV_PYTHON_DOWNLOADS',
+            'MISE_DATA_DIR', 'RTX_DATA_DIR', 'ASDF_DIR', 'RUSTUP_HOME', 'CARGO_BUILD_RUSTC',
+            'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER', 'RBENV_ROOT', 'PYENV_ROOT',
+            'JENV_ROOT', 'SDKMAN_DIR', 'RUBY_BUILD_MIRROR_URL', 'RUBY_CONFIGURE_OPTS',
+            'mise_env',
+        ]  # fmt: skip
+        for name in names:
+            with self.subTest(name=name):
+                self.assertTrue(unsafe_name(name))
+        self.assertTrue(set(names[:38]) <= _UNSAFE)
+
+    def test_a_private_registry_name_is_still_saved(self):
+        from setup_core.redact import unsafe_name
+
+        for name in (
+            'GOPROXY', 'GOPRIVATE', 'BUNDLE_GEMS__EXAMPLE__COM', 'BUNDLE_RUBYGEMS__PKG__GITHUB__COM',
+            'PIP_INDEX_URL', 'PIP_EXTRA_INDEX_URL', 'UV_INDEX_URL', 'UV_INDEX', 'NODE_EXTRA_CA_CERTS',
+        ):  # fmt: skip
+            with self.subTest(name=name):
+                self.assertEqual(unsafe_name(name), '')
+
     def test_a_typed_value_never_replaces_one_the_project_has(self):
         from setup_core.redact import split_lifted
 

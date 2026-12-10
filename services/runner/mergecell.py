@@ -253,11 +253,11 @@ def _deliver_again(data: dict, clone_dir: str, creds: dict | None) -> dict:
             ticket_ids=data.get('ticket_ids') or [],
             delivery_mode=data.get('delivery_mode') or 'pr',
             is_local_delivery=bool(main.LOCAL_REPO),
-            pr_base=data.get('default_branch') or 'main',
+            pr_base=main._creds.default_branch(data, clone_dir),
             has_github_creds=True,
             cred_github_token=token,
             cred_github_repo=repo,
-            cred_default_branch=(creds or {}).get('default_branch') or 'main',
+            cred_default_branch=main._creds.default_branch(creds, clone_dir),
             cwd=clone_dir,
         )
     finally:
@@ -273,7 +273,7 @@ def _run_merge_op_cell(data: dict, token: str, base_url: str, headers: dict) -> 
     stream_id = data.get('stream_id')
     op = data.get('op')
     stream_branch = data.get('base_branch') or ''
-    default_branch = data.get('default_branch') or 'main'
+    default_branch = main._creds.default_branch(data, main.LOCAL_REPO or main.REPO_ROOT)
     choice = data.get('conflict_choice') or ''
     # FB-27/FB-30: the stream works on a ref the user owns — merge instead of rebase, deliver by
     # PR instead of moving their target ref. Only ever set for a claimant advertising the

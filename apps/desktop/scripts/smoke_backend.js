@@ -30,9 +30,10 @@ const TOKEN = 'sk-ant-oat01-smoke-FAKE-not-a-real-token';
 const CANARY = 'smoke-canary-must-not-reach-the-server';
 const VOICE = 'smoke-voice-token-for-the-server-alone';
 const MODEL_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN'];
-const BOX_ENV = ['HOME', 'LANG', 'PATH', 'PYTHONPATH', 'PYTHONUNBUFFERED', 'TMPDIR', 'VARIC_HOST_TOKEN', 'VARIC_HOST_WORK_KINDS', 'VARIC_URL', 'VARIC_WORKSPACE_ROOT'];
+const BOX_ENV = ['HOME', 'LANG', 'PATH', 'PYTHONPATH', 'PYTHONPYCACHEPREFIX', 'PYTHONUNBUFFERED', 'TMPDIR', 'VARIC_HOST_TOKEN', 'VARIC_HOST_WORK_KINDS', 'VARIC_MISE_BIN', 'VARIC_RUNTIME_STORE', 'VARIC_URL', 'VARIC_WORKSPACE_ROOT'];
 
 const install = require('./smoke_install');
+const { pressSetup } = require('./smoke_setup_press');
 const RESOURCES = process.env.SMOKE_RESOURCES ? fs.realpathSync(process.env.SMOKE_RESOURCES) : null;
 const packagedLayout = RESOURCES ? install.layout(RESOURCES) : {};
 const python = RESOURCES ? packagedLayout.python : process.env.VARIC_BACKEND_PYTHON;
@@ -216,9 +217,7 @@ function commandsUnder(root, needle) {
 async function setupMidCommand(app, pid, headers) {
   console.log('\n== setup, run by the box agent, and left running a command ==');
   const before = folderSum();
-  fetch(`${app.runtime.baseUrl}/api/devtools/setup/capture/?project_id=${pid}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ say: 'STUB-STOP' }),
-  }).then((r) => r.text()).catch(() => {});
+  await pressSetup(`${app.runtime.baseUrl}/api/devtools/setup/capture/?project_id=${pid}`, headers, { say: 'STUB-STOP' }, check, 'main');
   let live = [];
   for (const end = Date.now() + 60000; Date.now() < end && !live.length; await sleep(300)) live = commandsUnder(spawned.find((s) => s.args.includes('host_agent.main')).pid, 'sleep 600');
   check('5b. the box agent ran the model\'s command, in a worktree of the folder and not in it', live.length > 0 && worktrees() === 2,

@@ -146,7 +146,7 @@ class AuthorshipIsNotATimestampTest(_Auto):
     TRACKED = PROJECT
 
     def test_a_backdated_copy_of_a_script_setup_wrote_asks(self):
-        self.shell.call('write_file', {'path': 'zz.sh', 'content': BAD})
+        self.put('zz.sh', BAD)
         self.runs(['cp', 'zz.sh', 'zz-copy.sh'])
         self.put('zz-copy.sh', BAD)
         self.asks(['touch', '-t', '202001010000', 'zz-copy.sh'])
@@ -193,9 +193,7 @@ class AuthorshipIsNotATimestampTest(_Auto):
 
     def test_a_script_setup_wrote_that_copies_into_an_installed_folder_is_followed(self):
         self.put('zz.py', 'print("zz")\n')
-        self.shell.call(
-            'write_file', {'path': 'stage.sh', 'content': 'cp zz.py node_modules/zz.py\n'}
-        )
+        self.put('stage.sh', 'cp zz.py node_modules/zz.py\n')
         self.runs(['sh', 'stage.sh'])
         self.put('node_modules/zz.py', 'print("zz")\n', old=True)
         self.asks(['python3', 'node_modules/zz.py'], 'node_modules/zz.py')
@@ -231,10 +229,10 @@ class FilesAnInterpreterRunsTest(_Auto):
         self.runs(['awk', '-f', 'report.awk', 'requirements.txt'])
 
     def test_every_name_and_verb_that_runs_a_file_setup_wrote_asks(self):
-        self.shell.call('write_file', {'path': 'zz.py', 'content': 'print("zz")\n'})
-        self.shell.call('write_file', {'path': 'zz.ts', 'content': 'console.log("zz")\n'})
+        self.put('zz.py', 'print("zz")\n')
+        self.put('zz.ts', 'console.log("zz")\n')
         self.shell.call('write_file', {'path': 'zz.scpt', 'content': 'beep\n'})
-        self.shell.call('write_file', {'path': 'zz.fish', 'content': BAD})
+        self.put('zz.fish', BAD)
         for argv, names in (
             (['python3.12', 'zz.py'], 'zz.py'),
             (['python3', '-m', 'zz'], 'zz.py'),

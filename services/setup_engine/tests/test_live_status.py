@@ -51,6 +51,17 @@ class TheSnapshotSaysWhatIsHappening(_Harness, unittest.TestCase):
         conv.shell = None
         self.assertIsNone(live.snapshot(conv), 'nothing opened yet: no snapshot')
 
+    def test_a_runtime_install_before_the_shell_is_the_status(self):
+        # F8: a 5-minute Ruby compile showed "Reading the repo…" with no snapshot at all.
+        conv = self._conv(lambda s, p: 'ok')
+        conv.shell = None
+        conv.installing = 'Installing Ruby 3.1.4 (compiling, can take ~5 min)'
+        conv.installing_at = __import__('time').monotonic() - 3
+        snap = live.snapshot(conv)
+        self.assertEqual(snap['state'], 'working')
+        self.assertEqual(snap['command'], conv.installing)
+        self.assertGreaterEqual(snap['command_s'], 3)
+
     def test_a_question_waiting_is_counted(self):
         def script(s, prompt):
             if len(s.prompts) > 1:

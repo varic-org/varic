@@ -15,7 +15,7 @@ import os
 import re
 import shutil
 
-from setup_core import classify_rules, netguard
+from setup_core import classify_rules, netguard, runtimes
 from setup_core.classify import dependency_change, is_destructive, nested, steered, unwrap
 from setup_core.classify_rules import (
     ALWAYS_GLOBAL,
@@ -44,6 +44,8 @@ def permission_question(argv, *, where: str = 'this Mac') -> str:
     tokens = [str(a) for a in argv or []] if not isinstance(argv, str) else []
     if not tokens:
         return 'Let setup run this command?'
+    if tokens[0] == runtimes.CONSENT_PROGRAM:
+        return runtimes.consent_question(tokens, where=where)
     inners = unwrap(tokens)[1]
     if steered(tokens):
         # What aims it elsewhere is the whole danger: said in full, never cut.

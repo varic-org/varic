@@ -14,7 +14,7 @@ from ninja.errors import HttpError
 
 from credentials_core import ANTHROPIC
 
-from .. import api, box_move, boxes, branch_naming, decide, local_box, repo_branches
+from .. import api, box_move, boxes, branch_naming, branch_truth, decide, local_box, repo_branches
 from ..credresolve import WRITABLE, has_github, write_secret
 from ..model_catalog_gen import provider_for as _provider_for
 from ..model_catalog_gen import provider_pin_error as _provider_pin_error
@@ -40,12 +40,13 @@ def list_project_branches(request, project_id: int, refresh: bool = False):
     `refresh=true` bypasses the cache so the picker sees branches created since). The default
     branch is always first so the picker defaults to current behavior."""
     project = api.get_project_or_404(request, project_id)
-    default = project.default_branch or 'main'
     if local_box.runs_here(project):
+        default = branch_truth.known(project) or local_box.detect_default_branch(project)
         names = local_box.branches(project)
     else:
+        default = branch_truth.of(project)
         names = repo_branches.fetch(project, refresh=refresh).names
-    ordered = [default] + [b for b in names if b != default]
+    ordered = ([default] if default else []) + [b for b in names if b != default]
     return BranchesOut(default_branch=default, branches=ordered)
 
 
@@ -263,6 +264,7 @@ def create_project(request, data: ProjectCreate):
                 'create_project: credential validation failed for project %s', project.id
             )
 
+    _learn_branch(project, '' if repo_path else (data.default_branch or '').strip()[:200])
     api._maybe_enqueue_rulebook_scan(project)
     if project.execution_mode == Project.ExecutionMode.CLOUD:
         # A cloud project's work runs on its workspace's box; the first project mints it.
@@ -273,6 +275,18 @@ def create_project(request, data: ProjectCreate):
             api.logger.exception('create_project: no box for project %s', project.id)
 
     return api._project_out(project, request.user)
+
+
+def _learn_branch(project, named: str) -> None:
+    """The branch work runs on: the one the caller named (a pick, so confirmed), else the
+    repository's own default from GitHub. Guarded: a branch is never a reason create fails."""
+    try:
+        if named:
+            branch_truth.choose(project, named)
+        elif project.github_repo and not project.branch_from:
+            branch_truth.learn(project)
+    except Exception:
+        api.logger.exception('project %s: default branch not learned', project.id)
 
 
 @router.get('/projects/{project_id}/', response=ProjectOut)
@@ -295,8 +309,14 @@ def patch_project(request, project_id: int, data: ProjectPatch):
     if data.github_repo is not None and data.github_repo != project.github_repo:
         project.github_repo = data.github_repo
         repo_changed = True
-    if data.default_branch is not None and data.default_branch != project.default_branch:
-        project.default_branch = data.default_branch
+    if repo_changed:
+        # What was learned or confirmed was about the old repository: learn and ask again.
+        project.branch_from, project.branch_confirmed_at = '', None
+    if data.default_branch is not None and data.default_branch.strip():
+        if data.default_branch != project.default_branch or project.branch_from != 'user':
+            # Chosen in settings: a person's pick, confirmed (`branch_truth`).
+            project.default_branch = data.default_branch.strip()[:200]
+            project.branch_from, project.branch_confirmed_at = 'user', timezone.now()
     if data.intelligence_level is not None:
         if data.intelligence_level not in Project.IntelligenceLevel.values:
             raise HttpError(400, f'Invalid intelligence_level: {data.intelligence_level}')
@@ -385,6 +405,7 @@ def patch_project(request, project_id: int, data: ProjectPatch):
                     'patch_project: credential validation failed for project %s', project.id
                 )
     if repo_changed:
+        _learn_branch(project, '')
         box_move.retry_copy(project)
     return api._project_out(project, request.user)
 

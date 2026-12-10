@@ -275,6 +275,14 @@ export interface SetupStopReport {
   step?: string
   tries?: number
   minutes?: number
+  /** 'limit': Varic stopped it (the fields above); 'blocked': it named what stops it (R745). */
+  kind?: 'limit' | 'blocked'
+  /** The real cause in one sentence. */
+  cause?: string
+  /** How production runs it, from the repository's deploy files. */
+  production?: string
+  /** What is different here: architecture, OS, a system package, the branch. */
+  differs?: string[]
 }
 
 export interface SetupDiagnosis {

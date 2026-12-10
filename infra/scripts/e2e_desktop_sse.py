@@ -38,10 +38,12 @@ class Stream:
         self.status = self.resp.status
         self.frames = []
         self.detail = ''
+        self.body = {}
         if self.status != 200 or 'event-stream' not in (self.resp.getheader('Content-Type') or ''):
             raw = self.resp.read().decode('utf-8', 'replace')
             try:
-                self.detail = json.loads(raw).get('detail', raw)
+                self.body = json.loads(raw)
+                self.detail = self.body.get('detail', raw)
             except (ValueError, AttributeError):
                 self.detail = raw[:300]
 
@@ -88,6 +90,25 @@ class Stream:
         except (OSError, AttributeError):
             pass
         self.conn.close()
+
+
+def press_setup(api, pid, body=None, timeout=90):
+    """Set up, as the How to run tab presses it. The first press in a folder asks which
+    branch it runs on (R744, 202 + `asks`); the person says yes to the checked-out one, and
+    that answer is the press that starts the run. Returns `(stream, branch_ask or None)`."""
+    path = f'/setup/capture/?project_id={pid}'
+    run = Stream(api, path, body or {}, timeout=timeout)
+    asks = run.body.get('asks') if isinstance(run.body, dict) else None
+    ask = (
+        asks[0]
+        if run.status == 202 and asks and str(asks[0].get('id', '')).startswith('branch-')
+        else None
+    )
+    if ask is None:
+        return run, None
+    return Stream(
+        api, path, {'answer': {'id': ask['id'], 'value': ask['options'][0]}}, timeout=timeout
+    ), ask
 
 
 def names_its_chat(frames) -> bool:

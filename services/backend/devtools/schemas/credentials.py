@@ -90,7 +90,8 @@ class RunnerCredentialsOut(Schema):
     # `anthropic_key` above stays for older runners; both carry the same value.
     provider_keys: dict = {}
     github_repo: str = ''
-    default_branch: str = 'main'
+    # '' when nobody could learn it: the runner takes its clone's `origin/HEAD`.
+    default_branch: str = ''
     # v2: auth_mode is the project's stored `model_access`; oauth_token is its Claude
     # subscription token when that is 'subscription' and one is stored, else None.
     auth_mode: str = 'api_key'

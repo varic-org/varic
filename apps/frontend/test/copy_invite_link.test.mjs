@@ -16,7 +16,7 @@ import { createRequire } from 'node:module'
 const here = dirname(fileURLToPath(import.meta.url))
 const { build } = createRequire(import.meta.url)('esbuild')
 const UI = join(here, '../../../packages/ui/src')
-const SRC = join(here, '../src/pages/SettingsPage/CopyInviteLink.tsx')
+const SRC = join(here, '../src/pages/DevToolsPage/TeamTab/CopyInviteLink.tsx')
 const out = join(mkdtempSync(join(tmpdir(), 'copy-invite-link-')), 'bundle.cjs')
 
 await build({

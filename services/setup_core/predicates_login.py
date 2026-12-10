@@ -17,6 +17,7 @@ in what this returns.
 
 from __future__ import annotations
 
+import html as html_lib
 import http.client
 import http.cookiejar
 import re
@@ -24,6 +25,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
+
+from setup_core import predicates_login_api as api
 
 USER_ENV = 'SETUP_TEST_USER'
 PASS_ENV = 'SETUP_TEST_PASSWORD'
@@ -137,38 +140,58 @@ def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, st
             return exc.code, (exc.read(65536) or b'').decode('utf-8', 'replace')
 
     try:
-        status, page = get(pred.login_url)
-        if status != 200:
-            return False, f'{pred.login_url} answered {status}, not the login page', ''
+        if pred.app_url:
+            status, _ = get(pred.app_url)
+            if status != 200:
+                return False, f'the app at {pred.app_url} answered {status}', ''
+        if pred.login_url:
+            status, page = get(pred.login_url)
+            if status != 200:
+                return False, f'{pred.login_url} answered {status}, not the login page', ''
+        else:
+            page = ''
         form = _login_form(page)
-        if contained or form is None:
+        if contained or (form is None and not pred.api_login_url):
             why = ON_THE_BOX if contained else CLIENT_RENDERED
-            return True, f'{pred.login_url} answered 200 ({why})', why
-        # Asked for by nobody first: a page that answers the same without the sign-in proves
-        # nothing past it (a frontend's public shell, a landing page).
-        try:
-            with urllib.request.urlopen(pred.then_url, timeout=pred.timeout_s) as resp:  # noqa: S310
-                public = resp.read(262144).decode('utf-8', 'replace')
-            if pred.contains in public and not has_password_field(public):
+            where = pred.login_url or pred.api_login_url
+            return True, f'{where} answered ({why})', why
+        if _public(pred):
+            return (
+                False,
+                f'{pred.then_url} answers with {pred.contains!r} to someone who is not signed '
+                'in, so it proves nothing past the login: check a page only a signed-in '
+                'person gets',
+                '',
+            )
+        if pred.signup_url:
+            api.sign_up(pred, get, jar, user, password, _login_form, _fields)
+        auth: dict = {}
+        if pred.api_login_url:
+            ok, why, auth = api.api_sign_in(pred, get, jar, user, password)
+            if not ok:
+                return False, why, ''
+        else:
+            headers = {'Referer': pred.login_url}
+            meta = _CSRF_META.search(page)
+            if meta:
+                headers['X-CSRF-Token'] = meta.group(1)
+            action = urllib.parse.urljoin(pred.login_url, form['action'] or pred.login_url)
+            body = urllib.parse.urlencode(_fields(form, user, password)).encode()
+            _, answer = get(action, body, headers)
+            if has_password_field(answer):
+                # The app put its sign-in form back: it refused the login. Its own words say why
+                # ("The team you're trying to access is inactive"), which is what to fix.
+                said = form_error(answer)
                 return (
                     False,
-                    f'{pred.then_url} answers with {pred.contains!r} to someone who is not signed '
-                    'in, so it proves nothing past the login: check a page only a signed-in '
-                    'person gets',
+                    f'{pred.login_url} refused the test login: it showed the sign-in form again'
+                    + (f' saying "{said}"' if said else ''),
                     '',
                 )
-        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
-            pass
-        headers = {'Referer': pred.login_url}
-        meta = _CSRF_META.search(page)
-        if meta:
-            headers['X-CSRF-Token'] = meta.group(1)
-        action = urllib.parse.urljoin(pred.login_url, form['action'] or pred.login_url)
-        body = urllib.parse.urlencode(_fields(form, user, password)).encode()
-        status, _ = get(action, body, headers)
-        status, page = get(pred.then_url)
+        status, page = get(pred.then_url, None, auth)
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
-        return False, f'{pred.login_url} did not answer ({type(exc).__name__})', ''
+        where = pred.login_url or pred.api_login_url
+        return False, f'{where} did not answer ({type(exc).__name__})', ''
     if status != 200 and not has_password_field(page):
         # Signed in and sent somewhere that does not answer: the page is at fault, not the login.
         on = landed['url'] if landed['url'] and landed['url'] != pred.then_url else ''
@@ -183,8 +206,8 @@ def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, st
         return (
             False,
             (
-                f'signed in as the test login, but {pred.then_url} answered {status} with the login '
-                'form again: the sign-in did not take'
+                f'the sign-in did not take: {pred.then_url} answered {status} with the login '
+                'form again'
             ),
             '',
         )
@@ -195,6 +218,34 @@ def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, st
             '',
         )
     return True, f'signed in as the test login; {pred.then_url} contains {pred.contains!r}', ''
+
+
+#: An element whose class names an error, with words in it: what a sign-in form says is wrong.
+_ERROR = re.compile(
+    r'<(?:li|p|div|span|ul)[^>]*class="[^"]*(?:error|alert|invalid)[^"]*"[^>]*>\s*'
+    r'(?:<li>\s*)?([^<]{3,200}?)\s*<',
+    re.IGNORECASE,
+)
+
+
+def form_error(html: str) -> str:
+    """The first error message a re-shown sign-in form carries, or ''."""
+    for m in _ERROR.finditer(html or ''):
+        text = html_lib.unescape(' '.join(m.group(1).split()))
+        if text:
+            return text
+    return ''
+
+
+def _public(pred) -> bool:
+    """The page answers the same to nobody: it proves nothing past the login (a frontend's
+    public shell, a landing page)."""
+    try:
+        with urllib.request.urlopen(pred.then_url, timeout=pred.timeout_s) as resp:  # noqa: S310
+            public = resp.read(262144).decode('utf-8', 'replace')
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+        return False
+    return pred.contains in public and not has_password_field(public)
 
 
 class _Hold(urllib.request.HTTPRedirectHandler):

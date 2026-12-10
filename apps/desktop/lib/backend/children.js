@@ -61,6 +61,7 @@ function startRunner(ctx, row, python, reread) {
     token: row.runner_token,
     repoRoot: row.repo_path,
     sourceRoot: servicesRoot(ctx),
+    pycacheDir: hostenv.pycacheDir(ctx.appDir),
     claudeBinDir: hostenv.claudeBinDir(ctx.packaged),
     debug: !!(cfg.loadConfig(ctx.appDir) || {}).debug,
     userPathDeps: hostenv.userPathDeps(ctx.packaged),
@@ -106,6 +107,7 @@ function clearWorktrees(ctx, pid, python, { spawnFn = spawn, timeoutMs = CLEAR_T
   const env = {
     PATH: childPath({ existingPath: process.env.PATH, userPathDeps: hostenv.userPathDeps(ctx.packaged) }),
     PYTHONPATH: servicesRoot(ctx),
+    PYTHONPYCACHEPREFIX: hostenv.pycacheDir(ctx.appDir),
   };
   for (const name of CLEAR_INHERITED) if (process.env[name]) env[name] = process.env[name];
   return new Promise((resolve) => {
@@ -132,7 +134,24 @@ function clearWorktrees(ctx, pid, python, { spawnFn = spawn, timeoutMs = CLEAR_T
   });
 }
 
-function boxSpec({ env, python, servicesDir, appDir, port, boxToken, hostToken, claudeBinDir, userPathDeps }) {
+// The runtimes setup installs (R743): ONE store for every server profile and for dev and
+// packaged builds alike, never under APP_DIR. Only the box agent's pre-step writes it; the
+// sandbox lets every setup command read and run it and none write it (setup_core/sandbox.py).
+function runtimeStore(env, platform = process.platform) {
+  if (platform === 'darwin') return path.join(env.HOME || '', 'Library', 'Application Support', 'varic-runtimes');
+  if (platform === 'win32') return path.join(env.LOCALAPPDATA || env.APPDATA || '', 'varic-runtimes');
+  return path.join(env.XDG_DATA_HOME || path.join(env.HOME || '', '.local', 'share'), 'varic-runtimes');
+}
+
+// The pinned mise (scripts/bundle-mise.sh): Resources/mise, or build/mise in dev. Named even
+// when a dev run has not staged it -- the pre-step then says it cannot install a runtime.
+// Deliberately not on PATH: nothing but the pre-step runs it.
+const miseBin = (packaged, platform = process.platform) => path.join(
+  packaged ? process.resourcesPath : path.resolve(__dirname, '..', '..', 'build'),
+  'mise', platform === 'win32' ? 'mise.exe' : 'mise',
+);
+
+function boxSpec({ env, python, servicesDir, appDir, port, boxToken, hostToken, claudeBinDir, userPathDeps, mise }) {
   if (!boxToken || boxToken === hostToken) throw new Error('the worker agent was not given a token of its own');
   return {
     command: python,
@@ -143,10 +162,13 @@ function boxSpec({ env, python, servicesDir, appDir, port, boxToken, hostToken, 
       PATH: childPath({ existingPath: env.PATH, claudeBinDir, userPathDeps }),
       PYTHONPATH: servicesDir,
       PYTHONUNBUFFERED: '1',
+      PYTHONPYCACHEPREFIX: hostenv.pycacheDir(appDir),
       VARIC_URL: `http://127.0.0.1:${port}`,
       VARIC_HOST_TOKEN: boxToken,
       VARIC_HOST_WORK_KINDS: 'setup,agents',
       VARIC_WORKSPACE_ROOT: path.join(appDir, 'box'),
+      VARIC_MISE_BIN: mise || miseBin(false),
+      VARIC_RUNTIME_STORE: runtimeStore(env),
     },
   };
 }
@@ -202,6 +224,7 @@ async function startBox(ctx, sup, python) {
       hostToken: ctx.hostToken,
       claudeBinDir: hostenv.claudeBinDir(ctx.packaged),
       userPathDeps: hostenv.userPathDeps(ctx.packaged),
+      mise: miseBin(ctx.packaged),
     });
     const key = boxKey(row.box_id);
     if (sup.runners.has(key)) await sup.removeRunner(key); // the one that exited
@@ -212,4 +235,4 @@ async function startBox(ctx, sup, python) {
   return up;
 }
 
-module.exports = { BOX_ARGS, BOX_INHERITED, CLEAR_ARGS, boxKey, isBoxKey, boxSpec, clearWorktrees, ensureBox, startRunner };
+module.exports = { BOX_ARGS, BOX_INHERITED, CLEAR_ARGS, boxKey, isBoxKey, boxSpec, clearWorktrees, ensureBox, miseBin, runtimeStore, startRunner };

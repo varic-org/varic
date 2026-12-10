@@ -92,6 +92,27 @@ def _probing(argv: list) -> bool:
     return step[0] in _PROBING or step[:2] == ('docker', 'info')
 
 
+#: Lines that say nothing about why a command failed: pip's notices, progress bars and counters.
+_NOISE = re.compile(
+    r'^(?:\[notice\]|notice:|note:|hint:|npm notice|npm warn|warning:|.*[━█]{3,}'
+    r'|\s*[#=.>|\-\s]*\d+(?:\.\d+)?\s*%|\s*(?:Downloading|Collecting|Building wheel|Installing|Preparing|Using cached|Resolving|'
+    r'Requirement already)\b|[\s━─#=>.|-]*$)',
+    re.I,
+)
+_ERROR = re.compile(
+    r'\b(?:\w*Error|\w*Exception|error|traceback|fatal|failed|cannot|could not|not found)\b', re.I
+)
+
+
+def failure_line(output: str) -> str:
+    """The line that says why: the last error or exception line, else the last line that is not
+    a notice or progress, else the last line."""
+    lines = [ln.strip() for ln in (output or '').splitlines() if ln.strip()]
+    said = [ln for ln in lines if not _NOISE.match(ln)]
+    fallback = said[-1] if said else lines[-1] if lines else ''
+    return next((ln for ln in reversed(said) if _ERROR.search(ln)), fallback)
+
+
 class Budget:
     """One message's limits. `hold()`/`resume()` bracket time spent waiting on the person."""
 
@@ -235,7 +256,7 @@ class Budget:
             # Asking what is installed is not an attempt at anything.
             return text, {'diagnosis': diag} if diag else {}
         step = _step(argv)
-        last = next((ln.strip() for ln in reversed(output.splitlines()) if ln.strip()), '')
+        last = failure_line(output)
         # The cause, not the class: a second port taken after the first was freed is progress.
         cause = (
             diag.get('key') or diag['cls']

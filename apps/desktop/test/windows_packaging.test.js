@@ -142,10 +142,10 @@ test('the CLI gate refuses a bundled CLI that runs but is not at its pin', (t) =
 });
 
 test('the CLI gate\'s pins are cli_versions.env\'s, the file every plane reads', (t) => {
-  assert.deepEqual(Object.keys(cliPins()), ['claude', 'codex', 'pi', 'rg', 'fd']);
+  assert.deepEqual(Object.keys(cliPins()), ['claude', 'codex', 'pi', 'rg', 'fd', 'mise']);
   const file = path.join(tmp(t, 'varic-pins-'), 'cli_versions.env');
-  fs.writeFileSync(file, '# c\nCLAUDE_VERSION="1.0.0"\nCODEX_VERSION="2.0.0"\nAGENT_PI_VERSION="4.0.0"\nAGENT_RG_VERSION="5.0.0"\nAGENT_FD_VERSION="6.0.0"\n');
-  assert.deepEqual(cliPins(file), { claude: '1.0.0', codex: '2.0.0', pi: '4.0.0', rg: '5.0.0', fd: '6.0.0' });
+  fs.writeFileSync(file, '# c\nCLAUDE_VERSION="1.0.0"\nCODEX_VERSION="2.0.0"\nAGENT_PI_VERSION="4.0.0"\nAGENT_RG_VERSION="5.0.0"\nAGENT_FD_VERSION="6.0.0"\nMISE_VERSION="2026.1.2"\n');
+  assert.deepEqual(cliPins(file), { claude: '1.0.0', codex: '2.0.0', pi: '4.0.0', rg: '5.0.0', fd: '6.0.0', mise: '2026.1.2' });
   fs.writeFileSync(file, 'CLAUDE_VERSION="1.0.0"\n');
   assert.throws(() => cliPins(file), /no CODEX_VERSION/);
 });

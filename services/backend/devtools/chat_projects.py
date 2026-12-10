@@ -7,10 +7,13 @@ is already a Varic project, its checkout is on a box (or, in the desktop app, th
 computer), and the same `box_code` reader that reads the open project reads it — no
 GitHub at all.
 
-THE TICK IS THE OPT-IN. The composer's Sources picker lists the workspace's other projects
-as `project-<id>` rows beside the connections; they are OFF until ticked (`selected` is the
-send's list, never a default), because every ticked project is a line in the prompt and a
-name the model may route a call to.
+EVERY PROJECT IS ON UNTIL UNTICKED (2026-12-09, the owner's call). The composer's Sources
+picker lists the workspace's other projects as `project-<id>` rows above the connections; a
+send that says nothing (`sources` absent) reads every one whose box is online. Each ticked
+project is a line in the prompt and a name the model may route a call to.
+
+ON THE DESKTOP the team's cloud projects are rows too, `project-team-<id>`, read on their box
+through the Varic server (`team_projects`). This computer never holds their code.
 
 WHO MAY READ WHAT is `Project.access_q` — the rule every project route reads. A ticked id
 the person cannot reach is a 400 naming it, before a conversation is minted, exactly like
@@ -22,9 +25,13 @@ a foreign connection id (`chat_sources.selection`).
 
 from __future__ import annotations
 
+import logging
+
 from ninja.errors import HttpError
 
 from . import box_code
+
+log = logging.getLogger('varic.devtools.chat_projects')
 
 PREFIX = 'project-'
 
@@ -41,10 +48,10 @@ ARG_DESCRIPTION_REQUIRED = 'The project to read — one of: {names}.'
 
 
 def split(requested):
-    """`(project_ids, connection_ids)` off the send's `sources`. `None` stays `None` for the
-    connections (every one) and is NO project: projects are never on by default."""
+    """`(project_ids, connection_ids)` off the send's `sources`. `None` stays `None` for both:
+    every connection, and every project online."""
     if requested is None:
-        return [], None
+        return None, None
     projects, rest = [], []
     for item in requested:
         text = str(item).strip()
@@ -53,6 +60,35 @@ def split(requested):
         else:
             rest.append(item)
     return projects, rest
+
+
+def row_id(p) -> str:
+    """The picker's id for a project: `project-<id>`, a team one's `project-team-<id>`."""
+    return f'{PREFIX}{p.id}'
+
+
+def listed(user, workspace, exclude=None):
+    """`(projects, unreached)`: this workspace's readable projects, then -- on the desktop --
+    the team's cloud ones (`team_projects.rows`), and the team server's name when it did not
+    answer."""
+    from . import team_projects
+
+    own = list(readable(user, workspace, exclude))
+    team, unreached = team_projects.rows(exclude)
+    return [*own, *team], unreached
+
+
+def online(p) -> bool:
+    """Can this project's code be read now: its box answers (a team one, as its server said).
+    Every turn asks it of every project by default, so a check that cannot be made reads as
+    offline -- that project is left out -- and never fails the turn."""
+    if hasattr(p, 'online'):
+        return bool(p.online)
+    try:
+        return box_code.online(p.box)
+    except Exception as exc:  # noqa: BLE001 -- the channel's failure is not the turn's
+        log.warning('box check failed for project=%s: %s', p.id, exc)
+        return False
 
 
 def readable(user, workspace, exclude=None):
@@ -68,14 +104,20 @@ def readable(user, workspace, exclude=None):
 
 
 def resolve(user, workspace, wanted, exclude=None):
-    """The ticked projects, in order — or a 400 naming every id that is not readable."""
-    if not wanted:
+    """The ticked projects, in order -- or a 400 naming every id that is not readable.
+    `None` is every listed project that is online. A team project ticked while its server
+    did not answer is left out (the turn still runs on the rest), never a 400."""
+    if wanted is not None and not wanted:
         return []
-    have = {f'{PREFIX}{p.id}': p for p in readable(user, workspace, exclude)}
-    missing = [w for w in wanted if w not in have]
+    rows, unreached = listed(user, workspace, exclude)
+    if wanted is None:
+        return [p for p in rows if online(p)]
+    have = {row_id(p): p for p in rows}
+    team = f'{PREFIX}team-'
+    missing = [w for w in wanted if w not in have and not (unreached and w.startswith(team))]
     if missing:
         raise HttpError(400, UNKNOWN_PROJECT.format(ids=', '.join(missing)))
-    return [have[w] for w in dict.fromkeys(wanted)]
+    return [have[w] for w in dict.fromkeys(wanted) if w in have]
 
 
 def ticked(user, workspace, project, requested):
@@ -113,12 +155,21 @@ def labels(projects, taken=()):
     return out
 
 
+def _reader_for(p):
+    """A project's code reader: its box's, or a team project's through its server."""
+    from . import team_projects
+
+    if isinstance(p, team_projects.TeamProject):
+        return team_projects.TeamProjectReader(p)
+    return box_code.reader_for(p)
+
+
 class ChatCode:
     """The turn's code reader across the open project and the ticked ones."""
 
     def __init__(self, home, others):
         self.home = home
-        self.others = {label: box_code.reader_for(p) for label, p in others.items()}
+        self.others = {label: _reader_for(p) for label, p in others.items()}
         self.projects = dict(others)
         self.read_from: set[str] = set()
 
@@ -243,4 +294,8 @@ def turn_code_tools(project, others, definitions, no_code_tools):
         return code_tools(definitions, others)
     if not others:
         return list(no_code_tools)
-    return [*code_tools(definitions, others, required=True), *no_code_tools]
+    # `definitions` already carries the non-code tools: each name once, or Claude refuses
+    # the whole turn ("Tool names must be unique").
+    tools = code_tools(definitions, others, required=True)
+    named = {t['name'] for t in tools}
+    return [*tools, *(t for t in no_code_tools if t['name'] not in named)]

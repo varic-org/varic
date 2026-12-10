@@ -33,7 +33,7 @@ from __future__ import annotations
 from django.db import transaction
 from django.db.models import Q
 
-from . import box_code, host_work
+from . import box_code, branch_truth, host_work
 from .models import HostWork, Project, WorkerHost
 
 Kind = HostWork.Kind
@@ -100,7 +100,7 @@ def start(project, target) -> HostWork:
         if active is not None:
             raise MoveRefused(COPYING_NOW.format(box=_name(active)))
         return host_work.enqueue(
-            project, kind=Kind.CLONE, ref=project.default_branch or 'main', pinned_to=target
+            project, kind=Kind.CLONE, ref=branch_truth.known(project), pinned_to=target
         )
 
 
@@ -198,7 +198,7 @@ def ensure_code(project, *, missing: bool = False) -> HostWork | None:
     if not missing and _has_code(project, project.box_id):
         return None
     return host_work.enqueue(
-        project, kind=Kind.CLONE, ref=project.default_branch or 'main', pinned_to=project.box
+        project, kind=Kind.CLONE, ref=branch_truth.known(project), pinned_to=project.box
     )
 
 

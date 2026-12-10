@@ -46,6 +46,9 @@ def install_stub(binhome, py, worker_text, stub_dir):
 
 def chat(api, pid, message, **body):
     path = f'/chat/stream/?project_id={pid}'
+    # Nothing ticked unless a turn says so: every project is on by default (R738), and these
+    # turns are about THIS project's folder, not the workspace's others.
+    body.setdefault('sources', [])
     return sse.Stream(api, path, {'message': message, 'model': MODEL, **body})
 
 

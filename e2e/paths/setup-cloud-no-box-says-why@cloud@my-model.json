@@ -9,18 +9,13 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Workspace and account settings"
+   "name": "Teams & account"
   },
   {
    "action": "press",
    "arg": [
     "Escape"
    ]
-  },
-  {
-   "action": "click",
-   "role": "button",
-   "name": "Back to workspace"
   },
   {
    "action": "click",

@@ -91,11 +91,11 @@ test('the workspace switcher\'s button names the row it checks, and prints the h
 })
 
 test('settings prints the hosted address in the rail and on the Account pane', () => {
-  const page = read('../src/pages/SettingsPage/index.tsx')
+  const page = read('../src/pages/DevToolsPage/TeamTab/index.tsx')
   assert.match(page, /const email = shownEmail\(hasCloudAccount\(\), useCloudAccount\(\), me\?\.email \?\? ''\)/)
   assert.match(page, /railRow\('account', 'Account', email \|\| undefined\)/)
   assert.match(page, /<AccountPane me=\{me\} email=\{email\} workspaces=\{workspaces\} \/>/)
-  const pane = read('../src/pages/SettingsPage/AccountPane.tsx')
+  const pane = read('../src/pages/DevToolsPage/TeamTab/AccountPane.tsx')
   assert.match(pane, /<InfoRow label="Email" value=\{email \|\| '—'\} mono divider=\{false\} \/>/)
   assert.doesNotMatch(pane, /me\?\.email/)
 })

@@ -80,7 +80,7 @@ def selection(project, requested, workspace=None):
 def github_for(project, selected, workspace=None, taken=()):
     """`(server, unreached, brief)` — the connected GitHub account as this turn's built-in,
     read-only source (`agentbuilder.integrations.github_chat`); `(None, [], '')` when there
-    is none, it is switched off, or the person unticked it.
+    is none, it is switched off, or the person did not tick it (off by default).
 
     WHOSE ACCOUNT is `credresolve.resolved_github`'s answer — the one every other GitHub
     action in this scope takes — so chat reads as exactly the account the scope acts as. Its
@@ -104,7 +104,9 @@ def github_for(project, selected, workspace=None, taken=()):
         return _team_github_for(project, selected, taken)
     if found.connection_id is None:
         return None, [], ''
-    if selected is not None and str(found.connection_id) not in selected:
+    # OFF UNTIL TICKED (2026-12-09, the owner's call): a send that names no sources reads the
+    # projects, not GitHub's org-wide search. `None` is that send.
+    if selected is None or str(found.connection_id) not in selected:
         return None, [], ''
     row = visible(project, workspace).filter(pk=found.connection_id).first()
     if row is None:
@@ -133,7 +135,7 @@ def _team_github_for(project, selected, taken=()):
     from . import team_github
 
     team = _team(project)
-    if not team or (selected is not None and team['id'] not in selected):
+    if not team or selected is None or team['id'] not in selected:  # off until ticked
         return None, [], ''
     name = team['label']
     if name in taken:

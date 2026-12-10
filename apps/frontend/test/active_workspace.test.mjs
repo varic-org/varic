@@ -47,7 +47,7 @@ test('every workspace page asks the one resolver, not `is_active` alone', () => 
     '../src/hooks/useActiveWorkspaceId.ts',
     '../src/pages/DevToolsPage/WorkspaceBoxes/index.tsx',
     '../src/pages/DevToolsPage/index.tsx',
-    '../src/pages/SettingsPage/index.tsx',
+    '../src/pages/DevToolsPage/TeamTab/index.tsx',
     '../src/design-system/components/WorkspaceSwitcher.tsx',
   ]) {
     const src = read(rel)

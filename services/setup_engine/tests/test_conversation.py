@@ -21,6 +21,7 @@ from setup_engine import conversation
 from setup_engine.conversation import DONE, PAUSED, WAITING, Conversation
 from setup_engine.home_harness import isolate_home
 from setup_engine.prose import question_in
+from setup_engine.turns import NO_RESULT_NUDGE
 
 _VERIFIED = (
     '# How to run\n\nsteps\n\n```setup-result\n'
@@ -119,14 +120,18 @@ class ConversationTest(_Harness, unittest.TestCase):
         self._wait('done')
         self.assertIn({'write': '.env', 'bytes': len('PORT=5174\n')}, conv.shell.log)
         self.assertEqual(len(self.sessions), 1, 'the message restarted the run')
-        self.assertEqual(len(self.sessions[0].prompts), 1, 'the note waited for the turn to end')
+        # The note reached the turn it was typed in; the only later prompt is Varic's nudge
+        # for a turn that did work and gave no result block.
+        later = self.sessions[0].prompts[1:]
+        self.assertEqual(later, [NO_RESULT_NUDGE], 'the note waited for the turn to end')
 
     def test_a_yes_runs_the_command_in_the_same_call_without_a_rerun(self):
         replies = []
 
         def script(s, prompt):
-            text, is_error = s.shell.call('run', {'argv': ['bash', '-c', 'echo hi']})
-            replies.append((text, is_error))
+            if len(s.prompts) == 1:
+                text, is_error = s.shell.call('run', {'argv': ['bash', '-c', 'echo hi']})
+                replies.append((text, is_error))
             return 'done'
 
         conv = self._conv(script)
@@ -141,7 +146,7 @@ class ConversationTest(_Harness, unittest.TestCase):
         self.assertFalse(is_error, text)
         self.assertIn('hi', text)
         self.assertEqual(len(self.sessions), 1)
-        self.assertEqual(len(self.sessions[0].prompts), 1)
+        self.assertEqual(len(replies), 1, 'the yes re-ran the turn')
 
     def test_an_unanswered_ask_leaves_the_run_waiting_and_a_late_answer_is_the_next_message(self):
         def script(s, prompt):

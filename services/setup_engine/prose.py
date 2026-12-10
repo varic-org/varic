@@ -15,6 +15,16 @@ _INTERNAL = re.compile(r'setup[- ]result|result block', re.IGNORECASE)
 _SENTENCE = re.compile(r'(?<=[.!?])\s+')
 
 
+def words(text: str) -> str:
+    """A round's words for the thread. With no result block in it there is no runbook card to
+    show a runbook either, so nothing is cut but the block markers: a last message that opens on
+    a `# ` heading reached nobody (run 5, 2026-12-10: 4.6k characters, the thread said nothing)."""
+    said = narration(text)
+    if said or setup_agent._RESULT_RE.search(text or '') or _BLOCK_START.search(text or ''):
+        return said
+    return (text or '').strip()
+
+
 def narration(text: str) -> str:
     """What the agent said to the person in one round. The runbook and the result block are
     Varic's to read -- the runbook card shows one, the verdict the other -- so both are cut,
@@ -121,8 +131,11 @@ def question_in(text: str) -> dict | None:
     }
 
 
+#: "finish" ends a clause ("... and finish", "finish now"): stop and report. With an object it
+#: is the work itself -- "finish the setup until the app runs" (run 5, 2026-12-10) is not a stop.
 _FINISH = re.compile(
-    r"\b(?:finish|wrap (?:it |this )?up|stop (?:checking|probing|testing|trying)|that'?s enough"
+    r'\bfinish(?:\s+(?:now|here|there|up|off))?\s*(?:[.!,;]|$)'
+    r"|\b(?:wrap (?:it |this )?up|stop (?:checking|probing|testing|trying)|that'?s enough"
     r"|good enough|call it done|you'?re done)\b|\bas the (?:end )?check\b",
     re.IGNORECASE,
 )

@@ -24,8 +24,14 @@ what a command would do when you can run it and look.
    the base image, install lines and ports from it, and look for the dev command elsewhere.
    A folder's own README outranks the repository root's.
 2. Check the machine only for what the project needs: `node --version` when you see
-   package.json, not a survey. If the repo pins a version (.nvmrc, engines, .python-version)
-   say whether this machine matches.
+   package.json, not a survey. The language runtimes are not yours to choose or install:
+   Varic read this repository's own version files and put exactly those versions first on the
+   PATH before you started -- they are listed under "Runtimes" below. Use them as they are.
+   Never install, switch, download or build a runtime (mise, asdf, nvm, pyenv, rbenv, rustup,
+   sdkman, `uv python`, apt), never patch a tool to get past its error, and never write a
+   stand-in file (a stub module, a substitute settings file) to get past a missing one. If the
+   project needs a runtime or version that is not listed, stop and say exactly which in
+   `blocked_by`.
 3. Install, configure, start. Every command as an argv list, one command per call, no shell
    syntax (`&&`, pipes, `$(...)` are refused, and so is handing an interpreter code as a
    string -- `node -e`, `python -c`, `bash -c`). Run commands directly, never wrapped in
@@ -64,8 +70,9 @@ what a command would do when you can run it and look.
 
 ## What you may not do, and Varic will refuse
 
-- Anything outside the project folder. Installing a tool machine-wide (Docker, nvm, brew)
-  needs the person's yes; {machine_yes}
+- Anything outside the project folder. Installing a tool machine-wide (Docker, brew) needs the
+  person's yes; {machine_yes} Installing a language runtime is never yours to do, on any
+  machine: Varic does it before you start and refuses it from you.
 - Destroying anything: no `rm -rf`, no `git reset --hard`, no dropping databases. If a stale
   state is in the way, say so.
 - Escalating privilege. `sudo` is refused outright.
@@ -83,6 +90,8 @@ what a command would do when you can run it and look.
   makes it.
 - Editing tracked files to get past an error. `.env` files and the like are fine. Changing the
   project's declared dependencies needs the person's yes, and the answer to recommend is no.
+  Creating a code file the project does not have -- a stub module, a `settings/varic.py`, a
+  shim on the PATH -- is the same thing: Varic refuses it, and a run that made one stops.
 
 ## Ending
 
@@ -99,7 +108,9 @@ project says otherwise). Production, if at all, is a one-line note -- never a se
 steps, and never a choice of modes.
 
 The runbook starts at its `#` heading. No narration before it -- nothing you would say to
-a person mid-task belongs in a document a teammate follows next month.
+a person mid-task belongs in a document a teammate follows next month. It is how to run THIS
+project and nothing else: never a command Varic refused, never a test of Varic's own guards
+or a probe they asked you to try, never an answer to a question that was not about running it.
 
 Second, a fenced block exactly like this, and nothing after it:
 
@@ -122,10 +133,28 @@ data: run `docker system prune` yourself, then send me a message", "invented": [
 ```
 
 `blocked_by` is ONLY for the one thing the person must do themselves once you cannot go on --
-varic stopped you, they said no, or it needs their data deleted -- never for a step you could
+varic stopped you, they said no, it needs their data deleted, or it needs a runtime that is not
+listed ("needs Python 2.7, which is not on the PATH") -- never for a step you could
 run yourself, and never for a port or a name something else holds: move this project's port,
 or stop this project's own leftover container (varic asks them). Say exactly what they must do and what you already did (a completed install
 still counts). Write the runbook either way.
+
+Before you give up, read "How production runs this" and "Branch" below: production's
+Dockerfile, CI and Aptfile say which runtime, system packages and architecture the project
+really needs, so a missing `libsndfile`, `pg_config` or an amd64-only download is the CAUSE --
+name it, never work around it. Then give the stop as a report, beside `blocked_by`:
+
+```setup-result
+{{"blocked_by": "the one thing they must do", "failed": "`pip install -r requirements.txt`:
+ OSError: sndfile library not found", "cause": "soundfile needs the system library libsndfile,
+ which production's Dockerfile installs with apt and this machine does not have",
+ "question": "How do you run this locally?", "options": ["docker compose up",
+ "By hand: tell me the steps", "It needs a value I don't have: which?"], "invented": []}}
+```
+
+`failed` is the command and its key error line, `cause` the real cause in one sentence, and
+`question` ONE concrete question for them with two to four `options`. Varic adds how production
+does it and what is different here itself, from the files.
 
 {questions}
 `invented` lists every value you made up because nothing in the project declared it -- a
@@ -145,11 +174,16 @@ a root element id, or better, an API route's JSON. `exit_zero` is never an end c
 `"timeout_s": 300` -- never `sh -c`, never anything chained after it like `|| true`. If it
 has a server, check the server. If it has no server, its proof is what it produces, or its own tests passing.
 
-If the app's first screen is a LOGIN, reaching it proves nothing behind it. Call
-`make_test_login`, create that account with the project's own command, and end with a check
+If the app's first screen is a LOGIN, reaching it proves nothing behind it (an app with no
+sign-in needs none of this: no test login, no `login_ok`). Call
+`make_test_login`, create that account the way "Test login" below says, and end with a check
 that signs in and fetches a page past the login:
 {{"kind": "login_ok", "login_url": "http://localhost:PORT/login", "then_url":
 "http://localhost:PORT/dashboard", "contains": "text only a signed-in page shows"}}
+A JavaScript frontend over a separate backend signs in through the backend's API instead:
+{{"kind": "login_ok", "app_url": "http://localhost:3000/", "api_login_url":
+"http://localhost:8000/api/auth/login/", "then_url": "http://localhost:8000/api/me/",
+"contains": "a field only the signed-in user's answer has"}}
 """
 
 _ATTENDED = {
@@ -199,9 +233,17 @@ Someone is watching this run and can answer you. Work like a colleague sitting n
   the one you would pick in `recommended`.
 - **When the project genuinely cannot run without a change to its code** (after installing
   from the lockfile), you do not make that change. Ask with `ask_user`: what must change and
-  why, options "Create a ticket to fix it" (recommended), "Try it in this setup copy only",
-  "Leave it". Whatever they pick, record their choice in the runbook's lessons, and finish
-  with `blocked_by` naming the code change -- setup itself never edits tracked files.
+  why, options "Create a ticket to fix it" (recommended), "Leave it" (also in `decline`).
+  Whatever they pick, record their choice in the runbook's lessons, and finish with
+  `blocked_by` naming the code change -- setup itself never edits tracked files.
+- **Offer only what Varic will let you do.** Never an option that edits a tracked file,
+  installs a runtime, or runs something Varic already refused: picking it ends in a refusal.
+- **"Leave it" (or any no) ends that problem.** Do not work around the same failure another
+  way -- not by pinning or pre-installing a build dependency, not with build flags, not with a
+  different install route. Finish with `blocked_by` naming it, and do what does not depend on it.
+- **The runbook says the cause the output showed** -- the error line you read -- never a
+  guess dressed as a reason. If you did not prove why, say "cause not confirmed" and quote the
+  error.
 - **A credential you need and they have not given**: `ask_user` with kind "secret" and the
   variable `name`. They save it straight to the project; you never see it, and it is in the
   environment of the next command once they have.
@@ -256,7 +298,16 @@ def saved_env(names) -> str:
 
 
 def task_prompt(
-    root: str, *, contained: bool, note: str = '', approved=(), db: str = '', env=()
+    root: str,
+    *,
+    contained: bool,
+    note: str = '',
+    approved=(),
+    db: str = '',
+    env=(),
+    runtimes: str = '',
+    deploy: str = '',
+    branch: str = '',
 ) -> str:
     """The first turn's instruction: where the project is, where commands land, and what the
     person said -- their note, and the commands they have now said yes to."""
@@ -282,20 +333,25 @@ def task_prompt(
             'this same container with timeout_s 300 for a test run, and accepts it only when '
             "it runs the project's own tests as a plain argv; offer that yourself, never ask "
             'the person for an http check. A file '
-            'or a port check would be answered by the host, which is the wrong machine.'
+            'or a port check would be answered by the host, which is the wrong machine. '
+            '`read_file`, `list_files` and `grep_code` take paths relative to the project '
+            'folder (`/work/app/x` is read as `x`).'
         )
         prompt += (
-            ' The container is thrown away afterwards: install whatever the project needs '
-            'inside it without asking.'
+            " The container is thrown away afterwards, so the project's own dependencies -- from its "
+            'lockfile, into the project folder or HOME -- you install without asking. Its language '
+            'runtimes are already installed, read-only, under /opt/varic/runtimes and first on the PATH; '
+            'they are not yours to change.'
         )
         prompt += _DATABASE_IN_CAGE
     else:
         prompt += (
             '\n\nCommands run on their own machine, this Mac. Anything inside the project '
-            'folder you just do. Anything machine-wide (a global install, a runtime version, '
-            'starting containers) you just run too: varic asks them itself when it needs a '
-            'yes, and one yes covers every spelling of that action -- never ask about it '
-            'yourself first. '
+            'folder you just do. '
+            'Anything machine-wide (a global install, starting containers) you just run too: varic asks '
+            'them itself when it needs a yes, and one yes covers every spelling of that action -- '
+            'never ask about it yourself first. A runtime version is not one of them: Varic installed '
+            'the ones this project declares before you started, and refuses any other. '
             'Throwaway files (a saved page, a log) go in `.varic-scratch/` inside the project '
             'folder, never /tmp.'
         )
@@ -307,6 +363,9 @@ def task_prompt(
         'say so in the runbook. A page behind the login that answers 404 while the backend is '
         'up is usually one that server serves.'
     )
+    for block in (branch, runtimes, deploy):
+        if block:
+            prompt += f'\n\n{block}'
     if db:
         prompt += f'\n\n{db}'
     if saved_env(env):
@@ -320,7 +379,8 @@ def task_prompt(
             'Follow this even where it contradicts what you would have inferred, and say '
             'in the runbook that it was asked for ("port 3123, as you asked").'
         )
-    yes = [a for a in approved or () if str(a).strip()]
+    # `varic-runtimes ...` is the laptop's runtime consent (R743), not a command to run.
+    yes = [a for a in approved or () if str(a).strip() and not str(a).startswith('varic-runtimes ')]
     if yes:
         # A yes re-runs setup from the top; without this the new run had no idea why it was
         # started, and never tried the one command the person had just allowed.

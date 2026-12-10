@@ -5,10 +5,11 @@ read-only box transport, with the real `host_agent` git executor on a real repos
 which branch new work starts from, and stores it on `Project.default_branch`: the field the
 runner is handed as `default_branch` on `GET /runner/credentials/` (C4) and forks from.
 
-  * origin's recorded HEAD wins; then a local `master` or `main`; then the branch checked out;
+  * origin's recorded HEAD wins; else the branch checked out -- never a guessed `master` or
+    `main` (setup then confirms what is checked out: `setup_branch`);
   * a repository with no commit yet stores the branch its first commit will land on;
-  * a detached HEAD on a repository with neither `master` nor `main` stores `main`, the
-    model's default: the folder names nothing, and create does not fail;
+  * a detached HEAD with no origin HEAD names nothing: the branch stays unlearned ('' on the
+    wire, the column's placeholder untouched), and create does not fail;
   * a `default_branch` sent with the create wins over what the folder says;
   * the folder is not changed by being asked;
   * hosted never opens a path, and keeps `main`.
@@ -27,6 +28,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
+from .. import branch_truth
 from ..models import DevToolsTicket, Project, RunnerToken
 from .test_box_inproc import _git
 
@@ -64,10 +66,9 @@ class _Folder(TestCase):
         }
         res = self.client.post('/api/devtools/projects/', body, content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(
-            res.json()['default_branch'], Project.objects.get(pk=res.json()['id']).default_branch
-        )
-        return Project.objects.get(pk=res.json()['id'])
+        project = Project.objects.get(pk=res.json()['id'])
+        self.assertEqual(res.json()['default_branch'], branch_truth.known(project))
+        return project
 
 
 @tag('desktop')
@@ -85,19 +86,21 @@ class TheFoldersDefaultBranchIsRecorded(_Folder):
         _git(repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop')
         self.assertEqual(self.create(repo).default_branch, 'develop')
 
-    def test_a_feature_branch_checked_out_does_not_become_the_default(self):
+    def test_with_no_origin_head_the_checked_out_branch_is_recorded_never_a_guessed_main(self):
         repo = self.repo('main')
         _git(repo, 'checkout', '-q', '-b', 'feat/wip')
-        self.assertEqual(self.create(repo).default_branch, 'main')
+        project = self.create(repo)
+        self.assertEqual((project.default_branch, project.branch_from), ('feat/wip', 'folder'))
+        self.assertIsNone(project.branch_confirmed_at)  # setup asks before it runs
 
     def test_a_repository_with_no_commit_records_its_unborn_branch(self):
         self.assertEqual(self.create(self.repo('fresh', commit=False)).default_branch, 'fresh')
 
-    def test_a_detached_head_with_no_usual_branch_keeps_main_and_create_succeeds(self):
+    def test_a_detached_head_names_nothing_and_create_succeeds(self):
         repo = self.repo('trunk')
         _git(repo, 'checkout', '-q', '--detach')
         _git(repo, 'branch', '-q', '-D', 'trunk')
-        self.assertEqual(self.create(repo).default_branch, 'main')
+        self.assertEqual(branch_truth.known(self.create(repo)), '')
 
     def test_a_branch_named_in_the_create_wins_over_the_folder(self):
         project = self.create(self.repo('master'), default_branch='release')

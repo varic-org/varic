@@ -95,9 +95,9 @@ test('the empty state fits the chat it is in: workspace or project, server or th
 test('the Done button is gone — ticks apply live, so a confirm button was decoration', () => {
   const src = read(PICKER)
   assert.doesNotMatch(src, />\s*Done\s*</, 'the popover still offers a Done button')
-  assert.equal((src.match(/onClick/g) ?? []).length, 2,
-    'the popover has grown a third click target — it has exactly two: the Integrations door '
-    + 'and the select-all toggle')
+  assert.equal((src.match(/onClick/g) ?? []).length, 3,
+    'the popover has grown a click target — it has exactly three: the Integrations door, '
+    + 'the select-all toggle, and Try again when the team server did not answer')
 })
 
 test('a row stacks name over host, so it reads at a glance and the row has height', () => {
@@ -123,7 +123,7 @@ test('the list scrolls, and the header and footer stay put outside it', () => {
   assert.ok(src.indexOf("Answer using'") !== -1 || src.indexOf('>Answer using<') !== -1)
   assert.ok(src.indexOf('>Answer using<') < scroller,
     'the header scrolled away with the list')
-  assert.ok(src.indexOf('All on by default') > close,
+  assert.ok(src.indexOf('{defaultsLine(sources)}') > close,
     'the footer is inside the scroller — it must stay visible')
 })
 

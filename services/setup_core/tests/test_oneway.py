@@ -69,11 +69,13 @@ ALLOWED_STDLIB = {
     'shutil',
     'signal',
     'socket',
+    'stat',
     'subprocess',
     'sys',
     'tempfile',
     'threading',
     'time',
+    'tomllib',
     'typing',
     'unittest',
     'urllib',
@@ -87,6 +89,11 @@ ALLOWED_STDLIB = {
 # are stdlib and both only read. Widening this set is allowed; widening it silently is not.
 # `html` was added for `predicates_login.py` (2026-09-29): `login_ok` reads the login form a
 # page serves (`html.parser`) to fill it in, CSRF token included. Stdlib, parse-only.
+# `tomllib` and `stat` were added for `runtimes_files.py` (2026-12-09, R743): the runtime a
+# repository declares is read from its own pyproject/Pipfile/Cargo/rust-toolchain/mise TOML, as
+# data, and every file is `lstat`ed first so a symlink is never followed. `tomllib` is imported
+# under `try/except ImportError` (3.10 has none; a restricted line reader stands in). Both are
+# stdlib and only read.
 # `atexit` was added for `proc.py` (2026-09-28): a service sits in its own session, so nothing
 # takes it down with the process that started it; `stop_all` runs at exit so its port is freed.
 

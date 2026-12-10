@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent } from 'react'
 import { Box, Button, Field, Flex, Input, Modal, Text } from '@varic/ui'
-import { devtoolsService } from '../../services'
-import type { WorkspaceInvitation } from '../../services/devtoolsService'
+import { devtoolsService } from '../../../services'
+import type { WorkspaceInvitation } from '../../../services/devtoolsService'
 import { CopyInviteLink } from './CopyInviteLink'
-import { extractError } from '../../utils/apiError'
+import { extractError } from '../../../utils/apiError'
 
 // ── Address handling ─────────────────────────────────────────────────────────
 

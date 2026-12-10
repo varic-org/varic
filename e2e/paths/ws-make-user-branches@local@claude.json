@@ -9,11 +9,6 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Back to workspace"
-  },
-  {
-   "action": "click",
-   "role": "button",
    "name": "Projects"
   },
   {

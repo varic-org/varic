@@ -1,6 +1,6 @@
 
 
-type Tab = 'setup' | 'tickets' | 'agents' | 'workflows' | 'skills' | 'integrations' | 'chat' | 'streams' | 'models' | 'runner' | 'settings' | 'projects'
+type Tab = 'setup' | 'tickets' | 'agents' | 'workflows' | 'skills' | 'integrations' | 'chat' | 'streams' | 'models' | 'runner' | 'team' | 'settings' | 'projects'
 
 // TWO rails, chosen by whether a project is open (the workspace-scope restructure).
 // The WORKSPACE rail holds what belongs to the whole workspace — the project list first, then
@@ -18,15 +18,18 @@ type Tab = 'setup' | 'tickets' | 'agents' | 'workflows' | 'skills' | 'integratio
 // 'models' is gone from both rails: every AI account, My model included, lives in ONE place —
 // Settings › AI providers (a project's own: its Settings › AI). It stays in the Tab union and
 // TAB_LABELS so `?tab=models` resolves to a redirect (navigation.ts `modelsTabRedirect`).
-const WORKSPACE_RAIL: Tab[] = ['projects', 'chat', 'agents', 'skills', 'integrations', 'runner', 'settings']
-const PROJECT_RAIL: Tab[] = ['streams', 'chat', 'workflows', 'settings']
+// 'team' (Teams & account) sits on BOTH rails, above Settings, but it is the workspace's: from
+// a project it opens the workspace's page (navigation.ts `selectCapability`), so a project
+// address never names it.
+const WORKSPACE_RAIL: Tab[] = ['projects', 'chat', 'agents', 'skills', 'integrations', 'runner', 'team', 'settings']
+const PROJECT_RAIL: Tab[] = ['streams', 'chat', 'workflows', 'team', 'settings']
 
 // Every tab either rail shows, in one list: what has a panel in the shell.
-const CAPABILITIES: Tab[] = ['chat', 'streams', 'agents', 'workflows', 'skills', 'projects', 'integrations', 'runner', 'settings']
+const CAPABILITIES: Tab[] = ['chat', 'streams', 'agents', 'workflows', 'skills', 'projects', 'integrations', 'runner', 'team', 'settings']
 
 /** The tabs a project's own address may name. Everything else on a project address is a
  *  workspace thing, and navigation.ts sends it to the workspace (`workspaceTabRedirect`). */
-const PROJECT_TABS: Tab[] = [...PROJECT_RAIL, 'setup']
+const PROJECT_TABS: Tab[] = [...PROJECT_RAIL.filter(t => t !== 'team'), 'setup']
 /** The workspace's tabs a project address may NOT name — navigation.ts redirects them to the
  *  workspace. Derived, so the two lists cannot disagree. */
 const WORKSPACE_ONLY_TABS: Tab[] = WORKSPACE_RAIL.filter(t => !PROJECT_TABS.includes(t))
@@ -38,7 +41,7 @@ const tabsFor = (projectId: number | null): Tab[] => (projectId === null ? WORKS
 // Named here rather than spelled as a filter predicate in shell.tsx, because the rail had
 // TWO hand-written predicates that had to stay each other's exact complement: a capability
 // added to neither vanished from the rail entirely, in silence.
-const RAIL_FOOTER: Tab[] = ['runner', 'settings']
+const RAIL_FOOTER: Tab[] = ['runner', 'team', 'settings']
 
 
 // Every tab a URL may name. NOT the same list as CAPABILITIES, and the difference is the
@@ -68,6 +71,7 @@ const TAB_LABELS: Record<Tab, string> = {
   // The machines the workspace runs on, in the words a person uses: never "runner" in user
   // copy. The address stays `?tab=runner`.
   runner: 'Workers',
+  team: 'Teams & account',
   settings: 'Settings',
   projects: 'Projects',
 }
@@ -83,6 +87,15 @@ function projectHref(projectId: number, tab: string | null): string {
 function workspaceHref(tab: Tab, section?: string): string {
   if (tab === 'projects') return '/devtools/projects'
   return `/devtools?tab=${tab}${section ? `&section=${section}` : ''}`
+}
+
+/** Where an old `/settings` link lands: Teams & account, in the shell. The section and the
+ *  rest of the query ride along; a project does not, the tab being the workspace's. */
+function settingsRedirect(search: string): string {
+  const q = new URLSearchParams(search)
+  q.delete('project_id')
+  q.delete('tab')
+  return `/devtools?${new URLSearchParams([['tab', 'team'], ...q])}`
 }
 
 /** The workspace's landing (an address naming nothing): AI Chat while the workspace has no
@@ -104,6 +117,6 @@ function leaveProjectHref(cloudWindow: boolean): string {
 
 export {
   CAPABILITIES, PROJECT_RAIL, PROJECT_TABS, RAIL_FOOTER, REACHABLE_TABS, TAB_LABELS, WORKSPACE_ONLY_TABS, WORKSPACE_RAIL,
-  landingTab, leaveProjectHref, projectHref, railFor, tabsFor, workspaceHref,
+  landingTab, leaveProjectHref, projectHref, railFor, settingsRedirect, tabsFor, workspaceHref,
 }
 export type { Tab }

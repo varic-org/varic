@@ -8,6 +8,8 @@ Run:
     infra/scripts/backend_tests.sh devtools.tests.test_team_pass
 """
 
+import json
+
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
@@ -53,7 +55,15 @@ class TeamPassTests(TestCase):
         )
         self.assertEqual(body['workspace'], {'id': self.ws.id, 'name': self.ws.name})
         self.assertEqual(body['spend_cap_usd'], '25')
-        self.assertNotIn('project', r.content.decode())
+        # Two addresses chat lists and reads the team's projects at -- never a project.
+        self.assertEqual(
+            body.pop('projects'),
+            {
+                'list_url': 'https://varic.test/llm/projects',
+                'read_url': 'https://varic.test/llm/project/read',
+            },
+        )
+        self.assertNotIn('project', json.dumps(body))
         row = JobLlmToken.objects.get()
         self.assertEqual(
             (row.kind, row.user_id, row.workspace_id), ('member', self.user.id, self.ws.id)

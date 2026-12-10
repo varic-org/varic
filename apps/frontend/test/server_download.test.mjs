@@ -112,7 +112,7 @@ test('the page: this origin, the connect link, and no Open button over plain HTT
 
 test('reached from the sign-in footer and Settings › Account, in a browser only', () => {
   assert.match(src('utils/plainBrowser.ts'), /export function isPlainBrowserHost\(\): boolean \{\n  return !isAppBackendHost\(\) && !isCloudWindowHost\(\)\n\}/)
-  for (const f of ['pages/LoginPage.tsx', 'pages/SettingsPage/AccountPane.tsx']) {
+  for (const f of ['pages/LoginPage.tsx', 'pages/DevToolsPage/TeamTab/AccountPane.tsx']) {
     const s = src(f)
     assert.match(s, /href="\/download"/, f)
     assert.match(s, /isPlainBrowserHost\(\)/, f)

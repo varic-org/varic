@@ -70,6 +70,12 @@ _SRC="$(cd "$_HERE/../.." && pwd)"
 # An agent turn with the sandbox off runs its harness CLI on the host: the sandbox image's pins
 # (cli_versions.env AGENT_*; agent.Dockerfile carries the same literals), in their own prefix.
 AGENT_CLIS="/opt/varic-host/agent-clis"
+# The language runtimes setup installs (R743): the store the host owns, filled by a throwaway
+# fill container (the cage image), mounted read-only into every cage. mise is Varic's fetch-and-
+# verify engine for it, never on any PATH. Both go with `varic-box uninstall` (/opt/varic-host,
+# /var/lib/varic-host).
+RUNTIME_STORE="/var/lib/varic-host/runtimes"
+MISE_DIR="/opt/varic-host/mise"
 WORKSPACE_ROOT_DEFAULT="/var/lib/varic-host/workspaces"
 # What the box warms up so a first capture is not also a 1.1G pull. A WARM CACHE STEP, not a
 # gate: with egress open the container pulls its own image if this was skipped.
@@ -195,6 +201,7 @@ phase_clis() {
   ensure_cli codex "$CODEX_PKG" "$CODEX_VERSION"
   agent_clis
   agent_tools
+  runtime_mise
   if command -v gh >/dev/null 2>&1; then
     ok "gh $(gh --version | head -1)"
   elif command -v apt-get >/dev/null 2>&1; then
@@ -275,6 +282,35 @@ agent_tools() {  # rg + fd beside the agent pi: its grep and find run them, and 
     rm -rf "$tmp"
     ok "agent $name -> $ver"
   done
+}
+
+mise_pin() {  # "<cli_versions.env key suffix> <release asset>" for this machine's arch
+  case "$(uname -m)" in
+    aarch64|arm64) echo "LINUX_ARM64 mise-v$MISE_VERSION-linux-arm64-musl" ;;
+    x86_64|amd64) echo "LINUX_X64 mise-v$MISE_VERSION-linux-x64-musl" ;;
+    *) return 1 ;;
+  esac
+}
+
+runtime_mise() {  # the pinned static mise the fill container runs (setup_engine/runtime_install.py)
+  local pin tmp asset
+  read -r pin asset < <(mise_pin) || { bad "no pinned mise for $(uname -m)"; return 1; }
+  local sha_key="MISE_SHA256_$pin" bin="$MISE_DIR/mise-$MISE_VERSION"
+  if [ -x "$bin" ] && [ "$(sha256_of "$bin")" = "${!sha_key}" ]; then
+    ok "mise $MISE_VERSION"
+  else
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/mise" "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/$asset"
+    # The sha256 pinned in cli_versions.env, never a checksum file from the same release.
+    if [ "$(sha256_of "$tmp/mise")" != "${!sha_key}" ]; then
+      rm -rf "$tmp"; bad "$asset does not match $sha_key in cli_versions.env"; return 1
+    fi
+    $SUDO mkdir -p "$MISE_DIR"
+    $SUDO install -m 755 "$tmp/mise" "$bin"
+    rm -rf "$tmp"
+    ok "mise -> $MISE_VERSION"
+  fi
+  $SUDO ln -sfn "$bin" "$MISE_DIR/mise"
 }
 
 # ── agent: the venv and the wheel ─────────────────────────────────────────────
@@ -454,6 +490,9 @@ phase_unit() {
   fi
   $SUDO mkdir -p "$ETC_DIR" "$WORKSPACE_ROOT"
   $SUDO chown -R "$AGENT_USER:$AGENT_USER" "$WORKSPACE_ROOT"
+  # Only the agent writes the runtime store (through its fill container); 0755, so the cage's
+  # --user can read and run it through the read-only mount.
+  $SUDO install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0755 "$RUNTIME_STORE"
 
   if [ -n "$VARIC_URL$BOX_TOKEN$BOX_NAME" ] || [ ! -f "$ENV_FILE" ]; then
     [ -n "$VARIC_URL" ] || { bad "--url is required on the first install"; exit 2; }
@@ -500,6 +539,11 @@ Type=simple
 User=$AGENT_USER
 EnvironmentFile=$ENV_FILE
 Environment=VARIC_PI_BIN=$AGENT_CLIS/bin/pi VARIC_CODEX_BIN=$AGENT_CLIS/bin/codex VARIC_CLAUDE_BIN=$AGENT_CLIS/bin/claude
+# The runtime store (R743). In the unit, not host.env: host.env is kept across upgrades, so an
+# existing box gets these by re-running this installer. host.env, read after, may override the
+# cap (VARIC_RUNTIME_STORE_MAX_GB). No ProtectSystem here; if one is ever added,
+# $RUNTIME_STORE must be in ReadWritePaths=.
+Environment=VARIC_RUNTIME_STORE=$RUNTIME_STORE VARIC_MISE_BIN=$MISE_DIR/mise VARIC_RUNTIME_STORE_MAX_GB=20
 ExecStart=$VENV/bin/varic-host run
 Restart=always
 RestartSec=10
@@ -565,6 +609,35 @@ phase_probe() {
   esac
 }
 
+# The runtime store (R743): the pinned mise, the store folder the agent writes, and the unit
+# lines that point the agent at both. Any one missing and every setup runs without runtimes.
+verify_runtime_store() {
+  local fail=0 pin asset sha_key
+  if read -r pin asset < <(mise_pin); then
+    sha_key="MISE_SHA256_$pin"
+    if [ -x "$MISE_DIR/mise" ] && [ "$(sha256_of "$MISE_DIR/mise")" = "${!sha_key}" ]; then
+      ok "$(printf '%-14s %s' mise "$MISE_VERSION (pinned sha256)")"
+    else
+      bad "$MISE_DIR/mise is missing or not the pinned mise $MISE_VERSION — re-run install"; fail=1
+    fi
+  else
+    bad "no pinned mise for $(uname -m)"; fail=1
+  fi
+  if $SUDO test -d "$RUNTIME_STORE" && [ "$($SUDO stat -c '%U' "$RUNTIME_STORE" 2>/dev/null)" = "$AGENT_USER" ]; then
+    ok "runtime store $RUNTIME_STORE"
+  else
+    bad "$RUNTIME_STORE missing or not owned by $AGENT_USER — re-run install"; fail=1
+  fi
+  local line
+  for line in "VARIC_RUNTIME_STORE=$RUNTIME_STORE" "VARIC_MISE_BIN=$MISE_DIR/mise"; do
+    if ! grep -q "^Environment=.*$line" "$UNIT" 2>/dev/null; then
+      bad "the unit does not set $line — re-run install"; fail=1
+    fi
+  done
+  [ "$fail" = 0 ] && ok "the unit points the agent at the store and mise"
+  return "$fail"
+}
+
 # ── verify: "did I forget something?" ─────────────────────────────────────────
 phase_verify() {
   say "verify — is this worker complete?"
@@ -588,6 +661,7 @@ phase_verify() {
     || { bad "$(printf '%-14s MISSING — %s' pi "agent CLI — runs work on Google models and your own server; re-run upgrade")"; fail=1; }
   _need gh      "gh --version"       "the runner opens pull requests with it"
   verify_agent_clis || fail=1
+  verify_runtime_store || fail=1
   if $SUDO grep -q '^VARIC_ALLOW_HOST_AGENTS=1' "$ENV_FILE" 2>/dev/null; then
     warn "agents with the sandbox off run on the host here (--allow-host-agents)"
   fi

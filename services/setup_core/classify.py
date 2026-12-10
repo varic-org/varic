@@ -57,6 +57,7 @@ from setup_core.classify_rules import (
     sets_time,
     stops_process,
 )
+from setup_core.classify_runtime import runtime_install
 from setup_core.classify_wrap import _program, nested, steered, unwrap  # noqa: F401
 from setup_core.dbdetect import is_local_db
 from setup_core.project_scripts import body as script_body
@@ -219,6 +220,7 @@ def classify(
     disposable: bool = False,
     guarded: bool = False,
     scratch: str = '',
+    cwd: str = '',
 ) -> tuple[str, str]:
     """Return `(verdict, reason)`. Verdict is one of RUN / ASK / STOP; default ASK.
 
@@ -227,6 +229,8 @@ def classify(
     `scratch`: the run's own folder for throwaway files, relative to `repo_root`. A local
     `curl`/`wget` writing to /tmp is then refused with no card, naming it -- nobody should be
     asked about a probe of the dev server setup itself started.
+    `cwd`: the host folder it runs in, when not `repo_root` (a runtime's source tree is told by
+    its files).
     `reason` is written for the human who will read it in a question card, not for a log.
     """
     if not argv:
@@ -248,7 +252,7 @@ def classify(
         )
     if inners:
         # The strictest of the wrapper itself and everything it runs, the inner's reason first.
-        kw = {'disposable': disposable, 'guarded': guarded, 'scratch': scratch}
+        kw = {'disposable': disposable, 'guarded': guarded, 'scratch': scratch, 'cwd': cwd}
         verdicts = [classify(i, stdin, repo_root, **kw) for i in inners]
         verdicts.append(classify(outer, stdin, repo_root, **kw))
         if not disposable and _program(outer) in SHELLISH:
@@ -270,6 +274,13 @@ def classify(
         return (
             STOP,
             f'{program} escalates privilege; varic prints the command instead of running it',
+        )
+    form = runtime_install(tokens, cwd or repo_root)
+    if form:
+        return STOP, (
+            f'{form} installs a language runtime. Varic installs the runtimes this repository '
+            'declares before setup starts, and never lets setup install, switch or build one. '
+            'If a version you need is missing, stop and name it in blocked_by.'
         )
     manifest = dependency_change(tokens)
     if manifest:

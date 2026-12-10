@@ -176,3 +176,21 @@ test('Varic\'s own retry after a failed check says so, not "adjusted the plan"',
   t = T.applyFrame({ ...T.emptyThread(), phase: 'running' }, ev('fix_applied', { action: 'replace_step', attempt: 1 }))
   assert.equal(C.runTraceSteps(t, null)[0].label, 'Adjusted the plan and tried again (attempt 1)')
 })
+
+// ── Final e2e round: the stop line names who stopped it; option labels render code ────────
+
+test('a project that never ran, and a stop Varic made, are never "You stopped setup"', () => {
+  const branchOnly = T.stopThread({ ...T.emptyThread(), asks: [{ id: 'branch-2', kind: 'question', question: 'q' }],
+    folds: [{ key: 'branch-1', question: 'q', answer: 'Skipped', skipped: true }] })
+  assert.equal(C.stoppedLine(branchOnly), C.NOT_STARTED)
+  const ruby = T.stopThread({ ...T.emptyThread(), steps: [{ id: 'Installing Ruby 3.1.4', state: 'failed' }],
+    blockedBy: 'Ruby 3.1.4 built without `socket`.', stopReport: { kind: 'blocked', why: 'x', failed: 'x', tried: [], you_do: 'Install Ruby' } })
+  assert.equal(C.stoppedLine(ruby), '')
+  assert.match(C.stoppedLine(T.stopThread({ ...T.emptyThread(), steps: [{ id: 'npm ci', state: 'ok' }] })), /^You stopped setup\./)
+})
+
+test('an option label renders its backticks as code, the way its question does', () => {
+  assert.deepEqual(Q.cardSpans('Yes, set up `old`'), [{ code: false, text: 'Yes, set up ' }, { code: true, text: 'old' }])
+  const block = readFileSync(join(CHAT, 'QuestionsBlock.tsx'), 'utf8')
+  assert.match(block, /<CardText text=\{option\.label\} \/>/)
+})

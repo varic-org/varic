@@ -232,13 +232,14 @@ function useDevToolsNav() {
   // arrival must not follow the user to the next tab and re-open a run they navigated away
   // from.
   // In the workspace a capability is an ADDRESS (the project list has its own route), so it
-  // navigates; in a project it rewrites the query, keeping project_id.
+  // navigates; in a project it rewrites the query, keeping project_id — except a workspace
+  // tab on the project rail (Teams & account), which goes to the workspace's page.
   // `models` is My model in AI providers now: asked for by name (the checklist, a health chip),
   // it goes straight there rather than through the address redirect.
   const selectCapability = (t: Tab, section?: string) => t === 'models'
     ? (projectId === null ? navigate(WORKSPACE_MY_MODEL, { replace: true })
       : setSearchParams(p => { const n = capabilityParams(p, 'settings', MY_MODEL.section); n.set('open', MY_MODEL.open); return n }, { replace: true }))
-    : projectId === null
+    : projectId === null || WORKSPACE_ONLY_TABS.includes(t)
       ? navigate(workspaceHref(t, section), { replace: true })
       : setSearchParams(p => capabilityParams(p, t, section), { replace: true })
   const setSview = (v: 'chat' | 'board') => setSearchParams(p => { const n = new URLSearchParams(p); n.set('sview', v); return n }, { replace: true })

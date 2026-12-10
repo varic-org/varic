@@ -34,12 +34,10 @@ class WriteScopeTest(unittest.TestCase):
         self.assertNotIn('/private/tmp', self.writes)
         self.assertNotIn('/var/folders', self.writes)
 
-    def test_version_managers_only_their_install_folders_and_docker_only_buildx(self):
+    def test_no_version_manager_folder_and_docker_only_buildx(self):
         self.assertIn(f'(subpath "{REAL}/.docker/buildx")', self.writes)
-        installing = sandbox.profile(ROOT, HOME, TMP, runtimes=True)
         for place in ('.nvm/versions', '.pyenv/versions', '.rbenv/versions'):
             self.assertNotIn(f'{REAL}/{place}', self.writes)
-            self.assertIn(f'(subpath "{REAL}/{place}")', installing)
         for whole in ('.nvm")', '.pyenv")', '.rbenv")', '.docker")'):
             self.assertNotIn(f'{REAL}/{whole}', self.writes)
 

@@ -46,6 +46,15 @@ class Predicate:
     user_env: str = ''
     pass_env: str = ''
     then_url: str = ''
+    #: An app whose sign-in is an API (a JS frontend over a backend): Varic posts the login
+    #: there and keeps the cookie or token it answers with. `user_field` names the login's key
+    #: (default: sent as both `email` and `username`). `app_url`: the frontend, which must
+    #: answer too when it is not the backend. `signup_url`: no account command in the project,
+    #: so Varic signs the test login up there first.
+    api_login_url: str = ''
+    user_field: str = ''
+    app_url: str = ''
+    signup_url: str = ''
 
     def to_dict(self) -> dict:
         out = {
@@ -58,13 +67,16 @@ class Predicate:
             'argv': list(self.argv or []),
             'timeout_s': self.timeout_s,
         }
-        if self.login_url:
+        if self.login_url or self.api_login_url:
             out.update(
                 login_url=self.login_url,
                 user_env=self.user_env,
                 pass_env=self.pass_env,
                 then_url=self.then_url,
             )
+            for key in ('api_login_url', 'user_field', 'app_url', 'signup_url'):
+                if getattr(self, key):
+                    out[key] = getattr(self, key)
         return out
 
     @classmethod
@@ -83,6 +95,10 @@ class Predicate:
             user_env=d.get('user_env') or '',
             pass_env=d.get('pass_env') or '',
             then_url=d.get('then_url') or '',
+            api_login_url=d.get('api_login_url') or '',
+            user_field=d.get('user_field') or '',
+            app_url=d.get('app_url') or '',
+            signup_url=d.get('signup_url') or '',
         )
 
 

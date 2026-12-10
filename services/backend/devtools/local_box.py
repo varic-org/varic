@@ -270,35 +270,51 @@ def attach(project, repo_path: str, default_branch: str = '') -> WorkerHost:
     `boxes.set_project_box`: that queues a clone, and the code is already here.
 
     The project's default branch becomes `default_branch` when the caller names one, else
-    the folder's own (R1): a repository on `master` is not recorded as `main`."""
+    the folder's own (R1): a repository on `master` is not recorded as `main`. A folder that
+    names none leaves `branch_from` '' -- never learned -- and setup asks."""
     box = this_computer(project.workspace_id)
     Project.objects.filter(pk=project.pk).update(box=box)
     project.box = box
     WorkerHostProject.objects.update_or_create(
         host=box, project=project, defaults={'allowed': True, 'repo_path': repo_path}
     )
-    branch = default_branch or detect_default_branch(project)
-    if branch and branch != project.default_branch:
-        Project.objects.filter(pk=project.pk).update(default_branch=branch)
-        project.default_branch = branch
+    if default_branch:
+        # Named by the caller: a pick, and confirmed (`branch_truth`).
+        from . import branch_truth
+
+        branch_truth.choose(project, default_branch)
+        return box
+    branch = detect_default_branch(project)
+    if branch:
+        Project.objects.filter(pk=project.pk).update(default_branch=branch, branch_from='folder')
+        project.default_branch, project.branch_from = branch, 'folder'
     return box
 
 
 def detect_default_branch(project) -> str:
-    """The branch the folder says new work starts from (`executor_git.default_branch`: the
-    clone's recorded origin HEAD, a local `master` or `main`, the branch checked out), or
-    '' when it names none -- a detached HEAD, a folder git cannot read -- and the project
-    keeps what it has. Asked through the read-only transport, so nothing is changed; only
-    on the desktop profile, where the folder is on this machine."""
+    """The branch the folder says new work starts from: the clone's recorded origin HEAD,
+    else the branch checked out; '' when it names none -- a detached HEAD, a folder git
+    cannot read -- and the project keeps what it has."""
+    return folder_branch(project).get('branch', '')
+
+
+def folder_branch(project) -> dict:
+    """`executor_git.default_branch` for the folder: `branch` (origin HEAD, else checked
+    out), `origin` and `checked_out` (what a setup here runs on), each '' when git cannot
+    say; {} when the folder cannot be asked. Through the read-only transport, so nothing is
+    changed; only on the desktop profile, where the folder is on this machine."""
     from . import box_rpc
 
     if settings.BOX_RPC_TRANSPORT != 'inproc':
-        return ''
+        return {}
     try:
         reply = box_rpc.call(project.box, 'git_default_branch', {'project_id': project.id})
     except box_rpc.BoxError:
-        return ''
-    return str((reply.get('data') or {}).get('branch') or '') if reply.get('ok') else ''
+        return {}
+    if not reply.get('ok'):
+        return {}  # no folder, or not a repository: nothing to confirm, never a detached HEAD
+    data = reply.get('data') or {}
+    return {k: str(data.get(k) or '') for k in ('branch', 'origin', 'checked_out')}
 
 
 def branches(project) -> list[str]:

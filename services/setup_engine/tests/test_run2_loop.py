@@ -107,7 +107,12 @@ class FinishIsBinding(_Harness, unittest.TestCase):
             'use the title as the check',
         ):
             self.assertTrue(wants_finish(text), text)
-        for text in ('the build did not start', 'run it on port 3123'):
+        for text in (
+            'the build did not start',
+            'run it on port 3123',
+            'Please continue: finish the setup until the app runs, then sign in.',
+            'finish installing the frontend',
+        ):
             self.assertFalse(wants_finish(text), text)
 
     def test_finish_mid_run_withdraws_the_shell_and_the_turn_ends_on_the_result(self):

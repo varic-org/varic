@@ -1,6 +1,6 @@
 // The workspace shell: /devtools with no project open is the WORKSPACE (Projects, AI Chat,
-// Agents, Skills, Integrations · Boxes, Settings), and a project has its own rail
-// (Workstreams, AI Chat, Workflows · Settings). Four things hold it together, none of them
+// Agents, Skills, Integrations · Workers, Teams & account, Settings), and a project has its
+// own rail (Workstreams, AI Chat, Workflows · Teams & account, Settings). Four things hold it together, none of them
 // visible in a screenshot:
 //
 //   1. the two rails, in order, and the labels the e2e drives by (`Boxes`, `Projects`);
@@ -61,14 +61,15 @@ const redirect = (qs) => {
 
 test('the workspace rail, in order — Projects first', () => {
   assert.deepEqual(tabs.WORKSPACE_RAIL,
-    ['projects', 'chat', 'agents', 'skills', 'integrations', 'runner', 'settings'])
+    ['projects', 'chat', 'agents', 'skills', 'integrations', 'runner', 'team', 'settings'])
   assert.deepEqual(tabs.railFor(null), tabs.WORKSPACE_RAIL)
 })
 
-test('the project rail, in order — and nothing of the workspace’s on it', () => {
-  assert.deepEqual(tabs.PROJECT_RAIL, ['streams', 'chat', 'workflows', 'settings'])
+test('the project rail, in order — and no workspace page a project address can name', () => {
+  // Teams & account is ON it (above Settings) but it is the workspace's: selecting it leaves.
+  assert.deepEqual(tabs.PROJECT_RAIL, ['streams', 'chat', 'workflows', 'team', 'settings'])
   assert.deepEqual(tabs.railFor(7), tabs.PROJECT_RAIL)
-  for (const t of ['agents', 'skills', 'integrations', 'runner', 'projects']) {
+  for (const t of ['agents', 'skills', 'integrations', 'runner', 'projects', 'team']) {
     assert.ok(!tabs.tabsFor(7).includes(t), `${t} is a project tab`)
   }
   assert.ok(tabs.tabsFor(7).includes('setup'), '?tab=setup must still resolve in a project')
@@ -78,8 +79,8 @@ test('the project rail, in order — and nothing of the workspace’s on it', ()
 })
 
 test('the footer group on both rails is the RAIL_FOOTER tabs, in rail order', () => {
-  assert.deepEqual(tabs.WORKSPACE_RAIL.filter(t => tabs.RAIL_FOOTER.includes(t)), ['runner', 'settings'])
-  assert.deepEqual(tabs.PROJECT_RAIL.filter(t => tabs.RAIL_FOOTER.includes(t)), ['settings'])
+  assert.deepEqual(tabs.WORKSPACE_RAIL.filter(t => tabs.RAIL_FOOTER.includes(t)), ['runner', 'team', 'settings'])
+  assert.deepEqual(tabs.PROJECT_RAIL.filter(t => tabs.RAIL_FOOTER.includes(t)), ['team', 'settings'])
 })
 
 test('"Your worker" is "Workers", and the project list has a label', () => {
@@ -108,7 +109,7 @@ test('switching project keeps a project tab and drops a workspace one', () => {
 // ── 2. old project addresses go to the workspace ─────────────────────────────────
 
 test('?project_id=N&tab=<workspace tab> redirects to the workspace tab', () => {
-  for (const tab of ['projects', 'agents', 'skills', 'integrations', 'runner']) {
+  for (const tab of ['projects', 'agents', 'skills', 'integrations', 'runner', 'team']) {
     assert.deepEqual(redirect(`project_id=3&tab=${tab}&conv=9&stream=4`), { tab }, tab)
   }
 })

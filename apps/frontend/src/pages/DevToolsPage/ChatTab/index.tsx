@@ -185,7 +185,7 @@ export default function ChatTab({
   // same shape as useChatModels one hook up: a service call, local state, silent failure.
   const {
     sources: chatSourceRows, selected: selectedSources, setSelected: setSelectedSources,
-    sentSources,
+    sentSources, unreached: sourcesUnreached, retryProjects: retrySources,
   } = useChatSources({ scope, conversationId, conversations })
 
   const { addFiles, removeAttachment, attachPolicy } = useAttachments({
@@ -256,7 +256,8 @@ export default function ChatTab({
     modeChips, mode, setMode, isGeneral, onOpenIntegrations, boxOffline,
     // The typing hints belong to the empty screen alone — see composerArgs.chatEmpty.
     chatEmpty: displayMessages.length === 0,
-    chatSources: chatSourceRows, selectedSources, setSelectedSources, renderedMessages,
+    chatSources: chatSourceRows, selectedSources, setSelectedSources, sourcesUnreached, retrySources,
+    renderedMessages,
     scrollRef, shouldAutoScroll, rePin, scrollToBottom,
     loading, councilLoading,
     extracting, toolStatus, composerLocked, micError, setMicError, selectedModel,

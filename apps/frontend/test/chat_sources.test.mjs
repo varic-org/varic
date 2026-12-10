@@ -26,7 +26,7 @@ const compile = (src, name, edit = (s) => s) => {
 // The leaf's one runtime specifier is the address predicate it shares with Integrations and
 // the node's picker, pointed at that util compiled here (source_picker.test.mjs does the same).
 const IS_SOURCE = compile('../src/utils/isSource.ts', 'isSource.mjs')
-const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, teamGithubLine } = await import(compile(
+const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, OFFLINE_LINE, teamGithubLine } = await import(compile(
   '../src/pages/DevToolsPage/ChatTab/chatSources.ts', 'chatSources.mjs',
   s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`),
 ))
@@ -49,12 +49,17 @@ test('a connected database is listed beside the sources, with its host under its
 
 // The connected GitHub account is a source of its own: chat reads the repositories it can see.
 test('a connected GitHub account is listed, saying what a tick lets chat read', () => {
-  assert.deepEqual(chatSources([slack, github]), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE }])
+  assert.deepEqual(chatSources([slack, github]), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, github: true }])
   assert.match(GITHUB_SOURCE_LINE, /repositories this account can read/)
 })
 
-test('it is ticked by default, like every other row', () => {
-  assert.deepEqual(defaultSelection([github]), ['4'])
+test('it is OFF by default, unlike every other row (the owner’s call, 2026-12-09)', () => {
+  assert.deepEqual(defaultSelection([github]), [])
+  assert.deepEqual(defaultSelection([github, logs]), ['1'])
+})
+
+test('GitHub is listed last, after the integrations', () => {
+  assert.deepEqual(chatSources(all).map(s => s.name), ['logs', 'warehouse', 'GitHub'])
 })
 
 test('a GitHub account switched off, refused or expired is not offered', () => {
@@ -80,8 +85,8 @@ test('a source the client cannot dial is still not listed', () => {
   assert.deepEqual(chatSources([piped]), [])
 })
 
-test('with nothing chosen, every listed row is ticked — the database included', () => {
-  assert.deepEqual(defaultSelection(all), ['4', '1', '2'])
+test('with nothing chosen, every listed row but GitHub is ticked — the database included', () => {
+  assert.deepEqual(defaultSelection(all), ['1', '2'])
 })
 
 test('a database row with no config at all is listed with an empty host, not a crash', () => {
@@ -112,18 +117,18 @@ const team = { id: 'team-12', name: 'GitHub', usable: true }
 
 test('the team’s GitHub is a row when this computer has none of its own, labelled as the team’s', () => {
   assert.deepEqual(chatSources([slack, logs], team, 'Acme'), [
-    { id: 'team-12', name: 'GitHub', host: 'Acme’s GitHub · the repositories it can read' },
     { id: '1', name: 'logs', host: 'logs.example.test' },
+    { id: 'team-12', name: 'GitHub', host: 'Acme’s GitHub · the repositories it can read', github: true },
   ])
   assert.equal(teamGithubLine('Acme'), 'Acme’s GitHub · the repositories it can read')
-  assert.deepEqual(defaultSelection([logs], team), ['team-12', '1'])
+  assert.deepEqual(defaultSelection([logs], team), ['1'])
   // A stored tick on it survives while it is listed, and is dropped once it is not.
   assert.deepEqual(listedOnly(['team-12', '9'], chatSources([logs], team, 'Acme')), ['team-12'])
   assert.deepEqual(listedOnly(['team-12'], chatSources([logs], null)), [])
 })
 
 test('this computer’s own GitHub wins: one GitHub row, never two', () => {
-  assert.deepEqual(chatSources([github], team, 'Acme'), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE }])
+  assert.deepEqual(chatSources([github], team, 'Acme'), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, github: true }])
   // Its own, refused by GitHub, is still the one the turn names: the team's is not offered beside it.
   assert.deepEqual(chatSources([{ ...github, state: 'invalid' }], team, 'Acme'), [])
   // Switched off, it acts for nothing, so the team's is the source.
@@ -136,14 +141,28 @@ test('a team GitHub that cannot be read, or none, is no row', () => {
   assert.deepEqual(chatSources([logs]).map(s => s.id), ['1'])
 })
 
-// Other projects (`devtools/chat_projects.py`): code chat reads directly. Their rows follow the
-// connections, carry the repo, are never ticked by default, and a stored tick on one survives a
-// projects read that has not answered (or failed) — the turn must not lose it on a guess.
-test('a project row carries its repo, is flagged, and is never on by default', () => {
-  const rows = projectSources([{ id: 'project-9', name: 'backend', repo: 'o/backend' }])
-  assert.deepEqual(rows, [{ id: 'project-9', name: 'backend', host: projectLine('o/backend'), project: true }])
+// Projects (`devtools/chat_projects.py`): code chat reads directly. Their rows come FIRST, carry
+// the repo and the Projects page's Cloud/Local pill, are ticked by default unless their box is
+// offline, and a stored tick on one survives a projects read that has not answered (or failed).
+test('a project row carries its repo and pill, is flagged, and is on by default', () => {
+  const rows = projectSources([{ id: 'project-9', name: 'backend', repo: 'o/backend', mode: 'local', online: true }])
+  assert.deepEqual(rows, [{ id: 'project-9', name: 'backend', host: projectLine('o/backend'), project: true, mode: 'local' }])
   assert.match(projectLine('o/backend'), /no GitHub/)
-  assert.deepEqual(defaultSelection([]), [])
+  const team = { id: 'project-team-3', name: 'api', repo: 'acme/api', mode: 'cloud', online: true }
+  assert.deepEqual(defaultSelection([logs, github], null, [team]), ['project-team-3', '1'])
+})
+
+test('a project whose box is offline is listed, says so, and is never ticked by default', () => {
+  const [off] = projectSources([{ id: 'project-5', name: 'web', repo: 'acme/web', mode: 'cloud', online: false }])
+  assert.equal(off.offline, true)
+  assert.equal(off.host, OFFLINE_LINE)
+  assert.deepEqual(defaultSelection([], null, [{ id: 'project-5', name: 'web', repo: '', online: false }]), [])
+})
+
+test('the picker reads projects, then integrations, then GitHub', () => {
+  const src = readFileSync(join(here, '../src/pages/DevToolsPage/ChatTab/sourcesState.ts'), 'utf8')
+  assert.match(src, /\.\.\.projectSources\(projects \?\? \[\]\),\s*\.\.\.chatSources\(/,
+    'projects must come before the connections')
 })
 
 test('a ticked project survives an unknown project list, and goes once the list says so', () => {

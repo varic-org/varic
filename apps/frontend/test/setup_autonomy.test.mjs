@@ -118,6 +118,29 @@ test('Varic’s stop report: the title counts tries and minutes, the detail list
   assert.equal(A.STOP_CAPTION, 'It stops here so it doesn’t loop.')
 })
 
+test('a named stop (R745): cause, how production does it, what differs here, and one question', () => {
+  const r = {
+    kind: 'blocked', why: 'soundfile needs libsndfile', failed: '`pip install -r requirements.txt`: sndfile library not found',
+    cause: 'soundfile needs libsndfile', production: '`python:3.11-slim` (`Dockerfile`)',
+    differs: ['production runs on amd64; this machine is arm64', 'production installs system packages Varic does not install here: libsndfile1 (`Aptfile`)'],
+    question: 'How do you run this locally?', options: ['docker compose up', 'By hand: tell me the steps'],
+    tried: [], you_do: 'How do you run this locally? (a) docker compose up (b) By hand: tell me the steps',
+  }
+  assert.equal(A.stopTitle(r), 'Setup can’t finish this here')
+  assert.equal(A.stopDetail(r), [
+    '`pip install -r requirements.txt`: sndfile library not found',
+    'Why: soundfile needs libsndfile',
+    'Production: `python:3.11-slim` (`Dockerfile`)',
+    'Different here:',
+    '- production runs on amd64; this machine is arm64',
+    '- production installs system packages Varic does not install here: libsndfile1 (`Aptfile`)',
+    'You do: How do you run this locally? (a) docker compose up (b) By hand: tell me the steps',
+  ].join('\n'))
+  assert.equal(A.stopCaption(r), undefined)
+  assert.equal(A.stopCaption({ ...r, kind: 'limit' }), A.STOP_CAPTION)
+  assert.equal(A.stopCaption({ why: 'x', failed: 'y', tried: [], you_do: 'z' }), A.STOP_CAPTION)
+})
+
 test('a named cause reads as prose: a fact ends on a period, a fix on what setup does', () => {
   assert.equal(T.diagnosisLine({ cls: 'daemon_down', message: 'Docker isn\'t running.' }), 'Docker isn’t running — starting it.')
   assert.equal(

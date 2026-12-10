@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-from setup_engine import verdict
+from setup_engine import deploy_turn, untracked_guard, verdict
 from setup_engine.budget import AUTONOMY, MAX_CORRECTIONS, Budget
 from setup_engine.inbox import AUTO_YES
 from setup_engine.prose import question_in
@@ -67,6 +67,50 @@ def release(conv, judged=False) -> None:
         )
 
 
+#: The turn ended on an empty message (`silent`).
+EMPTY_NUDGE = (
+    'Your last message was empty: no words, no result block, no question, so the person sees '
+    'nothing. If the work is not done, carry on with the next step. If it is done or blocked, '
+    'end with the runbook and the setup-result block saying so.'
+)
+
+#: The turn did work and ended on prose with no result block and no question (`silent`).
+NO_RESULT_NUDGE = (
+    'Your last message did work but ended without the setup-result block, so Varic cannot '
+    'check the app and the person is left with no verdict. If the work is not done, carry on '
+    'with the next step. If it is done or blocked, end with the runbook and the setup-result '
+    'block saying so. If you need the person, ask with `ask_user`.'
+)
+
+
+def silent(conv, text: str, judged, finish: bool) -> str:
+    """The nudge a turn's end needs, '' for none. Empty: no words held, no result, nothing
+    asked. Unfinished: words, but after work this message, with no result block, no question
+    and no earlier result to check again (run 7, 2026-12-10: "All required services are
+    running." and the run sat at "done" with no runbook, never signed in). A question only
+    answered is neither. Nobody waiting to be heard -- a message of theirs is the next turn."""
+    if not (
+        judged is None
+        and not finish
+        and not conv.cancel.is_set()
+        and not conv.inbox.pending()
+        and not conv.inbox.has_mail()
+        and not getattr(conv.shell.budget, 'stopped', '')
+    ):
+        return ''
+    words = (text or '').strip()
+    if not words and not conv._held:
+        return EMPTY_NUDGE
+    unfinished = (
+        words
+        and not conv._answer
+        and not (conv.outcome or {}).get('verified')
+        and not question_in(words)
+        and verdict.acted(conv.shell, conv.shell.mark)
+    )
+    return NO_RESULT_NUDGE if unfinished else ''
+
+
 def again(conv, judged, budget) -> dict | None:
     """The verdict a turn ends on. One that brought no new result while the last result stands
     unverified gets that result's end check again, as the app is now: "all running" in prose
@@ -79,7 +123,7 @@ def again(conv, judged, budget) -> dict | None:
     if conv.cancel.is_set() or conv.inbox.has_mail() or budget.over():
         return None
     log = conv.shell.log
-    if out.get('stop_report'):
+    if deploy_turn.limited(out):
         # Varic's stop report stands until the agent tries again, not until it is asked about.
         if not verdict.acted(conv.shell, conv.shell.mark):
             return None
@@ -133,6 +177,13 @@ def message(conv, prompt: str, fresh: bool = True) -> None:
     conv._seq.flush()
     conv._emit({'event': 'planned', 'steps': len(conv.shell.log)})
     judged = conv._judge(text)
+    nudge = silent(conv, text, judged, finish)
+    if nudge:
+        # Ended on nothing, or on prose after work with no result (runs 6 and 7, 2026-12-10).
+        # Once per message: carry on, or say where it stands.
+        text = conv._turn(nudge)
+        conv._seq.flush()
+        judged = conv._judge(text)
     conv._release(judged)
     # Said while the turn was in flight, it binds this message all the same.
     finish = finish or conv._finish
@@ -162,7 +213,12 @@ def message(conv, prompt: str, fresh: bool = True) -> None:
         if judged['verified'] or conv.inbox.pending():
             break
         if judged['blocked_by']:
-            if judged.get('stop_report') or budget.challenged or not verdict.unforced(conv):
+            if (
+                deploy_turn.limited(judged)
+                or judged.get('own_runtime')
+                or budget.challenged
+                or not verdict.unforced(conv)
+            ):
                 break
             # A wall nothing forced: once, it is asked whether it cannot remove it itself.
             budget.challenged = True
@@ -198,8 +254,8 @@ def settle(conv) -> None:
     """The turn is over and it is the person's move. WAITING only while a question is
     open: a turn that asked nothing is done, carrying whatever verdict it reached, or the
     page says "Waiting for your answer" over no question at all."""
-    out = conv.outcome
-    if out and (out.get('verified') or out.get('partial') or out.get('stop_report')):
+    out = conv.outcome = stand_ins(conv, conv.outcome)
+    if out and (out.get('verified') or out.get('partial') or deploy_turn.limited(out)):
         # Finished: whatever it asked along the way is moot now, and a card left open
         # would say "Waiting for your answer" under "It's running".
         conv.inbox.withdraw('finished')
@@ -210,6 +266,22 @@ def settle(conv) -> None:
         return
     conv._set(WAITING)
     conv._emit({'event': 'waiting', 'pending': pending, 'outcome': out})
+
+
+def stand_ins(conv, out):
+    """A result that works only because a command wrote code the project does not have is
+    not a working setup (R743 §5): blocked, naming the files, and nothing is saved."""
+    shell = conv.shell
+    if not out or not (out.get('verified') or out.get('partial')) or shell is None:
+        return out
+    placed = {shell.machine.display(p) for p in shell._written}
+    hits = untracked_guard.scan(shell._originals.root, shell._originals, placed, shell._ignored)
+    if not hits:
+        return out
+    said = untracked_guard.blocked(hits)
+    return conv.redactor.event(
+        {**out, 'verified': False, 'partial': False, 'blocked_by': said, 'stand_ins': hits}
+    )
 
 
 def end(conv, state: str) -> dict | None:

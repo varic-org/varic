@@ -68,18 +68,27 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
 
   // The workspace's other projects (`chat_projects`): code chat reads directly. `null` until
   // known; a failed read offers none and keeps any ticked project id (`listedOnly`).
+  // On the desktop the list carries the team's cloud projects too, and the team server's name
+  // when it did not answer (`unreached`): the picker says so, with a retry.
   const [projects, setProjects] = useState<ChatProjectRow[] | null>(null)
+  const [unreached, setUnreached] = useState('')
+  const [projectsEpoch, setProjectsEpoch] = useState(0)
   useEffect(() => {
     let live = true
     setProjects(null)
-    devtoolsService.chatProjects(scope).then(rows => { if (live) setProjects(rows) }, () => {})
+    devtoolsService.chatProjects(scope).then(
+      out => { if (live) { setProjects(out.projects); setUnreached(out.unreached || '') } },
+      () => {},
+    )
     return () => { live = false }
-  }, [scope])
+  }, [scope, projectsEpoch])
+  const retryProjects = useCallback(() => setProjectsEpoch(n => n + 1), [])
 
+  // Projects first, then the integrations, GitHub last (`chatSources` sorts it there).
   const sources = useMemo(
     () => connections && [
-      ...chatSources(connections, team.github, team.workspace),
       ...projectSources(projects ?? []),
+      ...chatSources(connections, team.github, team.workspace),
     ],
     [connections, team, projects],
   )
@@ -113,14 +122,14 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
     () => listedOnly(narrowed, sources, team.known, projects !== null),
     [narrowed, sources, team.known, projects],
   )
-  const selected = kept ?? defaultSelection(connections ?? [], team.github)
+  const selected = kept ?? defaultSelection(connections ?? [], team.github, projects ?? [])
 
   const setSelected = useCallback((ids: string[]) => {
     setNarrowed(ids)
     if (conversationId) devtoolsService.setConversationSources(conversationId, ids, scope).catch(() => {})
   }, [conversationId, scope])
 
-  return { sources, selected, setSelected, sentSources: kept ?? undefined }
+  return { sources, selected, setSelected, sentSources: kept ?? undefined, unreached, retryProjects }
 }
 
 export { useChatSources }

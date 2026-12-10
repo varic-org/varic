@@ -108,6 +108,10 @@ interface ComposerProps {
   /** The ticked ids — every source until someone unticks one. */
   selectedSources: string[]
   setSelectedSources: (ids: string[]) => void
+  /** The team server's name when its projects could not be listed ('' when they were). */
+  sourcesUnreached: string
+  /** Ask for the projects list again. */
+  retrySources: () => void
   /** The armed chat mode (sticky for the conversation). null = unarmed. */
   mode: ChatMode | null
   setMode: (mode: ChatMode | null) => void
@@ -155,7 +159,7 @@ export interface ComposerCardArgs extends Pick<ComposerProps,
   'handleStop' | 'sendHovered' | 'setSendHovered' | 'sendActive' | 'setSendActive' |
   'showAttach' | 'attachPolicy' | 'onAddFiles' | 'dropActive' | 'setDropActive' | 'micError' |
   'handleToggleRecording' | 'micHovered' | 'setMicHovered' | 'chatSources' |
-  'selectedSources' | 'setSelectedSources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations' |
+  'selectedSources' | 'setSelectedSources' | 'sourcesUnreached' | 'retrySources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations' |
   'onWorkspace'> {
   canSend: boolean
   armedChip: ModeChip | undefined

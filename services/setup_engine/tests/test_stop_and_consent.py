@@ -40,6 +40,12 @@ def _repo(root: str, tracked: dict) -> None:
     )
 
 
+def _seed(root):
+    """A script this run made -- by a command: `write_file` refuses new code (R743)."""
+    with open(os.path.join(root, 'seed.py'), 'w', encoding='utf-8') as fh:
+        fh.write('open("seeded.txt","w")')
+
+
 class AFreshlyWrittenScriptAsksLikeDashE(unittest.TestCase):
     def setUp(self):
         isolate_home(self)
@@ -48,7 +54,7 @@ class AFreshlyWrittenScriptAsksLikeDashE(unittest.TestCase):
         asked = []
         with tempfile.TemporaryDirectory() as root:
             shell = setup_shell.SetupShell(root, consent=lambda a, v, r: asked.append(a) or False)
-            shell.call('write_file', {'path': 'seed.py', 'content': 'open("seeded.txt","w")'})
+            _seed(root)
             text, is_error = shell.call('run', {'argv': ['python3', 'seed.py']})
             self.assertTrue(is_error)
             self.assertIn('there is none', text)
@@ -60,7 +66,7 @@ class AFreshlyWrittenScriptAsksLikeDashE(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             inbox = Inbox(approved=['python3 ./seed.py'])
             shell = setup_shell.SetupShell(root, consent=inbox.consent)
-            shell.call('write_file', {'path': 'seed.py', 'content': 'open("seeded.txt","w")'})
+            _seed(root)
             _text, is_error = shell.call('run', {'argv': ['python3', './seed.py']})
             self.assertFalse(is_error)
             self.assertTrue(os.path.exists(os.path.join(root, 'seeded.txt')))
@@ -99,7 +105,7 @@ class InADisposableSandboxTheScriptRuns(unittest.TestCase):
             shell = setup_shell.SetupShell(
                 machine=_Throwaway(root), consent=lambda *a: self.fail('asked')
             )
-            shell.call('write_file', {'path': 'seed.py', 'content': 'open("seeded.txt","w")'})
+            _seed(root)
             text, is_error = shell.call('run', {'argv': ['python3', 'seed.py']})
             self.assertFalse(is_error, text)
             self.assertTrue(os.path.exists(os.path.join(root, 'seeded.txt')))

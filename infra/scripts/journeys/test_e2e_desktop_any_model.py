@@ -302,7 +302,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
         self.agent.start(rows[0]['token'])
         # Set up, as the How to run tab presses it. The agent may not have polled yet: the
         # press is then queued (202) and starts on its own when it does.
-        run = sse.Stream(self.web, f'/setup/capture/?project_id={self.pid}', {}, timeout=90)
+        run, _ = sse.press_setup(self.web, self.pid)
         self.assertIn(run.status, (200, 202), run.detail)
         if run.status == 200:
             run.until(lambda f: f.get('event') == 'done' or f.get('kind') in ('done', 'error'),

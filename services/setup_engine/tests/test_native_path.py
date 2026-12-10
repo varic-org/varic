@@ -89,6 +89,47 @@ class NativePathNeedsNoRuntimeTest(unittest.TestCase):
             conv.run()
         self.assertEqual(conv.state, STOPPED)
 
+    def test_the_runtime_pre_step_on_a_laptop_never_builds_a_container(self):
+        """R743 on the native plane: the store is filled by mise run natively (D4), never by
+        the box's fill container -- no fill argv, no image probe, no cage."""
+        from setup_engine import runtime_fill
+        from setup_engine.runtime_install import StoreConfig
+        from setup_engine.tests import fake_mise
+
+        boom = AssertionError('the native path built a container')
+
+        class Opened(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, 'repo')
+            os.makedirs(repo)
+            with open(os.path.join(repo, '.nvmrc'), 'w') as fh:
+                fh.write('18\n')
+            fake_mise.fresh()
+            mise, log = fake_mise.make(os.path.join(tmp, 'bin'), versions={'node': ['18.20.8']})
+            store = os.path.join(tmp, 'store')
+            cfg = StoreConfig(root=store, inner='', mise_bin=mise, plane='native')
+            with (
+                fake_mise.pinned(mise),
+                mock.patch.object(cage, 'CageMachine', side_effect=boom),
+                mock.patch.object(container, 'run_argv', side_effect=boom),
+                mock.patch.object(runtime_fill, 'fill_argv', side_effect=boom),
+                mock.patch.object(runtime_fill, 'probe_argv', side_effect=boom),
+                mock.patch.object(setup_agent, 'setup_model', return_value='model-x'),
+                mock.patch('setup_engine.conversation.open_session', side_effect=Opened),
+                mock.patch('shutil.which', return_value=None),
+            ):
+                conv = Conversation(repo, machine=None, runtimes=cfg, autonomy='auto')
+                with self.assertRaises(Opened):
+                    conv.run()
+            self.assertIsInstance(conv.shell.machine, local.LocalMachine)
+            self.assertEqual(
+                conv.prepared.record, {'node': {'version': '18.20.8', 'source': 'store'}}
+            )
+            self.assertEqual(conv.prepared.mounts, [])
+            self.assertTrue(fake_mise.calls(log))
+
     def test_local_machine_runs_a_real_command_with_no_runtime(self):
         """The end of the promise: a command on the desktop is a subprocess, full stop."""
         with tempfile.TemporaryDirectory() as root:

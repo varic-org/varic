@@ -53,10 +53,10 @@ export function RailItem({ icon: Icon, label, active, onClick, dot }: {
         <Box as="span" position="absolute" top="7px" right="16px" w="8px" h="8px" borderRadius="50%"
           bg={dot.color} boxShadow="0 0 0 2px {colors.bg.surface}" aria-hidden="true" />
       )}
-      {/* 'How to run' is the one label that wraps. It wraps rather than truncates, and
-          the two lines sit tight and centred. */}
+      {/* Long labels ('Teams & account') wrap rather than truncate, and the two lines
+          sit tight and centred. The Button sets nowrap, so wrapping is opted back in here. */}
       <Text as="span" textStyle="caption" fontSize="10px" color="inherit"
-        lineHeight="1.2" textAlign="center">
+        lineHeight="1.2" textAlign="center" whiteSpace="normal">
         {label}
       </Text>
     </Button>

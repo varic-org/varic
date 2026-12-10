@@ -5,6 +5,8 @@
   POST /box/rpc/reply/   {"results": [res frames]}
   POST /llm/github/read  a member's desktop reads the team's GitHub, with its team pass
                          (`github_read.py`)
+  GET  /llm/projects     the team's projects a member's desktop chat may read, and
+  POST /llm/project/read one read of a project's code on its box, same pass (`project_read.py`)
   POST /llm/{vendor}/…   a box job's model calls, with a job token (`llm_proxy.py`)
 
 Frames are JSON: `req` {id, op, args, deadline_ms} down; `res` {id, ok, data|error} up;
@@ -33,6 +35,7 @@ from . import auth  # noqa: E402
 from . import bridge_async as bridge  # noqa: E402
 from .github_read import github_read  # noqa: E402
 from .llm_proxy import proxy  # noqa: E402
+from .project_read import project_read, projects_list  # noqa: E402
 
 log = logging.getLogger('varic.boxlink')
 
@@ -189,6 +192,8 @@ app = Starlette(
         Route('/box/rpc/poll/', rpc_poll, methods=['POST']),
         Route('/box/rpc/reply/', rpc_reply, methods=['POST']),
         Route('/llm/github/read', github_read, methods=['POST']),
+        Route('/llm/projects', projects_list, methods=['GET']),
+        Route('/llm/project/read', project_read, methods=['POST']),
         Route('/llm/{vendor}/{path:path}', proxy, methods=['POST']),
     ]
 )

@@ -9,7 +9,8 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Back to workspace"
+   "name": "Projects",
+   "within": "navigation:Workspace"
   },
   {
    "action": "click",

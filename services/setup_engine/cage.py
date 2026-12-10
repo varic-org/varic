@@ -56,7 +56,7 @@ import threading
 import time
 from collections import deque
 
-from setup_core import flag
+from setup_core import flag, proc
 from setup_engine import cage_net, container
 from setup_engine.container import (  # noqa: F401  (re-exported: read as cage.<name>)
     CONTAINER_WALL_S,
@@ -70,6 +70,7 @@ from setup_engine.container import (  # noqa: F401  (re-exported: read as cage.<
     WORKDIR,
     Runtime,
 )
+from setup_engine.local import IDLE_S
 from setup_engine.tracked_guard import open_within as _open_within
 
 log = logging.getLogger(__name__)
@@ -178,6 +179,7 @@ class CageMachine:
         publish: tuple = (),
         runtime: container.Runtime | None = None,
         user: str = '',
+        runtimes=None,
     ):
         require_enabled()
         # Resolved ONCE, before the container exists, so every later host-side path check
@@ -205,6 +207,7 @@ class CageMachine:
         #: The mark of the foreground command in flight (`container.FG_MARK`), '' between them.
         self._fg = ''
         self._path = ''  # every exec's PATH: `container.BIN_DIR` + the image's, once started
+        self.runtimes = runtimes  # `runtime_prep.Prepared`: the store, read-only, first on PATH
         self.network = cage_net.network(self.runtime)  # read once, for its one container
         self.guarded = bool(self.network)  # a named network is guarded (`cage_net`)
 
@@ -227,6 +230,8 @@ class CageMachine:
             network=self.network,
             proxy=flag.proxy(),
             oci_runtime=flag.oci_runtime(),
+            mounts=tuple(self.runtimes.mounts) if self.runtimes else (),
+            extra_env=tuple(sorted(self.runtimes.env.items())) if self.runtimes else (),
         )
 
     def start_container(self) -> None:
@@ -257,7 +262,8 @@ class CageMachine:
                 f'the container sees an empty project folder -- {self.checkout} did not reach it '
                 f'({(seen.stderr or "").strip()[:200] or "mounted empty"})'
             )
-        self._path = container.exec_path(self.runtime.bin, self.name)
+        prefix = self.runtimes.path_prefix if self.runtimes else ()
+        self._path = container.exec_path(self.runtime.bin, self.name, prefix)
 
     def _exec_argv(self, argv: list, *, cwd: str, mark: str = '') -> list:
         out = [self.runtime.bin, 'exec', '--workdir', cwd or WORKDIR]
@@ -303,46 +309,42 @@ class CageMachine:
     def interrupt(self) -> None:
         """Stop pressed: end the foreground command in flight, in the container, now."""
         if self._fg and self._started:
-            kill = container.kill_argv(self.runtime.bin, self.name, self._fg)
-            subprocess.run(kill, capture_output=True, timeout=60)
+            self._end(self._fg)
+
+    def _end(self, mark: str) -> bool:
+        """End every process of the command marked `mark` inside the container. Killing the
+        host's `exec` client leaves them running. True when none is left."""
+        try:
+            done = subprocess.run(
+                container.kill_argv(self.runtime.bin, self.name, mark),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return done.returncode == 0 and (done.stdout or '').strip() == '0'
 
     def run(self, argv: list, *, cwd: str, timeout_s: float) -> dict:
         self.start_container()
-        started = time.monotonic()
         self._fg = os.urandom(8).hex()
         try:
-            done = subprocess.run(
+            # The laptop's own runner (`proc.run_once`): the same idle and prompt stop on both
+            # planes. Ending the host's `exec` client leaves the command running inside.
+            done = proc.run_once(
                 self._exec_argv(argv, cwd=cwd, mark=self._fg),
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
                 env=self._spawn_env(),
+                timeout_s=timeout_s,
+                idle_s=IDLE_S,
             )
-        except subprocess.TimeoutExpired:
-            return {
-                'exit_code': None,
-                'timed_out': True,
-                'duration_s': time.monotonic() - started,
-                'output': f'timed out after {timeout_s:.0f}s in the sandbox',
-                'start_error': False,
-            }
-        except (OSError, subprocess.SubprocessError) as exc:
-            return {
-                'exit_code': None,
-                'timed_out': False,
-                'duration_s': time.monotonic() - started,
-                'output': f'the sandbox could not run this: {exc}',
-                'start_error': True,
-            }
+            if done.get('timed_out'):
+                ended = self._end(self._fg)
+                done['output'] += '\nin the sandbox ' + (
+                    'it was ended' if ended else 'it could not be ended and may still be running'
+                )
+            return done
         finally:
             self._fg = ''
-        return {
-            'exit_code': done.returncode,
-            'timed_out': False,
-            'duration_s': time.monotonic() - started,
-            'output': (done.stdout or '') + (done.stderr or ''),
-            'start_error': False,
-        }
 
     def start(self, argv: list, *, cwd: str):
         self.start_container()

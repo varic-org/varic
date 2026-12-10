@@ -153,4 +153,7 @@ def done_frame(out: dict) -> dict:
         'stop_report': out.get('stop_report') or None,
         # It was verified in this conversation and is not up now: not "it's running".
         'down_now': bool(out.get('down_now')),
+        # The runtimes Varic put first on the PATH, `{lang: version}` (R743): the recipe's
+        # `plan.runtimes`, so the next capture prefers them.
+        'runtimes': dict(out.get('runtimes') or {}),
     }

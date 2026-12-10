@@ -9,9 +9,9 @@ from llm_core.runtime.scrub import AuthoredRefusal, sanitize_authored
 from setup_core import transcript
 from setup_engine import live
 
-from . import executor_git, local
+from . import branch_info, executor_git, local
 from .setup_model import NotReady, conversation_kwargs
-from .setup_unit import LIVE, _ending, _ok_payload, _Stop, deliver, resting
+from .setup_unit import LIVE, _ending, _ok_payload, _Stop, deliver, resting, store_config
 
 log = logging.getLogger('varic.host_agent')
 
@@ -85,6 +85,9 @@ def run(cfg, client, work: dict, pipe, post) -> dict:
             save_secret=pipe.secret,
             reload_env=lambda: dict(client.credential(work_id).get('app_env') or {}),
             autonomy=str(work.get('autonomy') or 'manual'),
+            runtimes=store_config(cfg, 'native'),
+            prior_runtimes=dict(work.get('prior_runtimes') or {}),
+            branch=branch_info.local(repo),
         )
         pipe.on_cancel = on_cancel
         pipe.on_inbox = lambda items: deliver(conv, items)

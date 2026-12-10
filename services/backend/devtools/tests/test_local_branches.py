@@ -46,7 +46,7 @@ class TheFoldersBranchesAreListed(_Folder):
 
 class HostedAsksGitHub(_Folder):
     def test_a_hosted_project_lists_the_repos_branches(self):
-        project = Project(id=1, name='Cloud', default_branch='main')
+        project = Project(id=1, name='Cloud', default_branch='main', branch_from='github')
         with (
             patch('devtools.api.get_project_or_404', return_value=project),
             patch(

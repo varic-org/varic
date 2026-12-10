@@ -14,7 +14,7 @@
 // React-free leaf with type-only imports (plus its two sibling leaves).
 
 import { emptyThread, foldOf, rowCount } from './setupThread'
-import { LOGIN_DONT, isRegistryLogin, restingOnSuccess, runHeaderLabel, stepLabel } from './setupCopy'
+import { LOGIN_DONT, isRegistryLogin, restingOnSuccess, runHeaderLabel, runtimeDont, stepLabel } from './setupCopy'
 import type { ComposedAnswer } from '../ChatTab/questionChoices'
 import type { Question } from '../ChatTab/helpers'
 import type { Message, Phase, ThreadState } from './setupThread'
@@ -450,7 +450,7 @@ export function pendingQuestions(thread: ThreadState, recipe: SetupRecipe | null
           ? consentOptions(a.why ?? '')
           : isRegistryLogin(a)
             ? consentOptions(a.why ?? '', ALLOW, LOGIN_DONT, false, a.recommended !== 'yes')
-            : consentOptions(a.why ?? '', ALLOW, DONT, a.recommended === 'no'),
+            : consentOptions(a.why ?? '', ALLOW, runtimeDont(a) ?? DONT, a.recommended === 'no'),
       }
     }
     return { id, text: a.question || name, options: choiceOptions(a) }

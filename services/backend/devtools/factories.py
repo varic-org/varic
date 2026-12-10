@@ -7,6 +7,7 @@ what this module exists to prevent.
 """
 
 from cryptography.fernet import Fernet
+from django.utils import timezone
 
 from .models import (
     DevToolsHarness,
@@ -43,6 +44,10 @@ def mkproject(**kwargs):
     the test names one (`harness=None` is a project that chose none): nothing runs on a
     vendor nobody selected (R577), so a fixture that meant Claude has to say so."""
     kwargs.setdefault('workspace', workspace_for(kwargs['owner']))
+    # Its branch chosen and confirmed, as a set-up project's is: a test about setup's first
+    # question (`setup_branch`) says `branch_confirmed_at=None`.
+    kwargs.setdefault('branch_from', 'user')
+    kwargs.setdefault('branch_confirmed_at', timezone.now())
     if 'harness' not in kwargs and 'harness_id' not in kwargs:
         kwargs['harness'] = builtin_harness('claude')
     return Project.objects.create(**kwargs)

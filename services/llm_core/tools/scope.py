@@ -112,6 +112,20 @@ _ABSENT_HINT_LIST = (
 )
 
 
+#: A project its agent also knows at another path -- a setup cage's `/work/app`, where its
+#: commands run -- as `{root: alias}`. A read of `<alias>/x` is a read of `x`.
+ALIASES: dict = {}
+
+
+def unalias(root, path):
+    """`path` with the project's alias (`ALIASES`) taken off, else unchanged."""
+    alias = ALIASES.get(str(root))
+    raw = str(path or '').strip()
+    if alias and (raw == alias or raw.startswith(alias + '/')):
+        return raw[len(alias) :].lstrip('/') or '.'
+    return path
+
+
 def _resolve_search_scope(root: Path, path: str | None, absent_hint=None):
     """`(search_root, label, error)` for the optional `path` argument.
 
@@ -127,6 +141,7 @@ def _resolve_search_scope(root: Path, path: str | None, absent_hint=None):
     # ALWAYS resolved, even for the default scope: the walk and the relative_to that
     # formats every result line must agree, or a symlinked root (macOS /var →
     # /private/var) makes relative_to raise and every match is silently dropped.
+    path = unalias(root, path)
     root = root.resolve()
     if path is None or not str(path).strip() or str(path).strip() in ('.', './'):
         return root, '.', None

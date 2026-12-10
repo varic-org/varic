@@ -8,7 +8,9 @@ import tempfile
 from llm_core.runtime.scrub import AuthoredRefusal, sanitize_authored
 from setup_core import transcript
 from setup_core.frames import done_frame
-from setup_engine import cage, container, live
+from setup_engine import cage, container, live, runtime_fill
+from setup_engine.runtime_install import StoreConfig
+from setup_engine.runtime_store import NATIVE, Store, slug
 
 from . import work as unit
 from .setup_model import NotReady, conversation_kwargs
@@ -64,15 +66,50 @@ def _detail(out: dict, credential: str) -> dict:
     return detail
 
 
+def store_config(cfg, plane: str, *, image: str = '', runtime=None, user: str = ''):
+    """The plane's runtime store. With no store or no mise configured the pre-step still
+    detects, and tells the agent this machine cannot install a runtime (`runtime_prep`)."""
+    cage_ = plane == 'cage'
+    root = cfg.runtime_store
+    return StoreConfig(
+        root=root,
+        inner=runtime_fill.STORE if cage_ else os.path.join(root, NATIVE) if root else '',
+        mise_bin=cfg.mise_bin,
+        plane=plane,
+        image=image if cage_ else '',
+        runtime_bin=runtime.bin if cage_ and runtime is not None else '',
+        user=user if cage_ else '',
+        max_gb=cfg.runtime_store_max_gb,
+    )
+
+
+def gc_store(cfg, plane: str) -> None:
+    """At start: a dead fill's leftovers go, and the store is brought under its cap."""
+    if not cfg.runtime_store:
+        return
+    try:
+        Store(cfg.runtime_store, NATIVE if plane == 'native' else slug(cfg.image or container.DEFAULT_IMAGE),
+              cfg.runtime_store_max_gb).gc()  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 -- a full store is said at the next fill, by name
+        log.warning('runtime store %s: %s', cfg.runtime_store, exc)
+
+
 def _ok_payload(out: dict, commit: str, machine, where: str = '') -> dict:
     detail = _detail(out, 'project')
+    rts = dict(out.get('runtimes') or {})
     return {
         'ok': True,
         'runbook': out.get('runbook') or '',
         'plan': {
-            'commands': [c for c in (out.get('commands') or []) if isinstance(c, dict)],
+            # What ran: a refused command, or one still waiting on a yes, is not a step.
+            'commands': [
+                c
+                for c in (out.get('commands') or [])
+                if isinstance(c, dict) and not c.get('refused') and not c.get('waiting')
+            ],
             'end_check': out.get('end_check') or [],
             'app_url': out.get('app_url') or '',
+            **({'runtimes': rts} if rts else {}),
         },
         'verified': bool(out.get('verified')),
         'partial': bool(out.get('partial')),
@@ -96,7 +133,14 @@ def _ending(
     out: dict | None, *, stopped: bool, paused: bool, commit: str, machine, where: str = ''
 ) -> dict:
     out = out or {}
-    if stopped:
+    # End session on a run that had already stopped on a wall keeps the wall (F9): the person
+    # ended a blocked conversation, not a run in flight, and the reason is still the reason.
+    if stopped and (out.get('verified') or out.get('partial')):
+        # It worked, then they ended the session: recorded as what it proved, and ended.
+        payload = _ok_payload(out, commit, machine, where)
+        payload['detail']['ended'] = True
+        return payload
+    if stopped and not out.get('blocked_by'):
         return {'ok': False, 'error_kind': 'stopped'}
     frame = {**done_frame(out), 'paused': True} if paused and out else None
     if paused and not out.get('verified') and not out.get('blocked_by'):
@@ -125,17 +169,19 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
     scratch = os.path.dirname(workspace)
     home = tempfile.mkdtemp(prefix='varic-claude-')
     built: dict = {}
+    image = work.get('image') or cfg.image or container.DEFAULT_IMAGE
 
-    def machine(path):
+    def machine(path, runtimes=None):
         built['machine'] = cage.CageMachine(
             path,
-            image=work.get('image') or cfg.image or container.DEFAULT_IMAGE,
+            image=image,
             name=container.container_name(
                 work['kind'], project_id=work['project_id'], work_id=work_id
             ),
             env=dict(cred.get('app_env') or {}),
             runtime=runtime,
             user=user,
+            runtimes=runtimes,
         )
         built['machine'].start_container()
         return built['machine']
@@ -161,7 +207,10 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
             spends = conversation_kwargs(cred, home, where='this worker')
         except NotReady as exc:
             raise cage.BoxFault(str(exc)) from None
-        workspace, commit = unit.checkout(cfg, work=work, token=cred.get('github_token') or '')
+        branch: dict = {}
+        workspace, commit = unit.checkout(
+            cfg, work=work, token=cred.get('github_token') or '', facts=branch
+        )
         pipe.post(phase='thinking')
         from setup_engine import conversation
 
@@ -178,6 +227,9 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
             save_secret=pipe.secret,
             reload_env=lambda: dict(client.credential(work_id).get('app_env') or {}),
             autonomy=str(work.get('autonomy') or 'manual'),
+            runtimes=store_config(cfg, 'cage', image=image, runtime=runtime, user=user),
+            prior_runtimes=dict(work.get('prior_runtimes') or {}),
+            branch=branch,
         )
         pipe.on_cancel = on_cancel
         pipe.on_inbox = lambda items: deliver(conv, items)

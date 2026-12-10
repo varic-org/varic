@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, Code, Flex, Skeleton, Text, Tooltip, toaster } from '@varic/ui'
 import { useAppVersion } from '../../../hooks/useAppVersion'
-import { InfoRow } from '../../SettingsPage/InfoRow'
+import { InfoRow } from '../TeamTab/InfoRow'
 import { forgettable, lastUsed, serverLabel, type ServerVersion, type ShellServer, type ShellServerRow } from '../../../utils/serverLabel'
 
 const LOCKED = "Your organisation manages this app's server."

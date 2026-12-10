@@ -1,6 +1,7 @@
-// The composer's Sources button: which of the project's connected sources and databases
-// this conversation's turns may consult. Everything is ticked until someone unticks something,
-// and unticking all of them means the turn consults nothing.
+// The composer's Sources button: which projects, connected sources and databases this
+// conversation's turns may consult. ORDER AND DEFAULTS (Ashwani 2026-12-09): the projects
+// first, each with the Projects page's Cloud/Local pill, then the integrations, GitHub last;
+// everything ticked except GitHub, and unticking all of them means the turn consults nothing.
 //
 // PRESENTATIONAL. The only state it owns is whether the popover is open; the SELECTION
 // belongs to the conversation (`sourcesState.ts` fetches, hydrates and persists it), so
@@ -30,6 +31,7 @@ import { Fragment, useRef, useState } from 'react'
 import { Box, Button, Checkbox, Flex, Popover, PopoverContent, PopoverTrigger, Text } from '@varic/ui'
 import { PlugIcon } from '../tabIcons'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
+import { ExecutionModeBadge } from '../../../design-system/components/ExecutionModeBadge'
 import type { ChatSource } from './chatSources'
 
 /** What the popover offers with nothing connected. Never names the protocol (R322,
@@ -70,9 +72,21 @@ interface SourcesPickerProps {
   onOpenIntegrations: () => void
   /** The workspace's AI Chat: no project, so the empty state speaks of the workspace. */
   workspace?: boolean
+  /** The team server's name when its projects could not be listed: said, with a retry. */
+  unreached?: string
+  onRetry?: () => void
 }
 
-export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations, workspace }: SourcesPickerProps) {
+/** The footer: what starts ticked, in the words of what the list holds. */
+export function defaultsLine(sources: ChatSource[]): string {
+  const said = [
+    ...(sources.some(s => s.project) ? ['Projects on'] : []),
+    ...(sources.some(s => s.github) ? ['GitHub off'] : []),
+  ]
+  return said.length ? `${said.join(', ')} by default · this conversation only` : 'All on by default · this conversation only'
+}
+
+export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations, workspace, unreached, onRetry }: SourcesPickerProps) {
   const [open, setOpen] = useState(false)
   // Opening lands on the first tick rather than on the frame, so the whole list is one
   // arrow away. Closing returns focus to the trigger — the Popover's own behaviour.
@@ -83,7 +97,20 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
   const toggle = (id: string, on: boolean) =>
     onChange(on ? [...selected, id] : selected.filter(x => x !== id))
   const allOff = selected.length === 0
-  const empty = sources.length === 0
+  const empty = sources.length === 0 && !unreached
+  const hasProjects = sources.some(s => s.project) || !!unreached
+  const heading = (text: string, first: boolean) => (
+    <Text px="9px" pt={first ? '2px' : '8px'} pb="2px" textStyle="label" color="fg.muted">{text}</Text>
+  )
+  const unreachedNote = unreached ? (
+    <Text px="9px" py="6px" fontSize="11px" lineHeight="1.45" color="fg.muted">
+      {unreached}’s Varic server didn’t answer, so your Cloud projects aren’t listed.{' '}
+      <Button variant="plain" fontSize="11px" fontWeight="600" color="accent.solid" h="auto" minH="0" p="0"
+        onClick={onRetry}>
+        Try again
+      </Button>
+    </Text>
+  ) : null
 
   return (
     <Popover
@@ -176,24 +203,28 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
                 fontWeight="600"
                 color="fg.muted"
                 _hover={{ color: 'fg.default' }}
-                onClick={() => onChange(allOff ? sources.map(s => s.id) : [])}
+                onClick={() => onChange(allOff ? sources.filter(s => !s.offline).map(s => s.id) : [])}
               >
                 {allOff ? 'Turn all on' : 'Turn all off'}
               </Button>
             </Flex>
 
             <Box maxH="280px" overflowY="auto" pr="2px">
+              {hasProjects && !sources[0]?.project && (
+                // The team's server did not answer and nothing else is a project.
+                <>{heading('Projects', true)}{unreachedNote}</>
+              )}
               {sources.map((s, i) => (
                 <Fragment key={s.id}>
-                {s.project && !sources[i - 1]?.project && (
-                  // The workspace's other projects: code read directly, not a connection.
-                  <Text px="9px" pt={i === 0 ? '2px' : '8px'} pb="2px" textStyle="label" color="fg.muted">
-                    Projects
-                  </Text>
+                {s.project && i === 0 && (
+                  // The workspace's projects: code read directly, not a connection.
+                  <>{heading('Projects', true)}{unreachedNote}</>
                 )}
+                {hasProjects && !s.project && (i === 0 || sources[i - 1]?.project) && heading('Integrations', false)}
                 <Checkbox
                   ref={i === 0 ? firstRow : undefined}
-                  checked={selected.includes(s.id)}
+                  checked={!s.offline && selected.includes(s.id)}
+                  disabled={s.offline}
                   onChange={on => toggle(s.id, on)}
                   px="9px"
                   py="8px"
@@ -204,9 +235,12 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
                   css={{ '& > input': { marginTop: '2px' } }}
                   label={
                     <Box as="span" display="block" minW="0">
-                      <Text as="span" display="block" fontSize="13px" fontWeight="600" lineHeight="1.4">
-                        {s.name}
-                      </Text>
+                      <Flex as="span" align="center" gap="6px" minW="0">
+                        <Text as="span" fontSize="13px" fontWeight="600" lineHeight="1.4" truncate>
+                          {s.name}
+                        </Text>
+                        {s.project && <ExecutionModeBadge executionMode={s.mode} />}
+                      </Flex>
                       <Text
                         as="span"
                         display="block"
@@ -236,9 +270,7 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
               borderColor="border.subtle"
             >
               <Text fontSize="11px" color="fg.muted">
-                {sources.some(s => s.project)
-                  ? 'Connections on, projects off by default · this conversation only'
-                  : 'All on by default · this conversation only'}
+                {defaultsLine(sources)}
               </Text>
             </Box>
           </>

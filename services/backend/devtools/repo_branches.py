@@ -226,3 +226,24 @@ def _refs(resp) -> dict | None:
     if body.get('errors'):
         return None
     return ((body.get('data') or {}).get('repository') or {}).get('refs')
+
+
+def default_of(project) -> str | None:
+    """The repository's own default branch, as GitHub says it (`GET /repos/{repo}`), or None
+    when it cannot be asked or will not answer. Never a guess: None is "unknown", and a
+    caller must not turn it into `main`."""
+    token = github_token_for(project)
+    if token is None or not project.github_repo:
+        return None
+    try:
+        resp = requests.get(
+            f'https://api.github.com/repos/{repo_path(project.github_repo)}',
+            headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'},
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return None
+        name = resp.json().get('default_branch')
+    except Exception:
+        return None
+    return name.strip()[:200] if isinstance(name, str) and name.strip() else None

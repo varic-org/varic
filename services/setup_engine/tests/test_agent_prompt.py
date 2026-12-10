@@ -135,8 +135,10 @@ class WhereItRunsTest(unittest.TestCase):
         self.assertIn('DIAGNOSIS:', SYSTEM)
 
     def test_a_container_just_does_it(self):
-        prompt = task_prompt('/r', contained=True)
+        prompt = ' '.join(task_prompt('/r', contained=True).split())
         self.assertIn('without asking', prompt)
+        self.assertIn('read-only, under /opt/varic/runtimes', prompt)
+        self.assertNotIn('install whatever the project needs', prompt)
 
     def test_a_container_offers_the_test_command_when_there_is_no_server(self):
         """Real box, 2026-10-03: told only `http_ok` counts, the agent asked a library's owner
@@ -201,13 +203,18 @@ class QuestionsAreCardsTest(unittest.TestCase):
         self.assertIn('never write the question as text', _FLAT)
 
     def test_a_needed_code_change_is_offered_as_a_ticket_not_made(self):
-        for option in (
-            '"Create a ticket to fix it"',
-            '"Try it in this setup copy only"',
-            '"Leave it"',
-        ):
+        for option in ('"Create a ticket to fix it"', '"Leave it"'):
             self.assertIn(option, _FLAT)
         self.assertIn('record their choice in the runbook', _FLAT)
+
+    def test_fix_round_agent_behaviour(self):
+        # Django e2e: after "Leave it" the agent pinned numpy/Cython round the same pandas build;
+        # the runbook guessed a cause; and an option offered an edit Varic refuses.
+        self.assertNotIn('setup copy only', _FLAT)
+        self.assertIn('Offer only what Varic will let you do', _FLAT)
+        self.assertIn('ends that problem', _FLAT)
+        self.assertIn('Do not work around the same failure another way', _FLAT)
+        self.assertIn('never a guess dressed as a reason', _FLAT)
 
 
 class Run4Verdicts(unittest.TestCase):
@@ -227,6 +234,51 @@ class Run4Verdicts(unittest.TestCase):
 
     def test_a_no_is_final_unless_they_raise_it(self):
         self.assertIn('unless they raise it themselves', SYSTEM)
+
+
+class RuntimesAreVaricsTest(unittest.TestCase):
+    """R743 §4: the repository decides the runtimes, Varic installs them, the agent never does.
+    The cloud run that started this compiled Python with mise and wrote a stub `nis.py`."""
+
+    def setUp(self):
+        isolate_home(self)
+
+    def test_the_agent_is_told_it_never_installs_a_runtime(self):
+        flat = ' '.join(SYSTEM.split())
+        self.assertIn('The language runtimes are not yours to choose or install', flat)
+        self.assertIn('Never install, switch, download or build a runtime', flat)
+        self.assertIn('never write a stand-in file', flat)
+        self.assertIn('Installing a language runtime is never yours to do, on any machine', flat)
+        self.assertIn('a `settings/varic.py`', flat)
+        self.assertIn('"needs Python 2.7, which is not on the PATH"', flat)
+        self.assertNotIn('say whether this machine matches', flat)
+        self.assertNotIn('(Docker, nvm, brew)', flat)
+
+    def test_a_laptop_is_told_a_runtime_version_is_not_its_to_install(self):
+        flat = ' '.join(task_prompt('/r', contained=False).split())
+        self.assertIn('Anything machine-wide (a global install, starting containers)', flat)
+        self.assertIn('A runtime version is not one of them', flat)
+        self.assertNotIn('a runtime version, starting containers', flat)
+
+    def test_the_runtimes_block_is_said_when_there_is_one(self):
+        block = (
+            "## Runtimes (installed by Varic from this repository's own files -- first on the PATH)"
+        )
+        for contained in (True, False):
+            with self.subTest(contained=contained):
+                self.assertIn(block, task_prompt('/r', contained=contained, runtimes=block))
+                self.assertNotIn('## Runtimes', task_prompt('/r', contained=contained))
+
+    def test_the_runtime_consent_is_not_a_command_to_run(self):
+        prompt = task_prompt(
+            '/r',
+            contained=False,
+            approved=['varic-runtimes install python@3.9.21 node@18.20.8', 'docker compose up'],
+        )
+        self.assertIn('`docker compose up`', prompt)
+        self.assertNotIn('varic-runtimes', prompt)
+        alone = task_prompt('/r', contained=False, approved=['varic-runtimes install go@1.21.6'])
+        self.assertNotIn('asked about these commands', alone)
 
 
 if __name__ == '__main__':

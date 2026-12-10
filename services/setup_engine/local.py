@@ -27,12 +27,18 @@ from setup_core import proc, sandbox
 from setup_engine.tracked_guard import _git
 
 log = logging.getLogger(__name__)
-if not sandbox.available():
-    log.info('setup: no sandbox-exec here, so laptop commands run without the OS sandbox')
+#: Said once, by the first command run on this machine itself: never on import, which a box
+#: running every command in a cage does too.
+UNSANDBOXED = 'setup: no sandbox-exec here, so laptop commands run without the OS sandbox'
+_said: list = []
 
 
 #: The run's own folder for throwaway files, inside the workspace and thrown away with it.
 SCRATCH = '.varic-scratch'
+#: A foreground command that prints nothing for this long is stopped. Not a wall clock: a
+#: slow install still printing runs to its cap (an install on a slow network passed ten
+#: minutes while still downloading, and a fixed limit killed it three times).
+IDLE_S = 600.0
 
 
 class LocalMachine:
@@ -56,6 +62,9 @@ class LocalMachine:
 
     def __init__(self, root: str, env: dict | None = None, cancel=None):
         self.root = os.path.abspath(root)
+        if not self.sandboxed and not _said:
+            _said.append(True)
+            log.info(UNSANDBOXED)
         #: The run's Stop: a command still running is taken down the moment it is set.
         self.cancel = cancel
         self.env = {
@@ -70,6 +79,15 @@ class LocalMachine:
         self.docker_config = (
             sandbox.docker_config(self.tmp, self.env.get('HOME', '')) if self.sandboxed else ''
         )
+
+    def use_runtimes(self, prepared) -> None:
+        """The store's runtimes (`runtime_prep.Prepared`) first on PATH. Its env carries
+        VARIC_RUNTIME_STORE, which makes the sandbox let every command read and run them and
+        none write them (`sandbox.profile`)."""
+        self.env.update(prepared.env)
+        lead = os.pathsep.join(prepared.path_prefix)
+        if lead:
+            self.env['PATH'] = os.pathsep.join(p for p in (lead, self.env.get('PATH')) if p)
 
     def resolve(self, rel: str) -> str:
         """An absolute path inside the workspace, or ValueError. Symlinks are resolved first,
@@ -118,6 +136,7 @@ class LocalMachine:
             env=self._env(),
             timeout_s=timeout_s,
             cancel=self.cancel,
+            idle_s=IDLE_S,
             **more,
         )
 

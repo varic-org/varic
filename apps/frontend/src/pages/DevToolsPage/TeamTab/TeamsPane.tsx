@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { Badge, Box, Button, Flex, Heading, Span, Text } from '@varic/ui'
-import { EmptyState } from '../../design-system/components/EmptyState'
+import { EmptyState } from '../../../design-system/components/EmptyState'
 import AddPeopleModal from './AddPeopleModal'
 import { CopyInviteLink } from './CopyInviteLink'
-import { devtoolsService } from '../../services'
-import { extractError } from '../../utils/apiError'
-import { isFixedUserHost } from '../../utils/runnerStatus'
+import { devtoolsService } from '../../../services'
+import { extractError } from '../../../utils/apiError'
+import { isFixedUserHost } from '../../../utils/runnerStatus'
 
 // ── The roster wire shape ─────────────────────────────────────────────────────
 // `GET /api/devtools/workspaces/{id}/members/` answers the whole Teams question in
@@ -18,7 +18,7 @@ import { isFixedUserHost } from '../../utils/runnerStatus'
 // parallel copy in a component is exactly how `status: string` and a proper union
 // drift apart. Re-exported here so the shell keeps a single import from this module.
 import type { WorkspaceRoster, WorkspaceMember as RosterMember,
-  WorkspaceInvitation as RosterInvitation } from '../../services/devtoolsService'
+  WorkspaceInvitation as RosterInvitation } from '../../../services/devtoolsService'
 
 export type { WorkspaceRoster, RosterMember, RosterInvitation }
 

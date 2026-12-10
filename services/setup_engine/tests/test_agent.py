@@ -283,12 +283,16 @@ class WriteFileTest(unittest.TestCase):
         # runtime, not by asking the model nicely.
         with tempfile.TemporaryDirectory() as root:
             _git_repo(root, {'package.json': '{}'})
-            shell = setup_shell.SetupShell(root)
+            seen = []
+            shell = setup_shell.SetupShell(root, on_event=seen.append)
             text, is_error = shell.call('write_file', {'path': 'package.json', 'content': 'x'})
             self.assertTrue(is_error)
             self.assertIn('tracks it', text)
             with open(os.path.join(root, 'package.json')) as fh:
                 self.assertEqual(fh.read(), '{}')
+            # F8: the person sees the refusal as a row, not only the agent.
+            self.assertEqual([e['id'] for e in seen if e['event'] == 'step_refused'],
+                             ['write package.json'])  # fmt: skip
 
     def test_a_path_outside_the_folder_is_refused(self):
         with tempfile.TemporaryDirectory() as root:

@@ -78,6 +78,21 @@ class TriedLinesTest(unittest.TestCase):
             all(t.endswith('django.db.utils.OperationalError: could not connect') for t in tried)
         )
 
+    def test_pips_notice_and_progress_never_stand_for_the_error(self):
+        b = Budget()
+        out = ('Collecting pandas==1.2.3\n  Downloading pandas-1.2.3.tar.gz (5.5 MB)\n'
+               '     ━━━━━━━━━━━━━━━━━━━━ 5.5/5.5 MB 10.2 MB/s eta 0:00:00\n'
+               '  error: subprocess-exited-with-error\n'
+               '  ModuleNotFoundError: No module named numpy\n'
+               'note: This error originates from a subprocess.\n\n'
+               '[notice] A new release of pip is available: 23.0 -> 24.0\n'
+               '[notice] To update, run: pip install --upgrade pip\n')  # fmt: skip
+        b.after(['pip', 'install', '-r', 'requirements.txt'], 1, out, lambda argv: '')
+        tried = b.report() or {'tried': [line for t in b.failures.values() for _c, line, _d in t]}
+        self.assertTrue(
+            tried['tried'][0].endswith('ModuleNotFoundError: No module named numpy'), tried
+        )
+
 
 class ComposeNameTest(_Harness, unittest.TestCase):
     def test_every_command_sees_one_stable_compose_project_name(self):

@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from core.dblock import xact_lock
 
-from .. import api, local_box
+from .. import api, branch_truth, local_box
 from ..api import RunnerTokenAuth
 from ..models import ProjectRulebook
 from ..schemas import NextScanOut, RunnerRulebookOut, ScanHeartbeatIn, ScanResultIn
@@ -114,7 +114,7 @@ def next_scan(request):
         scan_id=rb.scan_id,
         project_id=project.id,
         github_repo=project.github_repo or '',
-        default_branch=project.default_branch or 'main',
+        default_branch=branch_truth.of(project),
         agent_models=api._scan_agent_models(project),
     )
 

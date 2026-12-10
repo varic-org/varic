@@ -185,7 +185,7 @@ test('a deleted project\'s worktrees are cleared by the runner\'s own cleaner, i
     assert.deepEqual(args, ['-m', 'runner.clear_worktrees']);
     assert.equal(opts.cwd, repo);
     assert.equal(runnerGoneFirst, true, 'the runner holds its run lock until it is gone');
-    assert.deepEqual(Object.keys(opts.env).sort(), ['HOME', 'LANG', 'PATH', 'TMPDIR', 'VARIC_TAG'].filter((k) => process.env[k]).concat('PYTHONPATH').sort());
+    assert.deepEqual(Object.keys(opts.env).sort(), ['HOME', 'LANG', 'PATH', 'TMPDIR', 'VARIC_TAG'].filter((k) => process.env[k]).concat('PYTHONPATH', 'PYTHONPYCACHEPREFIX').sort());
     assert.equal(opts.env.VARIC_TAG, '-t1', 'the names it looks for are the runner\'s');
     assert.equal(opts.env.PYTHONPATH, path.resolve(__dirname, '..', '..', '..', 'services'));
     assert.ok(!JSON.stringify(opts.env).includes('canary'));

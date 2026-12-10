@@ -167,6 +167,7 @@ def _row_frame(row) -> dict:
         'rejected': [],
         'why_not_recorded': '',
         'stored': True,
+        'runtimes': dict(plan.get('runtimes') or {}),
     }
 
 

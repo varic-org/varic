@@ -395,22 +395,42 @@ class NothingUnaskedThroughTheShellTest(_Verdicts):
 
 
 class AChallengeNeverClaimsNothingWasRefusedTest(unittest.TestCase):
-    def _conv(self, *answers, pending=()):
+    def _conv(self, *answers, pending=(), options=('Create a ticket to fix it', 'Leave it')):
         inbox = Inbox(hold_s=0)
-        inbox.transcript = [{'asked': 'q', 'answered': a} for a in answers]
+        for a in answers:
+            inbox.answer(inbox.pose('q', options=options), a)
         for kind in pending:
             inbox.pose('q', kind=kind, name='ZZ_KEY')
         shell = types.SimpleNamespace(log=[], mark=0)
         return types.SimpleNamespace(inbox=inbox, shell=shell)
 
     def test_a_no_a_skip_or_a_declined_secret_stands_behind_a_block(self):
-        for answer in ('no', 'No', 'No — skip this step and carry on', 'Skipped', 'skip', ''):
+        for answer in ('no', 'No', 'No — skip this step and carry on', 'Skipped', 'skip', '',
+                       'Leave it', 'leave it', 'Don’t, find another way', "don't",
+                       'Don’t install (setup stops)', 'stop', 'never mind', 'Not now'):  # fmt: skip
             self.assertFalse(verdict.unforced(self._conv('80', answer)), answer)
         self.assertFalse(verdict.unforced(self._conv(pending=['secret'])))
 
+    def test_the_picked_option_carries_its_meaning_not_its_text(self):
+        inbox = Inbox(hold_s=0)
+        ask = inbox.pose('q', options=['Keep going', 'Park it'], decline=['Park it'])
+        inbox.answer(ask, 'Park it')
+        conv = types.SimpleNamespace(inbox=inbox, shell=types.SimpleNamespace(log=[], mark=0))
+        self.assertFalse(verdict.unforced(conv))
+        # Marked by whoever made the ask, an option it did not mark is not a no, whatever its words.
+        inbox = Inbox(hold_s=0)
+        ask = inbox.pose('q', options=['No problem, go on', 'Leave it'], decline=['Leave it'])
+        inbox.answer(ask, 'No problem, go on')
+        conv = types.SimpleNamespace(inbox=inbox, shell=types.SimpleNamespace(log=[], mark=0))
+        self.assertTrue(verdict.unforced(conv))
+
     def test_ordinary_answers_do_not(self):
         self.assertTrue(verdict.unforced(self._conv()))
-        self.assertTrue(verdict.unforced(self._conv('80', 'yes', 'saved', 'node 22', 'Use sqlite')))
+        self.assertTrue(verdict.unforced(self._conv('80', 'yes', 'node 22', 'Use sqlite')))
+        self.assertTrue(verdict.unforced(self._conv('Create a ticket to fix it')))
+        # A yes to stopping something is not a no.
+        stop = ('Stop the old container', 'Use port 8001')
+        self.assertTrue(verdict.unforced(self._conv('Stop the old container', options=stop)))
 
 
 if __name__ == '__main__':

@@ -70,7 +70,8 @@ class _Django(BaseHTTPRequestHandler):
             and form.get('password') == [ENV['SETUP_TEST_PASSWORD']]
         )
         if not good:
-            return self._send(200, LOGIN_PAGE)
+            said = '<ul class="errorlist nonfield"><li>Please enter a correct username and password.</li></ul>'
+            return self._send(200, LOGIN_PAGE.replace('<label', said + '<label', 1))
         self._send(302, '', [('Location', '/admin/'), ('Set-Cookie', 'sessionid=ok; Path=/')])
 
 
@@ -129,7 +130,11 @@ class LoginOkTest(_Served, unittest.TestCase):
     def test_a_wrong_password_lands_back_on_the_form_and_fails(self):
         passed, details = self._check(self._serve(), env={**ENV, 'SETUP_TEST_PASSWORD': 'no'})
         self.assertFalse(passed)
-        self.assertIn('the sign-in did not take', details[0]['detail'])
+        detail = details[0]['detail']
+        # The app refused it, said in the app's own words -- never "the sign-in worked".
+        self.assertIn('refused the test login', detail)
+        self.assertIn('Please enter a correct username and password.', detail)
+        self.assertNotIn('sign-in worked', detail)
 
     def test_no_saved_login_fails_naming_the_tool(self):
         passed, details = self._check(self._serve(), env={})
@@ -148,6 +153,18 @@ class LoginWallTest(_Served, unittest.TestCase):
         self.assertIn('redirects to a login page', login_wall(f'{base}/admin/'))
         self.assertIn('serves a login form', login_wall(f'{base}/admin/login/'))
         self.assertEqual(login_wall(f'{base}/nothing'), '')
+
+
+class FormErrorTest(unittest.TestCase):
+    def test_the_apps_own_message_is_read_off_the_form(self):
+        from setup_core.predicates_login import form_error
+
+        page = (
+            '<div class="error-container d-none"></div>'
+            '<p class="form-error">The team you&#x27;re trying to access is inactive.</p>'
+        )
+        self.assertEqual(form_error(page), "The team you're trying to access is inactive.")
+        self.assertEqual(form_error('<form><input type="password"></form>'), '')
 
 
 if __name__ == '__main__':

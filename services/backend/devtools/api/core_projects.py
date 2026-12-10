@@ -7,7 +7,7 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 
 from ninja.errors import HttpError
 
-from .. import decide, local_box, team_github
+from .. import branch_truth, decide, local_box, team_github
 from ..credresolve import ai_source
 from ..models import Agent, WorkspaceMembership
 from ..schemas import ProjectOut, WorkspaceOut
@@ -106,7 +106,7 @@ def _project_out(project, user, admin_ws=None) -> ProjectOut:
         id=project.id,
         name=project.name,
         github_repo=project.github_repo,
-        default_branch=project.default_branch or 'main',
+        default_branch=branch_truth.known(project),
         intelligence_level=project.intelligence_level,
         harness_id=project.harness_id,
         harness_name=(project.harness.name if project.harness_id else None),

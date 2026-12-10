@@ -5,7 +5,7 @@
 import type { FoldBackRow } from '../ChatTab/messages'
 import type { SetupAsk, SetupFrame } from '../../../services/devtoolsService/setupTypes'
 import type { Message, ThreadState } from './setupThread'
-import { LOGIN_DONT, isRegistryLogin } from './setupCopy'
+import { LOGIN_DONT, isRegistryLogin, runtimeDont } from './setupCopy'
 
 /** How many trace rows exist: where a message said now sits. */
 export const rowCount = (s: Pick<ThreadState, 'steps' | 'retries'>) => s.steps.length + s.retries.length
@@ -40,7 +40,7 @@ export function foldOf(ask: SetupAsk, value: unknown): FoldBackRow {
       ? v
       : v === AUTO_YES
         ? 'Yes (Auto)'
-        : /^(yes|allow|y|ok|true)$/i.test(v) ? 'Allow' : isRegistryLogin(ask) ? LOGIN_DONT : 'Don’t, find another way'
+        : /^(yes|allow|y|ok|true)$/i.test(v) ? 'Allow' : isRegistryLogin(ask) ? LOGIN_DONT : runtimeDont(ask) ?? 'Don’t, find another way'
   return { key: ask.id ?? ask.name ?? v, question: ask.question || ask.name || '', answer, skipped: !v }
 }
 

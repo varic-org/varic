@@ -280,7 +280,7 @@ CLI_BIN="$HERE/build/claude-cli/bin"
 if [ "${VARIC_USE_SYSTEM_CLIS:-0}" = "1" ]; then
   echo "==> VARIC_USE_SYSTEM_CLIS=1 — using the CLIs on your PATH, not the bundled pins"
 else
-  for cli in claude codex pi; do
+  for cli in claude codex pi mise; do
     bash "$HERE/scripts/bundle-$cli.sh" >/dev/null 2>&1 \
       || echo "    WARNING: could not stage the pinned $cli — dev will fall back to the system $cli (if any)"
   done

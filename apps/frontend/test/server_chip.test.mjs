@@ -51,7 +51,7 @@ test('the chip is mounted in the title bar on desktop only, first in the right g
 test('web Settings names the server\'s version, from the anonymous /api/version/', () => {
   const svc = readFileSync(join(here, '../src/services/versionService.ts'), 'utf8')
   assert.match(svc, /api\.get\('\/api\/version\/'/, 'the exact path, trailing slash: the server does not redirect')
-  const pane = readFileSync(join(here, '../src/pages/SettingsPage/AccountPane.tsx'), 'utf8')
+  const pane = readFileSync(join(here, '../src/pages/DevToolsPage/TeamTab/AccountPane.tsx'), 'utf8')
   assert.match(pane, /versionService\.get\(\)/)
   assert.match(pane, /<InfoRow label="Server version" value=\{serverVersion \? `v\$\{serverVersion\}` : '—'\}/)
 })

@@ -53,6 +53,11 @@ class Sequence:
                 self._flush()
                 self._emit(ev)
 
+    def aside(self, ev: dict) -> None:
+        """Out now, in no round and letting nothing go: words not about any step (`quick_reply`)."""
+        with self._lock:
+            self._emit(ev)
+
     def flush(self) -> None:
         """The turn is over: nothing more is coming for a call still marked open."""
         with self._lock:

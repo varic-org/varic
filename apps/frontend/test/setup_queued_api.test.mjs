@@ -84,3 +84,25 @@ test('a message sent while a Stop lands is kept for the next run, on the desktop
     assert.deepEqual(seen, { opened: 0, next: 1, lost: [] })
   }
 })
+
+test('a 202 with asks is setup asking which branch, not a queued press', async () => {
+  const ask = { id: 'branch-1', kind: 'question', question: 'Is `develop` your main branch?', options: ['Yes, use `develop`'], recommended: 'Yes, use `develop`' }
+  // Raw 202, and the desktop's relay of a cloud 202 under a 200 stream.
+  for (const res of [
+    new Response(JSON.stringify({ asks: [ask] }), { status: 202 }),
+    new Response(JSON.stringify({ asks: [ask] }), { status: 200 }),
+  ]) {
+    globalThis.fetch = async () => res
+    const seen = await new Promise(resolve => {
+      const s = { asked: [], queued: [], errors: [], opened: 0 }
+      setupApi.talk(1, { say: 'go' }, () => {}, () => {}, d => { s.errors.push(d); resolve(s) }, q => { s.queued.push(q); resolve(s) }, {
+        onOpen: () => { s.opened += 1 },
+        onAsked: asks => { s.asked.push(...asks); resolve(s) },
+      })
+    })
+    assert.deepEqual(seen.asked, [ask])
+    assert.deepEqual(seen.queued, [])
+    assert.deepEqual(seen.errors, [])
+    assert.equal(seen.opened, 0)
+  }
+})

@@ -324,7 +324,9 @@ class TestSetupLeavesTheFolderAsItWas(unittest.TestCase):
         if sandbox.available():
             add = next(r for r in seen['replies'] if r[0] == 'run' and r[2])
             self.assertIn('unable to create temporary file', add[1])
-        self.assertEqual(done['payload'], {'ok': False, 'error_kind': 'stopped'})
+        # Verified, then ended with Stop: recorded as verified, and ended.
+        self.assertEqual((done['payload']['ok'], done['payload']['verified']), (True, True))
+        self.assertTrue(done['payload']['detail']['ended'])
         checkpoint = client.checkpoints[0]
         self.assertTrue(checkpoint['verified'])
         self.assertEqual(checkpoint['commit'], head)

@@ -6,7 +6,7 @@ import { answerThread, applyFrame, emptyThread, stopThread } from './setupThread
 import { continueThread, markQueued, maskSecrets, resumedThread, threadFromStatus, turnActive } from './setupConversation'
 import { repliedThread } from './setupLive'
 import type { SetupTalk } from '../../../services/devtoolsService/setupApi'
-import type { SetupLiveStatus, SetupStatus } from '../../../services/devtoolsService/setupTypes'
+import type { SetupAsk, SetupLiveStatus, SetupStatus } from '../../../services/devtoolsService/setupTypes'
 import type { Phase, ThreadState } from './setupThread'
 
 // The one place a setup stream is driven. `setupApi` already owns framing, the stall
@@ -161,11 +161,20 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
     toaster.create({ description: SETUP_QUEUED })
   }, [])
 
+  // Asked before anything started (which branch is the main one): nothing runs, the card shows.
+  const onAsked = useCallback((asks: SetupAsk[]) => {
+    setStreaming(false)
+    setLastActivityAt(null)
+    controllerRef.current = null
+    startingRef.current = null
+    setThread(prev => applyFrame(prev, { kind: 'event', event: 'waiting', pending: asks }))
+  }, [])
+
   const capture = useCallback((approve: string[]) => {
     begin()
     startingRef.current = 'scanning'
-    controllerRef.current = setupApi.capture(projectId, approve, onFrame, onDone, onError, onQueued, { onLost })
-  }, [projectId, begin, onFrame, onDone, onError, onQueued, onLost])
+    controllerRef.current = setupApi.capture(projectId, approve, onFrame, onDone, onError, onQueued, { onLost, onAsked })
+  }, [projectId, begin, onFrame, onDone, onError, onQueued, onLost, onAsked])
 
   // Talking never aborts anything. The POST either lands in the live run (202, and that run's
   // own stream echoes it), or — nothing live — starts a run, and then THIS response is the
@@ -182,6 +191,7 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
         onReplied: reply => setThread(prev => repliedThread(prev, reply)),
         onNext: () => setThread(markQueued),
         onLost,
+        onAsked,
         onOpen: () => {
           begin()
           controllerRef.current = c
@@ -189,7 +199,7 @@ export function useSetupRun(projectId: number, onDelivered: () => void = () => {
           setThread(prev => (prev.phase === 'running' || prev.phase === 'needs-you' ? prev : open(prev)))
         },
       })
-  }, [projectId, begin, onFrame, onDone, onError, onQueued, onDelivered, onLost])
+  }, [projectId, begin, onFrame, onDone, onError, onQueued, onDelivered, onLost, onAsked])
 
   // The echo is this tab's, MASKED: the raw text goes to the server, which saves any value it
   // carries as a project secret and masks its own copy. What paints here never holds one.

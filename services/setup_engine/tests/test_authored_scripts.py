@@ -37,7 +37,12 @@ class _Case(unittest.TestCase):
         self.inbox.root = self.shell.root
 
     def write(self, rel, content):
-        self.shell.call('write_file', {'path': rel, 'content': content})
+        """A script setup made. Not through `write_file`, which refuses a new code file (R743):
+        a command made it, so it is not the project's (`Originals`)."""
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(content)
 
     def run_(self, argv):
         return self.shell.call('run', {'argv': argv})
@@ -100,6 +105,45 @@ class AgentScriptTest(_Case):
         [card] = self.cards()
         self.assertIn('rm -rf zz-victim', card['question'])
         self.assertEqual(self.machine.ran, [])
+
+
+class BuildOutputTest(_Case):
+    """F5: the binary `go build -o server` wrote is the project's source compiled, not a
+    script setup wrote, so Auto runs it without a card. A text file there still asks."""
+
+    ELF = b'\x7fELF\x02\x01\x01\x00binary'
+
+    def binary(self, rel, data=ELF):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as fh:
+            fh.write(data)
+        os.chmod(path, 0o755)
+
+    def test_a_binary_a_build_named_runs_in_auto(self):
+        for build, out, run in (
+            (['go', 'build', '-o', 'server', '.'], 'server', './server'),
+            (['go', 'build', './cmd/api'], 'api', './api'),
+            (['cargo', 'build'], 'target/debug/app', './target/debug/app'),
+        ):
+            with self.subTest(build=build):
+                self.run_(build)
+                self.binary(out)
+                _text, is_error = self.run_([run])
+                self.assertFalse(is_error, _text)
+                self.assertEqual(self.cards(), [])
+                self.assertEqual(self.machine.ran[-1], [run])
+
+    def test_a_script_at_the_build_output_still_asks(self):
+        self.run_(['go', 'build', '-o', 'server', '.'])
+        self.write('server', BAD)
+        self.run_(['./server'])
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_binary_no_build_named_still_asks(self):
+        self.binary('server')
+        self.run_(['./server'])
+        self.assertEqual(len(self.cards()), 1)
 
 
 class ProjectScriptTest(unittest.TestCase):

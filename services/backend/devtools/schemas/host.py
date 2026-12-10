@@ -216,6 +216,9 @@ class TeamPassIn(Schema):
     harness: dict = {}
     # The team's GitHub as chat may read it (`team_github.listing`), {} when it has none.
     github: dict = {}
+    # Where chat lists and reads the team's projects (`team_projects.listing`); {} from a
+    # server older than that route, which lists none.
+    projects: dict = {}
     workspace: CloudWorkspaceRef
 
 

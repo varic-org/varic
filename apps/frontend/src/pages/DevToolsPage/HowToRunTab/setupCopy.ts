@@ -85,7 +85,8 @@ export function runTraceSteps(thread: ThreadState, recipe: SetupRecipe | null): 
         t: 'step',
         label,
         state: 'stopped',
-        stateSuffix: isRead(r.id) ? '— refused' : '— refused: varic won’t run this',
+        stateSuffix: isRead(r.id) ? '— refused'
+          : r.id.startsWith('write ') ? '— refused: varic won’t write this' : '— refused: varic won’t run this',
         detail: isRead(r.id) ? r.reason : r.output || r.reason,
       }
     }
@@ -137,7 +138,8 @@ export function scanHeaderLabel(thread: ThreadState, elapsedS: number): string {
 
 /** The line under the centred loader, before a single row has landed. It names the phase
  *  and NOTHING else — no percentage, no estimate, because neither one is known. */
-export function scanPhaseLine(thread: ThreadState): string {
+export function scanPhaseLine(thread: ThreadState, doing = ''): string {
+  if (doing) return `${doing}…`
   return thread.phase === 'planning' ? 'Working out the steps…' : 'Reading the repo…'
 }
 
@@ -151,10 +153,18 @@ export const SESSION_ENDED = 'You stopped setup. What it worked out is kept, and
  *  and the one a person needs before they go hunting for what is holding a port. The default
  *  is the capture's, for the stop this tab makes against its own stream, where there is no
  *  terminal frame to carry a sentence at all. */
+export const NOT_STARTED = 'Setup hasn’t started yet: it starts once the branch question is answered.'
 export function stoppedLine(thread: ThreadState, sandboxed = false): string {
   if (thread.stoppedNote) return thread.stoppedNote
   // A session closed AFTER its result is not a setup that was stopped: the result stands.
   if (thread.verified || thread.partial) return SESSION_ENDED
+  // Varic stopped it (a runtime it cannot install, a limit): its own card says why, and
+  // "you stopped" would blame the person for it.
+  if (thread.stopReport || thread.blockedBy) return ''
+  // Nothing ran: only the branch question was ever asked. There is no run to have stopped.
+  const ran = thread.steps.length || thread.scanned.length || thread.commands.length || thread.runbook || thread.tools
+  const branchOnly = [...thread.asks.map(a => a.id ?? ''), ...thread.folds.map(f => f.key)].some(id => id.startsWith('branch-'))
+  if (!ran && branchOnly) return NOT_STARTED
   return sandboxed
     ? 'You stopped setup. Its sandbox is thrown away; the secrets you gave it and any runbook it saved are kept.'
     : 'You stopped setup. Anything it already did is still on your machine.'
@@ -323,6 +333,13 @@ export const LOGIN_DONT = 'Don’t'
 
 export function isRegistryLogin(a: { key?: string }): boolean {
   return (a.key ?? '').startsWith('registry-login:')
+}
+
+/** The runtime install card (`setup_core.runtimes.consent`): its no ends the run, and says so.
+ *  `undefined` for every other card. */
+export const RUNTIME_DONT = 'Don’t install (setup stops)'
+export function runtimeDont(a: { name?: string }): string | undefined {
+  return (a.name ?? '').startsWith('varic-runtimes ') ? RUNTIME_DONT : undefined
 }
 
 /** Where a runbook that is NOT a file is kept, or '' when it is not kept yet. A backend that

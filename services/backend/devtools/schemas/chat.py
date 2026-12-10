@@ -16,6 +16,18 @@ class ChatProjectRow(Schema):
     id: str
     name: str
     repo: str
+    # The Projects page's pill: 'cloud' | 'local' (`ExecutionModeBadge`).
+    mode: str = 'cloud'
+    # Its box answers now; an offline one is listed, greyed, and never ticked by default.
+    online: bool = True
+
+
+class ChatProjectsOut(Schema):
+    """The picker's Projects rows, and the team server's name when it did not answer ('' when
+    it did, or off the desktop) -- its cloud projects are missing from `projects` then."""
+
+    projects: list[ChatProjectRow]
+    unreached: str = ''
 
 
 class ConversationSummary(Schema):

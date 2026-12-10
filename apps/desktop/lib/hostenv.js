@@ -125,6 +125,13 @@ function userPathDeps(packaged) {
 // bundledCmd is what keeps a partial bundle from turning the Connect button into an ENOENT.
 const claudeCmd = (packaged, platform) => bundledCmd(packaged, 'claude', platform);
 
+// Where every Python the app starts writes its bytecode (PYTHONPYCACHEPREFIX). Never beside the
+// code: __pycache__ written into a packaged app's Resources breaks its code signature
+// (codesign: "a sealed resource is missing or invalid").
+function pycacheDir(appDir) {
+  return path.join(appDir, 'pycache');
+}
+
 module.exports = {
   bundledPython,
   claudeBinDir,
@@ -134,4 +141,5 @@ module.exports = {
   browsersPath,
   cachingExecFileSync,
   userPathDeps,
+  pycacheDir,
 };

@@ -190,9 +190,24 @@ _UNSAFE = frozenset(
         'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'SSH_ASKPASS', 'SSH_AUTH_SOCK',
         'EDITOR', 'VISUAL', 'PAGER', 'LESSOPEN', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY',
         'NO_PROXY', 'CURL_HOME', 'WGETRC',
+        # Which runtime a command gets (R743): Varic sets these, a saved value never does.
+        'GOROOT', 'GOTOOLCHAIN', 'GOFLAGS', 'GOENV', 'GOSUMDB', 'GONOSUMDB', 'GONOSUMCHECK',
+        'GOINSECURE', 'JAVA_HOME', 'JDK_HOME', 'JRE_HOME', 'MAVEN_OPTS', 'MAVEN_ARGS', 'M2_HOME',
+        'MAVEN_HOME', 'GRADLE_OPTS', 'GRADLE_USER_HOME', 'CARGO_HOME', 'RUSTC', 'RUSTC_WRAPPER',
+        'RUSTC_WORKSPACE_WRAPPER', 'RUSTFLAGS', 'RUSTDOCFLAGS', 'GEM_HOME', 'GEM_PATH',
+        'BUNDLE_GEMFILE', 'BUNDLE_PATH', 'BUNDLE_BIN', 'BUNDLE_APP_CONFIG', 'NVM_DIR',
+        'N_PREFIX', 'VOLTA_HOME', 'FNM_DIR', 'COREPACK_HOME', 'VIRTUAL_ENV', 'UV_PYTHON',
+        'UV_PYTHON_INSTALL_DIR', 'UV_PYTHON_DOWNLOADS',
     }
 )  # fmt: skip
-_UNSAFE_PREFIXES = ('LD_', 'DYLD_', 'PYTHON', 'NPM_CONFIG_', 'GIT_', 'VARIC_', 'BASH_FUNC_')
+#: Not here on purpose: GOPROXY, GOPRIVATE, the rest of BUNDLE_* (`BUNDLE_<HOST>` is how a
+#: private gem source's credentials travel), PIP_*, UV_INDEX* and NODE_EXTRA_CA_CERTS -- each
+#: carries a private registry a project legitimately needs.
+_UNSAFE_PREFIXES = (
+    'LD_', 'DYLD_', 'PYTHON', 'NPM_CONFIG_', 'GIT_', 'VARIC_', 'BASH_FUNC_', 'MISE_', 'RTX_',
+    'ASDF_', 'RUSTUP_', 'CARGO_BUILD_', 'CARGO_TARGET_', 'RBENV_', 'PYENV_', 'JENV_', 'SDKMAN_',
+    'RUBY_BUILD_', 'RUBY_CONFIGURE_',
+)  # fmt: skip
 
 
 def unsafe_name(name: str) -> str:

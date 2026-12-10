@@ -13,6 +13,7 @@ import IntegrationsTab from './IntegrationsTab'
 import Home from './Home'
 import WorkspaceBoxes from './WorkspaceBoxes'
 import WorkspaceSettings from './WorkspaceSettings'
+import TeamTab from './TeamTab'
 import HostedTab from './HostedTab'
 import { hostedTabPath } from './hostedTabs'
 import { hasCloudAccount } from '../../auth/useCloudAccount'
@@ -52,6 +53,7 @@ function renderCapabilityPanel(a: PanelArgs) {
           {tab === 'skills' && <SkillsTab />}
           {tab === 'integrations' && <IntegrationsTab projectId={null} isLocal={a.isLocal} initialSection={section} />}
           {tab === 'runner' && <WorkspaceBoxes />}
+          {tab === 'team' && <TeamTab />}
           {tab === 'settings' && (
             <WorkspaceSettings initialSection={section} />
           )}

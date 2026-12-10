@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Box, Button, Checkbox, Field, Flex, Heading, Input, Text } from '@varic/ui'
 import { SettingsCard } from './TeamsPane'
-import { extractError } from '../../utils/apiError'
+import { extractError } from '../../../utils/apiError'
 import type { WorkspaceRoster } from './TeamsPane'
 import { InfoRow } from './InfoRow'
-import { devtoolsService } from '../../services'
-import type { Workspace } from '../../services/devtoolsService'
-import { WORKSPACES_CHANGED } from '../../utils/activeWorkspace'
+import { devtoolsService } from '../../../services'
+import type { Workspace } from '../../../services/devtoolsService'
+import { WORKSPACES_CHANGED } from '../../../utils/activeWorkspace'
 
 function WorkspacePane({ workspace, roster, onSaved }: {
   workspace: Workspace

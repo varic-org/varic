@@ -61,12 +61,14 @@ const BUNDLED_CLIS = ['claude', 'codex'];
 // it reads beside itself -- so it ships as its own dir, build/pi-cli (scripts/bundle-pi.sh),
 // with the rg and fd its grep and find tools run.
 const PI_DIR = path.join(__dirname, '..', 'build', 'pi-cli');
+// mise installs the runtimes a repository declares (R743), off every PATH (scripts/bundle-mise.sh).
+const MISE_DIR = path.join(__dirname, '..', 'build', 'mise');
 
 // Each CLI's pin, from infra/scripts/cli_versions.env — the file every plane reads. A bundled
 // binary that runs but reports another version is refused like one that does not run: the
 // cloud and the boxes run the pin, so the app must too.
 const CLI_VERSIONS = path.join(__dirname, '..', '..', '..', 'infra', 'scripts', 'cli_versions.env');
-const PIN_KEYS = { claude: 'CLAUDE_VERSION', codex: 'CODEX_VERSION', pi: 'AGENT_PI_VERSION', rg: 'AGENT_RG_VERSION', fd: 'AGENT_FD_VERSION' };
+const PIN_KEYS = { claude: 'CLAUDE_VERSION', codex: 'CODEX_VERSION', pi: 'AGENT_PI_VERSION', rg: 'AGENT_RG_VERSION', fd: 'AGENT_FD_VERSION', mise: 'MISE_VERSION' };
 
 function cliPins(file = CLI_VERSIONS) {
   const vars = {};
@@ -125,6 +127,7 @@ function assertBundledClis(binDir, platform = process.platform, env = process.en
 
 exports.assertBundledClis = assertBundledClis;
 exports.PI_DIR = PI_DIR;
+exports.MISE_DIR = MISE_DIR;
 
 // The bash that runs the bundle scripts. On Windows that must be Git Bash: the scripts are
 // written for it (`uname` = MINGW…), and `C:\\Windows\\System32\\bash.exe` is the WSL launcher,
@@ -141,11 +144,12 @@ exports.bashCommand = bashCommand;
 
 exports.default = async function beforePack() {
   const bash = bashCommand();
-  for (const name of ['bundle-python.sh', 'bundle-claude.sh', 'bundle-codex.sh', 'bundle-pi.sh']) {
+  for (const name of ['bundle-python.sh', 'bundle-claude.sh', 'bundle-codex.sh', 'bundle-pi.sh', 'bundle-mise.sh']) {
     execFileSync(bash, [path.join(__dirname, name)], { stdio: 'inherit' });
   }
   assertBundledClis(path.join(__dirname, '..', 'build', 'claude-cli', 'bin'));
   assertBundledClis(PI_DIR, process.platform, process.env, cliPins(), ['pi', 'rg', 'fd']);
+  assertBundledClis(MISE_DIR, process.platform, process.env, cliPins(), ['mise']);
   const { voiceToken, env, apiUrl } = bakeBuildConfig(path.join(__dirname, '..', 'lib'));
   console.log(`==> Baked environment: ${env} (API ${apiUrl})`);
   if (voiceToken) {

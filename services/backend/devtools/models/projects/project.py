@@ -102,6 +102,12 @@ class Project(TimestampedModel):
     general_ticket_seq = models.PositiveIntegerField(default=0)
     # Default branch the runner clones/branches off for this project (Epic B repo independence).
     default_branch = models.CharField(max_length=200, default='main')
+    # Where `default_branch` came from: 'github' (the repo's own default), 'folder' (the local
+    # folder's), 'user' (picked by a person), or '' -- never learned, so the column's 'main'
+    # is a placeholder nothing may trust (`branch_truth`).
+    branch_from = models.CharField(max_length=10, blank=True, default='')
+    # When a person confirmed `default_branch` is the one setup runs on (`setup_branch`).
+    branch_confirmed_at = models.DateTimeField(null=True, blank=True)
     # Per-project intelligence tier controlling runner model selection (PR 1: foundation).
     # DEPRECATED by `harness` — kept as claim-time fallback for projects that predate
     # harnesses (low→fast, medium→balanced, high→quality). Do not remove.

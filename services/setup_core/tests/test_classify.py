@@ -134,13 +134,18 @@ class MachineInstallTest(unittest.TestCase):
             ['brew', 'install', 'postgres'],
             ['apt-get', 'install', '-y', 'x'],
             ['pipx', 'install', 'y'],
-            ['rustup', 'update'],
         ):
             self.assertEqual(classify(argv)[0], ASK, argv)
 
-    def test_version_managers_ask_because_home_is_the_machine(self):
-        for argv in (['nvm', 'install', '20.19.6'], ['asdf', 'install'], ['mise', 'use', 'node']):
-            self.assertEqual(classify(argv)[0], ASK, argv)
+    def test_version_managers_are_never_setups_to_run(self):
+        # R743: they asked once (home is the machine); now the runtime is Varic's, so they stop.
+        for argv in (
+            ['nvm', 'install', '20.19.6'],
+            ['asdf', 'install'],
+            ['mise', 'use', 'node'],
+            ['rustup', 'update'],
+        ):
+            self.assertEqual(classify(argv)[0], STOP, argv)
 
 
 class RunSetTest(unittest.TestCase):
@@ -389,7 +394,8 @@ class PerPlanePolicyTest(unittest.TestCase):
         # argv, laptop, cage
         (['sudo', 'ls'], STOP, STOP),
         (['su', '-'], STOP, STOP),
-        (['brew', 'install', 'node'], ASK, RUN),
+        (['brew', 'install', 'node'], STOP, STOP),
+        (['brew', 'install', 'postgresql@16'], ASK, RUN),
         (['npm', 'install', '-g', 'pnpm'], ASK, RUN),
         (['docker', 'compose', 'up', '-d'], ASK, RUN),
         (['rm', '-rf', 'node_modules'], ASK, RUN),

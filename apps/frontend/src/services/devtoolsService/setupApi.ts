@@ -2,7 +2,7 @@ import api, { csrfHeaders } from '../axios'
 import { responseDetail } from '../../utils/apiError'
 import { apiBase } from './streamingApi'
 import { frameEnd } from './setupFrameEnd'
-import type { Autonomy, SetupFrame, SetupQueued, SetupRecipe, SetupStatus } from './setupTypes'
+import type { Autonomy, SetupAsk, SetupFrame, SetupQueued, SetupRecipe, SetupStatus } from './setupTypes'
 
 /** What the person says to setup: a message, or the answer to one of its questions. An empty
  *  `say` starts the run that what was queued during a Stop opens. */
@@ -22,13 +22,15 @@ export interface TalkHooks {
   /** A status question the server answered itself (202 `{status_reply}`): nothing reached the
    *  run, and this is the reply (R733). */
   onReplied?: (reply: string) => void
+  /** Setup asked before starting anything (202 `{asks}`): which branch is the main one. */
+  onAsked?: (asks: SetupAsk[]) => void
 }
 
 /** A raw JSON line that is one of the 202 answers (`delivered`, `next`, queued for a box). */
 function opened202(line: string): boolean {
   try {
-    const o = JSON.parse(line) as { delivered?: boolean; next?: boolean; state?: string; kind?: string; status_reply?: string }
-    return !o.kind && (Boolean(o.delivered) || Boolean(o.next) || o.state === 'queued' || typeof o.status_reply === 'string')
+    const o = JSON.parse(line) as { delivered?: boolean; next?: boolean; state?: string; kind?: string; status_reply?: string; asks?: unknown }
+    return !o.kind && (Boolean(o.delivered) || Boolean(o.next) || o.state === 'queued' || typeof o.status_reply === 'string' || Array.isArray(o.asks))
   } catch { return false }
 }
 
@@ -83,10 +85,11 @@ function streamSetup(
     // No stream behind a 202: either a live run took what was said (`delivered`), or no box
     // is connected yet and the press is queued (R425). Read as a stream, either one was a
     // pipe with no frames in it, reported as a dropped connection.
-    const accepted = (body: SetupQueued & { delivered?: boolean; next?: boolean; status_reply?: string }) => {
+    const accepted = (body: SetupQueued & { delivered?: boolean; next?: boolean; status_reply?: string; asks?: SetupAsk[] }) => {
       clearStall()
       terminal = true
-      if (typeof body.status_reply === 'string') hooks.onReplied?.(body.status_reply)
+      if (Array.isArray(body.asks)) hooks.onAsked?.(body.asks)
+      else if (typeof body.status_reply === 'string') hooks.onReplied?.(body.status_reply)
       else if (body.delivered) hooks.onDelivered?.()
       else if (body.next) hooks.onNext?.()
       else onQueued(body)

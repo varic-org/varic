@@ -9,7 +9,7 @@ import { DebugDrawerProvider } from './design-system/components/DebugDrawerConte
 import SignupPage from './pages/SignupPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
 import OnboardingRoute from './pages/OnboardingRoute'
-import SettingsPage from './pages/SettingsPage'
+import { settingsRedirect } from './pages/DevToolsPage/tabs'
 import InvitePage from './pages/InvitePage'
 import ExtensionConnectPage from './pages/ExtensionConnectPage'
 import GetVaricPage from './pages/GetVaricPage'
@@ -30,6 +30,11 @@ import ee from '@ee'
 function ProjectListRoute() {
   const { search } = useLocation()
   return isCloudCreateAsk(search, isCloudWindowHost()) ? <ProjectsPage /> : <DevToolsPage />
+}
+
+// Teams & account is a tab of the shell now; an old /settings link lands on it.
+function SettingsRedirect() {
+  return <Navigate to={settingsRedirect(useLocation().search)} replace />
 }
 
 export default function App() {
@@ -77,7 +82,7 @@ export default function App() {
               <Route element={<RequireWorkspace />}>
                 <Route path="/devtools/projects" element={<ProjectListRoute />} />
                 <Route path="/devtools" element={<DevToolsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/settings" element={<SettingsRedirect />} />
                 {/* The premium edition's routes (src/ee/types.ts). None in the community
                     edition: `@ee` is the stub and this renders nothing. */}
                 {ee.routes.map((r) => (

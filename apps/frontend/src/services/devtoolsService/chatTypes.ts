@@ -45,7 +45,11 @@ export type ChatScope = number | { workspaceId: number }
 
 /** Another project a chat may read (`GET …/chat/projects/`). `id` is what a tick sends:
  *  `project-<id>`, never a connection id. */
-export interface ChatProjectRow { id: string; name: string; repo: string }
+/** One project the Sources picker offers (`devtools/chat_projects.py`). `mode` is the Projects
+ *  page's pill; `online` false is listed, greyed, and never ticked. */
+export interface ChatProjectRow { id: string; name: string; repo: string; mode?: 'cloud' | 'local'; online?: boolean }
+/** The picker's Projects rows, and the team server's name when it did not answer. */
+export interface ChatProjectsOut { projects: ChatProjectRow[]; unreached: string }
 
 export const isWorkspaceScope = (scope: ChatScope): scope is { workspaceId: number } =>
   typeof scope !== 'number'

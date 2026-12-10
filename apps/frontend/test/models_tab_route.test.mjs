@@ -142,7 +142,7 @@ const RAIL_FOOTER = arrayNamed(TABS, 'RAIL_FOOTER')
 test('Models is no capability and no rail item: one place for every AI account', () => {
   assert.ok(!CAPABILITIES.includes('models'), 'a Models tab is back beside Settings › AI providers')
   assert.ok(!RAIL_FOOTER.includes('models'))
-  assert.deepEqual(CAPABILITIES.filter(t => RAIL_FOOTER.includes(t)), ['runner', 'settings'])
+  assert.deepEqual(CAPABILITIES.filter(t => RAIL_FOOTER.includes(t)), ['runner', 'team', 'settings'])
   assert.match(TABS, /TAB_LABELS[\s\S]*models: 'Models'/, '`models` keeps its label so the address still types')
 })
 

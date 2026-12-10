@@ -82,7 +82,8 @@ function OptionRow({
     >
       <Flex align="center" gap="8px" wrap="wrap">
         <Text fontFamily="body" fontSize="13px" fontWeight={650} color="fg.default" lineHeight="1.45">
-          {option.label}
+          {/* Rendered as the question renders it: `old` is code, never raw backticks. */}
+          <CardText text={option.label} />
         </Text>
         {/* The word is IN the accessible name (it is real text inside the button), so the
             recommendation never depends on the badge's colour alone. */}

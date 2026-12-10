@@ -44,8 +44,7 @@ test('offline: one sentence and a way to try again, never a blank page', () => {
 })
 
 test('account and team settings in the app are the hosted workspace\'s: members and invitations live there', () => {
-  assert.equal(H.hostedSettingsPath(''), '/settings')
-  assert.equal(H.hostedSettingsPath('?section=teams'), '/settings?section=teams')
-  const page = read('../src/pages/SettingsPage/index.tsx')
-  assert.match(page, /hasCloudAccount\(\) \? <HostedTab path=\{hostedSettingsPath\(search\)\} \/> : <LocalSettingsPage \/>/)
+  // `/settings`, not `?tab=team`: an older hosted build has no team tab; a newer one redirects.
+  assert.equal(H.hostedTabPath('team'), '/settings')
+  assert.equal(H.hostedTabPath('team', 'teams'), '/settings?section=teams')
 })

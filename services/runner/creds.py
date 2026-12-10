@@ -10,6 +10,7 @@ No sibling imports: main loads it both flat and as `runner.creds`.
 
 import json
 import re
+import subprocess
 
 from credentials_core.secret_shapes import SHAPE
 
@@ -159,3 +160,21 @@ def codex_auth_from(creds: dict | None) -> str:
     conversion. Beats an API key when both are present: an explicit sign-in is a
     stronger statement of intent than a key that may just be left over."""
     return ((creds or {}).get('codex_auth') or '').strip()
+
+
+def default_branch(data: dict | None, cwd: str | None = None) -> str:
+    """The project's default branch as the backend sent it (learned from GitHub or the folder,
+    `devtools.branch_truth`), else what the clone at `cwd` recorded as `origin/HEAD`."""
+    name = str((data or {}).get('default_branch') or '')
+    if name:
+        return name
+    try:
+        said = subprocess.run(
+            ['git', 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'],
+            cwd=cwd, capture_output=True, text=True, timeout=10, check=False,
+        ).stdout.strip()  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        said = ''
+    # Neither the backend nor a clone could say (no project branch, no clone yet): git's own
+    # default name is the only guess left, and a clone with no such branch takes the remote's.
+    return said.removeprefix('origin/') or 'main'

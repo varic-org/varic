@@ -7,7 +7,7 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 
 from django.utils import timezone
 
-from .. import api, host_demand, local_box
+from .. import api, branch_truth, host_demand, local_box
 from ..credresolve import github_token_for
 from ..models import RunnerToken
 
@@ -161,7 +161,9 @@ def _commits_behind(project, rb) -> int | None:
         return None
     if not project.github_repo or '/' not in project.github_repo:
         return None
-    branch = project.default_branch or 'main'
+    branch = branch_truth.of(project)
+    if not branch:
+        return None
     # A scan of a folder with uncommitted work is stamped `<sha>-dirty` (the runner's
     # `_scan_baseline`): the commit it stood on is still what the branch has moved past.
     scanned = rb.last_scan_commit.removesuffix('-dirty')

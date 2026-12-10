@@ -90,14 +90,34 @@ class SandboxHoldsTest(unittest.TestCase):
         self.assertNotEqual(self.run_(['touch', plugin])['exit_code'], 0)
         self.assertFalse(os.path.exists(plugin))
         installed = self.in_home('.nvm/versions/node/v20/zz-canary')
-        # An ordinary command may not write a runtime's install folder...
-        self.assertNotEqual(self.run_(['touch', installed])['exit_code'], 0)
+        # No command writes a runtime's install folder, an installer included (R743).
+        for argv in (['touch', installed], ['nvm', 'install', '20']):
+            text = sandbox.wrap(argv, self.root, self.machine.env)[2]
+            done = subprocess.run(
+                ['sandbox-exec', '-p', text, 'touch', installed], capture_output=True
+            )
+            self.assertNotEqual(done.returncode, 0)
         self.assertFalse(os.path.exists(installed))
-        # ...the installer, which runs only after its yes (or Auto's), may.
-        text = sandbox.profile(self.root, self.home, self.machine.tmp, runtimes=True)
-        done = subprocess.run(['sandbox-exec', '-p', text, 'touch', installed], capture_output=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertTrue(os.path.exists(installed))
+
+    def test_the_runtime_store_runs_and_is_never_written(self):
+        """R743 §7, on the real Seatbelt: a runtime in Varic's store (under the private
+        ~/Library) runs; nothing -- brew's own profile included -- writes into it."""
+        store = os.path.join(self.home, 'Library', 'Application Support', 'varic-runtimes')
+        tool = os.path.join(store, 'native', 'mise', 'installs', 'zz', '1.0', 'bin', 'zz-tool')
+        os.makedirs(os.path.dirname(tool))
+        with open(tool, 'w') as fh:
+            fh.write('#!/bin/sh\necho zz-ran\n')
+        os.chmod(tool, 0o755)
+        self.machine.env['VARIC_RUNTIME_STORE'] = store
+        ran = self.run_([tool])
+        self.assertEqual(ran['exit_code'], 0, ran['output'])
+        self.assertIn('zz-ran', ran['output'])
+        canary = os.path.join(os.path.dirname(tool), 'zz-canary')
+        self.assertNotEqual(self.run_(['touch', canary])['exit_code'], 0)
+        brew = sandbox.profile(self.root, self.home, self.machine.tmp, brew=True, store=store)
+        done = subprocess.run(['sandbox-exec', '-p', brew, 'touch', canary], capture_output=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse(os.path.exists(canary))
 
     def test_a_toolchain_on_path_is_readable_where_personal_files_are_not(self):
         venv = self.in_home('Documents/proj/.venv/pyvenv.cfg', 'home = /usr/bin\n')
@@ -143,6 +163,64 @@ class SandboxHoldsTest(unittest.TestCase):
         self.assertNotIn('zz-canary-login', read['output'])
         self.machine.logins = frozenset({'docker'})
         self.assertIn('zz-canary-login', self.run_(show)['output'])
+
+
+#: A wrapper the way Maven's "only-script" mvnw works: its dist under ~/.m2/wrapper/dists.
+_MVNW = r"""#!/bin/sh
+set -eu
+url=$(sed -n 's/^distributionUrl=//p' .mvn/wrapper/maven-wrapper.properties)
+name=$(basename "$url" -bin.zip)
+home="${MAVEN_USER_HOME:-$HOME/.m2}/wrapper/dists/$name"
+if [ ! -x "$home/bin/mvn" ]; then
+  mkdir -p "$home.part" && curl -fsSL -o "$home.part/d.zip" "$url"
+  unzip -q "$home.part/d.zip" -d "$home.part" && mv "$home.part/$name" "$home"
+fi
+exec "$home/bin/mvn" "$@"
+"""
+_POM = """<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
+<groupId>z</groupId><artifactId>z</artifactId><version>1</version>
+<properties><maven.compiler.release>17</maven.compiler.release></properties></project>
+"""
+_DIST = 'https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.6/apache-maven-3.9.6-bin.zip'
+
+
+def _online() -> bool:
+    import socket
+
+    try:
+        socket.create_connection(('repo.maven.apache.org', 443), timeout=5).close()
+    except OSError:
+        return False
+    return subprocess.run(['java', '-version'], capture_output=True).returncode == 0
+
+
+@unittest.skipUnless(
+    sandbox.available() and _online(), 'needs sandbox-exec, java and Maven Central'
+)
+class FreshMachineMavenTest(unittest.TestCase):
+    """A HOME with no ~/.m2: `./mvnw package` makes ~/.m2 itself, then its wrapper and repo."""
+
+    def test_mvnw_package_works_where_there_is_no_m2(self):
+        home = isolate_home(self)
+        self.assertFalse(os.path.exists(os.path.join(home, '.m2')))
+        root = tempfile.mkdtemp(dir=home)
+        files = {'mvnw': _MVNW, 'pom.xml': _POM, '.mvn/wrapper/maven-wrapper.properties':
+                 f'distributionUrl={_DIST}\n', 'src/main/java/z/App.java':
+                 'package z; public class App { public static void main(String[] a) {} }\n'}  # fmt: skip
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), 'w') as fh:
+                fh.write(text)
+        os.chmod(os.path.join(root, 'mvnw'), 0o755)
+        # Java's `user.home` is the account's, not $HOME: pointed at this HOME, as it is live.
+        machine = LocalMachine(root, env={'MAVEN_OPTS': f'-Duser.home={home}'})
+        self.addCleanup(machine.close)
+        done = machine.run(['./mvnw', '-q', '-B', 'package'], cwd=root, timeout_s=600)
+        self.assertEqual(done['exit_code'], 0, done['output'][-2000:])
+        self.assertTrue(os.path.isfile(os.path.join(root, 'target', 'z-1.jar')))
+        # Only the folder and the subtrees: nothing else under ~/.m2 is a command's to write.
+        self.assertNotEqual(machine.run(['touch', os.path.join(home, '.m2', 'settings.xml')],
+                                        cwd=root, timeout_s=20)['exit_code'], 0)  # fmt: skip
 
 
 if __name__ == '__main__':

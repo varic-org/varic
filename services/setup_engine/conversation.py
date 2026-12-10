@@ -20,14 +20,16 @@ States: `working`, `waiting_for_you` (the turn ended on a question the person ha
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 
 from setup_core import dbdetect
 from setup_core.container_argv import compose_project_name
 from setup_core.redact import Redactor
+from setup_core.runtimes import RuntimeStop
 from setup_engine import agent as setup_agent
-from setup_engine import turns, verdict, web
+from setup_engine import deploy_turn, runtime_turn, turns, verdict, web
 from setup_engine.agent_prompt import task_prompt
 from setup_engine.budget import AUTONOMY
 from setup_engine.digest import digest as digest_of
@@ -36,7 +38,8 @@ from setup_engine.llm import NO_MODEL, PlannerUnavailable
 from setup_engine.local_key import MAKE_LOCAL_KEY_TOOL, LocalKey
 from setup_engine.make_login import MAKE_TEST_LOGIN_TOOL, TestLogin, literal_login
 from setup_engine.project_secrets import SAVE_SECRET_TOOL, ProjectSecrets
-from setup_engine.prose import narration, wants_finish
+from setup_engine.prose import narration, wants_finish, words  # noqa: F401 -- a test seam
+from setup_engine.quick_reply import QuickReply
 from setup_engine.sequence import Sequence
 from setup_engine.session_open import READ_CAP, open_session  # noqa: F401
 from setup_engine.shell import CALL_CAP, SetupShell, until_cancelled
@@ -86,6 +89,9 @@ class Conversation:
         save_secret=None,
         reload_env=None,
         autonomy: str = 'manual',
+        runtimes=None,
+        prior_runtimes: dict | None = None,
+        branch: dict | None = None,
     ):
         self.repo = repo
         #: 'auto' runs machine-level steps without asking; 'manual' asks (R439).
@@ -119,6 +125,15 @@ class Conversation:
         self.tool_call_cap = tool_call_cap
         self.idle_s = idle_s
         self.resumed_from = digest
+        #: The plane's runtime store (`runtime_install.StoreConfig`), None for no pre-step;
+        #: `prior_runtimes` is the last saved recipe's `plan.runtimes`.
+        self.runtimes = runtimes
+        self.prior_runtimes = dict(prior_runtimes or {})
+        #: What the pre-step put first on the PATH (`runtime_prep.Prepared`), once opened.
+        self.prepared = None
+        #: The branch checked out (`setup_core.branch_facts`), and what production runs
+        #: (`runtimes_deploy.Evidence`) on which machine (`deploy_turn.open_`).
+        self.branch, self.deploy, self.here = dict(branch or {}), None, {}
         self.inbox = Inbox(
             self._emit,
             hold_s=hold_s,
@@ -127,6 +142,8 @@ class Conversation:
             cancel=self.cancel,
         )
         self.inbox.on_hold = self._on_hold
+        #: A message typed while a command runs is answered now from the run's state.
+        self.quick = QuickReply(self, self._seq.aside)
         self.inbox.auto = self.autonomy == 'auto'
         self._first = ''
         self.secrets = ProjectSecrets(
@@ -152,6 +169,8 @@ class Conversation:
         #: Where the command log stood when that answer came: what ran after it, it predates.
         self._answer_at = 0
         self._ws = self.shell = self.session = self.machine = None
+        #: The runtime batch installing before any shell opens, and since when (`live`).
+        self.installing, self.installing_at = '', 0.0
         #: Set once everything the run opened is closed -- after `run` returns, on a Stop.
         self.torn = threading.Event()
 
@@ -168,6 +187,7 @@ class Conversation:
             if self.shell is not None:
                 self.shell.finish_now = True
         self.inbox.say(text)
+        self.quick.heard(text)
 
     def _heard(self) -> list:
         """Everything the person typed this run: their messages and their answers."""
@@ -226,7 +246,12 @@ class Conversation:
             # already, and the thread says so even when the run cannot start.
             loaded = self.secrets.loaded(secrets) if secrets else ''
             told = '\n'.join(t for t in (loaded, self.secrets.kept(kept)) if t)
-            self._open()
+            try:
+                if not self._open():
+                    return self._end(STOPPED if self.cancel.is_set() else PAUSED)
+            except RuntimeStop as exc:
+                return runtime_turn.blocked(self, exc.sentence)
+            deploy_turn.announce(self)
             message = self._first_prompt(first) + (f'\n\n{told}' if told else '')
             fresh = True
             while True:
@@ -256,12 +281,16 @@ class Conversation:
         self.state = state
 
     def _first_prompt(self, first: str) -> str:
+        deploy, branch = deploy_turn.facts(self)
         prompt = task_prompt(
             self.shell.root,
             contained=self.machine is not None,
             note=first,
             approved=self.approved,
             db=dbdetect.facts_block(self.db),
+            runtimes=self.prepared.facts,
+            deploy=deploy,
+            branch=branch,
             env=self.env,
         )
         if self.resumed_from:
@@ -271,11 +300,18 @@ class Conversation:
             )
         return prompt
 
-    def _open(self) -> None:
+    def _open(self) -> bool:
+        """False: the laptop's runtime question is still open, so nothing else was opened."""
         self._ws = setup_agent._Workspace(self.repo, self.scratch_root)
         spec = self._machine_spec
         try:
-            self.machine = spec(self._ws.path) if callable(spec) else spec
+            deploy_turn.open_(self)
+            # Before the machine: the cage has to start with the store mounted (plan §2).
+            self.prepared = runtime_turn.open_(self)
+            if self.prepared is None:
+                return False
+            more = {'runtimes': self.prepared} if self.runtimes is not None else {}
+            self.machine = spec(self._ws.path, **more) if callable(spec) else spec
         except BaseException:
             self._ws.close()
             self._ws = None
@@ -292,6 +328,8 @@ class Conversation:
             redact=self.redactor.text,
         )
         self.secrets.machine = self.shell.machine
+        if self.machine is None and self.prepared.path_prefix:
+            self.shell.machine.use_runtimes(self.prepared)
         self.shell.call_cap = self.tool_call_cap
         self.db = dbdetect.detect(self._ws.path, self.env)
         self.inbox.root, self.inbox.env = self.shell.root, getattr(self.shell.machine, 'env', {})
@@ -313,6 +351,12 @@ class Conversation:
             }
         )
         self._started = time.monotonic()
+        if self.shell.root != self._ws.path:
+            from llm_core import tools as read_tools
+
+            # The cage's `/work/app` is where its commands run; the read tools read the same
+            # files here, so a read of `/work/app/x` is a read of `x`.
+            read_tools.ALIASES[str(self._ws.path)] = self.shell.root
         self.session = open_session(
             model=self.model,
             project_root=self._ws.path,
@@ -327,6 +371,7 @@ class Conversation:
             endpoint=self.endpoint,
             cancel=self.cancel,
         )
+        return True
 
     def _extras(self) -> dict:
         return {
@@ -339,8 +384,18 @@ class Conversation:
     def _on_hold(self, holding: bool) -> None:
         return turns.on_hold(self, holding)
 
+    def _shown(self, path: str) -> str:
+        """A path as the person reads it: relative to the repository, never a temp folder."""
+        bases = [b for b in (self.shell and self.shell.root, self._ws and self._ws.path) if b]
+        for base in bases + [os.path.realpath(b) for b in bases]:
+            if path == base or path.startswith(base.rstrip('/') + '/'):
+                return os.path.relpath(path, base)
+        return path
+
     def _status(self, name, inp) -> None:
-        inp = inp or {}
+        inp = dict(inp or {})
+        if inp.get('path'):
+            inp['path'] = self._shown(str(inp['path']))
         self._emit({'event': 'thinking', 'call': name, 'what': inp.get('path', '')})
         if name in _READS:
             # The scan's rows: what it read, as it reads, in the thread after a reload too.
@@ -351,7 +406,7 @@ class Conversation:
         """One model message. With tool calls in it, its words are not the turn's last: they go
         out now, ahead of what those calls did (`Sequence`). Without, they are held until it is
         known whether the turn ended on them."""
-        text = narration(round_text)
+        text = words(round_text)
         if not tool_ids:
             if text:
                 self._release()
@@ -368,6 +423,10 @@ class Conversation:
         """Services first (they hold ports), the model session last (its disconnect is the
         slow part, and a turn let go at Stop can hold it)."""
         opened = self._ws is not None
+        if opened and self.shell is not None and self.shell.root != self._ws.path:
+            from llm_core import tools as read_tools
+
+            read_tools.ALIASES.pop(str(self._ws.path), None)
         for part in (self.shell, self._ws, self.session):
             if part is None:
                 continue
@@ -376,6 +435,8 @@ class Conversation:
             except Exception:  # noqa: BLE001 -- teardown must reach every part
                 log.warning('setup teardown: %s would not close', type(part).__name__)
         self.session = self._ws = None
+        if self.prepared is not None:
+            self.prepared.release()
         if opened:
             self._emit({'event': 'torn_down'})
         self.torn.set()
@@ -414,6 +475,7 @@ class Conversation:
         return self.outcome
 
     def _settle(self) -> None:
+        runtime_turn.stamp(self)
         return turns.settle(self)
 
     def _end(self, state: str) -> dict | None:

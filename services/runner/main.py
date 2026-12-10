@@ -1797,7 +1797,7 @@ def _ensure_project_clone(github_repo: str, github_token: str, default_branch: s
 
 def _current_branch() -> str:
     result = _git(['branch', '--show-current'], check=False)
-    return result.stdout.strip() or 'main'
+    return result.stdout.strip() or _creds.default_branch(None)
 
 
 def _branch_commit_count(base: str, branch: str) -> int:
@@ -3428,7 +3428,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     cred_github_token = creds.get('github_token') or ''
     cred_anthropic_key = creds.get('anthropic_key') or ''
     cred_github_repo = creds.get('github_repo') or ''
-    cred_default_branch = creds.get('default_branch') or 'main'
+    cred_default_branch = _creds.default_branch(creds)
 
     # Create an isolated worktree for this run so two concurrent runs
     # never share a working tree or git index (fixes S2).

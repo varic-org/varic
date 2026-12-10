@@ -1,5 +1,5 @@
 import api from '../axios'
-import type { ChatProjectRow, ChatScope, CompactionPoint, ConversationSummary, CreatedMessage, ExtractedTicket, MessageOut, PlanDetail } from './chatTypes'
+import type { ChatProjectsOut, ChatScope, CompactionPoint, ConversationSummary, CreatedMessage, ExtractedTicket, MessageOut, PlanDetail } from './chatTypes'
 import { isWorkspaceScope } from './chatTypes'
 import type { UnsyncedChat } from '../../pages/DevToolsPage/ChatTab/cloudSync'
 
@@ -44,9 +44,9 @@ export const chatApi = {
   },
   // The workspace's other projects a chat may read (`devtools/chat_projects.py`): the
   // Sources picker's Projects rows. Exactly the ids a send may tick.
-  chatProjects: (scope: ChatScope): Promise<ChatProjectRow[]> => {
+  chatProjects: (scope: ChatScope): Promise<ChatProjectsOut> => {
     const { url, params } = at(scope, w => `/api/devtools/workspaces/${w}/chat/projects/`, '/api/devtools/chat/projects/')
-    return api.get(url, { params }).then(r => r.data as ChatProjectRow[])
+    return api.get(url, { params }).then(r => r.data as ChatProjectsOut)
   },
   deleteConversation: (id: string, scope: ChatScope): Promise<void> => {
     const { url, params } = at(scope, w => `/api/devtools/workspaces/${w}/conversations/${id}/`, `/api/devtools/conversations/${id}/`)

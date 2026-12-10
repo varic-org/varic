@@ -15,7 +15,7 @@ import {
   QUEUED_NOTE, STEP_FAILED_CAPTION, attemptFailedStep, pausedLine, secretSavedLine, serves, threadSegments,
 } from './setupConversation'
 import {
-  CLOSED_ASK, CLOSED_ASK_STOPPED, PARTIAL_TITLE, STOP_CAPTION, partialBody, partlyUp, stopDetail, stopTitle,
+  CLOSED_ASK, CLOSED_ASK_STOPPED, PARTIAL_TITLE, partialBody, partlyUp, stopCaption, stopDetail, stopTitle,
 } from './setupAutonomyCopy'
 import { recordOffer, threadVisible } from './setupThread'
 import { stoppingNote } from './unwatchedCopy'
@@ -109,7 +109,7 @@ export interface ThreadHandlers {
 }
 
 export function SetupThreadView({
-  thread, questions, streaming, elapsedS, lastActivityAt, isLocal, recorded, stopping, sandboxed, result, h,
+  thread, questions, streaming, elapsedS, lastActivityAt, isLocal, recorded, stopping, sandboxed, result, h, doing = '',
 }: {
   thread: ThreadState
   questions: Question[]
@@ -125,6 +125,8 @@ export function SetupThreadView({
   /** What setup came to (`SetupResult`): drawn where the latest verdict landed, else last. */
   result?: ReactNode
   h: ThreadHandlers
+  /** What the run is doing before its first row, from the live status (a runtime install). */
+  doing?: string
 }) {
   if (!threadVisible(thread)) return <>{result}</>
   // Only the latest marker draws the card; older ones are history the card has moved past.
@@ -161,7 +163,7 @@ export function SetupThreadView({
         <Flex direction="column" align="center" gap="10px" py="40px">
           <Box color="fg.muted"><VaricLoader height={40} durationS={1.8} variant="mono"
             label="Setting up how to run" /></Box>
-          <Text fontSize="13px" color="fg.muted">{scanPhaseLine(thread)}</Text>
+          <Text fontSize="13px" color="fg.muted">{scanPhaseLine(thread, doing)}</Text>
         </Flex>
       )}
       {scanRows.length > 0 && (
@@ -214,7 +216,7 @@ export function SetupThreadView({
           title={stopTitle(thread.stopReport)}
           detail={dashes(stopDetail(thread.stopReport))}
           actions={[{ label: 'Copy the details', onClick: h.onCopyLog }]}
-          caption={STOP_CAPTION}
+          caption={stopCaption(thread.stopReport)}
         />
       )}
 
@@ -235,7 +237,7 @@ export function SetupThreadView({
 
       {thread.gaveUp && !asking && !thread.stopReport && <SetupStepFailedCard title="The AI stopped trying" detail={dashes(thread.gaveUp)} />}
 
-      {thread.stopped && <Says>{stopping ? stoppingNote(undefined, sandboxed) : stoppedLine(thread, sandboxed)}</Says>}
+      {thread.stopped && (stopping || stoppedLine(thread, sandboxed)) && <Says>{stopping ? stoppingNote(undefined, sandboxed) : stoppedLine(thread, sandboxed)}</Says>}
       {thread.phase === 'paused' && !restingOnSuccess(thread) && <Says>{pausedLine(isLocal)}</Says>}
 
       {/* A LIMIT, NOT AN ERROR: the sandbox reaches a fixed list of hosts, so the next run is

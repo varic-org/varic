@@ -43,6 +43,7 @@ function paths(ctx) {
       ? path.join(servicesDir, 'frontend', 'dist')
       : path.resolve(ctx.appRoot, '..', 'frontend', 'dist'),
     browsersPath: hostenv.browsersPath(ctx.packaged),
+    pycacheDir: hostenv.pycacheDir(ctx.appDir),
   };
 }
 
@@ -62,13 +63,14 @@ function python(ctx, env) {
 }
 
 // AN ALLOWLIST. `env` is read for the four INHERITED names and nothing else.
-function serverEnv({ env, servicesDir, dataDir, port, installSecret, hostToken, frontendDist, uiCacheDir, browsersPath, apiUrl, shellVersion, voiceToken, voiceTokenOrigin }) {
+function serverEnv({ env, servicesDir, dataDir, pycacheDir, port, installSecret, hostToken, frontendDist, uiCacheDir, browsersPath, apiUrl, shellVersion, voiceToken, voiceTokenOrigin }) {
   const out = {};
   for (const name of INHERITED) if (env[name]) out[name] = env[name];
   return {
     ...out,
     PYTHONUNBUFFERED: '1',
     PYTHONPATH: servicesDir,
+    PYTHONPYCACHEPREFIX: pycacheDir,
     DJANGO_SETTINGS_MODULE: 'config.settings_desktop',
     VARIC_DATA_DIR: dataDir,
     VARIC_PORT: String(port),

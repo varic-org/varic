@@ -15,8 +15,9 @@ const { Supervisor } = require('../lib/supervisor');
 const { HOST_TOKEN, UI, signInOk, shown, started } = require('./backend_django_kit');
 
 const BOX_ALLOWED = [
-  'HOME', 'LANG', 'PATH', 'PYTHONPATH', 'PYTHONUNBUFFERED', 'TMPDIR',
-  'VARIC_HOST_TOKEN', 'VARIC_HOST_WORK_KINDS', 'VARIC_URL', 'VARIC_WORKSPACE_ROOT',
+  'HOME', 'LANG', 'PATH', 'PYTHONPATH', 'PYTHONPYCACHEPREFIX', 'PYTHONUNBUFFERED', 'TMPDIR',
+  'VARIC_HOST_TOKEN', 'VARIC_HOST_WORK_KINDS', 'VARIC_MISE_BIN', 'VARIC_RUNTIME_STORE', 'VARIC_URL',
+  'VARIC_WORKSPACE_ROOT',
 ];
 const SERVICES = path.resolve(__dirname, '..', '..', '..', 'services');
 const BOX = 'POST /api/devtools/host/local-box/';
@@ -81,6 +82,12 @@ test('afterStart starts the box agent with exactly the contract\'s argv and an e
     assert.equal(spec.env.VARIC_HOST_WORK_KINDS, 'setup,agents');
     assert.equal(spec.env.VARIC_WORKSPACE_ROOT, path.join(ctx.appDir, 'box'));
     assert.equal(spec.env.PYTHONPATH, SERVICES);
+    // R743: one runtime store for every profile, never under APP_DIR; mise beside claude-cli,
+    // and not on PATH.
+    assert.equal(spec.env.VARIC_RUNTIME_STORE, children.runtimeStore({ HOME: '/home/someone' }));
+    assert.ok(!spec.env.VARIC_RUNTIME_STORE.startsWith(ctx.appDir));
+    assert.match(spec.env.VARIC_MISE_BIN, /[/\\]mise[/\\]mise(\.exe)?$/);
+    assert.ok(!spec.env.PATH.split(path.delimiter).includes(path.dirname(spec.env.VARIC_MISE_BIN)));
     // The BOX token, under the name the server's env uses for the app's: never the app's.
     assert.equal(spec.env.VARIC_HOST_TOKEN, minted[0]);
     assert.ok(!JSON.stringify(spec).includes(HOST_TOKEN), 'the app\'s host token reached the box agent');
@@ -89,6 +96,13 @@ test('afterStart starts the box agent with exactly the contract\'s argv and an e
     assert.ok(!spec.args.join(' ').includes(minted[0]));
     assert.ok(!ctx.logs.join('\n').includes('vbh_'));
   } finally { await server.close(); }
+});
+
+test('the runtime store is one per machine, per platform', () => {
+  assert.equal(children.runtimeStore({ HOME: '/Users/a' }, 'darwin'), '/Users/a/Library/Application Support/varic-runtimes');
+  assert.equal(children.runtimeStore({ HOME: '/home/a' }, 'linux'), '/home/a/.local/share/varic-runtimes');
+  assert.equal(children.miseBin(false, 'darwin'), path.resolve(__dirname, '..', 'build', 'mise', 'mise'));
+  assert.equal(children.miseBin(false, 'win32'), path.resolve(__dirname, '..', 'build', 'mise', 'mise.exe'));
 });
 
 test('a server that answers with the app\'s own token gets no agent, and the token is not logged', async () => {

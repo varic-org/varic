@@ -91,7 +91,7 @@ def _boot(token: str, base_url: str):
         clone_dir = main._ensure_project_clone(
             creds.get('github_repo', ''),
             creds.get('github_token', ''),
-            creds.get('default_branch') or 'main',
+            main._creds.default_branch(creds),
         )
         if not clone_dir:
             print(

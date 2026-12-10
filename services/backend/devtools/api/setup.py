@@ -43,6 +43,7 @@ from .. import (
     api,
     host_work,
     local_box,
+    setup_branch,
     setup_flag,
     setup_follow,
     setup_inbox,
@@ -293,6 +294,10 @@ def setup_capture(request, project_id: int, payload: dict = Body(default=None)):
     refusal = _cannot_start(project)
     if refusal:
         raise HttpError(400, refusal)
+    # Which branch it runs on, learned and confirmed once before the first run (setup_branch).
+    asked, body = setup_branch.gate(project, body)
+    if asked is not None:
+        return JsonResponse(asked, status=202)
     # A run starts: the model it runs on becomes setup's pick, fixed from here (R732).
     setup_pick.fix_default(project)
     params = {**_params(body, project), **setup_inbox.opening(project, body)}

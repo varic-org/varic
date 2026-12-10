@@ -172,19 +172,23 @@ def default_branch(root, timeout):
                 raise
             return ''
 
-    name = ask('symbolic-ref', '-q', 'refs/remotes/origin/HEAD').removeprefix(
-        'refs/remotes/origin/'
+    def safe(name: str) -> str:
+        try:
+            return rev(name) if name else ''
+        except GitError:
+            return ''
+
+    # A folder that is not a repository has no branch to report: '' would read as a
+    # detached HEAD, and setup would ask about a commit that does not exist.
+    if not ask('rev-parse', '--git-dir'):
+        raise GitError('notgit', 'This folder is not a git repository.')
+    origin = safe(
+        ask('symbolic-ref', '-q', 'refs/remotes/origin/HEAD').removeprefix('refs/remotes/origin/')
     )
-    if not name:
-        for cand in ('master', 'main'):
-            if ask('rev-parse', '--verify', '--quiet', f'refs/heads/{cand}'):
-                name = cand
-                break
-    name = name or ask('symbolic-ref', '-q', 'HEAD').removeprefix('refs/heads/')
-    try:
-        return {'branch': rev(name) if name else ''}
-    except GitError:
-        return {'branch': ''}
+    checked_out = safe(ask('symbolic-ref', '-q', 'HEAD').removeprefix('refs/heads/'))
+    # Never a guessed `master`/`main`: the clone's recorded default, else what is checked out.
+    # `checked_out` is what a setup in this folder runs on ('' on a detached HEAD).
+    return {'branch': origin or checked_out, 'origin': origin, 'checked_out': checked_out}
 
 
 def branches(root, timeout):

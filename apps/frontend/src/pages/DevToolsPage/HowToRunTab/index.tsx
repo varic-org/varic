@@ -7,7 +7,7 @@ import { extractError } from '../../../utils/apiError'
 import { EarlierSetupCard, QueuedCard } from './SetupCards'
 import { SetupAutonomyControl } from './SetupAutonomyControl'
 import { SetupModelControl } from './SetupModelControl'
-import { modelLocked, newerLive, setupModelGate } from './setupLive'
+import { modelLocked, newerLive, setupModelGate, showsLive } from './setupLive'
 import { SetupDock } from './SetupDock'
 import { useConnectProvider } from '../../../components/ConnectProvider'
 import { SetupModeChooser } from './SetupModeChooser'
@@ -352,6 +352,7 @@ export default function HowToRunTab({ projectId, isLocal, needsModel: projectGat
             recorded={recorded}
             stopping={stopping}
             sandboxed={Boolean(status?.sandboxed)}
+            doing={showsLive(liveStatus) ? liveStatus.command ?? '' : ''}
             result={result}
             h={{ onAnswer, composer: { draft, clear: () => setDraft('') }, onCopyLog: copyLog, onRecord: record }}
           /> : result}

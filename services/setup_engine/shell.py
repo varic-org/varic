@@ -20,7 +20,14 @@ import time
 
 from setup_core.classify import classify
 from setup_core.vocab import ASK, RUN, STOP
-from setup_engine import registry_login, script_scan
+from setup_engine import (
+    local,
+    registry_login,
+    runtime_audit,
+    script_scan,
+    spellings,
+    untracked_guard,
+)
 from setup_engine import shell_checks as checks
 from setup_engine.inbox import ASK_TOOL
 from setup_engine.local import SCRATCH, LocalMachine
@@ -36,9 +43,10 @@ log = logging.getLogger(__name__)
 CALL_CAP = 60
 #: How many shell calls one whole conversation may make, across every message in it.
 SESSION_CAP = 400
-#: A single foreground command may take this long (an `npm install` on a cold cache is
-#: minutes). Background services are not bounded by it -- they are stopped at the end.
-COMMAND_TIMEOUT_S = 600.0
+#: A single foreground command's hard cap. The working limit is silence (`local.IDLE_S`): a
+#: command still printing runs on, one that stops printing is stopped. Background services
+#: are not bounded by either -- they are stopped at the end.
+COMMAND_TIMEOUT_S = 3600.0
 #: Lines of a probe's output kept: its whole output is read as data, not as a failure's tail.
 _PROBE_LINES = 5000
 
@@ -108,6 +116,8 @@ class SetupShell:
             machine.env = {**getattr(machine, 'env', {}), **env}
         self.machine = machine
         self.root = self.machine.root
+        #: The version managers this laptop had before setup began (`runtime_audit`).
+        self.had = runtime_audit.existing(machine)
         self._consent = consent
         # Set when the person closed the page. Checked before every dispatch: a command is
         # the unit of work here, so between two of them is the honest place to stop.
@@ -151,7 +161,10 @@ class SetupShell:
         #: The files the project had before any command, and where this run put files by
         #: name since: whose code a script is (`script_scan._authored`).
         self._originals = Originals(host, self._guard)
+        self._ignored = untracked_guard.snapshot_ignores(host, self._guard)
         self._placed: set = set()
+        #: What a build command here named as its output (`script_scan.built`).
+        self._built: set = set()
 
     # -- the sources interface --------------------------------------------------------------
     def tools(self) -> list:
@@ -280,9 +293,11 @@ class SetupShell:
         disposable = getattr(self.machine, 'disposable', False)
         guarded = getattr(self.machine, 'guarded', False)
         verdict, reason = classify(
-            argv, repo_root=self.root, disposable=disposable, guarded=guarded, scratch=self._scratch
-        )
-        why = checks.unsafe_env(argv) or (
+            argv, repo_root=self.root, disposable=disposable, guarded=guarded, scratch=self._scratch,
+            cwd=os.path.normpath(os.path.join(self.root, self.machine.display(cwd))),
+        )  # fmt: skip
+        # A runtime switch (`GOTOOLCHAIN=auto`) keeps the classifier's runtime reason.
+        why = (verdict != STOP and checks.unsafe_env(argv)) or (
             checks.outside_write(self, argv) if verdict == ASK else ''
         )
         if why:
@@ -310,13 +325,7 @@ class SetupShell:
                 # It did not run, and nobody refused it: the card is its row on the page.
                 entry['waiting'] = reason
                 self.log.append(entry)
-                return (
-                    f'varic asked about this and has no answer yet: {reason}. That question '
-                    'covers every spelling of this action: do not retry it under another name '
-                    '(docker / docker-compose / docker compose are one). Do what does not need '
-                    'it, or end your turn -- their answer arrives as your next message.',
-                    True,
-                )
+                return spellings.on_hold(self._inbox, argv, reason), True
             if not allowed:
                 entry['refused'] = reason
                 self.log.append(entry)
@@ -381,6 +390,14 @@ class SetupShell:
         head = f'exit {exit_code}'
         if result.get('start_error'):
             head = 'could not start'
+        elif result.get('stalled') == 'input':
+            head = (
+                'STOPPED: it was waiting for someone to type an answer, and nothing can here. '
+                'Give it non-interactively -- an environment variable (`PGPASSWORD`), a flag '
+                '(`-w`, `--yes`, `--no-input`) -- or ask the person'
+            )
+        elif result.get('stalled') == 'idle':
+            head = f'STOPPED: it printed nothing for {local.IDLE_S:.0f}s (exit {exit_code})'
         elif result.get('timed_out'):
             head = f'TIMED OUT after {timeout:.0f}s (exit {exit_code})'
         return f'{head}\n{_tail(result.get("output") or "")}{login}{told}{more}', exit_code != 0
@@ -431,13 +448,19 @@ class SetupShell:
         rel = self.machine.display(self._cwd(str(args.get('path') or '')))
         if self.machine.isdir(rel):
             return f'{rel} is a directory', True
-        if self.machine.tracked(rel):
-            self.log.append({'write': rel, 'refused': 'tracked by the repository'})
-            return (
-                f'varic will not write {rel}: the repository tracks it, and setup never edits '
-                'source to get past an error. Say what is wrong with it instead.',
-                True,
-            )
+        tracked = self.machine.tracked(rel)
+        refused = (
+            f'varic will not write {rel}: the repository tracks it, and setup never edits source '
+            'to get past an error. Say what is wrong with it instead.'
+            if tracked
+            else untracked_guard.refuse_write(rel, self._originals.root, self._originals)
+        )
+        if refused:
+            # A row the person sees too (F8), not only the agent's tool result.
+            self.log.append({'write': rel, 'refused': 'tracked by the repository' if tracked
+                             else 'a new code file'})  # fmt: skip
+            self._emit({'event': 'step_refused', 'id': f'write {rel}', 'why': refused})
+            return refused, True
         content = str(args.get('content') or '')
         self.machine.write(rel, content)
         self._written.add(self.machine.resolve(rel))

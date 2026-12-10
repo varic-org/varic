@@ -27,6 +27,7 @@ def clone(root: Path, url: str, ref: str, *, token: str = '') -> str:
             executor_git._git(root, ['remote', 'add', 'origin', url], 30)
         executor_git._git(root, ['remote', 'set-url', 'origin', url], 30)
         with executor_git.credential(token) as auth:
+            ref = ref or _remote_default(root, auth)
             return executor_git.sync(root, ref, CLONE_TIMEOUT_S, auth=auth)['sha']
     except BaseException:
         if fresh:
@@ -34,6 +35,16 @@ def clone(root: Path, url: str, ref: str, *, token: str = '') -> str:
             with contextlib.suppress(OSError):
                 root.parent.rmdir()
         raise
+
+
+def _remote_default(root: Path, auth) -> str:
+    """The branch origin's HEAD names -- GitHub's default branch, never a guessed name."""
+    out = executor_git._git(root, ['ls-remote', '--symref', 'origin', 'HEAD'], 60,
+                            protocols=executor_git.SYNC_PROTOCOLS, auth=auth)  # fmt: skip
+    for line in out.decode('utf-8', 'replace').splitlines():
+        if line.startswith('ref: refs/heads/') and line.endswith('\tHEAD'):
+            return line.split()[1].removeprefix('refs/heads/')
+    raise executor_git.GitError('notfound', 'The repository names no default branch.')
 
 
 def repo_slug(github_repo: str) -> str:
@@ -84,7 +95,7 @@ def run(cfg, client, work: dict, launcher) -> dict:
 
     client.progress(work_id, seq=1, frames=[], phase='cloning')
     token = client.credential(work_id).get('github_token') or ''
-    ref = work.get('ref') or work.get('default_branch') or 'main'
+    ref = work.get('ref') or work.get('default_branch') or ''
     try:
         head = clone(root, _remote(work['github_repo']), ref, token=token)
         payload = {'ok': True, 'detail': {'head': head}}

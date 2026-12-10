@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import llm_tokens, team_github
+from . import llm_tokens, team_github, team_projects
 from .credresolve import ANY_MODEL, WORKSPACE, resolved_keys, server_for
 from .models import JobLlmToken
 
@@ -104,6 +104,9 @@ def mint(user, workspace) -> dict:
         # The team's GitHub, so chat on the desktop can read its repositories through this
         # server (`team_github`): a name, an id and whether it is usable, never the token.
         'github': team_github.listing(workspace),
+        # Where chat on the desktop lists and reads the team's projects' code (`team_projects`):
+        # two addresses, never a project, a box or a token.
+        'projects': team_projects.listing(),
     }
 
 

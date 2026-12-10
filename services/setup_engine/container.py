@@ -46,6 +46,9 @@ WORKDIR = '/work/app'
 HOME_DIR = '/tmp/home'
 #: corepack's pnpm/yarn shims (`exec_path`), first on every command's PATH.
 BIN_DIR = f'{HOME_DIR}/bin'
+#: Every command's TMPDIR/GOTMPDIR, on HOME's exec tmpfs: `/tmp` is noexec, so pip's build
+#: isolation (a compiled `.so`) and `go run` fail there. A Varic setting, never saved env.
+EXEC_TMP = f'{HOME_DIR}/tmp'
 #: npm's cache, explicitly OFF the read-only root and on the /tmp tmpfs, so it is writable
 #: during the run and gone the moment the container stops.
 NPM_CACHE = '/tmp/npmcache'
@@ -156,14 +159,22 @@ def run_argv(
     proxy: str = '',
     oci_runtime: str = '',
     wall_s: int = CONTAINER_WALL_S,
+    mounts=(),
+    extra_env=(),
 ) -> list:
     """The argv that starts one unit's container. Pure, so a test reads it with no daemon.
 
     `env_names` are passed as bare `--env NAME`, never `--env NAME=value`: both runtimes
     read a bare name from the environment of the process that spawned them, so a project's
     secrets never appear on the host's command line, where `ps aux` shows them to every
-    user on the box and the runtime logs them.
+    user on the box and the runtime logs them. `extra_env` is Varic's own `(K, V)` settings
+    (the runtimes' JAVA_HOME and the like), never a secret, so it goes as `K=V`.
+
+    `mounts` are `(host, inner, 'ro')`: the runtime store, read-only. The workspace is the
+    one writable mount the cage ever gets; anything else asked rw is refused here.
     """
+    if any(mode != 'ro' for _, _, mode in mounts):
+        raise ValueError('a cage mount other than the workspace is read-only')
     argv = [
         rt.bin,
         'run',
@@ -180,6 +191,10 @@ def run_argv(
         '--env',
         f'HOME={HOME_DIR}',
         '--env',
+        f'TMPDIR={EXEC_TMP}',
+        '--env',
+        f'GOTMPDIR={EXEC_TMP}',
+        '--env',
         'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',
         # MEASURED, not defensive: the default is `$HOME/.npm` and a read-only root turns
         # that into an install failure that reads like a broken sandbox.
@@ -193,6 +208,10 @@ def run_argv(
         '--volume',
         f'{workspace}:{WORKDIR}:rw',
     ]
+    for host, inner, _ in mounts:
+        argv += ['--volume', f'{host}:{inner}:ro']
+    for key, value in extra_env:
+        argv += ['--env', f'{key}={value}']
     if user:
         # Rootful docker writes root-owned files into the bind mount without this, and the
         # agent that has to clean the worktree up is not root. Empty means "do not guess" --
@@ -270,19 +289,23 @@ def probe_argv(rt_bin: str, name: str, url: str, timeout_s: float) -> list:
 #: which BIN_DIR then leads. A non-node image just prints its PATH. `varic-service` (a
 #: database under HOME, `varic_service.sh`) is written beside the shims.
 PATH_SH = (
-    'mkdir -p "$1" && printf %s "$2" > "$1/varic-service" && chmod +x "$1/varic-service"; '
+    f'mkdir -p "$1" {EXEC_TMP} && printf %s "$2" > "$1/varic-service" && chmod +x "$1/varic-service"; '
     'command -v corepack >/dev/null 2>&1 '
     '&& corepack enable --install-directory "$1" >/dev/null 2>&1; printf %s "$PATH"'
 )
 SERVICE_SH = os.path.join(os.path.dirname(__file__), 'varic_service.sh')
 
 
-def exec_path(rt_bin: str, name: str) -> str:
-    """The PATH every command in this started container runs with, '' to leave the image's."""
+def exec_path(rt_bin: str, name: str, prefix=()) -> str:
+    """The PATH every command in this started container runs with, '' to leave the image's.
+    `prefix`: the store runtimes' bin dirs, ahead of the image's own -- and PATH_SH runs with
+    them first, so `corepack enable` writes pnpm/yarn shims for the store's Node."""
     with open(SERVICE_SH, encoding='utf-8') as fh:
         helper = fh.read()
+    lead = ':'.join(prefix)
+    script = f'PATH="{lead}:$PATH"; {PATH_SH}' if lead else PATH_SH
     got = subprocess.run(
-        [rt_bin, 'exec', name, 'sh', '-c', PATH_SH, 'sh', BIN_DIR, helper],
+        [rt_bin, 'exec', name, 'sh', '-c', script, 'sh', BIN_DIR, helper],
         capture_output=True,
         text=True,
         timeout=60,
@@ -295,9 +318,16 @@ def exec_path(rt_bin: str, name: str) -> str:
 #: Stop can end exactly that command in the container: killing the host's `exec` client leaves
 #: the process running inside. The kill is its own exec, which does not carry the mark.
 FG_MARK = 'VARIC_FG'
-KILL_SH = r"""for d in /proc/[0-9]*; do
-  tr '\0' '\n' < "$d/environ" 2>/dev/null | grep -qx "VARIC_FG=$1" && kill -9 "${d#/proc/}" 2>/dev/null
-done; exit 0"""
+#: Prints how many marked processes are still there after the kill: 0 is the proof.
+KILL_SH = r"""marked() { for d in /proc/[0-9]*; do
+  [ "$(cut -d' ' -f3 "$d/stat" 2>/dev/null)" = Z ] && continue
+  tr '\0' '\n' < "$d/environ" 2>/dev/null | grep -qx "VARIC_FG=$1" && echo "${d#/proc/}"
+done; }
+for i in 1 2 3 4 5; do
+  left=$(marked "$1"); [ -z "$left" ] && break
+  kill -9 $left 2>/dev/null; sleep 0.2
+done
+marked "$1" | wc -l; exit 0"""
 
 
 def kill_argv(rt_bin: str, name: str, mark: str) -> list:

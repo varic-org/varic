@@ -139,7 +139,7 @@ class CageAddressFormTest(unittest.TestCase):
                 ['curl', 'https://registry.npmjs.org/'],
                 ['pnpm', 'dlx', 'react@18.2'],
                 ['node', 'server.js', '--port', '3000'],
-                ['nvm', 'install', '10.1'],
+                ['node', 'build.js', '--target', '10.1'],
             ):
                 with self.subTest(argv=argv):
                     self.assertEqual(classify(argv, disposable=True, guarded=True)[0], RUN)

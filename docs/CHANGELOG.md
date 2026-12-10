@@ -15,6 +15,37 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.8 — 2026-12-10
+
+Setup that runs any repo its own way and signs in, a Mac installer that works on any Mac, and Teams in the left rail
+
+### Added
+- Setup installs the language versions a repository declares before it starts. It reads files
+  such as `.python-version`, `.nvmrc`, `.tool-versions`, `go.mod` and `.ruby-version`, installs
+  those versions for the run, and says by name which one it could not get.
+- Setup signs in to the app it started when the app has a sign-in. It makes a test login the way
+  the repository's own docs describe, signs in through the app's form or its API, and when the
+  app refuses, it shows the app's own message. Apps with no sign-in skip this step.
+- A message typed while setup runs a command gets an answer within seconds, from the same model,
+  without stopping the command.
+- AI Chat on the desktop app can read the team's cloud projects as sources.
+
+### Changed
+- Setup runs a repository the way the repository runs itself: its own compose services, start
+  scripts and ports, moving a port only when something else holds it.
+- Setup runs on the repository's real default branch and asks once to confirm it.
+- Code the agent rewrites is asked about once. A no covers every rewrite of the same code; a yes
+  covers exactly the text you saw.
+- Teams & account moved to the left rail, above Settings, and opens in place.
+
+### Fixed
+- Setup no longer ends a turn with no verdict. When the agent stops after doing work without
+  reporting a result, it is asked once to finish with the runbook and a checked result.
+- Typing "finish the setup" no longer stops setup partway through.
+- The last words of setup's final message are always shown.
+- The Mac terminal installer installs on any Mac and leaves no disk image mounted. The
+  uninstaller removes your data and its Keychain key together, or keeps both.
+
 ## 1.0.7 — 2026-12-09
 
 Other projects as chat sources, email through any SMTP provider, and new chats listed at once

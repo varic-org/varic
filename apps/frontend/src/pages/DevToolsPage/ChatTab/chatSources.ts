@@ -21,6 +21,7 @@
 // its own switched on (`github_for`), so the same rule decides the row here.
 
 import type { Connection } from '../../../services/connectionTypes'
+import type { ChatProjectRow } from '../../../services/devtoolsService/chatTypes'
 import { isSource } from '../../../utils/isSource'
 
 /** The transports the owned client dials — `credentials_core/sources.py` `DIALABLE`.
@@ -36,8 +37,14 @@ export interface ChatSource {
    *  node's picker already show for a source. It was called `kind` and never held one. */
   host: string
   /** A Varic project whose code chat reads directly (`devtools/chat_projects.py`), rather
-   *  than a connection. Listed under its own heading, and OFF until ticked. */
+   *  than a connection. Listed FIRST under its own heading, and ON until unticked. */
   project?: boolean
+  /** A project's pill, as the Projects page shows it (`ExecutionModeBadge`). */
+  mode?: 'cloud' | 'local'
+  /** A project whose box is offline: listed, greyed, never ticked. */
+  offline?: boolean
+  /** A GitHub account (this computer's, or the team's): listed LAST, and OFF until ticked. */
+  github?: boolean
 }
 
 function hostOf(url: string): string {
@@ -82,16 +89,16 @@ export const teamGithubLine = (workspace: string) =>
  *  with, and a team account GitHub refused reads nothing. */
 function teamRow(connections: Connection[], team?: TeamGithub | null, workspace = ''): ChatSource[] {
   if (!team || !team.usable || connections.some(c => c.integration === 'github' && c.enabled)) return []
-  return [{ id: team.id, name: team.name, host: teamGithubLine(workspace || 'Your team') }]
+  return [{ id: team.id, name: team.name, host: teamGithubLine(workspace || 'Your team'), github: true }]
 }
 
-/** The rows the picker offers, by name. */
+/** The connection rows the picker offers: the integrations by name, then GitHub last. */
 export function chatSources(connections: Connection[], team?: TeamGithub | null, workspace?: string): ChatSource[] {
   return connections
     .filter(c => isDatabase(c) || isGithub(c) || (isSource(c) && DIALABLE.includes(transportOf(c))))
-    .map(c => ({ id: String(c.id), name: c.name, host: lineOf(c) }))
+    .map(c => ({ id: String(c.id), name: c.name, host: lineOf(c), ...(isGithub(c) && { github: true }) }))
     .concat(teamRow(connections, team, workspace))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => Number(!!a.github) - Number(!!b.github) || a.name.localeCompare(b.name))
 }
 
 /** The id a tick on another project sends (`chat_projects.PREFIX`). */
@@ -100,17 +107,30 @@ export const PROJECT_ID = /^project-/
 /** The line under a project row: its repository, read from Varic's own checkout. */
 export const projectLine = (repo: string) => (repo ? `${repo} · read directly, no GitHub` : 'Read directly, no GitHub')
 
-/** The workspace's other projects as rows, after the connections, by name. */
-export function projectSources(rows: { id: string; name: string; repo: string }[]): ChatSource[] {
+/** What an offline project's row says instead of its repository. */
+export const OFFLINE_LINE = 'Its box is offline — its code can’t be read right now'
+
+/** The workspace's projects as rows -- this computer's and, on the desktop, the team's cloud
+ *  ones -- by name. They come FIRST in the picker. */
+export function projectSources(rows: ChatProjectRow[]): ChatSource[] {
   return rows
-    .map(r => ({ id: r.id, name: r.name, host: projectLine(r.repo), project: true }))
+    .map(r => ({
+      id: r.id, name: r.name, project: true, mode: r.mode ?? 'cloud',
+      ...(r.online === false ? { offline: true, host: OFFLINE_LINE } : { host: projectLine(r.repo) }),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** What is ticked when the conversation has said nothing: every CONNECTION offered. Never a
- *  project: each ticked project is code the model is told to search, so it is opted into. */
-export function defaultSelection(connections: Connection[], team?: TeamGithub | null): string[] {
-  return chatSources(connections, team).map(s => s.id)
+/** What is ticked when the conversation has said nothing -- the server's own reading of a send
+ *  with no `sources` (`chat_projects.split`, `chat_sources.github_for`): every project whose
+ *  box is online and every connection, except GitHub (the owner's call, 2026-12-09). */
+export function defaultSelection(
+  connections: Connection[], team?: TeamGithub | null, projects: ChatProjectRow[] = [],
+): string[] {
+  return [
+    ...projectSources(projects).filter(s => !s.offline).map(s => s.id),
+    ...chatSources(connections, team).filter(s => !s.github).map(s => s.id),
+  ]
 }
 
 /** A stored selection, minus the ids that are no longer rows — a connection deleted in

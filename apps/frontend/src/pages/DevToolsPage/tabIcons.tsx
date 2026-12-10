@@ -1,4 +1,4 @@
-import { ChevronLeft, Folder, Server, Terminal } from '@varic/ui/icons'
+import { ChevronLeft, Folder, Server, Terminal, Users } from '@varic/ui/icons'
 import type { Tab } from './tabs'
 
 // A terminal — "how to run this project" is, in the end, the commands that start it.
@@ -109,6 +109,10 @@ function ProjectsIcon() {
   return <Folder size={16} strokeWidth={1.5} />
 }
 
+function TeamIcon() {
+  return <Users size={16} strokeWidth={1.5} />
+}
+
 // The project rail's way back to the workspace. Not a tab, so not in TAB_ICONS.
 function BackIcon() {
   return <ChevronLeft size={16} strokeWidth={1.5} />
@@ -127,6 +131,7 @@ const TAB_ICONS: Record<Tab, () => JSX.Element> = {
   streams: GridIcon,
   models: ModelsIcon,
   runner: BoxesIcon,
+  team: TeamIcon,
   settings: SettingsIcon,
   projects: ProjectsIcon,
 }

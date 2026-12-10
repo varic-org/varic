@@ -4,9 +4,11 @@ The classifier and the grants decide what setup ASKS about; they read argv and a
 and a program can still do what no argv shows. So on the laptop every command runs inside a
 Seatbelt profile that holds whatever it does, in Auto and in Manual:
 
-- WRITE only the project folder, this run's own temp dir (`TMPDIR`/`TMP`/`TEMP` point at it),
-  package caches, and the install folders of version managers. Never a launcher or rc file a
-  later shell would run (`~/.nvm/nvm.sh`, `~/.zshrc`, `~/.docker/cli-plugins`, LaunchAgents).
+- WRITE only the project folder, this run's own temp dir (`TMPDIR`/`TMP`/`TEMP` point at it)
+  and package caches. Never a launcher or rc file a later shell would run (`~/.nvm/nvm.sh`,
+  `~/.zshrc`, `~/.docker/cli-plugins`, LaunchAgents), and never Varic's runtime store
+  (`VARIC_RUNTIME_STORE`): every command may read and run what is in it, none may write it.
+  Only Varic's own pre-step, which is not sandboxed, installs a runtime (R743).
 - READ nothing in the credential folders and token files, and no file contents in Documents,
   Desktop, Downloads, ~/Library or ~/.config beyond what toolchains need.
 
@@ -54,7 +56,9 @@ SECRETS = (
 PRIVATE = ('Documents', 'Desktop', 'Downloads', 'Library', '.config')
 #: Inside `PRIVATE`, what toolchains read.
 PRIVATE_READABLE = ('Library/Caches', 'Library/Developer', '.config/git')
-#: Under HOME, what installs write: caches, and the version managers' INSTALL folders only.
+#: Under HOME, what installs write: caches only. A runtime install is never a command's to do.
+#: Not `~/.local/share/uv`: that is uv's managed Pythons and tools, never its cache
+#: (`~/.cache/uv`), so leaving it out denies a `uv python` download on its own.
 WRITABLE = (
     '.npm',
     '.cache',
@@ -68,14 +72,13 @@ WRITABLE = (
     '.gradle/caches',
     '.gradle/wrapper',
     '.m2/repository',
-    '.local/share/uv',
+    '.m2/wrapper',
     '.nvm/.cache',
     '.docker/buildx',
 )
-#: Version managers' install folders: writable only while the installer itself runs, which it
-#: does only after its yes (or Auto's) -- the mechanism the Homebrew prefix uses.
-RUNTIME_DIRS = ('.nvm/versions', '.pyenv/versions', '.rbenv/versions')
-RUNTIME_INSTALLERS = frozenset({'nvm', 'pyenv', 'rbenv', 'asdf', 'mise', 'fnm', 'volta', 'n'})
+#: Folders a fresh machine does not have yet, whose `WRITABLE` subtrees a build writes: the
+#: folder itself may be made (a literal, not its contents), or `./mvnw` cannot start.
+PARENTS = ('.m2', '.gradle')
 #: Never written, whatever else allows it: what a later shell or login runs.
 NEVER_WRITTEN = (
     '.nvm/nvm.sh',
@@ -155,9 +158,14 @@ def _brew_prefix() -> str:
     return os.path.dirname(os.path.dirname(os.path.realpath(brew))) if brew else ''
 
 
-def writable(
-    root: str, home: str, tmpdir: str, *, brew: bool = False, runtimes: bool = False
-) -> list:
+def _parents(home: str) -> str:
+    if not home:
+        return ''
+    real = os.path.realpath(home)
+    return ''.join(f'\n    (literal {_q(os.path.join(real, p))})' for p in PARENTS)
+
+
+def writable(root: str, home: str, tmpdir: str, *, brew: bool = False) -> list:
     """Every place a sandboxed command may write, resolved."""
     real = os.path.realpath
     places = [real(root), '/dev']
@@ -165,8 +173,6 @@ def writable(
         places.append(real(tmpdir))
     if home:
         places += [real(os.path.join(home, w)) for w in WRITABLE]
-        if runtimes:
-            places += [real(os.path.join(home, w)) for w in RUNTIME_DIRS]
     gits = git_dirs(root)
     if gits:
         places.append(gits[0])
@@ -182,20 +188,22 @@ def profile(
     tmpdir: str = '',
     *,
     brew: bool = False,
-    runtimes: bool = False,
     path: str = '',
     logins=(),
     helpers=(),
+    store: str = '',
 ) -> str:
     """The Seatbelt profile for one command. Later rules win, so each exception follows the
     rule it narrows, and the credential rule comes last -- then only the registry logins
-    granted this run (`logins`: 'npm', 'pip', 'docker') are handed back, for reading."""
+    granted this run (`logins`: 'npm', 'pip', 'docker') are handed back, for reading.
+    `store`, Varic's runtime store, is readable (it sits under the private ~/Library) and its
+    write deny is the LAST rule, so nothing allowed above -- brew, a login -- reopens it."""
     real = os.path.realpath
     lines = [
         '(version 1)',
         '(allow default)',
         f'(deny file-write*\n  (require-not (require-any\n    '
-        f'{_paths(writable(root, home, tmpdir, brew=brew, runtimes=runtimes))})))',
+        f'{_paths(writable(root, home, tmpdir, brew=brew))}{_parents(home)})))',
     ]
     if home:
         h = real(home)
@@ -208,6 +216,7 @@ def profile(
         # PATH entry of `/bin`) would undo the deny above.
         private = [os.path.join(h, p) + os.sep for p in PRIVATE]
         back += [t for t in toolchains(path) if any((t + os.sep).startswith(p) for p in private)]
+        back += [real(store)] if store else []
         lines.append(f'(allow file-read-data\n    {_paths(back)})')
         lines.append(f'(deny file-write*\n    {_paths(os.path.join(h, p) for p in NEVER_WRITTEN)})')
         lines.append(
@@ -216,6 +225,8 @@ def profile(
             f'{_paths(os.path.join(h, s) for s in SECRETS)})'
         )
         lines += _login_rules(h, logins, helpers)
+    if store:
+        lines.append(f'(deny file-write*\n    (subpath {_q(real(store))}))')
     return '\n'.join(lines) + '\n'
 
 
@@ -295,7 +306,6 @@ def wrap(argv: list, root: str, env: dict, logins=()) -> list:
         env.get('HOME', ''),
         env.get('TMPDIR', ''),
         brew=program == 'brew',
-        runtimes=program in RUNTIME_INSTALLERS,
         path=env.get('PATH', ''),
         logins=logins,
         helpers=(
@@ -303,5 +313,6 @@ def wrap(argv: list, root: str, env: dict, logins=()) -> list:
             if 'docker' in logins
             else ()
         ),
+        store=env.get('VARIC_RUNTIME_STORE', ''),
     )
     return ['sandbox-exec', '-p', text, *argv]

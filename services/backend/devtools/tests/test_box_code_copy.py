@@ -88,7 +88,8 @@ class TestEveryWayAProjectGainsABoxCopiesTheCode(CopyTestCase):
         self.assertIsNotNone(project.box_id)
         clone = _clones(project).get()
         self.assertEqual((clone.state, clone.pinned_to_id), (State.QUEUED, project.box_id))
-        self.assertEqual(clone.ref, project.default_branch or 'main')
+        # GitHub was not asked (no token): no branch is guessed, the box clones the remote HEAD.
+        self.assertEqual(clone.ref, '')
 
     def test_a_press_that_hands_out_the_default_box_sends_the_code_too(self):
         project = self._project()

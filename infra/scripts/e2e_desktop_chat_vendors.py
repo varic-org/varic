@@ -29,7 +29,7 @@ def _turn(api, pid, model):
     stream = sse.Stream(
         api,
         f'/chat/stream/?project_id={pid}',
-        {'message': 'What is in the README?', 'model': model},
+        {'message': 'What is in the README?', 'model': model, 'sources': []},
     )
     frames = stream.rest()
     return stream, frames, ''.join(f.get('delta', '') for f in frames)

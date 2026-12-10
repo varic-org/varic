@@ -13,7 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, conversation_access, local_box, ticket_stop
+from .. import api, branch_truth, conversation_access, local_box, ticket_stop
 from ..credresolve import github_token_for
 from ..models import DevToolsTicket, RunJob, RunSession
 from ..schemas import (
@@ -43,7 +43,9 @@ def _repo_file_set(project):
     token = github_token_for(project)
     if token is None or not project.github_repo:
         return None
-    branch = project.default_branch or 'main'
+    branch = branch_truth.of(project)
+    if not branch:
+        return None
     key = (project.id, branch)
     hit = _repo_tree_cache.get(key)
     if hit and (time.time() - hit[0]) < 300:

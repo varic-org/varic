@@ -76,6 +76,8 @@ interface ChatShellArgs {
   chatSources: ChatSource[] | null
   selectedSources: string[]
   setSelectedSources: (ids: string[]) => void
+  sourcesUnreached: string
+  retrySources: () => void
   renderedMessages: ReactNode
   scrollRef: ChatState['scrollRef']
   shouldAutoScroll: boolean

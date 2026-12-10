@@ -76,22 +76,53 @@ class DenialKindTest(unittest.TestCase):
         )
 
 
-class RuntimeInstallTest(unittest.TestCase):
-    def test_version_folders_are_writable_only_for_the_installer(self):
-        home = '/home/tester'
-        real = os.path.realpath(home)
-        plain = sandbox.writable(ROOT, home, '')
-        self.assertNotIn(f'{real}/.nvm/versions', plain)
-        self.assertNotIn(f'{real}/.pyenv/versions', plain)
-        installing = sandbox.writable(ROOT, home, '', runtimes=True)
-        for place in ('.nvm/versions', '.pyenv/versions', '.rbenv/versions'):
-            self.assertIn(f'{real}/{place}', installing)
-        env = {'HOME': home}
+class RuntimeStoreTest(unittest.TestCase):
+    """R743 §7: Varic's store is readable and runnable by every command and writable by none.
+    The version managers' own folders are writable by nothing: installing a runtime is never
+    a command's to do, so the installer exception (and its RUNTIME_DIRS) is gone."""
+
+    HOME = '/home/tester'
+    STORE = '/home/tester/Library/Application Support/varic-runtimes'
+
+    def test_no_installer_gets_a_version_folder(self):
+        real = os.path.realpath(self.HOME)
+        self.assertFalse(hasattr(sandbox, 'RUNTIME_DIRS'))
+        self.assertFalse(hasattr(sandbox, 'RUNTIME_INSTALLERS'))
         with unittest.mock.patch.object(sandbox, 'available', return_value=True):
-            self.assertIn(
-                '.pyenv/versions', sandbox.wrap(['pyenv', 'install', '3.12'], ROOT, env)[2]
-            )
-            self.assertNotIn('.pyenv/versions', sandbox.wrap(['python', 'x.py'], ROOT, env)[2])
+            for argv in (['pyenv', 'install', '3.12'], ['mise', 'install'], ['nvm', 'install']):
+                text = sandbox.wrap(argv, ROOT, {'HOME': self.HOME})[2]
+                self.assertNotIn(f'{real}/.pyenv/versions', text)
+                self.assertNotIn(f'{real}/.nvm/versions', text)
+
+    def test_the_store_is_read_and_its_write_deny_is_the_last_rule(self):
+        real = os.path.realpath(self.STORE)
+        env = {'HOME': self.HOME, 'VARIC_RUNTIME_STORE': self.STORE}
+        with unittest.mock.patch.object(sandbox, 'available', return_value=True):
+            for program in ('python', 'brew', 'docker'):
+                text = sandbox.wrap([program], ROOT, env, logins=('npm', 'docker'))[2]
+                rules = text.strip().split('\n(')
+                self.assertEqual(rules[-1], f'deny file-write*\n    (subpath "{real}"))', program)
+                reads = text[text.index('(allow file-read-data') :]
+                self.assertIn(f'(subpath "{real}")', reads.split(')\n(')[0])
+                self.assertNotIn(real, text[: text.index('(deny file-read-data')])
+
+    def test_no_store_named_means_no_store_rule(self):
+        self.assertNotIn('varic-runtimes', sandbox.profile(ROOT, self.HOME, ''))
+
+
+class WrapperCachesTest(unittest.TestCase):
+    """Fix round F4: `./mvnw` and `./gradlew` unpack their dists under ~/.m2/wrapper and
+    ~/.gradle/wrapper. uv's cache (~/.cache/uv) stays writable; its managed Pythons
+    (~/.local/share/uv) do not, so a `uv python` download is denied by the sandbox too."""
+
+    HOME = '/home/tester'
+
+    def test_build_wrappers_write_their_dists_and_uv_never_its_pythons(self):
+        places = sandbox.writable(ROOT, self.HOME, '')
+        real = os.path.realpath(self.HOME)
+        for rel in ('.m2/wrapper', '.gradle/wrapper', '.m2/repository', '.cache'):
+            self.assertIn(f'{real}/{rel}', places, rel)
+        self.assertFalse(any(p.startswith(f'{real}/.local/share/uv') for p in places))
 
 
 class ProjectBindCardTest(unittest.TestCase):

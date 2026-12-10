@@ -11,7 +11,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from ninja.errors import HttpError
 
-from .. import agents_chatgpt, api, runner_endpoint
+from .. import agents_chatgpt, api, branch_truth, runner_endpoint
 from ..api import RunnerTokenAuth
 from ..credresolve import (
     POST_REVIEW,
@@ -97,7 +97,7 @@ def runner_credentials(request, response: HttpResponse):
         provider_keys=provider_keys,
         llm_base_urls=llm_base_urls,
         github_repo=project.github_repo or '',
-        default_branch=project.default_branch or 'main',
+        default_branch=branch_truth.of(project),
         auth_mode=auth_mode,
         oauth_token=oauth_token,
         codex_auth=codex_auth,

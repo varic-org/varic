@@ -13,6 +13,7 @@ from setup_core.classify_rules import RUN_EXACT, SHELLISH, VERSION_FLAGS
 from setup_core.container_argv import parse
 from setup_engine import agent as setup_agent
 from setup_engine import cage as setup_cage
+from setup_engine import deploy_turn, runtime_audit
 from setup_engine.budget import _probing, _step
 from setup_engine.local_key import is_local_key
 from setup_engine.make_login import RUNBOOK_LINE
@@ -49,19 +50,14 @@ CHALLENGE = (
 )
 
 
-#: An answer that declined: "no", "No -- skip this step", "Skipped", an empty secret card.
-_DECLINED = re.compile(r'(?:no|skip\w*|none|false)\b', re.I)
-
-
 def unforced(conv) -> bool:
     """Nothing the person did stands behind a `blocked_by`: no command refused, no question
     answered no or skipped, no secret declined or still asked for."""
     inbox = conv.inbox
-    answers = [str(e['answered']).strip() for e in inbox.transcript if 'answered' in e]
     return not (
         inbox.refused
         or inbox.refused_keys
-        or any(not a or _DECLINED.match(a) for a in answers)
+        or any(e.get('declined') for e in inbox.transcript)
         or any(a['kind'] == 'secret' for a in inbox.pending())
         or any(c.get('refused') for c in conv.shell.log[conv.shell.mark :])
     )
@@ -261,6 +257,13 @@ def _why_partial(invented: list, missing: list, checked: list, down: list = ()) 
 
 def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dict:
     blocked = str(res.get('blocked_by') or '').strip()
+    # Before anything that works can be saved: did it run on a runtime setup installed itself?
+    own = (
+        runtime_audit.audit(conv.shell.machine, conv.shell.log, conv.shell.had)
+        if (end_passed and not blocked)
+        else ''
+    )
+    blocked = own or blocked
     # A value the model made up cannot be evidence that the project works (R384).
     invented = setup_agent._normalise_invented(res.get('invented'))
     # A framework's own local signing key is a real key for this install, whoever made it:
@@ -280,17 +283,25 @@ def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dic
             f"stopped {names} before Varic's end check ran and never started it again. Varic "
             'checks the app left running: start it and leave it up.',
         ]
-    partial = bool(end_passed and not problems and (invented or missing or checked or down))
+    partial = bool(
+        end_passed and not problems and not own and (invented or missing or checked or down)
+    )
     return {
         'where': setup_cage.summary(conv.machine),
         'where_note': setup_cage.describe(conv.machine),
         'verified': bool(end_passed and not problems and not partial and not blocked),
         'partial': partial,
         'blocked_by': blocked,
+        'own_runtime': bool(own),
         'weak_check': setup_agent.weak_check(res.get('end_check') or []),
         'invented': invented,
-        'why_partial': _why_partial(invented, missing, checked, down) if partial else '',
-        'runbook': (
+        'why_partial': (
+            _why_partial(invented, missing, checked, down) + deploy_turn.partial_tail(conv)
+        )
+        if partial
+        else '',
+        'stop_report': deploy_turn.from_result(conv, res, blocked) if blocked else None,
+        'runbook': untemp(
             f'{runbook}\n\n{RUNBOOK_LINE}'
             if conv.test_login.made and runbook and 'SETUP_TEST_USER' not in runbook
             else runbook
@@ -309,6 +320,17 @@ def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dic
         'model': conv.model,
         'raw': text,
     }
+
+
+#: The throwaway copy setup ran in (`agent._Workspace`), however it is written: never a place
+#: a teammate's runbook can `cd` to.
+_WORKSPACE = re.compile(r'(?:[~\w./-]*/)?varic-setup-[a-z0-9_]{8}(?![\w-])')
+REPO_ROOT = '<repo-root>'
+
+
+def untemp(runbook: str) -> str:
+    """The runbook with setup's temp copy of the repository named as the repository root."""
+    return _WORKSPACE.sub(REPO_ROOT, runbook or '')
 
 
 def app_url(value) -> str:
@@ -347,6 +369,6 @@ def stopped(conv, report: dict, now) -> dict:
     return {
         **out,
         'verified': False,
-        'stop_report': report,
+        'stop_report': deploy_turn.enrich(conv, report),
         'blocked_by': out.get('blocked_by') or f'{report["why"]} {report["you_do"]}',
     }

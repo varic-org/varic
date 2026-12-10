@@ -92,7 +92,7 @@ const MAX_CONCURRENCY = 2;
 // What a Claude CLI reads its login from.
 const MODEL_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN'];
 
-function runnerSpawn({ python, port, token, repoRoot, sourceRoot, claudeBinDir, debug, userPathDeps }) {
+function runnerSpawn({ python, port, token, repoRoot, sourceRoot, pycacheDir, claudeBinDir, debug, userPathDeps }) {
   if (!python) throw new TypeError('runnerSpawn: python is required');
   if (!port) throw new TypeError('runnerSpawn: port is required');
   if (!token) throw new TypeError('runnerSpawn: token is required');
@@ -114,6 +114,7 @@ function runnerSpawn({ python, port, token, repoRoot, sourceRoot, claudeBinDir, 
     VARIC_BASE_BRANCH: '1',
     PYTHONUNBUFFERED: '1',
     PYTHONPATH: sourceRoot,
+    ...(pycacheDir ? { PYTHONPYCACHEPREFIX: pycacheDir } : {}),
   };
   // The runner executes untrusted customer-repo code (npm build scripts, the claude agent,
   // git/gh), and it starts from the whole of process.env. No model credential of the shell

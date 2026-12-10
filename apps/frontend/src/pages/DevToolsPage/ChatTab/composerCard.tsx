@@ -67,6 +67,7 @@ function renderComposerCard({
   chatSources,
   selectedSources,
   setSelectedSources,
+  sourcesUnreached, retrySources,
   canSend,
   armedChip,
   armedTone,
@@ -414,6 +415,8 @@ function renderComposerCard({
             sources={chatSources}
             selected={selectedSources}
             onChange={setSelectedSources}
+            unreached={sourcesUnreached}
+            onRetry={retrySources}
             onOpenIntegrations={onOpenIntegrations}
             workspace={onWorkspace}
           />

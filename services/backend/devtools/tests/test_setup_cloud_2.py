@@ -26,6 +26,9 @@ class CloudSetupShapesTest(TestCase):
             workspace=self.workspace, user=self.user, status=WorkspaceMembership.Status.ACTIVE
         )
         self.project = Project.objects.create(
+            # Its branch confirmed: setup's first question is `test_setup_branch`'s.
+            branch_from='user',
+            branch_confirmed_at=timezone.now(),
             harness_id='claude',
             name='acme',
             owner=self.user,

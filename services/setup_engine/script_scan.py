@@ -105,6 +105,49 @@ def _only_reads(program: str, c: list) -> bool:
     return False
 
 
+#: Compilers whose `-o` names the binary they write.
+_COMPILERS = frozenset('cc gcc g++ c++ clang clang++ rustc'.split())
+#: What a native binary starts with: ELF, Mach-O (both byte orders, 32/64, fat), PE.
+_NATIVE = (
+    b'\x7fELF',
+    b'\xfe\xed\xfa',
+    b'\xcf\xfa\xed\xfe',
+    b'\xce\xfa\xed\xfe',
+    b'\xca\xfe\xba\xbe',
+    b'MZ',
+)
+
+
+def _outputs(c: list, cwd: str) -> list:
+    """What a build command writes as a binary, resolved: `go build -o server` -> server,
+    `go build ./cmd/api` -> api, `cargo build` -> target/, `cc -o app` -> app."""
+    program = os.path.basename(c[0]) if c else ''
+    pos = [t for t in c[1:] if not t.startswith('-')]
+    out = _flagged(c, ('-o',)) if program in _COMPILERS or program == 'go' else ''
+    if program == 'go' and pos[:1] == ['build']:
+        if not out:
+            pkgs = [p for p in pos[1:] if '...' not in p and not p.endswith('.go')]
+            out = [os.path.basename(p.rstrip('/')) for p in pkgs] or [os.path.basename(cwd)]
+            return [os.path.realpath(os.path.join(cwd, o)) for o in out]
+    elif program == 'cargo' and pos[:1] in (['build'], ['b']):
+        return [os.path.realpath(os.path.join(cwd, 'target'))]
+    elif program not in _COMPILERS:
+        return []
+    return [os.path.realpath(os.path.join(cwd, out))] if out else []
+
+
+def built(shell, full: str) -> bool:
+    """`full` is a native binary a build command of this run named as its output: what the
+    project's source compiled to, not a script setup wrote."""
+    if not any(full == p or full.startswith(p + os.sep) for p in shell._built):
+        return False
+    try:
+        with open(full, 'rb') as fh:
+            return fh.read(4).startswith(_NATIVE)
+    except OSError:
+        return False
+
+
 def placed(shell, argv: list, cwd: str) -> None:
     """Record where a command about to run puts files by name, when that is somewhere a
     package manager fills (`cp zz.sh node_modules/.bin/`), or anywhere under a folder an
@@ -112,6 +155,9 @@ def placed(shell, argv: list, cwd: str) -> None:
     root = os.path.realpath(shell.root)
     for c in nested(argv):
         program = os.path.basename(c[0]) if c else ''
+        outputs = _outputs(c, cwd)
+        if outputs:
+            shell._built.update(outputs)
         if program not in _PLACERS or _only_reads(program, c):
             continue
         words = [
@@ -271,7 +317,7 @@ def scan(shell, argv: list, cwd: str, depth: int = 0):
         found = [scan(shell, inner, cwd, depth) for inner in inners]
         return next((f for f in found if f and f[1]), next((f for f in found if f), None))
     full = _script(argv, cwd)
-    if not full or not _authored(shell, full):
+    if not full or not _authored(shell, full) or built(shell, full):
         return None
     # Both sides resolved: /var and /private/var are one folder on a Mac.
     rel = os.path.relpath(full, os.path.realpath(shell.root))

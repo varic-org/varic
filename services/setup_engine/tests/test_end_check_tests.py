@@ -23,6 +23,7 @@ from setup_engine import agent as setup_agent
 from setup_engine import cage as setup_cage
 from setup_engine import container
 from setup_engine.home_harness import isolate_home
+from setup_engine.tests.cage_shim import exec_through_run
 
 
 def _answer(check):
@@ -111,7 +112,10 @@ class TestRunEndCheckEndToEndTest(unittest.TestCase):
 
     def _verdict(self, check, *answers):
         _, res, problems = setup_agent.parse_result(_answer(check))
-        with mock.patch.object(setup_cage.subprocess, 'run', side_effect=list(answers)) as run:
+        with (
+            mock.patch.object(setup_cage.subprocess, 'run', side_effect=list(answers)) as run,
+            exec_through_run(),
+        ):
             passed, details = setup_agent._judge(
                 res, problems, self.checkout, lambda e: None, self.machine, 0
             )

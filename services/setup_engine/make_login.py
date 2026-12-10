@@ -31,7 +31,9 @@ MAKE_TEST_LOGIN_TOOL = {
         f'"DJANGO_SUPERUSER_PASSWORD": "{PASS_ENV}"}}). You never see the password. Then create '
         "the account with the project's own command (Django: `python manage.py createsuperuser "
         '--noinput`; Rails: its seed or a runner; Node: its seed or signup script) and prove a '
-        'page past the login with a `login_ok` end check. Only against a local database.'
+        'page past the login with a `login_ok` end check -- `login_url` for a sign-in form, '
+        '`api_login_url` for an app that signs in through its API, `signup_url` when the '
+        'project has no account command. Only against a local database.'
     ),
     'input_schema': {
         'type': 'object',

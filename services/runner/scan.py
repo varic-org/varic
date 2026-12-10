@@ -175,7 +175,7 @@ def _run_scan_cell(scan_data: dict, token: str, base_url: str, headers: dict) ->
     only), parses the marker-Markdown block, and POSTs system_md. ANY failure POSTs ok:false
     so the backend marks the scan failed (never leaves it 'scanning')."""
     scan_id = scan_data.get('scan_id', '')
-    default_branch = scan_data.get('default_branch') or 'main'
+    default_branch = main._creds.default_branch(scan_data, main.LOCAL_REPO or main.REPO_ROOT)
     if not scan_id:
         return
     if main._AUDITOR_PERSONA is None:

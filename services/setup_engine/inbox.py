@@ -31,14 +31,13 @@ from setup_core.ask_copy import (
     recommends,
     whose_question,
 )
+from setup_engine.declines import AUTO_YES as AUTO_YES
+from setup_engine.declines import DECLINE_PROP, _yes, declined, declines
 from setup_engine.project_secrets import refusal, valid_name
+from setup_engine.spellings import late, masked, shape
 
 #: How long an ask holds its tool call open for an answer before the agent carries on.
 ASK_HOLD_S = 120.0
-
-#: `AUTO_YES`: a card Auto answered when they switched to it (`Conversation.set_autonomy`).
-AUTO_YES = 'yes (Auto)'
-_YES = ('yes', 'y', 'allow', 'ok', 'true', 'approve', 'approved', AUTO_YES.lower())
 
 #: Words that say HOW a command runs, not what it acts on: a question naming what a refused
 #: command acts on ("installing serve globally?") is that command asked again.
@@ -95,6 +94,7 @@ ASK_TOOL = {
             'question': {'type': 'string'},
             'options': {'type': 'array', 'items': {'type': 'string'}},
             'recommended': {'type': 'string', 'description': 'the answer you would pick'},
+            'decline': DECLINE_PROP,
             'kind': {'type': 'string', 'enum': ['question', 'secret']},
             'name': {
                 'type': 'string',
@@ -104,10 +104,6 @@ ASK_TOOL = {
         'required': ['question'],
     },
 }
-
-
-def _yes(value) -> bool:
-    return value is True or str(value).strip().lower() in _YES
 
 
 def _means(value) -> str:
@@ -144,6 +140,8 @@ class Inbox:
         self.refused: set = set()
         #: Their kinds: a no to one spelling is a no to every spelling.
         self.refused_keys: set = set()
+        #: Inline code said no to, by `spellings.shape`: re-written code is the same no.
+        self.refused_shapes: set = set()
         #: They chose a placeholder database (`PLACEHOLDER`).
         self.no_db = False
         #: Auto (R439): a machine-level step runs without a card, and says so. What always
@@ -199,7 +197,9 @@ class Inbox:
             ask = self._open.pop(ask_id, None)
             if ask is None:
                 return False
-            self.transcript.append({'asked': ask['question'], 'answered': value})
+            self.transcript.append(
+                {'asked': ask['question'], 'answered': value, 'declined': declined(ask, value)}
+            )
             self.no_db = self.no_db or str(value).startswith(PLACEHOLDER)
             if ask['kind'] == 'permission':
                 key = ask.get('key') or ask['name']
@@ -208,6 +208,7 @@ class Inbox:
                 else:
                     self.refused.add(ask['name'])
                     self.refused_keys.add(key)
+                    self.refused_shapes.add(ask.get('shape', ''))
             if ask_id in self._held:
                 self._held[ask_id] = value
             else:
@@ -227,16 +228,7 @@ class Inbox:
         tool = registry.tool_of_key(ask.get('key', ''))
         if tool:
             return registry.allowed(tool) if _yes(value) else registry.refused(tool)
-        if _yes(value):
-            return (
-                f'The answer to `{ask["name"]}` was yes, and it covers every spelling of that '
-                'action for the rest of this run: run it where it belongs in the setup, and do '
-                'not ask about it again.'
-            )
-        return (
-            f'The answer to `{ask["name"]}` was no, and a no is final: do not ask for it again '
-            'in any form. Do without it.'
-        )
+        return late(ask, _yes(value))
 
     def covered(self) -> list:
         """The open permission cards Auto would have run: what a flip to Auto answers."""
@@ -360,6 +352,8 @@ class Inbox:
                 'recommended': str(recommended or ''),
                 **extra,
             }
+            marked = [str(d) for d in ask.pop('decline', ()) or () if str(d) in ask['options']]
+            ask['declines'] = marked or declines(ask['options'])
             self._open[ask_id] = ask
             if held:
                 self._held[ask_id] = None
@@ -374,6 +368,13 @@ class Inbox:
                     self._held.setdefault(a['id'], None)
                     return a['id']
         return ''
+
+    def open_like(self, argv) -> str:
+        """An open card for this command re-written (`spellings.shape`): its command, or ''."""
+        want, text = shape(argv), ' '.join(argv)
+        with self._cv:
+            return next((a['name'] for a in self._open.values() if a['kind'] == 'permission'
+                         and a['name'] != text and a.get('shape') == want), '')  # fmt: skip
 
     def ask(self, question: str, **kw):
         """Put a question to the person; their answer, or None when the hold ran out. The same
@@ -417,6 +418,10 @@ class Inbox:
             return True
         if key in self.refused_keys or text in self.refused:
             return False
+        if masked(argv) and shape(argv) in self.refused_shapes:
+            return False
+        if masked(argv) and self.open_like(argv):
+            return None
         if self.no_db and os.path.basename(argv[0]) in _DB_PROGRAMS:
             return False
         if self.auto and not every_time:
@@ -437,6 +442,7 @@ class Inbox:
             name=text,
             key=key,
             why=reason,
+            shape=shape(argv),
         )
         if every_time and value is not None:
             self.approved.discard(key)
@@ -469,6 +475,7 @@ class Inbox:
             question,
             options=(args or {}).get('options') or (),
             recommended=(args or {}).get('recommended') or '',
+            decline=(args or {}).get('decline') or (),
         )
         if value is None:
             return (

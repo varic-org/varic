@@ -21,7 +21,7 @@ from ninja import Body
 from llm_core.providers.base import is_pass
 
 from .. import api, execution, host_demand, host_work, host_work_kinds, setup_inbox, this_computer
-from ..models import HostWork, RunnerToken
+from ..models import HostWork, ProjectSetupRecipe, RunnerToken
 from ..schemas import (
     HostCredentialOut,
     HostRunnerTokenOut,
@@ -89,7 +89,7 @@ def next_work(request, kinds: str = 'setup', protocol: int = 1, caps: str = ''):
         project_id=work.project_id,
         project_name=project.name if project else '',
         github_repo=(project.github_repo or '') if project else '',
-        default_branch=(project.default_branch or 'main') if project else '',
+        default_branch=_branch(project) if project else '',
         ref=work.ref,
         image=work.image,
         lease_seconds=host_work.LEASE_S,
@@ -105,8 +105,33 @@ def next_work(request, kinds: str = 'setup', protocol: int = 1, caps: str = ''):
         kept=[str(n) for n in (work.params or {}).get('kept') or []],
         script=str((work.params or {}).get('script') or ''),
         autonomy=setup_inbox.autonomy(project) if work.kind == 'setup' else 'manual',
+        prior_runtimes=_prior_runtimes(project) if work.kind == 'setup' and project else {},
         **(_here(request.auth, project, secret=False) if project else {}),
     )
+
+
+def _branch(project) -> str:
+    """The branch this unit works on: learned from GitHub now when it never was, and '' when
+    nobody knows -- the box then checks out the repository's own HEAD, never a guessed `main`."""
+    from .. import branch_truth
+
+    if not project.branch_from and project.github_repo:
+        return branch_truth.learn(project)
+    return branch_truth.known(project)
+
+
+def _prior_runtimes(project) -> dict:
+    """`{lang: version}` from the project's saved recipe's `plan.runtimes` (`{lang: {version,
+    source}}`), {} when it has none."""
+    row = ProjectSetupRecipe.objects.filter(project=project).only('plan').first()
+    got = (row.plan or {}).get('runtimes') if row is not None else None
+    if not isinstance(got, dict):
+        return {}
+    return {
+        str(k): str(v['version'])
+        for k, v in got.items()
+        if isinstance(v, dict) and v.get('version')
+    }
 
 
 def _here(host, project, *, secret: bool) -> dict:
@@ -201,7 +226,7 @@ def work_credential(request, work_id: int, response: HttpResponse):
         # machine, and it clones nothing -- the code is the folder.
         return HostCredentialOut(
             project_id=project.id,
-            default_branch=project.default_branch or 'main',
+            default_branch=_branch(project),
             app_env=user_app_env(project),
             **here,
         )
@@ -214,7 +239,7 @@ def work_credential(request, work_id: int, response: HttpResponse):
         **setup_models.for_a_box(work, project),
         github_token=github_token_for(project) or '',
         github_repo=project.github_repo or '',
-        default_branch=project.default_branch or 'main',
+        default_branch=_branch(project),
         app_env=user_app_env(project),
     )
 

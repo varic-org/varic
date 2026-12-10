@@ -14,9 +14,16 @@ import time
 def snapshot(conv) -> dict | None:
     """The run as it stands, or None before its shell opened."""
     shell = conv.shell
-    if shell is None:
-        return None
     now = time.monotonic()
+    if shell is None:
+        # Runtimes installing before the first turn: "Installing Ruby 3.1.4 (compiling, …)",
+        # not a silent "Reading the repo…" for five minutes (F8).
+        doing = getattr(conv, 'installing', '')
+        if not doing:
+            return None
+        spent = int(now - conv.installing_at)
+        return {'state': 'working', 'command': doing, 'command_s': spent, 'done': 0, 'failed': 0,
+                'last_failed': '', 'questions': 0, 'elapsed_s': spent, 'left_s': None}  # fmt: skip
     current = shell.current
     ran = [e for e in list(shell.log) if 'exit_code' in e or e.get('background')]
     failed = [e for e in ran if e.get('exit_code') not in (None, 0)]

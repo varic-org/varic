@@ -345,6 +345,18 @@ class TestResult(HostWorkTestCase):
         self.assertEqual(recipe.run_state, ProjectSetupRecipe.RunState.DONE)
         self.assertIn('npm ci', recipe.runbook)
 
+    def test_the_next_capture_is_handed_the_runtimes_the_recipe_recorded(self):
+        # R743: the saved `plan.runtimes` rides the next setup claim as `prior_runtimes`.
+        body = self._ok_body()
+        body['plan']['runtimes'] = {
+            'python': {'version': '3.9.25', 'source': 'store'},
+            'node': {'version': '18.20.8', 'source': 'machine'},
+        }
+        self.assertEqual(self._post(self.path, body).status_code, 200)
+        hw.enqueue(self.project)
+        got = self._claim().json()
+        self.assertEqual(got['prior_runtimes'], {'python': '3.9.25', 'node': '18.20.8'})
+
     def test_the_recipe_names_the_commit_the_box_verified(self):
         """`verified_commit` was null on every box-recorded setup (e2e #4)."""
         from devtools.models import ProjectSetupRecipe

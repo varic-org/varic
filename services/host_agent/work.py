@@ -10,7 +10,7 @@ import time
 
 from setup_engine import container
 
-from . import executor_git
+from . import branch_info, executor_git
 from .client import Refused
 
 log = logging.getLogger('varic.host_agent')
@@ -174,7 +174,11 @@ def _remote(repo: str) -> str:
     return f'https://github.com/{repo}.git'
 
 
-def checkout(cfg, *, work, token: str, workspace: str = '', clone=False) -> tuple[str, str]:
+def checkout(
+    cfg, *, work, token: str, workspace: str = '', clone=False, facts: dict | None = None
+) -> tuple[str, str]:
+    """`ref`, else the project's default branch, else the mirror's HEAD -- GitHub's default
+    branch, never a guessed name. `facts`, when given, is filled with `branch_info.remote`."""
     mirror = container.mirror_path(cfg.workspace_root, project_id=work['project_id'])
     workspace = workspace or container.workspace_path(
         cfg.workspace_root, project_id=work['project_id'], work_id=work['work_id']
@@ -192,7 +196,7 @@ def checkout(cfg, *, work, token: str, workspace: str = '', clone=False) -> tupl
 
         shutil.rmtree(workspace, ignore_errors=True)
         os.makedirs(os.path.dirname(workspace), exist_ok=True)
-        ref = work.get('ref') or work.get('default_branch') or 'main'
+        ref = work.get('ref') or work.get('default_branch') or 'HEAD'
         if clone:
             try:
                 _git(['clone', '--quiet', '--no-checkout', mirror, workspace], protocols=('file',))
@@ -203,6 +207,9 @@ def checkout(cfg, *, work, token: str, workspace: str = '', clone=False) -> tupl
                 raise
         else:
             _git(['worktree', 'add', '--detach', workspace, ref], cwd=mirror)
+        if facts is not None:
+            with executor_git.credential(token) as auth:
+                facts.update(branch_info.remote(mirror, workspace, ref, auth))
     head = executor_git._git(workspace, ['rev-parse', 'HEAD'], 30)
     return workspace, head.decode('ascii', 'replace').strip()
 

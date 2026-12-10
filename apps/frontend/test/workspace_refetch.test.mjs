@@ -48,7 +48,7 @@ test('the switcher reads its workspaces again after a rename here or a shell cha
   assert.match(src, /window\.addEventListener\(WORKSPACES_CHANGED, read\)/)
   assert.match(src, /const off = window\.varic\?\.onCloudChanged\?\.\(read\)/)
   assert.match(src, /window\.removeEventListener\(WORKSPACES_CHANGED, read\); off\?\.\(\)/, 'unsubscribed on unmount')
-  const pane = read('../src/pages/SettingsPage/WorkspacePane.tsx')
+  const pane = read('../src/pages/DevToolsPage/TeamTab/WorkspacePane.tsx')
   assert.match(pane, /patchWorkspace\([\s\S]*?\.then\(\(\) => \{[^}]*window\.dispatchEvent\(new Event\(WORKSPACES_CHANGED\)\)/, 'dispatched after a saved PATCH only')
   assert.match(read('../src/utils/activeWorkspace.ts'), /WORKSPACES_CHANGED = 'varic:workspaces-changed'/)
 })

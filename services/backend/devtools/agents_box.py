@@ -18,6 +18,7 @@ from . import (
     agents_login,
     agents_slack_in,
     agents_slack_tools,
+    branch_truth,
     execution,
     host_work,
     provider_models,
@@ -213,7 +214,7 @@ def _repo(project) -> dict:
     if project is None:
         return {'project_id': None, 'github_repo': '', 'default_branch': '', 'github_token': ''}
     return {'project_id': project.id, 'github_repo': project.github_repo or '',
-            'default_branch': project.default_branch or 'main',
+            'default_branch': branch_truth.of(project),
             'github_token': github_token_for(project) or ''}  # fmt: skip
 
 
