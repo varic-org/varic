@@ -369,6 +369,7 @@ from . import ticket_stop as api_ticket_stop  # noqa: E402, F401
 from . import chat_stop as api_chat_stop  # noqa: E402, F401
 from . import agent_usage as api_agent_usage  # noqa: E402, F401
 from . import agents_templates as api_agents_templates  # noqa: E402, F401
+from . import agents_slack as api_agents_slack  # noqa: E402, F401
 from . import endpoint_checks as api_endpoint_checks  # noqa: E402, F401
 from . import workspace_keys as api_workspace_keys  # noqa: E402, F401
 from . import providers as api_providers  # noqa: E402, F401
@@ -377,6 +378,7 @@ from . import conversations_sync as api_conversations_sync  # noqa: E402, F401
 from . import conversations_workspace as api_conversations_workspace  # noqa: E402, F401
 from . import my_harness as api_my_harness  # noqa: E402, F401
 from . import provider_models as api_provider_models  # noqa: E402, F401
+from . import change_password as api_change_password  # noqa: E402, F401
 
 # isort: on
 

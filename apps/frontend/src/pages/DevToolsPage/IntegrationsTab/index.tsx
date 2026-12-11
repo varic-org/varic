@@ -42,7 +42,6 @@ import { ConflictCard } from './ConflictCard'
 import { ConnectionGroups } from './ConnectionGroups'
 import { groupOf } from './groups'
 import type { Group } from './groups'
-import { SlackInstall } from './SlackInstall'
 import { useConnectionActions } from './useConnectionActions'
 import { PageSkeleton } from '../PageSkeleton'
 
@@ -431,6 +430,8 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
             unavailable: loadError,
             isLocal,
             projectId,
+            slackScope: project !== null ? { project_id: project } : { workspace_id: workspaceId! },
+            section: initialSection,
             onChanged: load,
             caveat: actsCaveat('github', reviewIdentity),
             now,
@@ -472,9 +473,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
         }}
         onInstallByAddress={(name, url, headers) => { void installByAddress(name, url, headers) }}
         runsOnThisMachine={executionMode === 'local'}
-        bannerFor={entry => (entry.id === 'slack'
-          ? <SlackInstall scope={scope} rows={conns.filter(c => c.integration === 'slack')} />
-          : null)}
       />
       <BrowseDialog
         open={browse}

@@ -100,8 +100,9 @@ interface VaricBridge {
   // active hosted workspace. `id` names a chat ('messages') or a Test server run
   // ('endpointRun', with `after`, the rows after it). Rows for a list, data for one record; no
   // cookie or token. `at`: offline, the team's last answer and when. Absent on a shell older
-  // than contract 20; 'endpoint' and 'endpointRun' need 21, 'teamHarnesses' 22.
-  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages',
+  // than contract 20; 'endpoint' and 'endpointRun' need 21, 'teamHarnesses' 22. 'slack' (the
+  // Cloud Slack connection's status) answers an error on an older shell: the page says so.
+  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages' | 'slack',
     id?: string, after?: number) => Promise<{
     signedIn: boolean
     rows?: unknown[]
@@ -181,6 +182,8 @@ interface Window {
   __VARIC_FIXED_USER__?: boolean
   // Set by the desktop app's cloud window on the HOSTED page (see runnerStatus.isCloudWindowHost).
   varicCloudWindow?: boolean
+  /** The local pages the desktop shell hands back from its hosted view (cloud-preload.js). */
+  varicCloudHandsBack?: readonly string[]
   // /config.js (public/config.js; the web image rewrites it at start). See runnerStatus.isWebOperatorHost
   // and runnerStatus.isTrialServer; `desktopReleases`: utils/serverDownload.releasesBase.
   __VARIC_CONFIG__?: { webOperator?: boolean; trial?: boolean; desktopReleases?: string }

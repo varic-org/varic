@@ -48,7 +48,7 @@ test('short step durations retain tenths and queued turns have no elapsed time',
 
 const triggerSource = readFileSync(new URL('../src/pages/DevToolsPage/AgentsLocalTab/triggerPresentation.ts', import.meta.url), 'utf8')
 const triggerCode = transformSync(triggerSource, { loader: 'ts', format: 'esm' }).code
-const { latestFailures, scheduleLabel, slackError, stamp, triggerLabel, triggerName } = await import(`data:text/javascript;base64,${Buffer.from(triggerCode).toString('base64')}`)
+const { latestFailures, scheduleLabel, stamp, triggerLabel, triggerName } = await import(`data:text/javascript;base64,${Buffer.from(triggerCode).toString('base64')}`)
 
 test('failure indicators use only the latest fire per trigger regardless of response order', () => {
   const fire = (trigger_id, turn_id, status, hour) => ({ trigger_id, turn_id, status, started_at: `2026-09-25T${hour}:00:00Z` })
@@ -60,14 +60,6 @@ test('failure indicators use only the latest fire per trigger regardless of resp
   assert.equal(latestFailures([]).size, 0)
 })
 
-test('Slack error guidance distinguishes authentication, permissions and dropped sockets', () => {
-  assert.match(slackError('invalid_auth'), /token.*work/i)
-  assert.match(slackError('token_revoked'), /xoxb-/)
-  assert.match(slackError('missing_scope: chat:write'), /reinstall/)
-  assert.match(slackError('socket closed: ENOTFOUND'), /post again/)
-  assert.match(slackError('Unexpected service response'), /details below/)
-})
-
 test('a schedule has one wording on the chip, the list and the form preview', () => {
   const weekdays = { days: ['mon', 'tue', 'wed', 'thu', 'fri'], time: '09:17' }
   assert.equal(triggerLabel({ kind: 'schedule', config: weekdays }), 'Every weekday at 09:17')
@@ -75,6 +67,7 @@ test('a schedule has one wording on the chip, the list and the form preview', ()
   assert.equal(triggerLabel({ kind: 'schedule', config: { days: ['mon', 'fri'], time: '09:00' } }), 'Every Mon, Fri at 09:00')
   assert.equal(triggerLabel({ kind: 'schedule', config: { every: 120 } }), 'Every 2 h')
   assert.equal(triggerLabel({ kind: 'mention', config: { channel_name: 'eng' } }), '@varic in #eng')
+  assert.equal(triggerLabel({ kind: 'mention', config: { channel_name: 'eng' } }, 'varic-local'), '@varic-local in #eng')
 })
 
 test('triggers alike are named apart by number, then prompt', () => {

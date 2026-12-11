@@ -2,7 +2,8 @@ import api from './axios'
 import type { AgentTrigger, TriggerInput, TriggerFire, SlackConnection, TriggerConfig, RouterVia } from './agentsTriggerTypes'
 
 /** Whose Slack: a project's (its own, else its workspace's), or the workspace's. */
-export type SlackScope = { project_id: number } | { workspace_id: number }
+/** `{}`: the active workspace -- what the app's own page has, which knows no workspace id. */
+export type SlackScope = { project_id: number } | { workspace_id: number } | Record<string, never>
 
 export const agentsTriggerService = {
   manifest: (): Promise<unknown> => api.get('/api/agents/slack/manifest/').then(r => r.data),
@@ -17,9 +18,15 @@ export const agentsTriggerService = {
   tryRouter: (agentId: number, config: TriggerConfig, message: string): Promise<{ route: number | null; confidence: number; model: string; via: RouterVia }> =>
     api.post(`/api/agents/triggers/router/try/`, { agent_id: agentId, config, message }, { timeout: 180000 }).then(r => r.data),
   fires: (): Promise<TriggerFire[]> => api.get(`/api/agents/triggers/fires/`, { params: { limit: 50 } }).then(r => r.data),
-  slack: (scope: SlackScope): Promise<SlackConnection> =>
-    api.get(`/api/agents/slack/`, { params: scope }).then(r => r.data),
-  /** On this computer: its own Slack app's tokens; both blank disconnects. */
-  connectSlack: (scope: SlackScope, bot: string, app: string): Promise<SlackConnection> =>
-    api.put(`/api/agents/slack/`, { bot, app }, { params: scope }).then(r => r.data),
+  /** From the database alone; `channels` also asks Slack which channels the bot is in (kept a
+   *  few minutes server-side; `fresh` asks now). */
+  slack: (scope: SlackScope, list?: { channels: true; fresh?: boolean }): Promise<SlackConnection> =>
+    api.get(`/api/agents/slack/`, { params: { ...scope, ...list } }).then(r => r.data),
+  /** The workspace's own Slack app (this backend's kind): both tokens; both blank disconnects.
+   *  A refusal is a 400 carrying a `SlackRefusal`. */
+  connectSlack: (scope: SlackScope, bot: string, app: string, approvers?: string, cloudAppId?: string): Promise<SlackConnection> =>
+    api.put(`/api/agents/slack/`, { bot, app, ...(approvers !== undefined && { approvers }), ...(cloudAppId && { cloud_app_id: cloudAppId }) },
+      { params: scope }).then(r => r.data),
+  slackApprovers: (scope: SlackScope, approvers: string): Promise<SlackConnection> =>
+    api.put(`/api/agents/slack/approvers/`, { approvers }, { params: scope }).then(r => r.data),
 }

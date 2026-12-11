@@ -403,7 +403,7 @@ run "cloud workflow API + cancel + skills (Postgres)"  "$ROOT/infra/scripts/back
 # on purpose, the same trap the lines around this one document.
 run "slack: a lost grant keeps its settings, one mention starts one run (R342, R343)"  "$ROOT/infra/scripts/backend_tests.sh" \
   agentbuilder.tests.test_slack_reconnect agentbuilder.tests.test_slack_webhook agentbuilder.tests.test_slack_mention \
-  agentbuilder.tests.test_slack_mention_2
+  agentbuilder.tests.test_slack_mention_2 devtools.tests.test_slack_own_app
 # A run that FAILS still tells the thread (R344). The predecessor guard covered one node on
 # one lane — `fix` — while the same hole sat open on the debug lane and produced $1.10 of
 # spend, a green step and total silence (uat, 2026-09-14). Named as a MODULE, like the line

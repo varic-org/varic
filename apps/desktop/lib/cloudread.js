@@ -42,6 +42,8 @@ const KINDS = {
   // The landing chat's hosted copies (lib/cloudchat.js writes them): `messages` names one.
   conversations: { noun: 'chats', path: (ws) => `${WORKSPACES}${ws.id}/conversations/`, rows: true, scoped: true },
   messages: { noun: 'messages', path: (ws, id) => `${WORKSPACES}${ws.id}/conversations/${id}/messages/`, scoped: true, id: true },
+  // The Cloud Slack connection's status (never a token), for the Agents page's read-only card.
+  slack: { noun: 'Slack connection', path: (ws) => `/api/agents/slack/?workspace_id=${ws.id}`, scoped: true },
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

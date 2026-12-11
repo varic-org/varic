@@ -67,33 +67,24 @@ export function cronRuns(expr: string, count = 3, after = new Date()): Date[] {
   return out
 }
 
-export function triggerLabel(t: AgentTrigger): string {
+/** `bot`: the handle people write in Slack -- the page's kind's (`SlackConnect/useSlack.pageHandle`). */
+export function triggerLabel(t: AgentTrigger, bot = 'varic'): string {
   if (t.kind === 'schedule') return scheduleLabel(t.config)
   if (t.kind === 'router') return 'Router'
   if (t.kind === 'webhook') return 'Webhook'
   if (t.kind === 'watch') return `Watching #${t.config.channel_name || 'channel'}`
-  return `${t.kind === 'mention' ? '@varic' : 'Message match'} in ${t.config.channel_id === '*' ? 'any channel' : `#${t.config.channel_name || 'channel'}`}`
+  return `${t.kind === 'mention' ? `@${bot}` : 'Message match'} in ${t.config.channel_id === '*' ? 'any channel' : `#${t.config.channel_name || 'channel'}`}`
 }
 
-export const triggerName = (t: AgentTrigger) => {
+export const triggerName = (t: AgentTrigger, bot = 'varic') => {
   const prompt = t.config.prompt?.trim().slice(0, 80)
-  return `${triggerLabel(t)} for ${t.agent_name}, trigger ${t.id}${prompt ? `: ${prompt}` : ''}`
+  return `${triggerLabel(t, bot)} for ${t.agent_name}, trigger ${t.id}${prompt ? `: ${prompt}` : ''}`
 }
 
 export function stamp(iso: string | null, now = new Date()): string {
   if (!iso) return ''
   const d = new Date(iso)
   return d.toLocaleString([], { ...(d.toDateString() !== now.toDateString() && { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' })
-}
-
-export function slackError(error: string): string {
-  if (/invalid_auth|token_revoked|not_authed|invalid.*token|account_inactive/i.test(error))
-    return "That token didn't work. Copy the Bot User OAuth Token (xoxb-) and an app token (xapp-), then save again."
-  if (/missing_scope|scope|permission/i.test(error))
-    return 'Slack is missing permissions. Copy the updated manifest, update the app, then reinstall it to the workspace.'
-  if (/socket|disconnect|closed|ENOTFOUND|network|timeout/i.test(error))
-    return 'Lost the connection to Slack. Check your connection. Ask people to post again once Slack reconnects.'
-  return 'Slack could not connect. Check the details below and try again.'
 }
 
 const family = (k: AgentTrigger['kind']) => k === 'match' || k === 'watch' ? 'match' : k === 'mention' || k === 'router' ? 'mention' : ''

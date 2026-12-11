@@ -24,6 +24,6 @@ export function slackReturnSentence(search: string): string | null {
   const params = new URLSearchParams(search)
   const status = params.get('slack')
   if (!status) return null
-  if (status === 'connected') return 'Slack connected — set the allowed channels on its row.'
+  if (status === 'connected') return 'Slack connected · Cloud. Invite @varic to a channel, then mention it there.'
   return SLACK_REASONS[params.get('reason') || ''] || 'Slack didn’t finish connecting — please try again.'
 }

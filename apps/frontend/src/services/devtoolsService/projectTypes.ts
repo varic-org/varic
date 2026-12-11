@@ -312,6 +312,8 @@ export interface MeOut {
   // project to ask about yet; the per-project `/setup/status/` answers the other half.
   // Absent means "a deployment that predates this", and not offering is the safe direction.
   setup_cage?: boolean
+  // False for an account with no password (the desktop's local user): nothing to change.
+  has_usable_password?: boolean
 }
 
 /** A freshly minted extension token. Both fields are optional: a backend older than the

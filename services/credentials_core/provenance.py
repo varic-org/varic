@@ -96,23 +96,22 @@ ADDRESS_KEYS = frozenset({TRANSPORT, URL, PRESET})
 #: `public_config` wholesale, `install.ts` drops blank fields before sending, and
 #: `_approver_allowlist` reads an EMPTY approver list as "anyone in the channel may approve
 #: a paid run" — so saving the Slack form with that box untouched turned a named-approver
-#: list into no restriction at all, silently. `channels` has the mirror-image cost (an empty
-#: allowlist denies EVERY channel, which is how Slack mentions started vanishing) and
-#: `team_id` is the workspace binding the routing itself is keyed on.
+#: list into no restriction at all, silently. `team_id` is the workspace binding the routing
+#: itself is keyed on.
 #:
-#: PER INTEGRATION, and deliberately NOT one flat set: `channels` means nothing to a GitHub
+#: PER INTEGRATION, and deliberately NOT one flat set: `approvers` means nothing to a GitHub
 #: row, and a key reserved for everybody is a key nobody can reason about. Kept OUT of
 #: `PUBLIC_CONFIG_KEYS` for the same reason `ADDRESS_KEYS` is — that set is the ADOPTION
-#: write-allowlist, and a backfill has no business inventing a channel list.
+#: write-allowlist, and a backfill has no business inventing an approver list.
 #:
-#: ONLY KEYS WITH A READER GO IN HERE. `team_name`, `bot_user_id`, `installed_by` and
-#: `token_expires_at` are written by the Slack OAuth callback and read by NOTHING in this
-#: repo — they are diagnostics. Reserving them would protect values no behaviour depends on
-#: and make the three that matter harder to see.
+#: ONLY KEYS WITH A READER GO IN HERE. `team_name`, `bot_user_id` and `token_expires_at` are
+#: written by the Slack OAuth callback and read by NOTHING in this repo — they are
+#: diagnostics. Reserving them would protect values no behaviour depends on and make the
+#: ones that matter harder to see.
 INTEGRATION_KEYS = {
-    #: read by `agentbuilder.tasks_slack._allowed_channels`, `_approver_allowlist`, and
-    #: `_resolve_slack_connection` respectively.
-    'slack': frozenset({'channels', 'approvers', 'team_id'}),
+    #: read by `agentbuilder.tasks_slack._approver_allowlist`, `_resolve_slack_connection` and
+    #: `devtools.slack_own_app.via` (a row Add to Slack made) respectively.
+    'slack': frozenset({'approvers', 'team_id', 'installed_by', 'app_id'}),
 }
 
 

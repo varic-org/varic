@@ -1,5 +1,5 @@
 """Slack plumbing the workflow tasks lean on: which connection owns a run, who
-may approve it, which channels are allowed, and the two best-effort thread posts.
+may approve it, and the two best-effort thread posts.
 
 Lifted verbatim out of `tasks.py` (2026-08-22 file-size paydown). A LEAF — every
 import in here is FUNCTION-LOCAL (that is how it was written), so the module
@@ -172,31 +172,9 @@ def _resolve_slack_connection(team_id, channel):
     return conns[0] if len(conns) == 1 else None
 
 
-def _allowed_channels(public_config):
-    """The channel allowlist, tolerating either a JSON list (API/shell) or a
-    comma/space-separated string (the web Integrations form). Empty ⇒ deny all."""
-    raw = (public_config or {}).get('channels')
-    if isinstance(raw, list):
-        return [str(c).strip() for c in raw if str(c).strip()]
-    if isinstance(raw, str):
-        return [c.strip() for c in raw.replace(',', ' ').split() if c.strip()]
-    return []
-
-
-#: What a mention we REFUSE is told, once. `<#C…>` renders as the channel's own name in
-#: Slack and degrades to the raw id when the bot cannot see it — either way the channel is
-#: NAMED, because "this channel" is unactionable in a thread someone reads later. The
-#: remedy names the field it is actually called in the UI ("Allowed channels", the Slack
-#: pane of Integrations), so the sentence and the screen cannot drift into disagreeing.
-CHANNEL_NOT_ALLOWED = (
-    "I'm not set up to answer in <#{channel}> yet. To let me in, add the channel ID "
-    '`{channel}` to "Allowed channels" on the Slack connection in Integrations, then '
-    'mention me again.'
-)
-
 #: A week, not the dedup default of an hour. The unit here is the CHANNEL, not the retry
-#: window: two mentions a day apart in one channel are the same misconfiguration, and being
-#: told twice reads as a bot that is not listening.
+#: window: two mentions a day apart in one channel are the same question, and being told
+#: twice reads as a bot that is not listening.
 _DENY_LATCH_TTL_S = 7 * 24 * 3600
 
 NO_ONE_PROJECT = (
@@ -206,13 +184,12 @@ NO_ONE_PROJECT = (
 )
 
 
-def _say_channel_not_allowed(token, channel, thread_ts, notice=CHANNEL_NOT_ALLOWED, tag='deny'):
+def _say_once(token, channel, thread_ts, notice, tag):
     """Tell the thread, ONCE, why a mention we matched to a connection is going unanswered:
-    `notice` (by default, the channel is not allowed; `tag` keeps each notice's latch its own).
+    `notice` (`tag` keeps each notice's latch its own).
 
     A dropped mention used to say nothing at all, anywhere — so a product that was merely
-    unconfigured looked dead (uat, 2026-09-13). This does not change the deny-by-default
-    rule; it ends its silence.
+    unconfigured looked dead (uat, 2026-09-13).
 
     ONLY for a mention that RESOLVED to a connection. A mention from a workspace we hold no
     row for is a different case and must stay quiet: an unknown workspace is not ours to
@@ -253,9 +230,9 @@ def _say_channel_not_allowed(token, channel, thread_ts, notice=CHANNEL_NOT_ALLOW
     except Exception as exc:
         # `Exception` and not `SlackError`, like every other best-effort post here: a
         # notice explaining a refusal must never itself become the failure. `not_in_channel`
-        # is the ordinary case (we were never invited to the channel we are declining).
+        # is the ordinary case (we were never invited to the channel).
         aw._slack_dedup_clear(*keys)  # a latch taken for work that failed is given back
-        print(f'[slack] channel-not-allowed notice failed: {exc}', flush=True)
+        print(f'[slack] {tag} notice failed: {exc}', flush=True)
         return False
     return True
 
@@ -467,7 +444,7 @@ def _say_only_one_workflow_ran(token, channel, thread_ts, winner, skipped) -> bo
     ONLY on the abnormal path — with a single claimant nothing is posted, because a notice
     on the normal path is just noise in every conversation the product has. Best-effort in
     the same shape as every other post in this module: no token or a Slack failure loses the
-    NOTICE, never the run that already started. Not latched like the deny notice: a second
+    NOTICE, never the run that already started. Not latched like `_say_once`: a second
     workflow pointed at Slack is a live misconfiguration a person can fix in one click, and
     a week of silence about it would be the same "product looks dead" failure from the other
     side.

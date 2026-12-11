@@ -258,7 +258,7 @@ def mine(workspace, project=None) -> dict:
     from ..models import WorkspaceCredential
     from ..team_pass import harness_row
 
-    if workspace is None or not this_computer._desktop():
+    if workspace is None or not this_computer.desktop():
         return {}
     tag = (
         getattr(project, 'cloud_workspace_id', None) if project is not None else this_computer.tag()

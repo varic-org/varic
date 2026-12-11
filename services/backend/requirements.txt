@@ -13,6 +13,9 @@ django-celery-results==2.6.0
 python-decouple==3.8
 cryptography==43.0.3
 requests==2.34.2
+# A workspace's own Slack app over Socket Mode (`devtools/agents_socket.py`): the desktop
+# app's listener, and the server's `slack-socket` service (`manage.py slack_socket`).
+slack-sdk==3.45.0
 httpx==0.28.1
 # The SDK client is an HTTP client for `messages.create` and nothing more
 # (OWNED_MCP_CLIENT_PLAN D2): project sources are dialled by llm_core.sources, never by

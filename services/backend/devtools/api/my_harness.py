@@ -21,7 +21,7 @@ DESKTOP_ONLY = 'Your own harness lives in the Varic desktop app.'
 
 
 def _workspace(request, workspace_id: int):
-    if not this_computer._desktop():
+    if not this_computer.desktop():
         raise HttpError(404, DESKTOP_ONLY)
     return _workspace_member_or_403(request, workspace_id).workspace
 

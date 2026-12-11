@@ -20,7 +20,7 @@ FIRST_OPENAI = model_catalog_gen.models_for_provider('openai')[0]
 
 
 def _plane(desktop):
-    return mock.patch.object(this_computer, '_desktop', return_value=desktop)
+    return mock.patch.object(this_computer, 'desktop', return_value=desktop)
 
 
 class FirstConnect(TestCase):

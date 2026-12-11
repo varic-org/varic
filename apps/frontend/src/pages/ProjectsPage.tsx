@@ -144,7 +144,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
     if (!s) return
     const reason = params.get('reason') || ''
     setNotice(s === 'connected'
-      ? '✓ Slack connected — set the allowed channels on its row in Integrations.'
+      ? '✓ Slack connected · Cloud. Invite @varic to a channel, then mention it there.'
       : SLACK_REASONS[reason] || 'Slack didn’t finish connecting — please try again.')
     const url = new URL(window.location.href)
     url.searchParams.delete('slack')

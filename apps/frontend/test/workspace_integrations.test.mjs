@@ -65,11 +65,15 @@ test('the agent forms ask for the workspace’s Slack, never project 0', async (
   assert.deepEqual(last(), { method: 'get', url: '/api/agents/slack/', params: { workspace_id: 4 }, body: undefined })
   await agentsTriggerService.connectSlack({ workspace_id: 4 }, 'xoxb-1', 'xapp-1')
   assert.deepEqual(last().params, { workspace_id: 4 })
+  await agentsTriggerService.connectSlack({ workspace_id: 4 }, 'xoxb-1', 'xapp-1', undefined, 'A1')
+  assert.deepEqual(last().body, { bot: 'xoxb-1', app: 'xapp-1', cloud_app_id: 'A1' })  // one Slack app, one listener
+  await agentsTriggerService.slack({ workspace_id: 4 }, { channels: true, fresh: true })
+  assert.deepEqual(last().params, { workspace_id: 4, channels: true, fresh: true })  // the poll asks Slack nothing
   const tab = read('pages/DevToolsPage/AgentsLocalTab/index.tsx')
   assert.match(tab, /<TriggerConnections key=\{projectId\} scope=\{slackScope\} \/>/)
   assert.match(tab, /workspaceId != null \? \{ workspace_id: workspaceId \}/)
   const form = read('pages/DevToolsPage/AgentsLocalTab/TriggerForm.tsx')
-  assert.match(form, /service\.slack\(project \? \{ project_id: project \} : \{ workspace_id: workspace! \}\)/)
+  assert.match(form, /service\.slack\(project \? \{ project_id: project \} : \{ workspace_id: workspace! \}, \{ channels: true, fresh \}\)/)
   assert.doesNotMatch(read('pages/DevToolsPage/AgentsLocalTab/TriggerConnections.tsx'), /project_id=\$\{projectId\}/)
 })
 

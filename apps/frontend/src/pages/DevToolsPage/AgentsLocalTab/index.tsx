@@ -8,7 +8,7 @@ import { AgentList } from './AgentList'
 import { AgentForm } from './AgentForm'
 import { AgentDetail } from './AgentDetail'
 import { TriggerConnections } from './TriggerConnections'
-import { agentsTriggerService } from '../../../services/agentsTriggerService'
+import { agentsTriggerService, type SlackScope } from '../../../services/agentsTriggerService'
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { latestFailures } from './triggerPresentation'
 import { TriggersView } from './TriggersView'
@@ -45,7 +45,7 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   const ask = useMemo(() => hostedAsk(`?${search.toString()}`), [search])
   const [asking, setAsking] = useState(false)
   const [teamError, setTeamError] = useState('')
-  const slackScope = useMemo(() => (projectId ? { project_id: projectId } : workspaceId != null ? { workspace_id: workspaceId } : null),
+  const slackScope = useMemo((): SlackScope | null => (projectId ? { project_id: projectId } : workspaceId != null ? { workspace_id: workspaceId } : workspaceId === null ? {} : null),
     [projectId, workspaceId])
   const here = useMemo<AgentScope>(() => (projectId ? { project_id: projectId } : { workspace_id: workspaceId ?? null, box_id: null }),
     [projectId, workspaceId])

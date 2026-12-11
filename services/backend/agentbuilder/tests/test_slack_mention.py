@@ -1,4 +1,4 @@
-"""Slack adapter, the mention -> workflow task: which channel may spend, what the
+"""Slack adapter, the mention -> workflow task: any channel the bot is in, what the
 composed payload carries (ground truth first, bot lines out, image attachments
 downloaded, the connected repo named), and the per-thread guard that stops a second
 mention from launching a run while one is still active.
@@ -29,7 +29,7 @@ class ProcessMentionTests(TestCase):
             owner=self.user,
             integration='slack',
             name='ws',
-            public_config={'team_id': 'T1', 'channels': ['C1']},
+            public_config={'team_id': 'T1'},
         )
         self.conn.secret_config = {'bot_token': 'xoxb-1'}
         self.conn.save()
@@ -46,7 +46,7 @@ class ProcessMentionTests(TestCase):
             'event_id': 'Ev1',
         }
 
-    def test_allowlisted_mention_fires_workflow(self):
+    def test_a_mention_fires_the_workflow(self):
         from ..tasks import process_slack_mention
 
         replies = [
@@ -163,56 +163,37 @@ class ProcessMentionTests(TestCase):
         self.assertEqual(payload['repo'], 'o/r')
         self.assertIn('CONNECTED REPO: o/r', payload['text'])
 
-    def test_channel_not_in_allowlist_is_dropped(self):
+    def test_a_mention_in_any_channel_the_bot_is_in_fires(self):
+        """No allowlist: inviting the bot is what lets it answer. A row still holding a stale
+        `channels` key from before is read by nothing."""
         from ..tasks import process_slack_mention
 
-        with (
-            patch('agentbuilder.slack.SlackClient'),
-            patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False),
-            patch('agentbuilder.tasks.run_workflow_task') as run,
-        ):
-            process_slack_mention(self._event(channel='C-OTHER'))
-        run.delay.assert_not_called()
-
-    def test_empty_allowlist_denies_all(self):
-        # deny-by-default: an unset/empty allowlist blocks every channel
-        from ..tasks import process_slack_mention
-
-        self.conn.public_config = {'team_id': 'T1'}
-        self.conn.save()
-        with (
-            patch('agentbuilder.slack.SlackClient'),
-            patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False),
-            patch('agentbuilder.tasks.run_workflow_task') as run,
-        ):
-            process_slack_mention(self._event(channel='C1'))
-        run.delay.assert_not_called()
-
-    def test_star_allowlist_allows_any_channel(self):
-        from ..tasks import process_slack_mention
-
-        self.conn.public_config = {'team_id': 'T1', 'channels': ['*']}
-        self.conn.save()
-        with (
-            patch('agentbuilder.slack.SlackClient') as C,
-            patch('agentbuilder.tasks.run_workflow_task') as run,
-        ):
-            C.return_value.replies.return_value = []
-            process_slack_mention(self._event(channel='C-ANY'))
-        run.delay.assert_called_once()
+        for stale in ({'team_id': 'T1'}, {'team_id': 'T1', 'channels': ['C1']}):
+            self.conn.public_config = stale
+            self.conn.save()
+            with (
+                patch('agentbuilder.slack.SlackClient') as C,
+                patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=False),
+                patch('agentbuilder.tasks.run_workflow_task') as run,
+            ):
+                C.return_value.replies.return_value = []
+                process_slack_mention(self._event(channel='C-ANY'))
+            run.delay.assert_called_once()
+            C.return_value.post_message.assert_not_called()  # no "not set up here" notice
+            WorkflowRun.objects.all().delete()
 
 
 class DeniedMentionSaysSoTests(TestCase):
-    """A mention we MATCH to a project and then refuse must not be silence.
+    """A mention we MATCH to a connection and then cannot run must not be silence: the
+    workspace has more than one project, and a mention names no repo.
 
-    A uat mention was dropped by the allowlist and nothing was said anywhere — the
-    product looked dead when it was merely unconfigured. The deny
-    rule itself is unchanged; only its silence is.
+    A uat mention was dropped and nothing was said anywhere — the product looked dead when
+    it was merely unconfigured.
 
     ONCE PER THREAD, and the latch is the webhook's own redis dedup rather than a second
     mechanism. It is taken BEFORE the post for the reason `_reveal_details` states:
     at-most-once beats at-least-once when the cost of the extra one is a bot repeating
-    itself in a channel it was just told to stay out of.
+    itself.
     """
 
     def setUp(self):
@@ -226,17 +207,18 @@ class DeniedMentionSaysSoTests(TestCase):
             owner=self.user,
             integration='slack',
             name='ws',
-            public_config={'team_id': 'T1', 'channels': ['C1']},
+            public_config={'team_id': 'T1'},
         )
         self.conn.secret_config = {'bot_token': 'xoxb-1'}
         self.conn.save()
+        Project.objects.create(workspace=self.project.workspace, name='p2', owner=self.user)
 
     def _event(self, channel='C-OTHER', ts='9'):
         return {'team_id': 'T1', 'channel': channel, 'ts': ts, 'user': 'U1', 'text': '@varic hi'}
 
-    def test_it_names_the_channel_and_where_to_fix_it(self):
+    def test_it_names_the_channel_and_what_to_do(self):
         from ..tasks import process_slack_mention
-        from ..tasks_slack import CHANNEL_NOT_ALLOWED
+        from ..tasks_slack import NO_ONE_PROJECT
 
         with (
             patch('agentbuilder.slack.SlackClient') as C,
@@ -248,8 +230,7 @@ class DeniedMentionSaysSoTests(TestCase):
         args, kwargs = C.return_value.post_message.call_args
         self.assertEqual(args[0], 'C-OTHER')
         self.assertIn('C-OTHER', args[1])  # the channel is NAMED, not "this channel"
-        self.assertIn('Integrations', args[1])  # and so is the one place to fix it
-        self.assertEqual(args[1], CHANNEL_NOT_ALLOWED.format(channel='C-OTHER'))
+        self.assertEqual(args[1], NO_ONE_PROJECT.format(channel='C-OTHER'))
         self.assertEqual(kwargs['thread_ts'], '9')  # in the thread, never the channel top
 
     def test_a_repeat_mention_in_the_same_thread_is_not_told_twice(self):
@@ -265,8 +246,7 @@ class DeniedMentionSaysSoTests(TestCase):
         C.return_value.post_message.assert_called_once()
 
     def test_a_mention_that_matches_no_connection_stays_silent(self):
-        """An unknown workspace is not ours to answer in — a different case from a
-        channel we were configured out of, and it must stay quiet."""
+        """An unknown workspace is not ours to answer in, and it must stay quiet."""
         from ..tasks import process_slack_mention
 
         # A second workspace, so the single-connection dogfood fallback cannot fire and
@@ -278,7 +258,7 @@ class DeniedMentionSaysSoTests(TestCase):
             owner=self.user,
             integration='slack',
             name='ws2',
-            public_config={'team_id': 'T2', 'channels': ['C9']},
+            public_config={'team_id': 'T2'},
         )
         with (
             patch('agentbuilder.slack.SlackClient') as C,
@@ -300,7 +280,7 @@ class DeniedMentionSaysSoTests(TestCase):
             patch('agentbuilder.tasks.run_workflow_task'),
         ):
             C.return_value.post_message.side_effect = SlackError('not_in_channel')
-            self.assertEqual(process_slack_mention(self._event()), 'channel not allowed')
+            self.assertEqual(process_slack_mention(self._event()), 'no project')
 
 
 class _FakeLatch:
@@ -340,10 +320,11 @@ class TheNoticeIsSaidOnceTests(TestCase):
             owner=self.user,
             integration='slack',
             name='ws',
-            public_config={'team_id': 'T1', 'channels': ['C1']},
+            public_config={'team_id': 'T1'},
         )
         self.conn.secret_config = {'bot_token': 'xoxb-1'}
         self.conn.save()
+        Project.objects.create(workspace=self.project.workspace, name='p2', owner=self.user)
         self.latch = _FakeLatch()
 
     def _event(self, ts='9', thread_ts=None, channel='C-OTHER'):
@@ -378,7 +359,7 @@ class TheNoticeIsSaidOnceTests(TestCase):
         post.assert_called_once()
 
     def test_a_different_channel_is_still_told(self):
-        """The channel latch must not become a gag: being refused in #a says nothing about
+        """The channel latch must not become a gag: being told in #a says nothing about
         whether anyone has been told about #b."""
         post = self._mentions([self._event(channel='C-A'), self._event(channel='C-B')])
         self.assertEqual(post.call_count, 2)
@@ -397,11 +378,13 @@ class TheNoticeIsSaidOnceTests(TestCase):
             post_side_effect=[SlackError('ratelimited'), None],
         )
         self.assertEqual(post.call_count, 2)  # the retry got through
-        self.assertEqual(self.latch.keys, {'deny:C-OTHER', 'deny:C-OTHER:1'})  # and now it holds
+        self.assertEqual(
+            self.latch.keys, {'noproject:C-OTHER', 'noproject:C-OTHER:1'}
+        )  # and now it holds
 
     def test_a_redis_outage_never_makes_it_repeat_itself(self):
         """Fail CLOSED here. With no latch to take, the old code posted on every mention —
-        varic saying the same sentence four times in a channel it was told to stay out of."""
+        varic saying the same sentence four times in one thread."""
         from ..tasks import process_slack_mention
 
         with (
@@ -433,7 +416,7 @@ class TheAnswerLaneSeesItsOwnEarlierRepliesTests(TestCase):
             owner=self.user,
             integration='slack',
             name='ws',
-            public_config={'team_id': 'T1', 'channels': ['C1']},
+            public_config={'team_id': 'T1'},
         )
         conn.secret_config = {'bot_token': 'xoxb-1'}
         conn.save()

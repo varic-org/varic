@@ -148,6 +148,45 @@ services:
       - db
       - redis
 
+  # A workspace's own Slack app over Socket Mode (devtools/agents_socket.py), as prod runs
+  # it: its own process, never a socket inside a web worker. ONE replica.
+  slack-socket:
+    build:
+      context: .
+      dockerfile: services/backend/Dockerfile
+    restart: unless-stopped
+    command: python manage.py slack_socket
+    healthcheck:
+      # The listener touches its beat every pass, rows or none (agents_socket.healthy).
+      test: ["CMD", "python", "manage.py", "slack_socket", "--healthy"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 60s
+    volumes:
+      - ./services/backend:/app
+      - ./VERSION:/VERSION:ro
+      - ./services/credentials_core:/app/credentials_core
+      - ./services/integrations:/app/integrations
+      - ./services/llm_core:/app/llm_core
+      - ./services/rulebook_core:/app/rulebook_core
+      - ./services/lessons_core:/app/lessons_core
+      - ./services/knowledge_core:/app/knowledge_core
+      - ./services/plans_core:/app/plans_core
+      - ./services/setup_core:/app/setup_core
+      - ./services/agents_core:/app/agents_core
+      - ./services/resolver_core:/app/resolver_core
+    environment:
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
+      - DJANGO_SETTINGS_MODULE=config.settings
+    env_file:
+      - .env
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
   celery:
     build:
       # Repo-root context: the image copies the shared cores next to the

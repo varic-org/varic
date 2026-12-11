@@ -5,7 +5,6 @@
 // fields say so, and
 // that is the entire form.
 import { useState } from 'react'
-import type { ReactNode } from 'react'
 import { Box, Button, Field, Flex, Input, OptionSelect, Text, VendorMark } from '@varic/ui'
 import { ChevronLeft } from '@varic/ui/icons'
 import type { Connection } from '../../../services/connectionTypes'
@@ -14,7 +13,7 @@ import { cardForEngine, engineChoices, fieldPlaceholder } from './catalog'
 import type { CatalogEntry } from './catalog'
 import { FieldHelp } from './FieldHelp'
 
-/** A stored non-secret value, as the field round-trips it. A list-shaped one (`channels`
+/** A stored non-secret value, as the field round-trips it. A list-shaped one (Slack's `approvers`
  *  from the API or the shell) becomes the comma-separated string the input holds. */
 function asText(value: unknown): string {
   if (Array.isArray(value)) return value.join(', ')
@@ -42,12 +41,10 @@ export interface InstallFormProps {
   /** `entry` is the card the values are for: the one this form opened on, or — on the
    *  database form — the card of the engine chosen in the select. */
   onSubmit: (name: string, values: Record<string, string>, entry: CatalogEntry) => void
-  /** A vendor with a one-click install of its own (Slack's OAuth), above the fields. */
-  banner?: ReactNode
 }
 
 export function InstallForm({
-  title, entry, existing, engines, busy, error, onBack, onCancel, onSubmit, banner,
+  title, entry, existing, engines, busy, error, onBack, onCancel, onSubmit,
 }: InstallFormProps) {
   // An IDENTITY is one-of-a-kind, so its name is decided for it — a name field on a record
   // with one right answer is a question nobody wants asked. A connection is a list, and
@@ -98,8 +95,6 @@ export function InstallForm({
         <Text textStyle="h3" color="fg.default">{title}</Text>
       </Flex>
       <Text textStyle="bodySmall" color="fg.muted" mb="18px">{entry.blurb}</Text>
-
-      {banner}
 
       <Box maxW="420px">
         {isDatabase && (

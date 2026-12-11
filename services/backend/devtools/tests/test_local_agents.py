@@ -103,7 +103,9 @@ class LocalAgentTests(TestCase):
 
         who = {'team_id': 'T1', 'team': 'Acme', 'user_id': 'UBOT'}
         with (
+            mock.patch('agentbuilder.slack.SlackClient.display_name', return_value=''),
             mock.patch('agentbuilder.slack.SlackClient.auth_test') as auth_test,
+            mock.patch('devtools.slack_own_app.check_app_token'),
             mock.patch.object(agents_socket, 'ensure_all'),
         ):
             auth_test.return_value = who
@@ -133,7 +135,10 @@ class LocalAgentTests(TestCase):
         from agentbuilder.slack import SlackError
 
         refused = SlackError('invalid_auth')
-        with mock.patch('agentbuilder.slack.SlackClient.auth_test') as auth_test:
+        with (
+            mock.patch('agentbuilder.slack.SlackClient.display_name', return_value=''),
+            mock.patch('agentbuilder.slack.SlackClient.auth_test') as auth_test,
+        ):
             auth_test.side_effect = refused
             r = self.client.put(f'/api/agents/slack/?project_id={self.project.id}',
                                 data={'bot': 'xoxb-1', 'app': 'xapp-1'}, content_type='application/json')  # fmt: skip

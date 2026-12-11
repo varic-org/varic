@@ -102,6 +102,7 @@ def me(request):
         # Read through the same `require_enabled` the container constructor calls, so the
         # advertisement and the refusal cannot disagree. Same rule as the line above it.
         setup_cage=setup_flag.cage_enabled(),
+        has_usable_password=u.has_usable_password(),
     )
 
 

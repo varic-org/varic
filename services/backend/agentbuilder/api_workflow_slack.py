@@ -25,10 +25,9 @@ import time
 
 from ninja.errors import HttpError
 
-from core import background
-
 from .api_workflow_ns import aw
 from .models import Connection
+from .slack_ingest import ingest_event, ingest_interaction
 
 router = aw.router
 
@@ -66,9 +65,8 @@ def _slack_dedup_seen(*keys, ttl=3600, on_error=False) -> bool:
     the two callers need OPPOSITE ones. The mention dedup fails OPEN (the default): a
     redis outage that dropped mentions would cost the user a run they asked for, and the
     seeded graph gates spend behind an approval node, so a rare double-classify cannot
-    double-spend on its own. `_say_channel_not_allowed` fails CLOSED: an outage that
-    made its latch untakeable had varic repeat the same refusal on every mention, in the
-    channel it had just been told to stay out of. One shared direction served one caller
+    double-spend on its own. `tasks_slack._say_once` fails CLOSED: an outage that
+    made its latch untakeable had varic repeat the same notice on every mention. One shared direction served one caller
     and silently broke the other's whole guarantee.
     """
     import redis
@@ -93,7 +91,7 @@ def _slack_dedup_clear(*keys) -> None:
 
     The counterpart to taking a latch BEFORE the work it guards. That order is right —
     at-most-once is the safe direction for a post — but only if a latch taken for work
-    that then FAILED is given back: `_say_channel_not_allowed` held its key for a week on
+    that then FAILED is given back: `_say_once` held its key for a week on
     one transient `ratelimited`, which is the same permanent silence this whole change
     exists to end. Best-effort by construction: a release nobody can make is not an error,
     it just leaves the key to expire on its own TTL.
@@ -124,15 +122,13 @@ GRANT_ENDED = (
 )
 
 
-def _mark_grant_expired(team_id) -> int:
+def _mark_grant_expired(team_id, app_id: str = '', own: bool = False) -> int:
     """MARK every connection holding this workspace's token as an ended grant. Returns how
     many. It used to DELETE them, and that was the bug.
 
-    THE ROW IS NOT THE GRANT. Deleting destroyed every SETTING beside the dead token — the
-    channel allowlist above all, which `_allowed_channels` denies by default — so
-    re-installing the app to pick up new scopes came back to a fresh row with no channels,
-    and every mention was dropped one step after being matched to the project, in silence.
-    Reconnecting cannot restore what no longer exists.
+    THE ROW IS NOT THE GRANT. Deleting destroyed every SETTING beside the dead token (the
+    approvers, the team binding), so re-installing the app to pick up new scopes came back
+    to a fresh row that had lost them. Reconnecting cannot restore what no longer exists.
 
     `stamps()` and the `grant_expired` flag, never a second spelling for the same idea: this
     is the state a GitHub 401 already records, so the row classifies as `expired` through the
@@ -153,12 +149,23 @@ def _mark_grant_expired(team_id) -> int:
     WEBHOOK IS THE ONLY SIGNAL A GRANT HAS ENDED. A teamless row would therefore hold a
     revoked token that nothing can ever retire, which is why `_resolve_slack_connection`
     refuses to route to one rather than leaving this docstring to promise what it cannot do.
+
+    ONLY THE APP THAT WAS REMOVED. Varic's app and a workspace's own app may both sit on one
+    team, so a row is marked when it holds `app_id` (the event's `api_app_id`); a row with no
+    `app_id` on record goes by its kind -- an own app's socket (`own`) speaks for own-app
+    rows, Varic's webhook for the rest.
     """
     from django.utils import timezone
 
     from credentials_core import Verdict, stamps
+    from devtools.slack_own_app import own_app
 
-    rows = list(Connection.objects.filter(integration='slack', public_config__team_id=team_id))
+    def same(conn) -> bool:
+        held = (conn.public_config or {}).get('app_id')
+        return held == app_id if (held and app_id) else own_app(conn) == own
+
+    rows = [c for c in Connection.objects.filter(integration='slack', public_config__team_id=team_id)
+            if same(c)]  # fmt: skip
     for conn in rows:
         conn.public_config = {
             **(conn.public_config or {}),
@@ -205,57 +212,7 @@ def slack_webhook(request):
     # was already accepted, so never re-enqueue a retry.
     if request.headers.get('X-Slack-Retry-Num'):
         return {'ok': True, 'ignored': 'retry'}
-
-    event = payload.get('event') or {}
-    # Lifecycle: the workspace removed the app / revoked its token. MARK the connections
-    # dead — never delete them (see `_mark_grant_expired`).
-    if event.get('type') in ('app_uninstalled', 'tokens_revoked'):
-        team = payload.get('team_id')
-        if team:
-            n = _mark_grant_expired(team)
-            print(
-                f'[slack] {event.get("type")} for team {team} — {n} connection(s) now expired',
-                flush=True,
-            )
-        return {'ok': True}
-    if event.get('type') == 'message':
-        # A message, a direct message or an edit: only cloud agents listen (needs the app's
-        # message.channels / message.groups / message.im subscriptions). The workflow answers
-        # mentions only.
-        from devtools import agents_inbox
-        from devtools.agents_slack_in import inbound
-
-        if got := inbound(event, payload.get('team_id')):
-            kind, body, key = got  # a resend is the same key: the inbox dedupes it
-            agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**body, 'kind': kind})
-        return {'ok': True}
-    if event.get('type') != 'app_mention':
-        return {'ok': True, 'ignored': f'event {event.get("type")}'}
-    # Self-loop guard: never react to a bot's own message (our replies land in the
-    # same thread we listen to).
-    if event.get('bot_id') or event.get('subtype') == 'bot_message':
-        return {'ok': True, 'ignored': 'bot message'}
-
-    team, channel, ts = payload.get('team_id'), event.get('channel') or '', event.get('ts') or ''
-    # An agent takes the mention when its trigger names the channel or it answers the thread
-    # (devtools/agents_slack.py); any other goes on to the workflow. A resend is the same key.
-    from devtools import agents_inbox
-    from devtools import agents_inbox_keys as keys
-    from devtools.agents_slack_in import inbound
-
-    body = {
-        'team_id': team,
-        'channel': channel,
-        'ts': ts,
-        'thread_ts': event.get('thread_ts') or ts,
-        'user': event.get('user'),
-        'text': event.get('text') or '',
-        'event_id': payload.get('event_id') or '',
-        'files': (inbound(event, team) or ('', {}))[1].get('files') or [],
-    }
-    agents_inbox.post(agents_inbox.Source.SLACK, key=keys.slack('mention', team, channel, ts),
-                      payload={**body, 'kind': 'mention', 'otherwise': 'workflow'})  # fmt: skip
-    return {'ok': True}
+    return ingest_event(payload, workflow=True)
 
 
 # --- Slack interactivity (in-thread Approve / Reject buttons) ----------------
@@ -268,14 +225,7 @@ def slack_interactions(request):
     form-encoded with a `payload` JSON field. 3-second ack: settle happens async."""
     import urllib.parse
 
-    from .slack import (
-        APPROVE_ACTION,
-        REJECT_ACTION,
-        SHOW_DETAILS_ACTION,
-        parse_details_value,
-        verify_signature,
-    )
-    from .tasks import process_slack_interaction, process_slack_show_details
+    from .slack import verify_signature
 
     body = request.body or b''
     secret = os.environ.get('VARIC_SLACK_SIGNING_SECRET')
@@ -294,47 +244,4 @@ def slack_interactions(request):
         payload = json.loads(raw)
     except Exception:
         raise HttpError(400, 'invalid payload')
-    if payload.get('type') != 'block_actions':
-        return {'ok': True}
-    action = (payload.get('actions') or [{}])[0]
-    action_id = action.get('action_id')
-    who = payload.get('user') or {}
-    team_id = (payload.get('team') or {}).get('id')  # tenant binding for either settle
-    if action_id == SHOW_DETAILS_ACTION:
-        # Reveals text this run already produced — no settle, no spend, no lock. The
-        # channel and thread come off the message the button lives in, and they are the
-        # PRIMARY address now: the detail is posted into that thread (2026-09-14), with
-        # the response_url kept as the fallback for when the post cannot happen.
-        ref = parse_details_value(action.get('value'))
-        if ref is None:
-            return {'ok': True, 'ignored': 'bad details ref'}
-        run_id, node_id = ref
-        message = payload.get('message') or {}
-        background.submit(
-            process_slack_show_details,
-            run_id,
-            # The reply step re-publishes the detail under `details` on its own outputs, so
-            # the button never has to carry the text and the field never has to be guessed.
-            f'{node_id}.details',
-            payload.get('response_url'),
-            (payload.get('channel') or {}).get('id'),
-            message.get('thread_ts') or message.get('ts'),
-            team_id,
-        )
-        return {'ok': True}
-    if action_id not in (APPROVE_ACTION, REJECT_ACTION):
-        return {'ok': True, 'ignored': 'unknown action'}
-    try:
-        run_id = int(action.get('value'))
-    except (TypeError, ValueError):
-        return {'ok': True, 'ignored': 'bad run id'}
-    background.submit(
-        process_slack_interaction,
-        run_id,
-        action_id == APPROVE_ACTION,
-        payload.get('response_url'),
-        who.get('username') or who.get('name') or who.get('id') or 'someone',
-        team_id,
-        who.get('id'),
-    )  # slack user id, for the approver allowlist
-    return {'ok': True}
+    return ingest_interaction(payload)

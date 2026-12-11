@@ -42,7 +42,7 @@ class KeptData(base.Release):
         self.keep()
         r = self.setup(OLD_VOLUME='1', RESTARTING='celery')
         self.assertEqual(r.returncode, 1)
-        self.assertIn('celery celery is not up', r.stderr)
+        self.assertIn('celery is not up (', r.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.opt, '.installed')))
         self.assertTrue(os.path.exists(self.marker))
 

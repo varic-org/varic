@@ -7,6 +7,7 @@ import type { AgentTrigger, TriggerFire } from '../../../services/agentsTriggerT
 import { agentsTriggerService as service } from '../../../services/agentsTriggerService'
 import { extractError } from '../../../utils/apiError'
 import { CLASH_RULE, clashes, latestFailures, scheduleLabel, stamp, triggerName } from './triggerPresentation'
+import { pageHandle } from '../../../components/SlackConnect/useSlack'
 import { TriggerForm } from './TriggerForm'
 import { Spinner } from './threadParts'
 
@@ -28,7 +29,7 @@ const B = ({ children }: { children: ReactNode }) => <Text as="span" fontWeight=
 function sentence(t: AgentTrigger): ReactNode {
   const c = t.config, agent = <AgentChip>{t.agent_name}</AgentChip>
   if (t.kind === 'schedule') return <><B>{scheduleLabel(c)}</B>{c.check && <>, when <B>{c.check.github ? `GitHub ${c.check.github}` : c.check.url}</B> changes</>}, run {agent} with “{c.prompt}”</>
-  if (t.kind === 'mention') return <>When <B>@varic</B> is mentioned in <PlaceChip>Slack · #{c.channel_name}</PlaceChip>, run {agent} and reply in the thread.</>
+  if (t.kind === 'mention') return <>When <B>@{pageHandle()}</B> is mentioned in <PlaceChip>Slack · #{c.channel_name}</PlaceChip>, run {agent} and reply in the thread.</>
   if (t.kind === 'match') return <>When a message in <PlaceChip>Slack · #{c.channel_name}</PlaceChip> contains {c.words?.map((w, i) =>
     <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)}, run {agent}. No @ needed.</>
   if (t.kind === 'watch') return <>Watching <PlaceChip>Slack · #{c.channel_name}</PlaceChip> with {agent} for “{c.prompt}”{c.only_words && c.words?.length
@@ -121,7 +122,7 @@ export function TriggersView({ agents, projectId, initialId, onRun, contextAgent
     {error && <Flex gap="12px" align="center"><Text role="alert" color="danger.solid">{error}</Text><Button size="sm" variant="ghost" onClick={() => void load()}>Retry</Button></Flex>}
     {loading && <Text color="fg.muted">Loading triggers…</Text>}
     {visible.length > 0 && <Box role="list" aria-label="Triggers" borderWidth="1px" borderColor="border.default" borderRadius="14px" overflow="hidden">
-      {visible.map((t, i) => { const Icon = KIND_ICON[t.kind]; return <Grid key={t.id} role="listitem" aria-label={triggerName(t)} templateColumns="28px minmax(0, 1fr) 220px 96px" gap="16px" alignItems="center"
+      {visible.map((t, i) => { const Icon = KIND_ICON[t.kind]; return <Grid key={t.id} role="listitem" aria-label={triggerName(t, pageHandle())} templateColumns="28px minmax(0, 1fr) 220px 96px" gap="16px" alignItems="center"
         px="16px" py="14px" borderTopWidth={i ? '1px' : 0} borderColor="border.default" opacity={t.enabled ? 1 : 0.7}>
         <Flex align="center" justify="center" w="28px" h="28px" borderRadius="7px" borderWidth="1px" borderColor={t.kind === 'router' ? 'accent.solid/30' : 'border.default'}
           bg={t.kind === 'router' ? 'accent.subtle' : 'bg.hover'} color={t.kind === 'router' ? 'accent.solid' : 'fg.default'}><Icon size={14} /></Flex>
@@ -131,7 +132,7 @@ export function TriggersView({ agents, projectId, initialId, onRun, contextAgent
             Overlaps with {clashes(everyTrigger, t.kind, t.config.channel_id, t.id).map(o => o.agent_name).join(', ')}: only one runs per message</Text>}</Button>
         <Box fontSize="12.5px" color="fg.muted" lineHeight="1.5" whiteSpace="nowrap">{meta(t)}</Box>
         <Flex align="center" gap="8px" justify="flex-end"><Text fontSize="12.5px" color="fg.muted">{t.enabled ? 'On' : 'Paused'}</Text>
-          <Switch disabled={busy} checked={t.enabled} onChange={on => void change(setOn(t, on), 'Could not change the trigger.')} aria-label={`${t.enabled ? 'Pause' : 'Resume'} ${triggerName(t)}`} /></Flex>
+          <Switch disabled={busy} checked={t.enabled} onChange={on => void change(setOn(t, on), 'Could not change the trigger.')} aria-label={`${t.enabled ? 'Pause' : 'Resume'} ${triggerName(t, pageHandle())}`} /></Flex>
       </Grid> })}
     </Box>}
     {!loading && triggers.length > 0 && !visible.length && <Text color="fg.muted" fontSize="13px">No triggers in this view.</Text>}

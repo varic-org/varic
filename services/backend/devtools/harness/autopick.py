@@ -107,7 +107,7 @@ def _holder(project, workspace):
 
     if project is not None:
         return (project, 'harness') if project.harness_id is None else (None, '')
-    if this_computer._desktop():
+    if this_computer.desktop():
         row = WorkspaceCredential.of(workspace, create=True)
         return (row, 'harness') if row.harness_id is None else (None, '')
     return (workspace, 'harness') if workspace.harness_id is None else (None, '')

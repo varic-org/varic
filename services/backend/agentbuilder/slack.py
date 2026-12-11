@@ -111,6 +111,18 @@ def to_mrkdwn(text: str, mentions: bool = False) -> str:
     return re.sub(r'\x00K(\d+)\x00', lambda m: stash[int(m[1])], s)
 
 
+def oauth_configured() -> bool:
+    """Whether "Add to Slack" can start here: the server holds Varic's Slack app."""
+    from django.conf import settings
+
+    return bool(
+        settings.SLACK_CLIENT_ID
+        and settings.SLACK_CLIENT_SECRET
+        and settings.SLACK_OAUTH_REDIRECT_URI
+        and settings.SLACK_OAUTH_SUCCESS_URL
+    )
+
+
 def oauth_authorize_url(state: str) -> str:
     """The Slack 'Add to Slack' consent URL for the bot-token install."""
     from urllib.parse import urlencode
@@ -288,16 +300,33 @@ class SlackClient:
         from ninja.errors import HttpError
 
         try:
-            data = requests.post(
-                f'{_API}/auth.test', headers=self._headers(), timeout=_TIMEOUT
-            ).json()
+            resp = requests.post(f'{_API}/auth.test', headers=self._headers(), timeout=_TIMEOUT)
+            data = resp.json()
         except (requests.RequestException, ValueError):
             raise HttpError(
                 502, 'Could not reach Slack to check the bot token. Try again.'
             ) from None
         if not data.get('ok'):
             raise SlackError(data.get('error', 'unknown_error'))
-        return data
+        # The bot's granted scopes ride a header, not the body.
+        scopes = resp.headers.get('x-oauth-scopes')
+        return {**data, 'scopes': scopes} if isinstance(scopes, str) else data
+
+    def display_name(self, user_id: str) -> str:
+        """The name people type to mention `user_id` (its profile's display name), or '' when
+        Slack will not say. `auth.test`'s `user` is the username, which drops the punctuation a
+        manifest's display name has (`varic-local` becomes `variclocal`)."""
+        try:
+            data = requests.get(
+                f'{_API}/users.info',
+                headers=self._headers(),
+                params={'user': user_id},
+                timeout=_TIMEOUT,
+            ).json()
+        except (requests.RequestException, ValueError):
+            return ''
+        profile = (data.get('user') or {}).get('profile') or {} if data.get('ok') else {}
+        return profile.get('display_name') or profile.get('real_name') or ''
 
     def post_message(
         self, channel: str, text: str, thread_ts: str = None, blocks: list = None

@@ -11,8 +11,6 @@ claude-agent-sdk==0.2.175
 # The box agent the app starts for a local project's setup (`host_agent/channel.py` imports
 # it at module level). Named here so the bundle and the dev venv install one file.
 websockets
-# Agents' Slack on this computer: a Socket Mode connection per project (`devtools/agents_socket.py`).
-slack-sdk
 # The desktop server on Windows, where gunicorn cannot run (`config/serve_windows.py`).
 waitress; sys_platform == "win32"
 # Chat's "make a PDF" on a local project: the in-process browser backend

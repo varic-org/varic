@@ -25,6 +25,11 @@ test('the team-only workspace pages open on the Varic server, with their section
   assert.equal(H.hostedTabPath('runner'), '/devtools?tab=runner')
 })
 
+test('Slack’s This computer connection is the app’s own page; its Cloud one is the server’s', () => {
+  assert.equal(H.hostedTabPath('integrations', 'slack'), '/devtools?tab=integrations&section=slack')
+  assert.equal(H.hostedTabPath('integrations', 'slack-computer'), null)
+})
+
 test('projects, AI Chat, agents and settings stay the app\'s own', () => {
   // Models is gone: its address redirects to Settings › AI providers, drawn here.
   for (const tab of ['projects', 'chat', 'agents', 'settings', 'streams', 'workflows', 'setup', 'models']) assert.equal(H.hostedTabPath(tab), null, tab)

@@ -62,7 +62,10 @@ def ref_ok(name: str) -> bool:
 
 
 def _names(project) -> tuple[list, bool]:
-    """`(branches, reached)`: `reached` False when the list could not be asked for at all."""
+    """`(branches, reached)`: `reached` True only when the list is the WHOLE repository's --
+    False when it could not be asked for, or when GitHub's list stopped at its cap (a repo with
+    more branches than `repo_branches.MAX_BRANCHES`), so a name missing from it proves nothing
+    (2026-12-10: `master` of a 300+ branch repo was refused as "not a branch", in a loop)."""
     if local_box.runs_here(project):
         # Read from the folder in process, on the desktop profile only (`detect_default_branch`).
         if settings.BOX_RPC_TRANSPORT != 'inproc':
@@ -70,7 +73,7 @@ def _names(project) -> tuple[list, bool]:
         names = local_box.branches(project)
         return names, bool(names)
     got = repo_branches.fetch(project)
-    return list(got.names), got.reason is None
+    return list(got.names), got.reason is None and got.complete
 
 
 def _default(project) -> str:
@@ -141,9 +144,20 @@ def parse(value) -> str:
     return _ANOTHER.sub('', text).strip().strip('`\'"').strip()
 
 
-def _valid(name: str, names: list, reached: bool) -> bool:
-    """A name git would take, and on the branch list when there is one to check against."""
-    return ref_ok(name) and (name in names if reached and names else True)
+def _valid(project, name: str, names: list, reached: bool) -> bool:
+    """A name git would take, and a branch of the repository: on the list when the list is
+    whole; else GitHub's own default, or found by name in GitHub's branch search. A search
+    that cannot be reached refutes nothing."""
+    if not ref_ok(name):
+        return False
+    if reached and names:
+        return name in names
+    if name in names or not project.github_repo or local_box.runs_here(project):
+        return True
+    if project.branch_from == branch_truth.GITHUB and name == project.default_branch:
+        return True
+    found = repo_branches.fetch(project, query=name)
+    return found.reason is not None or name in found.names
 
 
 def _answer(project, history: list, ask: dict, value, names: list, reached: bool):
@@ -155,7 +169,7 @@ def _answer(project, history: list, ask: dict, value, names: list, reached: bool
     history = _history(project)
     if declined(value):
         return None, _ask(project, history, names, FIRST)
-    if not _valid(name, names, reached):
+    if not _valid(project, name, names, reached):
         where = project.github_repo or 'this folder'
         said = f'`{name}` is not a branch of {where}.' if ref_ok(name) else 'That names no branch.'
         return None, _ask(project, history, names, said)

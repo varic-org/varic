@@ -5,6 +5,7 @@ import type { AgentSession, AgentTurn, LocalAgent } from '../../../services/agen
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { proactiveLabel } from './proactiveSchedule'
 import { triggerLabel } from './triggerPresentation'
+import { pageHandle } from '../../../components/SlackConnect/useSlack'
 
 export const clock = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
@@ -47,14 +48,14 @@ export function chatTitle(c: Pick<AgentSession, 'title' | 'renamed' | 'source' |
   if (c.renamed) return c.title
   if (c.origin === 'proactive') return agent.proactive ? `${SCHEDULED_CHECK} · ${proactiveLabel(agent.proactive, agent.proactive_tz)}` : SCHEDULED_CHECK
   const t = c.source === 'trigger' && !slackOrigin(c.origin) ? triggers?.find(x => x.id === c.trigger_id) : undefined
-  return t ? `${triggerLabel(t)} · ${c.title}` : c.title
+  return t ? `${triggerLabel(t, pageHandle())} · ${c.title}` : c.title
 }
 
 /** Who started a run nobody typed: "your scheduled check", the trigger by its condition, else "a trigger". */
 export function startedBy(turn: Pick<AgentTurn, 'origin' | 'trigger_id'>, triggers: AgentTrigger[] | null): string {
   if (turn.origin === 'proactive') return 'your scheduled check'
   const t = triggers?.find(x => x.id === turn.trigger_id)
-  return t ? `your trigger "${triggerLabel(t)}"` : 'a trigger'
+  return t ? `your trigger "${triggerLabel(t, pageHandle())}"` : 'a trigger'
 }
 
 export function sourceLabel(source: AgentTurn['source'], origin: string) {

@@ -15,6 +15,35 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.9 — 2026-12-11
+
+Slack in one place for Cloud and This computer, and change your password from Teams & account
+
+### Added
+- Slack is set up in one place, Integrations › Slack, with two connections. **Cloud** is for your
+  team and always on; **This computer** is only you, while the desktop app is open. Each kind of
+  agent uses its own connection, and a cloud connection no longer depends on anyone's laptop.
+- Your own Slack app takes about 3 minutes: copy Varic's manifest, paste it in Slack, install,
+  and paste two tokens. It works on any server with no public Slack URL; Add to Slack stays.
+- Change your password from Teams & account. Other sessions are signed out; this one stays.
+
+### Changed
+- The bot answers in any channel it is in. Allowed channels is gone: invite the bot to a channel
+  to use it there.
+- Agents › Connections shows both Slack connections, read-only; changes are made in Integrations.
+- Varic shows your Slack bot's real name, such as `@varic-local`, everywhere it tells you to
+  invite or mention it.
+- A server runs a new `slack-socket` service that listens to Slack. `varic update` starts it and
+  waits for it to be healthy.
+
+### Fixed
+- A just-saved Slack connection reads "Connecting…" instead of a red "Not listening".
+- In the desktop app, the Slack helper template lists the bot's channels for an agent that runs
+  on this computer.
+- Setup accepts a repository's real default branch when the repository has more than 300
+  branches.
+- A password made only of spaces is refused.
+
 ## 1.0.8 — 2026-12-10
 
 Setup that runs any repo its own way and signs in, a Mac installer that works on any Mac, and Teams in the left rail

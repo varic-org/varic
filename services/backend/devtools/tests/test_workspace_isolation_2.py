@@ -233,7 +233,10 @@ class OneSlackTeamOneWorkspace(TestCase):
 
     def test_the_paste_refuses_a_team_another_workspace_here_holds(self):
         who = {'team_id': 'T1', 'team': 'Acme Slack', 'user_id': 'UB'}
-        with mock.patch('agentbuilder.slack.SlackClient.auth_test') as auth_test:
+        with (
+            mock.patch('agentbuilder.slack.SlackClient.display_name', return_value=''),
+            mock.patch('agentbuilder.slack.SlackClient.auth_test') as auth_test,
+        ):
             auth_test.return_value = who
             with self.assertRaisesMessage(
                 ValueError, 'already connected to another Varic workspace'

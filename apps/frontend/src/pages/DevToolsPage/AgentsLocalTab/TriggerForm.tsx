@@ -13,6 +13,8 @@ import { SAMPLE, WebhookFields } from './WebhookFields'
 import { CLASH_RULE, clashes, cronRuns, scheduleLabel } from './triggerPresentation'
 import { SourceChip } from './threadParts'
 import { APPROVALS, APPROVALS_SAID } from './RulesCard'
+import { TriggerSlackUse } from '../../../components/SlackConnect/TriggerSlackUse'
+import { handle } from '../../../components/SlackConnect/model'
 
 interface TriggerFormProps {
   initialAgentId?: number
@@ -76,9 +78,9 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
   const [all, setAll] = useState<AgentTrigger[]>([])
   useEffect(() => { service.list().then(setAll).catch(() => setAll([])) }, [])
   const others = clashes(all, kind, config.channel_id, trigger?.id)
-  const loadSlack = useCallback(async () => {
+  const loadSlack = useCallback(async (fresh = false) => {
     if (!project && !workspace) return
-    try { setConnection(await service.slack(project ? { project_id: project } : { workspace_id: workspace! })) }
+    try { setConnection(await service.slack(project ? { project_id: project } : { workspace_id: workspace! }, { channels: true, fresh })) }
     catch (e) { setError(extractError(e, 'Could not check Slack.')) }
   }, [project, workspace])
   useEffect(() => { void loadSlack() }, [loadSlack])
@@ -123,7 +125,11 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
     finally { setBusy(false) }
   }
   const addWord = () => { if (word.trim()) set({ words: [...(config.words ?? []), word.trim()] }); setWord('') }
-  const slackReady = !!connection?.connected
+  // Ready means Slack's events reach this backend now, not merely that a row exists.
+  const slackReady = !!connection?.connected && connection.listening
+  // This app's own page makes This computer agents; a server's page, Cloud ones.
+  const uses = <TriggerSlackUse kind={cloudAgent ? 'cloud' : 'computer'} status={connection} />
+  const bot = handle(connection, cloudAgent ? 'cloud' : 'computer')
   const newUrl = () => trigger && service.newUrl(trigger.id).then(r => setUrl(r.url)).catch(e => setError(extractError(e, 'Could not make a new URL.')))
   const routesOk = !!config.routes?.length && config.routes.every(r => r.name.trim())
   const valid = agentId && (kind === 'router' ? slackReady && config.channel_id && routesOk : kind === 'webhook' || kind === 'schedule' ? kind === 'webhook' || (config.tz && config.prompt?.trim() && (when === 'repeat' ? (config.every ?? 0) >= 5
@@ -137,21 +143,21 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
   const kept = config.channel_id && config.channel_id !== '*' && !channels.some(c => c.id === config.channel_id)
   const channelSlot = <Blank w="240px"><SearchSelect size="sm" aria-label="Channel" placeholder={slackReady ? 'Find a channel' : 'Connect Slack first'}
     disabled={!slackReady} value={config.channel_id || ''} emptyText="No joined channels match."
-    items={[{ value: '*', label: 'Any channel @varic is in' },
-      ...(kept ? [{ value: config.channel_id!, label: `#${config.channel_name || config.channel_id}`, group: '@varic is in' }] : []),
-      ...channels.map(c => ({ value: c.id, label: `#${c.name}`, group: '@varic is in' }))]}
+    items={[{ value: '*', label: `Any channel @${bot} is in` },
+      ...(kept ? [{ value: config.channel_id!, label: `#${config.channel_name || config.channel_id}`, group: `@${bot} is in` }] : []),
+      ...channels.map(c => ({ value: c.id, label: `#${c.name}`, group: `@${bot} is in` }))]}
     onValueChange={id => set({ channel_id: id, channel_name: id === '*' ? '' : channels.find(c => c.id === id)?.name ?? config.channel_name })} /></Blank>
   const channelHelp = slackReady && <Flex align="center" gap="8px" fontSize="12.5px" color="fg.muted" wrap="wrap">
-    <Text>Not listed? Invite @varic to the channel, then refresh.</Text>
-    <CopyButton text="/invite @varic" label="Copy /invite" />
-    <Button size="sm" variant="ghost" onClick={() => void loadSlack()}><RefreshCw size={13} />Refresh</Button></Flex>
+    <Text>Not listed? Invite @{bot} to the channel, then refresh.</Text>
+    <CopyButton text={`/invite @${bot}`} label="Copy /invite" />
+    <Button size="sm" variant="ghost" onClick={() => void loadSlack(true)}><RefreshCw size={13} />Refresh</Button></Flex>
   const slackWord = <Word>Slack{connection?.team ? ` · ${connection.team}` : ''}</Word>
   const hint = (text: ReactNode) => <Text fontSize="12.5px" color="fg.muted">{text}</Text>
 
   const preview = kind === 'schedule'
     ? { src: 'Trigger', who: when === 'repeat' && !config.every ? `Every … ${unit}`
       : when === 'cron' && !config.cron?.trim() ? 'Cron …' : scheduleLabel(when === 'repeat' ? { every: config.every } : when === 'cron' ? { cron: config.cron } : { days: config.days, time: config.time }), text: config.prompt || 'Your prompt' }
-    : { src: config.channel_id === '*' ? 'Slack · any channel' : `Slack · #${config.channel_name || 'channel'}`, who: 'someone', text: kind === 'match' ? `…${config.words?.[0] || 'prod down'}…` : kind === 'watch' ? 'TypeError: cart is undefined (checkout)' : '@varic can you look at this?' }
+    : { src: config.channel_id === '*' ? 'Slack · any channel' : `Slack · #${config.channel_name || 'channel'}`, who: 'someone', text: kind === 'match' ? `…${config.words?.[0] || 'prod down'}…` : kind === 'watch' ? 'TypeError: cart is undefined (checkout)' : `@${bot} can you look at this?` }
 
   return <Flex direction="column" minH="100%">
     <Flex align="center" gap="8px" px="32px" py="14px" borderBottomWidth="1px" borderColor="border.default">
@@ -165,7 +171,7 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
     </Flex>
     <Flex direction="column" gap="18px" px="32px" py="20px">
       <ChoiceCards maxW="1160px" aria-label="What starts it" value={kind} onChange={k => setKind(k as FormKind)}
-        items={KINDS.map(k => ({ value: k.kind, title: k.name, description: k.hint }))} />
+        items={KINDS.map(k => ({ value: k.kind, title: k.name, description: k.hint.replace('@varic', `@${bot}`) }))} />
       {kind === 'webhook' && <Flex direction="column" gap="12px" maxW="820px" p="20px" bg="bg.subtle" borderWidth="1px" borderColor="border.default" borderRadius="14px">
         <Line>When a webhook is called, run {agentSlot}</Line>
         <WebhookFields prompt={config.prompt ?? ''} onPrompt={prompt => set({ prompt })} sample={sample} onSample={setSample}
@@ -173,8 +179,8 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
         {!trigger && !made && hint('Test it runs it once with the body above; the URL is kept only if you turn it on.')}
       </Flex>}
       {kind === 'router' && <Flex direction="column" gap="12px" maxW="820px" p="20px" bg="bg.subtle" borderWidth="1px" borderColor="border.default" borderRadius="14px">
-        <Line>When {slackWord} mentions <Word>@varic</Word> in {channelSlot}, send it to the route that fits</Line>
-        {!slackReady && hint('Slack isn’t connected yet. Set it up in Connections, then come back.')}
+        <Line>When {slackWord} mentions <Word>@{bot}</Word> in {channelSlot}, send it to the route that fits</Line>
+        {uses}
         {channelHelp}
         <RouterFields config={config} agents={agents} onChange={set} />
       </Flex>}
@@ -203,7 +209,7 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
               <Text fontSize="13.5px">Continue the same chat each time <Text as="span" color="fg.muted">— each run sees what the last one did</Text></Text></Checkbox>
           </>}
           {kind === 'mention' && <>
-            <Line>When someone writes<Word>@varic</Word>in{slackWord}</Line>
+            <Line>When someone writes<Word>@{bot}</Word>in{slackWord}</Line>
             <Line>in{channelSlot}, run{agentSlot}</Line>
             <Line>with the message and thread, and reply in the thread when done.</Line>
             {hint('Anyone in the channel can start it. Each thread becomes its own chat.')}
@@ -231,7 +237,7 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
           </>}
           <Checkbox checked={!!config.skip_others} onChange={on => set({ skip_others: on })}>
             <Text fontSize="13.5px">Skip thread replies addressed to someone else <Text as="span" color="fg.muted">— off: the agent reads them and stays quiet unless asked</Text></Text></Checkbox>
-          {kind !== 'schedule' && !slackReady && <Text fontSize="13px" color="warning.solid">Slack isn’t connected yet. Set it up in Connections, then come back.</Text>}
+          {kind !== 'schedule' && uses}
           {kind !== 'schedule' && channelHelp}
         </Flex>
         <Flex direction="column" gap="14px" w="320px">
@@ -246,7 +252,7 @@ export function TriggerForm({ trigger, initialAgentId, agents, projectId, onClos
             <Text {...LABEL}>Connections</Text>
             <Flex align="center" gap="8px" minH="26px"><Box color={slackReady ? 'accent.solid' : 'fg.subtle'}>{slackReady ? <Check size={14} /> : <CircleAlert size={14} />}</Box>
               <Text flex="1">Slack</Text>
-              {slackReady ? <Text fontSize="12px" color="fg.muted">connected</Text>
+              {slackReady ? <Text fontSize="12px" color="fg.muted">listening</Text>
                 : <Button size="sm" variant="outline" h="26px" onClick={onConnections}>Set up</Button>}</Flex>
             <Flex align="center" gap="8px" minH="26px" color="fg.muted"><Plus size={14} /><Text flex="1">Add a source</Text>
               <Button size="sm" variant="outline" h="26px" disabled title="Coming soon">Connect</Button></Flex>

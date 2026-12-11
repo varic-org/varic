@@ -89,6 +89,8 @@ test('the mixed lists hand back to the app\'s own page, signed in too', () => {
     ['/devtools?project_id=3&tab=settings', null],
     ['/devtools?tab=skills', null],
     ['/devtools?tab=integrations', null],
+    ['/devtools?tab=integrations&section=slack', null],
+    ['/devtools?tab=integrations&section=slack-computer', '/devtools?tab=integrations&section=slack-computer'],
     ['/devtools?tab=runner', null],
   ];
   for (const [page, want] of table) assert.equal(localFor(HOSTED, `${HOSTED}${page}`, false), want, page);

@@ -72,6 +72,11 @@ class Connection(TimestampedModel):
     #: Turning off is not removing. Remove destroys the secret; this keeps the address, the
     #: config and the encrypted bytes, and `credentials_core.resolve` refuses to spend the row.
     enabled = models.BooleanField(default=True)
+    #: Slack's own app (Socket Mode): when its listener last said it was connected, and why it
+    #: is not, as `devtools.agents_socket` records them. Columns, not `public_config`, so the
+    #: listener's heartbeat never races a form save of the row.
+    listened_at = models.DateTimeField(null=True, blank=True)
+    listen_error = models.CharField(max_length=300, blank=True, default='')
     #: Desktop only: the hosted workspace it belongs to (`this_computer`); NULL on hosted.
     cloud_workspace_id = models.PositiveBigIntegerField(
         null=True, blank=True, db_index=True, default=this_computer.tag

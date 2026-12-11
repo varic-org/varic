@@ -140,7 +140,6 @@ const GEMINI_FIELDS: Field[] = [
 
 const SLACK_FIELDS: Field[] = [
   { key: 'bot_token', label: 'Bot User OAuth Token', secret: true, placeholder: 'xoxb-…' },
-  { key: 'channels', label: 'Allowed channels (comma-separated IDs)', placeholder: 'C0XXXXXXX, C0YYYYYYY' },
   {
     key: 'approvers',
     label: 'Approvers — Slack user IDs who may run (optional; blank = anyone in channel)',

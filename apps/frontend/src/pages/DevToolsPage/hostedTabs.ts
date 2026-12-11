@@ -11,6 +11,8 @@ const HOSTED_TABS = ['skills', 'integrations', 'runner', 'team']
  *  anybody can join. */
 export function hostedTabPath(tab: string, section?: string): string | null {
   if (!HOSTED_TABS.includes(tab)) return null
+  // Slack's This computer connection is this app's own (lib/cloudroutes.js hands it back).
+  if (tab === 'integrations' && section === 'slack-computer') return null
   const query = section ? `section=${encodeURIComponent(section)}` : ''
   if (tab === 'team') return `/settings${query ? `?${query}` : ''}`
   return `/devtools?tab=${tab}${query ? `&${query}` : ''}`

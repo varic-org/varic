@@ -14,6 +14,7 @@ import { AgentSetup } from './AgentSetup'
 import type { Setup } from './AgentSetup'
 import { TurnComposer } from './TurnComposer'
 import { triggerLabel, triggerName } from './triggerPresentation'
+import { pageHandle } from '../../../components/SlackConnect/useSlack'
 import { proactiveLabel } from './proactiveSchedule'
 import { SCHEDULED_CHECK, SourceChip, chatTitle, sourceLabel } from './threadParts'
 import { fresh, peek } from './agentsCache'
@@ -156,7 +157,7 @@ export function AgentHome({ agent, workspace, draft, setup, checked, blocked, tr
           {!!agent.proactive && <Button {...CHIP} onClick={onEdit} title="Runs on this schedule, read-only: does its job, or raises what it finds. Change it in Edit → Rules.">
             <Sparkles size={13} />{SCHEDULED_CHECK} · {proactiveLabel(agent.proactive, agent.proactive_tz)}</Button>}
           {triggers.map(t => { const Icon = KIND_ICON[t.kind]; return <Button key={t.id} {...CHIP} opacity={t.enabled ? 1 : 0.6}
-            title={triggerName(t)} aria-label={`${triggerName(t)}${t.enabled ? '' : ', off'}`} onClick={() => onTrigger(t.id)}><Icon size={13} />{triggerLabel(t)}{t.enabled ? '' : ' · off'}</Button> })}
+            title={triggerName(t, pageHandle())} aria-label={`${triggerName(t, pageHandle())}${t.enabled ? '' : ', off'}`} onClick={() => onTrigger(t.id)}><Icon size={13} />{triggerLabel(t, pageHandle())}{t.enabled ? '' : ' · off'}</Button> })}
           <Button {...CHIP} borderStyle="dashed" bg="transparent" color="fg.muted" onClick={() => onTrigger('new')}><Plus size={13} />Add trigger</Button>
         </Flex> : null}
       </Flex>

@@ -32,7 +32,7 @@ test('every reason the callback mints has a sentence; an unknown one is never ec
   assert.ok(minted.includes('team_bound_elsewhere'))
   for (const code of minted) assert.ok(Object.hasOwn(SLACK_REASONS, code), `no sentence for ${code}`)
   assert.equal(slackReturnSentence('?slack=error&reason=<script>'), 'Slack didn’t finish connecting — please try again.')
-  assert.equal(slackReturnSentence('?slack=connected'), 'Slack connected — set the allowed channels on its row.')
+  assert.equal(slackReturnSentence('?slack=connected'), 'Slack connected · Cloud. Invite @varic to a channel, then mention it there.')
   assert.equal(slackReturnSentence('?tab=integrations'), null)
 })
 

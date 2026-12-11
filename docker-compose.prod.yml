@@ -81,6 +81,29 @@ services:
       - db
       - redis
 
+  # A workspace's own Slack app (the Cloud connection's "Use your own Slack app") over Socket
+  # Mode (devtools/agents_socket.py). Its own process: never a socket inside a web worker.
+  # ONE replica -- two would open every app's socket twice.
+  slack-socket:
+    # The backend image (built by `backend` above).
+    image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
+    restart: always
+    command: python manage.py slack_socket
+    healthcheck:
+      # The listener touches its beat every pass, rows or none (agents_socket.healthy).
+      test: ["CMD", "python", "manage.py", "slack_socket", "--healthy"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 60s
+    env_file:
+      - .env.prod
+    networks:
+      - core
+    depends_on:
+      - db
+      - redis
+
   celery:
     # The backend image (built by `backend` above).
     image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}

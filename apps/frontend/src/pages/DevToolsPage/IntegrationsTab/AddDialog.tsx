@@ -5,7 +5,6 @@
 // This is the install pane the browse dialog used to swap in after a card was picked, kept
 // whole and given its own shell; the catalog pane in front of it is what was cut. A form
 // reached from a row's `Replace` is the same dialog, opened over that record.
-import type { ReactNode } from 'react'
 import { Modal, ModalBody } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
@@ -37,13 +36,10 @@ export interface AddDialogProps {
   /** `Project.execution_mode === 'local'` — whether this project's RUNS happen on this
    *  machine. See `addressWarning` for why this is not the tab's `isLocal`. */
   runsOnThisMachine: boolean
-  /** A vendor with a one-click install of its own (Slack's OAuth), above its fields. */
-  bannerFor?: (entry: CatalogEntry) => ReactNode
 }
 
 export function AddDialog({
   door, onClose, busy, error, engines, onInstall, onInstallByAddress, runsOnThisMachine,
-  bannerFor,
 }: AddDialogProps) {
   // NAMED AFTER THE DOOR THAT OPENED IT, never after the card: the Data door adds "a
   // database", and a form titled with one vendor's name reads as if that vendor were the
@@ -75,7 +71,6 @@ export function AddDialog({
             engines={engines}
             busy={busy}
             error={error}
-            banner={bannerFor?.(door.entry)}
             onCancel={onClose}
             onSubmit={(name, values, entry) => onInstall(entry, name, values)}
           />

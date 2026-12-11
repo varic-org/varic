@@ -18,6 +18,8 @@ import type { ClaudeSlotView } from '../../../components/ClaudeAccess/claudeAcce
 import { ClaudeSlot } from './ClaudeSlot'
 import { GitHubSlot } from './GitHubSlot'
 import { IdentityCard } from './IdentityCard'
+import { SlackSlot } from '../../../components/SlackConnect/SlackSlot'
+import type { SlackScope } from '../../../services/agentsTriggerService'
 import type { IdentityCardProps } from './IdentityCard'
 
 /** One slot, already resolved by the shell: its definition, its row (if it has one — the
@@ -58,6 +60,10 @@ export interface IdentitySectionProps {
   /** `oauth/start/` echoes it back so the browser lands where it left, and `link-repo`
    *  needs it to write the row. GitHub's slot only. */
   projectId?: number
+  /** Whose Slack the Slack slot manages (`SlackSlot`, its own dialog), and the page's
+   *  `?section=`, which opens it. */
+  slackScope: SlackScope
+  section?: string
   /** The project's connections changed under `GitHubSlot` — the shell should reload them. */
   onChanged: () => void
   /** Said under the slots, not inside one: it is a fact about which IDENTITY is spent, and
@@ -78,7 +84,7 @@ export interface IdentitySectionProps {
 
 export function IdentitySection({
   slots, rows, list, solid, focused, checkingKey, busyKey, errors, unavailable, isLocal,
-  projectId, onChanged, caveat, now, claude, onOpenClaude, onSignIn, onOpenForm, onCloseForm,
+  projectId, slackScope, section, onChanged, caveat, now, claude, onOpenClaude, onSignIn, onOpenForm, onCloseForm,
   onSave, onCheck, onRemove,
 }: IdentitySectionProps) {
   // GitHub gets its OWN row on BOTH PLANES, and the same `IdentityCard` as Claude for
@@ -123,6 +129,8 @@ export function IdentitySection({
           onCheck={p.onCheck} onOpen={onOpenClaude} now={now} />
       )
     }
+    // Slack is managed in its own dialog: two kinds, each with its own way to connect.
+    if (s.def.key === 'slack') return <SlackSlot scope={slackScope} section={section} solid={p.solid === 'connect'} />
     // The GitHub App connect picks THIS project's repo; the workspace's GitHub is a token row.
     return s.def.key === 'github' && projectId !== undefined
       ? <GitHubSlot {...p} projectId={projectId} isLocal={isLocal} onChanged={onChanged} />

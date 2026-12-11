@@ -425,41 +425,6 @@ def waiting(turn: AgentTurn, card: dict) -> None:
          f'*{turn.agent.name}* is waiting for your OK to run `{asked}`: {where}.')  # fmt: skip
 
 
-def status(project=None, workspace=None) -> dict:
-    """The Slack connection shape for the trigger form's channel picker: a project's, or (no
-    project) its workspace's."""
-    conn = connection(project, workspace)
-    if conn is None:
-        return {'connected': False, 'team': '', 'bot_user': '', 'socket': 'off', 'shared_from': '',
-                'error': '', 'channels': []}  # fmt: skip
-    from agentbuilder.tasks_slack import _allowed_channels
-
-    allowed = [c for c in _allowed_channels(conn.public_config) if c != '*']
-    named = {c: c for c in allowed}
-    mine = {'agent__project': project} if project else {'agent__workspace': workspace}
-    kinds = ['mention', 'match', 'router', 'watch']
-    for t in AgentTrigger.objects.filter(this_computer.scope_q('agent__'), **mine, kind__in=kinds):
-        if t.config.get('channel_id'):
-            named[t.config['channel_id']] = t.config.get('channel_name') or t.config['channel_id']
-    try:  # names, when the install has channels:read; ids otherwise
-        import requests
-
-        resp = requests.get('https://slack.com/api/users.conversations', timeout=10,
-                            headers={'Authorization': f'Bearer {_client(conn).token}'},
-                            params={'types': 'public_channel,private_channel', 'limit': 200}).json()  # fmt: skip
-        named.update({c['id']: c['name'] for c in resp.get('channels') or []})
-    except Exception:
-        pass
-    from . import agents_socket
-
-    error = agents_socket.error(conn)
-    shared = 'the workspace' if project and conn.project_id != project.pk else ''
-    return {'connected': True, 'team': (conn.public_config or {}).get('team_name') or '',
-            'bot_user': 'varic', 'socket': 'error' if error else 'connected', 'error': error,
-            'shared_from': shared,
-            'channels': [{'id': i, 'name': n} for i, n in named.items()]}  # fmt: skip
-
-
 HINTS = {'not_in_channel': ': invite the bot to that channel first',
          'channel_not_found': ': no such channel, or the bot is not in it',
          'missing_scope': ': the Slack app lacks a permission; reinstall it'}  # fmt: skip

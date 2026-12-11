@@ -35,7 +35,7 @@ class SlackCase(AgentCase):
 
         self.conn = Connection.objects.create(
             owner=self.user, workspace=self.project.workspace, integration='slack', name='ws',
-            public_config={'team_id': 'T1', 'team_name': 'Acme', 'bot_user_id': 'UBOT', 'channels': []},
+            public_config={'team_id': 'T1', 'team_name': 'Acme', 'bot_user_id': 'UBOT'},
         )  # fmt: skip
         self.conn.secret_config = {'bot_token': 'xoxb-1'}
         self.conn.save()
@@ -213,7 +213,7 @@ class SlackAgentTests(SlackCase):
         from django.contrib.auth.models import User
 
         from agentbuilder.models import Connection
-        from devtools import agents_slack
+        from devtools import agents_slack, slack_status
         from devtools.factories import attach_box, mkproject
         from devtools.models import ProjectCredential
 
@@ -228,7 +228,7 @@ class SlackAgentTests(SlackCase):
         own.secret_config = {'bot_token': 'xoxb-own'}
         own.save()
         self.assertEqual(agents_slack.connection(other).pk, self.conn.pk)
-        self.assertEqual(agents_slack.status(other)['shared_from'], 'the workspace')
+        self.assertEqual(slack_status.status(other)['shared_from'], 'the workspace')
         # D3: another workspace's Slack is never borrowed.
         stranger = mkproject(name='S', owner=User.objects.create_user('s', 's@t.com', 'pw'))
         self.assertIsNone(agents_slack.connection(stranger))
@@ -365,11 +365,35 @@ class SlackAgentTests(SlackCase):
         self.assertFalse(AgentTurn.objects.exists())
 
     def test_slack_status_names_the_workspace_and_its_channels(self):
-        self.conn.public_config = {**self.conn.public_config, 'channels': ['C9']}
+        """The channels are the bot's and the triggers' own: a stale `channels` allowlist
+        key on the row is read by nothing. A channel a trigger names that the bot is not in
+        is said so."""
+        self.conn.public_config = {
+            **self.conn.public_config,
+            'channels': ['C-STALE'],
+            'installed_by': self.user.pk,
+        }  # Add to Slack made it
         self.conn.save()
-        s = self.client.get(f'/api/agents/slack/?project_id={self.project.id}').json()
+        self.trigger('mention')
+        from django.core.cache import cache
+
+        cache.clear()
+        joined = mock.Mock(json=lambda: {'channels': [{'id': 'C2', 'name': 'releases'}]})
+        url = f'/api/agents/slack/?project_id={self.project.id}'
+        with mock.patch('requests.get', return_value=joined) as slack:
+            polled = self.client.get(url).json()  # the 5 s poll: the database alone
+            slack.assert_not_called()
+            s = self.client.get(f'{url}&channels=true').json()
+            self.client.get(f'{url}&channels=true')  # kept, not asked again
+            self.assertEqual(slack.call_count, 1)
+            self.client.get(f'{url}&channels=true&fresh=true')  # Refresh asks now
+            self.assertEqual(slack.call_count, 2)
+        self.assertEqual(polled['missing_channels'], [])
         self.assertEqual((s['connected'], s['team']), (True, 'Acme'))
-        self.assertIn({'id': 'C9', 'name': 'C9'}, s['channels'])
+        self.assertIn({'id': 'C2', 'name': 'releases'}, s['channels'])
+        self.assertNotIn('C-STALE', [c['id'] for c in s['channels']])
+        self.assertEqual([c['id'] for c in s['missing_channels']], ['C9'])
+        self.assertEqual((s['via'], s['bot_user']), ('varic', 'varic'))
 
     def test_a_message_in_a_busy_thread_queues_in_its_chat(self):
         self.trigger('mention')

@@ -50,6 +50,8 @@ function mixedList(q) {
   const tab = q.get('tab');
   if (tab === 'chat') return true; // the landing chat runs on this computer (lib/cloudchat.js)
   if (tab === 'agents') return !q.has('agent') && !q.has('new');
+  // Slack's This computer connection lives in the app's own backend: its page is the app's.
+  if (tab === 'integrations') return q.get('section') === 'slack-computer';
   if (tab !== 'settings') return false;
   const section = q.get('section');
   return section === null || (section === 'providers' && !q.has('add'));

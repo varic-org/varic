@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Badge, Box, Flex, Heading, Link, Text } from '@varic/ui'
 import { SettingsCard } from './TeamsPane'
 import { InfoRow } from './InfoRow'
+import { PasswordCard } from './PasswordCard'
 import type { MeOut, Workspace } from '../../../services/devtoolsService'
 import { versionService } from '../../../services/versionService'
 import { isPlainBrowserHost } from '../../../utils/plainBrowser'
@@ -48,6 +49,8 @@ function AccountPane({ me, email, workspaces }: { me: MeOut | null; email: strin
           </Box>
         )}
       </SettingsCard>
+
+      {me?.has_usable_password && <PasswordCard />}
 
       <SettingsCard title={`Workspaces · ${workspaces.length}`}>
         {workspaces.length === 0 ? (

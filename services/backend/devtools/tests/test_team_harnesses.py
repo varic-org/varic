@@ -211,7 +211,7 @@ class FirstConnect(_Team):
 
     def test_a_members_server_makes_a_team_harness_on_it(self):
         request = SimpleNamespace(user=self.member)
-        with mock.patch.object(this_computer, '_desktop', return_value=False):
+        with mock.patch.object(this_computer, 'desktop', return_value=False):
             autopick.after_connect(request, 'endpoint', workspace=self.ws,
                                    endpoint=self.SERVER, tested='q')  # fmt: skip
         self.ws.refresh_from_db()
@@ -222,7 +222,7 @@ class FirstConnect(_Team):
 
     def test_one_already_on_that_model_is_found_not_made_twice(self):
         request = SimpleNamespace(user=self.member)
-        with mock.patch.object(this_computer, '_desktop', return_value=False):
+        with mock.patch.object(this_computer, 'desktop', return_value=False):
             autopick.after_connect(request, 'endpoint', workspace=self.ws,
                                    endpoint=self.SERVER, tested='q')  # fmt: skip
             self.ws.harness = None

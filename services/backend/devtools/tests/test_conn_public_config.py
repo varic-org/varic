@@ -367,10 +367,6 @@ class AnEditMayNotCLEARAnIntegrationsOwnSettings(_Base):
         row = self._put(self._slack_row(), {'team_id': 'T9', 'channels': 'C1, C2'})
         self.assertEqual(row.public_config['approvers'], 'U-BOSS')
 
-    def test_a_save_that_omits_the_channel_allowlist_keeps_it(self):
-        row = self._put(self._slack_row(), {'team_id': 'T9'})
-        self.assertEqual(row.public_config['channels'], ['C1', 'C2'])
-
     def test_a_save_that_omits_the_team_id_keeps_it(self):
         row = self._put(self._slack_row(), {'channels': 'C1'})
         self.assertEqual(row.public_config['team_id'], 'T9')

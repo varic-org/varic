@@ -8,6 +8,7 @@ by size: a schema lives with its domain.
 from .agent_usage import AgentUsageReport
 from .agents_templates import AgentFromTemplate
 from .auth import (
+    ChangePasswordRequest,
     CloudSessionOut,
     LoginRequest,
     SignupOut,
@@ -220,6 +221,7 @@ __all__ = [
     'ChatRequest',
     'ChatStopOut',
     'ChatStopRequest',
+    'ChangePasswordRequest',
     'CloudSessionOut',
     'CompactionPoint',
     'CompleteJobRequest',

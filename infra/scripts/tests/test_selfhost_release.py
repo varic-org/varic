@@ -146,6 +146,7 @@ class Release(base.Release):
             'celery: running, answers ping',
             'celery-checks: running, answers ping',
             'celery-beat: running, no restart',
+            'slack-socket: running, healthy',
         ):
             self.assertIn(f'  ok   {svc}', r.stdout)
         pings = [ln for ln in self.lines() if 'inspect ping' in ln]
@@ -159,6 +160,13 @@ class Release(base.Release):
             'exec -T celery-beat', '\n'.join(self.lines()), 'beat is a scheduler: nothing to ping'
         )
 
+    def test_workers_check_waits_for_the_slack_listener_to_be_healthy(self):
+        self.installed()
+        r = self.run_in(self.new, 'workers_check', UNHEALTHY='slack-socket', VARIC_WORKERS_WAIT='0')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('  xx   slack-socket: running, not healthy yet after 0s', r.stderr)
+        self.assertIn('slack-socket is not up', r.stderr)
+
     def test_workers_check_dies_at_once_on_a_restarting_container_with_its_log(self):
         self.installed()
         r = self.run_in(
@@ -167,7 +175,7 @@ class Release(base.Release):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn('  xx   celery-checks: restarting 3', r.stderr)
         self.assertIn('kombu.exceptions.VersionMismatch', r.stderr)
-        self.assertIn('celery celery-checks is not up', r.stderr)
+        self.assertIn('celery-checks is not up', r.stderr)
         self.assertIn('prod.yml logs --tail 20 celery-checks', '\n'.join(self.lines()))
 
     def test_workers_check_dies_when_a_worker_never_answers_its_ping(self):

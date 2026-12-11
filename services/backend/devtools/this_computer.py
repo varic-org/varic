@@ -27,7 +27,7 @@ _VIEW = object()
 _acting = ContextVar('this_computer_acting', default=_VIEW)
 
 
-def _desktop() -> bool:
+def desktop() -> bool:
     return bool(getattr(settings, 'VARIC_HOST_TOKEN', ''))
 
 
@@ -40,7 +40,7 @@ def tag() -> int | None:
     """The tag a row made now carries (the tagged models' `default`), and the one every read
     on this computer asks for: the workspace the work at hand runs for, else the active one.
     None on hosted, and here while signed out."""
-    if not _desktop():
+    if not desktop():
         return None
     acting = _acting.get()
     return active_workspace_id() if acting is _VIEW else acting
@@ -48,7 +48,7 @@ def tag() -> int | None:
 
 def scope_q(prefix: str = '') -> Q:
     """Rows of the workspace `tag()` names, as a filter (with `prefix`, on a row pointing at one)."""
-    return Q(**{f'{prefix}cloud_workspace_id': tag()}) if _desktop() else Q()
+    return Q(**{f'{prefix}cloud_workspace_id': tag()}) if desktop() else Q()
 
 
 def visible(qs):
@@ -58,7 +58,7 @@ def visible(qs):
 def belongs(row) -> bool:
     """Whether `row` (a project, an agent) is the workspace `tag()` names: only then may it
     spend that workspace's accounts here. None (no such row) belongs."""
-    return not _desktop() or row is None or row.cloud_workspace_id == tag()
+    return not desktop() or row is None or row.cloud_workspace_id == tag()
 
 
 def _running() -> set:
@@ -69,7 +69,7 @@ def _running() -> set:
 def runs_q(prefix: str = '') -> Q:
     """Rows whose work runs here, whichever workspace is active: those of every workspace the
     person is signed in to and a member of; signed out, those made signed out."""
-    if not _desktop():
+    if not desktop():
         return Q()
     tags = _running()
     q = Q(**{f'{prefix}cloud_workspace_id__in': tags - {None}})
@@ -77,13 +77,13 @@ def runs_q(prefix: str = '') -> Q:
 
 
 def may_run(row) -> bool:
-    return not _desktop() or row.cloud_workspace_id in _running()
+    return not desktop() or row.cloud_workspace_id in _running()
 
 
 def may_run_work(work) -> bool:
     """Whether a unit of work may be claimed here now: its owner's workspace runs here. After
     a restart nothing is held until the app pushes, so a tagged workspace's unit waits."""
-    if not _desktop():
+    if not desktop():
         return True
     from .execution import owner_of
 
@@ -135,7 +135,7 @@ def _tag_of(row):
 def acting_for(row):
     """Within: `tag()` is `row`'s workspace -- the keys, connections and rows its work reaches
     (None: the work of no workspace, made signed out)."""
-    token = _acting.set(_tag_of(row)) if _desktop() else None
+    token = _acting.set(_tag_of(row)) if desktop() else None
     try:
         yield
     finally:
@@ -145,7 +145,7 @@ def acting_for(row):
 
 def act_for(row) -> None:
     """`acting_for` for the rest of this request (`Middleware` puts it back)."""
-    if _desktop():
+    if desktop():
         _acting.set(_tag_of(row))
 
 

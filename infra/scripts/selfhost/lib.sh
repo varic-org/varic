@@ -107,9 +107,9 @@ health() {
 # traceback); the rest get VARIC_WORKERS_WAIT seconds (60) to come up.
 workers_check() {
   local wait="${VARIC_WORKERS_WAIT:-60}" start=$SECONDS svcs=() seen=() why=() svc id st count cmd i pending
-  while IFS= read -r svc; do svcs+=("$svc"); seen+=(''); why+=(''); done < <(dc config --services | grep '^celery' || true)
+  while IFS= read -r svc; do svcs+=("$svc"); seen+=(''); why+=(''); done < <(dc config --services | grep -E '^(celery|slack-socket$)' || true)
   [ "${#svcs[@]}" -gt 0 ] || die "docker-compose.prod.yml defines no celery service"
-  say "celery: every worker up and answering its ping, beat running (up to ${wait}s)"
+  say "workers: every celery worker answering its ping, beat running, the Slack listener healthy (up to ${wait}s)"
   while :; do
     pending=0
     for i in "${!svcs[@]}"; do
@@ -127,6 +127,14 @@ workers_check() {
       [ -z "${seen[i]}" ] || [ "${seen[i]}" = "$count" ] \
         || workers_fail "$svc" "restarted while being watched (${seen[i]} → $count restarts)"
       case " $cmd " in
+        *' slack_socket '*)
+          # The Slack listener: its compose healthcheck reads the beat it writes every pass.
+          seen[i]="$count"
+          if [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ]; then
+            seen[i]=ok; printf '  ok   %s: running, healthy\n' "$svc"
+          else
+            why[i]="running, not healthy yet"; pending=1
+          fi ;;
         *' beat '*)
           if [ -n "${seen[i]}" ]; then
             seen[i]=ok; printf '  ok   %s: running, no restart\n' "$svc"
@@ -155,7 +163,7 @@ workers_check() {
 
 workers_fail() {
   { printf '  xx   %s: %s\n' "$1" "$2"; dc logs --tail 20 "$1" 2>&1 | sed 's/^/       /'; } >&2
-  die "celery $1 is not up ($2); its last 20 log lines are above. Look at: sudo varic logs $1"
+  die "$1 is not up ($2); its last 20 log lines are above. Look at: sudo varic logs $1"
 }
 
 box_script_check() {

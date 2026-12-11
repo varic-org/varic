@@ -1,5 +1,5 @@
 // The cloud view's preload. That view shows a REMOTE site, so what this file puts in the
-// page is the whole of what the app tells it: one inert boolean. Not `window.varic`, no
+// page is the whole of what the app tells it: one inert boolean and one inert list. Not `window.varic`, no
 // method, no API base, and no ipcRenderer — a marker cannot be called.
 //
 // Run: npm test --prefix apps/desktop
@@ -28,9 +28,9 @@ function loadCloudPreload() {
   return { exposed, touched };
 }
 
-test('the page is given exactly one key, and it is the boolean true', () => {
+test('the page is given exactly two inert keys: the marker and the pages handed back', () => {
   const { exposed } = loadCloudPreload();
-  assert.deepEqual(exposed, [['varicCloudWindow', true]]);
+  assert.deepEqual(exposed, [['varicCloudWindow', true], ['varicCloudHandsBack', ['slack-computer']]]);
 });
 
 test('it reaches for contextBridge and nothing else: no ipcRenderer, so no channel into main', () => {

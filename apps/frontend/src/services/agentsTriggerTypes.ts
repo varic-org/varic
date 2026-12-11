@@ -57,13 +57,41 @@ export interface TriggerFire {
   started_at: string
   ended_at: string | null
 }
+/** Which Slack connection: the server's (`cloud`, always on, Cloud agents) or the desktop app's
+ *  own (`computer`, while the app is open, This computer agents). The backend you ask decides. */
+export type SlackKind = 'cloud' | 'computer'
 export interface SlackConnection {
+  kind: SlackKind
+  /** "Add to Slack" is set up on this server (Cloud only). */
+  oauth_available: boolean
+  /** A row exists (its grant may have ended: then `listening` is false and `reason` says so). */
   connected: boolean
+  /** Slack's events really reach the agents now. */
+  listening: boolean
+  /** Why not, in words; '' when listening. */
+  reason: string
   team: string
+  /** Saved and not yet heard from: its listener is still opening -- not a fault. */
+  connecting?: boolean
   bot_user: string
-  socket: 'connected' | 'disconnected' | 'off'
-  error: string
+  /** `own`: your own app (both tokens, Socket Mode); `varic`: Add to Slack; `bot_only`: a bot
+   *  token alone, which nothing hears for. */
+  via: '' | 'own' | 'varic' | 'bot_only'
+  approvers: string[]
   channels: { id: string; name: string }[]
+  /** Channels a trigger names that the bot is not in. */
+  missing_channels?: { id: string; name: string }[]
   /** Set when this project uses the Slack another project in its workspace connected. */
   shared_from?: string
+  /** The Slack app it is (one app, one listener). */
+  app_id?: string
+  /** When Slack last reached it (ISO), '' before it has. */
+  heard_at?: string
+}
+/** A save Slack refused: which part to fix, and Slack's own word. */
+export interface SlackRefusal {
+  detail: string
+  code: 'bot_token' | 'app_token' | 'scopes' | 'taken' | 'app_taken' | 'other_team'
+  slack: string
+  missing: string[]
 }

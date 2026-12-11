@@ -68,8 +68,7 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
     """Slack redirects the browser here after consent. Auth=None — trust comes from
     the SIGNED state (minted by the ownership-checked start endpoint), not the
     session, so it survives the cross-site redirect. Exchanges the code and stores
-    the bot token on the workspace's encrypted Slack Connection, preserving any
-    existing channel allowlist. Always redirects the browser back to the app."""
+    the bot token on the workspace's encrypted Slack Connection, keeping its approvers. Always redirects the browser back to the app."""
     from django.conf import settings
     from django.core import signing
     from django.http import HttpResponseRedirect
@@ -173,7 +172,7 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
         return _back('error', 'team_bound_elsewhere')
 
     # ONE SLACK TEAM PER WORKSPACE (R617). A reconnect of the workspace's team UPDATES its row
-    # in place — the channel allowlist and the approvers survive below; only the token, the
+    # in place — the approvers survive below; only the token, the
     # team facts and the stamps are rewritten. Another team is refused: its events would
     # route through settings nobody configured for it.
     #
@@ -190,20 +189,17 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
             workspace=workspace, integration='slack', name=team.get('name') or 'Slack'
         )
     conn.owner = request.user
-    pub = dict(conn.public_config or {})  # preserve existing channels allowlist
-    # ONE of these four has a reader. `team_id` is the workspace binding every lookup is
-    # keyed on, and `credentials_core.kept_keys('slack')` reserves it (with `channels` and
-    # `approvers`) so a form save can no longer erase it. `team_name`, `bot_user_id` and
-    # `installed_by` are DIAGNOSTICS — written here, read by nothing in this repo (bot/self
-    # filtering uses `event.bot_id` and the `bot_message` subtype, and no code strips the
-    # mention text) — so they are deliberately NOT reserved and a save may drop them. A
-    # reserved key protecting a value no behaviour depends on only makes the three that
-    # matter harder to see.
+    pub = dict(conn.public_config or {})  # keeps the approvers
+    # `team_id` is the workspace binding every lookup is keyed on and `installed_by` marks a
+    # row Add to Slack made (`devtools.slack_own_app.via`): `credentials_core.kept_keys('slack')`
+    # reserves both (with `approvers`) so a form save cannot erase them. `team_name` and
+    # `bot_user_id` are diagnostics.
     pub.update(
         {
             'team_id': team_id,
             'team_name': team.get('name'),
             'bot_user_id': tok.get('bot_user_id'),
+            'app_id': tok.get('app_id') or '',
             'installed_by': request.user.id,
         }
     )
@@ -224,6 +220,8 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
     pub.update(stamps(Verdict(True, None, ''), timezone.now().isoformat()))
     sc = dict(conn.secret_config or {})
     sc['bot_token'] = bot_token
+    # Varic's app now answers for this team over the webhook: an own app's socket goes.
+    sc.pop('app_token', None)
     # Token rotation (only present when the Slack app enables it): keep the refresh
     # token + expiry so a future refresher can renew before the 12h expiry.
     if tok.get('refresh_token'):

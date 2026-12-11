@@ -15,7 +15,6 @@ from .. import (
     agents_login,
     agents_memory,
     agents_router,
-    agents_slack,
     agents_triggers,
     execution,
 )
@@ -35,8 +34,13 @@ SANDBOX = {'runtime': 'box', 'ready': None, 'message': BOX_CHECKS, 'image': None
 
 
 def call(fn, *args, **kwargs):
+    """`fn`, its failures as statuses. A Slack refusal keeps its parts (which to fix)."""
+    from agentbuilder.slack_team import Refused
+
     try:
         return fn(*args, **kwargs)
+    except Refused as exc:
+        return JsonResponse(exc.body(), status=400)
     except agents.Conflict as exc:
         raise HttpError(409, str(exc)) from None
     except PermissionError as exc:
@@ -225,38 +229,6 @@ def webhook(request, trigger_id: int, token: str, wait: int = 0):
     return JsonResponse(answer, status=status)
 
 
-def _slack_scope(request, project_id, workspace_id):
-    if project_id is not None:
-        return get_project_or_404(request, project_id), None
-    return None, _workspace(request, workspace_id)
-
-
-@router.get('/slack/')
-def slack(request, project_id: int | None = None, workspace_id: int | None = None):
-    """The Slack connection (made in Integrations) and the channels it can use: a project's,
-    else its workspace's."""
-    return agents_slack.status(*_slack_scope(request, project_id, workspace_id))
-
-
-@router.put('/slack/')
-def connect_slack(request, project_id: int | None = None, workspace_id: int | None = None,
-                  data: dict = Body(...)):  # fmt: skip
-    """On this computer, connect its own Slack app: {bot, app}, both blank to disconnect."""
-    from .. import agents_socket, local_box
-
-    project, workspace = _slack_scope(request, project_id, workspace_id)
-    if not (local_box.runs_here(project) if project else local_box.on_this_computer()):
-        raise HttpError(409, "A cloud project uses varic's Slack app: connect it in Integrations.")
-    return call(
-        agents_socket.save,
-        project,
-        request.user,
-        str(data.get('bot') or '').strip(),
-        str(data.get('app') or '').strip(),
-        workspace,
-    )
-
-
 @router.post('/chatgpt/login/')
 def chatgpt_login(request, project_id: int):
     """Start a ChatGPT sign-in for this project's agents: {login_id, url, code}."""
@@ -284,13 +256,6 @@ def chatgpt_sign_out(request, project_id: int):
 
     agents_chatgpt.sign_out(api.get_owned_project_or_404(request, project_id))
     return {'signed_out': True}
-
-
-@router.get('/slack/manifest/')
-def slack_manifest(request):
-    from ..agents_socket import MANIFEST
-
-    return MANIFEST
 
 
 @router.post('/triggers/router/try/')

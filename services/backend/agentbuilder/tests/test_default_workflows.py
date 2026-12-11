@@ -19,7 +19,6 @@ from ..default_workflows import (
 from ..fixtures import project_for
 from ..models import Connection, Skill, WorkflowDefinition, skills_for
 from ..run_builder import _anthropic_key
-from ..tasks import _allowed_channels
 
 BASE = '/api/agent/workflow'
 
@@ -302,24 +301,6 @@ class SlackGraphFailurePathTests(SimpleTestCase):
         self.assertEqual(fail_edges[0]['target'], 'fixreply')
 
 
-class AllowedChannelsParseTests(SimpleTestCase):
-    def test_list(self):
-        self.assertEqual(_allowed_channels({'channels': ['C1', ' C2 ']}), ['C1', 'C2'])
-
-    def test_comma_string_from_web_form(self):
-        self.assertEqual(_allowed_channels({'channels': 'C1, C2 ,C3'}), ['C1', 'C2', 'C3'])
-
-    def test_space_string(self):
-        self.assertEqual(_allowed_channels({'channels': 'C1 C2'}), ['C1', 'C2'])
-
-    def test_empty_denies(self):
-        self.assertEqual(_allowed_channels({}), [])
-        self.assertEqual(_allowed_channels({'channels': ''}), [])
-
-    def test_star(self):
-        self.assertIn('*', _allowed_channels({'channels': '*'}))
-
-
 class MentionAutoMaterializesTests(TestCase):
     def setUp(self):
         User = get_user_model()
@@ -330,7 +311,7 @@ class MentionAutoMaterializesTests(TestCase):
             owner=self.user,
             integration='slack',
             name='ws',
-            public_config={'team_id': 'T1', 'channels': 'C1'},
+            public_config={'team_id': 'T1'},
         )  # web-form string
         conn.secret_config = {'bot_token': 'xoxb-1'}
         conn.save()

@@ -56,6 +56,8 @@ class UserOut(Schema):
     # field, and the safe reading of "I have never heard of the setup cage" is "do not offer
     # it" — offering a capture a box cannot serve is the exact bug this closes.
     setup_cage: bool = False
+    # False for accounts with no password (desktop local user), which get no change-password UI.
+    has_usable_password: bool = True
 
 
 class CloudSessionOut(Schema):
@@ -81,6 +83,11 @@ class SignupOut(Schema):
     # ONLY populated when settings.EMAIL_VERIFICATION_BYPASS is on (dev). Lets a
     # developer finish signup with no mail provider instead of digging in a log.
     dev_code: str | None = None
+
+
+class ChangePasswordRequest(Schema):
+    current_password: str
+    new_password: str
 
 
 class VerifyEmailRequest(Schema):

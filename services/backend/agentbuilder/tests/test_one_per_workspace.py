@@ -252,22 +252,21 @@ class DesktopSlackPaste(Case):
     def paste(self, team='T1', bot='xoxb-2', app='xapp-2'):
         who = {'team_id': team, 'team': 'Acme', 'user_id': 'UBOT'}
         with (
+            mock.patch('agentbuilder.slack.SlackClient.display_name', return_value=''),
             mock.patch('agentbuilder.slack.SlackClient.auth_test') as auth_test,
-            mock.patch.object(agents_socket, 'ensure_all'),
-            mock.patch('devtools.agents_slack.status', return_value={}),
+            mock.patch('devtools.slack_own_app.check_app_token'),
+            mock.patch('devtools.slack_status.status', return_value={}),
         ):
             auth_test.return_value = who
             return agents_socket.save(None, self.user, bot, app, workspace=self.ws)
 
     def test_the_same_team_updates_the_one_row_and_keeps_its_settings(self):
-        held = self.row('slack', public_config={'team_id': 'T1', 'channels': ['C1'],
-                                                'approvers': ['U1']},
+        held = self.row('slack', public_config={'team_id': 'T1', 'approvers': ['U1']},
                         secrets={'bot_token': 'xoxb-1', 'app_token': 'xapp-1'})  # fmt: skip
         self.paste()
         held.refresh_from_db()
         self.assertEqual(list(Connection.objects.filter(integration='slack')), [held])
-        self.assertEqual((held.public_config['channels'], held.public_config['approvers']),
-                         (['C1'], ['U1']))  # fmt: skip
+        self.assertEqual(held.public_config['approvers'], ['U1'])
         self.assertEqual(held.secret_config['bot_token'], 'xoxb-2')
 
     def test_another_team_is_refused_and_nothing_is_deleted(self):

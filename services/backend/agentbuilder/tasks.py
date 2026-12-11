@@ -32,7 +32,6 @@ from .tasks_launch import (  # noqa: F401
 from .tasks_slack import (  # noqa: F401
     _SLACK_IMAGE_TYPES,
     NO_ONE_PROJECT,
-    _allowed_channels,
     _approver_allowlist,
     _compose_slack_text,
     _maybe_notify_slack_building,
@@ -41,7 +40,7 @@ from .tasks_slack import (  # noqa: F401
     _reveal_details,
     _run_slack_connection,
     _run_team_id,
-    _say_channel_not_allowed,
+    _say_once,
     _say_only_one_workflow_ran,
     _slack_images,
 )
@@ -147,7 +146,7 @@ def process_slack_show_details(run_id, ref, response_url, channel, thread_ts, te
 def process_slack_mention(event):
     """Resolve team→project, fetch the thread for context, and fire the ONE active workflow
     whose trigger is slack.mention. Cloud-only (the desktop orchestrator has no public URL).
-    Enforces the channel allowlist — never 'any channel the bot is in'."""
+    Any channel the bot is in: inviting it is what grants access."""
     from devtools.agents_slack import project_for
 
     from .api_workflow import _trigger_key
@@ -163,18 +162,9 @@ def process_slack_mention(event):
     token = (conn.secret_config or {}).get('bot_token') or ''
     thread_ts = event.get('thread_ts') or event.get('ts')
 
-    allowed = _allowed_channels(conn.public_config)
-    # Deny by default: an unset/empty allowlist blocks EVERY channel (never "any
-    # channel the bot is in"). Opt into all channels explicitly with * . The rule is
-    # unchanged; what changed is that the refusal now SAYS SO in the thread, once —
-    # a mention dropped in silence makes the product look dead rather than unconfigured.
-    if '*' not in allowed and channel not in allowed:
-        print(f'[slack] channel {channel} not allowed, workspace {conn.workspace_id}', flush=True)
-        _say_channel_not_allowed(token, channel, thread_ts)
-        return 'channel not allowed'
     # The workflow lane is a project's, so it needs the workspace's one project; else say so.
     if (project := project_for(conn)) is None:
-        _say_channel_not_allowed(token, channel, thread_ts, NO_ONE_PROJECT, 'noproject')
+        _say_once(token, channel, thread_ts, NO_ONE_PROJECT, 'noproject')
         return 'no project'
 
     # Active-run lock (anti double-spend): if this thread already has a run in flight

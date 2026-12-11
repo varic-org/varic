@@ -40,6 +40,9 @@ export const authApi = {
   // link. Attempts are capped server-side, so surface `detail` rather than retrying.
   verifyEmail: (payload: { code?: string; token?: string }): Promise<void> =>
     api.post('/api/devtools/verify-email/', payload).then(() => undefined),
+  // Wrong current password is a 400, not a 401, so the interceptor never bounces to /login.
+  changePassword: (currentPassword: string, newPassword: string): Promise<void> =>
+    api.post('/api/devtools/change-password/', { current_password: currentPassword, new_password: newPassword }).then(() => undefined),
   resendVerification: (): Promise<SignupResult> =>
     api.post('/api/devtools/verify-email/resend/').then(r => r.data as SignupResult),
   // Always 200, cookie-free. skipAuthRedirect keeps the route gate off the global
