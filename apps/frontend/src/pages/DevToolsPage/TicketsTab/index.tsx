@@ -17,6 +17,8 @@ import { extractError } from '../../../utils/apiError'
 import { useOpenHarness } from '../navigation'
 import { queueRefusal } from './utils'
 import type { CostBasis } from '../../../components/ClaudeAccess/claudeAccess'
+import type { DeliveryContext } from './deliveryFailure'
+import { useRenameOutcome } from './useRenameOutcome'
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
@@ -27,10 +29,15 @@ interface Props {
   streamId?: number | null
   /** The workstream's Retry delivery is with the runner. */
   delivering?: boolean
+  /** A sync or ship is running on the workstream. */
+  busy?: boolean
+  /** The workstream's branch, and whether it is one the person chose. */
+  ownBranch?: string
+  userOwned?: boolean
   onOpenChat?: () => void
 }
 
-export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, streamId = null, delivering = false, onOpenChat }: Props) {
+export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, streamId = null, delivering = false, busy = false, ownBranch = '', userOwned = false, onOpenChat }: Props) {
   // Scope the board to the selected Stream (null = General = unassigned tickets).
   const tickets = useMemo(
     () => allTickets.filter(t => (streamId === null ? !t.stream_id : t.stream_id === streamId)),
@@ -70,6 +77,9 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
   // `harness`: the refusal is fixed by choosing the project's AI, so the toast offers that.
   const [runToast, setRunToast]         = useState<{ type: 'success' | 'error'; message: string; harness?: boolean } | null>(null)
   const openHarness = useOpenHarness()
+  // Push under a different name: the editor is open in the side panel for the selected ticket.
+  const [renameOpen, setRenameOpen]     = useState(false)
+  const rename = useRenameOutcome(tickets, message => setRunToast({ type: 'success', message }))
   const batchingRef                     = useRef(false)
 
   const handleRefresh = useCallback(() => {
@@ -190,8 +200,17 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
         setRunToast({ type: 'error', message: e?.response?.data?.detail ?? `Could not retry delivery of ${ticketId}` }))
   }
 
-  const handleSelect = (ticket: TicketRow) =>
+  const handleSelect = (ticket: TicketRow) => {
+    setRenameOpen(false)
     setSelected(prev => prev?.id === ticket.id ? null : ticket)
+  }
+
+  const delivery: DeliveryContext = {
+    busy, delivering, ownBranch, userOwned,
+    onRetry: handleRetryDelivery,
+    // The editor lives in the side panel only: open it there, focused.
+    onRename: id => { setSelected(tickets.find(t => t.id === id) ?? null); setRenameOpen(true) },
+  }
 
   const toggleRun = useCallback((id: string) => {
     setRunSelected(prev => {
@@ -341,8 +360,7 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
                 onDelete={handleDeleteTicket}
                 onStop={handleStop}
                 stopping={stopping}
-                onRetryDelivery={handleRetryDelivery}
-                delivering={delivering}
+                delivery={delivery}
                 costBasis={basis}
               />
             ))}
@@ -354,7 +372,7 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
       {selected && (
         <SidePanel
           ticket={selected}
-          onClose={() => setSelected(null)}
+          onClose={() => { setRenameOpen(false); setSelected(null) }}
           onReset={handleReset}
           resetting={resetting}
           projectId={projectId}
@@ -363,6 +381,12 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
           batching={batching}
           onStop={handleStop}
           stopping={stopping.has(selected.id)}
+          delivery={delivery}
+          undelivered={tickets.filter(deliveryFailed).length}
+          renameOpen={renameOpen}
+          onRenameOpenChange={setRenameOpen}
+          onRenameSent={(name, pattern) => { if (streamId !== null) rename.remember(streamId, selected.id, name, pattern); onRefresh() }}
+          renameLine={streamId !== null ? rename.lines[streamId] ?? '' : ''}
         />
       )}
 
@@ -375,6 +399,9 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
         />
       )}
 
+      {/* Always mounted so the toast's words are announced: a live region inserted together
+          with its text is often missed. */}
+      <Text srOnly aria-live="polite">{runToast?.message ?? ''}</Text>
       {/* Run toast notification */}
       {runToast && (
         <Box

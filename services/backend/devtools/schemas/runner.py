@@ -73,6 +73,9 @@ class CompleteJobRequest(Schema):
     # error_kind ∈ 'infra' | 'agent' | 'delivery' | 'timeout' | ''.
     error_kind: str = ''
     error_message: str = ''
+    # error_kind == 'delivery' (additive): why GitHub refused, and GitHub's own words.
+    delivery_failure_kind: str = ''
+    delivery_server_text: str = ''
     # §2.3: the runner buckets the run's touched paths by top-level monorepo dir and
     # reports the result here. Computed, non-authoritative, stamped onto the ticket.
     # Additive/defaulted — old runners omit it and the ticket keeps its previous tag.

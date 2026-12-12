@@ -27,8 +27,10 @@ import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
 import { ByAddressForm } from './ByAddressForm'
 import { connectedPresetIds, filterPresets, searchPlaceholder } from './browse'
 import { GROUP_COPY } from './groups'
+import { SignInPane } from './SignInPane'
+import { offersSignIn } from './signIn'
 
-type Pane = { kind: 'browse' } | { kind: 'form'; preset: CatalogPreset | null }
+type Pane = { kind: 'browse' } | { kind: 'form'; preset: CatalogPreset | null; tokenOpen?: boolean }
 
 /** What the catalog has said so far. `loading` draws no cards and no empty state — a list
  *  that has not answered is not an empty list. */
@@ -50,10 +52,14 @@ export interface BrowseDialogProps {
   onClose: () => void
   /** The same write the other door makes, plus the preset id (or '') for the row. */
   onInstallByAddress: (name: string, url: string, headers: string, preset: string) => void
+  /** Connect with sign-in, for a preset that offers it. */
+  onConnect: (preset: CatalogPreset) => void
+  /** Open straight on this preset's token form ("Use a token" on a refused row). */
+  startAt?: string | null
 }
 
 export function BrowseDialog({
-  open, scope, rows, busy, error, runsOnThisMachine, onClose, onInstallByAddress,
+  open, scope, rows, busy, error, runsOnThisMachine, onClose, onInstallByAddress, onConnect, startAt = null,
 }: BrowseDialogProps) {
   const [pane, setPane] = useState<Pane>({ kind: 'browse' })
   const [query, setQuery] = useState('')
@@ -68,10 +74,15 @@ export function BrowseDialog({
     let live = true
     setCatalog(c => (c.state === 'ready' ? c : { state: 'loading' }))
     fetchIntegrationsCatalog(scope)
-      .then(c => { if (live) setCatalog({ state: 'ready', presets: c.presets }) })
+      .then(c => {
+        if (!live) return
+        setCatalog({ state: 'ready', presets: c.presets })
+        const at = c.presets.find(p => p.id === startAt)
+        if (at) setPane({ kind: 'form', preset: at, tokenOpen: true })
+      })
       .catch(() => { if (live) setCatalog({ state: 'failed' }) })
     return () => { live = false }
-  }, [open, scope])
+  }, [open, scope, startAt])
 
   const presets = catalog.state === 'ready' ? catalog.presets : null
   const hits = filterPresets(presets ?? [], query)
@@ -86,7 +97,22 @@ export function BrowseDialog({
       initialFocusEl={() => document.getElementById('browse-search')}
     >
       <ModalBody>
-        {pane.kind === 'form' ? (
+        {pane.kind === 'form' && offersSignIn(pane.preset) ? (
+          <SignInPane
+            key={pane.preset!.id}
+            preset={pane.preset!}
+            another={connected.has(pane.preset!.id)}
+            tokenOpen={pane.tokenOpen}
+            runsOnThisMachine={runsOnThisMachine}
+            busy={busy}
+            error={error}
+            onBack={() => setPane({ kind: 'browse' })}
+            onCancel={onClose}
+            onConnect={() => onConnect(pane.preset!)}
+            onStartBlank={() => setPane({ kind: 'form', preset: null })}
+            onSubmit={onInstallByAddress}
+          />
+        ) : pane.kind === 'form' ? (
           <ByAddressForm
             // Keyed on the preset: Start blank and a different card are each a fresh form.
             key={pane.preset?.id ?? 'blank'}

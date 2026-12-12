@@ -60,8 +60,8 @@ LOGIN_PASSWORD = os.environ.get('VARIC_E2E_PASSWORD', 'pw12345!')
 # rebrand, and a gate asserting a colour that exists nowhere is a gate that cannot fail. That is
 # why the pink still on `.mbox--region` and `.grid` survived a rebrand and a palette audit.
 # --pick / PALETTE.pick, from apps/extension/src/ui/tokens.ts, pinned to the mock's :root.
-ACCENT = (61, 122, 88)
-ACCENT_RGB = 'rgb(61, 122, 88)'
+ACCENT = (94, 92, 230)
+ACCENT_RGB = 'rgb(94, 92, 230)'
 # Per-channel, symmetric, and NOT tuned until the number went green. ±30 is the widest window
 # that still rejects every colour on the fixture page — #2563eb (Δb 147), #111 (Δg 105),
 # #ddd (Δr 160) — and rejects the old pink on the red channel alone (Δr 179). It is wide enough
@@ -158,7 +158,7 @@ with sync_playwright() as pw:
             and panel.locator('#workScreen .listwrap .empty').count() == 1,
         )
         check(
-            'the panel is the mock paper, #F4F2ED',
+            'the panel is the mock paper, #F4F5F9',
             panel.evaluate('() => getComputedStyle(document.body).backgroundColor')
             == 'rgb(244, 242, 237)',
         )
@@ -289,7 +289,7 @@ with sync_playwright() as pw:
         # script can read its computed styles — which is the property that keeps a customer's
         # JavaScript out of our UI, and it applies to this test too. What is left is what the
         # designer sees: take a real screenshot of the hovered element and count how much of
-        # the brand #3D7A58 is on the edge. Decoded in the panel page, which is a normal
+        # the brand #5E5CE6 is on the edge. Decoded in the panel page, which is a normal
         # document with a canvas, because the venv here has no image library.
         pad = 6
         # The highlight follows the pointer on a rAF loop, so the frame right after a

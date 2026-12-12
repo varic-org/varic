@@ -133,7 +133,7 @@ export function ConnectionRow({
  *  row should read as type on a hairline and a Remove is not something to trip over. */
 export function RowMenu({
   name, busy, canCheck, canReplace = true, canRemove = true, editLabel = 'Replace', enabled, onCheck,
-  onEdit, onSetEnabled, onRemove,
+  onEdit, onSetEnabled, onDisconnect, onRemove,
 }: {
   name: string
   busy: boolean
@@ -151,6 +151,8 @@ export function RowMenu({
   onCheck: () => void
   onEdit: () => void
   onSetEnabled?: (enabled: boolean) => void
+  /** A signed-in row: sign out, keep the row. */
+  onDisconnect?: () => void
   onRemove: () => void
 }) {
   return (
@@ -169,6 +171,7 @@ export function RowMenu({
         {/* Turn OFF lives here; turn ON is the inline remedy, because a turned-off row has
             exactly one obvious next action and hiding it in a kebab is the same defect as
             hiding a Reconnect. */}
+        {onDisconnect && <MenuItem value="disconnect" onClick={onDisconnect}>Disconnect</MenuItem>}
         {onSetEnabled && enabled && (
           <MenuItem value="disable" onClick={() => onSetEnabled(false)}>Turn off</MenuItem>
         )}

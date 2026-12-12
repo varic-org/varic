@@ -34,7 +34,8 @@ compile('nodeLogFormat', s => s.replace("'../ChatTab/messages'", "'./messages.mj
 // ...and names a model through the picker's one label, bundled with the registry it reads.
 const { bundleTo } = await import('../test-support/ts_bundle.mjs')
 bundleTo(join(here, '../src/components/ModelPicker/gateway.ts'), join(out, 'gateway.mjs'))
-compile('nodeLogRows', s => s.replace("'./nodeLogFormat'", "'./nodeLogFormat.mjs'").replace("'../../../components/ModelPicker/gateway'", "'./gateway.mjs'"))
+compile('sourceReasons')
+compile('nodeLogRows', s => s.replace("'./nodeLogFormat'", "'./nodeLogFormat.mjs'").replace("'./sourceReasons'", "'./sourceReasons.mjs'").replace("'../../../components/ModelPicker/gateway'", "'./gateway.mjs'"))
 compile('nodeLogRules')
 const R = await import(join(out, 'nodeLogRows.mjs'))
 const D = await import(join(out, 'nodeLogRules.mjs'))
@@ -79,6 +80,15 @@ describe('NodeLogRow', () => {
     assert.equal(r.kind, 'sources')
     assert.equal(r.end, '1 not reached')
     assert.equal(R.shapeEvent({ kind: 'sources', used: [], not_reached: [] }).message, 'none')
+  })
+
+  test('sources: each not-reached source expands to its own sentence', () => {
+    const r = R.shapeEvent({ kind: 'sources', used: [], not_reached: [
+      { name: 'Sentry', reason: 'nobody has signed in — connect it in Integrations', id: '7' }] })
+    assert.equal(r.end, '1 not reached')
+    assert.equal(r.reasons.length, 1)
+    assert.equal(r.reasons[0].href, '/devtools?tab=integrations&conn=7')
+    assert.equal(R.shapeEvent({ kind: 'sources', used: ['x'], not_reached: [] }).reasons, undefined)
   })
 
   test('tools_target: which tools, aimed at which repo', () => {

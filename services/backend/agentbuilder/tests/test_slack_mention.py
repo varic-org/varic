@@ -14,7 +14,19 @@ from django.test import TestCase
 from devtools.factories import workspace_for
 from devtools.models import Project
 
-from ..models import Connection, WorkflowRun
+from ..models import Connection, WorkflowDefinition, WorkflowRun
+
+
+def _slack_workflow(project):
+    """A workflow a person built on slack.mention — the only claimant left since the seeded
+    "varic in Slack" was deprecated (2026-12-11) in favour of the Slack helper agent."""
+    return WorkflowDefinition.objects.create(
+        project=project,
+        owner=project.owner,
+        name='on mention',
+        nodes=[{'id': 't', 'type': 'trigger', 'config': {'cfg': {'trigger': 'slack.mention'}}}],
+        edges=[],
+    )
 
 
 class ProcessMentionTests(TestCase):
@@ -33,8 +45,7 @@ class ProcessMentionTests(TestCase):
         )
         self.conn.secret_config = {'bot_token': 'xoxb-1'}
         self.conn.save()
-        # No manual workflow — process_slack_mention auto-materializes the default
-        # "varic in Slack" workflow for the project (that's the one that fires).
+        _slack_workflow(self.project)
 
     def _event(self, channel='C1'):
         return {
@@ -420,6 +431,7 @@ class TheAnswerLaneSeesItsOwnEarlierRepliesTests(TestCase):
         )
         conn.secret_config = {'bot_token': 'xoxb-1'}
         conn.save()
+        _slack_workflow(self.project)
 
     def _payload(self):
         from ..tasks import process_slack_mention

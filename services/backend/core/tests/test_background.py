@@ -93,6 +93,18 @@ class ThreadsBackend(SimpleTestCase):
         background.shutdown(wait=True)
         self.assertEqual(len(good.calls), 1)
 
+    def test_a_fast_task_is_quiet_and_a_slow_one_still_warns(self):
+        # "done" lines are DEBUG now; a slow task must still reach the default (INFO) view.
+        with self.assertNoLogs('varic.background', 'INFO'):
+            background._run(Recorder())
+        with (
+            mock.patch.object(background, 'SLOW_SECONDS', -1),
+            self.assertLogs('varic.background', 'WARNING') as logs,
+        ):
+            background._run(Recorder())
+        self.assertIn('task tests.recorder done in', logs.output[0])
+        self.assertTrue(logs.output[0].startswith('WARNING:'), logs.output[0])
+
     def test_a_pool_with_no_readable_backlog_still_runs_the_task(self):
         # The backlog is read from the executor's private attribute, after the task is
         # already submitted. If a Python release renames it, the request must not fail.

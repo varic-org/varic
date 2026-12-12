@@ -26,6 +26,20 @@ PRESET = Preset(
 """
 
 
+class AuthModes(unittest.TestCase):
+    def test_a_preset_that_names_none_is_token_only(self):
+        from integrations.mcp.base import Preset
+
+        bare = Preset(id='x', name='X', blurb='b', url='https://x.test/mcp', address_help='a',
+                      token_label='t', token_header='Authorization', token_prefix='Bearer ',
+                      token_help='h', search='x')  # fmt: skip
+        self.assertEqual(bare.auth_modes, ('token',))
+
+    def test_sentry_offers_sign_in_first_then_a_token(self):
+        self.assertEqual(sentry.PRESET.auth_modes, ('oauth', 'token'))
+        self.assertIn('Personal Tokens', sentry.PRESET.token_help)
+
+
 class Discovery(unittest.TestCase):
     def test_sentry_is_registered_from_its_own_file(self):
         self.assertIn('sentry', preset_ids())

@@ -226,6 +226,103 @@ class TheBuildGateActuallyRunsTest(unittest.TestCase):
         self.assertEqual(d.seen['gate'], [], 'BUILD_GATE_ALL=0 did not switch the gate off')
 
 
+class ABuildKilledForMemoryKeepsTheWorkTest(unittest.TestCase):
+    """2026-12-11: the agent committed, then node was OOM-killed in the build check. A fail
+    there runs two fix attempts and then removes the worktree and `branch -D`s the work."""
+
+    def test_the_ticket_lands_with_the_skip_note_and_its_branch_is_kept(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with open(os.path.join(tmp.name, 'package.json'), 'w') as fh:
+            fh.write('{"scripts": {"build": "vite build"}}')
+        os.makedirs(os.path.join(tmp.name, 'node_modules'))
+        git, notes, builds = [], {}, []
+        real_run = main.subprocess.run
+
+        def run(argv, *a, **kw):
+            if argv[:3] == ['npm', 'run', 'build']:
+                builds.append(kw.get('cwd'))
+                # Measured on a box: npm exits 137 and prints this when node is OOM-killed.
+                return mock.Mock(returncode=137, stdout='', stderr='Killed\n')
+            return real_run(argv, *a, **kw)
+
+        def patch_status(tid, status, *a, note='', **kw):
+            notes[(tid, status)] = note
+
+        with (
+            mock.patch.object(main.subprocess, 'run', run),
+            mock.patch.object(main.shutil, 'which', return_value='/usr/bin/npm'),
+            _Drive(
+                _build_gate_baselined=main._build_gate_baselined,
+                _git=lambda argv, **kw: git.append(argv) or mock.Mock(returncode=0, stdout=''),
+                _patch_ticket_status=patch_status,
+            ) as d,
+        ):
+            shared = main.SharedState()
+            main.run_chain(['T-1'], _batch(tmp.name), shared)
+        self.assertEqual(shared.done_ids, ['T-1'])
+        self.assertEqual(d.seen['fix'], [], 'a memory kill was fed to the fix ladder')
+        self.assertEqual(builds, [tmp.name], 'a skip must not build the base as well')
+        self.assertIn('build gate: skipped(build ran out of memory)', notes[('T-1', 'done')])
+        self.assertFalse([a for a in git if '-D' in a], 'the ticket branch was deleted')
+
+    def test_a_python_repos_test_run_killed_the_same_way_keeps_the_work_too(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # Really killed: the test run SIGKILLs itself, as the kernel's OOM killer would.
+        with open(os.path.join(tmp.name, 'test_app.py'), 'w') as fh:
+            fh.write('import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n')
+        git, notes = [], {}
+
+        def patch_status(tid, status, *a, note='', **kw):
+            notes[(tid, status)] = note
+
+        with (
+            mock.patch.dict(os.environ, {'HOME': tmp.name}),
+            _Drive(
+                _build_gate_baselined=main._build_gate_baselined,
+                _git=lambda argv, **kw: git.append(argv) or mock.Mock(returncode=0, stdout=''),
+                _patch_ticket_status=patch_status,
+            ) as d,
+        ):
+            shared = main.SharedState()
+            main.run_chain(['T-1'], _batch(tmp.name), shared)
+        self.assertEqual(shared.done_ids, ['T-1'])
+        self.assertEqual(d.seen['fix'], [], 'a memory kill was fed to the fix ladder')
+        self.assertIn('build gate: skipped(tests ran out of memory)', notes[('T-1', 'done')])
+        self.assertFalse([a for a in git if '-D' in a], 'the ticket branch was deleted')
+
+
+class AnAgentKilledForMemoryEndsItsTicketTest(unittest.TestCase):
+    def test_blocked_once_with_the_reason_and_its_commits_kept(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        git, notes, ran = [], {}, []
+        why = 'The worker ran out of memory while running this ticket (limit 10G), so the ...'
+
+        def worker(*a, **kw):
+            ran.append(1)
+            raise main._stop_mod.RunInterrupted(main._stop_mod.supervise.OOM, why)
+
+        def patch_status(tid, status, *a, note='', **kw):
+            notes[(tid, status)] = note
+
+        with _Drive(
+            _run_worker=worker,
+            _git=lambda argv, **kw: git.append(argv) or mock.Mock(returncode=0, stdout=''),
+            _patch_ticket_status=patch_status,
+        ):
+            shared = main.SharedState()
+            main.run_chain(['T-1'], _batch(tmp.name), shared)
+        self.assertEqual(ran, [1], 'an out-of-memory agent run was tried again')
+        self.assertEqual(shared.blocked_ids, ['T-1'])
+        self.assertEqual(shared.batch_errors['T-1'], ('oom', why))
+        self.assertTrue(notes[('T-1', 'blocked')].startswith('⚠ ' + why))
+        self.assertFalse([a for a in git if '-D' in a], 'the ticket branch was deleted')
+        ended = main.BatchResult(done=[], blocked=['T-1'], errors={'T-1': ('oom', why)})
+        self.assertTrue(main._stop_mod.only_interrupted(ended), 'commits kept, job not done')
+
+
 class WhichModelReachesWhichStageTest(unittest.TestCase):
     """Converted from `test_harness_config.NoModelEscalationTest`'s source pins.
 

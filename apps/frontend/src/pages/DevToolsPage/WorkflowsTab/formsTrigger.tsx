@@ -22,7 +22,7 @@ function triggerForm({
               {flabel('Run when')}
               <Select value={trg} onChange={e => dirtify(setTrg)(e.target.value)} w="100%" aria-label="Run when">
                 <option value="">— choose —</option>
-                {TRIGGER_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.opt}</option>)}
+                {TRIGGER_OPTIONS.filter(o => !o.deprecated || o.key === trg).map(o => <option key={o.key} value={o.key}>{o.opt}</option>)}
               </Select>
             </Box>
             <Box {...sec}>

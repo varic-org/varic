@@ -139,6 +139,12 @@ run yourself, and never for a port or a name something else holds: move this pro
 or stop this project's own leftover container (varic asks them). Say exactly what they must do and what you already did (a completed install
 still counts). Write the runbook either way.
 
+ASK BEFORE YOU STOP. When a way forward exists that needs the person -- their yes to a
+command varic asks about, a setting for one command, more space, a file or an answer only
+they have -- ask with `ask_user` and offer it as an option, even in Auto. "It failed" with
+nothing to choose leaves them stuck. Use `blocked_by` only once they said no, or when nothing
+they could say yes to would get past it.
+
 Before you give up, read "How production runs this" and "Branch" below: production's
 Dockerfile, CI and Aptfile say which runtime, system packages and architecture the project
 really needs, so a missing `libsndfile`, `pg_config` or an amd64-only download is the CAUSE --

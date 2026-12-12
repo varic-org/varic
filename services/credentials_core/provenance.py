@@ -38,6 +38,16 @@ VALIDATION_ERROR = 'validation_error'
 #: which is the defect `state.py` exists to delete.
 GRANT_EXPIRED = 'grant_expired'
 
+#: How a by-address MCP row authenticates: `'headers'` (a pasted header map, the default when
+#: absent) or `'oauth'` (someone signed in, MCP authorization). Written by the sign-in callback,
+#: never by the form, so a form save must not wipe it.
+AUTH = 'auth'
+#: Who signed in and against which server: `{issuer, resource, connected_by_id,
+#: connected_by_name, connected_at, scope}`. The tokens themselves live in
+#: `secret_config['oauth']` (`{access_token, refresh_token, expires_at, scope, client_id,
+#: client_secret?}`), never here.
+OAUTH = 'oauth'
+
 #: Every key adoption may write. The gate is this set, not a list of fields to remember not to
 #: copy — `repo` is the one that matters on cloud (`Project.github_repo` is the single source
 #: of truth there), and a set catches the next one too.
@@ -52,6 +62,8 @@ PUBLIC_CONFIG_KEYS = frozenset(
         TOKEN_SCOPES,
         VALIDATION_ERROR,
         GRANT_EXPIRED,
+        AUTH,
+        OAUTH,
     }
 )
 

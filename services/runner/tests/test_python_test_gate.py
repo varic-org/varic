@@ -91,6 +91,19 @@ class PythonTestGateTests(unittest.TestCase):
         ):
             self.assertEqual(main._build_gate(tmp), ([], 'skipped(tests timed out)'))
 
+    def test_a_test_run_the_kernel_killed_is_an_honest_skip(self):
+        # An OOM kill is a SIGKILL: the runner survives it now (OOMPolicy=continue), and a
+        # fail here would run fix attempts and then delete the ticket's committed branch.
+        killed = 'import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n'
+        # Forcing pytest "on" where python3 has none only tests the image (CI's has none).
+        real = gates._has_pytest(shutil.which('python3') or 'python3')
+        for has_pytest in {real, False}:
+            tmp = self._repo({'test_app.py': killed + PASSING})
+            with patch.object(gates, '_has_pytest', return_value=has_pytest):
+                self.assertEqual(
+                    main._build_gate(tmp), ([], 'skipped(tests ran out of memory)'), has_pytest
+                )
+
     def test_missing_third_party_dep_is_a_skip_not_a_fail(self):
         # The gate installs nothing, so a ticket's new dep is unjudgeable here — not broken.
         imp = 'import not_installed_pkg_xyz\n' + PASSING

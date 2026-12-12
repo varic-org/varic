@@ -6,7 +6,7 @@ import { BRAND, DANGER_INK, FONT_STACK, MONO_STACK, PALETTE, PANEL_PAPER, PICK_I
  *
  * The panel is ALWAYS THE SAME PAPER, on every system theme, exactly as the mock draws it.
  * The mock's `prefers-color-scheme` block re-tints --ground/--ink/--frame, which are the fake
- * browser window it paints around itself; the `aside.panel` inside that window is #F4F2ED in
+ * browser window it paints around itself; the `aside.panel` inside that window is #F4F5F9 in
  * both schemes.
  *
  * IT USED TO BE #15131E, and the argument for that was "our chrome must never be mistaken for
@@ -39,7 +39,7 @@ export const PANEL_TOKENS = `
   --pick-line: ${WASHES.accentLine};
 
   /* THE LOGO'S TILE, and the only brand colour in the panel — see BRAND in ui/tokens.ts for
-     why it is deliberately not reconciled with --pick. Indigo is the mark; green is a control. */
+     why it is deliberately not reconciled with --pick. The mark is the logo; --pick is a control, even where the hues match. */
   --brand-tile: ${BRAND.tile};
 
   --ok: ${PALETTE.ok};

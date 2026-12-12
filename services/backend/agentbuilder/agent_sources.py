@@ -74,6 +74,7 @@ def _rows(project, workspace=None):
         {
             'id': c.id,
             'name': c.name,
+            'workspace_id': c.workspace_id,
             'integration': c.integration,
             'public_config': c.public_config,
             'enabled': c.enabled,
@@ -89,7 +90,10 @@ def project_sources(project, selected=None):
     the runtime's fact and joins the list afterwards."""
     from devtools.local_box import on_this_computer
 
-    sources, unreached = resolve_sources(_rows(project), project.execution_mode, selected)
+    from .mcp_oauth.refresh import fresh
+
+    rows = fresh(_rows(project), selected)
+    sources, unreached = resolve_sources(rows, project.execution_mode, selected)
     sources, refused = guard(sources, private_ok=on_this_computer())
     return sources, [*unreached, *refused]
 

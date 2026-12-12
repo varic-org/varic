@@ -4,6 +4,7 @@ import { Box, Flex, Text, Button, Input, Field, Code, Link } from '@varic/ui'
 import { devtoolsService } from '../../../services'
 import type { SiteOrigin } from '../../../services/devtoolsService'
 import { extractError } from '../../../utils/apiError'
+import { extensionInstallUrl } from '../../../utils/webDistribution'
 
 // THE CROSS-WORKSPACE 409 IS GONE (migration 0109): a site origin is a workspace boundary, so
 // another workspace holding the name no longer refuses this claim at all.
@@ -63,15 +64,14 @@ export default function SiteOriginsSection({ projectId }: SiteOriginsSectionProp
         wildcards below.
       </Text>
 
-      {/* This pane is the extension's setup step, and until now it was the only one that
-          never said where to GET the extension — there is no Web Store listing, so someone
-          arriving here with nothing installed had no way to find out. */}
+      {/* This pane is the extension's setup step, so it says where to GET the extension:
+          someone arriving here with nothing installed has no other way to find out. */}
       <Text textStyle="bodySmall" color="fg.muted" mb="16px">
         Don’t have it yet?{' '}
-        <Link href="/desktop/extension.html" target="_blank" rel="noopener" color="accent.solid" fontWeight={600}>
-          Install the Chrome extension
+        <Link href={extensionInstallUrl()} target="_blank" rel="noopener" color="accent.solid" fontWeight={600}>
+          Add the Chrome extension
         </Link>{' '}
-        — it installs unpacked, so the page walks through the steps.
+        from the Chrome Web Store, then enter this server’s address when it asks.
       </Text>
 
       <Flex gap="8px" align="flex-end" mb="6px" wrap="wrap">

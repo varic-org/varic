@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent } from 'react'
 import { Box, Button, Field, Flex, Input, Modal, Text } from '@varic/ui'
 import { devtoolsService } from '../../../services'
-import type { WorkspaceInvitation } from '../../../services/devtoolsService'
-import { CopyInviteLink } from './CopyInviteLink'
+import type { InviteBatch } from '../../../services/devtoolsService'
+import { InviteOutcome } from './InviteOutcome'
 import { extractError } from '../../../utils/apiError'
 
 // ── Address handling ─────────────────────────────────────────────────────────
@@ -55,13 +55,6 @@ function commitEmails(current: string[], raw: string): CommitResult {
   return { emails: next, leftover: [...bad, ...overflow].join(', '), error }
 }
 
-interface InviteOutcome {
-  invited: string[]
-  skipped: string[]
-  // The create response, so each new invite's link travels with its address.
-  created: WorkspaceInvitation[]
-}
-
 interface AddPeopleModalProps {
   workspaceId: number
   open: boolean
@@ -78,18 +71,16 @@ interface AddPeopleModalProps {
  * but it only redeems for the address it was sent to — a forwarded link is inert, so
  * copying it does not turn it into a link that works for whoever holds it.
  *
- * The create endpoint is PARTIAL SUCCESS by design: it returns what it created and
- * silently skips addresses that already belong to the workspace. So the outcome is
- * reconciled against what was sent and reported per-bucket. Reporting a flat
- * "invited!" for a batch that half did nothing is the failure this screen exists to
- * avoid.
+ * The create endpoint is PARTIAL SUCCESS by design: it returns what it created and,
+ * for every other address, why it was not sent. Reporting a flat "invited!" for a batch
+ * that half did nothing is the failure this screen exists to avoid.
  */
 export default function AddPeopleModal({ workspaceId, open, emailEnabled, onClose, onInvited }: AddPeopleModalProps) {
   const [emails, setEmails] = useState<string[]>([])
   const [draft, setDraft] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [apiError, setApiError] = useState<string | null>(null)
-  const [outcome, setOutcome] = useState<InviteOutcome | null>(null)
+  const [outcome, setOutcome] = useState<InviteBatch | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [focused, setFocused] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -152,10 +143,8 @@ export default function AddPeopleModal({ workspaceId, open, emailEnabled, onClos
 
     setSubmitting(true); setApiError(null); setOutcome(null)
     devtoolsService.createInvitations(workspaceId, list)
-      .then(created => {
-        const invited = created.map(i => i.email.trim().toLowerCase())
-        const skipped = list.filter(e => !invited.includes(e))
-        setOutcome({ invited, skipped, created })
+      .then(batch => {
+        setOutcome(batch)
         setEmails([]); setDraft(''); setFieldError(null)
         onInvited()
       })
@@ -167,9 +156,6 @@ export default function AddPeopleModal({ workspaceId, open, emailEnabled, onClos
   // Nothing left to send and an outcome on screen: the useful button is the one that
   // dismisses it, not a disabled Send.
   const showDone = outcome !== null && pending === 0
-
-  const invitedCount = outcome?.invited.length ?? 0
-  const skippedCount = outcome?.skipped.length ?? 0
 
   return (
     <Modal
@@ -203,6 +189,8 @@ export default function AddPeopleModal({ workspaceId, open, emailEnabled, onClos
             }
           >
             <Flex
+              w="100%"
+              alignSelf="stretch"
               wrap="wrap"
               gap="6px"
               align="center"
@@ -307,74 +295,7 @@ export default function AddPeopleModal({ workspaceId, open, emailEnabled, onClos
             </Box>
           )}
 
-          {outcome && (
-            <Box
-              role="status"
-              aria-live="polite"
-              px="12px"
-              py="10px"
-              borderRadius="6px"
-              bg={invitedCount > 0 ? 'success.subtle' : 'warning.subtle'}
-              border="1px solid"
-              borderColor={invitedCount > 0 ? 'success.solid' : 'warning.solid'}
-            >
-              <Text textStyle="bodySmall" fontWeight="600" color="fg.default">
-                {invitedCount > 0
-                  ? `Invited ${invitedCount} ${invitedCount === 1 ? 'person' : 'people'}.`
-                  : 'Nobody was invited.'}
-                {skippedCount > 0 && (
-                  invitedCount > 0
-                    ? ` ${skippedCount} ${skippedCount === 1 ? 'was' : 'were'} already a member.`
-                    : ` ${skippedCount === 1 ? 'That address is' : 'All of those addresses are'} already a member of this workspace.`
-                )}
-              </Text>
-              {skippedCount > 0 && (
-                <Text textStyle="caption" color="fg.muted" mt="4px">
-                  Skipped: {outcome.skipped.join(', ')}
-                </Text>
-              )}
-              {invitedCount > 0 && (
-                // The create call returns before the mail provider does, so even with email
-                // on this says the mail was sent, never that it arrived.
-                <>
-                  <Text textStyle="caption" color="fg.muted" mt="4px">
-                    {emailEnabled
-                      ? 'We’ve emailed each of them a join link. You can also copy it below — it only works for that address and expires in 7 days.'
-                      : 'This server doesn’t send email. Copy each link and send it yourself — it only works for that address and expires in 7 days.'}
-                  </Text>
-                  <Box mt="8px" maxH="240px" overflowY="auto">
-                    {outcome.created.map(invite => (
-                      <CopyInviteLink key={invite.id} url={invite.invite_url} email={invite.email}>
-                        {(copyButton, copyFallback) => (
-                          <Box
-                            py="6px"
-                            borderBottom="1px solid"
-                            borderColor="border.subtle"
-                            _last={{ borderBottom: 'none' }}
-                          >
-                            <Flex justify="space-between" align="center" gap="12px">
-                              <Text
-                                textStyle="caption"
-                                color="fg.default"
-                                minW="0"
-                                overflow="hidden"
-                                textOverflow="ellipsis"
-                                whiteSpace="nowrap"
-                              >
-                                {invite.email}
-                              </Text>
-                              {copyButton}
-                            </Flex>
-                            {copyFallback}
-                          </Box>
-                        )}
-                      </CopyInviteLink>
-                    ))}
-                  </Box>
-                </>
-              )}
-            </Box>
-          )}
+          {outcome && <InviteOutcome batch={outcome} emailEnabled={emailEnabled} />}
         </Flex>
       </Modal.Body>
 

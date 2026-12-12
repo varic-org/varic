@@ -157,6 +157,127 @@ class TestRunnerExit(BoxLossTestCase):
         self.assertEqual(work.result, {'idle': False, 'exit_code': 137, 'signal': 'KILL'})
         self.assertEqual(self.ticket.status, 'queued')
 
+    def test_a_runner_killed_for_memory_blocks_its_ticket_at_once_and_says_so(self):
+        work = self._unit(lease_minutes=5)
+        job = self._runner_claims()
+
+        with self.assertLogs('varic', 'WARNING') as logs:
+            resp = self._result(
+                work,
+                ok=False,
+                error_kind='oom',
+                error='The worker ran out of memory (limit 5G) and was stopped.',
+                signal='SIGKILL',
+                detail={'memory_limit': '5G'},
+            )
+
+        self.assertEqual(resp.json()['state'], HostWork.State.FAILED)
+        work.refresh_from_db()
+        job.refresh_from_db()
+        self.ticket.refresh_from_db()
+        self.assertEqual(work.error_kind, 'oom')
+        self.assertEqual((job.status, job.error_kind), (RunJob.Status.FAILED, 'oom'))
+        self.assertEqual(self.ticket.status, 'blocked')
+        self.assertIn('ran out of memory', self.ticket.last_run_note)
+        self.assertIn('limit 5G', self.ticket.last_run_note)
+        self.assertIn('more memory', self.ticket.last_run_note)
+        self.assertTrue(any(f'work {work.id}' in line and 'oom' in line for line in logs.output))
+        self.assertNotIn('other', self.ticket.last_run_note)
+
+    def test_every_ticket_the_runner_held_blocks_and_none_is_blamed_alone(self):
+        work = self._unit(lease_minutes=5)
+        first = self._runner_claims()
+        second = DevToolsTicket.objects.create(
+            id=f'L-{next(_ids):04d}',
+            type='fix',
+            status='in_progress',
+            prerequisites=[],
+            what_to_do='do',
+            acceptance_criteria=[],
+            notes='',
+            owner=self.user,
+            project=self.project,
+        )
+        RunJob.objects.create(
+            run=first.run,
+            ticket=second,
+            owner=self.user,
+            project=self.project,
+            status=RunJob.Status.RUNNING,
+            claimed_at=timezone.now(),
+            lease_expires_at=timezone.now() + timedelta(minutes=30),
+        )
+
+        with self.assertLogs('varic', 'WARNING'):
+            self._result(work, ok=False, error_kind='oom', detail={'memory_limit': '10G'})
+
+        for ticket in (self.ticket, second):
+            ticket.refresh_from_db()
+            self.assertEqual(ticket.status, 'blocked')
+            self.assertIn('while running this ticket and 1 other', ticket.last_run_note)
+            self.assertIn('(limit 10G)', ticket.last_run_note)
+            self.assertTrue(ticket.last_run_note.startswith('⚠ Run failed (oom): '))
+            self.assertLessEqual(len(ticket.last_run_note), 300)
+        self.assertEqual(
+            set(RunJob.objects.filter(project=self.project).values_list('error_kind', flat=True)),
+            {'oom'},
+        )
+
+    def test_a_job_that_completed_in_the_gap_is_not_counted_among_the_others(self):
+        from unittest import mock
+
+        from devtools.tasks import runs
+
+        work = self._unit(lease_minutes=5)
+        first = self._runner_claims()
+        other = DevToolsTicket.objects.create(
+            id=f'L-{next(_ids):04d}',
+            type='fix',
+            status='in_progress',
+            prerequisites=[],
+            what_to_do='do',
+            acceptance_criteria=[],
+            notes='',
+            owner=self.user,
+            project=self.project,
+        )
+        late = RunJob.objects.create(
+            run=first.run,
+            ticket=other,
+            owner=self.user,
+            project=self.project,
+            status=RunJob.Status.RUNNING,
+            claimed_at=timezone.now(),
+        )
+        real = runs.requeue_lost
+
+        def finishing_first(job, now, **kw):
+            if job.id == late.id:  # its completion landed after the list was read
+                RunJob.objects.filter(id=late.id).update(status=RunJob.Status.DONE)
+            return real(job, now, **kw)
+
+        with mock.patch.object(runs, 'requeue_lost', side_effect=finishing_first):
+            with self.assertLogs('varic', 'WARNING'):
+                self._result(work, ok=False, error_kind='oom', detail={'memory_limit': '10G'})
+
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, 'blocked')
+        self.assertNotIn('other', self.ticket.last_run_note)
+        self.assertIn('(limit 10G)', self.ticket.last_run_note)
+        late.refresh_from_db()
+        self.assertEqual((late.status, late.error_kind), (RunJob.Status.DONE, ''))
+
+    def test_a_plain_runner_exit_still_requeues_once_and_counts_as_box_lost(self):
+        work = self._unit(lease_minutes=5)
+        job = self._runner_claims()
+
+        self._result(work, ok=False, error_kind='exited', exit_code=1)
+
+        job.refresh_from_db()
+        self.ticket.refresh_from_db()
+        self.assertEqual(job.error_kind, 'box_lost')
+        self.assertEqual(self.ticket.status, 'queued')
+
     def test_an_idle_exit_is_done_and_touches_no_ticket(self):
         work = self._unit(lease_minutes=5)
 

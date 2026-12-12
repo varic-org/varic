@@ -7,7 +7,9 @@ import TypeBadge from '../TypeBadge'
 import StatusBadge from '../StatusBadge'
 import EditTicketModal from './EditTicketModal'
 import { prLabel } from '../WorkflowsTab/nodeLogFormat'
-import { canStop, notReviewed, stopState } from './utils'
+import { canStop, deliveryFailed, notReviewed, stopState } from './utils'
+import { DeliveryFailureSection } from './DeliveryFailureSection'
+import type { DeliveryContext } from './deliveryFailure'
 
 /**
  * What the last run of this ticket ACTUALLY got injected — off that run's
@@ -77,6 +79,7 @@ function ContextUsedCard({ ticket, projectId }: { ticket: TicketRow; projectId: 
 
 export function SidePanel({
   ticket: initialTicket, onClose, onReset, resetting, projectId, runEligible, onRun, batching, onStop, stopping,
+  delivery, undelivered, renameOpen, onRenameOpenChange, onRenameSent, renameLine,
 }: {
   ticket: TicketRow
   onClose: () => void
@@ -88,6 +91,12 @@ export function SidePanel({
   batching: boolean
   onStop: (id: string) => void
   stopping: boolean
+  delivery: DeliveryContext
+  undelivered: number
+  renameOpen: boolean
+  onRenameOpenChange: (open: boolean) => void
+  onRenameSent: (name: string, pattern: string | null) => void
+  renameLine: string
 }) {
   const [ticket, setTicket] = useState(initialTicket)
   const [editModalOpen, setEditModalOpen] = useState(false)
@@ -152,6 +161,23 @@ export function SidePanel({
 
         {/* Sections Container with 16px gap */}
         <Flex flexDir="column" gap="16px">
+
+          {deliveryFailed(ticket) && (
+            <DeliveryFailureSection
+              ticket={ticket}
+              projectId={projectId}
+              ownBranch={delivery.ownBranch}
+              userOwned={delivery.userOwned}
+              undelivered={undelivered}
+              busy={delivery.busy}
+              delivering={delivery.delivering}
+              editorOpen={renameOpen}
+              onEditorOpenChange={onRenameOpenChange}
+              onRetry={delivery.onRetry}
+              onSent={onRenameSent}
+              liveLine={renameLine}
+            />
+          )}
 
           {/* Why it's blocked Card — full, unclamped reason so the user knows what to fix.
               Falls back to a hint for tickets blocked before reasons were captured. */}

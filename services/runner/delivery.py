@@ -23,6 +23,7 @@ import sys
 # The one live `main` module object, whichever spelling loaded it first. Same argument
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
+_push_failure = main._seam_module('push_failure')
 
 #: Goes before the subcommand of every git call that authenticates with the project's
 #: connected token. git asks each configured credential helper BEFORE `GIT_ASKPASS`, so in
@@ -32,6 +33,26 @@ main = sys.modules['runner.main']
 #: script — and the token in this process's environment — as the only answer. Nothing is
 #: written to `.git/config` and the token is never in argv.
 TOKEN_ONLY = ['-c', 'credential.helper=']
+
+
+def _taken_on_github(remote_url, branch, remote_branch, env, cwd) -> bool:
+    """Does GitHub already hold `remote_branch` with other commits than `branch`'s? Pushing
+    would then be refused, or worse fast-forward a stranger's branch and adopt their pull
+    request. The same commits (an earlier attempt that pushed) are ours to go on with."""
+    ls = subprocess.run(
+        ['git', *TOKEN_ONLY, 'ls-remote', '--heads', remote_url, f'refs/heads/{remote_branch}'],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+    )
+    there = ls.stdout.split()[0] if ls.returncode == 0 and ls.stdout.strip() else ''
+    if not there:
+        return False
+    tip = subprocess.run(
+        ['git', 'rev-parse', branch], capture_output=True, text=True, cwd=cwd
+    ).stdout.strip()
+    return there != tip
 
 
 def deliver_to_github(
@@ -51,20 +72,27 @@ def deliver_to_github(
     cwd: str | None = None,
     review_notes: dict | None = None,
     nothing_to_deliver: bool = False,
-) -> tuple[str, list[str], tuple[str, str] | None, str]:
+    remote_branch: str = '',
+) -> tuple[str, list[str], tuple | None, str]:
     """Push the branch and open a PR, returning (status, notes, error, pr_url).
 
     Every argument was a local of `_run_cell`; nothing else is read from the caller's
     frame. `status` may come back demoted to 'failed' — see the module docstring.
     `cwd` is the repository git runs in, for the one caller that is not a run's cell
-    (`mergecell._deliver_again`); None is the process's own, as it always was.
+    (`redeliver.deliver_again`); None is the process's own, as it always was.
     `review_notes` is `{ticket id: why it was not reviewed}`, for the pull request's body.
     `nothing_to_deliver`: a done job with no commits (its tickets needed no change). There is
     no branch worth pushing and no PR to open -- one with no commits fails and would demote
     the job -- so it stays done with nothing delivered.
+    `remote_branch`: push the local `branch` to GitHub under THIS name (Push under a different
+    name), and open/find the pull request from it. '' = the same name. A name GitHub already
+    holds for other commits is not pushed at all (kind `name_taken`).
+    A failure's error is `('delivery', message, kind, server_text)` for a push or a pull
+    request GitHub refused (`push_failure`), else `(kind, message)` as before.
     """
     if nothing_to_deliver:
         return status, ['nothing to change, nothing delivered'], None, ''
+    head = remote_branch or branch
     # Delivery failures that must reach the job's server-visible log (appended to job
     # 0's log upload below as '[delivery] …'), not just runner stdout.
     delivery_notes: list[str] = []
@@ -75,6 +103,7 @@ def deliver_to_github(
     # so the control plane never has to scrape it from logs. Stays '' in branch
     # delivery-mode, on failure, and when no PR gets created.
     pr_url = ''
+    pr_said = ''
     if status == 'done' and has_github_creds:
         # Per-project push: HTTPS + GIT_ASKPASS with the owner's token (no token in URL,
         # so it never lands in logs/reflog).
@@ -85,22 +114,31 @@ def deliver_to_github(
             'VARIC_GIT_TOKEN': cred_github_token,
             'GIT_TERMINAL_PROMPT': '0',
         }
+        remote_url = f'https://github.com/{main._repo_path(cred_github_repo)}.git'
         try:
-            push = subprocess.run(
-                [
-                    'git',
-                    *TOKEN_ONLY,
-                    'push',
-                    f'https://github.com/{main._repo_path(cred_github_repo)}.git',
-                    branch,
-                ],
-                capture_output=True,
-                text=True,
-                env=push_env,
-                cwd=cwd,
+            taken = remote_branch and _taken_on_github(
+                remote_url, branch, remote_branch, push_env, cwd
+            )
+            push = (
+                None
+                if taken
+                else subprocess.run(
+                    [
+                        'git',
+                        *TOKEN_ONLY,
+                        'push',
+                        remote_url,
+                        f'{branch}:refs/heads/{remote_branch}' if remote_branch else branch,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=push_env,
+                    cwd=cwd,
+                )
             )
             if (
-                push.returncode == 0
+                push is not None
+                and push.returncode == 0
                 and delivery_mode != 'branch'
                 and pr_base == cred_default_branch
             ):
@@ -114,7 +152,6 @@ def deliver_to_github(
                 # `gh pr create`). A coding-agent node's non-default PR base is NOT auto-pushed
                 # here: it's a branch the user picked from the live branch list, so it exists;
                 # gh fails loudly if it somehow doesn't.
-                remote_url = f'https://github.com/{main._repo_path(cred_github_repo)}.git'
                 ls = subprocess.run(
                     ['git', *TOKEN_ONLY, 'ls-remote', '--heads', remote_url, pr_base],
                     capture_output=True,
@@ -145,12 +182,23 @@ def deliver_to_github(
             except OSError:
                 pass
 
-        if push.returncode != 0:
+        if taken:
+            said = f'GitHub already has a branch named {remote_branch}. Pick another name.'
+            delivery_notes.append(said)
+            delivery_error = ('delivery', said, 'name_taken', '')
+            status = 'failed'
+        elif push.returncode != 0:
             # The silent push bug: a failed work-branch push used to be print-warned while
             # status stayed 'done' — the run read as delivered with nothing on the remote.
             stderr_tail = push.stderr.strip()[-400:]
-            delivery_notes.append(f'git push of {branch} failed: {stderr_tail}')
-            delivery_error = ('delivery', f'git push of {branch} failed: {stderr_tail}')
+            kind, said = _push_failure.classify_push_failure(push.stderr, head)
+            delivery_notes.append(f'git push of {head} failed: {stderr_tail}')
+            delivery_error = (
+                'delivery',
+                f'git push of {head} failed: {stderr_tail}',
+                kind,
+                main._redact_secrets(said),
+            )
             status = 'failed'
             print(
                 f'[varic-runner] ERROR: push failed — marking the run failed: {stderr_tail}',
@@ -160,9 +208,9 @@ def deliver_to_github(
             # Branch-only delivery: the work is pushed and the branch name is stamped on the
             # tickets below (same as PR mode), but we deliberately open no PR. For teams that
             # run their own review / PR process off the branch.
-            print(f'[varic-runner] Branch pushed: {branch} (delivery_mode=branch — no PR opened)')
+            print(f'[varic-runner] Branch pushed: {head} (delivery_mode=branch — no PR opened)')
         else:
-            print(f'[varic-runner] Branch pushed: {branch}')
+            print(f'[varic-runner] Branch pushed: {head}')
 
             # Create GitHub PR (requires gh CLI). With per-project creds, authenticate gh
             # via GH_TOKEN and target the project's own repo with --repo.
@@ -196,7 +244,7 @@ def deliver_to_github(
                 gh_repo_args = ['--repo', cred_github_repo]
                 # Guard: check if a PR already exists for this branch before creating one.
                 existing_pr = subprocess.run(
-                    ['gh', 'pr', 'view', branch, *gh_repo_args, '--json', 'url', '--jq', '.url'],
+                    ['gh', 'pr', 'view', head, *gh_repo_args, '--json', 'url', '--jq', '.url'],
                     capture_output=True,
                     text=True,
                     env=gh_env,
@@ -216,7 +264,7 @@ def deliver_to_github(
                             '--body',
                             pr_body,
                             '--head',
-                            branch,
+                            head,
                             '--base',
                             pr_base,
                         ],
@@ -229,6 +277,7 @@ def deliver_to_github(
                         print(f'[varic-runner] PR created: {pr_url}')
                     else:
                         delivery_notes.append(f'gh pr create failed: {pr.stderr.strip()}')
+                        pr_said = _push_failure.trim_server_text(pr.stderr, remote_only=False)
                         print(f'[varic-runner] Warning: {delivery_notes[-1]}')
 
         # Artifact check: PR delivery-mode promised a PR — no pr_url (gh create failed,
@@ -236,7 +285,12 @@ def deliver_to_github(
         # honestly instead of reporting 'done' with nothing to show.
         if status == 'done' and delivery_mode == 'pr' and not pr_url:
             reason = delivery_notes[-1] if delivery_notes else 'gh CLI unavailable — no PR created'
-            delivery_error = ('delivery', f'PR delivery produced no PR: {reason[:400]}')
+            delivery_error = (
+                'delivery',
+                f'PR delivery produced no PR: {reason[:400]}',
+                'pull_request',
+                main._redact_secrets(pr_said),
+            )
             status = 'failed'
             print(
                 f'[varic-runner] ERROR: {delivery_error[1]} — marking the run failed.', flush=True

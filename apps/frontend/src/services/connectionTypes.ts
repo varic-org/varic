@@ -132,3 +132,32 @@ export interface ConnectionIn {
   // it back to true and silently undo a turn-off; `connectionService.setEnabled` is the only
   // writer, which also keeps a toggle from replacing `public_config` on its way past.
 }
+
+/** Connect with sign-in, M1's body: an existing row (Reconnect), a preset, or a typed address. */
+export interface SignInStartIn {
+  project_id?: number
+  workspace_id?: number
+  conn_id?: number
+  preset_id?: string
+  url?: string
+  name?: string
+  /** The desktop app: the vendor's page opens in the system browser. */
+  desktop: boolean
+}
+
+export interface SignInStart {
+  conn_id: number
+  /** '' when the vendor could not be asked; `error_code` says why. */
+  authorize_url: string
+  error_code: string
+}
+
+/** M3: where one row's sign-in stands. */
+export interface SignInStatusOut {
+  state: 'waiting' | 'connected' | 'needs_sign_in' | 'expired' | 'error'
+  reason: '' | 'expired' | 'left' | 'moved'
+  connected_by_name: string
+  connected_by_you: boolean
+  connected_at: string | null
+  error_code: '' | 'access_denied' | 'refused_address' | 'other'
+}

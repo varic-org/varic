@@ -14,7 +14,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 
 import requests
 
@@ -22,6 +21,7 @@ import requests
 # a flat `import main`, or `__main__`. main.py registers all three up front. Same argument
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
+_redeliver = main._seam_module('redeliver')
 
 
 def _ship_pull_request(clone_dir: str, stream_branch: str, target: str, creds: dict | None) -> dict:
@@ -221,6 +221,13 @@ def _post_merge_op_result(
             'conflict_options': result.get('conflict_options', []),
             'note': result.get('note', ''),
             'pr_url': result.get('pr_url', ''),
+            # `deliver` only (additive): why GitHub refused, its words, and the name the
+            # work went out under when it was pushed under a different one.
+            'failure_kind': result.get('failure_kind', ''),
+            'server_text': result.get('server_text', ''),
+            'delivered_as': result.get('delivered_as', ''),
+            # The name the op was claimed with, so a late result can't settle a newer rename.
+            **({'deliver_as': result['deliver_as']} if 'deliver_as' in result else {}),
         },
         headers=headers,
         base_timeout=30,
@@ -230,41 +237,6 @@ def _post_merge_op_result(
             f'[varic-runner] merge-op-result for stream {stream_id} was not confirmed',
             flush=True,
         )
-
-
-def _deliver_again(data: dict, clone_dir: str, creds: dict | None) -> dict:
-    """The `deliver` op: a run finished its work but its push or pull request was refused,
-    and the person asked for the delivery again. Exactly the delivery a finished run makes
-    (`deliver_to_github`), on the branch as it stands — nothing is checked out, no model runs."""
-    token = (creds or {}).get('github_token') or ''
-    repo = (creds or {}).get('github_repo') or ''
-    if not (token and repo):
-        return {
-            'outcome': 'failed',
-            'note': 'GitHub is not connected for this project, so there is nowhere to deliver to.',
-        }
-    scratch = tempfile.mkdtemp(prefix='varic-deliver-')  # holds the askpass script only
-    try:
-        status, notes, error, pr_url = main._delivery_mod.deliver_to_github(
-            status='done',
-            branch=data['base_branch'],
-            worktree_path=scratch,
-            data=data,
-            ticket_ids=data.get('ticket_ids') or [],
-            delivery_mode=data.get('delivery_mode') or 'pr',
-            is_local_delivery=bool(main.LOCAL_REPO),
-            pr_base=main._creds.default_branch(data, clone_dir),
-            has_github_creds=True,
-            cred_github_token=token,
-            cred_github_repo=repo,
-            cred_default_branch=main._creds.default_branch(creds, clone_dir),
-            cwd=clone_dir,
-        )
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-    if status != 'done':
-        return {'outcome': 'failed', 'note': main._sanitize(error[1] if error else notes[-1])}
-    return {'outcome': 'delivered', 'pr_url': pr_url}
 
 
 def _run_merge_op_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
@@ -295,7 +267,10 @@ def _run_merge_op_cell(data: dict, token: str, base_url: str, headers: dict) -> 
     wt_dir = os.path.join(main._managed_worktree_dir(), f'merge-{stream_id}')
     try:
         if op == 'deliver':
-            result = _deliver_again(data, clone_dir, creds)
+            result = {
+                **_redeliver.deliver_again(data, clone_dir, creds),
+                'deliver_as': data.get('deliver_as') or '',
+            }
             print(
                 f'[varic-runner] deliver stream {stream_id} {stream_branch}: '
                 f'{result["outcome"]}' + (f' — {result["note"]}' if result.get('note') else ''),

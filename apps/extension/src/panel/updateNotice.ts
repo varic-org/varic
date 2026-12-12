@@ -4,8 +4,9 @@
  * panel itself is reachable from no test at all. Anything that decides what a designer READS
  * has to live out here or it is checked by nobody.
  *
- * WHY THIS EXISTS AT ALL. There is no Chrome Web Store listing, so the only install path is
- * Load unpacked — and an unpacked extension NEVER auto-updates. Nothing anywhere told a
+ * WHY THIS EXISTS AT ALL. A server's test build is installed with Load unpacked, and an
+ * unpacked extension NEVER auto-updates (the Chrome Web Store version does, so the panel
+ * skips this check for it: panelView.ts, `update_url`). Nothing anywhere told a
  * designer their build had been superseded: they kept running it, indefinitely, against a
  * server that had moved on. The failure is silent in both directions, which is what makes it
  * expensive — a bug report against a months-old build looks like a live defect, and the

@@ -19,6 +19,7 @@ from core.models import (
 
 from .models_config import (  # noqa: F401  (re-exported: the config layer)
     Connection,
+    McpOAuthClient,
     Skill,
     skills_for,
 )

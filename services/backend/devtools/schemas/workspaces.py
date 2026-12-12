@@ -3,6 +3,8 @@
 Moved verbatim out of devtools/api/__init__.py; re-exported from devtools.schemas.
 """
 
+from typing import Literal
+
 from ninja import Schema
 
 
@@ -81,6 +83,31 @@ class WorkspaceRosterOut(Schema):
 
 class InviteCreate(Schema):
     emails: list[str] = []
+
+
+class InviteSkip(Schema):
+    email: str
+    reason: Literal[
+        'already_member', 'already_invited', 'recently_invited', 'daily_limit', 'invalid_email'
+    ]
+
+
+class InviteBatchOut(Schema):
+    invited: list[WorkspaceInviteOut] = []
+    skipped: list[InviteSkip] = []
+
+
+class InvitePublicOut(Schema):
+    """What a signed-out holder of the link may read: whom it is for, and where."""
+
+    email: str
+    workspace_name: str
+    inviter_name: str | None = None
+    has_account: bool
+
+
+class InviteJoinRequest(Schema):
+    password: str
 
 
 class WorkspacePatch(Schema):

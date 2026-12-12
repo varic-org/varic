@@ -267,10 +267,13 @@ function renderShell({
                   moved onto the Sync button (label + title tooltip) in the room bar. */}
 
               {/* Failed merge-op note (e.g. local ship refused on a dirty tree) — never a silent no-op */}
-              {!isGeneral && selectedStreamObj && selectedStreamObj.merge_note && selectedStreamObj.merge_state === 'idle' && (
+              {/* While delivering, the note is why the delivery is waiting (a copy of Varic too old to rename). */}
+              {!isGeneral && selectedStreamObj && selectedStreamObj.merge_note && ['idle', 'delivering'].includes(selectedStreamObj.merge_state) && (
                 <Box px="16px" py="7px" bg="warning.subtle" borderBottom="1px solid" borderColor="border.default" flexShrink={0}>
                   <Text textStyle="bodySmall" fontSize="12px" color="fg.default" display="inline-flex" alignItems="center" gap="6px">
-                    <TriangleAlert size={13} /> Last stream operation didn't finish — {selectedStreamObj.merge_note}
+                    <TriangleAlert size={13} />
+                    {selectedStreamObj.merge_state === 'idle' && "Last stream operation didn't finish — "}
+                    {selectedStreamObj.merge_note}
                   </Text>
                 </Box>
               )}
@@ -308,6 +311,9 @@ function renderShell({
                       <TicketsTab projectId={projectId} tickets={tickets} onRefresh={refreshBoard}
                         streamId={typeof selectedStream === 'number' ? selectedStream : null}
                         delivering={selectedStreamObj?.merge_state === 'delivering'}
+                        busy={selectedStreamObj?.merge_state === 'syncing' || selectedStreamObj?.merge_state === 'shipping'}
+                        ownBranch={selectedStreamObj?.base_branch ?? ''}
+                        userOwned={!!selectedStreamObj?.user_owned_branch}
                         onOpenChat={() => setSview('chat')} />
                     </Box>
                     {changesPaneEl}

@@ -49,7 +49,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
         User = get_user_model()
         self.user = User.objects.create_user(username='dev', password='pw')
         self.project = project_for(self.user, name='p')
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
 
     def _old_graph(self, **over):
         """The row as it stood before the ack: the shipped edge list, and the node list
@@ -84,7 +84,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
 
     def test_an_existing_row_gains_the_ack_first_and_keeps_the_lane_acks(self):
         d = self._old_graph()
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual([e['target'] for e in d.edges if e['source'] == 'start'], ['ack'])
         self.assertEqual(
@@ -99,7 +99,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
         pass cannot reach them. Their pinned old configs are what lets the graph pass
         replace them."""
         d = self._old_graph(configs=LEGACY_NODE_CONFIGS[SLACK_MENTION_KEY])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         by_id = {n['id']: n for n in d.nodes}
         self.assertEqual(by_id['respondreply']['config']['cfg']['details_field'], 'technical')
@@ -117,7 +117,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
         ]
         d.nodes = mine
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual(_cfg(d, 'respond')['instructions'], 'mine')
         self.assertIn('ack', {n['id'] for n in d.nodes}, 'the rewire still happened')
@@ -128,7 +128,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
         is @-mentioned."""
         theirs = [e for e in _PRE_ACK_EDGES if e['source'] != 'gate']
         d = self._old_graph(edges=theirs)
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual(d.edges, theirs)
         self.assertNotIn('ack', {n['id'] for n in d.nodes})
@@ -142,7 +142,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
             for n in d.nodes
         ]
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertNotIn('ack', {n['id'] for n in d.nodes})
 
@@ -160,7 +160,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
             with self.subTest(shape=i, edges=len(shape)):
                 d = self._shaped_row(shape)
                 self.assertNotEqual(d.edges, want_edges, f'shape {i} is not actually old')
-                ensure_default_workflows(self.project)
+                ensure_default_workflows(self.project, include_deprecated=True)
                 d.refresh_from_db()
                 self.assertEqual(d.edges, want_edges, f'shape {i} did not converge')
                 self.assertEqual(
@@ -168,7 +168,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
                 )
                 # …and running it again changes nothing
                 before = (list(d.nodes), list(d.edges))
-                ensure_default_workflows(self.project)
+                ensure_default_workflows(self.project, include_deprecated=True)
                 d.refresh_from_db()
                 self.assertEqual((d.nodes, d.edges), before, f'shape {i} is not idempotent')
 
@@ -179,7 +179,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
         d = self._old_graph()
         d.nodes = [n for n in d.nodes if n['id'] != 'ackfix']
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertNotIn('ack', {n['id'] for n in d.nodes}, 'it rewired over a deletion')
         self.assertNotIn('ackfix', {n['id'] for n in d.nodes}, 'it restored a deleted step')
@@ -203,7 +203,7 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
             for n in d.nodes
         ]
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertNotIn('details_field', _cfg(d, 'respondreply'))
         # the investigator kept its rubric, so the debug lane's button stands
@@ -211,10 +211,10 @@ class TheGRAPHIsBroughtForwardToo(TestCase):
 
     def test_running_it_twice_changes_nothing_and_says_nothing(self):
         self._old_graph()
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
         once = (d.nodes, d.edges)
         with self.assertNoLogs('varic.agentbuilder', level='INFO'):
-            ensure_default_workflows(self.project)
+            ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual((d.nodes, d.edges), once)

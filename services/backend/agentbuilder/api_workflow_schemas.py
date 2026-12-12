@@ -128,6 +128,41 @@ class SetEnabledIn(Schema):
     enabled: bool
 
 
+class SignInStartIn(Schema):
+    """Connect with sign-in: an existing row (`conn_id`, Reconnect), a preset (`preset_id`),
+    or an address someone typed (`url`, with `name`)."""
+
+    project_id: int | None = None
+    workspace_id: int | None = None
+    conn_id: int | None = None
+    preset_id: str = ''
+    url: str = ''
+    name: str = ''
+    #: The page that pressed Connect is the desktop app: the browser that comes back is the
+    #: system one, which has no session here and lands on a page outside every gate.
+    desktop: bool = False
+
+
+class SignInStartOut(Schema):
+    conn_id: int
+    #: `''` when the vendor could not be asked; `error_code` says why.
+    authorize_url: str
+    error_code: str = ''
+
+
+class SignInStatusOut(Schema):
+    state: str  # waiting | connected | needs_sign_in | expired | error
+    reason: str = ''  # expired: 'expired' | 'left'; needs_sign_in: '' | 'moved'
+    connected_by_name: str = ''
+    connected_by_you: bool = False
+    connected_at: str | None = None
+    error_code: str = ''  # access_denied | refused_address | other
+
+
+class SignInProbeIn(Schema):
+    url: str
+
+
 class ResolveConflictIn(Schema):
     """R293's answer: which of two conflicting credentials the user keeps.
 

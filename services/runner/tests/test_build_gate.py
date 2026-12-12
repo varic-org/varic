@@ -124,6 +124,55 @@ class BuildGateTests(unittest.TestCase):
             self.assertEqual(main._build_gate(tmp), ([], 'skipped(build timed out)'))
             self.assertFalse(os.path.lexists(os.path.join(tmp, 'node_modules')))
 
+    def _oom_build(self, rc, out=''):
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            _write_pkg(tmp, {'build': 'x'})
+            self._shared_clone(stack)
+            stack.enter_context(patch.object(main.shutil, 'which', return_value='/usr/bin/npm'))
+            stack.enter_context(
+                patch.object(
+                    main.subprocess,
+                    'run',
+                    return_value=MagicMock(returncode=rc, stdout='', stderr=out),
+                )
+            )
+            got = main._build_gate(tmp)
+            self.assertFalse(os.path.lexists(os.path.join(tmp, 'node_modules')))
+            return got
+
+    def test_a_build_killed_for_memory_is_an_honest_skip_never_a_fail(self):
+        """2026-12-11: node OOM-killed in the box's slice after the agent committed. A fail
+        here runs fix attempts and then deletes the ticket's branch: the work is lost."""
+        oom = ([], 'skipped(build ran out of memory)')
+        # Measured: npm exits 137 and prints "Killed" when its node is OOM-killed.
+        self.assertEqual(self._oom_build(137, 'Killed'), oom)
+        self.assertEqual(self._oom_build(-9), oom)
+
+    def test_a_build_that_merely_says_killed_or_hits_the_heap_limit_still_fails(self):
+        # V8's own heap limit is something a regression can cause: a normal, baselined fail.
+        for rc, out in (
+            (1, 'sh: line 1:  4242 Killed   vite build'),
+            (1, 'npm error signal SIGKILL'),
+            (134, 'FATAL ERROR: Reached heap limit - JavaScript heap out of memory'),
+        ):
+            fails, note = self._oom_build(rc, out)
+            self.assertEqual(note, 'failed', out)
+            self.assertTrue(fails, out)
+
+    def test_the_verify_build_does_not_fail_a_ticket_for_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_pkg(os.path.join(tmp, 'frontend'), {'build': 'x'})
+            with (
+                patch.object(main, '_provision_worktree_deps', return_value='ok'),
+                patch.object(
+                    main.subprocess,
+                    'run',
+                    return_value=MagicMock(returncode=137, stdout='', stderr='ERROR: x\nKilled'),
+                ),
+            ):
+                self.assertEqual(main._run_frontend_build(tmp), '')
+                self.assertEqual(main._verify_ticket('frontend', ['frontend/src/a.ts'], tmp), [])
+
     def test_frontend_dir_selected_over_root(self):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             fe = os.path.join(tmp, 'frontend')

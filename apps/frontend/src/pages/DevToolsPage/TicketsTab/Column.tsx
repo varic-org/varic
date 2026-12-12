@@ -6,8 +6,9 @@ import type { TicketRow } from '../../../services/devtoolsService'
 import { TicketCard } from './TicketCard'
 import { STATUS_LABELS, sortTickets, isRunEligible, type BoardStatus } from './utils'
 import type { CostBasis } from '../../../components/ClaudeAccess/claudeAccess'
+import type { DeliveryContext } from './deliveryFailure'
 
-export function Column({ status, tickets, selectedId, onSelect, onAdd, runSelected, onToggleRun, onDelete, onStop, stopping, onRetryDelivery, delivering, costBasis }: {
+export function Column({ status, tickets, selectedId, onSelect, onAdd, runSelected, onToggleRun, onDelete, onStop, stopping, delivery, costBasis }: {
   status: BoardStatus
   tickets: TicketRow[]
   selectedId: string | null
@@ -20,8 +21,7 @@ export function Column({ status, tickets, selectedId, onSelect, onAdd, runSelect
   onStop: (id: string) => void
   /** Tickets whose Stop was pressed in this window and has not come back yet. */
   stopping: Set<string>
-  onRetryDelivery: (id: string) => void
-  delivering: boolean
+  delivery: DeliveryContext
   costBasis: CostBasis
 }) {
   const sorted = sortTickets(tickets)
@@ -56,8 +56,7 @@ export function Column({ status, tickets, selectedId, onSelect, onAdd, runSelect
             onDelete={onDelete}
             onStop={onStop}
             stopping={stopping.has(t.id)}
-            onRetryDelivery={onRetryDelivery}
-            delivering={delivering}
+            delivery={delivery}
             costBasis={costBasis}
           />
         ))}

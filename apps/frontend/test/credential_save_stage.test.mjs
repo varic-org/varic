@@ -180,7 +180,7 @@ const writeConnection = async ({
 
 // The real mapping from a thrown thing to the sentence on screen, lifted rather than
 // re-stated: a refusal is advice the user must act on, a failed call is "try again".
-const FAILURE_TEXT = blockAfter(TAB, 'function failureText(e: unknown): string')
+const FAILURE_TEXT = blockAfter(INSTALL, 'function failureText(e: unknown): string')
 const failureText = (e) => run(FAILURE_TEXT, { e, WriteRefused }, [])
 
 /** One press of an identity card's Save, over a stubbed writer. `refuse` is the writer

@@ -8,8 +8,11 @@ import TypeBadge from '../TypeBadge'
 import StatusBadge from '../StatusBadge'
 import { prLabel } from '../WorkflowsTab/nodeLogFormat'
 import { canStop, deliveryFailed, notReviewed, stopState, usage } from './utils'
+import { DeliveryFailureSummary } from './DeliveryFailureSummary'
+import { failureFace } from './deliveryFailure'
+import type { DeliveryContext } from './deliveryFailure'
 
-export function TicketCard({ ticket, selected, onClick, runEligible, runSelected, onToggleRun, onDelete, onStop, stopping, onRetryDelivery, delivering, costBasis: projectBasis }: { ticket: TicketRow; selected: boolean; onClick: () => void; runEligible: boolean; runSelected: boolean; onToggleRun: () => void; onDelete: (id: string) => void; onStop: (id: string) => void; stopping: boolean; onRetryDelivery: (id: string) => void; delivering: boolean; costBasis: CostBasis }) {
+export function TicketCard({ ticket, selected, onClick, runEligible, runSelected, onToggleRun, onDelete, onStop, stopping, delivery, costBasis: projectBasis }: { ticket: TicketRow; selected: boolean; onClick: () => void; runEligible: boolean; runSelected: boolean; onToggleRun: () => void; onDelete: (id: string) => void; onStop: (id: string) => void; stopping: boolean; delivery: DeliveryContext; costBasis: CostBasis }) {
   const stopFace = stopState(ticket, stopping)
   // The run's own answer; the project's choice only where the run did not say.
   const costBasis = ticket.cost_basis || projectBasis
@@ -293,19 +296,15 @@ export function TicketCard({ ticket, selected, onClick, runEligible, runSelected
           <Text fontFamily="body" fontSize="10px" fontWeight={700} color={colors.riskOff}>
             Work done — not delivered
           </Text>
-          {ticket.delivery_note && (
-            <Text fontFamily="body" fontSize="10px" color={colors.text} lineHeight="1.4" mt="2px">
-              {ticket.delivery_note}
-            </Text>
-          )}
-          <Button
-            onClick={e => { e.stopPropagation(); onRetryDelivery(ticket.id) }}
-            disabled={delivering}
-            variant="ghost" h="auto" minH="auto" mt="5px" px="8px" py="2px" borderRadius="5px"
-            fontSize="10px" fontWeight={700} border={`1px solid ${colors.border}`} bg={colors.cardBg} color={colors.text}
-          >
-            {delivering ? 'Delivering…' : 'Retry delivery'}
-          </Button>
+          <DeliveryFailureSummary
+            face={failureFace(ticket, delivery.ownBranch, !delivery.userOwned)}
+            serverText={ticket.delivery_server_text || ''}
+            busy={delivery.busy}
+            delivering={delivery.delivering}
+            onRename={() => delivery.onRename(ticket.id)}
+            onRetry={() => delivery.onRetry(ticket.id)}
+            renameLabel={`Push ${ticket.id}'s Workstream under a different branch name`}
+          />
         </Box>
       )}
       {notReviewed(ticket) && (

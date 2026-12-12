@@ -38,7 +38,9 @@ BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|agent-.+|relay|relay-net)$'
 PROGRAM_PATHS="
 /etc/systemd/system/varic-host-agent.service
 /etc/systemd/system/varic-box-runner@.service
+/etc/systemd/system/varic-box-runner@.service.d
 /etc/systemd/system/varic-box.slice
+/etc/systemd/system/varic-box.slice.d
 /etc/systemd/system/varic-cage-egress.service
 /usr/local/sbin/varic-cage-egress
 /etc/sudoers.d/varic-host

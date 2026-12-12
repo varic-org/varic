@@ -134,3 +134,10 @@ export function addressWarning(url: string, runsOnThisMachine: boolean): string 
   }
   return ''
 }
+
+/** Whether Save asks the server first if it wants a sign-in: only a typed address with no
+ *  headers, where the form can offer Connect instead. A preset knows its own way in, and
+ *  headers are the person saying how they will authenticate. */
+export function probesBeforeSave(hasPreset: boolean, headers: string, canConnect: boolean): boolean {
+  return !hasPreset && !headers.trim() && canConnect
+}

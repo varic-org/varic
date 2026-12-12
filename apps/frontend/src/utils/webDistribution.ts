@@ -22,7 +22,13 @@ export function desktopDownloadUrl(): string {
   return `${window.location.origin}/desktop/`
 }
 
-/** The unpacked-extension install page, published beside the desktop build. */
+/**
+ * The Chrome Web Store listing. One public build serves every Varic server (it asks for the
+ * server on first run, R730), so this is the same address on every host. The unpacked zip
+ * at /desktop/extension.html stays for people who build their own.
+ */
+export const EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/varic/lgamjmbijfooiplaeehjaekhjfcaeiid'
+
 export function extensionInstallUrl(): string {
-  return `${window.location.origin}/desktop/extension.html`
+  return EXTENSION_STORE_URL
 }

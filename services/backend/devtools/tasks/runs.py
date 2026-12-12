@@ -88,21 +88,36 @@ BOX_LOST_TWICE = (
     'again. Check the worker is running, then queue the ticket again.'
 )
 
+#: A runner killed for memory would be killed again on the same work: every ticket it was
+#: running blocks at once. It may have held several, so no one ticket is named as the cause.
+OUT_OF_MEMORY = (
+    'The worker ran out of memory while running this ticket{others}{limit}. Give the worker '
+    'more memory, then queue it again.'
+)
 
-def requeue_lost(job, now, *, reason: str) -> bool:
+
+def out_of_memory(limit: str, others: int = 0) -> str:
+    return OUT_OF_MEMORY.format(
+        others=f' and {others} other{"s" if others > 1 else ""}' if others else '',
+        limit=f' (limit {limit})' if limit else '',
+    )
+
+
+def requeue_lost(job, now, *, reason: str, kind: str = 'box_lost') -> bool:
     """End one RUNNING job whose box went away, and put its ticket back -- once.
 
     Conditional like `_requeue_expired`: a completion that landed after the loss was noticed
     wins, and this returns False without touching it. The job ends `box_lost` rather than
     going back to QUEUED, because RunJob rows ARE the per-ticket attempt record: the ticket's
-    own `box_lost` count is what makes the second loss a stop.
+    own `box_lost` count is what makes the second loss a stop. `kind='oom'` blocks at once,
+    with `reason` as the board's note.
     """
     from devtools import api
     from devtools.models import DevToolsTicket, Run, RunJob
 
     lost = RunJob.objects.filter(id=job.id, status=RunJob.Status.RUNNING).update(
         status=RunJob.Status.FAILED,
-        error_kind='box_lost',
+        error_kind=kind,
         error_message=reason,
         completed_at=now,
         lease_expires_at=None,
@@ -113,7 +128,11 @@ def requeue_lost(job, now, *, reason: str) -> bool:
 
     in_progress = DevToolsTicket.objects.filter(id=job.ticket_id, status='in_progress')
     losses = RunJob.objects.filter(ticket_id=job.ticket_id, error_kind='box_lost').count()
-    if losses < BOX_LOSS_LIMIT:
+    if kind == 'oom':
+        in_progress.update(
+            status='blocked', last_run_note=api._blocked_note('oom', reason), updated_at=now
+        )
+    elif losses < BOX_LOSS_LIMIT:
         in_progress.update(status='queued', updated_at=now)
     else:
         in_progress.update(
@@ -133,23 +152,34 @@ def requeue_lost(job, now, *, reason: str) -> bool:
         Run.objects.filter(id=job.run_id, status=Run.Status.RUNNING).update(
             status=Run.Status.FAILED,
             completed_at=now,
-            error_kind='box_lost',
+            error_kind=kind,
             error_message=reason,
             updated_at=now,
         )
     return True
 
 
-def release_project_jobs(project, reason: str) -> int:
+def release_project_jobs(project, reason: str, *, memory_limit: str | None = None) -> int:
     """Every job the project's box runner was holding, released. A box project has one
-    runner process, so its RUNNING jobs are exactly what that process took with it."""
-    from devtools.models import RunJob
+    runner process, so its RUNNING jobs are exactly what that process took with it.
+    `memory_limit` set (even '') = it was killed for memory: each job blocks, `oom`."""
+    from devtools import api
+    from devtools.models import DevToolsTicket, RunJob
 
     now = timezone.now()
-    return sum(
-        requeue_lost(job, now, reason=reason)
-        for job in RunJob.objects.filter(project=project, status=RunJob.Status.RUNNING)
-    )
+    jobs = RunJob.objects.filter(project=project, status=RunJob.Status.RUNNING)
+    if memory_limit is None:
+        return sum(requeue_lost(job, now, reason=reason) for job in jobs)
+    alone = out_of_memory(memory_limit)
+    ended = [job for job in jobs if requeue_lost(job, now, reason=alone, kind='oom')]
+    if len(ended) > 1:
+        # Counted from the jobs actually ended: one that completed in the gap is not "another".
+        note = out_of_memory(memory_limit, len(ended) - 1)
+        RunJob.objects.filter(id__in=[j.id for j in ended]).update(error_message=note)
+        DevToolsTicket.objects.filter(id__in=[j.ticket_id for j in ended], status='blocked').update(
+            last_run_note=api._blocked_note('oom', note)
+        )
+    return len(ended)
 
 
 @shared_task(name='devtools.tasks.reap_expired_runs')

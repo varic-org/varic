@@ -148,6 +148,13 @@ class Pass(SimpleTestCase):
         self.assertEqual(len(self.ok.calls), 2)
         self.assertEqual(len(errors), 1, errors)  # only the failing task; bad rows already said
 
+    def test_a_routine_pass_that_fires_clean_tasks_is_quiet_at_info(self):
+        # Every minute's 'firing x' / 'task x done' at INFO buried the developer log.
+        PeriodicTask.objects.filter(name__in=['t-fails', 't-unknown']).delete()
+        with self.assertNoLogs('varic', level='INFO'):
+            scheduler.tick(NOW, self.registry)
+        self.assertEqual(len(self.ok.calls), 1)
+
     def test_last_run_at_from_an_earlier_process_is_honoured(self):
         PeriodicTask.objects.filter(name__startswith='t-').update(last_run_at=NOW)
         self.registry['t.unknown'] = self.ok

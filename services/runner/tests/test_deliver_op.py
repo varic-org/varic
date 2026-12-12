@@ -65,13 +65,24 @@ class DeliverOpTests(unittest.TestCase):
         self.assertTrue(call['has_github_creds'])
         self.assertEqual(
             posted,
-            [('deliver', {'outcome': 'delivered', 'pr_url': 'https://github.com/o/r/pull/3'})],
+            [
+                (
+                    'deliver',
+                    {
+                        'outcome': 'delivered',
+                        'pr_url': 'https://github.com/o/r/pull/3',
+                        'deliver_as': '',
+                    },
+                )
+            ],
         )
 
     def test_a_delivery_refused_again_reports_the_reason(self):
         why = ('delivery', 'git push of runner/feat/s7 failed: 403')
         posted, _, _ = self._run(('failed', [why[1]], why, ''))
-        self.assertEqual(posted, [('deliver', {'outcome': 'failed', 'note': why[1]})])
+        self.assertEqual(
+            posted, [('deliver', {'outcome': 'failed', 'note': why[1], 'deliver_as': ''})]
+        )
 
     def test_with_no_github_connected_it_says_so_and_pushes_nothing(self):
         posted, calls, _ = self._run(None, creds={})

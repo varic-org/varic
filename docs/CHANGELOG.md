@@ -15,6 +15,66 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.12 — 2026-12-12
+
+Setup that keeps a project's own build folder and asks less in Auto
+
+### Fixed
+- Setup on a cloud box keeps every file the repo tracks. Source in a folder named `build`,
+  `dist` or `target` was left out of setup's copy, so the agent asked you to restore a file
+  that was in the repo all along.
+- Auto mode no longer asks before a command runs with its temp folder or home folder moved into
+  the project. Settings that change how a program runs, such as a preload library, still ask.
+
+## 1.0.11 — 2026-12-11
+
+Connect MCP servers by signing in, push a branch under a name your repo accepts, and work kept when a box runs out of memory
+
+### Added
+- MCP servers that support sign-in connect with a browser sign-in instead of a pasted token.
+  Sentry is the first: pick it, press Connect, approve in Sentry, and Varic renews access on
+  its own. A token is still offered, and any MCP server that supports OAuth sign-in works the
+  same way. A self-hosted server needs `PUBLIC_APP_URL` set to its public address for the
+  sign-in to come back to it.
+- A push your Git host refuses can go out under a different name. The board shows the host's
+  own reason and offers Push under a different name beside Retry; an owner can save the
+  pattern for future Workstreams.
+
+### Changed
+- In a cloud project the live-log button stays in the bar, greyed out, and says why.
+  Long workspace and project names no longer push the bar's icons off screen.
+- The "varic in Slack" workflow is retired in favour of the Slack helper agent. It is no
+  longer added to projects and an existing one no longer answers mentions; workflows you
+  built on Slack mentions keep working.
+
+### Fixed
+- A box that runs out of memory says so and keeps the work. A build or test check killed for
+  memory is skipped with a note instead of failing the ticket, the branch and its commits are
+  kept, and the box installer now sizes the memory cap from the machine's RAM
+  (`VARIC_BOX_MEMORY_MAX` overrides it).
+
+## 1.0.10 — 2026-12-11
+
+Setup that keeps going when a big install fills its temp space, invite links with their own join page, and the extension from the Chrome Web Store
+
+### Added
+- An invite link opens its own join page. The invited email is filled in and locked; the person
+  sets a password, or enters their existing one, and lands in the team.
+- The Chrome extension installs from the Chrome Web Store. Every place Varic offers the
+  extension now opens the store listing; the server's own test build is still offered below it.
+
+### Changed
+- Setup asks before it gives up. When the way forward needs you (a yes, a setting for one
+  command, more space, a file), the agent offers it as a choice instead of ending "blocked".
+- Setup asks about a setting for one command instead of refusing it. A command run with, for
+  example, a different temporary folder is a card saying what is set and that nothing is saved;
+  saving such a setting is still refused.
+
+### Fixed
+- Cloud setup no longer runs out of temporary space on big installs. Temporary files and pip's
+  and uv's caches are kept on the project's own disk, not a 1 GB in-memory folder.
+- Revoking an invite frees the address: it can be invited again at once.
+
 ## 1.0.9 — 2026-12-11
 
 Slack in one place for Cloud and This computer, and change your password from Teams & account

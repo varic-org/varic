@@ -202,7 +202,7 @@ NEXT_JOB_PATH = _runner_env('NEXT_JOB_PATH', '/api/devtools/runner/next-job-v2/'
 # rebase it, never fast-forward the target onto it, and never auto-resolve a conflict on it."
 # Adding a capability here is a promise about behaviour — never add one speculatively.
 # `endpoint` = "pi is installed: I can run a model on the project's own server".
-RUNNER_CAPS = ('user-branch', 'deliver', 'stop')  # `stop`: see runner/stop.py
+RUNNER_CAPS = ('user-branch', 'deliver', 'deliver-as', 'stop')  # `stop`: runner/stop.py
 RUNNER_CAPS += ('endpoint',) if _rt_pi.RUNTIME.available() else ()
 CAPS_PARAM = {'caps': ','.join(RUNNER_CAPS)}
 RUN_COMMAND = _runner_env('RUN_COMMAND', '/run-tickets-server-v2')

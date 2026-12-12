@@ -37,7 +37,7 @@ body.panel {
    min-width is its content, so without this the project line pushes the header wider instead
    of truncating, and a 352px panel cannot get wider. */
 .ph > div { flex: 1; min-width: 0; }
-.ph .mk { width: 23px; height: 23px; border-radius: 6px; background: var(--brand-tile); border: 1px solid var(--panel-line); box-sizing: border-box; display: grid; place-items: center; flex: none; }
+.ph .mk { width: 23px; height: 23px; border-radius: 6px; background: var(--brand-tile); border: 0; box-sizing: border-box; display: grid; place-items: center; flex: none; }
 /* .mk sets display:grid, which BEATS the user-agent's [hidden]{display:none} on
    specificity — so the slot's two occupants would both be on screen without this rule. Same
    trap .screen[hidden] already carries. */

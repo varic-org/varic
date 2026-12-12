@@ -25,6 +25,9 @@ export interface CatalogPreset {
   token_prefix: string
   token_help: string
   search: string
+  /** How it may be connected, first offered first: 'oauth' (sign in on the vendor's own
+   *  page) and/or 'token'. */
+  auth_modes: string[]
 }
 
 export interface IntegrationsCatalog {

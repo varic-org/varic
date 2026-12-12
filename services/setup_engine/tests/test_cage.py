@@ -118,9 +118,14 @@ class ContainerArgvTest(unittest.TestCase):
                 '--env',
                 f'HOME={setup_cage.HOME_DIR}',
                 '--env',
-                f'TMPDIR={setup_cage.HOME_DIR}/tmp',
+                f'TMPDIR={setup_cage.WORKDIR}/.varic-scratch/tmp',
                 '--env',
-                f'GOTMPDIR={setup_cage.HOME_DIR}/tmp',
+                f'GOTMPDIR={setup_cage.WORKDIR}/.varic-scratch/tmp',
+                # On the project's disk, not the 1 GB HOME tmpfs a big pip install fills.
+                '--env',
+                f'PIP_CACHE_DIR={setup_cage.WORKDIR}/.varic-scratch/cache/pip',
+                '--env',
+                f'UV_CACHE_DIR={setup_cage.WORKDIR}/.varic-scratch/cache/uv',
                 # corepack's pnpm/yarn: no y/N prompt with nobody at the keyboard.
                 '--env',
                 'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',

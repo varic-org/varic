@@ -57,8 +57,8 @@ def _redact_error_secrets(text: str, project=None) -> str:
 # A blocked ticket must say WHY on the board. Before this, a failed job's reason lived only
 # on the RunJob row: S19-001 went blocked with `last_run_note` empty and the actual cause
 # ("Could not create worktree … already exists") took a database dig to find. From the board
-# it was a ticket that stopped for no stated reason. Mirrored VERBATIM in
-# orchestrator/queue/__init__.py::blocked_note — same wording on both planes or the board lies on one.
+# it was a ticket that stopped for no stated reason. Every plane that blocks a ticket writes its
+# note through this one function (`tasks/runs.py::requeue_lost` too), so the board reads the same.
 _NOTE_MAX = 300
 
 
@@ -275,6 +275,15 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
         job.error_kind = data.error_kind
         job.error_message = _redact_error_secrets(data.error_message, job.run.project)
         update_fields += ['error_kind', 'error_message']
+    if data.delivery_failure_kind:
+        from .delivery import KINDS, SERVER_TEXT_MAX
+
+        kind = data.delivery_failure_kind
+        job.delivery_failure_kind = kind if kind in KINDS else 'other'
+        job.delivery_server_text = _redact_error_secrets(
+            data.delivery_server_text, job.run.project
+        )[:SERVER_TEXT_MAX]
+        update_fields += ['delivery_failure_kind', 'delivery_server_text']
 
     job.save(update_fields=update_fields)
 

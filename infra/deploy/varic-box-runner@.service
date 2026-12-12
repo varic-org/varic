@@ -27,7 +27,8 @@ Group=varic-runner
 Slice=varic-box.slice
 WorkingDirectory=/var/lib/varic-runner
 # The runner's runtime env: these lines ARE `host_agent/launchers.py` RUNNER_ENV, which the
-# subprocess launcher applies off systemd (`test_launchers.RunnerEnvTest` pins the two). pi is the agent CLIs' pinned copy (AGENT_PI_VERSION):
+# subprocess launcher applies off systemd (`host_agent/tests/test_runner_child.py`
+# RunnerEnvTest pins the two). pi is the agent CLIs' pinned copy (AGENT_PI_VERSION):
 # a model on the project's own server runs its tickets there.
 Environment=PYTHONUNBUFFERED=1
 Environment=VARIC_PI_BIN=/opt/varic-host/agent-clis/bin/pi
@@ -37,7 +38,12 @@ StandardOutput=append:/var/log/varic-box/%i.log
 StandardError=inherit
 Restart=no
 TimeoutStopSec=120
-MemoryMax=6G
+# The installer's drop-in (varic-box-runner@.service.d/memory.conf) sets this to the slice's
+# cap, sized from the box's RAM; 5G is only what a unit without it gets.
+MemoryMax=5G
+# A child killed for memory (node in the build check) must not stop the runner: it reports
+# that check as skipped and keeps the committed work. The default, stop, took the whole runner.
+OOMPolicy=continue
 TasksMax=4096
 # Its own /tmp, which is also what keeps two units' /tmp/varic-worktree-<job> apart.
 PrivateTmp=yes

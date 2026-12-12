@@ -41,15 +41,21 @@ const ORIGIN = { location: { origin: 'https://uat.varic.ai' } }
 
 // ─── where the artifacts live ───────────────────────────────────────────────────
 
-test('both artifacts are derived from the origin, never a baked hostname', () => {
+test('the desktop download is derived from the origin, never a baked hostname', () => {
   // Both public vhosts serve /desktop/ from one directory, so the origin is always right
   // and app.varic.ai needs no second edit the day it is deployed.
   withWindow({ ...ORIGIN }, () => {
     assert.equal(desktopDownloadUrl(), 'https://uat.varic.ai/desktop/')
-    assert.equal(extensionInstallUrl(), 'https://uat.varic.ai/desktop/extension.html')
   })
   withWindow({ location: { origin: 'https://app.varic.ai' } }, () => {
     assert.equal(desktopDownloadUrl(), 'https://app.varic.ai/desktop/')
-    assert.equal(extensionInstallUrl(), 'https://app.varic.ai/desktop/extension.html')
   })
+})
+
+test('the extension installs from the Chrome Web Store, the same listing on every host', () => {
+  // One public build asks for its server on first run (R730), so no host has its own.
+  withWindow({ ...ORIGIN }, () => assert.equal(extensionInstallUrl(), 'https://chromewebstore.google.com/detail/varic/lgamjmbijfooiplaeehjaekhjfcaeiid'))
+  withWindow({ location: { origin: 'https://app.varic.ai' } }, () =>
+    assert.equal(extensionInstallUrl(), 'https://chromewebstore.google.com/detail/varic/lgamjmbijfooiplaeehjaekhjfcaeiid'),
+  )
 })

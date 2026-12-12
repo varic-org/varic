@@ -80,6 +80,13 @@ def next_merge_op(request, caps: str | None = None):
                 and delivery.DELIVER_CAP not in runner_caps
             ):
                 continue  # a runner that predates the op would drop it and hold the lease
+            if (
+                s.merge_state == RunSession.MergeState.DELIVERING
+                and s.deliver_as
+                and delivery.DELIVER_AS_CAP not in runner_caps
+            ):
+                delivery.withhold_from_old_runner(s)
+                continue
             if s.merge_state == RunSession.MergeState.SHIPPING:
                 # Never hand out a second ship while one is already leased (merge queue).
                 if ship_leased:
@@ -142,10 +149,7 @@ def merge_op_result(request, data: MergeOpResult):
     now = timezone.now()
     stream.merge_lease_expires_at = None
     if data.op == 'deliver':
-        if stream.merge_state == RunSession.MergeState.DELIVERING:
-            delivery.settle(stream, data)
-            stream.merge_state = RunSession.MergeState.IDLE
-            stream.save(update_fields=['merge_state', 'merge_lease_expires_at'])
+        delivery.record_result(stream.id, data)
         return 200, None
     if data.outcome == 'synced':
         stream.merge_state = RunSession.MergeState.IDLE

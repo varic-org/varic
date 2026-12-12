@@ -218,7 +218,7 @@ class TheRetargetedLaneMaterializesTests(TestCase):
         self.project = project_for(self.user, name='p')
 
     def test_the_slack_default_ships_the_lane(self):
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
         ids = {n['id'] for n in d.nodes}
         for nid in _DEBUG_LANE:
@@ -232,7 +232,7 @@ class TheRetargetedLaneMaterializesTests(TestCase):
     def test_the_lanes_investigate_step_names_the_stronger_model(self):
         """It names no model, so materialization fills the best tier — same as the
         standalone default, and unlike the two cheap answer steps beside it."""
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
         by_id = {n['id']: n for n in d.nodes}
         strong = by_id['dar_investigate']['config']['cfg']['model']

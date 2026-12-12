@@ -5,11 +5,16 @@
  */
 import type { NodeMetrics, NodeRunRow, TraceEvent, WorkflowRunDetail } from '../../../services/workflowTypes'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
+import { notReachedLines, type ReasonLine } from './sourceReasons'
 import { fmtCost, rowNumbers, ticketIdOf, ticketLine, tokensLabel, type NumberSegment } from './nodeLogFormat'
 
 export type LogTone = 'danger' | 'warning' | 'strong'
 /** `[+62.0s | kind | message | end]` — the four columns of one row. */
-export interface LogRow { key: string; t: string; kind: string; message: string; end: string; tone?: LogTone }
+export interface LogRow {
+  key: string; t: string; kind: string; message: string; end: string; tone?: LogTone
+  /** The `sources` row's `N not reached`, one sentence each — `end` expands to show them. */
+  reasons?: ReasonLine[]
+}
 /** A centred hairline between passes: `pass 2 of 2`. */
 export interface PassLine { key: string; pass: string }
 export type LogLine = LogRow | PassLine
@@ -57,8 +62,12 @@ export function shapeEvent(ev: TraceEvent, opts?: { last?: boolean; live?: boole
       return { ...base, kind: 'tools', message: `withdrawn · ${list(ev.tools).map(String).join(', ')} — ${str(ev.note)}`, tone: 'warning' }
     case 'sources': {
       const used = list(ev.used).map(String)
+      const reasons = notReachedLines(ev.not_reached)
       const missed = list(ev.not_reached).length
-      return { ...base, kind: 'sources', message: used.length ? used.join(' · ') : 'none', end: missed ? `${missed} not reached` : '' }
+      return {
+        ...base, kind: 'sources', message: used.length ? used.join(' · ') : 'none',
+        end: missed ? `${missed} not reached` : '', ...(reasons.length ? { reasons } : {}),
+      }
     }
     case 'tools_target':
       return { ...base, kind: 'tools', message: `${list(ev.tools).map(String).join(', ')} → ${str(ev.repo)}` }

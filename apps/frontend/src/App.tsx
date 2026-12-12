@@ -17,6 +17,8 @@ import OpenInAppPage from './pages/OpenInAppPage'
 import ServerDownloadPage from './pages/ServerDownloadPage'
 import GitHubFinishPage from './pages/GitHubFinishPage'
 import GitHubReturnPage from './pages/GitHubReturnPage'
+import SignInFinishPage from './pages/SignInFinishPage'
+import SignInReturnPage from './pages/SignInReturnPage'
 import { CloudSessionProvider } from './auth/CloudSessionContext'
 import RequireCloudSession from './auth/RequireCloudSession'
 import RequireWorkspace from './auth/RequireWorkspace'
@@ -52,11 +54,6 @@ export default function App() {
               screen you reach for when you have no workspace, so putting it inside
               RequireWorkspace would redirect it to itself. */}
           <Route element={<RequireCloudSession />}>
-            {/* Accepting an invitation is how you GET a workspace, so it sits beside
-                onboarding rather than behind the workspace gate that would bounce it.
-                It stays OUTSIDE RequireDesktopApp: joining a workspace from an emailed
-                link is a browser job, and the desktop app cannot receive that link. */}
-            <Route path="/invite/:token" element={<InvitePage />} />
             {/* Under RequireCloudSession on purpose: an unauthenticated visit bounces to
                 /login?next=… and lands back here, which is exactly the flow the extension
                 wants — it opens this URL and the human signs in normally on the way. */}
@@ -66,6 +63,8 @@ export default function App() {
                 /login?next=… with the query intact, and the page then takes the callback
                 again. OUTSIDE RequireDesktopApp — this browser is by definition not the app. */}
             <Route path="/github/finish" element={<GitHubFinishPage />} />
+            {/* The same detour for a connection's sign-in (the callback's `resumed=1`). */}
+            <Route path="/sign-in/finish" element={<SignInFinishPage />} />
             {/* The end of the web flow. Signed in, nothing left to operate here. */}
             {/* A self-hosted (web-operator) build has nothing to hand out: the app IS here. */}
             <Route
@@ -104,6 +103,11 @@ export default function App() {
               /open is: the reader may be signed out, or signed in as the wrong account, and
               any gate in front of this is a redirect that drops the reason. */}
           <Route path="/github/return" element={<GitHubReturnPage />} />
+          {/* The invite link's own join page, outside every gate: it reaches people with no
+              session and often no account, and signs them in itself (R77 exception). */}
+          <Route path="/invite/:token" element={<InvitePage />} />
+          {/* A connection's sign-in, finished in the system browser: outside every gate too. */}
+          <Route path="/sign-in/return" element={<SignInReturnPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />

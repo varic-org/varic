@@ -2,7 +2,8 @@
 #
 # A cap on ALL of them, separate from the host agent's own MemoryMax=3G: two tickets running
 # `npm ci` side by side must not starve the agent that is beating for them, and must not take
-# the box. install_host_agent.sh copies this to /etc/systemd/system/.
+# the box. install_host_agent.sh copies this to /etc/systemd/system/, and its drop-in
+# (varic-box.slice.d/memory.conf) replaces the 5G below with a cap sized from the box's RAM.
 
 [Unit]
 Description=varic worker runners

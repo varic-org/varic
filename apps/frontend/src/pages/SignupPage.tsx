@@ -7,28 +7,9 @@ import type { SignupResult } from '../services/devtoolsService'
 import { useCloudSessionControls } from '../auth/CloudSessionContext'
 import { safeNext } from './LoginPage'
 import { extractError } from '../utils/apiError'
-
-// The backend runs Django's AUTH_PASSWORD_VALIDATORS and returns their messages joined
-// into one `detail`, and that text is the authority.
-// Client-side mirrors of three of the four server validators, shown live so the user
-// isn't guessing. Deliberately advisory — they gate nothing. CommonPasswordValidator
-// needs a 20k-word list and cannot be mirrored at all, so the server stays the only
-// verdict and these must never be treated as one.
-function similarToEmail(password: string, email: string): boolean {
-  const local = email.split('@')[0].trim().toLowerCase()
-  const pw = password.toLowerCase()
-  // Below 3 chars a substring hit is coincidence, not similarity — "e" is in half the
-  // addresses on earth, and flagging it would make the rule read as broken.
-  if (local.length < 3 || pw.length < 3) return false
-  return pw.includes(local) || local.includes(pw)
-}
+import { PasswordRules } from '../components/PasswordRules'
 
 const INVITE_ONLY = 'This server is invite-only. Ask an admin for an invite link.'
-
-interface Rule {
-  label: string
-  ok: boolean
-}
 
 export default function SignupPage() {
   const [email, setEmail] = useState('')
@@ -45,12 +26,6 @@ export default function SignupPage() {
   // Invite links land here with the token in the URL. `invite` is the shorter form a mail
   // template is likely to carry; `invite_token` matches the wire field. Accept both.
   const inviteToken = searchParams.get('invite_token') ?? searchParams.get('invite')
-
-  const rules: Rule[] = [
-    { label: 'At least 10 characters', ok: password.length >= 10 },
-    { label: 'Not only numbers', ok: password.length > 0 && !/^\d+$/.test(password) },
-    { label: 'Not too similar to your email', ok: password.length > 0 && !similarToEmail(password, email) },
-  ]
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -172,30 +147,7 @@ export default function SignupPage() {
                   color={colors.text}
                 />
               </Field>
-              <Box mb="20px">
-                {rules.map(rule => (
-                  <Flex key={rule.label} align="center" gap="6px" mb="3px">
-                    <Text
-                      as="span"
-                      fontSize="12px"
-                      lineHeight="1.5"
-                      w="10px"
-                      color={rule.ok ? 'success.solid' : 'fg.muted'}
-                      aria-hidden="true"
-                    >
-                      {rule.ok ? '✓' : '·'}
-                    </Text>
-                    <Text
-                      as="span"
-                      fontSize="12px"
-                      lineHeight="1.5"
-                      color={rule.ok ? 'fg.default' : 'fg.muted'}
-                    >
-                      {rule.label}
-                    </Text>
-                  </Flex>
-                ))}
-              </Box>
+              <PasswordRules password={password} email={email} />
               {error && (
                 <Text color={colors.riskOff} fontSize="13px" mt={0} mb="12px" role="alert">
                   {error}

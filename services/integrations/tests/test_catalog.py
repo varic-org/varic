@@ -24,8 +24,10 @@ SENTRY = {
     'token_label': 'Sentry auth token',
     'token_header': 'Authorization',
     'token_prefix': 'Sentry-Bearer ',
-    'token_help': 'Sentry → Settings → Auth Tokens. Needs org:read and project:read.',
+    'token_help': 'Sentry → Account Settings → Personal Tokens. Needs org:read and project:read.',
     'search': 'sentry errors issues',
+    # Sign-in first, a pasted token second: the screen offers them in this order.
+    'auth_modes': ['oauth', 'token'],
 }
 
 

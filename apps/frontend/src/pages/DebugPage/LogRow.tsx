@@ -44,8 +44,11 @@ export type LogLevel = 'error' | 'warning' | 'normal'
 // FB-11: color by PARSED level, not stream. Python logging routes INFO/DEBUG to
 // stderr too — a leading level token wins over the stream; only token-less lines
 // fall back to the old stream rule (stderr ⇒ error treatment). Uppercase tokens
-// only, so prose like "Warning:" in app output doesn't false-positive.
-const LEVEL_RE = /^\s*(INFO|DEBUG|WARNING|WARN|ERROR|CRITICAL)\b/
+// only, so prose like "Warning:" in app output doesn't false-positive. The token may follow
+// a logger's prefix: `[date]` groups (backend, gunicorn's `[date] [pid] [INFO]`) or a bare
+// `date time,ms` (host agent) — never a word of the message itself.
+const LEVEL_RE =
+  /^\s*(?:\[[^\]]*\]\s*)*(?:\d{4}-\d{2}-\d{2}[ T][\d:.,]+\s+)?\[?(INFO|DEBUG|WARNING|WARN|ERROR|CRITICAL)\]?(?!\w)/
 
 export function levelForLine(line: string, stream: string): LogLevel {
   const m = LEVEL_RE.exec(line)

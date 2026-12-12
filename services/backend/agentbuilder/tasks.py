@@ -245,27 +245,20 @@ def process_slack_mention(event):
     # never catch a double-fire dispatched inside this one call. The trigger picker offers
     # slack.mention for ANY workflow, so a second claimant is one dropdown away.
     #
-    # THE SLACK WORKFLOW ANSWERS SLACK. A mention arrives in the Slack surface, so the
-    # workflow built for that surface is the one that answers it — unconditionally. Pointing
-    # another workflow at the trigger from the picker configures that workflow; it does not
-    # hand it the Slack door. Only when no Slack seed is claiming (deactivated, or a project
-    # whose Slack workflows are all hand-built) does the rest matter: a workflow a person
-    # built wins, then lowest id (stable, immune to a shared `created_at` microsecond).
-    # Never the queryset's default `-created_at`: `ensure_default_workflows` ran three lines
-    # up, so newest-first would decide this on materialization order.
-    from .slack_seed import SLACK_MENTION_KEY
+    # Of the workflows a person built on slack.mention, a USER workflow wins, then lowest id
+    # (stable, immune to a shared `created_at` microsecond). Never the queryset's default
+    # `-created_at`: `ensure_default_workflows` ran three lines up, so newest-first would
+    # decide this on materialization order. The DEPRECATED "varic in Slack" seed (2026-12-11,
+    # superseded by the Slack helper agent) never claims.
+    from .default_workflows import is_deprecated_seed
 
     claimants = sorted(
         (
             d
             for d in WorkflowDefinition.objects.filter(is_active=True, project=project)
-            if _trigger_key(d) == 'slack.mention'
+            if _trigger_key(d) == 'slack.mention' and not is_deprecated_seed(d)
         ),
-        key=lambda d: (
-            d.seed_key != SLACK_MENTION_KEY,
-            d.kind != WorkflowDefinition.Kind.USER,
-            d.id,
-        ),
+        key=lambda d: (d.kind != WorkflowDefinition.Kind.USER, d.id),
     )
     if not claimants:
         return 'fired none'

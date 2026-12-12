@@ -8,13 +8,12 @@ the first time the project is listed or a mention routes to it. It cannot be del
 (the delete endpoint guards `kind='default'`), and it lands Active so it works the
 moment Slack is connected.
 
-FIVE defaults ship on cloud today, ALL ungated: "varic in Slack", "Review PR", "Fix PR
-comments", the Pointer graph, and "Debug a report" — the last of which is CLOUD ONLY,
+FOUR defaults ship on cloud today, ALL ungated: "Review PR", "Fix PR comments", the
+Pointer graph, and "Debug a report" — the last of which is CLOUD ONLY,
 because the step it exists for reaches the project's own sources and that connector is
-server-side (DEBUG_LANE_PLAN §6/D3). Local ships the other four minus the Pointer. Every project gets every one of them — "varic in
-Slack" was gated on a Slack connection until 2026-09-02, which made the card
-undiscoverable to exactly the people who had not set Slack up yet; see
-DEFAULT_WORKFLOWS. The two PR graphs are the SAME node shapes the canvas templates
+server-side (DEBUG_LANE_PLAN §6/D3). Every project gets every one of them. "varic in
+Slack" was a fifth until 2026-12-11 and is DEPRECATED in favour of the Slack helper agent;
+see DEPRECATED_SEED_KEYS. The two PR graphs are the SAME node shapes the canvas templates
 produce, fully configured so they run as shipped (manual.pr trigger + a PR number).
 
 Materialization is get-or-create only — it never overwrites a row that already
@@ -112,24 +111,27 @@ def _without_additive(cfg):
     return [c for i, c in enumerate(out) if c not in out[:i]]
 
 
-# The registry of predefined defaults. Add future system workflows here.
-#
-# EVERY default is ungated (2026-09-02). "varic in Slack" used to carry
-# `requires: 'slack'` so a Slack-less project wasn't cluttered with a dormant card.
-# That traded a little tidiness for the feature's DISCOVERABILITY, and the trade was
-# wrong: the card only appeared once you had already connected Slack, so the workflow
-# could never be what TELLS you the integration exists. It also hid the failure — a
-# user whose install was being refused (the soft-delete squat fixed alongside this)
-# saw neither an error nor a card, and had no surface left that mentioned Slack at all.
-# A dormant card is inert: `slack.mention` only fires for a resolved Connection, so a
-# project without one simply never triggers it.
-DEFAULT_WORKFLOWS = [
+# DEPRECATED 2026-12-11: "varic in Slack" — Slack is the Slack helper AGENT's
+# (`devtools.agents_slack`). Materialized only via `include_deprecated=True` (`seed_slack_demo`,
+# upgrade tests); a stored row is hidden from the list and never claims a mention.
+DEPRECATED_WORKFLOWS = [
     {
         'seed_key': SLACK_MENTION_KEY,
         'name': 'varic in Slack',
         'nodes': _SLACK_NODES,
         'edges': _SLACK_EDGES,
     },
+]
+DEPRECATED_SEED_KEYS = frozenset(t['seed_key'] for t in DEPRECATED_WORKFLOWS)
+
+
+def is_deprecated_seed(d):
+    """True for a materialized default this build no longer ships — hidden and inert."""
+    return d.kind == 'default' and d.seed_key in DEPRECATED_SEED_KEYS
+
+
+# The registry of predefined defaults, every one ungated. Add future system workflows here.
+DEFAULT_WORKFLOWS = [
     {
         'seed_key': PR_REVIEW_KEY,
         'name': 'Review PR',
@@ -420,15 +422,15 @@ def _prune_unbackable_details(nodes, edges):
     return out
 
 
-def ensure_default_workflows(project, *, resync=False):
+def ensure_default_workflows(project, *, resync=False, include_deprecated=False):
     """Materialize every predefined default workflow for `project` (idempotent).
 
     Get-or-create only: an existing row is left untouched so user edits survive —
     unless `resync=True` (the explicit "roll the improved template out" path), which
     overwrites nodes/edges/name but never flips the user's is_active. EVERY default
-    materializes in EVERY project — the `requires`-gating that held "varic in Slack"
-    back until Slack was connected is gone (2026-09-02); see DEFAULT_WORKFLOWS for
-    why. Returns the list of default WorkflowDefinitions materialized for the project.
+    materializes in EVERY project, ungated. `include_deprecated=True` also walks
+    DEPRECATED_WORKFLOWS — never on a product path. Returns the list of default
+    WorkflowDefinitions materialized for the project.
 
     The per-node upgrade (`_upgrade_seeded_agent_steps`) writes CONDITIONALLY, keyed on
     the `version` the row was read at: a human's PUT landing between the read and the
@@ -439,7 +441,7 @@ def ensure_default_workflows(project, *, resync=False):
     from .models import WorkflowDefinition
 
     out = []
-    for tpl in DEFAULT_WORKFLOWS:
+    for tpl in DEFAULT_WORKFLOWS + (DEPRECATED_WORKFLOWS if include_deprecated else []):
         seed_nodes = _nodes_for_seed(tpl['nodes'], project, seed_key=tpl['seed_key'])
         d, created = WorkflowDefinition.objects.get_or_create(
             project=project,

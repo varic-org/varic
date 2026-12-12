@@ -67,6 +67,7 @@ from datetime import UTC, datetime
 # rather than a late-bound view because none of these names has a writer for a view to
 # catch — frozen patterns and pure functions, patched by nothing in the tree.
 from .branch_naming_shape import (  # noqa: F401
+    _VAR,
     BRANCH_MAX_LEN,
     DEFAULT_PR_TITLE_TEMPLATE,
     DEFAULT_TEMPLATE,
@@ -337,6 +338,52 @@ def render_pr_title(
     if not any(values[v] for v in PR_TITLE_CONTENT_VARS):
         return ''
     return re.sub(r'\s+', ' ', _fill(tpl, values)).strip()[:PR_TITLE_MAX_LEN].strip()
+
+
+def session_values(title: str, id_token: str, ticket: str = '', today=None) -> dict:
+    """Every variable's value for one session, as its branch was minted from them."""
+    naming_title = _first_line(title)
+    values = _values(naming_title, id_token, ticket, today)
+    values['slug'] = branch_slug(naming_title)
+    return values
+
+
+# A literal fixed in a pattern that carries a number: a tracker key like `UF-1234`.
+_FIXED_NUMBER = re.compile(r'[A-Za-z]+[-_]?\d+|\d+')
+
+
+def derive_template(name: str, values: dict):
+    """The naming pattern a typed branch name implies: every whole-token occurrence of this
+    session's own values — bounded by `/ - _ .` or an edge, longest first — becomes its
+    placeholder, and `{type}` only as the first segment. None when nothing was replaced,
+    because a "pattern" with no placeholder would name every workstream the same.
+
+    `feat/UF-1234-add-height-s5` with slug `add-height`, id `s5` → `{type}/UF-1234-{slug}-{id}`.
+    """
+    head, rest = '', name
+    kind = values.get('type') or ''
+    if kind and name.startswith(kind + '/'):
+        # The type segment is the type's alone: a title of "Fix" must not make it `{slug}`.
+        head, rest = '{type}/', name[len(kind) + 1 :]
+    for var in sorted(('slug', 'id', 'ticket', 'date'), key=lambda v: -len(values.get(v) or '')):
+        value = values.get(var) or ''
+        if value:
+            edge = r'(?<![^/_.\-])' + re.escape(value) + r'(?![^/_.\-])'
+            rest = re.sub(edge, '{' + var + '}', rest)
+    out = head + rest
+    return None if out == name else out
+
+
+def template_note(template: str):
+    """The sentence a pattern owes when its fixed text carries a number: varic fills in its
+    own values, never a tracker's, so that number would repeat in every new name."""
+    m = _FIXED_NUMBER.search(_VAR.sub('/', template or ''))
+    if not m:
+        return None
+    return (
+        f'“{m.group(0)}” would be the same in every new Workstream. Varic can’t fill in your '
+        f'tracker’s numbers — change it, or leave this unticked.'
+    )
 
 
 def _check_shared(template: str, field: str) -> str:

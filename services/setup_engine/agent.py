@@ -47,6 +47,31 @@ log = logging.getLogger(__name__)
 _RESULT_RE = re.compile(r'```setup-result\s*(\{.*?\})\s*```', re.DOTALL)
 
 
+_REBUILT = {'node_modules', '.venv', 'venv', 'dist', 'build', '.next', 'target'}
+
+
+def _rebuilt(repo: str):
+    """`copytree`'s ignore: folders an install or build makes again, unless git tracks files
+    in one -- then it is the project's source (`marvin-icons/build/index.mjs`)."""
+    r = subprocess.run(
+        ['git', '-C', repo, 'ls-files', '-z'], capture_output=True, text=True, timeout=60
+    )
+    tracked = set()
+    for rel in r.stdout.split('\0') if r.returncode == 0 else []:
+        while '/' in rel:
+            rel = rel.rsplit('/', 1)[0]
+            tracked.add(rel)
+
+    def ignore(src, names):
+        here = os.path.relpath(src, repo)
+        return {
+            n for n in names
+            if n in _REBUILT and os.path.normpath(os.path.join(here, n)) not in tracked
+        }  # fmt: skip
+
+    return ignore
+
+
 class _Workspace:
     """A throwaway copy of the repo. Git worktree when it can be, copy when not. `root`: a box
     passes its workspace root -- under `PrivateTmp=yes` a /tmp dir reaches docker as an empty
@@ -56,7 +81,9 @@ class _Workspace:
         self.repo = os.path.abspath(repo)
         self.path = tempfile.mkdtemp(prefix='varic-setup-', dir=root)
         self._worktree = False
-        if os.path.isdir(os.path.join(self.repo, '.git')):
+        # A FILE `.git` too: a box checks a project out as a worktree of its mirror, and a
+        # copy instead dropped the project's own `build/` (marvin-icons, 2026-12-12).
+        if os.path.exists(os.path.join(self.repo, '.git')):
             r = subprocess.run(
                 ['git', 'worktree', 'add', '--detach', self.path, 'HEAD'],
                 cwd=self.repo,
@@ -73,9 +100,7 @@ class _Workspace:
                 self.repo,
                 self.path,
                 symlinks=True,
-                ignore=shutil.ignore_patterns(
-                    'node_modules', '.venv', 'venv', 'dist', 'build', '.next', 'target'
-                ),
+                ignore=_rebuilt(self.repo),
             )
 
     def close(self) -> None:

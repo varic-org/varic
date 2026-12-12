@@ -4,7 +4,9 @@ import { expect } from 'e2e-engine'
 import type { Page } from '@playwright/test'
 import { apply, definition, openBuilder, test } from './helpers/workflows'
 
-const DEFAULTS = ['Review PR', 'Fix PR comments', 'Debug a report', 'varic in Slack']
+const DEFAULTS = ['Review PR', 'Fix PR comments', 'Debug a report']
+// Deprecated 2026-12-11 in favour of the Slack helper agent: never seeded, never listed.
+const DEPRECATED = 'varic in Slack'
 
 async function addGate(page: Page) {
   await apply(page)
@@ -76,6 +78,7 @@ test.describe('Workflows list', () => {
         await expect(page.getByRole('button', { name: `Open ${name}` })).toBeVisible()
       }
       await expect(page.getByText('Extension builds')).toHaveCount(0)
+      await expect(page.getByText(DEPRECATED, { exact: true })).toHaveCount(0)
 
       const pid = app.state.project_id
       const defs = (await api('GET', `/api/agent/workflow/definitions/?project_id=${pid}`)).json
@@ -83,6 +86,7 @@ test.describe('Workflows list', () => {
       for (const name of DEFAULTS) {
         expect(stored, 'defaults were materialised for the project').toContain(name)
       }
+      expect(stored, 'the deprecated Slack workflow is not seeded').not.toContain(DEPRECATED)
     },
   )
 

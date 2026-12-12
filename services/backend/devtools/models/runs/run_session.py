@@ -106,6 +106,11 @@ class RunSession(TimestampedModel):
     merge_lease_expires_at = models.DateTimeField(
         null=True, blank=True
     )  # runner claim lease for a merge-op
+    # Push under a different name (`api/deliver_as.py`): while a `deliver` op is queued,
+    # the branch name GitHub gets instead of `base_branch` ('' = the same name), and the
+    # naming pattern saved to the project only if that push succeeds.
+    deliver_as = models.CharField(max_length=200, blank=True, default='')
+    deliver_as_template = models.TextField(blank=True, default='')
 
     class Meta:
         ordering = ['-created_at']

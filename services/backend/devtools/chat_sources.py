@@ -216,8 +216,12 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
 
     # Only the ADDRESSED ids go to the resolver: the picker lists databases too, and a
     # ticked database is queried (`databases_for`), not a source that failed to resolve.
+    from agentbuilder.mcp_oauth.refresh import fresh
+
     rows = _rows_of(project, workspace)
-    sources, unreached = resolve_sources(rows, _mode_of(project), addressed_ids(rows, selected))
+    addressed = addressed_ids(rows, selected)
+    rows = fresh(rows, addressed)
+    sources, unreached = resolve_sources(rows, _mode_of(project), addressed)
     sources, refused = guard(sources, private_ok=local_box.on_this_computer())
     github, github_unreached, github_line = github_for(
         project, selected, workspace, taken=[s['name'] for s in sources]

@@ -20,6 +20,7 @@ import { AppBehindBanner } from '../../components/AppBehindBanner'
 import { ServerChip } from '../../components/ServerChip'
 import { isCloudWindowHost, isFixedUserHost } from '../../utils/runnerStatus'
 import { logoutLane } from '../../utils/cloudAccount'
+import { extensionInstallUrl } from '../../utils/webDistribution'
 import { Sun, Moon, Bug, Puzzle } from '@varic/ui/icons'
 
 // Desktop app: a Download button inside the installed shell is wrong. Gate it
@@ -37,6 +38,9 @@ export default function Nav() {
   const navigate = useNavigate()
   const { markConnected } = useCloudSessionControls()
   const { open: debugOpen, toggle: toggleDebug } = useDebugDrawer()
+  // The cloud window has no local services to tail; the button stays so its absence
+  // isn't a mystery, and the tooltip says why.
+  const logUnavailable = !isDesktop && isCloudWindowHost()
   const [update, setUpdate] = useState<{ version: string; ready?: boolean } | null>(null)
   // Same-session UI OTA: a staged bundle → the Reload banner. Pull-on-mount covers
   // detection before React loaded; the subscription covers detection after. "Later"
@@ -116,7 +120,10 @@ export default function Nav() {
     >
       {/* Left — Logo (color-mode-aware; fits light + dark) + the workspace, and inside a
           project "workspace / project" with the project's plane badge */}
-      <Flex align="center" gap="10px">
+      {/* minW=0 lets this side give way; the right-hand icons never do. Inside a project it
+          also carries the project switcher and run chip, and without this a long name pushed
+          the log toggle and everything after it off the bar. */}
+      <Flex align="center" gap="10px" minW="0" flex="1">
         <Button
           variant="plain"
           onClick={() => navigate('/devtools')}
@@ -151,30 +158,43 @@ export default function Nav() {
 
 
       {/* Right — Workspace settings + Theme + Update/Download + Logout */}
-      <Flex align="center" gap="12px">
+      <Flex align="center" gap="12px" flexShrink={0} ml="12px">
         {/* People, NOT a gear. The gear already means PROJECT settings in the project
             icon rail (DevToolsPage), and two gears pointing at different scopes is
             exactly the confusion worth spending a different icon to avoid. */}
         {/* Which Varic server this app talks to, first in the group (components/ServerChip). */}
         {(isDesktop || isCloudWindowHost()) && <ServerChip />}
-        {isDesktop && (
-          <Tooltip label="Toggle the live service log">
+        {(isDesktop || isCloudWindowHost()) && (
+          <Tooltip
+            label={
+              logUnavailable
+                ? "The live log shows services on this computer. This project runs in the cloud, so there's nothing here to show."
+                : 'Toggle the live service log'
+            }
+          >
             <Button
               variant="plain"
-              onClick={toggleDebug}
-              aria-pressed={debugOpen}
+              // aria-disabled, never native disabled: a disabled button takes no focus
+              // and fires no hover, so the tooltip saying WHY would never show.
+              aria-disabled={logUnavailable || undefined}
+              onClick={logUnavailable ? undefined : toggleDebug}
+              aria-pressed={logUnavailable ? undefined : debugOpen}
               // The word was the last text button in a header of icons. Same metrics
               // as Logout/theme/settings beside it — only the pressed state differs,
               // because this one is a toggle and they are actions.
-              aria-label="Toggle the live service log"
+              aria-label={
+                logUnavailable ? 'Live service log (not available for cloud projects)' : 'Toggle the live service log'
+              }
               px="8px"
               py="4px"
               borderRadius="6px"
               display="flex"
               alignItems="center"
-              color={debugOpen ? colors.text : colors.muted}
-              bg={debugOpen ? colors.sectionBg : 'transparent'}
-              _hover={{ color: colors.text, bg: colors.sectionBg }}
+              color={debugOpen && !logUnavailable ? colors.text : colors.muted}
+              bg={debugOpen && !logUnavailable ? colors.sectionBg : 'transparent'}
+              opacity={logUnavailable ? 0.45 : undefined}
+              cursor={logUnavailable ? 'not-allowed' : undefined}
+              _hover={logUnavailable ? {} : { color: colors.text, bg: colors.sectionBg }}
             >
               <Bug size={15} />
             </Button>
@@ -210,7 +230,7 @@ export default function Nav() {
         {!isDesktop && (
           <Tooltip label="Get the Chrome extension">
             <Link
-              href="/desktop/extension.html"
+              href={extensionInstallUrl()}
               target="_blank"
               rel="noopener"
               aria-label="Get the Chrome extension"

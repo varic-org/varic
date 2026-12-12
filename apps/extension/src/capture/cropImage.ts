@@ -44,7 +44,7 @@ export type CropOutcome = { ok: true; crop: CropBytes } | { ok: false; reason: s
  * Drawn between `drawImage` and `convertToBlob`, from constants only: the same input frame
  * and rects always produce the same bytes.
  */
-export const RING_COLOR = '#3D7A58'
+export const RING_COLOR = '#5E5CE6'
 export const RING_STROKE = 2.5
 export const RING_RADIUS = 4
 

@@ -70,9 +70,20 @@ fetch() {  # url, dest, pin variable -- refuses an archive off its pinned sha256
   fi
 }
 
+# Windows runners may lack unzip (2026-12-11: GitHub's image dropped it); PowerShell always has
+# Expand-Archive.
+unzip_here() {  # archive -- unpacked into the current directory
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$1"
+  else
+    powershell.exe -NoProfile -NonInteractive -Command \
+      "\$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath '$1' -DestinationPath . -Force"
+  fi
+}
+
 unpack() {  # archive -- into $STAGE_DIR
   if [ "$EXT" = zip ]; then
-    (cd "$STAGE_DIR" && unzip -q "$1")
+    (cd "$STAGE_DIR" && unzip_here "$1")
   else
     tar -xzf "$STAGE_DIR/$1" -C "$STAGE_DIR"
   fi

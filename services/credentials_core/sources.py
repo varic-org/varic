@@ -11,9 +11,12 @@ one name are told apart by `#<id>` on the second, so the report never says `logs
 THE HEADER MAP IS FORWARDED WHOLE (R329). The connector before this took one Bearer token
 and nothing else, so a row with an `X-Api-Key`, or Sentry's `Authorization: Sentry-Bearer
 <token>`, was refused as "cloud-unusable". The owned client sends whatever the row stored,
-verbatim; nothing here judges a scheme. `auth.mode` is `'headers'` for every row that
-exists today; `'oauth'` is reserved for the SDK's OAuth provider (PR-6) so a second mode is
-a new branch here and a new `secret_config` shape, not a resolver rewrite.
+verbatim; nothing here judges a scheme. A row someone SIGNED IN to (`public_config.auth ==
+'oauth'`, MCP authorization) is the second mode: its stored access token becomes one
+`Authorization: Bearer` header, so the client still sees a header map and nothing else. The
+token is fresh by the time it gets here — the host renews it first and marks a row it could
+not reach for renewal `RENEW_FAILED`, and one whose signer left the workspace `CONNECTOR_LEFT`
+(never renewed), each named here in the same list as every other skip.
 
 Rows cross this boundary as PLAIN DICTS — never a Django model, never a sqlite3.Row:
 `{'id', 'name', 'integration', 'public_config', 'enabled', 'secret_config'}`. Each host
@@ -24,7 +27,8 @@ import json
 import re
 
 from . import urlguard
-from .state import USABLE, row_state
+from .provenance import AUTH, OAUTH
+from .state import EXPIRED, USABLE, row_state
 
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
@@ -37,6 +41,14 @@ DIALABLE = ('http', 'sse')
 #: source, which is what every seeded step ships with; `[]` means none. Read once,
 #: here, for both planes.
 SOURCES_SELECTED = 'sources_selected'
+
+#: A TRANSIENT row key, never stored: the host tried to renew this row's sign-in and could not
+#: reach the server. Set by the host's refresh pass; read only here.
+RENEW_FAILED = 'renew_failed'
+
+#: A TRANSIENT row key, never stored: the person who signed in is no longer a member, so the
+#: host skipped the grant (no renewal either). Set by the host's refresh pass; read only here.
+CONNECTOR_LEFT = 'connector_left'
 
 
 def selected_ids(config):
@@ -114,6 +126,27 @@ def _headers(secret_config):
             return {}, f'header {key} contains a control character'
         items[key] = value
     return items, ''
+
+
+def _connected_by(cfg):
+    signed = cfg.get(OAUTH)
+    return str((signed if isinstance(signed, dict) else {}).get('connected_by_name') or '').strip()
+
+
+def _signed_in(row, name):
+    """`(headers, problem)` for a signed-in row: the stored access token as the one header."""
+    if row.get(CONNECTOR_LEFT):
+        who = _connected_by(row.get('public_config') or {}) or 'the person who connected it'
+        return {}, f'{who} is no longer on this project — reconnect it in Integrations'
+    if row.get(RENEW_FAILED):
+        return {}, f'couldn’t reach {name} to renew the sign-in'
+    tokens = (row.get('secret_config') or {}).get(OAUTH)
+    token = str((tokens if isinstance(tokens, dict) else {}).get('access_token') or '')
+    if not token.strip():
+        return {}, 'nobody has signed in — connect it in Integrations'
+    if _CONTROL.search(token):
+        return {}, 'the stored sign-in contains a control character'
+    return {'Authorization': f'Bearer {token.strip()}'}, ''
 
 
 def _display_names(rows):
@@ -203,6 +236,13 @@ def resolve_sources(rows, execution_mode, selected=None):
         # `row_state`, not a hand-rolled check: it is the exact predicate the Integrations
         # row shows, so a source this refuses is one the reader can see refused there.
         state = row_state(cfg, row.get('integration') or '', execution_mode)
+        signed_in = cfg.get(AUTH) == 'oauth'
+        if signed_in and state == EXPIRED:
+            who = _connected_by(cfg)
+            whose = f'{who}’s' if who else 'the'
+            reason = f'{whose} sign-in expired — reconnect it in Integrations'
+            not_reached.append({'name': name, 'reason': reason, 'id': str(row.get('id'))})
+            continue
         if state not in USABLE:
             not_reached.append({'name': name, 'reason': f'connection is {state}'})
             continue
@@ -212,9 +252,14 @@ def resolve_sources(rows, execution_mode, selected=None):
                 {'name': name, 'reason': f'{transport} is not a transport this client speaks'}
             )
             continue
-        headers, problem = _headers(row.get('secret_config'))
+        if signed_in:
+            headers, problem = _signed_in(row, name)
+        else:
+            headers, problem = _headers(row.get('secret_config'))
         if problem:
-            not_reached.append({'name': name, 'reason': problem})
+            # A sign-in row's reason names the row, so the run can link straight to it.
+            gap = {'name': name, 'reason': problem}
+            not_reached.append({**gap, 'id': str(row.get('id'))} if signed_in else gap)
             continue
         sources.append(
             {
@@ -222,7 +267,7 @@ def resolve_sources(rows, execution_mode, selected=None):
                 'name': name,
                 'transport': transport,
                 'url': url,
-                'auth': {'mode': 'headers', 'headers': headers},
+                'auth': {'mode': 'oauth' if signed_in else 'headers', 'headers': headers},
             }
         )
     for rid in sorted((selected or set()) - matched, key=_id_order):

@@ -13,6 +13,7 @@ from .launchers import (  # noqa: F401
     SubprocessLauncher,
     SystemdLauncher,
     launcher_for,
+    memory_text,
     unit_name,
 )
 
@@ -217,15 +218,31 @@ class Supervisor:
         code, sig = self.launcher.exit_status(child.work_id)
         if code == TOKEN_REFUSED and not child.cancelled and self._token_rotated(child):
             return
+        oom = None if child.cancelled else self.launcher.oom(child.work_id)
         if child.cancelled:
             payload = {'ok': False, 'error': 'Stopped from varic.', 'error_kind': 'cancelled'}
+        elif oom is not None:
+            limit = f' (limit {oom})' if oom else ''
+            payload = {
+                'ok': False,
+                'error_kind': 'oom',
+                'error': f'The worker ran out of memory{limit} and the system stopped it.',
+                'detail': {'memory_limit': oom},
+            }
         elif code == 0 and not sig:
             payload = {'ok': True, 'idle': True, 'exit_code': 0}
         else:
             payload = {'ok': False, 'exit_code': code, 'signal': sig, 'error_kind': 'exited'}
         payload.setdefault('exit_code', code)
         payload.setdefault('signal', sig)
-        log.info('work %s ended (exit %s%s)', child.work_id, code, f', {sig}' if sig else '')
+        log.log(
+            logging.INFO if payload['ok'] or child.cancelled else logging.WARNING,
+            'work %s ended (exit %s%s%s)',
+            child.work_id,
+            code,
+            f', {sig}' if sig else '',
+            ', out of memory' if oom is not None else '',
+        )
         self._post(child.work_id, payload)
         self.launcher.cleanup(child.work_id)
         self.children.pop(child.work_id, None)

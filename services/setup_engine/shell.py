@@ -296,12 +296,7 @@ class SetupShell:
             argv, repo_root=self.root, disposable=disposable, guarded=guarded, scratch=self._scratch,
             cwd=os.path.normpath(os.path.join(self.root, self.machine.display(cwd))),
         )  # fmt: skip
-        # A runtime switch (`GOTOOLCHAIN=auto`) keeps the classifier's runtime reason.
-        why = (verdict != STOP and checks.unsafe_env(argv)) or (
-            checks.outside_write(self, argv) if verdict == ASK else ''
-        )
-        if why:
-            verdict, reason = STOP, why
+        verdict, reason = checks.gate(self, argv, verdict, reason, STOP, ASK)
         # A script this run authored is read first (`script_scan`) -- on a laptop, and in a
         # cage with no egress guard. A guarded cage runs `node -e` too. Read on EVERY road
         # that can end in it running: an ASK that Auto would allow is such a road.
@@ -315,7 +310,7 @@ class SetupShell:
             reason = f'{read[0]} was written during this setup, and varic will not run it unasked'
             if self._inbox is not None:
                 # Every time, Auto too, and on a card naming the line (`Inbox.consent`).
-                self._inbox.sticky[' '.join(argv)] = script_scan.question(*read)
+                self._inbox.sticky[' '.join(argv)] = (script_scan.question(*read), 'no')
         entry = {'argv': argv, 'cwd': self.machine.display(cwd), 'verdict': verdict}
         allowed = False
         if verdict == ASK:

@@ -69,7 +69,7 @@ describe('the palette is the mock, verbatim', () => {
    * (#F04C81) is 3.5:1 under white text and failed AA at every size used here, so anything
    * carrying white text had to use something else.
    *
-   * Varic's #3D7A58 is 5.1:1 under white and needs no correction, so the two are the same
+   * Varic's #5E5CE6 is 5.06:1 under white and needs no correction, so the two are the same
    * colour now. The constant is kept rather than deleted because the two names still mean
    * different things — strokes and washes versus anything under white text — and collapsing
    * them would mean re-deriving which call sites need the darker shade the next time the
@@ -78,7 +78,7 @@ describe('the palette is the mock, verbatim', () => {
   it('carries white text without a separate darker shade', () => {
     expect(PICK_INK).toBe(PALETTE.pick)
     // The brand colour itself, not a near-miss copied by hand into a second place.
-    expect(PICK_INK).toBe('#3D7A58')
+    expect(PICK_INK).toBe('#5E5CE6')
   })
 })
 
@@ -127,7 +127,7 @@ describe('the accent as text', () => {
     expect(contrast(PALETTE.pickText, ground)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('is not PICK_INK, which is a FILL under white text and stays the brand green', () => {
+  it('is not PICK_INK, which is a FILL under white text and stays the brand indigo', () => {
     expect(PICK_INK).not.toBe(PALETTE.pickText)
     expect(contrast(PICK_INK, '#FFFFFF')).toBeGreaterThanOrEqual(4.5)
   })

@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Box, Button, Flex, Link, Logo, Span, Text } from '@varic/ui'
+import { Box, Button, Field, Flex, Input, Link, Logo, Span, Text } from '@varic/ui'
 import { colors } from '../design-system'
 import { devtoolsService } from '../services/devtoolsService'
-import type { Workspace } from '../services/devtoolsService'
+import type { InvitePreview } from '../services/devtoolsService'
 import { extractError, statusOf } from '../utils/apiError'
 import { useCloudSession, useCloudSessionControls } from '../auth/CloudSessionContext'
 import { isDistributionOnlyHost } from '../utils/runnerStatus'
+import { PasswordRules } from '../components/PasswordRules'
 
-// Accepting an invitation is a browser job start to finish — the emailed link cannot reach
-// the desktop app, and the account it acts on is the cloud's. So this page never hands over;
-// it finishes the join and sends you to /get-varic, which offers the install.
+// The invite link's own front door, outside every gate: the link reaches people with no
+// session and often no account. It reads the invite first (public), then either joins
+// with a password (signed out) or redeems it for the session already here (signed in).
+// Accepting is a browser job start to finish — the emailed link cannot reach the desktop
+// app — so it ends at /get-varic on the cloud web build.
 
-// Only reached with a session. `accepting` is the entry state because the effect fires
-// on the same tick the signed-in branch first renders.
-type Phase = 'accepting' | 'joined' | 'wrongAccount' | 'invalid' | 'failed'
+// 'refused' = a 409 the person cannot retry past (suspended, or the address already has an
+// account the server can't sign into here): its message is the whole answer.
+type Phase = 'loading' | 'form' | 'joining' | 'wrongAccount' | 'invalid' | 'refused' | 'failed'
 
 export default function InvitePage() {
   const { token } = useParams<{ token: string }>()
@@ -22,67 +26,112 @@ export default function InvitePage() {
   const connected = useCloudSession()
   const { markConnected } = useCloudSessionControls()
 
-  const [phase, setPhase] = useState<Phase>('accepting')
-  const [workspace, setWorkspace] = useState<Workspace | null>(null)
-  // The 403 body names the address the invitation was sent to — the only place that
-  // fact exists on this page, so it is surfaced verbatim rather than paraphrased.
-  const [message, setMessage] = useState<string | null>(null)
-  const [signingOut, setSigningOut] = useState(false)
-
-  // Where to come back to after signing in or switching accounts.
-  const inviteHref = `/invite/${token ?? ''}`
-
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [invite, setInvite] = useState<InvitePreview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [currentEmail, setCurrentEmail] = useState<string | null>(null)
   const attempted = useRef<string | null>(null)
 
-  const accept = useCallback(async (tok: string) => {
-    attempted.current = tok
-    setPhase('accepting')
-    setMessage(null)
-    try {
-      // Same cold-landing problem as the emailed verification link: django-ninja's
-      // SessionAuth checks CSRF, and a sealed desktop session rehydrates the sessionid
-      // without a csrftoken. A safe read seeds the pair; skipping it is a 403 on a POST
-      // that would otherwise have worked.
-      await devtoolsService.seedCsrf()
-      const ws = await devtoolsService.acceptInvitation(tok)
-      setWorkspace(ws)
-      setPhase('joined')
-    } catch (err) {
-      const status = statusOf(err)
-      setMessage(extractError(err))
-      // 403 = signed in as the wrong person (recoverable by switching accounts);
-      // 404 = the invitation itself is spent (recoverable only by a new one).
-      setPhase(status === 403 ? 'wrongAccount' : status === 404 ? 'invalid' : 'failed')
-    }
-  }, [])
+  const home = isDistributionOnlyHost() ? '/get-varic' : '/devtools'
+
+  const load = useCallback(() => {
+    if (!token) return
+    setPhase('loading')
+    setError(null)
+    devtoolsService
+      .getInvitation(token)
+      .then(setInvite)
+      .catch(err => {
+        setError(extractError(err))
+        setPhase(statusOf(err) === 404 ? 'invalid' : 'failed')
+      })
+  }, [token])
+
+  useEffect(load, [load])
+
+  const accept = useCallback(
+    async (tok: string) => {
+      attempted.current = tok
+      setPhase('joining')
+      setError(null)
+      try {
+        // A sealed desktop session rehydrates the sessionid without a csrftoken; a safe
+        // read seeds the pair, or this POST 403s for a reason that is not the account.
+        await devtoolsService.seedCsrf()
+        await devtoolsService.acceptInvitation(tok)
+        navigate(home, { replace: true })
+      } catch (err) {
+        const status = statusOf(err)
+        if (status === 403) {
+          setPhase('wrongAccount')
+          devtoolsService.me().then(m => setCurrentEmail(m.email || null)).catch(() => {})
+        } else if (status === 404) {
+          setPhase('invalid')
+        } else if (status === 409) {
+          setError(extractError(err))
+          setPhase('refused')
+        } else {
+          setError(extractError(err))
+          setPhase('failed')
+        }
+      }
+    },
+    [navigate, home],
+  )
 
   useEffect(() => {
-    if (!token || connected !== true) return
+    if (!token || !invite || connected === undefined) return
+    if (connected === false) {
+      setPhase('form')
+      return
+    }
     // Accepting is single-use — it stamps `accepted_at`, so a second POST 404s and would
-    // report a successful join as an expired invitation. StrictMode double-invokes this
-    // effect, so the guard is load-bearing, not defensive.
+    // report a successful join as a dead link. StrictMode double-invokes this effect, so
+    // the guard is load-bearing, not defensive.
     if (attempted.current === token) return
     void accept(token)
-    // Deliberately no in-flight `alive` flag: the retry is ref-blocked, so discarding the
-    // first result would leave the page stuck on "Joining…" forever with nothing to
-    // re-fire it. A late setState on an unmounted component is a no-op in React 18.
-  }, [token, connected, accept])
+  }, [token, invite, connected, accept])
 
-  const handleSignOut = async () => {
-    setSigningOut(true)
+  const join = (e: FormEvent) => {
+    e.preventDefault()
+    if (!token || !password || busy) return
+    setBusy(true)
+    setError(null)
+    devtoolsService
+      .joinInvitation(token, password)
+      .then(() => {
+        markConnected(true)
+        navigate(home, { replace: true })
+      })
+      .catch(err => {
+        // A wrong password's 401 carries the copy ("That password doesn't match this account.").
+        const status = statusOf(err)
+        if (status === 404) return setPhase('invalid')
+        setError(extractError(err))
+        if (status === 409) setPhase('refused')
+      })
+      .finally(() => setBusy(false))
+  }
+
+  const signOut = async () => {
+    setBusy(true)
     try {
       await devtoolsService.logout()
     } catch {
       // A session that cannot be ended server-side is already unusable here; the point
-      // of this button is reaching the login form as somebody else.
+      // of this button is reaching the join form as the invited address.
     }
-    // markConnected(false) also clears the had-a-session breadcrumb, which is what keeps
-    // /login from greeting a deliberate sign-out with "Your session ended."
+    // Also clears the had-a-session breadcrumb. Staying on this page re-renders it as
+    // the signed-out join form.
     markConnected(false)
-    navigate(`/login?next=${encodeURIComponent(inviteHref)}`, { replace: true })
+    setCurrentEmail(null)
+    setPassword('')
+    setBusy(false)
   }
 
-  const card = (children: React.ReactNode) => (
+  const card = (children: ReactNode) => (
     <Flex h="100vh" justify="center" align="center" bg={colors.bg}>
       <Box bg={colors.cardBg} border={`1px solid ${colors.border}`} borderRadius="8px" p="32px" w="360px">
         <Flex justify="center" mb="24px">
@@ -93,7 +142,7 @@ export default function InvitePage() {
     </Flex>
   )
 
-  const notice = (body: React.ReactNode) => (
+  const notice = (body: ReactNode) => (
     <Box
       bg="warning.subtle"
       borderLeft="2px solid"
@@ -110,173 +159,174 @@ export default function InvitePage() {
     </Box>
   )
 
-  // A hand-typed or truncated link never reaches the backend, so it is answered here
-  // with the same remedy as a dead one.
-  if (!token) {
+  const status = (text: string) =>
+    card(
+      <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="-8px" mb={0} role="status">
+        {text}
+      </Text>,
+    )
+
+  if (!token || phase === 'invalid') {
     return card(
       <>
         {notice(
           <>
-            <Span fontWeight={600}>That invitation link is incomplete.</Span> Open the link from
-            your email exactly as it was sent, or ask whoever invited you for a new one.
+            <Span fontWeight={600}>This invite link no longer works.</Span> Ask your team admin for a
+            new one.
           </>,
         )}
-        <Text fontSize="13px" color="fg.muted" textAlign="center" mt={0} mb={0}>
-          <Link onClick={() => navigate('/login')} fontWeight={600}>
-            Go to sign in
-          </Link>
-        </Text>
+        {connected === true && (
+          <Button variant="outline" fullWidth fontWeight={600} onClick={() => navigate(home, { replace: true })}>
+            Go to Varic
+          </Button>
+        )}
       </>,
     )
   }
 
-  if (connected === undefined) {
+  if (phase === 'refused') {
     return card(
-      <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="-8px" mb={0} role="status">
-        Checking your invitation…
-      </Text>,
+      <>
+        {notice(error)}
+        {connected === true && (
+          <Button variant="outline" fullWidth fontWeight={600} onClick={() => navigate(home, { replace: true })}>
+            Go to Varic
+          </Button>
+        )}
+      </>,
     )
   }
 
-  // Signed out. Which workspace this is for is only knowable to an authenticated
-  // caller, so the copy stays neutral instead of naming one we would be guessing at.
-  if (connected === false) {
+  if (phase === 'failed') {
     return card(
       <>
-        <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mt="-8px" mb="8px">
-          Join your team on varic
-        </Text>
-        <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mb="24px">
-          Create your account to accept the invitation. We&rsquo;ll add you to the workspace as
-          soon as you&rsquo;re signed in.
+        <Text color={colors.riskOff} fontSize="13px" lineHeight="1.5" textAlign="center" mt="-8px" mb="20px" role="alert">
+          {error}
         </Text>
         <Button
           variant="solid"
           fullWidth
           fontWeight={600}
-          onClick={() => navigate(`/signup?invite_token=${encodeURIComponent(token)}`)}
+          onClick={() => (invite && connected === true ? void accept(token) : load())}
         >
-          Create an account
-        </Button>
-        {/* The token rides along so signing in lands back here and accepts, rather than
-            dumping the user on the projects list with the invitation unredeemed. */}
-        <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="16px" mb={0}>
-          Already have an account?{' '}
-          <Link onClick={() => navigate(`/login?next=${encodeURIComponent(inviteHref)}`)} fontWeight={600}>
-            Sign in
-          </Link>
-        </Text>
-      </>,
-    )
-  }
-
-  if (phase === 'accepting') {
-    return card(
-      <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="-8px" mb={0} role="status">
-        Joining the workspace…
-      </Text>,
-    )
-  }
-
-  if (phase === 'joined') {
-    const name = workspace?.name ?? 'your workspace'
-    return card(
-      <>
-        <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mt="-8px" mb="8px">
-          You&rsquo;re in
-        </Text>
-        <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mb="24px">
-          You joined <Span color="fg.default" fontWeight={600}>{name}</Span>. It&rsquo;s now your
-          active workspace.
-        </Text>
-        <Button
-          variant="solid"
-          fullWidth
-          fontWeight={600}
-          overflow="hidden"
-          // On the cloud web build /devtools only bounces through RequireDesktopApp,
-          // so send them where they are actually going and skip the flash.
-          onClick={() =>
-            navigate(isDistributionOnlyHost() ? '/get-varic' : '/devtools', { replace: true })
-          }
-        >
-          {/* The button clips a long workspace name rather than blowing out the card —
-              the full name is spelled out in the sentence above it. */}
-          <Span minW={0} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
-            Continue to {name}
-          </Span>
+          Try again
         </Button>
       </>,
     )
   }
+
+  if (phase === 'loading' || !invite) return status('Checking your invite…')
+
+  const name = invite.workspace_name
+
+  if (phase === 'joining') return status(`Joining ${name}…`)
 
   if (phase === 'wrongAccount') {
     return card(
       <>
         {notice(
-          <>
-            <Span fontWeight={600}>Wrong account.</Span> {message}
-          </>,
+          currentEmail ? (
+            <>
+              <Span fontWeight={600}>You’re signed in as {currentEmail}.</Span> This invite is for{' '}
+              {invite.email}.
+            </>
+          ) : (
+            <>
+              <Span fontWeight={600}>This invite is for {invite.email}.</Span> You’re signed in with a
+              different account.
+            </>
+          ),
         )}
-        <Button
-          variant="solid"
-          fullWidth
-          fontWeight={600}
-          loading={signingOut}
-          loadingText="Signing out..."
-          onClick={handleSignOut}
-        >
-          Sign out and try again
+        <Button variant="solid" fullWidth fontWeight={600} loading={busy} loadingText="Signing out…" onClick={signOut}>
+          Sign out and continue
         </Button>
         <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="16px" mb={0}>
-          <Link
-            onClick={() =>
-              navigate(isDistributionOnlyHost() ? '/get-varic' : '/devtools')
-            }
-            fontWeight={600}
-          >
-            Stay signed in as this account
+          <Link onClick={() => navigate(home)} fontWeight={600}>
+            {currentEmail ? `Keep using ${currentEmail}` : 'Keep using this account'}
           </Link>
         </Text>
       </>,
     )
   }
 
-  if (phase === 'invalid') {
-    return card(
-      <>
-        {notice(
-          <>
-            <Span fontWeight={600}>This invitation is no longer valid.</Span> It may have expired,
-            been revoked, or already been used. Ask whoever invited you to send a new one.
-          </>,
-        )}
-        <Button
-          variant="outline"
-          fullWidth
-          fontWeight={600}
-          // Same reason as the 'joined' branch above.
-          onClick={() =>
-            navigate(isDistributionOnlyHost() ? '/get-varic' : '/devtools', { replace: true })
-          }
-        >
-          Continue to varic
-        </Button>
-      </>,
-    )
-  }
-
-  // Anything that is neither a rejection nor a dead invitation — a network drop, a 500.
-  // Retrying is safe: if the accept had actually landed, the retry answers 404 and the
-  // page says so, which is still the truth about where the user stands.
+  const isNew = !invite.has_account
+  // The two rules the server is certain to refuse. Similarity to the address stays the
+  // server's call: its message is the authority there.
+  const meetsBasics = password.length >= 10 && !/^\d+$/.test(password)
+  const inviter = invite.inviter_name
   return card(
     <>
-      <Text color={colors.riskOff} fontSize="13px" lineHeight="1.5" textAlign="center" mt="-8px" mb="20px" role="alert">
-        {message}
+      <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mt="-8px" mb="8px">
+        Join {name}
       </Text>
-      <Button variant="solid" fullWidth fontWeight={600} onClick={() => void accept(token)}>
-        Try again
-      </Button>
+      <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mb="24px">
+        {isNew ? (
+          inviter ? (
+            <>
+              <Span fontWeight={600}>{inviter}</Span> invited you to {name} on varic. Set a password to join.
+            </>
+          ) : (
+            `You’ve been invited to ${name} on varic. Set a password to join.`
+          )
+        ) : inviter ? (
+          <>
+            <Span fontWeight={600}>{inviter}</Span> invited you to {name}. Sign in to join.
+          </>
+        ) : (
+          `Sign in with your varic password to join ${name}.`
+        )}
+      </Text>
+      {/* eslint-disable-next-line react/forbid-elements -- real submit boundary; no Form DS component */}
+      <form onSubmit={join}>
+        <Field label="Email" mb="16px">
+          {/* No explicit id: <Field> mints one and wires label htmlFor + aria through
+              context. Read-only, not disabled: it still submits to password managers. */}
+          <Input
+            type="email"
+            value={invite.email}
+            readOnly
+            autoComplete="username"
+            bg="bg.subtle"
+            cursor="default"
+            color={colors.text}
+          />
+        </Field>
+        <Field label={isNew ? 'Create a password' : 'Password'} mb={isNew ? '10px' : '20px'}>
+          <Input
+            type="password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            autoComplete={isNew ? 'new-password' : 'current-password'}
+            autoFocus
+            bg={colors.bg}
+            color={colors.text}
+          />
+        </Field>
+        {isNew && <PasswordRules password={password} email={invite.email} />}
+        {error && (
+          <Text color={colors.riskOff} fontSize="13px" mt={0} mb="12px" role="alert">
+            {error}
+          </Text>
+        )}
+        <Button
+          type="submit"
+          variant="solid"
+          fullWidth
+          fontWeight={600}
+          overflow="hidden"
+          loading={busy}
+          loadingText={isNew ? 'Joining…' : 'Signing in…'}
+          disabled={busy || !password || (isNew && !meetsBasics)}
+        >
+          {isNew ? (
+            <Span minW={0} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
+              Join {name}
+            </Span>
+          ) : (
+            'Sign in & join'
+          )}
+        </Button>
+      </form>
     </>,
   )
 }

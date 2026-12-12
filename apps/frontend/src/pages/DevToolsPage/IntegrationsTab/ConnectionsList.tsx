@@ -10,15 +10,19 @@
 // that carried its own heading would say "Connections" three times.
 import { Box } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
-import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
+import type { CatalogEngine, CatalogPreset } from '../../../services/integrationsCatalogTypes'
 import { isEnabled, recordState } from './credentialState'
 import { ConnectionRow } from './ConnectionRow'
+import { SignInRow } from './SignInRow'
+import { isSignInRow } from './signIn'
 
 /** What to do about a row, and which row is busy — one object, handed to every group. */
 export interface RowHandlers {
   /** The database engines the executing plane serves, null until the catalog answers.
    *  Fetched once by the shell and handed to every row with the handlers. */
   engines: CatalogEngine[] | null
+  /** The catalog's presets, the same fetch: a signed-in row names its vendor from them. */
+  presets: CatalogPreset[] | null
   /** The row a check is in flight for, and the row a write is in flight for. */
   checkingId: number | null
   busyId: number | null
@@ -27,6 +31,10 @@ export interface RowHandlers {
   onEdit: (row: Connection) => void
   onRemove: (row: Connection) => void
   onSetEnabled: (row: Connection, enabled: boolean) => void
+  /** The row a sign-in was just started for, and what a signed-in row's remedies need. */
+  startedId: number | null
+  onUseToken: (row: Connection) => void
+  onChanged: () => void
 }
 
 export interface ConnectionsListProps extends RowHandlers {
@@ -36,6 +44,13 @@ export interface ConnectionsListProps extends RowHandlers {
 /** One row, wired. Shared with `IdentitySection`, which draws the acts rows after its two
  *  fixed slots — the same line, the same handlers, written once. */
 export function connectionRow(c: Connection, h: RowHandlers) {
+  if (isSignInRow(c)) {
+    return (
+      <SignInRow key={c.id} row={c} presets={h.presets} busy={h.busyId === c.id} now={h.now} started={h.startedId === c.id}
+        onRemove={() => h.onRemove(c)} onSetEnabled={(enabled) => h.onSetEnabled(c, enabled)}
+        onUseToken={() => h.onUseToken(c)} onChanged={h.onChanged} />
+    )
+  }
   return (
     <ConnectionRow
       key={c.id}

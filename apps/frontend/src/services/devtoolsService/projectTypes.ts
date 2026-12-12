@@ -266,6 +266,23 @@ export interface WorkspaceInvitation {
   invite_url?: string | null
 }
 
+// Why an address in an Add-people batch was not sent. Unknown values render as "Not sent".
+export type InviteSkipReason =
+  | 'already_member' | 'already_invited' | 'recently_invited' | 'daily_limit' | 'invalid_email'
+export interface InviteBatch {
+  invited: WorkspaceInvitation[]
+  skipped: { email: string; reason: InviteSkipReason }[]
+}
+
+// What the invite link's holder may read signed out. 404 = dead, unknown, or (on an
+// invite-only server) not one that admits a new account.
+export interface InvitePreview {
+  email: string
+  workspace_name: string
+  inviter_name: string | null
+  has_account: boolean
+}
+
 // The Teams pane in one read. Members, requests and invitations arrive together
 // because they answer one question ("who is in Acme, and who is trying to be") —
 // three round-trips would let the counts disagree with each other.

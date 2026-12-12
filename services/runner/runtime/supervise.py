@@ -13,6 +13,13 @@ process nobody was waiting on, and each is a reason to stop the child here:
 All three kill the CLI's whole process tree and raise `RunInterrupted`, which carries the
 lines printed so far. Commits the CLI already made are on the branch and stay there.
 
+  oom        the CLI came back SIGKILLed (`oomcheck.KILLED`) and nothing here ended it: the
+             kernel's OOM killer, which the runner now survives (OOMPolicy=continue). Ended
+             the same way, so the ticket blocks once, with the reason, its commits kept --
+             never re-rolled into the same wall. Every kill the runner itself makes (the
+             three above, a deadline) raises first; its own shutdown signals the CLI only
+             after the runner is gone (`proctree`). A person's `kill -9` reads the same.
+
 A wall-clock `timeout` is NOT enforced here unless the adapter passes `deadline_kill`
 (pi's). claude and codex keep what they had: the timeout bounds the reap after the
 stream closes, a caller's `subprocess.TimeoutExpired` handler means what it meant, and the
@@ -30,11 +37,13 @@ import threading
 import time
 
 try:
+    from .. import oomcheck as _oomcheck
     from .. import proctree as _proctree
 except ImportError:
+    import oomcheck as _oomcheck
     import proctree as _proctree
 
-STOPPED, STALLED, PROVIDER = 'stopped', 'timeout', 'infra'
+STOPPED, STALLED, PROVIDER, OOM = 'stopped', 'timeout', 'infra', 'oom'
 STOPPED_MESSAGE = 'Stopped by you.'
 NO_PROGRESS_DEFAULT_S = 900
 POLL_S = 0.25
@@ -224,4 +233,13 @@ def stream(
             # The exception the capture path raises: one timeout contract for both modes.
             raise subprocess.TimeoutExpired(cmd, timeout, output=''.join(lines))
         raise RunInterrupted(kind, message, lines)
+    if proc.returncode in _oomcheck.KILLED:
+        limit = _oomcheck.memory_limit()
+        raise RunInterrupted(
+            OOM,
+            'The worker ran out of memory while running this ticket'
+            f'{f" (limit {limit})" if limit else ""}, so the system stopped {what}. '
+            'Give the worker more memory.',
+            lines,
+        )
     return lines, proc

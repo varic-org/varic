@@ -30,24 +30,16 @@
 
     .tag { font-size: 17px; color: #7C8390; line-height: 1.5; margin: 0 0 20px; }
 
-    .lane {
-      display: inline-flex; align-items: center; gap: 7px;
-      border: 1px solid #2B2F35; border-radius: 999px;
-      padding: 5px 12px; margin: 0 0 26px;
-      font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #7C8390;
-    }
-    .lane b { color: #E4E6E9; font-weight: 600; letter-spacing: 0; }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: #2E97D4; }
 
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
-      background: #2E97D4; color: #08121A; text-decoration: none;
+      background: #7D7AFF; color: #08121A; text-decoration: none;
       font-family: "DM Sans", sans-serif; font-weight: 600; font-size: 15px;
       padding: 13px 22px; border-radius: 8px;
       transition: background .15s, transform .15s;
     }
-    .btn:hover { background: #49A8E0; transform: translateY(-1px); }
-    .btn:focus-visible { outline: 2px solid #2E97D4; outline-offset: 2px; }
+    .btn:hover { background: #9593FF; transform: translateY(-1px); }
+    .btn:focus-visible { outline: 2px solid #7D7AFF; outline-offset: 2px; }
 
     .sub { font-size: 12.5px; color: #7C8390; margin: 12px 0 32px; }
 
@@ -88,7 +80,7 @@
       transition: color .15s, border-color .15s;
     }
     .copy:hover { color: #E4E6E9; border-color: #3A3F46; }
-    .copy:focus-visible { outline: 2px solid #2E97D4; outline-offset: 2px; }
+    .copy:focus-visible { outline: 2px solid #7D7AFF; outline-offset: 2px; }
 
     .note {
       border-top: 1px solid #222629; padding-top: 16px; margin: 0 0 18px;
@@ -118,8 +110,36 @@
     </h1>
     <p class="tag">Mark up a live page — varic finds the code and opens the pull request. A Chrome side panel for the site your team already ships.</p>
 
-    <p class="lane"><span class="dot"></span> Test build · points at <b id="lane-host">this host</b></p>
+    <p>
+      <a class="btn" id="store" href="https://chromewebstore.google.com/detail/varic/lgamjmbijfooiplaeehjaekhjfcaeiid" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#08121A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        Add to Chrome
+      </a>
+    </p>
+    <p class="sub">From the Chrome Web Store · Chrome 116 or newer · updates itself</p>
 
+    <h2>Set it up</h2>
+    <ol class="steps">
+      <li>Choose <strong>Add to Chrome</strong> on the store page, then <strong>Add extension</strong>.</li>
+      <li>Pin <strong>Varic</strong> to the toolbar, open any page on your site, and click it.</li>
+      <li>The panel asks for your Varic server. Enter <code id="server-host">this server’s address</code> and choose <strong>Connect</strong>.</li>
+      <li>Choose <strong>Sign in</strong> — it opens your varic account in a new tab.</li>
+    </ol>
+
+    <p class="note">
+      <strong>The panel header shows the version</strong> — e.g. <code>v1.0.3</code>. Quote it in
+      any bug report.
+    </p>
+
+    <h2>Or install the test build</h2>
+    <p class="note">
+      This server also publishes its own build of the extension, for testing a version before it
+      reaches the store. It is loaded unpacked and does not update itself. Its panel header
+      reads <code>· UAT</code>. Use one or the other, not both.
+    </p>
     <p>
       <a class="btn" id="dl" href="varic-extension-uat.zip">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#08121A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -127,12 +147,10 @@
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
-        Download for Chrome
+        Download the test build
       </a>
     </p>
-    <p class="sub">Version <span id="ver">latest</span> · <span id="size">a few hundred KB</span> · Chrome 116 or newer</p>
-
-    <h2>Install it</h2>
+    <p class="sub">Version <span id="ver">latest</span> · <span id="size">a few hundred KB</span></p>
     <ol class="steps">
       <li>Unzip the download. You’ll get a folder called <code>dist</code>.</li>
       <li>Open a new tab and go to the extensions page — Chrome won’t let this page link there, so paste it:</li>
@@ -144,32 +162,19 @@
     <ol class="steps" start="3" style="counter-reset: step 2;">
       <li>Turn on <strong>Developer mode</strong> — the toggle at the top right.</li>
       <li>Click <strong>Load unpacked</strong> and select the <code>dist</code> folder.</li>
-      <li>Pin <strong>Varic</strong> to the toolbar, open any page on your site, and click it.</li>
-      <li>Sign in when the panel asks — it opens your varic account in a new tab.</li>
+      <li>Set it up as above: pin it, connect to this server, sign in.</li>
     </ol>
-
     <p class="note">
-      <strong>The panel header shows the version and the environment</strong> — e.g. <code>v0.1.0 · UAT</code>.
-      Quote it in any bug report; an unzipped extension carries no other label, and a build
-      pointed at the wrong backend looks identical from the outside.
+      <strong>Updating the test build is manual.</strong> Download again, unzip over the old folder,
+      then choose <strong>Reload</strong> on the Varic card in <code>chrome://extensions</code>.
+      While it is loaded, Chrome shows “Disable developer mode extensions” on every start; that is
+      safe to dismiss.
     </p>
 
     <p class="note">
-      <strong>Updating is manual.</strong> There is no Chrome Web Store listing yet, so nothing
-      auto-updates. When a new build lands: download again, unzip over the old folder, then hit
-      <strong>Reload</strong> on the Varic card in <code>chrome://extensions</code>.
-    </p>
-
-    <p class="note">
-      <strong>Chrome will nag you.</strong> “Disable developer mode extensions” appears on every
-      startup while an unpacked extension is loaded. That is expected and safe to dismiss — it
-      goes away once we ship a store listing.
-    </p>
-
-    <p class="note">
-      <strong>Removing it</strong> — click <strong>Remove</strong> on the Varic card in
-      <code>chrome://extensions</code>, then delete the unzipped folder. Nothing else is left on
-      your machine.
+      <strong>Removing it</strong> — choose <strong>Remove</strong> on the Varic card in
+      <code>chrome://extensions</code> (and delete the unzipped folder, for the test build).
+      Nothing else is left on your machine.
     </p>
   </div>
 
@@ -186,8 +191,8 @@
 
     // Version and size are written next to the zip on every publish, so this page never has to
     // be edited to stay accurate. The desktop page went stale for a day by doing it by hand.
-    // The page is served beside the build, so its own host is the lane's host.
-    document.getElementById('lane-host').textContent = location.host || 'this host';
+    // The page is served by the Varic server itself, so its own origin is the address to enter.
+    if (/^https?:$/.test(location.protocol)) document.getElementById('server-host').textContent = location.origin;
     fetch('extension-uat.json', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {

@@ -167,14 +167,16 @@ class ACommandCanCarryAnEnvironmentVariable(unittest.TestCase):
         self.assertIn('3123', text)
         self.assertEqual(self.shell.log[-1]['argv'], ['env', 'PORT=3123', 'printenv', 'PORT'])
 
-    def test_a_variable_that_changes_what_runs_is_refused(self):
+    def test_a_variable_that_changes_what_runs_needs_a_yes(self):
+        # Asked about, never refused unasked (`test_env_prefix`); with nobody to say yes, it
+        # does not run.
         for args in (
             {'argv': ['printenv', 'PORT'], 'env': {'NODE_OPTIONS': '--require ./x.js'}},
             {'argv': ['env', 'LD_PRELOAD=./x.so', 'printenv', 'PORT']},
         ):
             text, is_error = self.shell.call('run', args)
             self.assertTrue(is_error)
-            self.assertIn('refused', text)
+            self.assertIn('without a yes', text)
             self.assertNotIn('exit_code', self.shell.log[-1])
 
 

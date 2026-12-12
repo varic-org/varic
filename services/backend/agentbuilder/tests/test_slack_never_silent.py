@@ -409,7 +409,7 @@ class AnExistingProjectGetsTheNewRouting(TestCase):
         self.project = project_for(self.user, name='varic', github_repo='o/r')
         from ..default_workflows import SLACK_MENTION_KEY, ensure_default_workflows
 
-        self._ensure = ensure_default_workflows
+        self._ensure = lambda p: ensure_default_workflows(p, include_deprecated=True)
         self._key = SLACK_MENTION_KEY
         self._ensure(self.project)
 

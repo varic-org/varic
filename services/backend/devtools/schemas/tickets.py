@@ -58,9 +58,37 @@ class TicketRow(Schema):
     # (never ran, failed before delivery, or a project that delivers nowhere).
     delivery_state: str = ''
     delivery_note: str = ''
+    # Push under a different name (`api/deliver_as.py`), all additive/defaulted. Why GitHub
+    # refused ('' on a legacy job): branch_refused | push_refused | auth | network |
+    # pull_request | other. GitHub's own words, trimmed ('' when none). The name the failed
+    # push used. The name a queued rename is pushing as ('' when none is).
+    delivery_failure_kind: str = ''
+    delivery_server_text: str = ''
+    delivery_tried_name: str = ''
+    delivery_pending_name: str = ''
     # What `last_cost_usd` is: 'plan' (Claude subscription usage, not money) or 'spend'
     # (billed per use to a key) -- by the vendor that RAN, not the project's Claude setting.
     cost_basis: str = ''
+
+
+class DeliverAsIn(Schema):
+    """Push a workstream's refused delivery under `branch`. `branch_template`: None = no
+    pattern (for the check: derive and suggest one); a string = this pattern, previewed by
+    the check and saved by the push only if it succeeds."""
+
+    branch: str
+    branch_template: str | None = None
+
+
+class DeliverAsCheckOut(Schema):
+    valid: bool
+    detail: str | None = None
+    suggested_template: str | None = None
+    template_note: str | None = None
+    # `branch_naming_preview._preview_branch`'s shape (the frontend's NamingBranchPreview).
+    template_preview: dict | None = None
+    # Saving the pattern is a project setting: the owner's or a workspace admin's.
+    can_save_pattern: bool = False
 
 
 class NewTicketForm(Schema):

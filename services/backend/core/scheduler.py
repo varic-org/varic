@@ -146,7 +146,7 @@ def tick(now, tasks):
             last_run_at=now, total_run_count=F('total_run_count') + 1
         )
         _fired[row.id] = now
-        log.info('firing %s', row.task)
+        log.debug('firing %s', row.task)
         background._run(task, *json.loads(row.args or '[]'), **json.loads(row.kwargs or '{}'))
 
 

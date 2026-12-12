@@ -25,7 +25,7 @@ import type { Connection } from '../../../services/connectionTypes'
 import { devtoolsService } from '../../../services'
 import type { CredentialStatus } from '../../../services/devtoolsService'
 import { fetchIntegrationsCatalog } from '../../../services/integrationsCatalog'
-import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
+import type { IntegrationsCatalog } from '../../../services/integrationsCatalogTypes'
 import { CATALOG_BY_ID, DATABASE_DOOR, IDENTITY_SLOTS, cardOf, focusedSlot } from './catalog'
 import type { CatalogEntry, IdentitySlotDef } from './catalog'
 import { actsCaveat } from './conflictCopy'
@@ -34,7 +34,8 @@ import {
   savedNote, soleSolidButton, stampsOf, statusLabel,
 } from './credentialState'
 import type { CheckDoor } from './credentialState'
-import { WriteRefused, writeByAddress, writeConnection } from './install'
+import { WriteRefused, failureText, writeByAddress, writeConnection } from './install'
+import { useSignInConnect, useSignInLanding } from './useSignIn'
 import { AddDialog } from './AddDialog'
 import type { Door } from './AddDialog'
 import { BrowseDialog } from './BrowseDialog'
@@ -55,18 +56,6 @@ interface IntegrationsTabProps {
   /** `?section=` deep link. `credentials` is the retired Settings section: it lands here,
    *  focused on GitHub, rather than 404ing on a screen that no longer exists. */
   initialSection?: string
-}
-
-/** What a failed press SAYS. A REFUSAL is shown verbatim — the writer would not attempt
- *  it, so the user has to change something and "try again" is the wrong instruction.
- *  Anything else is a call that failed, where try-again is the whole of the advice. */
-function failureText(e: unknown): string {
-  if (e instanceof WriteRefused) return e.message
-  // A 422 is the backend refusing the INPUT in a sentence written for the user (an address a
-  // server cannot reach, a Slack team set by hand): "try again" would hide the one thing to fix.
-  const r = (e as { response?: { status?: number; data?: { detail?: unknown } } }).response
-  if (r?.status === 422 && typeof r.data?.detail === 'string') return r.data.detail
-  return 'Could not save it. Nothing was changed — try again.'
 }
 
 export default function IntegrationsTab({ projectId: project, isLocal, initialSection }: IntegrationsTabProps) {
@@ -92,6 +81,8 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   // The Sources group's second door: its own dialog (a list, then the same form), never
   // open at the same time as `door`.
   const [browse, setBrowse] = useState(false)
+  // The preset whose token form Browse opens on when the vendor refused this server's address.
+  const [browseAt, setBrowseAt] = useState<string | null>(null)
   const [doorBusy, setDoorBusy] = useState(false)
   const [doorError, setDoorError] = useState('')
   // The connection list failed to load. NOT the same as an empty project, and drawing it
@@ -116,11 +107,12 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   // ONE fetch for the whole tab: every database row's label, mark and "Not supported" read
   // it, and so does the form's Engine select. A failure leaves it null — rows are taken at
   // their word and the select stays on the engine it opened with.
-  const [engines, setEngines] = useState<CatalogEngine[] | null>(null)
+  const [catalog, setCatalog] = useState<IntegrationsCatalog | null>(null)
+  const engines = catalog?.engines ?? null
   useEffect(() => {
     if (!scope) return
     let live = true
-    fetchIntegrationsCatalog(scope).then(c => { if (live) setEngines(c.engines) }).catch(() => {})
+    fetchIntegrationsCatalog(scope).then(c => { if (live) setCatalog(c) }).catch(() => {})
     return () => { live = false }
   }, [scope])
   const now = Date.now()
@@ -373,6 +365,11 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
     }
   }
 
+  const { startedId, connect: connectSignIn } = useSignInConnect(scope, {
+    setBusy: setDoorBusy, setError: setDoorError, load, close: () => { setDoor(null); setBrowse(false) },
+  })
+  useSignInLanding(conns, loaded, catalog?.presets ?? null)
+
   const { busyConn, checkingConn, checkConn, setConnEnabled, removeConn } = useConnectionActions({
     projectId, setConns, notify, announceRow, load,
   })
@@ -443,6 +440,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
           }}
           list={{
             engines,
+            presets: catalog?.presets ?? null,
             checkingId: checkingConn,
             busyId: busyConn,
             now,
@@ -453,6 +451,13 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
             },
             onRemove: (c) => { void removeConn(c) },
             onSetEnabled: (c, enabled) => { void setConnEnabled(c, enabled) },
+            startedId,
+            onChanged: load,
+            onUseToken: (c) => {
+              const preset = c.public_config.preset
+              if (typeof preset === 'string' && preset) { setBrowseAt(preset); setDoorError(''); setBrowse(true) }
+              else openDoor({ kind: 'form', entry: cardOf(c.integration, c.public_config, engines)!, row: c })
+            },
           }}
           executionMode={executionMode}
           onAddSource={() => openDoor({ kind: 'address' })}
@@ -472,6 +477,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
           else void install(entry, name, values)
         }}
         onInstallByAddress={(name, url, headers) => { void installByAddress(name, url, headers) }}
+        onConnectByAddress={(name, url) => { void connectSignIn({ name, url }) }}
         runsOnThisMachine={executionMode === 'local'}
       />
       <BrowseDialog
@@ -481,8 +487,10 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
         busy={doorBusy}
         error={doorError}
         runsOnThisMachine={executionMode === 'local'}
-        onClose={() => setBrowse(false)}
+        onClose={() => { setBrowse(false); setBrowseAt(null) }}
         onInstallByAddress={(name, url, headers, preset) => { void installByAddress(name, url, headers, preset) }}
+        onConnect={(p) => { void connectSignIn({ preset_id: p.id }) }}
+        startAt={browseAt}
       />
     </Box>
   )

@@ -1,5 +1,5 @@
 import api from '../axios'
-import type { TicketRow } from './ticketTypes'
+import type { DeliverAsCheck, TicketRow } from './ticketTypes'
 import type { ExtractedTicket, NewTicketForm, TicketBatchProblem } from './chatTypes'
 import type { RunStatusOut, RunnerInstanceOut } from './projectTypes'
 
@@ -16,6 +16,12 @@ export const ticketsApi = {
   // Push the finished work again (and open its pull request) without re-running the ticket.
   retryTicketDelivery: (id: string, projectId: number): Promise<TicketRow> =>
     api.post(`/api/devtools/tickets/${id}/retry-delivery/`, null, { params: { project_id: projectId } }).then(r => r.data),
+  // Push under a different name. `branchTemplate`: null = suggest a pattern from the name
+  // (check) / save none (push); a string = preview it (check) / save it once the push succeeds.
+  checkDeliverAs: (id: string, projectId: number, branch: string, branchTemplate: string | null, signal?: AbortSignal): Promise<DeliverAsCheck> =>
+    api.post(`/api/devtools/tickets/${id}/deliver-as/check/`, { branch, branch_template: branchTemplate }, { params: { project_id: projectId }, signal }).then(r => r.data as DeliverAsCheck),
+  deliverAs: (id: string, projectId: number, branch: string, branchTemplate: string | null): Promise<TicketRow> =>
+    api.post(`/api/devtools/tickets/${id}/deliver-as/`, { branch, branch_template: branchTemplate }, { params: { project_id: projectId } }).then(r => r.data as TicketRow),
   // Stop a queued or running ticket. A running one comes back still `in_progress` with
   // `stop_requested`: the runner ends the model CLI and the board's poll shows it blocked.
   stopTicket: (ticketId: string, projectId: number): Promise<TicketRow> =>

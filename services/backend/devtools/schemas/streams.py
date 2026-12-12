@@ -178,6 +178,9 @@ class MergeOpOut(Schema):
     ticket_ids: list[str] = []
     ticket_titles: list[str] = []
     pr_title: str = ''
+    # op == 'deliver' only (additive): push `base_branch` to GitHub under this name instead
+    # ('' = the same name). Only ever sent to a claimant advertising `deliver-as`.
+    deliver_as: str = ''
 
 
 class MergeOpResult(Schema):
@@ -190,3 +193,11 @@ class MergeOpResult(Schema):
     conflict_options: list[str] = []  # plain-language choices for the user
     note: str = ''
     pr_url: str = ''  # outcome=delivered: the pull request, '' in branch mode
+    # op == 'deliver' (additive): why GitHub refused and its words (outcome=failed), and the
+    # name the work went out under (outcome=delivered, only when pushed as `deliver_as`).
+    failure_kind: str = ''
+    server_text: str = ''
+    delivered_as: str = ''
+    # The `deliver_as` the op was claimed with, echoed: a result for another claim never
+    # settles a newer rename. None = a runner that predates the echo (settles as before).
+    deliver_as: str | None = None

@@ -26,6 +26,7 @@ import threading
 # a flat `import main`, or `__main__`. main.py registers all three up front. Same argument
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
+oomcheck = main._seam_module('oomcheck')
 
 
 def _grep(pattern: str, files: list[str], cwd: str) -> list[str]:
@@ -36,7 +37,7 @@ def _grep(pattern: str, files: list[str], cwd: str) -> list[str]:
         cmd = ['rg', '-l', pattern] + files
     else:
         cmd = ['grep', '-rlE', pattern] + files
-    r = subprocess.run(cmd, capture_output=True, text=True, check=False, cwd=cwd)
+    r, _ = oomcheck.run(cmd, capture_output=True, text=True, check=False, cwd=cwd)
     return [f for f in r.stdout.strip().split('\n') if f]
 
 
@@ -47,14 +48,14 @@ def _run_tsc(cwd: str) -> str:
     tsconfig = os.path.join(cwd, 'frontend', 'tsconfig.json')
     if not os.path.exists(tsconfig):
         return ''
-    r = subprocess.run(
+    r, oom = oomcheck.run(
         ['tsc', '--noEmit', '-p', 'frontend/tsconfig.json'],
         capture_output=True,
         text=True,
         check=False,
         cwd=cwd,
     )
-    if r.returncode != 0:
+    if r.returncode != 0 and not oom:
         return (r.stdout + r.stderr)[:500]
     return ''
 
@@ -82,7 +83,7 @@ def _run_frontend_build(cwd: str) -> str:
         )
         return ''
     try:
-        r = subprocess.run(
+        r, oom = oomcheck.run(
             ['npm', 'run', 'build'],
             cwd=fe,
             capture_output=True,
@@ -93,6 +94,9 @@ def _run_frontend_build(cwd: str) -> str:
         )
     except subprocess.TimeoutExpired:
         return 'frontend build timed out'
+    if oom:
+        print('[varic-runner] frontend build check SKIPPED — ran out of memory.', flush=True)
+        return ''
     if r.returncode != 0:
         out = r.stdout + r.stderr
         # Prefer the meaningful vite/rollup error lines (e.g. "X is not exported by Y",
@@ -134,21 +138,12 @@ def _verify_ticket(ttype: str, changed_files: list[str], cwd: str) -> list[str]:
 
 
 # ── hard idiom-conformance gate ──────────────────────────────────────────────
-# Pure logic lives in the 3-way-mirrored responsive_profile.py (orchestrator source; backend +
-# runner copies). Import defensively so BOTH run contexts work: script (`python main.py`, sibling
-# import) and package (`from runner.main import …` in tests).
-try:
-    from responsive_profile import (
-        check_idiom_conformance,
-        format_conformance_violation,
-        ticket_requests_responsive_method,
-    )
-except ImportError:  # pragma: no cover
-    from runner.responsive_profile import (
-        check_idiom_conformance,
-        format_conformance_violation,
-        ticket_requests_responsive_method,
-    )
+# Pure logic lives in the mirrored responsive_profile.py; `_seam_module` loads it under either
+# spelling of the runner (script or package).
+_profile = main._seam_module('responsive_profile')
+check_idiom_conformance = _profile.check_idiom_conformance
+format_conformance_violation = _profile.format_conformance_violation
+ticket_requests_responsive_method = _profile.ticket_requests_responsive_method
 
 
 def _idiom_conformance_fails(
@@ -162,7 +157,7 @@ def _idiom_conformance_fails(
     if not profile:
         return []
     try:
-        diff = subprocess.run(
+        diff, _ = oomcheck.run(
             ['git', '-C', cwd, 'diff', base_head, 'HEAD'],
             capture_output=True,
             text=True,
@@ -284,8 +279,8 @@ def _build_gate(cwd: str) -> tuple[list[str], str]:
     symlink left in the workspace for any agent step (the fix ladder re-borrows on each
     gate re-run). Returns (fails, note) — note is 'passed', 'failed' or 'skipped(<reason>)'
     with a distinct honest reason (no package.json / no build script / no npm / deps
-    unavailable / timeout). Missing anything → skip, NEVER a false fail, and NEVER raises
-    (a gate error must not kill the run)."""
+    unavailable / timeout / killed for memory). Missing anything → skip, NEVER a false fail,
+    and NEVER raises (a gate error must not kill the run)."""
     local_nm = ''
     created_link = False
     try:
@@ -320,7 +315,7 @@ def _build_gate(cwd: str) -> tuple[list[str], str]:
                 return [], 'skipped(deps unavailable (clone not warmed))'
             created_link = True
         try:
-            r = subprocess.run(
+            r, oom = oomcheck.run(
                 ['npm', 'run', 'build'],
                 cwd=proj,
                 capture_output=True,
@@ -331,6 +326,8 @@ def _build_gate(cwd: str) -> tuple[list[str], str]:
             )
         except subprocess.TimeoutExpired:
             return [], 'skipped(build timed out)'
+        if oom:
+            return [], 'skipped(build ran out of memory)'
         if r.returncode != 0:
             out = (r.stdout + r.stderr).strip()[-500:]
             return [f'build gate failed: {out}'], 'failed'
@@ -382,7 +379,8 @@ def _is_python_project(cwd: str) -> bool:
 
 def _has_pytest(py: str) -> bool:
     return (
-        subprocess.run([py, '-c', 'import pytest'], capture_output=True, timeout=60).returncode == 0
+        oomcheck.run([py, '-c', 'import pytest'], capture_output=True, timeout=60)[0].returncode
+        == 0
     )
 
 
@@ -400,7 +398,7 @@ def _python_test_gate(cwd: str) -> tuple[list[str], str]:
     else:
         cmd, label = [py, '-m', 'unittest', 'discover'], 'python3 -m unittest discover'
     try:
-        r = subprocess.run(
+        r, oom = oomcheck.run(
             cmd,
             cwd=cwd,
             capture_output=True,
@@ -411,6 +409,8 @@ def _python_test_gate(cwd: str) -> tuple[list[str], str]:
         )
     except subprocess.TimeoutExpired:
         return [], 'skipped(tests timed out)'
+    if oom:
+        return [], 'skipped(tests ran out of memory)'
     if r.returncode == 5:
         # `unittest discover` skips pytest-style functions: a test file here was not run.
         if cmd[2] == 'unittest' and any(

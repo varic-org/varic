@@ -31,10 +31,11 @@ class SeededTiersMigrationTest(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('tiers', 'tiers@test.com', 'pw')
         self.project = Project.objects.create(owner=user, name='P', github_repo='o/r')
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         self.rows = list(WorkflowDefinition.objects.filter(project=self.project, kind='default'))
         self.seeded = {d.pk: copy.deepcopy(d.nodes) for d in self.rows}
-        self.edited = self.rows[0]
+        # The 'sonnet'/'tier:mid' steps live on the deprecated Slack seed; edit a different row.
+        self.edited = next(d for d in self.rows if d.seed_key == 'debug_report')
         self.edited.customized = True
         self.edited.save(update_fields=['customized'])
 
@@ -107,5 +108,5 @@ class SeededTiersMigrationTest(TestCase):
             if node.get('type') == 'agent' and node['config']['cfg'].get('model') == 'tier:mid':
                 node['config']['cfg']['model'] = 'sonnet'
         row.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         self.assertEqual(self._fresh()[row.pk].nodes, self.seeded[row.pk])

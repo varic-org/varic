@@ -35,7 +35,7 @@ from credentials_core import (
     unasked,
     validate,
 )
-from devtools.connection_scope import manageable_q, mode_of, refused_address, visible
+from devtools.connection_scope import manageable_q, mode_of, visible
 
 from . import slack_team
 from .api_workflow_ns import aw
@@ -47,6 +47,7 @@ from .api_workflow_schemas import (
     ResolveConflictIn,
     SetEnabledIn,
 )
+from .mcp_oauth import guard
 from .models import Connection
 
 router = aw.router
@@ -189,22 +190,20 @@ def create_connection(request, data: ConnectionIn):
     """Connected once, for the whole workspace: every project in it and its project-less agents
     and chats use it. Any active member may. GitHub and Slack are held ONCE per workspace
     (R617): saving one where the workspace already has it saves onto that row."""
-    project, workspace = _scope(request, data.project_id, data.workspace_id)
-    if workspace is None:
-        raise HttpError(404, 'This project is in no workspace.')
+    workspace = guard.workspace_for(request, data)
     if data.integration in ONE_PER_WORKSPACE:
         held = visible(None, workspace).filter(integration=data.integration).first()
         if held is not None:
             return _save(request, held, data)
+    guard.refuse_sign_in(data)
     _refuse_team_id(None, data)
-    if why := refused_address(data.public_config):
-        raise HttpError(422, why)
+    guard.refuse_address(data.public_config)
     c = Connection(
         owner=request.user,
         workspace=workspace,
         integration=data.integration,
         name=data.name,
-        public_config=data.public_config,
+        public_config=guard.form_public(data.public_config),
     )
     c.secret_config = {k: v for k, v in (data.secrets or {}).items() if v}
     slack_team.bind(c, workspace)
@@ -236,6 +235,7 @@ def update_connection(request, conn_id: int, data: ConnectionIn):
 def _save(request, c, data):
     """An edit of `c`. A replaced GitHub token is a different identity: the row takes the
     member who saved it as its owner (commits are authored as `row.owner`)."""
+    guard.refuse_sign_in(data)
     _refuse_team_id(c, data)
     c.name = data.name
     # MERGED, never replaced: `public_config` carries provenance, the conflict record,
@@ -246,11 +246,11 @@ def _save(request, c, data):
     stored_public = c.public_config or {}
     reserved = {k: v for k, v in stored_public.items() if k in PUBLIC_CONFIG_KEYS}
     kept = {k: v for k, v in stored_public.items() if k in kept_keys(c.integration)}
-    c.public_config = {**kept, **(data.public_config or {}), **reserved}
+    c.public_config = {**kept, **guard.form_public(data.public_config), **reserved}
+    signed = guard.signed_in(stored_public)
     if moved := stored_public.get('url') != c.public_config.get('url'):
-        if why := refused_address(c.public_config):
-            raise HttpError(422, why)
-        if c.secret_config and not any((data.secrets or {}).values()):
+        guard.refuse_address(c.public_config)
+        if not signed and c.secret_config and not any((data.secrets or {}).values()):
             raise HttpError(422, 'A new address does not take the saved secrets: enter them again.')
     stored = {} if moved else c.secret_config  # a blank secret keeps the stored one
     merged, replaced = dict(stored), moved
@@ -266,6 +266,8 @@ def _save(request, c, data):
         if c.integration == 'github':
             c.owner = request.user
     c.secret_config = merged
+    if moved and signed:
+        guard.unsign_moved(c, timezone.now().isoformat())
     slack_team.bind(c, c.workspace, stored.get('bot_token', ''))
     c.save(update_fields=['name', 'public_config', 'secret_config_enc', 'owner'])
     if replaced:
@@ -283,9 +285,13 @@ def _github_changed(c) -> None:
 
 @router.delete('/connections/{conn_id}/', response={200: None})
 def delete_connection(request, conn_id: int):
-    deleted, _ = Connection.objects.filter(manageable_q(request.user), id=conn_id).delete()
-    if not deleted:
+    found = Connection.objects.filter(manageable_q(request.user), id=conn_id).first()
+    if found is None:
         raise HttpError(404, 'Connection not found')
+    from .mcp_oauth.flow import sign_out
+
+    sign_out(found)  # a signed-in row signs out at the vendor before it goes
+    found.delete()
     return 200, None
 
 

@@ -1,9 +1,8 @@
-"""Materialize the "varic in Slack" default workflow (idempotent; safe to re-run).
+"""DEPRECATED (2026-12-11) — "varic in Slack" is superseded by the Slack helper agent.
 
-The workflow itself now auto-materializes in EVERY project on first access (the
-workflow-list endpoint and the Slack webhook both call
-`agentbuilder.default_workflows.ensure_default_workflows`). This command is the
-explicit path for two cases:
+The workflow is no longer a default: it never auto-materializes, a materialized row is
+hidden from the Workflows list and never claims a mention. This command still writes it
+(`include_deprecated=True`) for two cases until the seed is removed:
 
 - `--project N` — materialize it onto a specific project now (e.g. the Demo project)
   without waiting for a list view or a mention.
@@ -24,7 +23,7 @@ from devtools.models import Project
 
 
 class Command(BaseCommand):
-    help = 'Materialize / re-sync the "varic in Slack" default workflow.'
+    help = 'DEPRECATED: materialize / re-sync the "varic in Slack" workflow.'
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -61,7 +60,7 @@ class Command(BaseCommand):
             projects = [Project.objects.get_or_create(name='Demo · project-todo', owner=owner)[0]]
 
         for project in projects:
-            defaults = ensure_default_workflows(project, resync=resync)
+            defaults = ensure_default_workflows(project, resync=resync, include_deprecated=True)
             for d in defaults:
                 self.stdout.write(
                     self.style.SUCCESS(

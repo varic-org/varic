@@ -48,6 +48,8 @@ from . import api_workflow_trigger  # noqa: E402, F401
 from . import api_workflow_github_oauth  # noqa: E402, F401
 from . import api_workflow_github_oauth_callback  # noqa: E402, F401
 from . import api_workflow_github_repos  # noqa: E402, F401
+from . import api_workflow_mcp_oauth  # noqa: E402, F401
+from . import api_workflow_mcp_oauth_callback  # noqa: E402, F401
 
 # isort: on
 

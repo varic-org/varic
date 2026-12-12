@@ -307,9 +307,13 @@ class TestDeadWhileAgentWasDown(ChildCase):
 
 class FakeSystemd(runner_child.SystemdLauncher):
     def __init__(self, env_dir, units):
+        super().__init__()
         self.ENV_DIR = env_dir
         self.units = units
         self.calls = []
+
+    def _slice_oom_kills(self):
+        return None
 
     def _unit(self, verb, work_id, check=True):
         self.calls.append((verb, work_id))
@@ -319,7 +323,11 @@ class FakeSystemd(runner_child.SystemdLauncher):
         if argv[0] == 'show':
             wid = int(argv[1].split('@')[1].split('.')[0])
             state, code, status = self.units.get(wid, ('inactive', '0', '0'))
-            out = f'ActiveState={state}\nExecMainCode={code}\nExecMainStatus={status}\n'
+            result = 'signal' if code in ('2', '3') else 'success'
+            out = (
+                f'ActiveState={state}\nExecMainCode={code}\nExecMainStatus={status}\n'
+                f'Result={result}\nMemoryMax=infinity\n'
+            )
         elif argv[0] == 'list-units':
             states = ('failed',) if '--state=failed' in argv else ('active', 'activating')
             out = ''.join(
@@ -383,8 +391,14 @@ class TestSystemdSudo(unittest.TestCase):
             launcher.stop(41)
             launcher.cleanup(41)
         helper = '/opt/varic-box/runner/bin/varic-box-unit'
+        argvs = [c.args[0] for c in run.call_args_list]
+        # Besides the helper, only a read: the slice's cgroup, for its oom_kill count at start.
         self.assertEqual(
-            [c.args[0] for c in run.call_args_list],
+            [a for a in argvs if a[0] != 'sudo'],
+            [['systemctl', 'show', 'varic-box.slice', '-p', 'ControlGroup']],
+        )
+        self.assertEqual(
+            [a for a in argvs if a[0] == 'sudo'],
             [
                 ['sudo', '-n', helper, 'start', '41'],
                 ['sudo', '-n', helper, 'stop', '41'],

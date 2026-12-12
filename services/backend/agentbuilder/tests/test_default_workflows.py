@@ -1,7 +1,6 @@
-"""Predefined system workflows: "Review PR" + "Fix PR comments" auto-materialize
-(Active, non-deletable) in EVERY project on list view; "varic in Slack" joins them
-once Slack is connected (or on an incoming mention) — all with no backfill. Plus
-the channel-allowlist parse that tolerates the web form's comma-separated string."""
+"""Predefined system workflows auto-materialize (Active, non-deletable) in EVERY project on
+list view, with no backfill. "varic in Slack" is DEPRECATED (2026-12-11, superseded by the Slack
+helper agent): never materialized, never listed, never fired — even a row an older build left."""
 
 from unittest.mock import patch
 
@@ -30,13 +29,14 @@ class EnsureDefaultsTests(TestCase):
         self.project = project_for(self.user, name='p')
 
     def test_all_defaults_materialize_without_any_connection(self):
-        # Every default ships in every project, Slack included (2026-09-02). The Slack
-        # card used to wait for a connection, which meant the one surface that would have
-        # TOLD you Slack existed only appeared after you had already set it up.
+        # Every default ships in every project, ungated. The deprecated Slack seed is not one.
         defaults = ensure_default_workflows(self.project)
         self.assertEqual(
             [d.seed_key for d in defaults],
-            [SLACK_MENTION_KEY, PR_REVIEW_KEY, FIX_PR_COMMENTS_KEY, POINTER_KEY, DEBUG_LANE_KEY],
+            [PR_REVIEW_KEY, FIX_PR_COMMENTS_KEY, POINTER_KEY, DEBUG_LANE_KEY],
+        )
+        self.assertFalse(
+            WorkflowDefinition.objects.filter(project=self.project, seed_key=SLACK_MENTION_KEY)
         )
         for d in defaults:
             self.assertEqual(d.kind, WorkflowDefinition.Kind.DEFAULT)
@@ -114,7 +114,7 @@ class EnsureDefaultsTests(TestCase):
         Connection.objects.create(
             workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
         )
-        defaults = ensure_default_workflows(self.project)
+        defaults = ensure_default_workflows(self.project, include_deprecated=True)
         slack = next(d for d in defaults if d.seed_key == SLACK_MENTION_KEY)
 
         agents = [n for n in slack.nodes if n['type'] == 'agent']
@@ -162,27 +162,16 @@ class EnsureDefaultsTests(TestCase):
                 f'the {n["id"]!r} step lost its own output contract',
             )
 
-    def test_connecting_slack_changes_nothing_about_the_roster(self):
-        # The Slack default is already there; connecting only makes it fire.
+    def test_connecting_slack_does_not_bring_the_deprecated_seed_back(self):
+        # Slack is the helper agent's now; a connection adds no workflow.
         Connection.objects.create(
             workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
         )
         defaults = ensure_default_workflows(self.project)
         self.assertEqual(
             [d.seed_key for d in defaults],
-            [SLACK_MENTION_KEY, PR_REVIEW_KEY, FIX_PR_COMMENTS_KEY, POINTER_KEY, DEBUG_LANE_KEY],
+            [PR_REVIEW_KEY, FIX_PR_COMMENTS_KEY, POINTER_KEY, DEBUG_LANE_KEY],
         )
-
-    def test_slack_default_survives_connection_loss(self):
-        # Disconnecting Slack must not retract the card — the row persists and simply
-        # stops being reachable by a mention.
-        c = Connection.objects.create(
-            workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
-        )
-        ensure_default_workflows(self.project)
-        c.delete()
-        keys = [d.seed_key for d in ensure_default_workflows(self.project)]
-        self.assertIn(SLACK_MENTION_KEY, keys)
 
     def test_idempotent_one_row(self):
         ensure_default_workflows(self.project)
@@ -230,28 +219,25 @@ class ListMaterializesTests(TestCase):
 
     def test_every_default_is_listed_without_any_connection(self):
         # The listing is the discovery surface: a project with nothing connected still
-        # sees every card, "varic in Slack" included (2026-09-02).
+        # sees every card.
         rows = self.client.get(f'{BASE}/definitions/?project_id={self.project.id}').json()
         defaults = [r for r in rows if r.get('kind') == 'default']
         self.assertEqual(
             sorted(r['name'] for r in defaults),
-            ['Debug a report', 'Fix PR comments', 'Review PR', 'Varic Pointer', 'varic in Slack'],
+            ['Debug a report', 'Fix PR comments', 'Review PR', 'Varic Pointer'],
         )
         for r in defaults:
             self.assertFalse(r['deletable'])
             self.assertTrue(r['is_active'])
 
-    def test_slack_default_is_listed_the_same_once_connected(self):
+    def test_a_slack_row_an_older_build_left_is_hidden(self):
         Connection.objects.create(
             workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
         )
+        ensure_default_workflows(self.project, include_deprecated=True)  # the older build
         rows = self.client.get(f'{BASE}/definitions/?project_id={self.project.id}').json()
-        defaults = [r for r in rows if r.get('kind') == 'default']
-        self.assertEqual(len(defaults), 5)  # + "Debug a report" (cloud only)
-        slack = [r for r in defaults if r['name'] == 'varic in Slack']
-        self.assertEqual(len(slack), 1)
-        self.assertFalse(slack[0]['deletable'])
-        self.assertTrue(slack[0]['is_active'])
+        self.assertNotIn('varic in Slack', [r['name'] for r in rows])
+        self.assertEqual(len([r for r in rows if r.get('kind') == 'default']), 4)
 
 
 class AnthropicKeyFallbackTests(TestCase):
@@ -316,10 +302,9 @@ class MentionAutoMaterializesTests(TestCase):
         conn.secret_config = {'bot_token': 'xoxb-1'}
         conn.save()
 
-    def test_mention_fires_default_even_if_never_listed(self):
+    def test_a_mention_never_materializes_or_fires_the_deprecated_seed(self):
         from ..tasks import process_slack_mention
 
-        # no workflow rows exist yet for this project
         self.assertEqual(WorkflowDefinition.objects.filter(project=self.project).count(), 0)
         event = {
             'team_id': 'T1',
@@ -334,12 +319,21 @@ class MentionAutoMaterializesTests(TestCase):
             patch('agentbuilder.tasks.run_workflow_task') as run,
         ):
             C.return_value.replies.return_value = []
-            process_slack_mention(event)
-        # the default got materialized AND fired
-        self.assertEqual(
-            WorkflowDefinition.objects.filter(
-                project=self.project, seed_key=SLACK_MENTION_KEY
-            ).count(),
-            1,
+            out = process_slack_mention(event)
+        self.assertEqual(out, 'fired none')
+        self.assertFalse(
+            WorkflowDefinition.objects.filter(project=self.project, seed_key=SLACK_MENTION_KEY)
         )
-        run.delay.assert_called_once()
+        run.delay.assert_not_called()
+
+    def test_a_slack_row_an_older_build_left_never_fires(self):
+        from ..tasks import process_slack_mention
+
+        ensure_default_workflows(self.project, include_deprecated=True)
+        event = {'team_id': 'T1', 'channel': 'C1', 'ts': '9', 'user': 'U1', 'text': '@varic hi'}
+        with (
+            patch('agentbuilder.slack.SlackClient') as C,
+            patch('agentbuilder.tasks.run_workflow_task'),
+        ):
+            C.return_value.replies.return_value = []
+            self.assertEqual(process_slack_mention(event), 'fired none')

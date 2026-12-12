@@ -305,6 +305,7 @@ def _voice_token_auth(request):
 from . import chat_input as api_chat_input  # noqa: E402, F401
 from . import chat_modes as api_chat_modes  # noqa: E402, F401
 from . import chat_tools as api_chat_tools  # noqa: E402, F401
+from . import core_accounts as api_core_accounts  # noqa: E402, F401
 from . import core_chat as api_core_chat  # noqa: E402, F401
 from . import core_credentials as api_core_credentials  # noqa: E402, F401
 from . import core_harness as api_core_harness  # noqa: E402, F401
@@ -321,6 +322,7 @@ from . import tickets as api_tickets  # noqa: E402, F401
 from . import streams as api_streams  # noqa: E402, F401
 from . import streams_adopt as api_streams_adopt  # noqa: E402, F401
 from . import delivery as api_delivery  # noqa: E402, F401
+from . import deliver_as as api_deliver_as  # noqa: E402, F401
 from . import projects as api_projects  # noqa: E402, F401
 from . import conversations as api_conversations  # noqa: E402, F401
 from . import workspaces as api_workspaces  # noqa: E402, F401
@@ -379,6 +381,7 @@ from . import conversations_workspace as api_conversations_workspace  # noqa: E4
 from . import my_harness as api_my_harness  # noqa: E402, F401
 from . import provider_models as api_provider_models  # noqa: E402, F401
 from . import change_password as api_change_password  # noqa: E402, F401
+from . import invite_join as api_invite_join  # noqa: E402, F401
 
 # isort: on
 
@@ -467,12 +470,10 @@ from .core_tickets import _WARN_BARE, _allocate_ticket_id  # noqa: E402, F401
 from .core_tickets import _create_ticket_with_unique_id  # noqa: E402, F401
 from .core_tickets import _latest_pr_urls, _notes_with_guardrail, _ticket_to_row  # noqa: E402, F401
 from .core_tickets import lint_ticket_spec  # noqa: E402, F401
-from .extract_prompts import EXTRACT_SINGLE_TICKET_PROMPT  # noqa: E402, F401
-from .extract_prompts import PLAN_SOURCE_BLOCK  # noqa: E402, F401
+from .extract_prompts import EXTRACT_SINGLE_TICKET_PROMPT, PLAN_SOURCE_BLOCK  # noqa: E402, F401
 from .extract_prompts import TICKET_EXTRACTION_LIST_PROMPT  # noqa: E402, F401
 from .extract_prompts import TICKET_EXTRACTION_PROMPT  # noqa: E402, F401
-from .extract_prompts import _extraction_system_prompt  # noqa: E402, F401
-from .extract_prompts import _knowledge_prompt_suffix  # noqa: E402, F401
+from .extract_prompts import _extraction_system_prompt, _knowledge_prompt_suffix  # noqa: E402, F401
 from .extract_prompts import _notes_with_spec_warnings, _prereq_candidates  # noqa: E402, F401
 from .feedback import FEEDBACK_LOGS_MAX_CHARS, VALID_FEEDBACK_STATUSES  # noqa: E402, F401
 from .feedback import VALID_FEEDBACK_TYPES  # noqa: E402, F401

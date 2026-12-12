@@ -407,7 +407,7 @@ class Inbox:
     def consent(self, argv, verdict, reason):  # noqa: ARG002
         """`SetupShell`'s consent: True / False, or None when the person has not answered."""
         text, key = ' '.join(argv), grant_key(argv, root=self.root, env=self.env)
-        sticky = self.sticky.get(text, '')
+        sticky, rec = self.sticky.get(text) or ('', 'no')
         if sticky:
             # A script this setup wrote with a line that asks: its exact command, every time.
             key = text
@@ -437,7 +437,7 @@ class Inbox:
         value = self.ask(
             sticky or whose or permission_question(argv, where=self.where),
             options=('yes', 'no'),
-            recommended='no' if sticky else recommends(argv, root=self.root),
+            recommended=rec if sticky else recommends(argv, root=self.root),
             kind='permission',
             name=text,
             key=key,

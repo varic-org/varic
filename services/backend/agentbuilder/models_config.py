@@ -132,6 +132,39 @@ class Connection(TimestampedModel):
         return f'Connection {self.pk} {self.integration}:{self.name!r}'
 
 
+class McpOAuthClient(TimestampedModel):
+    """One dynamic client registration (RFC 7591) at an MCP sign-in server, cached for the
+    whole install: every connection that signs in to `issuer` from `redirect_uri` shares it.
+    Not workspace-scoped on purpose — a registration names varic, not a person, and holds no
+    grant. `created_at` is when it was registered. A server that later answers
+    `invalid_client` has forgotten it: the row is deleted and registered again
+    (`agentbuilder.mcp_oauth.store`)."""
+
+    issuer = models.URLField(max_length=500)
+    redirect_uri = models.URLField(max_length=500)
+    client_id = models.CharField(max_length=300)
+    #: Only when the server insisted on a confidential client; varic asks for a public one.
+    client_secret_enc = models.BinaryField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['issuer', 'redirect_uri'], name='one_mcp_client_per_redirect'
+            )
+        ]
+
+    @property
+    def client_secret(self):
+        return decrypt(bytes(self.client_secret_enc)) if self.client_secret_enc else None
+
+    @client_secret.setter
+    def client_secret(self, value):
+        self.client_secret_enc = encrypt(value) if value else None
+
+    def __str__(self):
+        return f'McpOAuthClient {self.issuer} {self.redirect_uri}'
+
+
 class Skill(TimestampedModel):
     """A reusable instruction set ('skill') a user uploads or edits — markdown body
     — that agent nodes select. Workspace-scoped and secret-free: every workflow in the

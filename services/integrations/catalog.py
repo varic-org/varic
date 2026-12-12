@@ -17,5 +17,10 @@ def describe() -> dict:
     engines = [engine_for(i) for i in engine_ids()]
     return {
         'engines': [{'id': e.id, 'name': e.name, 'default_port': e.default_port} for e in engines],
-        'presets': [asdict(preset_for(i)) for i in preset_ids()],
+        'presets': [_preset(preset_for(i)) for i in preset_ids()],
     }
+
+
+def _preset(preset):
+    # A list, not the dataclass's tuple: the answer is JSON on both planes.
+    return {**asdict(preset), 'auth_modes': list(preset.auth_modes)}

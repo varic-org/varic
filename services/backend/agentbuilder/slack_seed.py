@@ -1,4 +1,9 @@
-"""The "varic in Slack" default workflow — the seed graph, split out of default_workflows.
+"""DEPRECATED (2026-12-11) — superseded by the Slack helper agent (`devtools.agents_slack`).
+
+No longer in `default_workflows.DEFAULT_WORKFLOWS`: never materialized into a project, an
+existing row is hidden and never fires. Kept only until the module is removed.
+
+The "varic in Slack" default workflow — the seed graph, split out of default_workflows.
 
 Materialization, the `kind='default'` contract and the get-or-create rule all live in
 `default_workflows`; this module is only the graph that workflow ships as. It is

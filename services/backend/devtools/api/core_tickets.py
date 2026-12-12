@@ -225,7 +225,7 @@ def _ticket_to_row(ticket: DevToolsTicket, facts: dict | None = None) -> TicketR
 
     if facts is None:
         facts = delivery.run_facts([ticket])
-    delivery_state, delivery_note, cost_basis = facts.get(ticket.id, ('', '', ''))
+    fact = facts.get(ticket.id) or delivery.Facts()
     if hasattr(ticket, 'latest_pr_url'):
         pr_url = ticket.latest_pr_url
     else:
@@ -260,9 +260,13 @@ def _ticket_to_row(ticket: DevToolsTicket, facts: dict | None = None) -> TicketR
         created_at=ticket.created_at.isoformat() if ticket.created_at else '',
         plan_id=ticket.plan_id or '',
         built_from_revision=ticket.built_from_revision,
-        delivery_state=delivery_state,
-        delivery_note=delivery_note,
-        cost_basis=cost_basis,
+        delivery_state=fact.state,
+        delivery_note=fact.note,
+        cost_basis=fact.cost_basis,
+        delivery_failure_kind=fact.kind,
+        delivery_server_text=fact.server_text,
+        delivery_tried_name=fact.tried_name,
+        delivery_pending_name=fact.pending_name,
     )
 
 

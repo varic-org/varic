@@ -281,7 +281,7 @@ class DefaultWorkflowProtectionTests(_Base):
             nodes=[{'id': 'trigger', 'type': 'trigger'}],
             edges=[],
             kind=kind,
-            seed_key='slack_mention' if kind == 'default' else '',
+            seed_key='pr_review' if kind == 'default' else '',
         )
 
     def test_default_workflow_delete_is_403(self):

@@ -120,3 +120,11 @@ test('an unreadable address produces no warning — that is the form field’s j
   assert.equal(A.addressWarning('not a url', false), '')
   assert.equal(A.addressWarning('', false), '')
 })
+
+test('Save asks the server about a sign-in only for a typed address with no headers', () => {
+  assert.equal(A.probesBeforeSave(false, '', true), true)
+  assert.equal(A.probesBeforeSave(false, '  ', true), true)
+  assert.equal(A.probesBeforeSave(false, 'Authorization: Bearer x', true), false)
+  assert.equal(A.probesBeforeSave(true, '', true), false)
+  assert.equal(A.probesBeforeSave(false, '', false), false)
+})

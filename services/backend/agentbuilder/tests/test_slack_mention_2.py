@@ -22,8 +22,9 @@ from ..models import Connection, WorkflowDefinition
 class OneMentionStartsOneRunTests(TestCase):
     """`process_slack_mention` fires EVERY active definition in the project whose trigger
     node says `slack.mention`, so a project holding two of them turns one @varic into two
-    runs. A real project did: the seeded "varic in Slack" default, plus a second
-    definition pointed at Slack.
+    runs. A real project did: the (now deprecated) seeded "varic in Slack" default, plus a
+    second definition pointed at Slack. Since 2026-12-11 the seed never claims, so the harness
+    stands a hand-built "Slack handler" in its place (`self.primary`, the lowest id).
 
     The active-run lock (tasks.py) cannot catch this — it queries WorkflowRun rows before
     the dispatch, and both runs are dispatched inside the same call, before either row
@@ -46,8 +47,7 @@ class OneMentionStartsOneRunTests(TestCase):
         )
         self.conn.secret_config = {'bot_token': 'xoxb-1'}
         self.conn.save()
-        # No manual workflow here either: process_slack_mention materializes the defaults,
-        # and "varic in Slack" is the one that fires.
+        self.primary = self._second_slack_definition(name='Slack handler')
 
     def _event(self):
         return {
@@ -110,14 +110,21 @@ class OneMentionStartsOneRunTests(TestCase):
         )
 
     def test_the_only_slack_definition_still_fires(self):
-        """The over-correction guard: with exactly one claimant it must still fire, and it
-        must be the seeded "varic in Slack" default — not nothing, not something else."""
-        from ..default_workflows import SLACK_MENTION_KEY
-
+        """The over-correction guard: with exactly one claimant it must still fire."""
         run = self._mention()
         run.delay.assert_called_once()
-        fired = WorkflowDefinition.objects.get(pk=self._fired(run)[0])
-        self.assertEqual(fired.seed_key, SLACK_MENTION_KEY)
+        self.assertEqual(self._fired(run), [self.primary.id])
+
+    def test_the_deprecated_slack_seed_never_claims(self):
+        """A "varic in Slack" row an older build materialized is active and on slack.mention,
+        and still never answers: Slack is the helper agent's (2026-12-11)."""
+        from ..default_workflows import SLACK_MENTION_KEY, ensure_default_workflows
+
+        ensure_default_workflows(self.project, include_deprecated=True)
+        seeded = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
+        self.assertTrue(seeded.is_active)
+        self.assertEqual(self._fired(self._mention()), [self.primary.id])
+        self.assertEqual(self._posted(), [])  # not a skipped claimant either
 
     def test_a_manual_trigger_default_is_not_fired_by_a_mention(self):
         """ "Debug a report" ships with a `manual` trigger. Built from the real seed, not a
@@ -180,52 +187,13 @@ class OneMentionStartsOneRunTests(TestCase):
         )
 
     def _seeded_slack(self):
-        from ..default_workflows import SLACK_MENTION_KEY
-
-        return WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
+        return self.primary
 
     def _seeded_slack_off(self):
-        """Materialize the defaults and deactivate "varic in Slack", so a later mention has no
-        Slack seed among its claimants. `ensure_default_workflows` re-materializes but does not
-        re-activate, which is what makes this stick through the mention."""
-        from ..default_workflows import ensure_default_workflows
-
-        ensure_default_workflows(self.project)
-        d = self._seeded_slack()
-        d.is_active = False
-        d.save(update_fields=['is_active'])
-        return d
-
-    def test_the_slack_workflow_beats_a_workflow_a_person_built(self):
-        """A mention comes in through Slack, so the workflow built for Slack answers it — even
-        against hand-built workflows, the strongest thing it could be up against.
-
-        BRACKETED on purpose: one human row is created before the seed materializes and one
-        after, so the seed holds neither the lowest nor the highest id, and is neither the
-        oldest nor the newest row. No ordering fallback in either direction can be what picks
-        it — only "the Slack workflow answers Slack" can.
-        """
-        from ..default_workflows import ensure_default_workflows
-
-        older = self._second_slack_definition(name='My older Slack handler')
-        ensure_default_workflows(self.project)
-        seeded = self._seeded_slack()
-        newer = self._second_slack_definition(name='My newer Slack handler')
-        self.assertLess(older.id, seeded.id, 'one hand-built row must sit BELOW the seed')
-        self.assertLess(seeded.id, newer.id, 'and one ABOVE it')
-        self.assertLess(older.created_at, seeded.created_at)
-        self.assertLess(seeded.created_at, newer.created_at)
-        fired = self._fired(self._mention())
-        self.assertEqual(fired, [seeded.id], f'the Slack door went to #{fired} instead')
-
-    def test_the_purpose_built_slack_seed_beats_another_default(self):
-        """The reported case: two `kind=default` rows claim the mention. "varic in Slack"
-        is the one built for it, and it wins even holding the HIGHER id."""
-        debug = self._default_pointed_at_slack()
-        fired = self._fired(self._mention())
-        seeded = self._seeded_slack()
-        self.assertLess(debug.id, seeded.id, 'lowest-id alone must not be able to decide this')
-        self.assertEqual(fired, [seeded.id])
+        """Deactivate the harness's primary handler, so only the rows a test made claim."""
+        self.primary.is_active = False
+        self.primary.save(update_fields=['is_active'])
+        return self.primary
 
     def test_the_thread_is_told_which_ran_and_which_was_skipped(self):
         """Named on both sides, in the words of the Workflows list — "one was skipped" leaves

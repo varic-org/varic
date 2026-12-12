@@ -1,7 +1,7 @@
 import api from './axios'
 
 export * from './connectionTypes'
-import type { Connection, ConnectionIn } from './connectionTypes'
+import type { Connection, ConnectionIn, SignInStart, SignInStartIn, SignInStatusOut } from './connectionTypes'
 import { isWorkspaceScope } from './devtoolsService/chatTypes'
 import type { ChatScope } from './devtoolsService/chatTypes'
 
@@ -54,6 +54,29 @@ export const connectionService = {
     api.post(`${BASE}/${connId}/resolve-conflict/`, { winner_id: winnerId },
       { params: projectId ? { project_id: projectId } : {} })
       .then(r => r.data as Connection),
+
+  // Connect with sign-in (docs/CONTRACT.md M1–M6): the server makes the row if there is none
+  // and answers the vendor's page to send the browser to; the row polls `signInStatus`.
+  signInStart: (body: SignInStartIn): Promise<SignInStart> =>
+    api.post(`${BASE}/oauth/start/`, body).then(r => r.data as SignInStart),
+  signInStatus: (connId: number): Promise<SignInStatusOut> =>
+    api.get(`${BASE}/${connId}/oauth/status/`).then(r => r.data as SignInStatusOut),
+  signOut: (connId: number): Promise<SignInStatusOut> =>
+    api.post(`${BASE}/${connId}/oauth/disconnect/`, {}).then(r => r.data as SignInStatusOut),
+  signInCancel: (connId: number): Promise<SignInStatusOut> =>
+    api.post(`${BASE}/${connId}/oauth/cancel/`, {}).then(r => r.data as SignInStatusOut),
+  /** The callback again, for a system browser that had to sign in here first (/sign-in/finish):
+   *  only the four keys the vendor sent, then `resumed=1` so a second detour is refused. */
+  signInResumeUrl: (search: string): string => {
+    const from = new URLSearchParams(search)
+    const q = new URLSearchParams()
+    for (const k of ['code', 'state', 'iss', 'error']) { const v = from.get(k); if (v) q.set(k, v) }
+    q.set('resumed', '1')
+    return `${BASE}/oauth/callback/?${q.toString()}`
+  },
+  /** Whether the server at `url` asks for a sign-in rather than headers. */
+  signInProbe: (url: string): Promise<boolean> =>
+    api.post(`${BASE}/oauth/probe/`, { url }).then(r => Boolean(r.data?.needs_oauth)),
 
   // "Add to Slack" OAuth — returns the Slack consent URL to navigate to. 503 if OAuth isn't configured.
   slackOAuthStart: (scope: ConnectionScope): Promise<string> =>

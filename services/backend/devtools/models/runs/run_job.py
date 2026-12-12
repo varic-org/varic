@@ -62,6 +62,12 @@ class RunJob(TimestampedModel):
     # status). kind ∈ infra|agent|delivery|timeout; blank on success / old runners.
     error_kind = models.CharField(max_length=20, blank=True, default='')
     error_message = models.TextField(blank=True, default='')
+    # A delivery GitHub refused: why (`runner/push_failure.py` KINDS; '' on an old runner),
+    # GitHub's own words trimmed to read, and the branch name that push used ('' = the
+    # workstream's own).
+    delivery_failure_kind = models.CharField(max_length=32, blank=True, default='')
+    delivery_server_text = models.TextField(blank=True, default='')
+    delivery_tried_name = models.CharField(max_length=200, blank=True, default='')
 
     class Meta:
         ordering = ['-created_at']

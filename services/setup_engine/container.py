@@ -46,9 +46,13 @@ WORKDIR = '/work/app'
 HOME_DIR = '/tmp/home'
 #: corepack's pnpm/yarn shims (`exec_path`), first on every command's PATH.
 BIN_DIR = f'{HOME_DIR}/bin'
-#: Every command's TMPDIR/GOTMPDIR, on HOME's exec tmpfs: `/tmp` is noexec, so pip's build
-#: isolation (a compiled `.so`) and `go run` fail there. A Varic setting, never saved env.
-EXEC_TMP = f'{HOME_DIR}/tmp'
+#: Every command's TMPDIR/GOTMPDIR, on the project's own disk under Varic's throwaway folder
+#: (`.varic-scratch`, which the untracked-file guard ignores): `/tmp` is noexec, so pip's build
+#: isolation (a compiled `.so`) and `go run` fail there, and HOME's tmpfs is 1 GB, which a big
+#: Python install fills (2026-12-10). A Varic setting, never saved env.
+EXEC_TMP = f'{WORKDIR}/.varic-scratch/tmp'
+#: pip's and uv's download caches, beside it on disk for the same reason.
+DISK_CACHE = f'{WORKDIR}/.varic-scratch/cache'
 #: npm's cache, explicitly OFF the read-only root and on the /tmp tmpfs, so it is writable
 #: during the run and gone the moment the container stops.
 NPM_CACHE = '/tmp/npmcache'
@@ -194,6 +198,10 @@ def run_argv(
         f'TMPDIR={EXEC_TMP}',
         '--env',
         f'GOTMPDIR={EXEC_TMP}',
+        '--env',
+        f'PIP_CACHE_DIR={DISK_CACHE}/pip',
+        '--env',
+        f'UV_CACHE_DIR={DISK_CACHE}/uv',
         '--env',
         'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',
         # MEASURED, not defensive: the default is `$HOME/.npm` and a read-only root turns

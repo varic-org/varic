@@ -29,6 +29,7 @@ const react = {
   useMemo(fn, deps) { const s = slot(() => ({})); if (changed(s.deps, deps)) { s.deps = deps; s.value = fn() } return s.value },
   useCallback: (fn, deps) => react.useMemo(() => fn, deps),
   forwardRef: render => props => render(props, null),
+  memo: component => component,
   useEffect(fn, deps) {
     const s = slot(() => ({}))
     if (changed(s.deps, deps)) { s.deps = deps; current.effects.push(() => { s.cleanup?.(); s.cleanup = fn() }) }

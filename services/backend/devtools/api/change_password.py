@@ -4,7 +4,7 @@ Its own module because auth.py sits near the 500-line wall. `router` IS api.py's
 router, so importing this registers the route (see api/__init__.py's tail).
 """
 
-from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -39,7 +39,9 @@ def change_password(request, data: ChangePasswordRequest):
     except ValueError:
         pass  # key expired or culled mid-request: nothing to give back
     try:
-        validate_password(data.new_password, user=user)
+        # Compare against the address only: the validator checks username first and
+        # would say "username" to someone who only ever typed an email.
+        validate_password(data.new_password, user=get_user_model()(email=user.email))
     except DjangoValidationError as e:
         raise HttpError(400, ' '.join(e.messages))
     user.set_password(data.new_password)

@@ -122,10 +122,12 @@ export function prRefRepoMismatch(parsed: ReturnType<typeof parsePrRef>, connRep
   return !!(parsed?.repo && connRepo && parsed.repo.toLowerCase() !== connRepo.toLowerCase())
 }
 
-export const TRIGGER_OPTIONS = [
+export const TRIGGER_OPTIONS: { key: string; opt: string; label: string; sub: string; deprecated?: boolean }[] = [
   { key: 'pr.opened', opt: 'A PR is opened', label: 'When a PR is opened', sub: 'GitHub · pr.opened' },
   { key: 'pr.review_requested', opt: 'I am assigned as a reviewer', label: 'When I am assigned as a reviewer', sub: 'GitHub · review_requested' },
-  { key: 'slack.mention', opt: '@varic is mentioned in Slack', label: 'When @varic is mentioned in Slack', sub: 'Slack · mention' },
+  // DEPRECATED 2026-12-11 — Slack is answered by the Slack helper agent, not a workflow. Kept
+  // so a graph already on it still renders; the picker never offers it (`deprecated`).
+  { key: 'slack.mention', opt: '@varic is mentioned in Slack', label: 'When @varic is mentioned in Slack', sub: 'Slack · mention', deprecated: true },
   { key: 'cron', opt: 'On a schedule (cron)', label: 'On a schedule', sub: 'Schedule · cron' },
   { key: 'manual', opt: 'Manually', label: 'Run manually', sub: 'Manual' },
   { key: 'manual.pr', opt: 'Manually, for a PR', label: 'Run manually · PR #', sub: 'Manual · pr_number' },

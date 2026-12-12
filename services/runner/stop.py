@@ -31,7 +31,7 @@ _ASKED: dict = {}
 # A job with no finished ticket whose every blocked ticket ended one of these ways did
 # not finish, even if the CLI committed first. ('infra' with a commit is only ever an
 # ended run: a worker that fails by itself is BLOCKED because it committed nothing.)
-_ENDED_KINDS = (supervise.STOPPED, supervise.STALLED, supervise.PROVIDER)
+_ENDED_KINDS = (supervise.STOPPED, supervise.STALLED, supervise.PROVIDER, supervise.OOM)
 
 
 def poll_seconds() -> float:

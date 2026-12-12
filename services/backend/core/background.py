@@ -240,6 +240,6 @@ def _call(task, args, kwargs):
     finally:
         connections.close_all()
     took = time.monotonic() - started
-    level = logging.WARNING if took > SLOW_SECONDS else logging.INFO
+    level = logging.WARNING if took > SLOW_SECONDS else logging.DEBUG
     log.log(level, '[%s] task %s done in %.2fs', thread, name, took)
     return None

@@ -33,6 +33,17 @@ def _signame(n: int) -> str:
         return f'SIG{n}'
 
 
+def memory_text(raw: str) -> str:
+    """systemd's MemoryMax bytes as '5G' / '12.5G' / '768M'; '' for infinity or unknown."""
+    if not str(raw).isdigit():
+        return ''
+    n = int(raw)
+    for unit, size in (('G', 1024**3), ('M', 1024**2)):
+        if n >= size:
+            return f'{round(n / size, 1):g}{unit}'
+    return f'{n}B'
+
+
 PURGE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'varic_box_purge.sh')
 UNIT_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'varic_box_unit.sh')
 UNIT_HELPER = '/opt/varic-box/runner/bin/varic-box-unit'
@@ -53,7 +64,13 @@ def _quoted(value) -> str:
 class SystemdLauncher:
     ENV_DIR = '/etc/varic-box-runner'
     LOG_DIR = '/var/log/varic-box'
+    CGROUP_ROOT = '/sys/fs/cgroup'
+    SLICE = 'varic-box.slice'
     repos_dir = '/var/lib/varic-runner/repos'
+
+    def __init__(self):
+        # The runners slice's oom_kill count when each unit started (None: unreadable).
+        self._oom_base: dict = {}
 
     def _env_path(self, work_id) -> str:
         return os.path.join(self.ENV_DIR, f'{int(work_id)}.env')
@@ -86,14 +103,26 @@ class SystemdLauncher:
         with os.fdopen(fd, 'w') as fh:
             fh.writelines(f'{k}={_quoted(v)}\n' for k, v in env.items())
         os.replace(tmp, path)
+        self._oom_base[int(work_id)] = self._slice_oom_kills()
         self._unit('start', work_id)
+
+    def _slice_oom_kills(self) -> int | None:
+        """The slice's memory.events oom_kill: it counts a kill in any runner unit and outlives
+        the unit, so it is still there to read once the unit is gone."""
+        out = self._ctl('show', self.SLICE, '-p', 'ControlGroup', check=False).stdout
+        path = out.strip().partition('=')[2]
+        try:
+            with open(os.path.join(self.CGROUP_ROOT, path.lstrip('/'), 'memory.events')) as fh:
+                return next(int(ln.split()[1]) for ln in fh if ln.startswith('oom_kill '))
+        except (OSError, StopIteration, ValueError, IndexError):
+            return None
 
     def _show(self, work_id) -> dict:
         out = self._ctl(
             'show',
             unit_name(work_id),
             '-p',
-            'ActiveState,ExecMainCode,ExecMainStatus',
+            'ActiveState,ExecMainCode,ExecMainStatus,Result,MemoryMax',
             check=False,
         ).stdout
         return dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
@@ -110,6 +139,28 @@ class SystemdLauncher:
         if shown.get('ExecMainCode') in ('2', '3'):
             return None, _signame(status)
         return status, ''
+
+    def oom(self, work_id) -> str | None:
+        """None unless the kernel killed the unit for memory; then its MemoryMax as a person
+        writes it ('' when unlimited). Read before `cleanup`: its reset-failed wipes Result.
+
+        Under OOMPolicy=stop systemd says so (Result=oom-kill). Under OOMPolicy=continue it
+        never does: a main process the kernel OOM-killed reads Result=signal, status 9
+        (measured, systemd 249). There, a SIGKILLed runner while the slice's oom_kill count
+        rose since its start is the OOM; with no start count (adopted after an agent restart,
+        or no cgroup v2) nothing is claimed.
+
+        The count is the slice's, shared by every runner: runner A SIGKILLed for another reason
+        while runner B was OOM-killed is named OOM too. A host-wide OOM kill in the slice also
+        counts, so then "(limit X)" names a limit that was not the one hit."""
+        shown = self._show(work_id)
+        killed = shown.get('ExecMainCode') in ('2', '3') and shown.get('ExecMainStatus') == '9'
+        base = self._oom_base.get(int(work_id))
+        if shown.get('Result') == 'oom-kill' or (
+            killed and base is not None and (self._slice_oom_kills() or 0) > base
+        ):
+            return memory_text(shown.get('MemoryMax', ''))
+        return None
 
     def stop(self, work_id) -> None:
         self._unit('stop', work_id, check=False)
@@ -145,6 +196,7 @@ class SystemdLauncher:
         return _purged(['sudo', '-n', '-u', 'varic-runner', helper, slug], slug, self.repos_dir)
 
     def cleanup(self, work_id) -> None:
+        self._oom_base.pop(int(work_id), None)
         try:
             os.unlink(self._env_path(work_id))
         except FileNotFoundError:
@@ -244,6 +296,11 @@ class SubprocessLauncher:
         if code > 128:
             return None, _signame(code - 128)
         return code, ''
+
+    def oom(self, work_id) -> None:
+        """No cgroup of its own to ask: a SIGKILL here is reported as a SIGKILL, never guessed
+        to be memory."""
+        return None
 
     def stop(self, work_id) -> None:
         self._stopping.setdefault(int(work_id), time.monotonic())

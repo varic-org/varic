@@ -39,6 +39,8 @@ export interface RowLineProps {
   dimmed?: boolean
   /** A deep link named this row. */
   focused?: boolean
+  /** The sentence changes on its own (a sign-in in progress): a polite live region. */
+  live?: boolean
   /** The primary control and the kebab, in that order. */
   actions: ReactNode
   /** A confirm or a form, on its own line under the row. */
@@ -46,7 +48,7 @@ export interface RowLineProps {
 }
 
 export function RowLine({
-  markId, tone, title, type, sentence, sentenceColor, dimmed, focused, actions, children,
+  markId, tone, title, type, sentence, sentenceColor, dimmed, focused, live, actions, children,
 }: RowLineProps) {
   const sentenceId = useId()
   // A group named by its credential and described by its sentence, so its buttons (Turn on,
@@ -62,7 +64,8 @@ export function RowLine({
             {title}
             {type ? <Text as="span" fontWeight="400" color="fg.muted"> · {type}</Text> : null}
           </Text>
-          <Text id={sentenceId} textStyle="caption" color={sentenceColor} mt="2px" truncate>
+          <Text id={sentenceId} textStyle="caption" color={sentenceColor} mt="2px" truncate
+            role={live ? 'status' : undefined} aria-live={live ? 'polite' : undefined}>
             {sentence}
           </Text>
         </Box>

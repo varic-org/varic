@@ -399,8 +399,73 @@ EOF
 }
 
 # ── box runner units: user, directories, slice, template, sudoers ─────────────
+# Every runner together gets what this box's RAM leaves after the agent's own MEMORY_MAX and a
+# reserve for the OS (1/8 of RAM, at least 1G). A fixed 5G OOM-killed a ticket's build on a
+# 15G box with 14G free. Floor: the old 5G, so a small box is never tighter than before --
+# but never more than RAM less 1G, and never under 512M. VARIC_BOX_MEMORY_MAX overrides it.
+MEMINFO="/proc/meminfo"
+SLICE_DROPIN="/etc/systemd/system/varic-box.slice.d"
+RUNNER_DROPIN="/etc/systemd/system/varic-box-runner@.service.d"
+# A size systemd's MemoryMax= reads. The agent's cap may also be a share of RAM.
+BOX_SIZE_RE='[0-9]+(\.[0-9]+)?[KMGT]?|infinity'
+AGENT_SIZE_RE='[0-9]+(\.[0-9]+)?[KMGT%]?|infinity'
+
+# A value in host.env; empty when it, or the file, is not there.
+stored() { $SUDO sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 || true; }
+
+# MEMORY_MAX (the agent's) and BOX_MEMORY_MAX (the runners', empty = sized from RAM): the env
+# var when given, else what an earlier install kept in host.env, so a plain `upgrade` keeps it.
+memory_settings() {
+  MEMORY_MAX="${VARIC_HOST_MEMORY_MAX:-$(stored VARIC_HOST_MEMORY_MAX)}"
+  MEMORY_MAX="${MEMORY_MAX:-3G}"
+  BOX_MEMORY_MAX="${VARIC_BOX_MEMORY_MAX:-$(stored VARIC_BOX_MEMORY_MAX)}"
+  if ! printf '%s' "$MEMORY_MAX" | grep -Eqx "$AGENT_SIZE_RE"; then
+    bad "VARIC_HOST_MEMORY_MAX=$MEMORY_MAX is not a memory size (like 3G, 1536M or 25%)"; exit 2
+  fi
+  if [ -n "$BOX_MEMORY_MAX" ] && ! printf '%s' "$BOX_MEMORY_MAX" | grep -Eqx "$BOX_SIZE_RE"; then
+    bad "VARIC_BOX_MEMORY_MAX=$BOX_MEMORY_MAX is not a memory size (like 8G, 1536M or infinity)"; exit 2
+  fi
+}
+
+# Writes an explicitly given VARIC_HOST_MEMORY_MAX / VARIC_BOX_MEMORY_MAX into host.env.
+# Rewritten through tee, so the file keeps its mode and owner.
+keep_memory_settings() {
+  local key val rest
+  for key in VARIC_HOST_MEMORY_MAX VARIC_BOX_MEMORY_MAX; do
+    val="${!key:-}"
+    [ -n "$val" ] || continue
+    rest="$($SUDO grep -v "^$key=" "$ENV_FILE" || true)"
+    { [ -z "$rest" ] || printf '%s\n' "$rest"; printf '%s=%s\n' "$key" "$val"; } \
+      | $SUDO tee "$ENV_FILE" >/dev/null
+  done
+}
+
+# A systemd size in MiB ($2: RAM in MiB, for a percentage); empty for infinity.
+size_mib() {
+  awk -v s="$1" -v t="$2" 'BEGIN {
+    if (s == "infinity") exit
+    u = toupper(substr(s, length(s))); n = s + 0
+    m = u == "T" ? 1048576 : u == "G" ? 1024 : u == "M" ? 1 : u == "K" ? 1 / 1024 : u == "%" ? t / 100 : 1 / 1048576
+    printf "%d\n", n * m }'
+}
+
+box_memory_max() {
+  if [ -n "$BOX_MEMORY_MAX" ]; then echo "$BOX_MEMORY_MAX"; return; fi
+  local total agent reserve cap floor
+  total=$(( $(awk '/^MemTotal:/ {print $2}' "$MEMINFO") / 1024 ))
+  agent="$(size_mib "$MEMORY_MAX" "$total")"
+  agent="${agent:-3072}"  # an unlimited agent: count the default it would otherwise have
+  reserve=$(( total / 8 )); [ "$reserve" -lt 1024 ] && reserve=1024
+  cap=$(( total - agent - reserve ))
+  floor=5120; [ "$floor" -gt $(( total - 1024 )) ] && floor=$(( total - 1024 ))
+  [ "$cap" -lt "$floor" ] && cap=$floor
+  [ "$cap" -lt 512 ] && cap=512
+  echo "${cap}M"
+}
+
 phase_boxrunner() {
   say "the runner's user, slice, unit template and sudoers"
+  memory_settings
   # The agent's group owns the env directory below, so it must exist first.
   id "$AGENT_USER" >/dev/null 2>&1 || $SUDO useradd --system --create-home --shell /usr/sbin/nologin "$AGENT_USER"
   id "$RUNNER_USER" >/dev/null 2>&1 || $SUDO useradd --system --create-home --home-dir "$RUNNER_HOME" \
@@ -420,6 +485,13 @@ phase_boxrunner() {
   $SUDO chmod 2750 "$BOX_LOG_DIR"
   $SUDO install -m 644 "$_HERE/../deploy/varic-box.slice" /etc/systemd/system/varic-box.slice
   $SUDO install -m 644 "$_HERE/../deploy/varic-box-runner@.service" /etc/systemd/system/varic-box-runner@.service
+  # Drop-ins, not an edited copy: the static files stay what is in the repo. The runner unit
+  # gets the slice's cap, so neither can hold memory the other cannot use.
+  local box_mem=""
+  box_mem="$(box_memory_max)"
+  $SUDO mkdir -p "$SLICE_DROPIN" "$RUNNER_DROPIN"
+  printf '[Slice]\nMemoryMax=%s\n' "$box_mem" | $SUDO tee "$SLICE_DROPIN/memory.conf" >/dev/null
+  printf '[Service]\nMemoryMax=%s\n' "$box_mem" | $SUDO tee "$RUNNER_DROPIN/memory.conf" >/dev/null
   local tmp=""
   tmp="$(mktemp)"
   cp "$_HERE/../deploy/sudoers.d-varic-host" "$tmp"
@@ -430,8 +502,9 @@ phase_boxrunner() {
     rm -f "$tmp"; bad "sudoers.d-varic-host does not parse — not installed"; exit 1
   fi
   rm -f "$tmp"
+  # daemon-reload re-applies a loaded unit's cgroup limits, so a live slice takes the new cap.
   $SUDO systemctl daemon-reload
-  ok "varic-box-runner@ template + varic-box.slice"
+  ok "varic-box-runner@ template + varic-box.slice (runners share $box_mem)"
   # The varic server shares this machine: its guard (selfhost/box_isolation.sh) now covers
   # the two users just made, not only the containers.
   if [ -x "$ISOLATION" ]; then
@@ -483,6 +556,7 @@ phase_images() {
 # ── user + unit ───────────────────────────────────────────────────────────────
 phase_unit() {
   say "user, config and the systemd unit"
+  memory_settings
   id "$AGENT_USER" >/dev/null 2>&1 || $SUDO useradd --system --create-home --shell /usr/sbin/nologin "$AGENT_USER"
   # docker needs group membership; podman is rootless and does not.
   if command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
@@ -527,6 +601,7 @@ EOF
     echo "OTEL_EXPORTER_OTLP_ENDPOINT=$OTEL_ENDPOINT" | $SUDO tee -a "$ENV_FILE" >/dev/null
     ok "agent traces go to $OTEL_ENDPOINT"
   fi
+  keep_memory_settings
 
   $SUDO tee "$UNIT" >/dev/null <<EOF
 [Unit]
@@ -705,6 +780,11 @@ phase_verify() {
     || { bad "varic-box-runner@.service missing"; fail=1; }
   [ -f /etc/systemd/system/varic-box.slice ] && ok "varic-box.slice" \
     || { bad "varic-box.slice missing"; fail=1; }
+  if [ -f "$SLICE_DROPIN/memory.conf" ] && [ -f "$RUNNER_DROPIN/memory.conf" ]; then
+    ok "runners share $(sed -n 's/^MemoryMax=//p' "$SLICE_DROPIN/memory.conf") of memory"
+  else
+    bad "the runners' memory cap is not sized for this worker — re-run upgrade"; fail=1
+  fi
   if $SUDO test -f "$SUDOERS" && $SUDO visudo -cf "$SUDOERS" >/dev/null 2>&1; then
     ok "$SUDOERS parses"
   else

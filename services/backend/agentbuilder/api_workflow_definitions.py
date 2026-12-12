@@ -72,13 +72,14 @@ def create_definition(request, data: WorkflowDefIn):
 @router.get('/definitions/', response=list[WorkflowDefRow])
 def list_definitions(request, project_id: int):
     project = aw._get_project(request, project_id)
-    # Predefined system workflows materialize on first view. All four are ungated —
-    # "varic in Slack" included, since 2026-09-02 — so every project lists every
-    # default regardless of which integrations it has connected.
-    from .default_workflows import ensure_default_workflows
+    # Predefined system workflows materialize on first view, ungated. A DEPRECATED seed an
+    # older build materialized ("varic in Slack") is hidden — Slack is the helper agent's.
+    from .default_workflows import ensure_default_workflows, is_deprecated_seed
 
     ensure_default_workflows(project)
-    defs = list(WorkflowDefinition.objects.filter(project=project))
+    defs = [
+        d for d in WorkflowDefinition.objects.filter(project=project) if not is_deprecated_seed(d)
+    ]
     # Latest run per definition, one query: order by (definition, -created_at) and keep
     # the first row seen for each definition_id. node_runs are prefetched for the summary.
     # The same single pass collects each definition's last ≤8 statuses (newest-first

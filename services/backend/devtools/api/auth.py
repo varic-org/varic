@@ -12,15 +12,13 @@ import secrets
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as auth_login
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.middleware.csrf import get_token
 from ninja.errors import HttpError
-from ninja.utils import check_csrf
 
 from .. import api, setup_flag
-from ..models import EmailVerification, WorkspaceInvite, WorkspaceMembership
+from ..models import EmailVerification, WorkspaceInvite
 from ..schemas import (
     CloudSessionOut,
     LoginRequest,
@@ -29,26 +27,18 @@ from ..schemas import (
     UserOut,
     VerifyEmailRequest,
 )
+from .core_accounts import (
+    admitted_by_staff,
+    create_account,
+    issue_verification,
+    open_session,
+    require_csrf,
+)
 
 router = api.router
 
 
 # ── Auth endpoints ─────────────────────────────────────────────────────────────
-
-
-def _require_csrf(request) -> None:
-    """CSRF gate for the two endpoints that cannot use SessionAuth's built-in one.
-
-    login/logout are `auth=None` by necessity — you have no session yet, or you are
-    throwing it away — and django-ninja only runs the CSRF check inside an auth
-    class. Without this they stay the one pair of unprotected mutations: a hostile
-    page could log you OUT, or silently log you IN to an account it controls so
-    your next actions land in someone else's workspace.
-
-    Callers get a token from GET /csrf/ (or any safe API read) first.
-    """
-    if check_csrf(request) is not None:
-        raise HttpError(403, 'CSRF check failed')
 
 
 @router.get('/csrf/', auth=None)
@@ -64,7 +54,7 @@ def csrf_bootstrap(request):
 
 @router.post('/login/', response={200: UserOut, 401: None}, auth=None)
 def login(request, data: LoginRequest):
-    _require_csrf(request)
+    require_csrf(request)
     # `email=` and NOT `username=`, deliberately. Passing the address as `username`
     # would let ModelBackend answer after EmailBackend refused an ambiguous address
     # — and since usernames now ARE emails, that is exactly the coin-flip between
@@ -75,12 +65,7 @@ def login(request, data: LoginRequest):
         # One answer for every failure. "No such address" and "wrong password" must
         # be indistinguishable or this endpoint enumerates who has an account here.
         return 401, None
-    auth_login(request, user)
-    # auth_login rotates the CSRF token; ask for the new one so CsrfViewMiddleware
-    # writes the cookie on THIS response. The desktop orchestrator captures its
-    # cloud session straight from these Set-Cookie headers, so if the token isn't
-    # issued here it never learns one and every desktop→cloud mutation 403s.
-    get_token(request)
+    open_session(request, user)
     return 200, UserOut(
         id=user.id, username=user.username, email=user.email, is_staff=user.is_staff
     )
@@ -111,7 +96,7 @@ def logout(request):
     # auth=None is kept deliberately: an already-expired session must still be able
     # to log out cleanly (a 401 here would just confuse the SPA). The CSRF token is
     # what makes it un-forgeable, and an expired session still carries one.
-    _require_csrf(request)
+    require_csrf(request)
     from django.contrib.auth import logout as auth_logout
 
     auth_logout(request)
@@ -231,60 +216,9 @@ def _email_bypass() -> bool:
     return bool(getattr(s, 'VARIC_DEV_EMAIL_CODE', '')) and s.DEBUG
 
 
-def _issue_verification(user, email: str) -> 'EmailVerification':
-    from django.conf import settings as dj_settings
-
-    # Never reissue against an address that is already proved. update_or_create
-    # applies `defaults` on UPDATE as well as CREATE, so the `verified_at: None`
-    # below would CLEAR the proof — meaning a resend un-verified a verified account,
-    # and anything that called this merely to read the state destroyed it.
-    proved = EmailVerification.objects.filter(user=user, email=email).first()
-    if proved is not None and proved.is_verified:
-        proved.just_sent = False
-        return proved
-    code = (
-        dj_settings.VARIC_DEV_EMAIL_CODE
-        if api._email_bypass()
-        else f'{secrets.randbelow(1000000):06d}'
-    )
-    ev, _ = EmailVerification.objects.update_or_create(
-        user=user,
-        defaults={
-            'email': email,
-            'code': code,
-            'token': secrets.token_urlsafe(32),
-            'verified_at': None,
-            'attempts': 0,
-        },
-    )
-    from .. import mailer
-
-    sent = False
-    if mailer.is_configured():
-        link = f'{dj_settings.PUBLIC_APP_URL}/verify-email?token={ev.token}'
-        # Best-effort: a provider outage must not fail a signup that already
-        # succeeded. The account exists and /verify-email/resend/ is the recovery.
-        sent = mailer.send_verification_email(email, code, link)
-    if not sent:
-        # Also after a FAILED send: a broken provider must not lock a new user out, and
-        # this line is the installer's recovery hint (`varic logs backend | grep code=`).
-        api.logger.info('email verification for %s: code=%s', email, code)
-    # Carried on the instance rather than the row: whether THIS attempt was accepted
-    # is about the request, not durable state, and a resend re-answers it.
-    ev.just_sent = sent
-    return ev
-
-
-def _admitted_by_staff(invite: WorkspaceInvite) -> bool:
-    by, owner = invite.created_by, invite.workspace.created_by
-    return bool((by and by.is_staff) or (owner and owner.is_staff))
-
-
 @router.post('/signup/', response={200: SignupOut, 400: None, 403: dict}, auth=None)
 def signup(request, data: SignupRequest):
-    _require_csrf(request)
-    from django.contrib.auth.password_validation import validate_password
-
+    require_csrf(request)
     # Late-bound for the same reason projects.py does it: workspaces.py is a route
     # module, and api/__init__.py's tail IS the route-registration order — this module
     # is imported before it, so a top-level import would drag its routes forward.
@@ -316,7 +250,7 @@ def signup(request, data: SignupRequest):
     # Invite-only means a SERVER ADMIN admits people: anyone can own a workspace and
     # mint invites for it, so an invite counts only if a staff user sent it or it is for
     # a workspace a staff user created. Same 403 as no invite — no account leak.
-    if invite_only and invite is not None and not _admitted_by_staff(invite):
+    if invite_only and invite is not None and not admitted_by_staff(invite):
         invite = None
     if invite is None and invite_only:
         return 403, {
@@ -332,13 +266,6 @@ def signup(request, data: SignupRequest):
     # this the create below is an IntegrityError, i.e. a 500 on the front door.
     if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
         raise HttpError(400, 'That email is already registered. Sign in instead.')
-    try:
-        validate_password(data.password or '')
-    except DjangoValidationError as e:
-        raise HttpError(400, ' '.join(e.messages))
-
-    # username IS the email. Deriving one from the local part is what made accounts
-    # un-signin-able: the person typed an address, Django looked up `alice`.
     # ONE TRANSACTION FOR THE WHOLE ACCOUNT. The user row, the verification, the
     # redeemed invite and the personal workspace commit together or not at all.
     # They used to close after _issue_verification, which meant a failure in the
@@ -347,36 +274,15 @@ def signup(request, data: SignupRequest):
     # registered. Sign in instead." An account that exists, owns nothing, and can
     # never be signed up again is a front door nobody can open.
     with transaction.atomic():
-        user = User.objects.create_user(username=email, email=email, password=data.password)
+        user, ev = create_account(email, data.password, invite)
         # Redeem the invitation the link carried. Until now this field was accepted and
         # silently discarded, so an invited person created an account in NO workspace and
         # was told it worked.
         if invite is not None:
-            from django.utils import timezone
-
-            WorkspaceMembership.objects.get_or_create(
-                workspace_id=invite.workspace_id,
-                user=user,
-                defaults={
-                    'role': WorkspaceMembership.Role.MEMBER,
-                    'status': WorkspaceMembership.Status.ACTIVE,
-                    'invited_by': invite.created_by,
-                },
-            )
-            invite.accepted_at = timezone.now()
-            invite.save(update_fields=['accepted_at', 'updated_at'])
-        if invite is not None and invite_only:
-            # A staff-admitted token reached this address, so the address is proved. Not
-            # in open mode: there any user can mint an invite to an address they don't
-            # control and copy the link, which would be a verified account for free.
-            ev = EmailVerification.objects.create(
-                user=user,
-                email=email,
-                token=secrets.token_urlsafe(32),
-                verified_at=invite.accepted_at,
-            )
-        else:
-            ev = _issue_verification(user, email)
+            try:
+                invite.redeem(user)
+            except WorkspaceInvite.Gone:
+                raise HttpError(400, 'That invitation is no longer valid.')
         # Every new account owns a workspace, so nobody is met by a create-or-join fork
         # before they can do anything. NOT for a redeemed invite: the invitee's home is
         # the team that invited them, and a second personal workspace would put a chooser
@@ -385,20 +291,8 @@ def signup(request, data: SignupRequest):
     # Sign them in, OUTSIDE the transaction — it writes a session, not account rows.
     # Without it the very next call — verifying the address we just mailed them about —
     # 401s, and the mandatory-session gate bounces a user who has been an account holder
-    # for one millisecond straight back to /login. `backend` is named explicitly because
-    # create_user does not go through authenticate(), so there is nothing to infer from.
-    auth_login(request, user, backend='devtools.auth_backends.EmailBackend')
-    # AFTER auth_login, never before. django.contrib.auth.login() cycle_key()s a fresh
-    # anonymous session (data survives) but FLUSHes when the session already holds a
-    # DIFFERENT authenticated user — signing up in a browser someone else is signed into.
-    # Verified by moving this line above the call: the plain signup test stays green and
-    # only the over-another-session one goes red, which is the shape of bug that
-    # reproduces on a colleague's laptop and nowhere else.
-    if ws is not None:
-        request.session['active_workspace_id'] = ws.id
-    # auth_login rotates the CSRF token; ask for the new one so CsrfViewMiddleware
-    # writes the cookie on THIS response — same reason login() does it.
-    get_token(request)
+    # for one millisecond straight back to /login.
+    open_session(request, user, ws.id if ws is not None else None)
     return SignupOut(
         id=user.id,
         username=user.username,
@@ -438,7 +332,7 @@ def verify_email(request, data: VerifyEmailRequest):
 
 @router.post('/verify-email/resend/', response=SignupOut)
 def resend_verification(request):
-    ev = _issue_verification(request.user, request.user.email)
+    ev = issue_verification(request.user, request.user.email)
     return SignupOut(
         id=request.user.id,
         username=request.user.username,

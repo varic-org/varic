@@ -58,6 +58,8 @@ PROGRAM = (
     'etc/systemd/system/varic-host-agent.service',
     'etc/systemd/system/varic-box-runner@.service',
     'etc/systemd/system/varic-box.slice',
+    'etc/systemd/system/varic-box-runner@.service.d/memory.conf',
+    'etc/systemd/system/varic-box.slice.d/memory.conf',
     'etc/systemd/system/varic-cage-egress.service',
     'usr/local/sbin/varic-cage-egress',
     'etc/sudoers.d/varic-host',
@@ -348,6 +350,8 @@ class InStepWithTheInstaller(unittest.TestCase):
         named = {
             '/etc/systemd/system/varic-box-runner@.service',
             '/etc/systemd/system/varic-box.slice',
+            'SLICE_DROPIN="/etc/systemd/system/varic-box.slice.d"',
+            'RUNNER_DROPIN="/etc/systemd/system/varic-box-runner@.service.d"',
             '/usr/local/sbin/varic-cage-egress',
             '/usr/local/bin/varic-box',
             'UNIT="/etc/systemd/system/varic-host-agent.service"',

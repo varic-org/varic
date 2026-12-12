@@ -32,7 +32,7 @@ from devtools.factories import public_dns
 
 from .. import default_workflows, tool_catalog
 from ..agent_sources import USE_PROJECT_SOURCES, project_sources, wants_sources
-from ..default_workflows import DEFAULT_WORKFLOWS
+from ..default_workflows import DEFAULT_WORKFLOWS, DEPRECATED_WORKFLOWS
 from ..fixtures import project_for
 from ..models import Connection
 
@@ -58,7 +58,7 @@ class TheSwitchIsOnForEverySeededAgentStepTests(SimpleTestCase):
     """R325 v2 (D3): on by default for EVERY agent step in every shipped seed."""
 
     def _steps(self):
-        for tpl in DEFAULT_WORKFLOWS:
+        for tpl in DEFAULT_WORKFLOWS + DEPRECATED_WORKFLOWS:
             for n in tpl['nodes']:
                 yield f'{tpl["seed_key"]}/{n["id"]}', n
 

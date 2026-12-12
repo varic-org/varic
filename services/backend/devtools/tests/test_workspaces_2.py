@@ -80,7 +80,10 @@ class WorkspaceRosterAndInviteTest(TestCase):
         self.client.force_login(self.admin)
         r = self._invite(['new@acme.com', 'member@acme.com', 'not-an-email'])
         self.assertEqual(r.status_code, 200)
-        self.assertEqual([i['email'] for i in r.json()], ['new@acme.com'])
+        self.assertEqual([i['email'] for i in r.json()['invited']], ['new@acme.com'])
+        self.assertEqual(
+            [s['reason'] for s in r.json()['skipped']], ['already_member', 'invalid_email']
+        )
 
     def test_an_invitation_shows_up_as_pending(self):
         self.client.force_login(self.admin)
@@ -226,7 +229,7 @@ class InviteLinkTest(TestCase):
 
     def test_create_returns_the_link_the_invite_page_redeems(self):
         r = self._invite(['new@acme.com'])
-        self.assertEqual(r.json()[0]['invite_url'], self._link('new@acme.com'))
+        self.assertEqual(r.json()['invited'][0]['invite_url'], self._link('new@acme.com'))
 
     def test_an_admin_sees_each_pending_link_on_the_roster(self):
         self._invite(['pending@acme.com'])

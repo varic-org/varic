@@ -64,6 +64,11 @@ def report_jobs(
             if err:
                 payload['error_kind'] = err[0]
                 payload['error_message'] = main._redact_secrets(err[1])[:2000]
+            if err and len(err) > 2:
+                # What GitHub refused, and its words (`push_failure`). Additive; an older
+                # control plane ignores both.
+                payload['delivery_failure_kind'] = err[2]
+                payload['delivery_server_text'] = err[3]
         lesson_ids = recalled.get(tid) if tid else None
         if lesson_ids:
             payload['recalled_lesson_ids'] = lesson_ids

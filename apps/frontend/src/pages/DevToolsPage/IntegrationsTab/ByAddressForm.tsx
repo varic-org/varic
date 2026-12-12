@@ -14,7 +14,7 @@ import { useState } from 'react'
 import { Box, Button, Field, Flex, Input, PasswordInput, Text, Textarea, VendorMark } from '@varic/ui'
 import { ChevronLeft } from '@varic/ui/icons'
 import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
-import { addressProblem, addressWarning } from './byAddress'
+import { addressProblem, addressWarning, probesBeforeSave } from './byAddress'
 import { presetHeaders, tokenHelp, tokenProblem } from './browse'
 
 export interface ByAddressFormProps {
@@ -35,10 +35,22 @@ export interface ByAddressFormProps {
   onCancel: () => void
   /** `preset` is the id the address came from, or '' — it lands beside `url` on the row. */
   onSubmit: (name: string, url: string, headers: string, preset: string) => void
+  /** Inside a sign-in pane's "Use a token instead": no heading of its own, and Save is not
+   *  the screen's primary — Connect is. */
+  embedded?: boolean
+  /** Asked before a blank form saves with no headers: does this server want a sign-in? */
+  onProbe?: (url: string) => Promise<boolean>
+  /** Connect with sign-in, offered in place of the headers box when the probe said so. */
+  onConnect?: (name: string, url: string) => void
+}
+
+function hostOf(url: string): string {
+  try { return new URL(url.trim()).host } catch { return 'This server' }
 }
 
 export function ByAddressForm({
   runsOnThisMachine, busy, error, preset = null, onStartBlank, onBack, onCancel, onSubmit,
+  embedded = false, onProbe, onConnect,
 }: ByAddressFormProps) {
   const [name, setName] = useState(preset?.name ?? '')
   const [url, setUrl] = useState(preset?.url ?? '')
@@ -47,10 +59,15 @@ export function ByAddressForm({
   const [nameError, setNameError] = useState('')
   const [urlError, setUrlError] = useState('')
   const [tokenMissing, setTokenMissing] = useState('')
+  // The server answered with a sign-in challenge: Connect replaces the headers box until the
+  // address changes or the person asks for headers after all.
+  const [signIn, setSignIn] = useState(false)
+  const [probing, setProbing] = useState(false)
+  const changeUrl = (v: string) => { setUrl(v); setSignIn(false) }
 
   const warning = addressWarning(url, runsOnThisMachine)
 
-  const submit = () => {
+  const submit = async () => {
     const cleanName = name.trim()
     const cleanUrl = url.trim()
     setNameError(cleanName ? '' : 'Give the connection a name.')
@@ -78,25 +95,36 @@ export function ByAddressForm({
     const badToken = preset ? tokenProblem(preset, token) : ''
     setTokenMissing(badToken)
     if (!cleanName || badUrl || badToken) return
+    if (signIn && onConnect) { onConnect(cleanName, cleanUrl); return }
+    if (onProbe && probesBeforeSave(Boolean(preset), headers, Boolean(onConnect))) {
+      setProbing(true)
+      const asks = await onProbe(cleanUrl).catch(() => false)
+      setProbing(false)
+      if (asks) { setSignIn(true); return }
+    }
     onSubmit(cleanName, cleanUrl, preset ? presetHeaders(preset, token) : headers, preset?.id ?? '')
   }
 
   return (
     <Box>
-      {onBack && (
+      {!embedded && onBack && (
         <Button variant="plain" onClick={onBack} disabled={busy}
           display="inline-flex" alignItems="center" gap="6px"
           textStyle="caption" color="fg.muted" mb="14px" _hover={{ color: 'fg.default' }}>
           <ChevronLeft size={14} /> Browse connections
         </Button>
       )}
-      <Text textStyle="h2" color="fg.default" mb="4px">Add MCP server</Text>
-      <Text textStyle="bodySmall" color="fg.muted" mb="20px" lineHeight="1.5">
-        The address of a running MCP server. varic saves it, with any headers, and a step can
-        ask it while it runs.
-      </Text>
+      {!embedded && (
+        <>
+          <Text textStyle="h2" color="fg.default" mb="4px">Add MCP server</Text>
+          <Text textStyle="bodySmall" color="fg.muted" mb="20px" lineHeight="1.5">
+            The address of a running MCP server. varic saves it, with any headers, and a step can
+            ask it while it runs.
+          </Text>
+        </>
+      )}
 
-      {preset && (
+      {preset && !embedded && (
         <Flex align="center" gap="8px" mb="18px" mt="-6px">
           <VendorMark id={preset.id} size={20} tone="default" />
           <Text textStyle="caption" color="fg.muted">Starting from {preset.name}</Text>
@@ -115,7 +143,7 @@ export function ByAddressForm({
         </Field>
         <Field label="Address" errorText={urlError} invalid={Boolean(urlError)} required
           helperText={preset?.address_help}>
-          <Input value={url} onChange={e => setUrl(e.target.value)} disabled={busy}
+          <Input value={url} onChange={e => changeUrl(e.target.value)} disabled={busy}
             placeholder="https://logs.acme.com/mcp" autoComplete="off" spellCheck={false}
             w="100%" />
         </Field>
@@ -132,6 +160,16 @@ export function ByAddressForm({
             <PasswordInput value={token} onChange={e => setToken(e.target.value)} disabled={busy}
               toggleLabel="token" w="100%" />
           </Field>
+        ) : signIn ? (
+          <Box mt="-8px">
+            <Text textStyle="caption" color="fg.muted" lineHeight="1.5">
+              {hostOf(url)} asks you to sign in on its own page.
+            </Text>
+            <Button variant="plain" size="sm" onClick={() => setSignIn(false)} disabled={busy}
+              textStyle="caption" color="accent.solid" fontWeight="500" px="0" h="auto" minH="0" mt="6px">
+              Use headers instead
+            </Button>
+          </Box>
         ) : (
           <>
             <Field label="Headers (optional) — one per line, Name: value">
@@ -152,10 +190,18 @@ export function ByAddressForm({
       )}
 
       <Flex gap="8px" mt="24px">
-        <Button variant="solid" size="sm" loading={busy} disabled={busy} onClick={submit}>
-          Save
+        <Button variant={embedded ? 'outline' : 'solid'} size="sm" loading={busy || probing}
+          disabled={busy || probing} onClick={() => { void submit() }}
+          aria-label={signIn ? `Connect ${name.trim() || hostOf(url)} (opens your browser)` : undefined}>
+          {signIn ? 'Connect' : 'Save'}
         </Button>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
+        {!embedded && <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>}
+        {embedded && onStartBlank && (
+          <Button variant="plain" size="sm" onClick={onStartBlank} disabled={busy}
+            textStyle="caption" color="accent.solid" fontWeight="500" px="0" h="auto" minH="0" alignSelf="center">
+            Start blank instead
+          </Button>
+        )}
       </Flex>
     </Box>
   )

@@ -10,6 +10,7 @@ import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
 import type { CatalogEntry } from './catalog'
 import { GROUP_COPY } from './groups'
+import { connectionService } from '../../../services/connectionService'
 import { ByAddressForm } from './ByAddressForm'
 import { InstallForm } from './InstallForm'
 
@@ -33,13 +34,15 @@ export interface AddDialogProps {
   /** Save a server this project gave the ADDRESS of. A different write from `onInstall`:
    *  there is no card, no fields and no vendor — just a name, a URL and headers. */
   onInstallByAddress: (name: string, url: string, headers: string) => void
+  /** The address asked for a sign-in: connect it that way instead. */
+  onConnectByAddress: (name: string, url: string) => void
   /** `Project.execution_mode === 'local'` — whether this project's RUNS happen on this
    *  machine. See `addressWarning` for why this is not the tab's `isLocal`. */
   runsOnThisMachine: boolean
 }
 
 export function AddDialog({
-  door, onClose, busy, error, engines, onInstall, onInstallByAddress, runsOnThisMachine,
+  door, onClose, busy, error, engines, onInstall, onInstallByAddress, onConnectByAddress, runsOnThisMachine,
 }: AddDialogProps) {
   // NAMED AFTER THE DOOR THAT OPENED IT, never after the card: the Data door adds "a
   // database", and a form titled with one vendor's name reads as if that vendor were the
@@ -61,6 +64,8 @@ export function AddDialog({
             error={error}
             onCancel={onClose}
             onSubmit={onInstallByAddress}
+            onProbe={connectionService.signInProbe}
+            onConnect={onConnectByAddress}
           />
         )}
         {door?.kind === 'form' && (

@@ -16,6 +16,7 @@ from .. import default_workflows
 from ..default_workflows import (
     _LENSES,
     DEFAULT_WORKFLOWS,
+    DEPRECATED_WORKFLOWS,
     SLACK_MENTION_KEY,
     _nodes_for_seed,
     ensure_default_workflows,
@@ -43,7 +44,7 @@ def _cfg(d, node_id):
 
 
 def _seeded(project, seed_key):
-    tpl = next(t for t in DEFAULT_WORKFLOWS if t['seed_key'] == seed_key)
+    tpl = next(t for t in DEFAULT_WORKFLOWS + DEPRECATED_WORKFLOWS if t['seed_key'] == seed_key)
     return {n['id']: n for n in _nodes_for_seed(tpl['nodes'], project)}
 
 
@@ -64,7 +65,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         User = get_user_model()
         self.user = User.objects.create_user(username='dev', password='pw')
         self.project = project_for(self.user, name='p')
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
 
     def _old_row(self, seed_key, legacy=None, customized=False):
         """The row as an OLD seed materialized it: every agent node switch-less, and the
@@ -103,7 +104,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
                         self.assertNotEqual(
                             _cfg(d, nid), _seeded(self.project, seed_key)[nid]['config']['cfg']
                         )
-                        ensure_default_workflows(self.project)
+                        ensure_default_workflows(self.project, include_deprecated=True)
                         d.refresh_from_db()
                         want = _seeded(self.project, seed_key)[nid]['config']
                         self.assertEqual(_cfg(d, nid), want['cfg'])
@@ -156,7 +157,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         cfg = dict(_seeded(self.project, SLACK_MENTION_KEY)['respond']['config']['cfg'])
         cfg['instructions'], cfg['input'] = _RESPOND_V5, '{{ start.text }}'
         d = self._stopped_at(SLACK_MENTION_KEY, 'respond', cfg)
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         got = _cfg(d, 'respond')
         self.assertEqual(got['instructions'], _RESPOND_INSTRUCTIONS)
@@ -179,7 +180,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         old = LEGACY_AGENT_CFGS[SLACK_MENTION_KEY]['respond'][-1]
         d = self._old_row(SLACK_MENTION_KEY, {'respond': old})
         with self.assertLogs('varic.agentbuilder', level='INFO') as logs:
-            ensure_default_workflows(self.project)
+            ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         respond = next(n for n in d.nodes if n['id'] == 'respond')
         self.assertEqual(respond['config']['cfg']['use_project_sources'], 'true')
@@ -202,7 +203,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
     def test_every_seeded_agent_step_on_every_default_is_reached(self):
         for tpl in DEFAULT_WORKFLOWS:
             self._old_row(tpl['seed_key'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         for d in WorkflowDefinition.objects.filter(project=self.project, kind='default'):
             for n in d.nodes:
                 if n['type'] == 'agent':
@@ -224,7 +225,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         old['instructions'] += '.'
         d = self._old_row(SLACK_MENTION_KEY, {'respond': old}, customized=True)
         before = _cfg(d, 'respond')
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         # not one byte of the user's node moved — not the brief, not the tool, not the
         # output contract the current seed would have handed it. Named on the BRIEF rather
@@ -245,7 +246,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
             if n['id'] == 'respond':
                 n['config']['cfg']['use_project_sources'] = ''
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual(_cfg(d, 'respond')['use_project_sources'], '')
 
@@ -253,10 +254,10 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         self._old_row(
             SLACK_MENTION_KEY, {'respond': LEGACY_AGENT_CFGS[SLACK_MENTION_KEY]['respond'][-1]}
         )
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         once = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
         with self.assertNoLogs('varic.agentbuilder', level='INFO'):
-            ensure_default_workflows(self.project)
+            ensure_default_workflows(self.project, include_deprecated=True)
         twice = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
         self.assertEqual(once.nodes, twice.nodes)
         self.assertEqual(once.version, twice.version)
@@ -264,7 +265,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
     def test_the_upgrade_bumps_updated_at(self):
         d = self._old_row(SLACK_MENTION_KEY)
         before = WorkflowDefinition.objects.get(pk=d.pk).updated_at
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         self.assertGreater(WorkflowDefinition.objects.get(pk=d.pk).updated_at, before)
 
     def test_a_human_save_between_the_read_and_the_write_wins(self):
@@ -286,7 +287,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
             patch.object(default_workflows, '_upgrade_seeded_agent_steps', racing),
             self.assertNoLogs('varic.agentbuilder', level='INFO'),
         ):
-            ensure_default_workflows(self.project)
+            ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual(d.nodes, mine, "the human's save was overwritten")
 
@@ -306,7 +307,7 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
         User = get_user_model()
         self.user = User.objects.create_user(username='dev', password='pw')
         self.project = project_for(self.user, name='p')
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
 
     def _shipped_before_list_files(self, seed_key=SLACK_MENTION_KEY, tools='["read_file"]'):
         """The row as a project seeded before this change holds it — every agent step's
@@ -324,7 +325,7 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
 
     def test_an_existing_row_gains_the_listing_it_was_never_seeded_with(self):
         d = self._shipped_before_list_files()
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         for nid in ('respond', 'summarize', 'dar_investigate'):
             self.assertEqual(_cfg(d, nid)['tools'], '["read_file","list_files"]', nid)
@@ -332,7 +333,7 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
     def test_it_reaches_every_default_that_reads_the_repo(self):
         for tpl in DEFAULT_WORKFLOWS:
             self._shipped_before_list_files(tpl['seed_key'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         for tpl in DEFAULT_WORKFLOWS:
             d = WorkflowDefinition.objects.get(project=self.project, seed_key=tpl['seed_key'])
             for n in d.nodes:
@@ -358,7 +359,7 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
             for n in d.nodes
         ]
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project)
+        ensure_default_workflows(self.project, include_deprecated=True)
         d.refresh_from_db()
         self.assertEqual(_cfg(d, 'respond')['tools'], '["read_file","list_files"]')
         self.assertEqual(_cfg(d, 'respond')['on_failure'], 'continue')
@@ -375,6 +376,6 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
             with self.subTest(tools=hand):
                 d = self._shipped_before_list_files(tools=hand)
                 before = _cfg(d, 'respond')
-                ensure_default_workflows(self.project)
+                ensure_default_workflows(self.project, include_deprecated=True)
                 d.refresh_from_db()
                 self.assertEqual(_cfg(d, 'respond'), before)

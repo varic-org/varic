@@ -157,8 +157,12 @@ class IntegrationsTest(IntegrationsCase):
         )
         dialog = self.open_browse()
         dialog.get_by_role('button', name=re.compile(r'^Sentry')).click()
-        # The same form, started from the preset.
-        self.expect(dialog.get_by_text('Starting from Sentry', exact=False)).to_be_visible()
+        # Sentry offers sign-in first; the token form is one click away.
+        self.expect(
+            dialog.get_by_role('button', name='Connect Sentry (opens your browser)')
+        ).to_be_visible()
+        dialog.get_by_role('button', name='Use a token instead').click()
+        # The same form, started from the preset (the pane's header already names Sentry).
         self.expect(dialog.get_by_role('button', name='Start blank instead')).to_be_visible()
         self.expect(
             dialog.get_by_role('button', name=re.compile(r'Browse connections'))
@@ -174,7 +178,8 @@ class IntegrationsTest(IntegrationsCase):
         self.expect(token).to_be_visible()
         self.expect(
             dialog.get_by_text(
-                'Sentry → Settings → Auth Tokens. Needs org:read and project:read. Stored as a '
+                'Sentry → Account Settings → Personal Tokens. Needs org:read and project:read. '
+                'Stored as a '
                 'secret and never shown again.'
             )
         ).to_be_visible()
@@ -243,6 +248,7 @@ class IntegrationsTest(IntegrationsCase):
     def test_start_blank_instead_is_the_blank_form_with_the_headers_box(self):
         dialog = self.open_browse()
         dialog.get_by_role('button', name=re.compile(r'^Sentry')).click()
+        dialog.get_by_role('button', name='Use a token instead').click()
         self.expect(dialog.get_by_label(re.compile(r'^Sentry auth token'))).to_be_visible()
         dialog.get_by_role('button', name='Start blank instead').click()
         self.expect(dialog.get_by_text('Starting from', exact=False)).to_have_count(0)

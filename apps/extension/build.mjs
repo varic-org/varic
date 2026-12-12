@@ -181,9 +181,9 @@ writeFileSync(join(out, 'build-meta.json'), JSON.stringify({ version: manifest.v
 
 console.log(`built ${manifest.name} ${manifest.version} -> dist/  (lane: ${LANE}, no server: chosen in the panel)`)
 
-// --zip: the shippable artifact. There is no Chrome Web Store listing, so the only way a
-// tester installs this is Load unpacked from an unzipped folder — which means the ZIP IS THE
-// RELEASE and its filename is the only label anyone will read. Lane and version are both in
+// --zip: the server's test build. A tester installs it with Load unpacked from an unzipped
+// folder, so its filename is the only label anyone will read. (Not the Chrome Web Store
+// upload: the store wants manifest.json at the zip's root, built as in full-deploy.md.) Lane and version are both in
 // the name on purpose: a build pointed at the wrong backend looks identical once unzipped.
 if (process.argv.includes('--zip')) {
   const lane = (env.label || 'production').toLowerCase()

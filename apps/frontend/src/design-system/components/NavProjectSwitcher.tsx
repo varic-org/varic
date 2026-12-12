@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Flex, Menu } from '@varic/ui'
+import { Box, Button, Flex, Menu } from '@varic/ui'
 import { ChevronDown, Check } from '@varic/ui/icons'
 import { colors } from '..'
 import { devtoolsService } from '../../services'
@@ -29,7 +29,7 @@ export default function NavProjectSwitcher({ projectId }: { projectId: number })
   if (!current) return null
 
   return (
-    <Flex align="center" gap="10px">
+    <Flex align="center" gap="10px" minW="0">
       <Menu>
         <Menu.Trigger asChild>
           <Button
@@ -44,10 +44,11 @@ export default function NavProjectSwitcher({ projectId }: { projectId: number })
             display="inline-flex"
             alignItems="center"
             gap="6px"
+            minW="0"
             color={colors.text}
             _hover={{ bg: colors.sectionBg }}
           >
-            {current.name}
+            <Box as="span" truncate>{current.name}</Box>
             <ChevronDown size={12} color={colors.muted} />
           </Button>
         </Menu.Trigger>

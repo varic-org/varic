@@ -60,13 +60,24 @@ if [ "${FORCE_BUNDLE:-0}" != 1 ] && [ -f "$BIN" ] && [ "$(sha "$BIN")" = "${!EXE
   exit 0
 fi
 
+# Windows runners may lack unzip (2026-12-11: GitHub's image dropped it); PowerShell always has
+# Expand-Archive.
+unzip_here() {  # archive -- unpacked into the current directory
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$1"
+  else
+    powershell.exe -NoProfile -NonInteractive -Command \
+      "\$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath '$1' -DestinationPath . -Force"
+  fi
+}
+
 rm -rf "$STAGE_DIR" "$OUT_DIR"
 mkdir -p "$STAGE_DIR" "$OUT_DIR"
 echo "Downloading $ASSET (mise $MISE_VERSION) ..."
 curl -fsSL -o "$STAGE_DIR/$ASSET" "$RELEASE/$ASSET"
 check "$STAGE_DIR/$ASSET" "MISE_SHA256_$PIN_SUFFIX"
 if [ "$OS" = windows ]; then
-  (cd "$STAGE_DIR" && unzip -q "$ASSET")
+  (cd "$STAGE_DIR" && unzip_here "$ASSET")
   mv "$STAGE_DIR/mise/bin/mise.exe" "$BIN"
 else
   mv "$STAGE_DIR/$ASSET" "$BIN"

@@ -18,15 +18,17 @@ setUpModule = isolate_module_home
 class ExecTmpTest(unittest.TestCase):
     def test_every_command_builds_in_an_exec_tmp_not_the_noexec_slash_tmp(self):
         # A test box: /tmp is noexec, so pip build isolation's numpy .so and `go run` failed and
-        # the agent improvised workarounds into the runbook. TMPDIR/GOTMPDIR sit on HOME's exec
-        # tmpfs, and the PATH step makes the folder before any command runs.
+        # the agent improvised workarounds into the runbook. Then HOME's exec tmpfs (1 GB) was
+        # filled by a big pip install (2026-12-10). TMPDIR/GOTMPDIR sit on the project's own
+        # disk, in Varic's throwaway folder, and the PATH step makes it before any command runs.
         with _enabled():
             argv = _cage('/srv/checkout').create_argv()
         pairs = {k: v for k, v in _env_pairs(argv) if v is not None}
-        self.assertEqual(pairs['TMPDIR'], '/tmp/home/tmp')
-        self.assertEqual(pairs['GOTMPDIR'], '/tmp/home/tmp')
-        self.assertIn('/tmp/home:rw,exec', ' '.join(argv))
-        self.assertIn('mkdir -p "$1" /tmp/home/tmp', setup_container.PATH_SH)
+        self.assertEqual(pairs['TMPDIR'], '/work/app/.varic-scratch/tmp')
+        self.assertEqual(pairs['GOTMPDIR'], '/work/app/.varic-scratch/tmp')
+        self.assertEqual(pairs['PIP_CACHE_DIR'], '/work/app/.varic-scratch/cache/pip')
+        self.assertIn('/srv/checkout:/work/app:rw', ' '.join(argv))
+        self.assertIn('mkdir -p "$1" /work/app/.varic-scratch/tmp', setup_container.PATH_SH)
 
 
 class SecretsNeverReachTheHostCommandLineTest(unittest.TestCase):
@@ -71,6 +73,8 @@ class SecretsNeverReachTheHostCommandLineTest(unittest.TestCase):
                 'HOME',
                 'TMPDIR',
                 'GOTMPDIR',
+                'PIP_CACHE_DIR',
+                'UV_CACHE_DIR',
                 'COREPACK_ENABLE_DOWNLOAD_PROMPT',
                 'npm_config_cache',
                 'YARN_CACHE_FOLDER',

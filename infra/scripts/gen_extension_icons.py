@@ -6,10 +6,9 @@ WHY A SCRIPT AND NOT FOUR COMMITTED BLOBS NOBODY CAN REDRAW. The mark's vector s
 hand-exported PNGs would be four copies of it that drift the day the brand does, with no way
 to tell which one is stale. Running this reproduces every byte from the vector.
 
-WHITE TILE, #5E5CE6 MARK -- the desktop app icon's pair (gen_desktop_icon.py). The brand is
-flat indigo (packages/ui `brand.solid`): #5E5CE6 on a light ground, #7D7AFF on a dark one. The
-tile is white, so the mark takes the light-ground value: 4.9:1, over the 3:1 WCAG 1.4.11 sets
-for a meaningful graphic. One flat fill at every
+#5E5CE6 TILE, WHITE MARK -- the Slack app icon's pair. The brand is flat indigo (packages/ui
+`brand.solid`): #5E5CE6 on a light ground, #7D7AFF on a dark one. The tile takes the first and
+the mark is white on it: 5.06:1, over the 3:1 WCAG 1.4.11 sets for a meaningful graphic. One flat fill at every
 size -- the brand has no gradient.
 
 Rendered through headless Chromium rather than a rasteriser library: Chromium is what actually
@@ -36,9 +35,9 @@ ROOT = Path(__file__).resolve().parents[2]
 VECTOR = ROOT / 'packages/ui/src/assets/brand/varic-mark.svg'
 OUT_DIR = ROOT / 'apps/extension/icons'
 
-# The desktop app icon's tile and mark, so the toolbar button and the dock icon match.
-TILE = '#FFFFFF'
-MARK = '#5E5CE6'
+# The Slack app icon's tile and mark, so the toolbar button and the panel's logo match it.
+TILE = '#5E5CE6'
+MARK = '#FFFFFF'
 # 22.3% of the edge -- measured off the desktop icon's corner radius, expressed as a ratio so
 # every size gets the same silhouette instead of a radius that looks right at one of them.
 RADIUS_RATIO = 0.223

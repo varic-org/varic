@@ -52,6 +52,14 @@ READ_SECONDS = 300.0
 PROBE_INTERVAL = 5.0
 PROBE_SECONDS = 3.0
 
+#: Every request varic makes to an MCP server or its sign-in server says who it is. Cloudflare
+#: in front of mcp.sentry.dev refuses `Python-urllib/3.x` with a 403; a named client passes.
+USER_AGENT = 'varic (+https://varic.ai)'
+
+#: A 401 whose challenge names protected-resource metadata (RFC 9728) is a server that wants
+#: a sign-in (MCP authorization), not a pasted token that went bad.
+NEEDS_SIGN_IN = 'it needs a sign-in — connect it in Integrations'
+
 
 class SourceDown(Exception):
     """The server is gone, or never answered: `str()` is the drop reason."""
@@ -65,14 +73,19 @@ class SourceTimeout(Exception):
         super().__init__(f'timed out after {seconds:g}s')
 
 
-def describe(exc):
-    """The reason sentence for a transport or protocol failure. Never raises."""
+def describe(exc, credentialed=False):
+    """The reason sentence for a transport or protocol failure. Never raises. `credentialed`:
+    the request carried a stored credential, so a 401 is that credential refused even when
+    the server also offers a sign-in."""
     while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
         exc = exc.exceptions[0]
     import httpx  # lazy: llm_core imports clean on hosts that never dial a source
 
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
+        challenge = exc.response.headers.get('WWW-Authenticate', '')
+        if code == 401 and not credentialed and 'resource_metadata=' in challenge:
+            return NEEDS_SIGN_IN
         if code in (401, 403):
             return f'rejected the stored credential ({code})'
         return f'answered HTTP {code}'
@@ -169,6 +182,7 @@ def _default_client(headers=None, timeout=None, auth=None, pin=None):
     environment proxy carries it elsewhere."""
     import httpx
 
+    headers = {'User-Agent': USER_AGENT, **(headers or {})}
     if pin is None:
         return httpx.AsyncClient(headers=headers, timeout=timeout, auth=auth, follow_redirects=True)
     host, ip = pin
@@ -271,7 +285,7 @@ class McpSession:
                 await self._closed.wait()
         except BaseException as exc:
             try:
-                self.dead_reason = describe(exc)
+                self.dead_reason = describe(exc, credentialed=bool(self.headers))
             except Exception:  # noqa: BLE001 — `ready` must resolve whatever happens
                 self.dead_reason = f'failed: {type(exc).__name__}'
             self._dead.set()

@@ -16,6 +16,7 @@ from ninja.errors import HttpError
 from .. import api, runner_tokens
 from ..models import Workspace, WorkspaceInvite, WorkspaceMembership
 from ..schemas import (
+    InviteBatchOut,
     InviteCreate,
     WorkspaceInviteOut,
     WorkspaceMemberOut,
@@ -207,13 +208,13 @@ INVITES_PER_DAY = 50
 DAY, RESEND = timedelta(days=1), timedelta(hours=1)
 
 
-@router.post('/workspaces/{workspace_id}/invitations/', response=list[WorkspaceInviteOut])
+@router.post('/workspaces/{workspace_id}/invitations/', response=InviteBatchOut)
 def create_invitations(request, workspace_id: int, data: InviteCreate):
     """Invite people by email. One invitation per address, good only for that address.
 
     Partial success is the normal case — one bad address in a paste of six must not
-    lose the other five — so this returns what it created rather than failing the
-    batch, and an address that is already a member is skipped rather than erroring.
+    lose the other five — so this returns what it created AND why each other address
+    was not sent, rather than failing the batch.
     """
     from html import escape
 
@@ -225,8 +226,14 @@ def create_invitations(request, workspace_id: int, data: InviteCreate):
     if not api._email_verified(request.user):
         raise HttpError(403, 'Verify your email address before you invite people.')
     now = timezone.now()
-    sent = WorkspaceInvite.objects.filter(created_by=request.user, updated_at__gte=now - DAY)
+    # Every send is a new row and a revoked one is kept, so this counts mail actually sent:
+    # revoking and re-inviting cannot buy more than the cap.
+    sent = WorkspaceInvite.objects.filter(created_by=request.user, created_at__gte=now - DAY)
     room = max(0, INVITES_PER_DAY - sent.count())
+    # Live = could still be redeemed. A revoked, spent or expired invite never blocks.
+    recent = WorkspaceInvite.objects.filter(
+        revoked=False, accepted_at__isnull=True, expires_at__gt=now, created_at__gte=now - RESEND
+    )
 
     seen_members = set(
         WorkspaceMembership.objects.filter(workspace=ws)
@@ -235,24 +242,39 @@ def create_invitations(request, workspace_id: int, data: InviteCreate):
     )
     seen_members = {e.lower() for e in seen_members if e}
 
-    created = []
-    for raw in (data.emails or [])[:room]:
+    created, skipped = [], []
+    for raw in data.emails or []:
         email = (raw or '').strip().lower()
-        if not email or '@' not in email or email in seen_members:
+        if not email:
+            continue  # a blank line in a paste is not an address
+        if '@' not in email:
+            skipped.append({'email': email, 'reason': 'invalid_email'})
             continue
-        if WorkspaceInvite.objects.filter(email=email, updated_at__gte=now - RESEND).exists():
-            continue  # one invitation an hour per address, from anyone
-        invite, _ = WorkspaceInvite.objects.update_or_create(
+        if email in seen_members:
+            skipped.append({'email': email, 'reason': 'already_member'})
+            continue
+        # One mail an hour per address, from anyone, while that link still works.
+        mine = recent.filter(email=email, workspace=ws).exists()
+        if mine or recent.filter(email=email).exists():
+            skipped.append(
+                {'email': email, 'reason': 'already_invited' if mine else 'recently_invited'}
+            )
+            continue
+        if len(created) >= room:
+            skipped.append({'email': email, 'reason': 'daily_limit'})
+            continue
+        # A re-invite is a NEW row: an earlier unaccepted one here (expired, or older than
+        # the hour) is superseded so its link dies and the roster lists the address once.
+        ws.invites.filter(email=email, revoked=False, accepted_at__isnull=True).update(
+            revoked=True, updated_at=now
+        )
+        invite = WorkspaceInvite.objects.create(
             workspace=ws,
             email=email,
-            accepted_at=None,
-            revoked=False,
-            defaults={
-                'token': secrets.token_urlsafe(32),
-                'created_by': request.user,
-                'expires_at': timezone.now() + timedelta(days=7),
-                'role': WorkspaceMembership.Role.MEMBER,
-            },
+            token=secrets.token_urlsafe(32),
+            created_by=request.user,
+            expires_at=now + timedelta(days=7),
+            role=WorkspaceMembership.Role.MEMBER,
         )
         link, who, name, to = (escape(v) for v in (_invite_link(invite), request.user.username,
                                                    ws.name, email))  # fmt: skip
@@ -270,7 +292,7 @@ def create_invitations(request, workspace_id: int, data: InviteCreate):
             f'expires in 7 days.</p></div>',
         )
         created.append(invite)
-    return [_invite_out(i, is_admin=True) for i in created]
+    return InviteBatchOut(invited=[_invite_out(i, is_admin=True) for i in created], skipped=skipped)
 
 
 def dj_settings_for_invites():
@@ -287,6 +309,7 @@ def revoke_invitation(request, workspace_id: int, invite_id: int):
     invite = WorkspaceInvite.objects.filter(id=invite_id, workspace=ws).first()
     if invite is None:
         return 404, None
+    # Soft: the row still counts toward its sender's daily cap, and is_usable() refuses it.
     invite.revoked = True
     invite.save(update_fields=['revoked', 'updated_at'])
     return 200, None
@@ -299,8 +322,6 @@ def accept_invitation(request, token: str):
     Bound to the address it was sent to: signed in as someone else, this refuses
     rather than quietly joining the wrong account to the workspace.
     """
-    from django.utils import timezone
-
     invite = WorkspaceInvite.objects.filter(token=token).select_related('workspace').first()
     if invite is None or not invite.is_usable():
         raise HttpError(404, 'That invitation is no longer valid.')
@@ -309,18 +330,13 @@ def accept_invitation(request, token: str):
             403,
             f'This invitation was sent to {invite.email}. Sign in as that account to accept it.',
         )
-    with transaction.atomic():
-        m, _ = WorkspaceMembership.objects.update_or_create(
-            workspace=invite.workspace,
-            user=request.user,
-            defaults={
-                'role': WorkspaceMembership.Role.MEMBER,
-                'status': WorkspaceMembership.Status.ACTIVE,
-                'invited_by': invite.created_by,
-            },
-        )
-        invite.accepted_at = timezone.now()
-        invite.save(update_fields=['accepted_at', 'updated_at'])
+    try:
+        with transaction.atomic():
+            m = invite.redeem(request.user)
+    except WorkspaceInvite.Gone:
+        raise HttpError(404, 'That invitation is no longer valid.')  # lost a double submit
+    except WorkspaceInvite.Refused as e:
+        raise HttpError(409, str(e))
     request.session['active_workspace_id'] = invite.workspace_id
     m.workspace = invite.workspace
     return api._membership_out(m, invite.workspace_id)

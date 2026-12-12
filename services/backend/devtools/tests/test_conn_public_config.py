@@ -133,6 +133,21 @@ class EditingAConnectionKeepsItsProvenance(_Base):
         row = self._put(row, {REPO: 'acme/widgets'}, secrets={'token': ''})
         self.assertEqual(row.secret_config['token'], 'ghp_original')
 
+    def test_a_sign_in_survives_a_rename(self):
+        """`auth` and `oauth` are written by the sign-in callback; the form never sends them,
+        and a rename must not turn a signed-in row back into a header row."""
+        url = 'https://mcp.sentry.dev/mcp'
+        signed = {'issuer': 'https://mcp.sentry.dev', 'connected_by_name': 'Asha'}
+        row = Connection(owner=self.project.owner, project=self.project, integration='http',
+                         name='Sentry')  # fmt: skip
+        row.public_config = {'transport': 'http', 'url': url, 'auth': 'oauth', 'oauth': signed}
+        row.secret_config = {'oauth': {'access_token': 'acc', 'refresh_token': 'ref'}}
+        row.save()
+        row = self._put(row, {'transport': 'http', 'url': url, 'auth': 'headers', 'oauth': {}})
+        self.assertEqual(row.public_config['auth'], 'oauth')
+        self.assertEqual(row.public_config['oauth'], signed)
+        self.assertEqual(row.secret_config['oauth']['refresh_token'], 'ref')
+
 
 class ReplacingTheSecretRetiresItsVerdict(_Base):
     """A stamp is about the bytes, not about the row.

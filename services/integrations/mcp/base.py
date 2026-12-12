@@ -15,3 +15,6 @@ class Preset:
     token_prefix: str  # what precedes the token in that header, trailing space included
     token_help: str  # where to mint the token and what it must be allowed to do
     search: str  # lowercase words Browse's search matches
+    #: How a person may connect it: 'oauth' (sign in on the vendor's own page, MCP
+    #: authorization) and/or 'token' (paste one). The first is what the screen offers first.
+    auth_modes: tuple = ('token',)

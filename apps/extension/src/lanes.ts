@@ -11,8 +11,8 @@ declare const __VARIC_LANE__: string
  * The lane's human label — 'LOCAL', 'UAT', or '' for production, straight off
  * `environments.mjs`. Production is deliberately empty: a customer sees no environment chip.
  *
- * SHOWN IN THE PANEL, and that is the whole point. The extension is distributed as a zip
- * people load unpacked, so there is no store version, no auto-update, and nothing else that
- * can answer "which build is this?" when a tester reports something.
+ * SHOWN IN THE PANEL, and that is the whole point. A test build is a zip people load
+ * unpacked, with no auto-update and nothing else that can answer "which build is this?" when
+ * a tester reports something. The Chrome Web Store build is production: no chip.
  */
 export const LANE_LABEL = typeof __VARIC_LANE__ === 'string' ? __VARIC_LANE__ : ''

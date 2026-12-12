@@ -152,3 +152,15 @@ export async function writeByAddress(
     secrets: Object.keys(parsed).length ? { headers: JSON.stringify(parsed) } : {},
   })
 }
+
+/** What a failed press SAYS. A REFUSAL is shown verbatim — the writer would not attempt
+ *  it, so the user has to change something and "try again" is the wrong instruction.
+ *  Anything else is a call that failed, where try-again is the whole of the advice. */
+export function failureText(e: unknown): string {
+  if (e instanceof WriteRefused) return e.message
+  // A 422 is the backend refusing the INPUT in a sentence written for the user (an address a
+  // server cannot reach, a Slack team set by hand): "try again" would hide the one thing to fix.
+  const r = (e as { response?: { status?: number; data?: { detail?: unknown } } }).response
+  if (r?.status === 422 && typeof r.data?.detail === 'string') return r.data.detail
+  return 'Could not save it. Nothing was changed — try again.'
+}

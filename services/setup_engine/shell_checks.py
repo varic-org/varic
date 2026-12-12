@@ -23,20 +23,71 @@ INTERPRETERS = frozenset(
 )
 
 
-def unsafe_env(argv: list) -> str:
-    """Why an `env NAME=value ...` prefix may not run, or ''. A name like NODE_OPTIONS or
-    LD_PRELOAD changes WHAT runs, so it is a program varic has not read."""
+#: Names that only move where a command keeps its files: set for one command they change no
+#: program, so their card recommends yes (2026-12-10: pip filled the cage's 1 GB `/tmp` and the
+#: agent's `env TMPDIR=<project>/.tmp pip install` was refused, ending setup "blocked").
+WHERE_FILES_GO = frozenset({'TMPDIR', 'HOME'})
+
+
+def _split_env(argv: list) -> tuple[list, list]:
+    """`(names, command)` of an `env [-flags] NAME=value ... cmd`; ([], argv) when not one."""
     if os.path.basename(argv[0]) != 'env':
-        return ''
-    for t in argv[1:]:
-        if t.startswith('-'):
+        return [], argv
+    names = []
+    for i, t in enumerate(argv[1:], 1):
+        if t.startswith('-') and not names:
             continue
         name, eq, _ = t.partition('=')
         if not eq:
-            return ''
-        if unsafe_name(name) or not name.replace('_', 'a').isalnum() or name[0].isdigit():
-            return unsafe_name(name) or f'`{name}` is not an environment variable name'
+            return names, argv[i:]
+        names.append(name)
+    return names, []
+
+
+def env_names(argv: list) -> list:
+    """The names an `env NAME=value ... cmd` prefix sets, [] when it is not one."""
+    return _split_env(argv)[0]
+
+
+def unsafe_env(argv: list) -> str:
+    """Why an `env NAME=value ...` prefix needs the person, or ''. A name like NODE_OPTIONS or
+    LD_PRELOAD changes WHAT runs, so it is a program varic has not read."""
+    for name in env_names(argv):
+        if not name.replace('_', 'a').isalnum() or name[0].isdigit():
+            return f'`{name}` is not an environment variable name'
+        if unsafe_name(name):
+            return f'`{name}` changes how this command runs; it is set for this one command only'
     return ''
+
+
+def env_question(argv: list) -> tuple[str, str]:
+    """`(card, recommended)` for an env prefix: what is set, for one command, nothing saved."""
+    names, command = _split_env(argv)
+    rest = ' '.join(command)
+    sets = ', '.join(f'`{n}`' for n in names if unsafe_name(n))
+    card = f'Run `{rest[:60]}` with {sets} changed for this one command? Nothing is saved.'
+    safe = all(n in WHERE_FILES_GO or not unsafe_name(n) for n in names)
+    return card, 'yes' if safe else 'no'
+
+
+def gate(shell, argv: list, verdict: str, reason: str, stop: str, ask: str) -> tuple[str, str]:
+    """A write outside the project is refused; an env prefix that changes how a command runs
+    is asked about every time, never refused unasked. Auto asks only when the card would
+    recommend no (`LD_PRELOAD`): a temp folder or HOME for one command runs, logged as
+    auto-allowed (`Inbox.consent`). A runtime switch the classifier stopped
+    (`GOTOOLCHAIN=auto`) keeps its own reason."""
+    outside = outside_write(shell, argv) if verdict == ask else ''
+    if outside:
+        return stop, outside
+    why = unsafe_env(argv) if verdict != stop else ''
+    if not why:
+        return verdict, reason
+    if why.endswith('not an environment variable name'):
+        return stop, why
+    inbox, question = shell._inbox, env_question(argv)
+    if inbox is not None and not (inbox.auto and question[1] == 'yes'):
+        inbox.sticky[' '.join(argv)] = question
+    return ask, why
 
 
 def drift(guard, entry: dict, allowed: bool) -> tuple[str, dict]:

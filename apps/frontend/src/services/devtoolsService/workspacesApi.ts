@@ -1,7 +1,8 @@
 import api from '../axios'
 import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
 import type { CredentialCheck } from './credentialTypes'
-import type { Workspace, WorkspaceInvitation, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
+import { seedCsrf } from './authApi'
+import type { InviteBatch, InvitePreview, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
 /** One holder's harness here: its name, and whether everything it names can run now. */
 export interface HeldHarness { id: string; name: string; runnable: boolean }
@@ -97,11 +98,12 @@ export const workspacesApi = {
   patchWorkspace: (id: number, data: { name?: string; discoverable?: boolean }): Promise<Workspace> =>
     api.patch(`/api/devtools/workspaces/${id}/`, data).then(r => r.data as Workspace),
   // Admin only, partial success by design: one bad address in a paste of six must
-  // not lose the other five. The response holds ONLY the invitations actually
-  // created — existing members and malformed addresses are skipped silently, so
-  // compare its length against `emails` before reporting "all invited". Max 50.
-  createInvitations: (id: number, emails: string[]): Promise<WorkspaceInvitation[]> =>
-    api.post(`/api/devtools/workspaces/${id}/invitations/`, { emails }).then(r => r.data as WorkspaceInvitation[]),
+  // not lose the other five. `invited` is what was created; `skipped` says why each
+  // other address was not sent.
+  // A backend older than this UI answers with the bare created list: read it as all-sent.
+  createInvitations: (id: number, emails: string[]): Promise<InviteBatch> =>
+    api.post(`/api/devtools/workspaces/${id}/invitations/`, { emails })
+      .then(r => (Array.isArray(r.data) ? { invited: r.data, skipped: [] } : r.data) as InviteBatch),
   revokeInvitation: (id: number, inviteId: number): Promise<void> =>
     api.delete(`/api/devtools/workspaces/${id}/invitations/${inviteId}/`).then(() => undefined),
   // The invitee's own click on an emailed link — not acceptWorkspaceInvite above,
@@ -111,6 +113,16 @@ export const workspacesApi = {
   // the active workspace server-side, so re-read anything scoped to it.
   acceptInvitation: (token: string): Promise<Workspace> =>
     api.post(`/api/devtools/invitations/${encodeURIComponent(token)}/accept/`).then(r => r.data as Workspace),
+  // Public: the invite link's own page reads it signed out. 404 once it is no use.
+  getInvitation: (token: string): Promise<InvitePreview> =>
+    api.get(`/api/devtools/invitations/${encodeURIComponent(token)}/`, { skipAuthRedirect: true })
+      .then(r => r.data as InvitePreview),
+  // Public: creates the account (or checks the existing one's password), joins, signs in.
+  // A wrong password is a 401 that must stay on the page, not bounce to /login.
+  joinInvitation: (token: string, password: string): Promise<Workspace> =>
+    seedCsrf()
+      .then(() => api.post(`/api/devtools/invitations/${encodeURIComponent(token)}/join/`, { password }, { skipAuthRedirect: true }))
+      .then(r => r.data as Workspace),
   // Reversible, unlike removeWorkspaceMember — that difference is the whole point of
   // having both. Admin only; 409 on the last owner. The returned row describes the
   // SUSPENDED member, not the caller's own standing, so refetch the roster instead
