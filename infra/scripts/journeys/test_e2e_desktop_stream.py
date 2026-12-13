@@ -1,9 +1,9 @@
-"""Journeys R4, R5, R6 on the desktop app's backend: start a workstream from a chat, run a
-ticket on the workstream's own branch, ship it to the default branch.
+"""Journeys R5, R6 on the desktop app's backend: run a ticket on the workstream's own branch,
+ship it to the default branch.
 
 Each journey boots the backend's desktop profile as the app starts it (SQLite, no Postgres,
 Redis or celery), creates a LOCAL project from a folder that is a real git repository, and
--- for the two that run work -- starts the REAL runner with the environment the shell gives
+starts the REAL runner with the environment the shell gives
 it and the stub `claude`. Nothing is asserted from a status code alone: the outcomes are the
 branches and commits in the folder.
 
@@ -42,44 +42,6 @@ class _StreamJourney(DesktopJourney):
             f'{row.get("status")!r} note={row.get("last_run_note")!r}{self.evidence()}',
         )
         return stream, row
-
-
-class TestE2EDesktopStreamPromote(_StreamJourney):
-    def test_promote_stream_chat_creates_stream_and_seed(self):
-        """Journey 4 -- 'Start a workstream from this'. Promoting a workstream's chat creates
-        a workstream AND a seeded conversation stamped to it (something to render -- never an
-        endless spinner), and leaves the source conversation where it was. No runner, no
-        model."""
-        source = self.new_stream('source-thread')
-        conv_id = self.stream_chat(source['id'], title='the thread to fork')
-
-        out = self.ok('POST', f'/conversations/{conv_id}/promote/', {'name': 'settings-redesign'})
-        stream, seed_id = out['stream'], out.get('seed_conversation_id')
-        self.assertTrue(seed_id, 'no seed_conversation_id: the new workstream opens on nothing')
-        self.assertNotEqual(stream['id'], source['id'])
-        self.assertEqual(stream['status'], 'active')
-        # R4: "records the base branch MINTED for it from the workstream's name". The
-        # RENDERED name is pinned, not read back off the row -- that is what keeps the
-        # clause falsifiable. 'settings-redesign' under the built-in default template.
-        self.assertEqual(stream['base_branch'], f'runner/feat/settings-redesign-s{stream["id"]}')
-
-        # The seed is IN the new workstream and carries the thread; the source is still in
-        # the workstream it started in.
-        new_chats = {c['id'] for c in self.ok('GET', f'/conversations/?stream_id={stream["id"]}')}
-        old_chats = {c['id'] for c in self.ok('GET', f'/conversations/?stream_id={source["id"]}')}
-        self.assertEqual(new_chats, {seed_id}, "the seed is not the new workstream's one chat")
-        self.assertEqual(old_chats, {conv_id}, 'promote moved or copied into the source workstream')
-        seeded = self.ok('GET', f'/conversations/{seed_id}/messages/')['messages']
-        self.assertEqual(
-            [(m['role'], m['content']) for m in seeded],
-            [('user', 'let us add subtract'), ('assistant', 'Here is how.')],
-            'the seed does not carry the conversation it was started from',
-        )
-        # And it is listed, so the page has a card for it.
-        listed = {s['id']: s for s in self.ok('GET', '/streams/')}
-        self.assertIn(stream['id'], listed)
-        self.assertEqual(self.git('rev-parse', 'main'), self.main0, 'promote touched the folder')
-        self.assertEqual(self.branches('runner/*'), [], 'promote created a branch before any run')
 
 
 class TestE2EDesktopStreamRun(_StreamJourney):

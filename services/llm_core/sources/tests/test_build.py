@@ -18,7 +18,7 @@ import httpx
 
 from .. import build
 from ..loop_thread import SyncSession
-from ..mcp_sdk import McpSession, SourceDown
+from ..mcp_sdk import McpSession, SourceDown, SourceLimited
 
 
 class _Emit:
@@ -93,6 +93,16 @@ class DropAlone(unittest.TestCase):
         finally:
             rt.close()
         self.assertTrue(all(f.closed for f in fakes.values()))
+
+    def test_a_429_at_the_handshake_stays_limited_when_the_caller_reads_limits(self):
+        limited = SourceLimited('answered HTTP 429', 30)
+        with build(_sources('b'), (60, 600, 30), _Emit(), limits=True,
+                   dial=_dial_with({'b': _Async('b', fail=limited)})) as rt:  # fmt: skip
+            self.assertEqual(rt.unreached(), [{'name': 'b', 'reason': 'answered HTTP 429',
+                                               'limited': True, 'retry_after': 30}])  # fmt: skip
+        with build(_sources('b'), (60, 600, 30), _Emit(),
+                   dial=_dial_with({'b': _Async('b', fail=limited)})) as rt:  # fmt: skip
+            self.assertEqual(rt.unreached(), [{'name': 'b', 'reason': 'answered HTTP 429'}])
 
     def test_a_handshake_nobody_finishes_reads_the_sessions_sentence(self):
         async def never(request):

@@ -43,10 +43,22 @@ class AgentTurn(models.Model):
     reply_to = models.JSONField(default=dict, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     ended_at = models.DateTimeField(null=True, blank=True)
+    #: Its source calls (`agents_sources_call`): what the guard remembers of them, their count too
+    #: (`agents_sources_guard`), and when the one running now began (None: none is running).
+    source_guard = models.JSONField(default=dict, blank=True)
+    source_busy_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['id']
-        indexes = [models.Index(fields=['agent', 'session', 'id'], name='agentturn_chat_idx')]
+        indexes = [
+            models.Index(fields=['agent', 'session', 'id'], name='agentturn_chat_idx'),
+            # The one source call running on this server (`agents_sources_call`): few rows.
+            models.Index(
+                fields=['source_busy_at'],
+                condition=models.Q(source_busy_at__isnull=False),
+                name='agentturn_source_busy_idx',
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=['agent', 'session'],

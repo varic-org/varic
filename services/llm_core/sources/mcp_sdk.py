@@ -65,6 +65,27 @@ class SourceDown(Exception):
     """The server is gone, or never answered: `str()` is the drop reason."""
 
 
+class SourceLimited(SourceDown):
+    """The server answered 429: it asks us to slow down, it is not gone. `retry_after` is the
+    seconds its `Retry-After` named, or None."""
+
+    def __init__(self, reason, retry_after=None):
+        self.retry_after = retry_after
+        super().__init__(reason)
+
+
+def _limited(exc, credentialed=False):
+    """`SourceLimited` when `exc` is a 429, else None. Its sentence is `describe`'s."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    import httpx
+
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code != 429:
+        return None
+    wait = str(exc.response.headers.get('Retry-After') or '').strip()
+    return SourceLimited(describe(exc, credentialed), int(wait) if wait.isdecimal() else None)
+
+
 class SourceTimeout(Exception):
     """One call did not answer in time. Not a drop by itself — three in a row is."""
 
@@ -221,6 +242,7 @@ class McpSession:
         self._task = None
         self._closed = None
         self._dead = None
+        self._limit = None
         self._filtered = False
         self.dead_reason = ''
         #: What the server said about itself at `initialize`, or ''. The first line is a
@@ -286,11 +308,12 @@ class McpSession:
         except BaseException as exc:
             try:
                 self.dead_reason = describe(exc, credentialed=bool(self.headers))
+                self._limit = _limited(exc, credentialed=bool(self.headers))
             except Exception:  # noqa: BLE001 — `ready` must resolve whatever happens
                 self.dead_reason = f'failed: {type(exc).__name__}'
             self._dead.set()
             if not ready.done():
-                ready.set_exception(SourceDown(self.dead_reason))
+                ready.set_exception(self._down())
             if isinstance(exc, asyncio.CancelledError):
                 raise
 
@@ -311,11 +334,15 @@ class McpSession:
 
     # ── requests ──────────────────────────────────────────────────────────────
 
+    def _down(self):
+        """Why the transport ended: a 429 stays `SourceLimited`, so it is never read as down."""
+        return self._limit or SourceDown(self.dead_reason)
+
     def _live(self):
         if self._session is None or self._dead is None:
             raise SourceDown('closed')
         if self._dead.is_set():
-            raise SourceDown(self.dead_reason)
+            raise self._down()
         return self._session
 
     async def _race(self, task, seconds):
@@ -355,7 +382,7 @@ class McpSession:
                 if await self._race(task, min(self.probe_interval, remaining)):
                     return task.result()
                 if self._dead.is_set() or not await self._alive():
-                    raise SourceDown(self.dead_reason)
+                    raise self._down()
                 if loop.time() >= deadline:
                     raise SourceTimeout(timeout)
         finally:
@@ -387,7 +414,8 @@ class McpSession:
                 return tools
 
     async def call_tool(self, name, args, timeout):
-        """`(text, is_error)`; raises `SourceTimeout` or `SourceDown`, nothing else."""
+        """`(text, is_error)`; raises `SourceTimeout` or `SourceDown` (`SourceLimited` for a
+        429), nothing else."""
         from mcp.shared.exceptions import McpError
 
         try:

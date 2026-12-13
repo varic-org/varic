@@ -92,13 +92,13 @@ BUILD_S = 1800
 STEP = re.compile(r'^#\d+ \[\d+/\d+\] \S|^STEP \d+/\d+: ')
 
 
-def _build(rt, name, progress):
+def _build(rt, name, progress, *, recipe=None):
     proc = subprocess.Popen([rt.bin, 'build', '-t', name, '-'], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=FLAGS)  # fmt: skip
     timer = threading.Timer(BUILD_S, proc.kill)
     timer.start()
     try:
-        proc.stdin.write(IMAGE_FILE.read_bytes())
+        proc.stdin.write(IMAGE_FILE.read_bytes() if recipe is None else recipe)
         proc.stdin.close()
         tail = []
         for raw in proc.stdout:

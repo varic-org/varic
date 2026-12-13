@@ -39,10 +39,10 @@ UNKNOWN_SOURCE = (
 )
 
 
-def _rows_of(project, workspace):
+def rows_of(project, workspace, consult_only=False):
     from agentbuilder.agent_sources import _rows
 
-    return _rows(project, workspace)
+    return _rows(project, workspace, consult_only)
 
 
 def _mode_of(project) -> str:
@@ -164,7 +164,7 @@ def has_any(project, workspace=None) -> bool:
     whose only connection is a Postgres box can have a number in its answer that came out
     of that box, and the key's absence would say it has nothing to consult.
     """
-    rows = _rows_of(project, workspace)
+    rows = rows_of(project, workspace)
     sources, _unreached = resolve_sources(rows, _mode_of(project), None)
     if sources or chat_db.databases(rows):
         return True
@@ -184,10 +184,34 @@ def databases_for(project, selected, workspace=None):
     every connection, including one added tomorrow; `set()` is the person saying *none*,
     and it leaves nothing to query.
     """
-    rows = _rows_of(project, workspace)
+    rows = rows_of(project, workspace)
     if selected is not None:
         rows = [row for row in rows if str(row['id']) in selected]
     return chat_db.Databases(rows)
+
+
+def departed(rows):
+    """`rows` with each sign-in whose signer left marked (`CONNECTOR_LEFT`); none renewed."""
+    from agentbuilder.mcp_oauth.refresh import fresh
+
+    return fresh(rows, set())
+
+
+def resolve(project, selected, workspace=None, renew=True, rows=None):
+    """`(sources, not_reached)` for the `selected` connection ids (`None`: every one), ready to
+    dial and nothing dialled: sign-ins renewed when due (`renew`), and an address this server
+    may not dial refused. An agent's sources resolve here too (`agents_sources`): it loads its
+    `rows` once, lists them without renewing, and renews only the one it is about to dial."""
+    # Only the ADDRESSED ids go to the resolver: the picker lists databases too, and a
+    # ticked database is queried (`databases_for`), not a source that failed to resolve.
+    from agentbuilder.mcp_oauth.refresh import fresh
+
+    rows = rows_of(project, workspace) if rows is None else rows
+    addressed = addressed_ids(rows, selected)
+    rows = fresh(rows, addressed) if renew else departed(rows)
+    sources, unreached = resolve_sources(rows, _mode_of(project), addressed)
+    sources, refused = guard(sources, private_ok=local_box.on_this_computer())
+    return sources, [*unreached, *refused]
 
 
 def for_turn(project, selected, emit, database=None, outputs=None, workspace=None):
@@ -214,19 +238,11 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
     if selected is not None and not selected:
         return None, brief([], [], outputs=has_outputs)
 
-    # Only the ADDRESSED ids go to the resolver: the picker lists databases too, and a
-    # ticked database is queried (`databases_for`), not a source that failed to resolve.
-    from agentbuilder.mcp_oauth.refresh import fresh
-
-    rows = _rows_of(project, workspace)
-    addressed = addressed_ids(rows, selected)
-    rows = fresh(rows, addressed)
-    sources, unreached = resolve_sources(rows, _mode_of(project), addressed)
-    sources, refused = guard(sources, private_ok=local_box.on_this_computer())
+    sources, unreached = resolve(project, selected, workspace)
     github, github_unreached, github_line = github_for(
         project, selected, workspace, taken=[s['name'] for s in sources]
     )
-    unreached = [*unreached, *refused, *github_unreached]
+    unreached = [*unreached, *github_unreached]
     if not sources and github is None and not github_unreached:
         return None, brief([], [], databases=databases_line, outputs=has_outputs)
     # A chat turn has no node config, so the package's own ceilings apply: 60 calls,

@@ -2,6 +2,11 @@ import type { AgentTrigger, TriggerKind } from './agentsTriggerTypes'
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 
+export interface AgentSources { ids: string[] | null; change: string[] }
+/** A connected source an agent there may tick (`GET /api/agents/sources/`); `problem` is why it
+ *  can't be asked now, in the resolver's words ('' when it can). */
+export interface SourceRow { id: string; name: string; host: string; problem: string; database: boolean }
+
 export interface AgentInput {
   name: string
   instructions: string
@@ -18,6 +23,9 @@ export interface AgentInput {
   effort: string
   /** The GitHub repos it works on, owner/name; empty = its project's, if any. */
   repos?: string[]
+  /** The connected sources it may ask: `ids` null = every one, those connected later too;
+   *  `change` = the ones on Read and write (connection ids). */
+  sources: AgentSources
   /** May its sandbox reach the internet. On when an agent is created. */
   network?: boolean
   /** Run in the sandbox (on) or on this computer with its tools (off). Local agents only. */
@@ -259,4 +267,9 @@ export interface AgentUsageReport {
   by_model: (UsageBucket & { model: string })[]
   by_source: (UsageBucket & { source: string })[]
   recent: AgentUsageRun[]
+}
+
+export interface AgentBrowserStatus {
+  state: 'disabled' | 'installing' | 'ready' | 'failed'
+  message: string
 }

@@ -28,7 +28,13 @@ amendment to the whole-server invariant: a tool the SERVER ITSELF marks
 `destructiveHint: true` is not offered, a call to it is refused before the session is
 touched, the withdrawal is reported once, and `refused()` feeds `facts.brief` so the
 person reading the answer sees what was withheld. The default is the workflow shape, and
-it keeps the whole server byte for byte.
+it keeps the whole server byte for byte. An agent's source (R777) passes its own policy:
+`withhold(spec)` is the reason a tool is not offered (or None), and `mark(spec)` a note the
+catalog line carries.
+
+A 429 (`SourceLimited`) is a server asking to slow down. An agent's runtime (`limits=True`)
+answers it without dropping the server, and `limited(source)` says so with its Retry-After; chat
+and workflows drop it like any other dead transport, as they always have.
 
 The ceilings and the call record live in `budget.py` and are RE-EXPORTED here, so every
 caller still reads them off this module. `MAX_TOOL_CALLS_PER_STEP` (12, byte-pinned in the
@@ -49,7 +55,7 @@ from .budget import (  # noqa: F401 — re-exported: every caller reads them off
     Budget,
     caps,
 )
-from .mcp_sdk import SourceTimeout
+from .mcp_sdk import SourceLimited, SourceTimeout
 from .names import dedupe, namespaced
 
 #: Timeouts in a row on one server before it is dropped as unreachable.
@@ -81,6 +87,15 @@ def _destructive(spec):
     return (spec.get('annotations') or {}).get('destructiveHint') is True
 
 
+def read_only(spec):
+    """The server says the tool only reads. Absence is not that claim — only `true` is."""
+    return (spec.get('annotations') or {}).get('readOnlyHint') is True
+
+
+def _chat_withholds(spec):
+    return WITHHELD if _destructive(spec) else None
+
+
 class Server:
     """One dialled source: its name, its session, and the tools it declared."""
 
@@ -104,6 +119,9 @@ class SourcesRuntime:
         unreached=(),
         on_close=None,
         read_only=False,
+        withhold=None,
+        mark=None,
+        limits=False,
     ):
         self._servers = list(servers)
         self._budget = budget
@@ -113,6 +131,8 @@ class SourcesRuntime:
         self._on_close = on_close
         self.read_only = bool(read_only)
         self._withheld = {}
+        self._limited = {}
+        self._limits = limits
         self._protocol = None
         self._capped = ''
         self._closed = False
@@ -125,27 +145,31 @@ class SourcesRuntime:
             server.lookup[wire] = tool['name']
             self._index[wire] = server
         if self.read_only:
-            self._withhold()
+            self._withhold(withhold or _chat_withholds, mark)
 
-    def _withhold(self):
-        """Take every server-flagged destructive tool out of the offer, ONCE, at the top
-        of the turn: a withdrawal reported per `tools()` call would be reported as often
-        as the loop asks what it may call."""
+    def _withhold(self, withhold, mark):
+        """Take every tool the policy withholds out of the offer, ONCE, at the top of the
+        turn: a withdrawal reported per `tools()` call would be reported as often as the loop
+        asks what it may call."""
         for server in self._servers:
             keep = []
             for spec in server.tools:
-                if _destructive(spec):
-                    self._withheld[spec['name']] = WITHHELD
-                else:
-                    keep.append(spec)
+                if reason := withhold(spec):
+                    self._withheld[spec['name']] = reason
+                    continue
+                note = mark(spec) if mark else None
+                keep.append({**spec, 'mark': note} if note else spec)
             server.tools = keep
         if self._withheld:
+            reasons = sorted(set(self._withheld.values()))
             self._emit(
                 {
                     'kind': 'tools_withdrawn',
                     'tools': list(self._withheld),
                     'note': 'not offered: this turn is read-only and the server marks '
-                    'them destructive',
+                    'them destructive'
+                    if reasons == [WITHHELD]
+                    else f'not offered: {"; ".join(reasons)}',
                 }
             )
 
@@ -244,6 +268,10 @@ class SourcesRuntime:
         that shipped before this existed."""
         return dict(self._protocol) if self._protocol else None
 
+    def limited(self, source):
+        """The `SourceLimited` a call to `source` last answered, or None."""
+        return self._limited.get(source)
+
     def report(self):
         return self._budget.report()
 
@@ -309,6 +337,10 @@ class SourcesRuntime:
             if server.failures >= CONSECUTIVE_FAILURES:
                 self._drop(server, f'did not answer {CONSECUTIVE_FAILURES} calls in a row')
             return f'{name} {outcome}', True
+        if self._limits and isinstance(outcome, SourceLimited):
+            self._emit({**row, 'error': str(outcome)})
+            self._limited[server.name] = outcome
+            return f'{server.name} {outcome}', True
         if isinstance(outcome, BaseException):
             # SourceDown is the session's verdict; TimeoutError / RuntimeError are the
             # bridge's backstop and a closed bridge. All mean this server is gone.

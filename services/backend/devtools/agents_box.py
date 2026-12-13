@@ -12,12 +12,14 @@ from agents_core.login import harness_for
 from . import (
     agents,
     agents_background,
+    agents_browser,
     agents_github,
     agents_inbox,
     agents_jobs,
     agents_login,
     agents_slack_in,
     agents_slack_tools,
+    agents_sources,
     branch_truth,
     execution,
     host_work,
@@ -31,7 +33,11 @@ BOX_LOST = 'The worker running this stopped answering.'
 
 def turn_of(work: HostWork) -> AgentTurn | None:
     turn_id = (work.params or {}).get('turn_id')
-    return AgentTurn.objects.select_related('agent').filter(pk=turn_id).first()
+    return (
+        AgentTurn.objects.select_related('agent__project', 'agent__workspace')
+        .filter(pk=turn_id)
+        .first()
+    )
 
 
 NO_LOGIN = "This agent's provider has no login here: add one in Settings → AI providers."
@@ -69,6 +75,8 @@ SLACK_NOTE = ('You were started from a Slack message. Your final answer is poste
 
 def login_refusal(work: HostWork) -> str:
     """'' when the turn's provider has a login this unit may use, else the sentence."""
+    if (work.params or {}).get(agents_browser.PARAM):
+        return ''
     turn = turn_of(work)
     try:
         given = turn and agents_login.for_box(
@@ -133,12 +141,19 @@ def remember_model(turn) -> None:
 
 def spec(work: HostWork) -> dict:
     """H8: the turn to run. Marks it running: the box has it now."""
+    if version := (work.params or {}).get(agents_browser.PARAM):
+        return {agents_browser.PARAM: version}
     turn = turn_of(work)
     if turn is None:
         raise LookupError('This turn is gone.')
     ctx = execution.of_work(work)
     agent, project = turn.agent, ctx.project
     fields = _fields(turn)
+    # Browser permission belongs to the agent, not a stale chat tool override.
+    fields['tools'] = [tool for tool in fields['tools'] if tool != agents_browser.NAME]
+    if agents_browser.enabled(agent) and not fields.get('review'):
+        agents_browser.enqueue(agent, box=ctx.box)
+        fields['browser'] = agents_browser.status(agent, ctx.box)
     try:
         login = agents_login.for_box(
             ctx, fields['provider'], work=work, model=fields.get('model') or ''
@@ -150,8 +165,8 @@ def spec(work: HostWork) -> dict:
     fields['provider'] = login['provider']
     if login['provider'] == 'endpoint' and not agents_login.thinks(ctx, fields.get('model')):
         fields['effort'] = ''  # Pi marks a model with a level as reasoning; a plain one may 400
-    fields.pop('slack_thread', None)
-    fields.pop('picked', None)
+    for key in ('slack_thread', 'picked', 'sources'):
+        fields.pop(key, None)
     where, tz = fields.pop('where', ''), fields.pop('tz', '') or _zone(turn)
     fresh = bool(fields.pop('job', None)) or bool(fields.get('review'))
     slack = not fields.get('review') and bool(agents_slack_tools.thread_of(turn).get('channel'))
@@ -171,17 +186,31 @@ def spec(work: HostWork) -> dict:
     if github:
         mine = ', '.join(repos)
         note = f"{note} Your GitHub repositories (the github tool's repo): {mine}.".strip()
+    sources = '' if fields.get('review') else agents_sources.brief(turn)
     groups = (
         ['memory']
         if fields.get('review')
-        else ['slack'] * slack + ['github'] * github + ['jobs', 'chats', 'memory']
+        else ['slack'] * slack
+        + ['github'] * github
+        + ['sources'] * bool(sources)
+        + ['jobs', 'chats', 'memory']
     )
     via = CODEX_VIA if harness_for(fields['provider']) == 'codex' else ''
     tools = TOOLS.format(names=', '.join(varic_tools.names(groups)), via=via) if groups else ''
     job = (fields.get('instructions') or '').strip()
     grounded = GROUNDED if project or agent.workdir or repos else ''
     fields['instructions'] = '\n\n'.join(
-        filter(None, [job and f'## Your job\n{job}', note, grounded, tools, HONEST])
+        filter(
+            None,
+            [
+                job and f'## Your job\n{job}',
+                note,
+                grounded,
+                sources,
+                tools,
+                f'{HONEST} {agents_sources.HONEST}' if sources else HONEST,
+            ],
+        )
     )
     # The provider it runs on is kept on the turn: the agent may be moved to another later.
     AgentTurn.objects.filter(pk=turn.pk, status=Status.QUEUED).update(
@@ -257,6 +286,12 @@ def on_progress(work: HostWork, *, frames, fresh: bool, inbox_ack: int) -> list:
 def on_result(work: HostWork, payload):
     from .schemas import WorkResultOut
 
+    if (work.params or {}).get(agents_browser.PARAM):
+        state = HostWork.State.DONE if payload.ok else HostWork.State.FAILED
+        host_work.finish(
+            work, state=state, reason=payload.error or '', error_kind=payload.error_kind
+        )
+        return WorkResultOut(stored=True, state=state)
     if (work.params or {}).get('background'):
         agents_background.on_result(work, payload)
         return WorkResultOut(

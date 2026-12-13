@@ -15,7 +15,7 @@ import unittest
 
 import httpx
 
-from ..mcp_sdk import McpSession, SourceDown, SourceTimeout
+from ..mcp_sdk import McpSession, SourceDown, SourceLimited, SourceTimeout
 from .test_mcp_sdk import _FakeServer, _open, _run
 
 _FAST_PROBE = {'probe_interval': 0.05, 'probe': 0.2}
@@ -70,6 +70,33 @@ class AServerKilledDuringACall(unittest.TestCase):
             return str(caught.exception)
 
         self.assertEqual(_run(go()), 'could not be reached (stopped answering)')
+
+
+class ARateLimitedCall(unittest.TestCase):
+    def _limited(self, headers):
+        class _Limits(_FakeServer):
+            async def handler(self, request):
+                if request.method == 'POST' and b'tools/call' in request.content:
+                    return httpx.Response(429, headers=headers, text='slow down')
+                return await super().handler(request)
+
+        async def go():
+            session = await _open(_Limits(), timeouts=_FAST_PROBE)
+            try:
+                with self.assertRaises(SourceLimited) as caught:
+                    await session.call_tool('echo', {}, 5)
+            finally:
+                await session.close()
+            return caught.exception
+
+        return _run(go())
+
+    def test_a_429_is_limited_with_its_retry_after(self):
+        got = self._limited({'Retry-After': '7'})
+        self.assertEqual((str(got), got.retry_after), ('answered HTTP 429', 7))
+
+    def test_a_429_without_a_number_has_no_retry_after(self):
+        self.assertIsNone(self._limited({}).retry_after)
 
 
 class AfterClose(unittest.TestCase):

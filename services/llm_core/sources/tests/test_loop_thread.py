@@ -67,6 +67,22 @@ class TheBridge(unittest.TestCase):
             bridge.run(_value(1), timeout=1)
         self.assertIn('closed', str(caught.exception))
 
+    def test_a_task_deaf_to_cancellation_still_lets_the_loop_close_within_the_bound(self):
+        bridge = LoopThread()
+
+        async def deaf():
+            while True:
+                try:
+                    await asyncio.sleep(10)
+                except asyncio.CancelledError:
+                    continue
+
+        bridge._loop.call_soon_threadsafe(lambda: bridge._loop.create_task(deaf()))
+        started = time.monotonic()
+        bridge.close(bound=0.5)
+        self.assertLess(time.monotonic() - started, 0.5)
+        self.assertTrue(bridge._loop.is_closed())
+
     def test_close_is_idempotent(self):
         bridge = LoopThread()
         bridge.close()
@@ -167,6 +183,49 @@ class CloseRacesAnInFlightCall(unittest.TestCase):
         self.assertEqual(out.get('error'), CLOSED)
         self.assertLess(out['took'], 2.0, out)
         self.assertNotIn('Event loop is closed', stderr.getvalue())
+
+
+class CloseShutsTheLoopDownCleanly(unittest.TestCase):
+    """An SSE reader a transport leaves suspended, and a task that needs a few turns of the loop
+    to unwind, are finished before the loop stops: otherwise they are finalised on a stopped or
+    closed loop ("Task was destroyed but it is pending", "aclose was never awaited")."""
+
+    def test_an_open_async_generator_is_closed(self):
+        bridge, closed, kept = LoopThread(), [], []
+
+        async def lines():
+            try:
+                while True:
+                    yield 'data'
+            finally:
+                closed.append('reader')
+
+        async def read_one():
+            reader = lines()
+            kept.append(reader)  # held, as a transport's stream holds its reader
+            return await reader.__anext__()
+
+        self.assertEqual(bridge.run(read_one(), 2), 'data')
+        bridge.close()
+        self.assertEqual(closed, ['reader'])
+
+    def test_a_task_unwinds_all_the_way_before_the_loop_stops(self):
+        bridge, cleaned = LoopThread(), []
+
+        async def holder():
+            try:
+                await asyncio.sleep(60)
+            finally:
+                for _ in range(3):
+                    await asyncio.sleep(0)
+                cleaned.append('holder')
+
+        async def start():
+            asyncio.ensure_future(holder())
+
+        bridge.run(start(), 2)
+        bridge.close()
+        self.assertEqual(cleaned, ['holder'])
 
 
 if __name__ == '__main__':

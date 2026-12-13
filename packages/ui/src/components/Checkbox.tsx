@@ -12,6 +12,10 @@ export interface CheckboxProps
   children?: ReactNode
 }
 
+/** Every `aria-*` prop goes on the input, not the label, so a screen reader reads it with the box. */
+const aria = (props: Record<string, unknown>, onInput: boolean) =>
+  Object.fromEntries(Object.entries(props).filter(([k]) => k.startsWith('aria-') === onInput))
+
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
   function Checkbox({ checked, onChange, disabled, label, children, ...rest }, ref) {
     const content = label ?? children
@@ -32,11 +36,12 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
         // `_focusVisible` would never fire: a label is not focusable, so the state to
         // match is its INPUT's, which is what `:has` reads.
         css={{ '&:has(input:focus-visible)': { boxShadow: 'focus' } }}
-        {...rest}
+        {...aria(rest, false)}
       >
         <chakra.input
           ref={ref}
           type="checkbox"
+          {...aria(rest, true)}
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange?.(e.target.checked)}

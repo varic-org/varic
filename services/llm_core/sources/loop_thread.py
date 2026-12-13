@@ -75,14 +75,35 @@ class LoopThread:
             future.cancel()
 
         def stop():
-            for task in asyncio.all_tasks(self._loop):
-                task.cancel()
-            self._loop.call_soon(self._loop.stop)
+            # Shutdown gets less than the join, so a shutdown that ends in its bound is always
+            # seen by the join and the loop is closed; a task deaf to cancellation costs < bound.
+            self._loop.create_task(self._shutdown(bound * 0.8)).add_done_callback(
+                lambda _: self._loop.stop()
+            )
 
         self._loop.call_soon_threadsafe(stop)
         self.thread.join(bound)
         if not self.thread.is_alive():
             self._loop.close()
+
+    async def _shutdown(self, bound):
+        """What `asyncio.run` does on its way out: cancel the loop's tasks and let them unwind,
+        then close every async generator still open (an SSE reader the transport left behind
+        is one). Stopped before this, those are finalised on a closed loop: "Task was destroyed
+        but it is pending" and "coroutine ... aclose was never awaited" at exit."""
+        tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        for task in tasks:
+            task.cancel()
+        # `wait`, not `gather` under a timeout: a gather never finishes while a task ignores its
+        # cancellation, so the timeout could not fire and the loop was never closed.
+        deadline = self._loop.time() + bound
+        if tasks:
+            await asyncio.wait(tasks, timeout=bound)
+        try:
+            async with asyncio.timeout_at(deadline):
+                await self._loop.shutdown_asyncgens()
+        except TimeoutError:
+            pass  # bounded like the rest of close(): the thread is a daemon
 
 
 class SyncSession:

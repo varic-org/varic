@@ -12,7 +12,7 @@ import { boxesApi } from '../../../services/devtoolsService/boxesApi'
 import type { BoxRow } from '../../../services/devtoolsService/boxesApi'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
 import type {
-  AgentInput, AgentProvider, AgentsHealth, LocalAgent,
+  AgentBrowserStatus, AgentInput, AgentProvider, AgentsHealth, LocalAgent,
 } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
 import { TOOL_GROUPS, riskText, toggleTools, toolHint, unsandboxed } from './agentOptions'
@@ -24,6 +24,8 @@ import { ModelPicker } from '../../../components/ModelPicker'
 import { useConnectProvider } from '../../../components/ConnectProvider'
 import { SIGN_IN_CLOUD_NOTE, providerDef, providerLabel } from '../../../providers/registry'
 import { RunsBadge, RunsDetail } from './runsWhere'
+import { AgentSources } from './AgentSources'
+import { EVERY, sourcesHref } from './sourceAccess'
 
 const ENGINE: Record<AgentProvider['harness'], string> = {
   claude: 'Runs on the claude CLI', codex: 'Runs on the codex CLI', pi: 'Runs on Pi',
@@ -69,9 +71,9 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
     ? { name: agent.name, instructions: agent.instructions, model: agent.model, provider: agent.provider,
       project_id: agent.project_id, box_id: agent.box_id ?? null, tools: [...agent.tools], workdir: agent.workdir, effort: agent.effort,
       network: agent.network, sandbox: agent.sandbox, worktree: agent.worktree, rules: agent.rules, proactive: agent.proactive, proactive_tz: agent.proactive_tz, approvals: agent.approvals,
-      repos: agent.repos ?? [] }
+      repos: agent.repos ?? [], sources: agent.sources }
     : { name: '', instructions: '', model: '', provider: '', project_id: projectId || null, workspace_id: workspaceId ?? null, box_id: null,
-      tools: ['read', 'ls', 'find', 'grep'], workdir: '', effort: '', network: true, rules: [], proactive: '', proactive_tz: '', repos: [] })
+      tools: ['read', 'ls', 'find', 'grep'], workdir: '', effort: '', network: true, rules: [], proactive: '', proactive_tz: '', repos: [], sources: EVERY })
   const [projects, setProjects] = useState<Project[]>([])
   const folder = projects.find(p => p.id === draft.project_id)?.folder || draft.workdir
   const wsId = agent?.workspace_id ?? workspaceId ?? null
@@ -80,6 +82,7 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
   const where = scopeKey(scope)
   const [providers, setProviders] = useState<AgentProvider[] | null>(null)
   const [health, setHealth] = useState<AgentsHealth | null | undefined>()
+  const [browser, setBrowser] = useState<AgentBrowserStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (patch: Partial<AgentInput>) => setDraft(d => ({ ...d, ...patch }))
@@ -123,9 +126,25 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
   const cloud = onBox()
   const noProject = draft.project_id === null
   const boxed = draft.sandbox ?? true
+  const browserEnabled = draft.tools.includes('browser')
+  const savedBrowser = agent?.sandbox && agent.tools.includes('browser')
+  useEffect(() => {
+    if (!agent?.id || !savedBrowser) return
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = () => service.browserStatus(agent.id).then(status => {
+      if (!active) return
+      setBrowser(status)
+      if (status.state === 'installing') timer = setTimeout(refresh, 2500)
+    }).catch(() => {
+      if (active) timer = setTimeout(refresh, 5000)
+    })
+    void refresh()
+    return () => { active = false; clearTimeout(timer) }
+  }, [agent?.id, savedBrowser])
   const pickable = !cloud && typeof window !== 'undefined' && !!window.varic?.pickFolder
   const workOn = (project_id: number | null, workdir: string) => set({ project_id, workdir,
-    ...(project_id !== draft.project_id && { box_id: null, provider: '', model: '' }), ...(project_id === null && { worktree: false }) })
+    ...(project_id !== draft.project_id && { box_id: null, provider: '', model: '', sources: EVERY }), ...(project_id === null && { worktree: false }) })
   const pickFolder = () => void window.varic?.pickFolder().then(r => {
     const dir = (r as { dir?: string } | null)?.dir
     if (dir) workOn(null, dir)
@@ -192,6 +211,13 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
               <AgentRepos scope={scope} value={draft.repos ?? []} disabled={busy} onChange={repos => set({ repos })} />
             </Row>
           </Card>
+          <Card title="Sources">
+            <Row first label="What it can ask" desc={<>{noProject ? 'The workspace’s' : 'This project’s'} connected sources ·{' '}
+              <Button variant="link" size="sm" fontSize="12.5px" color="accent.solid" fontWeight={600}
+                onClick={() => navigate(sourcesHref())}>Manage sources ›</Button></>} />
+            <AgentSources scope={scope} value={draft.sources} disabled={busy}
+              onChange={sources => set({ sources })} />
+          </Card>
           {error && <Text role="alert" color="danger.solid">{error}</Text>}
         </Flex>
 
@@ -225,13 +251,19 @@ export function AgentForm({ agent, projectId, workspaceId, workspace = '', onSav
               <Box flexShrink={0}><Switch aria-label={p.label} disabled={busy} checked={p.tools.every(t => draft.tools.includes(t))}
                 onChange={on => set({ tools: toggleTools(draft.tools, p.tools, on) })} /></Box>
             </Row>)}
+            <Row label="Browser" desc={!boxed ? 'Requires a sandbox.' : browserEnabled && browser
+              ? <Text role="status">{browser.state === 'failed' ? 'Installation failed. ' : ''}{browser.message}</Text>
+              : 'Saving with Browser on installs Playwright and Chromium on the worker.'}>
+              <Box flexShrink={0}><Switch aria-label="Browser" checked={boxed && browserEnabled} disabled={busy || !boxed}
+                onChange={on => set({ tools: toggleTools(draft.tools, ['browser'], on) })} /></Box>
+            </Row>
             <Row label="Internet access" desc={boxed ? 'Install packages, read docs and call web APIs from its sandbox'
               : `Applies in the sandbox only — without it, it has ${cloud ? 'the worker’s' : 'this computer’s'} network`}>
               <Box flexShrink={0}><Switch aria-label="Internet access" disabled={busy} checked={draft.network ?? true} onChange={network => set({ network })} /></Box>
             </Row>
             <Row label="Run in a sandbox" desc={boxed ? 'A Linux container that sees only the working folder'
               : `Runs ${cloud ? `straight on ${noProject ? 'its' : 'the project’s'} worker, as its own user,` : 'on this computer'} with its own tools. Touching a file outside the working folder asks first; only the sandbox fully walls it in.`}>
-              <Box flexShrink={0}><Switch aria-label="Run in a sandbox" disabled={busy} checked={boxed} onChange={sandbox => set({ sandbox })} /></Box>
+              <Box flexShrink={0}><Switch aria-label="Run in a sandbox" disabled={busy} checked={boxed} onChange={sandbox => set({ sandbox, tools: sandbox ? draft.tools : toggleTools(draft.tools, ['browser'], false) })} /></Box>
             </Row>
             {!noProject && <Row label="Own worktree per chat" desc="Each new chat works on its own branch in a copy of the repo, so chats in parallel never clash. Removed after a run that changed nothing.">
               <Box flexShrink={0}><Switch aria-label="Own worktree per chat" disabled={busy} checked={draft.worktree ?? false} onChange={worktree => set({ worktree })} /></Box>

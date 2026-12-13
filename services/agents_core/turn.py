@@ -16,7 +16,7 @@ from pathlib import Path
 
 from llm_core.runtime.scrub import sanitize_error
 
-from . import events, harnesses, memory, proxy, sandbox, varic_tools
+from . import browser, events, harnesses, memory, proxy, sandbox, varic_tools
 from . import gate as gates
 from .proc import Proc
 from .trace import NULL
@@ -50,7 +50,7 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
     asked = spoke = False
     model = agent.get('model') or ''
     deadline = time.monotonic() + timeout
-    proc = box = None
+    proc = box = web = None
     try:
         real = not harness.argv
         note = lambda m: sink.step('status', 'sandbox', {'message': m})  # noqa: E731
@@ -77,6 +77,24 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
                 gates.GATES[gate].folder = agent['workdir']
                 reads = [str(Path(home, 'files')), agent.get('memory')]
                 gates.GATES[gate].reads = [r for r in reads if r]
+        if info := agent.get('browser'):
+            if box and gate and info['state'] == 'ready' and browser.ready(box.rt):
+                box.tag = browser.image_tag()
+                web = browser.TurnBrowser(box, home, agent['workdir'])
+                fallback, groups = tools or (None, ())
+                tools = (
+                    lambda name, given: web.call(name, given, fallback),
+                    [*groups, browser.NAME],
+                )
+            else:
+                message = info['message']
+                if info['state'] == 'ready':
+                    message = (
+                        'Browser unavailable in this turn’s sandbox. Check the sandbox '
+                        'or turn the browser off and on to reinstall it.'
+                    )
+                sink.step('status', 'browser', {'message': message})
+                prompt = f'(Browser unavailable for this turn. {message})\n{prompt}'
         if gate:
             where = (sandbox.RELAY_HOST, sandbox.RELAY_PORT) if box else ('127.0.0.1', None)
             harness.gate = proxy.url(gate, *where) + '/__gate'
@@ -173,10 +191,16 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
         sink.step('error', 'runner', {'message': events.scrub(error, secrets)})
     finally:
         varic_tools.HANDLERS.pop(gate, None)
-        if proc:
-            proc.close(harness.abort if status != 'done' else None)
-        if box:
-            box.close()
+        try:
+            try:
+                if web:  # before the harness: closing it stops the container under the browser
+                    web.close()
+            finally:
+                if proc:
+                    proc.close(harness.abort if status != 'done' else None)
+        finally:
+            if box:
+                box.close()
     if model:
         usage['model'] = model
     if given and usage.get('context'):

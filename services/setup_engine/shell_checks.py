@@ -12,7 +12,7 @@ import os
 from setup_core.container_argv import parse
 from setup_core.grants import writes_outside
 from setup_core.redact import unsafe_name
-from setup_engine import registry_login
+from setup_engine import container, registry_login
 from setup_engine.budget import _probing as probing
 
 #: Programs that run a FILE they are handed as their program. A file this run wrote itself is
@@ -198,3 +198,26 @@ def after(shell, argv: list, result: dict, cwd: str = '') -> tuple[str, dict]:
     if shell.budget.credit(seen.get('diagnosis')):
         shell.uncount()
     return text + registry_login.after(shell, seen.get('diagnosis')), seen
+
+
+def out_of_memory(machine, code) -> str:
+    """What exit 137 (killed, almost always for memory) means and what comes next, for the
+    agent to act on and to say to the person in plain words -- never a bare "blocked"."""
+    if code not in (137, -9):  # -9: a native process's SIGKILL, as Python reports it
+        return ''
+    rt = getattr(machine, 'runtime', None)
+    total = getattr(rt, 'mem_total_mb', 0) or 0
+    if rt is None:
+        where, fix = 'this computer', 'close other apps or give this computer more memory'
+    elif total:
+        where = f'this box ({total} MB; setup may use {container.memory_limit(total)} MB)'
+        fix = f'move the project to a box with more than {total} MB of memory'
+    else:
+        where, fix = 'this box', 'give this box more memory'
+    return (
+        f'\n\nVARIC: exit 137 = killed, almost always out of memory on {where}. Do not retry '
+        'it as it was. Run less at once: stop services this check does not need, one worker '
+        '(`--concurrency=1`), one build at a time. If it still dies, end with `blocked_by` '
+        f'saying: "This project needs more memory than {where} has. Next: {fix}, then run '
+        'setup again."'
+    )

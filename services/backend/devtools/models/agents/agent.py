@@ -13,6 +13,10 @@ def _default_tools():
     return list(DEFAULT_TOOLS)
 
 
+def _every_source():
+    return {'ids': None, 'change': []}
+
+
 class Agent(TimestampedModel):
     """A persistent one-job agent for a cloud project. Its turns run on the project's box
     (`HostWork` kind `agents`, host_agent/agent_unit.py) with the desktop's runtime; the same
@@ -70,6 +74,9 @@ class Agent(TimestampedModel):
     #: The GitHub repositories it works on, ['owner/name']; empty = its project's, if any
     #: (`agents_github.repos`).
     repos = models.JSONField(default=list, blank=True)
+    #: The connected sources it may ask (`agents_sources`): `ids` None = every one, those connected
+    #: later too; `change` = the ids it may change things in, each change asked first.
+    sources = models.JSONField(default=_every_source, blank=True)
     #: Desktop only, no project: the folder on this computer it works in; '' = its scratch folder.
     workdir = models.CharField(max_length=1024, blank=True, default='')
     template = models.CharField(max_length=60, blank=True, default='')

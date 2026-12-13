@@ -10,6 +10,7 @@
 //
 // EVERY WORD ON THIS SCREEN COMES FROM `groups.ts`, the one leaf allowed to name the
 // protocol; this file is on `mcp_word.test.mjs`'s forbidden list and holds no copy of its own.
+import { useEffect, useRef } from 'react'
 import { Box, Button, Flex, Heading, Text } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
 import { GROUP_COPY, GROUP_ORDER, doorsFor } from './groups'
@@ -45,6 +46,10 @@ export function ConnectionGroups({
   onBrowseSources, onAddDatabase,
 }: ConnectionGroupsProps) {
   const doors = doorsFor(executionMode)
+  // `?section=<group>` (an agent's "Manage sources" names `sources`): the page opens on that group.
+  const groups = useRef<Partial<Record<Group, HTMLElement | null>>>({})
+  const to = loaded ? identity.section : undefined
+  useEffect(() => { if (to) groups.current[to as Group]?.scrollIntoView({ block: 'start' }) }, [to])
   const body = (g: Group) => {
     if (g === 'varic') return <IdentitySection {...identity} rows={rows.varic} list={list} />
     const copy = GROUP_COPY[g]
@@ -89,7 +94,8 @@ export function ConnectionGroups({
         Everything here belongs to {projectName}.
       </Text>
       {GROUP_ORDER.map((g, i) => (
-        <Box key={g} as="section" aria-labelledby={`connections-${g}`} mt={i ? '32px' : undefined}>
+        <Box key={g} as="section" ref={(el: HTMLElement | null) => { groups.current[g] = el }} aria-labelledby={`connections-${g}`}
+          mt={i ? '32px' : undefined}>
           <Heading level={2} id={`connections-${g}`} textStyle="label" color="fg.muted" mb="4px">
             {GROUP_COPY[g].heading}
           </Heading>

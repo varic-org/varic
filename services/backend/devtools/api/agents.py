@@ -9,12 +9,14 @@ from agents_core import triggers as shared_triggers
 
 from .. import (
     agents,
+    agents_browser,
     agents_chats,
     agents_inbox,
     agents_inbox_keys,
     agents_login,
     agents_memory,
     agents_router,
+    agents_sources,
     agents_triggers,
     execution,
 )
@@ -129,6 +131,13 @@ def _ctx(request, project_id, workspace_id, box_id):
     workspace = _workspace(request, workspace_id)
     box = workspace.boxes.filter(pk=box_id).first() if box_id is not None else None
     return execution.of_workspace(workspace, box)
+
+
+@router.get('/sources/')
+def sources(request, project_id: int | None = None, workspace_id: int | None = None):
+    """The connected sources an agent there may tick on its Sources card."""
+    workspace, project = place(request, project_id, workspace_id)
+    return agents_sources.rows(project, workspace)
 
 
 @router.get('/providers/')
@@ -351,6 +360,11 @@ def create_agent(request, data: dict = Body(...)):
 @router.get('/{int:agent_id}/')
 def get_agent(request, agent_id: int):
     return agents.agent_out(_agent(request, agent_id))
+
+
+@router.get('/{agent_id}/browser/')
+def browser_status(request, agent_id: int):
+    return agents_browser.status(_agent(request, agent_id))
 
 
 @router.get('/{agent_id}/memory/')

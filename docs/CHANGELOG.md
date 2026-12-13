@@ -15,6 +15,20 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.13 — 2026-12-13
+
+Agents that can ask your sources and browse the web, and setup that uses the box's memory
+
+### Added
+- Agents can ask the project's connected sources, such as Sentry. Each agent has a Sources card:
+  tick a source and choose Read only or Read and write; every change asks a person first.
+- Agents can use a web browser. Turn on Browser for an agent that runs in a sandbox, and Varic
+  installs Playwright and Chromium on its worker; a failed install tries again when you save.
+
+### Fixed
+- Setup uses the box's memory instead of a fixed 4 GB. A project whose services need more no
+  longer ends blocked, and when memory does run out setup says what to do.
+
 ## 1.0.12 — 2026-12-12
 
 Setup that keeps a project's own build folder and asks less in Auto

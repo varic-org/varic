@@ -11,11 +11,13 @@ from core import background
 
 from . import (
     agent_usage,
+    agents_browser,
     agents_github,
     agents_inbox,
     agents_inbox_keys,
     agents_login,
     agents_place,
+    agents_sources,
     execution,
     host_work,
     local_box,
@@ -31,11 +33,11 @@ from .models import (
     WorkspaceMembership,
 )
 
-TOOLS = frozenset(['read', 'ls', 'grep', 'find', 'write', 'edit', 'bash', 'powershell'])
+TOOLS = frozenset(['read', 'ls', 'grep', 'find', 'write', 'edit', 'bash', 'powershell', 'browser'])
 EFFORTS = ('', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
 LIMITS = {'name': 200, 'instructions': None, 'model': 200, 'provider': 60}
 EDITABLE = ('name', 'instructions', 'model', 'provider', 'effort', 'tools', 'network', 'sandbox',
-            'worktree', 'rules', 'proactive', 'proactive_tz', 'approvals', 'repos')  # fmt: skip
+            'worktree', 'rules', 'proactive', 'proactive_tz', 'approvals', 'repos', 'sources')  # fmt: skip
 IGNORED = ('project_id', 'workspace_id', 'box_id', 'workdir')
 TURN_SETTINGS = ('model', 'effort', 'tools', 'worktree')
 APPROVALS = ('ask', 'auto', 'all')
@@ -169,8 +171,13 @@ def create(user, workspace, data, *, project=None, **extra) -> Agent:
     _unique_name(workspace, fields['name'])
     if project is None:
         fields['worktree'] = False
+    asked = {'sources': fields.pop('sources')} if 'sources' in fields else {}
     agent = Agent(workspace=workspace, project=project, box=box, created_by=user, **fields, **extra)
-    return _saved(agent, None)
+    if asked:  # checked against the default it starts with, never against itself
+        agent.sources = agents_sources.validate(agent, asked['sources'])
+    _saved(agent, None)
+    agents_browser.enqueue(agent)
+    return agent
 
 
 def update(agent: Agent, data) -> Agent:
@@ -179,10 +186,13 @@ def update(agent: Agent, data) -> Agent:
         _unique_name(agent.workspace, fields['name'], agent.pk)
     if agent.project_id is None and 'worktree' in fields:
         fields['worktree'] = False
+    browser_was_on = agents_browser.enabled(agent)
     moved = False
     if 'box_id' in data:
         fields['box'] = _runs_on(agent.workspace, agent.project, data['box_id'])
         moved = agent.project_id is None and getattr(fields['box'], 'pk', None) != agent.box_id
+    if fields.get('sources', agent.sources) != agent.sources:
+        fields['sources'] = agents_sources.validate(agent, fields['sources'])
     for key, value in fields.items():
         setattr(agent, key, value)
     if {'proactive', 'proactive_tz'} & fields.keys():
@@ -193,6 +203,7 @@ def update(agent: Agent, data) -> Agent:
     _saved(agent, [*fields, 'updated_at'])
     if moved:  # a project agent's work follows project.box at claim time: never pinned
         _repin(agent)
+    agents_browser.enqueue(agent, reinstall=not browser_was_on, retry_failed=True)
     return agent
 
 
@@ -214,10 +225,12 @@ def leave_project(project, choice: str) -> None:
     before its own work is stopped. Nothing moves while one of them is working."""
     live = [(agent, _live(agent)) for agent in project.agents.all()]
     if choice == 'detach':
+        have = agents_sources.have(None, project.workspace)
         for agent, _ in live:
             agent.repos = agents_github.repos(agent)
             agent.project, agent.worktree = None, False
-            agent.save(update_fields=['project', 'worktree', 'repos', 'updated_at'])
+            agent.sources = agents_sources.kept(agent, have)
+            agent.save(update_fields=['project', 'worktree', 'repos', 'sources', 'updated_at'])
             _repin(agent)
         return
     for agent, turns in live:
@@ -313,6 +326,7 @@ def waits(turn: AgentTurn) -> bool:
 
 
 def _dispatch(turn: AgentTurn) -> None:
+    agents_browser.enqueue(turn.agent)
     turn.work = execution.enqueue(execution.of_agent(turn.agent), kind=HostWork.Kind.AGENTS,
                                   params={'turn_id': turn.id})  # fmt: skip
     turn.save(update_fields=['work'])

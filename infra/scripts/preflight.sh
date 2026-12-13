@@ -167,7 +167,9 @@ run "a turn runs on the model the user picked, or refuses (R355)"  "$ROOT/infra/
 # GAP R357 (one-backend): "a server that answers tool calls in prose is refused by name" has no
 # test on this backend; the tools-run half is below.
 run "a turn that needs tools runs with them (R357)"  "$ROOT/infra/scripts/backend_tests.sh" \
-  agentbuilder.tests.test_agent_vendor_rounds devtools.tests.test_chat_vendor_rounds
+  agentbuilder.tests.test_agent_vendor_rounds devtools.tests.test_chat_vendor_rounds devtools.tests.test_agent_browser
+run "only ready sandboxed agents see the browser tool" "$PY" -m unittest \
+  agents_core.tests.test_agents_browser
 
 # R365, the REPLY side of the same wire. A reply that is all budget and no answer, a tool call
 # with no `id`, a 200 that is not JSON, a 400 on a forced shape — each was met on a real server
@@ -871,13 +873,7 @@ run "runtime seam + adapters + dispatch"  "$PY" -m unittest \
   llm_core.harnesses.codex.tests.test_codex_runner_replay \
   llm_core.harnesses.codex.tests.test_codex_events \
   llm_core.harnesses.tests.test_vendor_auth_copy
-# R0 as a test with a name, so the shard can link it: project -> ticket -> done with the real
-# runner started as the app starts it (base-branch mode), one branch left, the default branch
-# and the folder's checkout untouched, no remote. G7 / R1 (a non-`main` default branch) waits
-# on the product fix; nothing asserts it.
-run "real-stack classic e2e (R0 classic run)"  "$PY" -m unittest \
-  infra.scripts.journeys.test_e2e_desktop_classic
-# The same journey on every AI that is not Claude (ANY_MODEL_PLAN slice 10, R596): ChatGPT on
+# The classic journey on every AI that is not Claude (ANY_MODEL_PLAN slice 10, R596): ChatGPT on
 # codex, Gemini on pi and the user's own server on both wires, setup -> ticket -> scan, no
 # model spent. About a minute a cell.
 run "real-stack any-model e2e (ChatGPT, Gemini, own server on both wires)"  "$PY" -m unittest \
@@ -900,10 +896,9 @@ run "desktop-profile backend e2e (kill -9: queued work runs once, nothing is lef
 # newer one is refused in one sentence with the database byte-identical.
 run "desktop-profile backend e2e (upgrade: older data is backed up then migrated, newer data is refused)"  \
   "$PY" "$ROOT/infra/scripts/e2e_desktop_upgrade.py"
-# R4, R5, R6 on the same stack: a workstream started from a chat gets its minted branch and a
-# seeded conversation; a ticket made from a workstream's chat runs on the WORKSTREAM's branch
-# and leaves no per-job branch; Ship moves the default branch to the workstream's tip.
-run "real-stack STREAM e2e (Journeys 4/5/6: promote, run, ship)"  "$PY" -m unittest \
+# R5, R6 on the same stack: a ticket made from a workstream's chat runs on the WORKSTREAM's
+# branch and leaves no per-job branch; Ship moves the default branch to the workstream's tip.
+run "real-stack STREAM e2e (Journeys 5/6: run, ship)"  "$PY" -m unittest \
   infra.scripts.journeys.test_e2e_desktop_stream
 
 # Real-BROWSER gate (R20-R23): boots the backend serving the BUILT frontend

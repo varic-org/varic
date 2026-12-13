@@ -5,6 +5,8 @@ import re
 import shlex
 from pathlib import Path
 
+from credentials_core.secret_shapes import SHAPE
+
 from . import shell
 
 ACTIONS = ('allow', 'ask', 'block')
@@ -16,6 +18,9 @@ KINDS = {'read': 'read', 'ls': 'read', 'find': 'read', 'grep': 'read', 'Read': '
          'shell': 'shell', 'exec_command': 'shell', 'local_shell': 'shell',
          'WebFetch': 'web', 'WebSearch': 'web'}  # fmt: skip
 KIND_WORDS = ('read', 'edit', 'shell', 'web')
+
+#: How much of a source READ's arguments its subject keeps. A change's are kept whole.
+SOURCE_ARGS = 300
 
 ALWAYS = [
     {'pattern': 'git push *--force*', 'action': 'ask', 'why': 'rewrites shared history'},
@@ -89,7 +94,7 @@ def _subjects(tool, args):
         parts = [' | '.join(' '.join(c) for c in p) for p in runs if len(p) > 1]
         parts += [' '.join(c) for p in runs for c in p if shell.payload(c) is None]
         return kind, cmd, list(dict.fromkeys([whole, *(t for t in parts if t.strip()), *files]))
-    varic = tool.split('__')[-1].rsplit('.', 1)[-1]
+    varic = varic_name(tool)
     if varic == 'github':
         text = f'github: {str(args.get("method") or "GET").upper()} {args.get("path") or ""}'
         return kind, text, [text]
@@ -101,12 +106,46 @@ def _subjects(tool, args):
         text = (f'schedule: {"once" if once else "repeat"} {when}: {args.get("prompt") or ""}'
                 if action == 'add' else f'schedule: {action} {args.get("id") or ""}'.rstrip())  # fmt: skip
         return kind, text, [text]
+    if varic in SOURCE_DOORS:
+        return kind, *_source_subjects(varic, args)
+    if varic == 'query_database':  # a database, always read-only: a read's subject
+        sql = SHAPE.sub('[redacted]', str(args.get('sql') or ''))
+        head = f'database: {args.get("connection") or ""}'
+        text = f'{head} {cut(sql, SOURCE_ARGS)}'
+        return kind, text, list(dict.fromkeys([text, f'{head} {sql}']))
     if varic == 'slack_watch':
         text = f'slack: watch {args.get("channel") or "this channel"}: {args.get("job") or ""}'
         return kind, text, [text]
     path = args.get('file_path') or args.get('path') or args.get('notebook_path') or ''
     text = f'file:{path}' if path else json.dumps(args)
     return kind, text, [text]
+
+
+def varic_name(tool):
+    """One of Varic's own tools by its own name, whatever the harness calls it
+    (`mcp__varic__github`, `varic.github`, `github`)."""
+    return tool.split('__')[-1].rsplit('.', 1)[-1]
+
+
+SOURCE_DOORS = ('source_call', 'source_change')
+
+
+def cut(text, at):
+    return text if len(text) <= at else f'{text[:at]}… ({len(text) - at} more characters)'
+
+
+def _source_subjects(varic, given):
+    """(what the card shows, the subjects rules match). `args` is already the object the tool
+    runs with (`varic_tools.read_input`). A change is also matched as a read of its source, so a
+    rule blocking `source: Sentry *` blocks its changes too."""
+    head = f'{given.get("source") or ""} {given.get("tool") or ""}'
+    said = SHAPE.sub('[redacted]', json.dumps(given.get('args') or {}, sort_keys=True))
+    if varic == 'source_change':
+        text = f'source change: {head} {said}'
+        return text, [text, f'source: {head} {said}']
+    text = f'source: {head} {cut(said, SOURCE_ARGS)}'
+    # The card shows the cut text; rules also see the whole, so padding cannot hide content.
+    return text, list(dict.fromkeys([text, f'source: {head} {said}']))
 
 
 def subjects(tool, args):

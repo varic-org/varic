@@ -131,11 +131,10 @@ def _source_call(runtime, source, tool, args):
     known = _known(runtime)
     if source not in known:
         return _unknown_source(source, known), True
-    offered = {_bare(spec): spec['name'] for spec in _offered(runtime).get(source, [])}
+    offered = {bare(spec): spec['name'] for spec in _offered(runtime).get(source, [])}
     wire = offered.get(tool) or (tool if tool in offered.values() else '')
     if not wire:
-        have = ', '.join(offered) or 'none'
-        return f'{tool} is not a tool of {source}. Its tools are: {have}.', True
+        return not_a_tool(tool, source, offered), True
     return runtime.call(wire, args if isinstance(args, dict) else {})
 
 
@@ -166,7 +165,7 @@ def _offered(runtime):
     return out
 
 
-def _bare(spec):
+def bare(spec):
     """A tool's own name: its wire name minus the prefix its OWN source contributed."""
     prefix = wire_name(spec['source']) + SEP
     name = spec['name']
@@ -184,7 +183,17 @@ def _line(spec):
     description = next(
         (ln.strip() for ln in (spec.get('description') or '').splitlines() if ln.strip()), ''
     )
-    return f'{_bare(spec)}({args})' + (f' — {description}' if description else '')
+    mark = spec.get('mark')
+    return (
+        f'{bare(spec)}({args})'
+        + (f' — {description}' if description else '')
+        + (f' — {mark}' if mark else '')
+    )
+
+
+def not_a_tool(tool, source, have):
+    """What a call to a tool `source` does not offer reads; `have` its tools' names."""
+    return f'{tool} is not a tool of {source}. Its tools are: {", ".join(have) or "none"}.'
 
 
 def _unknown_source(source, known):

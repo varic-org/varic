@@ -10,11 +10,13 @@ AUTO_FLOOR = 0.8
 CARD = 1000
 
 
-def cut(text, at):
-    return text if len(text) <= at else f'{text[:at]}… ({len(text) - at} more characters)'
-
-
+cut = rules.cut
 ALWAYS_ASKS = {r['pattern'] for r in rules.ALWAYS if r['action'] == 'ask'}
+#: Varic tools a person answers on EVERY call, by name -> why (`varic_tools` fills it from the
+#: tools' own `ask_every`): no rule, "always", allow-all or decision model answers them.
+EVERY_TIME = {}
+TOO_LONG = ('This call is too long to show the person whole ({n} characters, at most {most}): '
+            'do it in smaller steps.')  # fmt: skip
 
 
 class Gate:
@@ -52,6 +54,9 @@ class Gate:
         if not aid:
             tool, given = body.get('tool', ''), body.get('input')
             action, why, pattern = rules.decide(self.rules, tool, given)
+            every = EVERY_TIME.get(rules.varic_name(tool))
+            if action == 'allow' and every:
+                action, why = 'ask', every
             card = {}
             if body.get('event') == 'PermissionRequest' and action != 'block':
                 # codex wants more than its sandbox gives (or flags the command itself): its
@@ -74,16 +79,21 @@ class Gate:
                     action, why = 'ask', 'outside the working folder'
             if action == 'allow':
                 return {'decision': 'allow'}
-            if pattern in ALWAYS_ASKS:
+            if pattern in ALWAYS_ASKS or every:
                 card['once'] = True
             text = self.redact(rules.subject(tool, given)[1])
+            if every and action == 'ask' and len(text) > rules.LONGEST:
+                return {
+                    'decision': 'deny',
+                    'reason': TOO_LONG.format(n=len(text), most=rules.LONGEST),
+                }
             if action == 'block':
                 self.step('status', 'blocked', {'message': f'Blocked by a rule: {cut(text, 200)}'})
                 return {
                     'decision': 'deny',
                     'reason': f'Blocked by a rule ({pattern}). Do not retry it.',
                 }
-            if self.allow_all:
+            if self.allow_all and not every:
                 self.step(
                     'status', 'allowed', {'message': f'Allowed (allow all): {cut(text, 200)}'}
                 )
@@ -149,7 +159,7 @@ class Gate:
 
 def call_key(tool, given):
     """One Varic tool call, whatever the harness calls the tool (mcp__varic__github, github)."""
-    return tool.split('__')[-1].rsplit('.', 1)[-1], json.dumps(given or {}, sort_keys=True)
+    return rules.varic_name(tool), json.dumps(given or {}, sort_keys=True)
 
 
 def find(aid):

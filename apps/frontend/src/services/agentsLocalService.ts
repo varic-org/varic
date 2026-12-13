@@ -1,8 +1,8 @@
 import api from './axios'
 import { isAppBackendHost } from '../utils/runnerStatus'
 import type {
-  AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings, AgentMessage, SentMessage,
-  SandboxStatus, WorkspaceKeys, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos,
+  AgentBrowserStatus, AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings, AgentMessage, SentMessage,
+  SandboxStatus, WorkspaceKeys, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos, SourceRow,
 } from './agentsLocalTypes'
 
 export const onBox = () => !isAppBackendHost()
@@ -47,10 +47,15 @@ export const agentsLocalService = {
     api.post(`/api/agents/${id}/learn/`, { what }).then(r => r.data),
   templates: (scope: AgentScope): Promise<AgentTemplate[]> =>
     api.get('/api/agents/templates/', { params: scope }).then(r => r.data),
+  /** The sources an agent there may tick. */
+  sources: (scope: AgentScope): Promise<SourceRow[]> =>
+    api.get('/api/agents/sources/', { params: scope }).then(r => r.data),
   githubRepos: (scope: AgentScope): Promise<AgentGithubRepos> =>
     api.get('/api/agents/github-repos/', { params: scope }).then(r => r.data),
   createFromTemplate: (body: TemplateCreateBody): Promise<TemplateCreated> =>
     api.post('/api/agents/from-template/', body).then(r => r.data),
+  browserStatus: (id: number): Promise<AgentBrowserStatus> =>
+    api.get(`/api/agents/${id}/browser/`).then(r => r.data),
   getAgent: (id: number): Promise<LocalAgent> =>
     api.get(`/api/agents/${id}/`).then(r => r.data),
   createAgent: (input: AgentInput): Promise<LocalAgent> =>

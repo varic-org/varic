@@ -1,11 +1,16 @@
 import json
 from pathlib import Path
 
-from . import gate, proxy
+from integrations.database import chat_tool as chat_db
+from llm_core.sources import catalog
+from llm_core.tools import browser
+
+from . import gate, proxy, rules
 
 HANDLERS = {}
 _S = {'type': 'string'}
 GROUPS = {
+    browser.NAME: [browser.TOOL],
     'slack': [
         {'name': 'slack_read_thread', 'description': 'Read the Slack thread you were started in, '
          'oldest first. Pass channel and thread_ts to read another thread.',
@@ -132,6 +137,46 @@ GROUPS = {
              'repo': _S, 'path': _S, 'body': {'type': 'object'}}, 'required': ['path']}},
     ],
 }  # fmt: skip
+# The project's sources, as chat asks them (`llm_core.sources.catalog`), plus the door for a tool
+# that changes something, and chat's `query_database` for its databases. `ask_every`: the person
+# answers each call of it (`gate.EVERY_TIME`).
+_CATALOG = {t['name']: t for t in catalog.catalog_tools(None)}
+GROUPS['sources'] = [
+    *_CATALOG.values(),
+    {**_CATALOG['source_call'], 'name': 'source_change', 'description': 'Run one tool of one '
+     'source that changes something there (source_tools marks it "changes things"), with the '
+     'same arguments as source_call. The person is asked first, every time: wait for their '
+     'answer.', 'ask_every': 'changes something in a source'},
+    chat_db.SPEC,  # a database: read-only SQL, its transaction always rolled back
+]  # fmt: skip
+SOURCE_TOOLS = tuple(t['name'] for t in GROUPS['sources'])
+_DECLARED = {t['name']: t for group in GROUPS.values() for t in group}
+gate.EVERY_TIME.update({n: t['ask_every'] for n, t in _DECLARED.items() if t.get('ask_every')})
+
+
+def read_input(tool, given):
+    """`(input, '')` as a Varic tool's declaration reads it, or `(given, why not)`. Read ONCE,
+    where the call enters (`proxy`), so the gate judges and Varic runs the same value: an
+    `object` argument a model sent as JSON text is read here."""
+    name = rules.varic_name(tool)
+    spec = _DECLARED.get(name)
+    if spec is None or not isinstance(given, dict):
+        return given, ''
+    out = dict(given)
+    for key, declared in spec['input_schema'].get('properties', {}).items():
+        value = out.get(key)
+        if declared.get('type') != 'object' or value is None:
+            continue
+        if isinstance(value, str):
+            try:
+                value = json.loads(value or '{}')
+            except ValueError:
+                pass
+        if isinstance(value, dict):
+            out[key] = value
+        elif name in SOURCE_TOOLS:  # another tool (github's `body`) keeps what it was sent
+            return given, f'{key} must be an object (a JSON object).'
+    return out, ''
 
 
 def names(groups) -> list:
@@ -168,3 +213,4 @@ def _on_tools(token, body):
 
 
 proxy.on_tools = _on_tools
+proxy.read_input = read_input

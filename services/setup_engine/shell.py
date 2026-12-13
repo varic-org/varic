@@ -395,7 +395,11 @@ class SetupShell:
             head = f'STOPPED: it printed nothing for {local.IDLE_S:.0f}s (exit {exit_code})'
         elif result.get('timed_out'):
             head = f'TIMED OUT after {timeout:.0f}s (exit {exit_code})'
-        return f'{head}\n{_tail(result.get("output") or "")}{login}{told}{more}', exit_code != 0
+        oom = checks.out_of_memory(self.machine, exit_code)
+        return (
+            f'{head}\n{_tail(result.get("output") or "")}{login}{told}{more}{oom}',
+            exit_code != 0,
+        )
 
     def _probe(self, argv: list, cwd: str = '') -> str:
         """A read-only command Varic chose (`budget`), on the machine the step ran on, in
@@ -436,7 +440,8 @@ class SetupShell:
         if started is None:
             return f'no service named {args.get("name")!r}; running: {sorted(self._services)}', True
         alive = 'alive' if started.alive() else f'EXITED (code {started.exit_code()})'
-        return f'{alive}\n{_tail(started.output())}', False
+        oom = '' if started.alive() else checks.out_of_memory(self.machine, started.exit_code())
+        return f'{alive}\n{_tail(started.output())}{oom}', False
 
     def _write_file(self, args: dict) -> tuple[str, bool]:
         # Recorded as the workspace-relative path: the workspace is thrown away, the record is not.

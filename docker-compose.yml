@@ -76,6 +76,7 @@ services:
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
       - ./services/agents_core:/app/agents_core
+      - ./services/setup_engine:/app/setup_engine
       - ./services/resolver_core:/app/resolver_core
       - ./.claude:/app/.claude
       - ./apps/frontend/src:/app/frontend/src
@@ -134,6 +135,7 @@ services:
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
       - ./services/agents_core:/app/agents_core
+      - ./services/setup_engine:/app/setup_engine
       - ./services/resolver_core:/app/resolver_core
     ports:
       - "${VARIC_BOXLINK_PORT:-8002}:8002"
@@ -175,6 +177,7 @@ services:
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
       - ./services/agents_core:/app/agents_core
+      - ./services/setup_engine:/app/setup_engine
       - ./services/resolver_core:/app/resolver_core
     environment:
       - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
@@ -213,6 +216,7 @@ services:
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
       - ./services/agents_core:/app/agents_core
+      - ./services/setup_engine:/app/setup_engine
       - ./services/resolver_core:/app/resolver_core
       # Crop bytes: the resolver that consumes extension packets runs HERE.
       - extension_assets:/opt/extension-assets
@@ -260,6 +264,7 @@ services:
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
       - ./services/agents_core:/app/agents_core
+      - ./services/setup_engine:/app/setup_engine
       - ./services/resolver_core:/app/resolver_core
       # Beat only schedules, but the purge task it fires deletes projects — and a delete
       # runs the post_delete receiver that unlinks the files. Without the mount the rows

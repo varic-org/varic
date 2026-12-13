@@ -1,0 +1,108 @@
+// The Sources card's body (R777): one row per connected source of the agent's project (its
+// workspace's, with no project), each ticked or not, at Read only or Read and write. A database is
+// always Read only, so its row shows that in place of the select.
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Box, Button, Checkbox, Flex, OptionSelect, Skeleton, Text } from '@varic/ui'
+import { agentsLocalService } from '../../../services/agentsLocalService'
+import type { AgentScope, AgentSources as Setting, SourceRow } from '../../../services/agentsLocalTypes'
+import { extractError } from '../../../utils/apiError'
+import { scopeKey } from './agentScope'
+import {
+  ACCESS, CHANGE_NOTE, DATABASE_ACCESS, DATABASE_TAG, EMPTY_BODY, EMPTY_HEADLINE, FAILED, FIX, LATER_OFF, LATER_ON, LATER_TURNED_OFF,
+  READ_NOTE, WRITE_NOTE, accessOf, includeLater, problemLine, setAccess, sourcesHref, tick, ticked,
+} from './sourceAccess'
+import type { Access } from './sourceAccess'
+
+interface Props {
+  scope: AgentScope
+  value: Setting
+  disabled: boolean
+  onChange: (value: Setting) => void
+}
+
+export function AgentSources({ scope, value, disabled, onChange }: Props) {
+  const navigate = useNavigate()
+  const [rows, setRows] = useState<SourceRow[] | null>(null)
+  const [failed, setFailed] = useState('')
+  const [said, setSaid] = useState('')
+  const where = scopeKey(scope)
+
+  useEffect(() => {
+    let live = true
+    setRows(null)
+    setFailed('')
+    agentsLocalService.sources(scope)
+      .then(rs => { if (live) setRows(rs) })
+      .catch(err => { if (live) { setRows([]); setFailed(extractError(err, FAILED)) } })
+    return () => { live = false }
+  }, [where])
+
+  if (failed) return <Text px="16px" py="12px" fontSize="12.5px" color="danger.solid" role="alert">{failed}</Text>
+  if (rows === null) {
+    return <Box px="16px" pb="12px" aria-busy="true">
+      {[0, 1, 2].map(i => <Skeleton key={i} h="20px" my="16px" borderRadius="6px" />)}
+    </Box>
+  }
+  if (!rows.length) {
+    return <Box px="16px" py="18px" borderTopWidth="1px" borderColor="border.subtle">
+      <Text fontSize="14px" fontWeight={500}>{EMPTY_HEADLINE}</Text>
+      <Text fontSize="12.5px" color="fg.muted" mt="2px">{EMPTY_BODY}</Text>
+      <Button mt="10px" size="sm" variant="outline" onClick={() => navigate(sourcesHref())}>Add a source</Button>
+    </Box>
+  }
+
+  const all = rows.map(r => r.id)
+  const writes = rows.some(r => !r.database && ticked(value, r.id) && accessOf(value, r.id) === 'change')
+  const toggle = (id: string, on: boolean) => {
+    if (!on && value.ids === null) setSaid(LATER_TURNED_OFF)
+    onChange(tick(value, all, id, on))
+  }
+
+  return <>
+    <Box role="group" aria-label="Sources">
+      {rows.map(r => {
+        const id = r.id
+        const on = ticked(value, id)
+        const access = r.database ? 'read' : accessOf(value, id)
+        const problem = r.problem
+        const line = problem || (on && access === 'change') ? `agent-source-${id}` : undefined
+        return <Box key={id} px="16px" py="10px" minH="52px" borderTopWidth="1px" borderColor="border.subtle">
+          <Flex align="center" gap="12px">
+            <Box flex="1" minW="0">
+              <Checkbox aria-describedby={line} checked={on} disabled={disabled} onChange={c => toggle(id, c)} alignItems="center">
+                <Text truncate fontSize="14px" fontWeight={500} color={on ? 'fg.default' : 'fg.muted'}>
+                  {r.name}{(r.database || r.host) && <Text as="span" fontWeight={400} color="fg.muted">
+                    {r.database && ` · ${DATABASE_TAG}`}{r.host && ` · ${r.host}`}</Text>}
+                </Text>
+              </Checkbox>
+            </Box>
+            <Box w="132px" flexShrink={0}>
+              {r.database
+                ? <Text px="10px" fontSize="13px" color="fg.muted" aria-label={`${r.name} access: ${DATABASE_ACCESS}`}>{DATABASE_ACCESS}</Text>
+                : <OptionSelect size="sm" aria-label={`${r.name} access`} items={ACCESS} value={access} disabled={disabled || !on}
+                  onValueChange={v => onChange(setAccess(value, id, v as Access))} />}
+            </Box>
+          </Flex>
+          {problem
+            ? <Flex id={line} align="center" gap="4px" ml="24px" fontSize="12.5px" color="warning.solid">
+              {problemLine(problem)} ·
+              <Button variant="link" size="sm" fontSize="12.5px" color="warning.solid" onClick={() => navigate(sourcesHref(Number(r.id)))}>
+                {FIX} ›</Button>
+            </Flex>
+            : line && <Text id={line} ml="24px" fontSize="12.5px" color="fg.muted">{CHANGE_NOTE}</Text>}
+        </Box>
+      })}
+    </Box>
+    <Box bg="bg.subtle" px="16px" py="12px" borderTopWidth="1px" borderColor="border.subtle">
+      <Checkbox checked={value.ids === null} disabled={disabled} onChange={on => onChange(includeLater(value, all, on))}>
+        <Box>
+          <Text fontSize="14px" fontWeight={500}>Include sources connected later</Text>
+          <Text fontSize="12.5px" color="fg.muted">{value.ids === null ? LATER_ON : LATER_OFF}</Text>
+        </Box>
+      </Checkbox>
+      <Text mt="8px" fontSize="12.5px" color="fg.muted">{READ_NOTE}{writes && ` ${WRITE_NOTE}`}</Text>
+    </Box>
+    <Text srOnly role="status" aria-live="polite">{said}</Text>
+  </>
+}

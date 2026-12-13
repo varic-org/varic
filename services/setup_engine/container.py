@@ -58,9 +58,13 @@ DISK_CACHE = f'{WORKDIR}/.varic-scratch/cache'
 NPM_CACHE = '/tmp/npmcache'
 #: Wall clock for the whole container, independent of any one command's timeout.
 CONTAINER_WALL_S = 1800
-#: What the container may spend. See the docstring: enforced under rootful docker, ignored
-#: under rootless podman + cgroupfs, and never the thing that protects the box.
+#: What the container may spend when the box's memory is unknown. A measured box gives the
+#: setup container all of its memory but `RESERVE_MB` (`memory_limit`). See the docstring:
+#: enforced under rootful docker, ignored under rootless podman + cgroupfs, and never the
+#: thing that protects the box.
 MEMORY_MB = 4096
+#: What a box keeps for itself (OS, the box agent): this, or 15% of its memory if larger.
+RESERVE_MB = 1024
 CPUS = '2'
 PIDS = 512
 TMP_MB = 1024
@@ -91,6 +95,8 @@ class Runtime:
     rootless: bool = False
     oci_runtime: str = ''
     cgroup_enforced: bool = False
+    #: The engine's memory in MB (`engine_memory_mb`), 0 when unread.
+    mem_total_mb: int = 0
 
     @property
     def name(self) -> str:
@@ -116,8 +122,28 @@ def detect(*, run=subprocess.run, candidates=SUPPORTED, oci_runtime: str = '') -
             version=(done.stdout or done.stderr or '').strip(),
             rootless=(name == 'podman'),
             oci_runtime=oci_runtime,
+            mem_total_mb=engine_memory_mb(name, run=run),
         )
     return None
+
+
+def engine_memory_mb(name: str, *, run=subprocess.run) -> int:
+    """The memory the container engine can hand out, in MB, or 0. Asked of the engine, not
+    the host: on a Mac podman's VM is smaller than the Mac."""
+    fmt = '{{.Host.MemTotal}}' if os.path.basename(name) == 'podman' else '{{.MemTotal}}'
+    try:
+        done = run([name, 'info', '--format', fmt], capture_output=True, text=True, timeout=30)
+        return int(str(done.stdout).strip()) // (1024 * 1024) if done.returncode == 0 else 0
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return 0
+
+
+def memory_limit(total_mb: int) -> int:
+    """The setup container's memory: the box's, less what the box keeps for itself. A fixed
+    4 GB killed a Django + Celery + Next.js project on a box with room to spare (2026-12-12)."""
+    if total_mb <= 0:
+        return MEMORY_MB
+    return max(512, total_mb - max(RESERVE_MB, total_mb * 15 // 100))
 
 
 # -- where a unit of work lives on the box ----------------------------------------------
@@ -189,7 +215,9 @@ def run_argv(
         # box fills up. The startup sweep in `host_agent` is the backstop for a box killed
         # mid-run, which never reaches any `finally`.
         '--rm',
-        *cage_argv.hardening_args(pids=PIDS, mem_mb=MEMORY_MB, cpus=CPUS, tmp_mb=TMP_MB),
+        *cage_argv.hardening_args(
+            pids=PIDS, mem_mb=memory_limit(rt.mem_total_mb), cpus=CPUS, tmp_mb=TMP_MB
+        ),
         '--tmpfs',
         f'{HOME_DIR}:rw,exec,size={HOME_MB}m,mode=1777',
         '--env',

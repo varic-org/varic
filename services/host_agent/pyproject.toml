@@ -52,4 +52,4 @@ include = ["host_agent*", "setup_engine*", "setup_core*", "llm_core*", "credenti
 [tool.setuptools.package-data]
 host_agent = ["*.sh"]
 setup_engine = ["*.sh"]
-agents_core = ["*.js", "*.ts", "*.Dockerfile", "*.json"]
+agents_core = ["*.cjs", "*.js", "*.ts", "*.Dockerfile", "*.json"]

@@ -38,7 +38,18 @@ def _dial(source, loop):
     return SyncSession(session, loop)
 
 
-def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False, builtin=()):
+def build(
+    sources,
+    caps,
+    emit,
+    not_reached=(),
+    dial=_dial,
+    read_only=False,
+    builtin=(),
+    withhold=None,
+    mark=None,
+    limits=False,
+):
     """Dial, drop-alone, list, namespace, report. `caps` is `runtime.caps(config)`.
 
     The budget's clock starts BEFORE the dial (the minute ceiling watches the wall), and
@@ -55,14 +66,14 @@ def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False, buil
 
     `read_only=True` is CHAT's build (D1(iii)): the runtime withholds every tool its
     server marked destructive. A workflow step never passes it and is offered each server
-    whole.
+    whole. An agent's source passes its own `withhold`, `mark` and `limits` with it (`SourcesRuntime`).
 
     `builtin` is CHAT's too: ready `Server`s that are not dialled — the connected GitHub
     account — listed first and offered, counted and reported like any other. A workflow step
     never passes it.
     """
     from .loop_thread import LoopThread
-    from .mcp_sdk import HANDSHAKE_SECONDS, SourceDown
+    from .mcp_sdk import HANDSHAKE_SECONDS, SourceDown, SourceLimited
 
     call_cap, seconds_cap, call_timeout = caps
     budget = Budget(call_cap, seconds_cap)
@@ -75,7 +86,16 @@ def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False, buil
                 'not_reached': list(not_reached),
             }
         )
-        return SourcesRuntime(builtin, budget, call_timeout, emit, read_only=read_only)
+        return SourcesRuntime(
+            builtin,
+            budget,
+            call_timeout,
+            emit,
+            read_only=read_only,
+            withhold=withhold,
+            mark=mark,
+            limits=limits,
+        )
 
     loop = LoopThread()
     sessions = [dial(source, loop) for source in sources]
@@ -108,7 +128,10 @@ def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False, buil
     servers, dropped = builtin, []
     for source, session, result in zip(sources, sessions, results, strict=True):
         if isinstance(result, SourceDown):
-            dropped.append({'name': source['name'], 'reason': str(result)})
+            row = {'name': source['name'], 'reason': str(result)}
+            if limits and isinstance(result, SourceLimited):  # a 429 at the handshake: not gone
+                row |= {'limited': True, 'retry_after': result.retry_after}
+            dropped.append(row)
             session.close()
             continue
         description = source_line(source, getattr(session.session, 'instructions', ''))
@@ -121,6 +144,9 @@ def build(sources, caps, emit, not_reached=(), dial=_dial, read_only=False, buil
         unreached=dropped,
         on_close=loop.close,
         read_only=read_only,
+        withhold=withhold,
+        mark=mark,
+        limits=limits,
     )
     weakref.finalize(runtime, loop.close)
     emit(

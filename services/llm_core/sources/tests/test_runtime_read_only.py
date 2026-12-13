@@ -14,9 +14,11 @@ default) keeps the whole server, byte for byte.
 
 import unittest
 
+from .. import catalog
 from ..facts import brief
+from ..mcp_sdk import SourceLimited
 from ..names import namespaced
-from ..runtime import Budget, Server, SourcesRuntime
+from ..runtime import Budget, Server, SourcesRuntime, read_only, wire_spec
 
 
 class _Emit:
@@ -111,6 +113,55 @@ class ChatRefusesDestructiveTools(unittest.TestCase):
         self.assertEqual([t['name'] for t in runtime.tools()], [SEARCH, DELETE, UNMARKED])
         self.assertEqual(runtime.refused(), [])
         self.assertEqual(self.emit.of('tools_withdrawn'), [])
+
+
+class AnAgentsPolicy(unittest.TestCase):
+    """An agent's source (R777) passes its own `withhold` and `mark`; the catalog renders both."""
+
+    def setUp(self):
+        self.emit = _Emit()
+        self.session = _Session(
+            'logs',
+            [_spec('search', readOnlyHint=True), _spec('delete_issue', destructiveHint=True),
+             _spec('unmarked')],
+        )  # fmt: skip
+
+    def test_withhold_takes_what_it_names_and_the_note_says_why(self):
+        runtime = _runtime(self.session, self.emit, read_only=True,
+                           withhold=lambda s: None if read_only(s) else 'held')  # fmt: skip
+        self.assertEqual([t['name'] for t in runtime.tools()], [SEARCH])
+        self.assertEqual(self.emit.of('tools_withdrawn')[0]['note'], 'not offered: held')
+
+    def test_mark_rides_the_catalog_line_and_never_the_wire(self):
+        runtime = _runtime(self.session, self.emit, read_only=True, withhold=lambda s: None,
+                           mark=lambda s: None if read_only(s) else 'changes things')  # fmt: skip
+        text, _ = catalog.run(runtime, 'source_tools', {'source': 'logs'})
+        self.assertIn('search()\n', text + '\n')
+        self.assertIn('delete_issue() — changes things', text)
+        self.assertIn('unmarked() — changes things', text)
+        self.assertTrue(all('mark' not in wire_spec(t) for t in runtime.tools()))
+
+
+class ALimitedServer(unittest.TestCase):
+    def limited(self, **kw):
+        session = _Session('logs', [_spec('search', readOnlyHint=True)])
+        session.call = lambda *a: (_ for _ in ()).throw(SourceLimited('answered HTTP 429', 7))
+        return _runtime(session, _Emit(), read_only=True, **kw)
+
+    def test_chat_drops_a_429_as_it_always_has(self):
+        runtime = self.limited()
+        self.assertEqual(runtime.call(SEARCH, {}), ('logs answered HTTP 429', True))
+        self.assertEqual(runtime.names(), [])
+        self.assertEqual(runtime.unreached(), [{'name': 'logs', 'reason': 'answered HTTP 429'}])
+        self.assertIsNone(runtime.limited('logs'))
+
+    def test_an_agents_429_is_answered_and_the_server_is_not_dropped(self):
+        runtime = self.limited(limits=True)
+        text, is_error = runtime.call(SEARCH, {})
+        self.assertEqual((text, is_error), ('logs answered HTTP 429', True))
+        self.assertEqual(runtime.limited('logs').retry_after, 7)
+        self.assertEqual(runtime.names(), ['logs'])
+        self.assertEqual(runtime.unreached(), [])
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@ DROP = {'host', 'authorization', 'x-api-key', 'x-goog-api-key', 'content-length'
 HOP = {'content-length', 'transfer-encoding', 'connection', 'content-encoding'}
 _SERVER = {}
 _lock = threading.Lock()
-on_gate = on_tools = None
+on_gate = on_tools = read_input = None
 
 
 def register(upstream, headers):
@@ -94,7 +94,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         body = self._body()
         if rest in ('__gate', '__tools'):
             asked = json.loads(body or b'{}')
-            if rest == '__tools':
+            refused = ''
+            if read_input and 'input' in asked:
+                asked['input'], refused = read_input(asked.get('tool', ''), asked['input'])
+            if refused:
+                verdict = (
+                    {'error': refused}
+                    if rest == '__tools'
+                    else {'decision': 'deny', 'reason': refused}
+                )
+            elif rest == '__tools':
                 verdict = on_tools(token, asked) if on_tools else {'error': 'No tools here.'}
             else:
                 verdict = (

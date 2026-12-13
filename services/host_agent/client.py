@@ -11,6 +11,8 @@ log = logging.getLogger('varic.host_agent')
 IDLE = None
 
 TIMEOUT_S = 60
+#: An agent's tool may dial one of its sources and wait for it: under nginx's 120 s on `/api/`.
+AGENT_TOOL_TIMEOUT_S = 110
 
 BACKOFF_S = (2, 5, 15, 30, 60)
 
@@ -43,12 +45,12 @@ class Client:
         self.cfg = cfg
         self.http = session or requests.Session()
 
-    def _call(self, method: str, path: str, **kw):
+    def _call(self, method: str, path: str, timeout=TIMEOUT_S, **kw):
         res = self.http.request(
             method,
             f'{self.cfg.base}{path}',
             headers={'Authorization': f'Bearer {self.cfg.token}'},
-            timeout=TIMEOUT_S,
+            timeout=timeout,
             **kw,
         )
         note_contact(res.status_code)
@@ -118,8 +120,9 @@ class Client:
 
     def agent_tool(self, work_id: int, tool: str, args: dict) -> dict:
         return self._call(
-            'POST', f'/host/work/{work_id}/agent/tools/', json={'tool': tool, 'input': args}
-        )
+            'POST', f'/host/work/{work_id}/agent/tools/', json={'tool': tool, 'input': args},
+            timeout=AGENT_TOOL_TIMEOUT_S,
+        )  # fmt: skip
 
     def progress(
         self,

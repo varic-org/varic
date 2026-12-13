@@ -56,6 +56,21 @@ class AgentUnitTests(unittest.TestCase):
         fake.start()
         self.addCleanup(fake.stop)
 
+    def test_browser_installation_failure_is_returned_to_the_backend(self):
+        runtime = object()
+        client = FakeClient({'browser_install': agent_unit.browser.image_tag()})
+        with (
+            mock.patch.object(agent_unit.sandbox, 'runtime', return_value=runtime),
+            mock.patch.object(
+                agent_unit.browser, 'install', side_effect=RuntimeError('CDN timeout')
+            ) as install,
+        ):
+            payload = agent_unit.run(self.cfg, client, {'work_id': 11}, runtime=object())
+        install.assert_called_once_with(runtime)
+        self.assertFalse(payload['ok'])
+        self.assertIn('CDN timeout', payload['error'])
+        self.assertEqual(client.results, [payload])
+
     def test_steps_leave_as_frames_and_the_result_settles_the_turn(self):
         client = FakeClient(self.spec)
         payload = agent_unit.run(self.cfg, client, {'work_id': 11}, runtime=None)

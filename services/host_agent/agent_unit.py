@@ -6,7 +6,17 @@ import threading
 import time
 from pathlib import Path
 
-from agents_core import background, events, memory, sandbox, sessions, trace, turn, worktrees
+from agents_core import (
+    background,
+    browser,
+    events,
+    memory,
+    sandbox,
+    sessions,
+    trace,
+    turn,
+    worktrees,
+)
 from agents_core import login as logins
 from agents_core.gate import Gate
 from agents_core.harnesses import HARNESSES, Pi
@@ -76,7 +86,12 @@ def run(cfg, client, work: dict, runtime, local=False) -> dict:
     pipe.start()
     try:
         spec = client.agent_turn(work_id)
-        if spec.get('background'):
+        if version := spec.get('browser_install'):
+            if version != browser.image_tag():
+                raise RuntimeError('Upgrade the agent worker to install this browser version.')
+            browser.install(sandbox.runtime())
+            detail = {}
+        elif spec.get('background'):
             detail = _background(cfg, spec, pipe, local)
         else:
             if spec.get('varic_tools'):
