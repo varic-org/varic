@@ -77,9 +77,9 @@ TIMED_OUT = 'This run passed twenty minutes, so varic stopped it. Nothing was sa
 
 
 #: The `run_detail` keys a conversation keeps across its runs (`queued`: said while a Stop landed).
-_CONVERSATION = ('transcript', 'digest', 'queued', 'autonomy', 'folder_branch')
+_CONVERSATION = ('transcript', 'digest', 'queued', 'autonomy', 'folder_branch', 'repo_image')
 #: What a claim keeps from the last run: settings of the project, not of a run.
-_REMEMBERED = ('autonomy', 'folder_branch')
+_REMEMBERED = ('autonomy', 'folder_branch', 'repo_image')
 
 
 class SetupRefused(Exception):

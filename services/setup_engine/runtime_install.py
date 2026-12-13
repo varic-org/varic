@@ -89,6 +89,7 @@ class StoreConfig:
     runtime_bin: str = ''
     user: str = ''
     max_gb: float = 20
+    store_key: str = ''  # the store's folder when not the image's (a repository's own image)
 
 
 def mise_env(*, data: str, build: str, neutral: str, plane: str, compile_: bool = False,
@@ -214,7 +215,9 @@ class Installer:
         self._run = run
         self.network, self.proxy, self.oci_runtime = network, proxy, oci_runtime
         self.store = Store(
-            cfg.root, NATIVE if cfg.plane == 'native' else slug(cfg.image), cfg.max_gb
+            cfg.root,
+            NATIVE if cfg.plane == 'native' else slug(cfg.store_key or cfg.image),
+            cfg.max_gb,
         )
         #: Lock fds this run holds (SH): GC never evicts what a running setup uses.
         self.held: list = []

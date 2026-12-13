@@ -274,7 +274,8 @@ def sweep(cfg, runtime: container.Runtime) -> int:
         if len(line.split()) == 2 and BOX_CONTAINER.match(line.split()[1])
     ]
     for cid in ours:
-        subprocess.run([runtime.bin, 'rm', '--force', cid], capture_output=True, timeout=120)
+        subprocess.run([runtime.bin, 'rm', '--force', '--volumes', cid], capture_output=True,
+                       timeout=120)  # fmt: skip
         removed += 1
     root = cfg.workspace_root
     if not os.path.isdir(root):

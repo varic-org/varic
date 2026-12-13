@@ -35,7 +35,14 @@ fetch() { # url dest
     node -e 'fetch(process.argv[1]).then(async r=>{if(!r.ok)process.exit(1);
       require("fs").writeFileSync(process.argv[2],Buffer.from(await r.arrayBuffer()))})
       .catch(()=>process.exit(1))' "$1" "$2"
-  else die "this image has no curl, wget or node to download with"
+  elif command -v python3 >/dev/null 2>&1; then # python:*-slim has nothing else
+    python3 -c 'import shutil, sys, urllib.request as u
+try:
+    with u.urlopen(sys.argv[1], timeout=300) as r, open(sys.argv[2], "wb") as f:
+        shutil.copyfileobj(r, f)
+except Exception as e:
+    sys.exit(f"varic-service: could not download {sys.argv[1]}: {e}")' "$1" "$2"
+  else die "this image has no curl, wget, node or python3 to download with"
   fi
 }
 

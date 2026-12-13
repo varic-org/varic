@@ -21,6 +21,10 @@ docker compose up -d        # start; `docker compose up --build` after a depende
 docker compose stop         # stop; `start` brings it back, `down` also removes the containers
 ```
 
+Git checks out shell scripts and `infra/scripts/cli_versions.env` with LF on every platform.
+If an older Windows checkout still has CRLF and the backend build fails at `vendor-clis`,
+save any local edits, then refresh those files with `git checkout-index --force -- infra/scripts/cli_versions.env` and rebuild.
+
 The dev stack is `restart: unless-stopped`: a container that crashes is restarted, one you stopped
 deliberately stays down across Docker Desktop restarts and reboots. (`docker-compose.prod.yml`
 keeps `always` — a server should recover unconditionally.)

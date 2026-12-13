@@ -1,10 +1,49 @@
 from __future__ import annotations
 
-from . import agents_slack_text, agents_triggers
-from .agents_slack import PERSON, _api, _channel_name, _name, for_agent, plain
+from . import agents_slack_files, agents_slack_read, agents_slack_text, agents_triggers
+from .agents_slack import _api, _channel_name, for_agent
 from .models import AgentTrigger
 
-CAP = 8000
+READ_TOOLS = frozenset(
+    {
+        'slack_read_thread',
+        'slack_read_channel',
+        'slack_list_channels',
+        'slack_user_info',
+        'slack_get_permalink',
+        'slack_read_file',
+        'slack_search',
+    }
+)
+
+
+def search_token(conn):
+    if not conn:
+        return None
+    secret = conn.secret_config or {}
+    if 'search:read' in (secret.get('user_scopes') or '').split(','):
+        return secret.get('user_token')
+    return None
+
+
+def _joined(conn, types='public_channel,private_channel'):
+    """{id: name} of what the bot is in. A type the app lacks the scope for (DMs on an older
+    install) is skipped; it only fails when every type does."""
+    joined, failed = {}, []
+    for kind in types.split(','):
+        cursor = ''
+        try:
+            for _ in range(20):
+                page = _api(conn, 'users.conversations', types=kind, limit=200, cursor=cursor)
+                joined.update((c['id'], c.get('name') or c['id']) for c in page.get('channels', []))
+                cursor = (page.get('response_metadata') or {}).get('next_cursor')
+                if not cursor:
+                    break
+        except ValueError as exc:
+            failed.append(exc)
+    if len(failed) == len(types.split(',')):
+        raise failed[0]
+    return joined
 
 
 def _channel(conn, given, default):
@@ -13,29 +52,63 @@ def _channel(conn, given, default):
         return default
     if given[:1] in 'CGD' and given.isalnum() and given.isupper():
         return given
-    for c in _api(conn, 'users.conversations', types='public_channel,private_channel',
-                  limit=1000).get('channels', []):  # fmt: skip
-        if c['name'] == given:
-            return c['id']
+    for channel, name in _joined(conn).items():
+        if name == given:
+            return channel
     raise ValueError(f'The bot is not in a channel named #{given}.')
 
 
-def _lines(conn, msgs):
-    names = {}
+def _read(conn, name, args, here, thread):
+    from agentbuilder.slack import web_api
 
-    def who(m):
-        if m.get('bot_profile') or m.get('username'):
-            return (m.get('bot_profile') or {}).get('name') or m['username']
-        uid = m.get('user', '')
-        return f'{_name(conn, uid, names)} <@{uid}>' if uid else '?'
-
-    out = []
-    for m in msgs:
-        replies = f' ({m["reply_count"]} replies)' if m.get('reply_count') else ''
-        text = PERSON.sub(lambda p: f'{_name(conn, p[1], names)} <@{p[1]}>', plain(m.get('text')))
-        out.append(f'[{m.get("ts")}] {who(m)}: {text}{replies}')
-    text = '\n'.join(out) or '(no messages)'
-    return text if len(text) <= CAP else text[:CAP] + '\n… (cut; page back with before)'
+    outside = agents_slack_read.OUTSIDE
+    if name == 'slack_list_channels':
+        lines = [f'#{label} ({channel})' for channel, label in _joined(conn).items()]
+        return outside + '\n' + ('\n'.join(lines) or '(none)')
+    if name == 'slack_user_info':
+        user = _api(conn, 'users.info', user=args['user'])['user']
+        profile = user.get('profile') or {}
+        return f'{outside}\n{user.get("id")} {profile.get("display_name") or user.get("real_name") or user.get("name")}'
+    if name == 'slack_read_file':
+        joined = _joined(conn, 'public_channel,private_channel,im,mpim')
+        return agents_slack_files.read(conn, args['file_id'], joined)
+    if name == 'slack_search':
+        token = search_token(conn)
+        if not token:
+            raise ValueError('Slack search requires an installed user token with search:read.')
+        joined = _joined(conn, 'public_channel,private_channel,im,mpim')
+        result = web_api(token, 'search.messages', {'query': args['query'], 'count': 20})
+        matches = result.get('messages', {}).get('matches', [])
+        text = '\n'.join(
+            f'[{m.get("ts")}] {m.get("permalink", "")} {m.get("text", "")}'
+            for m in matches
+            if (m.get('channel') or {}).get('id') in joined
+        )
+        return f'{outside}\n{text[:8000] or "(no accessible matches)"}'
+    channel = _channel(conn, args.get('channel'), here)
+    if not channel:
+        raise ValueError('Supply a Slack channel.')
+    if name == 'slack_read_thread':
+        ts = args.get('ts') or args.get('thread_ts') or thread
+        if not ts:
+            raise ValueError('Supply a Slack thread timestamp.')
+        messages, cursor = agents_slack_read.thread_page(conn, channel, ts)
+        omitted = '\n(Slack returned more thread pages.)' if cursor else ''
+        return agents_slack_read.message_lines(conn, channel, messages) + omitted
+    if name == 'slack_get_permalink':
+        if channel not in _joined(conn, 'public_channel,private_channel,im,mpim'):
+            raise ValueError('The app is not a member of that Slack conversation.')
+        return _api(
+            conn, 'chat.getPermalink', channel=channel, message_ts=args.get('ts') or thread
+        )['permalink']
+    extra = {key: args[key] for key in ('oldest', 'latest', 'cursor') if args.get(key)}
+    if args.get('before'):
+        extra.setdefault('latest', args['before'])
+    limit = max(1, min(int(args.get('limit') or 20), 100))
+    page = _api(conn, 'conversations.history', channel=channel, limit=limit, **extra)
+    text = agents_slack_read.message_lines(conn, channel, page.get('messages', []))
+    cursor = (page.get('response_metadata') or {}).get('next_cursor')
+    return text + (f'\nNext cursor: {cursor}' if cursor else '')
 
 
 def thread_of(turn) -> dict:
@@ -50,29 +123,17 @@ def _said_ts(turn):
     return said and said.payload.get('ts')
 
 
-def tool(turn, name, args) -> str:
+def tool(turn, name, args) -> str | dict:
     """Run one Slack tool for `turn` in its project's workspace. -> what the model reads."""
     target = thread_of(turn)
     conn = for_agent(turn.agent)
-    if conn is None or not target.get('channel'):
+    if conn is None:
         raise ValueError('This turn has no Slack connection.')
-    here, thread = target['channel'], target['thread_ts']
-    if name == 'slack_read_thread':
-        channel = _channel(conn, args.get('channel'), here)
-        ts = args.get('thread_ts') or thread
-        msgs = _api(conn, 'conversations.replies', channel=channel, ts=ts, limit=200)['messages']
-        return _lines(conn, msgs)
-    if name == 'slack_read_channel':
-        channel = _channel(conn, args.get('channel'), here)
-        limit = max(1, min(int(args.get('limit') or 20), 100))
-        extra = {'latest': args['before']} if args.get('before') else {}
-        msgs = _api(conn, 'conversations.history', channel=channel, limit=limit, **extra)[
-            'messages'
-        ]
-        return _lines(conn, msgs)
-    if name == 'slack_list_channels':
-        rows = _api(conn, 'users.conversations', types='public_channel,private_channel', limit=1000)
-        return '\n'.join(f'#{c["name"]} ({c["id"]})' for c in rows.get('channels', [])) or '(none)'
+    here, thread = target.get('channel'), target.get('thread_ts')
+    if name in READ_TOOLS:
+        return _read(conn, name, args, here, thread)
+    if not here:
+        raise ValueError('This turn has no Slack thread.')
     if name == 'slack_react':
         channel = _channel(conn, args.get('channel'), here)
         emoji = str(args.get('emoji') or '').strip(':')

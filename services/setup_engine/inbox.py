@@ -20,7 +20,7 @@ import threading
 import time
 import uuid
 
-from setup_core import registry
+from setup_core import ask_keys, registry
 from setup_core import transcript as tx
 from setup_core.ask_copy import (
     always_asks,
@@ -134,7 +134,7 @@ class Inbox:
         self.approved = {
             grant_key(str(a))
             for a in approved or ()
-            if str(a).strip() and not str(a).startswith(registry.PREFIX)
+            if str(a).strip() and not ask_keys.never_auto(a)
         }
         #: Commands the person said no to. The refusal stands: asked again, not put to them again.
         self.refused: set = set()
@@ -238,7 +238,7 @@ class Inbox:
             a['id']
             for a in asks
             if a['kind'] == 'permission'
-            and not registry.tool_of_key(a.get('key', ''))
+            and not ask_keys.never_auto(a.get('key'))
             and not always_asks(str(a.get('name') or '').split(), root=self.root, env=self.env)
         ]
 
@@ -292,7 +292,7 @@ class Inbox:
                     return key
                 continue
             kind, sep, what = key.partition(':')
-            if not sep or ' ' in kind or key.startswith(registry.PREFIX):
+            if not sep or ' ' in kind or ask_keys.never_auto(key):
                 continue
             need = [w.lower() for w in _WORD.findall(what) if w.lower() not in _HOW]
             if need and all(w in words for w in need):

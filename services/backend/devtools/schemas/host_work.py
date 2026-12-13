@@ -48,6 +48,8 @@ class NextWorkOut(Schema):
     script: str = ''
     #: Setup: Auto / Manual (R439) as the project has it NOW, not when the unit was queued.
     autonomy: str = 'manual'
+    #: Setup: 'yes' / 'no' to setting up in the repository's own image, '' until asked.
+    repo_image: str = ''
     #: Setup: the saved recipe's `plan.runtimes` (R743), which the next capture prefers while
     #: they still satisfy what the repository declares.
     prior_runtimes: dict[str, str] = {}

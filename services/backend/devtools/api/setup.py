@@ -83,7 +83,7 @@ _NO_REPLAY = (
 #: desktop one release old (a correction restarted the run then): accepted, and ignored.
 _BODY_KEYS = {
     'stop', 'say', 'answer', 'mode', 'approve', 'note', 'follow', 'work_id', 'since',
-    'replace', 'started', 'autonomy', 'setup_model', 'replies',
+    'replace', 'started', 'autonomy', 'setup_model', 'replies', 'repo_image',
 }  # fmt: skip
 
 
@@ -277,6 +277,11 @@ def setup_capture(request, project_id: int, payload: dict = Body(default=None)):
         if body['autonomy'] not in setup_inbox.AUTONOMY:
             raise HttpError(400, 'autonomy is "auto" or "manual".')
         return JsonResponse(setup_inbox.set_autonomy(project, body['autonomy']), status=202)
+    if 'repo_image' in body:
+        # The repository's own image (asked once per project): set, or '' to be asked again.
+        if body['repo_image'] not in setup_inbox.REPO_IMAGE:
+            raise HttpError(400, 'repo_image is "yes", "no" or "".')
+        return JsonResponse(setup_inbox.set_repo_image(project, body['repo_image']), status=202)
     if 'setup_model' in body:
         # The model setup runs on (R732): remembered, refused under a live run. Starts nothing.
         try:

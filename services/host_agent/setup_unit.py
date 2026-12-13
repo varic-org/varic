@@ -171,17 +171,19 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
     built: dict = {}
     image = work.get('image') or cfg.image or container.DEFAULT_IMAGE
 
-    def machine(path, runtimes=None):
+    def machine(path, runtimes=None, chosen=None):
+        # `chosen`: the repository's own image (`image_turn`), at its own root, as Varic's user.
         built['machine'] = cage.CageMachine(
             path,
-            image=image,
+            image=chosen.image if chosen else image,
             name=container.container_name(
                 work['kind'], project_id=work['project_id'], work_id=work_id
             ),
             env=dict(cred.get('app_env') or {}),
             runtime=runtime,
-            user=user,
+            user=chosen.user if chosen else user,
             runtimes=runtimes,
+            **(chosen.cage() if chosen else {}),
         )
         built['machine'].start_container()
         return built['machine']
@@ -212,7 +214,10 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
             cfg, work=work, token=cred.get('github_token') or '', facts=branch
         )
         pipe.post(phase='thinking')
-        from setup_engine import conversation
+        from setup_engine import conversation, image_turn
+
+        allowed = str(work.get('repo_image') or '')
+        ctx = image_turn.ImageCtx(work['project_id'], runtime, allowed, user) if runtime else None
 
         conv = built['conv'] = conversation.Conversation(
             workspace,
@@ -230,6 +235,7 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
             runtimes=store_config(cfg, 'cage', image=image, runtime=runtime, user=user),
             prior_runtimes=dict(work.get('prior_runtimes') or {}),
             branch=branch,
+            image=ctx,
         )
         pipe.on_cancel = on_cancel
         pipe.on_inbox = lambda items: deliver(conv, items)

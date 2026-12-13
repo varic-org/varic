@@ -9,6 +9,7 @@ record and never the model's words.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import re
 import time
@@ -19,11 +20,15 @@ from setup_engine import deploy_turn, runtime_prep
 
 def open_(conv):
     """Prepared, or None while the laptop's question is unanswered; raises RuntimeStop."""
-    cfg = conv.runtimes
+    cfg, chosen = conv.runtimes, getattr(conv, 'chosen', None)
     if cfg is None:
         return runtime_prep.Prepared()
-    # No store, or no mise staged (a dev run, an old box): detection and a facts block only.
+    if chosen is not None:  # the repository's own image: its own store, filled in that image
+        cfg = dataclasses.replace(cfg, image=chosen.image, user=chosen.user, store_key=chosen.store)
+    # No store, or no mise staged (a dev run, an old box): detection and a facts block only. A
+    # musl image (alpine) runs no store build: what it lacks is said, not installed.
     ready = cfg.root and cfg.mise_bin and os.path.isfile(cfg.mise_bin)
+    ready = ready and (chosen is None or chosen.glibc)
     installer = runtime_prep.native_or_cage(cfg, emit=conv._emit) if ready else None
     conv.inbox.root = conv._ws.path
 
@@ -41,6 +46,10 @@ def open_(conv):
         emit=emit,
         prior=conv.prior_runtimes,
         deploy=conv.deploy,
+        provided=chosen.provided if chosen is not None else frozenset(),
+        unavailable=runtime_prep.NO_GLIBC
+        if chosen and not chosen.glibc
+        else runtime_prep.NOT_CONFIGURED,
     )
 
 

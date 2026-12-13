@@ -128,7 +128,7 @@ class SlackThreadTests(SlackCase):
             {'ts': '2.0', 'text': 'one\ntwo\n\nthree'}, {'ts': '3.0', 'text': 'now'}
         ]  # fmt: skip
         self.mention(ts='3.0', thread_ts='2.0', text='<@UBOT> join in')
-        self.assertIn('- someone: one two three\n', AgentTurn.objects.get().prompt)
+        self.assertIn('[2.0] someone: one two three\n', AgentTurn.objects.get().prompt)
 
     def test_an_event_has_its_slack_ts_and_whether_it_was_for_someone_else(self):
         self.trigger('mention')

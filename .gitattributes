@@ -1,0 +1,3 @@
+# Linux shells consume these files from the Docker context and bind mounts.
+*.sh text eol=lf
+infra/scripts/cli_versions.env text eol=lf

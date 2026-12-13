@@ -328,6 +328,14 @@ class AttachTests(unittest.TestCase):
                          ['Why_.pdf', '_', 'notes 10_30.txt'])  # fmt: skip
         self.assertIn('/agent/home/files/notes 10_30.txt', said)
 
+    def test_a_slack_file_id_is_offered_beside_the_path(self):
+        data = base64.b64encode(b'x').decode()
+        said = agent_unit.attach(
+            self.home.name, [{'name': 'a.xlsx', 'data': data, 'file_id': 'F1'}], boxed=True
+        )
+        self.assertTrue(Path(self.home.name, 'files', 'a.xlsx').exists())
+        self.assertIn('slack_read_file with F1', said)
+
     def test_no_files_add_nothing(self):
         self.assertEqual(agent_unit.attach(self.home.name, [], boxed=True), '')
         self.assertFalse(Path(self.home.name, 'files').exists())
@@ -410,6 +418,7 @@ class SweepTests(unittest.TestCase):
             work.sweep(cfg, mock.Mock(bin='docker'))
         removed = [c[-1] for c in calls if c[1] == 'rm']
         self.assertEqual(removed, ['a1', 'a2', 'a3'])
+        self.assertTrue(all('--volumes' in c for c in calls if c[1] == 'rm'))
 
 
 if __name__ == '__main__':

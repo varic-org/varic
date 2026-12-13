@@ -265,8 +265,7 @@ class WebhookTests(TestCase):
             'text': 'see',
             'files': [file],
         }
-        self.assertEqual(self._event(event)[0].payload['files'],
-                         [{k: v for k, v in file.items() if k != 'id'}])  # fmt: skip
+        self.assertEqual(self._event(event)[0].payload['files'], [file])
 
 
 def _events():

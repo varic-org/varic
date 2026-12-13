@@ -28,7 +28,8 @@ class ExecTmpTest(unittest.TestCase):
         self.assertEqual(pairs['GOTMPDIR'], '/work/app/.varic-scratch/tmp')
         self.assertEqual(pairs['PIP_CACHE_DIR'], '/work/app/.varic-scratch/cache/pip')
         self.assertIn('/srv/checkout:/work/app:rw', ' '.join(argv))
-        self.assertIn('mkdir -p "$1" /work/app/.varic-scratch/tmp', setup_container.PATH_SH)
+        self.assertIn('mkdir -p "$1" "$3"', setup_container.PATH_SH)
+        self.assertEqual(setup_container.scratch('/work/app')[0], '/work/app/.varic-scratch/tmp')
 
 
 class SecretsNeverReachTheHostCommandLineTest(unittest.TestCase):

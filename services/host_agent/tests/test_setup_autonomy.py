@@ -29,6 +29,32 @@ class TestAutonomyReachesTheConversation(unittest.TestCase):
         self.assertEqual(seen, {'auto': True, 'acked': True})
 
 
+class RepoImageReachesTheBoxTest(unittest.TestCase):
+    def test_the_kept_answer_and_this_boxs_engine_ride_the_conversation(self):
+        _client, seen, _payload = run(lambda **k: None, row={**ROW, 'repo_image': 'yes'})
+        ctx = seen['image']
+        self.assertEqual((ctx.pid, ctx.allowed, ctx.runtime.bin), (3, 'yes', 'docker'))
+
+    def test_the_machine_is_built_in_the_chosen_image_at_its_root(self):
+        from host_agent import setup_unit
+        from setup_engine.image_turn import Chosen
+
+        chosen = Chosen('varic-repo/p3:abc', '/app', ('/app/node_modules',), '0:0')
+
+        got = {}
+
+        def agent(machine, **_k):
+            machine('/tmp/ws', runtimes=None, chosen=chosen)
+            got.update(setup_unit.cage.CageMachine.call_args.kwargs)
+
+        run(agent)
+        kw = got
+        self.assertEqual(
+            (kw['image'], kw['user'], kw['root']), ('varic-repo/p3:abc', '0:0', '/app')
+        )
+        self.assertEqual(kw['volumes'], ('/app/node_modules',))
+
+
 if __name__ == '__main__':
     unittest.main()
 

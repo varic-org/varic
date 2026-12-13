@@ -40,6 +40,12 @@ NOT_CONFIGURED = (
     'on the PATH is there. If the project needs a runtime or version that is not, stop and '
     'name it in `blocked_by`.'
 )
+#: The repository's own image is musl (Alpine): Varic's runtime builds link glibc.
+NO_GLIBC = (
+    "This repository's own image is not glibc-based (Alpine's musl), and the runtimes Varic "
+    'installs need glibc, so only what the image itself has is there. If the project needs a '
+    'runtime or version it lacks, stop and name it in `blocked_by`.'
+)
 #: Caches the cage keeps under its own HOME tmpfs (they used it already).
 CAGE_HOME = '/tmp/home'
 
@@ -153,23 +159,28 @@ def _plane_env(plane: str, r: Resolved) -> tuple[dict, list]:
 
 
 def prepare(root: str, *, installer: Installer | None, consent=None, emit=None,
-            prior: dict | None = None, deploy=None) -> Prepared | None:  # fmt: skip
+            prior: dict | None = None, deploy=None, provided=frozenset(), unavailable=NOT_CONFIGURED) -> Prepared | None:  # fmt: skip
     """None: the laptop's question is still open (pause). RuntimeStop: the named stop.
     `deploy`: the repository's deploy evidence (`runtimes_deploy.gather`), read when not given;
-    where production disagrees with a version file, production wins (`runtimes_deploy_policy`)."""
+    where production disagrees with a version file, production wins (`runtimes_deploy_policy`).
+    `provided`: languages the repository's own image carries, used as it has them;
+    `unavailable`: what the agent is told when there is no installer."""
     ev = runtimes_deploy.gather(root) if deploy is None else deploy
     needs = deploy_policy.apply(runtimes.detect(root), ev)
-    if not needs:
+    left = [n for n in needs if n.lang not in provided]
+    if not needs or (installer is None and not left):
         return Prepared()
     if installer is None:
-        return Prepared(facts=f'{runtimes.facts_block([], needs)}\n{NOT_CONFIGURED}')
+        return Prepared(facts=f'{runtimes.facts_block([], left)}\n{unavailable}')
     prior = prior or {}
     resolved, pending = [], []
     need = needs[0]
     try:
         for need in needs:
             have = installer.image_has(need)
-            if have is not None and runtimes.satisfied_by(need, have.version):
+            if have is not None and (
+                need.lang in provided or runtimes.satisfied_by(need, have.version)
+            ):
                 resolved.append(have)
                 continue
             hit = _offline_hit(installer, need, str(prior.get(need.lang) or ''))

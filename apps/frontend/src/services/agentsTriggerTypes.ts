@@ -80,6 +80,9 @@ export interface SlackConnection {
   approvers: string[]
   channels: { id: string; name: string }[]
   /** Channels a trigger names that the bot is not in. */
+  missing_read_scopes?: string[]
+  /** Recent Slack permission failures, one line each: `method: error (what to do)`. */
+  read_errors?: string[]
   missing_channels?: { id: string; name: string }[]
   /** Set when this project uses the Slack another project in its workspace connected. */
   shared_from?: string

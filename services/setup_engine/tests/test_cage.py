@@ -141,8 +141,10 @@ class ContainerArgvTest(unittest.TestCase):
                 setup_cage.WORKDIR,
                 '--volume',
                 f'/srv/checkout:{setup_cage.WORKDIR}:rw',
-                'node:22',
+                # Every image, node:22 too: the container only has to stay up for `exec`.
+                '--entrypoint',
                 'sleep',
+                'node:22',
                 str(setup_cage.CONTAINER_WALL_S),
             ],
         )

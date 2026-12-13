@@ -35,11 +35,15 @@ def _parse(event, team) -> tuple[str, dict] | None:
     body = {'team_id': team, 'channel': msg.get('channel') or '', 'ts': msg.get('ts') or '',
             'thread_ts': msg.get('thread_ts') or msg.get('ts'), 'user': msg.get('user'),
             'text': msg.get('text') or '', 'dm': dm,
-            'files': [{k: f.get(k) for k in ('name', 'mimetype', 'size', 'url_private')}
-                      for f in (msg.get('files') or [])[:MAX_FILES] if f.get('url_private')]}  # fmt: skip
+            'files': [{k: f.get(k) for k in ('id', 'name', 'mimetype', 'size', 'url_private')}
+                      for f in (msg.get('files') or [])[:MAX_FILES] if f.get('id') or f.get('url_private')]}  # fmt: skip
     if 'edited_from' in msg:
         return 'message', {**body, 'edited_from': msg['edited_from']}
     return ('mention' if dm or event.get('type') == 'app_mention' else 'message'), body
+
+
+def _id(f) -> dict:
+    return {'file_id': f['id']} if f.get('id') else {}
 
 
 def files(turn) -> list:
@@ -56,8 +60,14 @@ def files(turn) -> list:
         try:
             raw = agents_slack._client(conn).download(f['url_private'], max_bytes=left)
             left -= len(raw)
-            out.append({'name': name, 'data': base64.b64encode(raw).decode()})
+            out.append({'name': name, 'data': base64.b64encode(raw).decode(), **_id(f)})
         except Exception as exc:
             log.warning('slack file %s: %s', name, exc)
-            out.append({'name': name, 'error': 'too large' if 'large' in str(exc) else 'not given'})
+            out.append(
+                {
+                    'name': name,
+                    'error': 'too large' if 'large' in str(exc) else 'not given',
+                    **_id(f),
+                }
+            )
     return out

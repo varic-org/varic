@@ -99,7 +99,9 @@ class CageMountTest(unittest.TestCase):
         self.assertEqual(vols, ['/w:/work/app:rw', '/s/node_22:/opt/varic/runtimes:ro'])
         self.assertEqual([v for v in vols if not v.endswith(':ro')], ['/w:/work/app:rw'])
         self.assertIn('JAVA_HOME=/opt/varic/runtimes/x', argv)
-        self.assertEqual(argv[-3:], ['node:22', 'sleep', str(container.CONTAINER_WALL_S)])
+        self.assertEqual(
+            argv[-4:], ['--entrypoint', 'sleep', 'node:22', str(container.CONTAINER_WALL_S)]
+        )
 
     def test_a_writable_extra_mount_is_refused(self):
         for mode in ('rw', 'z', ''):

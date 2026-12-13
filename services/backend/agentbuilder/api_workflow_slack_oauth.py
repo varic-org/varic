@@ -220,6 +220,13 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
     pub.update(stamps(Verdict(True, None, ''), timezone.now().isoformat()))
     sc = dict(conn.secret_config or {})
     sc['bot_token'] = bot_token
+    user = tok.get('authed_user') or {}
+    sc.pop('user_token', None)
+    sc.pop('user_scopes', None)
+    if user.get('access_token') and 'search:read' in (user.get('scope') or '').split(','):
+        sc.update(user_token=user['access_token'], user_scopes=user['scope'])
+    if 'scope' in tok:
+        pub['slack_scopes'] = tok['scope']
     # Varic's app now answers for this team over the webhook: an own app's socket goes.
     sc.pop('app_token', None)
     # Token rotation (only present when the Slack app enables it): keep the refresh

@@ -163,5 +163,54 @@ class HelperArgumentsTest(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(self.dir, 'bin', 'micromamba')))
 
 
+def _only(tmp, *programs):
+    """A PATH holding just these programs: what a slim image without curl, wget or node has."""
+    bin_ = os.path.join(tmp, 'onlybin')
+    os.makedirs(bin_, exist_ok=True)
+    for p in programs:
+        os.symlink(shutil.which(p), os.path.join(bin_, p))
+    return bin_
+
+
+class DownloadWithPython3Test(unittest.TestCase):
+    """python:3.11-slim has no curl, wget or node; python3 is its downloader (2026-12-13)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.src = os.path.join(self.dir, 'src')
+        with open(self.src, 'w') as fh:
+            fh.write('payload')
+
+    def fetch(self, path):
+        fns = subprocess.run(
+            ['sed', '-n', '/^die()/p;/^fetch()/,/^}/p', container.SERVICE_SH],
+            capture_output=True, text=True,
+        ).stdout  # fmt: skip
+        script = f'{fns}\nfetch "file://{self.src}" "{self.dir}/dst"'
+        return subprocess.run(['/bin/sh', '-c', script], capture_output=True, text=True,
+                              env={'PATH': path})  # fmt: skip
+
+    def test_python3_downloads_when_nothing_else_can(self):
+        done = self.fetch(_only(self.dir, 'python3'))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(os.path.join(self.dir, 'dst')) as fh:
+            self.assertEqual(fh.read(), 'payload')
+
+    def test_with_no_downloader_at_all_it_names_all_four(self):
+        done = self.fetch(_only(self.dir))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('curl, wget, node or python3', done.stderr)
+
+    def test_the_image_probe_counts_python3_as_a_downloader(self):
+        from setup_engine import image_build
+
+        path = _only(self.dir, 'python3', 'sleep', 'ls', 'id')
+        done = subprocess.run(['/bin/sh', '-c', image_build.PROBE_SH, 'sh', '/nowhere'],
+                              capture_output=True, text=True, env={'PATH': path})  # fmt: skip
+        self.assertIn('fetch=1', done.stdout)
+        self.assertIn('missing=\n', done.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

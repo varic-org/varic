@@ -262,13 +262,13 @@ class ThreadHistoryTests(SlackCase):
         ]
         self.mention(ts='79.0', thread_ts='1.0', text='<@UBOT> join in')
         prompt = AgentTurn.objects.get().prompt
-        self.assertIn('Slack thread so far:\n- Ashwani <@U2>: m1\n', prompt)
-        self.assertIn('- Ashwani <@U2>: m78\n\nRequest: Nishit <@U1>: join in', prompt)
+        self.assertIn('[1.0] Ashwani <@U2>: m1', prompt)
+        self.assertIn('[78.0] Ashwani <@U2>: m78', prompt)
         self.assertNotIn(': m79', prompt)
         self.assertNotIn(': m29\n', prompt)
-        self.assertIn(': m30\n', prompt)
+        self.assertIn(': m50\n', prompt)
 
-    def test_a_later_mention_hears_what_was_said_since_the_agents_last_turn(self):
+    def test_a_later_mention_includes_root_and_replies(self):
         self.trigger('mention', skip_others=True)
         self.mention(ts='1.0')
         msg = {'channel': 'C9', 'thread_ts': '1.0', 'user': 'U2'}
@@ -280,14 +280,10 @@ class ThreadHistoryTests(SlackCase):
             {'ts': '3.0', 'user': 'U1', 'text': '<@UBOT> and now?'},
         ]
         self.mention(ts='3.0', thread_ts='1.0', text='<@UBOT> and now?')
-        self.assertEqual(
-            addressed()[-1].text,
-            'Slack messages since your last turn:\n- Ashwani <@U2>: Nishit <@U1> lunch?'
-            '\n\nRequest: Nishit <@U1>: and now?',
-        )
-        self.assertEqual(self.slack.replies.call_args.kwargs.get('oldest'), '1.0')  # only since
+        self.assertIn('[2.0] Ashwani <@U2>: Nishit <@U1> lunch?', addressed()[-1].text)
+        self.assertIn('look at the logs', addressed()[-1].text)
 
-    def test_a_later_mention_with_nothing_missed_is_just_the_message(self):
+    def test_a_later_mention_keeps_the_root_after_a_previous_turn(self):
         self.trigger('mention')
         self.mention(ts='1.0')
         self.slack.replies.return_value = [
@@ -295,7 +291,7 @@ class ThreadHistoryTests(SlackCase):
             {'ts': '2.0', 'user': 'U1', 'text': '<@UBOT> and now?'},
         ]
         self.mention(ts='2.0', thread_ts='1.0', text='<@UBOT> and now?')
-        self.assertEqual(addressed()[-1].text, 'Nishit <@U1>: and now?')
+        self.assertIn('[1.0] Nishit <@U1>: look at the logs', addressed()[-1].text)
 
 
 class DirectMessageTests(SlackCase):

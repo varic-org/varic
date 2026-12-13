@@ -25,7 +25,8 @@ export default function (pi: any) {
           body.wait = d.wait
         } while (d.wait)
         if (d.error) throw new Error(d.error)
-        return { content: [{ type: 'text', text: d.text }], details: undefined }
+        return { content: [{ type: 'text', text: d.text }, ...(d.images || []).map(({ data, mimeType }: { data: string; mimeType: string }) =>
+          ({ type: 'image', data, mimeType }))], details: undefined }
       },
     })
   }

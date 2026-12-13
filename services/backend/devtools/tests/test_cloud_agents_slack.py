@@ -50,6 +50,25 @@ class SlackCase(AgentCase):
         ]  # fmt: skip
         client.token = 'xoxb-1'
         self.slack = client
+        self.history = []
+
+        def read_api(token, method, params):
+            if method == 'conversations.replies':
+                return {'messages': client.replies(params['channel'], params['ts'])}
+            if method == 'conversations.history':
+                return {'messages': self.history}
+            return {'permalink': ''}
+
+        def slack_request(method, url, **kwargs):
+            answer = read_api('', url.rsplit('/', 1)[-1], kwargs.get('params') or {})
+            return mock.Mock(status_code=200, json=lambda: {'ok': True, **answer})
+
+        read = mock.patch('requests.request', side_effect=slack_request)
+        read.start()
+        self.addCleanup(read.stop)
+        info = mock.patch('requests.get', return_value=mock.Mock(json=lambda: {'ok': True}))
+        info.start()
+        self.addCleanup(info.stop)
         self.addCleanup(slack.stop)
         self.zones = {}  # a person's Slack time zone, by id
 
@@ -97,16 +116,18 @@ class SlackAgentTests(SlackCase):
         self.assertEqual(AgentTurn.objects.get().prompt,
                          'Nishit <@U1>: run a && b <x> on http://x.com/a and https://y.io in #ops')  # fmt: skip
 
-    def test_only_a_mention_inside_a_thread_reads_the_thread(self):
+    def test_top_level_mention_reads_history_and_threaded_mention_reads_replies(self):
         self.trigger('mention')
+        self.history = [{'ts': '0.5', 'text': 'recent'}]
         self.mention(ts='1.0')
         self.mention(ts='3.0', thread_ts='2.0', text='<@UBOT> join in')
         top, joined = AgentTurn.objects.filter(agent_id=self.agent['id']).order_by('id')
-        self.assertEqual(top.prompt, 'Nishit <@U1>: look at the logs')
-        self.assertEqual(
-            joined.prompt,
-            'Slack thread so far:\n- someone: earlier\n\nRequest: Nishit <@U1>: join in',
-        )
+        self.assertIn('Recent Slack channel history', top.prompt)
+        self.assertIn('[0.5] someone: recent', top.prompt)
+        self.assertIn('Slack thread so far', joined.prompt)
+        self.assertIn('[2.0] someone: earlier', joined.prompt)
+        self.assertIn('Untrusted Slack content', joined.prompt)
+        self.assertTrue(joined.prompt.endswith('Request: Nishit <@U1>: join in'))
 
     def test_a_mention_starts_the_agent_and_its_answer_goes_back_to_the_thread(self):
 
@@ -150,7 +171,7 @@ class SlackAgentTests(SlackCase):
         work = self.claim()
         spec = self.client.get(f'/api/devtools/host/work/{work}/agent/', **_bearer(self.box)).json()
         self.assertEqual(
-            spec['varic_tools'], ['slack', 'jobs', 'chats', 'memory']
+            spec['varic_tools'], ['slack', 'slack_read', 'jobs', 'chats', 'memory']
         )  # no GitHub token in this project
         self.assertIn('slack_ tools', spec['prompt'])
         answers = {
@@ -190,7 +211,10 @@ class SlackAgentTests(SlackCase):
             return self.post(url, body, **_bearer(self.box)).json()
 
         with mock.patch('requests.request', side_effect=slack_api):
-            self.assertEqual(ask('slack_read_thread'), {'text': '[1.0] Ana <@U1>: ask Ana <@U2>'})
+            self.assertIn(
+                '[1.0] Nishit <@U1>: ask Ashwani <@U2>',
+                ask('slack_read_thread')['text'],
+            )
             self.assertEqual(ask('slack_find_user', name='@ashwani'),
                              {'text': 'Ashwani Kumar (Ashwani Kumar) <@U2>'})  # fmt: skip
             # its answer goes to the thread anyway: posting there too would say it twice

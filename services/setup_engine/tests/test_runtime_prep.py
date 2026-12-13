@@ -235,5 +235,41 @@ class AssembleTest(_Repo):
         self.assertTrue(env['GOPATH'].endswith(os.path.join('.cache', 'varic-go')))
 
 
+class ProvidedByTheRepoImageTest(_Repo):
+    """The repository's own image decides its runtimes: what it carries is used as it is."""
+
+    def test_a_provided_language_is_the_images_whatever_the_file_pins(self):
+        self.put('.python-version', '3.12.1\n')
+        self.put('.nvmrc', '18\n')
+        inst = FakeInstaller('cage', image={'python': '3.11.9'}, available={'node': ['18.20.8']})
+        got = runtime_prep.prepare(self.root, installer=inst, provided=frozenset({'python'}))
+        self.assertEqual(
+            {r.lang: r.version for r in got.resolved}, {'python': '3.11.9', 'node': '18.20.8'}
+        )
+        self.assertEqual(inst.ensured, [('node', '18.20.8', False)])
+
+    def test_with_no_store_only_what_it_lacks_is_said(self):
+        self.put('.python-version', '3.12.1\n')
+        got = runtime_prep.prepare(self.root, installer=None, provided=frozenset({'python'}))
+        self.assertEqual(got.facts, '')
+
+
+class RepoImageWordsTest(_Repo):
+    def test_a_musl_image_is_said_as_it_is_not_as_not_configured(self):
+        self.put('.python-version', '3.12.1\n')
+        got = runtime_prep.prepare(self.root, installer=None, unavailable=runtime_prep.NO_GLIBC)
+        self.assertNotIn('not configured', got.facts)
+        self.assertIn('glibc', got.facts)
+
+    def test_the_prompt_says_the_image_carries_its_runtimes(self):
+        from setup_engine.agent_prompt import task_prompt
+
+        flat = ' '.join(task_prompt('/app', contained=True, image=True).split())
+        self.assertNotIn('already installed, read-only, under /opt/varic/runtimes', flat)
+        self.assertIn("come with this repository's own image", flat)
+        usual = ' '.join(task_prompt('/work/app', contained=True).split())
+        self.assertIn('already installed, read-only, under /opt/varic/runtimes', usual)
+
+
 if __name__ == '__main__':
     unittest.main()

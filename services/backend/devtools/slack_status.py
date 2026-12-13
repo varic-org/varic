@@ -6,7 +6,7 @@ only when asked (the trigger form's picker), and are kept JOINED_S.
 from __future__ import annotations
 
 from . import this_computer
-from .agents_slack import ANY, _client, _rows
+from .agents_slack import ANY, _client, _rows, problems_key
 from .models import AgentTrigger
 
 
@@ -15,6 +15,8 @@ def status(project=None, workspace=None, channels: bool = False, fresh: bool = F
     kind (`slack_own_app.kind`): whether it is connected, really listening and why not. From
     the database alone -- it is polled. `channels`: also the channels its bot is in, for the
     trigger form's picker, asked of Slack at most every JOINED_S (`fresh`: now)."""
+    from django.core.cache import cache
+
     from agentbuilder.slack import oauth_configured
 
     from . import slack_own_app as own
@@ -32,6 +34,11 @@ def status(project=None, workspace=None, channels: bool = False, fresh: bool = F
                 'app_id': '', 'heard_at': '', 'connecting': False}  # fmt: skip
     pub = conn.public_config or {}
     hearing, reason = own.listening(conn)
+    granted = pub.get('slack_scopes')
+    seen = cache.get(problems_key(conn)) or {'scopes': [], 'errors': []}
+    missing = set(seen['scopes'])
+    if isinstance(granted, str):
+        missing.update(set(own.READ_SCOPES) - set(granted.split(',')))
     named = {}
     mine = {'agent__project': project} if project else {'agent__workspace': workspace}
     kinds = ['mention', 'match', 'router', 'watch']
@@ -41,7 +48,8 @@ def status(project=None, workspace=None, channels: bool = False, fresh: bool = F
     joined = _joined(conn, fresh) if channels else {}
     shared = 'the workspace' if project and conn.project_id != project.pk else ''
     return {**base, 'connected': True, 'listening': hearing, 'reason': reason,
-            'connecting': reason == own.NOT_YET,
+            'connecting': reason == own.NOT_YET, 'missing_read_scopes': sorted(missing),
+            'read_errors': seen['errors'],
             'team': pub.get('team_name') or '', 'via': own.via(conn), 'app_id': pub.get('app_id') or '',
             'heard_at': conn.listened_at.isoformat() if conn.listened_at else '',
             'bot_user': pub.get('bot_name') or (own.HANDLE[k] if own.own_app(conn) else 'varic'),

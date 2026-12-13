@@ -111,6 +111,7 @@ def next_work(request, kinds: str = 'setup', protocol: int = 1, caps: str = ''):
         kept=[str(n) for n in (work.params or {}).get('kept') or []],
         script=str((work.params or {}).get('script') or ''),
         autonomy=setup_inbox.autonomy(project) if work.kind == 'setup' else 'manual',
+        repo_image=setup_inbox.repo_image(project) if work.kind == 'setup' and project else '',
         prior_runtimes=_prior_runtimes(project) if work.kind == 'setup' and project else {},
         **(_here(request.auth, project, secret=False) if project else {}),
     )
@@ -327,7 +328,8 @@ def work_agent_tool(request, work_id: int, data: dict = Body(...)):
         given, refused = read_input(name, data.get('input') or {})
         if refused:
             raise ValueError(refused)
-        return {'text': run(turn, name, given)}
+        result = run(turn, name, given)
+        return result if isinstance(result, dict) else {'text': result}
     except ValueError as exc:
         return {'error': str(exc)}
 

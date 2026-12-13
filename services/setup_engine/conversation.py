@@ -29,7 +29,7 @@ from setup_core.container_argv import compose_project_name
 from setup_core.redact import Redactor
 from setup_core.runtimes import RuntimeStop
 from setup_engine import agent as setup_agent
-from setup_engine import deploy_turn, runtime_turn, turns, verdict, web
+from setup_engine import deploy_turn, image_turn, runtime_turn, turns, verdict, web
 from setup_engine.agent_prompt import task_prompt
 from setup_engine.budget import AUTONOMY
 from setup_engine.digest import digest as digest_of
@@ -92,6 +92,7 @@ class Conversation:
         runtimes=None,
         prior_runtimes: dict | None = None,
         branch: dict | None = None,
+        image=None,
     ):
         self.repo = repo
         #: 'auto' runs machine-level steps without asking; 'manual' asks (R439).
@@ -134,6 +135,8 @@ class Conversation:
         #: The branch checked out (`setup_core.branch_facts`), and what production runs
         #: (`runtimes_deploy.Evidence`) on which machine (`deploy_turn.open_`).
         self.branch, self.deploy, self.here = dict(branch or {}), None, {}
+        #: A box's `image_turn.ImageCtx`; `chosen` is the repository's own image once built.
+        self.image_ctx, self.chosen = image, None
         self.inbox = Inbox(
             self._emit,
             hold_s=hold_s,
@@ -292,6 +295,7 @@ class Conversation:
             deploy=deploy,
             branch=branch,
             env=self.env,
+            image=self.chosen is not None,
         )
         if self.resumed_from:
             prompt += (
@@ -306,11 +310,16 @@ class Conversation:
         spec = self._machine_spec
         try:
             deploy_turn.open_(self)
+            self.chosen = image_turn.open_(self)
+            if self.cancel.is_set():  # Stop on its card or mid-build: nothing more is opened
+                return False
             # Before the machine: the cage has to start with the store mounted (plan §2).
             self.prepared = runtime_turn.open_(self)
             if self.prepared is None:
                 return False
             more = {'runtimes': self.prepared} if self.runtimes is not None else {}
+            if self.chosen is not None:
+                more['chosen'] = self.chosen
             self.machine = spec(self._ws.path, **more) if callable(spec) else spec
         except BaseException:
             self._ws.close()

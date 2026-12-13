@@ -46,13 +46,19 @@ WORKDIR = '/work/app'
 HOME_DIR = '/tmp/home'
 #: corepack's pnpm/yarn shims (`exec_path`), first on every command's PATH.
 BIN_DIR = f'{HOME_DIR}/bin'
-#: Every command's TMPDIR/GOTMPDIR, on the project's own disk under Varic's throwaway folder
-#: (`.varic-scratch`, which the untracked-file guard ignores): `/tmp` is noexec, so pip's build
-#: isolation (a compiled `.so`) and `go run` fail there, and HOME's tmpfs is 1 GB, which a big
-#: Python install fills (2026-12-10). A Varic setting, never saved env.
-EXEC_TMP = f'{WORKDIR}/.varic-scratch/tmp'
-#: pip's and uv's download caches, beside it on disk for the same reason.
-DISK_CACHE = f'{WORKDIR}/.varic-scratch/cache'
+
+
+def scratch(root: str) -> tuple:
+    """`(TMPDIR, cache dir)` for a project at `root` in the container. Every command's
+    TMPDIR/GOTMPDIR is on the project's own disk under Varic's throwaway folder
+    (`.varic-scratch`, which the untracked-file guard ignores): `/tmp` is noexec, so pip's build
+    isolation (a compiled `.so`) and `go run` fail there, and HOME's tmpfs is 1 GB, which a big
+    Python install fills (2026-12-10). pip's and uv's download caches sit beside it for the same
+    reason. A Varic setting, never saved env."""
+    return f'{root}/.varic-scratch/tmp', f'{root}/.varic-scratch/cache'
+
+
+EXEC_TMP, DISK_CACHE = scratch(WORKDIR)
 #: npm's cache, explicitly OFF the read-only root and on the /tmp tmpfs, so it is writable
 #: during the run and gone the moment the container stops.
 NPM_CACHE = '/tmp/npmcache'
@@ -191,6 +197,9 @@ def run_argv(
     wall_s: int = CONTAINER_WALL_S,
     mounts=(),
     extra_env=(),
+    layout=(),
+    root: str = WORKDIR,
+    volumes=(),
 ) -> list:
     """The argv that starts one unit's container. Pure, so a test reads it with no daemon.
 
@@ -201,10 +210,15 @@ def run_argv(
     (the runtimes' JAVA_HOME and the like), never a secret, so it goes as `K=V`.
 
     `mounts` are `(host, inner, 'ro')`: the runtime store, read-only. The workspace is the
-    one writable mount the cage ever gets; anything else asked rw is refused here.
+    one writable mount the cage ever gets; anything else asked rw is refused here. `layout`
+    is `(folder, target)` from `compose_app.mountable`: a folder OF the workspace mounted a
+    second time where the project's own compose file puts it. `root`: where the workspace is
+    mounted and commands run (the repository's own image puts it at its code path); `volumes`:
+    anonymous volumes, the image's own dependency folders under it (`/app/node_modules`).
     """
     if any(mode != 'ro' for _, _, mode in mounts):
         raise ValueError('a cage mount other than the workspace is read-only')
+    tmp, cache = scratch(root)
     argv = [
         rt.bin,
         'run',
@@ -223,13 +237,13 @@ def run_argv(
         '--env',
         f'HOME={HOME_DIR}',
         '--env',
-        f'TMPDIR={EXEC_TMP}',
+        f'TMPDIR={tmp}',
         '--env',
-        f'GOTMPDIR={EXEC_TMP}',
+        f'GOTMPDIR={tmp}',
         '--env',
-        f'PIP_CACHE_DIR={DISK_CACHE}/pip',
+        f'PIP_CACHE_DIR={cache}/pip',
         '--env',
-        f'UV_CACHE_DIR={DISK_CACHE}/uv',
+        f'UV_CACHE_DIR={cache}/uv',
         '--env',
         'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',
         # MEASURED, not defensive: the default is `$HOME/.npm` and a read-only root turns
@@ -240,10 +254,16 @@ def run_argv(
         f'YARN_CACHE_FOLDER={NPM_CACHE}',
         *cage_argv.oci_runtime_args(oci_runtime or rt.oci_runtime),
         '--workdir',
-        WORKDIR,
+        root,
         '--volume',
-        f'{workspace}:{WORKDIR}:rw',
+        f'{workspace}:{root}:rw',
     ]
+    for folder, target in layout:
+        inside = os.path.normpath(os.path.join(workspace, folder))
+        if inside == workspace or inside.startswith(workspace.rstrip('/') + '/'):
+            argv += ['--volume', f'{inside}:{target}:rw']
+    for path in volumes:
+        argv += ['--volume', path]
     for host, inner, _ in mounts:
         argv += ['--volume', f'{host}:{inner}:ro']
     for key, value in extra_env:
@@ -270,8 +290,8 @@ def run_argv(
     for key in sorted(env_names):
         argv += ['--env', key]
     # Something that does not exit, so `exec` has a container to enter. Every command the
-    # agent runs is an exec; the entrypoint itself does nothing.
-    argv += [image, 'sleep', str(wall_s)]
+    # agent runs is an exec; the image's own entrypoint (a server, a migration) is not ours.
+    argv += ['--entrypoint', 'sleep', image, str(wall_s)]
     return argv
 
 
@@ -325,14 +345,14 @@ def probe_argv(rt_bin: str, name: str, url: str, timeout_s: float) -> list:
 #: which BIN_DIR then leads. A non-node image just prints its PATH. `varic-service` (a
 #: database under HOME, `varic_service.sh`) is written beside the shims.
 PATH_SH = (
-    f'mkdir -p "$1" {EXEC_TMP} && printf %s "$2" > "$1/varic-service" && chmod +x "$1/varic-service"; '
+    'mkdir -p "$1" "$3" && printf %s "$2" > "$1/varic-service" && chmod +x "$1/varic-service"; '
     'command -v corepack >/dev/null 2>&1 '
     '&& corepack enable --install-directory "$1" >/dev/null 2>&1; printf %s "$PATH"'
 )
 SERVICE_SH = os.path.join(os.path.dirname(__file__), 'varic_service.sh')
 
 
-def exec_path(rt_bin: str, name: str, prefix=()) -> str:
+def exec_path(rt_bin: str, name: str, prefix=(), root: str = WORKDIR) -> str:
     """The PATH every command in this started container runs with, '' to leave the image's.
     `prefix`: the store runtimes' bin dirs, ahead of the image's own -- and PATH_SH runs with
     them first, so `corepack enable` writes pnpm/yarn shims for the store's Node."""
@@ -341,7 +361,7 @@ def exec_path(rt_bin: str, name: str, prefix=()) -> str:
     lead = ':'.join(prefix)
     script = f'PATH="{lead}:$PATH"; {PATH_SH}' if lead else PATH_SH
     got = subprocess.run(
-        [rt_bin, 'exec', name, 'sh', '-c', script, 'sh', BIN_DIR, helper],
+        [rt_bin, 'exec', name, 'sh', '-c', script, 'sh', BIN_DIR, helper, scratch(root)[0]],
         capture_output=True,
         text=True,
         timeout=60,

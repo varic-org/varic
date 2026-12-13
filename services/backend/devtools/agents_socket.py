@@ -74,7 +74,9 @@ def save(project: Project | None, user, bot: str, app: str, workspace=None,
         team = (conn.public_config or {}).get('team_id') if conn is not None else None
         stamp = slack_team.team_for(bot, workspace, team)
         slack_own_app.check_app_token(app)
-        slack_own_app.check_scopes(stamp.pop('scopes', None))
+        granted = stamp.pop('scopes', None)
+        slack_own_app.check_scopes(granted)
+        stamp['slack_scopes'] = granted
         stamp['app_id'] = slack_own_app.app_id_of(bot, stamp.pop('bot_id', ''))
         slack_own_app.check_app_unique(stamp['app_id'], conn, cloud_app_id)
         if conn is None:
@@ -82,7 +84,10 @@ def save(project: Project | None, user, bot: str, app: str, workspace=None,
         conn.public_config = {**(conn.public_config or {}), **stamp}
         if approvers is not None:
             conn.public_config['approvers'] = slack_own_app.approvers(approvers)
-        conn.secret_config = {**(conn.secret_config or {}), 'bot_token': bot, 'app_token': app}
+        secret = dict(conn.secret_config or {})
+        secret.pop('user_token', None)
+        secret.pop('user_scopes', None)
+        conn.secret_config = {**secret, 'bot_token': bot, 'app_token': app}
         conn.listened_at, conn.listen_error, conn.enabled = None, '', True
         conn.save()
     wake()

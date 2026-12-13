@@ -314,6 +314,7 @@ def task_prompt(
     runtimes: str = '',
     deploy: str = '',
     branch: str = '',
+    image: bool = False,
 ) -> str:
     """The first turn's instruction: where the project is, where commands land, and what the
     person said -- their note, and the commands they have now said yes to."""
@@ -341,13 +342,18 @@ def task_prompt(
             'the person for an http check. A file '
             'or a port check would be answered by the host, which is the wrong machine. '
             '`read_file`, `list_files` and `grep_code` take paths relative to the project '
-            'folder (`/work/app/x` is read as `x`).'
+            f'folder (`{root}/x` is read as `x`).'
         )
         prompt += (
             " The container is thrown away afterwards, so the project's own dependencies -- from its "
-            'lockfile, into the project folder or HOME -- you install without asking. Its language '
-            'runtimes are already installed, read-only, under /opt/varic/runtimes and first on the PATH; '
-            'they are not yours to change.'
+            'lockfile, into the project folder or HOME -- you install without asking. '
+            + (
+                "Its language runtimes come with this repository's own image; any it lacks are "
+                'installed read-only under /opt/varic/runtimes. They are not yours to change.'
+                if image
+                else 'Its language runtimes are already installed, read-only, under '
+                '/opt/varic/runtimes and first on the PATH; they are not yours to change.'
+            )
         )
         prompt += _DATABASE_IN_CAGE
     else:

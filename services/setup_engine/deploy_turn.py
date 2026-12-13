@@ -20,6 +20,7 @@ import re
 
 from setup_core import branch_facts, compose_app, login_recipe, runtimes_deploy
 from setup_core import runtimes_deploy_policy as policy
+from setup_engine import image_turn
 
 #: The question a stop asks when the agent asked none.
 ASK = 'How do you run this locally?'
@@ -50,7 +51,8 @@ def facts(conv) -> tuple:
     where = found[0].service if found and not contained else ''
     root = getattr(conv, 'read_root', '')
     login = login_recipe.facts_block(root, where=where) if root else ''
-    deploy = '\n\n'.join(b for b in (deploy, apps, login) if b)
+    image = image_turn.facts(conv)
+    deploy = '\n\n'.join(b for b in (deploy, image, apps, login) if b)
     return deploy, branch_facts.facts_block(branch)
 
 

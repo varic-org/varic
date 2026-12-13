@@ -89,6 +89,7 @@ VARIC_GITHUB_BOT_TOKEN = config('VARIC_GITHUB_BOT_TOKEN', default='')
 # registered in the Slack app's OAuth & Permissions → Redirect URLs.
 SLACK_CLIENT_ID = config('SLACK_CLIENT_ID', default='')
 SLACK_CLIENT_SECRET = config('SLACK_CLIENT_SECRET', default='')
+SLACK_SEARCH_OAUTH = config('SLACK_SEARCH_OAUTH', default=False, cast=bool)
 SLACK_BOT_SCOPES = config(
     'SLACK_BOT_SCOPES',
     # `reactions:write` is the newest, and the one that is not load-bearing: a mention
@@ -106,7 +107,7 @@ SLACK_BOT_SCOPES = config(
     # — a permission we ask for and never document, and one we document and never ask for,
     # are the same drift and that doc exists to stop it.
     default='app_mentions:read,chat:write,channels:history,groups:history,users:read,'
-    'files:read,reactions:write,im:history',
+    'files:read,reactions:write,im:history,mpim:history,channels:read,groups:read,im:read,mpim:read',
 )
 # No host defaults anywhere below: a callback URL is a deployment's own address, and a
 # default here once sent every fresh install's OAuth round-trip to somebody else's

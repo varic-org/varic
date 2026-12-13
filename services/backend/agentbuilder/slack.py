@@ -129,8 +129,10 @@ def oauth_authorize_url(state: str) -> str:
 
     from django.conf import settings
 
+    user_scope = {'user_scope': 'search:read'} if settings.SLACK_SEARCH_OAUTH else {}
     q = urlencode(
         {
+            **user_scope,
             'client_id': settings.SLACK_CLIENT_ID,
             'scope': settings.SLACK_BOT_SCOPES,
             'redirect_uri': settings.SLACK_OAUTH_REDIRECT_URI,
@@ -363,28 +365,57 @@ class SlackClient:
         return data
 
     def download(self, url_private: str, max_bytes: int = 5_000_000) -> bytes:
-        """Download a private Slack file (needs the bot token + files:read). Caps the
-        size so a huge upload can't blow up memory / the model request."""
-        resp = requests.get(url_private, headers=self._headers(), timeout=_TIMEOUT)
-        resp.raise_for_status()
-        if len(resp.content) > max_bytes:
-            raise SlackError('file too large')
-        return resp.content
+        from urllib.parse import urlsplit
+
+        url = urlsplit(url_private)
+        if url.scheme != 'https' or url.netloc != 'files.slack.com':
+            raise SlackError('unrecognized private file host')
+        with requests.get(
+            url_private,
+            headers=self._headers(),
+            timeout=_TIMEOUT,
+            stream=True,
+            allow_redirects=False,
+        ) as resp:
+            if resp.status_code != 200:
+                raise SlackError('private download unavailable')
+            data = bytearray()
+            for chunk in resp.iter_content(65536):
+                if len(data) + len(chunk) > max_bytes:
+                    raise SlackError('file too large')
+                data.extend(chunk)
+        return bytes(data)
 
     def replies(self, channel: str, thread_ts: str, limit: int = 200, oldest: str = '') -> list:
-        """The whole thread, oldest-first (Slack's default order for
-        conversations.replies). One page (limit ≤ 1000) is plenty for Phase 0; we do
-        not paginate — a thread deeper than `limit` is truncated at the tail, which
-        keeps the ROOT (oldest, the actual request) rather than dropping it.
-        `oldest`: only the replies from that ts on."""
         params = {'channel': channel, 'ts': thread_ts, 'limit': limit}
-        resp = requests.get(
-            f'{_API}/conversations.replies',
-            headers=self._headers(),
-            params={**params, 'oldest': oldest} if oldest else params,
-            timeout=_TIMEOUT,
-        )
-        data = resp.json()
-        if not data.get('ok'):
-            raise SlackError(data.get('error', 'unknown_error'))
-        return data.get('messages', []) or []
+        if oldest:
+            params['oldest'] = oldest
+        return web_api(self.token, 'conversations.replies', params).get('messages') or []
+
+
+def web_api(token, method, params):
+    import time
+
+    post = method in ('chat.postMessage', 'reactions.add', 'reactions.remove')
+    for attempt in range(2):
+        try:
+            response = requests.request(
+                'POST' if post else 'GET',
+                f'{_API}/{method}',
+                timeout=15,
+                headers={'Authorization': f'Bearer {token}'},
+                **({'json': params} if post else {'params': params}),
+            )
+            if response.status_code != 429:
+                data = response.json()
+                if not data.get('ok'):
+                    error = SlackError(data.get('error', 'unknown_error'))
+                    error.needed = data.get('needed') or ''
+                    raise error
+                return data
+            retry = int(response.headers.get('Retry-After', '1'))
+        except (requests.RequestException, ValueError) as exc:
+            raise SlackError('Slack API unavailable') from exc
+        if attempt or retry > 3:
+            raise SlackError(f'rate limited; retry after {retry} seconds')
+        time.sleep(max(0, retry))

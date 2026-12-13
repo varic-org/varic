@@ -45,8 +45,8 @@ class WorkspaceSlackTests(TestCase):
         named = mock.patch('devtools.agents_slack._name', lambda conn, uid, names: uid)
         named.start()
         self.addCleanup(named.stop)
-        for name in ('_api', '_channel_name'):  # never the real Slack
-            stub = mock.patch(f'devtools.agents_slack.{name}', return_value='general')
+        for name, result in (('_api', {}), ('_channel_name', 'general')):
+            stub = mock.patch(f'devtools.agents_slack.{name}', return_value=result)
             stub.start()
             self.addCleanup(stub.stop)
         self.client.force_login(self.user)

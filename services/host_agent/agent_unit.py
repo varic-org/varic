@@ -96,7 +96,7 @@ def run(cfg, client, work: dict, runtime, local=False) -> dict:
         else:
             if spec.get('varic_tools'):
                 spec['tools'] = (
-                    lambda tool, args: _answer(client.agent_tool(work_id, tool, args)),
+                    lambda tool, args: _tool_answer(client.agent_tool(work_id, tool, args)),
                     spec['varic_tools'],
                 )
             if spec['agent'].get('approvals') == 'auto':
@@ -117,6 +117,15 @@ def _answer(answer, key='text'):
     if answer.get('error'):
         raise ValueError(answer['error'])
     return answer[key]
+
+
+def _tool_answer(answer):
+    text = _answer(answer)
+    if answer.get('media'):
+        from agents_core.slack_media import frames
+
+        return frames(text, answer['media'])
+    return answer if answer.get('images') else text
 
 
 def _turn(cfg, spec, pipe, runtime, local=False):
@@ -263,11 +272,14 @@ def attach(home, files, *, boxed) -> str:
     for f in files:
         name = Path(str(f.get('name') or 'file')).name.lstrip('.')
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name) or 'file'
+        by_id = f' (or slack_read_file with {f["file_id"]})' if f.get('file_id') else ''
         if f.get('error'):
-            said.append(f'{name} (Slack did not give it: {f["error"]})')
+            said.append(f'{name} (Slack did not give it: {f["error"]}{by_id})')
             continue
         Path(folder, name).write_bytes(base64.b64decode(f.get('data') or ''))
-        said.append(f'{sandbox.HOME}/{FILES}/{name}' if boxed else str(Path(folder, name)))
+        said.append(
+            (f'{sandbox.HOME}/{FILES}/{name}' if boxed else str(Path(folder, name))) + by_id
+        )
     return (
         '\n\n(Files sent with this message, open them with your read tool: ' + ', '.join(said) + ')'
     )

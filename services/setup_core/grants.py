@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 import re
 
-from setup_core import netguard
+from setup_core import ask_keys, netguard
 from setup_core.classify import (
     _reaches_outside,
     dependency_change,
@@ -252,7 +252,13 @@ def always_asks(argv, *, root: str = '', env: dict | None = None) -> bool:
 
 def grant_key(argv, *, root: str = '', env: dict | None = None) -> str:
     """The KIND of action a yes covers for the rest of the run. What always asks is keyed by
-    its exact command, so no earlier yes can cover it."""
+    its exact command, so no earlier yes can cover it. A command never grants as one of
+    Varic's own cards (`ask_keys`): `env repo-image:7` would otherwise answer as one."""
+    key = _kind(argv, root=root, env=env)
+    return f'cmd:{key}' if ask_keys.never_auto(key) else key
+
+
+def _kind(argv, *, root: str = '', env: dict | None = None) -> str:
     tokens = [str(a) for a in argv or []] if not isinstance(argv, str) else str(argv).split()
     exact = ' '.join(tokens)
     if not tokens or always_asks(tokens, root=root, env=env):

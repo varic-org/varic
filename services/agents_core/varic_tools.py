@@ -11,13 +11,26 @@ HANDLERS = {}
 _S = {'type': 'string'}
 GROUPS = {
     browser.NAME: [browser.TOOL],
+    'slack_search': [
+        {'name': 'slack_search', 'description': 'Search messages in Slack conversations the app belongs to.',
+         'input_schema': {'type': 'object', 'properties': {'query': _S}, 'required': ['query']}},
+    ],
+    'slack_read': [
+        {'name': 'slack_read_file', 'description': 'Read a private Slack attachment by file ID.',
+         'input_schema': {'type': 'object', 'properties': {'file_id': _S}, 'required': ['file_id']}},
+        {'name': 'slack_user_info', 'description': 'Look up a Slack user by ID.',
+         'input_schema': {'type': 'object', 'properties': {'user': _S}, 'required': ['user']}},
+        {'name': 'slack_get_permalink', 'description': 'Get a link to a Slack message by timestamp.',
+         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'ts': _S}}},
+    ],
     'slack': [
         {'name': 'slack_read_thread', 'description': 'Read the Slack thread you were started in, '
          'oldest first. Pass channel and thread_ts to read another thread.',
-         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'thread_ts': _S}}},
+         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'thread_ts': _S, 'ts': _S}}},
         {'name': 'slack_read_channel', 'description': "Recent messages in a channel you are in, newest "
          "first. Leave channel out for this thread's channel; pass before (a message ts) to page back.",
-         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'before': _S,
+         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'before': _S, 'oldest': _S,
+                                                           'latest': _S, 'cursor': _S,
                                                            'limit': {'type': 'integer'}}}},
         {'name': 'slack_list_channels', 'description': 'The Slack channels you are in.',
          'input_schema': {'type': 'object', 'properties': {}}},
@@ -207,7 +220,8 @@ def _on_tools(token, body):
             return {'error': verdict.get('reason') or 'Not allowed.'}
     found.cleared.discard(key)
     try:
-        return {'text': handler(tool, given)}
+        result = handler(tool, given)
+        return result if isinstance(result, dict) else {'text': result}
     except Exception as exc:
         return {'error': str(exc)[:500]}
 

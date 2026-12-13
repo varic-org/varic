@@ -28,6 +28,10 @@ class Service:
     mounts: list = field(default_factory=list)  # (source, target)
     ports: list = field(default_factory=list)  # host ports
     command: str = ''
+    dockerfile: str = ''  # as written, relative to the build context
+    stage: str = ''  # build.target
+    args: dict = field(default_factory=dict)  # build.args, as written
+    volumes: list = field(default_factory=list)  # anonymous: `- /app/node_modules`
 
 
 @dataclass
@@ -41,6 +45,10 @@ class App:
     ports: list
     command: str
     outside: list  # mount sources outside the project: `../shared`, the Docker socket
+    dockerfile: str = ''
+    stage: str = ''
+    args: dict = field(default_factory=dict)
+    volumes: list = field(default_factory=list)
 
 
 def _clean(value: str) -> str:
@@ -59,7 +67,7 @@ def services(text: str) -> list:
     out: list = []
     cur = None
     in_services = False
-    block = ''
+    block = sub = ''
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith('#'):
             continue
@@ -81,26 +89,46 @@ def services(text: str) -> list:
             continue
         key = re.match(r'^    ([A-Za-z_]+):\s*(.*)$', line)
         if key:
-            block, value = key.group(1), _clean(key.group(2))
+            block, value, sub = key.group(1), _clean(key.group(2)), ''
             if block == 'build' and value:
                 cur.build = _norm(value)
             elif block == 'command' and value:
                 cur.command = value
             continue
         if block == 'build':
-            ctx = re.match(r'^\s+context:\s*(\S+)', line)
-            if ctx:
-                cur.build = _norm(ctx.group(1))
+            sub = _build_line(cur, line, sub)
+            continue
         item = re.match(r'^\s+-\s*(.+)$', line)
         if item and block == 'volumes':
             parts = _clean(item.group(1)).split(':')
             if len(parts) >= 2 and parts[0]:
                 cur.mounts.append((parts[0], parts[1]))
+            elif parts[0].startswith('/'):
+                cur.volumes.append(os.path.normpath(parts[0]))
         elif item and block == 'ports':
             nums = re.findall(r'(\d+)', _clean(item.group(1)).rsplit(':', 1)[0])
             if nums and ':' in item.group(1):
                 cur.ports.append(int(nums[-1]))
     return out
+
+
+def _build_line(svc: Service, line: str, sub: str) -> str:
+    """One line under `build:`; returns the sub-block it is in (`args`, or '')."""
+    key = re.match(r'^      ([A-Za-z_]+):\s*(.*)$', line)
+    if key:
+        name, value = key.group(1), _clean(key.group(2))
+        if name == 'context' and value:
+            svc.build = _norm(value)
+        elif name == 'dockerfile':
+            svc.dockerfile = value
+        elif name == 'target':
+            svc.stage = value
+        return name
+    if sub == 'args':
+        pair = re.match(r'^\s+(?:-\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:[:=]\s*(.*))?$', line)
+        if pair:
+            svc.args[pair.group(1)] = _clean(pair.group(2) or '')
+    return sub
 
 
 def _outside(source: str) -> bool:
@@ -126,9 +154,43 @@ def detect(root: str) -> list:
             if not target:
                 continue
             outside = [s for s, _ in svc.mounts if _outside(s)]
-            apps.append(App(name, svc.name, svc.build, target, svc.ports, svc.command, outside))
+            apps.append(App(name, svc.name, svc.build, target, svc.ports, svc.command, outside,
+                            svc.dockerfile, svc.stage, svc.args, svc.volumes))  # fmt: skip
         return apps
     return []
+
+
+#: Where the cage never mounts a project folder: Varic's own paths and the system's.
+_RESERVED = (
+    '/work', '/tmp', '/opt/varic', '/proc', '/sys', '/dev', '/etc', '/bin', '/sbin', '/lib',
+    '/lib64', '/usr/bin', '/usr/sbin', '/usr/lib', '/usr/local', '/usr/share', '/root',
+    '/run', '/boot', '/home/node', '/var/lib', '/var/run',
+)  # fmt: skip
+
+
+def reserved(target: str) -> bool:
+    """A container path Varic or the system owns, or a parent of one (`/usr`, `/opt`), which
+    project code is never put at: mounted there, it hides what the container runs on."""
+    t = os.path.normpath(target)
+    return t == '/' or any(
+        t == r or t.startswith(r + '/') or r.startswith(t + '/') for r in _RESERVED
+    )
+
+
+def mountable(apps: list) -> list:
+    """`(folder, target)` the cage mounts the project at TOO, where its compose file does, so
+    a path its settings name inside that container (`/app/staticfiles`) exists and is
+    writable here, with no change to the project (2026-12-13). Parents first; a target
+    Varic or the system owns, or a second claim on one, is left out."""
+    out, seen = [], set()
+    for a in apps:
+        target = os.path.normpath(a.target) if a.target.startswith('/') else ''
+        folder = os.path.normpath(a.folder)
+        if not target or reserved(target) or target in seen or folder.startswith('..'):
+            continue
+        seen.add(target)
+        out.append((folder, target))
+    return sorted(out, key=lambda m: m[1].count('/'))
 
 
 def facts_block(apps: list, *, contained: bool) -> str:
@@ -147,12 +209,19 @@ def facts_block(apps: list, *, contained: bool) -> str:
     first = apps[0]
     names = ' '.join(a.service for a in apps)
     if contained:
+        mounted = ', '.join(f'`{t}`' for _, t in mountable(apps))
+        same = (
+            f'Varic mounts it here at the same place too ({mounted}), so paths its settings '
+            'name inside that container exist and are writable here, and are the same files. '
+            if mounted
+            else ''
+        )
         lines.append(
-            'There is no Docker in this container, so you run that code here directly. Its '
-            f'settings may name paths that exist only in that container (`{first.target}/...`). '
-            'Where the project reads such a path from the environment, set it; where a tracked '
-            'file fixes it, that is a `blocked_by` naming the file and the setting -- never a '
-            'workaround.'
+            'There is no Docker in this container, so you run that code here directly. '
+            f'{same}A path it names that is NOT under {mounted or f"`{first.target}`"} may not '
+            'exist: where the project reads it from the environment, set it; where a tracked '
+            'file fixes it, ask the person, and only after a no is it a `blocked_by` naming the '
+            'file and the setting -- never a workaround.'
         )
         return '\n'.join(lines)
     lines.append(

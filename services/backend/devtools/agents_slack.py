@@ -288,9 +288,8 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     if edit:
         was = people(conn, plain(event['edited_from']), names)
         prompt += f'\n\n(This edits their earlier message, which said: "{was}". {EDITED})'
-    # A top-level mention arrives with thread_ts = ts.
-    if target['thread_ts'] != event.get('ts'):
-        prompt = agents_slack_read.thread_prefix(conn, event, target, agent, names) + prompt
+    if not (t and t.kind == 'watch') or target['thread_ts'] != event.get('ts'):
+        prompt = agents_slack_read.thread_prefix(conn, event, target, names) + prompt
     named = t and t.config.get('channel_id') != ANY and t.config.get('channel_name')
     if info is None:
         info = agents_slack_read.channel_info(conn, event.get('channel') or '')
@@ -430,14 +429,38 @@ HINTS = {'not_in_channel': ': invite the bot to that channel first',
          'missing_scope': ': the Slack app lacks a permission; reinstall it'}  # fmt: skip
 
 
-def _api(conn, method, **params):
-    import requests
+PERMISSION_ERRORS = frozenset({
+    'missing_scope', 'not_in_channel', 'channel_not_found', 'access_denied', 'no_permission',
+    'not_allowed_token_type', 'invalid_auth', 'not_authed', 'token_revoked', 'token_expired',
+    'account_inactive',
+})  # fmt: skip
 
-    post = method in ('chat.postMessage', 'reactions.add', 'reactions.remove')
-    resp = requests.request('POST' if post else 'GET', f'https://slack.com/api/{method}', timeout=15,
-                            headers={'Authorization': f'Bearer {_client(conn).token}'},
-                            **({'json': params} if post else {'params': params})).json()  # fmt: skip
-    if not resp.get('ok'):
-        why = resp.get('error', 'unknown_error')
-        raise ValueError(f'Slack said {why}{HINTS.get(why, "")}.')
-    return resp
+
+def problems_key(conn) -> str:
+    return f'slack-read-problems:{conn.pk}:{str(conn.updated_at).replace(" ", "T")}'
+
+
+def note_problem(conn, method, why, needed=''):
+    """Keep a permission failure for an hour so the Slack dialog can say what to fix. The key
+    holds the connection's last change, so reconnecting starts it clean."""
+    from django.core.cache import cache
+
+    seen = cache.get(problems_key(conn)) or {'scopes': [], 'errors': []}
+    scopes = set(seen['scopes']) | set(filter(None, needed.split(',')))
+    line = f'{method}: {why}{HINTS.get(why, "")}'
+    errors = seen['errors'] if line in seen['errors'] else [*seen['errors'], line][-10:]
+    cache.set(problems_key(conn), {'scopes': sorted(scopes), 'errors': errors}, 3600)
+
+
+def _api(conn, method, **params):
+    from agentbuilder.slack import SlackError, web_api
+
+    try:
+        return web_api(_client(conn).token, method, params)
+    except SlackError as exc:
+        why = str(exc).split(' ', 1)[0]
+        needed = getattr(exc, 'needed', '')
+        log.warning('slack %s failed: %s%s', method, why, f' (needs {needed})' if needed else '')
+        if why in PERMISSION_ERRORS:
+            note_problem(conn, method, why, needed)
+        raise ValueError(f'Slack said {exc}{HINTS.get(why, "")}.') from exc

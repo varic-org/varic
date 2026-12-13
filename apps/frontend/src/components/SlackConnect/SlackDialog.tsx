@@ -85,6 +85,18 @@ export function SlackDialog({ open, onClose, scope, shown, note, status, other, 
           cloudAppId={own.kind === 'computer' && other !== 'unread' ? other?.app_id ?? '' : ''} />
           : <>
             <Text fontSize="13.5px" color="fg.muted">{SUB}</Text>
+            <Text fontSize="12px" color="fg.muted">
+              Slack reads use channels:history, groups:history, im:history, mpim:history, channels:read,
+              groups:read, im:read, mpim:read, files:read and users:read. Search requires optional user consent for search:read.
+            </Text>
+            {!!status?.missing_read_scopes?.length && <Text role="status" fontSize="13px">
+              Slack permissions missing: {status.missing_read_scopes.join(', ')}. Update your app manifest if you use
+              your own app, reinstall the app in Slack, then reconnect it here.
+            </Text>}
+            {!!status?.read_errors?.length && <Box role="status" fontSize="13px">
+              <Text>Slack refused some reads recently:</Text>
+              {status.read_errors.map(e => <Text key={e} color="fg.muted">{e}</Text>)}
+            </Box>}
             {shown.length > 1 && <Which open={helperOpen} onToggle={() => setHelper(!helperOpen)} />}
             {/* One Slack, its connections as rows of one panel: never cards that read as peers. */}
             <Box borderWidth="1px" borderColor="border.default" borderRadius="10px" overflow="hidden">

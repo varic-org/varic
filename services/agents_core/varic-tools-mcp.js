@@ -22,7 +22,7 @@ async function call(name, input) {
       body.wait = d.wait
     } while (d.wait)
     return d.error ? { content: [{ type: 'text', text: d.error }], isError: true }
-      : { content: [{ type: 'text', text: d.text }] }
+      : { content: [{ type: 'text', text: d.text }, ...(d.images || []).map(image => ({ ...image, type: 'image' }))] }
   } catch (e) {
     return { content: [{ type: 'text', text: `Varic did not answer: ${e.message}` }], isError: true }
   }

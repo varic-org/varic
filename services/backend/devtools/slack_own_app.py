@@ -21,10 +21,22 @@ CLOUD, COMPUTER = 'cloud', 'computer'
 #: The bot's handle per kind: `/invite @varic` for the team's, `@varic-local` for this computer's.
 HANDLE = {CLOUD: 'varic', COMPUTER: 'varic-local'}
 NAME = {CLOUD: 'Varic', COMPUTER: 'Varic (this computer)'}
+READ_SCOPES = (
+    'channels:history',
+    'groups:history',
+    'im:history',
+    'mpim:history',
+    'channels:read',
+    'groups:read',
+    'im:read',
+    'mpim:read',
+    'users:read',
+    'files:read',
+)
 SCOPES = [
     'app_mentions:read', 'channels:history', 'groups:history', 'channels:read', 'groups:read',
     'chat:write', 'chat:write.customize', 'users:read', 'reactions:write', 'files:read',
-    'im:history',
+    'im:history', 'mpim:history', 'im:read', 'mpim:read',
 ]  # fmt: skip
 #: A listener beats every `agents_socket.EVERY_S`; three missed beats is a listener gone.
 STALE = timedelta(seconds=90)
@@ -47,13 +59,18 @@ def kind() -> str:
 
 
 def manifest(k: str | None = None) -> dict:
+    from django.conf import settings
+
+    scopes = {'bot': list(SCOPES)}
+    if settings.SLACK_SEARCH_OAUTH:
+        scopes['user'] = ['search:read']
     k = k or kind()
     return {
         'display_information': {'name': NAME[k], 'description': 'Your Varic agents in Slack'},
         'features': {'bot_user': {'display_name': HANDLE[k], 'always_online': True},
                      'app_home': {'messages_tab_enabled': True,
                                   'messages_tab_read_only_enabled': False}},
-        'oauth_config': {'scopes': {'bot': list(SCOPES)}},
+        'oauth_config': {'scopes': scopes},
         'settings': {
             'event_subscriptions': {'bot_events': [
                 'app_mention', 'message.channels', 'message.groups', 'message.im',

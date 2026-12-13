@@ -56,7 +56,7 @@ import threading
 import time
 from collections import deque
 
-from setup_core import flag, proc
+from setup_core import compose_app, flag, proc
 from setup_engine import cage_net, container
 from setup_engine.container import (  # noqa: F401  (re-exported: read as cage.<name>)
     CONTAINER_WALL_S,
@@ -180,7 +180,13 @@ class CageMachine:
         runtime: container.Runtime | None = None,
         user: str = '',
         runtimes=None,
+        root: str = '',
+        volumes=(),
+        where: str = '',
     ):
+        """`root`: the repository's own image puts the project at its code path (`/app`),
+        mounted once, with `volumes` (its dependency folders) over it; '' is `/work/app` plus
+        the compose layout. `where`: what the thread calls it."""
         require_enabled()
         # Resolved ONCE, before the container exists, so every later host-side path check
         # is made against a root the container never had a hand in.
@@ -188,6 +194,11 @@ class CageMachine:
         self.image = image
         self.env = dict(env or {})
         self.publish = tuple(publish)
+        #: Where the project's compose file puts its own code (`/app`): mounted there too.
+        self.layout = (
+            () if root else tuple(compose_app.mountable(compose_app.detect(self.checkout)))
+        )
+        self.volumes, self.where = tuple(volumes), where or self.where
         #: MEASURED on the box that will run this, or -- for the desktop and the celery
         #: path, which have no probe -- named by `VARIC_SETUP_CAGE_RUNTIME`. A Runtime is
         #: the box's answer and the env var is the deployment's; neither is a guess.
@@ -199,7 +210,7 @@ class CageMachine:
         self.name = name or f'varic-setup-{int(time.time())}'
         #: The agent is told this path and every containment check is made against it, so the
         #: rules are the same as local -- only the filesystem they apply to is the container's.
-        self.root = WORKDIR
+        self.root = root or WORKDIR
         #: Snapshot of what the repository tracks, taken while only the host has touched it.
         self._tracked = _tracked_files(self.checkout)
         self._started = False
@@ -232,6 +243,9 @@ class CageMachine:
             oci_runtime=flag.oci_runtime(),
             mounts=tuple(self.runtimes.mounts) if self.runtimes else (),
             extra_env=tuple(sorted(self.runtimes.env.items())) if self.runtimes else (),
+            layout=self.layout,
+            root=self.root,
+            volumes=self.volumes,
         )
 
     def start_container(self) -> None:
@@ -252,7 +266,7 @@ class CageMachine:
         # A bind mount the daemon cannot see arrives as an EMPTY directory, never an error: the
         # agent then reads "no project here" and blames the person (real box, 2026-09-27).
         seen = subprocess.run(
-            [self.runtime.bin, 'exec', self.name, 'ls', '-A', WORKDIR],
+            [self.runtime.bin, 'exec', self.name, 'ls', '-A', self.root],
             capture_output=True,
             text=True,
             timeout=60,
@@ -263,10 +277,10 @@ class CageMachine:
                 f'({(seen.stderr or "").strip()[:200] or "mounted empty"})'
             )
         prefix = self.runtimes.path_prefix if self.runtimes else ()
-        self._path = container.exec_path(self.runtime.bin, self.name, prefix)
+        self._path = container.exec_path(self.runtime.bin, self.name, prefix, self.root)
 
     def _exec_argv(self, argv: list, *, cwd: str, mark: str = '') -> list:
-        out = [self.runtime.bin, 'exec', '--workdir', cwd or WORKDIR]
+        out = [self.runtime.bin, 'exec', '--workdir', cwd or self.root]
         if mark:
             out += ['--env', f'{container.FG_MARK}={mark}']
         if self._path:
@@ -298,13 +312,13 @@ class CageMachine:
     def resolve(self, rel: str) -> str:
         """Containment against the CONTAINER's workdir. `os.path` is used only as a string
         normaliser here -- the path is never touched on the host, where it does not exist."""
-        joined = os.path.normpath(os.path.join(WORKDIR, rel or ''))
-        if joined != WORKDIR and not joined.startswith(WORKDIR + '/'):
+        joined = os.path.normpath(os.path.join(self.root, rel or ''))
+        if joined != self.root and not joined.startswith(self.root.rstrip('/') + '/'):
             raise ValueError(f'{rel!r} is outside the project folder')
         return joined
 
     def display(self, path: str) -> str:
-        return os.path.relpath(path, WORKDIR)
+        return os.path.relpath(path, self.root)
 
     def interrupt(self) -> None:
         """Stop pressed: end the foreground command in flight, in the container, now."""
@@ -382,7 +396,7 @@ class CageMachine:
         the mount and can plant one between this check and the write.
         """
         inside = self.resolve(rel)
-        rel_inside = os.path.relpath(inside, WORKDIR)
+        rel_inside = os.path.relpath(inside, self.root)
         target = os.path.join(self.checkout, rel_inside)
         real = os.path.realpath(target)
         if real != self.checkout and not real.startswith(self.checkout + os.sep):
@@ -421,7 +435,7 @@ class CageMachine:
 
     def isdir(self, rel: str) -> bool:
         inside = self.resolve(rel)
-        return os.path.isdir(os.path.join(self.checkout, os.path.relpath(inside, WORKDIR)))
+        return os.path.isdir(os.path.join(self.checkout, os.path.relpath(inside, self.root)))
 
     def close(self) -> None:
         for service in list(self._services.values()):
@@ -431,7 +445,8 @@ class CageMachine:
             return
         try:
             subprocess.run(
-                [self.runtime.bin, 'rm', '--force', self.name],
+                # `--volumes`: a forced remove leaves `--rm`'s anonymous volumes behind on docker.
+                [self.runtime.bin, 'rm', '--force', '--volumes', self.name],
                 capture_output=True,
                 timeout=120,
             )
@@ -471,6 +486,6 @@ def summary(machine) -> dict:
             'runtime': machine.runtime.bin,
             'oci_runtime': flag.oci_runtime() or 'default',
             'network': machine.network or 'default',
-            'workdir': WORKDIR,
+            'workdir': machine.root,
         }
     return {'where': 'local'}

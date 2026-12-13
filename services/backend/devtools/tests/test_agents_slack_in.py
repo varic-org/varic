@@ -65,7 +65,7 @@ class InboundTests(SimpleTestCase):
         got = agents_slack_in.inbound({**MSG, 'subtype': 'file_share', 'files': files}, 'T1')[1]
         self.assertEqual(len(got['files']), 5)
         self.assertEqual(got['files'][0],
-                         {'name': '0.txt', 'mimetype': 'text/plain', 'size': 3, 'url_private': 'u0'})  # fmt: skip
+                         {'id': 'F', 'name': '0.txt', 'mimetype': 'text/plain', 'size': 3, 'url_private': 'u0'})  # fmt: skip
 
 
 class FilesTests(SlackCase):

@@ -19,6 +19,7 @@ import logging
 
 from django.db import transaction
 
+from setup_core import ask_keys
 from setup_core import transcript as tx
 from setup_core.redact import Redactor, lift, split_lifted, unsafe_name
 
@@ -187,6 +188,7 @@ def deliver(project, body: dict) -> dict | None:
     value, a_secrets, a_kept = (
         _answer(project, history, answer) if answer and answer.get('id') else (None, [], [])
     )
+    _keep_repo_image(project, history, answer, value)
     lift = {k: v for k, v in (('secrets', secrets), ('kept', kept)) if v}
     a_lift = {k: v for k, v in (('secrets', a_secrets), ('kept', a_kept)) if v}
     with transaction.atomic():
@@ -378,6 +380,31 @@ def set_autonomy(project, value: str) -> dict:
                 work.inbox = [*items, {'id': n, 'kind': 'autonomy', 'value': value}]
                 work.save(update_fields=['inbox', 'updated_at'])
     return {'autonomy': value}
+
+
+#: Setup in the repository's own image: asked once per project on the box (`repo-image:` card).
+REPO_IMAGE = ('yes', 'no', '')
+
+
+def repo_image(project) -> str:
+    """'yes' / 'no' once the person answered the card, '' until then."""
+    value = str(((_row(project) and _row(project).run_detail) or {}).get('repo_image') or '')
+    return value if value in REPO_IMAGE else ''
+
+
+def set_repo_image(project, value: str) -> dict:
+    with transaction.atomic():
+        row, _ = ProjectSetupRecipe.objects.select_for_update().get_or_create(project=project)
+        row.run_detail = {**(row.run_detail or {}), 'repo_image': value}
+        row.save(update_fields=['run_detail', 'updated_at'])
+    return {'repo_image': value}
+
+
+def _keep_repo_image(project, history: list, answer: dict | None, value) -> None:
+    ask = tx.ask_of(history, str((answer or {}).get('id') or ''))
+    got = ask_keys.repo_image_choice(ask, project.pk, value)
+    if got:
+        set_repo_image(project, got)
 
 
 def choose(project, mode: str) -> None:
