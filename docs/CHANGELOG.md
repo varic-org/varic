@@ -15,6 +15,41 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.14 — 2026-12-14
+
+A new Agents tab, web search in AI Chat and agents, and chat that fits the model's context
+
+### Added
+- AI Chat and agents can search the web and read pages. Searches run on the server's own
+  SearXNG, with no paid service or key; private and internal addresses are always refused. For
+  agents it is the new Web switch, off by default and needing Internet access.
+- A context ring beside the chat's model picker. It shows how much of the model's window the
+  conversation uses, when it will be compressed, and offers Compress now.
+- A trigger for when something happens on GitHub. Pick the event and repo, then paste the URL
+  into the repo's webhook settings.
+- Slack agents read the whole thread they are asked in, and the files shared there.
+
+### Changed
+- The Agents tab is redesigned. Home lists every agent with its last outcome, the past week and
+  what needs you; each agent opens on its activity, with settings changed in place beside it.
+- Each agent's recent runs say who started them and how they ended. Skills show how often they
+  were used and their size.
+- Chat compression is sized to the model picked for each turn. Large-window models keep far more
+  word for word; switching to a bigger model restores the full history when it fits, and a
+  "too long" reply compresses and retries once instead of telling you to start over.
+- Setup runs inside the repo's own Docker image on a cloud box, when the repo declares one. It
+  asks once per project, and falls back to the usual setup with one sentence if it fails.
+- Setup puts the code where the repo's compose file expects it, so container paths in the repo
+  work as written.
+- A server update runs three database migrations before the new code serves, and adds a SearXNG
+  service with no published port.
+
+### Fixed
+- OpenRouter costs are recorded for agents and tickets that run on pi. They showed $0 before;
+  chat, workflows and the reviewer now record what OpenRouter billed too.
+- Docker builds from a Windows checkout no longer fail on shell scripts with Windows line endings.
+- A model server's error page in an AI test report is one plain line, not the raw page.
+
 ## 1.0.13 — 2026-12-13
 
 Agents that can ask your sources and browse the web, and setup that uses the box's memory
