@@ -274,6 +274,7 @@ def run_readonly_stage(
     deadline = time.monotonic() + timeout
     texts, asked = [], False
     usage = {'input_tokens': 0, 'output_tokens': 0, 'cache_read': 0, 'cache_write': 0}
+    billed = 0  # USD the vendor reported billing, summed; None once a round did not
     for _ in range(_MAX_ROUNDS):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -299,6 +300,8 @@ def run_readonly_stage(
         usage['cache_read'] += read
         usage['cache_write'] += write
         usage['output_tokens'] += res.output_tokens
+        cost = getattr(res, 'cost', None)
+        billed = None if billed is None or cost is None else billed + cost
         if res.text:
             texts.append(res.text)
         if vt.wrote_nothing(res):
@@ -318,4 +321,8 @@ def run_readonly_stage(
         )
     # else: rounds exhausted — fail-soft with whatever prose exists, like the CLI path.
     cost = main._rt_codex.derive_cost_usd(model, usage)
+    # No catalog price: what the vendor billed. Never for a model on the user's own server,
+    # which costs Varic nothing whatever it reports (`pricing.compute_cost_usd`'s rule).
+    if cost is None and billed is not None and not model.startswith('endpoint/'):
+        cost = round(billed, 8)
     return '\n'.join(texts).strip(), cost

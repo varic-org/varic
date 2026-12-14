@@ -17,6 +17,8 @@ from agents_core.login import Login, endpoint
 from .agents_fake_pi import transcript
 
 FAKE = [sys.executable, str(Path(__file__).with_name('agents_fake_pi.py'))]
+#: A turn on OpenRouter dials the pass-through with this key (`sandbox.tapped`).
+OR_KEY = {'OPENROUTER_API_KEY': 'sk-or-test-key'}
 
 
 class EventTests(unittest.TestCase):
@@ -291,7 +293,7 @@ class CardTests(unittest.TestCase):
         call = ('tool_call', 'slack_react', {})
         sink = SimpleNamespace(step=lambda *a: None, live=lambda t: None, cancelled=lambda: False,
                                started=lambda h, p: None, waiting=lambda: False)  # fmt: skip
-        login = Login('pi', 'openrouter', {})
+        login = Login('pi', 'openrouter', OR_KEY)
         for script, final in (([text('I will check.'), call], ''),
                               ([text('I will check.'), call, text('Done.')], 'Done.')):  # fmt: skip
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
@@ -308,11 +310,13 @@ class CardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
             agent = {'workdir': home, 'instructions': '', 'model': 'fake', 'effort': '',
                      'tools': ['read']}  # fmt: skip
-            got = turn.run(agent, 'mute', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink)
-            said = turn.run(agent, 'read', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink)
-            posted = turn.run(agent, 'posted', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink)
+            got = turn.run(agent, 'mute', Login('pi', 'openrouter', OR_KEY), Pi(FAKE), home, sink)
+            said = turn.run(agent, 'read', Login('pi', 'openrouter', OR_KEY), Pi(FAKE), home, sink)
+            posted = turn.run(
+                agent, 'posted', Login('pi', 'openrouter', OR_KEY), Pi(FAKE), home, sink
+            )
             refused = turn.run(
-                agent, 'refused', Login('pi', 'openrouter', {}), Pi(FAKE), home, sink
+                agent, 'refused', Login('pi', 'openrouter', OR_KEY), Pi(FAKE), home, sink
             )
         self.assertEqual((got[0], got[1]), ('done', 'Answered when asked again.'))
         self.assertEqual(refused[1], 'Answered when asked again.', 'a refused post said nothing')
@@ -335,7 +339,7 @@ class CardTests(unittest.TestCase):
                      'effort': '', 'tools': ['read']}  # fmt: skip
             pi = TwoCalls(FAKE)
             pi.calls = list(TwoCalls.calls)
-            *_, usage = turn.run(agent, 'read', Login('pi', 'openrouter', {}), pi, home, sink)
+            *_, usage = turn.run(agent, 'read', Login('pi', 'openrouter', OR_KEY), pi, home, sink)
         self.assertEqual((usage['context'], usage['window']), (1230, 32768), 'the last call')
         self.assertEqual(usage['parts'], {'instructions': 100, 'memory': 50, 'message': 1,
                                           'turn': 180, 'rest': 899, 'resumed': False})  # fmt: skip

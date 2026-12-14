@@ -2,14 +2,20 @@
 OpenRouter key reaches pi as the key models.json names and nothing else does, pi dials
 OpenRouter's chat-completions API -- or Varic's relay on a box, on a job token -- with
 OpenRouter's own id, and a project with no OpenRouter key is refused before anything spawns.
+pi states no price for it, so pi dials a local pass-through (`llm_core.passthrough`) that
+forwards each call unchanged to OpenRouter or the relay and adds up the `usage.cost` each answer
+states: the run costs that sum, or is unpriced when any answer had no price.
 
 No network, no real CLI. Run:
     cd services && python3 -m unittest runner.tests.test_runtime_pi_openrouter -v
 """
 
+import http.server
 import json
 import os
 import sys
+import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -154,6 +160,132 @@ class RecordedStreamTest(unittest.TestCase):
         calls = [c for m in ends for c in m['content'] if c['type'] == 'toolCall']
         self.assertEqual([c['name'] for c in calls], ['write'])
         self.assertEqual(ends[-1]['stopReason'], 'stop')
+
+
+FAKE_PI = """import json, os, sys, urllib.request
+sys.stdin.read()
+home = os.environ['PI_CODING_AGENT_DIR']
+with open(os.path.join(home, 'models.json')) as f:
+    base = json.load(f)['providers']['endpoint']['baseUrl']
+for _ in range(2):
+    asked = urllib.request.Request(base + '/chat/completions', data=b'{}', method='POST',
+        headers={'Authorization': 'Bearer ' + os.environ['VARIC_ENDPOINT_KEY'],
+                 'Content-Type': 'application/json'})
+    urllib.request.urlopen(asked, timeout=10).read()
+with open(%r, encoding='utf-8') as f:
+    sys.stdout.write(f.read())
+"""
+
+
+class _OpenRouter(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    seen, costs = [], []
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        self.seen.append((self.path, self.headers.get('Authorization')))
+        cost = self.costs.pop(0)
+        usage = {
+            'prompt_tokens': 7,
+            'completion_tokens': 1,
+            **({} if cost is None else {'cost': cost}),
+        }
+        body = f'data: {json.dumps({"choices": [], "usage": usage})}\n\ndata: [DONE]\n\n'.encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class TallyTest(unittest.TestCase):
+    """The recorded run's stream, printed by a stand-in pi that first makes two calls the way
+    pi does: models.json's base, the key in VARIC_ENDPOINT_KEY."""
+
+    def setUp(self):
+        _OpenRouter.seen = []
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _OpenRouter)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.gateway = f'http://127.0.0.1:{server.server_address[1]}'
+        self.dir = tempfile.mkdtemp()
+        fake = os.path.join(self.dir, 'pi')
+        fixture = os.path.join(FIXTURES, 'pi_1_0_2_openrouter_tool_turn.jsonl')
+        with open(fake, 'w', encoding='utf-8') as f:
+            f.write(f'#!{sys.executable}\n' + FAKE_PI % fixture)
+        os.chmod(fake, 0o755)
+
+    def run_pi(self, costs, creds=CREDS):
+        _OpenRouter.costs = list(costs)
+        jail = tempfile.mkdtemp(dir=self.dir)
+        env = pi.child_env({}, jail, pi.hosted_server(creds, 'openrouter'), MODEL, full_tools=False)
+        with mock.patch.dict(os.environ, {'VARIC_PI_BIN': os.path.join(self.dir, 'pi')}):
+            res = pi.HOSTED.run(prompt='p', model=MODEL, env=env, timeout=60)
+        self.assertEqual(res.status, 'ok', res.error_message)
+        return res, main._metrics_for(res.lines, MODEL)
+
+    def test_on_its_own_key_the_run_costs_what_openrouters_answers_say(self):
+        own = (f'{self.gateway}/api/v1', 'chat-completions', True)
+        with mock.patch.dict(pi.HOSTED_SERVERS, {'openrouter': own}):
+            res, metrics = self.run_pi([0.0004, 0.0001])
+        self.assertAlmostEqual(res.cost_usd, 0.0005)
+        self.assertAlmostEqual(metrics['cost_usd'], 0.0005)
+        self.assertEqual(metrics['turns'], 2)
+        self.assertEqual(_OpenRouter.seen, [('/api/v1/chat/completions', 'Bearer sk-or-own')] * 2)
+
+    def test_on_a_box_it_goes_through_the_relay_on_the_job_token(self):
+        relay = f'{self.gateway}/llm/openrouter/v1'
+        creds = {'provider_keys': {'openrouter': 'vjt_job'}, 'llm_base_urls': {'openrouter': relay}}
+        _, metrics = self.run_pi([0.002, 0.003], creds)
+        self.assertAlmostEqual(metrics['cost_usd'], 0.005)
+        self.assertEqual(
+            _OpenRouter.seen, [('/llm/openrouter/v1/chat/completions', 'Bearer vjt_job')] * 2
+        )
+
+    def test_an_answer_with_no_price_leaves_the_run_unpriced(self):
+        relay = f'{self.gateway}/llm/openrouter/v1'
+        creds = {'provider_keys': {'openrouter': 'vjt_job'}, 'llm_base_urls': {'openrouter': relay}}
+        res, metrics = self.run_pi([0.002, None], creds)
+        self.assertIsNone(res.cost_usd)
+        self.assertIsNone(metrics['cost_usd'])
+
+    def test_pi_never_holds_the_real_key_and_the_tap_is_revoked(self):
+        before = set(pi_passthrough().TOKENS)
+        relay = f'{self.gateway}/llm/openrouter/v1'
+        creds = {'provider_keys': {'openrouter': 'vjt_job'}, 'llm_base_urls': {'openrouter': relay}}
+        jail = tempfile.mkdtemp(dir=self.dir)
+        env = pi.child_env({}, jail, pi.hosted_server(creds, 'openrouter'), MODEL, full_tools=False)
+        seen = {}
+
+        def spy(cmd, **kw):
+            seen['env'] = kw['env']
+            with open(os.path.join(kw['env']['PI_CODING_AGENT_DIR'], 'models.json')) as f:
+                seen['base'] = json.load(f)['providers']['endpoint']['baseUrl']
+            return [], mock.Mock(returncode=0)
+
+        with mock.patch.object(pi.supervise, 'stream', spy), \
+                mock.patch.object(pi.PiRuntime, 'available', return_value=True), \
+                mock.patch.object(pi, 'link_helpers'):  # fmt: skip
+            pi.HOSTED.run(prompt='p', model=MODEL, env=env)
+        self.assertNotEqual(seen['env']['VARIC_ENDPOINT_KEY'], 'vjt_job')
+        self.assertTrue(seen['base'].startswith('http://127.0.0.1:'))
+        self.assertEqual(set(pi_passthrough().TOKENS), before)
+
+    def test_a_vendor_whose_answers_state_no_price_is_never_tapped(self):
+        server = pi.hosted_server({'provider_keys': {'google': 'AIza'}}, 'google')
+        with tempfile.TemporaryDirectory() as jail:
+            env = pi.child_env({}, jail, server, 'gemini-3.6-flash', full_tools=False)
+        self.assertNotIn(pi.TALLY, env)
+
+
+def pi_passthrough():
+    from llm_core import passthrough
+
+    return passthrough
 
 
 if __name__ == '__main__':

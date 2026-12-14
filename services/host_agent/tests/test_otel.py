@@ -71,7 +71,8 @@ CODEX_FAILED = [
     {'type': 'thread.started', 'thread_id': 'th2'},
     {'type': 'turn.failed', 'error': {'message': 'unexpected status 404 Not Found'}},
 ]
-HARNESS = {'pi': (Pi, 'openrouter', 'glm-5'), 'claude': (Claude, 'anthropic', 'claude-sonnet-5'),
+# pi on Gemini: a provider whose price pi states (on OpenRouter Varic counts the billed cost).
+HARNESS = {'pi': (Pi, 'google', 'glm-5'), 'claude': (Claude, 'anthropic', 'claude-sonnet-5'),
            'codex': (Codex, 'openai', 'gpt-5.5')}  # fmt: skip
 SINK = SimpleNamespace(step=lambda *a: None, live=lambda t: None, cancelled=lambda: False,
                        started=lambda h, p: None, waiting=lambda: False)  # fmt: skip
@@ -131,7 +132,7 @@ class TurnSpanTests(unittest.TestCase):
                                'varic.turn.source', 'varic.harness')},
             {'gen_ai.operation.name': 'invoke_agent', 'gen_ai.agent.id': '3',
              'gen_ai.agent.name': 'Helper', 'gen_ai.conversation.id': '3:2',
-             'gen_ai.provider.name': 'openrouter', 'gen_ai.request.model': 'glm-5',
+             'gen_ai.provider.name': 'google', 'gen_ai.request.model': 'glm-5',
              'gen_ai.response.model': 'glm-5', 'varic.turn.id': 41, 'varic.turn.source': 'ui',
              'varic.harness': 'pi'},
         )  # fmt: skip

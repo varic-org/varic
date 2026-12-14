@@ -102,7 +102,9 @@ class NodeMetricsTests(TestCase):
         self.assertNotIn('metrics', step.outputs)
         self.assertNotIn('cost_usd', step.outputs)
         # the node column carries the sum, the run column carries the sum of its nodes
-        self.assertEqual(step.cost_usd, Decimal(str(got['cost_usd'])).quantize(Decimal('0.0001')))
+        self.assertEqual(
+            step.cost_usd, Decimal(str(got['cost_usd'])).quantize(Decimal('0.00000001'))
+        )
         run.refresh_from_db()
         spent = [nr.cost_usd for nr in by_id.values() if nr.cost_usd is not None]
         self.assertEqual(spent, [step.cost_usd])
@@ -303,7 +305,7 @@ class SumAndRowTests(SimpleTestCase):
             'claude-sonnet-4-6',
             {'input_tokens': 6, 'cache_read': 8787, 'cache_write': 3090, 'output_tokens': 226},
         )
-        self.assertEqual(got, 0.017632)
+        self.assertEqual(got, 0.0176316)
 
     def test_add_counts_carries_the_vendor_wires_cache_counts(self):
         usage = metrics.Usage()

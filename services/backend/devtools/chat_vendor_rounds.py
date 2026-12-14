@@ -200,6 +200,15 @@ def vendor_window(project, model, workspace=None):
     )
 
 
+def _add_cost(total, result):
+    cost = getattr(result, 'cost', None)
+    return None if total is None or cost is None else total + cost
+
+
+def _usd(cost):
+    return None if cost is None else round(cost, 8)  # the column's eight places, as metrics
+
+
 def run_rounds(
     provider,
     model,
@@ -227,8 +236,9 @@ def run_rounds(
     `measured` counts the answered rounds and keeps the first one's prompt (`budget.measure`).
 
     Yields the same SSE frames (a status per tool call, the terminal round's text as
-    chunked deltas) and returns `(final_text, tokens_input, tokens_output)` with usage
-    SUMMED across every round — a vendor turn's spend is all of its rounds, not the
+    chunked deltas) and returns `(final_text, tokens_input, tokens_output, cost)` with usage
+    SUMMED across every round (`cost` is the USD the vendor reported billing, None when any
+    round did not report it) — a vendor turn's spend is all of its rounds, not the
     last one. Raises `ChatTurnCeiling` / `VendorRefused` for the caller's shared
     error-frame handler.
 
@@ -285,7 +295,7 @@ def run_rounds(
         return text
 
     count = chat_budget.CallCount()
-    tokens_input = tokens_output = 0
+    tokens_input = tokens_output = cost = 0
     nudged = asked_answer = False
     _turn_started = time.monotonic()
     while True:
@@ -296,6 +306,7 @@ def run_rounds(
         result = _round()
         tokens_input += result.input_tokens
         tokens_output += result.output_tokens
+        cost = _add_cost(cost, result)
 
         if not tools and not result.tool_calls and looks_like_tool_call_text(result.text):
             # A tool call in words on a turn that offered none (see NUDGE_NO_TOOLS).
@@ -305,7 +316,7 @@ def run_rounds(
                 text = _final(NO_TOOLS_FALLBACK)
                 for piece in api._chunk_text(text):
                     yield f'data: {json.dumps({"delta": piece})}\n\n'
-                return text, tokens_input, tokens_output
+                return text, tokens_input, tokens_output, _usd(cost)
             nudged = True
             api.logger.info(
                 'chat no-tools turn answered with a tool call, nudging once: %s', provider
@@ -335,7 +346,7 @@ def run_rounds(
             text = _final(result.text)
             for piece in api._chunk_text(text):
                 yield f'data: {json.dumps({"delta": piece})}\n\n'
-            return text, tokens_input, tokens_output
+            return text, tokens_input, tokens_output, _usd(cost)
 
         messages_list.append(vendor_tools.assistant_blocks(result))
 
@@ -367,13 +378,14 @@ def run_rounds(
             final = _round()
             tokens_input += final.input_tokens
             tokens_output += final.output_tokens
+            cost = _add_cost(cost, final)
             turn.after(final)
             if vendor_tools.wrote_nothing(final):
                 raise vendor_tools.nothing_returned(provider)
             text = _final(final.text)
             for piece in api._chunk_text(text):
                 yield f'data: {json.dumps({"delta": piece})}\n\n'
-            return text, tokens_input, tokens_output
+            return text, tokens_input, tokens_output, _usd(cost)
 
         # Normal tool round: emit status events, execute tools, loop.
         reader.prefetch([(c['name'], c['input']) for c in result.tool_calls])

@@ -267,7 +267,7 @@ def derive_cost_usd(model_id: str, usage: dict) -> float:
         + cache_read * per('cache_read')
         + usage.get('cache_write', 0) * per('cache_write')
     )
-    return round(cost, 6) if cost else None
+    return round(cost, 8) if cost else None
 
 
 class CodexRuntime:

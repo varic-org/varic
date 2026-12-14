@@ -131,7 +131,10 @@ def _plan(login):
     env = login.env
     if login.harness == 'pi' and login.provider == 'openrouter':
         key = env['OPENROUTER_API_KEY']
-        return (login.base_url or OPENROUTER, {'Authorization': f'Bearer {key}'},
+        # Where pi would dial: its models.json's base (a relay, a proxy), else OpenRouter's.
+        given = login.files.get('models.json')
+        base = json.loads(given)['providers']['openrouter']['baseUrl'] if given else ''
+        return (base or login.base_url or OPENROUTER, {'Authorization': f'Bearer {key}'},
                 lambda url, tok: ({'OPENROUTER_API_KEY': tok}, _models('openrouter', {'baseUrl': url})))  # fmt: skip
     if login.harness == 'pi' and login.provider == 'google':
         key = env['GEMINI_API_KEY']
@@ -392,11 +395,20 @@ def open_box(login, internet=True, note=print, required=False):
         image(rt)
     upstream, headers, boxed = plan
     network = relay(rt, tag(), internet)
-    token = proxy.register(upstream, headers)
+    token = proxy.register(upstream, headers, tally=login.provider in proxy.TALLIED)
     url = proxy.url(token, RELAY_HOST, RELAY_PORT)
     env, files = boxed(url, token)
     boxed_login = Login(login.harness, login.provider, env, files)
     return Box(rt, tag(), token, boxed_login, url, network, internet)
+
+
+def tapped(login):
+    """(token, login) for a turn on this computer whose CLI states no price: it dials the
+    pass-through on 127.0.0.1, which forwards to where it would have gone and tallies the cost."""
+    upstream, headers, boxed = _plan(login)
+    token = proxy.register(upstream, headers, tally=True)
+    env, files = boxed(proxy.url(token, '127.0.0.1'), token)
+    return token, Login(login.harness, login.provider, env, files)
 
 
 def _host_or_raise(login, off, required, note):

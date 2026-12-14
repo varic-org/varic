@@ -50,7 +50,7 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
     asked = spoke = False
     model = agent.get('model') or ''
     deadline = time.monotonic() + timeout
-    proc = box = web = None
+    proc = box = web = tap = None
     try:
         real = not harness.argv
         note = lambda m: sink.step('status', 'sandbox', {'message': m})  # noqa: E731
@@ -107,7 +107,13 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
         if box:
             boxed()
             harness.argv, harness.box = [login.harness], box.url
-        args, env = harness.spawn_args(agent, box.login if box else login, home, resume)
+        dials, tallied = login, login.provider in proxy.TALLIED  # pi states no price: answers do
+        if box:
+            dials, tap = box.login, box.token if tallied else None
+        elif tallied:
+            tap, dials = sandbox.tapped(login)
+            secrets = [*secrets, tap]
+        args, env = harness.spawn_args(agent, dials, home, resume)
         if not box and agent.get('memory'):
             memory.link(agent['memory'], home)
         if box:
@@ -199,8 +205,15 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
                 if proc:
                     proc.close(harness.abort if status != 'done' else None)
         finally:
+            billed = proxy.tally(tap) if tap else None
             if box:
                 box.close()
+            elif tap:
+                proxy.revoke(tap)
+    if tap:
+        usage['cost'] = billed
+        if billed is not None:
+            usage['cost_source'] = 'vendor'
     if model:
         usage['model'] = model
     if given and usage.get('context'):

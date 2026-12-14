@@ -112,7 +112,7 @@ for pkg in $RUNNER_PKGS; do cp -R "$SW/services/$pkg" "$RUNNER/src/services/"; d
 cp -R "$SW/.claude" "$RUNNER/src/"
 [ -x "$RUNNER/venv/bin/python" ] || python3 -m venv "$RUNNER/venv"
 # shellcheck disable=SC2086
-"$RUNNER/venv/bin/pip" install $PIP requests || die "pip install requests (the runner's venv) failed"
+"$RUNNER/venv/bin/pip" install $PIP requests "httpx>=0.28,<1" || die "pip install requests httpx (the runner's venv) failed"
 
 # ── PATH: what a box has — git, docker, the claude CLI — and nothing personal ──────────
 BIN="$BOX/bin"

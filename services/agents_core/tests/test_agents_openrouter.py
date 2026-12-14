@@ -216,7 +216,8 @@ class ThePinnedPiOnARecordingStub(unittest.TestCase):
                 self.assertEqual(_Stub.seen, [('/llm/openrouter/v1/chat/completions',
                                                'Bearer vmp_job', model)])  # fmt: skip
                 self.assertEqual((usage['input'], usage['output'], usage['model']), (7, 1, model))
-                self.assertFalse(usage['cost'])
+                # pi states no price; the stub's answer does, tallied by the pass-through.
+                self.assertEqual((usage['cost'], usage['cost_source']), (0.00001, 'vendor'))
 
     def test_through_the_sandboxes_proxy_the_real_key_is_swapped_in(self):
         # What a boxed pi does, without the container: the token as its key, the proxy as its base.

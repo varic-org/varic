@@ -237,3 +237,14 @@ class WhatATurnCost(Case):
     def test_a_cost_the_harness_states_is_kept(self):
         cost, by = agent_usage._price(CLAUDE, {'cost': 0.0123}, 7, 1, 0)
         self.assertEqual((float(cost), by), (0.0123, agent_usage.PricedBy.HARNESS))
+
+    def test_a_cost_the_gateway_billed_is_the_vendors_even_at_zero(self):
+        for billed in (0.0042, 0):
+            usage = {'input': 7, 'output': 1, 'cost': billed, 'cost_source': 'vendor'}
+            cost, by = agent_usage._price(CLAUDE, usage, 7, 1, 0, 'openrouter')
+            self.assertEqual((float(cost), by), (billed, agent_usage.PricedBy.VENDOR))
+
+    def test_a_gateway_that_never_said_leaves_the_turn_unpriced(self):
+        usage = {'input': 7, 'output': 1, 'cost': None, 'model': CLAUDE}
+        self.assertEqual(agent_usage._price(CLAUDE, usage, 7, 1, 0, 'openrouter'),
+                         (None, agent_usage.PricedBy.NONE))  # fmt: skip

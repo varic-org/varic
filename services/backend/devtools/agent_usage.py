@@ -22,6 +22,9 @@ MICRO = Decimal('0.000001')
 def _price(
     model: str, usage: dict, input_tokens: int, output_tokens: int, cached: int, provider: str = ''
 ):
+    # What a gateway billed (`agents_core.gateway_cost`): exact, a real 0 included.
+    if usage.get('cost_source') == 'vendor' and usage.get('cost') is not None:
+        return Decimal(str(usage['cost'])).quantize(MICRO), PricedBy.VENDOR
     # Pi and Claude report 0 when they know no price, so 0 falls through to the catalog.
     if usage.get('cost'):
         return Decimal(str(usage['cost'])).quantize(MICRO), PricedBy.HARNESS

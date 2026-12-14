@@ -8,6 +8,7 @@ class AgentUsage(TimestampedModel):
         HARNESS = 'harness', 'Harness'
         CATALOG = 'catalog', 'Catalog'
         NONE = 'none', 'Unpriced'
+        VENDOR = 'vendor', 'Vendor'
 
     agent = models.ForeignKey('Agent', on_delete=models.CASCADE, related_name='usage_rows')
     turn = models.OneToOneField('AgentTurn', null=True, on_delete=models.SET_NULL, related_name='+')

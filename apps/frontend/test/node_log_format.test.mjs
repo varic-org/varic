@@ -101,12 +101,20 @@ test('fmtCost: three decimals under a dollar, two above, notional inline on desk
   assert.equal(F.fmtCost(undefined), '—')
 })
 
-test('formatCost (chat, shared): unchanged at and above a dollar; three decimals below it', () => {
+test('formatCost (chat, shared): two decimals from a dollar, three from a cent, two significant digits below', () => {
   assert.equal(family.formatCost(1.24), '$1.24')
   assert.equal(family.formatCost(12), '$12.00')
   assert.equal(family.formatCost(0.184), '$0.184')
   assert.equal(family.formatCost(0), '$0.00')
-  assert.equal(family.formatCost(0.0004), '< $0.001')
+  assert.equal(family.formatCost(0.0004), '$0.0004')
+  // A gateway bills micro-costs: never floored to "< $0.001", never an exponent.
+  assert.equal(family.formatCost(0.0014), '$0.0014')
+  assert.equal(family.formatCost(0.00000315), '$0.0000032')
+  assert.equal(family.formatCost('0.00000315'), '$0.0000032')
+  assert.equal(family.formatCost(0.000927), '$0.00093')
+  assert.equal(family.formatCost(0.0005), '$0.0005')
+  assert.equal(family.formatCost(0.00999), '$0.01')
+  assert.equal(family.formatCost(0.01), '$0.010')
   assert.equal(family.formatCost(null), '')
   assert.equal(family.formatCost('0.39'), '$0.390')
 })

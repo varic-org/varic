@@ -90,7 +90,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             text, call = '', {'path': self.server.read}
         else:
             text, call = PLAIN, None
-        self._json(_REPLIES[wire](body, text, call))
+        reply = _REPLIES[wire](body, text, call)
+        if wire == 'chat-completions' and self.server.cost is not None:
+            reply['usage']['cost'] = self.server.cost
+        self._json(reply)
 
 
 def _chat_reply(body, text, call):
@@ -147,14 +150,21 @@ class VendorStub:
 
     `wires` is which of the three it serves; a route outside them is a 404, which is what a
     real server on the other wire answers. `refuse=(status, body)` answers every model turn
-    with that error instead — a vendor that denies the account, or has no quota for it."""
+    with that error instead — a vendor that denies the account, or has no quota for it.
+    `cost` is the USD each chat-completions round reports it billed (OpenRouter's `usage.cost`)."""
 
     def __init__(
-        self, wires=tuple(_ROUTES), models=('stub-model',), port=0, read='README.md', refuse=None
+        self,
+        wires=tuple(_ROUTES),
+        models=('stub-model',),
+        port=0,
+        read='README.md',
+        refuse=None,
+        cost=None,
     ):
         self._server = http.server.ThreadingHTTPServer(('127.0.0.1', port), _Handler)
         self._server.wires, self._server.models, self._server.seen = wires, models, []
-        self._server.read, self._server.refuse = read, refuse
+        self._server.read, self._server.refuse, self._server.cost = read, refuse, cost
         self.seen = self._server.seen
         self.url = f'http://127.0.0.1:{self._server.server_address[1]}'
 

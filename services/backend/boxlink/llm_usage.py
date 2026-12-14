@@ -9,7 +9,8 @@ line of an SSE stream, or (for a plain JSON answer) the body up to a cap. Shapes
     `response.usage`, or the body's `usage`;
   * OpenAI Chat Completions: the chunk (or body) with a `usage` block;
   * Gemini: `usageMetadata` (cumulative) and `modelVersion` on each chunk, or the body;
-  * OpenRouter: Chat Completions, whose `usage.cost` is what the call cost in USD.
+  * OpenRouter: Chat Completions, whose `usage.cost` is what the call cost in USD (plus
+    `cost_details.upstream_inference_cost` on a BYOK key).
 
 Priced with what the vendor said it cost, else `llm_core.catalog.pricing` -- the catalog's
 rates, cache reads and writes included. An unknown model prices None, never zero; the cap
@@ -23,6 +24,7 @@ import re
 from decimal import Decimal
 
 from llm_core.catalog import model_catalog_gen, pricing
+from llm_core.usage_tap import billed
 
 _JSON_CAP = 8 * 1024 * 1024
 _DATED = re.compile(r'-\d{8}$')
@@ -108,8 +110,8 @@ class Tap:
         if not isinstance(usage, dict):
             return
         n = lambda k: int(usage.get(k) or 0)  # noqa: E731
-        if isinstance(usage.get('cost'), (int, float)):  # OpenRouter
-            self.cost = usage['cost']
+        if 'cost' in usage:  # OpenRouter
+            self.cost = billed(usage)
         if 'prompt_tokens' in usage:  # Chat Completions
             details = usage.get('prompt_tokens_details') or {}
             cached = int(details.get('cached_tokens') or 0)

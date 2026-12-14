@@ -85,6 +85,24 @@ def transcript(text='The file says hello.', tool='read', refused=False):
     ]
 
 
+def call_model(times):
+    """`priced`: dial the model the way pi does -- models.json's openrouter base, its key from
+    the env -- and read each answer whole."""
+    import urllib.request
+    from pathlib import Path
+
+    home = Path(os.environ['PI_CODING_AGENT_DIR'])
+    base = json.loads((home / 'models.json').read_text())['providers']['openrouter']['baseUrl']
+    for _ in range(times):
+        asked = urllib.request.Request(
+            f'{base}/chat/completions', data=b'{"stream": true}', method='POST',
+            headers={'Authorization': f'Bearer {os.environ["OPENROUTER_API_KEY"]}',
+                     'Content-Type': 'application/json'},
+        )  # fmt: skip
+        with urllib.request.urlopen(asked, timeout=10) as answer:
+            answer.read()
+
+
 def emit(event):
     print(json.dumps(event, ensure_ascii=False), flush=True)
 
@@ -142,6 +160,8 @@ def main():
             emit({'type': 'agent_end', 'messages': [], 'willRetry': True})
             emit({'type': 'auto_retry_start', 'attempt': 1, 'delayMs': 1})
             time.sleep(0.03)
+        if prompt == 'priced':
+            call_model(2)
         stream = transcript(text, tool, refused)
         if prompt == 'fail':
             stream[-4]['message'] = {

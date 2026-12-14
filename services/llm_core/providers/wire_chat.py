@@ -11,6 +11,7 @@ Wire constants are named by ROUTE, never by vendor — the same rule
 
 import json
 
+from .. import usage_tap
 from . import sse
 from .base import CompletionResult, RoundResult, VendorRefused, _who, refusal_sentence
 
@@ -159,6 +160,7 @@ def complete(
         usage.get('prompt_tokens', 0),
         usage.get('completion_tokens', 0),
         choices[0].get('finish_reason') or '',
+        cost=usage_tap.billed(usage),
     )
 
 
@@ -213,6 +215,7 @@ def round_(
         body.get('model', model),
         usage.get('prompt_tokens', 0),
         usage.get('completion_tokens', 0),
+        cost=usage_tap.billed(usage),
     )
 
 

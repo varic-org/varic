@@ -183,7 +183,11 @@ class VendorCall:
         )
         usage = metrics.Usage()
         usage.add_counts(
-            result.input_tokens, result.output_tokens, result.cache_read, result.cache_write
+            result.input_tokens,
+            result.output_tokens,
+            result.cache_read,
+            result.cache_write,
+            getattr(result, 'cost', None),
         )
         metrics.emit(usage.event(model, provider=self.provider))
         return result.text or '', result.input_tokens, result.output_tokens

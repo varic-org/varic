@@ -8,6 +8,9 @@ as it is.
 NO REASONING LEVEL IS SENT, on either leg. What a model behind the gateway accepts differs
 row by row and nothing here knows which; the surface's `effort` is taken and dropped, so the
 model runs at its own default.
+
+Nothing is sent to ask for usage: OpenRouter always returns it, `usage.cost` included (the
+USD billed — a gateway model has no catalog price, so `wire_chat` reads that instead).
 """
 
 from . import wire_chat

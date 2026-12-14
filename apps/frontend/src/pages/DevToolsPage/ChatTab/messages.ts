@@ -135,8 +135,13 @@ export function formatCost(cost: number | string | null | undefined): string {
   if (n === 0) return '$0.00'
   // Three decimals under a dollar: a workflow step costs cents, and "$0.18" vs "$0.19"
   // is the whole difference between two model choices (NODE_OBSERVABILITY_PLAN, Phase 1).
-  if (n < 0.001) return '< $0.001'
-  return '$' + n.toFixed(n < 1 ? 3 : 2)
+  if (n >= 0.01) return '$' + n.toFixed(n < 1 ? 3 : 2)
+  // Under a cent, two significant digits and no exponent: a gateway bills micro-costs
+  // ($0.0000032), and a floor of "< $0.001" hid every one of them. Rounded half-up on the
+  // decimal value (toPrecision(12) drops binary noise, so 3.15e-6 is 31.5, not 31.4999…).
+  const places = 1 - Math.floor(Math.log10(n))
+  const rounded = Math.round(Number((n * 10 ** places).toPrecision(12))) / 10 ** places
+  return '$' + rounded.toFixed(places).replace(/0+$/, '')
 }
 
 /** The model turns among `messages` that are unpriced BY DESIGN: metered, with no `cost_usd`, on

@@ -22,6 +22,7 @@ class CompletionResult:
         stop_reason='',
         cache_read=None,
         cache_write=None,
+        cost=None,
     ):
         self.text = text
         self.model = model
@@ -33,6 +34,8 @@ class CompletionResult:
         # never a confident zero; a consumer sums them into its own shape.
         self.cache_read = cache_read
         self.cache_write = cache_write
+        # USD the vendor reported it billed; None when not reported.
+        self.cost = cost
 
 
 class VendorRefused(Exception):
@@ -451,6 +454,7 @@ class RoundResult:
         withdrawn=(),
         cache_read=None,
         cache_write=None,
+        cost=None,
     ):
         self.text = text
         self.tool_calls = tool_calls  # [{'id': str, 'name': str, 'input': dict}]
@@ -462,6 +466,7 @@ class RoundResult:
         # wire reports no such count.
         self.cache_read = cache_read
         self.cache_write = cache_write
+        self.cost = cost  # same contract as CompletionResult
         # [(tool name, reason)] the vendor REFUSED this round and the round retried without
         # — a per-tool schema rejection, never a whole-step failure. The loop takes each
         # out of the next offer and reports it once.

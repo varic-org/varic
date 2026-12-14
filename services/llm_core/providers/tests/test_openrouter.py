@@ -61,7 +61,9 @@ _ON_THE_WIRE = {
 def _transport(reply, seen):
     def handler(request):
         seen.append(request)
-        return httpx.Response(200, json=reply)
+        # `json.dumps`, not `json=`: a wire may send NaN/Infinity, which httpx refuses to encode.
+        body = json.dumps(reply)
+        return httpx.Response(200, content=body, headers={'content-type': 'application/json'})
 
     return httpx.MockTransport(handler)
 
@@ -229,6 +231,72 @@ class OpenRouterIsDarkUntilLit(unittest.TestCase):
         self.assertTrue(row.can('tools'))
         for absent in ('tool-effort', 'reasoning-effort', 'keyless', 'endpoint-target'):
             self.assertFalse(row.can(absent), absent)
+
+
+class TheBilledCostIsRead(unittest.TestCase):
+    """OpenRouter reports the USD it billed (`usage.cost`); a gateway model has no catalog
+    price, so that figure is the only cost there is."""
+
+    def _both(self, reply):
+        seen = []
+        got = [
+            vc.complete('openrouter', 'openrouter/a/b', 'k', 'hi', transport=_transport(reply, seen)),
+            vt.tool_round('openrouter', 'openrouter/a/b', 'k', list(_ASK), _TOOLS,
+                          transport=_transport(reply, seen)),
+        ]  # fmt: skip
+        return got, seen
+
+    def test_nothing_is_sent_to_ask_for_it(self):
+        # `usage: {include: true}` is deprecated: OpenRouter always returns usage.
+        _, seen = self._both(_TEXT)
+        for request in seen:
+            self.assertNotIn('usage', _sent(request))
+
+    def test_the_reported_cost_is_carried(self):
+        got, _ = self._both(_TEXT)
+        self.assertEqual([r.cost for r in got], [0.0001, 0.0001])
+
+    def test_no_cost_reported_is_none_not_zero(self):
+        got, _ = self._both(_CALL | {'choices': _TEXT['choices']})
+        self.assertEqual([r.cost for r in got], [None, None])
+
+    def test_a_cost_that_is_not_a_real_amount_is_none(self):
+        for bad in ('0.1', True, float('nan'), float('inf'), -0.5):
+            with self.subTest(bad):
+                usage = {'prompt_tokens': 1, 'completion_tokens': 1, 'cost': bad}
+                got, _ = self._both(_TEXT | {'usage': usage})
+                self.assertEqual([r.cost for r in got], [None, None])
+
+    def _usage(self, **usage):
+        got, _ = self._both(
+            _TEXT | {'usage': {'prompt_tokens': 1, 'completion_tokens': 1, **usage}}
+        )
+        return [r.cost for r in got]
+
+    def test_a_byok_turn_adds_what_the_upstream_provider_charged(self):
+        costs = self._usage(
+            cost=0.00005, is_byok=True, cost_details={'upstream_inference_cost': 0.001}
+        )
+        for cost in costs:
+            self.assertAlmostEqual(cost, 0.00105)
+
+    def test_a_byok_turn_without_a_real_upstream_charge_is_unknown(self):
+        for details in ({}, {'upstream_inference_cost': None}, {'upstream_inference_cost': -1}):
+            with self.subTest(details):
+                costs = self._usage(cost=0.00005, is_byok=True, cost_details=details)
+                self.assertEqual(costs, [None, None])
+        self.assertEqual(self._usage(cost=0.00005, is_byok=True), [None, None])
+        self.assertEqual(self._usage(cost=0.00005, is_byok=True, cost_details=[1]), [None, None])
+
+    def test_an_upstream_charge_on_a_non_byok_turn_is_already_in_the_cost(self):
+        details = {'upstream_inference_cost': 0.001}
+        self.assertEqual(self._usage(cost=0.001, is_byok=False, cost_details=details), [0.001] * 2)
+        self.assertEqual(self._usage(cost=0.001, cost_details=details), [0.001] * 2)
+
+    def test_a_free_turn_is_a_reported_zero_not_unknown(self):
+        usage = {'prompt_tokens': 1, 'completion_tokens': 1, 'cost': 0}
+        got, _ = self._both(_TEXT | {'usage': usage})
+        self.assertEqual([r.cost for r in got], [0, 0])
 
 
 class AnOpenRouterTurnIsUnpriced(unittest.TestCase):

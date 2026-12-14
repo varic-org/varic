@@ -101,7 +101,7 @@ def cost_usd(model, tokens, provider=''):
         cache_write_tokens=write,
         provider=provider,
     )
-    return None if cost is None else float(round(cost, 6))
+    return None if cost is None else float(round(cost, 8))
 
 
 class Usage:
@@ -110,16 +110,20 @@ class Usage:
     def __init__(self):
         self.round_trips = 0
         self.tokens = None  # nothing reported yet
+        self.billed = 0  # USD the vendor reported billing, summed; None once a round did not
 
     def add(self, resp):
         self.round_trips += 1
+        self.billed = None
         got = usage_of(resp)
         self.tokens = got if self.tokens is None else _add(self.tokens, got)
 
-    def add_counts(self, input_tokens, output_tokens, cache_read=None, cache_write=None):
-        """The vendor path's counts: the two every wire reports, and the two cache counts
-        the anthropic wire reports (None on a wire that has none — never a zero)."""
+    def add_counts(self, input_tokens, output_tokens, cache_read=None, cache_write=None, cost=None):
+        """The vendor path's counts: the two every wire reports, the two cache counts the
+        anthropic wire reports (None on a wire that has none — never a zero), and the USD a
+        wire reports it billed (`result.cost`; None when it did not say)."""
         self.round_trips += 1
+        self.billed = None if self.billed is None or cost is None else self.billed + cost
         got = {
             'input_tokens': _count(input_tokens),
             'cache_read': _count(cache_read),
@@ -135,6 +139,9 @@ class Usage:
         They were one number for a day, and a bare single-turn step then read as having
         made "1 call" to nothing."""
         tokens = self.tokens or dict.fromkeys(TOKEN_FIELDS)
+        cost = cost_usd(model, tokens, provider)
+        if cost is None and self.round_trips and self.billed is not None:
+            cost = float(round(self.billed, 8))  # no catalog price: what the vendor billed
         return {
             'kind': KIND,
             'passes': 1,
@@ -142,7 +149,7 @@ class Usage:
             'calls': calls,
             'model': model,
             **tokens,
-            'cost_usd': cost_usd(model, tokens, provider),
+            'cost_usd': cost,
         }
 
 
@@ -174,7 +181,7 @@ def summarize(trace):
         'calls': sum(int(e.get('calls') or 0) for e in events),
         **tokens,
         'model': ', '.join(models),
-        'cost_usd': None if cost is None else round(cost, 6),
+        'cost_usd': None if cost is None else round(cost, 8),
     }
 
 
@@ -185,9 +192,10 @@ def run_total(run, this_node=None, this_trace=None):
     does not know, or a response that reported no usage, simply vanished from the bill.
     `this_node`/`this_trace` let the step being settled count before its row is saved.
 
-    SIX PLACES, like the node sums and like the local plane's `run_total`: the wire serves
-    this, and only the COLUMN quantizes to four (`settle`). Served from the column, a
-    one-step run read `0.0016` on cloud and `0.00163` locally (PR-2 §7)."""
+    EIGHT PLACES, like the node sums and the columns (`settle` quantizes to the same eight):
+    a gateway bills micro-costs (3.15e-06), and four places stored them as 0.0000. Served
+    from a four-place column, a one-step run once read `0.0016` on cloud and `0.00163`
+    locally (PR-2 §7)."""
     total, spent = Decimal('0'), False
     rows = run.node_runs.all() if this_node is None else run.node_runs.exclude(id=this_node.id)
     traces = [nr.trace for nr in rows]
@@ -207,6 +215,9 @@ def run_total(run, this_node=None, this_trace=None):
     return total if spent else None
 
 
+_PLACES = Decimal('0.00000001')  # the cost columns' decimal_places=8
+
+
 def settle(node_run, trace):
     """Node end, on every exit path (a failed step still spent money): the trace goes on
     the row, the step's summed spend goes in its `cost_usd` column, and the run's column
@@ -215,9 +226,9 @@ def settle(node_run, trace):
     node_run.trace = trace
     summed = summarize(trace)
     cost = None if summed is None else summed['cost_usd']
-    node_run.cost_usd = None if cost is None else Decimal(str(cost)).quantize(Decimal('0.0001'))
+    node_run.cost_usd = None if cost is None else Decimal(str(cost)).quantize(_PLACES)
     if summed is None:
         return  # no model call here: the run's total is whatever the other steps made it
     total = run_total(node_run.run, this_node=node_run, this_trace=trace)
-    node_run.run.cost_usd = None if total is None else total.quantize(Decimal('0.0001'))
+    node_run.run.cost_usd = None if total is None else total.quantize(_PLACES)
     type(node_run.run).objects.filter(id=node_run.run_id).update(cost_usd=node_run.run.cost_usd)

@@ -96,7 +96,11 @@ def _run(
         )
         usage = metrics.Usage()
         usage.add_counts(
-            result.input_tokens, result.output_tokens, result.cache_read, result.cache_write
+            result.input_tokens,
+            result.output_tokens,
+            result.cache_read,
+            result.cache_write,
+            getattr(result, 'cost', None),
         )
         metrics.emit(usage.event(model, provider=provider))
         out = (result.text or '').strip()
@@ -157,7 +161,11 @@ def _tool_loop(provider, model, api_key, system, text, runtime, base_url=None, w
             **_clock(provider, max_tokens),
         )
         usage.add_counts(
-            result.input_tokens, result.output_tokens, result.cache_read, result.cache_write
+            result.input_tokens,
+            result.output_tokens,
+            result.cache_read,
+            result.cache_write,
+            getattr(result, 'cost', None),
         )
         # A vendor that refused ONE tool's schema and answered without it: that tool
         # leaves the offer for good, reported once — the step goes on (R337's rule).

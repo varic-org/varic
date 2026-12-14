@@ -8,6 +8,7 @@ address per helper, and never a by-value import, so a test that patches it on
 """
 
 import json
+from decimal import Decimal
 
 from django.http import HttpResponse
 from ninja.errors import HttpError
@@ -326,26 +327,27 @@ def _turn(request, data, project, workspace):
                     return (*said, None)
                 if vendor:
                     # The vendor twin of the loop below: same tools, executor, cap, ceiling
-                    # and frames, usage SUMMED across rounds.
-                    said = yield from chat_vendor_rounds.run_rounds(
-                        vendor,
-                        stream_model,
-                        vendor_key,
-                        messages_list,
-                        system=turn_system,
-                        reader=reader,
-                        base_url=vendor_base_url,
-                        window=window,
-                        effort=effort or '',
-                        tools=turn_tools,
-                        runtime=runtime,
-                        database=databases,
-                        outputs=outputs,
-                        review=review,
-                        measured=fit.measured,
-                        web=web,
+                    # and frames, usage SUMMED across rounds, and the cost the vendor billed.
+                    return (
+                        yield from chat_vendor_rounds.run_rounds(
+                            vendor,
+                            stream_model,
+                            vendor_key,
+                            messages_list,
+                            system=turn_system,
+                            reader=reader,
+                            base_url=vendor_base_url,
+                            window=window,
+                            effort=effort or '',
+                            tools=turn_tools,
+                            runtime=runtime,
+                            database=databases,
+                            outputs=outputs,
+                            review=review,
+                            measured=fit.measured,
+                            web=web,
+                        )
                     )
-                    return (*said, None)
                 return (
                     yield from chat_anthropic_rounds.run_rounds(
                         anthropic_key,
@@ -401,6 +403,8 @@ def _turn(request, data, project, workspace):
         cost_usd = key_cost
         if vendor and tokens_input is not None and tokens_output is not None:
             cost_usd = compute_cost_usd(stream_model, tokens_input, tokens_output)
+            if cost_usd is None and key_cost is not None:  # no catalog price: the billed USD
+                cost_usd = Decimal(str(key_cost))
 
         chat_detach.heed()  # the last look: a stop after this line finds the reply saved
         assistant_msg = answered = DevToolsMessage.objects.create(

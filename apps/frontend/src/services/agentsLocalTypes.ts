@@ -249,7 +249,7 @@ export interface AgentUsageRun {
   cached_input_tokens: number
   output_tokens: number
   cost_usd: number | null
-  priced_by: 'harness' | 'catalog' | 'none'
+  priced_by: 'harness' | 'catalog' | 'vendor' | 'none'
   duration_ms: number | null
   ended_at: string
   chat_exists: boolean

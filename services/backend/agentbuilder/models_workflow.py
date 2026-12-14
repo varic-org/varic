@@ -143,7 +143,7 @@ class WorkflowRun(TimestampedModel):
     # What woke the run (e.g. {"pr_ref": "owner/repo#42", "via": "cli"}). This is
     # the root context every {{ trigger.* }} binding resolves against.
     trigger_payload = models.JSONField(default=dict, blank=True)
-    cost_usd = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    cost_usd = models.DecimalField(max_digits=14, decimal_places=8, null=True, blank=True)
     error = models.TextField(blank=True, default='')
 
     started_at = models.DateTimeField(null=True, blank=True)
@@ -186,7 +186,7 @@ class NodeRun(TimestampedModel):
     outputs = models.JSONField(default=dict, blank=True)
     # Free-form execution trace (tool calls, model turns) for the run timeline.
     trace = models.JSONField(default=list, blank=True)
-    cost_usd = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    cost_usd = models.DecimalField(max_digits=14, decimal_places=8, null=True, blank=True)
     latency_ms = models.PositiveIntegerField(null=True, blank=True)
     error = models.TextField(blank=True, default='')
 

@@ -107,7 +107,7 @@ def _run(rounds, tools):
             while True:
                 frames.append(next(gen))
         except StopIteration as done:
-            final_text, _tin, _tout = done.value
+            final_text, _tin, _tout, _cost = done.value
     deltas = ''.join(json.loads(f[6:])['delta'] for f in frames if '"delta"' in f)
     return deltas, final_text, asked.call_args_list, messages
 

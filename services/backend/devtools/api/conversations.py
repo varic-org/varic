@@ -278,8 +278,8 @@ def messages_of(conversation) -> ConversationMessagesResponse:
     total_input_tokens = sum(m.tokens_input or 0 for m in qs)
     total_output_tokens = sum(m.tokens_output or 0 for m in qs)
     total_tokens_used = total_input_tokens + total_output_tokens
-    # The sum of the turns that carry a price; None when none does (a gateway's turns, the
-    # user's own server's), never a $0.00 nobody was charged.
+    # The sum of the turns that carry a price; None when none does (a gateway's turns unless
+    # the gateway reported what it billed), never a $0.00 nobody was charged.
     priced = [float(m.cost_usd) for m in qs if m.cost_usd is not None]
     total_cost_usd = sum(priced) if priced else None
     # backward compat: old conversations have compact_through/compact_summary but empty log

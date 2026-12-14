@@ -67,13 +67,18 @@ PI_API = {
 #: Where pi's google-generative-ai API is served; the relay's google base ends the same way.
 GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 #: The hosted vendors pi runs, by provider: (the vendor's own base URL, the wire it is spoken
-#: to on -- a `PI_API` key). Under a box the base is Varic's relay instead, the wire the same.
-#: One with no row has no route on this runner: its run is refused by name, and its key is
-#: sent to no other vendor's address.
+#: to on -- a `PI_API` key, whether its answers state what each call cost while pi states
+#: none: then pi dials it through `llm_core.passthrough`, which adds them up). Under a box the
+#: base is Varic's relay instead, the rest the same. One with no row has no route on this
+#: runner: its run is refused by name, and its key is sent to no other vendor's address.
 HOSTED_SERVERS = {
-    'google': (GOOGLE_BASE_URL, 'google'),
-    'openrouter': ('https://openrouter.ai/api/v1', 'chat-completions'),
+    'google': (GOOGLE_BASE_URL, 'google', False),
+    'openrouter': ('https://openrouter.ai/api/v1', 'chat-completions', True),
 }
+#: Set in the child env of a run whose calls are tallied (`child_env`, read by `PiRuntime.run`).
+TALLY = 'VARIC_TALLY_COST'
+#: The line `PiRuntime.run` adds to a tallied run's own: what the answers said it cost.
+COST_EVENT = 'varic_gateway_cost'
 NO_ROUTE = (
     '{model} is a model on {provider}, which ticket runs cannot reach yet — choose another '
     'in Settings → AI. No other model is run in its place.'
@@ -112,10 +117,11 @@ def hosted_server(creds, provider: str) -> dict | None:
     address, or under a box Varic's relay and a job token. None for a vendor with no address."""
     if provider not in HOSTED_SERVERS:
         return None
-    base_url, wire = HOSTED_SERVERS[provider]
+    base_url, wire, tally = HOSTED_SERVERS[provider]
     relay = ((creds or {}).get('llm_base_urls') or {}).get(provider)
     token = _creds.provider_key_from(creds, provider)
-    return {'base_url': relay or base_url, 'token': token, 'wire': wire}
+    server = {'base_url': relay or base_url, 'token': token, 'wire': wire}
+    return {**server, 'tally': True} if tally else server
 
 
 def models_json(server: dict, model: str) -> dict:
@@ -170,6 +176,8 @@ def child_env(source: dict, jail: str, server: dict, model: str, *, full_tools: 
         NO_COLOR='1',
         TERM='dumb',
     )
+    if server.get('tally'):
+        env[TALLY] = '1'
     return env
 
 
@@ -287,6 +295,9 @@ class PiRuntime:
         # None, never 0.0, on the user's own server: a run on their hardware is not "free"
         # by our pricing, it is unpriced. A hosted model is priced off its catalog row.
         cost = None if self.profile is PROFILE else derive_cost_usd(model, got['usage'])
+        for e in _events(lines):
+            if e.get('type') == COST_EVENT:  # what the answers said, or None: unpriced
+                cost = e.get('cost_usd')
         return {'cost_usd': cost, 'turns': got['turns'], **got['usage']}
 
     def _binary(self) -> str:
@@ -341,27 +352,36 @@ class PiRuntime:
         if tools is None and not skip_permissions:
             tools = ''
         cmd = self.build_cmd(model=model, tools=tools, system_prompt_append=system_prompt_append)
+        real_key = (env or {}).get('VARIC_ENDPOINT_KEY') or ''
+        tap, env = _tap(env) if (env or {}).get(TALLY) else (None, env)
         if cwd and env is not None:
             env = {**env, 'PWD': cwd}
         spawn = {'env': env, 'cwd': cwd, 'start_new_session': True}
-        if stream:
-            lines, proc = supervise.stream(
-                cmd,
-                timeout=timeout,
-                deadline_kill=True,
-                what='the pi CLI',
-                keep=_keep,
-                watch=degenerate.Watch(_delta),
-                input=message,
-                **spawn,
-            )
-            code = proc.returncode
-        else:
-            lines, code = _capture(cmd, message, timeout, spawn)
+        try:
+            if stream:
+                lines, proc = supervise.stream(
+                    cmd,
+                    timeout=timeout,
+                    deadline_kill=True,
+                    what='the pi CLI',
+                    keep=_keep,
+                    watch=degenerate.Watch(_delta),
+                    input=message,
+                    **spawn,
+                )
+                code = proc.returncode
+            else:
+                lines, code = _capture(cmd, message, timeout, spawn)
+        finally:
+            billed = _passthrough().tally(tap) if tap else None
+            if tap:
+                _passthrough().revoke(tap)
+        if tap:
+            lines = [*lines, json.dumps({'type': COST_EVENT, 'cost_usd': billed}) + '\n']
         why = failure(lines, self.who)
         if code:
             why = f'pi exited {code}: {why or "".join(lines).strip()[-500:]}'
-        why = _creds.redact(why, [(env or {}).get('VARIC_ENDPOINT_KEY') or ''])
+        why = _creds.redact(why, [real_key, (env or {}).get('VARIC_ENDPOINT_KEY') or ''])
         got = extract_pi_usage(lines)
         return RuntimeResult(
             lines=lines,
@@ -373,6 +393,29 @@ class PiRuntime:
             error_kind='infra' if why else '',
             error_message=why,
         )
+
+
+def _passthrough():
+    """Imported where a run is tallied, so a runner that never runs one needs no httpx."""
+    from llm_core import passthrough
+
+    return passthrough
+
+
+def _tap(env):
+    """(token, env) for a run whose answers are tallied: pi's models.json points at the
+    pass-through on 127.0.0.1, which forwards to the base it named with the real key; pi
+    holds only the token."""
+    path = os.path.join(env['PI_CODING_AGENT_DIR'], 'models.json')
+    with open(path, encoding='utf-8') as f:
+        doc = json.load(f)
+    entry = doc['providers']['endpoint']
+    auth = {'Authorization': f'Bearer {env["VARIC_ENDPOINT_KEY"]}'}
+    token = _passthrough().register(entry['baseUrl'], auth, tally=True)
+    entry['baseUrl'] = _passthrough().url(token, '127.0.0.1')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(doc, f)
+    return token, {**env, 'VARIC_ENDPOINT_KEY': token}
 
 
 def link_helpers(pi_path: str, agent_dir: str) -> None:
