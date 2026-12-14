@@ -5,7 +5,7 @@ The sibling of test_docs_contract: existence/resolvability only, never content.
 WHY THIS EXISTS. `preflight.sh` enumerates its suites by dotted module name
 (`-m unittest runner.tests.test_tether`) rather than discovering them. That
 is deliberate — it owns real-stack journeys that cannot be discovered — but it
-means the gate holds ~85 hard-coded references into a tree that gets refactored.
+means the gate holds dozens of hard-coded references into a tree that gets refactored.
 
 A gate that names a file does not fail when the code moves. It keeps passing and
 STOPS CHECKING. That is strictly worse than going red: red gets fixed, and a
@@ -29,36 +29,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 SERVICES = os.path.join(ROOT, 'services')
 PREFLIGHT = os.path.join(ROOT, 'infra', 'scripts', 'preflight.sh')
 
-# `-m unittest <dotted.module>` — the module form. `discover -s <dir>` is handled
-# separately below; a bare `-m unittest discover` never names a module.
-_UNITTEST_MOD = re.compile(r'-m\s+unittest\s+(?!discover\b)([A-Za-z_][\w.]*)')
-# `-m unittest discover -s <dir> -p <pattern>` — the directory must exist.
-_DISCOVER_DIR = re.compile(r'-m\s+unittest\s+discover\s+-s\s+([^\s\'"]+)')
-_DOTTED = re.compile(r'^[A-Za-z_][\w.]*$')
+# `-m unittest <mod> [<mod> ...]`, continuation lines joined first: every module of a
+# multi-line row is named, and a row whose first module sits on the next line is still read.
+_UNITTEST_ROW = re.compile(r'-m[ \t]+unittest((?:[ \t]+[A-Za-z_][\w.]*)+)')
 
 
-def _backend_suites(text):
-    """Django suite names passed to backend_tests.sh.
-
-    Not one regex: most invocations continue onto the next line with a trailing
-    `\\`, so the names are not on the line that says `backend_tests.sh`. Join the
-    continuations first, then read the tokens after the script name. Anchoring on
-    `run ` matters — the same string appears in prose comments, and matching those
-    turned English words ("boots", "throwaway") into module names."""
+def _unittest_modules(text):
     joined = text.replace('\\\n', ' ')
-    out = set()
-    for line in joined.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith('run ') or 'backend_tests.sh' not in stripped:
-            continue
-        tail = stripped.split('backend_tests.sh', 1)[1].lstrip('"\' ')
-        for tok in tail.split():
-            tok = tok.strip('"\'')
-            if tok.startswith('#'):
-                break
-            if _DOTTED.match(tok):
-                out.add(tok)
-    return out
+    return {m for row in _UNITTEST_ROW.findall(joined) for m in row.split()}
+
+
+def _code_lines(text):
+    return [line for line in text.splitlines() if not line.lstrip().startswith('#')]
 
 
 def _preflight_text():
@@ -106,11 +88,10 @@ class PreflightNamesResolveTest(unittest.TestCase):
 
     def test_every_unittest_module_named_by_preflight_exists(self):
         text = _preflight_text()
-        named = sorted(set(_UNITTEST_MOD.findall(text)))
+        named = sorted(_unittest_modules(text))
         # Guard the guard: if the parse finds nothing, the regex has rotted
         # against a rewritten preflight and this test would pass vacuously.
-        # One name per `-m unittest` call (the regex takes the first module of a row), so
-        # this counts rows, and it fell from 60-odd when the orchestrator's rows went.
+        # 33 today: the journeys, the live database engines, agents_core and the runtime batch.
         self.assertGreater(
             len(named),
             20,
@@ -143,7 +124,7 @@ class PreflightNamesResolveTest(unittest.TestCase):
             set(re.findall(r'(?:\$ROOT/)?(infra/scripts/[\w./-]+\.(?:py|sh|mjs))', text))
         )
         # Guard the guard, same rule as above: a regex that stops matching would make this
-        # pass over an empty set. Six distinct scripts today.
+        # pass over an empty set. Nine distinct scripts today.
         self.assertGreater(
             len(named),
             4,
@@ -157,32 +138,15 @@ class PreflightNamesResolveTest(unittest.TestCase):
             'exit code that names no cause:\n  ' + '\n  '.join(missing),
         )
 
-    def test_every_backend_suite_named_by_preflight_exists(self):
-        named = _backend_suites(_preflight_text())
-        self.assertGreater(
-            len(named), 5, f'parsed only {len(named)} backend suites — parse rotted?'
-        )
-        base = os.path.join(SERVICES, 'backend')
-        missing = sorted(m for m in named if not _resolves(m, base))
-        self.assertEqual(
-            [],
-            missing,
-            'preflight.sh names Django suites that do not exist:\n  ' + '\n  '.join(missing),
-        )
-
-    def test_every_discover_directory_named_by_preflight_exists(self):
-        text = _preflight_text()
-        dirs = sorted(set(_DISCOVER_DIR.findall(text)))
-        missing = [
-            d
-            for d in dirs
-            if not os.path.isdir(os.path.join(ROOT, d.replace('$ROOT/', '').lstrip('/')))
+    def test_preflight_runs_no_suite_test_gate_owns(self):
+        """Django suites and discovered directories are test_gate.py's. Naming one here
+        runs it twice and puts it back on the critical path of every CI run."""
+        dup = [
+            line.strip()
+            for line in _code_lines(_preflight_text())
+            if 'backend_tests.sh' in line or re.search(r'-m\s+unittest\s+discover\b', line)
         ]
-        self.assertEqual(
-            [],
-            missing,
-            'preflight.sh discovers directories that do not exist:\n  ' + '\n  '.join(missing),
-        )
+        self.assertEqual([], dup, 'preflight.sh runs suites test_gate.py already runs')
 
 
 if __name__ == '__main__':

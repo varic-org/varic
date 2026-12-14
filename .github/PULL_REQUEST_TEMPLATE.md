@@ -17,6 +17,8 @@
 - [ ] **Preflight ran on what I pushed** (`infra/scripts/preflight-docker.sh`), required for any
       change under `apps/` or `services/`. Its last line, pasted:
       `preflight: PASS <commit> <time>` → ______
+      Plus the unit gate, which preflight does not repeat:
+      `infra/scripts/preflight-docker.sh --run 'python infra/scripts/test_gate.py'` is green.
       *(docs-only or comment-only change: write "docs only" here instead.)*
 - [ ] **Rulebook.** The change conforms to `CODEBASE_RULEBOOK.md`. If it needed a new rule,
       the rulebook edit is in this PR — no rule was invented on the side.
