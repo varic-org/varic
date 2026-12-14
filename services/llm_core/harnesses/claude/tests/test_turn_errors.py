@@ -65,6 +65,17 @@ class TurnErrorTest(unittest.TestCase):
         self.assertEqual(self.deltas, [], 'the refusal streamed as if the model said it')
         self.assertEqual(self.rounds, [], 'the refusal reached the conversation as a round')
 
+    def test_a_prompt_too_long_for_the_window_says_it_did_not_fit(self):
+        with self.assertRaises(ModelRefused) as got:
+            self._run(
+                _said('Prompt is too long', error='invalid_request'),
+                _result(True, 'Prompt is too long'),
+            )
+        self.assertTrue(got.exception.overflow)
+        with self.assertRaises(ModelRefused) as other:
+            self._run(_result(True, 'Credit balance is too low'))
+        self.assertFalse(other.exception.overflow)
+
     def test_credit_balance_in_the_result_alone_is_named(self):
         with self.assertRaises(ModelRefused) as got:
             self._run(

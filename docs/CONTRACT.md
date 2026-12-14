@@ -266,6 +266,34 @@ sign-in row's `not_reached` entry with its connection `id`, additive.
 
 ---
 
+### Chat context — how full the picked model's window is
+
+A chat's history is sized against the window of the model picked for each turn
+(`devtools/chat_context.py`, `chat_compress.py`), counting the WHOLE prompt: the turn's
+instructions and tools plus the history. Under the threshold the history goes word for word;
+over it, all but the newest part is summarised into the stored summary (a status frame
+`Compressing the conversation…` comes first). Raw messages are never deleted, so a model with
+room for the whole history is sent it again. `context` is `{used, window, threshold, model,
+model_label, compressed, compressed_pending, can_compress, compress_block}`: `used` and `threshold` are both
+whole-prompt sizes (`threshold` = window − the turn's reserve, the history capped at 200k);
+`window` null when nobody says; `model_label` the name the model picker shows;
+`compressed_pending` true when summarised since the last reply's measured count (`used` is
+then an estimate); `compress_block` null when Compress now can run, `'short'` when too little
+has been said, `'minimal'` when the history is already as small as this model allows (already
+summarised, or its instructions and tools fill the room). The chat stream's done frame carries `context` as its LAST key, and the
+transcript (`…/messages/`) carries it for the conversation's own model (null when it cannot be
+worked out). A project's chat answers on its project's routes (`?project_id=`); the
+workspace's own chat (no project) on the workspace's — a project's chat is a `404` there.
+
+| # | Method + path | Called | Auth | Request → Response |
+|---|---|---|---|---|
+| X1 | `GET /api/devtools/conversations/{id}/context/` | model picker, before a send | session, a reader of the chat | `?project_id&model` (default: the chat's own) → `{context, action: 'compress'\|'restore'\|'none'}` — what sending to that model does to the history; `{context: null, action: 'none'}` when it cannot be worked out |
+| X2 | `GET /api/devtools/workspaces/{id}/conversations/{cid}/context/` | as X1, the workspace's own chat | session, a member who may read it | as X1 |
+| X3 | `POST /api/devtools/conversations/{id}/compress/` | Compress now | session, the chat's author | `?project_id` → `{context}` · `409` too short to summarise, a reply still being written, the summary failed, or a shipped workstream's chat (read-only) |
+| X4 | `POST /api/devtools/workspaces/{id}/conversations/{cid}/compress/` | as X3, the workspace's own chat | session, the chat's author | as X3 |
+
+---
+
 ### The release a server is — the desktop app's version check
 
 ONE version for the server, its boxes and the desktop app (the repo root's `VERSION`, served by

@@ -51,6 +51,7 @@ looks and registers under one lock, so two sends in the same instant cannot both
 The app quitting ends the thread with it, the turn unsaved.
 """
 
+import contextlib
 import functools
 import json
 import logging
@@ -74,12 +75,17 @@ KEEPALIVE_S = 15.0
 UNFINISHED = 'The reply ended unexpectedly. It may still be saved: reload the chat to check.'
 
 STILL_FINISHING = 'The previous reply in this chat is still finishing. Try again in a moment.'
+COMPRESSING = 'This chat is being compressed. Try again in a moment.'
 #: How long a stop that named a turn nobody has seen yet waits for it to arrive.
 MARK_S = 60.0
 
 _END = object()
 #: conversation id -> its turn, and (user id, project id, turn key) -> the same turn.
 _turns: dict = {}
+#: Conversations Compress now holds (`claim`), and how many turns that run with their
+#: request are streaming in each (`respond`): neither is in `_turns`.
+_claims: set = set()
+_running: dict = {}
 _keys: dict = {}
 #: (user id, project id, turn key) -> when a stop that came before its turn stops waiting.
 _marks: dict = {}
@@ -110,6 +116,44 @@ class Turn:
             self.slot.interrupt()
 
 
+def busy(conversation_id) -> bool:
+    """Whether a reply in this conversation is still being written here."""
+    with _lock:
+        return str(conversation_id) in _turns or str(conversation_id) in _running
+
+
+@contextlib.contextmanager
+def claim(conversation_id):
+    """Hold the conversation while Compress now rewrites its summary: refused while a reply
+    is being written in it or it is being compressed already; a send meanwhile is refused
+    (`arrive`). In this process only, like every turn it is weighed against."""
+    conversation = str(conversation_id)
+    with _lock:
+        if conversation in _claims:
+            raise HttpError(409, COMPRESSING)
+        if conversation in _turns or conversation in _running:
+            raise HttpError(409, STILL_FINISHING)
+        _claims.add(conversation)
+    try:
+        yield
+    finally:
+        with _lock:
+            _claims.discard(conversation)
+
+
+def _streaming(frames, conversation):
+    """A turn that runs with its request, counted in `_running` while its frames flow."""
+    with _lock:
+        _running[conversation] = _running.get(conversation, 0) + 1
+    try:
+        yield from frames
+    finally:
+        with _lock:
+            left = _running.pop(conversation) - 1
+            if left:
+                _running[conversation] = left
+
+
 def arrive(user, project, conversation_id, turn_key='') -> None:
     """A send that passed the route's checks, before it writes anything: refused when the
     conversation has a turn already, and from here one itself -- `stop` can name it though
@@ -122,6 +166,8 @@ def arrive(user, project, conversation_id, turn_key='') -> None:
     with _lock:
         if conversation in _turns:
             raise HttpError(409, STILL_FINISHING)
+        if conversation in _claims:
+            raise HttpError(409, COMPRESSING)
         if not detaches:
             return
         _turns[conversation] = turn
@@ -304,7 +350,7 @@ def respond(frames, *, project, conversation: str, slot=None) -> StreamingHttpRe
                 'it will not outlive the response',
                 getattr(project, 'id', None),
             )
-        frames = _named(frames, conversation)
+        frames = _streaming(_named(frames, conversation), str(conversation))
         body = Held(frames, slot) if slot else frames
     response = StreamingHttpResponse(body, content_type='text/event-stream')
     response['X-Accel-Buffering'] = 'no'

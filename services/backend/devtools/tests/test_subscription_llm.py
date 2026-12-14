@@ -318,6 +318,25 @@ class Summaries(_OnTheSubscription):
         conv.refresh_from_db()
         self.assertEqual(conv.compact_summary, '')
 
+    def test_a_turns_own_summary_runs_in_the_slot_the_turn_holds(self):
+        FakeSession.script = staticmethod(lambda s: 'THE SUMMARY')
+        conv = self.long_chat()
+        others = [subscription_llm.reserve() for _ in range(subscription_llm.LIMIT - 1)]
+        turn = subscription_llm.reserve()  # every slot is taken now
+        wake = turn.interrupt
+        try:
+            with subscription_llm.lending(turn):
+                api._build_messages_list(conv)
+            self.assertEqual(self.free_slots(), 0)  # still the turn's, not given back early
+            self.assertFalse(turn.keep)
+            self.assertEqual((turn.worker, turn.interrupt), (None, wake), 'handed back as lent')
+        finally:
+            for slot in (*others, turn):
+                slot.release()
+        conv.refresh_from_db()
+        self.assertEqual(conv.compact_summary, 'THE SUMMARY')
+        self.assertEqual(self.free_slots(), subscription_llm.LIMIT)
+
 
 class WhoIsNotOnTheSubscription(_OnTheSubscription):
     def test_only_a_claude_model_of_a_subscription_project_that_runs_here(self):

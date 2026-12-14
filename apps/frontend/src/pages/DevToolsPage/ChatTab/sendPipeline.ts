@@ -240,7 +240,8 @@ function useSendPipeline({
       // the reconciled view (buffer-or-server) minus any synthetic ticket-draft bubble.
       priorMessages: baseMessages,
       onError: refreshConversations,
-      onDone: (convId, compacted) => {
+      onDone: (convId, compacted, context) => {
+        if (context) setConvStats(s => ({ ...s, context }))
         stopReadyRef.current = false
         setStopReady(false)
         provisionalKeyRef.current = null
@@ -252,8 +253,8 @@ function useSendPipeline({
           setConversationId(convId)
           // Update cumulative stats after new assistant message
           devtoolsService.getConversationMessages(convId, scope)
-            .then(({ total_input_tokens, total_output_tokens, total_tokens_used, total_cost_usd }) => {
-              setConvStats({ tokens: total_tokens_used, input: total_input_tokens, output: total_output_tokens, cost: total_cost_usd })
+            .then(({ total_input_tokens, total_output_tokens, total_tokens_used, total_cost_usd, context: ctx }) => {
+              setConvStats(s => ({ tokens: total_tokens_used, input: total_input_tokens, output: total_output_tokens, cost: total_cost_usd, context: ctx ?? s.context }))
             })
             .catch(() => {})
         }

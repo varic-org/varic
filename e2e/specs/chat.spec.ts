@@ -22,32 +22,38 @@ async function assertOneProseNotice(chat: Chat) {
   await expect(chat.transcript.getByText('Created plan')).toHaveCount(0)
 }
 
+/** The composer's context ring, by its accessible name: a share of a known window, or the
+ * amount alone when the window is unknown — never empty, never zero. */
+const CONTEXT_RING =
+  /^Context \d{1,3}% used, [1-9][\d.]*[kM]? of [1-9][\d.]*[kM]?(, compresses soon)?$|^[1-9][\d.]*[kM]? context used, window unknown$/
+
 test.describe('Chat', () => {
   test(
-    'A question in the project chat gets an answer with its tokens line and cost, kept on reopen',
+    'A question in the project chat gets an answer, its context and cost show by the model picker, kept on reopen',
     { tag: ['@p0', '@smoke', '@real'], annotation: caseId('CHAT-ASK-IN-PROJECT-001') },
     async ({ chat, app }) => {
       // A question in the project chat gets an answer under it with an `in N · out N · <model>`
-      // line; "Cost $…" shows by the model picker, its tooltip "Tokens N · in N · out N";
-      // reopened, the chat still holds the question and the answer.
+      // line; by the model picker the context ring names how full the chat is ("Context N% used,
+      // X of Y", or "X context used, window unknown") and "Cost $…" shows; reopened, the chat
+      // still holds the question, the answer and the ring.
       const pg = chat.page
       const question = `what is a commit? ${chat.unique('ask')}`
       await chat.newChat()
       await chat.send(question)
       await chat.answers(1)
       if (app.lane === 'fake') await expect(chat.transcript.getByText(ANSWER)).toBeVisible()
-      const cost = pg.getByRole('button', { name: /^Cost \$\d+\.\d\d$/ })
-      await expect(cost).toBeVisible()
-      await cost.hover()
-      await expect(
-        pg.getByRole('tooltip', { name: /^Tokens [1-9]\d* · in [1-9]\d* · out [1-9]/ }),
-      ).toBeVisible()
+      await expect(chat.transcript.getByText(/^in [1-9]\d* · out [1-9]\d* · /)).toBeVisible()
+      await expect(pg.getByText('Cost', { exact: true }).locator('..')).toHaveText(
+        /^Cost\s*\$\d+\.\d\d$/,
+      )
+      await expect(pg.getByRole('button', { name: CONTEXT_RING })).toBeVisible()
 
       await chat.goto('/devtools?tab=chat')
       await chat.chatRow(question).click()
       await expect(chat.transcript.getByText(question, { exact: true })).toBeVisible()
       await chat.answers(1)
       if (app.lane === 'fake') await expect(chat.transcript.getByText(ANSWER)).toBeVisible()
+      await expect(pg.getByRole('button', { name: CONTEXT_RING })).toBeVisible()
     },
   )
 

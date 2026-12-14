@@ -29,6 +29,7 @@ from . import (
     api,  # noqa: F401
     chat_budget,
     chat_detach,
+    provider_models,
     vendor_route,
 )
 
@@ -192,9 +193,11 @@ def vendor_target(project, provider: str, model: str = '', workspace=None):
 
 def vendor_window(project, model, workspace=None):
     """The window `model` is served with on this project's server -- with no project, its
-    workspace's -- (or the catalog's for a hosted row), for the turn's budget; None when
-    nobody said."""
-    return vendor_route.connection(project, model, workspace)['window']
+    workspace's -- else the catalog's for a hosted row, else a gateway listing's; None when
+    nobody said. Every chat path's one lookup, whichever loop runs the turn."""
+    return vendor_route.connection(project, model, workspace)['window'] or provider_models.context(
+        model
+    )
 
 
 def run_rounds(
@@ -213,12 +216,14 @@ def run_rounds(
     database=None,
     outputs=None,
     review=None,
+    measured=None,
 ):
     """The tool loop, round for round the mirror of `generate()`'s.
 
     `base_url` points every round of this turn at the server the project connected; None
     for a vendor at a fixed address, which is the unchanged call. `window` is what the
     output budget is derived from each round (`llm_core.budget.Turn`); None is the ceiling.
+    `measured` counts the answered rounds and keeps the first one's prompt (`budget.measure`).
 
     Yields the same SSE frames (a status per tool call, the terminal round's text as
     chunked deltas) and returns `(final_text, tokens_input, tokens_output)` with usage
@@ -251,7 +256,7 @@ def run_rounds(
         clock = {'timeout': budget.timeout_for(max_tokens)} if per_project else {}
         try:
             with vendor_tools.stop_on(chat_detach.stop_signal()):
-                return vendor_tools.tool_round(
+                result = vendor_tools.tool_round(
                     provider,
                     model,
                     api_key,
@@ -268,6 +273,8 @@ def run_rounds(
         except vendor_tools.StreamStopped:
             chat_detach.heed()
             raise
+        budget.measure(measured, result)
+        return result
 
     def _final(text):
         # The notes ride the last deltas: cut off at the limit, or a count that looks

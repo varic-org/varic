@@ -176,7 +176,7 @@ test('the done frame\'s `sources` reaches the stored message', () => {
   assert.match(transport, /parsed\.shape_miss, parsed\.sources/,
     'the transport parses the done frame but never hands `sources` on')
   const actions = read(join(SRC, 'pages/DevToolsPage/chatActions.ts'))
-  assert.match(actions, /shapeMiss, sources\) => \{/,
+  assert.match(actions, /shapeMiss, sources(, context)?\) => \{/,
     'the done handler never receives `sources`')
   assert.match(actions, /const used = toSourcesUsed\(sources\)/,
     'the done handler never validates `sources` at the seam')

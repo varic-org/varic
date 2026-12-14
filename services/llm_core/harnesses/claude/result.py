@@ -20,6 +20,7 @@ agent_sdk.py re-exports it, so `from orchestrator.llm.agent_sdk import TurnResul
 
 import logging
 
+from ...budget import is_overflow
 from ...providers.base import _SDK_REFUSALS, VendorRefused, refusal_kind
 from ...runtime.scrub import AuthoredRefusal
 from .auth import AUTH_EXPIRED_MESSAGE, AuthExpired, raise_if_auth_failure, reply_detail
@@ -66,7 +67,13 @@ def raise_if_errored(message, cli_error=None, api_key=False) -> None:
         raise AuthExpired(
             _SDK_REFUSALS[kind].format(p='Anthropic') if api_key else AUTH_EXPIRED_MESSAGE
         )
-    raise ModelRefused('anthropic', (_SDK_REFUSALS.get(kind) or MODEL_ERROR).format(p='Anthropic'))
+    refused = ModelRefused(
+        'anthropic', (_SDK_REFUSALS.get(kind) or MODEL_ERROR).format(p='Anthropic')
+    )
+    # The CLI's own words ("Prompt is too long") say the turn did not fit, so a caller can
+    # summarise and ask again; the authored sentence above no longer carries them.
+    refused.overflow = is_overflow(Exception(text))
+    raise refused
 
 
 def usage_tokens(usage):

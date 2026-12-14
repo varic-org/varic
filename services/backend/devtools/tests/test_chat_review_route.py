@@ -83,7 +83,7 @@ class AReviewReadsTheRealDiff(_Folder):
                 self.assertEqual(
                     done.get('shape_miss'), {'mode': 'review', 'reason': reason, 'model': MODEL}
                 )
-                self.assertEqual(list(done)[-1], 'shape_miss')
+                self.assertEqual(list(done)[-2:], ['shape_miss', 'context'])
                 self.assertNotIn('review', done)
 
     def test_a_branch_that_moves_mid_review_stops_the_reading(self):

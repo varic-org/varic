@@ -14,6 +14,13 @@ from . import utility_llm
 _SURFACE = 'extract'
 
 
+def window(project, model=''):
+    """The window of the model this extraction runs on, which its history is sized for."""
+    from .chat_vendor_rounds import vendor_window
+
+    return vendor_window(project, utility_llm.model_at(project, 'mid', model))
+
+
 def resolve(project, model=''):
     """`(system_prompt, messages_list, max_tokens) -> text` for this extraction."""
     ask = utility_llm.asker(project, utility_llm.model_at(project, 'mid', model), _SURFACE)

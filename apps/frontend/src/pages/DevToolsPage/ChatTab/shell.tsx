@@ -228,6 +228,8 @@ function renderChat({
           isLocal={isLocal}
           loading={loading}
           conversationId={conversationId}
+          scope={scope}
+          onCompressed={loadConversation}
           convStats={{ ...convStats, unpriced: unpricedTurns(displayMessages, ID_NAMESPACES) }}
           isFocused={isFocused}
           setIsFocused={setIsFocused}

@@ -163,7 +163,7 @@ class PlanShapeMissFrameTest(_Base):
         self.assertEqual(
             done['shape_miss'], {'mode': 'plan', 'reason': 'absent', 'model': done['model_used']}
         )
-        self.assertEqual(list(done)[-1], 'shape_miss')
+        self.assertEqual(list(done)[-2:], ['shape_miss', 'context'])
 
     def test_an_unarmed_turn_never_carries_the_key(self):
         self.assertNotIn('shape_miss', self.turn('Just do the thing.', mode=''))

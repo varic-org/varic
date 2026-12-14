@@ -21,11 +21,11 @@ from django.test import TestCase, override_settings, tag
 
 from agentbuilder.models import Connection
 from credentials_core import ANTHROPIC, ANTHROPIC_SUBSCRIPTION
+from llm_core import budget
 from llm_core.providers.tests.vendor_stub_harness import ANSWER, PLAIN, VendorStub
 
-from .. import model_catalog_gen
+from .. import chat_compress, model_catalog_gen
 from .. import vendor_matrix_harness as vm
-from ..api import core_chat
 from ..credresolve import write_secret
 from ..factories import mkproject
 from ..models import DevToolsConversation, DevToolsMessage, Project
@@ -190,7 +190,13 @@ class _Truth(_Chat):
                     conversation=conversation, role=role, content=f'{role} said thing {n}'
                 )
         with (
-            patch.object(core_chat, '_TOKEN_THRESHOLD', 10),
+            patch.object(
+                chat_compress,
+                'sizing',
+                lambda w, o=0: {**budget.chat_sizing(w, o), 'history_cap': 10, 'keep_recent': 0},
+            ),  # fmt: skip
+            patch.object(chat_compress, 'FOLD_MIN', 0),
+            patch.object(chat_compress, 'FOLD_MIN_FRAC', 0),
             patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}),
             VendorStub() as stub,
             shipped(VARIC_OPENAI_BASE_URL=stub.url),

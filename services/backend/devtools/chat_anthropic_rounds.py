@@ -8,6 +8,8 @@ test that patches it there reaches this call site.
 import json
 import time
 
+from llm_core import budget
+
 from . import api, chat_budget, chat_detach, chat_usage
 from .credresolve import anthropic_client
 
@@ -25,7 +27,9 @@ def run_rounds(
     databases,
     outputs,
     review,
+    measured=None,
 ):
+    """`measured` counts the answered rounds and keeps the first one's prompt (`budget.measure`)."""
     chunks = []
     client = anthropic_client(anthropic_key)
     count = chat_budget.CallCount()
@@ -55,6 +59,7 @@ def run_rounds(
                 round_buffer.append(text)
             response = stream.get_final_message()
         spent.add(response)
+        budget.measure(measured, response)
 
         if response.stop_reason != 'tool_use':
             # Final round — this text is the answer. Replay it in chunks.
@@ -103,7 +108,9 @@ def run_rounds(
             ) as final_stream:
                 for text in final_stream.text_stream:
                     summary_buffer.append(text)
-                spent.add(final_stream.get_final_message())
+                final = final_stream.get_final_message()
+                spent.add(final)
+                budget.measure(measured, final)
             summary_text = ''.join(summary_buffer)
             chunks.append(summary_text)
             for piece in api._chunk_text(summary_text):

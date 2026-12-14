@@ -40,6 +40,7 @@ function renderModeRow({
   openHarness,
   showCost,
   showModeChips,
+  contextRing,
 }: ModeRowArgs) {
   return (
       <Flex align="center" gap="10px" mb="8px" wrap="wrap">
@@ -244,58 +245,46 @@ function renderModeRow({
             }}
             disabled={loading}
           />
-        {/* The `Expert: <name>` echo is gone — it restated the Select 8px to its
-            left, and the three counts (Tokens/in/out) came off the visible row:
-            the number people act on is the cost, and those counts were the widest
-            thing on the line. Both cuts were approved.
-            COLLAPSING them was approved; putting them somewhere unreachable was
-            not. They lived in `title` on this <Text> for one round — not
-            focusable, so gone for keyboard and touch, and worse than gone for
-            assistive tech: `title` joins the accessible name only as a FALLBACK
-            for an element with no text content, and this one has text. So the
-            trigger is a real focusable Button and the breakdown is a real
-            tooltip, which opens on hover AND on focus. The value also carries a
-            visible label now — nothing on screen said what $0.001234 was. */}
-        {showCost && (
-        <TooltipRoot openDelay={150} closeDelay={100} positioning={{ placement: 'top' }}>
-          <TooltipTrigger asChild>
-            <Button
-              variant="plain"
-              px="2px"
-              h="auto"
-              minH="0"
-              cursor="default"
-              gap="5px"
-              display="flex"
-              alignItems="center"
-            >
+          {contextRing}
+        {/* The Cost value with a visible label. Its only breakdown is the unpriced note, a real
+            tooltip (hover AND focus) on a focusable Button; with no note it is plain text. */}
+        {showCost && (() => {
+          const note = convCost(convStats).note
+          const value = (
+            <>
               <Text as="span" fontFamily="body" fontSize="11px" color={colors.muted}>Cost</Text>
-              <Text as="span" fontFamily="mono" fontSize="11px" color={colors.muted}>
-                {convCost(convStats).label}
-              </Text>
-            </Button>
-          </TooltipTrigger>
-          <Portal>
-            <TooltipPositioner>
-              <TooltipContent
-                bg={colors.cardBg}
-                color={colors.text}
-                border={`1px solid ${colors.border}`}
-                borderRadius="6px"
-                px="10px"
-                py="6px"
-                fontFamily="body"
-                fontSize="12px"
-                maxW="240px"
-                boxShadow="0 4px 12px rgba(0,0,0,0.28)"
-              >
-                Tokens {convStats.tokens} · in {convStats.input} · out {convStats.output}
-                {convCost(convStats).note && ` · ${convCost(convStats).note}`}
-              </TooltipContent>
-            </TooltipPositioner>
-          </Portal>
-        </TooltipRoot>
-        )}
+              <Text as="span" fontFamily="mono" fontSize="11px" color={colors.muted}>{convCost(convStats).label}</Text>
+            </>
+          )
+          if (!note) return <Flex align="center" gap="5px" px="2px">{value}</Flex>
+          return (
+            <TooltipRoot openDelay={150} closeDelay={100} positioning={{ placement: 'top' }}>
+              <TooltipTrigger asChild>
+                <Button variant="plain" px="2px" h="auto" minH="0" cursor="default" gap="5px" display="flex" alignItems="center">
+                  {value}
+                </Button>
+              </TooltipTrigger>
+              <Portal>
+                <TooltipPositioner>
+                  <TooltipContent
+                    bg={colors.cardBg}
+                    color={colors.text}
+                    border={`1px solid ${colors.border}`}
+                    borderRadius="6px"
+                    px="10px"
+                    py="6px"
+                    fontFamily="body"
+                    fontSize="12px"
+                    maxW="240px"
+                    boxShadow="0 4px 12px rgba(0,0,0,0.28)"
+                  >
+                    {note}
+                  </TooltipContent>
+                </TooltipPositioner>
+              </Portal>
+            </TooltipRoot>
+          )
+        })()}
         </Flex>
       </Flex>
   )

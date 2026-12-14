@@ -54,11 +54,16 @@ def listed(user, *, project=None, workspace=None):
     return qs.filter(workspace=workspace, project__isnull=True)
 
 
-def conversation_or_404(user, conversation_id, *, project=None, workspace=None, write=False):
-    """The chat, if `user` may read it -- and with `write`, continue or change it."""
+def conversation_or_404(
+    user, conversation_id, *, project=None, workspace=None, write=False, landing=False
+):
+    """The chat, if `user` may read it -- and with `write`, continue or change it. `landing`
+    keeps a workspace lookup to the workspace's own chats, never a project's."""
     qs = DevToolsConversation.objects.filter(
         _here(), **_scope(project, workspace), is_deleted=False
     )
+    if landing:
+        qs = qs.filter(project__isnull=True)
     qs = qs.filter(Q(project__isnull=True) | Q(project__deleted_at__isnull=True))
     try:
         conv = qs.select_related('owner').get(id=conversation_id)

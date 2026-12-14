@@ -42,6 +42,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from llm_core import budget
+
 from . import api, chat_detach, local_box
 from .credresolve import subscription_token_for
 from .subscription_tools import ReaderTools
@@ -104,12 +106,32 @@ class Slot:
         #: Wakes the turn that waits on its CLI, so the one driving it can leave it now
         #: (`chat_detach.Turn.stop`). Nothing to wake until a turn is running.
         self.interrupt = lambda: None
+        #: Held across a turn's one retry (`chat_context.retrying`): the failed attempt's
+        #: CLI is gone, but the turn is not over and must not lose its place.
+        self.keep = False
 
     def release(self) -> None:
-        if self._held.acquire(blocking=False):
+        if not self.keep and self._held.acquire(blocking=False):
             if self.worker is not None:
                 self.worker.join(self.LEAVE_S)
             _slots.release()
+
+
+_lent = threading.local()
+
+
+class lending:
+    """While a turn holding `slot` makes a call of its own (summarising its history), that
+    call runs in the turn's slot instead of asking for a second one. None lends nothing."""
+
+    def __init__(self, slot):
+        self.slot = slot
+
+    def __enter__(self):
+        _lent.slot = self.slot
+
+    def __exit__(self, *exc):
+        _lent.slot = None
 
 
 def reserve(wait_s: float = 0) -> Slot:
@@ -206,6 +228,13 @@ class Refused(Exception):
     """A subscription turn that did not answer. Its text is safe to show and to store."""
 
 
+def _failed(exc: Exception, secret: str) -> Refused:
+    """The turn's failure as the person sees it, still saying whether it did not fit."""
+    refused = Refused(_refusal(exc, secret))
+    refused.overflow = budget.is_overflow(exc)
+    return refused
+
+
 def _vouch(project, exc, since, model) -> None:
     """What the turn proved about the token: it answered, or the vendor refused the
     credential. The stamps `GET credentials/` reads (`api._vouch_from_run`)."""
@@ -273,7 +302,7 @@ def _run(project, token, model, prompt, *, system, sources, effort, emit, state,
         try:
             _vouch(project, exc, since, model)
         finally:
-            emit(('failed', Refused(_refusal(exc, str(token)))))
+            emit(('failed', _failed(exc, str(token))))
     finally:
         if session is not None:
             if not answered:
@@ -356,6 +385,7 @@ def run_rounds(
     effort='',
     slot,
     review=None,
+    measured=None,
 ):
     """`chat_vendor_rounds.run_rounds` on the subscription: yields a status frame per tool
     call and a delta frame per ROUND of the tool loop, as the CLI says it, and returns
@@ -375,6 +405,8 @@ def run_rounds(
         return api._execute_tool(name, args, reader=reader, **kw)
 
     def on_call(name, args):
+        if measured is not None:  # a tool ran: this turn is past its first round
+            measured['rounds'] = measured.get('rounds', 0) + 1
         frames.put(f'data: {json.dumps({"status": api._tool_status_text(name, args)})}\n\n')
 
     said = []
@@ -426,7 +458,12 @@ def complete(
     slots are taken, after waiting `wait_s` for one. The caller must hold no transaction: on SQLite it would stop every
     other write for as long as the wait and the CLI take."""
     token = credential(project, workspace)
-    slot = reserve(wait_s)
+    lent = getattr(_lent, 'slot', None)
+    slot = lent or reserve(wait_s)
+    kept, slot.keep = slot.keep, slot.keep or lent is not None
+    # A borrowed slot goes back to its turn as it was lent: this call's CLI gone, and the
+    # turn's own worker and wake-up in place again.
+    worker, interrupt = slot.worker, slot.interrupt
     try:
         result = drain(
             _turn(
@@ -445,4 +482,10 @@ def complete(
     except Refused as exc:
         raise HttpError(502, str(exc)) from None
     finally:
-        slot.release()
+        slot.keep = kept
+        if lent is None:
+            slot.release()
+        else:
+            if slot.worker is not None and slot.worker is not worker:
+                slot.worker.join(Slot.LEAVE_S)
+            slot.worker, slot.interrupt = worker, interrupt

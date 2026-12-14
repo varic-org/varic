@@ -191,6 +191,8 @@ test('a ring by the model shows how full its context was at the chat’s last an
   assert.match(ring.props.title, /5\.4k of 32\.8k tokens/)
   assert.equal(meter({ used: 5420, window: 0 }), undefined, 'no window measured: no ring')
   assert.equal(meter({ used: 0, window: 32768 }), undefined)
+  const drawn = [...walk(ring)].find(n => kind(n) === 'ProgressRing').props
+  assert.deepEqual([drawn.track, drawn.trackOpacity, drawn.radius], ['currentColor', 0.2, 6], 'its own faint track, not the chat ring’s')
   const turn = (id, usage) => ({ id, usage })
   assert.deepEqual(lastContext([turn(1, { context: 900 }), turn(2, { input: 5 }), turn(3, { context: 1200, window: 200000 }), turn(4, undefined)]),
     { used: 1200, window: 200000, parts: undefined }, 'the CLI’s own window, when it named one')

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { ChatScope, ConversationSummary, ExtractedTicket, ExtractSource, OutgoingAttachment, AttachmentOut } from '../../../services/devtoolsService'
+import type { ChatContext, ChatScope, ConversationSummary, ExtractedTicket, ExtractSource, OutgoingAttachment, AttachmentOut } from '../../../services/devtoolsService'
 import type { ShapeMiss } from './shapeMiss'
 import type { SourcesUsed } from './sourcesConsulted'
 import type { TurnFile } from './turnFiles'
@@ -107,7 +107,7 @@ export interface StartChatArgs {
   priorMessages?: Message[]      // server-loaded history to seed a NEW buffer with, so the live
                                  // buffer (which wins the display) doesn't hide an existing
                                  // conversation's history while/after streaming a new turn
-  onDone?: (convId: string, compacted: boolean) => void  // parent re-key done, ChatTab reconciles stats
+  onDone?: (convId: string, compacted: boolean, context?: ChatContext) => void  // parent re-key done, ChatTab reconciles stats
   onError?: () => void           // a failed first turn may still have made its conversation
 }
 

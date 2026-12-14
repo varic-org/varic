@@ -12,7 +12,7 @@ from django.db.models.functions import Coalesce, Substr
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, chat_output, chat_sync, conversation_access
+from .. import api, branch_naming, chat_context, chat_output, chat_sync, conversation_access
 from ..models import (
     DevToolsConversation,
     DevToolsMessage,
@@ -300,4 +300,5 @@ def messages_of(conversation) -> ConversationMessagesResponse:
         total_output_tokens=total_output_tokens,
         total_tokens_used=total_tokens_used,
         total_cost_usd=total_cost_usd,
+        context=chat_context.transcript(conversation),
     )

@@ -1,14 +1,18 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { MarkdownLink } from '../../../design-system/components/MarkdownLink'
 import { Box, Flex, Span, Text, Code, Button } from '@varic/ui'
+import { ChevronDown } from '@varic/ui/icons'
 import { colors } from '../../../design-system'
 
 // ─── Compact divider ─────────────────────────────────────────────────────────
 
+export const compactLabel = (expanded: boolean) => `Conversation compressed · ${expanded ? 'hide' : 'show'} summary`
+
 export const CompactDivider = React.memo(function CompactDivider({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false)
+  const summaryId = useId()
   return (
     <Box mb="14px">
       <Flex align="center" gap="8px" mb="6px">
@@ -16,10 +20,16 @@ export const CompactDivider = React.memo(function CompactDivider({ summary }: { 
         <Button
           variant="plain"
           onClick={() => setExpanded(e => !e)}
+          aria-expanded={expanded}
+          aria-controls={summaryId}
           fontFamily="body"
           fontSize="11px"
           fontWeight={600}
-          color={colors.accent}
+          color="fg.muted"
+          _hover={{ color: 'fg.default' }}
+          display="inline-flex"
+          alignItems="center"
+          gap="4px"
           bg="transparent"
           border={`1px solid ${colors.border}`}
           borderRadius="4px"
@@ -29,12 +39,16 @@ export const CompactDivider = React.memo(function CompactDivider({ summary }: { 
           whiteSpace="nowrap"
           flexShrink={0}
         >
-          {expanded ? '▲ hide summary' : '▼ conversation compacted'}
+          {compactLabel(expanded)}
+          <Box as="span" display="inline-flex" aria-hidden="true" transform={expanded ? 'rotate(180deg)' : undefined}>
+            <ChevronDown size={12} />
+          </Box>
         </Button>
         <Box flex="1" h="1px" bg={colors.border} />
       </Flex>
       {expanded && (
         <Box
+          id={summaryId}
           bg={colors.sectionBg}
           border={`1px solid ${colors.border}`}
           borderRadius="8px"
@@ -46,7 +60,7 @@ export const CompactDivider = React.memo(function CompactDivider({ summary }: { 
             fontFamily="body"
             fontSize="11px"
             fontWeight={600}
-            color={colors.accent}
+            color="fg.muted"
             mb="8px"
           >
             Summary of earlier conversation

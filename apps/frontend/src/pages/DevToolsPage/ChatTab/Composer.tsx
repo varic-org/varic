@@ -12,6 +12,8 @@ import { renderModeRow } from './composerModeRow'
 import { renderAttachStrip } from './composerAttachments'
 import { renderSendBlock } from './composerBlocked'
 import { renderComposerCard } from './composerCard'
+import { ContextNote, ContextRing } from './ContextRing'
+import { useChatContext } from './useChatContext'
 
 // ─── The composer ─────────────────────────────────────────────────────────────
 // The shell: every piece of state the composer derives, and the element tree that
@@ -84,11 +86,17 @@ export function Composer({
   mode,
   setMode,
   modeChips,
+  scope,
+  onCompressed,
 }: ComposerProps) {
   // The picker reads the live catalog and nothing else. Before it loads there are no rows:
   // a static list here was a Claude list, which preselected a vendor nobody picked.
   const catalogModels: CatalogModel[] = React.useMemo(() => catalog ?? [], [catalog])
   const openHarness = useOpenHarness()
+  const ctxView = useChatContext({
+    conversationId, scope, context: convStats.context, picked: selectedModel || chatDefaultModel || '',
+    streaming: loading, catalog: catalogModels, onCompressed,
+  })
 
   // FB-24: name what "Project default" actually is. The id comes from the server;
   // the NAME comes from the catalog row. A resolved id with no catalog row (retired
@@ -109,7 +117,9 @@ export function Composer({
     { model: selectedModel, defaultModel: chatDefaultModel, noAI },
     catalogModels, { connectedProviders, runnableRuntimes },
   )
+  // …and while Compress now is folding this chat: the send would race the summary.
   const canSend = (!!input.trim() || attachments.length > 0) && !isRecording && !isTranscribing && !blocked
+    && !ctxView.compressing
   const showCost = convStats.tokens > 0 || (convStats.cost ?? 0) > 0
   // The mode row stays put while you type — unlike the old prefill chips (which
   // HAD to vanish, since pasting text over a draft would destroy it), arming a
@@ -203,7 +213,9 @@ export function Composer({
         openHarness,
         showCost,
         showModeChips,
+        contextRing: <ContextRing view={ctxView} streaming={loading} />,
       })}
+      <ContextNote note={ctxView.note} />
       {renderSendBlock({ blocked, connect, chooseAI: openHarness })}
       {renderAttachStrip({
         showAttach,

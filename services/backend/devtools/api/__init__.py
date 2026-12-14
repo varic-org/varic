@@ -382,6 +382,7 @@ from . import my_harness as api_my_harness  # noqa: E402, F401
 from . import provider_models as api_provider_models  # noqa: E402, F401
 from . import change_password as api_change_password  # noqa: E402, F401
 from . import invite_join as api_invite_join  # noqa: E402, F401
+from . import conversations_context as api_conversations_context  # noqa: E402, F401
 
 # isort: on
 
@@ -423,8 +424,7 @@ from .chat_tools import _round_deltas  # noqa: E402, F401
 from .chat_tools import _tool_status_text  # noqa: E402, F401
 from .core_chat import ANSWERS_FOLD_BLOCK, CHAT_MODES  # noqa: E402, F401
 from .core_chat import QUESTIONS_FOLD_HEADER, UNANSWERED_FOLD_NOTE  # noqa: E402, F401
-from .core_chat import _CHAT_SYSTEM_PROMPT_FALLBACK, _KEEP_EXCHANGES  # noqa: E402, F401
-from .core_chat import _TOKEN_THRESHOLD, _build_messages_list  # noqa: E402, F401
+from .core_chat import _CHAT_SYSTEM_PROMPT_FALLBACK, _build_messages_list  # noqa: E402, F401
 from .core_credentials import _credential_status_out, _credentials_valid  # noqa: E402, F401
 from .core_credentials import _revalidate_credential, _run_gate_enforced  # noqa: E402, F401
 from .core_credentials import _model_access_for, _on_llm_proxy  # noqa: E402, F401

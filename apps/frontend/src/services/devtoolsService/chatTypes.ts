@@ -111,6 +111,26 @@ export interface CompactionPoint {
   summary: string
 }
 
+/** How full a conversation's context is for `model` (done frame, transcript, estimate, compress).
+ *  `window` null = the model's window is unknown; `threshold` = where compression kicks in. */
+export interface ChatContext {
+  used: number
+  window: number | null
+  threshold: number
+  model: string
+  /** The model's display name; absent from an older server. */
+  model_label?: string
+  compressed: boolean
+  compressed_pending: boolean
+  can_compress: boolean
+  /** Why Compress now cannot run: 'short' = too little history, 'minimal' = already as small as
+   *  this model allows. Null when it can; absent from an older server. */
+  compress_block?: 'short' | 'minimal' | null
+}
+
+/** What sending on another model would do to this conversation's history. */
+export type ContextAction = 'compress' | 'restore' | 'none'
+
 // ─── Plans (docs/private/CHAT_MODES_V1_PLAN.md §5/§6) ─────────────────────────────────
 
 // Appended to the chat done frame when — and only when — the turn produced a plan.

@@ -2,7 +2,7 @@ import { csrfHeaders } from '../axios'
 import { responseDetail } from '../../utils/apiError'
 import { randomUUID } from '../../utils/clientId'
 import { isWorkspaceScope } from './chatTypes'
-import type { ChatScope, DevConsulStreamCallbacks, DoneFramePlan, DoneFrameReview, DoneFrameShapeMiss, DoneFrameSources, ExtractSource, ExtractedTicket, OutgoingAttachment } from './chatTypes'
+import type { ChatContext, ChatScope, DevConsulStreamCallbacks, DoneFramePlan, DoneFrameReview, DoneFrameShapeMiss, DoneFrameSources, ExtractSource, ExtractedTicket, OutgoingAttachment } from './chatTypes'
 
 function extractSourceBody(source?: ExtractSource): Record<string, string | number> {
   if (source?.planId) {
@@ -67,11 +67,11 @@ export const streamingApi = {
     // positional pair is how a future third artifact silently shifts the wrong argument.
     // `shapeMiss` is the third of that set and the mutually-exclusive twin of the first two:
     // it rides the done frame only when a plan/review turn produced NEITHER artifact.
-    // `sources` is the LAST of the optional half and is read independently of the rest: it
-    // rides a turn of ANY mode (an unarmed question consults sources exactly as a plan turn
-    // does), so it is never mutually exclusive with plan/review/shapeMiss the way those
-    // three are with each other.
-    onDone: (conversationId: string, messageId: string, compacted: boolean, tokenData?: { tokens_input: number | null; tokens_output: number | null; cost_usd: number | null; model_used: string | null }, plan?: DoneFramePlan, review?: DoneFrameReview, shapeMiss?: DoneFrameShapeMiss, sources?: DoneFrameSources) => void,
+    // `sources` is read independently of the rest: it rides a turn of ANY mode (an unarmed
+    // question consults sources exactly as a plan turn does), so it is never mutually
+    // exclusive with plan/review/shapeMiss the way those three are with each other.
+    // `context` is last: how full the conversation's context is after this turn.
+    onDone: (conversationId: string, messageId: string, compacted: boolean, tokenData?: { tokens_input: number | null; tokens_output: number | null; cost_usd: number | null; model_used: string | null }, plan?: DoneFramePlan, review?: DoneFrameReview, shapeMiss?: DoneFrameShapeMiss, sources?: DoneFrameSources, context?: ChatContext) => void,
     onError: (error: string) => void,
     model?: string,
     streamId?: number | null,
@@ -163,10 +163,10 @@ export const streamingApi = {
           const raw = line.slice(6).trim()
           if (!raw) continue
           try {
-            const parsed = JSON.parse(raw) as { delta?: string; status?: string; detail?: string; kind?: string; tool?: string; done?: boolean; conversation_id?: string; message_id?: string; error?: string; compacted?: boolean; tokens_input?: number | null; tokens_output?: number | null; cost_usd?: number | null; model_used?: string | null; plan?: DoneFramePlan; review?: DoneFrameReview; shape_miss?: DoneFrameShapeMiss; sources?: DoneFrameSources }
+            const parsed = JSON.parse(raw) as { delta?: string; status?: string; detail?: string; kind?: string; tool?: string; done?: boolean; conversation_id?: string; message_id?: string; error?: string; compacted?: boolean; tokens_input?: number | null; tokens_output?: number | null; cost_usd?: number | null; model_used?: string | null; plan?: DoneFramePlan; review?: DoneFrameReview; shape_miss?: DoneFrameShapeMiss; sources?: DoneFrameSources; context?: ChatContext }
             // A failed first turn still made its conversation: name it first, so Retry posts there.
             if (parsed.error) { clearStall(); terminal = true; if (parsed.conversation_id) onConversation?.(parsed.conversation_id); onError(parsed.error) }
-            else if (parsed.done) { clearStall(); terminal = true; onDone(parsed.conversation_id!, parsed.message_id!, parsed.compacted ?? false, { tokens_input: parsed.tokens_input ?? null, tokens_output: parsed.tokens_output ?? null, cost_usd: parsed.cost_usd ?? null, model_used: parsed.model_used ?? null }, parsed.plan, parsed.review, parsed.shape_miss, parsed.sources) }
+            else if (parsed.done) { clearStall(); terminal = true; onDone(parsed.conversation_id!, parsed.message_id!, parsed.compacted ?? false, { tokens_input: parsed.tokens_input ?? null, tokens_output: parsed.tokens_output ?? null, cost_usd: parsed.cost_usd ?? null, model_used: parsed.model_used ?? null }, parsed.plan, parsed.review, parsed.shape_miss, parsed.sources, parsed.context ?? undefined) }
             else if (parsed.status) onStatus(parsed.status, (parsed.detail != null || parsed.kind != null) ? { detail: parsed.detail, kind: parsed.kind, tool: parsed.tool } : undefined)
             else if (parsed.delta) onDelta(parsed.delta)
             else if (parsed.conversation_id) onConversation?.(parsed.conversation_id)

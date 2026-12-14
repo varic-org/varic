@@ -31,6 +31,12 @@ class DevToolsMessage(models.Model):
     highlighted = models.BooleanField(default=False)
     tokens_input = models.PositiveIntegerField(null=True, blank=True)
     tokens_output = models.PositiveIntegerField(null=True, blank=True)
+    #: The prompt the server reported for the FIRST round of this answer (uncached + cache
+    #: read + cache write): instructions, tools and history, what the next turn starts from.
+    #: None where nothing was reported.
+    context_tokens = models.PositiveIntegerField(null=True, blank=True)
+    #: The turn's own instructions and tools, estimated: what any send carries besides history.
+    prompt_overhead = models.PositiveIntegerField(null=True, blank=True)
     cost_usd = models.DecimalField(max_digits=12, decimal_places=8, null=True, blank=True)
     model_used = models.CharField(max_length=100, blank=True, null=True)
     #: The turn's SOURCES ACCOUNT (R410): which of the project's connected sources answered,

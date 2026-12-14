@@ -7,7 +7,7 @@ vendor_complete.py 2026-09-06 so "add a vendor" is a folder-and-a-row change).
 
 import os
 
-from ..budget import exhausted
+from ..budget import exhausted, is_overflow
 
 
 class CompletionResult:
@@ -269,17 +269,17 @@ def _envelope(resp):
 
 
 def _refuse_http(provider, resp, forced_shape=False):
-    """A non-200 as a NAMED refusal (`refusal_sentence`)."""
+    """A non-200 as a NAMED refusal (`refusal_sentence`). `overflow` says the server found
+    the request bigger than the model's window — read off its whole error, whose code the
+    sentence does not carry."""
     code = resp.status_code
     error = _envelope(resp)
     kind, said = refusal_sentence(provider, code, error, resp)
     if not kind and code == 400 and forced_shape:
-        return VendorRefused(
-            provider,
-            FORCED_SHAPE_REFUSED.format(who=_who(provider), detail=resp.text[:60].strip()),
-            status=code,
-        )
-    return VendorRefused(provider, said, status=code)
+        said = FORCED_SHAPE_REFUSED.format(who=_who(provider), detail=resp.text[:60].strip())
+    refused = VendorRefused(provider, said, status=code)
+    refused.overflow = is_overflow(VendorRefused(provider, str(error)))
+    return refused
 
 
 #: The non-2xx nobody above has a specific sentence for: the status code and a fixed

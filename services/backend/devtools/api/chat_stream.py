@@ -13,6 +13,7 @@ from django.http import HttpResponse
 from ninja.errors import HttpError
 
 from integrations.database import chat_tool as chat_db
+from llm_core import budget
 from llm_core import outputs as chat_out
 from llm_core.catalog.pricing import compute_cost_usd
 from llm_core.providers.base import VendorRefused, refuse_sdk
@@ -20,6 +21,7 @@ from llm_core.providers.base import VendorRefused, refuse_sdk
 from .. import (
     api,
     chat_anthropic_rounds,
+    chat_context,
     chat_detach,
     chat_output,
     chat_projects,
@@ -208,23 +210,8 @@ def _turn(request, data, project, workspace):
         else assemble_workspace_prompt()
     )
 
-    compact_before = conversation.compact_through_id
-    messages_list = api._build_messages_list(
-        conversation,
-        window=chat_vendor_rounds.vendor_window(project, stream_model, **where) if vendor else None,
-    )
-    # Plan substitution (§5) BEFORE the attachment fold, so it still matches on plain
-    # strings: a message that owns a plan folds the plan's CURRENT bytes in place of its
-    # stored content, so "continue planning" sees the document the human blessed rather
-    # than the superseded draft the transcript still holds. Fold-time only — the persisted
-    # message is never rewritten, which is exactly what makes Restore free.
-    if project is not None:
-        api._apply_plan_fold(messages_list, project, conversation)
-    api._fold_attachment_blocks(messages_list, attachment_blocks)
-    # The armed mode's instructions ride the TAIL of the newest user message — never the
-    # cached system prefix (§6a). Last, so nothing can be appended after them.
-    api._append_mode_tail(messages_list, mode, review)
-    did_compact = conversation.compact_through_id != compact_before
+    # ONE window for this turn, whichever loop runs it: the history is built against it.
+    window = chat_vendor_rounds.vendor_window(project, stream_model, **where)
 
     if vendor or sub:
         anthropic_key = ''
@@ -239,12 +226,13 @@ def _turn(request, data, project, workspace):
     slot = None
     if sub:
         try:
-            subscription_llm.refuse_unsayable(messages_list)
+            subscription_llm.refuse_unsayable([{'content': attachment_blocks or []}])
             # LAST before the stream: nothing after this line may refuse, or the slot leaks.
             slot = subscription_llm.reserve()
         except HttpError as exc:
             return subscription_llm.kept(conversation, exc)
 
+    fit = chat_context.Fit(conversation, project, window, attachment_blocks, mode, review, slot)
     answered = None  # the row that ends this turn, its reply or its failure, once written
 
     def generate():
@@ -307,11 +295,15 @@ def _turn(request, data, project, workspace):
             system_block = [
                 {'type': 'text', 'text': turn_system, 'cache_control': {'type': 'ephemeral'}}
             ]
-            if sub:
-                # The same turn on the Claude CLI: same tools through the same executor,
-                # same frames. Its spend is the subscription's, so it carries no cost.
-                final_text, tokens_input, tokens_output = yield from (
-                    subscription_llm.run_rounds(
+
+            # The history, sized with this turn's own instructions and tools counted.
+            yield from fit.prepare(budget.estimate(turn_system, turn_tools))
+
+            def run(messages_list):
+                if sub:
+                    # The same turn on the Claude CLI: same tools through the same executor,
+                    # same frames. Its spend is the subscription's, so it carries no cost.
+                    said = yield from subscription_llm.run_rounds(
                         sub,
                         stream_model,
                         messages_list,
@@ -325,16 +317,13 @@ def _turn(request, data, project, workspace):
                         effort=effort or '',
                         slot=slot,
                         review=review,
+                        measured=fit.measured,
                     )
-                )
-                chunks.append(final_text)
-            elif vendor:
-                # The vendor twin of the loop below (chat_vendor_rounds.run_rounds):
-                # same tools, same executor, same cap and ceiling, same frames —
-                # usage SUMMED across rounds, because a vendor turn's spend is all
-                # of its rounds, not the last one.
-                final_text, tokens_input, tokens_output = yield from (
-                    chat_vendor_rounds.run_rounds(
+                    return (*said, None)
+                if vendor:
+                    # The vendor twin of the loop below: same tools, executor, cap, ceiling
+                    # and frames, usage SUMMED across rounds.
+                    said = yield from chat_vendor_rounds.run_rounds(
                         vendor,
                         stream_model,
                         vendor_key,
@@ -342,19 +331,18 @@ def _turn(request, data, project, workspace):
                         system=turn_system,
                         reader=reader,
                         base_url=vendor_base_url,
-                        window=chat_vendor_rounds.vendor_window(project, stream_model, **where),
+                        window=window,
                         effort=effort or '',
                         tools=turn_tools,
                         runtime=runtime,
                         database=databases,
                         outputs=outputs,
                         review=review,
+                        measured=fit.measured,
                     )
-                )
-                chunks.append(final_text)
-            else:
-                final_text, tokens_input, tokens_output, key_cost = yield from (
-                    chat_anthropic_rounds.run_rounds(
+                    return (*said, None)
+                return (
+                    yield from chat_anthropic_rounds.run_rounds(
                         anthropic_key,
                         stream_model,
                         messages_list,
@@ -366,9 +354,15 @@ def _turn(request, data, project, workspace):
                         databases=databases,
                         outputs=outputs,
                         review=review,
+                        measured=fit.measured,
                     )
                 )
-                chunks.append(final_text)
+
+            # Too long for the model: summarised and asked once more (`chat_context`).
+            final_text, tokens_input, tokens_output, key_cost = yield from (
+                chat_context.retrying(fit, run, slot)
+            )
+            chunks.append(final_text)
 
         except Exception as exc:
             # A vendor's 4xx is its answer to THIS request (a key it refuses, a model id it
@@ -420,6 +414,8 @@ def _turn(request, data, project, workspace):
             content=''.join(chunks),
             tokens_input=tokens_input,
             tokens_output=tokens_output,
+            context_tokens=fit.measured.get('first'),
+            prompt_overhead=fit.overhead,
             cost_usd=cost_usd,
             model_used=stream_model,
             # The account rides the ROW as well as the frame: the frame is gone after a
@@ -439,7 +435,7 @@ def _turn(request, data, project, workspace):
             'done': True,
             'message_id': str(assistant_msg.id),
             'conversation_id': conv_id,
-            'compacted': did_compact,
+            'compacted': fit.compacted,
             'tokens_input': assistant_msg.tokens_input,
             'tokens_output': assistant_msg.tokens_output,
             'cost_usd': float(assistant_msg.cost_usd)
@@ -472,6 +468,10 @@ def _turn(request, data, project, workspace):
             # The frame is gone after a reload; the row keeps why no card came with it.
             assistant_msg.shape_miss = done_frame['shape_miss']
             assistant_msg.save(update_fields=['shape_miss'])
+        # How full the model's window is now, LAST so every earlier key keeps its place.
+        done_frame['context'] = chat_context.measured(
+            conversation, stream_model, window, fit.overhead
+        )
         yield f'data: {json.dumps(done_frame)}\n\n'
 
     def stoppable():

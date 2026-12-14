@@ -180,6 +180,107 @@ class HistoryChars(unittest.TestCase):
         self.assertEqual(budget.history_chars(1), 0)
 
 
+class ChatSizing(unittest.TestCase):
+    def sized(self, window):
+        got = budget.chat_sizing(window)
+        return got['window_used'], got['reserve'], got['history_cap'], got['keep_recent']
+
+    def test_a_small_window_keeps_half_for_the_turn(self):
+        self.assertEqual(self.sized(4_096), (4_096, 2_048, 2_048, 409))
+
+    def test_a_32k_window(self):
+        self.assertEqual(self.sized(32_000), (32_000, 16_000, 16_000, 3_200))
+
+    def test_a_256k_window_reserves_a_quarter(self):
+        self.assertEqual(self.sized(256_000), (256_000, 64_000, 192_000, 20_000))
+
+    def test_a_million_window_is_capped(self):
+        self.assertEqual(self.sized(1_050_000), (1_050_000, 262_500, 200_000, 20_000))
+
+    def test_the_threshold_is_the_whole_prompt_and_the_history_gets_what_is_left(self):
+        got = budget.chat_sizing(8_192, overhead=4_400)
+        self.assertEqual((got['threshold'], got['history_cap']), (4_096, -304))
+        got = budget.chat_sizing(1_050_000, overhead=5_000)
+        self.assertEqual((got['threshold'], got['history_cap']), (205_000, 200_000))
+
+    def test_an_unknown_window_is_sized_as_a_small_one(self):
+        self.assertFalse(budget.chat_sizing(None)['window_known'])
+        self.assertTrue(budget.chat_sizing(4_096)['window_known'])
+        self.assertEqual(self.sized(None), self.sized(32_000))
+
+
+class IsOverflow(unittest.TestCase):
+    def test_every_server_wording_of_a_request_too_long(self):
+        for said in (
+            'prompt is too long: 210000 tokens > 200000 maximum',
+            "This model's maximum context length is 8192 tokens. However, you requested 9000.",
+            "{'code': 'context_length_exceeded'}",
+            'The input token count (1200000) exceeds the maximum number of tokens allowed',
+            'the request exceeds the available context size, try increasing it',
+            'prompt too long; exceeded max context length by 12 tokens',
+            'Input is longer than the maximum model length (max_model_len=4096)',
+            budget.NO_ROOM,
+        ):
+            with self.subTest(said=said):
+                self.assertTrue(budget.is_overflow(Exception(said)))
+
+    def test_a_flag_or_an_sdk_body_says_so_too(self):
+        flagged = Exception('Server answered 400')
+        flagged.overflow = True
+        self.assertTrue(budget.is_overflow(flagged))
+        sdk = Exception('Error code: 400')
+        sdk.body = {'error': {'message': 'prompt is too long'}}
+        self.assertTrue(budget.is_overflow(sdk))
+
+    def test_a_refusal_of_the_answers_budget_is_not(self):
+        for said in (
+            "This model's maximum context length is 8192 tokens. However, you requested 9000 "
+            'tokens (1000 in the messages, 8000 in the completion).',
+            'max_tokens is too large: 64000. This model supports at most 16384 completion tokens',
+            'max_tokens: 64000 > 32000, which is the maximum allowed number of output tokens',
+            'input length and `max_tokens` exceed context limit: 150000 + 64000 > 200000, '
+            'decrease input length or `max_tokens` and try again',
+        ):
+            with self.subTest(said=said):
+                self.assertFalse(budget.is_overflow(Exception(said)))
+
+    def test_the_prompt_alone_over_the_window_still_is(self):
+        for said in (
+            "This model's maximum context length is 8192 tokens. However, you requested 9500 "
+            'tokens (9000 in the messages, 500 in the completion).',
+            # The messages alone fit; with the tool definitions they do not.
+            "This model's maximum context length is 128000 tokens. However, you requested "
+            '140000 tokens (125000 in the messages, 6000 in the functions, 9000 in the '
+            'completion).',
+            'input length and `max_tokens` exceed context limit: 201000 + 8192 > 200000, '
+            'decrease input length or `max_tokens` and try again',
+        ):
+            with self.subTest(said=said):
+                self.assertTrue(budget.is_overflow(Exception(said)))
+
+    def test_other_refusals_are_not(self):
+        for said in ('API key is invalid.', 'rate limit reached', budget.CUT_OFF, 'timed out'):
+            with self.subTest(said=said):
+                self.assertFalse(budget.is_overflow(Exception(said)))
+
+
+class Measure(unittest.TestCase):
+    def test_the_first_round_is_kept_and_every_round_counted(self):
+        seen = {}
+        budget.measure(seen, _Result(100, cache_write=900))
+        budget.measure(seen, _Result(40, cache_read=900))
+        self.assertEqual(seen, {'first': 1_000, 'rounds': 2})
+        budget.measure(None, _Result(1))
+
+    def test_a_response_usage_in_the_sdk_spelling(self):
+        from types import SimpleNamespace
+
+        usage = SimpleNamespace(
+            input_tokens=10, cache_read_input_tokens=5, cache_creation_input_tokens=1
+        )
+        self.assertEqual(budget.reported(SimpleNamespace(usage=usage)), 16)
+
+
 class _Result:
     def __init__(self, input_tokens, stop_reason='end_turn', cache_read=None, cache_write=None):
         self.input_tokens = input_tokens

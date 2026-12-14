@@ -1,5 +1,6 @@
 import type React from 'react'
 import type { CatalogModel } from '../../../components/modelCatalog'
+import type { ChatContext, ChatScope } from '../../../services/devtoolsService/chatTypes'
 import type { ProviderConnect } from '../../../components/ConnectProvider'
 import type { AttachPolicy } from './attachments'
 import type { ChatSource } from './chatSources'
@@ -66,7 +67,11 @@ interface ComposerProps {
   loading: boolean
   conversationId: string | null
   /** `unpriced`: the model turns in view the server put no price on (`messages.unpricedTurns`). */
-  convStats: { tokens: number; input: number; output: number; cost: number | null; unpriced?: number }
+  convStats: { tokens: number; input: number; output: number; cost: number | null; unpriced?: number; context?: ChatContext | null }
+  /** Where this chat's conversations live, for the context estimate and Compress now. */
+  scope: ChatScope
+  /** Reload the transcript (Compress now's divider). */
+  onCompressed: (conversationId: string) => void
   isFocused: boolean
   setIsFocused: (v: boolean) => void
   input: string
@@ -146,6 +151,7 @@ export interface ModeRowArgs extends Pick<ComposerProps,
   openHarness: () => void
   showCost: boolean
   showModeChips: boolean
+  contextRing: React.ReactNode
 }
 
 export type AttachStripArgs = Pick<ComposerProps,

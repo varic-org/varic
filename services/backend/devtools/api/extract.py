@@ -108,7 +108,9 @@ def extract_tickets(request, form: ExtractTicketRequest, project_id: int):
     extract = extract_vendor.resolve(project, conversation.model)
 
     # Use compaction-aware message list so extraction sees the real conversation
-    messages_list = api._build_messages_list(conversation)
+    messages_list = api._build_messages_list(
+        conversation, window=extract_vendor.window(project, conversation.model)
+    )
     if not messages_list:
         raise HttpError(400, 'Conversation has no messages')
     if messages_list[-1]['role'] != 'user':
@@ -180,7 +182,9 @@ def extract_tickets_stream(request, form: ExtractTicketRequest, project_id: int)
     api._assert_conversation_writable(conversation)
     extract = extract_vendor.resolve(project, conversation.model)
 
-    messages_list = api._build_messages_list(conversation)
+    messages_list = api._build_messages_list(
+        conversation, window=extract_vendor.window(project, conversation.model)
+    )
     if not messages_list:
         raise HttpError(400, 'Conversation has no messages')
     if messages_list[-1]['role'] != 'user':

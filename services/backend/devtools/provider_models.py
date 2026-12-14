@@ -112,6 +112,20 @@ def listing(provider: str) -> dict:
     return {**found, 'source': 'live'}
 
 
+def listed(model_id: str) -> dict | None:
+    """A gateway listing's row for a STORED id (`<provider>/<vendor>/<model>`), or None: not
+    a gateway's id, or not listed."""
+    found = typed(model_id) if isinstance(model_id, str) else None
+    if not found or not live(found[0]):
+        return None
+    return next((row for row in listing(found[0])['models'] if row['id'] == found[1]), None)
+
+
+def context(model_id: str) -> int | None:
+    """The window a gateway's listing gives a stored id, or None where it does not say."""
+    return (listed(model_id) or {}).get('context')
+
+
 def _uses(workspace, provider: str):
     return WorkspaceModelUse.objects.filter(
         this_computer.scope_q(), workspace=workspace, provider=provider

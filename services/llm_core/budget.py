@@ -10,6 +10,7 @@ Every number here has its reason attached; none is to be re-derived in a call si
 """
 
 import json
+import re
 
 #: A — a circuit breaker, never a per-model budget. High costs nothing when unused, but it also
 #: bounds runaway generation, and the only other wall-clock guard is CHAT_TURN_CEILING_S at
@@ -241,6 +242,120 @@ def reconcile(estimated, reported, watch=True):
     return reported, False
 
 
+#: How a chat is sized against the window of the model picked for the turn (`chat_sizing`).
+#: An unknown window is sized as a small one, so nothing is sent a modest server could not take.
+WINDOW_ASSUMED = 32_000
+#: Held back for the turn itself: the answer and this turn's own tool work. Never more than
+#: half the window, so a small model still carries the chat.
+RESERVE_MIN = 16_000
+RESERVE_FRAC = 0.25
+#: The most history any model is sent, however large its window: past this a long chat is
+#: slow and dear for little gain.
+HISTORY_MAX = 200_000
+#: The newest part of a chat, kept word for word when the older part is summarised.
+KEEP_RECENT_MAX = 20_000
+KEEP_RECENT_FRAC = 0.10
+#: A summarised chat goes back to its full history only once that history fills less than
+#: this share of its allowance, so it does not flip between the two every turn.
+RESTORE_FRAC = 0.8
+
+
+def chat_sizing(window, overhead=0):
+    """How a chat fits `window` (None = unknown) when its instructions and tools take
+    `overhead`. `threshold` is the WHOLE prompt (instructions + tools + history) past which
+    the history is summarised; `history_cap` is what that leaves the history, and is zero or
+    less when the instructions and tools alone do not fit. `keep_recent` is how much of the
+    newest history stays word for word."""
+    known = isinstance(window, int) and window > 0
+    used = window if known else WINDOW_ASSUMED
+    reserve = min(max(RESERVE_MIN, int(used * RESERVE_FRAC)), used // 2)
+    threshold = min(used - reserve, overhead + HISTORY_MAX)
+    return {
+        'window_known': known,
+        'window_used': used,
+        'reserve': reserve,
+        'threshold': threshold,
+        'history_cap': threshold - overhead,
+        'keep_recent': min(KEEP_RECENT_MAX, int(used * KEEP_RECENT_FRAC)),
+    }
+
+
+#: How servers say a request was bigger than the model's window, in their own words.
+_OVERFLOW = re.compile(
+    r'prompt is too long|prompt too long|context_length_exceeded|exceed_context_size'
+    r'|maximum context length|max context length|exceeds? the (?:available )?context'
+    r'|input token count|maximum model length|input is too long|input length exceeds'
+    r'|too large for model with|exceeds? context limit',
+    re.IGNORECASE,
+)
+#: Words that put the ANSWER's budget in the refusal: then the request is too long only
+#: when its prompt alone is over the window, which the server's own numbers say.
+_OUTPUT = re.compile(
+    r'max_tokens|max_completion_tokens|max_output_tokens|output tokens|completion tokens'
+    r'|in the completion',
+    re.IGNORECASE,
+)
+_WINDOW_SAID = re.compile(r'context length is (\d+)', re.IGNORECASE)
+#: Every part of the prompt a server counts out: the messages and the tool definitions.
+_PROMPT_SAID = re.compile(
+    r'(\d+) (?:in the (?:messages|functions|tools)|of (?:text|tool) input)', re.IGNORECASE
+)
+#: "input + answer budget > window", as one server states its limit.
+_SUM_SAID = re.compile(r'(\d+) \+ \d+ > (\d+)')
+
+
+def _prompt_alone_over(text):
+    summed = _SUM_SAID.search(text)
+    if summed:
+        return int(summed.group(1)) >= int(summed.group(2))
+    window, parts = _WINDOW_SAID.search(text), _PROMPT_SAID.findall(text)
+    return bool(window and parts and sum(map(int, parts)) >= int(window.group(1)))
+
+
+def is_overflow(exc):
+    """Whether `exc` is a server refusing a request for not fitting the model's window —
+    or our own refusal to send one (`NO_ROOM`). A refusal of the answer's budget is not."""
+    if getattr(exc, 'overflow', False):
+        return True
+    text = str(exc)
+    body = getattr(exc, 'body', None)
+    if isinstance(body, dict):
+        text += json.dumps(body, default=str)
+    if NO_ROOM in text:
+        return True
+    if not _OVERFLOW.search(text):
+        return False
+    return not _OUTPUT.search(text) or _prompt_alone_over(text)
+
+
+def reported(result):
+    """The whole prompt one round's answer says it was sent: uncached + cache read + cache
+    write (disjoint on a caching wire), in either spelling a round or a response's `usage`
+    carries. 0 when it said nothing."""
+    usage = getattr(result, 'usage', None) or result
+    return sum(
+        int(getattr(usage, name, None) or 0)
+        for name in (
+            'input_tokens',
+            'cache_read',
+            'cache_write',
+            'cache_read_input_tokens',
+            'cache_creation_input_tokens',
+        )
+    )
+
+
+def measure(seen, result):
+    """Count one answered round into `seen` (None = nobody asked). The FIRST round's prompt
+    is kept: instructions, tools and history, which is what the next turn starts from — later
+    rounds add this turn's tool results, which are never sent again."""
+    if seen is None:
+        return
+    if not seen.get('rounds'):
+        seen['first'] = reported(result) or None
+    seen['rounds'] = seen.get('rounds', 0) + 1
+
+
 def history_chars(window):
     """How many characters of TRANSCRIPT a window can carry — half of it, the other half
     being the system prompt, the tool schemas, this turn's tool results and the answer.
@@ -272,12 +387,7 @@ class Turn:
     def after(self, result, *appended):
         """Fold one round's answer in: the server's count replaces the estimate where it
         is honest; `appended` is what the loop added to the transcript for the next round."""
-        reported = (
-            int(result.input_tokens or 0)
-            + int(getattr(result, 'cache_read', None) or 0)
-            + int(getattr(result, 'cache_write', None) or 0)
-        )
-        base, suspicious = reconcile(self.est, reported, self.watch)
+        base, suspicious = reconcile(self.est, reported(result), self.watch)
         self.suspicious = self.suspicious or suspicious
         self.est = base + estimate(*appended)
         self.last_stop = str(getattr(result, 'stop_reason', '') or '')

@@ -5,6 +5,7 @@ Moved verbatim out of devtools/api/__init__.py; re-exported from devtools.schema
 """
 
 from decimal import Decimal
+from typing import Literal
 
 from ninja import Field, Schema
 
@@ -125,6 +126,29 @@ class CompactionPoint(Schema):
     summary: str
 
 
+class ChatContextOut(Schema):
+    """How full the picked model's window is (`chat_context.context`)."""
+
+    used: int
+    window: int | None = None
+    threshold: int  # the whole prompt (instructions, tools, history) past which it summarises
+    model: str
+    model_label: str = ''  # the name the model picker shows
+    compressed: bool
+    compressed_pending: bool
+    can_compress: bool
+    compress_block: Literal['short', 'minimal'] | None = None
+
+
+class ConversationContextOut(Schema):
+    context: ChatContextOut | None = None  # None when it cannot be worked out here
+    action: str  # 'compress' | 'restore' | 'none': what the next send does to the history
+
+
+class ConversationCompressOut(Schema):
+    context: ChatContextOut
+
+
 class ConversationMessagesResponse(Schema):
     compaction_log: list[CompactionPoint] = []
     messages: list[MessageOut]
@@ -132,6 +156,8 @@ class ConversationMessagesResponse(Schema):
     total_output_tokens: int = 0
     total_tokens_used: int = 0
     total_cost_usd: float | None = None
+    # For the conversation's own model; None when that model cannot be resolved here.
+    context: ChatContextOut | None = None
 
 
 class AttachmentIn(Schema):

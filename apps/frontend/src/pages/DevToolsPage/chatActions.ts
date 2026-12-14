@@ -148,7 +148,7 @@ function useChatActions({
         }
         bumpBuffers()
       },
-      (convId, _msgId, compacted, tokenData, plan, review, shapeMiss, sources) => {
+      (convId, _msgId, compacted, tokenData, plan, review, shapeMiss, sources, context) => {
         const b = chatBuffersRef.current.get(cur)
         if (!b) return
         b.loading = false
@@ -237,7 +237,7 @@ function useChatActions({
           }
         }
         rekey(convId)
-        args.onDone?.(convId, compacted)
+        args.onDone?.(convId, compacted, context)
         bumpBuffers()
       },
       (error) => {

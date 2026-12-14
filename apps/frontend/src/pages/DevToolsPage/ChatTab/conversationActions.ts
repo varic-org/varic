@@ -64,6 +64,8 @@ function useConversationActions({
 }: ConversationActionsArgs) {
   const loadConversation = useCallback((id: string) => {
     setConversationId(id)
+    // The ring and Compress now must never show or act on the chat left behind.
+    setConvStats(s => ({ ...s, context: null }))
     provisionalKeyRef.current = null
     // A still-streaming buffer for this conversation is the source of truth — never fire a
     // server load that could land late and clobber the live deltas. Reconciliation renders
@@ -74,7 +76,7 @@ function useConversationActions({
     setMessagesLoading(true)
     setLoadError(null)
     devtoolsService.getConversationMessages(id, scope)
-      .then(({ compaction_log, messages, total_input_tokens, total_output_tokens, total_tokens_used, total_cost_usd }) => {
+      .then(({ compaction_log, messages, total_input_tokens, total_output_tokens, total_tokens_used, total_cost_usd, context }) => {
         const dividerMap = new Map<string, string>(
           (compaction_log as CompactionPoint[]).map(c => [c.through_id, c.summary])
         )
@@ -85,7 +87,7 @@ function useConversationActions({
           if (summary) loaded.push({ role: 'compact', content: summary })
         }
         setMessages(loaded)
-        setConvStats({ tokens: total_tokens_used, input: total_input_tokens, output: total_output_tokens, cost: total_cost_usd })
+        setConvStats({ tokens: total_tokens_used, input: total_input_tokens, output: total_output_tokens, cost: total_cost_usd, context })
         // Eviction: a finished buffer for this id has now been superseded by the server
         // load. Neutralize it (clear messages + draft) so it stops winning reconciliation
         // and the server stays authoritative; a still-active extract is left intact.
@@ -111,6 +113,8 @@ function useConversationActions({
     // in the background (its buffer lives in the parent and keeps filling). We only change
     // which conversation THIS view shows; reconciliation renders that one's buffer or server.
     rePin()   // opening a conversation is navigation — land at its bottom, following
+    // Every branch below opens another chat: the ring never shows or acts on this one meanwhile.
+    setConvStats(s => ({ ...s, context: null }))
     // Initialise the model selector from the stored conversation
     const conv = conversations.find(c => c.id === id)
     // '' is the default, which the conversation follows turn by turn.

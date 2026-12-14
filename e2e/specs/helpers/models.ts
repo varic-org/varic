@@ -107,6 +107,13 @@ export class Models extends Chat {
   async workspaceChat() {
     const pg = this.page
     await this.goto('/devtools?tab=chat')
+    // The list paints "No conversations yet." before it has loaded, so that notice alone
+    // does not mean the list settled: wait for the workspace's list to answer first.
+    const listed = pg.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' &&
+        /\/api\/devtools\/workspaces\/\d+\/conversations\/(\?|$)/.test(r.url()),
+    )
     await pg
       .getByRole('navigation', { name: 'Project' })
       .getByRole('button', { name: 'Workspace' })
@@ -115,6 +122,7 @@ export class Models extends Chat {
       .getByRole('navigation', { name: 'Workspace' })
       .getByRole('button', { name: 'AI Chat' })
       .click()
+    await listed
     // The latest chat reopens on its own once the list loads and would replace a New chat
     // pressed before it lands: wait for the list to settle (empty, or a row open) first.
     const side = pg.getByLabel('Chats in this workspace')

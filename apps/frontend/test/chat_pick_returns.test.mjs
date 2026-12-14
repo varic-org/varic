@@ -130,7 +130,7 @@ test('a conversation opened before its row was read shows its model once the row
   })
   const props = { scope: { projectId: 3 }, streamId: null, readOnly: false, conversations: [], conversationId: null,
     openConversationId: 'c1', onOpenConversationConsumed: noop, getBuffer: noop, rePin: noop, provisionalKeyRef: { current: null },
-    setConversationId: id => { props.conversationId = id }, setMessages: noop, setMessagesLoading: noop, setLoadError: noop,
+    setConversationId: id => { props.conversationId = id }, setMessages: noop, setMessagesLoading: noop, setLoadError: noop, setConvStats: noop,
     setSelectedModel: m => picks.push(m), newChatToken: 0, openFreshChat: false }
   const { useChatState } = await load(`${CHAT}chatState.ts`, { '../../../components/ModelPicker': CATALOG })
   const Probe = () => { const s = useChatState({ projectId: 3, seedConversationId: null, chatSetInputRef: { current: null } }); useConversationActions(props); return s }

@@ -11,7 +11,7 @@ import { pickFor } from '../../../components/ModelPicker'
 import { keptPick, lastUsed, pickScope, readPick, writePick } from './pickStore'
 import { PROJECT_DEFAULT_MODEL } from './modes'
 import type { CatalogModel } from '../../../components/modelCatalog'
-import type { ConversationSummary } from '../../../services/devtoolsService'
+import type { ChatContext, ConversationSummary } from '../../../services/devtoolsService'
 import type { ChatMode, Message, MicProps, PendingAttachment } from './types'
 
 interface ChatStateArgs {
@@ -85,7 +85,7 @@ function useChatState({ projectId, workspaceId = null, seedConversationId, chatS
   const [councilLoading, setCouncilLoading] = useState(false)
   const [renameError, setRenameError]       = useState<string | null>(null)
   const [deleteError, setDeleteError]       = useState<string | null>(null)
-  const [convStats, setConvStats]           = useState<{ tokens: number; input: number; output: number; cost: number | null }>({ tokens: 0, input: 0, output: 0, cost: 0 })
+  const [convStats, setConvStats]           = useState<{ tokens: number; input: number; output: number; cost: number | null; context?: ChatContext | null }>({ tokens: 0, input: 0, output: 0, cost: 0 })
 
   const scrollRef           = useRef<HTMLDivElement>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)

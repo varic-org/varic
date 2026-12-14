@@ -1,8 +1,6 @@
-import { Box, Button, Flex, Popover, Text } from '@varic/ui'
+import { Box, Button, Flex, Popover, ProgressRing, Text } from '@varic/ui'
 import type { AgentTurn, ContextParts } from '../../../services/agentsLocalTypes'
 
-const R = 6
-const C = 2 * Math.PI * R
 const k = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${n}`
 
 /** What the model held at the chat's last answer, the window its CLI named and what filled it; 0 when unknown. */
@@ -31,11 +29,7 @@ export function ContextRing({ used, window, parts }: { used: number; window: num
     <Popover.Trigger asChild><Button variant="ghost" size="sm" h="26px" w="26px" minW="26px" p="0" aria-label="Context used">
       <Box role="meter" aria-label="Context used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
         title={`Context: ${k(used)} of ${k(window)} tokens (${pct}%)`} display="inline-flex" color={color}>
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="8" r={R} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth="2.5" />
-          <circle cx="8" cy="8" r={R} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
-            strokeDasharray={`${C * pct / 100} ${C}`} transform="rotate(-90 8 8)" />
-        </svg>
+        <ProgressRing value={pct / 100} size={16} thickness={2.5} radius={6} color="currentColor" track="currentColor" trackOpacity={0.2} />
       </Box></Button></Popover.Trigger>
     <Popover.Content p="14px" width="340px" borderRadius="12px">
       <Text fontSize="13px" fontWeight={600} mb="8px">Context</Text>
