@@ -96,3 +96,13 @@ export function clashes(all: AgentTrigger[], kind: AgentTrigger['kind'], channel
 }
 
 export const CLASH_RULE = 'Only one runs per message: a reply in a thread goes to the agent already answering it; otherwise a trigger naming the channel beats “any channel”, then a router, then the newest.'
+
+/** The next `count` runs of a days-and-time schedule, as short local times. */
+export function nextRuns(days: string[], time: string, count = 3): string {
+  const [h, m] = time.split(':').map(Number), out: Date[] = []
+  for (let i = 0, d = new Date(); out.length < count && i < 15; i++, d = new Date(Date.now() + i * 86400000)) {
+    const at = new Date(d); at.setHours(h, m, 0, 0)
+    if (days.includes(WEEK[(at.getDay() + 6) % 7]) && at.getTime() > Date.now()) out.push(at)
+  }
+  return out.map(d => d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })).join(' · ')
+}

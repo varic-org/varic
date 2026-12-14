@@ -5,7 +5,7 @@ import { agentsLocalService as service } from '../../../services/agentsLocalServ
 import type { AgentMemory, LocalAgent, MemorySkill } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
 
-const HEAD = { fontSize: '15px', fontWeight: 600 } as const
+const HEAD = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'fg.muted' } as const
 const HINT = { fontSize: '13px', color: 'fg.muted', lineHeight: '1.5' } as const
 
 export function MemoryView({ agent, onStarted }: { agent: LocalAgent; onStarted: (session: number) => void }) {
@@ -34,7 +34,7 @@ export function MemoryView({ agent, onStarted }: { agent: LocalAgent; onStarted:
   if (!mem) return <Text px="32px" py="16px" color={error ? 'danger.solid' : 'fg.muted'}>{error || 'Loading memory…'}</Text>
   const skills = mem.skills.filter(s => !s.archived)
   const archived = mem.skills.filter(s => s.archived)
-  return <Box flex="1" minH="0" overflowY="auto" px="32px" py="14px">
+  return <Box flex="1" minH="0" overflowY="auto" position="relative" px="32px" pt="20px" pb="32px">
     <Flex direction="column" gap="22px" maxW="760px">
       <Text {...HINT}>What {agent.name} keeps across all its chats and scheduled runs. A chat gets the notes and people when it starts;
         skills load only when a task needs one. It writes these itself as it learns, and reviews every 10 turns of a chat.
@@ -43,7 +43,7 @@ export function MemoryView({ agent, onStarted }: { agent: LocalAgent; onStarted:
       {error && <Flex role="alert" align="center" gap="10px" p="12px 14px" borderWidth="1px" borderColor="danger.solid/30" bg="danger.subtle"
         borderRadius="10px" fontSize="13px" color="danger.solid"><TriangleAlert size={16} /><Text flex="1">{error}</Text></Flex>}
       {mem.pending.length > 0 && <Flex direction="column" gap="8px">
-        <Text {...HEAD}>Waiting for you <Text as="span" fontSize="12.5px" color="fg.muted" fontWeight={400}>{mem.pending.length}</Text></Text>
+        <Text as="h3" {...HEAD}>Waiting for you · {mem.pending.length}</Text>
         <Text {...HINT}>Its reviews add notes and new skills on their own. Any other change they make, and any change that names a new outside site or reads like an attack, waits here until you approve it.</Text>
         {mem.pending.map(p => <Flex key={p.id} direction="column" gap="6px" borderWidth="1px" borderRadius="10px" px="12px" py="10px">
           <Text fontSize="13.5px" whiteSpace="pre-wrap">{p.what}</Text>
@@ -53,17 +53,18 @@ export function MemoryView({ agent, onStarted }: { agent: LocalAgent; onStarted:
             <Button size="sm" variant="ghost" onClick={() => void settle(p.id, false)}>Reject</Button></Flex>
         </Flex>)}
       </Flex>}
-      <FileBox title="Notes" hint="Conventions and facts about this project that every chat needs." text={mem.notes}
+      <FileBox title="Notes" file="MEMORY.md" hint="Conventions and facts about this project that every chat needs." text={mem.notes}
         limit={mem.limits['MEMORY.md']} onSave={t => save('MEMORY.md', t)} />
-      <FileBox title="People" hint="Anything about one person, by name and Slack id when known: role, time zone, how they want things." text={mem.people}
+      <FileBox title="People" file="PEOPLE.md" hint="Anything about one person, by name and Slack id when known: role, time zone, how they want things." text={mem.people}
         limit={mem.limits['PEOPLE.md']} onSave={t => save('PEOPLE.md', t)} />
       <Flex direction="column" gap="8px">
-        <Text {...HEAD}>Skills <Text as="span" fontSize="12.5px" color="fg.muted" fontWeight={400}>{skills.length}</Text></Text>
+        <Text as="h3" {...HEAD}>Skills · {skills.length}</Text>
         <Text {...HINT}>How to do a kind of task, the way you want it. Tidied each week: duplicates merged, stale ones archived.
           Add <Text as="span" fontFamily="mono">pinned: true</Text> to a skill’s front matter to keep it as it is.</Text>
         {!skills.length && <Text fontSize="13.5px" color="fg.muted">None yet.</Text>}
         {skills.map(s => <SkillRow key={s.path} skill={s} onSave={t => save(s.path, t)} />)}
-        <Flex gap="8px" mt="4px">
+        <Text as="h3" {...HEAD} mt="14px">Teach it something</Text>
+        <Flex gap="8px">
           <Input flex="1" aria-label="What to learn" placeholder="Teach it something: how you deploy, a folder, a page, what you just did"
             value={what} disabled={busy} onChange={e => setWhat(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) void teach() }} />
@@ -71,20 +72,20 @@ export function MemoryView({ agent, onStarted }: { agent: LocalAgent; onStarted:
         </Flex>
       </Flex>
       {archived.length > 0 && <Flex direction="column" gap="8px">
-        <Text {...HEAD}>Archived</Text>
+        <Text as="h3" {...HEAD}>Archived · {archived.length}</Text>
         {archived.map(s => <SkillRow key={s.path} skill={s} onSave={t => save(s.path, t)} />)}
       </Flex>}
     </Flex>
   </Box>
 }
 
-function FileBox({ title, hint, text, limit, onSave }: { title: string; hint: string; text: string; limit: number; onSave: (t: string) => Promise<void> }) {
+function FileBox({ title, file, hint, text, limit, onSave }: { title: string; file: string; hint: string; text: string; limit: number; onSave: (t: string) => Promise<void> }) {
   const [draft, setDraft] = useState(text)
   useEffect(() => { setDraft(text) }, [text])
   const size = draft.trim().replace(/\n[ \t]*§[ \t]*(?=\n)/g, '').length
   const over = size > limit
   return <Flex direction="column" gap="6px">
-    <Flex align="baseline" gap="10px"><Text {...HEAD}>{title}</Text>
+    <Flex align="baseline" gap="8px"><Text as="h3" {...HEAD}>{title}</Text><Text fontFamily="mono" fontSize="11px" color="fg.muted">{file}</Text>
       <Text fontSize="12px" color={over ? 'danger.solid' : 'fg.muted'} ml="auto">{size} / {limit}</Text></Flex>
     <Text {...HINT}>{hint}{over && ' Over the limit: a chat gets only the start.'}</Text>
     <Textarea aria-label={title} minH="96px" resize="vertical" fontFamily="mono" fontSize="13px" bg="bg.canvas"

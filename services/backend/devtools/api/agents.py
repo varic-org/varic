@@ -1,6 +1,7 @@
 import json
 import time
 
+from django.db import transaction
 from django.http import JsonResponse, StreamingHttpResponse
 from ninja import Body, Router
 from ninja.errors import HttpError
@@ -394,7 +395,14 @@ def learn(request, agent_id: int, data: dict = Body(...)):
 
 @router.patch('/{int:agent_id}/')
 def update_agent(request, agent_id: int, data: dict = Body(...)):
-    return agents.agent_out(call(agents.update, _agent(request, agent_id), data))
+    """A changed `project_id` moves an agent nothing has used yet (`agents.move_untouched`);
+    the rest is saved as it is. Both or neither: a failing rest leaves it where it was."""
+    agent = _agent(request, agent_id)
+    with transaction.atomic():
+        if 'project_id' in data and data['project_id'] != agent.project_id:
+            _, project = place(request, data['project_id'], agent.workspace_id)
+            call(agents.move_untouched, agent, project)
+        return agents.agent_out(call(agents.update, agent, data))
 
 
 @router.delete('/{int:agent_id}/')
@@ -425,10 +433,16 @@ def delete_chat(request, agent_id: int, session: int):
 
 
 @router.get('/{agent_id}/turns/')
-def list_turns(request, agent_id: int, session: int | None = None):
+def list_turns(request, agent_id: int, session: int | None = None, limit: int | None = None,
+               before: int | None = None):  # fmt: skip
+    """Newest first. `limit` pages it, `before` (a turn id) asks for the turns older than that one."""
     turns = _agent(request, agent_id).turns.prefetch_related('events').order_by('-id')
     if session is not None:
         turns = turns.filter(session=session)
+    if before is not None:
+        turns = turns.filter(id__lt=before)
+    if limit is not None:
+        turns = turns[: min(max(limit, 1), 200)]
     return [agents.turn_out(t) for t in turns]
 
 

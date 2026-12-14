@@ -11,6 +11,12 @@ export function agentScope(a: Placed): AgentScope {
 /** One cache key per place an agent can run. */
 export const scopeKey = (s: AgentScope) => 'project_id' in s ? `p${s.project_id}` : `w${s.workspace_id ?? ''}:${s.box_id ?? ''}`
 
+/** The tab cache's key for one agent's `what`, its place first so two places' ids never share one. */
+export const agentKey = (what: string, a: Placed & { id: number }) => `${what}:${scopeKey(agentScope(a))}:${a.id}`
+
+/** The tab cache's key for a place's AI accounts. */
+export const providersKey = (s: AgentScope) => `providers:${scopeKey(s)}`
+
 /** Where its AI accounts are managed: the project's Settings, else the workspace's. */
 export const providersHref = (s: AgentScope) => 'project_id' in s
   ? `/devtools?project_id=${s.project_id}&tab=settings&section=providers` : '/devtools?tab=settings&section=providers'

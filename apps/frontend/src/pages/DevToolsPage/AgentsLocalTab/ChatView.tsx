@@ -13,6 +13,7 @@ import { SourceChip, chatTitle, clock, slackOrigin, sourceLabel, startedBy } fro
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { ChatMenu, DeleteConfirm, RenameField, useChatEdit } from './ChatActions'
 import { fresh, peek } from './agentsCache'
+import { agentKey } from './agentScope'
 
 interface ChatViewProps {
   agent: LocalAgent
@@ -63,8 +64,8 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
     return r.queued ? 'Up next: it runs when the current task finishes.' : ''
   }
   const first = turns?.[0]
-  const [row, setRow] = useState(() => peek<AgentSession[]>(`chats:${agent.id}`)?.find(c => c.session === session))
-  const loadTitle = useCallback(() => fresh(`chats:${agent.id}`, () => service.sessions(agent.id)).then(all => setRow(all.find(c => c.session === session))).catch(() => {}), [agent.id, session])
+  const [row, setRow] = useState(() => peek<AgentSession[]>(agentKey('chats', agent))?.find(c => c.session === session))
+  const loadTitle = useCallback(() => fresh(agentKey('chats', agent), () => service.sessions(agent.id)).then(all => setRow(all.find(c => c.session === session))).catch(() => {}), [agent.id, session])
   const title = row ? chatTitle(row, agent, triggers) : ''
   useEffect(() => { void loadTitle() }, [loadTitle])
   const edit = useChatEdit(agent.id, () => { if (edit.deleting === session) onBack(); else void loadTitle() })
@@ -74,15 +75,15 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
       : first.source === 'cli' ? `Started from the CLI · ${clock(first.started_at)}` : `Started by you · ${clock(first.started_at)}`
 
   return <Flex direction="column" h="100%" minH="0">
-    <Flex align="flex-start" gap="16px" px="32px" pt="14px" pb="12px" borderBottomWidth="1px" borderColor="border.default">
+    <Flex align="flex-start" gap="16px" px="32px" pt="20px" pb="4px">
       <Flex direction="column" gap="4px" flex="1" minW="0">
-        <Button alignSelf="flex-start" variant="ghost" size="sm" h="auto" px="0" gap="4px" color="fg.muted" fontWeight={500} fontSize="12.5px" onClick={onBack}>
-          <ChevronLeft size={14} />{agent.name} · all chats</Button>
+        <Button alignSelf="flex-start" variant="ghost" size="sm" h="auto" px="0" gap="2px" color="fg.muted" fontWeight={500} fontSize="13px" bg="transparent"
+          _hover={{ bg: 'transparent', color: 'fg.default' }} onClick={onBack}><ChevronLeft size={16} />All chats</Button>
         {edit.renaming === session ? <RenameField edit={edit} session={session} />
           : <Text as="h1" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" truncate title={title || first?.prompt}>{title || first?.prompt || 'Chat'}</Text>}
         {first && <Flex align="center" gap="6px" fontSize="12.5px" color="fg.muted" wrap="wrap">
           {first.source !== 'ui' && <SourceChip>{sourceLabel(first.source, first.origin)}{slack ? ' thread' : ''}</SourceChip>}
-          <Text>{started}</Text>
+          <Text>{started} · each reply is also a run in Activity</Text>
           {first.trigger_id != null && <>·<Button variant="link" size="sm" fontSize="12.5px" color="fg.default" textDecoration="underline"
             onClick={() => onTrigger(first.trigger_id!)}>Edit trigger</Button></>}
         </Flex>}

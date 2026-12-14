@@ -20,9 +20,10 @@ const tsx = dir => readdirSync(dir).flatMap(f => statSync(join(dir, f)).isDirect
 
 // A native control, a raw Chakra import, the native-<select> wrapper, or the ARIA a hand-rolled
 // radio group / listbox needs. Each has a design-system twin: OptionSelect, SearchSelect,
-// MultiSelect, ChoiceCards, HelpPopover.
+// MultiSelect, ChoiceCards, HelpPopover. tabIndex={-1} stays allowed: it makes a heading a focus
+// target after a view swap, never a tab stop.
 const BANNED = [/<select\b/, /<input\b/, /<option\b/, /<button\b/, /<textarea\b/, /from '@chakra-ui/,
-  /<Select[\s>]/, /role="radio(group)?"/, /tabIndex=/, /aria-pressed=/]
+  /<Select[\s>]/, /role="radio(group)?"/, /tabIndex=(?!\{-1\})/, /aria-pressed=/]
 
 test('every control in the agents tab comes from the design system', () => {
   const files = [...tsx(DIR), ...['HoldersRow.tsx', 'ConnectDialog.tsx', 'ConnectCards.tsx'].map(f => join(SRC, 'components/ConnectProvider', f))]
@@ -31,13 +32,13 @@ test('every control in the agents tab comes from the design system', () => {
 })
 
 test('the guard fires on a hand-rolled control', () => {
-  for (const sample of ['<select value="">', '<Select size="sm">', 'role="radio"', "from '@chakra-ui/react'", 'aria-pressed={x}'])
+  for (const sample of ['<select value="">', '<Select size="sm">', 'role="radio"', "from '@chakra-ui/react'", 'aria-pressed={x}', 'tabIndex={i === at ? 0 : -1}'])
     assert.ok(BANNED.some(re => re.test(sample)), sample)
 })
 
 test('every agent model choice renders the one shared ModelPicker, and AgentModelPicker is gone', () => {
   assert.equal(existsSync(`${DIR}AgentModelPicker.tsx`), false)
-  for (const rel of ['AgentForm.tsx', 'TemplateGallery/SetupSheet.tsx', 'TurnComposer.tsx', 'TurnFailure.tsx']) {
+  for (const rel of ['Inspector/ModelSection.tsx', 'TemplateGallery/SetupSheet.tsx', 'TurnComposer.tsx', 'TurnFailure.tsx']) {
     const src = read(`pages/DevToolsPage/AgentsLocalTab/${rel}`)
     assert.match(src, /import \{ ModelPicker \} from '(\.\.\/)+components\/ModelPicker'/, rel)
     assert.match(src, /<ModelPicker \{\.\.\./, rel)

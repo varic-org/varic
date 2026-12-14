@@ -58,12 +58,19 @@ export const MINE_PATH: Record<TeamNoun, string> = {
   keys: '/devtools?tab=settings&section=providers',
 }
 
-/** What the app asked the hosted page to open: a team agent, or the new-team-agent form. */
-export function hostedAsk(search: string): { newTeam: boolean; agent: number | null } {
+/** The new-team-agent page, opened on a ready-made agent's setup when `template` is given. */
+export const newTeamAgentPath = (template?: string | null): string =>
+  template ? `${NEW_TEAM_AGENT_PATH}&template=${encodeURIComponent(template)}` : NEW_TEAM_AGENT_PATH
+
+/** What the app asked the hosted page to open: a team agent, or the new-team-agent form (on a
+ *  ready-made agent's setup, `template`). */
+export function hostedAsk(search: string): { newTeam: boolean; agent: number | null; template: string | null } {
   const q = new URLSearchParams(search)
   const id = Number(q.get('agent'))
+  const newTeam = q.get('new') === 'team'
   return {
-    newTeam: q.get('new') === 'team',
+    newTeam,
     agent: Number.isSafeInteger(id) && id > 0 ? id : null,
+    template: newTeam ? q.get('template') || null : null,
   }
 }

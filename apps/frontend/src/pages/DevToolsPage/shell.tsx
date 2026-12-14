@@ -122,7 +122,7 @@ function renderShell({
         />
 
         {/* Content area */}
-        <Box ref={contentRef} flex="1" overflow="hidden" minWidth="0" display="flex" flexDirection="column">
+        <Box ref={contentRef} flex="1" overflow="clip" minWidth="0" display="flex" flexDirection="column">
           {/* A room is a project's: with none open there is no room to draw. The landing draws
               nothing until it knows which tab it is (useWorkspaceLanding). */}
           {atLanding ? (

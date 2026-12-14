@@ -73,7 +73,7 @@ export interface LocalAgent extends AgentInput {
   session: number
   created_at: string
   updated_at: string
-  last_turn: Pick<AgentTurn, 'id' | 'status' | 'started_at' | 'ended_at'> | null
+  last_turn: AgentTurn | null
   /** Chats running a turn right now. */
   working: number
   template: string

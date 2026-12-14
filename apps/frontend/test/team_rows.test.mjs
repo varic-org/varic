@@ -61,6 +61,11 @@ test('the hosted page reads what the app asked it to open', () => {
   assert.equal(T.hostedAsk('?tab=agents&new=team').newTeam, true)
   assert.equal(T.hostedAsk('?tab=agents&agent=12').agent, 12)
   assert.equal(T.hostedAsk('?tab=agents&agent=x').agent, null)
-  assert.deepEqual(T.hostedAsk('?tab=settings&section=providers&add=team'), { newTeam: false, agent: null })
-  assert.deepEqual(T.hostedAsk(''), { newTeam: false, agent: null })
+  assert.deepEqual(T.hostedAsk('?tab=settings&section=providers&add=team'), { newTeam: false, agent: null, template: null })
+  assert.deepEqual(T.hostedAsk(''), { newTeam: false, agent: null, template: null })
+  // A ready-made agent's Use, in the cloud from the app: the hosted page opens on its setup.
+  assert.equal(T.newTeamAgentPath('pr-reviewer'), '/devtools?tab=agents&new=team&template=pr-reviewer')
+  assert.equal(T.newTeamAgentPath(null), T.NEW_TEAM_AGENT_PATH)
+  assert.equal(T.hostedAsk('?tab=agents&new=team&template=pr-reviewer').template, 'pr-reviewer')
+  assert.equal(T.hostedAsk('?tab=agents&template=pr-reviewer').template, null)
 })

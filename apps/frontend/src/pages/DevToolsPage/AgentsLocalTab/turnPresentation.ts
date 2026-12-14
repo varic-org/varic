@@ -32,3 +32,42 @@ export function pairSteps(steps: AgentStep[], finalText: string) {
   return steps.filter(s => !used.has(s.id) && !(s.kind === 'model_text' && payloadText(s.payload) === finalText))
     .map(step => ({ step, result: results.get(step.id), next: steps[steps.indexOf(step) + 1] }))
 }
+
+export const LABELS: Record<string, string> = { bash: 'run', powershell: 'run', shell: 'run', command_execution: 'run', grep: 'search',
+  web_search: 'search', read: 'read', write: 'edit', edit: 'edit', file_change: 'edit', find: 'list', ls: 'list' }
+const SHELL = /^"?[^"\s]*(powershell|pwsh|cmd|bash|sh)(\.exe)?"?\s+(-Command|-c|\/c)\s+/i
+
+export function summarize(args: unknown): string {
+  if (!args || typeof args !== 'object') return String(args ?? '')
+  const a = args as { command?: unknown; changes?: { path?: string; kind?: string }[]; path?: string; pattern?: string }
+  if (typeof a.command === 'string') return a.command.replace(SHELL, '').replace(/^(["'])(.*)\1$/s, '$2')
+  if (Array.isArray(a.changes)) return a.changes.map(c => `${c.path?.split(/[\\/]/).pop() ?? 'file'}${c.kind ? ` (${c.kind})` : ''}`).join(', ')
+  if (a.path || a.pattern) return [a.pattern && `"${a.pattern}"`, a.path].filter(Boolean).join(' in ')
+  return Object.values(a).map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' · ')
+}
+
+/** A tool call in a few words: "edit app.ts". */
+export function stepLabel(step: AgentStep): string {
+  const p = step.payload as { args?: unknown; arguments?: unknown } | null
+  const what = summarize(p?.args ?? p?.arguments ?? step.payload).split('\n')[0]
+  return `${LABELS[step.name.toLowerCase()] ?? step.name}${what ? ` ${what.length > 48 ? `${what.slice(0, 47)}…` : what}` : ''}`
+}
+
+// `once`: codex asked for more access than its sandbox gives. That card asks every time, so a rule
+// could not answer it.
+export type Ask = { id: string; text: string; full?: string; why?: string; detail?: string; once?: boolean }
+
+export function pendingApprovals(steps: AgentStep[]): Ask[] {
+  const answered = new Set(steps.filter(s => s.kind === 'approval_result').map(s => (s.payload as { id: string }).id))
+  return steps.filter(s => s.kind === 'approval').map(s => s.payload as Ask).filter(a => !answered.has(a.id))
+}
+
+const DAY = 86400000
+/** When, short: a time today, Yesterday, a weekday this week, else a date. */
+export function when(iso: string, now = Date.now()) {
+  const d = new Date(iso), age = now - d.getTime(), today = new Date(now)
+  if (today.toDateString() === d.toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (age < 2 * DAY && new Date(now - DAY).toDateString() === d.toDateString()) return 'Yesterday'
+  if (age < 7 * DAY) return d.toLocaleDateString([], { weekday: 'short' })
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}

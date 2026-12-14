@@ -281,7 +281,7 @@ test('Agents › Connections is read-only: both kinds’ status and Manage in In
 
 test('the trigger copy names the kind’s bot: @varic-local on this computer', async () => {
   const { readFileSync } = await import('node:fs')
-  const src = readFileSync(join(here, '../src/pages/DevToolsPage/AgentsLocalTab/TriggerForm.tsx'), 'utf8')
+  const src = ['TriggerCard.tsx', 'TriggerFields.tsx'].map(f => readFileSync(join(here, `../src/pages/DevToolsPage/AgentsLocalTab/Inspector/${f}`), 'utf8')).join('\n')
   for (const old of ['writes<Word>@varic', '>@varic</Word>', "'@varic can you"]) assert.ok(!src.includes(old), old)
   assert.match(src, /@\$\{bot\} can you look at this\?/)
   globalThis.__slack = { shown: model.kindsFor('desktop').shown, statusOf: () => null, error: '' }

@@ -6,6 +6,11 @@ export const TOOL_GROUPS = [
     where: { host: 'with your access', box: 'as the worker’s own user', sandbox: 'inside the sandbox, or the turn stops if it can’t start' } },
 ]
 
+export const ENGINE: Record<'claude' | 'codex' | 'pi', string> = {
+  claude: 'Runs on the claude CLI', codex: 'Runs on the codex CLI', pi: 'Runs on Pi',
+}
+export const UNTESTED = 'Pick a model that passed Test server. None has yet? Test your server, then pick it.'
+
 export const EFFORTS = [
   { value: '', label: 'Model default' },
   { value: 'off', label: 'Thinking off' },

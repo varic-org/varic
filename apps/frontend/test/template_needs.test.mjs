@@ -101,7 +101,7 @@ test('an agent made inside a project may still connect GitHub to that project', 
   assert.deepEqual(navigated, ['/devtools?project_id=7&tab=integrations&section=github'])
 })
 
-test('the agent form offers the projects of where it runs', async () => {
+test('Works on offers the projects of where the agent runs', async () => {
   const { placeable } = await load(`${DIR}agentScope.ts`)
   const ps = [{ id: 1, workspace_id: 4, execution_mode: 'local' }, { id: 2, workspace_id: 4, execution_mode: 'cloud' },
     { id: 3, workspace_id: 5, execution_mode: 'local' }]
@@ -187,21 +187,19 @@ test('the reasoning effort picked on the sheet is the agent’s', async () => {
   assert.deepEqual([made[0].provider, made[0].model, made[0].effort], ['openai', 'gpt-x', 'high'])
 })
 
-test('the agent form on a server none of whose models passed Test server says so, offers the test, and makes nothing', async () => {
+test('a new agent’s Model on a server none of whose models passed Test server says so and offers the test', async () => {
   let tested = 0
-  const { AgentForm, UNTESTED } = await load(`${DIR}AgentForm.tsx`, {
-    '../../../services/agentsLocalService': { agentsLocalService: { health: async () => ({}),
-      providers: async () => [{ id: 'endpoint', label: 'My model', harness: 'pi' }] }, onBox: () => false },
-    '../../../services/devtoolsService': { devtoolsService: { listProjects: async () => [] } },
-    '../../../services/devtoolsService/boxesApi': { boxesApi: { listBoxes: async () => [] } },
-    '../../../components/ConnectProvider': { useConnectProvider: () => ({ ...connect, test: async () => { tested++ } }) },
+  const { ModelSection } = await load(`${DIR}Inspector/ModelSection.tsx`, {
+    '../../../../services/agentsLocalService': { onBox: () => false },
+    'react-router-dom': { useNavigate: () => () => {} },
+    '../agentModels': { useAgentModelPicker: a => ({ value: a.value }) },
+    '../../../../components/ConnectProvider': { useConnectProvider: () => ({ ...connect, test: async () => { tested++ } }) },
   })
-  const h = mount(AgentForm, { projectId: 0, workspaceId: 4, workspace: 'Acme', onSave: async () => {}, onClose() {} })
+  const h = mount(ModelSection, { agent: { id: 3, project_id: null, workspace_id: 4, provider: 'endpoint', model: '' }, prefill: true,
+    providers: [{ id: 'endpoint', label: 'My model', harness: 'pi' }], health: {}, setup: null, checked: '', onCheck() {}, onSave: async () => true })
   await h.settle()
-  const server = all(h.tree, 'Row').find(r => r.props.label === 'Your server')
-  assert.equal(server.props.desc, UNTESTED)
-  all(server, 'Button', /^Test your server$/)[0].props.onClick()
+  assert.equal(all(h.tree, 'Needs')[0].props.title, 'No model passed Test server.')
+  all(h.tree, 'Button', /^Test your server$/)[0].props.onClick()
   await h.settle()
   assert.equal(tested, 1)
-  assert.ok(all(h.tree, 'Button', /^Create agent$/)[0].props.disabled)
 })

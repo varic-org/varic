@@ -61,6 +61,8 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onCan
   const hidden = active && !earlier && work.length > RECENT + 1 ? work.length - RECENT : 0
   // Whose model id this is: the provider the turn ran on, or the agent's while it has not run yet.
   const ranOn = current.settings?.provider ?? (active ? agent.provider : undefined)
+  // Every agent names its model (R740): the one it ran on, else the one it was sent with.
+  const ranModel = current.usage?.model || current.settings?.model || (active ? agent.model : '')
   return <Flex direction="column" gap="18px" id={`agent-turn-${turn.id}`}>
     <UserMessage turn={current} onTrigger={onTrigger} />
     <Reply failed={failed}>
@@ -68,7 +70,7 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onCan
         <StatusChip tone={failed ? 'failed' : active ? 'working' : 'done'}>{active ? 'working' : current.status}</StatusChip>
         <Text>{meta}</Text>
         {current.settings && <Text fontFamily="mono" fontSize="12px" color="fg.subtle" title="What this reply ran with">
-          {[modelIdLabel(current.usage?.model || current.settings.model || 'default model', ranOn), current.settings.effort && EFFORTS.find(e => e.value === current.settings!.effort)?.label].filter(Boolean).join(' · ')}</Text>}
+          {[ranModel && modelIdLabel(ranModel, ranOn), current.settings.effort && EFFORTS.find(e => e.value === current.settings!.effort)?.label].filter(Boolean).join(' · ')}</Text>}
         {!!current.usage?.input && <Text fontFamily="mono" fontSize="12px" color="fg.subtle" title="Tokens this reply used">{usageLabel(current.usage)}</Text>}
         {!active && work.length > 0 && <Fold open={open} onClick={() => setOpen(o => !o)}>{`${open ? 'Hide' : 'Show'} ${stepCount(work.length)}`}</Fold>}
         {!readOnly && <Flex ml="auto" gap="4px">

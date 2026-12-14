@@ -47,8 +47,7 @@ test('a cloud agent does not count a sign-in', async () => {
 test('an agent with no provider is not given the first one listed', async () => {
   const { h, picks } = await mountPicker({ rows: ROWS, held: ['anthropic'] })
   assert.deepEqual(picks, [])
-  h.tree.onChange({ model: '' })
-  assert.deepEqual(picks, [{ provider: '', model: '', effort: '' }], 'Provider default names no vendor')
+  assert.equal(h.tree.inherit, undefined, 'no "Provider default" row: every choice names a model (R740)')
 })
 
 test('a chosen Pi provider with no model gets its first model that passed Test server', async () => {

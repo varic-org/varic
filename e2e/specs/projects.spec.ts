@@ -1,7 +1,7 @@
 // Projects: the booted local project's card, opening it, and the agents its card names.
 import type { Page } from '@playwright/test'
 import { test, expect } from 'e2e-engine'
-import { newAgent, railAgent } from './helpers/agents'
+import { deleteAgent, newAgent } from './helpers/agents'
 import {
   type Goto,
   MASK,
@@ -31,16 +31,8 @@ async function projects(page: Page, goto: Goto) {
 const agentsLine = (page: Page) => page.getByText(/^Agents: /)
 
 function deleteAgentLater(page: Page, goto: Goto, name: string) {
-  later(async () => {
-    await goto('/devtools?tab=agents')
-    const row = railAgent(page, name)
-    await expect(row).toBeVisible({ timeout: 15_000 })
-    await row.click()
-    await page.getByRole('button', { name: 'More', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Delete agent' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
-    await expect(row).toHaveCount(0, { timeout: 15_000 })
-  })
+  // The agent page's delete asks in a dialog named after the agent (`deleteAgent`).
+  later(() => deleteAgent(page, goto, name))
 }
 
 test.describe('Projects', () => {

@@ -27,7 +27,10 @@ async function deleteTrigger(
   await page.getByRole('button', { name: /^Triggers \d+ on$/ }).click()
   await page.getByRole('button', { name: sentence }).click()
   await page.getByRole('button', { name: 'Delete trigger' }).click()
-  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Delete this trigger?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click()
   await expect(page.getByRole('button', { name: sentence })).toHaveCount(0, { timeout: 15_000 })
 }
 
@@ -42,15 +45,16 @@ test.describe('Agents', () => {
       const name = unique('Helper')
       await newAgent(page, goto, app, name)
       later(() => deleteAgent(page, goto, name))
-      await expect(page.getByText('Runs on this computer', { exact: true }).first()).toBeVisible()
       await expect(page.getByText(WORKS_OFFLINE)).toBeVisible()
-      const rail = railAgent(page, name)
-      await expect(rail).toBeVisible()
-      await expect(rail).toContainText('This computer')
+      await expect(railAgent(page, name)).toBeVisible()
+      await expect(railAgent(page, name)).toContainText('Only when you message it')
       await expect(
         page.getByRole('heading', { level: 3, name: 'Runs on this computer' }),
       ).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Activity', selected: true })).toBeVisible()
+      await expect(page.getByText('No runs yet', { exact: true })).toBeVisible()
 
+      await page.getByRole('button', { name: `Message ${name}` }).click()
       await page
         .getByRole('textbox', { name: 'Start a new chat' })
         .fill('Reply with only the word PINEAPPLE.')
@@ -66,12 +70,17 @@ test.describe('Agents', () => {
       await expect(page.getByText('done', { exact: true })).toHaveCount(2, { timeout: 90_000 })
       await expectReply(page, app.lane, 'PAPAYA', 2)
 
-      await page.getByRole('button', { name: `${name} · all chats` }).click()
+      await page.getByRole('button', { name: 'All chats' }).click()
       await expect(page.getByRole('tab', { name: 'Chats 1' })).toBeVisible({ timeout: 15_000 })
       const chat = page.getByRole('button', { name: /^Reply with only the word PINEAPPLE\./ })
       await expect(chat).toHaveCount(1)
       await expect(chat).toContainText('2 turns')
       await expect(chat).toContainText('You')
+
+      // Activity lists both runs, each started by You.
+      await page.getByRole('tab', { name: 'Activity' }).click()
+      const runs = page.getByRole('table', { name: 'Runs' }).getByRole('row', { name: /^You / })
+      await expect(runs).toHaveCount(2, { timeout: 15_000 })
     },
   )
 
@@ -83,25 +92,29 @@ test.describe('Agents', () => {
     },
     async ({ page, goto, app, unique }) => {
       const name = unique('Throwaway')
-      await newAgent(page, goto, app, name, 'Answer in as few words as possible.')
+      await newAgent(page, goto, app, name, 'Answer in as few words as possible.', true)
       await expect(railAgent(page, name)).toBeVisible()
+      // Save and start ran it once, started by You; it can be deleted once that run ends.
+      const run = page.getByRole('table', { name: 'Runs' }).getByRole('row', { name: /^You / })
+      await expect(run).toHaveCount(1, { timeout: 15_000 })
+      await expect(run).not.toContainText(/Working…|Queued/, { timeout: 90_000 })
 
-      await page.getByRole('button', { name: 'More', exact: true }).click()
+      await page.getByRole('button', { name: 'More actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Delete agent' }).click()
-      const confirm = page.getByRole('alertdialog')
-      await expect(confirm).toContainText(`Delete ${name} and all its chats?`)
+      const confirm = page.getByRole('dialog', { name: `Delete ${name} and all its chats?` })
+      await expect(confirm.getByRole('button', { name: 'Keep it' })).toBeFocused()
       await expect(confirm.getByRole('button', { name: 'Keep it' })).toBeVisible()
       await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
       await expect(railAgent(page, name)).toHaveCount(0, { timeout: 15_000 })
 
       await page.getByRole('button', { name: /^General Built in/ }).click()
       await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'More actions', exact: true })).toHaveCount(0)
     },
   )
 
   test(
-    'A weekday 09:00 schedule is listed under Triggers as on; Test it runs the agent once, listed under Recent fires',
+    'A weekday 09:00 schedule added from the agent’s Starts when is on there and under Triggers; Test it runs the agent once, listed under Recent fires',
     {
       tag: ['@smoke'],
       annotation: { type: 'case', description: 'AGENTS-SCHEDULE-TRIGGER-001' },
@@ -110,12 +123,26 @@ test.describe('Agents', () => {
       const name = unique('Helper')
       await newAgent(page, goto, app, name)
       later(() => deleteAgent(page, goto, name))
-      await page.getByRole('button', { name: 'Add trigger' }).click()
-      await expect(page.getByRole('radio', { name: /^Schedule/ })).toBeChecked()
-      await expect(page.getByRole('combobox', { name: 'Agent' })).toContainText(name)
-      await page.getByRole('textbox', { name: 'Prompt' }).fill('Reply with only the word MANGO.')
-      await page.getByRole('button', { name: 'Turn on' }).click()
+      const details = page.getByRole('complementary', { name: 'Capabilities' })
+      await details.getByRole('button', { name: 'Add trigger' }).click()
+      await page.getByRole('menuitem', { name: /^On a schedule Every/ }).click()
+      await expect(details.getByRole('combobox', { name: 'How often' })).toContainText('weekday')
+      await details.getByRole('textbox', { name: 'Prompt' }).fill('Reply with only the word MANGO.')
+      await details.getByRole('button', { name: 'Add', exact: true }).click()
+      await expect(details.getByText('Added: Every weekday at 09:00. It is on.')).toBeVisible()
+      await details.getByRole('button', { name: 'Done' }).click()
+      await expect(
+        details.getByRole('switch', { name: new RegExp(`^Every weekday at 09:00 for ${name}`) }),
+      ).toBeChecked()
 
+      // The row opens the trigger in place, in the card that made it, filled in; the Triggers
+      // page opens from Starts when, showing this agent's.
+      await details.getByRole('button', { name: new RegExp(`^Every weekday at 09:00 for ${name}`) }).click()
+      const edit = details.getByRole('group', { name: 'Edit Schedule trigger' })
+      await expect(edit.getByRole('textbox', { name: 'Prompt' })).toHaveValue('Reply with only the word MANGO.')
+      await expect(edit.getByRole('combobox', { name: 'How often' })).toContainText('weekday')
+      await edit.getByRole('button', { name: 'Cancel' }).click()
+      await details.getByRole('button', { name: 'On the Triggers page ›' }).click()
       await expect(page.getByRole('heading', { level: 1, name: 'Triggers' })).toBeVisible({
         timeout: 15_000,
       })

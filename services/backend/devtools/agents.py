@@ -29,6 +29,7 @@ from .models import (
     AgentStep,
     AgentTurn,
     HostWork,
+    Project,
     WorkerHost,
     WorkspaceMembership,
 )
@@ -46,6 +47,10 @@ Status = AgentTurn.Status
 NO_BOX = (
     'The worker this agent runs on is offline or does not run agents. Connect one in Workers and let it '
     'run agents.'
+)
+FIXED_PROJECT = (
+    'Where an agent works is fixed once it has run or something starts it. To move it, make a new '
+    'agent there.'
 )
 NO_AGENT_HERE = "Varic's helper on this computer is not running: quit and reopen Varic."
 
@@ -204,6 +209,23 @@ def update(agent: Agent, data) -> Agent:
     if moved:  # a project agent's work follows project.box at claim time: never pinned
         _repin(agent)
     agents_browser.enqueue(agent, reinstall=not browser_was_on, retry_failed=True)
+    return agent
+
+
+def move_untouched(agent: Agent, project) -> Agent:
+    """Another project (or none) for an agent nothing has used yet: no turn, no trigger. Its
+    worker, model and sources belonged to the old place, so they start over there."""
+    local = project is not None and project.execution_mode == Project.ExecutionMode.LOCAL
+    if project is not None and local != local_box.on_this_computer():
+        raise ValueError('An agent made here can only work on a project that runs here.')
+    if agent.turns.exists() or agent.triggers.exists():
+        raise ValueError(FIXED_PROJECT)
+    fresh = {'project': project, 'box': None, 'provider': '', 'model': '', 'effort': '',
+             'workdir': '', 'sources': Agent._meta.get_field('sources').get_default(),
+             'worktree': agent.worktree and project is not None}  # fmt: skip
+    for key, value in fresh.items():
+        setattr(agent, key, value)
+    agent.save(update_fields=[*fresh, 'updated_at'])
     return agent
 
 

@@ -11,14 +11,15 @@ export interface PageShellProps {
    * Set it and the body becomes a scrolling, centred column at that width (the
    * control panel). Leave it off and children render raw inside the fixed,
    * overflow-hidden shell, so the page owns its own scrolling (the frontend — its
-   * rooms scroll internal panes, never the page).
+   * rooms scroll internal panes, never the page). `clip`, not `hidden`: a hidden box can
+   * still be scrolled by focus or scrollIntoView, which slid the whole window up.
    */
   contentMaxW?: string
 }
 
 export function PageShell({ nav, children, bg = 'var(--color-bg)', layerStyle, contentMaxW }: PageShellProps) {
   return (
-    <Box h="100vh" bg={bg} layerStyle={layerStyle} display="flex" flexDirection="column" overflow="hidden">
+    <Box h="100vh" bg={bg} layerStyle={layerStyle} display="flex" flexDirection="column" overflow="clip">
       {nav}
       {contentMaxW ? (
         <Box flex="1" overflow="auto">

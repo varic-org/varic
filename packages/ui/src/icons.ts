@@ -67,6 +67,7 @@ export {
   Moon,
   MoreHorizontal,
   MoreVertical,
+  PanelRight,
   Paperclip,
   Pause,
   Pencil,

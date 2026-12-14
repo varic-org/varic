@@ -4,15 +4,9 @@ import { Shield } from '@varic/ui/icons'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
 import type { AgentStep } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
+import { pendingApprovals } from './turnPresentation'
 
-// `once`: codex asked for more access than its sandbox gives. That card asks every time, so a rule
-// could not answer it.
-type Ask = { id: string; text: string; full?: string; why?: string; detail?: string; once?: boolean }
-
-export function pendingApprovals(steps: AgentStep[]): Ask[] {
-  const answered = new Set(steps.filter(s => s.kind === 'approval_result').map(s => (s.payload as { id: string }).id))
-  return steps.filter(s => s.kind === 'approval').map(s => s.payload as Ask).filter(a => !answered.has(a.id))
-}
+export { pendingApprovals }
 
 export function ApprovalCards({ steps, active }: { steps: AgentStep[]; active: boolean }) {
   const [busy, setBusy] = useState('')

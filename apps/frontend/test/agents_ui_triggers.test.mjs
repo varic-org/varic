@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { all, byText, load, mount, text, walk } from '../test-support/hook_runtime.mjs'
+import { all, byText, load, mount, text } from '../test-support/hook_runtime.mjs'
+import { fields, mountCard } from '../test-support/trigger_card.mjs'
 
 globalThis.window ??= globalThis
 const DIR = fileURLToPath(new URL('../src/pages/DevToolsPage/AgentsLocalTab/', import.meta.url))
@@ -27,7 +28,7 @@ test('Pause all pauses only the visible triggers and shows them paused when the 
     update: async id => { paused.push(id); return {} },
   }
   const { TriggersView } = await loadWith('TriggersView.tsx', service)
-  const h = mount(TriggersView, { agents, projectId: 2, initialId: null, contextAgent: agents[0],
+  const h = mount(TriggersView, { agents, initialId: null, contextAgent: agents[0],
     onBack() {}, onChanged() {}, onRun() {}, onConnections() {} })
   await h.settle()
   byText(h.tree, 'Button', /Pause all/).props.onClick()
@@ -46,12 +47,12 @@ test('trigger rows have their own labels, and fires show a date and a deleted tr
     update: async () => ({}),
   }
   const { TriggersView } = await loadWith('TriggersView.tsx', service)
-  const h = mount(TriggersView, { agents, projectId: 2, initialId: null, contextAgent: null,
+  const h = mount(TriggersView, { agents, initialId: null, contextAgent: null,
     onBack() {}, onChanged() {}, onRun() {}, onConnections() {} })
   await h.settle()
   const labels = all(h.tree, 'Switch').map(s => s.props['aria-label'])
   assert.equal(new Set(labels).size, 2, labels.join(' | '))
-  assert.equal(byText(h.tree, 'Box', /^Next: .*Last: .* · failed$/).props.whiteSpace, 'nowrap', '“Last: Oct 4, 10:47 PM · failed” stays on one line')
+  assert.equal(byText(h.tree, 'Text', /^Last: .* · failed$/).props.whiteSpace, 'nowrap', '“Last: Oct 4, 10:47 PM · failed” stays on one line')
   const fire = text(byText(h.tree, 'Button', /deleted trigger/))
   assert.match(fire, /deleted trigger → Alpha/)
   const day = new Date(yesterday).toLocaleDateString([], { month: 'short' })
@@ -66,8 +67,6 @@ function webhookService() {
     removed,
     finishRemove: () => release(),
     service: {
-      slack: async () => ({ connected: false }),
-      list: async () => [],
       create: async body => ({ id: 41, ...body, url: 'https://x/hook' }),
       update: async (id, body) => ({ id, ...body }),
       remove: id => { removed.push(id); return new Promise(r => { release = r }) },
@@ -75,32 +74,22 @@ function webhookService() {
     },
   }
 }
-// What starts it is the design system's ChoiceCards: pick by the card's title.
-const pick = (tree, name) => { const cards = all(tree, 'ChoiceCards')[0]; cards.props.onChange(cards.props.items.find(i => i.title === name).value) }
+const press = async (h, name) => { byText(h.tree, 'Button', new RegExp(`^${name}$`)).props.onClick(); await h.settle() }
 
-test('a tested webhook is deleted when the form goes away unsaved', async () => {
+test('a tested webhook is deleted when the card goes away unsaved', async () => {
   const w = webhookService()
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', w.service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
-  pick(h.tree, 'Webhook')
-  h.flush()
-  byText(h.tree, 'Button', /^Test it$/).props.onClick()
-  await h.settle()
+  const h = await mountCard(w.service, { kind: 'webhook' })
+  await press(h, 'Test it')
   h.unmount()
   assert.deepEqual(w.removed, [41])
 })
 
-test('Cancel waits for a tested webhook to be deleted before the list reloads', async () => {
+test('Cancel waits for a tested webhook to be deleted before the card closes', async () => {
   const w = webhookService()
   let closed = 0
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', w.service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose: () => closed++, onSaved() {}, onRun() {}, onConnections() {} })
-  pick(h.tree, 'Webhook')
-  h.flush()
-  byText(h.tree, 'Button', /^Test it$/).props.onClick()
-  await h.settle()
-  byText(h.tree, 'Button', /^Cancel$/).props.onClick()
-  await h.settle()
+  const h = await mountCard(w.service, { kind: 'webhook', onClose: () => closed++ })
+  await press(h, 'Test it')
+  await press(h, 'Cancel')
   assert.equal(closed, 0, 'closed while the draft still exists')
   w.finishRemove()
   await h.settle()
@@ -109,37 +98,33 @@ test('Cancel waits for a tested webhook to be deleted before the list reloads', 
   assert.deepEqual(w.removed, [41], 'deleted once')
 })
 
-test('a saved trigger moves to the agent chosen in the form', async () => {
+test('a saved trigger moves to the agent chosen in the card', async () => {
   const w = webhookService()
   const saved = []
   w.service.update = async (id, body) => { saved.push(body); return { id, ...body } }
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', w.service)
-  const h = mount(TriggerForm, { agents, projectId: 2, trigger: schedule(5, 1, 'check'), onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
+  const h = await mountCard(w.service, { trigger: schedule(5, 1, 'check') })
   const agent = all(h.tree, 'OptionSelect').find(n => n.props['aria-label'] === 'Agent')
   assert.equal(agent.props.items.find(i => i.value === agent.props.value).label, 'Alpha')
   agent.props.onValueChange(agent.props.items.find(i => i.label === 'Beta').value)
   h.flush()
-  byText(h.tree, 'Button', /^Save$/).props.onClick()
-  await h.settle()
+  await press(h, 'Save')
   assert.equal(saved[0].agent_id, 2)
   h.unmount()
 })
 
-test('Repeat every with no interval yet previews no day and time', async () => {
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', webhookService().service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
-  all(h.tree, 'SegmentedControl').find(s => s.props.items.some(i => i.value === 'repeat')).props.onChange('repeat')
+test('an interval with no number yet previews no day and time', async () => {
+  const h = await mountCard(webhookService().service)
+  fields(h).props.onOften('interval')
   h.flush()
-  const preview = text(h.tree)
-  assert.match(preview, /Every … min/)
-  assert.doesNotMatch(preview, /Every day at 09:00/)
+  assert.match(text(h.tree), /Every … min/)
+  assert.doesNotMatch(text(h.tree), /Every weekday at 09:00/)
   h.unmount()
 })
 
 test('two webhooks of one agent with one prompt still have their own switch labels', async () => {
   const hook = id => ({ ...schedule(id, 1, 'same'), kind: 'webhook' })
   const { TriggersView } = await loadWith('TriggersView.tsx', { list: async () => [hook(1), hook(2)], fires: async () => [] })
-  const h = mount(TriggersView, { agents, projectId: 2, initialId: null, contextAgent: null,
+  const h = mount(TriggersView, { agents, initialId: null, contextAgent: null,
     onBack() {}, onChanged() {}, onRun() {}, onConnections() {} })
   await h.settle()
   const labels = all(h.tree, 'Switch').map(s => s.props['aria-label'])
@@ -152,15 +137,13 @@ test('a fire of a deleted trigger (trigger_id null) marks no trigger failed', as
   assert.equal(latestFailures([{ turn_id: 1, trigger_id: null, status: 'failed', started_at: '2026-10-04T10:00:00Z' }]).size, 0)
 })
 
-test('At a time previews days and time, not a repeat or cron set before', async () => {
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', webhookService().service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
-  const when = () => all(h.tree, 'SegmentedControl').find(s => s.props.items.some(i => i.value === 'repeat'))
-  when().props.onChange('repeat')
+test('back to a time, the schedule previews days and time, not the interval set before', async () => {
+  const h = await mountCard(webhookService().service)
+  fields(h).props.onOften('interval')
+  fields(h).props.set({ every: 10 })
   h.flush()
-  ;[...walk(h.tree)].find(n => n.props['aria-label'] === 'How often').props.onChange({ target: { value: '10' } })
-  h.flush()
-  when().props.onChange('time')
+  assert.match(text(h.tree), /Every 10 min/)
+  fields(h).props.onOften('weekday')
   h.flush()
   assert.doesNotMatch(text(h.tree), /Every 10 min/)
   assert.match(text(h.tree), /Every weekday at 09:00/)
@@ -171,28 +154,22 @@ async function testedWebhook() {
   const w = webhookService()
   const runs = []
   w.service.test = async id => { runs.push(id); return { turn_id: 77 } }
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', w.service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
-  pick(h.tree, 'Webhook')
-  await h.settle()
-  byText(h.tree, 'Button', /^Test it$/).props.onClick()
-  await h.settle()
+  const h = await mountCard(w.service, { kind: 'webhook' })
+  await press(h, 'Test it')
   assert.deepEqual(runs, [41])
   return { w, h }
 }
 
 test('Test it then Cancel deletes the webhook that was never turned on', async () => {
   const { w, h } = await testedWebhook()
-  byText(h.tree, 'Button', /^Cancel$/).props.onClick()
-  await h.settle()
+  await press(h, 'Cancel')
   assert.deepEqual(w.removed, [41])
   h.unmount()
 })
 
-test('Turn on keeps the webhook when the form goes away', async () => {
+test('Add keeps the tested webhook when the card goes away', async () => {
   const { w, h } = await testedWebhook()
-  byText(h.tree, 'Button', /^Turn on$/).props.onClick()
-  await h.settle()
+  await press(h, 'Add')
   h.unmount()
   assert.deepEqual(w.removed, [])
 })
@@ -204,12 +181,10 @@ async function newSchedule() {
   w.service.create = async body => { created.push(body); return { id: next++, ...body } }
   w.service.update = async (id, body) => { updated.push([id, body.enabled]); return { id, ...body } }
   w.service.test = async id => { runs.push(id); return { turn_id: 9 } }
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', w.service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
-  ;[...walk(h.tree)].find(n => n.props['aria-label'] === 'Prompt').props.onChange({ target: { value: 'check' } })
+  const h = await mountCard(w.service)
+  fields(h).props.set({ prompt: 'check' })
   h.flush()
-  const test = async () => { byText(h.tree, 'Button', /^Test it$/).props.onClick(); await h.settle() }
-  return { w, h, created, updated, runs, test }
+  return { w, h, created, updated, runs, test: () => press(h, 'Test it') }
 }
 
 test('Test it on a new schedule reuses one paused trigger and deletes it on close', async () => {
@@ -224,11 +199,10 @@ test('Test it on a new schedule reuses one paused trigger and deletes it on clos
   assert.deepEqual(w.removed, [50])
 })
 
-test('Turn on after Test it keeps that one trigger', async () => {
+test('Add after Test it keeps that one trigger, on', async () => {
   const { w, h, created, updated, test } = await newSchedule()
   await test()
-  byText(h.tree, 'Button', /^Turn on$/).props.onClick()
-  await h.settle()
+  await press(h, 'Add')
   h.unmount()
   assert.equal(created.length, 1)
   assert.deepEqual(updated, [[50, true]])
@@ -236,9 +210,8 @@ test('Turn on after Test it keeps that one trigger', async () => {
 })
 
 test('Cron with no expression yet previews no day and time', async () => {
-  const { TriggerForm } = await loadWith('TriggerForm.tsx', webhookService().service)
-  const h = mount(TriggerForm, { agents, projectId: 2, onClose() {}, onSaved() {}, onRun() {}, onConnections() {} })
-  all(h.tree, 'SegmentedControl').find(s => s.props.items.some(i => i.value === 'cron')).props.onChange('cron')
+  const h = await mountCard(webhookService().service)
+  fields(h).props.onOften('cron')
   h.flush()
   assert.match(text(h.tree), /Cron …/)
   assert.doesNotMatch(text(h.tree), /Every weekday at 09:00/)

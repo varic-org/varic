@@ -1,3 +1,5 @@
+// Home's readiness strip, shown only while agents here can't run yet: an AI login and, on this
+// computer, its CLI and the sandbox.
 import { onBox } from '../../../services/agentsLocalService'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -7,7 +9,7 @@ import { agentsLocalService as service } from '../../../services/agentsLocalServ
 import type { AgentProvider, AgentScope, AgentsHealth, SandboxStatus } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
 import { fresh, peek } from './agentsCache'
-import { scopeKey } from './agentScope'
+import { providersKey, scopeKey } from './agentScope'
 import { useConnectProvider } from '../../../components/ConnectProvider'
 
 const HIDDEN = 'agents.getRunning.hidden'
@@ -32,12 +34,12 @@ export const providerTitle = (providers: AgentProvider[], shown: AgentProvider |
 
 export function GetAgentsRunning({ scope, health }: { scope: AgentScope; health: AgentsHealth | null }) {
   const [open, setOpen] = useState(!hidden())
-  const [providers, setProviders] = useState(() => peek<AgentProvider[]>(`providers:${scopeKey(scope)}`) ?? null)
+  const [providers, setProviders] = useState(() => peek<AgentProvider[]>(providersKey(scope)) ?? null)
   const [box, setBox] = useState<SandboxStatus | null>(null)
   const [error, setError] = useState('')
   const loadBox = () => service.sandbox().then(b => { setBox(b); setError('') }).catch(e => setError(extractError(e, 'Could not check the sandbox.')))
   const key = scopeKey(scope)
-  const loadProviders = () => fresh(`providers:${key}`, () => service.providers(scope))
+  const loadProviders = () => fresh(providersKey(scope), () => service.providers(scope))
     .then(setProviders).catch(() => setProviders([]))
   // Connecting here is the one connect list, for the accounts this scope's agents spend.
   const connect = useConnectProvider({
@@ -66,9 +68,9 @@ export function GetAgentsRunning({ scope, health }: { scope: AgentScope; health:
   const act = (fn: () => Promise<SandboxStatus>) => fn().then(setBox).catch(e => setError(extractError(e, 'Could not set up the sandbox.')))
   const size = `About ${box.download_mb} MB to download, ${(box.disk_mb / 1000).toFixed(1)} GB on disk.`
   const runtime = box.runtime === 'podman' ? 'Podman' : 'Docker'
-  return <Box mx="24px" mt="14px" px="16px" pt="12px" pb="4px" borderWidth="1px" borderColor="border.default" borderRadius="12px" bg="bg.subtle">
+  return <Box as="section" aria-label="Get agents running" px="16px" pt="10px" pb="2px" borderWidth="1px" borderColor="border.default" borderRadius="12px" bg="bg.subtle">
     <Flex align="center" gap="8px" pb="8px">
-      <Text flex="1" fontSize="15px" fontWeight={600}>Get agents running</Text>
+      <Text flex="1" fontSize="14px" fontWeight={600}>Get agents running</Text>
       <Button size="sm" variant="ghost" aria-label="Hide" onClick={() => { hide(); setOpen(false) }}><X size={14} /></Button>
     </Flex>
     <Step done={ready} title={providerTitle(providers, provider)}

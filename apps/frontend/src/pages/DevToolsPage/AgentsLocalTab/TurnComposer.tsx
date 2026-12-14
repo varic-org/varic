@@ -10,6 +10,7 @@ import { ModelPicker } from '../../../components/ModelPicker'
 import { useAgentModelPicker } from './agentModels'
 import { agentScope } from './agentScope'
 import { riskText, unsandboxed } from './agentOptions'
+import { setUpSandbox as prepareSandbox } from './sandboxSetup'
 import { extractError } from '../../../utils/apiError'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
 
@@ -42,11 +43,7 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
     setSettingUp(true)
     setError('')
     try {
-      let s = await service.setupSandbox()
-      for (let i = 0; i < 120 && !(s.image && s.ready) && !s.error; i++) {
-        await new Promise(r => window.setTimeout(r, 3000))
-        s = await service.sandbox()
-      }
+      const s = await prepareSandbox()
       if (s.error) setError(s.error)
       setSandboxed(Boolean(s.image && s.ready))
     } catch (e) { setError(extractError(e, 'Could not set up the sandbox.')) }

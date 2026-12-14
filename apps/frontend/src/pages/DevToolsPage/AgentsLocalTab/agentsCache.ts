@@ -14,3 +14,4 @@ export function fresh<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
 }
 
 export const remember = (key: string, value: unknown) => { store.set(key, value) }
+export const forget = (key: string) => { store.delete(key) }

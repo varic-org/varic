@@ -72,7 +72,7 @@ test('the agent forms ask for the workspace’s Slack, never project 0', async (
   const tab = read('pages/DevToolsPage/AgentsLocalTab/index.tsx')
   assert.match(tab, /<TriggerConnections key=\{projectId\} scope=\{slackScope\} \/>/)
   assert.match(tab, /workspaceId != null \? \{ workspace_id: workspaceId \}/)
-  const form = read('pages/DevToolsPage/AgentsLocalTab/TriggerForm.tsx')
+  const form = read('pages/DevToolsPage/AgentsLocalTab/triggerSlack.tsx')  // the form's and the inspector card's Slack
   assert.match(form, /service\.slack\(project \? \{ project_id: project \} : \{ workspace_id: workspace! \}, \{ channels: true, fresh \}\)/)
   assert.doesNotMatch(read('pages/DevToolsPage/AgentsLocalTab/TriggerConnections.tsx'), /project_id=\$\{projectId\}/)
 })

@@ -2,7 +2,8 @@
 // scope -- the same catalog (`listHarnesses`), the same held providers (`heldProviders`, plus the
 // team's key) and the same "whose key pays" groups. The agent adds its own rules on top: in the
 // cloud a sign-in does not count, a model on its own server runs only once it passed Test server
-// (the catalog marks it), and nothing is preselected. Picking a model picks its provider; a typed
+// (the catalog marks it), nothing is preselected (but a blank new agent starts on the first ready model, `prefill`), and there is no "provider default" row: every
+// choice names a model (R740). Picking a model picks its provider; a typed
 // id carries the provider the person named. The agent form, the template sheet, the composer and
 // "Try another model" all render `<ModelPicker {...useAgentModelPicker(…)} />`.
 import { useEffect, useState } from 'react'
@@ -42,6 +43,9 @@ interface AgentModelsArgs {
   connect?: ProviderConnect
   /** False while the picker is not drawn: nothing is fetched. */
   enabled?: boolean
+  /** With no model yet, pick the first connected model whose provider this says is ready (a blank
+   *  new agent starts on a named model, R740). */
+  prefill?: (provider: string) => boolean
 }
 
 /** Pi's thinking levels, for a model on the user's own server that Test server saw think
@@ -65,17 +69,19 @@ export async function agentChoices(projectId: number | null, workspaceId: number
 }
 
 export function useAgentModelPicker({ scope, projectId, workspaceId, value, onChange, lockProvider, disabled, size = 'sm',
-  reload = 0, connect, enabled = true }: AgentModelsArgs): ModelPickerProps {
+  reload = 0, connect, enabled = true, prefill }: AgentModelsArgs): ModelPickerProps {
   // Read fresh on every mount, and again when the hosted workspace changes (the local id does
   // not): a Claude connected elsewhere shows, another workspace's team keys do not (R622).
   const epoch = useCloudEpoch()
   const key = `choices:${scopeKey(scope)}:${projectId ?? ''}:${workspaceId ?? ''}:${epoch}`
-  const [list, setList] = useState<Listed>(() => peek<Listed>(key) ?? LOADING)
+  // Kept with the place it lists: moved to another project, the old list is never this one's.
+  const [got, setGot] = useState<{ key: string; list: Listed } | null>(null)
+  const list = got?.key === key ? got.list : peek<Listed>(key) ?? LOADING
   useEffect(() => {
     if (!enabled) return
     let live = true
     const load = () => agentChoices(projectId, workspaceId, !onBox())
-    void fresh(key, load).then(l => { if (live) setList(l) }).catch(() => {})
+    void fresh(key, load).then(l => { if (live) setGot({ key, list: l }) }).catch(() => {})
     return () => { live = false }
   }, [key, reload, enabled])
   const all = lockProvider ? list.all.filter(m => m.provider === value.provider) : list.all
@@ -92,6 +98,13 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
   useEffect(() => {
     if (enabled && pi && !value.model && first && !disabled) onChange({ ...value, model: own(first) })
   }, [pi, value.model, first?.id, disabled, enabled])
+  // Its provider's first, when one is already set (the only login here).
+  const ready = prefill && !value.model
+    ? all.find(m => (value.provider ? m.provider === value.provider : !!list.connected?.includes(m.provider))
+      && prefill(m.provider) && !m.capabilities.includes(UNTESTED)) : undefined
+  useEffect(() => {
+    if (enabled && ready && !disabled) onChange({ provider: ready.provider, model: own(ready), effort: '' })
+  }, [ready?.id, disabled, enabled])
   return { size, models: all, ariaLabel: 'Model', disabled: disabled || (!all.length && !gateway), connect,
     onlyProvider: lockProvider ? value.provider : undefined,
     connectedProviders: list.connected, providerSources: list.sources,
@@ -103,7 +116,5 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
       onChange({ provider: sel.provider ?? row?.provider ?? value.provider,
         model: sel.provider ? sel.model.slice(sel.provider.length + 1) : row ? own(row) : sel.model,
         effort: sel.model ? sel.effort ?? '' : '' })
-    },
-    inherit: pi ? undefined : { value: '', label: 'Provider default', detail: 'The provider picks its default model.',
-      unavailable: { title: 'Reasoning', body: 'Pick a model in the list to set its reasoning effort.' } } }
+    } }
 }

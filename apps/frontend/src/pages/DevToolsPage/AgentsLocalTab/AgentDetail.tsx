@@ -1,69 +1,152 @@
-import { useEffect, useState } from 'react'
-import { Button, Flex, Text } from '@varic/ui'
-import { agentsLocalService as service } from '../../../services/agentsLocalService'
-import type { LocalAgent, AgentProvider, AgentsHealth } from '../../../services/agentsLocalTypes'
+// An agent's page: the header and its tabs, the center view (Activity, Chats, Usage, Memory), and
+// the inspector on the right, where its settings change in place. A just-made agent opens on its
+// setup instead of the header and tabs, with the inspector open beside it.
+import { useEffect, useRef, useState } from 'react'
+import { Box, Button, Flex, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, Text } from '@varic/ui'
+import { agentsLocalService as service, onBox } from '../../../services/agentsLocalService'
+import type { AgentProvider, AgentsHealth, LocalAgent } from '../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { extractError } from '../../../utils/apiError'
 import { setupBlocker, setupNeeded } from './AgentSetup'
-import { AgentHome } from './AgentHome'
+import { AgentHeader } from './AgentHeader'
+import type { AgentView } from './AgentHeader'
+import { INSPECTOR_ID, TABS } from './AgentHeader'
+import { ActivityView } from './Activity'
+import { ChatList, isChat } from './ChatList'
 import { ChatView } from './ChatView'
+import { Inspector } from './Inspector'
+import { Mini } from './Inspector/Mini'
+import { pageHandle } from '../../../components/SlackConnect/useSlack'
+import { InstructionsEditor } from './InstructionsEditor'
+import { MemoryView } from './MemoryView'
+import { AgentForm } from './AgentForm'
+import { UsageView } from './UsageView'
 import { fresh, peek } from './agentsCache'
-import { agentScope, scopeKey } from './agentScope'
+import { agentKey, agentScope, providersKey, scopeKey } from './agentScope'
+
+const DETAILS = 'varic.agents.details'
+const shown = () => { try { return localStorage.getItem(DETAILS) !== 'off' } catch { return true } }
 
 interface AgentDetailProps {
   agent: LocalAgent
-  draft?: string
-  onDraftSent: () => void
   health: AgentsHealth | null
   onCheck: () => void
-  onNew: () => void
   onResetFocus: () => void
   triggers: AgentTrigger[] | null
+  agents: LocalAgent[]
+  failed: Set<number>
+  onTriggersChanged: () => Promise<void> | void
+  onRun: (agentId: number, turnId: number) => void
   onTrigger: (id: number | 'new' | null) => void
+  /** A run to open in its chat (a trigger's Test it, a Recent fire). */
   focusTurn?: number
-  onEdit: () => void
+  onSaved: (agent: LocalAgent) => void
   onRefresh: () => void
   onDelete: () => Promise<void>
   /** The workspace's name, for where it runs. */
   workspace: string
+  /** Just made: its setup is the center until it is saved, skipped or cancelled. */
+  setup?: { onSave: (patch: { name: string; instructions: string }, start: boolean) => Promise<void>; onCancel: () => void }
 }
 
-export function AgentDetail({ agent, workspace, draft, onDraftSent, health, onCheck, onResetFocus, triggers, onTrigger, focusTurn, onEdit, onRefresh, onDelete }: AgentDetailProps) {
+export function AgentDetail({ agent, agents, failed, onTriggersChanged, onRun, workspace, health, onCheck, onResetFocus, triggers, onTrigger, focusTurn, onSaved, onRefresh, onDelete, setup: settingUp }: AgentDetailProps) {
+  const [view, setView] = useState<AgentView>(focusTurn ? 'chats' : 'activity')
   const [chat, setChat] = useState<number | null>(null)
+  const [runId, setRunId] = useState<number | null>(null)
+  const [chats, setChats] = useState<number | null>(null)
+  const [details, setDetails] = useState(() => !!settingUp || shown())
   const scope = agentScope(agent)
   const key = scopeKey(scope)
-  const [providers, setProviders] = useState(() => peek<AgentProvider[]>(`providers:${key}`) ?? null)
+  // Kept with the place it lists: moved to another project, null until that project's arrive.
+  const [got, setGot] = useState<{ key: string; providers: AgentProvider[] } | null>(null)
+  const providers = got?.key === key ? got.providers : peek<AgentProvider[]>(providersKey(scope)) ?? null
   const [checked, setChecked] = useState('')
+  const [recheck, setRecheck] = useState(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const keep = useRef<HTMLButtonElement>(null)
+  // What opened a sub-view (Edit instructions, Memory), to return focus to on the way back.
+  const opener = useRef<HTMLElement | null>(null)
+  // Opened from Home, the rail or its setup: focus lands on its name, not the page's top.
+  const isNew = !!settingUp
+  useEffect(() => { if (!isNew) heading.current?.focus() }, [isNew])
   useEffect(() => {
     let live = true
-    fresh(`providers:${key}`, () => service.providers(scope)).then(ps => { if (live) setProviders(ps) })
+    fresh(providersKey(scope), () => service.providers(scope)).then(ps => { if (live) setGot({ key, providers: ps }) })
       .catch(e => { if (live) setError(extractError(e, 'Could not load providers.')) })
     return () => { live = false }
-  }, [key])
+  }, [key, recheck])
   useEffect(() => {
-    if (focusTurn) service.getTurn(focusTurn).then(t => setChat(t.session)).catch(() => setChat(null))
+    let live = true
+    fresh(agentKey('chats', agent), () => service.sessions(agent.id)).then(r => { if (live) setChats(r.filter(isChat).length) }).catch(() => {})
+    return () => { live = false }
+  }, [agent.id, agent.last_turn?.session])
+  useEffect(() => {
+    if (focusTurn) service.getTurn(focusTurn).then(t => { setView('chats'); setChat(t.session) }).catch(() => setChat(null))
   }, [focusTurn])
   const setup = setupNeeded(agent, providers, health)
   const blocked = providers ? setupBlocker(setup) : 'Checking this agent’s login…'
-  const home = () => { setChat(null); onResetFocus() }
+  const go = (v: AgentView) => { setView(v); setChat(null); setRunId(null); onResetFocus() }
+  const into = (v: AgentView) => { opener.current = document.activeElement as HTMLElement | null; go(v) }
+  const backOut = () => {
+    go('activity')
+    const to = opener.current
+    window.setTimeout(() => (to?.isConnected ? to : heading.current)?.focus())
+  }
+  const openChat = (session: number) => { setView('chats'); setChat(session) }
+  const toggleDetails = () => setDetails(d => { try { localStorage.setItem(DETAILS, d ? 'off' : 'on') } catch { /* private window */ } return !d })
   const remove = async () => {
     try { await onDelete() } catch (e) { setError(extractError(e, 'Could not delete the agent.')) }
   }
+  const folder = agent.workdir.split(/[\\/]/).filter(Boolean).pop()
+  const openFolder = async () => {
+    const r = await window.varic?.openFolder?.(agent.workdir).catch(() => null)
+    if (r && !r.ok) setError(r.error || 'Could not open the folder.')
+  }
+  const mine = triggers ?? []
+  const check = () => { onCheck(); setRecheck(n => n + 1); setChecked('just now') }
+
+  const center = view === 'activity'
+    ? <Box flex="1" minH="0" overflowY="auto" position="relative"><ActivityView agent={agent} triggers={mine} blocked={blocked} runId={runId} onRun={setRunId}
+      onChat={openChat} onTrigger={id => onTrigger(id)} onRefresh={onRefresh} /></Box>
+    : view === 'usage' ? <UsageView agent={agent} onOpen={openChat} onRun={id => { setView('activity'); setRunId(id) }} />
+    : view === 'instructions' ? <InstructionsEditor agent={agent} onSaved={onSaved} onClose={backOut} />
+    : view === 'memory' ? <MemoryView agent={agent} onStarted={s => { openChat(s); onRefresh() }} />
+    : chat === null
+      ? <ChatList agent={agent} triggers={triggers} blocked={blocked} onOpen={openChat} onCount={setChats}
+        onStarted={s => { openChat(s); onRefresh() }} />
+      : <ChatView key={chat} agent={agent} session={chat} blocked={blocked} focusTurn={focusTurn} triggers={triggers}
+        onBack={() => go('chats')} onNew={() => go('chats')} onTrigger={id => onTrigger(id)} onRefresh={onRefresh} />
 
   return <Flex direction="column" h="100%" minH="0">
-    {confirmDelete && <Flex gap="10px" align="center" m="12px 32px 0" p="10px 14px" bg="danger.subtle" borderRadius="10px" role="alertdialog">
-      <Text flex="1" fontSize="13.5px">Delete {agent.name} and all its chats?</Text>
-      <Button size="sm" variant="danger" onClick={() => void remove()}>Delete</Button>
-      <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>Keep it</Button>
-    </Flex>}
+    <Modal open={confirmDelete} onOpenChange={o => { if (!o) setConfirmDelete(false) }} size="sm" initialFocusEl={() => keep.current}>
+      <ModalHeader><ModalTitle>Delete {agent.name} and all its chats?</ModalTitle></ModalHeader>
+      <ModalBody><Text fontSize="13.5px" color="fg.muted">{agent.working ? 'It is working now. Stop its run first, then delete it.'
+        : 'Its work already in your repo stays there.'}</Text></ModalBody>
+      <ModalFooter>
+        <Button ref={keep} variant="ghost" onClick={() => setConfirmDelete(false)}>Keep it</Button>
+        <Button variant="danger" disabled={agent.working > 0} onClick={() => { setConfirmDelete(false); void remove() }}>Delete</Button>
+      </ModalFooter>
+    </Modal>
     {error && <Text m="12px 32px 0" role="alert" fontSize="13px" color="danger.solid">{error}</Text>}
-    {chat === null
-      ? <AgentHome agent={agent} workspace={workspace} draft={draft} setup={setup} checked={checked} blocked={blocked} triggers={triggers} onTrigger={onTrigger}
-        onOpen={setChat} onStarted={s => { setChat(s); onRefresh() }} onDraftSent={onDraftSent} onEdit={onEdit} onDelete={() => setConfirmDelete(true)}
-        onCheck={() => { onCheck(); setChecked('just now') }} />
-      : <ChatView key={chat} agent={agent} session={chat} blocked={blocked} focusTurn={focusTurn} triggers={triggers} onBack={home} onNew={home}
-        onTrigger={id => onTrigger(id)} onRefresh={onRefresh} />}
+    <Flex flex="1" minH="0" direction={{ base: 'column', lg: 'row' }}>
+      <Flex direction="column" flex="1" minW="0" minH="0">
+        {settingUp ? <AgentForm agent={agent} details={details} onDetails={toggleDetails} onSave={settingUp.onSave} onCancel={settingUp.onCancel} /> : <>
+        <AgentHeader agent={agent} view={view} chats={chats} details={details} onView={go} onMessage={() => go('chats')}
+          sub={view === 'memory' ? { title: 'Memory', onBack: backOut } : view === 'instructions' ? { title: 'Edit instructions', onBack: backOut } : undefined}
+          headingRef={heading} onDetails={toggleDetails} onMemory={() => into('memory')} onInstructions={() => into('instructions')} onDelete={() => setConfirmDelete(true)}
+          onOpenFolder={window.varic?.openFolder && folder && !onBox() ? () => void openFolder() : undefined} />
+        <Flex role={TABS.some(([k]) => k === view) ? 'tabpanel' : undefined} aria-label={TABS.find(([k]) => k === view)?.[1]}
+          direction="column" flex="1" minH="0">{center}</Flex></>}
+      </Flex>
+      <Box id={INSPECTOR_ID} w={details ? { base: '100%', lg: '360px', xl: '420px' } : '56px'} display={details ? 'block' : { base: 'none', lg: 'block' }}
+        flexShrink={0} overflowY="auto" position="relative" borderLeftWidth={{ base: 0, lg: '1px' }} borderTopWidth={{ base: '1px', lg: 0 }} borderColor="border.default" bg="bg.subtle">
+        {details ? <Inspector agent={agent} triggers={triggers} agents={agents} failed={failed} onTriggersChanged={onTriggersChanged} onRun={onRun} providers={providers} health={health} setup={setup} checked={checked} workspace={workspace} isNew={isNew}
+          onCheck={check} onSaved={onSaved} onInstructions={() => into('instructions')} onTriggers={() => onTrigger(null)}
+          onMemory={() => into('memory')} onDelete={() => setConfirmDelete(true)} />
+          : <Mini agent={agent} triggers={mine} bot={pageHandle()} ready={!setup} onOpen={() => { toggleDetails(); window.setTimeout(() => document.querySelector<HTMLElement>(`[aria-controls="${INSPECTOR_ID}"]`)?.focus()) }} />}
+      </Box>
+    </Flex>
   </Flex>
 }

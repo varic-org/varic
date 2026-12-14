@@ -6,6 +6,7 @@ import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { proactiveLabel } from './proactiveSchedule'
 import { triggerLabel } from './triggerPresentation'
 import { pageHandle } from '../../../components/SlackConnect/useSlack'
+import { slackOrigin } from './runRows'
 
 export const clock = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
@@ -16,18 +17,22 @@ export function Spinner() {
     css={{ '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }} />
 }
 
+// The text is fg.default on every tone (a tone's solid on its own subtle is under 4.5:1 in some
+// palettes); the icon and the border carry the tone.
 const TONES = {
-  done: { bg: 'accent.subtle', color: 'accent.solid', borderColor: 'accent.solid/30' },
-  working: { bg: 'bg.canvas', color: 'accent.solid', borderColor: 'accent.solid/30' },
-  queued: { bg: 'info.subtle', color: 'info.solid', borderColor: 'info.solid/40' },
-  failed: { bg: 'danger.subtle', color: 'danger.solid', borderColor: 'danger.solid/30' },
+  done: { bg: 'accent.subtle', icon: 'accent.solid', borderColor: 'accent.solid/30' },
+  working: { bg: 'bg.canvas', icon: 'accent.solid', borderColor: 'accent.solid/30' },
+  queued: { bg: 'info.subtle', icon: 'info.solid', borderColor: 'info.solid/40' },
+  failed: { bg: 'danger.subtle', icon: 'danger.solid', borderColor: 'danger.solid/30' },
+  stopped: { bg: 'bg.hover', icon: 'fg.muted', borderColor: 'border.default' },
 } as const
 
 export function StatusChip({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
+  const { icon: color, ...look } = TONES[tone]
   const icon = tone === 'done' ? <Check size={13} /> : tone === 'working' ? <Spinner />
     : tone === 'queued' ? <Clock size={13} /> : <X size={13} />
   return <Flex as="span" align="center" gap="6px" h="22px" px="9px" borderRadius="full" borderWidth="1px"
-    fontSize="12px" fontWeight={600} flexShrink={0} {...TONES[tone]}>{icon}{children}</Flex>
+    fontSize="12px" fontWeight={600} flexShrink={0} color="fg.default" {...look}><Flex as="span" color={color}>{icon}</Flex>{children}</Flex>
 }
 
 export function SourceChip({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
@@ -35,10 +40,7 @@ export function SourceChip({ icon, children }: { icon?: ReactNode; children: Rea
     borderColor="border.default" color="fg.default" fontFamily="mono" fontSize="11px" whiteSpace="nowrap" overflow="hidden">{icon}{children}</Flex>
 }
 
-export function slackOrigin(origin: string) {
-  const m = origin.match(/^Slack\s+(#[^·]+|DM)(?:\s*·\s*(.*))?$/)
-  return m ? { channel: m[1].trim(), who: m[2] ?? '' } : null
-}
+export { slackOrigin }
 
 export const SCHEDULED_CHECK = 'Scheduled check'
 

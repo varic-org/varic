@@ -67,37 +67,38 @@ export function AgentSources({ scope, value, disabled, onChange }: Props) {
         const access = r.database ? 'read' : accessOf(value, id)
         const problem = r.problem
         const line = problem || (on && access === 'change') ? `agent-source-${id}` : undefined
-        return <Box key={id} px="16px" py="10px" minH="52px" borderTopWidth="1px" borderColor="border.subtle">
-          <Flex align="center" gap="12px">
+        return <Box key={id} px="16px" py="6px">
+          <Flex align="center" gap="10px">
             <Box flex="1" minW="0">
               <Checkbox aria-describedby={line} checked={on} disabled={disabled} onChange={c => toggle(id, c)} alignItems="center">
-                <Text truncate fontSize="14px" fontWeight={500} color={on ? 'fg.default' : 'fg.muted'}>
-                  {r.name}{(r.database || r.host) && <Text as="span" fontWeight={400} color="fg.muted">
-                    {r.database && ` · ${DATABASE_TAG}`}{r.host && ` · ${r.host}`}</Text>}
-                </Text>
+                <Box minW="0">
+                  <Text truncate fontSize="13.5px" fontWeight={500} color={on ? 'fg.default' : 'fg.muted'}>{r.name}</Text>
+                  {(r.database || r.host) && <Text truncate fontSize="11.5px" color="fg.muted">
+                    {[r.database && DATABASE_TAG, r.host].filter(Boolean).join(' · ')}</Text>}
+                </Box>
               </Checkbox>
             </Box>
-            <Box w="132px" flexShrink={0}>
+            <Box w="140px" flexShrink={0}>
               {r.database
-                ? <Text px="10px" fontSize="13px" color="fg.muted" aria-label={`${r.name} access: ${DATABASE_ACCESS}`}>{DATABASE_ACCESS}</Text>
+                ? <Text px="10px" fontSize="12.5px" color="fg.muted" aria-label={`${r.name} access: ${DATABASE_ACCESS}`}>{DATABASE_ACCESS}</Text>
                 : <OptionSelect size="sm" aria-label={`${r.name} access`} items={ACCESS} value={access} disabled={disabled || !on}
                   onValueChange={v => onChange(setAccess(value, id, v as Access))} />}
             </Box>
           </Flex>
           {problem
-            ? <Flex id={line} align="center" gap="4px" ml="24px" fontSize="12.5px" color="warning.solid">
+            ? <Flex id={line} align="center" gap="4px" ml="26px" fontSize="12.5px" color="warning.solid">
               {problemLine(problem)} ·
               <Button variant="link" size="sm" fontSize="12.5px" color="warning.solid" onClick={() => navigate(sourcesHref(Number(r.id)))}>
                 {FIX} ›</Button>
             </Flex>
-            : line && <Text id={line} ml="24px" fontSize="12.5px" color="fg.muted">{CHANGE_NOTE}</Text>}
+            : line && <Text id={line} ml="26px" fontSize="12px" color="fg.muted">{CHANGE_NOTE}</Text>}
         </Box>
       })}
     </Box>
-    <Box bg="bg.subtle" px="16px" py="12px" borderTopWidth="1px" borderColor="border.subtle">
+    <Box px="16px" py="10px">
       <Checkbox checked={value.ids === null} disabled={disabled} onChange={on => onChange(includeLater(value, all, on))}>
         <Box>
-          <Text fontSize="14px" fontWeight={500}>Include sources connected later</Text>
+          <Text fontSize="13.5px">Include sources connected later</Text>
           <Text fontSize="12.5px" color="fg.muted">{value.ids === null ? LATER_ON : LATER_OFF}</Text>
         </Box>
       </Checkbox>

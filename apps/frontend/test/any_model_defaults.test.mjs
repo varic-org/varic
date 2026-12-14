@@ -140,6 +140,6 @@ test('the get-running card names the default, else counts the logins', () => {
 test('creating an agent preselects no vendor', () => {
   // A workspace key is added in the one connect list (`components/ConnectProvider`), which
   // stages nothing until a card is chosen.
-  const form = read('../src/pages/DevToolsPage/AgentsLocalTab/AgentForm.tsx')
+  const form = read('../src/pages/DevToolsPage/AgentsLocalTab/Inspector/ModelSection.tsx')
   assert.doesNotMatch(form, /: ps\[0\]\?\.id \?\? ''/)
 })

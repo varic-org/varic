@@ -34,18 +34,19 @@ export const setupBlocker = (s: Setup | null) =>
     : `Install the ${ENGINE[s.harness]} to message this agent`
 
 function Notice({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return <Flex gap="14px" maxW="720px" p="20px 22px" bg="bg.subtle" borderWidth="1px" borderColor="warning.solid/30" borderRadius="12px">
-    <Flex align="center" justify="center" w="36px" h="36px" flexShrink={0} borderRadius="9px" bg="warning.subtle" color="warning.solid">{icon}</Flex>
-    <Flex direction="column" gap="10px" minW="0" flex="1">
-      <Text fontSize="16px" fontWeight={600}>{title}</Text>
+  return <Flex role="note" gap="10px" mx="8px" p="10px 12px" bg="warning.subtle" borderWidth="1px" borderColor="warning.solid/30" borderRadius="10px">
+    <Box color="warning.solid" pt="2px" flexShrink={0}>{icon}</Box>
+    <Flex direction="column" gap="8px" minW="0" flex="1" fontSize="12.5px" lineHeight="1.45">
+      <Text fontWeight={600} color="warning.solid">{title}</Text>
       {children}
     </Flex>
   </Flex>
 }
 
-interface AgentSetupProps { agent: LocalAgent; setup: Setup; checked: string; onEdit: () => void; onCheck: () => void }
+interface AgentSetupProps { agent: LocalAgent; setup: Setup; checked: string; onCheck: () => void }
 
-export function AgentSetup({ agent, setup, checked, onEdit, onCheck }: AgentSetupProps) {
+/** Why this agent can't run yet, with its fix (R614). Switching to another provider is the model picker above it. */
+export function AgentSetup({ agent, setup, checked, onCheck }: AgentSetupProps) {
   const scope = agentScope(agent)
   const connect = useConnectProvider({
     projectId: 'project_id' in scope ? scope.project_id : null,
@@ -53,42 +54,30 @@ export function AgentSetup({ agent, setup, checked, onEdit, onCheck }: AgentSetu
     onProviders: onCheck,
   })
   const where = agent.project_id !== null ? 'project' : 'workspace'
-  if (setup.kind === 'login' && setup.server) return <Notice icon={<Lock size={16} />} title={`This ${where} has no server connected`}>
-    <Text color="fg.muted" fontSize="14px">This agent runs on your own server, so it can’t run yet. Connect it and pass Test server once, and every agent in this {where} can use it.</Text>
-    <Flex gap="8px" wrap="wrap">
-      <Button onClick={() => void connect.connect('endpoint')}>Connect your server</Button>
-    </Flex>
-    <Text fontSize="12.5px" color="fg.muted">Or switch this agent to a provider this {where} is already signed in to, in{' '}
-      <Button variant="link" size="sm" fontSize="12.5px" textDecoration="underline" onClick={onEdit}>Edit</Button>.</Text>
+  if (setup.kind === 'login' && setup.server) return <Notice icon={<Lock size={14} />} title={`This ${where} has no server connected`}>
+    <Text>This agent runs on your own server, so it can’t run yet. Connect it and pass Test server once, and every agent in this {where} can use it. Or pick a model this {where} is signed in to.</Text>
+    <Box><Button size="sm" onClick={() => void connect.connect('endpoint')}>Connect your server</Button></Box>
     {connect.dialog}
   </Notice>
-  if (setup.kind === 'choose') return <Notice icon={<Lock size={16} />} title="This agent has no provider chosen">
-    <Text color="fg.muted" fontSize="14px">The default model here is on a provider this agent won’t follow by itself, so it can’t run yet. Pick the provider this agent runs on.</Text>
-    <Flex gap="8px" wrap="wrap">
-      <Button onClick={onEdit}>Pick a provider</Button>
-    </Flex>
+  if (setup.kind === 'choose') return <Notice icon={<Lock size={14} />} title="This agent has no model chosen">
+    <Text>The default model here is on a provider this agent won’t follow by itself, so it can’t run yet. Pick the model it runs on above.</Text>
   </Notice>
-  if (setup.kind === 'login') return <Notice icon={<Lock size={16} />} title={`This ${where} has no ${setup.provider.replace(/^an? /, '')} login`}>
-    <Text color="fg.muted" fontSize="14px">Agents bill every turn to their {where}’s login, so this one can’t run yet. Sign in once and every agent in this {where} can use it.</Text>
-    <Flex gap="8px" wrap="wrap">
-      <Button onClick={() => void (agent.provider ? connect.connect(agent.provider) : connect.connectAny())}>Connect {setup.provider}</Button>
-    </Flex>
+  if (setup.kind === 'login') return <Notice icon={<Lock size={14} />} title={`This ${where} has no ${setup.provider.replace(/^an? /, '')} login`}>
+    <Text>Agents bill every turn to their {where}’s login, so this one can’t run yet. Sign in once and every agent in this {where} can use it. Or pick a model this {where} is signed in to.</Text>
+    <Box><Button size="sm" onClick={() => void (agent.provider ? connect.connect(agent.provider) : connect.connectAny())}>Connect {setup.provider}</Button></Box>
     {connect.dialog}
-    <Text fontSize="12.5px" color="fg.muted">Or switch this agent to a provider this {where} is already signed in to, in{' '}
-      <Button variant="link" size="sm" fontSize="12.5px" textDecoration="underline" onClick={onEdit}>Edit</Button>.</Text>
   </Notice>
   const command = INSTALL[setup.harness]
-  return <Notice icon={<Terminal size={16} />} title={`The ${ENGINE[setup.harness]} isn’t installed`}>
-    <Text color="fg.muted" fontSize="14px">{VENDOR[setup.harness]} run on the {ENGINE[setup.harness]} on this computer. varic looked on your PATH and didn’t find it. Install it in a terminal, then check again.</Text>
-    <Flex gap="8px" align="stretch">
-      <Box flex="1" minW="0" px="12px" py="9px" bg="bg.hover" borderWidth="1px" borderColor="border.default" borderRadius="8px"
-        fontFamily="mono" fontSize="13px" overflowX="auto" whiteSpace="nowrap">{command}</Box>
+  return <Notice icon={<Terminal size={14} />} title={`The ${ENGINE[setup.harness]} isn’t installed`}>
+    <Text>{VENDOR[setup.harness]} run on the {ENGINE[setup.harness]} on this computer. varic looked on your PATH and didn’t find it. Install it in a terminal, then check again.</Text>
+    <Flex gap="6px" align="stretch">
+      <Box flex="1" minW="0" px="8px" py="5px" bg="bg.canvas" borderWidth="1px" borderColor="border.default" borderRadius="6px"
+        fontFamily="mono" fontSize="12px" overflowX="auto" whiteSpace="nowrap">{command}</Box>
       <CopyButton text={command} variant="outline" />
     </Flex>
     <Flex gap="8px" align="center" wrap="wrap">
-      <Button onClick={onCheck}><RefreshCw size={14} />Check again</Button>
-      <Button variant="outline" onClick={onEdit}>Switch provider</Button>
-      {checked && <Text fontSize="12.5px" color="fg.muted">Last checked {checked}</Text>}
+      <Button size="sm" onClick={onCheck}><RefreshCw size={13} />Check again</Button>
+      {checked && <Text color="fg.muted">Last checked {checked}</Text>}
     </Flex>
   </Notice>
 }

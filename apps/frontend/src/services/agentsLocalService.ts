@@ -23,6 +23,9 @@ export const agentsLocalService = {
     api.patch(`/api/agents/${id}/sessions/${session}/`, { title }).then(r => r.data),
   deleteChat: (id: number, session: number): Promise<void> =>
     api.delete(`/api/agents/${id}/sessions/${session}/`).then(() => undefined),
+  /** Every chat's turns, newest first; `limit` pages it, `before` (a turn id) reads older ones. */
+  agentTurns: (id: number, page: { limit?: number; before?: number } = {}): Promise<AgentTurn[]> =>
+    api.get(`/api/agents/${id}/turns/`, { params: page }).then(r => r.data),
   sessionTurns: (id: number, session: number): Promise<AgentTurn[]> =>
     api.get(`/api/agents/${id}/turns/`, { params: { session } }).then(r => r.data),
   retryTurn: (id: number): Promise<SentMessage> =>

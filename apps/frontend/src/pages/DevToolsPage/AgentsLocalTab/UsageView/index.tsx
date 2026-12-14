@@ -11,10 +11,10 @@ import { compact, cost } from './format'
 
 const RANGES = [7, 30, 90].map(d => ({ value: String(d), label: `${d} days` }))
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone
-const TILES = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' } as const
+const TILES = { display: 'flex', flexWrap: 'wrap', columnGap: '48px', rowGap: '16px' } as const
 
-export function UsageView({ agent, onOpen }: { agent: LocalAgent; onOpen: (session: number) => void }) {
-  const [days, setDays] = useState(30)
+export function UsageView({ agent, onOpen, onRun }: { agent: LocalAgent; onOpen: (session: number) => void; onRun: (turn: number) => void }) {
+  const [days, setDays] = useState(7)
   const [report, setReport] = useState<AgentUsageReport | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -27,17 +27,17 @@ export function UsageView({ agent, onOpen }: { agent: LocalAgent; onOpen: (sessi
       .catch(e => { if (current) setError(extractError(e, 'Could not read the usage.')) })
     return () => { current = false }
   }, [agent.id, days, attempt])
-  return <Box flex="1" minH="0" overflowY="auto" px="32px" py="14px">
-    <Flex direction="column" gap="14px" maxW="1040px">
+  return <Box flex="1" minH="0" overflowY="auto" position="relative" px="32px" pt="20px" pb="32px">
+    <Flex direction="column" gap="28px" maxW="1040px">
       <Flex align="center" gap="12px">
-        <Text fontSize="13px" color="fg.muted" flex="1">What {agent.name} used over the last {days} days, from every run that finished.</Text>
+        <Text as="h2" fontSize="15px" fontWeight={600} flex="1">Usage</Text>
         <SegmentedControl size="sm" semantics="radio" aria-label="Range" items={RANGES} value={String(days)} onChange={v => setDays(Number(v))} />
       </Flex>
       {error && <Flex role="alert" align="center" gap="10px" p="12px 14px" borderWidth="1px" borderColor="danger.solid/30" bg="danger.subtle"
         borderRadius="10px" fontSize="13px" color="danger.solid"><TriangleAlert size={16} /><Text flex="1">{error}</Text>
         <Button size="sm" variant="outline" onClick={() => setAttempt(a => a + 1)}>Try again</Button></Flex>}
       {!report && !error && <Flex direction="column" gap="14px" aria-busy="true">
-        <Box {...TILES}>{[0, 1, 2, 3].map(i => <Skeleton key={i} h="92px" borderRadius="10px" />)}</Box>
+        <Box {...TILES}>{[0, 1, 2, 3].map(i => <Skeleton key={i} h="56px" w="120px" borderRadius="8px" />)}</Box>
         <Skeleton h="230px" borderRadius="10px" />
       </Flex>}
       {report && (report.totals.runs === 0
@@ -56,7 +56,7 @@ export function UsageView({ agent, onOpen }: { agent: LocalAgent; onOpen: (sessi
           </Box>
           <DailyChart daily={report.daily} />
           <Breakdowns report={report} />
-          <RecentRuns runs={report.recent} onOpen={onOpen} />
+          <RecentRuns runs={report.recent} onOpen={r => r.turn_id ? onRun(r.turn_id) : onOpen(r.session)} />
         </>)}
     </Flex>
   </Box>

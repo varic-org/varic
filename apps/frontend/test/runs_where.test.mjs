@@ -1,6 +1,6 @@
 // Where an agent runs is the first fact about it: asked first on the desktop app ("Run in the
-// cloud" / "Run on this computer"), a fixed fact on the web, a badge on its header and on every
-// row of the list. Keys say whose they are, and a sign-in (Claude subscription, ChatGPT sign-in)
+// cloud" / "Run on this computer"), a fixed fact on the web, the heading of its group in the list,
+// and a locked "Runs on" row in its page's details (R612 as amended: no badge per row or header). Keys say whose they are, and a sign-in (Claude subscription, ChatGPT sign-in)
 // is offered on this computer only — every cloud surface says so instead of hiding it.
 //
 // Run: node --test apps/frontend/test/runs_where.test.mjs
@@ -41,51 +41,65 @@ test('a new agent on the desktop app asks first: in the cloud or on this compute
   assert.doesNotMatch(text(tree), /For the team|Just me/)
 })
 
-async function tab(where, more = {}) {
+async function tab(where, more = {}, act = async () => {}) {
   const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, {
     ...teamModules(where), ...registry,
     '../../../hooks/useActiveWorkspaceId': { useActiveWorkspace: () => ({ id: 4, name: 'Acme' }) },
+    '../WorkspaceSettings/teamOpen': { openTeam: async path => { opened.push(path); return '' } },
     ...more,
-    '../../../services/agentsLocalService': { agentsLocalService: { listAgents: async () => [], health: async () => ({}) }, onBox: () => where !== 'app' },
+    '../../../services/agentsLocalService': { agentsLocalService: { listAgents: async () => [], health: async () => ({}), providers: async () => [],
+      templates: async () => [], sandbox: () => new Promise(() => {}) }, onBox: () => where !== 'app' },
     '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => [], fires: async () => [] } },
   })
   const h = mount(AgentsLocalTab, { projectId: 0 })
   await h.settle()
+  await act(h)
   h.unmount()
   return h.tree
 }
+const opened = []
+const home = h => ofKind(h.tree, 'Home')[0].props
 
-test('the app asks where a first agent runs; the web makes cloud agents, with no banner over the page', async () => {
+test('the tab lands on Home; New agent and a ready-made agent’s Use ask where it runs first on the app, and go straight on on the web', async () => {
   const app = await tab('app')
-  assert.equal(ofKind(app, 'RunsChoice').length, 1)
-  assert.equal(ofKind(app, 'AgentList')[0].props.own, 'computer')
-  const web = await tab('web')
+  assert.equal(ofKind(app, 'Home').length, 1)
+  assert.equal(ofKind(app, 'AgentList').length, 0, 'no rail on Home')
+  assert.equal(ofKind(app, 'Home')[0].props.own, 'computer')
+  const asked = await tab('app', {}, async h => { home(h).onNew(); await h.settle() })
+  assert.equal(ofKind(asked, 'RunsChoice').length, 1)
+  const here = await tab('app', {}, async h => { home(h).onUse('pr-reviewer'); await h.settle()
+    ofKind(h.tree, 'RunsChoice')[0].props.onPick('computer'); await h.settle() })
+  assert.equal(ofKind(here, 'TemplateGallery')[0].props.initial, 'pr-reviewer', 'this computer: its setup sheet here')
+  opened.length = 0
+  await tab('app', {}, async h => { home(h).onUse('pr-reviewer'); await h.settle()
+    ofKind(h.tree, 'RunsChoice')[0].props.onPick('cloud'); await h.settle() })
+  assert.deepEqual(opened, ['/devtools?tab=agents&new=team&template=pr-reviewer'], 'the cloud: the hosted page opens on its setup')
+  const web = await tab('web', {}, async h => { home(h).onNew(); await h.settle() })
   assert.equal(ofKind(web, 'RunsChoice').length, 0)
-  assert.equal(ofKind(web, 'AgentList')[0].props.own, 'cloud')
   const gallery = ofKind(web, 'TemplateGallery')[0]
   assert.deepEqual([gallery.props.runs, gallery.props.workspace], ['cloud', 'Acme'], 'the gallery’s header says it')
+  const asking = await tab('web', { 'react-router-dom': { useNavigate: () => () => {}, useSearchParams: () => [new URLSearchParams('new=team&template=release-notes')] } })
+  assert.equal(ofKind(asking, 'TemplateGallery')[0].props.initial, 'release-notes', 'asked from the app: the hosted page opens on it')
   const src = read('pages/DevToolsPage/AgentsLocalTab/runsWhere.tsx')
   assert.doesNotMatch(src, /RunsFact/, 'the full-width card above the header is gone')
 })
 
-test('every row in the list carries where it runs; an empty group says so in one line', async () => {
+test('the list groups agents under where they run; rows carry no badge; an empty group says so in one line', async () => {
   const { AgentList } = await load(`${DIR}AgentList.tsx`)
-  const base = { selectedId: null, loading: false, connections: false, triggers: false, triggerCount: 0, triggerTotal: 0,
+  const base = { agentTriggers: [], selectedId: null, loading: false, connections: false, triggers: false, triggerCount: 0, triggerTotal: 0,
     failed: false, onConnections() {}, onTriggers() {}, onSelect() {}, onNew() {} }
   const agent = { id: 3, name: 'Fixer', instructions: '', working: 0, last_turn: null }
   const app = mount(AgentList, { ...base, agents: [agent], own: 'computer', team: { kind: 'ready', rows: [{ id: 9, name: 'Triage' }], data: null } }).tree
-  assert.deepEqual(ofKind(app, 'AgentRailRow').map(r => r.props.runs), ['computer'])
-  assert.deepEqual(ofKind(app, 'RunsTag').map(r => r.props.runs), ['cloud'], 'the team’s rows say cloud')
+  assert.deepEqual(ofKind(app, 'Group').map(g => g.props.title), ['Runs in the cloud', 'Runs on this computer'])
+  assert.equal(ofKind(app, 'AgentRailRow').length, 1)
+  assert.doesNotMatch(text(app), /This computer$|Cloud$/m, 'no badge on a row')
   const empty = mount(AgentList, { ...base, agents: [], own: 'computer', team: { kind: 'ready', rows: [], data: null } }).tree
   assert.match(text(empty), /None yet\. A cloud agent runs on the workspace’s workers/)
   assert.match(text(empty), /None yet\. An agent here is yours alone/)
-  const { AgentRailRow } = await load(`${DIR}AgentRailRow.tsx`)
-  assert.equal(ofKind(mount(AgentRailRow, { agent, runs: 'cloud', selected: false, onSelect() {} }).tree, 'RunsTag')[0].props.runs, 'cloud')
-  const { RunsTag } = await load(`${DIR}runsWhere.tsx`, registry)
-  assert.equal(mount(RunsTag, { runs: 'computer' }).tree.props['aria-label'], 'Runs on this computer')
+  assert.doesNotMatch(read('pages/DevToolsPage/AgentsLocalTab/runsWhere.tsx'), /RunsTag/, 'the row badge is gone')
 })
 
-test('the header: a chip after the title, one muted line under it; a cloud agent with no box says why there', async () => {
+test('the gallery and template sheet: a chip after the title, one muted line under it; a cloud agent with no box says why there', async () => {
   const boxes = { current: [] }
   const navigated = []
   const { RunsBadge, RunsDetail } = await load(`${DIR}runsWhere.tsx`, { ...registry,
@@ -116,17 +130,17 @@ test('the header: a chip after the title, one muted line under it; a cloud agent
   await boxed.settle()
   assert.doesNotMatch(text(boxed.tree), /No worker yet/)
 
-  for (const page of ['AgentHome.tsx', 'AgentForm.tsx', 'TemplateGallery/index.tsx', 'TemplateGallery/SetupSheet.tsx']) {
+  for (const page of ['TemplateGallery/index.tsx', 'TemplateGallery/SetupSheet.tsx']) {
     const src = read(`pages/DevToolsPage/AgentsLocalTab/${page}`)
     assert.match(src, /<RunsBadge runs=\{[^}]+\} \/>/, page)
     assert.match(src, /<RunsDetail runs=/, page)
   }
 })
 
-test('a cloud agent is never offered a sign-in, and its form says why', async () => {
+test('a cloud agent is never offered a sign-in, and its Model says why', async () => {
   const svc = read('services/agentsLocalService.ts')
   assert.match(svc, /\.filter\(p => !\(onBox\(\) && p\.sign_in\)\)/)
-  const form = read('pages/DevToolsPage/AgentsLocalTab/AgentForm.tsx')
+  const form = read('pages/DevToolsPage/AgentsLocalTab/Inspector/ModelSection.tsx')
   assert.match(form, /\{cloud && <Text[^>]*>\{SIGN_IN_CLOUD_NOTE\}<\/Text>\}/)
 })
 
@@ -178,6 +192,6 @@ test('in the app, "Run in the cloud" names the hosted workspace, never this comp
   const app = await tab('app', {
     '../../../hooks/useActiveWorkspaceId': { useActiveWorkspace: () => ({ id: 4, name: 'local’s workspace' }) },
     '../../../auth/useCloudAccount': { hasCloudAccount: () => true, useCloudAccount: () => ({ workspace: 'Hosted Co' }) },
-  })
+  }, async h => { home(h).onNew(); await h.settle() })
   assert.deepEqual(ofKind(app, 'RunsChoice').map(c => c.props.workspace), ['Hosted Co'])
 })

@@ -1,12 +1,12 @@
 // Where an agent runs — the first fact about it. A cloud agent lives on the Varic server and runs
 // on the workspace's boxes; one on this computer is the person's own and runs here. Asked first
-// when an agent is made (only the desktop app can offer both), a chip after its title with one
-// line under it, a tag on its row, and fixed once made.
+// when an agent is made (only the desktop app can offer both), the heading of its group in the list,
+// a locked row in its page's details, and fixed once made.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Box, Button, Flex, Grid, HelpPopover, Text } from '@varic/ui'
 import type { BadgeTone } from '@varic/ui'
-import { Cloud, Laptop } from '@varic/ui/icons'
+import { ChevronLeft, Cloud, Laptop } from '@varic/ui/icons'
 import { boxesApi } from '../../../services/devtoolsService/boxesApi'
 
 export type Runs = 'cloud' | 'computer'
@@ -24,23 +24,28 @@ export const FIXED_HELP = 'Where an agent runs is set when it’s made and can�
 export const NO_BOX = 'No worker yet — add one in Workers'
 export const BOXES_PATH = '/devtools?tab=runner'
 
-/** The two answers, big, the cloud first; nothing preselected. Only the desktop app asks. */
+/** The two answers, the cloud first; nothing preselected. Only the desktop app asks. */
 export function RunsChoice({ workspace, onPick, onCancel }: { workspace: string; onPick: (r: Runs) => void; onCancel: () => void }) {
-  return <Box borderWidth="1px" borderColor="border.default" borderRadius="14px" p="18px" bg="bg.subtle" role="group" aria-label="Where does this agent run?">
-    <Text fontWeight={600} fontSize="16px" mb="12px">Where does this agent run?</Text>
+  return <Box role="group" aria-label="Where does this agent run?">
+    <Button variant="ghost" size="sm" px="6px" ml="-6px" mb="14px" color="fg.muted" fontWeight="normal" onClick={onCancel}>
+      <ChevronLeft size={14} aria-hidden />Agents</Button>
+    <Text as="h1" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">Where does this agent run?</Text>
+    <Text fontSize="14px" color="fg.muted" mt="4px" mb="20px">Pick one to continue.</Text>
     <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap="12px">
       {(['cloud', 'computer'] as const).map(r => {
         const { Icon, choice, hint } = RUNS[r]
-        return <Button key={r} variant="outline" h="auto" p="18px" display="flex" flexDirection="column" alignItems="flex-start" gap="8px"
-          whiteSpace="normal" textAlign="left" borderRadius="12px" bg="bg.canvas" onClick={() => onPick(r)}>
-          <Flex align="center" justify="center" w="40px" h="40px" borderRadius="10px" bg="accent.subtle" color="accent.solid"><Icon size={22} aria-hidden /></Flex>
-          <Text fontSize="16px" fontWeight={600}>{choice}</Text>
-          <Text fontSize="13px" fontWeight="normal" color="fg.muted">{hint(workspace)}</Text>
+        return <Button key={r} variant="outline" h="auto" p="16px" display="flex" flexDirection="column" alignItems="flex-start" gap="4px"
+          whiteSpace="normal" textAlign="left" borderRadius="12px" bg="bg.canvas" fontWeight="normal"
+          _hover={{ borderColor: 'accent.solid' }} onClick={() => onPick(r)}>
+          <Flex align="center" gap="8px"><Icon size={16} aria-hidden /><Text fontSize="15px" fontWeight={600}>{choice}</Text></Flex>
+          <Text fontSize="13px" color="fg.muted">{hint(workspace)}</Text>
         </Button>
       })}
     </Grid>
-    <Text fontSize="12.5px" color="fg.muted" mt="10px">{FIXED_HELP}</Text>
-    <Flex justify="flex-end" mt="6px"><Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button></Flex>
+    <Flex align="center" justify="space-between" gap="12px" mt="14px">
+      <Text fontSize="12.5px" color="fg.muted">{FIXED_HELP}</Text>
+      <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+    </Flex>
   </Box>
 }
 
@@ -77,11 +82,4 @@ export function RunsDetail({ runs, workspace, workspaceId = null }: { runs: Runs
     <Text fontSize="12.5px" color="fg.muted">{RUNS[runs].hint(workspace)}</Text>
     {noBox && <Button variant="link" size="sm" fontSize="12.5px" color="warning.solid" onClick={() => navigate(BOXES_PATH)}>{NO_BOX}</Button>}
   </Flex>
-}
-
-/** The small badge on a list row. */
-export function RunsTag({ runs }: { runs: Runs }) {
-  const { Icon, short, fact } = RUNS[runs]
-  return <Flex as="span" display="inline-flex" align="center" gap="3px" flexShrink={0} px="5px" borderRadius="4px" bg="bg.hover"
-    color="fg.muted" fontSize="11px" fontWeight={500} lineHeight="18px" aria-label={fact} title={fact}><Icon size={11} aria-hidden />{short}</Flex>
 }

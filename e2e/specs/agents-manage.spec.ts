@@ -1,4 +1,4 @@
-// Agents on this computer, after they exist: edit one, a taken name, pause and delete a trigger,
+// Agents on this computer, after they exist: edit one in place, a taken name, pause and delete a trigger,
 // rename and delete a chat.
 import { expect } from 'e2e-engine'
 import type { Page } from '@playwright/test'
@@ -9,7 +9,8 @@ const FIXED_HELP =
   'To move one, make a new agent there.'
 const BRIEF = 'Answer in as few words as possible.'
 
-async function chat(page: Page, prompt: string) {
+async function chat(page: Page, name: string, prompt: string) {
+  await page.getByRole('button', { name: `Message ${name}` }).click()
   await page.getByRole('textbox', { name: 'Start a new chat' }).fill(prompt)
   await page.getByRole('button', { name: 'Start chat' }).click()
   await expect(page.getByText('done', { exact: true }).first()).toBeVisible({ timeout: 90_000 })
@@ -17,7 +18,7 @@ async function chat(page: Page, prompt: string) {
 
 test.describe('Agents manage', () => {
   test(
-    'Edit → new instructions and Internet access off → Save changes: the header shows them and Edit again shows Internet access off',
+    'Edit → new instructions → Save; Internet access off in the details: both show, and stay after a reload',
     {
       tag: ['@regression'],
       annotation: { type: 'case', description: 'AGENTS-EDIT-AGENT-001' },
@@ -26,26 +27,25 @@ test.describe('Agents manage', () => {
       const name = unique('Editor')
       await newAgent(page, goto, app, name, BRIEF)
       later(() => deleteAgent(page, goto, name))
-      await page.getByRole('button', { name: 'Edit', exact: true }).click()
-      await expect(page.getByRole('heading', { level: 1, name: `Edit ${name}` })).toBeVisible()
-      const net = page.getByRole('switch', { name: 'Internet access' })
-      await expect(net).toBeChecked()
+      const details = page.getByRole('complementary', { name: 'Capabilities' })
+      await details.getByRole('button', { name: 'Edit', exact: true }).click()
+      await expect(page.getByRole('heading', { level: 2, name: 'Edit instructions' })).toBeVisible()
       await page.getByRole('textbox', { name: 'Instructions' }).fill('Summarise what changed today.')
-      await net.press('Space')
-      await expect(net).not.toBeChecked()
-      await page.getByRole('button', { name: 'Save changes' }).click()
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(details.getByText('Summarise what changed today.', { exact: true })).toBeVisible({ timeout: 15_000 })
 
-      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 15_000 })
-      await expect(
-        page.getByText('Summarise what changed today. · repo', { exact: true }),
-      ).toBeVisible()
-      await expect(railAgent(page, name)).toContainText('Summarise what changed today.')
-      await page.getByRole('button', { name: 'Edit', exact: true }).click()
-      await expect(page.getByRole('switch', { name: 'Internet access' })).not.toBeChecked()
-      await expect(page.getByRole('textbox', { name: 'Instructions' })).toHaveValue(
-        'Summarise what changed today.',
-      )
-      await page.getByRole('button', { name: 'Cancel' }).click()
+      const net = details.getByRole('switch', { name: 'Internet access' })
+      await expect(net).toBeChecked()
+      // The switch shows off while it saves: reload only once the server has it.
+      const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && /\/api\/agents\/\d+\/$/.test(new URL(r.url()).pathname))
+      await net.press('Space')
+      expect((await saved).ok()).toBe(true)
+      await expect(details).toContainText('no internet', { timeout: 15_000 })
+
+      await page.reload()
+      await railAgent(page, name).click()
+      await expect(details.getByRole('switch', { name: 'Internet access' })).not.toBeChecked({ timeout: 15_000 })
+      await expect(details.getByText('Summarise what changed today.', { exact: true })).toBeVisible()
     },
   )
 
@@ -65,11 +65,13 @@ test.describe('Agents manage', () => {
         `This workspace already has an agent named "${taken}". Pick another name.`,
         { timeout: 15_000 },
       )
-      await expect(page.getByRole('heading', { level: 1, name: 'New agent' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Create agent' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Set up' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Save and start' })).toBeVisible()
       await expect(railAgent(page, name)).toHaveCount(1)
       await expect(railAgent(page, taken)).toHaveCount(0)
+      // Nothing was saved to it, so Cancel takes the new agent back.
       await page.getByRole('button', { name: 'Cancel' }).click()
+      await expect(railAgent(page, 'Untitled agent')).toHaveCount(0, { timeout: 15_000 })
     },
   )
 
@@ -85,15 +87,22 @@ test.describe('Agents manage', () => {
       later(() => deleteAgent(page, goto, name))
       // A second trigger stays, so the Triggers page keeps its list (and Recent fires) after
       // the first is deleted — with none left it shows only "No triggers yet".
+      // Each is added from the agent's Starts when: Add trigger → Schedule (every weekday at 09:00).
+      const details = page.getByRole('complementary', { name: 'Capabilities' })
       for (const word of ['LIME', 'KIWI']) {
-        await railAgent(page, name).click()
-        await page.getByRole('button', { name: 'Add trigger' }).click()
-        await page.getByRole('textbox', { name: 'Prompt' }).fill(`Reply with only the word ${word}.`)
-        await page.getByRole('button', { name: 'Turn on' }).click()
-        await expect(page.getByRole('heading', { level: 1, name: 'Triggers' })).toBeVisible({
+        await details.getByRole('button', { name: 'Add trigger' }).click()
+        await page.getByRole('menuitem', { name: /^On a schedule Every/ }).click()
+        await details.getByRole('textbox', { name: 'Prompt' }).fill(`Reply with only the word ${word}.`)
+        await details.getByRole('button', { name: 'Add', exact: true }).click()
+        await expect(details.getByText('Added: Every weekday at 09:00. It is on.')).toBeVisible({
           timeout: 15_000,
         })
+        await details.getByRole('button', { name: 'Done' }).click()
       }
+      await page.getByRole('button', { name: /^Triggers \d+ on$/ }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Triggers' })).toBeVisible({
+        timeout: 15_000,
+      })
       const sentence = `Every weekday at 09:00, run ${name} with “Reply with only the word KIWI.”`
       const row = page.getByRole('button', { name: sentence })
       await expect(row).toHaveCount(1, { timeout: 15_000 })
@@ -122,7 +131,7 @@ test.describe('Agents manage', () => {
 
       await page.getByRole('button', { name: sentence }).click()
       await page.getByRole('button', { name: 'Delete trigger' }).click()
-      const confirm = page.getByRole('alertdialog', { name: 'Delete this trigger?' })
+      const confirm = page.getByRole('dialog', { name: 'Delete this trigger?' })
       await expect(confirm.getByRole('button', { name: 'Keep it' })).toBeVisible()
       await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
       await expect(page.getByRole('button', { name: sentence })).toHaveCount(0, {
@@ -146,8 +155,8 @@ test.describe('Agents manage', () => {
       const title = `Fruit check ${unique('t')}`
       await newAgent(page, goto, app, name, BRIEF)
       later(() => deleteAgent(page, goto, name))
-      await chat(page, 'Name a fruit.')
-      await page.getByRole('button', { name: `${name} · all chats` }).click()
+      await chat(page, name, 'Name a fruit.')
+      await page.getByRole('button', { name: 'All chats' }).click()
       await expect(page.getByRole('tab', { name: 'Chats 1' })).toBeVisible({ timeout: 15_000 })
 
       await page
@@ -214,9 +223,10 @@ test.describe('Agents manage', () => {
       await expect(page.getByText('Runs on this computer', { exact: true }).first()).toBeVisible()
       await page.getByRole('button', { name: 'About Where it runs' }).click()
       await expect(page.getByText(FIXED_HELP).first()).toBeVisible()
-      for (const rail of [railAgent(page, name), railAgent(page, 'General')]) {
-        await expect(rail).toContainText('This computer')
-      }
+      // Said once, by the group: no badge on each row (R612 as amended).
+      const group = page.getByRole('heading', { level: 3, name: 'Runs on this computer' })
+      await expect(group).toBeVisible()
+      await expect(railAgent(page, name)).not.toContainText('This computer')
     },
   )
 })

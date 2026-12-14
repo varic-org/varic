@@ -2,22 +2,10 @@ import { useState } from 'react'
 import { Box, Button, Grid, Text } from '@varic/ui'
 import { Check, ChevronDown, ChevronRight, X } from '@varic/ui/icons'
 import type { AgentStep } from '../../../services/agentsLocalTypes'
-import { elapsed, payloadText } from './turnPresentation'
+import { LABELS, elapsed, payloadText, summarize } from './turnPresentation'
 import { Spinner } from './threadParts'
 
 interface StepRowProps { step: AgentStep; result?: AgentStep; next?: AgentStep; working: boolean }
-const LABELS: Record<string, string> = { bash: 'run', powershell: 'run', shell: 'run', command_execution: 'run', grep: 'search',
-  web_search: 'search', read: 'read', write: 'edit', edit: 'edit', file_change: 'edit', find: 'list', ls: 'list' }
-const SHELL = /^"?[^"\s]*(powershell|pwsh|cmd|bash|sh)(\.exe)?"?\s+(-Command|-c|\/c)\s+/i
-
-function summarize(args: unknown): string {
-  if (!args || typeof args !== 'object') return String(args ?? '')
-  const a = args as { command?: unknown; changes?: { path?: string; kind?: string }[]; path?: string; pattern?: string }
-  if (typeof a.command === 'string') return a.command.replace(SHELL, '').replace(/^(["'])(.*)\1$/s, '$2')
-  if (Array.isArray(a.changes)) return a.changes.map(c => `${c.path?.split(/[\\/]/).pop() ?? 'file'}${c.kind ? ` (${c.kind})` : ''}`).join(', ')
-  if (a.path || a.pattern) return [a.pattern && `"${a.pattern}"`, a.path].filter(Boolean).join(' in ')
-  return Object.values(a).map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' · ')
-}
 const CODE = { as: 'pre', m: 0, p: '10px 12px', bg: 'bg.hover', borderWidth: '1px', borderColor: 'border.default', borderRadius: '8px',
   fontFamily: 'mono', fontSize: '12px', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxH: '320px', overflowY: 'auto' } as const
 const SECTION = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'fg.subtle' } as const

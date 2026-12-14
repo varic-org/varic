@@ -28,7 +28,8 @@ test('while agents and triggers load, the rail does not say there are no trigger
     '../../../services/agentsTriggerService': { agentsTriggerService: { list: never, fires: never } },
   })
   const tab = mount(AgentsLocalTab, { projectId: 2 })
-  assert.equal([...walk(tab.tree)].find(n => kind(n) === 'AgentList').props.triggerTotal, null)
+  assert.match(text(tab.tree), /Loading agents…/)
+  assert.equal([...walk(tab.tree)].some(n => kind(n) === 'Home'), false, 'Home never says "nothing yet" before the list is read')
   tab.unmount()
 })
 
@@ -40,11 +41,15 @@ test('a chat nobody typed says what started it', async () => {
   assert.equal(startedBy({ origin: '', trigger_id: 7 }, [daily]), 'a trigger')
 })
 
-test('the rules card lets the interval control wrap under its label', async () => {
-  const { RulesCard } = await load(`${DIR}RulesCard.tsx`)
-  const tree = mount(RulesCard, { rules: [], proactive: '', tz: '', disabled: false, onChange() {} }).tree
-  const row = [...walk(tree)].find(n => kind(n) === 'Flex' && /Scheduled check/.test(text(n)) && all(n, 'SegmentedControl').length)
+test('the Scheduled check fits the 320px details pane: a fixed-width select that wraps under its label', async () => {
+  const { ScheduledCheck } = await load(`${DIR}RulesCard.tsx`)
+  const tree = mount(ScheduledCheck, { proactive: '', tz: '', disabled: false, onChange() {} }).tree
+  const row = [...walk(tree)].find(n => kind(n) === 'Flex' && /Scheduled check/.test(text(n)) && all(n, 'OptionSelect').length)
   assert.equal(row.props.wrap, 'wrap')
+  const how = all(row, 'OptionSelect')[0]
+  assert.equal(how.props['aria-label'], 'How often')
+  assert.deepEqual(how.props.items.map(i => i.label), ['Off', 'Hourly', 'Every 4h', 'Daily', 'Custom'])
+  assert.equal(all(tree, 'SegmentedControl').length, 0, 'five segments clipped "Custom" in the pane')
 })
 
 const queued = (id) => ({ id, status: 'queued', prompt: 'hi', started_at: null, ended_at: null })
@@ -158,8 +163,8 @@ test('the app page lists the team’s agents apart from this computer’s; the c
   assert.ok(group(app, 'Runs on this computer'), 'this computer’s group')
   const cloud = group(app, 'Runs in the cloud')
   assert.ok(cloud, 'a cloud group for the team’s agents')
-  const triage = [...walk(cloud)].find(n => kind(n) === 'Button' && /Triage/.test(text(n)))
-  triage.props.onClick()
+  const triage = [...walk(cloud)].find(n => kind(n) === 'TeamRailRow' && n.props.agent.name === 'Triage')
+  triage.props.onOpen()
   assert.deepEqual(opened, [9])
   const offline = mount(AgentList, { ...base, own: 'computer',
     team: { kind: 'unavailable', text: 'Team agents appear when you’re back online.', reason: '' } }).tree

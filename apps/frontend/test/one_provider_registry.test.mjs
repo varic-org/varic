@@ -145,8 +145,8 @@ test('the guard fires on a hand-rolled list', () => {
   assert.ok(providerLists(sample).length > 0)
 })
 
-test('the agent form connects in place through the dialog, then reloads its models', () => {
-  const form = read('pages/DevToolsPage/AgentsLocalTab/AgentForm.tsx')
+test('an agent’s Model connects in place through the dialog, then reloads its models', () => {
+  const form = read('pages/DevToolsPage/AgentsLocalTab/Inspector/ModelSection.tsx')
   assert.match(form, /useConnectProvider\(/)
   assert.match(form, /connect\.connectAny\(\)/)
   assert.match(form, /\{connect\.dialog\}/)

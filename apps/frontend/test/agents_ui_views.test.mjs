@@ -1,3 +1,5 @@
+// The Agents tab's views: the composer and permissions chip, a new agent's setup, the rail, the header,
+// chats and turns. The details pane is agents_ui_inspector.test.mjs.
 // Run: node --test apps/frontend/test/agents_ui_views.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,6 +9,7 @@ import { teamModules } from '../test-support/team_modules.mjs'
 import { agentModels } from '../test-support/agent_picker.mjs'
 
 globalThis.window ??= globalThis
+const never = () => new Promise(() => {})
 const DIR = fileURLToPath(new URL('../src/pages/DevToolsPage/AgentsLocalTab/', import.meta.url))
 // The hosted app runs every project on its box; the desktop app runs them on this computer.
 let box = false
@@ -45,30 +48,9 @@ test('Run commands says where commands run: the sandbox, else the box user on cl
   assert.match(chip(agent(), true), BOXED)
   assert.match(chip(agent(), false), /with your access/)
   assert.match(chip(agent({ sandbox: false }), true), /with your access/)
-  const form = async (a, health) => [...walk(await agentForm({ projectId: a.project_id, agent: a }, [], health))]
-    .find(n => n.props.label === 'Run commands').props.desc
-  assert.match(await onBox(() => form(agent(), STOPPED)), BOXED)
-  assert.match(await onBox(() => form(agent({ sandbox: false }))), /as the worker’s own user/)
-  assert.match(await form(agent()), BOXED)
-  assert.match(await form(agent(), STOPPED), /with your access/)
-  assert.match(await form(agent({ sandbox: false })), /with your access/)
-})
-
-test('the sandbox footer says a turn stops when its sandbox cannot start', async () => {
-  assert.match(text(await agentForm({ projectId: 2, agent: agent() })), /Docker sandbox, or the turn stops if it can’t start/)
-  assert.match(text(await onBox(() => agentForm({ projectId: 2, agent: agent() }))), /project’s worker, or the turn stops if it can’t start/)
 })
 
 test('while health loads, nothing claims or denies a sandbox', async () => {
-  const service = { health: () => new Promise(() => {}), providers: async () => [], models: async () => ({ models: [] }) }
-  const { AgentForm } = await load(`${DIR}AgentForm.tsx`, shared(service, {
-    '../../../services/devtoolsService': { devtoolsService: { listProjects: async () => [] } },
-  }))
-  const h = mount(AgentForm, { projectId: 2, agent: agent(), onSave: async () => {}, onClose() {} })
-  await h.settle()
-  const run = [...walk(h.tree)].find(n => n.props.label === 'Run commands').props.desc
-  assert.equal(run, 'Tests, git, scripts')
-  assert.doesNotMatch(text(h.tree), /Not sandboxed yet/)
   const { PermissionsChip } = await load(`${DIR}ComposerSettings.tsx`, shared())
   const chip = mount(PermissionsChip, { agent: agent(), sandboxed: null, disabled: false, onChange: async () => {} }).tree
   assert.doesNotMatch(text(chip), /with your access|aren’t sandboxed/)
@@ -78,113 +60,75 @@ test('while health loads, nothing claims or denies a sandbox', async () => {
   assert.doesNotMatch(text(composer.tree), /Not sandboxed yet/)
 })
 
-const READY = { image: true, ready: true, runtime: 'docker', message: '' }
-const STOPPED = { image: true, ready: false, runtime: 'docker', message: 'Docker is installed but not running.' }
-async function agentForm(props, projects = [], sandbox = READY, more = {}, modules = {}) {
-  const service = { health: async () => ({ sandbox }),
-    providers: async () => [], models: async () => ({ models: [] }), ...more }
-  const { AgentForm } = await load(`${DIR}AgentForm.tsx`, shared(service, {
-    '../../../services/devtoolsService': { devtoolsService: { listProjects: async () => projects } }, ...modules,
-  }))
-  const h = mount(AgentForm, { onSave: async () => {}, onClose() {}, ...props })
-  await h.settle()
-  return h.tree
-}
 
-test('an agent on a gateway cannot be saved with no model: nothing is picked for it, and every turn would be refused', async () => {
-  const registry = await loadTs('../src/providers/registry.ts')
-  const gw = registry.REGISTRY.find(p => p.live_models)
-  const login = { providers: async () => [{ id: gw.id, label: gw.label, harness: gw.harness }], sandbox: async () => READY }
-  const form = model => agentForm({ projectId: 2, agent: agent({ provider: gw.id, model }) }, [], READY, login,
-    { '../../../providers/registry': registry })
-  const none = await form('')
-  assert.equal(byText(none, 'Button', /^Save changes$/).props.disabled, true)
-  assert.match(text(none), new RegExp(`Choose the ${gw.label} model this agent runs on\\.`))
-  const picked = await form('z-ai/glm-5.3')
-  assert.equal(byText(picked, 'Button', /^Save changes$/).props.disabled, false)
-  assert.doesNotMatch(text(picked), /model this agent runs on/)
-})
-
-test('the project list holds only projects that run where this app runs agents', async () => {
-  const projects = [{ id: 1, name: 'Varic', execution_mode: 'local' }, { id: 2, name: 'todo', execution_mode: 'local' },
-    { id: 3, name: 'agents-demo', execution_mode: 'cloud' }]
-  const names = async projectId => all(await agentForm({ projectId }, projects), 'OptionSelect').find(n => n.props['aria-label'] === 'Project').props.items.map(i => i.label)
-  assert.deepEqual(await onBox(() => names(3)), ['Its own folder', 'agents-demo'])
-  assert.deepEqual(await names(2), ['Its own folder', 'Varic', 'todo'])
-})
-
-test('with the sandbox off the form does not promise one', async () => {
-  const tree = await agentForm({ projectId: 2, agent: agent({ sandbox: false }) })
-  assert.doesNotMatch(text(tree), /Runs in a Docker sandbox/)
-  const internet = [...walk(tree)].find(n => n.props.label === 'Internet access')
-  assert.doesNotMatch(internet.props.desc, /from its sandbox/)
-  assert.match(text(await agentForm({ projectId: 2, agent: agent() })), /Runs in a Docker sandbox/)
-})
-
-test('the rules card says rules can be worked around and the sandbox is the wall', async () => {
-  const { RulesCard } = await load(`${DIR}RulesCard.tsx`, shared())
-  const said = text(mount(RulesCard, { rules: [], proactive: '', tz: '', disabled: false, onChange() {} }).tree)
-  assert.match(said, /Rules match commands as written, so an agent can get around them/)
-  assert.match(said, /The sandbox is what keeps an agent in\./)
-})
-
-test('with Docker stopped the form warns like the composer and promises no sandbox', async () => {
-  const stopped = text(await agentForm({ projectId: 2, agent: agent() }, [], STOPPED))
-  assert.match(stopped, /Not sandboxed yet/)
-  assert.match(stopped, /not running/)
-  assert.doesNotMatch(stopped, /Runs in a Docker sandbox/)
-  assert.doesNotMatch(text(await agentForm({ projectId: 2, agent: agent() })), /Not sandboxed yet/)
-})
-
-test('an agent with no folder has no Open folder and no dangling separator', async () => {
+test('an agent with no folder, or a folder on the box, has no Open folder', async () => {
   globalThis.varic = { openFolder: async () => ({ ok: true }) }
-  const { AgentHome } = await load(`${DIR}AgentHome.tsx`, shared({ sessions: async () => [] }))
-  const home = a => {
-    const h = mount(AgentHome, { agent: a, setup: null, checked: '', blocked: '', triggers: [], onTrigger() {}, onOpen() {},
-      onStarted() {}, onDraftSent() {}, onEdit() {}, onCheck() {}, onDelete() {} })
-    h.unmount()  // its chat polling
-    return h.tree
+  const { AgentDetail } = await load(`${DIR}AgentDetail.tsx`, shared({ providers: async () => [], sessions: async () => [] }))
+  const header = a => {
+    const h = mount(AgentDetail, { agent: a, workspace: 'Acme', health: null, triggers: [], onCheck() {}, onResetFocus() {},
+      onTrigger() {}, onSaved() {}, onRefresh() {}, onDelete: async () => {} })
+    h.unmount()
+    return all(h.tree, 'AgentHeader')[0].props
   }
-  const cloud = await onBox(() => home(agent({ workdir: '' })))
-  assert.equal(byText(cloud, 'Button', /Open folder/), undefined)
-  assert.doesNotMatch(text(byText(cloud, 'Text', /No brief yet/)), /·/)
-  assert.equal(byText(await onBox(() => home(agent({ workdir: '/home/box/repo' }))), 'Button', /Open folder/), undefined,
-    'a path on the box is not on this computer')
-  assert.ok(byText(home(agent()), 'Button', /Open folder/))
+  assert.equal((await onBox(() => header(agent({ workdir: '' })))).onOpenFolder, undefined)
+  assert.equal((await onBox(() => header(agent({ workdir: '/home/box/repo' })))).onOpenFolder, undefined, 'a path on the box is not on this computer')
+  assert.equal(typeof header(agent()).onOpenFolder, 'function')
   delete globalThis.varic
 })
 
 test('many agents scroll inside the rail instead of squeezing', async () => {
   const { AgentList } = await load(`${DIR}AgentList.tsx`, shared())
   const agents = Array.from({ length: 12 }, (_, i) => agent({ id: i + 1, name: `Agent ${i + 1}` }))
-  const tree = mount(AgentList, { agents, selectedId: null, loading: false, connections: false, onConnections() {}, triggerCount: 0,
+  const tree = mount(AgentList, { agents, agentTriggers: [], selectedId: null, loading: false, connections: false, onConnections() {}, triggerCount: 0,
     triggerTotal: 0, failed: false, triggers: false, onTriggers() {}, onSelect() {}, onNew() {}, own: 'computer' }).tree
   const list = [...walk(tree)].find(n => n.props.overflowY === 'auto')
   assert.equal(all(list, 'AgentRailRow').length, 12)
   assert.notEqual(list.props.minH, '0', 'a list with no floor gets no height when the rail is short')
   assert.equal(byText(tree, 'Button', /New agent/).props.flexShrink, 0)
   const { AgentRailRow } = await load(`${DIR}AgentRailRow.tsx`, shared())
-  assert.equal(mount(AgentRailRow, { agent: agent(), runs: 'computer', selected: false, onSelect() {} }).tree.props.flexShrink, 0, 'a flex row shrinks unless told not to')
+  const row = mount(AgentRailRow, { agent: agent(), triggers: [], selected: false, onSelect() {} }).tree
+  assert.equal(mount(row.type, row.props).tree.props.flexShrink, 0, 'a flex row shrinks unless told not to')
 })
 
-test('trigger chips on an agent’s page have their own accessible names', async () => {
-  const hook = id => ({ id, agent_id: 3, agent_name: 'Fixer', kind: 'webhook', enabled: id === 1, config: { prompt: 'same' } })
-  const { AgentHome } = await load(`${DIR}AgentHome.tsx`, shared({ sessions: async () => [] }))
-  const h = mount(AgentHome, { agent: agent(), setup: null, checked: '', blocked: '', triggers: [hook(1), hook(2)], onTrigger() {}, onOpen() {},
-    onStarted() {}, onDraftSent() {}, onEdit() {}, onCheck() {}, onDelete() {} })
-  h.unmount()
-  const names = all(h.tree, 'Button', /^Webhook/).map(b => b.props['aria-label'])
-  assert.equal(names.length, 2)
-  assert.equal(new Set(names).size, 2, names.join(' | '))
-  assert.ok(names.every(n => /trigger \d/.test(n)), names.join(' | '))
+test('a rail row says what starts the agent, in one line', async () => {
+  const { startsWhen } = await load(`${DIR}AgentRailRow.tsx`, shared())
+  const sched = (id, enabled = true) => ({ id, kind: 'schedule', enabled, config: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], time: '09:00' } })
+  assert.equal(startsWhen(agent(), []), 'Only when you message it')
+  assert.equal(startsWhen(agent({ name: 'General' }), []), 'Answers anything · only when you message it')
+  assert.equal(startsWhen(agent(), [sched(1)]), 'Every weekday at 09:00')
+  assert.equal(startsWhen(agent(), [sched(1, false), sched(2)]), 'Every weekday at 09:00 · paused · +1')
+  assert.match(startsWhen(agent({ proactive: '0 * * * *' }), []), /^Scheduled check · hourly/)
+})
+
+test('the header: Activity, Chats and Usage tabs, Message, and More only for an agent you made', async () => {
+  const { AgentHeader } = await load(`${DIR}AgentHeader.tsx`, shared())
+  const views = []
+  const head = a => mount(AgentHeader, { agent: a, view: 'activity', chats: 3, details: true, onView: v => views.push(v), onMessage() {},
+    onDetails() {}, onMemory() {}, onDelete() {} }).tree
+  const tree = head(agent())
+  const tabs = all(tree, 'SegmentedControl')[0].props
+  assert.equal(tabs.semantics, 'tabs', 'the design system’s tabs: roving focus, arrow keys')
+  assert.deepEqual(tabs.items.map(t => t.label), ['Activity', 'Chats 3', 'Usage'])
+  assert.equal(tabs.value, 'activity')
+  tabs.onChange('chats')
+  assert.deepEqual(views, ['chats'])
+  assert.ok(all(tree, 'Button').find(b => b.props['aria-label'] === 'Message Fixer'))
+  assert.ok([...walk(tree)].some(n => n.props['aria-label'] === 'More actions'))
+  assert.equal([...walk(head(agent({ name: 'General' })))].some(n => n.props['aria-label'] === 'More actions'), false)
+  const toggle = [...walk(tree)].find(n => n.props['aria-label'] === 'Hide capabilities').props
+  assert.equal(toggle['aria-expanded'], true)
+  assert.equal(toggle['aria-controls'], 'agent-details', 'names the pane even while it is collapsed')
+  const closed = [...walk(mount(AgentHeader, { agent: agent(), view: 'activity', chats: 3, details: false, onView() {}, onMessage() {},
+    onDetails() {}, onMemory() {}, onDelete() {} }).tree)].find(n => n.props['aria-label'] === 'Show capabilities').props
+  assert.equal(closed['aria-expanded'], false)
+  assert.equal(closed['aria-controls'], 'agent-details')
 })
 
 test('a slow unfiltered load does not replace the chats a search found', async () => {
   let land
   const sessions = (_id, q) => q ? Promise.resolve([]) : new Promise(r => { land = r })
-  const { AgentHome } = await load(`${DIR}AgentHome.tsx`, shared({ sessions }))
-  const h = mount(AgentHome, { agent: agent({ id: 77 }), setup: null, checked: '', blocked: '', triggers: [], onTrigger() {}, onOpen() {},
-    onStarted() {}, onDraftSent() {}, onEdit() {}, onCheck() {}, onDelete() {} })
+  const { ChatList } = await load(`${DIR}ChatList.tsx`, shared({ sessions }))
+  const h = mount(ChatList, { agent: agent({ id: 77 }), blocked: '', triggers: [], onOpen() {}, onStarted() {}, onCount() {} })
   try {
     await new Promise(r => setTimeout(r, 10))
     ;[...walk(h.tree)].find(n => n.props['aria-label'] === 'Search chats').props.onChange({ target: { value: 'bug' } })
@@ -252,18 +196,81 @@ test('a turn names the model that ran, not the default it asked for', async () =
 
 test('deleting an agent names the work it leaves in the repo', async () => {
   const kept = [{ path: 'C:\\code\\todo\\.varic\\worktrees\\3-1', branch: 'varic/3-1' }, { path: null, branch: 'varic/3-2' }]
-  const service = { listAgents: async () => [agent()], health: async () => ({}), deleteAgent: async () => kept }
+  const service = { listAgents: async () => [agent()], health: async () => ({}), deleteAgent: async () => kept, usage: never, providers: async () => [],
+    templates: async () => [], sandbox: never, sessions: async () => [] }
   const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, shared(service, {
     '../../../services/agentsLocalService': { agentsLocalService: service, onBox: () => box },
     '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => [], fires: async () => [] } },
   }))
   const h = mount(AgentsLocalTab, { projectId: 2 })
   await h.settle()
+  all(h.tree, 'Home')[0].props.onOpen(3)
+  await h.settle()
   await all(h.tree, 'AgentDetail')[0].props.onDelete()
   await h.settle()
   h.unmount()
   const said = text(h.tree)
   assert.match(said, /worktrees\\3-1 \(branch varic\/3-1\), branch varic\/3-2\./)
+})
+
+test('Start blank makes "Untitled agent N" where it was asked and opens its setup; Save and start, Skip for now and Cancel end it', async () => {
+  const calls = []
+  let rows = [agent({ id: 1, name: 'General' }), agent({ id: 5, name: 'untitled agent', project_id: 9 })]
+  let triggers = []
+  const service = { health: async () => ({}), usage: never, providers: async () => [], templates: async () => [], sandbox: never, sessions: async () => [],
+    listAgents: async () => rows,
+    createAgent: async input => { calls.push(['create', input]); const a = agent({ ...input, id: 40 + calls.length }); rows = [...rows, a]; return a },
+    updateAgent: async (id, patch) => { calls.push(['update', id, patch]); return agent({ ...rows.find(a => a.id === id), ...patch }) },
+    startTurn: async (id, prompt) => { calls.push(['run', id, prompt]); return { session: 1 } },
+    deleteAgent: async id => { calls.push(['delete', id]); rows = rows.filter(a => a.id !== id); return [] } }
+  const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, shared(service, {
+    '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => triggers, fires: async () => [] } },
+  }))
+  const h = mount(AgentsLocalTab, { projectId: 2 })
+  try {
+  await h.settle()
+  const blank = async () => {
+    (all(h.tree, 'Home')[0] ?? all(h.tree, 'AgentList')[0]).props.onNew()
+    await h.settle()
+    all(h.tree, 'TemplateGallery')[0].props.onBlank()
+    await h.settle()
+    return all(h.tree, 'AgentDetail')[0]
+  }
+  let page = await blank()
+  const [, made] = calls[0]
+  assert.equal(made.name, 'Untitled agent 2', 'names are unique in the workspace, any case')
+  assert.equal(made.project_id, 2)
+  assert.equal(made.model, '', 'its model is picked in its inspector')
+  assert.equal(page.props.agent.id, 41)
+  assert.ok(page.props.setup, 'it opens on its setup')
+  assert.equal(all(h.tree, 'AgentList')[0].props.selectedId, 41, 'the rail has it selected')
+  await page.props.setup.onSave({ name: 'Digest', instructions: 'Sum up.' }, true)
+  await h.settle()
+  assert.deepEqual(calls.slice(1), [['update', 41, { name: 'Digest', instructions: 'Sum up.' }], ['run', 41, 'Do your job once now, as your instructions say.']])
+  assert.equal(all(h.tree, 'AgentDetail')[0].props.setup, undefined, 'it lands on its page')
+
+  calls.length = 0
+  page = await blank()
+  await page.props.setup.onSave({ name: 'Later', instructions: '' }, false)
+  await h.settle()
+  assert.deepEqual(calls.map(c => c[0]), ['create', 'update'], 'Skip for now runs nothing')
+
+  calls.length = 0
+  page = await blank()
+  page.props.setup.onCancel()
+  await h.settle()
+  assert.deepEqual(calls.map(c => c[0]), ['create', 'delete'], 'an untouched agent is taken back')
+  assert.equal(all(h.tree, 'AgentDetail').length, 0)
+  assert.equal(all(h.tree, 'TemplateGallery').length, 1, 'back where Start blank was')
+
+  calls.length = 0
+  page = await blank()
+  triggers = [{ id: 1, agent_id: page.props.agent.id, config: {} }]
+  page.props.setup.onCancel()
+  await h.settle()
+  assert.deepEqual(calls.map(c => c[0]), ['create'], 'one something starts is kept')
+  assert.equal(all(h.tree, 'AgentDetail')[0].props.setup, undefined)
+  } finally { h.unmount() }
 })
 
 test('a codex sandbox card shows its reason and offers no Always allow', async () => {
@@ -299,28 +306,6 @@ test('a Pi agent gets a model to start with and no Provider default', async () =
   assert.equal(h.tree.inherit, undefined)
 })
 
-test('the agent form picks provider and model in the one model picker', async () => {
-  const tree = await agentForm({ projectId: 2, agent: agent() }, [], READY, { providers: async () => [{ id: 'p', harness: 'claude', label: 'Claude' }] })
-  const pick = [...walk(tree)].find(n => n.type?.name === 'ModelPicker')
-  assert.ok(pick, 'the form draws the shared ModelPicker')
-  assert.deepEqual(pick.props.value, { model: '', provider: 'p' })
-  assert.equal([...walk(tree)].some(n => n.props?.placeholder === 'Search models…'), false)
-})
-
-test('with no AI account the agent form connects one in the shared dialog, for its own scope', async () => {
-  const asked = []
-  const service = { health: async () => ({ sandbox: READY }), providers: async () => [], models: async () => ({ models: [] }) }
-  const { AgentForm } = await load(`${DIR}AgentForm.tsx`, shared(service, {
-    '../../../services/devtoolsService': { devtoolsService: { listProjects: async () => [] } },
-    '../../../components/ConnectProvider': { useConnectProvider: opts => ({ connectAny: async () => { asked.push(opts); return true }, dialog: null }) },
-  }))
-  const h = mount(AgentForm, { projectId: 2, onSave: async () => {}, onClose() {} })
-  await h.settle()
-  assert.doesNotMatch(text(h.tree), /Settings/)
-  byText(h.tree, 'Button', /^Connect an AI provider$/).props.onClick()
-  assert.equal(asked.at(-1).projectId, 2)
-})
-
 test('the built-in General agent sits in the "Runs on this computer" group, first', async () => {
   const { AgentList } = await load(`${DIR}AgentList.tsx`, shared())
   const agents = [agent({ id: 2, name: 'Notes' }), agent({ id: 1, name: 'General' })]
@@ -328,4 +313,63 @@ test('the built-in General agent sits in the "Runs on this computer" group, firs
     triggerTotal: 0, failed: false, triggers: false, onTriggers() {}, onSelect() {}, onNew() {}, own: 'computer' }).tree
   const list = [...walk(tree)].find(n => n.props.overflowY === 'auto')
   assert.deepEqual(all(list, 'AgentRailRow').map(r => r.props.agent.name), ['General', 'Notes'])
+})
+
+async function setupTab(t, more = {}) {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const calls = []
+  let rows = [agent({ id: 1, name: 'General' })], hold = null
+  const service = { health: async () => ({}), usage: never, providers: async () => [], templates: async () => [], sandbox: never, sessions: async () => [],
+    listAgents: () => hold ?? Promise.resolve(rows),
+    createAgent: async input => { const a = agent({ ...input, id: 41 + calls.filter(c => c[0] === 'create').length }); calls.push(['create', a.id]); rows = [...rows, a]; return a },
+    deleteAgent: async id => { calls.push(['delete', id]); rows = rows.filter(a => a.id !== id); return [] }, ...more }
+  const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, shared(service, {
+    '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => [], fires: async () => [] } },
+  }))
+  const h = mount(AgentsLocalTab, { projectId: 2 })
+  await h.settle()
+  const blank = async () => {
+    (all(h.tree, 'Home')[0] ?? all(h.tree, 'AgentList')[0]).props.onNew()
+    await h.settle()
+    all(h.tree, 'TemplateGallery')[0].props.onBlank()
+    await h.settle()
+    return all(h.tree, 'AgentDetail')[0]
+  }
+  return { h, calls, blank, hold: p => { hold = p }, rows: () => rows }
+}
+
+test('leaving a new agent’s setup by Home or another agent takes it back when nothing was given, as Cancel does', async t => {
+  const { h, calls, blank } = await setupTab(t)
+  try {
+    await blank()
+    all(h.tree, 'AgentList')[0].props.onSelect(1)
+    await h.settle()
+    assert.deepEqual(calls, [['create', 41], ['delete', 41]], 'another agent')
+    assert.equal(all(h.tree, 'AgentDetail')[0].props.agent.id, 1)
+    await blank()
+    all(h.tree, 'AgentList')[0].props.onHome()
+    await h.settle()
+    assert.deepEqual(calls.slice(2), [['create', 42], ['delete', 42]], 'Home')
+    const page = await blank()
+    page.props.onRun(43, 9)
+    await h.settle()
+    assert.deepEqual(calls.slice(4), [['create', 43]], 'opening its own run: it ran, so it stays')
+    assert.equal(all(h.tree, 'AgentDetail')[0].props.setup, undefined)
+  } finally { h.unmount() }
+})
+
+test('a poll already on its way when an agent is made does not swap its setup for Home', async t => {
+  const { h, blank, hold } = await setupTab(t)
+  try {
+    let late
+    hold(new Promise(r => { late = r }))
+    t.mock.timers.tick(5000)
+    hold(null)
+    const before = [agent({ id: 1, name: 'General' })]
+    const page = await blank()
+    assert.equal(page.props.agent.id, 41)
+    late(before)
+    await h.settle()
+    assert.equal(all(h.tree, 'AgentDetail')[0]?.props.setup !== undefined, true, 'still on its setup')
+  } finally { h.unmount() }
 })

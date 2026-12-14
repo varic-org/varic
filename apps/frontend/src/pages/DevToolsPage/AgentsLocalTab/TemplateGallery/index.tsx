@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Box, Button, Flex, Grid, Text } from '@varic/ui'
+import { Box, Button, Flex, Text } from '@varic/ui'
 import { X } from '@varic/ui/icons'
 import { agentsLocalService as service } from '../../../../services/agentsLocalService'
 import type { AgentScope, AgentTemplate, LocalAgent, TemplateCreated } from '../../../../services/agentsLocalTypes'
@@ -21,13 +21,16 @@ interface TemplateGalleryProps {
   onBlank: () => void
   onConnections: () => void
   onMade: (agent: LocalAgent) => void
-  onOpen: (agent: LocalAgent, tryPrompt: string) => void
+  /** The agent made, to open on its setup. */
+  onOpen: (agent: LocalAgent) => void
+  /** A ready-made agent picked on Home: its setup opens at once. */
+  initial?: string | null
 }
 
-export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onConnections, onMade, onOpen }: TemplateGalleryProps) {
+export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onConnections, onMade, onOpen, initial = null }: TemplateGalleryProps) {
   const [templates, setTemplates] = useState<AgentTemplate[] | null>(null)
   const [error, setError] = useState('')
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(initial)
   const [made, setMade] = useState<TemplateCreated | null>(null)
   const workspaceId = 'workspace_id' in scope ? scope.workspace_id : null
   const load = useCallback(() => service.templates(scope)
@@ -36,15 +39,14 @@ export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onCo
   useEffect(() => { void load() }, [load])
 
   const template = templates?.find(t => t.key === picked)
-  const tryPrompt = template?.try_prompt ?? ''
-  if (made) return <CreatedNotice made={made} setup={template?.setup ?? ''} onOpen={() => onOpen(made.agent, tryPrompt)} />
+  if (made) return <CreatedNotice made={made} setup={template?.setup ?? ''} onOpen={() => onOpen(made.agent)} />
   if (template) return <SetupSheet key={template.key} template={template} scope={scope} runs={runs} workspace={workspace}
     onBack={() => setPicked(null)}
     onRecheck={() => void load()} onConnections={onConnections}
     onCreated={result => {
       onMade(result.agent)
       if (result.triggers.some(t => t.url)) setMade(result)
-      else onOpen(result.agent, tryPrompt)
+      else onOpen(result.agent)
     }} />
 
   return <Flex direction="column" gap="28px" maxW="960px" w="100%" mx="auto" p="28px 32px 40px">
@@ -52,22 +54,23 @@ export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onCo
       <Box flex="1"><Flex align="center" gap="12px" wrap="wrap"><Text as="h1" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">New agent</Text>
         <RunsBadge runs={runs} /></Flex>
         <RunsDetail runs={runs} workspace={workspace} workspaceId={workspaceId} />
-        <Text fontSize="14px" color="fg.muted" lineHeight="1.55" mt="6px">Start from a ready-made agent, or write your own.</Text></Box>
+        </Box>
       {onClose && <Button variant="ghost" aria-label="Close" onClick={onClose}><X size={16} /></Button>}
     </Flex>
+    <BlankCard onPick={onBlank} />
+    <Text mb="-14px" fontSize="11px" fontWeight={600} letterSpacing="0.07em" textTransform="uppercase" color="fg.subtle">Start from a ready-made agent</Text>
     {error && <Flex gap="12px" align="center"><Text role="alert" color="danger.solid">{error}</Text>
       <Button variant="ghost" onClick={() => void load()}>Retry</Button></Flex>}
     {!templates && !error && <Text color="fg.muted">Loading templates…</Text>}
-    <Grid templateColumns="repeat(auto-fit, minmax(260px, 1fr))" gap="28px 14px" alignItems="start">{CATEGORIES.map(c => {
+    <Flex direction="column" gap="24px">{CATEGORIES.map(c => {
       const rows = templates?.filter(t => t.category === c.key) ?? []
       return rows.length > 0 && <Box key={c.key} as="section">
-        <Text fontSize="11px" fontWeight={600} letterSpacing="0.07em" textTransform="uppercase" color="fg.subtle">{c.title}</Text>
-        <Text fontSize="13px" color="fg.muted" mb="10px">{c.blurb}</Text>
-        <Flex direction="column" gap="14px">
+        <Flex as="h2" align="baseline" gap="8px" mb="10px"><Text as="span" fontSize="13.5px" fontWeight={600}>{c.title}</Text>
+          <Text as="span" fontSize="13px" fontWeight="normal" color="fg.muted">{c.blurb}</Text></Flex>
+        <Flex direction="column" gap="8px">
           {rows.map(t => <TemplateCard key={t.key} template={t} onPick={() => setPicked(t.key)} />)}
         </Flex>
       </Box>
-    })}</Grid>
-    <Box as="section"><Grid templateColumns="repeat(auto-fill, minmax(260px, 1fr))" gap="14px"><BlankCard onPick={onBlank} /></Grid></Box>
+    })}</Flex>
   </Flex>
 }

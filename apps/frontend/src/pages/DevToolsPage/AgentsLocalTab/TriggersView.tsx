@@ -1,19 +1,21 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Box, Button, Flex, Grid, SegmentedControl, Switch, Text } from '@varic/ui'
-import { AtSign, Check, ChevronLeft, CircleHelp, Clock, Eye, MessageSquare, Pause, Plus, Split, X, Plug } from '@varic/ui/icons'
+import { Box, Button, Flex, SegmentedControl, Switch, Text } from '@varic/ui'
+import { Check, ChevronDown, ChevronLeft, CircleHelp, Pause, Plus, X } from '@varic/ui/icons'
 import type { LocalAgent } from '../../../services/agentsLocalTypes'
-import type { AgentTrigger, TriggerFire } from '../../../services/agentsTriggerTypes'
+import type { AgentTrigger, TriggerFire, TriggerKind } from '../../../services/agentsTriggerTypes'
 import { agentsTriggerService as service } from '../../../services/agentsTriggerService'
 import { extractError } from '../../../utils/apiError'
 import { CLASH_RULE, clashes, latestFailures, scheduleLabel, stamp, triggerName } from './triggerPresentation'
 import { pageHandle } from '../../../components/SlackConnect/useSlack'
-import { TriggerForm } from './TriggerForm'
 import { Spinner } from './threadParts'
+import { TriggerCard } from './Inspector/TriggerCard'
+import { KIND_ICON, KindMenu } from './Inspector/triggerKinds'
 
-interface TriggersViewProps { agents: LocalAgent[]; projectId: number; initialId: number | 'new' | null; contextAgent: LocalAgent | null; onBack: () => void; onChanged: () => void; onRun: (agentId: number, turnId: number) => void; onConnections: () => void }
+interface TriggersViewProps { agents: LocalAgent[]; initialId: number | 'new' | null; contextAgent: LocalAgent | null
+  /** Where Back goes when no agent opened this page: the agent page last shown, else the list. */
+  backTo?: string; onBack: () => void; onChanged: () => void; onRun: (agentId: number, turnId: number) => void; onConnections: () => void }
 
-export const KIND_ICON = { schedule: Clock, mention: AtSign, match: MessageSquare, router: Split, webhook: Plug, watch: Eye }
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 export function AgentChip({ children }: { children: ReactNode }) {
@@ -48,11 +50,16 @@ function FireIcon({ status }: { status: string }) {
   return <Box color="accent.solid"><Check size={13} /></Box>
 }
 
-export function TriggersView({ agents, projectId, initialId, onRun, contextAgent, onBack, onChanged, onConnections }: TriggersViewProps) {
+export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 'agents', onBack, onChanged, onConnections }: TriggersViewProps) {
   const [filter, setFilter] = useState<'agent' | 'all' | 'failed'>(contextAgent ? 'agent' : 'all')
   const [triggers, setTriggers] = useState<AgentTrigger[]>([])
   const [fires, setFires] = useState<TriggerFire[]>([])
   const [edit, setEdit] = useState<number | 'new' | null>(initialId)
+  const [newKind, setNewKind] = useState<TriggerKind>('schedule')
+  // The card opens above the list; closed, focus goes back to the row or button that opened it.
+  const opener = useRef<HTMLElement | null>(null)
+  const newButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (edit === null && opener.current) { opener.current.focus(); opener.current = null } }, [edit])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -86,54 +93,68 @@ export function TriggersView({ agents, projectId, initialId, onRun, contextAgent
   const running = visible.filter(t => t.enabled)
   const shownFires = filter === 'agent' ? fires.filter(f => f.agent_id === contextAgent?.id) : fires
   const selected = triggers.find(t => t.id === edit)
-  if (edit === 'new' || selected) return <TriggerForm initialAgentId={contextAgent?.id} key={edit} trigger={selected} agents={agents} projectId={projectId} onRun={onRun} onConnections={onConnections}
-    onClose={() => { setEdit(null); void load() }} onSaved={() => { setEdit(null); void load(); onChanged() }}
-    onDeleted={id => { setTriggers(ts => ts.filter(t => t.id !== id)); setEdit(null); void load(); onChanged() }} />
+  const bot = pageHandle()
+  const close = () => { setEdit(null); void load() }
+  const card = (edit === 'new' || selected) && <Box maxW="720px"><TriggerCard key={edit === 'new' ? `new-${newKind}` : edit} agentId={contextAgent?.id ?? agents[0]?.id ?? 0}
+    agents={agents} bot={bot} kind={edit === 'new' ? newKind : undefined} trigger={selected} onRun={onRun} onConnections={onConnections}
+    onClose={close} onChanged={() => { void load(); onChanged() }}
+    onDeleted={id => { setTriggers(ts => ts.filter(t => t.id !== id)); opener.current = newButton.current; close(); onChanged() }} /></Box>
+  const newTrigger = (more: object) => <KindMenu bot={bot} check={false} onPick={k => { if (k === 'check') return; opener.current = newButton.current; setNewKind(k); setEdit('new') }}>
+    <Button ref={newButton} {...more}><Plus size={14} />New trigger<ChevronDown size={12} /></Button></KindMenu>
 
   const meta = (t: AgentTrigger) => {
     const mine = fires.filter(f => f.trigger_id === t.id)
     const last = mine[0], week = mine.filter(f => Date.now() - Date.parse(f.started_at) < WEEK).length
-    const lastLine = last ? <Text color={last.status === 'failed' ? 'danger.solid' : undefined}>Last: {stamp(last.started_at)} · {last.status}</Text> : <Text>Not run yet</Text>
-    if (!t.enabled) return lastLine
-    if (t.kind === 'schedule') return <><Text>Next: {stamp(t.next_fire_at) || '—'}</Text>{lastLine}</>
-    return <><Text>{week} this week</Text>{lastLine}</>
+    const lastLine = last ? <Text as="span" whiteSpace="nowrap" color={last.status === 'failed' ? 'danger.solid' : 'fg.muted'}>Last: {stamp(last.started_at)} · {last.status}</Text> : <Text as="span" color="fg.muted">Not run yet</Text>
+    const items = !t.enabled ? [lastLine] : t.kind === 'schedule' ? [<Text as="span" color="fg.muted">Next: {stamp(t.next_fire_at) || '—'}</Text>, lastLine]
+      : [<Text as="span" color="fg.muted">{week} this week</Text>, lastLine]
+    return items.map((item, i) => <Fragment key={i}>{i > 0 && <Text as="span" color="fg.muted" aria-hidden>·</Text>}{item}</Fragment>)
   }
   const failedCount = triggers.filter(t => failed.has(t.id)).length
 
-  if (!loading && !triggers.length) return <Flex direction="column" justify="center" h="100%" maxW="560px" px="64px">
+  const back = <Button alignSelf="flex-start" variant="ghost" size="sm" px="0" color="fg.muted" fontWeight={500} onClick={onBack}>
+    <ChevronLeft size={14} />Back to {contextAgent?.name ?? backTo}</Button>
+  // An open card keeps the page's layout, so adding the first trigger does not remount it.
+  if (!loading && !triggers.length && !card) return <Flex direction="column" justify="center" h="100%" maxW="560px" px="64px">
+    {back}
     <Text fontSize="24px" fontWeight={600}>No triggers yet</Text>
     <Text mt="14px" fontSize="15px" color="fg.muted">Triggers start an agent for you — at a set time, when someone writes @varic in Slack, or when a message matches words you choose.</Text>
-    <Button mt="20px" alignSelf="flex-start" onClick={() => setEdit('new')}><Plus size={14} />New trigger</Button>
+    {newTrigger({ mt: '20px', alignSelf: 'flex-start' })}
   </Flex>
 
-  return <Flex direction="column" gap="14px" px="32px" py="20px">
-    {contextAgent && <Button alignSelf="flex-start" variant="ghost" size="sm" px="0" color="fg.muted" fontWeight={500} onClick={onBack}>
-      <ChevronLeft size={14} />Back to {contextAgent.name}</Button>}
+  return <Flex direction="column" gap="14px" px="32px" py="20px" maxW="960px" w="100%" mx="auto">
+    {back}
     <Flex align="flex-start" gap="16px">
       <Box flex="1"><Text as="h1" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">Triggers</Text>
         <Text fontSize="13.5px" color="fg.muted">What starts your agents without you: a time, a mention, a message, a webhook, or the @varic router.</Text></Box>
       {running.length > 0 && <Button variant="outline" disabled={busy} onClick={() => void change(Promise.all(running.map(t => setOn(t, false))), 'Could not pause the triggers.')}><Pause size={14} />Pause all</Button>}
-      <Button onClick={() => setEdit('new')}><Plus size={14} />New trigger</Button>
+      {newTrigger({})}
     </Flex>
+    {card}
     <SegmentedControl alignSelf="flex-start" size="sm" aria-label="Show" value={filter} onChange={v => setFilter(v as typeof filter)} items={[
       ...(contextAgent ? [{ value: 'agent', label: `For ${contextAgent.name} · ${forAgent.length}` }] : []),
       { value: 'all', label: `All · ${triggers.length}` },
       { value: 'failed', label: <>{failedCount > 0 && <Box w="7px" h="7px" borderRadius="full" bg="danger.solid" />}Failed · {failedCount}</> }]} />
     {error && <Flex gap="12px" align="center"><Text role="alert" color="danger.solid">{error}</Text><Button size="sm" variant="ghost" onClick={() => void load()}>Retry</Button></Flex>}
     {loading && <Text color="fg.muted">Loading triggers…</Text>}
-    {visible.length > 0 && <Box role="list" aria-label="Triggers" borderWidth="1px" borderColor="border.default" borderRadius="14px" overflow="hidden">
-      {visible.map((t, i) => { const Icon = KIND_ICON[t.kind]; return <Grid key={t.id} role="listitem" aria-label={triggerName(t, pageHandle())} templateColumns="28px minmax(0, 1fr) 220px 96px" gap="16px" alignItems="center"
-        px="16px" py="14px" borderTopWidth={i ? '1px' : 0} borderColor="border.default" opacity={t.enabled ? 1 : 0.7}>
-        <Flex align="center" justify="center" w="28px" h="28px" borderRadius="7px" borderWidth="1px" borderColor={t.kind === 'router' ? 'accent.solid/30' : 'border.default'}
-          bg={t.kind === 'router' ? 'accent.subtle' : 'bg.hover'} color={t.kind === 'router' ? 'accent.solid' : 'fg.default'}><Icon size={14} /></Flex>
-        <Button variant="ghost" h="auto" p="0" display="block" whiteSpace="normal" textAlign="left" fontWeight="normal" fontSize="14.5px" lineHeight="1.6"
-          _hover={{ bg: 'transparent', textDecoration: 'underline', textDecorationColor: 'border.default' }} onClick={() => setEdit(t.id)}>{sentence(t)}
-          {t.enabled && clashes(everyTrigger, t.kind, t.config.channel_id, t.id).length > 0 && <Text as="span" display="block" fontSize="12.5px" color="warning.solid" title={CLASH_RULE}>
-            Overlaps with {clashes(everyTrigger, t.kind, t.config.channel_id, t.id).map(o => o.agent_name).join(', ')}: only one runs per message</Text>}</Button>
-        <Box fontSize="12.5px" color="fg.muted" lineHeight="1.5" whiteSpace="nowrap">{meta(t)}</Box>
-        <Flex align="center" gap="8px" justify="flex-end"><Text fontSize="12.5px" color="fg.muted">{t.enabled ? 'On' : 'Paused'}</Text>
+    {visible.length > 0 && <Box role="list" aria-label="Triggers" borderBottomWidth="1px" borderColor="border.default">
+      {visible.map(t => { const Icon = KIND_ICON[t.kind]; const overlap = t.enabled ? clashes(everyTrigger, t.kind, t.config.channel_id, t.id) : []
+        return <Flex key={t.id} role="listitem" aria-label={triggerName(t, pageHandle())} align="center" gap="12px"
+        py="12px" borderTopWidth="1px" borderColor="border.default">
+        <Flex align="center" justify="center" w="30px" h="30px" flexShrink={0} borderRadius="7px" borderWidth="1px" borderColor={t.kind === 'router' ? 'accent.solid/30' : 'border.default'}
+          bg={t.kind === 'router' ? 'accent.subtle' : 'bg.subtle'} color={t.kind === 'router' ? 'accent.solid' : 'fg.muted'}><Icon size={15} /></Flex>
+        <Box flex="1" minW="0">
+          <Button variant="ghost" h="auto" p="0" display="block" whiteSpace="normal" textAlign="left" fontWeight="normal" fontSize="14.5px" lineHeight="1.6"
+            _hover={{ bg: 'transparent', textDecoration: 'underline', textDecorationColor: 'border.default' }} onClick={e => { opener.current = e.currentTarget; setEdit(t.id) }}>
+            {sentence(t)}</Button>
+          <Flex wrap="wrap" columnGap="6px" fontSize="12.5px" color="fg.muted" lineHeight="1.5">
+            {meta(t)}</Flex>
+          {overlap.length > 0 && <Text fontSize="12.5px" color="warning.solid" title={CLASH_RULE}>
+            Overlaps with {overlap.map(o => o.agent_name).join(', ')}: only one runs per message</Text>}
+        </Box>
+        <Flex align="center" gap="8px" justify="flex-end" flexShrink={0}><Text fontSize="12.5px" color="fg.muted">{t.enabled ? 'On' : 'Paused'}</Text>
           <Switch disabled={busy} checked={t.enabled} onChange={on => void change(setOn(t, on), 'Could not change the trigger.')} aria-label={`${t.enabled ? 'Pause' : 'Resume'} ${triggerName(t, pageHandle())}`} /></Flex>
-      </Grid> })}
+      </Flex> })}
     </Box>}
     {!loading && triggers.length > 0 && !visible.length && <Text color="fg.muted" fontSize="13px">No triggers in this view.</Text>}
     {filter === 'agent' && contextAgent && failedCount > 0 && !forAgent.some(t => failed.has(t.id)) &&
