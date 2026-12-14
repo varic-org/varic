@@ -316,6 +316,21 @@ class TestArmingMovesNothing(_PlanTest):
             'review_chip': self.review_chip().evaluate(self.JS_RECT),
         }
 
+    def _settled_rects(self):
+        # The row also holds the model picker, which can still be settling (its label is
+        # filled in once the model list loads), and the chip row is the space left over
+        # beside it. Measured mid-settle, that change looked like the arming moved the row.
+        # So each measure waits for two reads in a row to agree; a move the arming causes
+        # holds still too, and is still caught.
+        rects = self._rects()
+        for _ in range(20):
+            self.page.wait_for_timeout(150)
+            again = self._rects()
+            if again == rects:
+                return rects
+            rects = again
+        return rects
+
     def _assert_same(self, before, after, when):
         for key, was in before.items():
             self.assertEqual(
@@ -332,12 +347,12 @@ class TestArmingMovesNothing(_PlanTest):
         expect(self.review_chip()).to_be_visible()
         self.page.wait_for_timeout(400)  # let the first paint's transitions finish
 
-        before = self._rects()
+        before = self._settled_rects()
 
         self.plan_chip().click()
         expect(self.remove_plan()).to_be_visible()
         self.page.wait_for_timeout(400)  # the card animates border-color over 0.15s
-        armed = self._rects()
+        armed = self._settled_rects()
 
         print('\ngeometry, unarmed → armed:')
         for key in before:
@@ -350,7 +365,7 @@ class TestArmingMovesNothing(_PlanTest):
         self.remove_plan().click()
         expect(self.remove_plan()).to_have_count(0)
         self.page.wait_for_timeout(400)
-        disarmed = self._rects()
+        disarmed = self._settled_rects()
         print('\ngeometry, armed → disarmed:')
         for key in armed:
             print(f'  {key:16} {armed[key]} → {disarmed[key]}')
