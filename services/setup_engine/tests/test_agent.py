@@ -106,7 +106,7 @@ class ShellIsGatedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             shell = setup_shell.SetupShell(root)
             shell.call_cap = 1
-            shell.call('run', {'argv': ['ls']})
+            shell.call('run', {'argv': ['false']})
             text, is_error = shell.call('run', {'argv': ['ls']})
             self.assertTrue(is_error)
             self.assertIn('withdrawn', text)
@@ -121,7 +121,7 @@ class ShellIsGatedTest(unittest.TestCase):
                 self.assertFalse(is_error)
             # The conversation's own limit still counts every one of them.
             self.assertEqual((shell._calls, shell._total), (0, 3))
-            shell.call('run', {'argv': ['ls']})
+            shell.call('run', {'argv': ['false']})
             text, is_error = shell.call('run', {'argv': ['ls']})
             self.assertTrue(is_error)
             self.assertIn('withdrawn', text)

@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 from setup_core.tests.test_diagnose import DAEMON_DOWN, DOCKER_DF, OVERLAY_IO
-from setup_engine.budget import TRIES_PER_STEP, Budget
+from setup_engine.budget import CARRY_ON, TRIES_PER_STEP, Budget
 from setup_engine.home_harness import isolate_home
 from setup_engine.local import LocalMachine
 from setup_engine.shell import SetupShell
@@ -181,8 +181,8 @@ class TimeTest(unittest.TestCase):
         self.assertFalse(b.over())
         clock.t = 421
         self.assertTrue(b.over())
-        self.assertIn('1-minute budget', b.nudge())
-        self.assertEqual(b.report()['why'], "Setup stopped at this message's 1-minute budget.")
+        self.assertIn('1-minute limit', b.nudge())
+        self.assertEqual(b.report()['why'], "Setup stopped at this message's 1-minute limit.")
 
     def test_the_time_a_command_itself_takes_is_not_working_time(self):
         clock = _Clock()
@@ -263,8 +263,8 @@ class StopNamesWhatStillFailsTest(unittest.TestCase):
         b.after(up, 0, '', probe_with({}))
         report = self._out_of_time(b, clock)
         self.assertEqual(report['tried'], [])
-        self.assertIn('nothing was failing', report['failed'])
-        self.assertEqual(report['you_do'], 'Send a message to carry on from here.')
+        self.assertEqual(report['failed'], '')
+        self.assertEqual(report['you_do'], CARRY_ON)
 
     def test_what_was_still_failing_is(self):
         clock = _Clock()

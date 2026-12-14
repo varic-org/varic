@@ -38,8 +38,8 @@ from setup_engine.turn_wait import _LetGo, until_cancelled  # noqa: F401 -- thei
 
 log = logging.getLogger(__name__)
 
-#: How many shell calls one capture may make. Generous on purpose: an install plus a start
-#: plus a few reads and a curl is ten; a genuinely confused agent burns fifty and stops.
+#: How many shell calls may FAIL in one message. A call that succeeds is given back: a big
+#: repo's fifty clean installs and checks are progress, not a runaway (`budget.STALL_S` is).
 CALL_CAP = 60
 #: How many shell calls one whole conversation may make, across every message in it.
 SESSION_CAP = 400
@@ -177,9 +177,7 @@ class SetupShell:
         return self._cancel is not None and self._cancel.is_set()
 
     def capped(self) -> str:
-        if self._total >= self.session_cap:
-            return f'has used all {self.session_cap} shell calls this conversation allows'
-        return f'has used all {self.call_cap} shell calls' if self._calls >= self.call_cap else ''
+        return checks.capped(self)
 
     #: Where the current message's commands start in `log`.
     mark = 0
@@ -238,6 +236,8 @@ class SetupShell:
             self._calls += 1
             self._total += 1
         text, is_error = self._dispatch(name, args)
+        if not is_error:
+            self.uncount(total=False)  # only failures spend this message's calls
         self.current = None
         text = self._redact(text)
         # Whatever the person typed since the last call rides back with this result, so the
@@ -349,6 +349,8 @@ class SetupShell:
             time.sleep(2.0)  # let it print its first lines, so the reply is not empty
             entry.update({'background': name, 'pid': started.pid, 'after': dead})
             self.log.append(entry)
+            if self.budget is not None:
+                self.budget.progress(argv)
             told, why = checks.drift(self._guard, entry, allowed is True)
             self._emit({'event': 'step_finished', 'id': self._step_id(argv), 'state': 'ok', **why})
             return (

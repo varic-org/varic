@@ -1,11 +1,12 @@
 """How long setup may keep trying, and what it says when it stops (R439 §3-§5).
 
-Two limits, both fixed and both said out loud when hit: a step may fail `ATTEMPTS_PER_STEP`
-times for the same reason, and one message's work may take `RUN_BUDGET_S` of WORKING time --
-the time spent waiting on the person does not count, and neither does the time a command
-itself takes to run (a build, a migration), up to `COMMAND_CREDIT_S`. Past either, the shell
-refuses and the
-agent is told to finish; the stop report is Varic's, built from the log, not the agent's words.
+Limits, all said out loud when hit: a step may fail `ATTEMPTS_PER_STEP` times for the same
+reason; one message's work may go `STALL_S` of WORKING time with no new step succeeding, and
+may take `RUN_BUDGET_S` of it at most, progress or not -- the time spent waiting on the person
+does not count, and neither does the time a command itself takes to run (a build, a
+migration), up to `COMMAND_CREDIT_S`. The shell's own call limits (`shell.CALL_CAP`) stop
+here too (`cap`). Past any, the shell refuses and the agent is told to finish; the stop report
+is Varic's, built from the log, not the agent's words, and ends on the one thing to do next.
 
 It also reads every failed command (`setup_core.diagnose`) so the agent gets the cause in one
 line, and waits for Docker after it starts it, so nobody is told to start Docker themselves.
@@ -28,7 +29,13 @@ ATTEMPTS_PER_STEP = 3
 TRIES_PER_STEP = 8
 #: Questions (`ask_user`) one message from the person may put to them.
 ASKS_PER_MESSAGE = 5
-RUN_BUDGET_S = 20 * 60
+#: The hard ceiling on one message's working time, however well it is going.
+RUN_BUDGET_S = 60 * 60
+#: Working time with no new step succeeding: a big repo making progress keeps going, an
+#: agent going round in circles stops here.
+STALL_S = 20 * 60
+#: What the person does after a stop that nothing failing caused: the work is kept.
+CARRY_ON = 'Send "continue" in this chat: setup picks up from here, and what is done stays done.'
 #: Varic's own correction turns after a failed verdict, per message from the person (the card
 #: answers and notes that continue it share the count), by autonomy.
 MAX_CORRECTIONS = {'manual': 2, 'auto': 4}
@@ -120,6 +127,7 @@ class Budget:
         self,
         *,
         run_s: float = RUN_BUDGET_S,
+        stall_s: float = STALL_S,
         attempts: int = ATTEMPTS_PER_STEP,
         tries: int = TRIES_PER_STEP,
         clock=time.monotonic,
@@ -130,6 +138,13 @@ class Budget:
         sandboxed: bool = False,
     ):
         self.run_s = run_s
+        self.stall_s = stall_s
+        #: Working time at the last new step that succeeded (`progress`).
+        self._progress_at = 0.0
+        #: Steps that have succeeded in this message: running one again is not progress.
+        self._succeeded: set = set()
+        #: The shell's own call limit, as it said it (`cap`).
+        self.capped = ''
         self.attempts = attempts
         self.tries = tries
         self.docker_wait_s = docker_wait_s
@@ -159,7 +174,8 @@ class Budget:
         #: The step Varic will not run again, and why, once one is spent.
         self.exhausted: dict = {}
         #: Why the run stopped ('' while it has not): `attempts` (one cause, repeated),
-        #: `tries` (one step, too many times) or `time`.
+        #: `tries` (one step, too many times), `time` (the ceiling), `stall` (no progress),
+        #: `calls` (failed shell calls) or `session` (the conversation's shell calls).
         self.stopped = ''
 
     # -- working time ------------------------------------------------------------------------
@@ -181,9 +197,29 @@ class Budget:
 
     def over(self) -> bool:
         """A limit was hit: the shell is withdrawn and the agent told to finish."""
-        if not self.stopped and self.spent() >= self.run_s:
-            self.stopped = 'time'
+        if not self.stopped:
+            spent = self.spent()
+            if spent >= self.run_s:
+                self.stopped = 'time'
+            elif spent - self._progress_at >= self.stall_s:
+                self.stopped = 'stall'
         return bool(self.stopped)
+
+    def progress(self, argv: list) -> None:
+        """A step succeeded: new, or one that was failing. The stall clock starts again."""
+        step = _step(argv)
+        if _probing(argv) or (step in self._succeeded and step in self.passed):
+            return
+        self._succeeded.add(step)
+        with self._lock:
+            self._progress_at = self._worked + (
+                self._clock() - self._since if self._since is not None else 0.0
+            )
+
+    def cap(self, kind: str, said: str) -> None:
+        """The shell's own call limit was reached (`calls` or `session`): a stop like any."""
+        if not self.stopped:
+            self.stopped, self.capped = kind, said
 
     def ran(self, argv: list, seconds: float) -> None:
         """A foreground command finished: the time it took itself is not working time."""
@@ -207,7 +243,11 @@ class Budget:
 
     def nudge(self) -> str:
         if self.stopped == 'time':
-            why = f'this message has used its {round(self.run_s / 60)}-minute budget'
+            why = f'this message has used its {round(self.run_s / 60)}-minute limit'
+        elif self.stopped == 'stall':
+            why = f'no new step has succeeded in {round(self.stall_s / 60)} minutes of work'
+        elif self.stopped in ('calls', 'session'):
+            why = f'this run {self.capped}'
         elif self.stopped == 'tries':
             why = f'one step failed {self.tries} times in this message'
         else:
@@ -241,6 +281,7 @@ class Budget:
         """`(text for the agent, fields for the step row)` once a command has run."""
         if exit_code == 0:
             # It works now: what it failed on earlier is behind it (`report`).
+            self.progress(argv)
             self.passed.add(_step(argv))
             return self._started_docker(argv, probe), {}
         self.passed.discard(_step(argv))
@@ -318,7 +359,16 @@ class Budget:
         last = next((t for tries in reversed(open_) for t in reversed(tries)), None)
         diag = last[2] if last else None
         if self.stopped == 'time':
-            why = f"Setup stopped at this message's {round(self.run_s / 60)}-minute budget."
+            why = f"Setup stopped at this message's {round(self.run_s / 60)}-minute limit."
+        elif self.stopped == 'stall':
+            why = (
+                f'Setup stopped: no new step succeeded in {round(self.stall_s / 60)} minutes '
+                'of work.'
+            )
+        elif self.stopped == 'calls':
+            why = f'Setup stopped: this message {self.capped}.'
+        elif self.stopped == 'session':
+            why = f'Setup stopped: this conversation {self.capped}.'
         elif self.stopped == 'tries':
             why = f'Setup stopped: one step failed {self.tries} times in this message.'
         else:
@@ -326,16 +376,18 @@ class Budget:
         failed = (
             f'`{" ".join(next(iter(self.exhausted)))}`: {next(iter(self.exhausted.values()))}'
             if self.exhausted
-            else (
-                last[1] if last else 'nothing was failing: it was still working when time ran out'
-            )
+            # Nothing failing: `why` says it all, and `you_do` is to carry on.
+            else (last[1] if last else '')
         )
         you_do = (
-            diag['action'][0].upper() + diag['action'][1:] + '.'
+            'Press "Set up again" to start a fresh setup: this conversation has no shell '
+            'calls left.'
+            if self.stopped == 'session'
+            else diag['action'][0].upper() + diag['action'][1:] + '.'
             if diag and diag.get('action')
             else 'Read what failed above, fix it, and send a message to try again.'
             if last or self.exhausted
-            else 'Send a message to carry on from here.'
+            else CARRY_ON
         )
         step = ' '.join(next(iter(self.exhausted))) if self.exhausted else ''
         return {

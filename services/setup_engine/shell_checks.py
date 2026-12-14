@@ -180,10 +180,27 @@ def own_project(argv: list, name: str) -> list:
     return out
 
 
+def capped(shell) -> str:
+    """Which of the shell's call limits is spent, said for the agent, or ''. A spent one is a
+    stop like the budget's own, so Varic's stop report says it and what to do next."""
+    kind, said = (
+        ('session', f'has used all {shell.session_cap} shell calls it allows')
+        if shell._total >= shell.session_cap
+        else ('calls', f'has had {shell.call_cap} failed shell calls')
+        if shell._calls >= shell.call_cap
+        else ('', '')
+    )
+    if kind and shell.budget is not None:
+        shell.budget.cap(kind, said)
+    return said
+
+
 def after(shell, argv: list, result: dict, cwd: str = '') -> tuple[str, dict]:
     """`(text for the agent, fields for the step row)` once a foreground command ran."""
-    if waits(argv):
-        # The conversation's own limit still counts it, and a `sleep` still runs the clock.
+    if waits(argv) and result.get('exit_code') != 0:
+        # A failed poll (a curl before the server is up) is not a failure of the message's
+        # (`call` gives a clean one back already). The conversation's own limit still counts
+        # it, and a `sleep` still runs the clock.
         shell.uncount(total=False)
     if shell.budget is None:
         return '', {}
