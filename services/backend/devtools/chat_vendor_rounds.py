@@ -217,6 +217,7 @@ def run_rounds(
     outputs=None,
     review=None,
     measured=None,
+    web=None,
 ):
     """The tool loop, round for round the mirror of `generate()`'s.
 
@@ -355,6 +356,7 @@ def run_rounds(
                             database=database,
                             outputs=outputs,
                             review=review,
+                            web=web,
                         ),
                     )
                 )
@@ -389,6 +391,7 @@ def run_rounds(
                         database=database,
                         outputs=outputs,
                         review=review,
+                        web=web,
                     ),
                 )
             )

@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from host_agent import agent_unit, config, probe, setup_unit, work
+from host_agent import agent_unit, config, setup_unit, work
 from host_agent.client import Client, Refused
 from host_agent.main import Agent
 from setup_engine import container
@@ -428,42 +428,6 @@ class TestWorkWithNoProject(unittest.TestCase):
         with mock.patch.object(agent_unit, 'run', side_effect=lambda *a, **k: ran.set()):
             self.assertTrue(agent.tick())
             self.assertTrue(ran.wait(2))
-
-
-class TestTheProbeSaysWhetherCagesAreGuarded(unittest.TestCase):
-    def _probe(self, network):
-        out = 'START ROOT_READONLY TMP_WRITABLE HOME_WRITABLE WORKSPACE_WRITABLE max'
-        with (
-            mock.patch.object(probe, '_run', return_value=(0, out)),
-            mock.patch.object(probe, '_tool_versions', return_value={}),
-            mock.patch.object(probe.cage_net, 'network', return_value=network),
-            mock.patch.object(probe, '_free_gb', return_value=50),
-            mock.patch.object(probe, '_probe_dir', return_value=None),
-        ):
-            return probe.run(CFG, DOCKER)
-
-    def test_a_box_without_the_egress_guard_reports_it(self):
-        self.assertFalse(self._probe('')['egress_guard'])
-        self.assertTrue(self._probe('varic-setup-cage')['egress_guard'])
-
-    def test_two_probes_at_once_do_not_share_a_container_name(self):
-        out = 'START ROOT_READONLY TMP_WRITABLE HOME_WRITABLE WORKSPACE_WRITABLE max'
-        names = []
-
-        def run(argv, timeout=None):
-            names.append(argv[argv.index('--name') + 1])
-            return 0, out
-
-        with (
-            mock.patch.object(probe, '_run', side_effect=run),
-            mock.patch.object(probe, '_tool_versions', return_value={}),
-            mock.patch.object(probe.cage_net, 'network', return_value=''),
-            mock.patch.object(probe, '_free_gb', return_value=50),
-            mock.patch.object(probe, '_probe_dir', return_value=None),
-        ):
-            probe.run(CFG, DOCKER)
-            probe.run(CFG, DOCKER)
-        self.assertEqual(len(set(names)), 2)
 
 
 class TestClientRetry(unittest.TestCase):

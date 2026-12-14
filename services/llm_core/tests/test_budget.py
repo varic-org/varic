@@ -347,5 +347,15 @@ class TheNumbers(unittest.TestCase):
         self.assertLess(len(budget.NO_ROOM), 200)  # fits through chat's sanitizer (R256)
 
 
+class PageChars(unittest.TestCase):
+    def test_unknown_window_gets_the_full_page(self):
+        self.assertEqual(budget.page_chars(None), 40_000)
+
+    def test_a_page_is_an_eighth_of_the_window_between_floor_and_roof(self):
+        self.assertEqual(budget.page_chars(32_000), 16_000)
+        self.assertEqual(budget.page_chars(1_000_000), 40_000)
+        self.assertEqual(budget.page_chars(4_096), 4_000)
+
+
 if __name__ == '__main__':
     unittest.main()

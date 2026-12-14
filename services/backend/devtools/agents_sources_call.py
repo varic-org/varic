@@ -204,7 +204,9 @@ def _admit(turn, call) -> None:
     now = timezone.now()
     with transaction.atomic():
         xact_lock(SOURCE_CALL_LOCK_KEY)
-        state, refused = admit(AgentTurn.objects.get(pk=turn.pk).source_guard, call, now)
+        # The row lock too: web calls (agents_web._count) write the same column under it alone.
+        row = AgentTurn.objects.select_for_update().only('source_guard').get(pk=turn.pk)
+        state, refused = admit(row.source_guard, call, now)
         busy = AgentTurn.objects.filter(source_busy_at__gte=now - STALE)
         if not refused and not this_computer.desktop() and busy.exists():
             refused = SERVER_BUSY

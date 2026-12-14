@@ -79,6 +79,7 @@ test('consulting none is a SENTENCE, never a count of zero', () => {
   assert.doesNotMatch(NO_SOURCES_LINE, /·\s*0/)
   assert.match(NO_SOURCES_LINE, /No sources consulted/)
   assert.match(NO_SOURCES_LINE, /connected sources/)
+  assert.match(NO_SOURCES_LINE, /or the web\.$/)
 })
 
 test('nothing on this surface says "MCP" (R322) — they are sources', () => {
@@ -106,6 +107,14 @@ test('one call reads "1 call", and a call too quick to time drops the duration',
     used: ['sentry'], calls: [{ source: 'sentry', tool: 'list_issues', ms: 3 }],
   }))
   assert.deepEqual(rows, [{ label: 'sentry · list_issues · 1 call', failed: false }])
+})
+
+test('the web is a source like any other: what it searched and which sites it read', () => {
+  const rows = sourcesRows(toSourcesUsed({
+    used: ['Web'],
+    calls: [{ source: 'Web', tool: 'search', ms: 300 }, { source: 'Web', tool: 'read docs.example.com', ms: 900 }],
+  }))
+  assert.deepEqual(rows, [{ label: 'Web · search, read docs.example.com · 2 calls · 1.2 s', failed: false }])
 })
 
 test('a source with no calls is the BARE NAME — never "0 calls"', () => {

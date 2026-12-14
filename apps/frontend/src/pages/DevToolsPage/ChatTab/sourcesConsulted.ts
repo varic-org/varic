@@ -185,4 +185,4 @@ export function sourcesHeader(rows: readonly unknown[]): string {
 export const PROMPTED_LABEL = 'Asked in the prompt'
 
 export const NO_SOURCES_LINE =
-  'No sources consulted — nothing in this answer came from your connected sources.'
+  'No sources consulted — nothing in this answer came from your connected sources or the web.'

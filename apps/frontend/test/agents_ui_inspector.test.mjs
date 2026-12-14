@@ -250,14 +250,14 @@ test('Can touch: every switch is named by its row and saves its own field; sandb
   const h = await section('CanTouch', 'CanTouch', { agent: agent({ tools: ['read', 'ls', 'find', 'grep', 'browser'], rules: [], approvals: 'ask' }),
     ready: true, onSave: async p => { saved.push(p); return true }, onCheck() {} }, { browserStatus: async () => ({ state: 'ready', message: 'Ready.' }) })
   const toggles = Object.fromEntries(all(h.tree, 'Toggle').map(t => [t.props.label, t]))
-  assert.deepEqual(Object.keys(toggles), ['Read files', 'Search', 'Edit files', 'Run commands', 'Browser', 'Internet access', 'Run in a sandbox', 'Own worktree per chat'])
+  assert.deepEqual(Object.keys(toggles), ['Read files', 'Search', 'Edit files', 'Run commands', 'Browser', 'Web', 'Internet access', 'Run in a sandbox', 'Own worktree per chat'])
   const { Toggle } = await load(`${DIR}Inspector/parts.tsx`)
   const sw = all(mount(Toggle, { label: 'Internet access', checked: true, onChange() {} }).tree, 'Switch')[0]
   assert.equal(sw.props['aria-label'], 'Internet access')
   toggles['Internet access'].props.onChange(false)
   toggles['Edit files'].props.onChange(true)
   toggles['Run in a sandbox'].props.onChange(false)
-  assert.deepEqual(saved[0], { network: false })
+  assert.deepEqual(saved[0], { network: false, tools: ['read', 'ls', 'find', 'grep', 'browser'] })
   assert.deepEqual(saved[1].tools.slice(-2), ['write', 'edit'])
   assert.deepEqual(saved[2], { sandbox: false, tools: ['read', 'ls', 'find', 'grep'] })
   const seg = [...walk(h.tree)].find(n => n.props['aria-label'] === 'Before risky steps' && n.props.items)
@@ -265,6 +265,28 @@ test('Can touch: every switch is named by its row and saves its own field; sandb
   assert.deepEqual(saved[3], { approvals: 'all' })
   const noProject = await section('CanTouch', 'CanTouch', { agent: agent({ project_id: null, rules: [] }), ready: true, onSave: async () => true, onCheck() {} })
   assert.equal(all(noProject.tree, 'Toggle').some(t => t.props.label === 'Own worktree per chat'), false)
+})
+
+test('Can touch: Web needs Internet access, and turning Internet off takes Web with it', async () => {
+  const saved = []
+  const props = more => ({ agent: agent({ rules: [], approvals: 'ask', ...more }), ready: true, onSave: async p => { saved.push(p); return true }, onCheck() {} })
+  const web = async more => {
+    const h = await section('CanTouch', 'CanTouch', props(more))
+    return Object.fromEntries(all(h.tree, 'Toggle').map(t => [t.props.label, t]))
+  }
+  const off = await web({ network: false, tools: ['read', 'web'] })
+  assert.equal(off.Web.props.disabled, true)
+  assert.equal(off.Web.props.checked, false)
+  assert.equal(off.Web.props.note, 'Requires Internet access.')
+  const on = await web({ tools: ['read', 'web'] })
+  assert.equal(on.Web.props.checked, true)
+  on['Internet access'].props.onChange(false)
+  assert.deepEqual(saved.pop(), { network: false, tools: ['read'] })
+  on['Internet access'].props.onChange(true)
+  assert.deepEqual(saved.pop(), { network: true }, 'Internet back on does not turn Web back on')
+  const plain = await web({ tools: ['read'] })
+  plain.Web.props.onChange(true)
+  assert.deepEqual(saved.pop(), { tools: ['read', 'web'] })
 })
 
 test('Can touch warns once when a wanted sandbox is not ready and sets it up from there', async () => {
@@ -401,4 +423,12 @@ test('a new trigger card reports its Test it draft, and that Add made it a trigg
   byText(h.tree, 'Button', /^Add$/).props.onClick()
   await h.settle()
   assert.deepEqual(seen, [[8, true], [8, false]])
+})
+
+test('the summary says when an agent can search the web', async () => {
+  const { canLine } = await load(`${DIR}Inspector/summary.ts`, { '../agentOptions': await load(`${DIR}agentOptions.ts`) })
+  const tools = ['read', 'ls', 'find', 'grep']
+  assert.equal(canLine({ tools: [...tools, 'web'], network: true, sandbox: true }), 'Can read and search, with internet and web search, in a sandbox.')
+  assert.equal(canLine({ tools, network: true, sandbox: true }), 'Can read and search, with internet, in a sandbox.')
+  assert.equal(canLine({ tools: [...tools, 'web'], network: false, sandbox: true }), 'Can read and search, no internet, in a sandbox.')
 })

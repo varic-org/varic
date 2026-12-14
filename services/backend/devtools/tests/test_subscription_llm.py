@@ -87,8 +87,10 @@ class AChatTurn(_OnTheSubscription):
         kw = session.kwargs
         self.assertEqual(kw['tools'], [])
         offered = [t['name'] for t in kw['sources'].tools()]
-        # The backend's own chat tools, by the names and schemas the vendor path offers.
-        self.assertEqual(offered, [d['name'] for d in api.CHAT_TOOL_DEFINITIONS])
+        # The backend's own chat tools and the web's, by the names the vendor path offers.
+        self.assertEqual(
+            offered, [d['name'] for d in api.CHAT_TOOL_DEFINITIONS] + ['web_search', 'web_fetch']
+        )
         self.assertEqual(offered[:2], ['read_file', 'grep_code'])
         self.assertEqual(session.cwd_entries, [])
         self.assertNotIn(str(self.repo), kw['project_root'])

@@ -31,6 +31,14 @@ class VaricToolsTests(unittest.TestCase):
     def test_the_chats_group_offers_search_chats(self):
         self.assertEqual(varic_tools.names(['chats']), ['search_chats'])
 
+    def test_the_web_group_is_search_and_fetch(self):
+        self.assertEqual(varic_tools.names(['web']), ['web_search', 'web_fetch'])
+
+    def test_a_group_this_box_does_not_know_is_offered_as_nothing(self):
+        self.assertEqual(varic_tools.names(['github', 'from-a-newer-server']), ['github'])
+        varic_tools.write_tools(self.home, ['from-a-newer-server'])
+        self.assertEqual(json.loads(Path(self.home, 'varic-tools.json').read_text()), [])
+
     def test_each_harness_gets_only_the_turns_groups(self):
         login = Login('pi', 'openai', {})
         pi = Pi(['pi'])

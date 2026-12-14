@@ -34,7 +34,7 @@ export function pairSteps(steps: AgentStep[], finalText: string) {
 }
 
 export const LABELS: Record<string, string> = { bash: 'run', powershell: 'run', shell: 'run', command_execution: 'run', grep: 'search',
-  web_search: 'search', read: 'read', write: 'edit', edit: 'edit', file_change: 'edit', find: 'list', ls: 'list' }
+  web_search: 'web search', web_fetch: 'read page', read: 'read', write: 'edit', edit: 'edit', file_change: 'edit', find: 'list', ls: 'list' }
 const SHELL = /^"?[^"\s]*(powershell|pwsh|cmd|bash|sh)(\.exe)?"?\s+(-Command|-c|\/c)\s+/i
 
 export function summarize(args: unknown): string {

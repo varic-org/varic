@@ -23,6 +23,7 @@ import { groupsFor, hostedAsk, MINE_PATH, newTeamAgentPath, teamAgentPath } from
 import type { TeamAgent } from './AgentList'
 import { openTeam } from '../WorkspaceSettings/teamOpen'
 import { RunsChoice } from './runsWhere'
+import { PageSkeleton } from '../PageSkeleton'
 import { RUN_NOW } from './runRows'
 import type { Runs } from './runsWhere'
 
@@ -182,7 +183,7 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
         home()
         await load()
       }} />
-    : loading ? <Text p="28px" color="fg.muted">Loading agents…</Text>
+    : loading ? <PageSkeleton />
     : <Home agents={agents} triggers={triggerRows} health={health} scope={here} own={runs} workspace={wsName} team={team}
       mineLink={groups.mineLink && !projectId ? MINE_PATH.agents : undefined} triggerCount={triggerCount} triggerFailed={triggerFailed}
       onOpen={id => open(id)} onTeam={id => void openTeam(teamAgentPath(id)).then(setTeamError)} onNew={() => start(null)} onTriggers={toTriggers} onUse={start} />

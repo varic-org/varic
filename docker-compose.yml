@@ -104,6 +104,8 @@ services:
       - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
       # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
       - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
+      # The search sidecar (`searxng` below); unset = no web search here (devtools/web_tools.py).
+      - VARIC_SEARXNG_URL=http://searxng:8080
     env_file:
       - .env
     networks:
@@ -142,6 +144,8 @@ services:
     environment:
       - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
       - DJANGO_SETTINGS_MODULE=config.settings
+      # A member's desktop searches the web through this route (boxlink/web_search.py).
+      - VARIC_SEARXNG_URL=http://searxng:8080
     env_file:
       - .env
     networks:
@@ -287,6 +291,43 @@ services:
       - db
       - redis
 
+  # Web search for AI Chat and Varic Agents (`web_search`, devtools/web_tools.py). Internal only:
+  # NO ports — the backend and boxlink reach it on the core network at http://searxng:8080, and
+  # VARIC_SEARXNG_URL above is how they know it. Nothing depends_on it: without it search says
+  # so in one line and web_fetch still reads pages. Runs as the image's own searxng user
+  # (977), so its entrypoint skips the root-only chown and CA update. The secret is random per
+  # start unless .env sets SEARXNG_SECRET (nothing it signs outlives a run: no limiter, no
+  # image proxy). Pinned: never `latest` (infra/get-varic/pin.py pins it by digest).
+  searxng:
+    image: searxng/searxng:2026.12.11-810901eb5
+    restart: unless-stopped
+    user: "977:977"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ -n "$${SEARXNG_SECRET:-}" ] || export SEARXNG_SECRET="$$(head -c 24 /dev/urandom | base64 | tr -dc a-zA-Z0-9)"; exec /usr/local/searxng/entrypoint.sh'
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    configs:
+      - source: searxng_settings
+        target: /etc/searxng/settings.yml
+    networks:
+      - core
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
   # The render sidecar (services/renderer): Chromium for chat's PDFs, which the API image
   # must never carry. It renders HTML a MODEL wrote, so this stanza IS the boundary and every
   # line of it is load-bearing (infra/scripts/tests/test_renderer_compose.py holds each one):
@@ -410,6 +451,49 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "size=64k,uid=10001,gid=10001,mode=0755"
+
+configs:
+  # SearXNG's settings, inline so the server runs from the images alone (no file from the
+  # clone is mounted). Kept identical in docker-compose.yml and docker-compose.prod.yml
+  # (infra/scripts/tests/test_searxng_compose.py).
+  searxng_settings:
+    content: |
+      # SearXNG for AI Chat's and Varic Agents' `web_search` (services/llm_core/web/searx.py).
+      # Internal only: the compose service publishes no port, and only the backend and boxlink
+      # reach it, at http://searxng:8080. JSON output is on because that is the only thing asked of it.
+      use_default_settings:
+        engines:
+          keep_only:
+            - duckduckgo
+            - brave
+            - google
+      # brave and google ship disabled in SearXNG's defaults; keep_only alone leaves them off.
+      engines:
+        - name: brave
+          disabled: false
+        - name: google
+          disabled: false
+
+      general:
+        enable_metrics: false
+
+      server:
+        # Replaced at every start by SEARXNG_SECRET (the compose entrypoint makes a random one when
+        # .env does not set it): nothing here is signed for longer than one run.
+        secret_key: "ultrasecretkey"
+        limiter: false
+        public_instance: false
+        image_proxy: false
+
+      search:
+        safe_search: 1
+        formats:
+          - html
+          - json
+
+      outgoing:
+        request_timeout: 4.0
+        max_request_timeout: 8.0
 
 # The single flat network every service sat on implicitly (compose `default`),
 # made explicit + named for hygiene: a predictable network name and a clean

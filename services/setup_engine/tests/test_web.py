@@ -2,7 +2,7 @@
 the cloud metadata service above all, are refused before anything connects.
 
 The public site is a stub on this machine, reached under a public-looking name whose DNS answer
-the test supplies (`web.vetted`): the pinned connection then goes to exactly that address.
+the test supplies (`setup_core.webread.vetted`, which every hop reads): the pinned connection then goes to exactly that address.
 
 Run: PYTHONPATH=services python -m unittest setup_engine.tests.test_web -v
 """
@@ -14,6 +14,7 @@ import threading
 import unittest
 from unittest import mock
 
+from setup_core import webread
 from setup_engine import web
 from setup_engine.home_harness import isolate_home
 
@@ -59,12 +60,12 @@ class ReadUrlTest(unittest.TestCase):
 
     def setUp(self):
         isolate_home(self)
-        real = web.vetted
+        real = webread.vetted
 
         def vetted(host):
             return ['127.0.0.1'] if host == 'docs.example.com' else real(host)
 
-        patch = mock.patch.object(web, 'vetted', side_effect=vetted)
+        patch = mock.patch.object(webread, 'vetted', side_effect=vetted)
         patch.start()
         self.addCleanup(patch.stop)
 

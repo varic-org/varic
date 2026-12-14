@@ -69,6 +69,7 @@ ALLOWED_STDLIB = {
     'shutil',
     'signal',
     'socket',
+    'ssl',
     'stat',
     'subprocess',
     'sys',
@@ -94,6 +95,9 @@ ALLOWED_STDLIB = {
 # data, and every file is `lstat`ed first so a symlink is never followed. `tomllib` is imported
 # under `try/except ImportError` (3.10 has none; a restricted line reader stands in). Both are
 # stdlib and only read.
+# `ssl` was added for `webread.py` (2026-12-13, R781): the one web-page reader, lifted from
+# setup_engine/web.py so chat and agents share it, pins an https connection to the address it
+# screened. Stdlib; it only makes the TLS handshake.
 # `atexit` was added for `proc.py` (2026-09-28): a service sits in its own session, so nothing
 # takes it down with the process that started it; `stop_all` runs at exit so its port is freed.
 

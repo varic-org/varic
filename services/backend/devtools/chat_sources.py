@@ -269,7 +269,7 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
     )
 
 
-def account(runtime, opening, database=None, outputs=None):
+def account(runtime, opening, database=None, outputs=None, web=None):
     """The done frame's `sources` at the END of the turn — and the bytes stored on the
     assistant message, so the line survives a reload.
 
@@ -293,17 +293,23 @@ def account(runtime, opening, database=None, outputs=None):
     connections, `[]` on one whose sources were unticked). Minting a `used: []` here would
     tell a person with no connections that they have some and this turn reached none.
 
-    VERBATIM TWIN of `orchestrator/chat_sources.py::account`.
+    `web` is this turn's `llm_core.web.Web`. The web IS a source of an answer's data: a turn
+    that searched or read a page has an account even on a project with no connections, and
+    `used` names `Web` — the one place a person looks for where a claim came from.
     """
     files = outputs.files() if outputs is not None else []
-    if runtime is None and (database is None or not database.calls):
+    if runtime is None and not _called(database) and not _called(web):
         if not files:
             return opening
         out = {**(opening or {}), 'files': files}
         if outputs.protocol() and 'protocol' not in out:
             out['protocol'] = outputs.protocol()
         return out
-    return facts_account(runtime, database, outputs)
+    return facts_account(runtime, database, outputs, web)
+
+
+def _called(log) -> bool:
+    return log is not None and bool(log.calls)
 
 
 def turn_tools(base_tools, runtime):

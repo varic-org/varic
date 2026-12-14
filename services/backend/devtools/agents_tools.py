@@ -1,0 +1,38 @@
+"""Which handler runs a call of one of Varic's own tools from an agent's turn
+(`api/host_work.work_agent_tool`). Every handler is `(turn, name, args) -> str`."""
+
+from __future__ import annotations
+
+from agents_core.varic_tools import SOURCE_TOOLS
+from llm_core import web as llm_web
+
+
+def runner(name: str):
+    from . import (
+        agents_background,
+        agents_github,
+        agents_jobs,
+        agents_memory,
+        agents_recall,
+        agents_slack_tools,
+        agents_sources,
+        agents_sources_call,
+        agents_web,
+    )
+
+    if name.startswith('slack_'):
+        return agents_slack_tools.tool
+    named = {
+        'schedule_run': agents_jobs.tool,
+        'run_in_background': agents_background.tool,
+        'search_chats': agents_recall.tool,
+        'github': agents_github.tool,
+        **{n: agents_memory.tool for n in agents_memory.TOOLS},
+        **{n: agents_sources_call.run for n in SOURCE_TOOLS},
+        # `sources` (the list) is answered from the turn's brief, never dialled: after the doors.
+        'sources': agents_sources.tool,
+        **{n: agents_web.tool for n in llm_web.NAMES},
+    }
+    if name not in named:
+        raise ValueError(f'{name} is not one of Varic’s tools.')
+    return named[name]

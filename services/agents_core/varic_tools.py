@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from integrations.database import chat_tool as chat_db
+from llm_core import web as llm_web
 from llm_core.sources import catalog
 from llm_core.tools import browser
 
@@ -163,6 +164,8 @@ GROUPS['sources'] = [
     chat_db.SPEC,  # a database: read-only SQL, its transaction always rolled back
 ]  # fmt: skip
 SOURCE_TOOLS = tuple(t['name'] for t in GROUPS['sources'])
+# Search the web and read public pages, run by Varic (`llm_core.web`), never the harness's own.
+GROUPS['web'] = list(llm_web.SPECS)
 _DECLARED = {t['name']: t for group in GROUPS.values() for t in group}
 gate.EVERY_TIME.update({n: t['ask_every'] for n, t in _DECLARED.items() if t.get('ask_every')})
 
@@ -193,11 +196,13 @@ def read_input(tool, given):
 
 
 def names(groups) -> list:
-    return [t['name'] for g in groups for t in GROUPS[g]]
+    return [t['name'] for g in groups for t in GROUPS.get(g, ())]
 
 
 def write_tools(home, groups) -> None:
-    Path(home, 'varic-tools.json').write_text(json.dumps([t for g in groups for t in GROUPS[g]]))
+    """A group this box does not know (a newer server's) is offered as nothing, not a crash."""
+    tools = [t for g in groups for t in GROUPS.get(g, ())]
+    Path(home, 'varic-tools.json').write_text(json.dumps(tools))
 
 
 def _on_tools(token, body):

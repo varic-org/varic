@@ -72,7 +72,11 @@ export function CanTouch({ agent, ready, onSave, onCheck, untouched }: CanTouchP
         <Text as="span" role="status">{browser.state === 'failed' ? 'Installation failed. ' : ''}{browser.message}</Text>
         {browser.state === 'failed' && <Button variant="link" size="sm" fontSize="12px" onClick={() => save({ tools: agent.tools })}>Try again</Button>}
       </Flex> : undefined} />
-    <Toggle label="Internet access" checked={agent.network} onChange={network => save({ network })} />
+    <Toggle label="Web" checked={agent.network && agent.tools.includes('web')} disabled={!agent.network}
+      onChange={on => save({ tools: toggleTools(agent.tools, ['web'], on) })}
+      note={agent.network ? undefined : 'Requires Internet access.'} />
+    <Toggle label="Internet access" checked={agent.network}
+      onChange={network => save({ network, ...(!network && { tools: toggleTools(agent.tools, ['web'], false) }) })} />
     <Toggle label="Run in a sandbox" checked={agent.sandbox}
       onChange={on => save({ sandbox: on, ...(!on && { tools: toggleTools(agent.tools, ['browser'], false) }) })} />
     {!noProject && <Toggle label="Own worktree per chat" checked={!!agent.worktree} onChange={worktree => save({ worktree })} />}

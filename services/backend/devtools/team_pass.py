@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import llm_tokens, team_github, team_projects
+from . import llm_tokens, team_github, team_projects, team_web
 from .credresolve import ANY_MODEL, WORKSPACE, resolved_keys, server_for
 from .models import JobLlmToken
 
@@ -107,6 +107,9 @@ def mint(user, workspace) -> dict:
         # Where chat on the desktop lists and reads the team's projects' code (`team_projects`):
         # two addresses, never a project, a box or a token.
         'projects': team_projects.listing(),
+        # Where chat and agents on the desktop search the web (`team_web`): this server's
+        # search route, {} when it runs no search service.
+        'web': team_web.listing(),
     }
 
 

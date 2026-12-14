@@ -68,6 +68,15 @@ def team_github(project=None, agent=None) -> dict:
     return {**link.github, 'token': link.token, 'workspace': link.workspace_name}
 
 
+def team_web(project=None, agent=None) -> dict:
+    """Where this work searches the web through its Varic server (`team_web.listing`), with the
+    pass that opens it and the workspace's name; {} for none."""
+    link = _link(project, agent)
+    if link is None or not link.web:
+        return {}
+    return {**link.web, 'token': link.token, 'workspace': link.workspace_name}
+
+
 def route_for(provider: str, key: str, *, root: bool = False) -> str:
     """The address `key` is spent at: the proxy's for the team pass, '' (the vendor's) else.
     `root`: the form `llm_core` dials, which adds the API version itself (`Link.root`)."""

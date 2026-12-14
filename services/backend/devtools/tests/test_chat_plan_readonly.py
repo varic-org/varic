@@ -27,8 +27,9 @@ from .test_subscription_llm import MODEL, FakeSession, _OnTheSubscription, frame
 
 # Every tool a chat turn is offered. Two read the folder, one runs a read-only query on a
 # connected database, and `write_output` hands the person a download: its bytes go to the
-# attachments store (`chat_output`), never into the folder.
-OFFERED = {'read_file', 'grep_code', 'query_database', 'write_output'}
+# attachments store (`chat_output`), never into the folder. The two web tools read the public
+# web, never the folder: a plan turn may search and read pages too.
+OFFERED = {'read_file', 'grep_code', 'query_database', 'write_output', 'web_search', 'web_fetch'}
 
 
 class _Answer:

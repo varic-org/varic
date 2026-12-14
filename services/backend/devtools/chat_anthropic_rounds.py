@@ -9,9 +9,27 @@ import json
 import time
 
 from llm_core import budget
+from llm_core.providers.base import refuse_sdk
 
 from . import api, chat_budget, chat_detach, chat_usage
 from .credresolve import anthropic_client
+
+
+def failure_text(exc, anthropic_source) -> str:
+    """The sentence a failed turn ends on.
+
+    A REFUSAL WE CAN NAME BEATS THE VENDOR'S OWN SENTENCE. Reaching into `exc.body` yields
+    Anthropic's wording verbatim, and for a dead key that is "API key is invalid." — which
+    never says WHICH key, so a reader cannot tell whether to replace this project's credential
+    or tell an operator the shared one is revoked. `refuse_sdk` returns None for anything it
+    cannot name confidently, and then the vendor's own text is still the best we have."""
+    refusal = refuse_sdk('anthropic', exc, source=anthropic_source)
+    if refusal is not None:
+        return str(refusal)
+    try:
+        return exc.body['error']['message']  # type: ignore[attr-defined]
+    except Exception:
+        return str(exc) or 'AI service error'
 
 
 def run_rounds(
@@ -28,6 +46,7 @@ def run_rounds(
     outputs,
     review,
     measured=None,
+    web=None,
 ):
     """`measured` counts the answered rounds and keeps the first one's prompt (`budget.measure`)."""
     chunks = []
@@ -91,6 +110,7 @@ def run_rounds(
                             database=databases,
                             outputs=outputs,
                             review=review,
+                            web=web,
                         ),
                     }
                 )
@@ -134,6 +154,7 @@ def run_rounds(
                         database=databases,
                         outputs=outputs,
                         review=review,
+                        web=web,
                     ),
                 }
             )

@@ -43,6 +43,8 @@ class Link:
     github: dict = field(default_factory=dict)
     #: Where chat lists and reads the team's projects (`team_projects.listing`), {} for none.
     projects: dict = field(default_factory=dict)
+    #: Where chat and agents search the web (`team_web.listing`), {} for none.
+    web: dict = field(default_factory=dict)
 
     def base_url(self, vendor: str) -> str:
         return self.base_urls.get(vendor, '')
@@ -72,6 +74,7 @@ def _link(workspace: dict, team_pass: dict | None, reason: str) -> Link:
         harness=dict(p.get('harness') or {}),
         github=dict(p.get('github') or {}),
         projects=dict(p.get('projects') or {}),
+        web=dict(p.get('web') or {}),
     )
 
 

@@ -34,7 +34,9 @@ from .models import (
     WorkspaceMembership,
 )
 
-TOOLS = frozenset(['read', 'ls', 'grep', 'find', 'write', 'edit', 'bash', 'powershell', 'browser'])
+TOOLS = frozenset(
+    ['read', 'ls', 'grep', 'find', 'write', 'edit', 'bash', 'powershell', 'browser', 'web']
+)
 EFFORTS = ('', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
 LIMITS = {'name': 200, 'instructions': None, 'model': 200, 'provider': 60}
 EDITABLE = ('name', 'instructions', 'model', 'provider', 'effort', 'tools', 'network', 'sandbox',

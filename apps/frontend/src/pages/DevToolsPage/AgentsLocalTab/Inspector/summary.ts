@@ -22,7 +22,8 @@ export function startsLine(agent: Agent, triggers: AgentTrigger[], bot = 'varic'
 export function canLine(agent: Agent): string {
   const can = TOOL_GROUPS.filter(g => g.tools.every(t => agent.tools.includes(t))).map(g => VERB[g.label] ?? lower(g.label))
   if (!can.length) return 'Can not touch any files.'
-  return `Can ${list(can)}${agent.network ? ', with internet' : ', no internet'}${agent.sandbox ? ', in a sandbox.' : ', not sandboxed.'}`
+  const net = !agent.network ? ', no internet' : agent.tools.includes('web') ? ', with internet and web search' : ', with internet'
+  return `Can ${list(can)}${net}${agent.sandbox ? ', in a sandbox.' : ', not sandboxed.'}`
 }
 
 export function sourcesLine(s: LocalAgent['sources']): string {

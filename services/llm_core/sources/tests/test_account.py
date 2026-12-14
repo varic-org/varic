@@ -235,5 +235,33 @@ class ADatabaseReadJoinsTheSameAccount(unittest.TestCase):
         self.assertEqual(account(None, self.db)['protocol']['name'], 'prompted')
 
 
+class TheWebJoinsTheSameAccount(unittest.TestCase):
+    def web(self, *pages):
+
+        from llm_core.web import Web
+
+        it = iter(pages)
+        web = Web(fetch=lambda url, *, max_chars: next(it))
+        for page in pages:
+            web.run('web_fetch', {'url': page.url})
+        return web
+
+    def test_a_page_read_names_the_web_and_the_site(self):
+        from setup_core.webread import Page
+
+        got = account(None, web=self.web(Page('https://docs.example.com/a', 200, 'x', False)))
+        self.assertEqual(got['used'], ['Web'])
+        self.assertEqual([c['tool'] for c in got['calls']], ['read docs.example.com'])
+        self.assertNotIn('unreached', got)
+
+    def test_a_web_that_only_failed_is_unreached_with_its_reason(self):
+        from setup_core.webread import Page
+
+        got = account(None, web=self.web(Page('http://10.0.0.1/', 0, '', False, 'private', True)))
+        self.assertEqual(got['used'], [])
+        self.assertEqual(got['unreached'], [{'name': 'Web', 'reason': 'private'}])
+        self.assertNotIn('calls', got)
+
+
 if __name__ == '__main__':
     unittest.main()

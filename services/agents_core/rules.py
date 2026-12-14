@@ -113,6 +113,14 @@ def _subjects(tool, args):
         head = f'database: {args.get("connection") or ""}'
         text = f'{head} {cut(sql, SOURCE_ARGS)}'
         return kind, text, list(dict.fromkeys([text, f'{head} {sql}']))
+    if varic in ('web_search', 'web_fetch'):  # Varic's own web tools: the kind `web` rules name
+        if varic == 'web_fetch':
+            text = f'web: fetch {SHAPE.sub("[redacted]", str(args.get("url") or ""))}'
+        else:
+            queries = args.get('queries', args.get('query')) or []
+            queries = [queries] if isinstance(queries, str) else queries
+            text = f'web: search {" | ".join(str(q) for q in queries)}'
+        return 'web', text, [text]
     if varic == 'slack_watch':
         text = f'slack: watch {args.get("channel") or "this channel"}: {args.get("job") or ""}'
         return kind, text, [text]

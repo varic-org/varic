@@ -219,6 +219,8 @@ class TeamPassIn(Schema):
     # Where chat lists and reads the team's projects (`team_projects.listing`); {} from a
     # server older than that route, which lists none.
     projects: dict = {}
+    # Where chat and agents search the web (`team_web.listing`); {} when the server has none.
+    web: dict = {}
     workspace: CloudWorkspaceRef
 
 

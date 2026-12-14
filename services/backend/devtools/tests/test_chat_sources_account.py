@@ -153,3 +153,19 @@ class AProjectWithNoConnectionsStoresNothing(_CloudSourced):
         done = self._frames(resp)[-1]
         self.assertNotIn('sources', done)
         self.assertIsNone(DevToolsMessage.objects.get(id=done['message_id']).sources)
+
+
+class TheWebOnAProjectWithNoConnections(_CloudSourced):
+    def test_a_page_read_is_an_account_naming_the_web(self):
+        from llm_core.web import Web
+        from setup_core.webread import Page
+
+        from .. import chat_sources
+
+        page = Page('https://docs.example.com/a', 200, 'x', False)
+        web = Web(fetch=lambda url, *, max_chars: page)
+        self.assertIsNone(chat_sources.account(None, None, web=web))
+        web.run('web_fetch', {'url': page.url})
+        got = chat_sources.account(None, None, web=web)
+        self.assertEqual(got['used'], ['Web'])
+        self.assertEqual(got['calls'][0]['source'], 'Web')

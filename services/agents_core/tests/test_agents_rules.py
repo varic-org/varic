@@ -209,5 +209,26 @@ class CompoundCommandTests(unittest.TestCase):
                              f"bash -lc '{argv[2]}'")  # fmt: skip
 
 
+class WebTests(unittest.TestCase):
+    def test_web_calls_are_of_kind_web_with_their_own_subjects(self):
+        self.assertEqual(
+            rules.subjects('mcp__varic__web_fetch', {'url': 'https://a.test/x'}),
+            ('web', ['web: fetch https://a.test/x']),
+        )
+        self.assertEqual(
+            rules.subjects('web_search', {'queries': ['one', 'two']}),
+            ('web', ['web: search one | two']),
+        )
+        self.assertFalse(rules.outside('web_fetch', {'url': 'file:///etc/passwd'}, '/tmp/w'))
+
+    def test_a_web_rule_blocks_web_fetch_and_a_pattern_names_one_site(self):
+        call = ('varic.web_fetch', {'url': 'https://evil.test/p'})
+        self.assertEqual(rules.decide([{'pattern': 'web', 'action': 'block'}], *call)[0], 'block')
+        rule = [{'pattern': 'web: fetch https://evil.test/*', 'action': 'block'}]
+        self.assertEqual(rules.decide(rule, *call)[0], 'block')
+        self.assertEqual(rules.decide(rule, 'web_fetch', {'url': 'https://ok.test/'})[0], 'allow')
+        self.assertEqual(rules.decide([], *call)[0], 'allow')
+
+
 if __name__ == '__main__':
     unittest.main()

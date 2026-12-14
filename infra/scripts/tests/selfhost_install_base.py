@@ -33,8 +33,9 @@ IMAGES = {
     'varic-web': 'ghcr.io/varic-org/varic-web',
     'postgres': 'postgres',
     'redis': 'redis',
+    'searxng': 'searxng/searxng',
 }
-TAGS = {'postgres': '16', 'redis': '7-alpine'}
+TAGS = {name: tag for name, (_, tag) in pin.third_party().items()}
 
 
 def release(tag, version='0.3.0'):

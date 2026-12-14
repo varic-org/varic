@@ -401,3 +401,16 @@ class Turn:
         if self.suspicious:
             out.append(TRUNCATION_NOTE)
         return out
+
+
+#: The most of one web page a tool result carries, and the least: a page is worth reading only
+#: if a real part of it arrives, and no single result may take more than an eighth of a window.
+PAGE_CHARS_MAX = 40_000
+PAGE_CHARS_MIN = 4_000
+
+
+def page_chars(window):
+    """How much of a web page one `web_fetch` hands a model with this window (None = unknown)."""
+    if not window:
+        return PAGE_CHARS_MAX
+    return max(PAGE_CHARS_MIN, min(PAGE_CHARS_MAX, (window // 8) * CHARS_PER_TOKEN))

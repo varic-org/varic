@@ -63,7 +63,16 @@ def ctrl_c(p, master):
             break
         time.sleep(0.02)
     assert not echoes(master), 'the prompt hides what is typed'
-    p.send_signal(signal.SIGINT)
+    # A signal landing between bash printing the prompt and blocking in read(2) is held until
+    # input arrives (bash defers a trapped INT there), so press again while it is still running,
+    # as a person would. No person can land in that microsecond window; this test could.
+    for _ in range(25):
+        p.send_signal(signal.SIGINT)
+        try:
+            p.wait(timeout=0.2)
+            return
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def ctrl_d(p, master):

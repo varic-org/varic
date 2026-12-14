@@ -20,6 +20,7 @@ from . import (
     agents_slack_in,
     agents_slack_tools,
     agents_sources,
+    agents_web,
     branch_truth,
     execution,
     host_work,
@@ -149,8 +150,11 @@ def spec(work: HostWork) -> dict:
     ctx = execution.of_work(work)
     agent, project = turn.agent, ctx.project
     fields = _fields(turn)
-    # Browser permission belongs to the agent, not a stale chat tool override.
-    fields['tools'] = [tool for tool in fields['tools'] if tool != agents_browser.NAME]
+    # Browser permission belongs to the agent, not a stale chat tool override; Web is Varic's
+    # tool group, never a harness tool.
+    fields['tools'] = [
+        tool for tool in fields['tools'] if tool not in (agents_browser.NAME, agents_web.NAME)
+    ]
     if agents_browser.enabled(agent) and not fields.get('review'):
         agents_browser.enqueue(agent, box=ctx.box)
         fields['browser'] = agents_browser.status(agent, ctx.box)
@@ -196,6 +200,7 @@ def spec(work: HostWork) -> dict:
         + ['slack_search'] * bool(slack and agents_slack_tools.search_token(conn))
         + ['github'] * github
         + ['sources'] * bool(sources)
+        + ['web'] * (agents_web.enabled(agent) and agents_web.box_knows(ctx.box))
         + ['jobs', 'chats', 'memory']
     )
     via = CODEX_VIA if harness_for(fields['provider']) == 'codex' else ''

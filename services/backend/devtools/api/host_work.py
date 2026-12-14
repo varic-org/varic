@@ -19,7 +19,7 @@ from django.http import HttpResponse
 from ninja import Body
 
 from agents_core.rules import varic_name
-from agents_core.varic_tools import SOURCE_TOOLS, read_input
+from agents_core.varic_tools import read_input
 from llm_core.providers.base import is_pass
 
 from .. import api, execution, host_demand, host_work, host_work_kinds, setup_inbox, this_computer
@@ -296,19 +296,9 @@ def work_agent_turn(request, work_id: int, response: HttpResponse):
 
 @router.post('/host/work/{work_id}/agent/tools/', auth=InFlightHostAuth())
 def work_agent_tool(request, work_id: int, data: dict = Body(...)):
-    """A call of one of Varic's own tools (Slack, GitHub, sources) from a held agent turn: {text} or
+    """A call of one of Varic's own tools (Slack, GitHub, sources, web) from a held agent turn: {text} or
     {error}. Varic makes the call with its own token, which never reaches the box."""
-    from .. import (
-        agents_background,
-        agents_box,
-        agents_github,
-        agents_jobs,
-        agents_memory,
-        agents_recall,
-        agents_slack_tools,
-        agents_sources,
-        agents_sources_call,
-    )
+    from .. import agents_box, agents_memory, agents_tools
 
     work = _held_or_409(request, work_id)
     turn = agents_box.turn_of(work) if work.kind == HostWork.Kind.AGENTS else None
@@ -318,13 +308,7 @@ def work_agent_tool(request, work_id: int, data: dict = Body(...)):
         name = varic_name(str(data.get('tool') or ''))
         if turn.settings.get('review') and name not in agents_memory.TOOLS:
             raise ValueError('A memory review has the memory and skill tools only.')
-        run = (agents_slack_tools.tool if name.startswith('slack_')
-               else agents_jobs.tool if name == 'schedule_run'
-               else agents_background.tool if name == 'run_in_background'
-               else agents_recall.tool if name == 'search_chats'
-               else agents_memory.tool if name in agents_memory.TOOLS
-               else agents_sources.tool if name == 'sources'
-               else agents_sources_call.run if name in SOURCE_TOOLS else agents_github.tool)  # fmt: skip
+        run = agents_tools.runner(name)
         given, refused = read_input(name, data.get('input') or {})
         if refused:
             raise ValueError(refused)

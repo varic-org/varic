@@ -187,6 +187,16 @@ class ReportTests(UsageCase):
         self.assertEqual(runs('UTC')['2026-10-10'], 1)
         self.assertEqual(runs('Asia/Kolkata')['2026-10-11'], 1)
 
+    def test_an_old_zone_name_is_read_as_its_current_one(self):
+        # Chrome on a Mac in India reports "Asia/Calcutta"; Postgres 16 on Debian 13 refused it.
+        ended = datetime(2026, 10, 11, 1, 30, tzinfo=ZoneInfo('Asia/Kolkata'))
+        self.row(ended)
+        got = self.get(days=90, tz='Asia/Calcutta')
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got.json()['tz'], 'Asia/Kolkata')
+        self.assertEqual({d['date']: d['runs'] for d in got.json()['daily']}['2026-10-11'], 1)
+        self.assertEqual(self.get(tz='US/Eastern').json()['tz'], 'America/New_York')
+
     def test_an_empty_agent_reports_nulls_and_a_full_zero_series(self):
         body = self.get(days=90).json()
         self.assertEqual(body['per_run'], {'cost_usd': None, 'tokens': None, 'duration_ms': None})

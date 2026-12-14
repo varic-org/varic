@@ -317,6 +317,11 @@ CHAT_ATTACHMENTS_ROOT = config('CHAT_ATTACHMENTS_ROOT', default='/opt/chat-attac
 # Empty means there is no sidecar here and the backend is not registered at all.
 VARIC_RENDERER_SOCKET = config('VARIC_RENDERER_SOCKET', default='')
 
+# The SearXNG sidecar (compose `searxng`, internal network only): where chat and agents on this
+# plane search the web (`devtools/web_tools.py`). Empty means no web search here; a desktop
+# then searches through its Varic server, on the team pass (`devtools/team_web.py`).
+VARIC_SEARXNG_URL = config('VARIC_SEARXNG_URL', default='').rstrip('/')
+
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

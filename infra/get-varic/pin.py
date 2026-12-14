@@ -3,8 +3,8 @@
     python3 infra/get-varic/pin.py pin 0.2.48            # digests from the registries → releases.json
     python3 infra/get-varic/pin.py render --out /tmp/install.sh [--version 0.2.48]
 
-`pin` records every image the compose file runs (varic's three at <version>, postgres and redis
-at the compose file's tags): the index digest, and per architecture the image ids docker may
+`pin` records every image the compose file runs (varic's three at <version>, postgres, redis and
+searxng at the compose file's tags): the index digest, and per architecture the image ids docker may
 show for it (config digest, manifest digest) plus the hash of its layer diff ids. install.sh
 checks those last two when a `docker load`ed image has lost its registry digest. Needs
 `docker buildx` and, while the varic images are private, a `docker login ghcr.io`. `render`
@@ -56,11 +56,15 @@ def _imagetools(ref, *args):
 
 
 def third_party():
-    """postgres + redis at the tags docker-compose.prod.yml names."""
+    """postgres, redis and searxng at the tags docker-compose.prod.yml names: `{key: (repo, tag)}`."""
     text = (ROOT / 'docker-compose.prod.yml').read_text()
     out = {}
-    for name in ('postgres', 'redis'):
-        m = re.search(rf'^\s+image: ({name}):(\S+)$', text, re.M)
+    for name, repo in (
+        ('postgres', 'postgres'),
+        ('redis', 'redis'),
+        ('searxng', 'searxng/searxng'),
+    ):
+        m = re.search(rf'^\s+image: ({re.escape(repo)}):(\S+)$', text, re.M)
         if m is None:
             raise SystemExit(f'docker-compose.prod.yml names no {name} image')
         out[name] = (m.group(1), m.group(2))

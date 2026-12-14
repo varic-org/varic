@@ -386,6 +386,7 @@ def run_rounds(
     slot,
     review=None,
     measured=None,
+    web=None,
 ):
     """`chat_vendor_rounds.run_rounds` on the subscription: yields a status frame per tool
     call and a delta frame per ROUND of the tool loop, as the CLI says it, and returns
@@ -401,7 +402,8 @@ def run_rounds(
     frames = _Frames()
 
     def execute(name, args):
-        kw = {'runtime': runtime, 'database': database, 'outputs': outputs, 'review': review}
+        kw = {'runtime': runtime, 'database': database, 'outputs': outputs, 'review': review,
+              'web': web}  # fmt: skip
         return api._execute_tool(name, args, reader=reader, **kw)
 
     def on_call(name, args):

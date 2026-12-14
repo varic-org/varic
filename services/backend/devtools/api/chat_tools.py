@@ -12,6 +12,7 @@ import time
 
 from integrations.database import chat_tool as chat_db
 from llm_core import outputs as chat_out
+from llm_core import web as llm_web
 
 from .. import api, chat_review  # noqa: F401
 
@@ -163,6 +164,11 @@ def _tool_status_text(tool_name: str, tool_input: dict) -> str:
         # can carry the thing being looked up (the same reason a grep pattern is never
         # logged verbatim). What the person needs is which of their databases is being read.
         return f'Querying {tool_input.get("connection", "a database")}...'
+    if tool_name == llm_web.SEARCH:
+        return 'Searching the web...'
+    if tool_name == llm_web.FETCH:
+        host = llm_web.tools.host_of(tool_input.get('url'))
+        return f'Reading {host or "a web page"}...'
     if tool_name == chat_review.NAME:
         path = tool_input.get('path')
         return (
@@ -262,6 +268,7 @@ def _execute_tool(
     outputs=None,
     reader=None,
     review=None,
+    web=None,
 ) -> str:
     """Dispatch a tool call and return its string result.
 
@@ -288,6 +295,9 @@ def _execute_tool(
     *review* is this turn's armed `chat_review.Review`, which answers `get_diff`. Absent,
     the tool says there is no workstream to review.
 
+    *web* is this turn's `llm_core.web.Web` — its two web tools and the log the done frame's
+    Sources reads. Absent, a throwaway for the project answers, as `outputs` does.
+
     Every call is logged (FB-33): tool, scope, outcome marker, elapsed, result size.
     The desktop plane logs the same line from agent_sdk. Never the pattern itself and
     never file contents — R135 requires the calls be RECORDED, not the source copied
@@ -312,6 +322,29 @@ def _execute_tool(
             len(text or ''),
         )
         return text
+    if tool_name in llm_web.NAMES:
+        from .. import web_tools
+
+        reads = web if web is not None else web_tools.make(project)
+        result, is_error = reads.run(tool_name, tool_input)
+        # The host, never the URL (a path or query can carry what is being looked up); a
+        # search by fingerprint, as a grep pattern is.
+        said = (
+            f'host={llm_web.tools.host_of(tool_input.get("url"))}'
+            if tool_name == llm_web.FETCH
+            else _pattern_fingerprint(
+                json.dumps(tool_input.get('queries', tool_input.get('query')))
+            )
+        )
+        api.logger.info(
+            'tool %s(%s) → %s in %dms, %d chars',
+            tool_name,
+            said,
+            'error' if is_error else 'ok',
+            int((time.monotonic() - started) * 1000),
+            len(result or ''),
+        )
+        return result
     if tool_name == chat_out.NAME:
         # The bytes are BUFFERED, not stored: the row they are stamped to does not exist
         # until the answer is persisted, so `chat_output.store_turn_outputs` writes them

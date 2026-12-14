@@ -13,7 +13,8 @@ build an address at run time. The wall is the cage egress firewall
 (`infra/scripts/varic_cage_egress.sh`); this is the first layer, not the only one.
 
 `blocked` is the one blocklist for a RESOLVED address: the backend's URL guard
-(`devtools/urlguard.py`) and the setup agent's `read_url` both screen every DNS answer with it.
+(`devtools/urlguard.py`) and `webread` (setup's `read_url`, chat's and agents' `web_fetch`)
+both screen every DNS answer with it.
 It is explicit networks, not `is_private`, because Python version drift on 100.64/10 makes the
 property checks unreliable.
 """
@@ -54,10 +55,24 @@ _BLOCKED_V4 = tuple(
     )
 )
 _BLOCKED_V6 = tuple(
-    ipaddress.ip_network(n) for n in ('::/128', '::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8')
+    ipaddress.ip_network(n)
+    for n in (
+        '::/128',
+        '::1/128',
+        '100::/64',  # discard-only
+        '2001::/32',  # Teredo: tunnels to a v4 the client names, so refused whole
+        '2001:db8::/32',  # documentation
+        '64:ff9b:1::/48',  # local-use NAT64: translates into the operator's own network
+        'fc00::/7',
+        'fe80::/10',
+        'ff00::/8',
+    )
 )
 #: v4-in-v6 embeddings: the EMBEDDED v4 is what is screened (a mapped public address passes).
-_V4_EMBEDDED_V6 = (ipaddress.ip_network('::ffff:0:0/96'), ipaddress.ip_network('64:ff9b::/96'))
+#: `::ffff:0:a.b.c.d` is SIIT's IPv4-translated form.
+_V4_EMBEDDED_V6 = tuple(
+    ipaddress.ip_network(n) for n in ('::ffff:0:0/96', '::ffff:0:0:0/96', '64:ff9b::/96')
+)
 _V4_COMPAT_V6 = ipaddress.ip_network('::/96')  # IPv4-compatible ::a.b.c.d (deprecated)
 _6TO4_V6 = ipaddress.ip_network('2002::/16')  # 6to4 -- v4 in bits 16..48
 
@@ -66,11 +81,13 @@ def blocked(ip):
     """The address that makes `ip` internal (itself, or the v4 it embeds), or None."""
     if isinstance(ip, ipaddress.IPv4Address):
         return ip if any(ip in net for net in _BLOCKED_V4) else None
+    if any(ip in net for net in _BLOCKED_V6):
+        return ip  # before the v4 embeddings: `::1` is loopback, not the v4 0.0.0.1
     if ip in _V4_COMPAT_V6 or any(ip in net for net in _V4_EMBEDDED_V6):
         return blocked(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
     if ip in _6TO4_V6:
         return blocked(ipaddress.IPv4Address((int(ip) >> 80) & 0xFFFFFFFF))
-    return ip if any(ip in net for net in _BLOCKED_V6) else None
+    return None
 
 
 _IPISH = re.compile(r'^\[?[0-9a-fA-FxX:.]+\]?$')

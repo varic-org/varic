@@ -28,7 +28,9 @@ test('while agents and triggers load, the rail does not say there are no trigger
     '../../../services/agentsTriggerService': { agentsTriggerService: { list: never, fires: never } },
   })
   const tab = mount(AgentsLocalTab, { projectId: 2 })
-  assert.match(text(tab.tree), /Loading agents…/)
+  // The workspace's one loading skeleton, never bare text: the tab-switch e2e reads an empty
+  // content area as a blank window unless the page or its skeleton is drawn.
+  assert.equal([...walk(tab.tree)].some(n => kind(n) === 'PageSkeleton'), true)
   assert.equal([...walk(tab.tree)].some(n => kind(n) === 'Home'), false, 'Home never says "nothing yet" before the list is read')
   tab.unmount()
 })
@@ -105,6 +107,15 @@ test('a command that succeeded with no output says so', async () => {
   assert.match(shown({ id: 2, seq: 2, kind: 'tool_result', name: 'bash', payload: { error: false, text: '' }, created_at: at }), /\(no output\)/)
   assert.match(shown(undefined), /No result recorded\./)
   assert.doesNotMatch(shown({ id: 2, seq: 2, kind: 'tool_result', name: 'bash', payload: { error: true, text: '' }, created_at: at }), /no output/)
+})
+
+test("the web tools' steps say web, never the file Search", async () => {
+  const { StepRow } = await load(`${DIR}StepRow.tsx`)
+  const at = '2026-12-14T10:00:00Z'
+  const said = (name, args) => text(mount(StepRow, { step: { id: 1, seq: 1, kind: 'tool_call', name, payload: { args }, created_at: at }, working: false }).flush())
+  assert.match(said('web_search', { queries: ['varic'] }), /web search/)
+  assert.match(said('web_fetch', { url: 'https://example.com/' }), /read page/)
+  assert.doesNotMatch(said('web_fetch', { url: 'https://example.com/' }), /web_fetch/)
 })
 
 test('the model field filters by id, and a stored model off the curated rows stays the one shown', async () => {

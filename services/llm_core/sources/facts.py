@@ -138,7 +138,7 @@ def brief(
     return '\n\n'.join(lines)
 
 
-def account(runtime, database=None, outputs=None):
+def account(runtime, database=None, outputs=None, web=None):
     """What the READER is told about this turn's sources — `brief`'s twin, read off the
     same runtime at the END of the turn instead of the start (R410).
 
@@ -194,6 +194,10 @@ def account(runtime, database=None, outputs=None):
     REFUSED is an entry with `name` and `error` and no url, because the model has already
     told the person it exists and a link that is merely absent is the one failure this
     feature cannot have.
+
+    `web` IS THE TURN'S WEB TOOLS (`llm_core.web.Web`), or None, and joins the same three
+    lists exactly as a database does: `Web` in `used` once a search or a page answered, its
+    calls as `search` / `read <host>`, and `Web` in `unreached` when every call failed.
     """
     names = list(runtime.names()) if runtime is not None else []
     refused = (
@@ -215,6 +219,10 @@ def account(runtime, database=None, outputs=None):
         names += [n for n in database.names() if n not in names]
         unreached += database.unreached()
         calls += database.call_log()
+    if web is not None:
+        names += [n for n in web.names() if n not in names]
+        unreached += web.unreached()
+        calls += web.call_log()
     out = {'used': names}
     if refused:
         out['refused'] = refused

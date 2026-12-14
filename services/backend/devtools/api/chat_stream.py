@@ -16,7 +16,7 @@ from integrations.database import chat_tool as chat_db
 from llm_core import budget
 from llm_core import outputs as chat_out
 from llm_core.catalog.pricing import compute_cost_usd
-from llm_core.providers.base import VendorRefused, refuse_sdk
+from llm_core.providers.base import VendorRefused
 
 from .. import (
     api,
@@ -28,6 +28,7 @@ from .. import (
     chat_review,
     chat_sources,
     chat_vendor_rounds,
+    chat_web,
     chat_workspace,
     conversation_access,
     provider_models,
@@ -262,6 +263,7 @@ def _turn(request, data, project, workspace):
         outputs = chat_out.Outputs()
 
         try:
+            web = chat_web.for_turn(project, stream_model, vendor, **where)
             runtime, sources_brief = chat_sources.for_turn(
                 project,
                 sources_selected,
@@ -284,7 +286,8 @@ def _turn(request, data, project, workspace):
             code_tools = chat_projects.turn_code_tools(
                 project, others, api.CHAT_TOOL_DEFINITIONS, [chat_db.SPEC, chat_out.SPEC]
             )
-            turn_tools = chat_sources.turn_tools(code_tools, runtime)
+            turn_tools = chat_web.offer(chat_sources.turn_tools(code_tools, runtime), web)
+            # A server with no tool wire gets no web either: chat has no prompted channel for it.
             if no_tools:
                 # The project's own server said it cannot call tools: the turn still
                 # answers, with none offered — the prompt above already says so.
@@ -318,6 +321,7 @@ def _turn(request, data, project, workspace):
                         slot=slot,
                         review=review,
                         measured=fit.measured,
+                        web=web,
                     )
                     return (*said, None)
                 if vendor:
@@ -339,6 +343,7 @@ def _turn(request, data, project, workspace):
                         outputs=outputs,
                         review=review,
                         measured=fit.measured,
+                        web=web,
                     )
                     return (*said, None)
                 return (
@@ -355,6 +360,7 @@ def _turn(request, data, project, workspace):
                         outputs=outputs,
                         review=review,
                         measured=fit.measured,
+                        web=web,
                     )
                 )
 
@@ -371,20 +377,7 @@ def _turn(request, data, project, workspace):
                 api.logger.warning('Chat turn refused for conversation %s: %s', conv_id, exc)
             else:
                 api.logger.exception('Chat streaming failed for conversation %s', conv_id)
-            # A REFUSAL WE CAN NAME BEATS THE VENDOR'S OWN SENTENCE. Reaching into
-            # `exc.body` yields Anthropic's wording verbatim, and for a dead key that is
-            # "API key is invalid." — which never says WHICH key, so a reader cannot tell
-            # whether to replace this project's credential or tell an operator the shared
-            # one is revoked. `refuse_sdk` returns None for anything it cannot name
-            # confidently, and then the vendor's own text is still the best we have.
-            refusal = refuse_sdk('anthropic', exc, source=anthropic_source)
-            if refusal is not None:
-                msg = str(refusal)
-            else:
-                try:
-                    msg = exc.body['error']['message']  # type: ignore[attr-defined]
-                except Exception:
-                    msg = str(exc) or 'AI service error'
+            msg = chat_anthropic_rounds.failure_text(exc, anthropic_source)
             # Kept beside the question, as a refusal is (`subscription_llm.kept`): reopened, the
             # chat still shows why this turn has no answer. The model is never told it.
             answered = DevToolsMessage.objects.create(
@@ -397,7 +390,9 @@ def _turn(request, data, project, workspace):
             # What was ACTUALLY consulted, read off the runtime before it is closed: a
             # server dropped mid-turn is not in it, and a turn with nothing selected
             # reports the empty list rather than nothing at all.
-            sources_account = chat_sources.account(runtime, sources_account, databases, outputs)
+            sources_account = chat_sources.account(
+                runtime, sources_account, databases, outputs, web
+            )
             if others:  # the other projects it read, at which commit (`chat_projects`)
                 sources_account = chat_projects.account(reader, sources_account)
             if runtime is not None:

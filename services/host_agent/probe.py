@@ -67,9 +67,17 @@ def run(cfg, rt: container.Runtime | None = None) -> dict:
             wall_s=60,
         )
         argv = [t for t in argv if t != '--detach']
-        argv = argv[: argv.index(PROBE_IMAGE)] + [
-            PROBE_IMAGE,
+        head = argv[: argv.index(PROBE_IMAGE)]
+        # `run_argv` makes `sleep` the entrypoint (the cage idles, the agent execs in). The
+        # probe runs its own script instead: left in, the script became `sleep sh -c …`,
+        # every probe failed, and the box exited at start (code 3).
+        if '--entrypoint' in head:
+            at = head.index('--entrypoint')
+            del head[at : at + 2]
+        argv = head + [
+            '--entrypoint',
             'sh',
+            PROBE_IMAGE,
             '-c',
             'echo START; '
             '(touch /probe-root 2>/dev/null && echo ROOT_WRITABLE || echo ROOT_READONLY); '
