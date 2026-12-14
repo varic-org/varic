@@ -41,7 +41,7 @@ TILE = '#FFFFFF'
 MARK = '#5E5CE6'
 # Apple's grid on a 1024 canvas: 824 tile, 100 margin. In 1024ths so every size agrees.
 INSET = 100 / 1024
-MARK_SCALE = 0.78
+MARK_SCALE = 1.0
 # (path, size, on the macOS grid?)
 TARGETS = (
     ('apps/desktop/build/icon.png', 1024, True),
@@ -59,8 +59,8 @@ def page(size: int, path_d: str, grid: bool) -> str:
     )
     tile = size - 2 * inset
     # The vector was traced from the small web tile, whose mark runs nearly edge to edge; the
-    # app icon's mark spans two thirds of the tile, so it is drawn at MARK_SCALE about the
-    # centre.
+    # app icon's mark spans nearly the whole tile, as on the extension icon, so MARK_SCALE is
+    # 1.0.
     m = (1 - MARK_SCALE) * 90
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><style>

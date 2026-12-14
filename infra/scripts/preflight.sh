@@ -981,6 +981,8 @@ run "extension icons re-render from the brand vector (R248)" \
   "$PY" "$ROOT/infra/scripts/gen_extension_icons.py" --check
 run "desktop app icon re-renders from the brand vector" \
   "$PY" "$ROOT/infra/scripts/gen_desktop_icon.py" --check
+run "web favicons re-render from the brand vector" \
+  "$PY" "$ROOT/infra/scripts/gen_web_favicons.py" --check
 
 # Same stack, same dep checks (browser_gate above already ran them, and a failure
 # there stops this from being reached), driving Settings → Harness: the list is on
