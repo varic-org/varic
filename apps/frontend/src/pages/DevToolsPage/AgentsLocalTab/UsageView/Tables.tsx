@@ -1,7 +1,6 @@
 import { Box, Button, Text } from '@varic/ui'
 import type { AgentUsageReport, UsageBucket } from '../../../../services/agentsLocalTypes'
 import { StatusDot } from '../AgentRailRow'
-import { sourceLabel } from '../threadParts'
 import { when } from '../turnPresentation'
 import { Panel } from './parts'
 import { compact, cost } from './format'
@@ -32,18 +31,19 @@ export function Breakdowns({ report }: { report: AgentUsageReport }) {
 
 const SOURCE: Record<string, string> = { ui: 'You', cli: 'CLI', trigger: 'Triggers and Slack', review: 'Reviews' }
 
-/** Each recent run as a row that opens it: who started it, its model, tokens, cost and when. */
+/** The newest runs as rows that open them: status, who started it, what it came to, cost and when. */
+export const RECENT_SHOWN = 5
+
 export function RecentRuns({ runs, onOpen }: { runs: AgentUsageReport['recent']; onOpen: (run: AgentUsageReport['recent'][number]) => void }) {
-  const cols = '8px minmax(80px, 0.8fr) minmax(0, 1.6fr) 60px 64px 72px'
+  const cols = '8px 170px minmax(0, 1fr) 64px 72px'
   return <Panel title="Recent runs">
-    {runs.map(r => <Button key={`${r.turn_id}-${r.ended_at}`} variant="ghost" {...ROW} gridTemplateColumns={cols} w="100%" h="auto" minH="0"
+    {runs.slice(0, RECENT_SHOWN).map(r => <Button key={`${r.turn_id}-${r.ended_at}`} variant="ghost" {...ROW} gridTemplateColumns={cols} w="100%" h="auto" minH="0"
       py="9px" px="12px" borderRadius="8px" fontWeight="normal" textAlign="left" justifyItems="stretch"
       disabled={!r.turn_id && !r.chat_exists} title={r.turn_id || r.chat_exists ? 'Open this run' : 'This chat was deleted'} onClick={() => onOpen(r)}
       _disabled={{ opacity: 1, cursor: 'default' }}>
       <StatusDot status={r.status === 'failed' ? 'failed' : undefined} done={r.status === 'done'} />
-      <Text fontSize="13px" fontWeight={500} truncate>{sourceLabel(r.source, '')}</Text>
-      <Text fontSize="13px" color="fg.muted" truncate title={r.model}>{r.model || 'Unknown model'}</Text>
-      <Text {...NUM} color="fg.muted">{compact(r.input_tokens + r.output_tokens)}</Text>
+      <Text fontSize="13px" fontWeight={500} truncate title={r.started_by}>{r.started_by}</Text>
+      <Text fontSize="13px" color="fg.muted" truncate title={r.outcome}>{r.outcome || '—'}</Text>
       <Text {...NUM} title={r.cost_usd === null ? 'No price known for this model' : undefined}>{cost(r.cost_usd)}</Text>
       <Text {...NUM} color="fg.muted">{when(r.ended_at)}</Text>
     </Button>)}

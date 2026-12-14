@@ -50,6 +50,62 @@ export function stripThinking(text: string): string {
   return t.trim()
 }
 
+const REASONS: Record<number, string> = {
+  408: 'the model server timed out',
+  429: 'the model server is rate limiting',
+  502: 'bad gateway in front of the model server',
+  503: 'the model server is unavailable',
+  504: 'the gateway timed out',
+  520: 'the model server sent an unknown error (Cloudflare)',
+  521: 'the model server is down (Cloudflare)',
+  522: 'the connection to the model server timed out (Cloudflare)',
+  523: 'the model server is unreachable (Cloudflare)',
+  524: 'the model server timed out (Cloudflare)',
+  525: 'the TLS handshake with the model server failed (Cloudflare)',
+  526: 'the model server certificate is invalid (Cloudflare)',
+}
+
+/** One line of plain text: no tags, no runs of whitespace, at most `max` characters. */
+export function plainText(text: string, max: number): string {
+  const t = text
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
+}
+
+/** What an error body says: an HTML page's title, a JSON error's message, or the text itself. */
+function bodyDetail(body: string): { detail: string; html: boolean } {
+  const b = body.trim()
+  if (/^<(!doctype|html|\?xml)|<\/?(html|head|body)\b/i.test(b)) return { detail: b.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '', html: true }
+  try {
+    const j = JSON.parse(b)
+    const m = j?.error?.message ?? j?.error ?? j?.message ?? j?.detail
+    if (typeof m === 'string') return { detail: m, html: false }
+  } catch {
+    // not JSON: the text is the detail
+  }
+  return { detail: b, html: false }
+}
+
+/** An HTTP error from the model server as one short line: `524 — the model server timed out (Cloudflare)`. */
+export function httpError(status: number, body: string): string {
+  const reason = REASONS[status]
+  const { detail, html } = bodyDetail(body)
+  const parts = [reason, html && reason ? '' : detail].filter(Boolean)
+  return plainText(`${status} — ${parts.join(': ') || 'no body'}`, 160)
+}
+
+/** A failed fetch (no HTTP answer) as one short line. */
+function fetchError(e: unknown, timeoutS: number): string {
+  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return `no answer within ${timeoutS} s`
+  const msg = e instanceof Error ? e.message : String(e)
+  const code = (e as { cause?: { code?: unknown } })?.cause?.code
+  return plainText(typeof code === 'string' ? `${msg}: ${code}` : msg, 160)
+}
+
 type Fetch = typeof fetch
 
 export class LLM {
@@ -126,11 +182,11 @@ export class LLM {
         })
         const text = await res.text()
         if (res.ok) return this.answer(text)
-        last = `${res.status}: ${redact(text).slice(0, 500)}`
+        last = httpError(res.status, redact(text))
         if (res.status < 500 && res.status !== 429) break
       } catch (e) {
         if (e instanceof LLMError) throw e
-        last = redact(e instanceof Error ? e.message : String(e))
+        last = redact(fetchError(e, this.cfg.timeoutS))
       } finally {
         this.ms += Date.now() - started
       }

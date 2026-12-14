@@ -238,13 +238,13 @@ def _npm_test_covers(preflight_src, relpath):
 
 
 def _method_body(src, defn):
-    """The body lines of a method — everything indented deeper than its `def`."""
+    """The body lines of a method: everything after its (maybe wrapped) signature's `:`."""
     lines = src[defn.start() :].splitlines()
     if not lines:
         return ''
-    indent = len(lines[0]) - len(lines[0].lstrip())
-    body = []
-    for line in lines[1:]:
+    indent, body = len(lines[0]) - len(lines[0].lstrip()), []
+    sig = next((i for i, ln in enumerate(lines) if ln.split('#', 1)[0].rstrip().endswith(':')), 0)
+    for line in lines[sig + 1 :]:
         if not line.strip():
             continue
         if len(line) - len(line.lstrip()) <= indent:

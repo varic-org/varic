@@ -107,10 +107,10 @@ test('a trigger whose last fire failed says so in danger', async () => {
   assert.equal(meta.props.color, 'danger.solid')
 })
 
-test('Add trigger lists the six kinds, and the Scheduled check while the agent has none', async () => {
+test('Add trigger lists the seven kinds, GitHub after the Slack watch, and the Scheduled check while the agent has none', async () => {
   const { KindMenu } = await load(`${DIR}Inspector/triggerKinds.tsx`, await trigModules({}))
   const items = check => all(mount(KindMenu, { bot: 'varic', check, onPick() {}, children: null }).tree, 'MenuItem').map(i => i.props.value)
-  assert.deepEqual(items(false), ['schedule', 'mention', 'watch', 'match', 'router', 'webhook'])
+  assert.deepEqual(items(false), ['schedule', 'mention', 'watch', 'github', 'match', 'router', 'webhook'])
   assert.deepEqual(items(true).slice(-1), ['check'])
   assert.equal(all((await startsWhen({})).tree, 'KindMenu')[0].props.check, true)
   assert.equal(all((await startsWhen({ agent: agent({ proactive: '0 * * * *' }) })).tree, 'KindMenu')[0].props.check, false, 'one check per agent')

@@ -4,6 +4,8 @@ import { expect } from 'e2e-engine'
 import type { Page } from '@playwright/test'
 import { deleteAgent, escape, newAgent, openNewAgentForm, railAgent, test } from './helpers/agents'
 
+const SKILL = '---\nname: release-notes\ndescription: How to write the notes\n---\nList what shipped.'
+
 const FIXED_HELP =
   'Where an agent runs is set when it’s made and can’t be changed. ' +
   'To move one, make a new agent there.'
@@ -227,6 +229,51 @@ test.describe('Agents manage', () => {
       const group = page.getByRole('heading', { level: 3, name: 'Runs on this computer' })
       await expect(group).toBeVisible()
       await expect(railAgent(page, name)).not.toContainText('This computer')
+    },
+  )
+
+  test(
+    'Usage’s recent runs say who started each and what it came to; Memory shows each skill’s uses and size; Add trigger offers a GitHub event in a repo',
+    {
+      tag: ['@regression'],
+      annotation: { type: 'case', description: 'AGENTS-DESIGN-BACKEND-BITS-001' },
+    },
+    async ({ page, goto, app, unique, later }) => {
+      const name = unique('Usage')
+      await newAgent(page, goto, app, name, BRIEF, true)
+      later(() => deleteAgent(page, goto, name))
+      const run = page.getByRole('table', { name: 'Runs' }).getByRole('row', { name: /^You / })
+      await expect(run).not.toContainText(/Working…|Queued/, { timeout: 90_000 })
+
+      await page.getByRole('tab', { name: 'Usage' }).click()
+      const recent = page.getByRole('region', { name: 'Recent runs' })
+      const said = app.lane === 'real' ? /^You \S/ : /^You stub answer:/
+      await expect(recent.getByRole('button', { name: said })).toHaveCount(1, { timeout: 15_000 })
+
+      // A skill, as the agent would save one; no run has used it yet.
+      const agents = await (await page.context().request.get(`${app.baseURL}/api/agents/`)).json()
+      const id = agents.find((a: { name: string }) => a.name === name).id
+      const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')!.value
+      const put = await page.context().request.put(`${app.baseURL}/api/agents/${id}/memory/`, {
+        data: { path: 'skills/release-notes/SKILL.md', text: SKILL },
+        headers: { 'X-CSRFToken': csrf, Referer: app.baseURL },
+      })
+      expect(put.ok(), await put.text()).toBe(true)
+      await page.getByRole('button', { name: 'More actions', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Memory' }).click()
+      await expect(page.getByText('0.0 KB of 2.1 KB')).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByRole('button', { name: 'Skills · 1' })).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('button', { name: /^release-notes ?Used 0 times · 0\.1 KB$/ })).toBeVisible()
+
+      await railAgent(page, name).click()
+      const details = page.getByRole('complementary', { name: 'Capabilities' })
+      await details.getByRole('button', { name: 'Add trigger' }).click()
+      await page.getByRole('menuitem', { name: /^When something happens on GitHub/ }).click()
+      const card = details.getByRole('group', { name: 'New GitHub trigger' })
+      await expect(card.getByRole('combobox', { name: 'Event' })).toContainText('a pull request opened')
+      await expect(card.getByRole('combobox', { name: 'Repository' })).toBeVisible()
+      await card.getByRole('button', { name: 'Cancel' }).click()
+      await expect(card).toHaveCount(0)
     },
   )
 })

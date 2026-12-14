@@ -6,18 +6,20 @@ import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Input, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, OptionSelect, Switch, Text } from '@varic/ui'
 import { onBox } from '../../../../services/agentsLocalService'
 import type { Approvals, LocalAgent } from '../../../../services/agentsLocalTypes'
-import type { AgentTrigger, TriggerConfig, TriggerKind } from '../../../../services/agentsTriggerTypes'
+import type { AgentTrigger, TriggerConfig } from '../../../../services/agentsTriggerTypes'
 import { agentsTriggerService as service } from '../../../../services/agentsTriggerService'
 import { extractError } from '../../../../utils/apiError'
 import { handle } from '../../../../components/SlackConnect/model'
 import { CopyButton } from '../CopyButton'
 import { APPROVALS, APPROVALS_SAID } from '../RulesCard'
 import { SAMPLE, webhookReach } from '../WebhookFields'
-import { triggerBody, triggerValid } from '../triggerConfig'
+import { cardKind, triggerBody, triggerValid, wireKind, type CardKind } from '../triggerConfig'
+import { agentScope } from '../agentScope'
 import { CLASH_RULE, clashes, scheduleLabel, triggerLabel, triggerName } from '../triggerPresentation'
 import { useTriggerSlack } from '../triggerSlack'
 import { KIND_ICON, KINDS, KindMenu } from './triggerKinds'
 import { DAYS, FIELD, TriggerFields, oftenOf, whenOf } from './TriggerFields'
+import { githubSample } from './GitHubFields'
 import { SMALL } from './parts'
 
 interface TriggerCardProps {
@@ -25,7 +27,7 @@ interface TriggerCardProps {
   agentId: number
   agents: LocalAgent[]
   /** New: the kind picked. */
-  kind?: TriggerKind
+  kind?: CardKind
   /** Existing: the trigger to edit. */
   trigger?: AgentTrigger
   bot: string
@@ -46,7 +48,7 @@ function payloadOf(sample: string): unknown {
 
 export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, trigger, bot: pageBot, onClose, onChanged, onDeleted, onRun, onConnections, onDraft }: TriggerCardProps) {
   const cloud = onBox()
-  const [kind, setKind] = useState<TriggerKind>(trigger?.kind ?? initialKind ?? 'schedule')
+  const [kind, setKind] = useState<CardKind>(trigger ? cardKind(trigger) : initialKind ?? 'schedule')
   const [agentId, setAgentId] = useState(trigger?.agent_id ?? initialAgent)
   const [config, setConfig] = useState<TriggerConfig>({ days: DAYS.slice(0, 5), time: '09:00', tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     prompt: '', words: [], channel_id: '*', routes: [{ name: '', description: '', agent_id: initialAgent }], ...trigger?.config })
@@ -69,7 +71,7 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
     return () => window.clearTimeout(timer)
   }, [])
   // A new trigger's Test it saves a paused draft per kind; one never added is deleted on close.
-  const drafts = useRef(new Map<TriggerKind, number>())
+  const drafts = useRef(new Map<CardKind, number>())
   const discard = () => {
     const ids = [...drafts.current.values()]
     drafts.current.clear()
@@ -82,7 +84,8 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
   const set = (patch: Partial<TriggerConfig>) => setConfig(c => ({ ...c, ...patch }))
   const draft = { kind, agentId, config, when: whenOf(often) }
   const valid = triggerValid({ ...draft, slackReady: slack.ready })
-  const others = clashes(every, kind, config.channel_id, trigger?.id ?? made?.id)
+  const testBody = (): unknown => payloadOf(kind === 'github' && config.github ? githubSample(config.github.event, config.github.repo) : sample)
+  const others = clashes(every, wireKind(kind), config.channel_id, trigger?.id ?? made?.id)
   const title = KINDS.find(k => k.kind === kind)!.name
   const Icon = KIND_ICON[kind]
 
@@ -100,13 +103,13 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
       onDraft?.(saved.id, test)
     }
     if (test) {
-      const run = await service.test(saved.id, kind === 'webhook' ? payloadOf(sample) : undefined)
+      const run = await service.test(saved.id, wireKind(kind) === 'webhook' ? testBody() : undefined)
       onRun(saved.agent_id, run.turn_id)
     } else if (trigger) { onChanged(); onClose() }
     else { setMade({ ...saved, url: saved.url ?? url }); onChanged() }
   }, test ? 'Could not test the trigger.' : 'Could not save the trigger.')
   const testMade = () => work(async () => {
-    const run = await service.test(made!.id, made!.kind === 'webhook' ? payloadOf(sample) : undefined)
+    const run = await service.test(made!.id, made!.kind === 'webhook' ? testBody() : undefined)
     onRun(made!.agent_id, run.turn_id)
   }, 'Could not test the trigger.')
   const flip = (on: boolean) => work(async () => { setEnabled(on); try { await service.update(trigger!.id, { enabled: on }); onChanged() } catch (e) { setEnabled(!on); throw e } },
@@ -134,12 +137,12 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
         <Text fontSize="12px" color="warning.solid" mt="4px">Shown once — copy it now. Anyone with it can start this agent.</Text>
         <Text {...SMALL} mt="4px">POST a JSON body to it. {webhookReach(cloud)}</Text></Box>}
     </> : <>
-      <TriggerFields kind={kind} config={config} set={set} often={often} onOften={setOften} agents={agents} slack={slack} bot={bot} cloud={cloud}
+      <TriggerFields kind={kind} scope={selected ? agentScope(selected) : null} config={config} set={set} often={often} onOften={setOften} agents={agents} slack={slack} bot={bot} cloud={cloud}
         webhook={{ url, sample, onSample: setSample, onNewUrl: trigger ? () => void newUrl() : undefined }} onConnections={onConnections} />
       {kind !== 'router' && <Flex align="center" gap="6px" fontSize="13.5px" color="fg.muted">Runs<Box flex="1"><OptionSelect size="sm" aria-label="Agent"
         placeholder="Choose agent" value={agentId ? String(agentId) : ''} items={agents.map(a => ({ value: String(a.id), label: a.name }))}
         onValueChange={v => setAgentId(Number(v))} /></Box></Flex>}
-      {kind !== 'webhook' && <Text {...SMALL}>Lands in {selected?.name ?? 'the agent'}’s chat as “{lands}”. If it’s still running, the new task queues.</Text>}
+      {wireKind(kind) !== 'webhook' && <Text {...SMALL}>Lands in {selected?.name ?? 'the agent'}’s chat as “{lands}”. If it’s still running, the new task queues.</Text>}
       <Flex align="center" gap="6px" fontSize="13.5px" color="fg.muted">Before risky steps<Box flex="1"><OptionSelect size="sm" aria-label="Permissions for these runs"
         value={config.approvals ?? 'agent'} items={[{ value: 'agent', label: 'Agent’s setting' }, ...APPROVALS]}
         onValueChange={v => set({ approvals: v === 'agent' ? undefined : v as Approvals })} /></Box></Flex>

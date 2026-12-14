@@ -28,6 +28,13 @@ test('who started a run: you, the CLI, a Slack person, a trigger by what it does
   assert.deepEqual(rows.map(r => r.trigger), [false, false, true, true, true, true, true])
 })
 
+test('a GitHub trigger’s run says what GitHub reported, as Usage does', () => {
+  const gh = { ...schedule, id: 8, kind: 'webhook', config: { github: { event: 'pull_request', repo: 'acme/web' } } }
+  const rows = runRows([turn(1, { source: 'trigger', trigger_id: 8, origin: 'GitHub PR #482' }),
+    turn(2, { source: 'trigger', trigger_id: 8, origin: 'test' })], [gh], [])
+  assert.deepEqual(rows.map(r => r.by), ['GitHub PR #482', 'GitHub · pull request opened in acme/web'])
+})
+
 test('the outcome is the answer’s first plain line, else what happened', () => {
   const said = s => runRows([turn(1, s)], [], [])[0].outcome
   assert.equal(said({ final_text: '\n## **Posted** the notes\nmore' }), 'Posted the notes')

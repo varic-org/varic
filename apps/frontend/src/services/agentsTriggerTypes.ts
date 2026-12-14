@@ -1,4 +1,6 @@
 export type TriggerKind = 'schedule' | 'mention' | 'match' | 'router' | 'webhook' | 'watch'
+/** What a GitHub trigger listens to: a pull request or issue opened, or a push to main. */
+export type GitHubEvent = 'pull_request' | 'issues' | 'push'
 /** Which path answered a router Try: a Decisions API, a chat model as the project's decision model, the trigger's own model, or the agent's fast model. */
 export type RouterVia = 'openrouter-decisions' | 'openai-decisions' | 'chat-model' | 'router-model' | 'fallback'
 export interface RouterRoute { name: string; description?: string; agent_id: number }
@@ -29,6 +31,8 @@ export interface TriggerConfig {
   channel_id?: string
   channel_name?: string
   words?: string[]
+  /** A webhook that runs only for this GitHub event in this repo (owner/name). */
+  github?: { event: GitHubEvent; repo: string }
 }
 export interface TriggerInput {
   agent_id: number

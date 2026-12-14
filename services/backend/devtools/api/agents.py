@@ -219,9 +219,10 @@ def test_trigger(request, trigger_id: int, data: dict = Body(default={})):
     t = _trigger(request, trigger_id)
     prompt = ''
     if t.kind == 'webhook':
-        prompt = shared_triggers.render(
-            t.config.get('prompt', ''), (data or {}).get('payload') or {}
-        )
+        payload, template = (data or {}).get('payload') or {}, t.config.get('prompt', '')
+        if not template.strip() and t.config.get('github'):
+            template = shared_triggers.github_run(t.config['github'], payload)[1]
+        prompt = shared_triggers.render(template, payload)
     turn = call(agents_triggers.fire, t, prompt, 'test')
     return {'turn_id': turn and turn.id}
 
@@ -235,6 +236,7 @@ def webhook(request, trigger_id: int, token: str, wait: int = 0):
     status, answer = agents_triggers.receive(
         trigger_id, token, request.body.decode('utf-8', 'replace'), wait=bool(wait),
         delivery=agents_triggers.delivery(request.headers),
+        event=request.headers.get(agents_triggers.EVENT_HEADER) or '',
     )  # fmt: skip
     return JsonResponse(answer, status=status)
 

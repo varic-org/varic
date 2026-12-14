@@ -55,6 +55,8 @@ class UsageRecent(Schema):
     duration_ms: int | None
     ended_at: datetime
     chat_exists: bool
+    outcome: str
+    started_by: str
 
 
 class AgentUsageReport(Schema):

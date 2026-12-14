@@ -44,6 +44,8 @@ def check(kind, config):
         raise ValueError(
             '"only" maps a field to the list of values to accept, e.g. {"action": ["opened"]}.'
         )
+    if 'github' in config:
+        check_github(kind, config['github'])
     words = config.get('words')
     if kind == 'match' and (not isinstance(words, list) or any(not isinstance(w, str) for w in words)
                             or not any(w.strip() for w in words)):  # fmt: skip
@@ -229,6 +231,47 @@ def render(template, payload):
         return '' if value is None else value if isinstance(value, str) else json.dumps(value)
 
     return FIELD.sub(field, template)
+
+
+#: A GitHub webhook trigger's events: GitHub's event name, what the payload must hold, how a run
+#: reads in its list, and the prompt when the trigger names none.
+GITHUB = {
+    'pull_request': ('pull_request', {'action': 'opened'}, 'PR #{{number}}',
+                     'GitHub: pull request #{{number}} "{{pull_request.title}}" was opened in '
+                     '{{repository.full_name}}: {{pull_request.html_url}}'),
+    'issues': ('issues', {'action': 'opened'}, 'issue #{{issue.number}}',
+               'GitHub: issue #{{issue.number}} "{{issue.title}}" was opened in '
+               '{{repository.full_name}}: {{issue.html_url}}'),
+    'push': ('push', {'ref': 'refs/heads/main'}, 'push to main',
+             'GitHub: {{pusher.name}} pushed to main in {{repository.full_name}}: {{compare}}'),
+}  # fmt: skip
+REPO = re.compile(r'[\w-][\w.-]*/(?!\.{1,2}$)[\w.-]+')
+
+
+def check_github(kind, github):
+    """`config.github` = {event, repo}: a webhook that runs only for that event in that repo."""
+    if kind != 'webhook':
+        raise ValueError('Only a webhook listens to GitHub.')
+    if (not isinstance(github, dict) or set(github) != {'event', 'repo'}
+            or github['event'] not in GITHUB):  # fmt: skip
+        raise ValueError(f'Pick a GitHub event: one of {", ".join(GITHUB)}.')
+    if not isinstance(github['repo'], str) or not REPO.fullmatch(github['repo']):
+        raise ValueError('Pick a repository, as owner/name.')
+
+
+def github_accepts(github, event, payload):
+    """Whether a GitHub delivery (`event` is its X-GitHub-Event header) is the trigger's event in
+    its repo. A ping, and any other event or repo, is not."""
+    name, needs, _, _ = GITHUB[github['event']]
+    repo = ((payload.get('repository') or {}) if isinstance(payload, dict) else {}).get('full_name')
+    return (event == name and str(repo or '').lower() == github['repo'].lower()
+            and all(payload.get(k) == v for k, v in needs.items()))  # fmt: skip
+
+
+def github_run(github, payload):
+    """(origin, default prompt) of a GitHub delivery's run."""
+    _, _, said, prompt = GITHUB[github['event']]
+    return f'GitHub {render(said, payload)}', prompt
 
 
 def parse(body):

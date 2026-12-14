@@ -64,13 +64,18 @@ TIDY = (
 
 
 def view(agent: Agent) -> dict:
+    from .agents_memory_use import skill_uses
+
     files = agent.memory or {}
-    skills = []
+    uses, skills = skill_uses(agent), []
     for path, text in sorted(files.items()):
         parts = path.split('/')
         if len(parts) == 3 and parts[0] in ('skills', 'archive') and parts[2] == 'SKILL.md':
             head = _front(text)
-            skills.append({'name': head.get('name') or parts[1], 'folder': parts[1],
+            name, folder = head.get('name') or parts[1], f'{parts[0]}/{parts[1]}/'
+            size = sum(len(t.encode()) for p, t in files.items() if p.startswith(folder))
+            used = len(uses.get(parts[1], set()) | uses.get(name, set()))
+            skills.append({'name': name, 'folder': parts[1], 'used': used, 'size': size,
                            'description': head.get('description', ''), 'archived': parts[0] == 'archive',
                            'pinned': head.get('pinned', '').lower() == 'true', 'path': path, 'text': text})  # fmt: skip
     pending = [

@@ -67,11 +67,21 @@ export function cronRuns(expr: string, count = 3, after = new Date()): Date[] {
   return out
 }
 
+export const GITHUB_EVENTS = [
+  { value: 'pull_request', label: 'a pull request opened', said: 'pull request opened' },
+  { value: 'issues', label: 'an issue opened', said: 'issue opened' },
+  { value: 'push', label: 'a push to main', said: 'push to main' },
+] as const
+
+export function githubLabel(g: { event: string; repo: string }): string {
+  return `GitHub · ${GITHUB_EVENTS.find(e => e.value === g.event)?.said ?? g.event} in ${g.repo || 'a repo'}`
+}
+
 /** `bot`: the handle people write in Slack -- the page's kind's (`SlackConnect/useSlack.pageHandle`). */
 export function triggerLabel(t: AgentTrigger, bot = 'varic'): string {
   if (t.kind === 'schedule') return scheduleLabel(t.config)
   if (t.kind === 'router') return 'Router'
-  if (t.kind === 'webhook') return 'Webhook'
+  if (t.kind === 'webhook') return t.config.github ? githubLabel(t.config.github) : 'Webhook'
   if (t.kind === 'watch') return `Watching #${t.config.channel_name || 'channel'}`
   return `${t.kind === 'mention' ? `@${bot}` : 'Message match'} in ${t.config.channel_id === '*' ? 'any channel' : `#${t.config.channel_name || 'channel'}`}`
 }

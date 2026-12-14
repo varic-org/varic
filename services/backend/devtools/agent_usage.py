@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -74,13 +75,60 @@ def late(turn: AgentTurn, usage) -> None:
 
 
 RECENT = 25
+OUTCOME = 200
+SLACK = re.compile(r'^Slack\s+(#[^·]+|DM)(?:\s*·\s*(.*))?$')
+MARKS = str.maketrans('', '', '#*`>_')
+
+
+def _line(text) -> str:
+    return next((x.strip() for x in (text or '').translate(MARKS).splitlines() if x.strip()), '')
+
+
+def outcome(turn: AgentTurn | None, status: str) -> str:
+    """What a run came to, in one line: its answer's first line, or why it failed."""
+    if status == AgentTurn.Status.CANCELLED:
+        return 'Stopped'
+    if turn is None:
+        return 'Failed' if status == AgentTurn.Status.FAILED else ''
+    if status == AgentTurn.Status.FAILED:
+        why = _line(turn.error)
+        return f'Failed: {why}'[:OUTCOME] if why else 'Failed'
+    said = _line(turn.final_text)
+    return (
+        'No answer'
+        if not said
+        else 'Nothing to raise'
+        if said.startswith('NOTHING')
+        else said[:OUTCOME]
+    )
+
+
+def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None) -> str:
+    """Who or what started a run: You (or the person), CLI, a Slack person, or its trigger."""
+    origin = turn.origin if turn else ''
+    if origin == 'proactive':
+        return 'Scheduled check'
+    if source == 'ui':
+        who = turn and turn.sent_by
+        return 'You' if who is None or who.pk == viewer_id else who.get_full_name() or who.username
+    if source == 'cli':
+        return 'CLI'
+    if slack := SLACK.match(origin):
+        channel, who = slack[1].strip(), (slack[2] or '').strip()
+        return f'{who} in {channel}' if who else f'Slack {channel}'
+    kind = turn.trigger.kind if turn and turn.trigger else ''
+    if kind == 'schedule':
+        return f'Schedule · {origin}' if origin else 'Schedule'
+    if kind == 'webhook' or origin == 'webhook':
+        return 'Webhook' if origin in ('', 'webhook') else origin
+    return origin or ('A trigger' if source == 'trigger' else source)
 
 
 def _f(value) -> float:
     return float(value or 0)
 
 
-def report(agent, days: int, tz: ZoneInfo) -> dict:
+def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict:
     today = datetime.now(tz).date()
     first = today - timedelta(days=days - 1)
     rows = AgentUsage.objects.filter(
@@ -109,7 +157,7 @@ def report(agent, days: int, tz: ZoneInfo) -> dict:
                 'tokens': g['tokens'] or 0} for g in found]  # fmt: skip
         return sorted(out, key=lambda g: -(g['cost_usd'] or 0))
 
-    recent = rows.order_by('-ended_at')[:RECENT]
+    recent = rows.select_related('turn__trigger', 'turn__sent_by').order_by('-ended_at')[:RECENT]
     return {
         'days': days, 'tz': str(tz),
         'totals': {'runs': runs, 'failed': t['failed'], 'cost_usd': _f(t['cost']),
@@ -132,7 +180,8 @@ def report(agent, days: int, tz: ZoneInfo) -> dict:
              'output_tokens': u.output_tokens,
              'cost_usd': None if u.cost_usd is None else float(u.cost_usd),
              'priced_by': u.priced_by, 'duration_ms': u.duration_ms, 'ended_at': u.ended_at,
-             'chat_exists': u.turn_id is not None}
+             'chat_exists': u.turn_id is not None, 'outcome': outcome(u.turn, u.status),
+             'started_by': started_by(u.turn, u.source, viewer_id)}
             for u in recent
         ],
     }  # fmt: skip

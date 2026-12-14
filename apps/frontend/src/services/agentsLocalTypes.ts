@@ -51,7 +51,8 @@ export type AgentScope = { project_id: number } | { workspace_id: number | null;
 export interface AgentRule { pattern: string; action: 'allow' | 'ask' | 'block' }
 
 /** A skill in an agent's memory folder: skills/<folder>/SKILL.md (or archive/ when archived). */
-export interface MemorySkill { name: string; folder: string; description: string; archived: boolean; pinned: boolean; path: string; text: string }
+/** `used`: how many runs called or read it; `size`: bytes of every file in its folder. */
+export interface MemorySkill { name: string; folder: string; description: string; archived: boolean; pinned: boolean; path: string; text: string; used: number; size: number }
 export interface AgentMemory {
   notes: string
   people: string
@@ -252,6 +253,10 @@ export interface AgentUsageRun {
   duration_ms: number | null
   ended_at: string
   chat_exists: boolean
+  /** What it came to: its answer's first line, why it failed, or Stopped. */
+  outcome: string
+  /** You, a teammate's name, CLI, a Slack person, or its trigger. */
+  started_by: string
 }
 
 export interface AgentUsageReport {

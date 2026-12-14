@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LLM, LLMError, llmConfig, stripThinking } from '../llm.ts'
+import { httpError, LLM, LLMError, llmConfig, plainText, stripThinking } from '../llm.ts'
 
 type Call = { url: string; init: any }
 
@@ -69,5 +69,56 @@ describe('the AI helpers model client', () => {
 
   it('a thinking model with no opening tag still loses its reasoning', () => {
     expect(stripThinking('reasoning…</think>\n\nanswer')).toBe('answer')
+  })
+})
+
+describe('a model server error in the report', () => {
+  const CF_524 = `<!DOCTYPE html>\n<!--[if lt IE 7]> <html class="no-js ie6 oldie" lang="en-US"> <![endif]-->\n<html><head>\n<title>varic.ai | 524: A timeout occurred</title>\n<style>body{}</style></head><body><h1>A timeout occurred</h1></body></html>`
+  const failing = (status: number, body: string) =>
+    (async () => ({ ok: false, status, text: async () => body })) as unknown as typeof fetch
+
+  it('an HTML 524 page is one plain line, never HTML', async () => {
+    expect(httpError(524, CF_524)).toBe('524 — the model server timed out (Cloudflare)')
+    const err = await new LLM(llmConfig(ENV), failing(524, CF_524)).chat('s', []).catch((e) => e)
+    expect(err.message).toBe('the model server did not answer (524 — the model server timed out (Cloudflare))')
+    expect(err.message).not.toMatch(/[<>]/)
+  })
+
+  it('an HTML page with an unknown status gives its title', () => {
+    expect(httpError(418, '<html><head><title>  Teapot\n  here </title></head><body><p>x</p></body></html>')).toBe('418 — Teapot here')
+  })
+
+  it('a JSON error gives its message field', () => {
+    expect(httpError(400, JSON.stringify({ error: { message: 'model "qwen" not found', type: 'invalid_request' } }))).toBe('400 — model "qwen" not found')
+    expect(httpError(401, JSON.stringify({ error: 'bad key' }))).toBe('401 — bad key')
+    expect(httpError(503, JSON.stringify({ detail: 'loading' }))).toBe('503 — the model server is unavailable: loading')
+  })
+
+  it('plain text is kept, on one line', () => {
+    expect(httpError(500, 'boom\n  at line 3\n')).toBe('500 — boom at line 3')
+  })
+
+  it('a long body is capped near 160 characters', () => {
+    const line = httpError(500, 'x'.repeat(5000))
+    expect(line.length).toBeLessThanOrEqual(160)
+    expect(line.endsWith('…')).toBe(true)
+    expect(plainText('<b>a</b>   b', 160)).toBe('a b')
+  })
+
+  it('a timeout with no body says it timed out', async () => {
+    expect(httpError(504, '')).toBe('504 — the gateway timed out')
+    const timeout = (async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+    }) as unknown as typeof fetch
+    const err = await new LLM(llmConfig({ ...ENV, E2E_AI_TIMEOUT_S: '30' }), timeout).chat('s', []).catch((e) => e)
+    expect(err.message).toBe('the model server did not answer (no answer within 30 s)')
+  })
+
+  it('a refused connection names its cause', async () => {
+    const refused = (async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
+    }) as unknown as typeof fetch
+    const err = await new LLM(llmConfig(ENV), refused).chat('s', []).catch((e) => e)
+    expect(err.message).toBe('the model server did not answer (fetch failed: ECONNREFUSED)')
   })
 })

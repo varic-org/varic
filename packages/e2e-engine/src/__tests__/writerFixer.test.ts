@@ -191,6 +191,17 @@ describe('the AI report', () => {
     expect(buildReport(dir, runOut).report.red).toBe(false)
   })
 
+  it('never carries raw HTML or a multi-line error into the comment', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'e2e-ai-report-'))
+    writeStep(join(dir, 'write.json'), { ok: false, error: 'the model server did not answer (524: <!DOCTYPE html>\n<html><head><title>x</title></head></html>)' })
+    writeStep(join(dir, 'fix.json'), { ok: false, error: `boom\n${'y'.repeat(2000)}` })
+    const { md, report } = buildReport(dir)
+    const line = md.split('\n').find((l) => l.startsWith('**AI unavailable:**'))!
+    expect(line).not.toMatch(/<(!DOCTYPE|html|head|title)/i)
+    expect(report.errors[1].length).toBeLessThanOrEqual(300)
+    expect(report.errors[1]).toMatch(/^boom y+…$/)
+  })
+
   it('with no fixer it is red exactly when the run failed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'e2e-ai-report-'))
     expect(buildReport(dir, failedRun(repo())).report.red).toBe(true)

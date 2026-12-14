@@ -43,4 +43,4 @@ def get_usage(request, agent_id: int, days: int = 30, tz: str = 'UTC'):
         zone = ZoneInfo(current_zone(tz))
     except (KeyError, ValueError, OSError):
         raise HttpError(400, f'"{tz}" is not a time zone.') from None
-    return agent_usage.report(agent, days, zone)
+    return agent_usage.report(agent, days, zone, request.user.pk)

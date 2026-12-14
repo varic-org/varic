@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Switch, Text } from '@varic/ui'
 import { ChevronDown, ChevronRight, MessageSquare, Plus } from '@varic/ui/icons'
 import type { AgentInput, LocalAgent } from '../../../../services/agentsLocalTypes'
-import type { AgentTrigger, TriggerKind } from '../../../../services/agentsTriggerTypes'
+import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
+import { cardKind, type CardKind } from '../triggerConfig'
 import { agentsTriggerService as service } from '../../../../services/agentsTriggerService'
 import { extractError } from '../../../../utils/apiError'
 import { ScheduledCheck } from '../RulesCard'
@@ -42,7 +43,7 @@ function meta(t: AgentTrigger, failed: boolean) {
 
 export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, onSave, onChanged, onRun }: StartsWhenProps) {
   const [check, setCheck] = useState<{ proactive: string; proactive_tz: string } | null>(null)
-  const [adding, setAdding] = useState<TriggerKind | null>(null)
+  const [adding, setAdding] = useState<CardKind | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [flipped, setFlipped] = useState<Record<number, boolean>>({})
   // A new trigger's Test it drafts: paused, and deleted unless added, so never a row of their own.
@@ -97,7 +98,7 @@ export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, o
       </Flex>
     </Box>}
     {listed.map(t => {
-      const Icon = KIND_ICON[t.kind], enabled = flipped[t.id] ?? t.enabled, bad = failed.has(t.id), said = meta({ ...t, enabled }, bad)
+      const Icon = KIND_ICON[cardKind(t)], enabled = flipped[t.id] ?? t.enabled, bad = failed.has(t.id), said = meta({ ...t, enabled }, bad)
       // Named in full (two alike stay apart) with how it stands, failed included; the switch is
       // named by the trigger, and on or off is its state. Opened, the card takes the row's place.
       if (editing === t.id) return <TriggerCard key={t.id} {...card} trigger={t} />

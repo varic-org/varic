@@ -3,10 +3,11 @@ import type { ReactNode } from 'react'
 import { Box, Button, Flex, SegmentedControl, Switch, Text } from '@varic/ui'
 import { Check, ChevronDown, ChevronLeft, CircleHelp, Pause, Plus, X } from '@varic/ui/icons'
 import type { LocalAgent } from '../../../services/agentsLocalTypes'
-import type { AgentTrigger, TriggerFire, TriggerKind } from '../../../services/agentsTriggerTypes'
+import type { AgentTrigger, TriggerFire } from '../../../services/agentsTriggerTypes'
+import { cardKind, type CardKind } from './triggerConfig'
 import { agentsTriggerService as service } from '../../../services/agentsTriggerService'
 import { extractError } from '../../../utils/apiError'
-import { CLASH_RULE, clashes, latestFailures, scheduleLabel, stamp, triggerName } from './triggerPresentation'
+import { CLASH_RULE, clashes, githubLabel, latestFailures, scheduleLabel, stamp, triggerName } from './triggerPresentation'
 import { pageHandle } from '../../../components/SlackConnect/useSlack'
 import { Spinner } from './threadParts'
 import { TriggerCard } from './Inspector/TriggerCard'
@@ -36,6 +37,7 @@ function sentence(t: AgentTrigger): ReactNode {
     <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)}, run {agent}. No @ needed.</>
   if (t.kind === 'watch') return <>Watching <PlaceChip>Slack · #{c.channel_name}</PlaceChip> with {agent} for “{c.prompt}”{c.only_words && c.words?.length
     ? <> (messages with {c.words.map((w, i) => <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)})</> : ''}. It replies when one needs attention.</>
+  if (t.kind === 'webhook' && c.github) return <>When <PlaceChip>{githubLabel(c.github)}</PlaceChip>, run {agent}.</>
   if (t.kind === 'webhook') {
     const line = c.prompt?.trim().split('\n')[0] ?? ''
     return <>When its <B>webhook URL</B> is called, run {agent} with {line ? `“${line.length > 80 ? `${line.slice(0, 80)}…` : line}”` : 'the prompt filled from the body'}.</>
@@ -55,7 +57,7 @@ export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 
   const [triggers, setTriggers] = useState<AgentTrigger[]>([])
   const [fires, setFires] = useState<TriggerFire[]>([])
   const [edit, setEdit] = useState<number | 'new' | null>(initialId)
-  const [newKind, setNewKind] = useState<TriggerKind>('schedule')
+  const [newKind, setNewKind] = useState<CardKind>('schedule')
   // The card opens above the list; closed, focus goes back to the row or button that opened it.
   const opener = useRef<HTMLElement | null>(null)
   const newButton = useRef<HTMLButtonElement>(null)
@@ -138,7 +140,7 @@ export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 
     {error && <Flex gap="12px" align="center"><Text role="alert" color="danger.solid">{error}</Text><Button size="sm" variant="ghost" onClick={() => void load()}>Retry</Button></Flex>}
     {loading && <Text color="fg.muted">Loading triggers…</Text>}
     {visible.length > 0 && <Box role="list" aria-label="Triggers" borderBottomWidth="1px" borderColor="border.default">
-      {visible.map(t => { const Icon = KIND_ICON[t.kind]; const overlap = t.enabled ? clashes(everyTrigger, t.kind, t.config.channel_id, t.id) : []
+      {visible.map(t => { const Icon = KIND_ICON[cardKind(t)]; const overlap = t.enabled ? clashes(everyTrigger, t.kind, t.config.channel_id, t.id) : []
         return <Flex key={t.id} role="listitem" aria-label={triggerName(t, pageHandle())} align="center" gap="12px"
         py="12px" borderTopWidth="1px" borderColor="border.default">
         <Flex align="center" justify="center" w="30px" h="30px" flexShrink={0} borderRadius="7px" borderWidth="1px" borderColor={t.kind === 'router' ? 'accent.solid/30' : 'border.default'}

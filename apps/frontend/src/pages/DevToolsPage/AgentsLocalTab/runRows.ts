@@ -46,6 +46,7 @@ function startedBy(t: AgentTurn, triggers: AgentTrigger[] | null, bot: string): 
   const slack = slackOrigin(t.origin)
   if (slack) return slack.who ? `${slack.who} in ${slack.channel}` : `Slack ${slack.channel}`
   const trigger = triggers?.find(x => x.id === t.trigger_id)
+  if (trigger?.config.github && t.origin.startsWith('GitHub ')) return t.origin
   return trigger ? triggerLabel(trigger, bot) : t.origin ? `Trigger · ${t.origin}` : 'A trigger'
 }
 

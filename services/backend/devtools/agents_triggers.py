@@ -17,6 +17,7 @@ from .models import AgentEvent, AgentTrigger, AgentTurn
 
 Source = AgentEvent.Source
 DELIVERY_HEADERS = ('Idempotency-Key', 'X-GitHub-Delivery', 'webhook-id')
+EVENT_HEADER = 'X-GitHub-Event'
 
 log = logging.getLogger('varic.devtools')
 
@@ -313,9 +314,10 @@ def delivery(headers) -> str:
 
 
 def receive(trigger_id: int, token: str, body: str, wait: bool = False,
-            delivery: str = '') -> tuple[int, dict]:  # fmt: skip
+            delivery: str = '', event: str = '') -> tuple[int, dict]:  # fmt: skip
     """(status, answer) for one webhook call. Unknown and wrong-token calls look the same. A
-    sender's retry of one `delivery` (its own id for the call) is the same event: one run."""
+    sender's retry of one `delivery` (its own id for the call) is the same event: one run. A
+    GitHub trigger runs only for its `event` (the X-GitHub-Event header) in its repo."""
     t = AgentTrigger.objects.select_related('agent__project').filter(pk=trigger_id).first()
     if (
         t is None
@@ -329,8 +331,14 @@ def receive(trigger_id: int, token: str, body: str, wait: bool = False,
         return 400, {'error': 'Send the body as JSON (or send none).'}
     if not shared.accepts(t.config.get('only'), payload):
         return 200, {'skipped': 'The event does not match the webhook filter.'}
+    origin, template = 'webhook', t.config.get('prompt', '')
+    if github := t.config.get('github'):
+        if not shared.github_accepts(github, event, payload):
+            return 200, {'skipped': 'Not the GitHub event or repository this trigger listens to.'}
+        origin, default = shared.github_run(github, payload)
+        template = template.strip() and template or default
     try:
-        turn = _hook(t, delivery, shared.render(t.config.get('prompt', ''), payload)).turn
+        turn = _hook(t, delivery, shared.render(template, payload), origin).turn
     except ValueError as exc:
         return 503, {'error': str(exc)}
     if not wait:

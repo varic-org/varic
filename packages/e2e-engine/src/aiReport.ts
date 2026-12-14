@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { FixedTest } from './fixer.ts'
+import { plainText } from './llm.ts'
 import type { ResultsDoc } from './reporter.ts'
 import type { WriteReport } from './writer.ts'
 
@@ -65,7 +66,7 @@ export function buildReport(dir: string, runOut?: string): { report: AIReport; m
     },
     fixed: { stale: fixes.filter((x) => x.outcome === 'stale' && x.fixed).length, bug: count('bug'), unsure: count('unsure'), flaky: count('flaky') },
     model: [w?.model, f?.model].filter((m): m is ModelUse => !!m),
-    errors: [w?.error, f?.error].filter((e): e is string => !!e),
+    errors: [w?.error, f?.error].filter((e): e is string => !!e).map((e) => plainText(e, 300)),
   }
   const lines = [MARKER, `## ${report.red ? '❌' : '✅'} AI testing`, '']
   if (report.written.skipped) lines.push(`**Writer:** skipped — ${report.written.skipped}.`)

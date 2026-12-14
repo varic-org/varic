@@ -4,15 +4,16 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Checkbox, Flex, Input, MultiSelect, OptionSelect, Text, Textarea } from '@varic/ui'
 import { RefreshCw, X } from '@varic/ui/icons'
-import type { LocalAgent } from '../../../../services/agentsLocalTypes'
+import type { AgentScope, LocalAgent } from '../../../../services/agentsLocalTypes'
 import type { TriggerConfig, TriggerKind } from '../../../../services/agentsTriggerTypes'
 import { TriggerSlackUse } from '../../../../components/SlackConnect/TriggerSlackUse'
 import { CopyButton } from '../CopyButton'
 import { RouterFields } from '../RouterFields'
 import { WebhookFields } from '../WebhookFields'
-import type { ScheduleWhen } from '../triggerConfig'
+import type { CardKind, ScheduleWhen } from '../triggerConfig'
 import { cronRuns, nextRuns } from '../triggerPresentation'
 import { ChannelSelect, useTriggerSlack } from '../triggerSlack'
+import { GitHubFields } from './GitHubFields'
 import { SMALL } from './parts'
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -85,7 +86,9 @@ function Words({ words, onChange }: { words: string[]; onChange: (words: string[
 }
 
 interface TriggerFieldsProps extends ScheduleProps {
-  kind: TriggerKind
+  kind: CardKind
+  /** Where the chosen agent runs: whose GitHub lists the repos. */
+  scope: AgentScope | null
   agents: LocalAgent[]
   slack: ReturnType<typeof useTriggerSlack>
   bot: string
@@ -94,7 +97,7 @@ interface TriggerFieldsProps extends ScheduleProps {
   onConnections?: () => void
 }
 
-export function TriggerFields({ kind, config, set, often, onOften, agents, slack, bot, cloud, webhook, onConnections }: TriggerFieldsProps) {
+export function TriggerFields({ kind, scope, config, set, often, onOften, agents, slack, bot, cloud, webhook, onConnections }: TriggerFieldsProps) {
   const channel = <Box minW="170px" flex="1"><ChannelSelect connection={slack.connection} ready={slack.ready} bot={bot} id={config.channel_id}
     name={config.channel_name} onChange={(channel_id, channel_name) => set({ channel_id, channel_name })} /></Box>
   const words = <Words words={config.words ?? []} onChange={w => set({ words: w })} />
@@ -102,6 +105,7 @@ export function TriggerFields({ kind, config, set, often, onOften, agents, slack
     <Text fontSize="12.5px" color="fg.muted">{label}</Text></Checkbox>
   const team = slack.connection?.team ? ` · ${slack.connection.team}` : ''
   if (kind === 'schedule') return <ScheduleFields config={config} set={set} often={often} onOften={onOften} />
+  if (kind === 'github') return <GitHubFields scope={scope} config={config} set={set} cloud={cloud} />
   if (kind === 'webhook') return <WebhookFields prompt={config.prompt ?? ''} onPrompt={prompt => set({ prompt })} sample={webhook.sample}
     onSample={webhook.onSample} url={webhook.url} onNewUrl={webhook.onNewUrl} cloud={cloud} />
   return <>

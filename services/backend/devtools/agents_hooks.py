@@ -47,7 +47,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         try:
             status, answer = agents_triggers.receive(int(found[1]), found[2], body,
                                                      wait='wait=1' in (found[3] or ''),
-                                                     delivery=agents_triggers.delivery(self.headers))  # fmt: skip
+                                                     delivery=agents_triggers.delivery(self.headers),
+                                                     event=self.headers.get(agents_triggers.EVENT_HEADER) or '')  # fmt: skip
         finally:
             close_old_connections()
         self._send(status, answer)

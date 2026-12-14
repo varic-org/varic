@@ -127,6 +127,14 @@ class PlaywrightExpectAsserts(unittest.TestCase):
             'asserts nothing', reason or '', 'expect(...).to_be_visible() IS an assertion'
         )
 
+    def test_a_signature_wrapped_over_lines_still_reaches_its_body(self):
+        # ruff wraps a long name as `def x(\n    self,\n):` — the `):` sits at the def's indent
+        ok, reason = gate.check_test(
+            'infra/scripts/tests/test_selfhost_release.py::Release::'
+            'test_a_first_install_over_an_earlier_installs_database_volume_stops_before_touching_it'
+        )
+        self.assertNotIn('asserts nothing', reason or '')
+
     def test_a_body_that_really_asserts_nothing_is_still_refused(self):
         import tempfile
 
