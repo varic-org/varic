@@ -37,6 +37,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVICES = os.path.join(ROOT, 'services')
@@ -96,6 +98,14 @@ SUITES = [
 
 _DJANGO_SCRIPT = {'django': 'backend_tests.sh', 'django-sqlite': 'backend_tests_sqlite.sh'}
 
+# Suites run side by side, longest first, so the short ones fill in behind the two Django
+# lanes instead of queueing after them (serial was ~22 min on the CI box). Only the Postgres
+# lane gets Django's --parallel: the SQLite lane's test database is a WAL file and Django
+# clones it with a plain file copy, which can miss the WAL's uncheckpointed tail.
+_JOBS = int(os.environ.get('TEST_GATE_JOBS') or 3)
+_DJANGO_PARALLEL = os.environ.get('DJANGO_TEST_PARALLEL') or str(min(os.cpu_count() or 1, 3))
+_LONGEST_FIRST = ('django', 'django-sqlite', 'infra', 'setup_engine')
+
 # `FAIL: name (full.dotted.id)` / `ERROR: name (full.dotted.id)`. The parenthesised value is
 # the id unittest itself would accept back on the command line, which is what makes an entry
 # in known_failures.txt directly re-runnable by a human.
@@ -144,10 +154,13 @@ def _modules(spec, skip):
 
 
 def _run(suite, kind, spec, skip, py):
-    """Run one suite. Returns (failed_ids, tests_run, raw_output)."""
+    """Run one suite. Returns (failed_ids, tests_run, raw_output, seconds)."""
+    start = time.monotonic()
     if kind in _DJANGO_SCRIPT:
         cmd = ['bash', os.path.join(ROOT, 'infra', 'scripts', _DJANGO_SCRIPT[kind]), *spec.split()]
         env = {**os.environ, 'BACKEND_PY': py}
+        if kind == 'django':
+            env['DJANGO_TEST_PARALLEL'] = _DJANGO_PARALLEL
         cwd = ROOT
     elif kind == 'unittest-root':
         cmd = [py, '-m', 'unittest', 'discover', '-s', spec, '-p', 'test_*.py']
@@ -165,10 +178,11 @@ def _run(suite, kind, spec, skip, py):
     proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
     out = proc.stdout + proc.stderr
     ran = sum(int(m) for m in _COUNT.findall(out))
+    secs = time.monotonic() - start
     # A suite that crashed before running anything is a hard failure, not "0 failures".
     if ran == 0 and proc.returncode != 0:
-        return ({f'{suite}::SUITE-DID-NOT-RUN'}, 0, out)
-    return (set(_RESULT.findall(out)), ran, out)
+        return ({f'{suite}::SUITE-DID-NOT-RUN'}, 0, out, secs)
+    return (set(_RESULT.findall(out)), ran, out, secs)
 
 
 def _read_known():
@@ -197,15 +211,25 @@ def main() -> int:
         return 0
 
     py = _python()
-    print(f'test_gate: python => {py}')
+    print(
+        f'test_gate: python => {py}  ({_JOBS} suites at a time, django --parallel {_DJANGO_PARALLEL})'
+    )
+    rank = {name: i for i, name in enumerate(_LONGEST_FIRST)}
+    order = sorted(suites, key=lambda s: rank.get(s[0], len(rank)))
     failed, total, outputs, by_suite = set(), 0, {}, {}
-    for name, kind, spec, skip in suites:
-        ids, ran, out = _run(name, kind, spec, skip, py)
-        total += ran
-        failed |= ids
-        outputs[name], by_suite[name] = out, ids
-        mark = '✓' if not ids else '✗'
-        print(f'{mark} {name:<18} {ran:>5} tests, {len(ids):>3} failing')
+    with ThreadPoolExecutor(max_workers=_JOBS) as pool:
+        futures = {s[0]: pool.submit(_run, *s, py) for s in order}
+        # Reported in SUITES order whatever order they finish in, so two runs read alike.
+        for name, *_ in suites:
+            ids, ran, out, secs = futures[name].result()
+            total += ran
+            failed |= ids
+            outputs[name], by_suite[name] = out, ids
+            mark = '✓' if not ids else '✗'
+            print(
+                f'{mark} {name:<18} {ran:>5} tests, {len(ids):>3} failing  {secs:>5.0f}s',
+                flush=True,
+            )
 
     if args.write_known:
         with open(KNOWN, 'w') as f:

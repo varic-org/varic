@@ -113,8 +113,12 @@ export CELERY_BROKER_URL="${CELERY_BROKER_URL:-memory://}"
 # key literal ever lives in the tree (a committed key is a shared key).
 export CREDENTIAL_ENCRYPTION_KEY="${CREDENTIAL_ENCRYPTION_KEY:-$("$PY" -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')}"
 
+# DJANGO_TEST_PARALLEL=N splits the run over N processes, each on its own clone of the test
+# database. Set by test_gate.py for its whole-app run only: preflight's calls each name a few
+# modules, where cloning the database costs more than it saves. Needs `tblib`
+# (requirements-dev.txt), or a failing test's traceback cannot cross back to the parent.
 cd "$ROOT/services/backend" || exit 1
 POSTGRES_DB="$PGDB_" POSTGRES_USER="$PGUSER_" POSTGRES_PASSWORD="$PGPASS_" \
 POSTGRES_HOST="$PGHOST_" POSTGRES_PORT="$PGPORT_" \
-  "$PY" manage.py test "$@" --noinput
+  "$PY" manage.py test "$@" --noinput ${DJANGO_TEST_PARALLEL:+--parallel "$DJANGO_TEST_PARALLEL"}
 exit $?
