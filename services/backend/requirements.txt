@@ -15,7 +15,7 @@ cryptography==43.0.3
 requests==2.34.2
 # A workspace's own Slack app over Socket Mode (`devtools/agents_socket.py`): the desktop
 # app's listener, and the server's `slack-socket` service (`manage.py slack_socket`).
-slack-sdk==3.45.0
+slack-sdk==3.51.0
 httpx==0.28.1
 # The SDK client is an HTTP client for `messages.create` and nothing more
 # (OWNED_MCP_CLIENT_PLAN D2): project sources are dialled by llm_core.sources, never by
@@ -25,7 +25,7 @@ httpx==0.28.1
 # and the disagreement surfaces as a 400 from Anthropic rather than as an ImportError.
 # Verified against the running container: `anthropic == 1.4.0`. Major bumps are a
 # human decision here (dependabot ignores them), hence the ceiling.
-anthropic>=2.17.0,<3.0.0
+anthropic>=2.20.0,<3.0.0
 # The OWNED MCP client (docs/private/OWNED_MCP_CLIENT_PLAN.md D1): `llm_core/sources/` speaks to a
 # project's sources through the official SDK's client side, on both planes. Same major as
 # the desktop image already resolves transitively via claude-agent-sdk; a major bump is a
