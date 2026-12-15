@@ -27,10 +27,11 @@ class ProjectOut(Schema):
     reasoningbank_mode: str = 'shadow'
     delivery_mode: str = 'pr'
     review_identity: str = 'account'
-    # FB-5 Phase 3: how this project names the branches varic mints and the PRs it
-    # opens. '' = the built-in default; see Project.branch_template.
+    # Its WORKSPACE's naming, read-only here: a project inherits it and overrides nothing.
+    # '' = the built-in default; see Workspace.branch_template.
     branch_template: str = ''
     pr_title_template: str = ''
+    commit_template: str = ''
     workspace_id: int | None = None
     workspace_name: str | None = None
     # Where the workspace's cloud work runs ('box' | 'fleet' | 'held'); '' with no workspace.
@@ -125,10 +126,6 @@ class ProjectPatch(Schema):
     setup_enabled: bool | None = None
     delivery_mode: str | None = None
     review_identity: str | None = None
-    # None = not being updated; '' = explicit clear back to the built-in default, which
-    # is the reset gesture the settings pane relies on (empty IS the reset).
-    branch_template: str | None = None
-    pr_title_template: str | None = None
     # None = not being updated; '' = explicit clear back to inference.
     provider_pin: str | None = None
     # '' = automatic (devtools/decide.py); None = not being updated.
@@ -140,12 +137,31 @@ class ProjectPatch(Schema):
 
 
 class NamingPreviewIn(Schema):
-    """FB-5 Phase 3: a dry-run of the two naming templates, for Settings › Naming.
-
-    Both fields in one request — the pane renders them together, so one debounced round
-    trip is one abort to reason about instead of two. Mirror of the orchestrator's
-    `web_naming.NamingPreviewIn`.
-    """
+    """A dry-run of the naming templates, for Workspace settings › Naming. All fields in
+    one request — the pane renders them together, so one debounced round trip is one abort
+    to reason about instead of several."""
 
     branch_template: str = ''
     pr_title_template: str = ''
+    commit_template: str = ''
+
+
+class WorkspaceNamingIn(Schema):
+    """Workspace settings › Naming. '' clears a field back to the built-in default."""
+
+    branch_template: str = ''
+    pr_title_template: str = ''
+    commit_template: str = ''
+    require_issue_key: bool = False
+    issue_key_pattern: str = ''
+    issue_key_required_in: list[str] = []
+    # The connected tracker (`integrations.tracker` id) Varic reads and creates issues in, and
+    # where new ones go there (a Jira project key, a Linear team, a repository). '' = none.
+    issue_tracker: str = ''
+    issue_tracker_scope: str = ''
+    # Workflows and agents may create and comment on issues there without an approval.
+    agents_create_issues: bool = True
+
+
+class StreamIssueIn(Schema):
+    issue_key: str

@@ -219,10 +219,8 @@ class PullRequestBodyTest(unittest.TestCase):
             'feat/x-j1',
             review_notes={'T-2': 'reviewer persona not available'},
         )
-        self.assertIn('- T-1: Add a thing\n', body)
-        self.assertIn(
-            '- T-2: Fix a thing\n  - ⚠ Not reviewed: reviewer persona not available', body
-        )
+        self.assertIn('- Add a thing\n', body)
+        self.assertIn('- Fix a thing\n  - ⚠ Not reviewed: reviewer persona not available', body)
 
     def test_reviewed_tickets_leave_the_body_as_it_always_was(self):
         plain = main._pr_naming(['T-1'], ['Add a thing'], 'feat/x-j1')

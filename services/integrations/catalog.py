@@ -11,6 +11,7 @@ from dataclasses import asdict
 
 from .database import engine_for, engine_ids
 from .mcp import preset_for, preset_ids
+from .tracker import trackers
 
 
 def describe() -> dict:
@@ -18,6 +19,12 @@ def describe() -> dict:
     return {
         'engines': [{'id': e.id, 'name': e.name, 'default_port': e.default_port} for e in engines],
         'presets': [_preset(preset_for(i)) for i in preset_ids()],
+        # Which connections read and create issues: a tracker riding a preset's connection,
+        # or (`preset` '') the GitHub one.
+        'trackers': [
+            {'id': t.id, 'name': t.name, 'preset': t.preset, 'needs': t.needs}
+            for t in trackers().values()
+        ],
     }
 
 

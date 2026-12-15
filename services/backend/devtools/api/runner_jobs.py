@@ -18,7 +18,7 @@ from ninja.errors import HttpError
 from core import background
 from credentials_core.secret_shapes import SHAPE
 
-from .. import api
+from .. import api, issue_key_rule, trackers
 from ..api import RunnerTokenAuth
 from ..extension.trace import trace
 from ..models import DevToolsTicket, Run, RunJob
@@ -266,6 +266,7 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
     if data.pr_url:
         job.pr_url = data.pr_url
         update_fields.append('pr_url')
+        trackers.after_pr(job.ticket.stream_id if job.ticket else None, data.pr_url)
 
     # Structured failure reason (additive; old runners omit it). Stored per-job,
     # denormalized onto the Run at the terminal transition below. Defensively scrub
@@ -284,6 +285,9 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
             data.delivery_server_text, job.run.project
         )[:SERVER_TEXT_MAX]
         update_fields += ['delivery_failure_kind', 'delivery_server_text']
+        issue_key_rule.note_refusal(
+            job.run.project, job.delivery_failure_kind, data.delivery_server_text
+        )
 
     job.save(update_fields=update_fields)
 

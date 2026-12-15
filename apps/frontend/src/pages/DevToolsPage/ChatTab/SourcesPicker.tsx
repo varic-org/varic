@@ -28,7 +28,7 @@
 // (test/mcp_word.test.mjs, R322).
 
 import { Fragment, useRef, useState } from 'react'
-import { Box, Button, Checkbox, Flex, Popover, PopoverContent, PopoverTrigger, Text } from '@varic/ui'
+import { Box, Button, Checkbox, Flex, Popover, PopoverContent, PopoverTrigger, Text, VendorMark } from '@varic/ui'
 import { PlugIcon } from '../tabIcons'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
 import { ExecutionModeBadge } from '../../../design-system/components/ExecutionModeBadge'
@@ -236,6 +236,7 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
                   label={
                     <Box as="span" display="block" minW="0">
                       <Flex as="span" align="center" gap="6px" minW="0">
+                        {s.mark && <VendorMark id={s.mark} size={18} tone="brand" />}
                         <Text as="span" fontSize="13px" fontWeight="600" lineHeight="1.4" truncate>
                           {s.name}
                         </Text>

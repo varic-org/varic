@@ -12,7 +12,7 @@ import { devtoolsService } from '../../../services'
 import type { DeliverAsCheck } from '../../../services/devtoolsService'
 import { saveRefusal, splitAppendedId } from '../SettingsTab/namingState'
 import type { SaveRefusal } from '../SettingsTab/namingState'
-import { NAMING_HREF, UNCHECKED, canSubmit } from './deliveryFailure'
+import { ISSUE_KEYS_HREF, NAMING_HREF, UNCHECKED, canSubmit } from './deliveryFailure'
 
 const CHECK_DEBOUNCE_MS = 300
 const DIM_AFTER_MS = 250
@@ -146,7 +146,7 @@ export function RenameDeliveryEditor({ ticketId, projectId, startName, onSent, o
           {nothingVaries ? (
             <Text textStyle="caption" color="fg.muted">
               Nothing in this name changes from one Workstream to the next.{' '}
-              <Link href={NAMING_HREF} color="accent.solid">Set a pattern in Naming settings</Link>
+              <Link href={NAMING_HREF} color="accent.solid">Set a pattern in Branches & PRs settings</Link>
             </Text>
           ) : (
             <Field label="Pattern" errorText={patternError ?? undefined} invalid={!!patternError}>
@@ -170,6 +170,14 @@ export function RenameDeliveryEditor({ ticketId, projectId, startName, onSent, o
             </Box>
           )}
           {note && <Text textStyle="caption" color="warning.solid" mt="4px" lineHeight="1.4">{note}</Text>}
+          {check?.suggested_rule && (
+            <Text textStyle="caption" color="fg.muted" mt="6px" lineHeight="1.4">
+              This name carries a ticket key. To make every Workstream carry one, also{' '}
+              <Link href={ISSUE_KEYS_HREF} color="accent.solid">
+                require <Code textStyle="codeSmall">{check.suggested_rule.pattern}</Code> in Branches & PRs
+              </Link>.
+            </Text>
+          )}
         </Box>
       )}
 

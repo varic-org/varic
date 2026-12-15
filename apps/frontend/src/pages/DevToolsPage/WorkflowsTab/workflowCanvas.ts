@@ -8,7 +8,7 @@ import { DEFAULT_COMPARATOR, DEFAULT_OP } from './inspectorOptions'
 
 
 // ─── node taxonomy: presets (the palette) ─────────────────────────────────────
-export type NType = 'trigger' | 'read' | 'query' | 'action' | 'dest' | 'agent' | 'llm' | 'gate' | 'loop' | 'loop_end' | 'branch' | 'launch_run' | 'transform' | 'condition' | 'resolve_marks' | 'queue_changes' | 'ask_questions' | 'report_build' | 'await_tickets'
+export type NType = 'trigger' | 'read' | 'query' | 'action' | 'dest' | 'agent' | 'llm' | 'gate' | 'loop' | 'loop_end' | 'branch' | 'launch_run' | 'transform' | 'condition' | 'resolve_marks' | 'queue_changes' | 'ask_questions' | 'report_build' | 'await_tickets' | 'create_issue'
 
 export interface Preset { t: NType; ic: string; label: string; sub?: string; g: string; cfg?: Record<string, string> }
 
@@ -34,6 +34,9 @@ export const PRESETS: Record<string, Preset> = {
   // build for themselves is a private extension of the graph language wearing the same
   // clothes as the public one.
   awaittickets: { t: 'await_tickets', ic: '🔗', label: 'Wait for tickets', sub: 'agent · tickets → PR', g: '🧠 AI' },
+  // Files a finding in the workspace's tracker (or comments it on the issue Varic filed for
+  // the same fingerprint) and publishes `key` for a Coding agent to implement.
+  createissue: { t: 'create_issue', ic: '🎫', label: 'Create ticket', sub: 'tracker · finding → ticket', g: '🧠 AI' },
   classify: { t: 'llm', ic: '⚖', label: 'Classify', sub: 'one-shot LLM', g: '🧠 AI' },
   // No 'Branch' step: branching is expressed by giving a Classify node its outcomes,
   // which puts a labelled edge per outcome on the canvas. The `branch` NODE was a
@@ -88,12 +91,12 @@ export const TYPE_WORD: Record<NType, string> = {
   // (EVIDENCE_THROUGH_PLAN §2-3) — the coding agent resolves now. Both types survive
   // here so a saved graph still renders its cards.
   resolve_marks: 'RETIRED', queue_changes: 'QUEUE', ask_questions: 'RETIRED', report_build: 'REPORT',
-  await_tickets: 'WAIT FOR TICKETS',
+  await_tickets: 'WAIT FOR TICKETS', create_issue: 'CREATE TICKET',
 }
 export const KIND_ICON: Record<NType, string> = {
   trigger: '⏰', read: '👁', query: '🔎', action: '✈', dest: '⚠', agent: '🧠', llm: '⚖', gate: '🧑‍⚖️', branch: '◇', loop: '⟲', loop_end: '⊟', launch_run: '🤖',
   transform: '⚙', condition: '◆', resolve_marks: '🎯', queue_changes: '🧾', await_tickets: '🔗',
-  ask_questions: '❓', report_build: '📝',
+  ask_questions: '❓', report_build: '📝', create_issue: '🎫',
 }
 
 // ─── color-mode-aware canvas palette ──────────────────────────────────────────
@@ -176,12 +179,14 @@ export function useCanvasPalette(): CanvasPalette {
     // though it never parks the run, which is the whole reason it is not a gate.
     ask_questions: p<NodeStyle>({ head: '#effaf1', text: '#15803d', bb: '#bfe6c9' }, { head: '#122a1c', text: '#5fc27f', bb: '#26502f' }),
     report_build: p<NodeStyle>({ head: '#f2f4f7', text: '#4a5568', bb: '#dfe3e8' }, { head: '#22262e', text: '#aab3c0', bb: '#3c424c' }),
+    // Writes to the tracker, like an action does: action amber.
+    create_issue: p<NodeStyle>({ head: '#fdf6e9', text: '#b7791f', bb: '#f0debb' }, { head: '#2a2210', text: '#e0b35a', bb: '#54451f' }),
   }
   const tintLight: Record<NType, string> = {
     read: '#eff5ff', query: '#eff5ff', action: '#fdf6e9', dest: '#fdeaea', agent: '#f5f0ff',
     llm: '#f5f0ff', gate: '#effaf1', branch: '#ecfbff', loop: '#7c3aed14', loop_end: '#7c3aed14', trigger: '#0f17221a', launch_run: '#fdf6e9', await_tickets: '#fdf6e9',
     condition: '#ecfbff', transform: '#f2f4f7', resolve_marks: '#fdf6e9',
-    queue_changes: '#fdf6e9', ask_questions: '#effaf1', report_build: '#f2f4f7',
+    queue_changes: '#fdf6e9', ask_questions: '#effaf1', report_build: '#f2f4f7', create_issue: '#fdf6e9',
   }
   return {
     typeStyle,

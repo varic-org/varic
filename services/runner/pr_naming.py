@@ -63,6 +63,13 @@ def _naming_type(title: str) -> str:
     return 'feat'
 
 
+def _branch_type(branch: str) -> str:
+    """'fix' or 'feat' when `branch` starts `fix/` or `feat/`, else ''. Twin of the control
+    plane's `branch_naming.branch_type`: a title says what its branch says."""
+    head = (branch or '').split('/', 1)[0].lower()
+    return head if '/' in (branch or '') and head in ('fix', 'feat') else ''
+
+
 def _branch_slug(title: str, max_len: int = 40) -> str:
     """Kebab-case slug safe for git refs: lowercase, non-[a-z0-9] runs → '-',
     no leading/trailing '-', truncated without leaving a trailing dash.
@@ -89,8 +96,42 @@ def _job_branch(ticket_titles, first_job_id: int) -> str:
     return f'runner/job-{first_job_id}'
 
 
+# What each issue role says in the body. Many trackers auto-link on these words too.
+_ISSUE_VERB = {'implements': 'Implements', 'relates': 'Relates to', 'parent': 'Part of'}
+_ISSUE_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,30}-\d{1,12}')
+_ISSUE_URL = re.compile(r'https?://[^\s()<>\[\]]{1,500}')
+
+
+def issue_body_lines(issue_lines) -> list:
+    """`Implements [UF-1394](url)` per claimed issue link, or the bare key with no URL.
+
+    Off a JSON claim, so COERCED: an entry that is not a dict, a key that is not a key, or a
+    URL that could break the markdown is dropped (the URL) or skipped (the rest) — never a
+    raise inside delivery, after the branch is pushed."""
+    out = []
+    for item in issue_lines if isinstance(issue_lines, list) else []:
+        if not isinstance(item, dict):
+            continue
+        key, url = str(item.get('key') or ''), str(item.get('url') or '')
+        verb = _ISSUE_VERB.get(str(item.get('role') or 'implements'))
+        if not verb or not _ISSUE_KEY.fullmatch(key):
+            continue
+        out.append(f'{verb} [{key}]({url})' if _ISSUE_URL.fullmatch(url) else f'{verb} {key}')
+    return out
+
+
+NO_TITLE = 'Changes from varic'
+UNTITLED = 'Untitled task'
+
+
 def _pr_naming(
-    ticket_ids: list, ticket_titles, branch: str, audit_body=None, pr_title=None, review_notes=None
+    ticket_ids: list,
+    ticket_titles,
+    branch: str,
+    audit_body=None,
+    pr_title=None,
+    review_notes=None,
+    issue_lines=None,
 ) -> tuple:
     """(pr_title, pr_body) from the claim's ticket_titles (parallel to ticket_ids,
     MAY be shorter/absent on an older control plane — every ticket id still gets
@@ -98,7 +139,8 @@ def _pr_naming(
 
     The conventional title is gated on the SAME predicate as _job_branch — a
     non-empty _branch_slug — so a legacy branch (blank/emoji-only first title)
-    always pairs with the legacy 'Runner batch:' title, never a half-and-half.
+    pairs with a plain title: the first title as written, else NO_TITLE. Varic's own
+    ticket ids appear in neither the title nor the body — the body lists titles only.
 
     `pr_title` is a title the CONTROL PLANE already rendered from the project's
     `pr_title_template` (FB-5 Phase 3 D5). It arrives as a FINISHED STRING, never as a
@@ -121,18 +163,21 @@ def _pr_naming(
     `review_notes` is `{ticket id: why it was not reviewed}` for the tickets in this pull
     request whose review could not run. Each gets a line under its own bullet; a ticket
     that was reviewed, and a caller that passes nothing, leave the body as it always was.
+
+    `issue_lines` is the workstream's issue links off the claim (`[{key, url, role}]`), each
+    a line after the `Branch:` line. Absent — an older control plane, or no issue — and the
+    body is byte-identical.
     """
-    ticket_label = ', '.join(ticket_ids)
     titles = ticket_titles or []
     first_title = titles[0].strip() if titles else ''
     if first_title and _branch_slug(first_title):
-        ptype = _naming_type(first_title)
+        ptype = _branch_type(branch) or _naming_type(first_title)
         if len(ticket_ids) == 1:
-            composed = f'{ptype}: {first_title[:120]} ({ticket_ids[0]})'
+            composed = f'{ptype}: {first_title[:120]}'
         else:
             composed = f'{ptype}: {first_title[:120]} (+{len(ticket_ids) - 1} more)'
     else:
-        composed = f'Runner batch: {ticket_label}'
+        composed = first_title or NO_TITLE
     # COERCED, not trusted: `pr_title` arrives off a JSON claim (`data.get('pr_title')`), and a
     # skewed control plane sending a number or an object would raise AttributeError here — INSIDE
     # `deliver_to_github`, after the branch is already pushed, so the work lands with no pull
@@ -141,11 +186,26 @@ def _pr_naming(
     bullets = []
     for i, tid in enumerate(ticket_ids):
         t = titles[i].strip() if i < len(titles) else ''
-        bullets.append(f'- {tid}: {t}' if t else f'- {tid}')
+        bullets.append(f'- {t or UNTITLED}')
         if (review_notes or {}).get(tid):
             bullets.append(f'  - ⚠ Not reviewed: {review_notes[tid]}')
     pr_body = '\n'.join(bullets) + f'\n\nBranch: `{branch}`'
+    issues = issue_body_lines(issue_lines)
+    if issues:
+        pr_body += '\n\n' + '\n'.join(issues)
     extra = sanitize_audit_body(audit_body)
     if extra:
         pr_body += '\n\n---\n\n' + extra
     return title, pr_body
+
+
+def commit_message(ticket: dict, subject: str = '') -> str:
+    """`<head> <subject>` for a commit the runner writes. The head is the claim's
+    `commit_prefix` for this ticket (stamped on it as `_commit_prefix`, the workstream's ticket
+    key by default), else the subject alone: Varic's own ids stay out of the history. COERCED
+    like `pr_title`: it comes off a JSON claim. `subject` defaults to the first title line."""
+    if not subject:
+        title = (ticket.get('title') or ticket.get('what_to_do') or '').strip().splitlines()
+        subject = (title[0].lstrip('# ').strip() if title else '') or 'apply agent changes'
+    head = str(ticket.get('_commit_prefix') or '').strip()
+    return f'{head} {subject}' if head else subject

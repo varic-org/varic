@@ -14,7 +14,7 @@ function applyStep({
   readIsDiff, actIntg, actCap, dbConns, ghConns, models, name, op, by, desc, limit,
   whereField, whereIs, whereValue, condField, condIs, condValue, trg, freq, time,
   dow, dom, trgInputs, trgPr, skillIds, model, instructions, stepTools, sourcesMode, sourceIds, repeatOver,
-  mergeItem, options, objective, notes, deliveryMode, deliveryBase, defaultBranch,
+  mergeItem, options, objective, notes, issueKey, issueCfg, isCreateIssue, deliveryMode, deliveryBase, defaultBranch,
   harnessId, onFailure, connId, query, readOnly, genPrompt, repo, prNum, body,
   filePath, fileRef, isQueueChanges,
   ptrBranch,
@@ -86,9 +86,12 @@ function applyStep({
       // spread the existing cfg first: per-item bindings (`items`, `context`) are
       // set by templates/seeds, not by this form — Apply must never strip them
       onApply(step.id, { label: name, sub, cfg: { ...step.cfg, kind: 'llm', model, instructions, options: JSON.stringify(options) } })
+    } else if (isCreateIssue) {
+      const cfg = Object.fromEntries(Object.entries(issueCfg).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]))
+      onApply(step.id, { label: name || 'Create ticket', sub: cfg.fingerprint ? 'tracker · by fingerprint' : 'tracker · finding → ticket', cfg })
     } else if (isLaunchRun) {
       onApply(step.id, { label: name, sub: launchRunSub(deliveryMode, deliveryBase, defaultBranch),
-        cfg: { objective, notes, delivery: JSON.stringify({ mode: deliveryMode, base_branch: deliveryBase }), harness: harnessId, on_failure: onFailure } })
+        cfg: { objective, notes, ...(issueKey.trim() ? { issue_key: issueKey.trim() } : {}), delivery: JSON.stringify({ mode: deliveryMode, base_branch: deliveryBase }), harness: harnessId, on_failure: onFailure } })
     } else if (isQuery) {
       const conn = dbConns.find(c => String(c.id) === connId)
       const sub = conn ? `${conn.name}${readOnly ? ' · read-only' : ''}` : 'Database · pick a connection'
@@ -133,6 +136,7 @@ interface Flags {
   isRead: boolean
   isDest: boolean
   isLaunchRun: boolean
+  isCreateIssue: boolean
   isTransform: boolean
   isCondition: boolean
   isQueueChanges: boolean

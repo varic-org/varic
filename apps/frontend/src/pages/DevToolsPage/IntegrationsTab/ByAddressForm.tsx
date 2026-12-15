@@ -126,7 +126,7 @@ export function ByAddressForm({
 
       {preset && !embedded && (
         <Flex align="center" gap="8px" mb="18px" mt="-6px">
-          <VendorMark id={preset.id} size={20} tone="default" />
+          <VendorMark id={preset.id} size={20} tone="brand" />
           <Text textStyle="caption" color="fg.muted">Starting from {preset.name}</Text>
           <Text textStyle="caption" color="fg.muted" aria-hidden="true">·</Text>
           <Button variant="plain" size="sm" onClick={onStartBlank} disabled={busy}

@@ -11,6 +11,7 @@ def runner(name: str):
     from . import (
         agents_background,
         agents_github,
+        agents_issues,
         agents_jobs,
         agents_memory,
         agents_recall,
@@ -27,6 +28,8 @@ def runner(name: str):
         'run_in_background': agents_background.tool,
         'search_chats': agents_recall.tool,
         'github': agents_github.tool,
+        agents_issues.CREATE: agents_issues.tool,
+        agents_issues.OPEN: agents_issues.tool,
         **{n: agents_memory.tool for n in agents_memory.TOOLS},
         **{n: agents_sources_call.run for n in SOURCE_TOOLS},
         # `sources` (the list) is answered from the turn's brief, never dialled: after the doors.

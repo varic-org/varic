@@ -71,6 +71,31 @@ class Workspace(TimestampedModel):
         'DevToolsHarness', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
     )
 
+    # Naming is the WORKSPACE's (owner, 2026-12-15): every project in it names branches and
+    # pull requests the same way and none overrides it. Templates over `branch_naming.py`'s
+    # variables, validated at save; '' = the built-in default. Editing one affects the NEXT
+    # workstream only — a branch already minted is never renamed.
+    branch_template = models.CharField(max_length=200, default='', blank=True)
+    # Rendered at claim and shipped to the runner as a finished string, never a template.
+    pr_title_template = models.CharField(max_length=200, default='', blank=True)
+    # A commit message's head over {ticket} {type}; the subject follows it. '' = `{ticket}:`,
+    # which is nothing without a key — the commit is then its subject (`commit_naming.py`).
+    commit_template = models.CharField(max_length=200, default='', blank=True)
+    # "Require an issue key" (`issue_key_rule.py`), off by default. On: work whose branch,
+    # PR title or commits (`issue_key_required_in`) would lack a match is held at claim.
+    require_issue_key = models.BooleanField(default=False)
+    issue_key_pattern = models.CharField(max_length=120, default='', blank=True)
+    issue_key_required_in = models.JSONField(default=list, blank=True)
+    # `{pattern, required_in}` a refused push said the repo wants, while the rule is off.
+    issue_key_suggestion = models.JSONField(default=dict, blank=True)
+    # The connected tracker issues are read and created in (`integrations.tracker` id, ''
+    # = none) and where new ones go: a Jira project key, a Linear team, a repository.
+    issue_tracker = models.CharField(max_length=40, default='', blank=True)
+    issue_tracker_scope = models.CharField(max_length=200, default='', blank=True)
+    # Workflows and agents may create and comment on issues in that tracker without a
+    # per-run approval (the one ACT-tier capability, `agentbuilder.integrations.tracker`).
+    agents_create_issues = models.BooleanField(default=True)
+
     class Meta:
         ordering = ['name', 'id']
 

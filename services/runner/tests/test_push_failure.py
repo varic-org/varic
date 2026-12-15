@@ -71,6 +71,23 @@ To https://github.com/acme/web.git
  ! [remote rejected] feat/x-j5 -> feat/x-j5 (pre-receive hook declined)
 """
 
+# A GitHub ruleset's commit-message pattern: GH013 again, about the MESSAGE.
+GH013_COMMIT = """remote: error: GH013: Repository rule violations found for refs/heads/feat/x-s1.
+remote: Review all repository rules at https://github.com/acme/web/rules?ref=refs%2Fheads%2Ffeat%2Fx-s1
+remote:
+remote: - Commit message must match a given regex pattern: ^[A-Z]+-\\d+
+remote:     Found 1 violation:
+remote:
+remote:     abc1234
+remote:
+ ! [remote rejected] feat/x-s1 -> feat/x-s1 (push declined due to repository rule violations)
+"""
+
+# A server hook running the usual commit-msg check on every pushed commit.
+COMMIT_MSG_HOOK = """remote: [commit-msg] abc1234: no JIRA issue key found (e.g. UF-123: summary)
+ ! [remote rejected] feat/x-s1 -> feat/x-s1 (pre-receive hook declined)
+"""
+
 CREATION_RULE = """remote: error: GH013: Repository rule violations found for refs/heads/feat/x-s1.
 remote:
 remote: - Cannot create ref due to creations being restricted.
@@ -119,9 +136,9 @@ class ClassifyTests(unittest.TestCase):
         self.assertIn('GH013', text)
         self.assertTrue(text.endswith('(push declined due to repository rule violations)'))
 
-    def test_a_hook_refusal_with_no_word_about_the_name_is_the_push(self):
+    def test_a_hook_refusal_about_a_commits_message_is_the_commit(self):
         kind, text = classify_push_failure(COMMIT_RULE, 'feat/x-s1')
-        self.assertEqual(kind, 'push_refused')
+        self.assertEqual(kind, 'commit_refused')
         self.assertEqual(
             text,
             'Commit abc1234 must reference a ticket in its message.\n(pre-receive hook declined)',
@@ -134,8 +151,16 @@ class ClassifyTests(unittest.TestCase):
         self.assertFalse([ln for ln in text.splitlines() if set(ln) <= {'—', ' '}])
         self.assertIn('—— GitHub Personal Access Token ——————————————————————', text)
 
-    def test_a_commit_rule_that_says_this_branch_is_the_push(self):
-        self.assertEqual(classify_push_failure(COMMIT_ON_BRANCH, 'feat/x-j5')[0], 'push_refused')
+    def test_a_commit_rule_that_says_this_branch_is_the_commit_not_the_name(self):
+        self.assertEqual(classify_push_failure(COMMIT_ON_BRANCH, 'feat/x-j5')[0], 'commit_refused')
+
+    def test_a_rulesets_commit_message_pattern_is_the_commit(self):
+        kind, text = classify_push_failure(GH013_COMMIT, 'feat/x-s1')
+        self.assertEqual(kind, 'commit_refused')
+        self.assertIn('Commit message must match a given regex pattern', text)
+
+    def test_a_commit_msg_hook_is_the_commit(self):
+        self.assertEqual(classify_push_failure(COMMIT_MSG_HOOK, 'feat/x-s1')[0], 'commit_refused')
 
     def test_a_ruleset_restricting_branch_creation_is_the_name(self):
         self.assertEqual(classify_push_failure(CREATION_RULE, 'feat/x-s1')[0], 'branch_refused')

@@ -7,7 +7,7 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 
 from ninja.errors import HttpError
 
-from .. import branch_truth, decide, local_box, team_github
+from .. import branch_truth, decide, issue_keys, local_box, team_github
 from ..credresolve import ai_source
 from ..models import Agent, WorkspaceMembership
 from ..schemas import ProjectOut, WorkspaceOut
@@ -102,6 +102,7 @@ def _workspace_admin_or_403(request, workspace_id: int):
 
 
 def _project_out(project, user, admin_ws=None) -> ProjectOut:
+    naming = issue_keys.naming(project)
     return ProjectOut(
         id=project.id,
         name=project.name,
@@ -115,8 +116,9 @@ def _project_out(project, user, admin_ws=None) -> ProjectOut:
         reasoningbank_mode=project.reasoningbank_mode,
         delivery_mode=project.delivery_mode,
         review_identity=project.review_identity,
-        branch_template=project.branch_template,
-        pr_title_template=project.pr_title_template,
+        branch_template=naming.branch_template,
+        pr_title_template=naming.pr_title_template,
+        commit_template=naming.commit_template,
         workspace_id=project.workspace_id,
         workspace_name=(project.workspace.name if project.workspace_id else None),
         runs_on=(project.workspace.runs_on if project.workspace_id else ''),

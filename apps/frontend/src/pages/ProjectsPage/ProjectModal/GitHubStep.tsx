@@ -40,9 +40,8 @@ export function GitHubStep({
     <Box border="1px solid" borderColor="border.default" borderRadius="10px"
       bg="bg.subtle" px="14px" py="12px">
       <Flex align="center" gap="12px" wrap="wrap" minH="32px">
-        {/* Colour is earned, exactly as on the Integrations row: the brand mark only once
-            GitHub has said the identity works. */}
-        <VendorMark id="github" tone={status.live ? 'brand' : 'muted'} />
+        {/* The logo as everywhere else; whether it works is said by the status beside it. */}
+        <VendorMark id="github" tone="brand" />
         <Text textStyle="caption" color={status.color} flex="1" minW="120px">{status.text}</Text>
         {/* THE BUTTON'S DOOR IS DECIDED IN THE LEAF, not here. One button, three github.com
             endpoints behind it, and the wrong one renders perfectly and fails in a browser

@@ -10,7 +10,8 @@
 // that carried its own heading would say "Connections" three times.
 import { Box } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
-import type { CatalogEngine, CatalogPreset } from '../../../services/integrationsCatalogTypes'
+import type { CatalogEngine, CatalogPreset, CatalogTracker } from '../../../services/integrationsCatalogTypes'
+import { TRACKS_ISSUES, tracksIssues } from './catalog'
 import { isEnabled, recordState } from './credentialState'
 import { ConnectionRow } from './ConnectionRow'
 import { SignInRow } from './SignInRow'
@@ -23,6 +24,8 @@ export interface RowHandlers {
   engines: CatalogEngine[] | null
   /** The catalog's presets, the same fetch: a signed-in row names its vendor from them. */
   presets: CatalogPreset[] | null
+  /** The catalog's trackers: a row one works through says it reads and creates issues. */
+  trackers: CatalogTracker[] | null
   /** The row a check is in flight for, and the row a write is in flight for. */
   checkingId: number | null
   busyId: number | null
@@ -44,9 +47,10 @@ export interface ConnectionsListProps extends RowHandlers {
 /** One row, wired. Shared with `IdentitySection`, which draws the acts rows after its two
  *  fixed slots — the same line, the same handlers, written once. */
 export function connectionRow(c: Connection, h: RowHandlers) {
+  const note = tracksIssues(c.public_config.preset, h.trackers) ? TRACKS_ISSUES : ''
   if (isSignInRow(c)) {
     return (
-      <SignInRow key={c.id} row={c} presets={h.presets} busy={h.busyId === c.id} now={h.now} started={h.startedId === c.id}
+      <SignInRow key={c.id} row={c} note={note} presets={h.presets} busy={h.busyId === c.id} now={h.now} started={h.startedId === c.id}
         onRemove={() => h.onRemove(c)} onSetEnabled={(enabled) => h.onSetEnabled(c, enabled)}
         onUseToken={() => h.onUseToken(c)} onChanged={h.onChanged} />
     )
@@ -55,6 +59,7 @@ export function connectionRow(c: Connection, h: RowHandlers) {
     <ConnectionRow
       key={c.id}
       row={c}
+      note={note}
       engines={h.engines}
       state={recordState(c)}
       checking={h.checkingId === c.id}

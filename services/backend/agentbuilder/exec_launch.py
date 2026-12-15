@@ -59,6 +59,7 @@ class LaunchRunExec:
         from django.db.models import Q
 
         # lazy: heavy module, avoid import cycle
+        from devtools import issue_keys
         from devtools.api import _assert_run_allowed, _branch_taken
         from devtools.models import DevToolsHarness, DevToolsTicket, RunSession
 
@@ -97,6 +98,15 @@ class LaunchRunExec:
                     f'unknown harness {harness_id!r} — pick one of your '
                     'harnesses from Settings, or clear it for the project default'
                 )
+        # The implementing issue: the node's `issue_key` (bindable — `{{ <create_issue>.key }}`),
+        # else what the trigger chose (a Slack thread's key, or "create a new issue").
+        chosen = ctx.run.trigger_payload or {}
+        raw_key = (ctx.config.get('issue_key') or chosen.get('issue_key') or '').strip()
+        try:
+            issue_key = issue_keys.clean_key(raw_key) if raw_key else ''
+        except branch_naming.InvalidTemplateError as exc:
+            raise ValueError(f'issue_key {raw_key!r}: {exc}') from None
+        create_issue = not issue_key and bool(chosen.get('create_issue'))
         _assert_run_allowed(self.project)  # same gate as every UI run-creation path
 
         run = ctx.run
@@ -119,17 +129,20 @@ class LaunchRunExec:
         # lane, unchanged). The WORK branch is a cleanly-named fresh branch (not the internal
         # runner/stream-<id> lane name); the runner forks it off `base_branch` (below) and,
         # in PR mode, opens the PR into that base. R11 branch-fidelity.
-        if base_branch or mode != self.project.delivery_mode or harness is not None:
-            # Named off the objective's first line; `wf<run>-<seq>` keeps two nodes apart.
-            # Local twin: orchestrator/workflow_nodes_launch.py.
-            work_branch = branch_naming.mint_branch(
-                objective,
-                f'wf{run.id}-{seq}',
-                f'codeagent/{ticket.id.lower()}',
-                template=self.project.branch_template,
-                ticket=ticket.id,
-                target=base_branch or self.project.default_branch,
-                taken=lambda b: _branch_taken(self.project, b),
+        # An issue needs a lane of its own: it is the workstream's, and names its branch.
+        if (
+            base_branch
+            or mode != self.project.delivery_mode
+            or harness is not None
+            or issue_key
+            or create_issue
+        ):
+            from devtools import branch_claim, tracker_agents
+
+            # The tracker is asked before the workstream exists: no network call sits between
+            # creating it and storing its branch.
+            found, note = tracker_agents.prepare(
+                self.project, issue_key, create_issue, objective.split('\n', 1)[0][:200], objective
             )
             session = RunSession.objects.create(
                 owner=run.owner,
@@ -137,10 +150,25 @@ class LaunchRunExec:
                 status=RunSession.Status.ACTIVE,
                 auto_close=True,
                 name=f'wf-{run.id}-{ctx.node_id}',
-                base_branch=work_branch,
                 delivery_mode=mode,
                 delivery_base_branch=base_branch,  # '' ⇒ project default
                 harness=harness,  # None ⇒ claim resolves the project default
+            )
+            note = tracker_agents.give(session, issue_key, found, note)
+            if note:
+                ctx.emit({'kind': 'issue', 'note': note})
+            # Named off the objective's first line; `wf<run>-<seq>` keeps two nodes apart.
+            branch_claim.store(
+                session,
+                lambda: branch_naming.mint_branch(
+                    objective,
+                    f'wf{run.id}-{seq}',
+                    f'codeagent/{ticket.id.lower()}',
+                    template=issue_keys.naming(self.project).branch_template,
+                    target=base_branch or self.project.default_branch,
+                    taken=lambda b: _branch_taken(self.project, b),
+                    issue=issue_keys.key_of(session),
+                ),
             )
             ticket.stream = session
             ticket.save(update_fields=['stream'])

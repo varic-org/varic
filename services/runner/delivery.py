@@ -219,7 +219,7 @@ def deliver_to_github(
             # (which would resolve the ambient varic repo) is unreachable here.
             if shutil.which('gh'):
                 # Conventional PR title/body from the claim's ticket_titles; legacy
-                # 'Runner batch:' fallback pairs with the legacy branch (see _pr_naming).
+                # plain-title fallback pairs with the legacy branch (see _pr_naming).
                 # `audit_body` is the control plane's own description, appended after the
                 # runner's bullets. SKEW, both directions: a claim without the key (an
                 # older control plane, or any ordinary ticket) yields None and a
@@ -239,6 +239,7 @@ def deliver_to_github(
                     data.get('audit_body'),
                     data.get('pr_title'),
                     review_notes=review_notes,
+                    issue_lines=data.get('issue_lines'),
                 )
                 gh_env = {**os.environ, 'GH_TOKEN': cred_github_token}
                 gh_repo_args = ['--repo', cred_github_repo]

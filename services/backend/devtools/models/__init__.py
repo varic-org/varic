@@ -34,6 +34,7 @@ from .extension import (
     ExtensionVerdict,
 )
 from .feedback import Feedback
+from .issues import IssueFingerprint, IssueLink, PullRequestComment
 from .projects import (
     DevToolsHarness,
     EndpointCheckRun,
@@ -87,6 +88,9 @@ __all__ = [
     'ExtensionVerdict',
     'Feedback',
     'GitHubAccount',
+    'IssueFingerprint',
+    'IssueLink',
+    'PullRequestComment',
     'Project',
     'ProjectCredential',
     'ProjectKnowledge',

@@ -135,6 +135,23 @@ for (const file of files) {
     assert.ok(svg.includes(def.retrieved), `${id}.svg does not record the retrieval date the def claims`)
   })
 
+  test(`${id}: a full-colour logo, if it has one, IS the vendor's file, path for path`, async () => {
+    const mod = await load(join(MARK_DIR, file), `${id}.mjs`)
+    const def = Object.values(mod)[0]
+    const archive = join(ARCHIVE_DIR, `${id}.color.svg`)
+    if (!def.color) {
+      assert.ok(!existsSync(archive), `${id}.color.svg is archived but the def never draws it`)
+      return
+    }
+    assert.ok(existsSync(archive), `no archival original at assets/brand/vendor/${id}.color.svg`)
+    const svg = readFileSync(archive, 'utf8')
+    assert.ok(svg.includes(def.source) && svg.includes(def.retrieved.slice(0, 4)),
+      `${id}.color.svg does not record where it came from`)
+    assert.ok(svg.includes(`viewBox="${def.color.viewBox}"`), `${id}: the colour viewBox drifted`)
+    const art = [...svg.matchAll(/<path d="([^"]+)" fill="(#[0-9A-Fa-f]{6})"/g)].map(m => ({ fill: m[2], d: m[1] }))
+    assert.deepEqual(def.color.paths, art, `${id}'s colour paths have drifted from its archival SVG`)
+  })
+
   test(`${id}: its brand colour is legible in both modes and both palettes`, async () => {
     const mod = await load(join(MARK_DIR, file), `${id}.mjs`)
     const def = Object.values(mod)[0]

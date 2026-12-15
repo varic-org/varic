@@ -288,5 +288,69 @@ class BranchNamingTwinsTestCase(unittest.TestCase):
                 )
 
 
+# (template, title, issue, rendered) — the `{ticket}` rule. A key REPLACES the id token when the
+# template places `{ticket}` (the key is unique already); no key collapses `{ticket}` and the id
+# comes back; a template without `{ticket}` never sees the key.
+ISSUE_MINTS = (
+    ('{type}/{ticket}-{slug}', 'Login feature', 'UF-1394', 'feat/UF-1394-login-feature'),
+    ('{type}/{ticket}', 'Login feature', 'UF-1394', 'feat/UF-1394'),
+    ('{type}/{ticket}-{slug}-{id}', 'Login fix', 'UF-1394', 'fix/UF-1394-login-fix'),
+    ('{type}/{ticket}-{slug}', 'Login feature', '', 'feat/login-feature-s5'),
+    # Nothing but the type left: the template said nothing without a key, so the default.
+    ('{type}/{ticket}', 'Login feature', '', 'runner/feat/login-feature-s5'),
+    ('{ticket}', 'Login feature', '', 'runner/feat/login-feature-s5'),
+    ('{type}/{slug}', 'Login feature', 'UF-1394', 'feat/login-feature-s5'),
+    # Verbatim case: trackers match keys case-sensitively.
+    ('{ticket}/{slug}', 'Login feature', 'abc_2-7', 'abc_2-7/login-feature'),
+)
+
+
+class IssueVariableTestCase(unittest.TestCase):
+    def test_issue_renders_replaces_the_id_or_collapses(self):
+        for tpl, title, issue, want in ISSUE_MINTS:
+            with self.subTest(template=tpl, issue=issue):
+                got = backend.mint_branch(title, 's5', 'runner/stream-5', tpl, issue=issue)
+                self.assertEqual(got, want)
+
+    def test_a_taken_keyed_name_gets_the_collision_suffix(self):
+        taken = {'feat/UF-1394'}
+        got = backend.mint_branch(
+            'Login', 's5', 'runner/stream-5', '{type}/{ticket}', issue='UF-1394',
+            taken=taken.__contains__,
+        )  # fmt: skip
+        self.assertEqual(got, 'feat/UF-1394-2')
+
+    def test_every_keyed_name_is_one_varic_could_mint(self):
+        """The forward collision guard must see keyed names, or a user could nominate
+        `feat/UF-1394` a moment before varic mints it."""
+        for tpl, title, issue, want in ISSUE_MINTS:
+            if want.startswith('runner/stream-'):
+                continue  # the site's fallback, guarded at the mint
+            with self.subTest(template=tpl, issue=issue):
+                self.assertTrue(backend.is_mintable_name(want, tpl), want)
+        self.assertTrue(backend.is_mintable_name('feat/UF-1394-2', '{type}/{ticket}'))
+
+    def test_the_pr_title_drops_what_an_empty_issue_leaves_behind(self):
+        for tpl, issue, want in (
+            ('{type}: {title} ({ticket})', 'UF-1', 'feat: Login (UF-1)'),
+            ('{type}: {title} ({ticket})', '', 'feat: Login'),
+            ('{ticket}: {title}', '', 'Login'),
+            ('[{ticket}] {title}', '', 'Login'),
+        ):
+            with self.subTest(template=tpl, issue=issue):
+                self.assertEqual(backend.render_pr_title('Login', 'j1', tpl, issue=issue), want)
+
+    def test_a_typed_name_with_the_key_derives_the_issue_variable(self):
+        values = backend.session_values('Login', 's5', issue='UF-1394')
+        self.assertEqual(
+            backend.derive_template('feat/UF-1394-login', values), '{type}/{ticket}-{slug}'
+        )
+
+    def test_the_shape_layer_knows_issue_can_be_empty(self):
+        from devtools import branch_naming_shape as shape
+
+        self.assertEqual(set(shape._EMPTIABLE), set(backend.BRANCH_CONTENT_VARS))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -91,5 +91,5 @@ class APatternThatCannotBeSavedSaysSoTests(_Rename):
         self.stream.refresh_from_db()
         self.assertEqual(self.stream.base_branch, NEW)
         self.assertEqual(self.stream.merge_note, delivery.PATTERN_NOT_SAVED)
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.branch_template, '')
+        self.project.workspace.refresh_from_db()
+        self.assertEqual(self.project.workspace.branch_template, '')

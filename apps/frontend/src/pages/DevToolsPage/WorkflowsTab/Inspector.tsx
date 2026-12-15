@@ -26,7 +26,7 @@ import type { Flags } from './inspectorApply'
 import type { ConnectionsStatus } from './sourcesMode'
 import { triggerForm } from './formsTrigger'
 import { agentForm, llmForm } from './formsAgent'
-import { launchRunForm } from './formsCoding'
+import { createIssueForm, launchRunForm } from './formsCoding'
 import {
   actionForm, conditionForm, destForm, plainForm, queryForm, readForm, transformForm,
 } from './formsData'
@@ -95,6 +95,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const isRead = step.type === 'read'
   const isDest = step.type === 'dest'
   const isLaunchRun = step.type === 'launch_run'
+  const isCreateIssue = step.type === 'create_issue'
   const isTransform = step.type === 'transform'
   const isCondition = step.type === 'condition'
   // `resolve_marks` has no branch here any more (EVIDENCE_THROUGH_PLAN §2-3): the node is
@@ -158,7 +159,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   // `step` is non-null for every one of them and no branch has to re-check it.
   const flags: Flags = {
     isTrigger, isAgent, isLlm, isQuery, isAction, isRead, isDest, isLaunchRun,
-    isQueueChanges,
+    isQueueChanges, isCreateIssue,
     isTransform, isCondition,
   }
   const c: InspectorCtx = {
@@ -209,6 +210,8 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
             llmForm(c)
           ) : isLaunchRun ? (
             launchRunForm(c)
+          ) : isCreateIssue ? (
+            createIssueForm(c)
           ) : isQuery ? (
             queryForm(c)
           ) : isAction ? (

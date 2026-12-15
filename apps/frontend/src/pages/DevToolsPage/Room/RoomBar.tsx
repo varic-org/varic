@@ -23,6 +23,7 @@ import { summaryText } from '../ChatTab/helpers'
 import { relativeTime } from '../ChatTab/messages'
 import { streamDotToken, streamBadge, isTerminal } from '../Stream/streamStatus'
 import { useStreamActions } from '../Stream/streamActions'
+import { useIssueLink } from './IssueLink'
 
 // summaryText: `preview` is raw message bytes, fences and all (see helpers.summaryText).
 const convTitle = (c: ConversationSummary) => c.title?.trim() || summaryText(c.preview)
@@ -131,6 +132,7 @@ export function RoomBar({
   // Rename + Discard come from the one shared definition (../streamActions) — the same
   // items, modals, copy and gating the Home stream card renders.
   const actions = useStreamActions({ projectId, stream, isGeneral, onStreamsChanged, onDiscarded, onError: onActionError })
+  const issue = useIssueLink({ projectId, stream: isGeneral ? undefined : stream, canModify: actions.canModify, onStreamsChanged, onError: onActionError })
 
   // FB-3: close the "landed on X, not yet in main" gap. Web → open a PR (compare) on
   // GitHub; local → guidance (no remote to PR against). Moved from StreamList.
@@ -216,6 +218,8 @@ export function RoomBar({
             </Menu.Item>
           </Menu.Content>
         </Menu>
+
+        {issue.chip}
 
         {/* Chat pill ▾ + ＋ New chat — the adaptive panel's handover when a right pane
             takes its space. Same data source as the panel (no state loss). */}
@@ -333,6 +337,7 @@ export function RoomBar({
               {actions.canModify && (
                 <>
                   {actions.renameItem}
+                  {issue.linkItem}
                   <Menu.Item onClick={() => setBranchOpen(true)}>
                     <Text as="span" flex="1">Target branch</Text>
                     <Text as="span" fontSize="11px" color="fg.muted" fontFamily="mono" maxW="120px"
@@ -361,7 +366,9 @@ export function RoomBar({
         )}
       </Flex>
 
+      {issue.strip}
       {actions.modals}
+      {issue.modal}
 
       {/* Local / no-repo mode: where the shipped code landed and how to bring it into
           the default branch — replaces the old native alert. */}

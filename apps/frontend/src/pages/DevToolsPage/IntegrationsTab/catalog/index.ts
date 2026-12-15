@@ -11,7 +11,7 @@
 // `from './catalog'` keeps naming one surface.
 //
 // Run: npm test -w apps/frontend  (test/browse_catalog.test.mjs)
-import type { CatalogEngine } from '../../../../services/integrationsCatalogTypes'
+import type { CatalogEngine, CatalogTracker } from '../../../../services/integrationsCatalogTypes'
 import { BY_ADDRESS, CATALOG, IDENTITY_SLOTS } from './entries'
 import type { CatalogEntry, Field } from './entries'
 
@@ -188,4 +188,14 @@ export function fieldPlaceholder(
 ): string {
   const served = field.key === 'port' ? engines?.find(e => e.id === engineId) : undefined
   return served ? String(served.default_port) : (field.placeholder ?? '')
+}
+
+/** The caption under a connected row Varic reads and creates issues through. */
+export const TRACKS_ISSUES = 'Read and create tickets — in chat, workflows and agents'
+
+/** Whether `preset` (a row's `public_config.preset`, or 'github' for the GitHub slot's
+ *  `needs`) is one a served tracker works through. */
+export function tracksIssues(preset: unknown, trackers: CatalogTracker[] | null): boolean {
+  return typeof preset === 'string' && preset !== ''
+    && Boolean(trackers?.some(t => (t.needs === 'github' ? t.needs : t.preset) === preset))
 }

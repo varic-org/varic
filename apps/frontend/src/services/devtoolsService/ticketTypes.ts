@@ -5,7 +5,7 @@ import type { NamingBranchPreview } from './projectTypes'
 // `../../types` for the row it returns. A response shape belongs beside the call that
 // answers with it, which is what every other `*Types.ts` in this folder already does.
 export type DeliveryFailureKind =
-  '' | 'branch_refused' | 'push_refused' | 'name_taken' | 'auth' | 'network' | 'pull_request' | 'other'
+  '' | 'branch_refused' | 'commit_refused' | 'push_refused' | 'name_taken' | 'auth' | 'network' | 'pull_request' | 'other'
 
 export interface TicketRow {
   id: string
@@ -29,6 +29,8 @@ export interface TicketRow {
   last_run_note?: string
   /** Why a done ticket was not reviewed, in the server's sentence. ''/absent = it was. */
   review_note?: string
+  /** A queued ticket the workspace's issue-key rule holds: why, before any model ran. */
+  held_reason?: string
   /** A stop was asked for and the runner has not reported yet. Absent on an older backend. */
   stop_requested?: boolean
   // The PR the latest run opened; '' when none. Older backends omit it.
@@ -65,4 +67,6 @@ export interface DeliverAsCheck {
   template_preview: NamingBranchPreview | null
   /** Saving a pattern is the project owner's or a workspace admin's; others don't see it. */
   can_save_pattern: boolean
+  /** The typed name carries an issue key: the rule it suggests requiring. Older backends omit it. */
+  suggested_rule?: { pattern: string; required_in: string[] } | null
 }

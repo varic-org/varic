@@ -342,16 +342,16 @@ test('CLOUD offers everything with no caveat — both are per-project columns', 
   }
 })
 
-// ── colour is earned ──────────────────────────────────────────────────────────────
+// ── colour unless it failed ───────────────────────────────────────────────────────
 
-test('a vendor mark wears its brand colour ONLY when the credential works', () => {
-  // The reason this is one function: a rejected Slack rendered in cheerful Slack purple is
-  // the screen being pleased about a failure. Nothing goes red
-  // when it happens — the row is simply prettier than the truth.
-  assert.equal(S.markTone('valid'), 'brand')
-  for (const state of ['unset', 'unchecked', 'stored', 'checking', 'invalid']) {
-    assert.equal(S.markTone(state), 'muted',
-      `${state} earns a brand-coloured mark — colour has stopped meaning "this works"`)
+test('a vendor mark is grey ONLY when the vendor refused the credential or it ran out', () => {
+  // A rejected Slack in cheerful Slack purple is the screen being pleased about a failure.
+  // Anything short of a failure keeps the vendor's own colour, as Browse shows it.
+  for (const state of ['invalid', 'expired']) {
+    assert.equal(S.markTone(state), 'muted', `${state} still wears its brand colour`)
+  }
+  for (const state of ['valid', 'unset', 'unchecked', 'stored', 'checking', 'pending']) {
+    assert.equal(S.markTone(state), 'brand', `${state} went grey without anything failing`)
   }
 })
 

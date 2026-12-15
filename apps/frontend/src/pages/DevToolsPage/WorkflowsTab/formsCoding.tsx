@@ -9,10 +9,11 @@ import { MONO } from './workflowCanvas'
 import { isBoundBase } from './workflowRunInputs'
 import { typeNote } from './inspectorMeta'
 import type { InspectorCtx } from './inspectorCtx'
+import { ISSUE_FIELDS } from './inspectorState'
 
 function launchRunForm({
   flabel, lref, help, sec, pal, dirtify, setDirty, step, refs, name, setName, objective,
-  setObjective, notes, setNotes, harnessId, setHarnessId, harnesses, deliveryMode,
+  setObjective, notes, setNotes, issueKey, setIssueKey, harnessId, setHarnessId, harnesses, deliveryMode,
   setDeliveryMode, deliveryBase, setDeliveryBase, branches, defaultBranch, onFailure,
   setOnFailure,
 }: InspectorCtx) {
@@ -30,6 +31,12 @@ function launchRunForm({
               <Textarea value={notes} onChange={e => dirtify(setNotes)(e.target.value)} rows={3} w="100%"
                 placeholder="Context / constraints (optional) — e.g. touch only app/health.py, add a test, no new deps." />
               {help('Extra context appended to the objective. Bindable from an upstream step.')}
+            </Box>
+            <Box {...sec}>
+              {lref('Issue', refs, t => { setIssueKey(t); setDirty(true) })}
+              <Input value={issueKey} onChange={e => dirtify(setIssueKey)(e.target.value)} w="100%"
+                fontFamily={MONO} placeholder="PROJ-123, or {{ file.key }} from a Create ticket step" />
+              {help('Optional. The ticket this work implements: its key names the branch and the pull request, which is commented on the ticket once it opens.')}
             </Box>
             <Box {...sec}>
               {flabel('Harness')}
@@ -139,4 +146,25 @@ function launchRunForm({
   )
 }
 
-export { launchRunForm }
+function createIssueForm({ lref, flabel, help, sec, pal, dirtify, setDirty, step, refs, name, setName, issueCfg, setIssueCfg }: InspectorCtx) {
+  const set = (k: string) => (v: string) => setIssueCfg(c => ({ ...c, [k]: v }))
+  return (
+    <>
+      <Box {...sec}>{flabel('Name')}<Input value={name} onChange={e => dirtify(setName)(e.target.value)} w="100%" /></Box>
+      {ISSUE_FIELDS.map(([k, label, placeholder]) => (
+        <Box key={k} {...sec}>
+          {lref(label, refs, t => { set(k)((issueCfg[k] ?? '') + t); setDirty(true) })}
+          {k === 'body'
+            ? <Textarea value={issueCfg[k] ?? ''} onChange={e => dirtify(set(k))(e.target.value)} rows={4} w="100%" placeholder={placeholder} />
+            : <Input value={issueCfg[k] ?? ''} onChange={e => dirtify(set(k))(e.target.value)} w="100%" placeholder={placeholder} />}
+        </Box>
+      ))}
+      <Box {...sec}>
+        {help(<>Creates the ticket in the workspace’s tracker without asking — workspaces turn that off in Settings › Branches & PRs. Publishes <b>key</b> and <b>url</b>; bind a Coding agent’s Ticket to <b>{'{{ ' + step.id + '.key }}'}</b>. Never searches, never changes a status.</>)}
+      </Box>
+      <Box {...sec}>{typeNote(pal, step.type)}</Box>
+    </>
+  )
+}
+
+export { createIssueForm, launchRunForm }

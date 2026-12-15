@@ -30,7 +30,17 @@ export interface CatalogPreset {
   auth_modes: string[]
 }
 
+/** An issue tracker Varic reads and creates issues in (`integrations.tracker`). It works
+ *  through a connection made from `preset`, or — `needs` 'github' — the GitHub connection. */
+export interface CatalogTracker {
+  id: string
+  name: string
+  preset: string
+  needs: string
+}
+
 export interface IntegrationsCatalog {
   engines: CatalogEngine[]
   presets: CatalogPreset[]
+  trackers: CatalogTracker[]
 }

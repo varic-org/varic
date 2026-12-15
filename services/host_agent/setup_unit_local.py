@@ -11,7 +11,16 @@ from setup_engine import live
 
 from . import branch_info, executor_git, local
 from .setup_model import NotReady, conversation_kwargs
-from .setup_unit import LIVE, _ending, _ok_payload, _Stop, deliver, resting, store_config
+from .setup_unit import (
+    LIVE,
+    _ending,
+    _ok_payload,
+    _Stop,
+    deliver,
+    naming_said,
+    resting,
+    store_config,
+)
 
 log = logging.getLogger('varic.host_agent')
 
@@ -70,6 +79,7 @@ def run(cfg, client, work: dict, pipe, post) -> dict:
                 'Put it back, or point the project at where it is now.'
             )
         spends = conversation_kwargs(cred, home)
+        post = naming_said(post, repo, pipe)
         commit = _head(repo)
         from setup_engine import conversation
 

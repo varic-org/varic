@@ -74,11 +74,11 @@ class BranchCollisionTest(TestCase):
                 self.assertEqual(r.status_code, 200, r.content)
                 self.assertEqual(r.json()['base_branch'], branch)
 
-    def test_the_guard_follows_the_projects_own_template(self):
+    def test_the_guard_follows_the_workspaces_template(self):
         """A prefix cannot do this, which is why D4 dropped one — the refusal has to move
         when the setting does, in both directions at once."""
-        self.project.branch_template = 'ENG/{slug}-{id}'
-        self.project.save(update_fields=['branch_template'])
+        self.project.workspace.branch_template = 'ENG/{slug}-{id}'
+        self.project.workspace.save(update_fields=['branch_template'])
         self.assertEqual(self._stream('A', work_branch='ENG/checkout-s58').status_code, 422)
         # …and the built-in stays guarded too: `mint_branch` falls back to DEFAULT_TEMPLATE
         # when the project's own render equals the stream's target.
@@ -204,8 +204,8 @@ class BranchCollisionTest(TestCase):
         real branch name — exactly what the `{tikcet}` refusal exists to prevent."""
         for tpl in ('runner/{Ticket}-{id}', 'runner/{ticket-id}-{id}', 'runner/{ slug }-{id}'):
             with self.subTest(template=tpl):
-                r = self.client.patch(
-                    f'/api/devtools/projects/{self.project.id}/',
+                r = self.client.put(
+                    f'/api/devtools/workspaces/{self.project.workspace_id}/naming/',
                     data={'branch_template': tpl},
                     content_type='application/json',
                 )

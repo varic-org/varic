@@ -18,7 +18,7 @@ import {
 } from './options'
 import { ReasoningBankSection } from './ReasoningBankSection'
 import { DeliverySection } from './DeliverySection'
-import { NamingSection } from './NamingSection'
+import { NamingInherited } from './NamingInherited'
 import { ReviewIdentitySection } from './ReviewIdentitySection'
 import { EnvironmentSection } from './EnvironmentSection'
 import { RunnerSection } from './RunnerSection'
@@ -50,14 +50,8 @@ export default function SettingsTab({
   const [section, setSection] = useState<Section>(resolveSection(initialSection))
   const [currentMode, setCurrentMode] = useState<string | null>(null)
   const [currentDelivery, setCurrentDelivery] = useState<string | null>(null)
-  // '' is a real value here (inherit varic's default), so null alone means "not loaded".
-  const [currentBranchTemplate, setCurrentBranchTemplate] = useState<string | null>(null)
-  const [currentPrTitleTemplate, setCurrentPrTitleTemplate] = useState<string | null>(null)
-  // The naming pane's IN-PROGRESS edits, held here because only this component outlives a
-  // section change — the nav renders one section and unmounts the rest, so a draft owned by
-  // NamingSection died on a click to Reviews while the pane still read "unsaved changes".
-  const [draftBranchTemplate, setDraftBranchTemplate] = useState<string | null>(null)
-  const [draftPrTitleTemplate, setDraftPrTitleTemplate] = useState<string | null>(null)
+  // The workspace's naming, which this project inherits (read-only here). null = not loaded.
+  const [naming, setNaming] = useState<{ branch: string; prTitle: string; commit: string } | null>(null)
   const [currentReviewIdentity, setCurrentReviewIdentity] = useState<string | null>(null)
   const [currentEnvCount, setCurrentEnvCount] = useState<number | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -79,8 +73,7 @@ export default function SettingsTab({
         if (!active) return
         setCurrentMode(p.reasoningbank_mode ?? 'shadow')
         setCurrentDelivery(p.delivery_mode ?? 'pr')
-        setCurrentBranchTemplate(p.branch_template ?? '')
-        setCurrentPrTitleTemplate(p.pr_title_template ?? '')
+        setNaming({ branch: p.branch_template ?? '', prTitle: p.pr_title_template ?? '', commit: p.commit_template ?? '' })
         setCurrentReviewIdentity(p.review_identity ?? 'account')
         setOnBox(p.runs_on === 'box')
         setWorkspaceId(p.workspace_id ?? null)
@@ -108,8 +101,8 @@ export default function SettingsTab({
     { id: 'delivery', label: 'Delivery', caption: currentDelivery ? DELIVERY_LABEL[currentDelivery] ?? currentDelivery : undefined },
     // Between Delivery and Reviews on purpose: Delivery decides WHETHER a pull request
     // is opened, Naming what it is called, Reviews who signs it.
-    // The saved template, ellipsized. Nothing when it is empty: absence already says it.
-    { id: 'naming', label: 'Naming', caption: currentBranchTemplate || undefined },
+    // Inherited from the workspace, never set here.
+    { id: 'naming', label: 'Branches & PRs', caption: 'From workspace' },
     { id: 'reviews', label: 'Reviews', caption: currentReviewIdentity ? REVIEW_IDENTITY_LABEL[currentReviewIdentity] ?? currentReviewIdentity : undefined },
     { id: 'environment', label: 'Environment', caption: currentEnvCount ? `${currentEnvCount} set` : undefined },
     { id: 'runner', label: 'Machine token' },
@@ -142,7 +135,7 @@ export default function SettingsTab({
     : section === 'siteorigins' ? 'Site origins'
     : section === 'reasoningbank' ? 'ReasoningBank'
     : section === 'delivery' ? 'Delivery'
-    : section === 'naming' ? 'Branch & PR naming'
+    : section === 'naming' ? 'Branches & PRs'
     : section === 'reviews' ? 'Reviews'
     : section === 'environment' ? 'Environment variables'
     : section === 'workers' ? 'All workers'
@@ -193,21 +186,9 @@ export default function SettingsTab({
               ? <Text textStyle="bodySmall" color="danger.solid">
                   Couldn't load this project's settings. Refresh to try again.
                 </Text>
-              : <NamingSection
-                  projectId={projectId}
-                  savedBranch={currentBranchTemplate}
-                  savedPrTitle={currentPrTitleTemplate}
-                  branch={draftBranchTemplate}
-                  prTitle={draftPrTitleTemplate}
-                  setBranch={setDraftBranchTemplate}
-                  setPrTitle={setDraftPrTitleTemplate}
-                  onSaved={(b, t) => {
-                    setCurrentBranchTemplate(b)
-                    setCurrentPrTitleTemplate(t)
-                    setDraftBranchTemplate(b)
-                    setDraftPrTitleTemplate(t)
-                  }}
-                />)
+              : naming === null
+              ? <Text color="fg.muted" fontSize="13px">Loading…</Text>
+              : <NamingInherited branch={naming.branch} prTitle={naming.prTitle} commit={naming.commit} />)
           : section === 'reviews'
           ? (loadError
               ? <Text textStyle="bodySmall" color="danger.solid">

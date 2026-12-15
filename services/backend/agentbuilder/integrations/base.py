@@ -23,8 +23,10 @@ class Tier(str, Enum):  # noqa: UP042
 
     READ    — a source the agent may read freely.
     PROPOSE — an action the agent may prepare and show a human, but not execute.
-    ACT     — an action the agent may execute without a per-run gate. Phase 2;
-              v1 never produces ACT-tier capabilities.
+    ACT     — an action the agent may execute without a per-run gate. Phase 2: v1
+              produces ACT for exactly one thing, deliberately — creating and commenting
+              on an issue in the workspace's tracker (`integrations/tracker.py`), which
+              the workspace can turn off. Nothing else is ACT.
     """
 
     READ = 'read'
@@ -78,7 +80,7 @@ class Action:
     """A write capability an integration offers, tagged by blast radius.
 
     v1 invariant: actions are PROPOSE tier — the platform executes only after a
-    human approves. ACT is reserved for Phase 2.
+    human approves. The one exception is the tracker's create/comment (ACT, see `Tier`).
     """
 
     id: str

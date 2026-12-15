@@ -29,7 +29,8 @@ const agent = (more = {}) => ({ id: 3, name: 'Fixer', project_id: 2, provider: '
   tools: ['read', 'write', 'edit', 'bash'], workdir: 'C:\\code\\todo', network: true, sandbox: true, worktree: false,
   rules: [], proactive: '', proactive_tz: '', working: 0, last_turn: null, ...more })
 
-const inspectorModules = async (service = {}) => ({
+const NO_ISSUES = { issueTools: async () => ({ issues: false, pull_requests: false }) }
+const inspectorModules = async (given = {}) => { const service = { ...NO_ISSUES, ...given }; return {
   ...shared(service),
   '../triggerPresentation': await load(`${DIR}triggerPresentation.ts`),
   '../agentOptions': await load(`${DIR}agentOptions.ts`),
@@ -42,7 +43,7 @@ const inspectorModules = async (service = {}) => ({
   '../../../../utils/apiError': { extractError: (_e, fallback) => fallback },
   '../../../../components/ModelPicker/gateway': gatewayLabels,
   '../../../../components/SlackConnect/useSlack': { pageHandle: () => 'varic' },
-})
+} }
 const withSources = a => ({ sources: { ids: null, change: [] }, ...a })
 const inspector = async (a, more = {}, service = {}) => {
   const { Inspector } = await load(`${DIR}Inspector/index.tsx`, await inspectorModules(service))
@@ -431,4 +432,21 @@ test('the summary says when an agent can search the web', async () => {
   assert.equal(canLine({ tools: [...tools, 'web'], network: true, sandbox: true }), 'Can read and search, with internet and web search, in a sandbox.')
   assert.equal(canLine({ tools, network: true, sandbox: true }), 'Can read and search, with internet, in a sandbox.')
   assert.equal(canLine({ tools: [...tools, 'web'], network: false, sandbox: true }), 'Can read and search, no internet, in a sandbox.')
+})
+
+test('Can touch: Tickets & pull requests shows only what the workspace can give, and saves the issues tool', async () => {
+  const saved = []
+  const props = { agent: agent({ project_id: null, rules: [], approvals: 'ask', tools: ['read'] }), ready: true,
+    onSave: async p => { saved.push(p); return true }, onCheck() {} }
+  const labels = h => all(h.tree, 'Toggle').map(t => t.props.label)
+  const none = await section('CanTouch', 'CanTouch', props)
+  assert.equal(labels(none).includes('Tickets & pull requests'), false, 'no capability: no switch, never a stub')
+  const h = await section('CanTouch', 'CanTouch', props, { issueTools: async () => ({ issues: false, pull_requests: true }) })
+  const sw = all(h.tree, 'Toggle').find(t => t.props.label === 'Tickets & pull requests')
+  assert.equal(sw.props.note, 'Open pull request')
+  assert.equal(sw.props.checked, false)
+  sw.props.onChange(true)
+  assert.deepEqual(saved.pop(), { tools: ['read', 'issues'] })
+  const both = await section('CanTouch', 'CanTouch', props, { issueTools: async () => ({ issues: true, pull_requests: true }) })
+  assert.equal(all(both.tree, 'Toggle').find(t => t.props.label === 'Tickets & pull requests').props.note, 'Create ticket · Open pull request')
 })

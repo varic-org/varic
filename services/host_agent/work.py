@@ -57,6 +57,11 @@ class _Pipe:
             self._pending.append(event)
             self._phase = str(event.get('event') or self._phase)
 
+    def frame(self, frame: dict) -> None:
+        """A frame that is not a step of the run: the phase stays as it was."""
+        with self._lock:
+            self._pending.append(frame)
+
     def post(self, phase: str = '') -> None:
         with self._posting:
             with self._lock:

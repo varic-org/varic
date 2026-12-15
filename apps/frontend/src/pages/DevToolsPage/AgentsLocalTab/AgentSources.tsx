@@ -3,7 +3,7 @@
 // always Read only, so its row shows that in place of the select.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Box, Button, Checkbox, Flex, OptionSelect, Skeleton, Text } from '@varic/ui'
+import { Box, Button, Checkbox, Flex, OptionSelect, Skeleton, Text, VendorMark } from '@varic/ui'
 import { agentsLocalService } from '../../../services/agentsLocalService'
 import type { AgentScope, AgentSources as Setting, SourceRow } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
@@ -71,11 +71,14 @@ export function AgentSources({ scope, value, disabled, onChange }: Props) {
           <Flex align="center" gap="10px">
             <Box flex="1" minW="0">
               <Checkbox aria-describedby={line} checked={on} disabled={disabled} onChange={c => toggle(id, c)} alignItems="center">
+                <Flex align="center" gap="8px" minW="0">
+                {r.mark && <VendorMark id={r.mark} size={24} tone="brand" />}
                 <Box minW="0">
                   <Text truncate fontSize="13.5px" fontWeight={500} color={on ? 'fg.default' : 'fg.muted'}>{r.name}</Text>
                   {(r.database || r.host) && <Text truncate fontSize="11.5px" color="fg.muted">
                     {[r.database && DATABASE_TAG, r.host].filter(Boolean).join(' · ')}</Text>}
                 </Box>
+                </Flex>
               </Checkbox>
             </Box>
             <Box w="140px" flexShrink={0}>

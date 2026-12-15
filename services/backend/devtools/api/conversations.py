@@ -12,7 +12,16 @@ from django.db.models.functions import Coalesce, Substr
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, chat_context, chat_output, chat_sync, conversation_access
+from .. import (
+    api,
+    branch_claim,
+    branch_naming,
+    chat_context,
+    chat_output,
+    chat_sync,
+    conversation_access,
+    issue_keys,
+)
 from ..models import (
     DevToolsConversation,
     DevToolsMessage,
@@ -77,17 +86,23 @@ def promote_conversation_to_stream(
     )
     # FB-27/FB-30: promote-from-chat offers the same branch choice as the New-stream dialog —
     # two entry points that meant different things by the same words would be worse than neither.
-    stream.base_branch = work_branch or branch_naming.mint_branch(
-        name,
-        f's{stream.id}',
-        f'runner/stream-{stream.id}',
-        template=project.branch_template,
-        target=target_branch or project.default_branch,
-        taken=lambda b: api._branch_taken(project, b),
-    )
     stream.user_owned_branch = bool(work_branch)
     stream.target_branch = target_branch  # FB-3: chosen at creation, then immutable
-    stream.save(update_fields=['base_branch', 'target_branch', 'user_owned_branch'])
+    branch_claim.store(
+        stream,
+        lambda: (
+            work_branch
+            or branch_naming.mint_branch(
+                name,
+                f's{stream.id}',
+                f'runner/stream-{stream.id}',
+                template=issue_keys.naming(project).branch_template,
+                target=target_branch or project.default_branch,
+                taken=lambda b: api._branch_taken(project, b),
+            )
+        ),
+        fields=('target_branch', 'user_owned_branch'),
+    )
 
     seed = DevToolsConversation.objects.create(
         owner=request.user,

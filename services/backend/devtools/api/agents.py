@@ -370,6 +370,14 @@ def browser_status(request, agent_id: int):
     return agents_browser.status(_agent(request, agent_id))
 
 
+@router.get('/{agent_id}/issues/')
+def issue_tools(request, agent_id: int):
+    """{issues, pull_requests}: whether the workspace can give it each of its issue tools."""
+    from .. import agents_issues
+
+    return agents_issues.capable(_agent(request, agent_id))
+
+
 @router.get('/{agent_id}/memory/')
 def get_memory(request, agent_id: int):
     """Varic's copy of the agent's memory folder: notes, people and skills."""

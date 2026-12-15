@@ -32,12 +32,11 @@ from .branch_naming import (
 )
 
 # One fixed sample for the settings preview, owned by the server and identical on both
-# planes. Deliberately not the project's newest real stream: a real one hides the empty
-# `{ticket}` case, changes under the user between visits, and gives a brand-new project no
-# preview at all (designer, §6.2).
+# planes. Deliberately not the project's newest real stream: a real one changes under the
+# user between visits and gives a brand-new project no preview at all (designer, §6.2).
 SAMPLE_TITLE = 'Checkout redesign'
-SAMPLE_TICKET = 'ge-014'
 SAMPLE_ID_TOKEN = 's58'
+SAMPLE_ISSUE = 'PROJ-123'
 
 # What the settings pane tells a human each variable means. Served rather than hardcoded in
 # TS so shipping a sixth variable stays a backend-only change.
@@ -46,7 +45,7 @@ VARIABLE_HELP = {
     'slug': ('the workstream name, hyphenated', True),
     'title': ('the workstream name as written', True),
     'id': ('the run’s unique id', False),
-    'ticket': ('the first ticket’s id', True),
+    'ticket': ('the workstream’s ticket key, if it has one — it takes the place of {id}', True),
     'date': ('today’s date, UTC', False),
 }
 
@@ -63,14 +62,13 @@ def _preview_branch(template: str, today) -> dict:
             'rendered': '',
             'id_auto_appended': False,
             'id_start': None,
-            'rendered_no_ticket': None,
+            'rendered_with_issue': None,
             'falls_back_to_default': False,
             'detail': str(exc),
         }
     tpl = (template or '').strip() or DEFAULT_TEMPLATE
     args = (SAMPLE_TITLE, SAMPLE_ID_TOKEN, '', tpl)
-    rendered = mint_branch(*args, ticket=SAMPLE_TICKET, today=today)
-    bare = mint_branch(*args, ticket='', today=today)
+    rendered = mint_branch(*args, today=today)
     appended = '{id}' not in tpl
     return {
         'valid': True,
@@ -84,49 +82,78 @@ def _preview_branch(template: str, today) -> dict:
             if appended and rendered.endswith(SAMPLE_ID_TOKEN)
             else None
         ),
-        # The case that actually surprises people — a stream is created before its tickets.
-        # Null when it renders the same, because an identical second line teaches nothing.
-        'rendered_no_ticket': bare if bare != rendered else None,
+        # The same sample with a ticket key, when the template places `{ticket}`; null when
+        # it does not, because the name comes out the same either way.
+        'rendered_with_issue': (
+            mint_branch(*args, today=today, issue=SAMPLE_ISSUE) if '{ticket}' in tpl else None
+        ),
         # Whether THIS TEMPLATE can fall back — asked of a session with nothing to say (no
         # name, no ticket), not of the sample, which always has both. Not an error: D2 says
         # a mint never rejects a template for saying nothing, so neither does a save. The
         # pane shows it as a muted note that varic will use its own name in that case.
-        'falls_back_to_default': not _render_branch(_with_id(tpl), '', SAMPLE_ID_TOKEN, '', today),
+        'falls_back_to_default': not _render_branch(_with_id(tpl), '', SAMPLE_ID_TOKEN, today),
         'detail': None,
     }
 
 
-def naming_preview(branch_template: str = '', pr_title_template: str = '', today=None) -> dict:
+def _preview_commit(template: str) -> dict:
+    """A whole sample commit message: the head, then the summary it always ends with."""
+    from .commit_naming import DEFAULT_TEMPLATE as DEFAULT_COMMIT
+    from .commit_naming import render_head, validate_commit_template
+
+    try:
+        tpl = validate_commit_template(template)
+    except InvalidTemplateError as exc:
+        return {'valid': False, 'rendered': '', 'rendered_with_issue': None, 'detail': str(exc)}
+    head = render_head(tpl, SAMPLE_TITLE)
+    keyed = render_head(tpl, SAMPLE_TITLE, SAMPLE_ISSUE)
+    return {
+        'valid': True,
+        'rendered': f'{head} {SAMPLE_TITLE}'.strip(),
+        'rendered_with_issue': (
+            f'{keyed} {SAMPLE_TITLE}'.strip() if '{ticket}' in (tpl or DEFAULT_COMMIT) else None
+        ),
+        'detail': None,
+    }
+
+
+def naming_preview(
+    branch_template: str = '', pr_title_template: str = '', today=None, commit_template: str = ''
+) -> dict:
     """The server-rendered dry-run behind Settings › Naming, identical on both planes.
 
     The pane hardcodes no template, no variable list and no default — it asks. A preview
     that disagrees with the mint would be worse than no preview at all, and this repo
     already pays for two mirrored planes without adding a browser-side third.
     """
+    from .commit_naming import DEFAULT_TEMPLATE as DEFAULT_COMMIT
+
     day = today or datetime.now(UTC).date()
     try:
-        pr_ok = validate_pr_title_template(pr_title_template)
+        tpl = validate_pr_title_template(pr_title_template) or DEFAULT_PR_TITLE_TEMPLATE
+        args = (SAMPLE_TITLE, SAMPLE_ID_TOKEN, tpl)
         pr = {
             'valid': True,
-            'rendered': render_pr_title(
-                SAMPLE_TITLE,
-                SAMPLE_ID_TOKEN,
-                pr_ok or DEFAULT_PR_TITLE_TEMPLATE,
-                ticket=SAMPLE_TICKET,
-                today=day,
+            'rendered': render_pr_title(*args, today=day),
+            'rendered_with_issue': (
+                render_pr_title(*args, today=day, issue=SAMPLE_ISSUE) if '{ticket}' in tpl else None
             ),
             'detail': None,
         }
     except InvalidTemplateError as exc:
-        pr = {'valid': False, 'rendered': '', 'detail': str(exc)}
+        pr = {'valid': False, 'rendered': '', 'rendered_with_issue': None, 'detail': str(exc)}
     return {
         'sample': {
             'title': SAMPLE_TITLE,
-            'ticket': SAMPLE_TICKET,
             'id_token': SAMPLE_ID_TOKEN,
+            'issue': SAMPLE_ISSUE,
             'date': day.isoformat(),
         },
-        'defaults': {'branch': DEFAULT_TEMPLATE, 'pr_title': DEFAULT_PR_TITLE_TEMPLATE},
+        'defaults': {
+            'branch': DEFAULT_TEMPLATE,
+            'pr_title': DEFAULT_PR_TITLE_TEMPLATE,
+            'commit': DEFAULT_COMMIT,
+        },
         'variables': [
             {
                 'token': f'{{{name}}}',
@@ -134,9 +161,11 @@ def naming_preview(branch_template: str = '', pr_title_template: str = '', today
                 'can_be_empty': VARIABLE_HELP[name][1],
                 'in_branch': name not in PR_TITLE_ONLY_VARS,
                 'in_pr_title': True,
+                'in_commit': name in ('ticket', 'type'),
             }
             for name in TEMPLATE_VARS
         ],
         'branch': _preview_branch(branch_template, day),
         'pr_title': pr,
+        'commit': _preview_commit(commit_template),
     }

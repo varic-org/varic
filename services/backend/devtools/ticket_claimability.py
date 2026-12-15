@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 
+from .issue_key_rule import COMMIT_PREFIX_CAP, claimable
 from .model_catalog_gen import ENDPOINT_PREFIX
 from .models import DevToolsTicket, Run, RunSession
 
@@ -125,6 +126,7 @@ def pick_lane(project, caps: set[str], *, lock: bool = False):
         for t in queued.select_related('extracted_ticket').order_by('id')
         if _prereqs_ready(t, lane_info)
     ]
+    candidates = claimable(project, candidates, caps)
     if not candidates:
         return None
 
@@ -196,8 +198,9 @@ def pick_lane(project, caps: set[str], *, lock: bool = False):
 
 
 def tickets_claimable(project) -> bool:
-    """What a box runner would find on its first poll. It advertises `user-branch` and
-    `endpoint`: it is the same runner, installed from the same checkout, with pi pinned."""
+    """What a box runner would find on its first poll. It advertises `user-branch`,
+    `endpoint` and `commit-prefix`: it is the same runner, installed from the same checkout,
+    with pi pinned."""
     from . import api
 
-    return pick_lane(project, {api.USER_BRANCH_CAP, ENDPOINT_CAP}) is not None
+    return pick_lane(project, {api.USER_BRANCH_CAP, ENDPOINT_CAP, COMMIT_PREFIX_CAP}) is not None

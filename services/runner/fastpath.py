@@ -268,10 +268,8 @@ def _run_fast_path(
         )
         return None
     main._git(['-C', cwd, 'add', '-A'], check=False)
-    main._git(
-        ['-C', cwd, 'commit', '-m', f'ticket {tid}: {(ticket.get("agent") or "fast-path")}'],
-        check=False,
-    )
+    msg = main._pr_naming_mod.commit_message(ticket, ticket.get('agent') or 'fast-path')
+    main._git(['-C', cwd, 'commit', '-m', msg], check=False)
     changed = subprocess.run(
         ['git', '-C', cwd, 'diff', '--name-only', 'HEAD~1', 'HEAD'],
         capture_output=True,

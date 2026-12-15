@@ -17,7 +17,7 @@ const { transformSync } = createRequire(import.meta.url)('esbuild')
 const out = mkdtempSync(join(tmpdir(), 'delivery-failure-test-'))
 const src = readFileSync(join(here, '../src/pages/DevToolsPage/TicketsTab/deliveryFailure.ts'), 'utf8')
 writeFileSync(join(out, 'm.mjs'), transformSync(src, { loader: 'ts', format: 'esm' }).code)
-const { failureFace, failureHints, firstServerLine, startingName, canSubmit, renameOutcome } =
+const { failureFace, failureHints, firstServerLine, startingName, canSubmit, renameOutcome, ISSUE_KEYS_HREF } =
   await import(join(out, 'm.mjs'))
 
 const OWN = 'runner/feat/add-height-s5'
@@ -133,4 +133,19 @@ test('a name already taken says so, leads with the rename and never offers the s
   const taken = `A branch named ${NEW} already exists on this computer. Pick another name.`
   const f = failureFace(row({ delivery_failure_kind: 'name_taken', delivery_tried_name: NEW, delivery_note: taken }), OWN)
   assert.deepEqual([f.lead, f.name, f.primary, f.secondary, f.showsText], [taken, undefined, 'rename', null, false])
+})
+
+test('a commit-message refusal offers no rename or retry: it leads to Naming', () => {
+  const face = failureFace(row({ delivery_failure_kind: 'commit_refused' }), OWN)
+  assert.equal(face.lead, 'GitHub refused a commit message.')
+  assert.equal(face.primary, 'naming')
+  assert.equal(face.secondary, null)
+  assert.equal(face.showsText, true)
+  assert.match(failureHints('commit_refused', 1)[0], /same commits/)
+  assert.equal(ISSUE_KEYS_HREF, '/devtools?tab=settings&section=naming&focus=issue-keys')
+})
+
+test('a branch-name refusal still leads with the rename, retry second', () => {
+  const face = failureFace(row({ delivery_failure_kind: 'branch_refused' }), OWN)
+  assert.deepEqual([face.primary, face.secondary], ['rename', 'retry'])
 })

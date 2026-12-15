@@ -69,7 +69,7 @@ def run_workflow_task(definition_id, trigger_payload=None):
 
 @shared_task
 def process_slack_interaction(
-    run_id, approve, response_url, slack_user, team_id=None, slack_user_id=None
+    run_id, approve, response_url, slack_user, team_id=None, slack_user_id=None, issue=None
 ):
     """Settle a Slack Approve/Reject click: settle the parked gate (approve → resume
     → coding run; reject → run rejected) and rewrite the button message. Atomic (a
@@ -79,7 +79,8 @@ def process_slack_interaction(
 
     from .models import NodeRun, WorkflowRun
     from .run_builder import approve_definition_gate
-    from .slack import post_to_response_url
+    from .slack import NEW_ISSUE, post_to_response_url
+    from .slack_issue import pick_issue
 
     def _reply(text):
         post_to_response_url(response_url, {'replace_original': True, 'text': text})
@@ -112,6 +113,8 @@ def process_slack_interaction(
                 ).first()
                 if not gate:
                     outcome = ('no gate', 'Nothing to approve here.')
+                elif approve and issue and not pick_issue(run, issue):
+                    outcome = ('bad issue', 'That ticket is not one this thread named.')
                 else:
                     approve_definition_gate(
                         run,
@@ -120,9 +123,10 @@ def process_slack_interaction(
                         project=run.project,
                         user=run.owner,
                     )
+                    on = f' on {issue}' if issue and issue != NEW_ISSUE else ''
                     outcome = (
                         'settled',
-                        f'✅ Approved by {slack_user} — building now. '
+                        f'✅ Approved by {slack_user} — building now{on}. '
                         "I'll post the PR here when it's ready."
                         if approve
                         else f'✖ Rejected by {slack_user}. No changes made.',
@@ -152,6 +156,7 @@ def process_slack_mention(event):
     from .api_workflow import _trigger_key
     from .models import WorkflowDefinition, WorkflowRun
     from .slack import SlackClient, SlackError
+    from .slack_issue import thread_issue
 
     team_id = event.get('team_id')
     channel = event.get('channel')
@@ -232,6 +237,7 @@ def process_slack_mention(event):
         'thread': thread,
         'images': images,
         'event_id': event.get('event_id'),
+        **thread_issue(mention, thread),
     }
     # Materialize the predefined default(s) so a mention fires even if nobody has
     # opened the project's Workflows list yet.

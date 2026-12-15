@@ -201,8 +201,8 @@ NEXT_JOB_PATH = _runner_env('NEXT_JOB_PATH', '/api/devtools/runner/next-job-v2/'
 # base_branch may be a ref the user owns: I will attach a worktree to it without `-B`, never
 # rebase it, never fast-forward the target onto it, and never auto-resolve a conflict on it."
 # Adding a capability here is a promise about behaviour — never add one speculatively.
-# `endpoint` = "pi is installed: I can run a model on the project's own server".
-RUNNER_CAPS = ('user-branch', 'deliver', 'deliver-as', 'stop')  # `stop`: runner/stop.py
+# `endpoint` = pi is installed; `commit-prefix` = my commits start with the claim's head.
+RUNNER_CAPS = ('user-branch', 'deliver', 'deliver-as', 'stop', 'commit-prefix')  # stop.py
 RUNNER_CAPS += ('endpoint',) if _rt_pi.RUNTIME.available() else ()
 CAPS_PARAM = {'caps': ','.join(RUNNER_CAPS)}
 RUN_COMMAND = _runner_env('RUN_COMMAND', '/run-tickets-server-v2')
@@ -2247,10 +2247,10 @@ def _worker_prompt(
         # worker's behalf for exactly this sandbox (_commit_uncommitted_work), but
         # that path fires only on a marker-claimed IMPLEMENTED — so the prompt and
         # the sandbox must agree, or done work grades as BLOCKED. Caught live by
-        # D12 sweep attempt 2, cases 1 and 2.
+        # D12 sweep attempt 2, cases 1-2. A workspace commit head is the runner's to write.
         + (
-            f'7. Commit your work:  git add -A && git commit -m "ticket {tid}: <one-line summary>"\n\n'
-            if self_commit
+            '7. Commit your work:  git add -A && git commit -m "<one-line summary>"\n\n'
+            if self_commit and not ticket.get('_commit_prefix')
             else '7. Do NOT run git commit — this sandbox cannot write .git. Leave your edits\n'
             '   in the working tree; the runner commits them for you. Report IMPLEMENTED\n'
             '   with the files you changed — an uncommitted tree is NOT a reason to\n'
@@ -2288,8 +2288,6 @@ def _commit_uncommitted_work(cwd: str, ticket: dict) -> str:
             flush=True,
         )
         return ''
-    title = (ticket.get('title') or ticket.get('what_to_do') or '').strip().splitlines()
-    subject = (title[0].lstrip('# ').strip() if title else '') or 'apply agent changes'
     # Fill ONLY a missing identity, exactly as _ensure_repo_has_commit does and for the
     # same reason: `git commit` refuses outright without one, and a fresh desktop clone
     # (or any CI runner) often has none. Without this the commit silently failed, HEAD
@@ -2304,7 +2302,7 @@ def _commit_uncommitted_work(cwd: str, ticket: dict) -> str:
         if not have.stdout.strip():
             idents += ['-c', f'{key}={fallback}']
     commit = subprocess.run(
-        ['git', '-C', cwd, *idents, 'commit', '-m', f'ticket {tid}: {subject}'],
+        ['git', '-C', cwd, *idents, 'commit', '-m', _pr_naming_mod.commit_message(ticket)],
         capture_output=True,
         text=True,
         check=False,
@@ -3068,6 +3066,7 @@ def _implement_batch(
     knowledge_block: str = '',
     plan_block: str = '',
     lease_lost: threading.Event | None = None,
+    commit_prefix: dict | None = None,
 ) -> BatchResult:
     """Python-dispatch orchestrator: implements tickets via direct workers.
 
@@ -3115,7 +3114,7 @@ def _implement_batch(
     tickets: dict[str, dict] = {}
     for tid in ticket_ids:
         if tid in all_tickets:
-            tickets[tid] = all_tickets[tid]
+            tickets[tid] = {**all_tickets[tid], '_commit_prefix': (commit_prefix or {}).get(tid)}
         else:
             print(
                 f'[varic-runner] Warning: ticket {tid} not in runner ticket list — skipping.',
@@ -3605,6 +3604,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
                 knowledge_block=knowledge_block,
                 plan_block=plan_block,
                 lease_lost=lease_lost,
+                commit_prefix=data.get('commit_prefix'),
             )
         except Exception as exc:
             # An uncaught orchestration error must NOT wedge the run. Previously it escaped

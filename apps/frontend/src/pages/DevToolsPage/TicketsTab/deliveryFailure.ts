@@ -8,7 +8,7 @@
 
 import type { DeliveryFailureKind, TicketRow } from '../../../services/devtoolsService/ticketTypes'
 
-export type DeliveryAction = 'rename' | 'retry' | 'reconnect'
+export type DeliveryAction = 'rename' | 'retry' | 'reconnect' | 'naming'
 
 /** What the board threads to every card about its Workstream's delivery. */
 export interface DeliveryContext {
@@ -39,6 +39,7 @@ export interface FailureFace {
 
 const CAUSE: Record<Exclude<DeliveryFailureKind, '' | 'other' | 'name_taken'>, string> = {
   branch_refused: 'GitHub refused the branch name.',
+  commit_refused: 'GitHub refused a commit message.',
   push_refused: 'GitHub refused the push.',
   auth: 'GitHub didn’t accept Varic’s sign-in for this repository.',
   network: 'Varic couldn’t reach GitHub.',
@@ -50,7 +51,11 @@ export const RENAME = 'Push under a different name'
 export const RETRY = 'Retry delivery'
 export const RECONNECT = 'Reconnect GitHub'
 export const RECONNECT_HREF = '?tab=integrations&section=github'
-export const NAMING_HREF = '?tab=settings&section=naming'
+export const NAMING_HREF = '/devtools?tab=settings&section=naming'
+/** Workspace settings › Branches & PRs, at "Require a ticket key". */
+export const ISSUE_KEYS_HREF = `${NAMING_HREF}&focus=issue-keys`
+export const OPEN_NAMING = 'Open Branches & PRs settings'
+export const COMMITS_STAY = 'Renaming or retrying pushes the same commits, so GitHub will refuse them again. Set the commit message format — and require a ticket key — in Workspace settings › Branches & PRs, then run the work again.'
 export const UNCHECKED = 'Couldn’t check the name right now. GitHub will still have the final say.'
 
 /**
@@ -76,6 +81,8 @@ export function failureFace(t: TicketRow, ownBranch: string, canRename = true): 
   const cause = refused && tried && ownBranch && tried !== ownBranch
     ? { lead: 'GitHub refused ', name: tried, tail: ' too.' }
     : { lead: causeOf(t) }
+  // A rule about commit MESSAGES: the commits are made; no name or retry changes them.
+  if (kind === 'commit_refused') return { ...base, showsText: true, lead: CAUSE.commit_refused, primary: 'naming', secondary: null }
   if (kind === 'branch_refused' && rename) return { ...base, ...cause, primary: 'rename', secondary: 'retry' }
   if (refused) return { ...base, ...cause, primary: 'retry', secondary: rename }
   if (kind === 'auth') return { ...base, ...cause, primary: 'retry', secondary: 'reconnect' }
@@ -96,6 +103,7 @@ export function firstServerLine(text: string | undefined): string {
 export function failureHints(kind: DeliveryFailureKind | undefined, undelivered: number): string[] {
   const out: string[] = []
   if (kind === 'branch_refused') out.push('Retrying pushes the same name, so it will be refused again.')
+  if (kind === 'commit_refused') out.push(COMMITS_STAY)
   if (kind === 'auth') out.push('Reconnect GitHub, then retry.')
   if (kind === 'network') out.push('Check this computer’s connection, then retry.')
   if (undelivered > 1) out.push(`This delivers all ${undelivered} undelivered tickets in this Workstream as one pull request.`)

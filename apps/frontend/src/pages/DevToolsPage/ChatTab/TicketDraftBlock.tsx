@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { Box, Flex, Text, Input, Textarea, Button } from '@varic/ui'
 import { colors } from '../../../design-system'
 import { devtoolsService } from '../../../services'
-import type { ExtractedTicket, TicketBatchProblem } from '../../../services/devtoolsService'
+import { STREAMS_CHANGED, type ExtractedTicket, type TicketBatchProblem } from '../../../services/devtoolsService'
 
 // ─── Ticket draft block ───────────────────────────────────────────────────────
 
@@ -78,6 +78,15 @@ export const TicketDraftBlock = React.memo(function TicketDraftBlock({
   const [prereqInputs, setPrereqInputs]       = useState<string[]>(() => tickets.map(() => ''))
   const [problems, setProblems]   = useState<DraftProblem[]>([])
   const reasonId = useId()
+  // A key the workstream's chat wrote, while the workstream implements none: one click links it.
+  const offer = tickets.find(t => t.issue_offer && t.issue_key)?.issue_key ?? ''
+  const [linked, setLinked] = useState<string | null>(null)
+  const linkOffer = () => {
+    setLinked('…')
+    devtoolsService.linkChatIssue(conversationId, offer, projectId)
+      .then(s => { setLinked(s.notice || `Linked ${offer} to this workstream.`); window.dispatchEvent(new Event(STREAMS_CHANGED)) })
+      .catch(() => setLinked(null))
+  }
 
   // ── Make itself visible on arrival ─────────────────────────────────────────
   // The draft is APPENDED to the end of the transcript, and the transcript only
@@ -426,7 +435,10 @@ export const TicketDraftBlock = React.memo(function TicketDraftBlock({
             {blockedReason}
           </Text>
         )}
-        <Flex justify="flex-end">
+        <Flex justify={offer ? 'space-between' : 'flex-end'} align="center" gap="10px">
+          {offer && (linked
+            ? <Text role="status" fontFamily="body" fontSize="12px" color={colors.muted}>{linked}</Text>
+            : <Button variant="outline" size="sm" onClick={linkOffer}>Link {offer} to this workstream</Button>)}
           <Button
             variant="plain"
             onClick={handleCreate}

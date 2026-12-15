@@ -225,25 +225,6 @@ class Project(TimestampedModel):
     )
     # Route hints, `name=route` / bare route, comma/newline separated — the same format
     # the desktop orchestrator reads. Capped at 4 extra screens per extraction (D3).
-    # FB-5 Phase 3: how this project wants the
-    # branches varic mints and the pull requests it opens to be NAMED. `{name}` placeholders
-    # over `devtools/branch_naming.py`'s variable set; validated at save on both planes by
-    # the same functions, because a template one plane stores and the other refuses is the
-    # divergence D4 exists to prevent.
-    #
-    # BLANK MEANS INHERIT, the `provider_pin` posture — '' is the
-    # built-in default (`runner/{type}/{slug}-{id}`, and the runner's own PR title), and no
-    # migration ever writes today's literal default into a row. Writing it in would freeze
-    # it for every existing project and make any future change to the default unshippable.
-    #
-    # Editing either field affects the NEXT stream and nothing else: every mint site is
-    # `if not session.base_branch`-guarded and Phase 1 made every consumer read the stored
-    # value, so a name that already exists is never rewritten. R224.
-    branch_template = models.CharField(max_length=200, default='', blank=True)
-    # Rendered by the CONTROL PLANE and shipped to the runner as a finished string
-    # (`NextJobOut.pr_title`), never as a template — the runner has neither the variables
-    # nor any business learning a template language (D5).
-    pr_title_template = models.CharField(max_length=200, default='', blank=True)
 
     def effective_reasoningbank_mode(self) -> str:
         """Single source of truth for the per-run ReasoningBank mode, mirrored by the runner.

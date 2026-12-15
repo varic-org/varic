@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { Box, Button, Flex, HelpPopover, SegmentedControl, Text } from '@varic/ui'
 import { agentsLocalService as service } from '../../../../services/agentsLocalService'
-import type { AgentBrowserStatus, AgentInput, Approvals, LocalAgent } from '../../../../services/agentsLocalTypes'
+import type { AgentBrowserStatus, AgentInput, AgentIssueTools, Approvals, LocalAgent } from '../../../../services/agentsLocalTypes'
 import { extractError } from '../../../../utils/apiError'
-import { TOOL_GROUPS, permissionLabel, riskText, toggleTools, unsandboxed } from '../agentOptions'
+import { ISSUE_TOOLS, TOOL_GROUPS, issueToolsNote, permissionLabel, riskText, toggleTools, unsandboxed } from '../agentOptions'
 import { APPROVALS, APPROVALS_SAID, AUTO_HELP } from '../RulesCard'
 import { AgentRepos } from '../AgentRepos'
 import { agentScope } from '../agentScope'
@@ -36,6 +36,17 @@ function useBrowser(agent: LocalAgent): AgentBrowserStatus | null {
   return status
 }
 
+/** What the workspace can give it of the issue tools; read again when the agent changes. */
+function useIssueTools(agent: LocalAgent): AgentIssueTools | null {
+  const [can, setCan] = useState<AgentIssueTools | null>(null)
+  useEffect(() => {
+    let live = true
+    service.issueTools(agent.id).then(c => { if (live) setCan(c) }).catch(() => { if (live) setCan(null) })
+    return () => { live = false }
+  }, [agent.id, agent.updated_at])
+  return can
+}
+
 interface CanTouchProps {
   agent: LocalAgent
   /** This computer's sandbox: null while unknown. Always ready in the cloud. */
@@ -48,6 +59,7 @@ interface CanTouchProps {
 
 export function CanTouch({ agent, ready, onSave, onCheck, untouched }: CanTouchProps) {
   const browser = useBrowser(agent)
+  const issues = useIssueTools(agent)
   const [settingUp, setSettingUp] = useState(false)
   const [error, setError] = useState('')
   const noProject = agent.project_id === null
@@ -75,6 +87,9 @@ export function CanTouch({ agent, ready, onSave, onCheck, untouched }: CanTouchP
     <Toggle label="Web" checked={agent.network && agent.tools.includes('web')} disabled={!agent.network}
       onChange={on => save({ tools: toggleTools(agent.tools, ['web'], on) })}
       note={agent.network ? undefined : 'Requires Internet access.'} />
+    {issues && (issues.issues || issues.pull_requests) && <Toggle label={ISSUE_TOOLS.label}
+      checked={ISSUE_TOOLS.tools.every(t => agent.tools.includes(t))} note={issueToolsNote(issues)}
+      onChange={on => save({ tools: toggleTools(agent.tools, ISSUE_TOOLS.tools, on) })} />}
     <Toggle label="Internet access" checked={agent.network}
       onChange={network => save({ network, ...(!network && { tools: toggleTools(agent.tools, ['web'], false) }) })} />
     <Toggle label="Run in a sandbox" checked={agent.sandbox}

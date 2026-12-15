@@ -56,7 +56,7 @@ class PrTitleOverrideTests(unittest.TestCase):
         _, plain = _pr_naming(['T-1', 'T-2'], CONV_TITLES, 'feat/x-j1')
         _, over = _pr_naming(['T-1', 'T-2'], CONV_TITLES, 'feat/x-j1', None, 'ENG batch')
         self.assertEqual(over, plain)
-        self.assertIn('- T-1: Add a dark mode toggle', over)
+        self.assertIn('- Add a dark mode toggle', over)
         self.assertIn('Branch: `feat/x-j1`', over)
 
     def test_it_composes_with_an_audit_body_without_either_seam_eating_the_other(self):
@@ -66,7 +66,7 @@ class PrTitleOverrideTests(unittest.TestCase):
             ['T-1'], CONV_TITLES[:1], 'feat/x-j1', 'Reviewed on /pricing.', 'ENG-1234'
         )
         self.assertEqual(title, 'ENG-1234')
-        self.assertIn('- T-1: Add a dark mode toggle', body)
+        self.assertIn('- Add a dark mode toggle', body)
         self.assertIn('Branch: `feat/x-j1`', body)
         self.assertIn('Reviewed on /pricing.', body)
 
@@ -93,7 +93,7 @@ class BlankOverrideIsByteIdenticalTests(unittest.TestCase):
 
     def test_conventional_single_ticket_is_unchanged(self):
         title, _ = self._identical(['T-1'], CONV_TITLES[:1], 'feat/x-j1')
-        self.assertEqual(title, 'feat: Add a dark mode toggle (T-1)')
+        self.assertEqual(title, 'feat: Add a dark mode toggle')
 
     def test_conventional_batch_is_unchanged(self):
         title, _ = self._identical(['T-1', 'T-2'], CONV_TITLES, 'feat/x-j1')
@@ -105,7 +105,7 @@ class BlankOverrideIsByteIdenticalTests(unittest.TestCase):
         branch = _job_branch(LEGACY_TITLES, 1)
         self.assertEqual(branch, 'runner/job-1')
         title, _ = self._identical(['T-1'], LEGACY_TITLES, branch)
-        self.assertEqual(title, 'Runner batch: T-1')
+        self.assertEqual(title, '🎉')
 
     def test_an_audit_body_claim_is_unchanged(self):
         _, body = self._identical(['T-1'], CONV_TITLES[:1], 'feat/x-j1', 'Reviewed on /pricing.')
@@ -140,7 +140,7 @@ class ResponsibilityLivesUpstreamTests(unittest.TestCase):
         title, _ = _pr_naming(['T-1'], CONV_TITLES[:1], 'feat/x-j1', None, long_title)
         self.assertEqual(title, long_title)
         composed, _ = _pr_naming(['T-1'], [('y' * 400)], 'feat/x-j1')
-        self.assertEqual(len(composed), len('feat: ') + 120 + len(' (T-1)'))
+        self.assertEqual(len(composed), len('feat: ') + 120)
 
     def test_interior_whitespace_is_not_collapsed_here(self):
         """The renderer collapses whitespace runs; the runner only strips the ends. A title
@@ -164,7 +164,7 @@ class SkewedOverrideDoesNotLoseThePullRequestTests(unittest.TestCase):
         return title
 
     def test_a_non_string_override_falls_back_instead_of_raising(self):
-        composed = 'feat: Checkout redesign (GE-1)'
+        composed = 'feat: Checkout redesign'
         for skew in (7, 3.5, True, {'title': 'x'}, ['x'], object()):
             with self.subTest(skew=type(skew).__name__):
                 # Never raises; a value that is not usable text yields the composed title.
@@ -175,7 +175,7 @@ class SkewedOverrideDoesNotLoseThePullRequestTests(unittest.TestCase):
 
     def test_the_body_is_unaffected_by_a_skewed_title(self):
         _, body = _pr_naming(['GE-1'], ['Checkout redesign'], 'b', pr_title=7)
-        self.assertIn('- GE-1: Checkout redesign', body)
+        self.assertIn('- Checkout redesign', body)
         self.assertIn('Branch: `b`', body)
 
 

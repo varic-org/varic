@@ -82,10 +82,10 @@ test('pending WEARS THE EXISTING WARNING COLOUR — not a sixth colour, and not 
     'a grant waiting on an admin is being painted as one the vendor refused')
 })
 
-test('pending earns NO brand colour and NO tinted ground', () => {
-  // Colour is earned only by a vendor saying the credential works, and the screen's one
-  // alarm is for a rejection — not for a wait on somebody else's button.
-  assert.equal(S.markTone('pending'), 'muted')
+test('pending keeps its logo colour and gets NO tinted ground', () => {
+  // A wait on somebody else's button is no failure: the logo stays the vendor's own, and the
+  // screen's one alarm is for a rejection.
+  assert.equal(S.markTone('pending'), 'brand')
   assert.equal(S.needsAttention('pending'), false)
 })
 
@@ -217,10 +217,10 @@ test('incomplete says BOTH halves — the token works AND nothing can be listed'
   assert.match(copy.sentence, /can’t see any repositories/,
     'incomplete is claiming a finished connection — a repo picked under it is one link-repo refuses')
   assert.equal(copy.titleSuffix, '@octocat')
-  // Amber, like every other to-do on this screen. Nothing was refused, so not danger; and
-  // the mark stays grey, because colour is earned only by a credential the vendor accepted.
+  // Amber, like every other to-do on this screen. Nothing was refused, so not danger, and the
+  // logo keeps its colour: only a refused or expired credential is grey.
   assert.equal(copy.sentenceState, 'pending')
-  assert.equal(S.markTone(copy.sentenceState), 'muted')
+  assert.equal(S.markTone(copy.sentenceState), 'brand')
   assert.equal(S.needsAttention(copy.sentenceState), false)
 })
 

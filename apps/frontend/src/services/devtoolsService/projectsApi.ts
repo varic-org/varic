@@ -1,7 +1,7 @@
 import api from '../axios'
 import type { ModelAccessOptions } from './credentialTypes'
 import type { Harness, HarnessInput } from './harnessTypes'
-import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, NamingPreview, Project, ReasoningBankStats, RulebookOut, SiteOrigin } from './projectTypes'
+import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, Project, ReasoningBankStats, RulebookOut, SiteOrigin } from './projectTypes'
 
 const credentialStatus = (r: { data: unknown }) => r.data as CredentialStatus
 
@@ -117,25 +117,6 @@ export const projectsApi = {
   updateReviewIdentity: (id: number, identity: string): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/`, { review_identity: identity }).then(r => r.data as Project),
   // UX preview: the per-project route hints (extraction boots the repo — cage-only).
-  // ── Settings › Naming (FB-5 Phase 3 D7) ───────────────────────────────────
-  // Both templates in one PATCH: the pane saves them together and '' is a real value
-  // (clear back to varic's built-in default — the reset gesture), so neither may be
-  // omitted. A refused template comes back 422 as {detail, field} — the field names
-  // which of the two inputs to put the message under, and the caller renders the
-  // server's sentence verbatim: only the server knows which refusal fired.
-  updateNamingTemplates: (id: number, branchTemplate: string, prTitleTemplate: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${id}/`, { branch_template: branchTemplate, pr_title_template: prTitleTemplate })
-      .then(r => r.data as Project),
-  // The dry-run behind the live preview — the SAME renderer that mints the real branch,
-  // on whichever plane owns this project. An invalid template is not an error status
-  // here (the pane shows the message while the user keeps typing); the 422 belongs to
-  // the save. `signal` aborts the in-flight request on the next keystroke: an
-  // out-of-order response painting a stale name costs the preview the only thing it
-  // has, which is being trustworthy.
-  previewNaming: (id: number, branchTemplate: string, prTitleTemplate: string, signal?: AbortSignal): Promise<NamingPreview> =>
-    api.post(`/api/devtools/projects/${id}/naming/preview/`,
-      { branch_template: branchTemplate, pr_title_template: prTitleTemplate }, { signal })
-      .then(r => r.data as NamingPreview),
   updateReasoningBankMode: (id: number, mode: string): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/reasoningbank-mode/`, { mode }).then(r => r.data as Project),
   getReasoningBankStats: (id: number): Promise<ReasoningBankStats> =>

@@ -10,11 +10,11 @@ import { VENDOR_MARKS } from './vendorMarks'
  * that adds one — a build-step dependency for seven paths is a worse trade than seven
  * constants with a test holding them to their archival originals.
  *
- * COLOUR IS EARNED. `tone="brand"` is the vendor's own colour and the caller may only pass
- * it when the credential is `valid` — that decision lives in ONE helper
- * (`IntegrationsTab/credentialState.ts` → `markTone`) so it cannot drift into a second
- * opinion. A rejected Slack in cheerful Slack purple is the screen being pleased about a
- * failure.
+ * COLOUR UNLESS IT FAILED. `tone="brand"` is the vendor's own colour: Browse and the connect
+ * forms show it, so one vendor looks the same everywhere (decided 2026-12-15, when Jira was
+ * colour in its row and ink in Browse). A connection row passes `markTone`
+ * (`IntegrationsTab/credentialState`), which mutes a credential that is not `valid`: a
+ * rejected Slack in cheerful Slack purple is the screen being pleased about a failure.
  *
  * NO MARK IS A BORDERED LETTER, never a generic glyph. A plug or a puzzle piece in a logo's
  * slot claims to be a logo and is not; a letter in a box is visibly a placeholder and reads
@@ -30,9 +30,9 @@ export type VendorMarkTone = 'muted' | 'default' | 'brand'
 export interface VendorMarkProps {
   /** The vendor key — the same string as the connection's `integration`. */
   id: string
-  /** Edge of the alignment box in px. The glyph draws inside it at ~72%, which is the
-   *  28/20 ratio every row in the mock is set on. Both shapes share the box, so a mark
-   *  and a fallback letter align in the same list. */
+  /** Edge of the alignment box in px. The glyph draws inside it at ~86% (24 in a 28 box):
+   *  at the mock's 72% a mark read small beside its name (2026-12-15). Both shapes share
+   *  the box, so a mark and a fallback letter align in the same list. */
   size?: number
   tone?: VendorMarkTone
   /** A mark standing without its name needs one. Omitted, the mark is decorative. */
@@ -42,7 +42,7 @@ export interface VendorMarkProps {
 export const VendorMark = forwardRef<HTMLDivElement, VendorMarkProps>(
   function VendorMark({ id, size = 28, tone = 'muted', label }, ref) {
     const def = VENDOR_MARKS[id]
-    const glyph = Math.round(size * 0.72)
+    const glyph = Math.round(size * 0.86)
     const decorative = !label
 
     if (!def) {
@@ -76,6 +76,9 @@ export const VendorMark = forwardRef<HTMLDivElement, VendorMarkProps>(
         ? 'fg.default'
         : { base: def.tint.light, _dark: def.tint.dark }
 
+    // A vendor whose logo IS its colours (Slack) is drawn in them whenever the mark is.
+    const full = tone === 'brand' ? def.color : undefined
+
     return (
       <chakra.div
         ref={ref}
@@ -87,7 +90,7 @@ export const VendorMark = forwardRef<HTMLDivElement, VendorMarkProps>(
         color={color}
       >
         <Svg
-          viewBox="0 0 24 24"
+          viewBox={full ? full.viewBox : '0 0 24 24'}
           width={`${glyph}px`}
           height={`${glyph}px`}
           display="block"
@@ -97,7 +100,7 @@ export const VendorMark = forwardRef<HTMLDivElement, VendorMarkProps>(
           aria-label={label}
         >
           {!decorative && <title>{label}</title>}
-          <path d={def.path} />
+          {full ? full.paths.map(p => <path key={p.d} d={p.d} fill={p.fill} />) : <path d={def.path} />}
         </Svg>
       </chakra.div>
     )

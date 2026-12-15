@@ -58,12 +58,13 @@ def _setup_result(work: HostWork, payload):
     near-copy would never be noticed."""
     from django.utils import timezone
 
-    from . import setup_follow, setup_store
+    from . import issue_key_rule, setup_follow, setup_store
     from .models import ProjectSetupRecipe
 
     project = work.project
     if setup_store.deleted(project):
         return _deleted(work)
+    issue_key_rule.note_found(project, payload.naming_rule)
     failed = ProjectSetupRecipe.RunState.FAILED
     # What the run asked and what the person had told it, kept on the row so the question is
     # still there to answer after a reload, and the yes re-runs with the same instructions.

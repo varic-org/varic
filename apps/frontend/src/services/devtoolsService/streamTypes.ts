@@ -27,9 +27,42 @@ export interface Stream {
   undelivered_count?: number
   /** Finished tickets no reviewer reached a verdict on; they are in done_count too. */
   unreviewed_count?: number
+  /** A queued ticket here is held by the workspace's issue-key rule: why. ''/absent = none. */
+  held_reason?: string
+  /** Held because its branch predates the key, with a refused delivery: push that delivery
+   *  under this keyed name (Push under a different name). null/absent = nothing to push. */
+  keyed_push?: { ticket_id: string; branch: string } | null
   /** The server's sentence for a ship that stopped short of the remote ("Shipped on this
    *  computer; PR #2 is still open; main is 1 commit ahead of origin"). ''/absent = plain ship. */
   ship_note?: string
+  /** Its implementing issue; null/absent = none, and then no issue UI anywhere. */
+  issue?: StreamIssue | null
+  /** Create/link responses only: the tracker failed, so the issue part did not happen. '' = fine. */
+  notice?: string
+}
+
+/** The workspace's chosen, connected tracker, as the New-workstream dialog sees it. */
+export interface IssueTrackerOffer {
+  name: string
+  can_create: boolean
+}
+
+/** The New-workstream dialog's question: the tracker it may offer "create one" in, and
+ *  whether the workspace requires a ticket key. */
+export interface IssueTrackerAnswer {
+  tracker: IssueTrackerOffer | null
+  required?: boolean
+}
+
+export interface StreamIssue {
+  key: string
+  /** '' = the key is plain text (the workspace has no issue link pattern). */
+  url: string
+  title: string
+  /** false = linked after the branch was named: the key reaches the PR title only. */
+  in_branch: boolean
+  /** The tracker the key was checked or created in (`jira`, `linear`, `github_issues`); '' = none. */
+  tracker?: string
 }
 
 // FB-3: the repo's branches for the stream target-branch picker (default first).
@@ -88,3 +121,7 @@ export interface FilePatch {
   truncated: boolean
   head_sha: string
 }
+
+/** Fired on `window` when a workstream changed somewhere other than its own header (a chat
+ *  linking its ticket): the page re-reads its workstreams. */
+export const STREAMS_CHANGED = 'varic:streams-changed'

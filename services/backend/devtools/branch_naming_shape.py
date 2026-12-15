@@ -38,6 +38,8 @@ DEFAULT_PR_TITLE_TEMPLATE = '{type}: {title} ({ticket})'
 # filters, no defaults-with-`|`, no nesting. Every construct is a new failure mode that
 # must render identically at eight mint sites across two planes; the cost is paid forever
 # and the benefit is unnamed by any user.
+# `{ticket}` is the workstream's ticket key from the team's tracker (`PROJ-123`), never
+# Varic's own id: that one stays out of names.
 TEMPLATE_VARS = ('type', 'slug', 'title', 'id', 'ticket', 'date')
 
 # ANY `{...}` pair, not just the ones spelled in lowercase. `{Ticket}`, `{ticket-id}`,
@@ -82,6 +84,22 @@ def _fill(template: str, values: dict) -> str:
     sites there is no human to catch that, so an unknown name renders empty instead and
     the empty-collapse rule below cleans up after it."""
     return _VAR.sub(lambda m: values.get(m.group(1), ''), template or '')
+
+
+_GROUP = re.compile(r'\(([^()]*)\)|\[([^\[\]]*)\]')
+
+
+def _fill_tidy(template: str, values: dict) -> str:
+    """`_fill`, dropping a bracket pair of the TEMPLATE's whose variables all came out empty
+    (`({ticket})` with no key). Brackets inside a value stay: `negate()` in a title is the
+    title's own text (seen live 2026-12-15, a PR titled "negate in negate.py")."""
+
+    def group(m):
+        inner = m.group(1) if m.group(1) is not None else m.group(2)
+        said = _VAR.sub(lambda v: values.get(v.group(1), ''), inner)
+        return '' if _VAR.search(inner) and not said.strip() else m.group(0)
+
+    return _fill(_GROUP.sub(group, template or ''), values)
 
 
 def _with_id(template: str) -> str:
@@ -193,7 +211,7 @@ _SLOT_PATTERN = {
     'id': r'(?:[srj]\d+|wf\d+-\d+)(?:-\d{1,2})?',
     'slug': '[A-Za-z0-9][A-Za-z0-9._-]*',
     'title': '[A-Za-z0-9][A-Za-z0-9._-]*',
-    'ticket': '[A-Za-z0-9][A-Za-z0-9._-]*',
+    'ticket': r'[A-Za-z][A-Za-z0-9_]*-\d+',
 }
 
 # The variables that can render EMPTY, which is what makes ONE template several shapes:
@@ -239,9 +257,12 @@ def _skeletons(template: str) -> tuple:
             # session, and the mint returns the SITE'S fallback instead of a render. That
             # name is not this template's shape, and it is guarded at the mint, not here.
             continue
-        shape = _skeleton(tpl, blank)
-        if shape is not None:
-            out.append(shape)
+        # A workstream's ticket key takes the place of `{id}` (`branch_naming.mint_branch`).
+        keyed = 'ticket' in named and 'ticket' not in blank
+        for b in (blank, blank | {'id'}) if keyed else (blank,):
+            shape = _skeleton(tpl, b)
+            if shape is not None:
+                out.append(shape)
     return tuple(out)
 
 
@@ -265,3 +286,12 @@ def is_mintable_name(name: str, template: str = '') -> bool:
             if shape.match(name):
                 return True
     return False
+
+
+def without_key(text: str, key: str) -> str:
+    """`text` without the ticket key it names (`GH-12: fix x` → `fix x`), for a slug whose branch
+    already carries `{ticket}`: seen live 2026-12-15, `fix/GH-12-gh-12-fix-reverse`."""
+    if not key:
+        return text
+    found = rf'[\[(]?(?<![A-Za-z0-9]){re.escape(key)}(?!\d)[\])]?:?'
+    return re.sub(found, ' ', text, flags=re.IGNORECASE).strip()

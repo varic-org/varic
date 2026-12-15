@@ -440,7 +440,7 @@ class PromptSandboxAgreementTest(unittest.TestCase):
     def test_claude_prompt_is_byte_identical_to_before(self):
         """self_commit defaults True; the claude prompt must not move at all."""
         p = rm._worker_prompt(self.TICKET, 'ctx')
-        self.assertIn('git add -A && git commit -m "ticket T1', p)
+        self.assertIn('git add -A && git commit -m "<one-line summary>"', p)
         self.assertNotIn('Do NOT run git commit', p)
 
     def test_missing_rulebook_is_declared_normal_in_both(self):
@@ -473,9 +473,7 @@ class CommitOnBehalfSubjectTest(unittest.TestCase):
             'what_to_do': 'Add one line to README.md.',
         }
         self.assertTrue(rm._commit_uncommitted_work(repo.name, ticket))
-        self.assertEqual(
-            git('log', '-1', '--format=%s').strip(), 'ticket G1-001: Add one line to README.md.'
-        )
+        self.assertEqual(git('log', '-1', '--format=%s').strip(), 'Add one line to README.md.')
 
 
 if __name__ == '__main__':

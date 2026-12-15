@@ -54,11 +54,11 @@ export interface Project {
   // UX preview (web backend only — older/desktop backends omit it): optional route
   // hints ('name=/route' / bare '/route', comma/newline separated). Extraction itself
   // boots the connected repo (cage-only — no URL setting anymore).
-  // FB-5 Phase 3 — Settings › Naming. The project's own branch / PR-title templates.
-  // '' is a real value meaning "inherit varic's built-in default" (same idiom as
-  // provider_pin), NOT "no name". Older backends omit both.
+  // Its WORKSPACE's naming, read-only on a project (Workspace settings › Naming sets it).
+  // '' is a real value meaning "varic's built-in default", NOT "no name".
   branch_template?: string
   pr_title_template?: string
+  commit_template?: string
   rulebook_enabled: boolean
   // Whether varic tries the setup by itself once the project is created. It does NOT gate
   // the "How to run" surface — that is always there. Older backends omit it.
@@ -88,8 +88,44 @@ export interface Project {
   is_owner?: boolean
 }
 
+/** Workspace settings › Naming. '' = varic's built-in default (or, for the URL, plain keys). */
+export interface NamingTemplates {
+  branch_template: string
+  pr_title_template: string
+  /** A commit message's head; the summary follows it. '' = `{ticket}:`, nothing without a key. */
+  commit_template: string
+  /** Require an issue key: off by default. On, work whose names would lack a match is held. */
+  require_issue_key: boolean
+  issue_key_pattern: string
+  issue_key_required_in: IssueKeyPlace[]
+  /** What a refused push said the repo wants, while the rule is off. Read-only. */
+  issue_key_suggestion?: Partial<IssueKeySuggestion>
+  /** The tracker Varic reads and creates issues in ('' = none), and where new ones go. */
+  issue_tracker: string
+  issue_tracker_scope: string
+  /** Workflows and agents may create and comment on issues there without an approval. */
+  agents_create_issues: boolean
+  /** Read-only: the trackers connected in Integrations, the ones it may pick. */
+  trackers?: NamingTracker[]
+}
+
+export interface NamingTracker {
+  id: string
+  name: string
+  scope_label: string
+  scope_help: string
+  ops: string[]
+}
+
+export type IssueKeyPlace = 'branch' | 'pr_title' | 'commits'
+
+export interface IssueKeySuggestion {
+  pattern: string
+  required_in: IssueKeyPlace[]
+}
+
 // ── Settings › Naming: the server-rendered dry-run (FB-5 Phase 3 D7) ─────────
-// POST /projects/{id}/naming/preview/, served identically by both planes. It carries
+// POST /workspaces/{id}/naming/preview/. It carries
 // the DEFAULTS and the VARIABLE LIST as well as the rendering, because the pane
 // hardcodes neither: a `runner/{type}/{slug}-{id}` written into a .tsx would be a
 // fourth copy of a constant that already lives in `branch_naming.py` and its
@@ -105,6 +141,7 @@ export interface NamingVariable {
   can_be_empty: boolean
   in_branch: boolean
   in_pr_title: boolean
+  in_commit?: boolean
 }
 
 export interface NamingBranchPreview {
@@ -115,8 +152,8 @@ export interface NamingBranchPreview {
   /** Char offset of that appended fragment in `rendered`. The pane must slice by this
    *  and never string-search: the token can legitimately appear in the user's own text. */
   id_start: number | null
-  /** The `{ticket}`-empty variant, or null when it renders identically. */
-  rendered_no_ticket: string | null
+  /** The sample with a ticket key, when the template places `{ticket}`; null otherwise. */
+  rendered_with_issue: string | null
   /** This template can say nothing about a session, so the mint uses its own name. Not
    *  an error — a mint never rejects it, so neither does a save. */
   falls_back_to_default: boolean
@@ -127,15 +164,18 @@ export interface NamingBranchPreview {
 export interface NamingTitlePreview {
   valid: boolean
   rendered: string
+  rendered_with_issue: string | null
   detail: string | null
 }
 
 export interface NamingPreview {
-  sample: { title: string; ticket: string; id_token: string; date: string }
-  defaults: { branch: string; pr_title: string }
+  sample: { title: string; id_token: string; issue: string; date: string }
+  defaults: { branch: string; pr_title: string; commit?: string }
   variables: NamingVariable[]
   branch: NamingBranchPreview
   pr_title: NamingTitlePreview
+  /** A whole sample commit message. Absent on an older backend. */
+  commit?: NamingTitlePreview
 }
 
 // ── Knowledge base v1 — product intent (VERTICALS_TO_KNOWLEDGE_PLAN §2.4) ─────

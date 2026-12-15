@@ -5,7 +5,7 @@ export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export interface AgentSources { ids: string[] | null; change: string[] }
 /** A connected source an agent there may tick (`GET /api/agents/sources/`); `problem` is why it
  *  can't be asked now, in the resolver's words ('' when it can). */
-export interface SourceRow { id: string; name: string; host: string; problem: string; database: boolean }
+export interface SourceRow { id: string; name: string; host: string; problem: string; database: boolean; mark?: string }
 
 export interface AgentInput {
   name: string
@@ -272,6 +272,12 @@ export interface AgentUsageReport {
   by_model: (UsageBucket & { model: string })[]
   by_source: (UsageBucket & { source: string })[]
   recent: AgentUsageRun[]
+}
+
+/** Whether the workspace can give an agent each issue tool now: a tracker that creates issues, a GitHub that reaches its repo. */
+export interface AgentIssueTools {
+  issues: boolean
+  pull_requests: boolean
 }
 
 export interface AgentBrowserStatus {

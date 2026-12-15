@@ -113,3 +113,64 @@ class RealGitTests(unittest.TestCase):
         self.assertEqual(Path(base, '.repos', 'o__two', 'a.txt').read_text(), 'second')
         status = subprocess.run(['git', 'status', '--short'], cwd=base, capture_output=True)
         self.assertEqual(status.stdout, b'')
+
+
+class RefreshTests(unittest.TestCase):
+    """A reused checkout sees what was pushed since its last turn (live 2026-12-15: an agent on
+    last week's branch could not find the file it was asked about)."""
+
+    def setUp(self):
+        root = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(root.cleanup)
+        self.root = Path(root.name)
+        mock.patch.object(agent_unit.units.executor_git, 'SYNC_PROTOCOLS', ('file',)).start()
+        self.addCleanup(mock.patch.stopall)
+        self.origin, self.seed, self.work = (self.root / n for n in ('origin.git', 'seed', 'work'))
+        self.git(None, 'init', '--quiet', '--bare', '-b', 'main', str(self.origin))
+        self.git(None, 'clone', '--quiet', str(self.origin), str(self.seed))
+        self.commit(self.seed, 'a.py')
+        self.git(self.seed, 'push', '--quiet', 'origin', 'HEAD:main')
+        self.git(None, 'clone', '--quiet', str(self.origin), str(self.work))
+
+    def git(self, cwd, *args):
+        env = {**os.environ, 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t', 'GIT_COMMITTER_NAME': 't',
+               'GIT_COMMITTER_EMAIL': 't@t', 'GIT_ALLOW_PROTOCOL': 'file'}  # fmt: skip
+        return subprocess.run(
+            ['git', *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
+        ).stdout
+
+    def commit(self, repo, name):
+        Path(repo, name).write_text(name)
+        self.git(repo, 'add', name)
+        self.git(repo, 'commit', '--quiet', '-m', name)
+
+    def pushed_later(self):
+        self.commit(self.seed, 'b.py')
+        self.git(self.seed, 'push', '--quiet', 'origin', 'HEAD:main')
+
+    def test_a_clean_checkout_on_an_old_branch_moves_to_the_default_branch_tip(self):
+        self.git(self.work, 'checkout', '--quiet', '-b', 'fix/old')
+        self.commit(self.work, 'old.py')
+        self.git(self.work, 'push', '--quiet', 'origin', 'fix/old')
+        Path(self.work, '.venv').mkdir()
+        Path(self.work, '.venv', 'x').write_text('made by the agent')
+        self.pushed_later()
+        agent_unit._refresh(str(self.work), '', 'main')
+        self.assertTrue(Path(self.work, 'b.py').exists())
+        self.assertFalse(Path(self.work, 'old.py').exists())
+        self.assertTrue(Path(self.work, '.venv', 'x').exists())
+
+    def test_work_not_yet_pushed_stays_where_it_is(self):
+        self.commit(self.work, 'mine.py')
+        self.pushed_later()
+        agent_unit._refresh(str(self.work), '', 'main')
+        self.assertTrue(Path(self.work, 'mine.py').exists())
+        Path(self.work, 'a.py').write_text('edited')
+        agent_unit._refresh(str(self.work), '', 'main')
+        self.assertEqual(Path(self.work, 'a.py').read_text(), 'edited')
+        self.assertIn('origin/main', self.git(self.work, 'branch', '-r'))
+
+    def test_a_fetch_that_fails_leaves_the_tree_and_still_runs_the_turn(self):
+        shutil.rmtree(self.origin)
+        self.assertEqual(agent_unit._refresh(str(self.work), '', 'main'), str(self.work))
+        self.assertTrue(Path(self.work, 'a.py').exists())

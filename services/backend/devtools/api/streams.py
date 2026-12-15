@@ -12,7 +12,18 @@ from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, local_box, local_changes, stream_diff
+from integrations.tracker import TrackerError
+
+from .. import (
+    api,
+    branch_claim,
+    branch_naming,
+    issue_keys,
+    local_box,
+    local_changes,
+    stream_diff,
+    trackers,
+)
 from ..models import DevToolsConversation, DevToolsTicket, RunSession
 from ..schemas import (
     FilePatchOut,
@@ -59,29 +70,47 @@ def create_stream(request, payload: StreamCreate, project_id: int):
         raise HttpError(400, 'Workstream name is required')
     target_branch = api._normalize_target_branch(project, payload.target_branch)
     work_branch = api._normalize_work_branch(project, payload.work_branch, target_branch)
-    stream = RunSession.objects.create(
-        owner=project.owner,
-        project=project,
-        name=name,
-        auto_close=False,
-        status=RunSession.Status.ACTIVE,
-    )
-    # FB-27/FB-30: the user's own branch when they picked one, else varic mints its own.
-    # FB-5 Phase 3: shaped by the project's template ('' ⇒ the built-in default, byte for
-    # byte). `{ticket}` is empty here BY CONSTRUCTION — a stream is created before it has
-    # any tickets — and the empty-collapse rule is what keeps that from showing.
-    stream.base_branch = work_branch or branch_naming.mint_branch(
-        name,
-        f's{stream.id}',
-        f'runner/stream-{stream.id}',
-        template=project.branch_template,
-        target=target_branch or project.default_branch,
-        taken=lambda b: api._branch_taken(project, b),
-    )
-    stream.user_owned_branch = bool(work_branch)
-    stream.target_branch = target_branch  # FB-3: chosen at creation, then immutable
-    stream.save(update_fields=['base_branch', 'target_branch', 'user_owned_branch'])
-    return api._stream_to_out(stream)
+    key = issue_keys.clean_key(payload.issue_key) if (payload.issue_key or '').strip() else ''
+    # The tracker first, before any row: no network call sits between creating the workstream
+    # and storing its branch, and a create that fails leaves nothing behind.
+    try:
+        found = trackers.resolve(project, key, payload.create_issue, name)
+    except TrackerError as exc:
+        raise HttpError(502, str(exc)) from None
+    with transaction.atomic():
+        stream = RunSession.objects.create(
+            owner=project.owner,
+            project=project,
+            name=name,
+            auto_close=False,
+            status=RunSession.Status.ACTIVE,
+            target_branch=target_branch,  # FB-3: chosen at creation, then immutable
+            user_owned_branch=bool(work_branch),
+        )
+        notice = trackers.apply(stream, key, found, request.user)
+        key = issue_keys.key_of(stream)
+        # FB-27/FB-30: the user's own branch when they picked one, else varic mints its own,
+        # shaped by the workspace's template. `{ticket}` is empty here BY CONSTRUCTION — a
+        # stream is created before it has any tickets. The issue key exists only now, which
+        # is why it has to be given at creation to reach the branch.
+        branch_claim.store(
+            stream,
+            lambda: (
+                work_branch
+                or branch_naming.mint_branch(
+                    name,
+                    f's{stream.id}',
+                    f'runner/stream-{stream.id}',
+                    template=issue_keys.naming(project).branch_template,
+                    target=target_branch or project.default_branch,
+                    taken=lambda b: api._branch_taken(project, b),
+                    issue=key,
+                )
+            ),
+        )
+    out = api._stream_to_out(stream)
+    out.notice = notice
+    return out
 
 
 @router.patch('/streams/{stream_id}/', response=StreamOut)

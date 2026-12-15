@@ -16,7 +16,7 @@ recount were paid for once already.
 
 from django.db import IntegrityError, transaction
 
-from .. import api, branch_naming
+from .. import api, branch_claim, branch_naming, issue_keys
 from ..models import DevToolsTicket, RunSession
 from . import resolve as extension_resolve
 from .objective import RESULT_PREFIX, TRAILER_PREFIX
@@ -80,14 +80,11 @@ def ensure_stream(build, override: str = '') -> RunSession:
     # name must not collide with — asking `branch_for` twice invites the two answers to
     # drift, which is the exact failure `delivery_base`'s own docstring recounts.
     base = delivery_base(build, override)
-    stream.base_branch = branch_naming.mint_branch(
+    mint = lambda: branch_naming.mint_branch(  # noqa: E731
         build.page_path,
         f's{stream.id}',
         f'runner/stream-{stream.id}',
-        template=build.project.branch_template,
-        # The envelope id is derived from the build, so it is known here even though the
-        # ticket itself is minted later (`mint_envelope`).
-        ticket=envelope_ticket_id(build),
+        template=issue_keys.naming(build.project).branch_template,
         target=base or build.project.default_branch,
         taken=lambda b: api._branch_taken(build.project, b),
     )
@@ -106,7 +103,7 @@ def ensure_stream(build, override: str = '') -> RunSession:
     # default — the runner then falls back to the repo default exactly as it does for
     # streams and classic runs, so the untouched path stays byte-identical.
     stream.delivery_base_branch = base
-    stream.save(update_fields=['base_branch', 'delivery_base_branch'])
+    branch_claim.store(stream, mint, fields=('delivery_base_branch',))
     build.stream = stream
     build.save(update_fields=['stream', 'updated_at'])
     return stream

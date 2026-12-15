@@ -25,7 +25,7 @@ from agents_core.harnesses import HARNESSES, Pi
 from llm_core.runtime.scrub import sanitize_error
 from setup_engine import container
 
-from . import otel
+from . import agent_pr, otel
 from . import work as units
 
 FILES = 'files'
@@ -97,8 +97,9 @@ def run(cfg, client, work: dict, runtime, local=False) -> dict:
             detail = _background(cfg, spec, pipe, local)
         else:
             if spec.get('varic_tools'):
+                ask = lambda tool, args: client.agent_tool(work_id, tool, args)  # noqa: E731
                 spec['tools'] = (
-                    lambda tool, args: _tool_answer(client.agent_tool(work_id, tool, args)),
+                    lambda tool, args: _tool_answer(agent_pr.call(ask, spec, tool, args)),
                     spec['varic_tools'],
                 )
             if spec['agent'].get('approvals') == 'auto':
@@ -151,6 +152,7 @@ def _turn(cfg, spec, pipe, runtime, local=False):
     required = not local or _set_up(cfg)
     harness = HARNESSES[login.harness]()
     agent, tree = worktrees.use(agent, spec['session'], sink, required)
+    spec['workdir'], spec['repos_root'] = agent['workdir'], workdir  # open_pull_request's
     root = Path(cfg.workspace_root, 'agents', str(spec['agent_id']))
     home = root / 'chats' / str(spec['session'])
     home.mkdir(parents=True, exist_ok=True)
@@ -267,11 +269,11 @@ def _workdir(cfg, spec) -> str:
             except units.executor_git.GitError:
                 remote = b''
             if remote.decode(errors='replace').strip() == units._remote(repo):
-                return str(path)
+                return _refresh(str(path), token, spec.get('default_branch'))
         repo_key = sha256(repo.lower().encode()).hexdigest()[:24]
         checkout = path.with_name(f'{path.name}-repo-{repo_key}')
         if checkout.is_dir():
-            return str(checkout)
+            return _refresh(str(checkout), token, spec.get('default_branch'))
         path.parent.mkdir(parents=True, exist_ok=True)
         where = {'project_id': spec['project_id'], 'work_id': 0,
                  'github_repo': repo, 'default_branch': spec.get('default_branch')}  # fmt: skip
@@ -287,6 +289,27 @@ def _workdir(cfg, spec) -> str:
             )
             staged.rename(checkout)
         return str(checkout)
+
+
+def _refresh(path: str, token: str, branch: str | None) -> str:
+    """A reused checkout, brought up to date before the turn: fetched, and a clean tree whose
+    commits are all on GitHub moved to the default branch's tip. Seen live 2026-12-15: an agent
+    sat on last week's branch and never saw the file it was asked about. Work not yet pushed
+    (an edit, or a commit only here) stays where it is, and untracked files (`.venv/`) go along; a failed fetch leaves the tree as it was."""
+    git = units.executor_git
+    try:
+        with git.credential(token) as auth:
+            git._git(path, ['fetch', '--quiet', '--prune', 'origin'], 300,
+                     protocols=git.SYNC_PROTOCOLS, auth=auth)  # fmt: skip
+        if git._git(path, ['status', '--porcelain', '--untracked-files=no'], 30).strip():
+            return path
+        if git._git(path, ['rev-list', '--max-count=1', 'HEAD', '--not', '--remotes=origin'], 30):
+            return path
+        tip = f'origin/{branch}' if branch else 'origin/HEAD'
+        git._git(path, ['checkout', '--quiet', '--detach', tip], 60)
+    except git.GitError as exc:
+        log.warning('agent checkout %s not refreshed: %s', path, str(exc)[:200])
+    return path
 
 
 def _others(cfg, spec, base, boxed) -> str:

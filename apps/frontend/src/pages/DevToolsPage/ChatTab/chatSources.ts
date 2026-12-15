@@ -41,6 +41,8 @@ export interface ChatSource {
   project?: boolean
   /** A project's pill, as the Projects page shows it (`ExecutionModeBadge`). */
   mode?: 'cloud' | 'local'
+  /** The row's logo (a `VendorMark` id), as Integrations picks it (`catalog.markIdOf`). */
+  mark?: string
   /** A project whose box is offline: listed, greyed, never ticked. */
   offline?: boolean
   /** A GitHub account (this computer's, or the team's): listed LAST, and OFF until ticked. */
@@ -70,6 +72,14 @@ function isGithub(c: Connection): boolean {
   return c.integration === 'github' && c.enabled && c.state !== 'invalid' && c.state !== 'expired'
 }
 
+/** The logo a connection wears: the preset it was added from while it has an address, a
+ *  database's engine, else its integration — `IntegrationsTab/catalog.markIdOf`'s rule. */
+function markOf(c: Connection): string {
+  const cfg = c.public_config ?? {}
+  if (isDatabase(c)) return String(cfg.engine ?? 'database').toLowerCase()
+  return typeof cfg.preset === 'string' && cfg.preset && cfg.url ? cfg.preset : c.integration
+}
+
 function lineOf(c: Connection): string {
   if (isGithub(c)) return GITHUB_SOURCE_LINE
   return isDatabase(c) ? String(c.public_config?.host ?? '').trim() : hostOf(String(c.public_config.url).trim())
@@ -89,14 +99,14 @@ export const teamGithubLine = (workspace: string) =>
  *  with, and a team account GitHub refused reads nothing. */
 function teamRow(connections: Connection[], team?: TeamGithub | null, workspace = ''): ChatSource[] {
   if (!team || !team.usable || connections.some(c => c.integration === 'github' && c.enabled)) return []
-  return [{ id: team.id, name: team.name, host: teamGithubLine(workspace || 'Your team'), github: true }]
+  return [{ id: team.id, name: team.name, host: teamGithubLine(workspace || 'Your team'), github: true, mark: 'github' }]
 }
 
 /** The connection rows the picker offers: the integrations by name, then GitHub last. */
 export function chatSources(connections: Connection[], team?: TeamGithub | null, workspace?: string): ChatSource[] {
   return connections
     .filter(c => isDatabase(c) || isGithub(c) || (isSource(c) && DIALABLE.includes(transportOf(c))))
-    .map(c => ({ id: String(c.id), name: c.name, host: lineOf(c), ...(isGithub(c) && { github: true }) }))
+    .map((c): ChatSource => ({ id: String(c.id), name: c.name, host: lineOf(c), mark: markOf(c), ...(isGithub(c) && { github: true }) }))
     .concat(teamRow(connections, team, workspace))
     .sort((a, b) => Number(!!a.github) - Number(!!b.github) || a.name.localeCompare(b.name))
 }

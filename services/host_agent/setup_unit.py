@@ -6,7 +6,7 @@ import shutil
 import tempfile
 
 from llm_core.runtime.scrub import AuthoredRefusal, sanitize_authored
-from setup_core import transcript
+from setup_core import naming_rules, transcript
 from setup_core.frames import done_frame
 from setup_engine import cage, container, live, runtime_fill
 from setup_engine.runtime_install import StoreConfig
@@ -20,6 +20,17 @@ log = logging.getLogger('varic.host_agent')
 _DETAIL_KEYS = ('blocked_by', 'why_partial', 'weak_check', 'where_note')
 
 LIVE: dict = {}
+
+
+def naming_said(post, root: str, pipe=None):
+    """`post`, telling Varic the issue-key rule the repository's own files ask for, if any
+    (`naming_rules`): a suggestion for Workspace settings › Naming, never applied here. Said
+    at once on `pipe` too: a setup session stays open after its work, and the result only
+    comes when it ends (seen live 2026-12-15)."""
+    found = naming_rules.detect(root)
+    if found and pipe is not None:
+        pipe.frame({'event': 'naming_rule', 'found': found})
+    return (lambda payload: post({**payload, 'naming_rule': found})) if found else post
 
 
 def resting(work_id: int) -> bool:
@@ -213,6 +224,7 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
         workspace, commit = unit.checkout(
             cfg, work=work, token=cred.get('github_token') or '', facts=branch
         )
+        post = naming_said(post, workspace, pipe)
         pipe.post(phase='thinking')
         from setup_engine import conversation, image_turn
 

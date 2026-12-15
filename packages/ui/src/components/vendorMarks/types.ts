@@ -33,6 +33,14 @@ export interface VendorMarkDef {
    * that is what the mark actually is.
    */
   tint?: VendorTint
+  /**
+   * The vendor's FULL-COLOUR artwork, drawn instead of `path` whenever the mark is in colour
+   * (tone `brand`); `path` stays for grey and ink. The exception to "one path, no second
+   * colour", for a logo whose identity IS its colours: Slack's four (maintainer, 2026-12-15).
+   * Paths and fills are the vendor's own, held to `assets/brand/vendor/<id>.color.svg` by
+   * `vendor_marks.test.mjs`.
+   */
+  color?: { viewBox: string; paths: { fill: string; d: string }[] }
   /** The vendor's own brand page the artwork came from. Never a logo aggregator. */
   source: string
   /** ISO date the artwork was retrieved, so a stale mark can be dated. */

@@ -20,7 +20,7 @@ export function SlackSlot({ scope, section, solid }: { scope: SlackScope; sectio
     .flatMap(x => (x.status === 'unread' ? [] : [{ kind: x.kind, status: x.status }]))
   const row = rowSummary(known)
   return <>
-    <RowLine markId="slack" tone={row.tone === 'muted' ? 'muted' : 'brand'} title="Slack" sentence={k.error || row.sentence}
+    <RowLine markId="slack" tone="brand" title="Slack" sentence={k.error || row.sentence}
       sentenceColor={k.error ? 'danger.solid' : COLOR[row.tone]} focused={deep}
       actions={<Button size="sm" variant={row.action === 'Fix' || (solid && row.action === 'Connect Slack') ? 'solid' : 'outline'} onClick={() => setOpen(true)}>{row.action}</Button>} />
     <SlackDialog open={open} onClose={() => setOpen(false)} scope={scope} shown={k.shown} note={k.note}

@@ -73,19 +73,21 @@ from .branch_naming_shape import (  # noqa: F401
     DEFAULT_TEMPLATE,
     TEMPLATE_VARS,
     _fill,
+    _fill_tidy,
     _with_id,
     is_mintable_name,
     normalize_ref,
     ref_refusal,
     ref_shape_error,
     template_vars,
+    without_key,
 )
 
 # Long enough to read, short enough that the rendered name stays comfortably inside the
 # 200-char Postgres column. Same value as `pr_naming._branch_slug`'s default.
 SLUG_MAX_LEN = 40
 
-# `Project.branch_template` / `pr_title_template` are CharField(max_length=200); the
+# `Workspace.branch_template` / `pr_title_template` are CharField(max_length=200); the
 # orchestrator stores them in a JSON registry with no width at all. Same reason as above:
 # a template only the desktop can hold is a setting that silently exists on one plane.
 TEMPLATE_MAX_LEN = 200
@@ -98,8 +100,8 @@ PR_TITLE_MAX_LEN = 256
 # DEFAULT_PR_TITLE_TEMPLATE reproduces it byte for byte.
 TITLE_MAX_LEN = 120
 
-# A ticket id is a display id (`GE-001`, `WF-31-2`, `EXT-bld_x`), not free text.
-TICKET_MAX_LEN = 32
+# A workstream's ticket key (`PROJ-123`), already shape-checked by `issue_keys.clean_key`.
+ISSUE_MAX_LEN = 64
 
 # `{title}` is the raw human title — it keeps its spaces, capitals and punctuation, which is
 # what makes it right for a PR title and impossible inside a git ref.
@@ -112,9 +114,9 @@ PR_TITLE_ONLY_VARS = ('title',)
 #
 # The two surfaces differ on exactly one variable, and the difference is not cosmetic.
 # `ENG-1234-s58` is a perfectly good BRANCH for a session with no name — readable, unique,
-# in the user's namespace — so a ticket id counts as content there. `feat: (ENG-1234)` is
+# in the user's namespace — so a ticket key counts as content there. `feat: (ENG-1234)` is
 # not a PR title; today's `_pr_naming` gates its conventional title on the TITLE alone and
-# falls back to `Runner batch: <ids>`, and that pairing (conventional branch with
+# falls back to a plain title (no ids), and that pairing (conventional branch with
 # conventional title, legacy with legacy — never one of each) is what R24 is about.
 BRANCH_CONTENT_VARS = ('slug', 'title', 'ticket')
 PR_TITLE_CONTENT_VARS = ('slug', 'title')
@@ -133,7 +135,7 @@ _WORST_CASE = {
     'slug': 'x' * SLUG_MAX_LEN,
     'title': 'x' * TITLE_MAX_LEN,
     'id': 'x' * ID_TOKEN_MAX_LEN,
-    'ticket': 'x' * TICKET_MAX_LEN,
+    'ticket': 'x' * ISSUE_MAX_LEN,
     'date': 'x' * 10,
 }
 
@@ -200,7 +202,7 @@ def _first_line(title: str) -> str:
     return ''
 
 
-def _values(title: str, id_token: str, ticket: str, today) -> dict:
+def _values(title: str, id_token: str, today, issue: str = '') -> dict:
     """Every variable but `{slug}`, whose budget depends on what the rest rendered to.
 
     `{title}` is empty exactly when `{slug}` is, gated on the same `branch_slug` predicate
@@ -208,16 +210,15 @@ def _values(title: str, id_token: str, ticket: str, today) -> dict:
     conventional PR title over a legacy `runner/job-<id>` branch), which is the invariant
     R24's closing bullet is about.
 
-    `{ticket}` is VERBATIM, not lowercased as D2 sketched: the ids that matter are tracker
-    ids (`ENG-1234`), and a CI filter or an issue link keyed on one is case-sensitive.
-    Lowercasing it would break the exact integration this feature exists to serve.
+    `{ticket}` is the workstream's ticket key (`issue`), VERBATIM: a CI filter or a tracker
+    link keyed on one is case-sensitive.
     """
     return {
         'type': naming_type(title),
         'slug': '',
         'title': title[:TITLE_MAX_LEN] if branch_slug(title) else '',
         'id': id_token,
-        'ticket': re.sub(r'\s+', ' ', (ticket or '').strip())[:TICKET_MAX_LEN],
+        'ticket': (issue or '').strip()[:ISSUE_MAX_LEN],
         'date': (today or datetime.now(UTC).date()).isoformat(),
     }
 
@@ -227,13 +228,14 @@ def _said_nothing(template: str, values: dict, content_vars) -> bool:
     return bool(named) and not any(values[v] for v in named)
 
 
-def _render_branch(template: str, title: str, id_token: str, ticket: str, today) -> str:
+def _render_branch(template, title, id_token, today, issue='') -> str:
     naming_title = _first_line(title)
-    values = _values(naming_title, id_token, ticket, today)
+    values = _values(naming_title, id_token, today, issue)
     # Budget the slug against the template's FIXED part, measured before normalisation —
     # normalisation only ever shortens, so the rendered name cannot outgrow the column.
     fixed = len(_fill(template, values))
-    values['slug'] = branch_slug(naming_title, max(0, min(SLUG_MAX_LEN, BRANCH_MAX_LEN - fixed)))
+    words = without_key(naming_title, issue) if '{ticket}' in template else naming_title
+    values['slug'] = branch_slug(words, max(0, min(SLUG_MAX_LEN, BRANCH_MAX_LEN - fixed)))
     if _said_nothing(template, values, BRANCH_CONTENT_VARS):
         return ''
     name = normalize_ref(_fill(template, values))
@@ -279,10 +281,10 @@ def mint_branch(
     id_token: str,
     fallback: str,
     template: str = '',
-    ticket: str = '',
     target: str = '',
     today=None,
     taken=None,
+    issue: str = '',
 ) -> str:
     """The work branch varic mints for a session.
 
@@ -290,8 +292,7 @@ def mint_branch(
     — and is never optional (property 1). `fallback` is the name this site minted before
     readable naming, returned when the template says nothing about this session (property
     3). `template` is the project's `branch_template`; '' ⇒ the built-in default, which
-    renders byte-identically to Phase 2 (property 2). `ticket` is the first ticket's
-    display id, '' at the four sites that mint before a ticket exists. `target` is the
+    renders byte-identically to Phase 2 (property 2). `target` is the
     stream's RESOLVED target branch when the site knows it.
 
     `taken(name) -> bool` asks the PROJECT whether a name is already in use — see `_free`.
@@ -301,49 +302,72 @@ def mint_branch(
     know a stream's target, and seven of the eight mint sites have no human to show a 422
     to. `stream_diff.refs` diffs target against base, so work == target renders as "nothing has
     changed yet" — R120's success-shaped emptiness, which is worse than an unexpected name.
+
+    `issue` is the workstream's ticket key, `{ticket}`. When the template places it and there
+    is a key, the key IS the unique token (D9): `{id}` is dropped rather than appended, and a
+    second workstream on the same key gets `_free`'s `-2`. No key: `{id}` as always.
     """
-    tpl = _with_id((template or '').strip() or DEFAULT_TEMPLATE)
-    name = _render_branch(tpl, title, id_token, ticket, today)
+    tpl = (template or '').strip() or DEFAULT_TEMPLATE
+    keyed = bool(issue) and '{ticket}' in tpl
+    if not keyed:
+        tpl = _with_id(tpl)
+    name = _render_branch(tpl, title, '' if keyed else id_token, today, issue)
+    if not name and '{ticket}' in tpl and not issue:
+        # A template that only names the ticket says nothing without one: the built-in
+        # default still names the work, where `fallback` would name only the session.
+        name = _render_branch(_with_id(DEFAULT_TEMPLATE), title, id_token, today)
     if target and name == target:
-        name = _render_branch(_with_id(DEFAULT_TEMPLATE), title, id_token, ticket, today)
+        name = _render_branch(_with_id(DEFAULT_TEMPLATE), title, id_token, today)
         if name == target:
             name = ''
     return _free(name or fallback, taken)
 
 
+def branch_type(branch: str) -> str:
+    """'fix' or 'feat' when `branch` starts `fix/` or `feat/`, else ''. A pull request titled
+    from its work's branch says what the branch says: a workstream named "Fix negate" whose
+    first task reads like a feature is still a `fix/` branch, and its title must agree.
+    Twin of `runner/pr_naming.py:_branch_type`."""
+    head = (branch or '').split('/', 1)[0].lower()
+    return head if '/' in (branch or '') and head in ('fix', 'feat') else ''
+
+
 def render_pr_title(
-    title: str, id_token: str, template: str = '', ticket: str = '', today=None
+    title: str, id_token: str, template: str = '', today=None, issue: str = '', branch: str = ''
 ) -> str:
     """The project's `pr_title_template`, RENDERED. '' ⇒ '' ⇒ the runner composes its own
     title exactly as it does today (`pr_naming._pr_naming`).
 
     D5: this crosses the runner seam as a finished string, never as a template. Shipping
     the template instead would mean a third renderer inside the runner, holding variables
-    it does not have.
+    it does not have. `branch`, when given, is the work's branch: its `fix/`/`feat/` is `{type}`.
     """
     tpl = (template or '').strip()
     if not tpl:
         return ''
     naming_title = _first_line(title)
-    values = _values(naming_title, id_token, ticket, today)
+    values = _values(naming_title, id_token, today, issue)
+    values['type'] = branch_type(branch) or values['type']
     values['slug'] = branch_slug(naming_title)
     # R24's pairing, and why this is NOT `_said_nothing`: the runner gates its per-job
     # BRANCH (`pr_naming._job_branch`) and its composed TITLE (`_pr_naming`) on one
     # predicate — a non-empty `_branch_slug(first_title)` — so an unsluggable title means
-    # the legacy `runner/job-<id>` branch AND the legacy `Runner batch: <ids>` title. A
+    # the legacy `runner/job-<id>` branch AND the plain legacy title. A
     # rendered title REPLACES the composed one unconditionally there, so a template naming
     # neither `{title}` nor `{slug}` (`{type}: {ticket}`) would put a conventional title
     # over that legacy branch — the half-and-half `_pr_naming` deliberately prevents. The
     # gate is therefore on the TITLE itself, whatever the template happens to name.
     if not any(values[v] for v in PR_TITLE_CONTENT_VARS):
         return ''
-    return re.sub(r'\s+', ' ', _fill(tpl, values)).strip()[:PR_TITLE_MAX_LEN].strip()
+    # An empty variable leaves its brackets or a dangling `: ` / ` - ` behind; tidy them.
+    text = re.sub(r'\s+', ' ', _fill_tidy(tpl, values)).strip(' :-|')
+    return text[:PR_TITLE_MAX_LEN].strip()
 
 
-def session_values(title: str, id_token: str, ticket: str = '', today=None) -> dict:
+def session_values(title: str, id_token: str, today=None, issue='') -> dict:
     """Every variable's value for one session, as its branch was minted from them."""
     naming_title = _first_line(title)
-    values = _values(naming_title, id_token, ticket, today)
+    values = _values(naming_title, id_token, today, issue)
     values['slug'] = branch_slug(naming_title)
     return values
 
@@ -358,14 +382,16 @@ def derive_template(name: str, values: dict):
     placeholder, and `{type}` only as the first segment. None when nothing was replaced,
     because a "pattern" with no placeholder would name every workstream the same.
 
-    `feat/UF-1234-add-height-s5` with slug `add-height`, id `s5` → `{type}/UF-1234-{slug}-{id}`.
+    `feat/UF-1234-add-height-s5` with slug `add-height`, id `s5` → `{type}/UF-1234-{slug}-{id}`;
+    with ticket key `UF-1234` too → `{type}/{ticket}-{slug}-{id}`.
     """
     head, rest = '', name
     kind = values.get('type') or ''
     if kind and name.startswith(kind + '/'):
         # The type segment is the type's alone: a title of "Fix" must not make it `{slug}`.
         head, rest = '{type}/', name[len(kind) + 1 :]
-    for var in sorted(('slug', 'id', 'ticket', 'date'), key=lambda v: -len(values.get(v) or '')):
+    order = ('slug', 'id', 'ticket', 'date')
+    for var in sorted(order, key=lambda v: -len(values.get(v) or '')):
         value = values.get(var) or ''
         if value:
             edge = r'(?<![^/_.\-])' + re.escape(value) + r'(?![^/_.\-])'

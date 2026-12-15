@@ -442,6 +442,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
           list={{
             engines,
             presets: catalog?.presets ?? null,
+            trackers: catalog?.trackers ?? null,
             checkingId: checkingConn,
             busyId: busyConn,
             now,

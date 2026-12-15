@@ -42,14 +42,14 @@ const all = [slack, warehouse, github, parked, logs, piped]
 
 test('a connected database is listed beside the sources, with its host under its name', () => {
   assert.deepEqual(chatSources(all.filter(c => c !== github)), [
-    { id: '1', name: 'logs', host: 'logs.example.test' },
-    { id: '2', name: 'warehouse', host: 'db.internal' },
+    { id: '1', name: 'logs', host: 'logs.example.test', mark: 'http' },
+    { id: '2', name: 'warehouse', host: 'db.internal', mark: 'postgres' },
   ])
 })
 
 // The connected GitHub account is a source of its own: chat reads the repositories it can see.
 test('a connected GitHub account is listed, saying what a tick lets chat read', () => {
-  assert.deepEqual(chatSources([slack, github]), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, github: true }])
+  assert.deepEqual(chatSources([slack, github]), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, mark: 'github', github: true }])
   assert.match(GITHUB_SOURCE_LINE, /repositories this account can read/)
 })
 
@@ -90,7 +90,7 @@ test('with nothing chosen, every listed row but GitHub is ticked — the databas
 })
 
 test('a database row with no config at all is listed with an empty host, not a crash', () => {
-  assert.deepEqual(chatSources([row(8, 'database', 'bare', null)]), [{ id: '8', name: 'bare', host: '' }])
+  assert.deepEqual(chatSources([row(8, 'database', 'bare', null)]), [{ id: '8', name: 'bare', host: '', mark: 'database' }])
 })
 
 // A stored selection outlives the rows it names: a connection deleted in Integrations, or a
@@ -117,8 +117,8 @@ const team = { id: 'team-12', name: 'GitHub', usable: true }
 
 test('the team’s GitHub is a row when this computer has none of its own, labelled as the team’s', () => {
   assert.deepEqual(chatSources([slack, logs], team, 'Acme'), [
-    { id: '1', name: 'logs', host: 'logs.example.test' },
-    { id: 'team-12', name: 'GitHub', host: 'Acme’s GitHub · the repositories it can read', github: true },
+    { id: '1', name: 'logs', host: 'logs.example.test', mark: 'http' },
+    { id: 'team-12', name: 'GitHub', host: 'Acme’s GitHub · the repositories it can read', github: true, mark: 'github' },
   ])
   assert.equal(teamGithubLine('Acme'), 'Acme’s GitHub · the repositories it can read')
   assert.deepEqual(defaultSelection([logs], team), ['1'])
@@ -128,7 +128,7 @@ test('the team’s GitHub is a row when this computer has none of its own, label
 })
 
 test('this computer’s own GitHub wins: one GitHub row, never two', () => {
-  assert.deepEqual(chatSources([github], team, 'Acme'), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, github: true }])
+  assert.deepEqual(chatSources([github], team, 'Acme'), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, mark: 'github', github: true }])
   // Its own, refused by GitHub, is still the one the turn names: the team's is not offered beside it.
   assert.deepEqual(chatSources([{ ...github, state: 'invalid' }], team, 'Acme'), [])
   // Switched off, it acts for nothing, so the team's is the source.

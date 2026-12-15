@@ -97,8 +97,13 @@ class PushUnderADifferentNameTests(_Base):
         self.assertEqual(
             (row['delivery_state'], row['runner_branch'], row['pr_url']), ('delivered', NEW, PR)
         )
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.branch_template, '{type}/UF-1234-{slug}')
+        self.project.workspace.refresh_from_db()
+        self.assertEqual(self.project.workspace.branch_template, '{type}/UF-1234-{slug}')
+        # The name GitHub took carries a key: Naming now suggests requiring one.
+        self.assertEqual(
+            self.project.workspace.issue_key_suggestion,
+            {'pattern': 'UF-\\d+', 'required_in': ['branch']},
+        )
 
     def test_refused_again_the_name_and_pattern_are_kept_out(self):
         self.post('deliver-as/', branch_template='{type}/UF-1234-{slug}')
@@ -108,8 +113,8 @@ class PushUnderADifferentNameTests(_Base):
         )
         self.stream.refresh_from_db()
         self.assertEqual((self.stream.base_branch, self.stream.merge_state), (OLD, 'idle'))
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.branch_template, '')
+        self.project.workspace.refresh_from_db()
+        self.assertEqual(self.project.workspace.branch_template, '')
         row = self.row('S1-001')
         self.assertEqual(
             (row['delivery_state'], row['delivery_failure_kind'], row['delivery_tried_name']),
@@ -168,6 +173,7 @@ class PushUnderADifferentNameTests(_Base):
         self.assertIn('“UF-1234” would be the same in every new Workstream', out['template_note'])
         self.assertTrue(out['template_preview']['valid'])
         self.assertEqual(out['template_preview']['rendered'], 'feat/UF-1234-checkout-redesign-s58')
+        self.assertEqual(out['suggested_rule'], {'pattern': 'UF-\\d+', 'required_in': ['branch']})
 
     def test_the_check_previews_a_pattern_the_person_typed_and_says_when_a_name_is_refused(self):
         out = self.post('deliver-as/check/', branch=OLD, branch_template='fix/{slug}').json()
@@ -176,6 +182,7 @@ class PushUnderADifferentNameTests(_Base):
             (False, 'That’s the name GitHub just refused. Change it first.'),
         )
         self.assertIsNone(out['suggested_template'])
+        self.assertIsNone(out['suggested_rule'])
         self.assertEqual(out['template_preview']['rendered'], 'fix/checkout-redesign-s58')
 
     def test_retry_delivery_does_not_carry_a_stale_name(self):
@@ -188,7 +195,7 @@ class PushUnderADifferentNameTests(_Base):
 
 class DeriveTemplateTests(SimpleTestCase):
     VALUES = branch_naming.session_values(
-        'Add height 70px and min-height 70px to the header', 's5', '', date(2026, 12, 11)
+        'Add height 70px and min-height 70px to the header', 's5', date(2026, 12, 11)
     )
 
     def test_the_workstreams_own_values_become_placeholders(self):

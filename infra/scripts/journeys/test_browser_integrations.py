@@ -105,10 +105,25 @@ class IntegrationsTest(IntegrationsCase):
         search = dialog.get_by_role('searchbox').or_(
             dialog.get_by_role('textbox', name='Search integrations')
         )
-        # One card per preset file — Sentry today — and the count is in the placeholder.
-        self.expect(search).to_have_attribute('placeholder', 'Search 1 integration')
+        # One card per preset the engine serves, and the count is in the placeholder.
+        served = harness.api_get(
+            S['port'], f'/api/devtools/projects/{S["pid"]}/integrations/catalog/'
+        )
+        names = [p['name'] for p in served['presets']]
+        self.assertIn('Sentry', names)
+        self.assertGreater(len(names), 1)
+        self.expect(search).to_have_attribute(
+            'placeholder', f'Search {len(names)} integration{"" if len(names) == 1 else "s"}'
+        )
         sentry = dialog.get_by_role('button', name=re.compile(r'^Sentry'))
         self.expect(sentry).to_be_visible()
+        others = [
+            dialog.get_by_role('button', name=re.compile(f'^{re.escape(n)}'))
+            for n in names
+            if n != 'Sentry'
+        ]
+        for card in others:
+            self.expect(card).to_be_visible()
         self.expect(
             dialog.get_by_text('Errors and issues from your Sentry projects.')
         ).to_be_visible()
@@ -121,9 +136,11 @@ class IntegrationsTest(IntegrationsCase):
         self.assertNotIn('Any server, by its address.', dialog.inner_text())
         # The card is not Connected before a save.
         self.expect(dialog.get_by_text('Connected', exact=True)).to_have_count(0)
-        # "sen" narrows to Sentry
+        # "sen" narrows to Sentry: every other card leaves
         search.fill('sen')
         self.expect(sentry).to_be_visible()
+        for card in others:
+            self.expect(card).to_have_count(0)
         self.expect(dialog.get_by_text('Nothing by that name yet', exact=False)).to_have_count(0)
         # "datadog" is the empty state, and it sends the person back to the door rather
         # than growing one of its own.

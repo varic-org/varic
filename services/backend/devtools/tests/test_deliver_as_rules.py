@@ -45,7 +45,7 @@ class _Rename(_Base):
 
 
 @tag('desktop')
-class OnlyWhoManagesTheProjectSavesThePatternTests(_Rename):
+class OnlyAWorkspaceAdminSavesThePatternTests(_Rename):
     def setUp(self):
         super().setUp()
         member = User.objects.create_user('mem', 'm@t.com', 'pw')
@@ -69,8 +69,8 @@ class OnlyWhoManagesTheProjectSavesThePatternTests(_Rename):
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(resp.json()['detail'], rename.PATTERN_NOT_YOURS)
         self.assertEqual(self.post('deliver-as/', client=self.member).status_code, 200)
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.branch_template, '')
+        self.project.workspace.refresh_from_db()
+        self.assertEqual(self.project.workspace.branch_template, '')
 
 
 @tag('desktop')
@@ -93,8 +93,8 @@ class PushedButNoPullRequestTests(_Rename):
             (row['delivery_failure_kind'], row['delivery_tried_name'], row['runner_branch']),
             ('pull_request', '', NEW),
         )
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.branch_template, '{type}/UF-1234-{slug}')
+        self.project.workspace.refresh_from_db()
+        self.assertEqual(self.project.workspace.branch_template, '{type}/UF-1234-{slug}')
         resp = self.client.post(
             f'/api/devtools/tickets/S1-001/retry-delivery/?project_id={self.project.id}'
         )
@@ -146,14 +146,14 @@ class TakenNamesTests(_Rename):
         self.assertEqual(resp.json()['detail'], 'That name is already taken. Change it first.')
 
     def test_this_workstreams_own_number_may_end_the_name(self):
-        self.project.branch_template = '{type}/{slug}-{id}'
-        self.project.save(update_fields=['branch_template'])
+        self.project.workspace.branch_template = '{type}/{slug}-{id}'
+        self.project.workspace.save(update_fields=['branch_template'])
         own = f'feat/UF-1234-add-height-s{self.stream.id}'
         self.assertEqual(self.post('deliver-as/', branch=own).status_code, 200)
 
     def test_another_workstreams_number_is_still_refused_in_words(self):
-        self.project.branch_template = '{type}/{slug}-{id}'
-        self.project.save(update_fields=['branch_template'])
+        self.project.workspace.branch_template = '{type}/{slug}-{id}'
+        self.project.workspace.save(update_fields=['branch_template'])
         other = f'feat/UF-1234-add-height-s{self.stream.id + 40}'
         resp = self.post('deliver-as/', branch=other)
         self.assertEqual(resp.status_code, 422)
@@ -205,7 +205,7 @@ class WhatARunnerSendsIsBoundedTests(_Rename):
 
 class DeriveTemplateTypeTests(SimpleTestCase):
     def test_the_type_segment_is_never_the_slug(self):
-        values = branch_naming.session_values('Fix', 's5', '', date(2026, 12, 11))
+        values = branch_naming.session_values('Fix', 's5', date(2026, 12, 11))
         self.assertEqual(
             branch_naming.derive_template('fix/UF-1-fix', values), '{type}/UF-1-{slug}'
         )

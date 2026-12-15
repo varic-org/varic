@@ -10,7 +10,7 @@ address per helper, and never a by-value import, so a test that patches it on
 from django.db import transaction
 from ninja.errors import HttpError
 
-from .. import api, conversation_access
+from .. import api, conversation_access, issue_keys
 from ..api import BatchProblemError
 from ..models import DevToolsTicket
 from ..schemas import BatchCreateRequest, TicketRow
@@ -423,5 +423,11 @@ def create_tickets_batch(request, form: BatchCreateRequest, project_id: int):
                 )
         raise
 
+    # A key the workstream's chat wrote, beside the issue the workstream implements.
+    if stream is not None:
+        for t in form.tickets:
+            key = (t.issue_key or '').strip()
+            if issue_keys.KEY_SHAPE.fullmatch(key):
+                issue_keys.relate(stream, key, request.user)
     # Return in original submission order for predictable UI
     return 200, [created_by_idx[i] for i in range(len(form.tickets))]

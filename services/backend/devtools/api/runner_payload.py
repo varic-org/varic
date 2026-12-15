@@ -13,7 +13,7 @@ import re
 
 import plans_core as _plans_core
 
-from .. import api, branch_naming
+from .. import api, branch_naming, issue_keys
 from ..models import DevToolsTicket, ProjectCredential, ProjectRulebook, RunSession
 
 _FILE_PATH_PATTERN = re.compile(r'[\w./-]+\.(?:py|tsx|ts|jsx|js|md|css|html|json|yml|yaml)\b')
@@ -203,7 +203,7 @@ def _claimed_plan_block(project, tickets) -> str:
 
 
 def _claimed_pr_title(project, tickets, job_ids) -> str:
-    """The project's `pr_title_template`, RENDERED here at claim (FB-5 Phase 3 D5), or ''.
+    """The workspace's `pr_title_template`, RENDERED here at claim (FB-5 Phase 3 D5), or ''.
 
     '' means "the runner composes its own title", which is byte-for-byte today's behaviour
     and the value every project that never opened the setting will always get. It crosses
@@ -215,15 +215,25 @@ def _claimed_pr_title(project, tickets, job_ids) -> str:
     same run, named the same way on the branch and in the title. Fails CLOSED and never
     raises: a nicer title is worth something, but not a 500 on the claim path.
     """
-    template = getattr(project, 'pr_title_template', '') or ''
-    if not template or not tickets:
+    if not tickets:
+        return ''
+    # A key linked after the branch was named still reaches the title here.
+    session = issue_keys.batch_session(tickets)
+    key = issue_keys.key_of(session)
+    # With a key and no template, the default places it (`{ticket}`); with neither, the
+    # runner's own title is the default's, keyless.
+    template = issue_keys.naming(project).pr_title_template or (
+        branch_naming.DEFAULT_PR_TITLE_TEMPLATE if key else ''
+    )
+    if not template:
         return ''
     try:
         return branch_naming.render_pr_title(
             _ticket_title(tickets[0]),
             f'j{job_ids[0]}' if job_ids else '',
             template,
-            ticket=tickets[0].id,
+            issue=key,
+            branch=getattr(session, 'base_branch', '') or '',
         )
     except Exception:
         api.logger.warning('[devtools] claim: pr_title render failed for project %s', project.id)

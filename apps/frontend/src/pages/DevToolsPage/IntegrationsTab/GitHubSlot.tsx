@@ -23,6 +23,7 @@ import { GitHubRepoPicker } from '../../../components/GitHubRepoPicker'
 import { githubService } from '../../../services/githubService'
 import { useGitHubConnect } from '../../../hooks/useGitHubConnect'
 import { axiosMessage, extractError, statusOf } from '../../../utils/apiError'
+import { TRACKS_ISSUES } from './catalog'
 import { SENTENCE_COLOR, markTone, needsAttention, stampsOf } from './credentialState'
 import {
   MANAGE_REPOS, OAUTH_NOT_HERE, OAUTH_UNCONFIGURED, disconnectConfirm, githubActions, githubCopy, githubMenu,
@@ -43,6 +44,8 @@ export interface GitHubSlotProps extends IdentityCardProps {
   isLocal: boolean
   /** The project's connections changed under us — reload them. */
   onChanged: () => void
+  /** Varic reads and creates GitHub issues through this connection: said once connected. */
+  tracksIssues?: boolean
 }
 
 const LINK_FAILED = 'Couldn’t link that repository — try again.'
@@ -67,7 +70,7 @@ const MENU_LABEL: Record<GitHubMenuItem, string> = {
 export function GitHubSlot(props: GitHubSlotProps) {
   const {
     def, row, state, checking, formOpen, solid, focused, busy, unavailable, error,
-    onCheck, canCheck, onRemove, now, projectId, isLocal, onChanged,
+    onCheck, canCheck, onRemove, now, projectId, isLocal, onChanged, tracksIssues,
   } = props
   // `undefined` while the probe is unresolved, and it must stay undefined here: reading it
   // as "signed out" would flash the paste-only row at every signed-in user on every load.
@@ -182,8 +185,7 @@ export function GitHubSlot(props: GitHubSlotProps) {
   const line = (
     <RowLine
       markId="github"
-      // Colour is earned: brand only when the vendor has said the credential works, so a
-      // pending grant and a refused token are both grey.
+      // `markTone`: grey only for a refused or expired token; a pending grant keeps its colour.
       tone={markTone(copy.sentenceState)}
       title={def.name}
       type={copy.titleSuffix || undefined}
@@ -231,6 +233,9 @@ export function GitHubSlot(props: GitHubSlotProps) {
     >
       {/* THE EXPANSION LANE. Everything a row would otherwise say in a second sentence
           lives here, under it, where it can be as long as it needs to be. */}
+      {tracksIssues && rowState === 'valid' && (
+        <Text textStyle="caption" color="fg.muted" mt="8px">{TRACKS_ISSUES}</Text>
+      )}
       {copy.lane && (
         <Text textStyle="caption" color="fg.muted" mt="8px" lineHeight="1.5">{copy.lane}</Text>
       )}

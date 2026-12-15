@@ -40,12 +40,16 @@ def _maybe_post_slack_approval(run):
     token = (conn.secret_config or {}).get('bot_token') if conn else None
     if not (token and channel):
         return
+    from devtools.tracker_agents import refusal
+
+    keys = (run.trigger_payload or {}).get('issue_keys') or []
+    can_create = len(keys) > 1 and not refusal(run.project)
     try:
         SlackClient(token).post_message(
             channel,
             'Ready to build — approve to start.',
             thread_ts=thread_ts,
-            blocks=approval_blocks(objective, run.id),
+            blocks=approval_blocks(objective, run.id, keys, can_create),
         )
     except Exception as exc:  # best-effort — Slack/network/JSON error must not fail the run
         print(f'[slack] approval post failed: {exc}', flush=True)

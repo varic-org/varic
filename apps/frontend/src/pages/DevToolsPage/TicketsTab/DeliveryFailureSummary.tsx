@@ -3,7 +3,7 @@ import type { MouseEvent, Ref } from 'react'
 import { Button, Code, Flex, Link, Text, Tooltip } from '@varic/ui'
 import type { TextProps } from '@varic/ui'
 import type { DeliveryAction, FailureFace } from './deliveryFailure'
-import { BUSY_TIP, RECONNECT, RECONNECT_HREF, RENAME, RETRY, firstServerLine } from './deliveryFailure'
+import { BUSY_TIP, ISSUE_KEYS_HREF, OPEN_NAMING, RECONNECT, RECONNECT_HREF, RENAME, RETRY, firstServerLine } from './deliveryFailure'
 
 /**
  * The cause line, with a branch name in mono where the sentence names one. `oneLine` (the
@@ -45,10 +45,10 @@ export function DeliveryActions({ face, busy, delivering, onRename, onRetry, ren
   const blocked = busy || delivering
   const one = (action: DeliveryAction, primary: boolean) => {
     const variant = primary ? (face.primarySolid ? 'solid' : 'outline') : action === 'retry' ? 'outline' : 'ghost'
-    if (action === 'reconnect') {
+    if (action === 'reconnect' || action === 'naming') {
       return (
-        <Link key={action} href={RECONNECT_HREF} onClick={e => e.stopPropagation()} textStyle="bodySmall" color="accent.solid" alignSelf="center">
-          {RECONNECT}
+        <Link key={action} href={action === 'naming' ? ISSUE_KEYS_HREF : RECONNECT_HREF} onClick={e => e.stopPropagation()} textStyle="bodySmall" color="accent.solid" alignSelf="center">
+          {action === 'naming' ? OPEN_NAMING : RECONNECT}
         </Link>
       )
     }

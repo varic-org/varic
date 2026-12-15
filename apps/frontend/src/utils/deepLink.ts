@@ -54,7 +54,8 @@ function carried(search: string, forPick = false): URLSearchParams {
 
 // The settings sections the WORKSPACE has. Any other `section` is a project's. `server` is the
 // retired My model address: navigation.ts sends it on to `providers` (`modelsTabRedirect`).
-const WORKSPACE_SECTIONS: readonly string[] = ['providers', 'intelligence', 'computer', 'server']
+// `naming` is the workspace's too: a project's Settings › Naming only shows what it inherits.
+const WORKSPACE_SECTIONS: readonly string[] = ['providers', 'intelligence', 'computer', 'server', 'naming']
 // Tabs only a project has.
 const PROJECT_ONLY_TABS: readonly string[] = ['streams', 'workflows', 'setup', 'changes']
 

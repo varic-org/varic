@@ -11,7 +11,17 @@ import re
 
 #: The kinds, closed. '' never comes from here; it is what a legacy job carries.
 #: `name_taken` is the runner's own finding before it pushes (`delivery.deliver_to_github`).
-KINDS = ('branch_refused', 'push_refused', 'name_taken', 'auth', 'network', 'pull_request', 'other')
+#: `commit_refused`: a rule about commit MESSAGES — no rename or retry changes a commit.
+KINDS = (
+    'branch_refused',
+    'commit_refused',
+    'push_refused',
+    'name_taken',
+    'auth',
+    'network',
+    'pull_request',
+    'other',
+)
 
 _REFUSED = (
     '[remote rejected]',
@@ -30,6 +40,13 @@ _NETWORK = re.compile(r'Could not resolve host|timed out|Connection reset|unable
 # `refs/heads/<branch>` above every ruleset refusal, secrets and commit messages included.
 _NAMING = re.compile(
     r'\b(?:branch|ref)[ -]?names?\b|\bnaming\b|creations? being restricted|cannot create ref',
+    re.I,
+)
+# A rule about commit MESSAGES says so: "commit message", "in its message", a commit-msg
+# hook, or a commit that "must reference" something. A secret found in a commit is none.
+_COMMIT_MSG = re.compile(
+    r'\bcommit[ -]?messages?\b|\bcommit-msg\b|\bin (?:its|the|their) messages?\b'
+    r'|\bcommits? \S+ must reference\b',
     re.I,
 )
 _REJECT_LINE = re.compile(r'^\s*!\s*\[remote rejected\][^(]*(\(.*\))?\s*$')
@@ -85,8 +102,11 @@ def classify_push_failure(stderr: str, branch: str) -> tuple[str, str]:
     output is git's, not GitHub's (sign-in, network, anything else)."""
     text = stderr or ''
     if any(marker in text for marker in _REFUSED):
-        named = _NAMING.search(' '.join(_remote_lines(text)))
-        return ('branch_refused' if named else 'push_refused'), trim_server_text(text)
+        said = ' '.join(_remote_lines(text))
+        if _NAMING.search(said):
+            return 'branch_refused', trim_server_text(text)
+        kind = 'commit_refused' if _COMMIT_MSG.search(said) else 'push_refused'
+        return kind, trim_server_text(text)
     if _AUTH.search(text):
         return 'auth', ''
     if _NETWORK.search(text):

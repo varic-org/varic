@@ -74,8 +74,8 @@ class TestBranchNaming(unittest.TestCase):
         self.assertEqual(
             _pr_naming(['GE-1'], ['Add dark mode'], 'feat/add-dark-mode-j1'),
             (
-                'feat: Add dark mode (GE-1)',
-                '- GE-1: Add dark mode\n\nBranch: `feat/add-dark-mode-j1`',
+                'feat: Add dark mode',
+                '- Add dark mode\n\nBranch: `feat/add-dark-mode-j1`',
             ),
         )
 
@@ -84,26 +84,26 @@ class TestBranchNaming(unittest.TestCase):
             ['GE-1', 'GE-2'], ['Fix login crash', 'Add tests'], 'fix/fix-login-crash-j2'
         )
         self.assertEqual(title, 'fix: Fix login crash (+1 more)')
-        self.assertEqual(
-            body, '- GE-1: Fix login crash\n- GE-2: Add tests\n\nBranch: `fix/fix-login-crash-j2`'
-        )
+        self.assertEqual(body, '- Fix login crash\n- Add tests\n\nBranch: `fix/fix-login-crash-j2`')
 
     def test_pr_naming_titles_shorter_than_ids(self):
-        # Every ticket id gets a bullet even when titles is shorter (never zip).
+        # Every ticket gets a bullet even when titles is shorter (never zip) — its title, never
+        # Varic's id.
         body = _pr_naming(['GE-1', 'GE-2'], ['Only first'], 'b')[1]
-        self.assertTrue(body.startswith('- GE-1: Only first\n- GE-2\n'))
+        self.assertTrue(body.startswith('- Only first\n- Untitled task\n'))
+        self.assertNotIn('GE-', body)
 
     def test_pr_naming_no_titles_legacy(self):
         title, body = _pr_naming(['GE-1', 'GE-2'], None, 'runner/job-9')
-        self.assertEqual(title, 'Runner batch: GE-1, GE-2')
-        self.assertEqual(body, '- GE-1\n- GE-2\n\nBranch: `runner/job-9`')
+        self.assertEqual(title, 'Changes from varic')
+        self.assertEqual(body, '- Untitled task\n- Untitled task\n\nBranch: `runner/job-9`')
 
     def test_pr_naming_pairs_with_branch_fallback(self):
         # An unusable (emoji-only) first title must give BOTH the legacy branch
-        # and the legacy PR title — same _branch_slug predicate, never a
-        # half-conventional mix like 'feat: 🎉🎉 (GE-1)' on runner/job-9.
+        # and a plain PR title — same _branch_slug predicate, never a
+        # half-conventional mix like 'feat: 🎉🎉' on runner/job-9.
         self.assertEqual(_job_branch(['🎉🎉'], 9), 'runner/job-9')
-        self.assertEqual(_pr_naming(['GE-1'], ['🎉🎉'], 'runner/job-9')[0], 'Runner batch: GE-1')
+        self.assertEqual(_pr_naming(['GE-1'], ['🎉🎉'], 'runner/job-9')[0], '🎉🎉')
 
 
 class TestAuditBody(unittest.TestCase):
@@ -125,13 +125,13 @@ class TestAuditBody(unittest.TestCase):
             )
         self.assertEqual(
             _pr_naming(['GE-1'], ['Add dark mode'], 'feat/add-dark-mode-j1', None)[1],
-            '- GE-1: Add dark mode\n\nBranch: `feat/add-dark-mode-j1`',
+            '- Add dark mode\n\nBranch: `feat/add-dark-mode-j1`',
         )
 
     def test_audit_body_appended_after_the_runner_provenance(self):
         title, body = _pr_naming(['GE-1'], ['Add dark mode'], 'b', 'Source URL: https://x/y')
-        self.assertEqual(title, 'feat: Add dark mode (GE-1)')
-        self.assertTrue(body.startswith('- GE-1: Add dark mode\n\nBranch: `b`\n\n---\n\n'))
+        self.assertEqual(title, 'feat: Add dark mode')
+        self.assertTrue(body.startswith('- Add dark mode\n\nBranch: `b`\n\n---\n\n'))
         self.assertTrue(body.endswith('Source URL: https://x/y'))
 
     def test_audit_body_capped(self):

@@ -1,5 +1,8 @@
-// Settings › Naming — the branch and PR-title templates a project names its own work
-// with, and the server-rendered dry-run that shows what they mint.
+// Workspace settings › Branches & PRs — the branch, PR-title and commit-message templates
+// every project in the workspace names its work with (a project only inherits them), the
+// ticket link pattern, the "Require a ticket key" rule, the ticket tracker, and the
+// server-rendered dry-run. Two columns when there is room: what you edit on the left, what
+// you get on the right, kept in view while you type.
 //
 // NOTHING about the template language is written here: the placeholders are the
 // server's own defaults, the chips and their meanings are its `variables[]`, and every
@@ -14,13 +17,18 @@
 // go. The server validates on PATCH and its refusal lands in the same one error surface.
 
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react'
-import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import type { MutableRefObject, ReactNode } from 'react'
 import { Box, Button, Code, Field, Flex, Grid, HelpPopover, Input, Text, Tooltip } from '@varic/ui'
 import { devtoolsService } from '../../../services'
-import type { NamingPreview, NamingVariable } from '../../../services/devtoolsService'
+import type { NamingPreview, NamingTemplates, NamingVariable } from '../../../services/devtoolsService'
 import { NamingPreviewCard } from './NamingPreviewCard'
-import type { NamingField, SaveRefusal } from './namingState'
-import { emptyableTokens, fieldError, insertToken, saveRefusal, variablesFor } from './namingState'
+import { ISSUE_KEYS_FOCUS, IssueKeyRule } from './IssueKeyRule'
+import { IssueTracker } from './IssueTracker'
+import type { NamingField, SaveRefusal, TemplateField as TemplateFieldName } from '../SettingsTab/namingState'
+import {
+  emptyableTokens, fieldError, insertToken, namingDirty, saveRefusal, suggestionOf, variablesFor,
+} from '../SettingsTab/namingState'
 
 const PREVIEW_DEBOUNCE_MS = 300
 // How long a dry-run must be outstanding before the card admits it is working. Under this,
@@ -127,24 +135,20 @@ function VariablesHelp({ variables }: { variables: NamingVariable[] }) {
 }
 
 interface NamingSectionProps {
-  projectId: number
+  workspaceId: number
+  workspaceName: string
   /** null = still loading. '' is a real value: inherit varic's default. */
-  savedBranch: string | null
-  savedPrTitle: string | null
+  saved: NamingTemplates | null
   // The in-progress edits live in the PARENT, not here. This pane is unmounted by the
   // section nav (index.tsx renders one section at a time, it does not hide the others),
-  // so local draft state meant a click on "Reviews" silently threw away a half-written
-  // template while the pane was still saying "unsaved changes".
-  branch: string | null
-  prTitle: string | null
-  setBranch: Dispatch<SetStateAction<string | null>>
-  setPrTitle: Dispatch<SetStateAction<string | null>>
-  onSaved: (branchTemplate: string, prTitleTemplate: string) => void
+  // so local draft state meant a click on another section silently threw away a
+  // half-written template while the pane was still saying "unsaved changes".
+  draft: NamingTemplates | null
+  setDraft: (next: NamingTemplates) => void
+  onSaved: (saved: NamingTemplates) => void
 }
 
-function NamingSection({
-  projectId, savedBranch, savedPrTitle, branch, prTitle, setBranch, setPrTitle, onSaved,
-}: NamingSectionProps) {
+function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingSectionProps) {
   const [preview, setPreview] = useState<NamingPreview | null>(null)
   const [previewDown, setPreviewDown] = useState(false)
   const [previewing, setPreviewing] = useState(false)
@@ -154,11 +158,19 @@ function NamingSection({
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const branchRef = useRef<HTMLInputElement | null>(null)
   const titleRef = useRef<HTMLInputElement | null>(null)
+  const commitRef = useRef<HTMLInputElement | null>(null)
+  const refs = { branch_template: branchRef, pr_title_template: titleRef, commit_template: commitRef }
+  const [search] = useSearchParams()
+  const current = draft ?? saved
+  const branch = current?.branch_template ?? null
+  const prTitle = current?.pr_title_template ?? null
+  const commit = current?.commit_template ?? null
+  const patch = (fields: Partial<NamingTemplates>) => { if (current) setDraft({ ...current, ...fields }) }
   const pendingCaret = useRef<{ el: HTMLInputElement; pos: number } | null>(null)
   // Whether each input has ever held the caret. A blurred input KEEPS its selection, so
   // this is only ever false before the first focus — the one case where selectionStart 0
   // means "no caret" rather than "the start".
-  const hasCaret = useRef<Record<NamingField, boolean>>({ branch_template: false, pr_title_template: false })
+  const hasCaret = useRef<Record<TemplateFieldName, boolean>>({ branch_template: false, pr_title_template: false, commit_template: false })
   // Has a person changed a field since this pane mounted? Only their edits are worth
   // debouncing; a value that arrived from the server is already final.
   const typedRef = useRef(false)
@@ -166,14 +178,6 @@ function NamingSection({
   // not schedule the "Saved ✓" timer into a component that is gone.
   const aliveRef = useRef(true)
   useEffect(() => () => { aliveRef.current = false }, [])
-
-  // Adopt the loaded values once they arrive.
-  useEffect(() => {
-    if (savedBranch !== null) setBranch(prev => (prev === null ? savedBranch : prev))
-  }, [savedBranch])
-  useEffect(() => {
-    if (savedPrTitle !== null) setPrTitle(prev => (prev === null ? savedPrTitle : prev))
-  }, [savedPrTitle])
 
   useEffect(() => () => { if (savedTimer.current) clearTimeout(savedTimer.current) }, [])
 
@@ -209,7 +213,7 @@ function NamingSection({
     }
     const timer = setTimeout(() => {
       dimTimer = setTimeout(() => { if (live) setPreviewing(true) }, PREVIEW_DIM_AFTER_MS)
-      devtoolsService.previewNaming(projectId, branch, prTitle, controller.signal)
+      devtoolsService.previewNaming(workspaceId, branch, prTitle, commit ?? '', controller.signal)
         .then(p => settle(() => { setPreview(p); setPreviewDown(false) }))
         // Unreachable is degraded, never blocking: the pane says so and the save is
         // untouched.
@@ -221,22 +225,20 @@ function NamingSection({
       if (dimTimer) clearTimeout(dimTimer)
       controller.abort()
     }
-  }, [projectId, branch, prTitle])
+  }, [workspaceId, branch, prTitle, commit])
 
-  const loading = branch === null || prTitle === null
-  const dirty = !loading && (branch !== savedBranch || prTitle !== savedPrTitle)
+  const loading = current === null
+  const dirty = !loading && namingDirty(saved, current)
 
   const handleSave = useCallback(() => {
-    if (!dirty || branch === null || prTitle === null) return
+    if (!dirty || !current) return
     setSaving(true)
     setRefusal(null)
-    devtoolsService.updateNamingTemplates(projectId, branch, prTitle)
-      .then(p => {
-        const savedB = p.branch_template ?? ''
-        const savedT = p.pr_title_template ?? ''
+    devtoolsService.saveNaming(workspaceId, current)
+      .then(next => {
         // The templates land whether or not this pane is still mounted — they live in the
         // parent now, and the save succeeded either way.
-        onSaved(savedB, savedT)
+        onSaved(next)
         if (!aliveRef.current) return
         setShowSaved(true)
         if (savedTimer.current) clearTimeout(savedTimer.current)
@@ -244,92 +246,138 @@ function NamingSection({
       })
       .catch((e: unknown) => { if (aliveRef.current) setRefusal(saveRefusal(e)) })
       .finally(() => { if (aliveRef.current) setSaving(false) })
-  }, [dirty, branch, prTitle, projectId, onSaved])
+  }, [dirty, current, workspaceId, onSaved])
 
-  const edit = (set: (v: string) => void) => (value: string) => {
+  const edit = (field: NamingField) => (value: string) => {
     typedRef.current = true
     setRefusal(null)
-    set(value)
+    patch({ [field]: value })
   }
 
-  const insert = (field: NamingField) => (token: string) => {
-    const el = (field === 'branch_template' ? branchRef : titleRef).current
-    const value = (field === 'branch_template' ? branch : prTitle) ?? ''
+  const insert = (field: TemplateFieldName) => (token: string) => {
+    const el = refs[field].current
+    const value = current?.[field] ?? ''
     const placed = el !== null && hasCaret.current[field]
     const start = placed ? el.selectionStart : null
     const end = placed ? el.selectionEnd : null
     const next = insertToken(value, start, end, token)
     setRefusal(null)
-    if (field === 'branch_template') setBranch(next.value)
-    else setPrTitle(next.value)
+    patch({ [field]: next.value })
     if (el) pendingCaret.current = { el, pos: next.caret }
   }
 
   const variables = preview?.variables ?? []
   const branchError = fieldError('branch_template', refusal, preview?.branch.detail)
   const titleError = fieldError('pr_title_template', refusal, preview?.pr_title.detail)
+  const commitError = fieldError('commit_template', refusal, preview?.commit?.detail)
 
   return (
-    <Box maxW="640px">
-      <Text textStyle="bodySmall" color="fg.muted" mb="18px" lineHeight="1.5">
-        How varic names the branches it pushes and titles the pull requests it opens. Leave a
-        field empty and varic names it for you.
-      </Text>
+    <Grid maxW="1120px" gap="28px" alignItems="start"
+      templateColumns={{ base: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(300px, 400px)' }}>
+      <Box minW="0">
+        <Text textStyle="bodySmall" color="fg.default" mb="18px" lineHeight="1.5">
+          How varic names the branches it pushes and titles the pull requests it opens — for
+          every project in this workspace. Leave a field empty and varic names it for you.
+        </Text>
 
-      <TemplateField
-        label="Branch name"
-        helperText="Plain text plus any of the variables below. Empty means varic names it."
-        placeholder={preview?.defaults.branch ?? ''}
-        value={branch ?? ''}
-        disabled={loading || saving}
-        errorText={branchError}
-        variables={variablesFor(variables, 'branch_template')}
-        inputRef={branchRef}
-        help={variables.length > 0 ? <VariablesHelp variables={variables} /> : undefined}
-        onChange={edit(setBranch)}
-        onInsert={insert('branch_template')}
-        onFocus={() => { hasCaret.current.branch_template = true }}
-      />
+        {current && (
+          <IssueKeyRule
+            require_issue_key={current.require_issue_key}
+            issue_key_pattern={current.issue_key_pattern}
+            issue_key_required_in={current.issue_key_required_in}
+            suggestion={suggestionOf(current)}
+            disabled={saving}
+            patternError={fieldError('issue_key_pattern', refusal, null)}
+            placesError={fieldError('issue_key_required_in', refusal, null)}
+            focus={search.get('focus') === ISSUE_KEYS_FOCUS}
+            onChange={fields => { typedRef.current = true; setRefusal(null); patch(fields) }}
+          />
+        )}
 
-      <TemplateField
-        label="Pull request title"
-        helperText="Plain text plus the same variables. Empty means varic titles it."
-        placeholder={preview?.defaults.pr_title ?? ''}
-        value={prTitle ?? ''}
-        disabled={loading || saving}
-        errorText={titleError}
-        variables={variablesFor(variables, 'pr_title_template')}
-        inputRef={titleRef}
-        mt="22px"
-        onChange={edit(setPrTitle)}
-        onInsert={insert('pr_title_template')}
-        onFocus={() => { hasCaret.current.pr_title_template = true }}
-      />
+        <TemplateField
+          label="Branch name"
+          helperText="Plain text plus any of the variables below. Empty means varic names it."
+          placeholder={preview?.defaults.branch ?? ''}
+          value={branch ?? ''}
+          disabled={loading || saving}
+          errorText={branchError}
+          variables={variablesFor(variables, 'branch_template')}
+          inputRef={branchRef}
+          help={variables.length > 0 ? <VariablesHelp variables={variables} /> : undefined}
+          onChange={edit('branch_template')}
+          onInsert={insert('branch_template')}
+          onFocus={() => { hasCaret.current.branch_template = true }}
+        />
 
-      <NamingPreviewCard
-        preview={preview}
-        down={previewDown}
-        pending={previewing}
-        inherited={branch === '' && prTitle === ''}
-        branchInherited={branch === ''}
-      />
+        <TemplateField
+          label="Pull request title"
+          helperText="Plain text plus the same variables. Empty means varic titles it."
+          placeholder={preview?.defaults.pr_title ?? ''}
+          value={prTitle ?? ''}
+          disabled={loading || saving}
+          errorText={titleError}
+          variables={variablesFor(variables, 'pr_title_template')}
+          inputRef={titleRef}
+          mt="22px"
+          onChange={edit('pr_title_template')}
+          onInsert={insert('pr_title_template')}
+          onFocus={() => { hasCaret.current.pr_title_template = true }}
+        />
 
-      {/* A refusal the server did not address to an input — a 500, an offline box. The
-          field-scoped ones are already under their field and never repeated here. */}
-      {refusal && !refusal.field && (
-        <Box mt="16px" p="10px 14px" borderRadius="6px" bg="danger.subtle" border="1px solid" borderColor="danger.solid">
-          <Text textStyle="bodySmall" color="danger.solid">{refusal.detail}</Text>
-        </Box>
-      )}
+        <TemplateField
+          label="Commit message"
+          helperText="How each commit varic writes begins; its summary follows. Empty means varic's own."
+          placeholder={preview?.defaults.commit ?? ''}
+          value={commit ?? ''}
+          disabled={loading || saving}
+          errorText={commitError}
+          variables={variablesFor(variables, 'commit_template')}
+          inputRef={commitRef}
+          mt="22px"
+          onChange={edit('commit_template')}
+          onInsert={insert('commit_template')}
+          onFocus={() => { hasCaret.current.commit_template = true }}
+        />
 
-      <Flex align="center" gap="14px" mt="20px">
-        <Button variant="solid" onClick={handleSave} disabled={!dirty || saving}>
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
-        {dirty && !saving && <Text textStyle="bodySmall" color="accent.solid">unsaved changes</Text>}
-        {showSaved && <Text textStyle="bodySmall" color="success.solid">Saved ✓</Text>}
-      </Flex>
-    </Box>
+
+        {refusal && !refusal.field && (
+          <Box mt="16px" p="10px 14px" borderRadius="6px" bg="danger.subtle" border="1px solid" borderColor="danger.solid">
+            <Text textStyle="bodySmall" color="danger.solid">{refusal.detail}</Text>
+          </Box>
+        )}
+
+        <Flex align="center" gap="14px" mt="20px">
+          <Button variant="solid" onClick={handleSave} disabled={!dirty || saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+          {dirty && !saving && <Text textStyle="bodySmall" color="accent.solid">unsaved changes</Text>}
+          {showSaved && <Text textStyle="bodySmall" color="success.solid">Saved ✓</Text>}
+        </Flex>
+      </Box>
+
+      <Box minW="0" position={{ lg: 'sticky' }} top="0">
+        <NamingPreviewCard
+          preview={preview}
+          down={previewDown}
+          pending={previewing}
+          inherited={branch === '' && prTitle === ''}
+          branchInherited={branch === ''}
+          withTicket={!!current?.require_issue_key}
+        />
+        {current && (
+          <IssueTracker
+            issue_tracker={current.issue_tracker}
+            issue_tracker_scope={current.issue_tracker_scope}
+            agents_create_issues={current.agents_create_issues}
+            trackers={current.trackers ?? []}
+            disabled={loading || saving}
+            trackerError={fieldError('issue_tracker', refusal, null)}
+            scopeError={fieldError('issue_tracker_scope', refusal, null)}
+            onChange={fields => { typedRef.current = true; setRefusal(null); patch(fields) }}
+          />
+        )}
+      </Box>
+    </Grid>
   )
 }
 

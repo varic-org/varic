@@ -20,7 +20,7 @@ from django.db import transaction
 from django.db.models import Exists, Max, OuterRef
 from ninja.errors import HttpError
 
-from .. import agents_chatgpt, api, branch_naming, model_catalog_gen
+from .. import agents_chatgpt, api, branch_naming, issue_key_rule, model_catalog_gen, trackers
 from ..models import DevToolsTicket, Run, RunJob, RunSession
 from ..schemas import TicketRow
 
@@ -39,7 +39,16 @@ TOO_OLD = (
 )
 _NOTE_MAX = 300
 #: The runner's kinds (`runner/push_failure.KINDS`). Anything else a runner sends is 'other'.
-KINDS = ('branch_refused', 'push_refused', 'name_taken', 'auth', 'network', 'pull_request', 'other')
+KINDS = (
+    'branch_refused',
+    'commit_refused',
+    'push_refused',
+    'name_taken',
+    'auth',
+    'network',
+    'pull_request',
+    'other',
+)
 #: The kinds where GitHub (or this computer) refused the NAME that was tried.
 REFUSED = ('branch_refused', 'push_refused', 'name_taken')
 SERVER_TEXT_MAX = 2000
@@ -282,6 +291,9 @@ def settle(stream, data) -> None:
         fields += ['base_branch', 'merge_note']
         if template and not _save_pattern(stream.project, template):
             stream.merge_note = PATTERN_NOT_SAVED
+        elif template:
+            # The name GitHub took carries a key: Naming suggests requiring one from now on.
+            issue_key_rule.note_refusal(stream.project, 'branch_refused', renamed)
     stream.save(update_fields=list(dict.fromkeys(fields)))
     if data.outcome != 'delivered':
         kind = data.failure_kind if data.failure_kind in KINDS else 'other'
@@ -296,6 +308,7 @@ def settle(stream, data) -> None:
             delivery_tried_name=tried if kind in REFUSED else '',
         )
         Run.objects.filter(jobs__in=jobs, error_kind=DELIVERY).update(error_message=reason)
+        issue_key_rule.note_refusal(stream.project, kind, data.server_text)
         return
     _deliver_jobs(stream, data)
 
@@ -312,17 +325,19 @@ def _deliver_jobs(stream, data) -> None:
             run.status, run.error_kind, run.error_message = Run.Status.DONE, '', ''
             run.pr_url = data.pr_url or run.pr_url
             run.save(update_fields=['status', 'error_kind', 'error_message', 'pr_url'])
+    trackers.after_pr(stream.id, data.pr_url)
 
 
 def _save_pattern(project, template: str) -> bool:
     """The pattern the person ticked, through Settings › Naming's own validator. It was
     checked when they pressed the button; one that stopped being valid since is left unsaved
     (False) rather than failing a delivery that already happened."""
+    workspace = project.workspace
     try:
-        project.branch_template = branch_naming.validate_branch_template(template)
+        workspace.branch_template = branch_naming.validate_branch_template(template)
     except branch_naming.InvalidTemplateError:
         return False
-    project.save(update_fields=['branch_template'])
+    workspace.save(update_fields=['branch_template'])
     return True
 
 

@@ -8,10 +8,17 @@
 // server, because they already exist twice (`branch_naming.py` and its orchestrator
 // mirror) and a third copy in TypeScript would be the one no mint ever exercises.
 
-import type { NamingBranchPreview, NamingVariable } from '../../../services/devtoolsService'
+import type {
+  IssueKeyPlace, IssueKeySuggestion, NamingBranchPreview, NamingPreview, NamingTemplates, NamingVariable,
+} from '../../../services/devtoolsService'
 
-/** Which of the two inputs a message belongs under. The server's own field names. */
-export type NamingField = 'branch_template' | 'pr_title_template'
+/** Which input a message belongs under. The server's own field names. */
+export type NamingField =
+  | 'branch_template' | 'pr_title_template' | 'commit_template'
+  | 'issue_key_pattern' | 'issue_key_required_in' | 'issue_tracker' | 'issue_tracker_scope'
+
+/** The template inputs: the ones with variable chips. */
+export type TemplateField = 'branch_template' | 'pr_title_template' | 'commit_template'
 
 /** A rendered branch cut at the id fragment the MINT appended (never at one the user
  *  placed). `appended` is '' whenever nothing was added. */
@@ -101,9 +108,63 @@ export function fieldError(
  *  spaces and capitals, so it is a PR title's variable and never a git ref's. */
 export function variablesFor(
   variables: NamingVariable[],
-  field: NamingField,
+  field: TemplateField,
 ): NamingVariable[] {
+  if (field === 'commit_template') return variables.filter(v => v.in_commit)
   return variables.filter(v => (field === 'branch_template' ? v.in_branch : v.in_pr_title))
+}
+
+/**
+ * The names with a ticket key, or null when no template places `{ticket}` — then names come
+ * out the same with or without one, and a second block would teach nothing. A field that
+ * does not place it renders the same either way, so its plain render stands in.
+ */
+export function withIssue(
+  preview: NamingPreview,
+): { branch: string; prTitle: string; commit: string | null } | null {
+  const b = preview.branch.rendered_with_issue
+  const t = preview.pr_title.rendered_with_issue
+  const c = preview.commit?.valid ? preview.commit.rendered_with_issue : null
+  if (!b && !t && !c) return null
+  return {
+    branch: b ?? preview.branch.rendered,
+    prTitle: t ?? preview.pr_title.rendered,
+    commit: preview.commit?.valid ? c ?? preview.commit.rendered : null,
+  }
+}
+
+/** Where a key can be required, in the server's order. */
+export const ISSUE_KEY_PLACES: { id: IssueKeyPlace; label: string }[] = [
+  { id: 'branch', label: 'Branch name' },
+  { id: 'pr_title', label: 'Pull request title' },
+  { id: 'commits', label: 'Commit messages' },
+]
+
+export const ASKS_FOR_A_KEY = 'Off — your repo asks for one'
+
+/** What a refused push said the repo wants, while the rule is off; null otherwise. */
+export function suggestionOf(n: NamingTemplates | null): IssueKeySuggestion | null {
+  const s = n?.issue_key_suggestion
+  if (n?.require_issue_key || !s?.pattern || !s.required_in) return null
+  return { pattern: s.pattern, required_in: s.required_in }
+}
+
+/** The Branches & PRs row's caption in the settings nav: the key pattern while the rule is on; a
+ *  warning while it is off and a push was refused for a missing key; else the branch. */
+export function namingCaption(n: NamingTemplates | null): { text: string; warn: boolean } | null {
+  if (!n) return null
+  if (n.require_issue_key && n.issue_key_pattern) return { text: n.issue_key_pattern, warn: false }
+  if (suggestionOf(n)) return { text: ASKS_FOR_A_KEY, warn: true }
+  return n.branch_template ? { text: n.branch_template, warn: false } : null
+}
+
+/** The draft differs from what is saved. */
+export function namingDirty(saved: NamingTemplates | null, draft: NamingTemplates | null): boolean {
+  if (!saved || !draft) return false
+  const fields = ['branch_template', 'pr_title_template', 'commit_template',
+    'require_issue_key', 'issue_key_pattern', 'issue_tracker', 'issue_tracker_scope', 'agents_create_issues'] as const
+  return fields.some(f => saved[f] !== draft[f])
+    || [...saved.issue_key_required_in].sort().join() !== [...draft.issue_key_required_in].sort().join()
 }
 
 /**

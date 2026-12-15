@@ -139,6 +139,8 @@ from .projects import (
     ProjectCreate,
     ProjectOut,
     ProjectPatch,
+    StreamIssueIn,
+    WorkspaceNamingIn,
 )
 from .rulebook import (
     NextScanOut,
@@ -323,6 +325,8 @@ __all__ = [
     'MessageOut',
     'ModelCatalogEntryOut',
     'NamingPreviewIn',
+    'StreamIssueIn',
+    'WorkspaceNamingIn',
     'NewTicketForm',
     'NextScanOut',
     'PlanOut',

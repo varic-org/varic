@@ -156,6 +156,22 @@ test('the workspace answers its own addresses', () => {
   }
 })
 
+test('both Naming links land on Workspace settings › Naming, the issue-key rule outlined', () => {
+  const href = (file, name) => {
+    const m = src(file).match(new RegExp(`export const ${name} = ([^\\n]+)`))
+    assert.ok(m, `${file} no longer exports ${name}`)
+    return m[1]
+  }
+  const naming = href('pages/DevToolsPage/SettingsTab/NamingInherited.tsx', 'WORKSPACE_NAMING_HREF')
+  assert.equal(naming, "'/devtools?tab=settings&section=naming'")
+  assert.equal(href('pages/DevToolsPage/TicketsTab/deliveryFailure.ts', 'NAMING_HREF'), naming)
+  assert.equal(href('pages/DevToolsPage/TicketsTab/deliveryFailure.ts', 'ISSUE_KEYS_HREF'), '`${NAMING_HREF}&focus=issue-keys`')
+  assert.match(src('pages/DevToolsPage/WorkspaceSettings/IssueKeyRule.tsx'), /ISSUE_KEYS_FOCUS = 'issue-keys'/)
+  for (const qs of ['?tab=settings&section=naming', '?tab=settings&section=naming&focus=issue-keys']) {
+    assert.equal(needsProject(qs), false, qs)
+  }
+})
+
 test('an address only a project can answer is picked first, carrying the ask', () => {
   for (const qs of ['?tab=streams', '?tab=workflows&run=4', '?tab=setup', '?stream=3',
     '?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.b', '?tab=settings&section=knowledge',

@@ -253,6 +253,7 @@ def _ticket_to_row(ticket: DevToolsTicket, facts: dict | None = None) -> TicketR
         last_turns=ticket.last_turns,
         last_run_note=ticket.last_run_note or '',
         review_note=ticket.review_note if ticket.status == 'done' else '',
+        held_reason=ticket.held_reason if ticket.status == 'queued' else '',
         stop_requested=ticket_stop.stop_requested(ticket),
         pr_url=pr_url or '',
         stream_id=ticket.stream_id,

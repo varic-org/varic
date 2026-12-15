@@ -23,6 +23,8 @@ import { RowLine } from './RowLine'
 
 export interface ConnectionRowProps {
   row: Connection
+  /** A caption under the row while it works ('' = none). */
+  note?: string
   /** The database engines the executing plane serves, null until the catalog answers —
    *  what a database row's label, mark and "Not supported" are read from. */
   engines: CatalogEngine[] | null
@@ -39,7 +41,7 @@ export interface ConnectionRowProps {
 }
 
 export function ConnectionRow({
-  row, engines, state, checking, busy, now, onCheck, onEdit, onRemove, onSetEnabled,
+  row, note, engines, state, checking, busy, now, onCheck, onEdit, onRemove, onSetEnabled,
 }: ConnectionRowProps) {
   const [confirming, setConfirming] = useState(false)
   const shown: ValidationState = checking ? 'checking' : state
@@ -67,7 +69,7 @@ export function ConnectionRow({
   return (
     <RowLine
       markId={markIdOf(row.integration, row.public_config, engines)}
-      // Colour is earned: `markTone` gives brand only to `valid`, so a rejected Slack never
+      // `markTone` greys only a refused or expired credential, so a rejected Slack never
       // renders in cheerful Slack purple.
       tone={markTone(shown)}
       title={row.name}
@@ -99,6 +101,9 @@ export function ConnectionRow({
         </>
       )}
     >
+      {note && enabled && state !== 'invalid' && (
+        <Text textStyle="caption" color="fg.muted" mt="6px" pl="44px">{note}</Text>
+      )}
       {/* Not ceremony: this destroys a secret nobody has a copy of. And it is the one place
           the two actions stand side by side, which is where the difference between them is
           actually legible — turning off is offered HERE because here is where somebody has

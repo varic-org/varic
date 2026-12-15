@@ -307,6 +307,17 @@ export function TicketCard({ ticket, selected, onClick, runEligible, runSelected
           />
         </Box>
       )}
+      {isQueued && ticket.held_reason && (
+        // Queued, and the workspace's issue-key rule keeps it from starting: said here,
+        // before anyone wonders why nothing runs.
+        <Box mt="6px" px="7px" py="5px" borderRadius="5px" bg={colors.warnLight} border={`1px solid ${colors.warn}`} role="status">
+          <Text fontFamily="body" fontSize="10px" fontWeight={700} color={colors.warn}>Waiting for a ticket key</Text>
+          <Text fontFamily="body" fontSize="10px" color={colors.text} lineHeight="1.4" mt="2px"
+            overflow="hidden" display="-webkit-box" css={{ WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>
+            {ticket.held_reason}
+          </Text>
+        </Box>
+      )}
       {notReviewed(ticket) && (
         // Done is true of the WORK. No reviewer reached a verdict on it, and the column
         // alone would read as reviewed: said here, with the server's reason.

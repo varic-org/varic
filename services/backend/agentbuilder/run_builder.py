@@ -50,6 +50,7 @@ from .exec_extension import (
 from .exec_gate import (
     GateExec,  # noqa: E402  (re-exported: tests and the registry use run_builder.GateExec)
 )
+from .exec_issue import CreateIssueExec
 from .exec_launch import (  # noqa: E402  (re-exported: tests + the registry read these here)
     AwaitTicketsExec,
     LaunchRunExec,
@@ -195,6 +196,7 @@ def _registry(project, bodies=None):
         'dest': DestExec(conns),
         'gate': GateExec(project, github),
         'launch_run': LaunchRunExec(project),
+        'create_issue': CreateIssueExec(project),
         # The extension's Build arc. TYPES, never ActionExec capabilities: an unknown
         # capability falls through to {'kind': 'skipped'} and a silently-skipped Build
         # is the worst failure here. `resolve_marks` is NOT here any more — it joined

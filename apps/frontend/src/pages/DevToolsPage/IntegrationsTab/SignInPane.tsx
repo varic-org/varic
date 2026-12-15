@@ -36,7 +36,7 @@ export function SignInPane({
         <ChevronLeft size={14} /> Browse connections
       </Button>
       <Flex align="center" gap="13px" mb="5px">
-        <VendorMark id={preset.id} tone="default" />
+        <VendorMark id={preset.id} tone="brand" />
         <Text textStyle="h3" color="fg.default">{another ? `Connect another ${preset.name}` : preset.name}</Text>
       </Flex>
       <Text textStyle="bodySmall" color="fg.muted" mb="18px">{preset.blurb}</Text>

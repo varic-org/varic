@@ -1,7 +1,7 @@
 import { useEffect, useCallback, useId, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { conversationToReopen } from './reopenOnChat'
 import { devtoolsService } from '../../services'
-import type { TicketRow, Stream } from '../../services/devtoolsService'
+import { STREAMS_CHANGED, type TicketRow, type Stream } from '../../services/devtoolsService'
 import type { StreamBuffer } from './ChatTab/types'
 import { isAppBackendHost, isLocalDesktopRunner, isLocalProject } from '../../utils/runnerStatus'
 import { pickActiveWorkspace } from '../../utils/activeWorkspace'
@@ -226,6 +226,10 @@ export default function DevToolsPage() {
     devtoolsService.getStreams(projectId).then(setStreams).catch(() => undefined)
   }, [projectId])
   useEffect(() => { fetchStreams() }, [fetchStreams])
+  useEffect(() => {
+    window.addEventListener(STREAMS_CHANGED, fetchStreams)
+    return () => window.removeEventListener(STREAMS_CHANGED, fetchStreams)
+  }, [fetchStreams])
   const selectedStreamObj = typeof selectedStream === 'number' ? streams.find(s => s.id === selectedStream) : undefined
   const isGeneral = selectedStream === 'general'
   // Shipped stream = fully read-only. General never locks.

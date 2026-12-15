@@ -11,6 +11,7 @@ from . import (
     database,  # noqa: E402,F401  registers 'database'
     github,  # noqa: E402,F401  registers 'github'
     scheduler,  # noqa: E402,F401  registers 'scheduler'
+    tracker,  # noqa: E402,F401  registers 'tracker'
 )
 from .base import (
     Action,

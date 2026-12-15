@@ -10,7 +10,7 @@ address per helper, and never a by-value import, so a test that patches it on
 from django.http import HttpResponse, StreamingHttpResponse
 from ninja.errors import HttpError
 
-from .. import api, conversation_access, extract_vendor
+from .. import api, conversation_access, extract_vendor, issue_keys
 from ..models import DevToolsExtractedTicket
 from ..schemas import (
     ExtractedTicket,
@@ -140,6 +140,7 @@ def extract_tickets(request, form: ExtractTicketRequest, project_id: int):
     except Exception:
         raise HttpError(502, 'Failed to extract tickets from conversation')
 
+    keys = issue_keys.chat_keys(conversation)
     result = []
     for item in items:
         if not isinstance(item, dict):
@@ -158,6 +159,7 @@ def extract_tickets(request, form: ExtractTicketRequest, project_id: int):
                 acceptance_criteria=ac,
                 prerequisites=[str(p) for p in (item.get('prerequisites') or [])],
                 notes=api._notes_with_spec_warnings(str(item.get('notes', '')), wtd, ac),
+                **issue_keys.draft_issue(conversation, keys, f'{wtd}\n{item.get("notes", "")}'),
             )
         )
 
@@ -228,6 +230,7 @@ def extract_tickets_stream(request, form: ExtractTicketRequest, project_id: int)
             yield f'data: {json_module.dumps({"error": "Could not parse extracted tickets."})}\n\n'
             return
 
+        keys = issue_keys.chat_keys(conversation)
         result = []
         for item in items:
             if not isinstance(item, dict):
@@ -243,6 +246,7 @@ def extract_tickets_stream(request, form: ExtractTicketRequest, project_id: int)
                     'acceptance_criteria': ac,
                     'prerequisites': [str(p) for p in (item.get('prerequisites') or [])],
                     'notes': api._notes_with_spec_warnings(str(item.get('notes', '')), wtd, ac),
+                    **issue_keys.draft_issue(conversation, keys, f'{wtd}\n{item.get("notes", "")}'),
                 }
             )
 

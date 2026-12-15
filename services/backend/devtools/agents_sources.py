@@ -47,20 +47,34 @@ def have(project, workspace) -> set[str]:
 
 
 def rows(project, workspace) -> list[dict]:
-    """The sources an agent there may tick: `{id, name, host, problem, database}`, `problem` the
-    reason the resolver gives for not offering it ('' when it would)."""
+    """The sources an agent there may tick: `{id, name, host, mark, problem, database}`, `problem`
+    the reason the resolver gives for not offering it ('' when it would), `mark` its logo's id."""
     mode, private_ok = mode_of(project), local_box.on_this_computer()
     marked = chat_sources.departed(source_rows(project, workspace))
     databases = _database_ids(marked)
     return [
-        {'id': str(r['id']), 'name': r['name'], 'database': True,
+        {'id': str(r['id']), 'name': r['name'], 'database': True, 'mark': _mark(r),
          'problem': '' if r.get('enabled', True) else OFF,
          'host': str((r['public_config'] or {}).get('host') or '')}
         if str(r['id']) in databases else
         {'id': str(r['id']), 'name': r['name'], 'database': False, 'host': urlsplit(address(r)).netloc,
-         'problem': _problem(r, mode, private_ok)}
+         'mark': _mark(r), 'problem': _problem(r, mode, private_ok)}
         for r in marked
     ]  # fmt: skip
+
+
+def _mark(row) -> str:
+    """The logo a source wears, as Integrations picks it (`catalog.markIdOf`): the preset it was
+    added from while it has an address, a database's engine, else its integration."""
+    config = row.get('public_config') or {}
+    if row.get('integration') == 'database':
+        return str(config.get('engine') or 'database').lower()
+    preset = config.get('preset')
+    return (
+        str(preset)
+        if isinstance(preset, str) and preset and address(row)
+        else str(row.get('integration') or '')
+    )
 
 
 def _problem(row, mode, private_ok) -> str:

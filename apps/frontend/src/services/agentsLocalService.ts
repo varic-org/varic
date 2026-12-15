@@ -1,7 +1,7 @@
 import api from './axios'
 import { isAppBackendHost } from '../utils/runnerStatus'
 import type {
-  AgentBrowserStatus, AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings, AgentMessage, SentMessage,
+  AgentBrowserStatus, AgentIssueTools, AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings, AgentMessage, SentMessage,
   SandboxStatus, WorkspaceKeys, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos, SourceRow,
 } from './agentsLocalTypes'
 
@@ -59,6 +59,8 @@ export const agentsLocalService = {
     api.post('/api/agents/from-template/', body).then(r => r.data),
   browserStatus: (id: number): Promise<AgentBrowserStatus> =>
     api.get(`/api/agents/${id}/browser/`).then(r => r.data),
+  issueTools: (id: number): Promise<AgentIssueTools> =>
+    api.get(`/api/agents/${id}/issues/`).then(r => r.data),
   getAgent: (id: number): Promise<LocalAgent> =>
     api.get(`/api/agents/${id}/`).then(r => r.data),
   createAgent: (input: AgentInput): Promise<LocalAgent> =>

@@ -2,7 +2,7 @@ import api from '../axios'
 import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
 import type { CredentialCheck } from './credentialTypes'
 import { seedCsrf } from './authApi'
-import type { InviteBatch, InvitePreview, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
+import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
 /** One holder's harness here: its name, and whether everything it names can run now. */
 export interface HeldHarness { id: string; name: string; runnable: boolean }
@@ -73,6 +73,19 @@ export const workspacesApi = {
     api.delete(`/api/devtools/workspaces/${id}/my-github/`).then(r => r.data),
   // The workspace's default harness (Settings › Harness): what every project with none of its
   // own runs, and work with no project. Any member; '' clears it.
+  // ── Workspace settings › Naming: set once, every project inherits it ─────────
+  // Every field in one PUT; '' clears one back to the built-in default. A refused field comes
+  // back 422 as {detail, field}, rendered verbatim under that input.
+  getNaming: (id: number): Promise<NamingTemplates> =>
+    api.get(`/api/devtools/workspaces/${id}/naming/`).then(r => r.data as NamingTemplates),
+  saveNaming: (id: number, naming: NamingTemplates): Promise<NamingTemplates> =>
+    api.put(`/api/devtools/workspaces/${id}/naming/`, naming).then(r => r.data as NamingTemplates),
+  // The dry-run behind the live preview — the SAME renderer that mints the real branch. An
+  // invalid template is not an error status here; `signal` aborts it on the next keystroke.
+  previewNaming: (id: number, branchTemplate: string, prTitleTemplate: string, commitTemplate: string, signal?: AbortSignal): Promise<NamingPreview> =>
+    api.post(`/api/devtools/workspaces/${id}/naming/preview/`,
+      { branch_template: branchTemplate, pr_title_template: prTitleTemplate, commit_template: commitTemplate }, { signal })
+      .then(r => r.data as NamingPreview),
   setDefaultHarness: (id: number, harnessId: string): Promise<Workspace> =>
     api.patch(`/api/devtools/workspaces/${id}/`, { harness_id: harnessId }).then(r => r.data as Workspace),
   // On the desktop app: MY harness for this workspace (just me, kept on this computer), and which

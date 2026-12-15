@@ -11,6 +11,7 @@ import { Box, Flex, Text } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CheckDoor, SolidButton, ValidationState } from './credentialState'
 import { isEnabled, quietRuns, recordState, slotPolicy } from './credentialState'
+import { tracksIssues } from './catalog'
 import type { IdentitySlotDef } from './catalog'
 import { connectionRow } from './ConnectionsList'
 import type { RowHandlers } from './ConnectionsList'
@@ -133,7 +134,8 @@ export function IdentitySection({
     if (s.def.key === 'slack') return <SlackSlot scope={slackScope} section={section} solid={p.solid === 'connect'} />
     // The GitHub App connect picks THIS project's repo; the workspace's GitHub is a token row.
     return s.def.key === 'github' && projectId !== undefined
-      ? <GitHubSlot {...p} projectId={projectId} isLocal={isLocal} onChanged={onChanged} />
+      ? <GitHubSlot {...p} projectId={projectId} isLocal={isLocal} onChanged={onChanged}
+          tracksIssues={tracksIssues('github', list.trackers)} />
       : <IdentityCard {...p} />
   }
 

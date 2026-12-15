@@ -293,12 +293,26 @@ def on_progress(
     if setup_store.deleted(work.project):
         return [], None
     if fresh:
-        record_frames(work.project, frames)
+        record_frames(work.project, _naming_rule(work.project, frames))
     if secrets:
         _store_secrets(work, secrets)
     work = _ack(work, inbox_ack)
     recorded = _checkpoint(work, checkpoint)
     return [i for i in work.inbox or [] if i.get('id', 0) > work.inbox_acked], recorded
+
+
+def _naming_rule(project, frames) -> list:
+    """The issue-key rule setup read in the repository, kept the moment it is read
+    (`issue_key_rule.note_found`): a suggestion, not a line of the transcript."""
+    from . import issue_key_rule
+
+    kept = []
+    for f in frames:
+        if isinstance(f, dict) and f.get('event') == 'naming_rule':
+            issue_key_rule.note_found(project, f.get('found'))
+        else:
+            kept.append(f)
+    return kept
 
 
 def opening(project, body: dict) -> dict:

@@ -166,27 +166,72 @@ def oauth_exchange(code: str) -> dict:
 
 APPROVE_ACTION = 'slack_gate_approve'
 REJECT_ACTION = 'slack_gate_reject'
+#: One Approve per issue key the thread wrote, plus "Create a new issue": `<prefix>_<n>`, as
+#: Slack wants every action id in a block distinct. The value is `<run id>|<choice>` — the key,
+#: or NEW_ISSUE.
+APPROVE_ISSUE_ACTION = 'slack_gate_approve_issue'
+NEW_ISSUE = '+'
+MAX_KEY_BUTTONS = 5
 
 
-def approval_blocks(objective: str, run_id) -> list:
+def approve_choice(value) -> tuple[int, str] | None:
+    """`(run id, choice)` off an Approve button's value; choice '' = no issue was picked."""
+    run, _, choice = str(value or '').partition('|')
+    try:
+        return int(run), choice
+    except ValueError:
+        return None
+
+
+def approval_blocks(objective: str, run_id, keys=(), can_create=False) -> list:
     """Block Kit for the in-thread approval prompt: the drafted objective + Approve
-    / Reject buttons carrying the run id. Slack section text caps at 3000 chars."""
+    / Reject buttons carrying the run id. Slack section text caps at 3000 chars.
+
+    `keys`: the ticket keys the thread wrote. Two or more and Approve becomes one button per
+    key — which ticket the work implements — plus "Create a new ticket" when `can_create`."""
     body = to_mrkdwn(objective or 'this change')
+    keys = list(keys)[:MAX_KEY_BUTTONS] if len(keys) > 1 else []
+    choices = [*keys, *([NEW_ISSUE] if keys and can_create else [])]
+    approve = [
+        {
+            'type': 'button',
+            'text': {
+                'type': 'plain_text',
+                'text': f'Run on {c}' if c != NEW_ISSUE else 'Create a new ticket',
+            },
+            **({'style': 'primary'} if i == 0 else {}),
+            'action_id': f'{APPROVE_ISSUE_ACTION}_{i}',
+            'value': f'{run_id}|{c}',
+        }
+        for i, c in enumerate(choices)
+    ] or [
+        {
+            'type': 'button',
+            'text': {'type': 'plain_text', 'text': 'Approve & run'},
+            'style': 'primary',
+            'action_id': APPROVE_ACTION,
+            'value': str(run_id),
+        }
+    ]
     return [
         {
             'type': 'section',
             'text': {'type': 'mrkdwn', 'text': f'*Ready to build:*\n{body[:2800]}'},
         },
+        *(
+            [
+                {
+                    'type': 'context',
+                    'elements': [{'type': 'mrkdwn', 'text': 'Which ticket is this for?'}],
+                }
+            ]
+            if keys
+            else []
+        ),
         {
             'type': 'actions',
             'elements': [
-                {
-                    'type': 'button',
-                    'text': {'type': 'plain_text', 'text': 'Approve & run'},
-                    'style': 'primary',
-                    'action_id': APPROVE_ACTION,
-                    'value': str(run_id),
-                },
+                *approve,
                 {
                     'type': 'button',
                     'text': {'type': 'plain_text', 'text': 'Reject'},

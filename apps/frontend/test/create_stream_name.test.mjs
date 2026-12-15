@@ -25,6 +25,7 @@ const STUBS = {
     export const seen = { input: null, buttons: [] }
     const pass = ({ children }) => h('div', null, children)
     export const Box = pass, Flex = pass, Text = pass
+    export const toaster = { create() {} }
     export const Radio = () => null
     export const Modal = Object.assign(pass, { Body: pass })
     export const Input = props => { seen.input = props; return h('input', { value: props.value, placeholder: props.placeholder, readOnly: true }) }

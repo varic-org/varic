@@ -126,6 +126,8 @@ class WorkResultIn(Schema):
     #: Setup: the run's terminal frame, in the shape the laptop's stream ends on
     #: (`setup_core.frames.done_frame`), so the thread ends a box run the same way.
     frame: dict = {}
+    #: Setup: the issue-key rule the repository's own files ask for (`setup_core.naming_rules`).
+    naming_rule: dict = {}
 
 
 class WorkResultOut(Schema):

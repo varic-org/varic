@@ -230,6 +230,7 @@ test('Settings › AI providers is the one place: no Models tab, the cards on th
     '../../../hooks/useActiveWorkspaceId': { useActiveWorkspace: () => ({ id: 4, name: 'Acme' }) },
     '../../../hooks/useTeamRows': { hostWhere: () => 'app' },
     '../../../utils/teamRows': { groupsFor: () => ({ mine: true, mineLink: false }), MINE_PATH: { keys: '' } },
+    '../../../services': { devtoolsService: { getNaming: () => new Promise(() => {}) } },
   })
   const tree = mount(WorkspaceSettings, {}).tree
   const cards = ofKind(tree, 'WorkspaceProviders')

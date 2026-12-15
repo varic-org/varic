@@ -14,9 +14,18 @@ from django.utils import timezone
 
 from core.dblock import xact_lock
 
-from .. import api, branch_naming, local_box, ticket_claimability
+from .. import (
+    api,
+    branch_claim,
+    branch_naming,
+    commit_naming,
+    issue_keys,
+    local_box,
+    ticket_claimability,
+)
 from ..api import NextJobOut, RunnerTokenAuth
 from ..extension.trace import trace
+from ..issue_key_rule import claimable
 from ..knowledge import project_injected_stamp
 from ..models import DevToolsTicket, Run, RunJob, RunSession
 
@@ -73,6 +82,7 @@ def next_job(request, caps: str | None = None):
         )
         # Same-file parallel guard (see next_job_v2): never claim two same-file
         # tickets into one batch — they'd run in parallel against the same file.
+        tickets = claimable(request.auth.project, tickets, api._runner_caps(caps))
         tickets = api._select_disjoint_file_subset(tickets)
         if not tickets:
             return 204, None
@@ -156,6 +166,8 @@ def next_job(request, caps: str | None = None):
         # FB-5 Phase 3 D5: the project's PR title, rendered HERE. '' ⇒ the runner composes
         # its own, byte-for-byte today's title.
         pr_title=api._claimed_pr_title(request.auth.project, tickets, job_ids),
+        issue_lines=issue_keys.pr_lines(issue_keys.batch_session(tickets)),
+        commit_prefix=commit_naming.claim_prefixes(request.auth.project, tickets),
         contract_version=api.CONTRACT_VERSION,
     )
 
@@ -206,16 +218,18 @@ def next_job_v2(request, caps: str | None = None):
                 # The first ticket's title reads better than the lane's own name (a stream
                 # created in the UI is already branched at creation, so this path is the
                 # lazy one), and `session.name` backs it up. Unsluggable ⇒ `runner/stream-<id>`.
-                session.base_branch = branch_naming.mint_branch(
-                    api._ticket_title(tickets[0]) or session.name,
-                    f's{session.id}',
-                    f'runner/stream-{session.id}',
-                    template=project.branch_template,
-                    ticket=tickets[0].id,
-                    target=session.target_branch or project.default_branch,
-                    taken=lambda b: api._branch_taken(project, b),
+                branch_claim.store(
+                    session,
+                    lambda: branch_naming.mint_branch(
+                        api._ticket_title(tickets[0]) or session.name,
+                        f's{session.id}',
+                        f'runner/stream-{session.id}',
+                        template=issue_keys.naming(project).branch_template,
+                        target=session.target_branch or project.default_branch,
+                        taken=lambda b: api._branch_taken(project, b),
+                        issue=issue_keys.key_of(session),
+                    ),
                 )
-                session.save(update_fields=['base_branch'])
         else:
             # General: reuse the newest active auto-drain session, else create one.
             session = (
@@ -237,16 +251,17 @@ def next_job_v2(request, caps: str | None = None):
             if not session.base_branch and not own_branch:
                 # The General lane's session is created unnamed just above, so the first
                 # ticket's title is the ONLY naming source here.
-                session.base_branch = branch_naming.mint_branch(
-                    api._ticket_title(tickets[0]),
-                    f'r{session.id}',
-                    f'runner/run-{session.id}',
-                    template=project.branch_template,
-                    ticket=tickets[0].id,
-                    target=project.default_branch,
-                    taken=lambda b: api._branch_taken(project, b),
+                branch_claim.store(
+                    session,
+                    lambda: branch_naming.mint_branch(
+                        api._ticket_title(tickets[0]),
+                        f'r{session.id}',
+                        f'runner/run-{session.id}',
+                        template=issue_keys.naming(project).branch_template,
+                        target=project.default_branch,
+                        taken=lambda b: api._branch_taken(project, b),
+                    ),
                 )
-                session.save(update_fields=['base_branch'])
 
         # The early gate validated the PROJECT harness; a workflow-pinned session
         # harness resolves only now, and it can bill providers the project gate
@@ -350,5 +365,7 @@ def next_job_v2(request, caps: str | None = None):
         # FB-5 Phase 3 D5: the project's PR title, rendered HERE. '' ⇒ the runner composes
         # its own, byte-for-byte today's title.
         pr_title=api._claimed_pr_title(request.auth.project, tickets, job_ids),
+        issue_lines=issue_keys.pr_lines(issue_keys.batch_session(tickets)),
+        commit_prefix=commit_naming.claim_prefixes(request.auth.project, tickets),
         contract_version=api.CONTRACT_VERSION,
     )

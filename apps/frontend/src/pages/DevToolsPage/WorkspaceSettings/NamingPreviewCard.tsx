@@ -6,9 +6,9 @@
 // where the mint appended the id. Nothing about the template language is known here.
 
 import type { ReactNode } from 'react'
-import { Box, Code, Flex, Grid, Skeleton, Span, Text } from '@varic/ui'
+import { Box, Code, Grid, Skeleton, Span, Text } from '@varic/ui'
 import type { NamingPreview } from '../../../services/devtoolsService'
-import { splitAppendedId } from './namingState'
+import { splitAppendedId, withIssue } from '../SettingsTab/namingState'
 
 interface NamingPreviewCardProps {
   /** null until the first response lands. */
@@ -24,6 +24,9 @@ interface NamingPreviewCardProps {
   /** The BRANCH template alone is empty. Separate from `inherited` because the
    *  falls-back note is only ever about a template the user wrote. */
   branchInherited: boolean
+  /** "Require a ticket key" is on: preview the names WITH the example key, else without.
+   *  One block, never both — the switch already says which case applies. */
+  withTicket: boolean
 }
 
 function Caption({ children, mt = '12px' }: { children: ReactNode; mt?: string }) {
@@ -60,14 +63,14 @@ function Unpreviewable() {
 }
 
 export function NamingPreviewCard(
-  { preview, down, pending, inherited, branchInherited }: NamingPreviewCardProps,
+  { preview, down, pending, inherited, branchInherited, withTicket }: NamingPreviewCardProps,
 ) {
   const branch = preview?.branch
   const split = branch ? splitAppendedId(branch) : null
+  const keyed = withTicket && preview && branch?.valid && preview.pr_title.valid ? withIssue(preview) : null
 
   return (
     <Box
-      mt="24px"
       p="14px 16px"
       bg="bg.subtle"
       border="1px solid"
@@ -87,7 +90,7 @@ export function NamingPreviewCard(
           {/* Live region scoped to the values: on the whole card it would re-announce
               the header and every caption on each keystroke. The 300ms debounce plus
               the round trip is the throttle. */}
-          <Grid
+          {!keyed && <Grid
             templateColumns="72px 1fr"
             columnGap="12px"
             rowGap="8px"
@@ -115,13 +118,21 @@ export function NamingPreviewCard(
                   </Code>
                 : <Unpreviewable />}
             </Box>
-          </Grid>
+            {preview?.commit && <>
+              <Text textStyle="caption" color="fg.muted">Commit</Text>
+              <Box minW="0">
+                {preview.commit.valid
+                  ? <Code textStyle="code" color="fg.default" wordBreak="break-all">{preview.commit.rendered}</Code>
+                  : <Unpreviewable />}
+              </Box>
+            </>}
+          </Grid>}
 
           {/* The one place varic overrules the user, shown as work rather than as a
               locked door: what was added, the consequence it prevents, and how to take
               it back. Both this and the underline vanish the instant the user's own
               {id} appears. */}
-          {branch?.valid && split?.appended && (
+          {!keyed && branch?.valid && split?.appended && (
             <Caption>
               varic added {split.appended} — every branch it makes ends with a unique run id,
               or two streams could overwrite each other{'’'}s work. Put {'{id}'} anywhere in
@@ -133,8 +144,8 @@ export function NamingPreviewCard(
               nothing for a nameless session (it names {slug}), so the server says
               falls_back_to_default there too — and "varic will use its own name instead"
               printed under varic's own name is a sentence that reads as a bug.
-              The flag is about a session with no name and no ticket, never the sample
-              above (which has both), so the sentence names that case. */}
+              The flag is about a session with no name and no ticket key, never the sample
+              above, so the sentence names that case. */}
           {branch?.valid && branch.falls_back_to_default && !branchInherited && (
             <Caption>
               When a workstream{'’'}s name and ticket give this template nothing to use, it
@@ -143,23 +154,35 @@ export function NamingPreviewCard(
             </Caption>
           )}
 
-          {/* The case that actually surprises people — a stream is created before its
-              tickets. Shown only when it renders differently; an identical second line
-              teaches nothing. */}
-          {branch?.valid && branch.rendered_no_ticket && (
-            <Flex align="baseline" gap="8px" mt="12px" wrap="wrap">
-              <Text textStyle="caption" color="fg.muted">A workstream with no ticket yet:</Text>
-              <Code textStyle="codeSmall" color="fg.muted" wordBreak="break-all">
-                {branch.rendered_no_ticket}
-              </Code>
-            </Flex>
+          {keyed && preview && (
+            <Box>
+              <Text textStyle="caption" color="fg.muted" mb="8px">
+                Example: <Code textStyle="codeSmall" color="fg.default">{preview.sample.issue}</Code>
+              </Text>
+              <Grid templateColumns="72px 1fr" columnGap="12px" rowGap="8px"
+                role="status" aria-live="polite" aria-atomic="true"
+                opacity={pending ? '0.55' : '1'} transition="opacity 0.12s">
+                <Text textStyle="caption" color="fg.muted">Branch</Text>
+                <Code textStyle="code" color="fg.default" wordBreak="break-all">{keyed.branch}</Code>
+                <Text textStyle="caption" color="fg.muted">PR title</Text>
+                <Code textStyle="code" color="fg.default" wordBreak="break-all">{keyed.prTitle}</Code>
+                {keyed.commit && <>
+                  <Text textStyle="caption" color="fg.muted">Commit</Text>
+                  <Code textStyle="code" color="fg.default" wordBreak="break-all">{keyed.commit}</Code>
+                </>}
+              </Grid>
+              <Caption>
+                {preview.sample.issue} takes the place of the run id — the key is
+                already unique. If a branch with that name exists, varic adds -2.
+              </Caption>
+            </Box>
           )}
 
           {preview && (
             <Caption>
               {inherited && <>Using varic{'’'}s default. </>}
               Rendered by the same code that names the real branch — a stream called
-              {' '}{'“'}{preview.sample.title}{'”'} on ticket {preview.sample.ticket}.
+              {' '}{'“'}{preview.sample.title}{'”'}.
             </Caption>
           )}
         </>

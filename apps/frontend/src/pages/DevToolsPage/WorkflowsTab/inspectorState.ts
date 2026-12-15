@@ -86,6 +86,10 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
   const [objective, setObjective] = useState('')
   // R11: coding-node input + delivery
   const [notes, setNotes] = useState('')
+  // The issue a coding run implements (bindable: `{{ file.key }}`), and the Create issue
+  // node's fields — every one a plain, bindable string.
+  const [issueKey, setIssueKey] = useState('')
+  const [issueCfg, setIssueCfg] = useState<Record<string, string>>({})
   const [deliveryMode, setDeliveryMode] = useState<'pr' | 'branch'>('pr')
   const [deliveryBase, setDeliveryBase] = useState('')  // '' ⇒ project default branch
   const [harnessId, setHarnessId] = useState('')  // '' ⇒ project default harness
@@ -133,6 +137,8 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
     setFilePath(step.cfg?.path ?? ''); setFileRef(step.cfg?.ref ?? '')
     setObjective(step.cfg?.objective ?? '')
     setNotes(step.cfg?.notes ?? '')
+    setIssueKey(step.cfg?.issue_key ?? '')
+    setIssueCfg(Object.fromEntries(ISSUE_FIELDS.map(([k]) => [k, step.cfg?.[k] ?? ''])))
     try {
       const d = step.cfg?.delivery ? JSON.parse(step.cfg.delivery) : {}
       setDeliveryMode(d.mode === 'branch' ? 'branch' : 'pr')
@@ -171,13 +177,23 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
     setQuery, readOnly, setReadOnly, genPrompt, setGenPrompt, genBusy, setGenBusy,
     genMsg, setGenMsg, repo, setRepo, prNum, setPrNum, body, setBody, filePath,
     setFilePath, fileRef, setFileRef, objective, setObjective, notes, setNotes,
+    issueKey, setIssueKey, issueCfg, setIssueCfg,
     deliveryMode, setDeliveryMode, deliveryBase, setDeliveryBase, harnessId,
     setHarnessId, harnesses, onFailure, setOnFailure, branches, defaultBranch,
     dirty, setDirty,
   }
 }
 
+/** The Create issue node's inputs: cfg key, label, placeholder. */
+const ISSUE_FIELDS: [string, string, string][] = [
+  ['title', 'Title', 'Blank = the first line of the previous step’s text'],
+  ['body', 'Body', 'Blank = the previous step’s text'],
+  ['type', 'Ticket type', 'Blank = the tracker’s default (Task)'],
+  ['parent', 'Parent ticket key', 'File it under this epic or ticket (optional)'],
+  ['fingerprint', 'Fingerprint', 'Same fingerprint = the same finding: comment, never a second ticket'],
+]
+
 type InspectorForm = ReturnType<typeof useInspectorForm>
 
-export { useInspectorForm }
+export { ISSUE_FIELDS, useInspectorForm }
 export type { InspectorForm }

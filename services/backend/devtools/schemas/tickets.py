@@ -28,6 +28,8 @@ class TicketRow(Schema):
     # words when a vendor refused the review model). '' = reviewed, or not done.
     # Additive/defaulted.
     review_note: str = ''
+    # A queued ticket the workspace's issue-key rule holds: why, before any model ran.
+    held_reason: str = ''
     # A stop was asked for and the runner has not reported it yet. Additive/defaulted.
     stop_requested: bool = False
     # The pull request the ticket's latest run opened ('' when none: branch delivery, a
@@ -89,6 +91,9 @@ class DeliverAsCheckOut(Schema):
     template_preview: dict | None = None
     # Saving the pattern is a project setting: the owner's or a workspace admin's.
     can_save_pattern: bool = False
+    # The typed name carries an issue key: the "Require an issue key" rule it suggests,
+    # `{pattern, required_in}`. Saving the pattern keeps it for Workspace settings › Naming.
+    suggested_rule: dict | None = None
 
 
 class NewTicketForm(Schema):
@@ -140,6 +145,10 @@ class ExtractedTicket(Schema):
     acceptance_criteria: list[str]
     prerequisites: list[str]
     notes: str
+    # An issue key the workstream's chat wrote for this work ('' = none; General chat: never).
+    # `issue_offer`: the workstream has no implementing issue, so the draft offers to link it.
+    issue_key: str = ''
+    issue_offer: bool = False
 
 
 class BatchCreateRequest(Schema):

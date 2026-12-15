@@ -56,6 +56,9 @@ class DevToolsTicket(TimestampedModel):
     # reviewed, or nothing was said). Stamped by the runner on the PATCH that moves it to
     # done; a review is advisory, so the ticket is delivered either way.
     review_note = models.CharField(max_length=600, blank=True, default='', db_default='')
+    # Why a queued ticket is not being claimed ('' = it is claimable): the workspace requires
+    # an issue key its names would lack (`issue_key_rule.claimable`). Before any model runs.
+    held_reason = models.CharField(max_length=300, blank=True, default='', db_default='')
     owner = models.ForeignKey(
         'auth.User',
         on_delete=models.CASCADE,

@@ -164,6 +164,33 @@ GROUPS['sources'] = [
     chat_db.SPEC,  # a database: read-only SQL, its transaction always rolled back
 ]  # fmt: skip
 SOURCE_TOOLS = tuple(t['name'] for t in GROUPS['sources'])
+# The workspace's issue tracker and pull requests (`devtools/agents_issues.py`), each offered only
+# when the workspace can: a tracker that creates issues, a GitHub that reaches the repo.
+GROUPS['issues'] = [
+    {
+        'name': 'create_issue',
+        'description': "Create a ticket in the workspace's ticket tracker. "
+        'Answers its key and link. Never searches, never changes a ticket.',
+        'input_schema': {
+            'type': 'object',
+            'properties': {'title': _S, 'body': _S},
+            'required': ['title'],
+        },
+    },
+]
+GROUPS['pull_requests'] = [
+    {
+        'name': 'open_pull_request',
+        'description': 'Push the commits in your folder (HEAD; commit '
+        'first) and open a pull request, named the way this workspace names them. issue: the ticket '
+        'key it implements (like PROJ-123), if any.',
+        'input_schema': {
+            'type': 'object',
+            'properties': {'title': _S, 'body': _S, 'issue': _S, 'repo': _S, 'base': _S},
+            'required': ['title'],
+        },
+    },
+]
 # Search the web and read public pages, run by Varic (`llm_core.web`), never the harness's own.
 GROUPS['web'] = list(llm_web.SPECS)
 _DECLARED = {t['name']: t for group in GROUPS.values() for t in group}

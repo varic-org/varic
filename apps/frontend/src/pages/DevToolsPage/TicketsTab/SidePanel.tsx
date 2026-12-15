@@ -192,6 +192,17 @@ export function SidePanel({
             </Box>
           )}
 
+          {ticket.status === 'queued' && ticket.held_reason && (
+            <Box bg={colors.warnLight} borderRadius="8px" p="12px" border={`1px solid ${colors.warn}`} role="status">
+              <Text fontFamily="body" fontSize="11px" fontWeight={700} letterSpacing="0.09em" color={colors.warn} textTransform="uppercase" mb="8px" display="block">
+                Waiting for a ticket key
+              </Text>
+              <Text fontFamily="body" fontSize="12px" color={colors.text} lineHeight="1.6" whiteSpace="pre-wrap" wordBreak="break-word">
+                {ticket.held_reason}
+              </Text>
+            </Box>
+          )}
+
           {/* Done, but no reviewer reached a verdict: the whole reason, unclamped. */}
           {notReviewed(ticket) && (
             <Box bg={colors.warnLight} borderRadius="8px" p="12px" border={`1px solid ${colors.warn}`} role="status">

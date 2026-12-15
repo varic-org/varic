@@ -14,10 +14,11 @@ import re
 
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, branch_naming_preview
+from .. import api, branch_naming, branch_naming_preview, issue_key_rule, issue_keys
 from ..branch_naming import InvalidTemplateError
-from ..models import Project, RunJob, RunSession
+from ..models import RunJob, RunSession
 from ..schemas import DeliverAsCheckOut, DeliverAsIn, TicketRow
+from . import core_projects as api_core_projects
 from . import delivery
 
 router = api.router
@@ -31,13 +32,13 @@ LOOKS_MINTED = (
 )
 USER_OWNED = 'This Workstream works on a branch you chose, so Varic won’t rename it.'
 WAIT_FOR_RUN = 'A ticket in this Workstream is running. Wait for it to finish, then try again.'
-PATTERN_NOT_YOURS = (
-    'Only the project’s owner or a workspace admin can change the naming pattern. Push without it.'
-)
+PATTERN_NOT_YOURS = 'Only a workspace admin can change the naming pattern. Push without it.'
 
 
 def _values(stream) -> dict:
-    return branch_naming.session_values(stream.name, f's{stream.id}', '', stream.created_at.date())
+    return branch_naming.session_values(
+        stream.name, f's{stream.id}', stream.created_at.date(), issue_keys.key_of(stream)
+    )
 
 
 def _taken(project, stream, branch: str) -> bool:
@@ -54,10 +55,11 @@ def _taken(project, stream, branch: str) -> bool:
 def _looks_minted(project, stream, branch: str) -> bool:
     """Could a later workstream be minted this name? This workstream's own number in it is
     no hazard: ids are never reused, and the name is this workstream's once it is taken."""
-    if not branch_naming.is_mintable_name(branch, project.branch_template):
+    template = issue_keys.naming(project).branch_template
+    if not branch_naming.is_mintable_name(branch, template):
         return False
     own = re.compile(r'(?<![^/_.\-])' + re.escape(f's{stream.id}') + r'(?![^/_.\-])')
-    return branch_naming.is_mintable_name(own.sub('own', branch), project.branch_template)
+    return branch_naming.is_mintable_name(own.sub('own', branch), template)
 
 
 def _refusal(project, stream, fact, branch: str):
@@ -117,8 +119,8 @@ def _held(stream):
 
 
 def _manages(request, project) -> bool:
-    """Saving a naming pattern is a project setting: Settings › Naming's own rule."""
-    return Project.objects.filter(api.owned_q(request.user), id=project.id).exists()
+    """Saving a naming pattern is a workspace setting: Workspace settings › Naming's rule."""
+    return project.workspace_id in api_core_projects.admin_of(request.user)
 
 
 def _fact(ticket):
@@ -145,6 +147,7 @@ def check_deliver_as(request, ticket_id: str, project_id: int, payload: DeliverA
             branch_naming_preview.naming_preview(template)['branch'] if template else None
         ),
         can_save_pattern=_manages(request, project),
+        suggested_rule=issue_key_rule.suggestion('branch_refused', branch) or None,
     )
 
 

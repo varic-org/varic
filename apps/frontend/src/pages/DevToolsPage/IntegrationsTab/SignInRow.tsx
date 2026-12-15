@@ -17,6 +17,8 @@ import { useSignInRow } from './useSignIn'
 
 export interface SignInRowProps {
   row: Connection
+  /** A caption under the row while it is signed in ('' = none). */
+  note?: string
   /** The catalog's presets, null until it answers: a row's vendor is its preset's name. */
   presets: CatalogPreset[] | null
   busy: boolean
@@ -32,7 +34,7 @@ export interface SignInRowProps {
 
 type Confirm = 'disconnect' | 'remove' | null
 
-export function SignInRow({ row, presets, busy: rowBusy, now, started, onRemove, onSetEnabled, onUseToken, onChanged }: SignInRowProps) {
+export function SignInRow({ row, note, presets, busy: rowBusy, now, started, onRemove, onSetEnabled, onUseToken, onChanged }: SignInRowProps) {
   const { status, shown, vendor, busy: signBusy, connect, cancel, disconnect, settledLoud } = useSignInRow(row, presets, onChanged)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const busy = rowBusy || signBusy
@@ -89,6 +91,9 @@ export function SignInRow({ row, presets, busy: rowBusy, now, started, onRemove,
           </>
         )}
       >
+        {note && shown === 'connected' && enabled && (
+          <Text textStyle="caption" color="fg.muted" mt="6px" pl="44px">{note}</Text>
+        )}
         {shown === 'waiting' && enabled && (
           <Text textStyle="caption" color="fg.muted" mt="6px" pl="44px">{waitingLane(vendor)}</Text>
         )}

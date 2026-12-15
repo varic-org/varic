@@ -75,6 +75,10 @@ from .runs import (
     purge_deleted_projects,  # noqa: F401  (re-exported: task, imported by test_projects_1)
     reap_expired_runs,  # noqa: F401  (re-exported: task)
 )
+from .trackers import (
+    fetch_issue_title,  # noqa: F401  (re-exported: task, submitted by trackers.py)
+    issue_writeback,  # noqa: F401  (re-exported: task, submitted by trackers.py)
+)
 
 #: Bound HERE, after the sibling imports, and named EXPLICITLY rather than from
 #: `__name__`: 'varic.devtools' is shared with api.py, three suites

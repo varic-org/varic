@@ -1,8 +1,8 @@
-import React, { useState } from 'react'
-import { Box, Flex, Text, Input, Button, Modal, Radio } from '@varic/ui'
+import React, { useEffect, useState } from 'react'
+import { Box, Flex, Text, Input, Button, Modal, Radio, toaster } from '@varic/ui'
 import { GitBranch, GitMerge, GitPullRequest } from '@varic/ui/icons'
 import { TargetBranchSelect } from '../TargetBranchSelect'
-import type { Stream } from '../../../services/devtoolsService'
+import type { IssueTrackerOffer, Stream } from '../../../services/devtoolsService'
 import { devtoolsService } from '../../../services'
 
 // Lowest free integer among existing "Untitled Workstream N" names. The pattern still
@@ -40,22 +40,62 @@ export function CreateStreamModal({
   // the user already has, delivering by pull request.
   const [mode, setMode] = useState<'fresh' | 'mine'>('fresh')
   const [workBranch, setWorkBranch] = useState('')
+  // Optional. Given now, the key can be the branch name; the branch is named at creation.
+  const [issueKey, setIssueKey] = useState('')
+  // The workspace's connected tracker, null while none (or until it answers): "create one"
+  // is offered only with one that can create.
+  const [tracker, setTracker] = useState<IssueTrackerOffer | null>(null)
+  // The workspace requires a key: without one the work waits until a key is linked.
+  const [required, setRequired] = useState(false)
+  const [createIssue, setCreateIssue] = useState(false)
+  const [preview, setPreview] = useState<{ branch: string; error: string | null } | null>(null)
   // Create failure renders INLINE in this modal (R137: no native alerts) — the modal
   // stays open, so the user can fix the input and retry in place.
   const [error, setError] = useState<string | null>(null)
   const attach = mode === 'mine'
   // The server refuses work===target; not offering it is better than explaining it afterwards.
   const sameRef = attach && !!workBranch && workBranch === branch
+  const fallbackName = nextUntitled(streams)
+  const key = issueKey.trim()
+  const offerCreate = Boolean(tracker?.can_create) && !key
+
+  useEffect(() => {
+    let live = true
+    devtoolsService.getIssueTracker(projectId)
+      .then(a => { if (live) { setTracker(a?.tracker ?? null); setRequired(!!a?.required) } })
+      .catch(() => {})
+    return () => { live = false }
+  }, [projectId])
+
+  // The branch this dialog would mint, from the server's own renderer — and its verdict on
+  // the key. Debounced and aborted per keystroke so a stale answer never paints.
+  useEffect(() => {
+    if (attach) { setPreview(null); return }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      devtoolsService.previewStreamBranch(projectId, name.trim() || fallbackName, key, branch, controller.signal)
+        .then(p => setPreview({ branch: p.branch, error: null }))
+        .catch((e: { response?: { status?: number; data?: { detail?: string } } }) => {
+          if (controller.signal.aborted) return
+          setPreview(e?.response?.status === 422 ? { branch: '', error: e.response.data?.detail ?? null } : null)
+        })
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [projectId, name, key, branch, attach, fallbackName])
+  const keyError = key ? preview?.error ?? null : null
 
   const submit = () => {
-    if (busy || (attach && !workBranch) || sameRef) return
+    if (busy || (attach && !workBranch) || sameRef || keyError) return
     setBusy(true)
     setError(null)
     devtoolsService.createStream(
-      name.trim() || nextUntitled(streams), projectId, branch || undefined,
-      attach ? workBranch : undefined,
+      name.trim() || fallbackName, projectId, branch || undefined,
+      attach ? workBranch : undefined, key || undefined, offerCreate && createIssue,
     )
-      .then(s => onCreated(s))
+      .then(s => {
+        if (s.notice) toaster.create({ description: s.notice, type: 'info' })
+        onCreated(s)
+      })
       .catch((e: { response?: { data?: { detail?: string } } }) =>
         setError(e?.response?.data?.detail ?? 'Could not create the workstream'))
       .finally(() => setBusy(false))
@@ -80,6 +120,33 @@ export function CreateStreamModal({
           fontSize="13px"
           mb="14px"
         />
+        <Text fontSize="10px" fontWeight={700} letterSpacing="0.06em" color="fg.muted" mb="4px" aria-hidden="true">
+          TICKET <Text as="span" fontWeight={500} letterSpacing="normal">{required ? '(required)' : '(optional)'}</Text>
+        </Text>
+        <Input
+          name="workstream-issue"
+          aria-label={required ? 'Ticket (required)' : 'Ticket (optional)'}
+          type="text"
+          placeholder="PROJ-123"
+          value={issueKey}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setIssueKey(e.target.value); setCreateIssue(false) }}
+          onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter') submit() }}
+          aria-invalid={!!keyError}
+          aria-describedby="workstream-issue-help"
+          fontFamily="mono"
+          fontSize="13px"
+        />
+        <Text id="workstream-issue-help" role="status" fontSize="12px" mt="4px" mb="14px"
+          color={keyError ? 'danger.solid' : 'fg.muted'}>
+          {keyError ?? (offerCreate && createIssue
+            ? <>A new {tracker!.name} ticket is created with it.{' '}
+                <CreateLink onClick={() => setCreateIssue(false)}>Don’t create one</CreateLink></>
+            : offerCreate
+              ? <>{required ? 'This workspace needs one: add it, or' : 'Add one now or later, or'}{' '}
+                  <CreateLink onClick={() => setCreateIssue(true)}>create one</CreateLink>{' '}in {tracker!.name}.</>
+              : required ? 'This workspace needs one. Without it, work waits until you link a ticket.'
+                : 'Add one now or later.')}
+        </Text>
         <Text fontSize="10px" fontWeight={700} letterSpacing="0.06em" color="fg.muted" mb="6px">BRANCH</Text>
         <Flex direction="column" gap="6px" mb="12px">
           <Radio
@@ -127,6 +194,12 @@ export function CreateStreamModal({
             ? 'Chosen now — a workstream’s branches can’t be changed later.'
             : 'The workstream ships into this branch. It’s chosen now and can’t be changed later.'}
         </Text>
+        {!attach && preview?.branch && (
+          <Text fontSize="12px" color="fg.muted" mt="8px" lineHeight="1.5">
+            Branch will be{' '}
+            <Text as="span" fontFamily="mono" color="fg.default" wordBreak="break-all">{preview.branch}</Text>
+          </Text>
+        )}
 
         {attach && workBranch && !sameRef && (
           <Text fontSize="11px" color="fg.muted" mt="8px" lineHeight="1.5">
@@ -158,11 +231,20 @@ export function CreateStreamModal({
 
         <Flex justify="flex-end" gap="8px" mt="18px">
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={submit} disabled={busy || (attach && !workBranch) || sameRef}>
+          <Button onClick={submit} disabled={busy || (attach && !workBranch) || sameRef || !!keyError}>
             {busy ? 'Creating…' : 'Create workstream'}
           </Button>
         </Flex>
       </Modal.Body>
     </Modal>
+  )
+}
+
+function CreateLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Button variant="link" size="sm" h="auto" p="0" minW="0" fontSize="12px" color="inherit"
+      textDecoration="underline" onClick={onClick}>
+      {children}
+    </Button>
   )
 }

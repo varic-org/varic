@@ -127,11 +127,8 @@ class NextJobOut(Schema):
     ticket_titles: list[
         str
     ] = []  # human-readable ticket titles, parallel to ticket_ids (same order) — drives the runner's conventional branch/PR naming. Additive/defaulted — no CONTRACT_VERSION bump.
-    # §2.5 recall-tag successor. stream_name = the claimed Stream's user-given name ('' for
-    # the General lane); domain_tag = the claimed tickets' computed domain bucket ('' until a
-    # run has stamped one). The runner slugifies stream_name and tags recalled lessons
-    # domain_tag-first-else-stream-slug. Additive/defaulted — no CONTRACT_VERSION bump
-    # (exactly the ticket_titles precedent).
+    # §2.5: stream_name ('' = General lane) and domain_tag ('' until stamped) tag recalled
+    # lessons, domain_tag first. Additive/defaulted — no CONTRACT_VERSION bump.
     stream_name: str = ''
     domain_tag: str = ''
     # §2.4 injection surface 3: the project's blessed product-intent block, RENDERED HERE
@@ -139,12 +136,8 @@ class NextJobOut(Schema):
     # runner stays dumb and never fetches knowledge itself. '' when the KB is empty.
     # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent).
     knowledge_block: str = ''
-    # §7 (chat modes v1 slice 2): the plan a human APPROVED when they pressed Build,
-    # rendered here at claim as a self-headed block and injected by the runner verbatim
-    # beside knowledge_block. '' when the batch was not built from a plan (the common
-    # case), when provenance does not verify, or when the batch spans two plans.
-    # Additive/defaulted — no CONTRACT_VERSION bump (the knowledge_block precedent), and
-    # deliberately a PAYLOAD field rather than a new field on the frozen ticket schemas.
+    # §7: the plan a human APPROVED (Build), rendered at claim and injected verbatim beside
+    # knowledge_block; '' without a verified single plan. A PAYLOAD field, no bump.
     plan_block: str = ''
     # FB-27/FB-30: the claimed lane's work branch is a ref the USER owns — attach the worktree
     # WITHOUT `-B` (which would rewind it), never rebase it, deliver by PR. Additive/defaulted,
@@ -156,26 +149,27 @@ class NextJobOut(Schema):
     # Twin of the orchestrator field of the same name, and this plane is the one that
     # needed it: on a local run the runner copies the user's repo-root env files into the
     # worktree (R148), but on CLOUD there is no user checkout to copy from — `app_env`
-    # reached the preview boot only, so a project could configure its credentials and
-    # have every run still fail to authenticate with nothing saying
-    # why. Additive/defaulted — no CONTRACT_VERSION bump (the knowledge_block precedent).
+    # reached the preview boot only, so a project could configure its credentials and have
+    # every run still fail to authenticate with nothing saying why. Additive, no bump.
     app_env: dict = {}
     # The control plane's OWN description for the PR the runner is about to open, APPENDED
     # after the runner's ticket bullets (never substituted for them). Today one producer:
     # the Chrome-extension arc, whose §3.3 audit body is the only verification v1 has on
     # this plane. '' for every ordinary claim, which is byte-for-byte today's PR body.
-    # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent); an older
-    # runner never reads the key, and a runner newer than its control plane gets '' and
-    # behaves exactly as before.
+    # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent): an older
+    # runner never reads the key; a newer one gets '' and behaves exactly as before.
     audit_body: str = ''
     # FB-5 Phase 3 D5: the project's `pr_title_template`, ALREADY RENDERED here. The runner
     # gets a finished string and never learns the template language — it has neither the
     # variables nor any reason to hold a third copy of rules that exist twice already.
     # '' for every project that never set a template, which is byte-for-byte today's title.
-    # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent); an older
-    # runner never reads the key, and a runner newer than its control plane gets '' and
-    # composes its own. The SHELL trio DOES bump: the bundled orchestrator must serve it.
+    # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent).
     pr_title: str = ''
+    # The workstream's issue links, `[{key, url, role}]`, for the PR body ("Implements
+    # PROJ-123"); `commit_prefix`, ticket id → the workspace's rendered commit head (absent =
+    # the subject alone). Additive, no bump: a key-required batch needs `commit-prefix` caps.
+    issue_lines: list[dict] = []
+    commit_prefix: dict[str, str] = {}
     contract_version: int = (
         CONTRACT_VERSION  # runner↔control-plane contract version (skew detection, M4)
     )

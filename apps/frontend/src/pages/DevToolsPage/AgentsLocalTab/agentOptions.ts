@@ -6,6 +6,13 @@ export const TOOL_GROUPS = [
     where: { host: 'with your access', box: 'as the worker’s own user', sandbox: 'inside the sandbox, or the turn stops if it can’t start' } },
 ]
 
+/** Varic's own issue tools: shown only for what the workspace can give (`agentsLocalService.issueTools`). */
+export const ISSUE_TOOLS = { label: 'Tickets & pull requests', tools: ['issues'] }
+
+/** What the switch lets it do: only the tools the workspace can give it now. */
+export const issueToolsNote = (can: { issues: boolean; pull_requests: boolean }) =>
+  [can.issues && 'Create ticket', can.pull_requests && 'Open pull request'].filter(Boolean).join(' · ')
+
 export const ENGINE: Record<'claude' | 'codex' | 'pi', string> = {
   claude: 'Runs on the claude CLI', codex: 'Runs on the codex CLI', pi: 'Runs on Pi',
 }

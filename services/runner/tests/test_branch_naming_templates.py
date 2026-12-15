@@ -56,14 +56,15 @@ TEMPLATE_MINTS = (
     ('{id}/{slug}', 'Checkout redesign', '', 's58', 'runner/stream-58', 's58/checkout-redesign'),
     # `{ticket}` is VERBATIM, not lowercased: the ids that matter are tracker ids, and the CI
     # filter or issue link keyed on `ENG-1234` is case-sensitive. Lowercasing it would break
-    # the exact integration this feature exists to serve.
+    # the exact integration this feature exists to serve. With a key, the key is the unique
+    # token and `{id}` drops (D9).
     (
         '{ticket}/{slug}-{id}',
         'Checkout redesign',
         'ENG-1234',
         's58',
         'runner/stream-58',
-        'ENG-1234/checkout-redesign-s58',
+        'ENG-1234/checkout-redesign',
     ),
     # …and the empty-collapse rule: an empty LEADING SEGMENT is dropped, not rendered as
     # `/checkout-redesign-s58`, which git refuses outright.
@@ -100,14 +101,14 @@ TEMPLATE_MINTS = (
         'ENG-1234',
         's58',
         'runner/stream-58',
-        'team/ENG_ENG-1234/checkout-redesign-s58',
+        'team/ENG_ENG-1234/checkout-redesign',
     ),
     # Every content variable empty ⇒ the site's own legacy name, byte for byte. Phase 2's
     # rule, generalised from "the slug is empty" to "the template said nothing".
     ('ENG/{slug}-{id}', '🎉', '', 's58', 'runner/stream-58', 'runner/stream-58'),
     ('{ticket}-{slug}-{id}', '', '', 'r412', 'runner/run-412', 'runner/run-412'),
     # …but ONE non-empty content variable is enough to render.
-    ('{ticket}-{slug}-{id}', '🎉', 'GE-001', 's58', 'runner/stream-58', 'GE-001-s58'),
+    ('{ticket}-{slug}-{id}', '🎉', 'GE-1', 's58', 'runner/stream-58', 'GE-1'),
     # A template naming NO content variable always renders — nothing in it can be empty.
     ('ENG/{id}', '🎉', '', 's58', 'runner/stream-58', 'ENG/s58'),
     ('{date}/{id}', '🎉', '', 's58', 'runner/stream-58', '2026-09-01/s58'),
@@ -204,7 +205,7 @@ class BranchTemplateTwinsTestCase(unittest.TestCase):
                             token,
                             fallback,
                             template=template,
-                            ticket=ticket,
+                            issue=ticket,
                             today=date(2026, 9, 1),
                         ),
                         want,
@@ -221,12 +222,8 @@ class BranchTemplateTwinsTestCase(unittest.TestCase):
         for label, mod in COPIES:
             for template in ('{slug}', 'ENG/{slug}', '{type}/{ticket}', 'flat', '{date}'):
                 with self.subTest(copy=label, template=template):
-                    a = mod.mint_branch(
-                        'Checkout redesign', 's1', 'runner/stream-1', template, 'GE-1'
-                    )
-                    b = mod.mint_branch(
-                        'Checkout redesign', 's2', 'runner/stream-2', template, 'GE-1'
-                    )
+                    a = mod.mint_branch('Checkout redesign', 's1', 'runner/stream-1', template)
+                    b = mod.mint_branch('Checkout redesign', 's2', 'runner/stream-2', template)
                     self.assertIn('s1', a, label)
                     self.assertIn('s2', b, label)
                     self.assertNotEqual(a, b, label)
@@ -247,7 +244,7 @@ class BranchTemplateTwinsTestCase(unittest.TestCase):
                         'wf999999-999999',
                         'runner/stream-1',
                         template=template,
-                        ticket='z' * 400,
+                        issue='ENG-' + '1' * 60,
                     )
                     self.assertLessEqual(len(name), mod.BRANCH_MAX_LEN, label)
 
@@ -257,7 +254,7 @@ class BranchTemplateTwinsTestCase(unittest.TestCase):
         for label, mod in COPIES:
             for template, title, ticket, token, fallback, _ in TEMPLATE_MINTS:
                 with self.subTest(copy=label, template=template):
-                    name = mod.mint_branch(title, token, fallback, template=template, ticket=ticket)
+                    name = mod.mint_branch(title, token, fallback, template=template, issue=ticket)
                     self.assertIsNone(mod.ref_shape_error(name), f'{label}: {name!r}')
 
     def test_a_rendered_name_equal_to_the_target_falls_back(self):

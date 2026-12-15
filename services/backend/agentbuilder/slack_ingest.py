@@ -78,7 +78,14 @@ def _heard(team: str) -> None:
 def ingest_interaction(payload: dict) -> dict:
     """A `block_actions` click: Approve / Reject settle a run, Show technical details reveals
     one. Acked at once; the work is queued."""
-    from .slack import APPROVE_ACTION, REJECT_ACTION, SHOW_DETAILS_ACTION, parse_details_value
+    from .slack import (
+        APPROVE_ACTION,
+        APPROVE_ISSUE_ACTION,
+        REJECT_ACTION,
+        SHOW_DETAILS_ACTION,
+        approve_choice,
+        parse_details_value,
+    )
     from .tasks import process_slack_interaction, process_slack_show_details
 
     if payload.get('type') != 'block_actions':
@@ -109,19 +116,21 @@ def ingest_interaction(payload: dict) -> dict:
             team_id,
         )
         return {'ok': True}
-    if action_id not in (APPROVE_ACTION, REJECT_ACTION):
+    picked = str(action_id or '').startswith(APPROVE_ISSUE_ACTION)
+    if action_id not in (APPROVE_ACTION, REJECT_ACTION) and not picked:
         return {'ok': True, 'ignored': 'unknown action'}
-    try:
-        run_id = int(action.get('value'))
-    except (TypeError, ValueError):
+    parsed = approve_choice(action.get('value'))
+    if parsed is None:
         return {'ok': True, 'ignored': 'bad run id'}
+    run_id, choice = parsed
     background.submit(
         process_slack_interaction,
         run_id,
-        action_id == APPROVE_ACTION,
+        action_id != REJECT_ACTION,
         payload.get('response_url'),
         who.get('username') or who.get('name') or who.get('id') or 'someone',
         team_id,
-        who.get('id'),
-    )  # slack user id, for the approver allowlist
+        who.get('id'),  # slack user id, for the approver allowlist
+        *([choice] if picked and choice else []),  # the issue the thread's work implements
+    )
     return {'ok': True}

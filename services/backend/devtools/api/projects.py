@@ -14,7 +14,7 @@ from ninja.errors import HttpError
 
 from credentials_core import ANTHROPIC
 
-from .. import api, box_move, boxes, branch_naming, branch_truth, decide, local_box, repo_branches
+from .. import api, box_move, boxes, branch_truth, decide, local_box, repo_branches
 from ..credresolve import WRITABLE, has_github, write_secret
 from ..model_catalog_gen import provider_for as _provider_for
 from ..model_catalog_gen import provider_pin_error as _provider_pin_error
@@ -348,15 +348,6 @@ def patch_project(request, project_id: int, data: ProjectPatch):
         if data.review_identity not in Project.ReviewIdentity.values:
             raise HttpError(400, f'Invalid review_identity: {data.review_identity}')
         project.review_identity = data.review_identity
-    # FB-5 Phase 3. Validated by the SAME functions the orchestrator calls, so a template
-    # one plane stores and the other refuses cannot exist (D4). '' clears back to the
-    # built-in default — the reset gesture, and the rollback for the whole feature.
-    # InvalidTemplateError carries the field name and is rendered as a field-scoped 422
-    # by config/urls.py, so the message lands under the input that caused it.
-    if data.branch_template is not None:
-        project.branch_template = branch_naming.validate_branch_template(data.branch_template)
-    if data.pr_title_template is not None:
-        project.pr_title_template = branch_naming.validate_pr_title_template(data.pr_title_template)
     if data.provider_pin is not None:
         # '' = explicit clear back to credential inference (desktop contract).
         project.provider_pin = _check_provider_pin(data.provider_pin)

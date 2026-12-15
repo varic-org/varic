@@ -76,6 +76,11 @@ POLICY = {
     # where its key starts one run at most.
     'devtools.tasks.agent_slack_mention': (REDRIVE, REDRIVE),
     'devtools.tasks.agent_slack_message': (REDRIVE, REDRIVE),
+    # An issue's title: a conditional UPDATE on an empty one, so any pass is safe.
+    'devtools.tasks.fetch_issue_title': (REDRIVE, REDRIVE),
+    # The pull request comment: the issue row is stamped after the tracker took it, so a pass
+    # that died in between may have commented already. Said once beats said twice.
+    'devtools.tasks.issue_writeback': (REDRIVE, FAIL),
 }
 # A task this table does not name: never run something twice on a guess.
 UNKNOWN = (FAIL, FAIL)

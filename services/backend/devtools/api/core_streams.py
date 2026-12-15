@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming
+from .. import api, branch_naming, issue_key_rule, issue_keys
 from ..api import BatchProblemError
 from ..models import DevToolsTicket, RetiredBranch, Run, RunSession
 from ..schemas import StreamOut
@@ -231,7 +231,7 @@ def _normalize_work_branch(project, raw, target_branch: str) -> str:
             f'{w} is a branch varic already minted for this project. Pick one of your own '
             f'branches, or let varic create its own.',
         )
-    if branch_naming.is_mintable_name(w, project.branch_template):
+    if branch_naming.is_mintable_name(w, issue_keys.naming(project).branch_template):
         raise HttpError(422, MINTABLE_BRANCH_DETAIL.format(branch=w))
     return w
 
@@ -273,10 +273,9 @@ def _branch_taken(project, branch: str) -> bool:
     `delivery.py` and `mergecell.py` dedupe pull requests by bare branch name whoever owns
     the ref. Retired names count for the same reason they do above: the ref outlived its
     row."""
-    return (
-        RunSession.objects.filter(project=project, base_branch=branch).exists()
-        or RetiredBranch.objects.filter(project=project, name=branch).exists()
-    )
+    from .. import branch_claim
+
+    return branch_claim.taken(project, branch)
 
 
 def _retire_branch(stream: RunSession) -> None:
@@ -306,6 +305,13 @@ def _stream_to_out(s: RunSession) -> StreamOut:
     )
     default_branch = s.project.default_branch
     is_branch_target = bool(s.target_branch) and s.target_branch != default_branch
+    held = (
+        tickets.filter(status='queued')
+        .exclude(held_reason='')
+        .values_list('held_reason', flat=True)
+        .first()
+        or ''
+    )
     return StreamOut(
         id=s.id,
         name=s.name,
@@ -330,6 +336,9 @@ def _stream_to_out(s: RunSession) -> StreamOut:
         ship_note=(s.merge_note or '') if shipped and not s.user_owned_branch else '',
         undelivered_count=len(delivery.undelivered(s)),
         unreviewed_count=tickets.filter(status='done').exclude(review_note='').count(),
+        issue=issue_keys.issue_out(s),
+        held_reason=held,
+        keyed_push=issue_key_rule.keyed_push(s, held),
     )
 
 

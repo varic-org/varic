@@ -239,6 +239,10 @@ export interface ExtractedTicket {
   acceptance_criteria: string[]
   prerequisites: string[]
   notes: string
+  /** A key the workstream's chat wrote for this work; ''/absent = none (always, in General). */
+  issue_key?: string
+  /** The workstream has no implementing issue yet: the draft offers to link `issue_key`. */
+  issue_offer?: boolean
 }
 
 /** One reason `/tickets/batch/` would refuse a batch, addressed to a field of ONE draft.

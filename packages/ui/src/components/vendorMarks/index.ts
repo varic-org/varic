@@ -19,6 +19,8 @@ import { anthropic } from './anthropic'
 import { slack } from './slack'
 import { postgres } from './postgres'
 import { sentry } from './sentry'
+import { atlassian } from './atlassian'
+import { linear } from './linear'
 
 export type { VendorMarkDef, VendorTint } from './types'
 
@@ -28,4 +30,6 @@ export const VENDOR_MARKS: Record<string, VendorMarkDef> = {
   slack,
   postgres,
   sentry,
+  atlassian,
+  linear,
 }

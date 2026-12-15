@@ -176,8 +176,8 @@ export function BrowseDialog({
                     border="1px solid" borderColor="border.default" borderRadius="8px" bg="bg.surface"
                     _hover={{ bg: 'bg.hover' }}
                   >
-                    {/* Ink, never brand: colour is earned by a check, and a card is not a row. */}
-                    <VendorMark id={p.id} tone="default" />
+                    {/* Brand: a vendor's logo looks the same here as on its row. */}
+                    <VendorMark id={p.id} tone="brand" />
                     <Box flex="1" minW="0">
                       <Text textStyle="h4" color="fg.default" truncate>{p.name}</Text>
                       <Text textStyle="caption" color="fg.muted" mt="1px" truncate>{p.blurb}</Text>

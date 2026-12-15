@@ -91,7 +91,7 @@ export function InstallForm({
       <Flex align="center" gap="13px" mb="5px">
         {/* Full ink, not the row's grey: this is the subject of the pane, and nothing here
             has been checked yet so it has not earned its brand colour either. */}
-        {!isDatabase && <VendorMark id={entry.id} tone="default" />}
+        {!isDatabase && <VendorMark id={entry.id} tone="brand" />}
         <Text textStyle="h3" color="fg.default">{title}</Text>
       </Flex>
       <Text textStyle="bodySmall" color="fg.muted" mb="18px">{entry.blurb}</Text>

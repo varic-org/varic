@@ -1,6 +1,6 @@
 import api from '../axios'
 import type { TicketRow } from './ticketTypes'
-import type { BranchesOut, FilePatch, Stream, StreamChanges } from './streamTypes'
+import type { BranchesOut, FilePatch, IssueTrackerAnswer, Stream, StreamChanges } from './streamTypes'
 
 export const streamsApi = {
   // ── Streams ────────────────────────────────────────────────────────────────
@@ -13,12 +13,34 @@ export const streamsApi = {
   // FB-27/FB-30: workBranch = a branch the user already owns, used as the stream's WORK branch
   // instead of a minted runner/stream-<id>. Omitted keys keep the request byte-identical to
   // before for the default (start-fresh) shape.
-  createStream: (name: string, projectId: number, targetBranch?: string, workBranch?: string): Promise<Stream> =>
+  // createIssue: a new issue in the workspace's tracker, named after the workstream.
+  createStream: (name: string, projectId: number, targetBranch?: string, workBranch?: string, issueKey?: string, createIssue?: boolean): Promise<Stream> =>
     api.post('/api/devtools/streams/', {
       name,
       ...(targetBranch ? { target_branch: targetBranch } : {}),
       ...(workBranch ? { work_branch: workBranch } : {}),
+      ...(issueKey ? { issue_key: issueKey } : {}),
+      ...(createIssue ? { create_issue: true } : {}),
     }, { params: { project_id: projectId } }).then(r => r.data as Stream),
+  // The workspace's tracker, while connected: whether the dialog may offer "create one".
+  getIssueTracker: (projectId: number): Promise<IssueTrackerAnswer> =>
+    api.get('/api/devtools/issue-tracker/', { params: { project_id: projectId } })
+      .then(r => r.data as IssueTrackerAnswer),
+  // The branch the New-workstream dialog would mint now. A bad key is a 422 {detail, field}.
+  previewStreamBranch: (projectId: number, name: string, issueKey: string, targetBranch: string, signal?: AbortSignal): Promise<{ branch: string }> =>
+    api.post('/api/devtools/branch-preview/', { name, issue_key: issueKey, target_branch: targetBranch },
+      { params: { project_id: projectId }, signal }).then(r => r.data as { branch: string }),
+  // A workstream's one implementing issue. The branch is never renamed by a link.
+  linkStreamIssue: (streamId: number, issueKey: string, projectId: number): Promise<Stream> =>
+    api.put(`/api/devtools/streams/${streamId}/issue/`, { issue_key: issueKey }, { params: { project_id: projectId } })
+      .then(r => r.data as Stream),
+  // "Link UF-1394 to this workstream", from a ticket drafted in its chat.
+  linkChatIssue: (conversationId: string, issueKey: string, projectId: number): Promise<Stream> =>
+    api.post(`/api/devtools/chat/${conversationId}/link-issue/`, { issue_key: issueKey }, { params: { project_id: projectId } })
+      .then(r => r.data as Stream),
+  unlinkStreamIssue: (streamId: number, projectId: number): Promise<Stream> =>
+    api.delete(`/api/devtools/streams/${streamId}/issue/`, { params: { project_id: projectId } })
+      .then(r => r.data as Stream),
   // Fork a General conversation into a new stream (creates the stream + a stream-scoped
   // conversation seeded with a summary of the source thread).
   promoteStream: (conversationId: string, projectId: number, name?: string, targetBranch?: string, workBranch?: string): Promise<{ stream: Stream; seed_conversation_id: string }> =>

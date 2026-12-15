@@ -48,6 +48,17 @@ class StreamOut(Schema):
     # Finished tickets no reviewer reached a verdict on (TicketRow.review_note != '').
     # They are in `done_count` too: the work is done, it was not reviewed.
     unreviewed_count: int = 0
+    # A queued ticket here is held by the workspace's issue-key rule: why ('' = none is).
+    held_reason: str = ''
+    # Held because its branch predates the key, with a refused delivery: `{ticket_id, branch}`
+    # to push it under that keyed name (`deliver-as`). None otherwise.
+    keyed_push: dict | None = None
+    # The workstream's implementing issue, or None: `{key, url, title, in_branch}`. None means
+    # no issue UI anywhere. `in_branch` False = linked after the branch was named.
+    issue: dict | None = None
+    # Set on the create response only: the tracker did not answer, so the workstream was
+    # created without the issue it asked for (or with the typed key unchecked). '' = none.
+    notice: str = ''
 
 
 class StreamCreate(Schema):
@@ -58,6 +69,10 @@ class StreamCreate(Schema):
     # FB-27/FB-30: a branch the user already has, to be used as the stream's WORK branch. None/''
     # ⇒ varic mints runner/stream-<id> (unchanged default). Must differ from the target branch.
     work_branch: str | None = None
+    # Optional issue key (`UF-1394`). Given here it can land in the branch, which is named now.
+    issue_key: str | None = None
+    # True: create a new issue in the workspace's tracker for it (`trackers.attach`).
+    create_issue: bool = False
 
 
 class StreamUpdate(Schema):

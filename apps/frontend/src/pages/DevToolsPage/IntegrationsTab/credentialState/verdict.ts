@@ -59,20 +59,21 @@ export const SENTENCE_COLOR: Record<ValidationState, string> = {
  *  `muted` is the quiet grey everything else on a settled row wears. */
 export type MarkTone = 'muted' | 'default' | 'brand'
 /**
- * COLOUR IS EARNED, AND THIS IS THE ONLY PLACE THAT SAYS SO.
+ * COLOUR UNLESS IT FAILED, AND THIS IS THE ONLY PLACE THAT SAYS SO.
  *
- * A mark wears its brand colour when, and only when, the vendor has told us the credential
- * WORKS. Slack purple on a row Slack has just rejected is the screen being cheerful about a
- * failure — the same defect as a green dot beside a broken token, in a channel nobody
- * thinks to check. Every other state is grey, including `unchecked`: not-yet-asked has not
- * earned anything, and painting it brand would make the one signal meaningless.
+ * A mark wears its brand colour unless the vendor REFUSED the credential (`invalid`) or it
+ * ran out (`expired`). Slack purple on a row Slack has just rejected is the screen being
+ * cheerful about a failure, so those two are grey. Not connected, not yet checked, checking
+ * or waiting on an admin is no failure: the logo is the vendor's own, as in Browse
+ * (decided 2026-12-15; until then only `valid` earned colour, and a logo looked different
+ * on every screen). Whether a connection works is said by the row's sentence.
  *
  * It lives beside `SENTENCE_COLOR` so the two cannot drift: one map decides the sentence's
  * colour and one function decides the mark's, from the same five states, in the same file,
  * under the same test.
  */
 export function markTone(state: ValidationState): MarkTone {
-  return state === 'valid' ? 'brand' : 'muted'
+  return state === 'invalid' || state === 'expired' ? 'muted' : 'brand'
 }
 export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return ''
