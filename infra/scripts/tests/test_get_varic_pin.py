@@ -19,6 +19,7 @@ import io
 import json
 import os
 import pathlib
+import shlex
 import tempfile
 import unittest
 from unittest import mock
@@ -210,6 +211,18 @@ class GetVaricPin(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             self.pin.promote('1.0.0')
         self.assertIn('no RELEASES KV namespace', str(e.exception))
+
+    def test_release_yml_pin_line_parses_with_the_uat_suffix(self):
+        # The workflow's own command line, through pin.py's real parser: a value starting
+        # with "-" given as a separate word is read as an option and the step dies.
+        wf = (ROOT / '.github/workflows/release.yml').read_text()
+        line = next(ln for ln in wf.splitlines() if 'pin.py pin "$VERSION"' in ln)
+        words = shlex.split(line.replace('"${again[@]}"', '').strip())
+        argv = [w.replace('$VERSION', '1.0.15-uat.1').replace('$SHA', 'abc') for w in words]
+        seen = mock.Mock()
+        with mock.patch.object(self.pin, 'pin', seen), mock.patch('sys.argv', argv[1:]):
+            self.pin.main()
+        seen.assert_called_once_with('1.0.15-uat.1', 'abc', False, '-uat')
 
     def test_the_worker_serves_only_kv(self):
         self.assertNotIn('import ', WORKER)
