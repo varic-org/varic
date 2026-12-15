@@ -124,6 +124,8 @@ export function ConnectForm({ scope, urlPlaceholder, keyNote, onConnected, onCan
           disabled={busy}
         />
       </Field>
+      {/* The server's word, on the address it accepted (R797 §5): never guessed from the URL. */}
+      {run?.http_note && <Text textStyle="caption" color="fg.muted" mt="4px">{run.http_note}</Text>}
 
       <Box mt="12px">
         <Field label={MODEL_LABEL}>

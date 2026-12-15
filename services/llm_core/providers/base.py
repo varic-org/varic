@@ -173,7 +173,7 @@ def _base_url(provider, override=None):
     The override is a PARAMETER rather than an endpoint-only quirk because a per-project
     base URL is the same mechanism either way — a project pointing `endpoint` at a
     llama-server on localhost, and an enterprise pointing `anthropic` at its own
-    LiteLLM/Bedrock gateway (docs/private/ON_PREM_PLAN.md G1). Threading it through the one
+    LiteLLM/Bedrock gateway. Threading it through the one
     resolver keeps that a capability every vendor has instead of a second code path.
 
     THE NORMALISATION IS NOT LOCAL, and that is the fix. This value can be TYPED: the

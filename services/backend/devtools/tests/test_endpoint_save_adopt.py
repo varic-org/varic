@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
-from credentials_core import ENDPOINT_SERVER_CLOUD, ENDPOINT_SERVER_LOCAL, urlguard
+from credentials_core import ENDPOINT_SERVER_CLOUD, ENDPOINT_SERVER_LOCAL, private_reach
 from credentials_core.checks.fake_servers_harness import FakeServer
 
 from .. import endpoint_checks
@@ -23,6 +23,7 @@ from ..models import EndpointCheckRun, ProjectCredential
 _PRIMARY_KEY = Fernet.generate_key().decode()
 SERVER = 'https://gpu-01.acme.example'
 KEY = 'sk-my-own-server'
+_NO_LIST = private_reach.refusal(private_reach.NO_LIST, '10.0.0.5')
 
 
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY)
@@ -121,7 +122,7 @@ class SavingAServer(TestCase):
         self._run(project=None, kind=ENDPOINT_SERVER_LOCAL, base_url='https://10.0.0.5')
         resp = self._put(base_url='https://10.0.0.5')
         self.assertEqual(resp.status_code, 422)
-        self.assertEqual(resp.json()['detail'], urlguard.CLOUD_PRIVATE)
+        self.assertEqual(resp.json()['detail'], _NO_LIST)
         self.assertEqual(self._stored(), {})
 
     def test_a_failed_required_check_blocks_and_names_the_checks(self):
@@ -168,4 +169,4 @@ class SavingAServer(TestCase):
         self._run(base_url='https://10.0.0.5')
         resp = self._put(base_url='https://10.0.0.5')
         self.assertEqual(resp.status_code, 422)
-        self.assertEqual(resp.json()['detail'], urlguard.CLOUD_PRIVATE)
+        self.assertEqual(resp.json()['detail'], _NO_LIST)

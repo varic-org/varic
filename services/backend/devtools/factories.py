@@ -115,8 +115,8 @@ _PRIMARY_KEY = _fernet_key()
 
 
 # ── credentials: the ONE record, built the way the product builds it ──────────
-# A project's GitHub token and Anthropic key live on an `agentbuilder.Connection`
-# (`docs/private/GITHUB_IDENTITY_PLAN.md` Phase 2). They used to be two columns on
+# A project's GitHub token and Anthropic key live on an `agentbuilder.Connection`.
+# They used to be two columns on
 # `ProjectCredential`, so ~30 suites said `cred.github_token = 'ghp_x'` and every one of
 # them would otherwise have grown its own three-line Connection builder — which is how a
 # fixture and the product drift into disagreeing about where a secret lives.

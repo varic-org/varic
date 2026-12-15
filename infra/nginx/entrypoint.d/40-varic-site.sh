@@ -13,7 +13,8 @@
 #                          domain's :80 block in its own file so ACME still reaches it.
 #   html/config.js       ← the SPA's run-time config from VARIC_WEB_OPERATOR (+ `trial: true`
 #                          under VARIC_TRIAL=1: the app's not-secure banner; + `desktopReleases`,
-#                          the feed /download links the desktop app from), so one web image
+#                          the feed /download links the desktop app from; + `desktopScheme`, the
+#                          URL scheme its pages open the desktop app with), so one web image
 #                          serves both (apps/frontend/public/config.js is the default the dev
 #                          server and the desktop app serve).
 #
@@ -81,5 +82,17 @@ if [ -n "$rel" ]; then
     echo "40-varic-site: WARNING ignored desktop releases URL '$rel': not a plain https URL" >&2
   fi
 fi
+# The URL scheme this server's pages open its desktop app with: `varic-uat` on uat.varic.ai, whose
+# app (Varic UAT) installs beside Varic. Unset = no key, and the page uses `varic`. Only a Varic
+# app's shape: it lands inside a JS string and is fired as a link.
+scheme="${VARIC_DESKTOP_SCHEME:-}"
+case "$scheme" in
+  '') ;;
+  *[!a-z0-9-]* | *- | *--*) echo "40-varic-site: WARNING ignored desktop scheme '$scheme': not varic or varic-<name>" >&2 ;;
+  varic | varic-*)
+    cfg="$cfg, desktopScheme: \"$scheme\""
+    echo "40-varic-site: config.js desktopScheme=$scheme" ;;
+  *) echo "40-varic-site: WARNING ignored desktop scheme '$scheme': not varic or varic-<name>" >&2 ;;
+esac
 printf 'window.__VARIC_CONFIG__ = { %s }\n' "$cfg" >"$HTML/config.js"
 echo "40-varic-site: config.js webOperator=$op"

@@ -1,4 +1,4 @@
-# Chrome extension, RESOLUTION slice (docs/private/CHROME_EXTENSION_PLAN.md §8) — the arc from an
+# Chrome extension, RESOLUTION slice — the arc from an
 # accepted packet to a pull request: the stream a build hangs its branch and reused PR off, the
 # audit body that is the ONLY verification surface on this plane, the typed verdict corpus the
 # resolver will one day be scored from, and the picture-choice questions that are the only kind

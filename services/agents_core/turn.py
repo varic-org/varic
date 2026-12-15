@@ -71,6 +71,8 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
             }
         if box:
             secrets = [*secrets, box.token]
+        if agent.get('git_token'):
+            secrets = [*secrets, agent['git_token']]
         if gate in gates.GATES:
             gates.GATES[gate].secrets += secrets
             if not box:

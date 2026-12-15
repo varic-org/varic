@@ -356,7 +356,8 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
     try {
       const saved = await writeByAddress(scope!, name, url, headers, preset)
       setDoor(null); setBrowse(false)
-      notify(`${saved.name} saved. ${savedNote(recordState(saved))}`)
+      // The form closes on save, so the server's plain-http note (R797 §5) rides the notice.
+      notify([`${saved.name} saved. ${savedNote(recordState(saved))}`, saved.note].filter(Boolean).join(' '))
     } catch (e) {
       setDoorError(failureText(e))
     } finally {

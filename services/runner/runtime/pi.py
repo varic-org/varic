@@ -1,4 +1,4 @@
-"""The pi runtime: tickets on the user's own server (D2, docs/private/ANY_MODEL_PLAN.md) and
+"""The pi runtime: tickets on the user's own server (D2) and
 on a hosted vendor pi reaches (`HOSTED_SERVERS`: Gemini, OpenRouter).
 
 Two catalog dialects run here, on the pinned pi CLI (`@earendil-works/pi-coding-agent`,

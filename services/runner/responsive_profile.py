@@ -3,12 +3,11 @@
 # (guarded by devtools/test_responsive_profile_mirror.py::ResponsiveProfileMirrorTest). The
 # runner keeps a byte-copy because it deploys STANDALONE (cloud boxes ship only
 # services/runner; it can't import rulebook_core there). Orchestrator + backend import
-# the core module directly (Phase E dedup, docs/private/CLICKABLE_TWIN_PLAN.md).
+# the core module directly (Phase E dedup).
 # ── mirror begins below this line ──
 """Responsive idiom-conformance profile — the POLICY half (code-owned).
 
-Council synthesis (docs/private/RESPONSIVE_PREVIEW_PLAN.md §"Conforming to the customer repo's
-responsive idiom"): the LLM auditor DETECTS the styling stack + responsive mechanism +
+Council synthesis: the LLM auditor DETECTS the styling stack + responsive mechanism +
 breakpoints (config/deps are near-unfakeable); a static, code-owned map converts the detected
 STACK → the responsive_method. The LLM must NEVER emit the method — the gate/build depend on it
 being deterministic. Confidence is first-class; the un-verifiable idioms DECLINE honestly.

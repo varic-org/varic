@@ -3,7 +3,7 @@
 test_domain_tag.py pins the bucketing FUNCTION. This file pins that the function is
 actually reached: `_run_cell` must read `stream_name`/`domain_tag` off the claim, hand
 them to the batch, and stamp the computed `domain_tag` onto every completion POST
-(docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.3 + §2.5). Drives the REAL `_run_cell` with the
+Drives the REAL `_run_cell` with the
 side-effecting collaborators spied on — same shape as test_local_guard_integration.
 """
 

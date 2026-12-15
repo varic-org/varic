@@ -13,7 +13,7 @@ from devtools.branch_naming import InvalidTemplateError
 from devtools.schemas import VersionOut
 from opsconsole.api import router as ops_router
 
-from . import ee
+from . import plugins
 
 log = logging.getLogger('varic.devtools')
 
@@ -22,11 +22,11 @@ api.add_router('/devtools', devtools_router, tags=['DevTools'])
 api.add_router('/agent/workflow', workflow_router, tags=['Workflow'])
 api.add_router('/agents', agents_router, tags=['Agents'])
 
-# The premium edition's routes, under /api/ee, only when VARIC_EE_PATH names a private
-# checkout (config/ee.py). None is the community edition and adds nothing.
-_ee_router = ee.router()
-if _ee_router is not None:
-    api.add_router(ee.ROUTER_PREFIX, _ee_router, tags=['Enterprise'])
+# A plugin's routes, under /api/plugin, only when VARIC_PLUGIN_PATH names its checkout
+# (config/plugins.py). None adds nothing.
+_plugin_router = plugins.router()
+if _plugin_router is not None:
+    api.add_router(plugins.ROUTER_PREFIX, _plugin_router, tags=['Plugin'])
 
 
 # Here, not in a devtools/api module (rulebook §API): the path is `/api/version/`, at the root

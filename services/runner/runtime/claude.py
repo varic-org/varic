@@ -1,4 +1,4 @@
-"""Claude Code runtime adapter (Slice 1, docs/private/QM_SLICE_1_RUNTIME_SEAM.md).
+"""Claude Code runtime adapter (Slice 1).
 
 The current runner behaviour moved behind the seam VERBATIM — flag construction,
 streaming echo, timeout semantics, metric extraction and result classification are

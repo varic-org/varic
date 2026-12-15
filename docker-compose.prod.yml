@@ -61,6 +61,9 @@ services:
       - VARIC_SEARXNG_URL=http://searxng:8080
     env_file:
       - .env.prod
+      # This host's own addresses (R797), written by `varic` on every start.
+      - path: .env.host
+        required: false
     networks:
       - core
     depends_on:
@@ -80,6 +83,9 @@ services:
       - VARIC_SEARXNG_URL=http://searxng:8080
     env_file:
       - .env.prod
+      # This host's own addresses (R797), written by `varic` on every start.
+      - path: .env.host
+        required: false
     networks:
       - core
     depends_on:
@@ -103,6 +109,9 @@ services:
       start_period: 60s
     env_file:
       - .env.prod
+      # This host's own addresses (R797), written by `varic` on every start.
+      - path: .env.host
+        required: false
     networks:
       - core
     depends_on:
@@ -126,6 +135,9 @@ services:
       - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
     env_file:
       - .env.prod
+      # This host's own addresses (R797), written by `varic` on every start.
+      - path: .env.host
+        required: false
     networks:
       - core
     depends_on:
@@ -142,6 +154,9 @@ services:
     command: celery -A config worker -l info --pool threads --concurrency 8 -Q checks
     env_file:
       - .env.prod
+      # This host's own addresses (R797), written by `varic` on every start.
+      - path: .env.host
+        required: false
     networks:
       - core
     depends_on:
@@ -166,6 +181,9 @@ services:
       - CHAT_ATTACHMENTS_ROOT=/app/chat_attachments
     env_file:
       - .env.prod
+      # This host's own addresses (R797), written by `varic` on every start.
+      - path: .env.host
+        required: false
     networks:
       - core
     depends_on:
@@ -275,17 +293,22 @@ services:
       VARIC_TRIAL: ${VARIC_TRIAL:-}
       # Where /download links the desktop app; empty = the feed the image was built with.
       VARIC_DESKTOP_RELEASES_URL: ${VARIC_DESKTOP_RELEASES_URL:-}
+      # The URL scheme pages open the desktop app with; empty = varic (uat.varic.ai: varic-uat).
+      VARIC_DESKTOP_SCHEME: ${VARIC_DESKTOP_SCHEME:-}
     volumes:
       # Optional extra server blocks; unset = an empty data dir, so no site but the app.
       - ${VARIC_NGINX_EXTRAS:-${VARIC_DATA_DIR:-./.varic-data}/nginx-extras}:/etc/nginx/extras.d:ro
       - static_volume:/app/staticfiles:ro
       - ${VARIC_DATA_DIR:-./.varic-data}/desktop-releases:/usr/share/nginx/desktop:ro
+      # varic.ai's public feed, frozen apart from the release directory above (extras only;
+      # a self-hosted server leaves it empty).
+      - ${VARIC_DATA_DIR:-./.varic-data}/desktop-public:/usr/share/nginx/desktop-public:ro
       # The static "coming soon" page varic.ai served before its marketing site. varic.ai's
       # block (extras) falls back to it only when the website's rules are absent (below).
       - ${VARIC_DATA_DIR:-./.varic-data}/coming-soon:/usr/share/nginx/coming-soon:ro
       # Per-site vhosts and their static roots. A site repo owns its own config and content
       # and ships both here with its own deploy script (the staging site comes from
-      # project-varic-website); the app vhost includes /etc/nginx/vhosts.d/*.conf generically.
+      # the website repository); the app vhost includes /etc/nginx/vhosts.d/*.conf generically.
       # varic.ai's own site ships the same two halves, but its rules are a fragment, not a
       # server block: vhosts.d/varic.ai/site.conf, read inside the extras' varic.ai block (a
       # subdirectory, so the *.conf include above never takes it for a server block), serving

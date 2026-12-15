@@ -1,4 +1,4 @@
-"""Thinking effort, chosen once PER SURFACE and held stable (docs/private/ENDPOINT_PLAN.md §3b).
+"""Thinking effort, chosen once PER SURFACE and held stable.
 
 Two defaults on the owned HTTP loop were never decisions (ledger D9, D10): no thinking
 configuration was sent to Claude at all, so every surface ran at Claude's default (`high`),

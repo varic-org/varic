@@ -175,11 +175,20 @@ def _remote(repo: str) -> str:
 
 
 def checkout(
-    cfg, *, work, token: str, workspace: str = '', clone=False, facts: dict | None = None
+    cfg,
+    *,
+    work,
+    token: str,
+    workspace: str = '',
+    clone=False,
+    facts: dict | None = None,
+    mirror_scope: str = '',
 ) -> tuple[str, str]:
     """`ref`, else the project's default branch, else the mirror's HEAD -- GitHub's default
     branch, never a guessed name. `facts`, when given, is filled with `branch_info.remote`."""
     mirror = container.mirror_path(cfg.workspace_root, project_id=work['project_id'])
+    if mirror_scope:
+        mirror = f'{mirror}-{mirror_scope}'
     workspace = workspace or container.workspace_path(
         cfg.workspace_root, project_id=work['project_id'], work_id=work['work_id']
     )

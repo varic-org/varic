@@ -6,7 +6,7 @@ Run from services/:
 Hermetic like its siblings: `httpx.Client` is patched to drive real httpx through a
 `MockTransport`, so the routes, the bodies and the clock are all exercised. What it cannot
 prove (docs/BUILDING_SMART_FEATURES.md R1) is that a real Ollama/llama.cpp/vLLM answers
-these shapes today — the Phase 3 runs recorded in docs/private/ENDPOINT_DEFECT_LEDGER.md are that.
+these shapes today — the Phase 3 runs against real servers are that.
 """
 
 import json

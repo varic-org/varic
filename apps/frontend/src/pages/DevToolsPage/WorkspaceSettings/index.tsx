@@ -1,7 +1,8 @@
 // Workspace Settings. AI providers first: one card per provider, each saying who holds it — the
 // team and, on the desktop app's own page, just me. Then the harness (the team's and, in the app,
-// mine), This computer, and About (this app, its server, the servers used here).
-import { useMemo, useState } from 'react'
+// mine), This computer, and About (this app, its server, the servers used here). On the web,
+// About is for workspace admins: this server, its public IPs and private network allowlist.
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Box, Flex, Heading, Text } from '@varic/ui'
 import { devtoolsService } from '../../../services'
@@ -26,9 +27,12 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
   const where = useMemo(hostWhere, [])
   const groups = groupsFor(where)
   const [search] = useSearchParams()
-  const sections: Section[] = groups.mine ? ['providers', 'intelligence', 'computer', 'about'] : ['providers', 'intelligence']
-  const [section, setSection] = useState<Section>(sections.find(s => s === initialSection) ?? 'providers')
   const workspace = useActiveWorkspace() ?? null
+  const admin = workspace?.status === 'active' && (workspace.role === 'owner' || workspace.role === 'admin')
+  const sections: Section[] = groups.mine ? ['providers', 'intelligence', 'computer', 'about'] : ['providers', 'intelligence', ...(admin ? ['about' as const] : [])]
+  const [section, setSection] = useState<Section>(sections.find(s => s === initialSection) ?? 'providers')
+  // On the web, About appears once the workspace says this person is an admin.
+  useEffect(() => { if (admin && initialSection === 'about') setSection('about') }, [admin, initialSection])
   const teamName = useTeamName(workspace?.id ?? null, groups.mine, workspace?.name ?? '')
   // Where Only-me things live is said on the plain web alone: the desktop's cloud window is the app.
   const mineElsewhere = !groups.mine && !groups.mineLink
@@ -39,7 +43,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
   const items = sections.map(id => ({
     id, label: TITLES[id],
     caption: id === 'intelligence' && !groups.mine ? harnessName ?? workspace?.harness_name ?? undefined
-      : id === 'about' && appVersion ? `v${appVersion}` : undefined,
+      : id === 'about' && groups.mine && appVersion ? `v${appVersion}` : undefined,
   }))
   const assign = (harnessId: string) => devtoolsService.setDefaultHarness(workspace!.id, harnessId)
   const loading = <Text color="fg.muted">Loading…</Text>
@@ -49,7 +53,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
       <SectionNav title="Workspace settings" items={items} active={section} onSelect={s => { setTeamOnly(false); setSection(s) }} />
       <Box flex="1" overflowY="auto" px="28px" py="20px">
         <Heading level={2} mb="20px">{TITLES[section]}</Heading>
-        {section === 'about' && <AboutApp />}
+        {section === 'about' && sections.includes('about') && <AboutApp app={groups.mine} workspaceId={workspace?.id ?? null} />}
         {section === 'computer' && <Flex direction="column" gap="16px" maxW="1000px">
           <ThisComputerStatus />
           {workspace && <MyGitHub workspaceId={workspace.id} />}

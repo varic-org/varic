@@ -1,5 +1,5 @@
 """KB v1, injection surface 3: the runner claim and what it stamps
-(docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.4, R113).
+(R113).
 
 Both claim endpoints ship the blessed block, and `RunJob.injected_context` records what was
 INJECTED — never what was AVAILABLE. That distinction is the whole point of the field: with

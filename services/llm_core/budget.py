@@ -1,4 +1,4 @@
-"""One derived output budget, in place of four invented constants (docs/private/ENDPOINT_PLAN.md §3).
+"""One derived output budget, in place of four invented constants.
 
 `max_tokens` is a ceiling on everything the model WRITES — thinking included (plan §8.4:
 qwen3:8b at 4096, the number every workflow step used to send, produces a 100% empty answer

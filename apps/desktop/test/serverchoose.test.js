@@ -15,7 +15,7 @@ const serverchoose = require('../lib/serverchoose');
 const menus = require('../lib/menus');
 const { withOtaUrls } = require('../lib/environments');
 
-const CLOUD = withOtaUrls('production', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: '' });
+const LANE = withOtaUrls('uat', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: 'UAT' });
 const ACME = 'https://varic.acme.com';
 let n = 0;
 const fresh = () => `varic-${(n += 1)}.shell.example`; // a host never asked before
@@ -54,7 +54,7 @@ function shell(t, { managed = '', version = '1.2.3', response = 1, hold = false,
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   server.remember(dir, ACME, 'link');
   server.remember(dir, 'https://app.varic.example', 'switch');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD, managed });
+  const row = server.resolve({ baseDir: dir, fallback: LANE, managed });
   const s = { dir, asked: [], parents: [], relaunched: [], windows: [], log: [], clock: 1000 };
   const answerFetch = async () => {
     if (version === 'down') throw new Error('ECONNREFUSED');

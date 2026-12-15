@@ -368,7 +368,7 @@ def view(run, after=0):
         'note': run.note if state in ACTIVE else '',
     }
     for key in ('verdict', 'blocking', 'unfinished', 'unconfirmed', 'warnings', 'models', 'embedding_models',
-                'needs_model', 'requests', 'min_window', 'wire'):  # fmt: skip
+                'needs_model', 'requests', 'min_window', 'wire', 'http_note'):  # fmt: skip
         if key in report:
             out[key] = report[key]
     return out

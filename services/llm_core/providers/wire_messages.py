@@ -1,6 +1,6 @@
 """The Anthropic Messages wire, shared — a PROTOCOL, not a vendor.
 
-Lifted whole out of `base.py` (2026-09-18, docs/private/ENDPOINT_PLAN.md §6a) with zero behaviour
+Lifted whole out of `base.py` (2026-09-18) with zero behaviour
 change: `base.py` sat at the 500-line wall and the second wire (`wire_chat.py`) needs room
 beside it. Everything here is spoken by the servers people run themselves (vLLM, llama.cpp,
 Ollama, LM Studio, LiteLLM) and by Anthropic; `endpoint.py` and `anthropic.py` post the same

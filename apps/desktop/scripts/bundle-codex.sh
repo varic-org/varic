@@ -38,8 +38,7 @@ DESKTOP_DIR="$(dirname "$SCRIPT_DIR")"
 # The pin is $CODEX_VERSION from infra/scripts/cli_versions.env — the file every plane reads,
 # so desktop and the cloud runner drive the SAME codex. Codex ships weekly minors and two
 # of our adapter's bugs were version-specific (0.144.5 rejects `--ask-for-approval`; an
-# inherited stdin makes `exec` hang), so a bump must re-run the C1 suppression check —
-# docs/private/QM_SLICE_8_CODEX.md §5.
+# inherited stdin makes `exec` hang), so a bump must re-run the C1 suppression check.
 . "$(dirname "$(dirname "$DESKTOP_DIR")")/infra/scripts/cli_versions.env"
 
 BUILD_DIR="${DESKTOP_DIR}/build"

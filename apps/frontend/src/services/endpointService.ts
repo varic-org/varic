@@ -82,6 +82,7 @@ export const runOf = (res: Partial<CheckRun>): CheckRun => ({
   wire: res.wire ?? '',
   queued_s: res.queued_s ?? 0,
   note: res.note ?? '',
+  http_note: res.http_note ?? '',
 })
 
 const CHECKS = '/api/devtools/endpoint/checks/'

@@ -22,6 +22,7 @@ from ninja.errors import HttpError
 from ninja.security import HttpBearer
 
 from core import release
+from credentials_core import private_reach
 
 from .. import api, box_code, box_cutover, box_move, boxes, branch_truth, local_box
 from ..models import WorkerHost, WorkerHostProject, Workspace
@@ -133,6 +134,15 @@ def _effective_kinds(host: WorkerHost, edge: WorkerHostProject | None) -> list[s
     return list(host.work_kinds or [])
 
 
+def _public(raw) -> str | None:
+    """`raw` when it is a public IP, else None: a private address is no answer to "what does a
+    tool's firewall see" (R797)."""
+    try:
+        return private_reach.public_ip(raw) or None
+    except private_reach.BadEntry:
+        return None
+
+
 def _healthy(host: WorkerHost, payload: HostObservedIn) -> bool:
     """A check-in that may move its workspace off the fleet: a probe that ran and passed, from an
     agent that can run tickets, on an enabled box that belongs to a workspace."""
@@ -174,6 +184,9 @@ def host_observed(request, payload: HostObservedIn):
     ]
     host.last_error = payload.last_error
     host.observed_at = now
+    # R797: where the box connects out from, as nginx saw it, and what its own host.env says.
+    host.observed_ip = _public(request.META.get('HTTP_X_REAL_IP'))
+    host.configured_public_ip = _public(payload.public_ip)
     if payload.isolation:
         # Only stamp isolation_at when a probe actually ran — a heartbeat with no probe
         # must not make a stale measurement look fresh.

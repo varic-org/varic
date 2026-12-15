@@ -349,3 +349,17 @@ class AimedBehindAWrapperTest(unittest.TestCase):
                 self.assertEqual(verdict, ASK)
                 self.assertIn('aims the container tool', why)
         self.assertEqual(classify(['env', '--', 'ZZ=1', 'docker', 'ps'], repo_root='/r')[0], RUN)
+
+
+class AllowedHostRunsWithoutAsk(unittest.TestCase):
+    """R797: an address on the worker's allowlist runs in the cage; metadata still never does."""
+
+    def setUp(self):
+        netguard.allow_private(lambda ip: ip.startswith('10.20.'))
+        self.addCleanup(netguard.allow_private, None)
+
+    def test_allowed_runs_unlisted_asks_metadata_stops(self):
+        run = dict(disposable=True, guarded=True)
+        self.assertEqual(classify(['psql', 'postgres://10.20.3.4/app'], **run)[0], RUN)
+        self.assertEqual(classify(['curl', 'http://10.21.0.1/'], **run)[0], ASK)
+        self.assertEqual(classify(['curl', 'http://169.254.169.254/'], **run)[0], STOP)

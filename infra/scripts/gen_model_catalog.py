@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Regenerate the checked-in model-catalog consumer modules from
-services/model_catalog.json (Slice 3, docs/private/QM_SLICE_3_CATALOG.md).
+services/model_catalog.json (Slice 3).
 
 Why codegen instead of runtime file loading: the backend Docker image, the
 docker-compose bind mounts and the desktop extraResources each ship a different
@@ -32,7 +32,7 @@ HEADER = '''"""GENERATED — DO NOT EDIT.
 Source of truth: services/model_catalog.json. Regenerate every checked-in copy:
     python3 infra/scripts/gen_model_catalog.py
 Drift between this file and the JSON fails the gate (--check).
-Slice 3 of docs/private/QM_ADOPTION_PLAN.md; helper shapes ported from yc-software/qm
+Helper shapes ported from yc-software/qm
 src/model/pi-models.ts (MIT). Pure stdlib.
 """
 import re

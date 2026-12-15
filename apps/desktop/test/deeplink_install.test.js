@@ -33,6 +33,7 @@ function harness(opts = {}) {
     argv: opts.argv || ['/path/varic'],
     execPath: '/path/electron',
     defaultApp: opts.defaultApp || false,
+    ...(opts.scheme ? { scheme: opts.scheme } : {}),
     resolve: (p) => `/resolved${p}`,
     navigate: (dest) => { if (!hasPage) return false; navigated.push(dest); return true; },
     showWindow: () => shown.push(true),
@@ -52,6 +53,14 @@ test('a dev build registers the argv that re-launches THIS project', () => {
   // Registering bare execPath in dev hands every varic:// link to a stray electron binary.
   const { app } = harness({ defaultApp: true, argv: ['/path/electron', 'apps/desktop'] });
   assert.deepEqual(app.registered, [['varic', '/path/electron', ['/resolvedapps/desktop']]]);
+});
+
+test('a lane build registers its own scheme and routes only its own links', () => {
+  const h = harness({ scheme: 'varic-uat' });
+  assert.deepEqual(h.app.registered, [['varic-uat']]);
+  h.app.fire('open-url', { preventDefault() {} }, 'varic://open?project_id=5');
+  h.app.fire('open-url', { preventDefault() {} }, 'varic-uat://open?project_id=6');
+  assert.deepEqual(h.navigated, ['/devtools?project_id=6']);
 });
 
 // ── the single-instance contract ─────────────────────────────────────────────

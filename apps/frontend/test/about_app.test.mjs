@@ -20,6 +20,7 @@ const { lastUsed, forgettable } = await import(out)
 
 const about = readFileSync(join(here, '../src/pages/DevToolsPage/WorkspaceSettings/AboutApp.tsx'), 'utf8')
 const settings = readFileSync(join(here, '../src/pages/DevToolsPage/WorkspaceSettings/index.tsx'), 'utf8')
+const groupSrc = readFileSync(join(here, '../src/pages/DevToolsPage/WorkspaceSettings/ServerNetwork.tsx'), 'utf8')
 
 test('last used: day and short month, nothing when never', () => {
   assert.equal(lastUsed('2026-10-12T12:00:00.000Z'), 'Last used 12 Oct')
@@ -29,7 +30,7 @@ test('last used: day and short month, nothing when never', () => {
 })
 
 test('Forget: never the current server or the default, only on a shell that has it, never when managed', () => {
-  const row = { origin: 'https://old.example', host: 'old.example', isCloud: false, current: false, isDefault: false, at: null }
+  const row = { origin: 'https://old.example', host: 'old.example', current: false, isDefault: false, at: null }
   const bridge = { forgetServer: async () => ({ ok: true }) }
   assert.equal(forgettable(row, bridge, false), true)
   assert.equal(forgettable({ ...row, current: true }, bridge, false), false)
@@ -39,10 +40,10 @@ test('Forget: never the current server or the default, only on a shell that has 
   assert.equal(forgettable(row, bridge, true), false)
 })
 
-test('About is a section of its own on the app\'s own page only, last in the rail', () => {
-  assert.match(settings, /groups\.mine \? \['providers', 'intelligence', 'computer', 'about'\] : \['providers', 'intelligence'\]/)
+test('About is a section of its own, last in the rail: on the app\'s own page, and for admins on the web', () => {
+  assert.match(settings, /groups\.mine \? \['providers', 'intelligence', 'computer', 'about'\] : \['providers', 'intelligence', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
   assert.match(settings, /about: 'About'/)
-  assert.match(settings, /\{section === 'about' && <AboutApp \/>\}/)
+  assert.match(settings, /\{section === 'about' && sections\.includes\('about'\) && <AboutApp app=\{groups\.mine\} workspaceId=\{workspace\?\.id \?\? null\} \/>\}/)
 })
 
 test('About: the design system only, the shell asked for what it shows, no vendor names', () => {
@@ -75,5 +76,5 @@ test('About: every state the shell can be in has its branch', () => {
   assert.match(about, /\{hasServer && others\.length > 0 && <Group id="about-servers"/)
   // After a Forget: the next Switch, else Change server…, else the Server heading — never body.
   assert.match(about, /\(switches\.current\[focusNext\] \?\? change\.current \?\? document\.getElementById\('about-server'\)\)\?\.focus\(\)/)
-  assert.match(about, /<Text id=\{id\} tabIndex=\{-1\}/)
+  assert.match(groupSrc, /<Text id=\{id\} tabIndex=\{-1\}/)
 })

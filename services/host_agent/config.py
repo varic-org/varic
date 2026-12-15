@@ -6,6 +6,8 @@ import re
 import shutil
 from dataclasses import dataclass
 
+from credentials_core import private_reach
+
 URL_ENV = 'VARIC_URL'
 TOKEN_ENV = 'VARIC_HOST_TOKEN'
 NAME_ENV = 'VARIC_HOST_NAME'
@@ -54,6 +56,10 @@ class Config:
     runtime_store: str = ''
     mise_bin: str = ''
     runtime_store_max_gb: float = DEFAULT_RUNTIME_MAX_GB
+    #: R797: the private hosts this worker may reach (VARIC_PRIVATE_ALLOW) and the public IP
+    #: it says it connects out from (VARIC_PUBLIC_IP), both from host.env.
+    reach: object = private_reach.EMPTY
+    public_ip: str = ''
 
     @property
     def base(self) -> str:
@@ -70,6 +76,11 @@ def from_env(env=None) -> Config:
             f'{", ".join(missing)} is not set. Write it into /etc/varic-host/host.env '
             'and restart varic-host-agent.'
         )
+    try:
+        reach = private_reach.load(env.get(private_reach.ENV, ''))
+        public_ip = private_reach.public_ip(env.get(private_reach.PUBLIC_IP_ENV, ''))
+    except private_reach.BadEntry as exc:
+        raise Misconfigured(f'{exc} Fix it in /etc/varic-host/host.env and restart.') from None
     kinds = tuple(k.strip() for k in (env.get(KINDS_ENV) or 'setup').split(',') if k.strip())
     return Config(
         url=url,
@@ -87,6 +98,8 @@ def from_env(env=None) -> Config:
         runtime_store=(env.get(RUNTIME_STORE_ENV) or '').strip(),
         mise_bin=(env.get(MISE_BIN_ENV) or '').strip(),
         runtime_store_max_gb=store_cap_gb(env.get(RUNTIME_MAX_ENV)),
+        reach=reach,
+        public_ip=public_ip,
     )
 
 

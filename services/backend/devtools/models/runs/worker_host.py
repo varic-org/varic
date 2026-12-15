@@ -79,6 +79,11 @@ class WorkerHost(TimestampedModel):
     disk_free_gb = models.IntegerField(default=0)
     workspace_root = models.CharField(max_length=255, blank=True, default='')
     last_error = models.TextField(blank=True, default='')
+    # R797, what IT is told the box connects out from. `observed_ip`: the address nginx saw the
+    # box connect from (X-Real-IP), kept only when public. `configured_public_ip`: the box's own
+    # VARIC_PUBLIC_IP, the fallback when that address is private.
+    observed_ip = models.GenericIPAddressField(null=True, blank=True)
+    configured_public_ip = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta:
         ordering = ['name']

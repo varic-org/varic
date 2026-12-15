@@ -1,11 +1,10 @@
 // How the app names the Varic server it talks to (the shell's `server()`, apps/desktop/lib/server.js):
-// "Varic Cloud" for the production Varic server (the shell says which), the bare host for any other. One helper, so every sentence
-// that names the server says the same thing.
+// its bare host, whichever server it is. One helper, so every sentence that names the server says
+// the same thing.
 
 export interface ShellServer {
   origin: string
   host: string
-  isCloud: boolean
   locked?: boolean
 }
 
@@ -37,12 +36,12 @@ export type ServerVersion =
   | { version: string | null; min_app_version: string | null; api_contract: number | null; shell_contract: number | null; runner_contract: number | null }
   | { offline: true }
 
-export function serverLabel(server: Pick<ShellServer, 'host' | 'isCloud'>): string {
-  return server.isCloud ? 'Varic Cloud' : server.host
+export function serverLabel(server: Pick<ShellServer, 'host'>): string {
+  return server.host
 }
 
-/** The title-bar chip: "varic.acme.com · v1.5.2", "Varic Cloud · v1.6.0", "… · offline", or the
- *  name alone while the version is unknown. */
+/** The title-bar chip: "varic.acme.com · v1.5.2", "… · offline", or the name alone while the
+ *  version is unknown. */
 export function serverChip(server: ShellServer, version: ServerVersion | null): { text: string; version: string | null; offline: boolean; label: string } {
   const name = serverLabel(server)
   const offline = !!version && 'offline' in version

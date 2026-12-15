@@ -15,7 +15,7 @@ this backend hands each thing to whatever uses it --
 
 from unittest.mock import patch
 
-from django.test import tag
+from django.test import override_settings, tag
 
 from credentials_core import ENDPOINT_SERVER_CLOUD, ENDPOINT_SERVER_LOCAL
 
@@ -31,6 +31,8 @@ SERVER_KEY = 'srv-FAKE-own-server-key'
 
 
 @tag('desktop')
+# A local project is dialled as local only on the desktop app's own backend (inproc).
+@override_settings(BOX_RPC_TRANSPORT='inproc')
 class StoredOverHttp(_Here):
     def put(self, path, body, project=None):
         return self.client.put(
@@ -121,7 +123,7 @@ class StoredOverHttp(_Here):
         self.assertNotIn(SERVER_KEY, cred)
 
     def test_the_real_guard_lets_this_computers_project_name_loopback_over_http(self):
-        from credentials_core import urlguard
+        from credentials_core import private_reach
 
         twin = mkproject(owner=self.user, name='Twin', execution_mode='local')
         for project in (self.local, twin):
@@ -130,5 +132,6 @@ class StoredOverHttp(_Here):
         hosted = self.put('endpoint', {'base_url': OLLAMA, 'token': ''}, project=twin)
         self.assertEqual(here.status_code, 200, here.content)
         self.assertEqual(
-            (hosted.status_code, hosted.json()['detail']), (422, urlguard.CLOUD_NEEDS_HTTPS)
+            (hosted.status_code, hosted.json()['detail']),
+            (422, private_reach.refusal(private_reach.NEVER, 'localhost')),
         )

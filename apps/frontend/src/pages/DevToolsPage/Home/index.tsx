@@ -9,9 +9,8 @@ import { CreateStreamModal } from './CreateStreamModal'
 
 // The STREAMS page — the stream-cards grid and nothing else. It carried the omnibox and
 // the pinned General chats until General chat became its own rail item and the landing:
-// those went with the chat pane, and this page no longer touches the General lane at all
-// (docs/private/GENERAL_CHAT_SPLIT_PLAN.md §3). See docs/private/STREAMS_UX_REDESIGN_PLAN.md §3
-// and docs/mocks/streams-ux-mock.html (the fidelity contract) for the cards themselves.
+// those went with the chat pane, and this page no longer touches the General lane at all.
+// See docs/mocks/streams-ux-mock.html (the fidelity contract) for the cards themselves.
 export default function Home({
   projectId,
   streams,

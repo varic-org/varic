@@ -29,7 +29,7 @@ def next_merge_op(request, caps: str | None = None):
     """Claim a pending Stream merge operation (sync or ship). Serialized via advisory lock.
     Ship is fully serialized project-wide (at most one ship leased at a time — the merge
     queue); syncs for different streams can run concurrently. Leased for 15 min; an expired
-    lease is reclaimable. See docs/private/STREAMS_PLAN.md + RUNNER_SETUP.md.
+    lease is reclaimable.
 
     FB-27/FB-30: merge-ops are where the destructive git lives (rebase, ff-move of a ref), so a
     stream on a user-owned branch is withheld from any runner that hasn't advertised

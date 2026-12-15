@@ -1,4 +1,4 @@
-# Memory-bench fixtures (Slice 6, docs/private/QM_SLICE_6_MEMORY_BENCH.md)
+# Memory-bench fixtures (Slice 6)
 
 Each fixture = one project's corpus of finished tickets, replayed through the
 runner's REAL capture path and judged on three axes.

@@ -14,6 +14,8 @@ PartOf=docker.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# VARIC_PRIVATE_ALLOW (R797): the private ranges a cage may reach. `-`: no file, no list.
+EnvironmentFile=-/etc/varic-host/host.env
 ExecStart=/usr/local/sbin/varic-cage-egress
 
 [Install]

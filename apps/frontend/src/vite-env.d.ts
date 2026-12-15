@@ -102,7 +102,8 @@ interface VaricBridge {
   // cookie or token. `at`: offline, the team's last answer and when. Absent on a shell older
   // than contract 20; 'endpoint' and 'endpointRun' need 21, 'teamHarnesses' 22. 'slack' (the
   // Cloud Slack connection's status) answers an error on an older shell: the page says so.
-  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages' | 'slack',
+  // 'serverNetwork' (Settings › About, admins): an error on an older shell or for a non-admin.
+  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages' | 'slack' | 'serverNetwork',
     id?: string, after?: number) => Promise<{
     signedIn: boolean
     rows?: unknown[]
@@ -185,6 +186,7 @@ interface Window {
   /** The local pages the desktop shell hands back from its hosted view (cloud-preload.js). */
   varicCloudHandsBack?: readonly string[]
   // /config.js (public/config.js; the web image rewrites it at start). See runnerStatus.isWebOperatorHost
-  // and runnerStatus.isTrialServer; `desktopReleases`: utils/serverDownload.releasesBase.
-  __VARIC_CONFIG__?: { webOperator?: boolean; trial?: boolean; desktopReleases?: string }
+  // and runnerStatus.isTrialServer; `desktopReleases`: utils/serverDownload.releasesBase; `desktopScheme`:
+  // utils/openInApp.appScheme.
+  __VARIC_CONFIG__?: { webOperator?: boolean; trial?: boolean; desktopReleases?: string; desktopScheme?: string }
 }

@@ -9,7 +9,7 @@
 # "Done" must mean RAN AND PASSED — not "the code looks right". Each check boots
 # the real local stack against a throwaway fixture repo and asserts OUTCOMES (which
 # branch moved, which tickets ran), never `200 OK`. Any red => exit 1 => do not ship.
-# See docs/private/VERIFICATION_GATE_PLAN.md.
+#
 #
 # Checks:
 #   - requirement registry audit         STRICT bookkeeping: docs/requirements/* vs the real
@@ -414,7 +414,7 @@ fi
 
 # One line a contributor can paste into the PR template, and a maintainer can read at a glance:
 # verdict, the commit it ran on (+dirty when the tree had uncommitted changes), when. Not proof —
-# the maintainers' pipeline runs the gate again on import — but it says which bytes were tried.
+# a maintainer runs the full pipeline again before merging — but it says which bytes were tried.
 SUMMARY_SHA=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
 [ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] || SUMMARY_SHA="$SUMMARY_SHA+dirty"
 SUMMARY_WHEN=$(date -u +%Y-%m-%dT%H:%MZ)

@@ -1,5 +1,4 @@
-"""Django adapter for the product-intent knowledge base (§2.4 of
-docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md).
+"""Django adapter for the product-intent knowledge base.
 
 The KB carries what only the maintainer knows: what the product is, who uses it, scale,
 business constraints, deliberate non-goals. Codebase conventions belong in the rulebook;

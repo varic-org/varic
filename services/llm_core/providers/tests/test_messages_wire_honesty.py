@@ -1,5 +1,5 @@
 """A reply on the Messages wire is read for what it says — the Phase 0 half of the endpoint
-plan (docs/private/ENDPOINT_PLAN.md §4, ledger D2 · D4 · D5 · D6).
+plan (ledger D2 · D4 · D5 · D6).
 
 Every case here was first met on a real server, not invented: a shim that emits a
 `tool_use` block with no `id`; a reasoning model that spends the whole `max_tokens` on

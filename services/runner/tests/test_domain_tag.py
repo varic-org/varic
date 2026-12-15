@@ -1,6 +1,6 @@
 """_domain_tag — the computed, non-authoritative domain label stamped at completion.
 
-Spec: docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.3 (D4). Bucket the run's touched paths by
+Spec: D4. Bucket the run's touched paths by
 top-level monorepo dir; ≥2 buckets each holding ≥25% → 'mixed'; nothing recognisable → ''.
 Pure function — paths in, tag out — so the contract is testable without a run.
 """

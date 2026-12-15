@@ -100,7 +100,7 @@ function conflictBody(err: unknown): PlanConflict | null {
   }
 }
 
-// Exported from a trailing block rather than by putting `export` on the declarations,
+// Exported in a trailing block rather than by putting `export` on the declarations,
 // so each body stays byte-identical to what the compiler-API guard captured — the
 // shape WorkflowsTab/context.ts uses.
 export { BUILD_DIRTY_REASON, conflictBody, conflictHeading, degradedCopy, RESTORE_TITLE }

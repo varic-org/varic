@@ -1,4 +1,4 @@
-"""Codex CLI runtime adapter (Slice 8, docs/private/QM_SLICE_8_CODEX.md). MERGED DARK:
+"""Codex CLI runtime adapter (Slice 8). MERGED DARK:
 nothing routes here until the C1 go/no-go spike and the D12 parity gate pass;
 a missing binary is a clean 'runtime unavailable', never a crash.
 

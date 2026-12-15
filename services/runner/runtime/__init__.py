@@ -1,9 +1,9 @@
-"""The runtime seam (Slice 1, docs/private/QM_SLICE_1_RUNTIME_SEAM.md).
+"""The runtime seam (Slice 1).
 
 One interface between the runner's stages and whatever agent CLI executes them.
 Shape ported from yc-software/qm src/harness/harness.ts (MIT): a runtime DECLARES
 its capabilities on a frozen profile and callers ask the profile — nobody branches
-on a runtime id (the D7 invariant in docs/private/MULTI_RUNTIME_HARNESS_PLAN.md). Optional
+on a runtime id (the D7 invariant). Optional
 behaviour is an absent capability, never a stub that raises.
 
 Resolution rules (ported from qm's harness-router): an EXPLICITLY requested

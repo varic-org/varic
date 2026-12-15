@@ -1,9 +1,9 @@
 # Build context is the REPO ROOT (compose: context ., dockerfile services/backend/…)
 # so the shared service libraries are copied next to the app — the
 # structural reason the old backend-dir context forced byte-copied preview code
-# (Phase E dedup, docs/private/CLICKABLE_TWIN_PLAN.md §E). The frontend/nginx image in the
+# (Phase E dedup). The frontend/nginx image in the
 # same compose already builds from root.
-# ── P3b B1: the vendor-CLI layer (docs/private/P3B_ROUTE_B_PLAN.md) ──────────────────────
+# ── P3b B1: the vendor-CLI layer ──────────────────────
 # Pins come from infra/scripts/cli_versions.env — THE one home, shared with the
 # runner boxes and the desktop app, so a ticket cannot behave differently depending
 # on where it ran. Each CLI must report its pin or the build fails. Built in a node

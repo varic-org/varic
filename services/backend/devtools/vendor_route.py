@@ -70,12 +70,12 @@ def _plane(project) -> str:
     """The plane a server is dialled from: the project's; with no project (a workspace's
     chat or agent), this backend's -- the desktop app reaches a server on the person's own
     network exactly as a project on this computer does."""
-    if project is not None:
-        return getattr(project, 'execution_mode', '') or ''
     from credentials_core import LOCAL
 
     from . import local_box
 
+    if project is not None:
+        return local_box.dial_plane(project)
     return LOCAL if local_box.on_this_computer() else ''
 
 

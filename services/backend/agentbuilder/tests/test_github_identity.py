@@ -1,4 +1,4 @@
-"""GitHub identity + diagnosability on the CLOUD host (docs/private/GITHUB_IDENTITY_PLAN.md).
+"""GitHub identity + diagnosability on the CLOUD host.
 
 Mirror of the local `services/orchestrator/tests/test_github_identity_*.py` family. Two
 Phase-0 claims and one Phase-1 claim:

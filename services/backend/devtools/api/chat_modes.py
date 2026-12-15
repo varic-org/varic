@@ -18,8 +18,8 @@ import plans_core as _plans_core
 # are seeded by migration 0073 and read-only; customs belong to the request user.
 # The runner receives the RESOLVED harness dict on the claim (see _harness_config).
 # The only model ids a harness may reference. Loaded from the GENERATED catalog
-# module (source of truth: services/model_catalog.json — Slice 3 of
-# docs/private/QM_ADOPTION_PLAN.md); the old hand-maintained lockstep with the
+# module (source of truth: services/model_catalog.json — Slice 3);
+# the old hand-maintained lockstep with the
 # orchestrator's copy is now enforced by gen_model_catalog.py --check in tests.
 # Same (id, label) tuple shape as before — API responses are byte-identical.
 # Cloud-side provider resolution (parity §5.1). The rows live in the DB here; this

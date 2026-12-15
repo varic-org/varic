@@ -12,7 +12,7 @@ const path = require('path');
 const server = require('../lib/server');
 const { withOtaUrls } = require('../lib/environments');
 
-const CLOUD = withOtaUrls('production', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: '' });
+const LANE = withOtaUrls('uat', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: 'UAT' });
 const ACME = 'https://varic.acme.com';
 
 function base(t) {
@@ -79,20 +79,20 @@ test('a packaged app ignores a loopback server.json and an MDM value naming this
   server.remember(dir, 'http://localhost:5495', 'chooser');
   server.remember(dir, ACME, 'link');
   server.remember(dir, 'http://localhost:5495', 'chooser');
-  const packaged = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const packaged = server.resolve({ baseDir: dir, fallback: LANE });
   assert.equal(packaged.origin, 'https://app.varic.example');
   assert.deepEqual(server.list(dir, packaged).map((s) => s.origin), ['https://app.varic.example', ACME]);
-  const dev = server.resolve({ baseDir: dir, fallback: CLOUD, packaged: false });
+  const dev = server.resolve({ baseDir: dir, fallback: LANE, packaged: false });
   assert.equal(dev.origin, 'http://localhost:5495');
-  assert.equal(server.resolve({ baseDir: dir, fallback: CLOUD, managed: 'https://localhost' }).origin, null);
+  assert.equal(server.resolve({ baseDir: dir, fallback: LANE, managed: 'https://localhost' }).origin, null);
 });
 
 // ── resolution ──────────────────────────────────────────────────────────────
 
 test('nothing chosen: the build\'s default, its own row whole (its OTA feed included)', (t) => {
-  const row = server.resolve({ baseDir: base(t), fallback: CLOUD });
+  const row = server.resolve({ baseDir: base(t), fallback: LANE });
   assert.equal(row.origin, 'https://app.varic.example');
-  assert.equal(row.apiUrl, CLOUD.apiUrl);
+  assert.equal(row.apiUrl, LANE.apiUrl);
   assert.equal(row.uiManifestUrl, 'https://varic.example/desktop/ui-manifest.json');
   assert.equal(row.downloadPageUrl, 'https://varic.example/desktop/');
   assert.deepEqual([row.isDefault, row.locked, row.via], [true, false, 'default']);
@@ -101,7 +101,7 @@ test('nothing chosen: the build\'s default, its own row whole (its OTA feed incl
 test('a stored choice wins over the default, and its updates come from that server', (t) => {
   const dir = base(t);
   server.remember(dir, ACME, 'link');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
   assert.equal(row.origin, ACME);
   assert.equal(row.apiUrl, ACME);
   assert.equal(row.host, 'varic.acme.com');
@@ -115,19 +115,19 @@ test('a stored choice wins over the default, and its updates come from that serv
 test("a company server's app feed is Varic's release of exactly that server's version", (t) => {
   const dir = base(t);
   server.remember(dir, ACME, 'link');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
   assert.equal(server.shellFeed(row, '0.2.47'), 'https://varic.example/desktop/v/0.2.47/shell-manifest.json');
   assert.equal(server.shellFeed(row, '0.3.0-rc.1'), 'https://varic.example/desktop/v/0.3.0-rc.1/shell-manifest.json');
   for (const v of [null, '', 'latest', '0.2', '../0.2.47', '0.2.47/../../x']) assert.equal(server.shellFeed(row, v), null, String(v));
   assert.equal(server.shellFeed({ ...row, releasesBase: 'http://varic.example/desktop' }, '0.2.47'), null, 'never a plain-http feed');
-  const cloud = server.resolve({ baseDir: base(t), fallback: CLOUD });
+  const cloud = server.resolve({ baseDir: base(t), fallback: LANE });
   assert.equal(server.shellFeed(cloud, '0.2.47'), 'https://varic.example/desktop/shell-manifest.json', 'the default keeps its own feed');
 });
 
 test('MDM wins over everything and locks the server', (t) => {
   const dir = base(t);
   server.remember(dir, 'https://other.example', 'link');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD, managed: ACME });
+  const row = server.resolve({ baseDir: dir, fallback: LANE, managed: ACME });
   assert.equal(row.origin, ACME);
   assert.deepEqual([row.locked, row.via], [true, 'mdm']);
 });
@@ -136,20 +136,20 @@ test('a bad stored value is logged and skipped, never half-used', (t) => {
   const dir = base(t);
   store(dir, { origin: 'http://varic.acme.com' });
   const logs = [];
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD, log: (l) => logs.push(l) });
+  const row = server.resolve({ baseDir: dir, fallback: LANE, log: (l) => logs.push(l) });
   assert.equal(row.origin, 'https://app.varic.example');
   assert.equal(row.locked, false);
   assert.equal(logs.length, 1);
   for (const junk of ['{not json', '[]', 'null', '"x"']) {
     fs.writeFileSync(path.join(dir, server.FILE), junk);
-    assert.equal(server.resolve({ baseDir: dir, fallback: CLOUD }).origin, 'https://app.varic.example', junk);
+    assert.equal(server.resolve({ baseDir: dir, fallback: LANE }).origin, 'https://app.varic.example', junk);
   }
 });
 
 // An administrator's spelling is made canonical before it is checked.
 test('MDM: a trailing slash, upper case or a default port is the same server, locked', (t) => {
   for (const spelling of ['https://varic.acme.com/', 'https://Varic.ACME.com', 'https://varic.acme.com:443', '  https://varic.acme.com  ']) {
-    const row = server.resolve({ baseDir: base(t), fallback: CLOUD, managed: spelling });
+    const row = server.resolve({ baseDir: base(t), fallback: LANE, managed: spelling });
     assert.deepEqual([row.origin, row.apiUrl, row.locked, row.via], [ACME, ACME, true, 'mdm'], spelling);
   }
   assert.equal(server.canonical('https://x:443'), 'https://x');
@@ -161,17 +161,17 @@ test('MDM: a value that is set but not a server is an error, locked, with no fal
     const dir = base(t);
     server.remember(dir, 'https://other.example', 'link');
     const logs = [];
-    const row = server.resolve({ baseDir: dir, fallback: CLOUD, managed: garbage, log: (l) => logs.push(l) });
+    const row = server.resolve({ baseDir: dir, fallback: LANE, managed: garbage, log: (l) => logs.push(l) });
     assert.deepEqual([row.origin, row.apiUrl, row.locked, row.via, row.isDefault], [null, null, true, 'mdm', false], garbage);
     assert.equal(row.uiManifestUrl, null, 'no update feed');
     assert.match(row.error, /Your organisation set this app's server to .* not an https server address/);
     assert.equal(logs.length, 1);
-    assert.deepEqual(server.describe(row), { origin: null, host: '', isCloud: false, locked: true, error: row.error });
+    assert.deepEqual(server.describe(row), { origin: null, host: '', locked: true, error: row.error });
     const res = await server.switchTo('https://other.example', { baseDir: dir, server: row, dialog: null, win: null, relaunch: () => assert.fail('relaunched') });
     assert.match(res.error, /organisation manages/);
   }
   // Blank is "not set".
-  assert.equal(server.resolve({ baseDir: base(t), fallback: CLOUD, managed: '   ' }).locked, false);
+  assert.equal(server.resolve({ baseDir: base(t), fallback: LANE, managed: '   ' }).locked, false);
 });
 
 test('the window shows the MDM sentence where it would show the https refusal', () => {
@@ -186,22 +186,23 @@ test('an MDM server is kept in the history, so it can be switched back to once t
   server.recordUsed(dir, ACME, new Date('2026-10-01T00:00:00Z'));
   server.recordUsed(dir, ACME);
   assert.equal(server.readStore(dir).origin, 'https://other.example', 'not chosen');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
   assert.deepEqual(server.list(dir, row).map((s) => s.origin), ['https://other.example', ACME, 'https://app.varic.example']);
   assert.match(fs.readFileSync(require.resolve('../main.js'), 'utf8'), /if \(SERVER\.via === 'mdm' && SERVER\.origin\) server\.recordUsed\(BASE_DIR, SERVER\.origin\);/);
 });
 
-// "Varic Cloud" is the production server's name only.
-test('a dev or UAT build\'s default is named by its host, not "Varic Cloud"', (t) => {
-  const uat = withOtaUrls('uat', { apiUrl: 'https://uat.varic.example', otaBase: null, label: 'UAT' });
-  const row = server.resolve({ baseDir: base(t), fallback: uat });
-  assert.deepEqual([row.isDefault, row.isCloud, row.cloudOrigin], [true, false, null]);
-  assert.equal(server.describe(row).isCloud, false);
-  assert.equal(server.resolve({ baseDir: base(t), fallback: CLOUD }).isCloud, true);
+// A server is named by its host, whichever lane built the app.
+test('every server is named by its host: no row, list entry or page fact names a kind of server', (t) => {
+  const row = server.resolve({ baseDir: base(t), fallback: LANE });
+  for (const key of ['isCloud', 'cloudOrigin']) assert.ok(!(key in row), key);
+  assert.ok(!('isCloud' in server.describe(row)));
+  assert.equal(server.nameOf(row.origin, row), 'app.varic.example');
+  assert.equal(server.CLOUD, undefined);
+  assert.doesNotMatch(fs.readFileSync(require.resolve('../lib/server.js'), 'utf8'), /Varic Cloud/);
 });
 
 test('the server\'s apiUrl is its canonical origin, whatever the lane spelled', (t) => {
-  const lane = { ...CLOUD, apiUrl: 'https://app.varic.example/' };
+  const lane = { ...LANE, apiUrl: 'https://app.varic.example/' };
   const row = server.resolve({ baseDir: base(t), fallback: lane });
   assert.equal(row.apiUrl, 'https://app.varic.example');
   assert.equal(row.defaultOrigin, 'https://app.varic.example');
@@ -212,7 +213,7 @@ test('no environment variable names the server', (t) => {
   const before = { ...process.env };
   Object.assign(process.env, { VARIC_URL: ACME, VARIC_SERVER: ACME, VARIC_API_URL: ACME });
   t.after(() => { for (const k of ['VARIC_URL', 'VARIC_SERVER', 'VARIC_API_URL']) if (!(k in before)) delete process.env[k]; });
-  assert.equal(server.resolve({ baseDir: base(t), fallback: CLOUD }).origin, 'https://app.varic.example');
+  assert.equal(server.resolve({ baseDir: base(t), fallback: LANE }).origin, 'https://app.varic.example');
   const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
   assert.match(main, /server\.resolve\(\{ baseDir: BASE_DIR, fallback: LANE, managed: MANAGED, packaged: app\.isPackaged, log: console\.warn \}\)/);
 });
@@ -225,11 +226,11 @@ test('the list: current first, the default always there and marked, hidden ones 
   server.remember(dir, ACME, 'link', new Date('2026-10-03T00:00:00Z'));
   const stored = server.readStore(dir);
   store(dir, { ...stored, servers: [...stored.servers, { origin: 'https://gone.example', at: 'x', hidden: true }, { origin: 'http://bad.example' }] });
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
   assert.deepEqual(server.list(dir, row), [
-    { origin: ACME, host: 'varic.acme.com', isCloud: false, current: true, isDefault: false, at: '2026-10-03T00:00:00.000Z' },
-    { origin: 'https://beta.example', host: 'beta.example', isCloud: false, current: false, isDefault: false, at: '2026-09-12T00:00:00.000Z' },
-    { origin: 'https://app.varic.example', host: 'app.varic.example', isCloud: true, current: false, isDefault: true, at: null },
+    { origin: ACME, host: 'varic.acme.com', current: true, isDefault: false, at: '2026-10-03T00:00:00.000Z' },
+    { origin: 'https://beta.example', host: 'beta.example', current: false, isDefault: false, at: '2026-09-12T00:00:00.000Z' },
+    { origin: 'https://app.varic.example', host: 'app.varic.example', current: false, isDefault: true, at: null },
   ]);
 });
 
@@ -245,11 +246,11 @@ test('the list hands the page only checked fields; a malformed entry is dropped'
       null, 'https://string.example', 42, { origin: { toString: () => ACME } }, { at: 'no origin' },
     ],
   });
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
   assert.deepEqual(server.list(dir, row), [
-    { origin: ACME, host: 'varic.acme.com', isCloud: false, current: true, isDefault: false, at: null },
-    { origin: 'https://beta.example', host: 'beta.example', isCloud: false, current: false, isDefault: false, at: null },
-    { origin: 'https://app.varic.example', host: 'app.varic.example', isCloud: true, current: false, isDefault: true, at: null },
+    { origin: ACME, host: 'varic.acme.com', current: true, isDefault: false, at: null },
+    { origin: 'https://beta.example', host: 'beta.example', current: false, isDefault: false, at: null },
+    { origin: 'https://app.varic.example', host: 'app.varic.example', current: false, isDefault: true, at: null },
   ]);
   // A remember rewrites the history clean.
   server.remember(dir, 'https://beta.example', 'switch', new Date('2026-10-05T00:00:00Z'));
@@ -274,8 +275,8 @@ test('server.json holds the choice and the history, and is written whole', (t) =
 });
 
 test('what the page is told: the origin and the facts, nothing else', (t) => {
-  const row = server.resolve({ baseDir: base(t), fallback: CLOUD });
-  assert.deepEqual(server.describe(row), { origin: 'https://app.varic.example', host: 'app.varic.example', isCloud: true, locked: false });
+  const row = server.resolve({ baseDir: base(t), fallback: LANE });
+  assert.deepEqual(server.describe(row), { origin: 'https://app.varic.example', host: 'app.varic.example', locked: false });
 });
 
 // ── the switch ──────────────────────────────────────────────────────────────
@@ -288,7 +289,7 @@ function switching(t, { response = 1, managed = '' } = {}) {
   const relaunched = [];
   const deps = {
     baseDir: dir,
-    server: server.resolve({ baseDir: dir, fallback: CLOUD, managed }),
+    server: server.resolve({ baseDir: dir, fallback: LANE, managed }),
     dialog: { showMessageBox: async (win, opts) => { asked.push([win, opts]); return { response }; } },
     win: { id: 'main' },
     relaunch: () => relaunched.push(true),
@@ -306,7 +307,7 @@ test('a switch asks natively, Cancel the default, then writes the choice and rel
   assert.equal(opts.cancelId, 0);
   assert.equal(opts.message, 'Switch to varic.acme.com?');
   assert.ok(opts.detail.startsWith(`${ACME}\n`), 'the full origin, first');
-  assert.match(opts.detail, /Your Varic Cloud data stays on this computer/);
+  assert.match(opts.detail, /Your app\.varic\.example data stays on this computer/);
   assert.equal(relaunched.length, 1);
   assert.equal(server.readStore(dir).origin, ACME);
 });
@@ -413,13 +414,14 @@ test('a relaunch drops any varic: link from the arguments and keeps the rest', (
     ['.', '--remote-debugging-port=9333', '--flag'],
   );
   assert.deepEqual(server.relaunchArgs(['/Apps/Varic']), []);
+  assert.deepEqual(server.relaunchArgs(['/Apps/Varic UAT', 'varic-uat://open?project_id=3', 'VARIC-UAT:connect?server=x', '--varic-x']), ['--varic-x']);
   assert.match(fs.readFileSync(require.resolve('../main.js'), 'utf8'), /app\.relaunch\(\{ args: server\.relaunchArgs\(process\.argv\) \}\)/);
 });
 
 // A policy that is there but cannot be read locks like a bad one, on the fixed no-server profile.
 test('an unreadable managed setting is locked, on no server', (t) => {
   const { UNREADABLE } = require('../lib/server-mdm');
-  const row = server.resolve({ baseDir: base(t), fallback: CLOUD, managed: UNREADABLE });
+  const row = server.resolve({ baseDir: base(t), fallback: LANE, managed: UNREADABLE });
   assert.deepEqual([row.origin, row.locked, row.via], [null, true, 'mdm']);
   assert.match(row.error, /not an https server address/);
   const { serverDir, isServerDir } = require('../lib/devdata');
@@ -437,12 +439,12 @@ test('forget hides a server used before; choosing it again shows it again', (t) 
   const dir = base(t);
   server.remember(dir, 'https://beta.example', 'link', new Date('2026-09-12T00:00:00Z'));
   server.remember(dir, ACME, 'link', new Date('2026-10-03T00:00:00Z'));
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
   assert.deepEqual(server.forget(dir, row, 'https://beta.example'), { ok: true });
   assert.deepEqual(server.list(dir, row).map((s) => s.origin), [ACME, 'https://app.varic.example']);
   assert.equal(server.readStore(dir).origin, ACME, 'the choice is untouched');
   server.remember(dir, 'https://beta.example', 'switch');
-  assert.ok(server.list(dir, server.resolve({ baseDir: dir, fallback: CLOUD })).some((s) => s.origin === 'https://beta.example'));
+  assert.ok(server.list(dir, server.resolve({ baseDir: dir, fallback: LANE })).some((s) => s.origin === 'https://beta.example'));
 });
 
 test('forget refuses the current, the default, an unknown server and any under MDM, and writes nothing', (t) => {
@@ -450,8 +452,8 @@ test('forget refuses the current, the default, an unknown server and any under M
   server.remember(dir, 'https://beta.example', 'link');
   server.remember(dir, ACME, 'link');
   const before = fs.readFileSync(path.join(dir, server.FILE), 'utf8');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD });
-  const locked = server.resolve({ baseDir: dir, fallback: CLOUD, managed: ACME });
+  const row = server.resolve({ baseDir: dir, fallback: LANE });
+  const locked = server.resolve({ baseDir: dir, fallback: LANE, managed: ACME });
   assert.deepEqual(server.forget(dir, row, ACME), { ok: false, error: "You're using this server." });
   assert.deepEqual(server.forget(dir, row, 'https://app.varic.example'), { ok: false, error: 'This server is always listed.' });
   assert.deepEqual(server.forget(dir, row, 'https://never.example'), { ok: false, error: 'That is not a server this app has used.' });

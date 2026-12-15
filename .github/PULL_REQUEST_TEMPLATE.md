@@ -9,10 +9,8 @@
 
 ## Gates
 
-- [ ] **CI is green.** On the public repository that is the *quick checks* workflow, on every
-      push. In the maintainers' repository the full pipeline runs once a maintainer puts the
-      **`ready`** label on the PR — a later push does not re-trigger it, the label is removed
-      and added back.
+- [ ] **CI is green** — the *quick checks* workflow, on every push. A maintainer runs the full
+      pipeline before merging.
 - [ ] `npm run check` and `ruff check .` pass locally.
 - [ ] **Preflight ran on what I pushed** (`infra/scripts/preflight-docker.sh`), required for any
       change under `apps/` or `services/`. Its last line, pasted:

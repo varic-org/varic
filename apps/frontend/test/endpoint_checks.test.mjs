@@ -31,7 +31,7 @@ const row = (id, status, more = {}) => ({
 const run = (more = {}) => ({
   run_id: 'r', state: 'done', seq: 0, tested_model: 'qwen3:8b', requested_model: 'qwen3:8b',
   rows: [], error: '', verdict: 'ready', blocking: [], unfinished: [], unconfirmed: [], warnings: [], models: [], embedding_models: [],
-  needs_model: false, requests: 31, min_window: 10000, wire: 'messages', queued_s: 0, note: '', ...more,
+  needs_model: false, requests: 31, min_window: 10000, wire: 'messages', queued_s: 0, note: '', http_note: '', ...more,
 })
 
 test('rows merge by id, idempotently and in seq order, whatever order pages arrive in', () => {

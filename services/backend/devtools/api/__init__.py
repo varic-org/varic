@@ -363,6 +363,7 @@ from . import integrations_catalog as api_integrations_catalog  # noqa: E402, F4
 from . import setup  # noqa: E402, F401  (route module: import registers its routes)
 from . import host as api_host  # noqa: E402, F401
 from . import host_work as api_host_work  # noqa: E402, F401
+from . import server_network as api_server_network  # noqa: E402, F401
 from . import readiness as api_readiness  # noqa: E402, F401
 from . import box_move as api_box_move  # noqa: E402, F401
 from . import this_computer as api_this_computer  # noqa: E402, F401

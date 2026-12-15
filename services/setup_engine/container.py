@@ -4,7 +4,7 @@
 object above it plus the single `run_argv` every caller uses, so "the cage" is one list
 built in one place rather than a shape each caller assembles from the same parts.
 
-**Docker and podman are BOTH first class.** Measured on varic-hetzner 2026-09-24, plain
+**Docker and podman are BOTH first class.** Measured on an Ubuntu 22.04 worker box 2026-09-24, plain
 docker with no podman and no gVisor: a `node:18` container built a project on a `node:20`
 host and left the host's node, python and apt untouched. That is the whole product promise
 -- environment hygiene, not containment of hostile code -- so requiring podman or gVisor

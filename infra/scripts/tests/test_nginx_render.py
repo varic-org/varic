@@ -91,7 +91,9 @@ VARIC_AI_443 = (
     ('/etc/letsencrypt/live/varic.ai/fullchain.pem', '/etc/letsencrypt/live/varic.ai/privkey.pem'),
     BOX_CHANNEL + OTA + ('= /download',),
 )
+APP_VARIC_AI_80 = (('80',), ('app.varic.ai',), (), ACME)  # :443 in test_release_feeds.py
 VARIC_PROD = app_vhost('uat.varic.ai') | {CONTROL_80, CONTROL_443, VARIC_AI_80, VARIC_AI_443}
+VARIC_PROD |= {APP_VARIC_AI_80}
 
 
 # ── a minimal nginx parser: enough to walk server/location blocks ──────────────────────────
@@ -258,6 +260,7 @@ class VaricProdRender(unittest.TestCase):
                 CONTROL_443,
                 VARIC_AI_80,
                 VARIC_AI_443,
+                APP_VARIC_AI_80,
             },
         )
 
@@ -396,6 +399,7 @@ class ComposeMounts(unittest.TestCase):
     #: for box-releases: the box bundle now ships inside the web image.
     VARIC_DATA = {
         ('/opt/maestro/desktop-releases', '/usr/share/nginx/desktop'),
+        ('/opt/maestro/desktop-public', '/usr/share/nginx/desktop-public'),
         ('/opt/maestro/coming-soon', '/usr/share/nginx/coming-soon'),
         ('/opt/maestro/vhosts.d', '/etc/nginx/vhosts.d'),
         ('/opt/maestro/sites', '/usr/share/nginx/sites'),
@@ -455,6 +459,7 @@ class ComposeMounts(unittest.TestCase):
                 'VARIC_WEB_OPERATOR': '',
                 'VARIC_TRIAL': '',
                 'VARIC_DESKTOP_RELEASES_URL': '',
+                'VARIC_DESKTOP_SCHEME': '',
             },
         )
 

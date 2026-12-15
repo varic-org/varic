@@ -15,7 +15,7 @@ import { axiosMessage, extractError } from '../../utils/apiError'
 import type { PlanConflict } from './planPaneCopy'
 
 /**
- * The plan pane (docs/private/CHAT_MODES_V1_PLAN.md §5). A right-side pane in the SAME
+ * The plan pane. A right-side pane in the SAME
  * slot mechanism ChangesPanel uses — appended last in DevToolsPage's fixed-slot
  * body so opening it never shifts a sibling and nothing remounts — and it borrows
  * ChangesPanel's header grammar (breadcrumb bar, close IconButton).

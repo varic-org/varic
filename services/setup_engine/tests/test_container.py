@@ -10,7 +10,7 @@ Every assertion here is backed by a LIVE measurement, not by a preference:
     by project instead, a second worktree of the same repo overwrites the first and every
     path in the engine has to be rewritten to unpick it. N>1 stays a config change only
     while this holds.
-  * **`--user <uid>:<gid>`** -- measured on varic-hetzner 2026-09-24: rootful docker writes
+  * **`--user <uid>:<gid>`** -- measured on an Ubuntu 22.04 worker box 2026-09-24: rootful docker writes
     `node_modules` into the bind-mounted workspace as ROOT. The non-root agent then cannot
     delete the worktree and the next run cannot write into it. It presents as a permissions
     bug days later. The Hetzner proof got away with it by luck (node:18's default uid).

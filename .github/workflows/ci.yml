@@ -1,19 +1,14 @@
-# Quick checks — the PUBLIC repository's CI.
-#
-# Where this file lives and why: in the maintainers' repository it sits at infra/oss/ci.yml,
-# where no workflow trigger can see it; oss_export.sh installs it as .github/workflows/ci.yml in
-# the public tree, in place of the maintainers' own ci.yml. That one runs on their machines, on a
-# label, with their secrets, and includes gates that need all three. None of that exists here.
+# Quick checks — CI for every pull request.
 #
 # What runs, on every pull request, on GitHub's free hosted runners, with a read-only token and
 # no secrets: lint, format, the file-size ceiling, the unit-test gate, and the frontend checks —
-# all inside the pinned preflight container (infra/scripts/preflight-docker.sh), the same box the
-# maintainers' CI uses, so a verdict here is the verdict they will get on import.
+# all inside the pinned preflight container (infra/scripts/preflight-docker.sh), so a verdict
+# here is the verdict you get on your own machine.
 #
 # NOT here, by design: the real-stack golden journeys (preflight.sh), the renderer sidecar check,
 # and the AI tests. Run preflight on your own machine before opening the PR and paste the summary
 # line it prints into the PR template (docs/CONTRIBUTING.md §2). A maintainer runs the whole
-# pipeline again when the PR is imported; a green run here means "worth importing", not "shipped".
+# pipeline before merging; a green run here means "ready for review", not "shipped".
 name: quick checks
 
 on:

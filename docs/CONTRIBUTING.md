@@ -60,15 +60,13 @@ Nothing here is advisory. Every one of these fails a PR.
 | `eslint` | pre-commit (staged `.ts/.tsx`) + CI `frontend` | — | Design-system bans. |
 | `tsc`, build, palettes | CI `frontend` | ~1m | All four TS projects, `strict`. |
 | `test_gate.py` | CI `tests` | ~15m | **Discovers** every test — 7,400+. |
-| `preflight.sh` | **your machine**, then the maintainers' CI | ~11m | Real-stack golden journeys. |
+| `preflight.sh` | **your machine**, then a maintainer's full run | ~11m | Real-stack golden journeys. |
 
-**Two repositories, one gate.** The public repository (`varic-org/varic`) is an export of the
-maintainers' one. On a public PR, CI is the **quick checks** workflow: the first four rows,
-on GitHub's hosted runners, on every push, with no secrets. It does **not** run `preflight`,
-the renderer check or the AI tests — those need the maintainers' machines and keys. A maintainer
-imports an accepted PR into their repository, where the full pipeline runs once more (there it
-waits for the `ready` label, which only they can add; a later push does not re-trigger it, the
-label is removed and added back). A green quick-checks run means *worth importing*, not *shipped*.
+**Quick checks, then the full pipeline.** On a PR, CI is the **quick checks** workflow: the
+first four rows, on GitHub's hosted runners, on every push, with no secrets. It does **not** run
+`preflight`, the renderer check or the AI tests — those need real machines and keys, so a
+maintainer runs the full pipeline before merging. Accepted PRs are reviewed and merged here,
+under your name. A green quick-checks run means *ready for review*, not *shipped*.
 
 ### Before you open a PR
 

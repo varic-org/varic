@@ -3,7 +3,7 @@
 Source of truth: services/model_catalog.json. Regenerate every checked-in copy:
     python3 infra/scripts/gen_model_catalog.py
 Drift between this file and the JSON fails the gate (--check).
-Slice 3 of docs/private/QM_ADOPTION_PLAN.md; helper shapes ported from yc-software/qm
+Helper shapes ported from yc-software/qm
 src/model/pi-models.ts (MIT). Pure stdlib.
 """
 import re

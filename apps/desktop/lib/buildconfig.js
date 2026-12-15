@@ -59,7 +59,8 @@ function resolveLane({ packaged, env = process.env, readBaked = readBakedLane } 
         + 'must run with VARIC_ENV set. Refusing to guess which backend to talk to.'
       );
     }
-    if (!baked.apiUrl) {
+    // Production alone has no server: it asks on first launch (lib/environments.js).
+    if (!baked.apiUrl && baked.env !== 'production') {
       throw new Error(
         `buildconfig: baked lane ${JSON.stringify(baked.env)} carries no API url — the build `
         + 'ran without its VARIC_LANE_* hosts. Refusing to guess which backend to talk to.'

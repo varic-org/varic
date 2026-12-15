@@ -3,8 +3,8 @@
 Twelve inline `anthropic.Anthropic(...)` constructions across nine files are what let
 the 2026-09-04 audit's wrong-vendor-spend family exist: every constructor is a place a
 credential can be spent, and a constructor everyone builds inline is a seam nobody can
-gate. They all route through `llm_core.providers.vendor_http` now (docs/private/ONE_MODEL_LAYER_PLAN.md
-P2), and this test is what keeps the count at zero — the same move
+gate. They all route through `llm_core.providers.vendor_http` now
+(P2), and this test is what keeps the count at zero — the same move
 `check_no_vendor_hosts.py` is proposed to make for hostnames in ON_PREM_PLAN §5.
 
 AST-based, not regex: a comment or docstring mentioning the class must not fail, and a

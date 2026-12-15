@@ -45,6 +45,22 @@ function signedPayload(manifest) {
   return `${manifest.ui_version}\n${manifest.contract_version}\n${manifest.sha256}`;
 }
 
+// THE LANE (R290). Each lane is its own app (Varic UAT, Varic) on its own feed, under ONE key,
+// so a signature alone cannot tell a production manifest from a uat one. The manifest names its
+// lane and `lane_sig` signs it as the first line: an app takes only its own lane's manifests,
+// and a stamp rewritten in transit breaks the signature. The second line names the channel (`ui`;
+// lib/shell-update.js signs `shell`), so a signature from one channel never verifies on the other.
+// `sig` (the payload above) is what apps
+// from before the lane verify; release-ui.mjs still writes it so they can update ONCE into a
+// lane-stamped build. No app of this version reads it.
+function signedLanePayload(manifest, lane) {
+  return `${lane}\nui\n${signedPayload(manifest)}`;
+}
+
+function verifyLaneSig(manifest, lane, pubKeyPem) {
+  return verifySig(signedLanePayload(manifest, lane), manifest.lane_sig, pubKeyPem);
+}
+
 function verifyManifestSig(manifest, pubKeyPem) {
   // Delegate the raw Ed25519 verify to the shared helper so the UI and shell
   // channels can never drift to different verify semantics. This channel owns
@@ -90,14 +106,41 @@ function readActiveVersion(cacheDir, fsImpl) {
   }
 }
 
-// Dotted numeric compare ('2026.06.22'). Missing segments treated as 0.
+// Dotted numeric compare ('2026.06.22'), semver pre-releases ordered as semver orders them: a
+// uat build `1.0.1-uat.7` is newer than `1.0.1-uat.6` and older than `1.0.2-uat.1` and than the
+// `1.0.1` production ships from it. Missing segments count as 0; `+build` metadata is ignored.
 function compareVersions(a, b) {
-  const as = String(a).split('.');
-  const bs = String(b).split('.');
+  const split = (v) => {
+    const text = String(v).split('+')[0];
+    const dash = text.indexOf('-');
+    return dash < 0 ? [text, null] : [text.slice(0, dash), text.slice(dash + 1)];
+  };
+  const [ac, ap] = split(a);
+  const [bc, bp] = split(b);
+  const as = ac.split('.');
+  const bs = bc.split('.');
   for (let i = 0; i < Math.max(as.length, bs.length); i++) {
     const x = Number(as[i] || 0);
     const y = Number(bs[i] || 0);
     if (x !== y) return x > y ? 1 : -1;
+  }
+  if (ap === bp) return 0;
+  if (ap === null) return 1;
+  if (bp === null) return -1;
+  const ai = ap.split('.');
+  const bi = bp.split('.');
+  for (let i = 0; i < Math.max(ai.length, bi.length); i++) {
+    if (ai[i] === undefined) return -1;
+    if (bi[i] === undefined) return 1;
+    const xn = /^\d+$/.test(ai[i]);
+    const yn = /^\d+$/.test(bi[i]);
+    if (xn && yn) {
+      if (Number(ai[i]) !== Number(bi[i])) return Number(ai[i]) > Number(bi[i]) ? 1 : -1;
+    } else if (xn !== yn) {
+      return xn ? -1 : 1;
+    } else if (ai[i] !== bi[i]) {
+      return ai[i] > bi[i] ? 1 : -1;
+    }
   }
   return 0;
 }
@@ -139,6 +182,7 @@ async function checkAndDownload({
   fsImpl = fs,
   pubKeyPem,
   pubKeyPath = DEFAULT_PUBKEY_PATH,
+  lane,
 }) {
   let tarballPath = null;
   let extractDir = null;
@@ -153,15 +197,21 @@ async function checkAndDownload({
       // fail-OPEN the contract gate below (NaN > x is false), so reject them here.
       !Number.isInteger(manifest.contract_version) ||
       typeof manifest.url !== 'string' ||
-      typeof manifest.sha256 !== 'string'
+      !/^[0-9a-f]{64}$/.test(manifest.sha256)
     ) {
       return { updated: false, reason: 'invalid manifest' };
+    }
+
+    // Another lane's manifest (or one from before the lane) is refused by name; the signature
+    // below binds the lane, so this only says why early. An app with no lane matches nothing.
+    if (!lane || manifest.lane !== lane) {
+      return { updated: false, reason: `lane mismatch: manifest ${JSON.stringify(manifest.lane)}, app ${lane}` };
     }
 
     // FIRST trust gate: authenticity. Reject before we trust ANY field (url,
     // contract, sha) — an unsigned/forged manifest controls all of them.
     const pubKey = loadPubKey({ pubKeyPem, pubKeyPath, fsImpl });
-    if (!verifyManifestSig(manifest, pubKey)) {
+    if (!verifyLaneSig(manifest, lane, pubKey)) {
       return { updated: false, reason: 'bad signature' };
     }
 
@@ -270,6 +320,7 @@ module.exports = {
   sha256File,
   defaultExtractFn,
   signedPayload,
+  signedLanePayload,
   verifyManifestSig,
   DEFAULT_PUBKEY_PATH,
 };

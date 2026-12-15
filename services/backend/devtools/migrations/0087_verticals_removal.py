@@ -1,4 +1,4 @@
-# Verticals removal + lane-scoped ticket identity (docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md).
+# Verticals removal + lane-scoped ticket identity.
 #
 # Verticals were a manually-curated, stale-prone taxonomy that duplicated what Streams
 # already express. D1 deletes them outright rather than hiding the shell; D11 takes a

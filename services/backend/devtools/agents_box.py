@@ -243,20 +243,33 @@ def spec(work: HostWork) -> dict:
         'source': turn.source,
         'prompt': prompt, 'fresh': fresh, 'background': (work.params or {}).get('background'),
         'history': [] if fresh else [{'prompt': t.prompt, 'final_text': t.final_text} for t in past],
-        'agent': fields, 'login': login, **_repo(project), 'folder': execution.folder(ctx),
+        'agent': fields, 'login': login, **_repo(project, agent, ctx), 'folder': execution.folder(ctx),
         'varic_tools': groups, 'memory': agent.memory, 'files': agents_slack_in.files(turn),
     }  # fmt: skip
 
 
-def _repo(project) -> dict:
-    """The repo a turn works in; none with no project (a scratch folder on the box: H8)."""
+def _repo(project, agent=None, ctx=None) -> dict:
+    """The repo a turn works in: the agent's first repo (Can touch > GitHub repos), else its
+    project's. None of either: a scratch folder on the box (H8)."""
     from .credresolve import github_token_for
 
-    if project is None:
-        return {'project_id': None, 'github_repo': '', 'default_branch': '', 'github_token': ''}
-    return {'project_id': project.id, 'github_repo': project.github_repo or '',
-            'default_branch': branch_truth.of(project),
-            'github_token': github_token_for(project) or ''}  # fmt: skip
+    none = {'project_id': project and project.id, 'github_repo': '', 'github_repos': [],
+            'default_branch': '', 'github_token': ''}  # fmt: skip
+    # a team's token reaches only its own projects' repos (`team_meant_for`)
+    mine = [
+        r for r in getattr(agent, 'repos', None) or [] if agents_github.team_meant_for(agent, [r])
+    ]
+    if not mine:
+        if project is None or getattr(agent, 'repos', None):
+            return none
+        return {**none, 'github_repo': project.github_repo or '',
+                'github_repos': [project.github_repo] * bool(project.github_repo),
+                'default_branch': branch_truth.of(project),
+                'github_token': github_token_for(project) or ''}  # fmt: skip
+    same = project is not None and mine[0].lower() == (project.github_repo or '').lower()
+    return {**none, 'github_repo': mine[0], 'github_repos': mine,
+            'github_token': agents_github.token(ctx),
+            'default_branch': branch_truth.of(project) if same else ''}  # fmt: skip
 
 
 def on_progress(work: HostWork, *, frames, fresh: bool, inbox_ack: int) -> list:

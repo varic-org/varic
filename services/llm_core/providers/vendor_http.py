@@ -1,4 +1,4 @@
-"""The one place a plane constructs a vendor HTTP client (docs/private/ONE_MODEL_LAYER_PLAN.md P2).
+"""The one place a plane constructs a vendor HTTP client.
 
 Before this module, the cloud backend built `anthropic.Anthropic(...)` in twelve places
 across nine files, and every one of the 2026-09-04 parity audit's wrong-vendor-spend

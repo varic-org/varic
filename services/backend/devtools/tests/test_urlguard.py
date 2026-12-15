@@ -1,4 +1,4 @@
-"""SSRF guard tests (docs/private/WEB_PREVIEW_PLAN.md §15.6 table, verbatim).
+"""SSRF guard tests (the §15.6 table, verbatim).
 
 `devtools.urlguard.socket.getaddrinfo` is patched everywhere — no network.
 Literal IPs must be screened WITHOUT DNS (the mock must stay uncalled).
@@ -200,3 +200,40 @@ class UrlGuardTests(SimpleTestCase):
     def test_canonical_host_empty_raises(self):
         with self.assertRaises(UrlGuardError):
             urlguard.canonical_host('   ')
+
+
+class OAuthEndpointOnAllowedHost(SimpleTestCase):
+    """R797: a source's sign-in may reach the operator's allowlist; an origin claim never does."""
+
+    def setUp(self):
+        from credentials_core import private_reach
+
+        self.reach = private_reach
+        for patcher in (
+            patch.object(private_reach, '_installed', private_reach.load('10.20.0.0/16', ())),
+            patch('devtools.urlguard.socket.getaddrinfo', return_value=_addrinfo('10.20.3.4')),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_sign_in_screen_pins_an_allowed_address(self):
+        self.assertEqual(
+            urlguard.resolve_and_screen('sso.corp.example', allowlist=True), ['10.20.3.4']
+        )
+
+    def test_an_unlisted_one_is_refused_by_code(self):
+        with self.assertRaises(UrlGuardError) as caught:
+            urlguard.resolve_and_screen('10.21.0.1', allowlist=True)
+        self.assertEqual(caught.exception.reason, self.reach.NOT_LISTED)
+
+    def test_the_strict_screen_and_origin_claims_ignore_the_list(self):
+        from ..origin_claim import refusal_copy
+
+        with self.assertRaises(UrlGuardError) as caught:
+            urlguard.resolve_and_screen('sso.corp.example')
+        self.assertEqual(caught.exception.reason, urlguard.INTERNAL)
+        with self.assertRaises(UrlGuardError) as claim:
+            validate_url('http://10.20.3.4:8000', resolve=False)
+        self.assertIn(
+            'http://localhost:8000', refusal_copy('http://10.20.3.4:8000', claim.exception)
+        )

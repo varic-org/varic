@@ -166,7 +166,7 @@ with sync_playwright() as pw:
 
         # ---- 2b. /open KEYED BY A TWIN — a LOCAL-plane build (round 2) -----------------
         # The extension links a local build as `twin=<cloud project id>`, never `project_id`
-        # (docs/private/EXTENSION_HANDOFF_PLAN.md, Round 2). The page forwards the query verbatim and
+        # (Round 2). The page forwards the query verbatim and
         # names the run; resolving the twin is the desktop's job, so the same fallback applies.
         page.goto(f'{APP}/open?twin=33&tab=workflows&run=42', wait_until='domcontentloaded')
         found = until(page, 'Taking you to Workflows, run #42.', 2000)

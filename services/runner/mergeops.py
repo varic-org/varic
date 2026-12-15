@@ -27,7 +27,7 @@ main = sys.modules['runner.main']
 # into main (Ship). Sync re-validates (build/test) and uses claude to combine genuinely
 # overlapping edits in plain language; irreducible conflicts are surfaced for the user.
 # All git runs with explicit `-C <dir>` (never the process cwd) and in a DEDICATED worktree
-# so the user's working checkout is never touched. See docs/private/STREAMS_PLAN.md, RUNNER_SETUP.md.
+# so the user's working checkout is never touched.
 # Validated end-to-end against real git + real `claude -p` in test_streams_merge.py.
 
 MERGE_POLL_INTERVAL = 12.0  # seconds; off the run-capacity lane

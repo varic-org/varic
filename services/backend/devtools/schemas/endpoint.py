@@ -112,3 +112,5 @@ class EndpointCheckRunOut(Schema):
     queued_s: int = 0
     # What the run is waiting on ("Your server is loading the model…"), '' when nothing.
     note: str = ''
+    # The server accepted a plain-http address to an allowed private host (R797 item 5).
+    http_note: str = ''

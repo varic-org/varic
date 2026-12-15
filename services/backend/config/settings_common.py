@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import ee  # the premium seam: absent capability unless VARIC_EE_PATH is set
+from . import plugins  # the plugin hook: absent capability unless VARIC_PLUGIN_PATH is set
 from .env import config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -27,7 +27,7 @@ for _name in VENDOR_KEY_ENV:
 
 # Shared-library import bootstrap:
 # lessons_core (docs/MEMORY_LOCAL_SPEC.md §S4.1) and knowledge_core (the product-intent KB
-# renderer + caps, docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.4). All live at services/<name> — SIBLINGS
+# renderer + caps). All live at services/<name> — SIBLINGS
 # of this backend package — so in the repo layout (manage.py / gunicorn / celery run from
 # services/backend) they aren't importable without help. Settings load first on every
 # Django entrypoint, so this is the single chokepoint: append the repo-layout parent
@@ -69,6 +69,25 @@ if VARIC_SIGNUP not in ('open', 'invite'):
 
     raise ImproperlyConfigured(f"VARIC_SIGNUP must be 'open' or 'invite', not {VARIC_SIGNUP!r}.")
 
+# R797: the private-network hosts this server may reach (`credentials_core.private_reach`) and
+# the public IP it connects out from (Settings › About), the operator's alone -- nothing in the
+# app sets them. A bad entry stops the server naming it. The database and Redis hosts are never
+# allowable.
+from credentials_core import private_reach as _reach  # noqa: E402
+
+try:
+    VARIC_PUBLIC_IP = _reach.public_ip(config(_reach.PUBLIC_IP_ENV, default=''))
+    _reach.install(
+        _reach.load(
+            config('VARIC_PRIVATE_ALLOW', default=''),
+            hosts=(config('POSTGRES_HOST', default=''), config('REDIS_HOST', default='')),
+        )
+    )
+except _reach.BadEntry as _exc:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(str(_exc)) from None
+
 # Boxes run a workspace's tickets and scans (`devtools/host_demand.py`). OFF: a box serves
 # setup only, and with the fleet gone nothing in the cloud runs a ticket.
 VARIC_BOX_EXECUTION = config('VARIC_BOX_EXECUTION', default=False, cast=bool)
@@ -103,9 +122,9 @@ SLACK_BOT_SCOPES = config(
     # removed from the doc, because the attachment path is shipped and tested; it rides the
     # same re-install `reactions:write` already needs.
     #
-    # Keep this list and the table in `docs/private/SLACK_APP_SETUP.md` in step, in BOTH directions
+    # Keep this list and the Slack app's documented scopes in step, in BOTH directions
     # — a permission we ask for and never document, and one we document and never ask for,
-    # are the same drift and that doc exists to stop it.
+    # are the same drift.
     default='app_mentions:read,chat:write,channels:history,groups:history,users:read,'
     'files:read,reactions:write,im:history,mpim:history,channels:read,groups:read,im:read,mpim:read',
 )
@@ -120,7 +139,7 @@ SLACK_OAUTH_SUCCESS_URL = config('SLACK_OAUTH_SUCCESS_URL', default='')
 
 # "Connect GitHub" — the GitHub App's OAuth (user-token) half. Empty client id/secret =
 # the flow is disabled and `/github/oauth/start/` 503s; the manual token paste stays a
-# peer, never a fallback (docs/private/CONNECT_GITHUB_PLAN.md §4). One App is registered PER
+# peer, never a fallback. One App is registered PER
 # ENVIRONMENT, so these differ between local, uat and prod; the redirect URI must match
 # the App's registered Callback URL exactly.
 #
@@ -169,9 +188,9 @@ INSTALLED_APPS = [
     'devtools',
     'opsconsole',
     'agentbuilder',
-    # The premium edition's app, when VARIC_EE_PATH names a private checkout (config/ee.py).
-    # Empty otherwise — this list is the community edition.
-    *ee.installed_apps(),
+    # A plugin's app, when VARIC_PLUGIN_PATH names its checkout (config/plugins.py).
+    # Empty otherwise.
+    *plugins.installed_apps(),
 ]
 
 MIDDLEWARE = [

@@ -44,7 +44,8 @@ class AddMcpServerBody(TestCase):
     def test_localhost_address_is_refused_with_a_sentence_in_the_cloud(self):
         r = self._post('http://localhost:8791/mcp')
         self.assertEqual(r.status_code, 422, r.content)
-        self.assertIn('https', r.json()['detail'])
+        # R797: loopback is this server's own address, never reached whatever the scheme.
+        self.assertIn('never connects there', r.json()['detail'])
 
     @override_settings(BOX_RPC_TRANSPORT='inproc')
     def test_workspace_integrations_page_saves_localhost_too(self):

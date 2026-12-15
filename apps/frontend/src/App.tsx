@@ -25,7 +25,7 @@ import RequireWorkspace from './auth/RequireWorkspace'
 import RequireDesktopApp from './auth/RequireDesktopApp'
 import { isCloudWindowHost, isWebOperatorHost } from './utils/runnerStatus'
 import { isCloudCreateAsk } from './utils/cloudProjects'
-import ee from '@ee'
+import plugin from '@plugin'
 
 // The project list is the workspace shell's Projects tab. The one exception is the desktop
 // app's cloud window asking for the create wizard alone (`?new=1`): no shell behind it.
@@ -82,9 +82,9 @@ export default function App() {
                 <Route path="/devtools/projects" element={<ProjectListRoute />} />
                 <Route path="/devtools" element={<DevToolsPage />} />
                 <Route path="/settings" element={<SettingsRedirect />} />
-                {/* The premium edition's routes (src/ee/types.ts). None in the community
-                    edition: `@ee` is the stub and this renders nothing. */}
-                {ee.routes.map((r) => (
+                {/* A plugin's routes (src/plugin/types.ts). None without a plugin:
+                    `@plugin` is the stub and this renders nothing. */}
+                {plugin.routes.map((r) => (
                   <Route key={r.path} path={r.path} element={r.element} />
                 ))}
               </Route>

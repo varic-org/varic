@@ -84,6 +84,7 @@ def run(ctx, on_result=None):
                 on_result(row(c, result, ctx))
         legacy = projection(ctx, stopped)
     rows = [row(c, ctx.results[c.id], ctx) for c in catalog.ordered()]
+    note = '' if ctx.refusal else urlguard.http_note(ctx.base_url, addresses)
     return {
         'v': 1,
         'model': ctx.model,
@@ -97,6 +98,7 @@ def run(ctx, on_result=None):
         'rows': rows,
         **rollup(rows, stopped),
         'legacy': legacy,
+        **({'http_note': note} if note else {}),
     }
 
 

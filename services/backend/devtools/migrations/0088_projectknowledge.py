@@ -1,4 +1,4 @@
-# Knowledge base v1 — per-project product intent (docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.4).
+# Knowledge base v1 — per-project product intent.
 #
 # The replacement for what verticals were reaching for and never delivered: a maintainer-owned,
 # maintainer-visible home for product intent. Unlike verticals it is capped in code

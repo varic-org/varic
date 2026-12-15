@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { eeEntry } from './ee.alias.mjs'
+import { pluginEntry } from './plugin.alias.mjs'
 
 // Build-time app version = the release (the repo root's VERSION, which bump-version.mjs moves
 // with apps/desktop/package.json). Embedded as __APP_VERSION__ so the WEB app shows a version
@@ -17,9 +17,9 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(_appVersion),
   },
   resolve: {
-    // The premium seam: `@ee` is the private checkout's entry when VARIC_EE_PATH is set,
-    // the community stub otherwise (ee.alias.mjs, src/ee/).
-    alias: { '@ee': eeEntry(_here) },
+    // The plugin hook: `@plugin` is the plugin checkout's entry when VARIC_PLUGIN_PATH is set,
+    // the in-tree stub otherwise (plugin.alias.mjs, src/plugin/).
+    alias: { '@plugin': pluginEntry(_here) },
     dedupe: ['react', 'react-dom', '@emotion/react', '@chakra-ui/react', 'framer-motion', 'next-themes'],
   },
   server: {

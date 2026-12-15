@@ -10,7 +10,7 @@ from credentials_core.urlguard import agent_url
 from llm_core import budget
 from llm_core.providers.base import VendorRefused
 
-from . import vendor_route
+from . import local_box, vendor_route
 from .model_catalog_gen import ENDPOINT_PREFIX
 
 
@@ -69,5 +69,5 @@ def for_runner(project, relay: tuple | None = None, *, own_only: bool = False) -
         'wire': wire,
         'windows': {m: w for m, w in windows.items() if w},
         # The plane the runner judges the address on (a cloud project may not dial a LAN).
-        'execution_mode': project.execution_mode,
+        'execution_mode': local_box.dial_plane(project),
     }

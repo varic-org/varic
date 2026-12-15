@@ -9,10 +9,6 @@ The README's [Local dev](../README.md#local-dev) section is the one screen you n
 This is everything behind it: background when something behaves oddly, and the reference when you
 change how the app is launched or configured. Nothing here is a required step.
 
-Maintainers working in the private repository with Claude Code have `/setup` (does the README's
-first-time setup end to end, including the traps a cold machine hits) and `/run-full` (starts or
-stops the stack, the desktop app, the ops console and a runner together). They do the same things
-as the commands below.
 
 ## 1. The web stack
 
@@ -126,7 +122,7 @@ while updating itself from another.
 |---|---|---|
 | `local` (dev default) | `localhost:5175` | none — dev never self-updates |
 | `uat` | `$VARIC_LANE_UAT_API_URL` | `$VARIC_LANE_UAT_OTA_BASE` |
-| `production` | `$VARIC_LANE_PRODUCTION_API_URL` | `$VARIC_LANE_PRODUCTION_OTA_BASE` |
+| `production` | none — the app asks for the person's server on first launch | `$VARIC_LANE_PRODUCTION_OTA_BASE` |
 
 The deployed lanes' hosts are **not in the code**: they come from `apps/desktop/.env` (copy
 `apps/desktop/.env.example`), which the release scripts and `dev.sh` load. A build whose lane has
@@ -146,9 +142,7 @@ claim a set, give the second checkout its own `.env` with every `VARIC_*_PORT` m
 (offset 10 is Postgres 5444, backend 8011, browser app 5184 — the README's table is offset 0),
 rewrite `CORS_ALLOWED_ORIGINS`/`CSRF_TRUSTED_ORIGINS` to match (leave them and the browser blocks
 the login POST, which reads as a CSRF bug rather than a port bug), and give its desktop app its own
-profile with `VARIC_DEV_DATA_SUFFIX` and its own runner scratch paths with `VARIC_TAG`. Maintainers
-have `infra/scripts/worktree_env.sh` in the private repository, which does exactly that and moves
-a worktree to the next free offset when its ports are taken.
+profile with `VARIC_DEV_DATA_SUFFIX` and its own runner scratch paths with `VARIC_TAG`.
 
 Two things to expect: a second checkout's **database is empty**, so sign up again in that stack;
 and a fresh worktree has **no `.env`** until you make one, because `.env` is gitignored and
@@ -190,8 +184,7 @@ EMAIL_HOST / EMAIL_PORT / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD / EMAIL_USE_TLS 
 Nothing in the code names a deployment. Two addresses are build-time, not runtime: the desktop and
 extension lanes read theirs from `apps/desktop/.env` (see `apps/desktop/.env.example`), and the web
 build reads `VITE_CONTROL_PANEL_URL` for the "View logs" link to your ops console — unset, the link
-is not rendered. Maintainers keep their own hosts, ssh aliases and public URLs in `.env.claude` at
-the root of the private repository, which its ops scripts and release commands load.
+is not rendered.
 
 Redis requires AUTH: compose passes `REDIS_PASSWORD` to `redis-server --requirepass`, and Django
 DERIVES `CELERY_BROKER_URL` from it — so `REDIS_PASSWORD` is the only secret to set (keep it

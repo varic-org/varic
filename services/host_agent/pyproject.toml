@@ -10,7 +10,7 @@
 # this package absorbs them and `services/runner/` becomes a library rather than a second
 # deploy artifact.
 #
-# requires-python is 3.10 and that is MEASURED, not guessed: varic-hetzner (Ubuntu 22.04)
+# requires-python is 3.10 and that is MEASURED, not guessed: a worker box (Ubuntu 22.04)
 # byte-compiled all 110 modules of setup_engine/setup_core/llm_core on its own python3.10
 # with 0 failures. A self-hoster must not need an interpreter upgrade to run this.
 [build-system]

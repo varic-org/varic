@@ -33,6 +33,8 @@ const KINDS = {
   aiKeys: { noun: 'AI providers', path: (ws) => `${WORKSPACES}${ws.id}/ai-keys/`, scoped: true, keep: true },
   // The team's model server (My model): host, models and their Test server results, never the key.
   endpoint: { noun: 'model server', path: (ws) => `${WORKSPACES}${ws.id}/endpoint/`, scoped: true, keep: true },
+  // Settings › About for workspace admins: the operator's private-network allowlist and each server's public IP (R797).
+  serverNetwork: { noun: 'server network', path: (ws) => `${WORKSPACES}${ws.id}/server-network/`, scoped: true },
   // The workspace's team harnesses (lib/cloudkeys.js writes them): `pick` hands the page those rows alone.
   teamHarnesses: { noun: 'harnesses', path: (ws) => `/api/devtools/harnesses/?workspace_id=${ws.id}`, scoped: true, pick: cloudkeys.teamRows },
   endpointRun: { noun: 'test results', path: (_ws, id, after) => `/api/devtools/endpoint/checks/${id}/?after=${after}`, scoped: true, id: true, after: true, own: true },

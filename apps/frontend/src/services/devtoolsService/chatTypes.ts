@@ -131,7 +131,7 @@ export interface ChatContext {
 /** What sending on another model would do to this conversation's history. */
 export type ContextAction = 'compress' | 'restore' | 'none'
 
-// ─── Plans (docs/private/CHAT_MODES_V1_PLAN.md §5/§6) ─────────────────────────────────
+// ─── Plans ─────────────────────────────────
 
 // Appended to the chat done frame when — and only when — the turn produced a plan.
 // `plan_id` IS the assistant message's id (chat.py _plan_from_turn), which is what

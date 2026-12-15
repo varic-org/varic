@@ -54,7 +54,7 @@ test('inconsistent: a server that names a floor above its own version', () => {
   assert.equal(gate.inconsistent({ offline: true }), false);
 });
 
-const base = { ask: ASK, dark: false, palette: null, name: 'varic.acme.com', host: 'varic.acme.com', origin: 'https://varic.acme.com', appVersion: '0.2.47', serverVersion: '0.3.1', minAppVersion: '0.3.0', canDownload: true, locked: false, isCloud: false };
+const base = { ask: ASK, dark: false, palette: null, name: 'varic.acme.com', host: 'varic.acme.com', origin: 'https://varic.acme.com', appVersion: '0.2.47', serverVersion: '0.3.1', minAppVersion: '0.3.0', canDownload: true, locked: false };
 const page = (over) => decodeURIComponent(gate.blockUrl({ ...base, ...over }).split(',')[1]);
 const buttons = (html) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 const words = (html) => html.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -79,14 +79,23 @@ test('the block, app too old: update and download, or change server', () => {
   assert.match(words(none), /Ask whoever runs varic\.acme\.com where to get it\./);
 });
 
-test('the block, app too new: the server is behind; Varic Cloud says it is catching up', () => {
-  const own = page({ kind: 'newer', serverVersion: '0.2.47', appVersion: '0.3.0' });
-  assert.match(words(own), /Your server needs an update/);
-  assert.match(words(own), /This app is Varic 0\.3\.0\. varic\.acme\.com is on 0\.2\.47, which is older\. Ask whoever runs varic\.acme\.com to update it, or use another server\./);
-  assert.deepEqual(buttons(own), ['Check again', 'Change server…']);
-  const cloud = page({ kind: 'newer', isCloud: true, name: 'Varic Cloud', serverVersion: '0.2.47', appVersion: '0.3.0' });
-  assert.match(words(cloud), /Varic Cloud is catching up/);
-  assert.match(words(cloud), /Varic Cloud is still on 0\.2\.47\. Try again in a few minutes\./);
+test('the block, app too new: download the app for the server\'s version, check again, or change server', () => {
+  const html = page({ kind: 'newer', serverVersion: '0.2.47', appVersion: '0.3.0' });
+  assert.match(words(html), /This app is newer than your server/);
+  assert.match(words(html), /This app is Varic 0\.3\.0\. varic\.acme\.com is on 0\.2\.47\. Download the app for that version, or ask whoever runs varic\.acme\.com to update it\./);
+  assert.deepEqual(buttons(html), ['Download Varic 0.2', 'Check again', 'Change server…']);
+  assert.match(html, /<button[^>]*autofocus[^>]*>Download Varic 0\.2/);
+  assert.deepEqual(buttons(page({ kind: 'newer', locked: true })), ['Download Varic 0.3', 'Check again']);
+  // No feed to download from: the server is behind, and that is all the app can say.
+  const none = page({ kind: 'newer', canDownload: false, serverVersion: '0.2.47', appVersion: '0.3.0' });
+  assert.match(words(none), /Your server needs an update/);
+  assert.match(words(none), /This app is Varic 0\.3\.0\. varic\.acme\.com is on 0\.2\.47, which is older\. Ask whoever runs varic\.acme\.com to update it, or use another server\./);
+  assert.deepEqual(buttons(none), ['Check again', 'Change server…']);
+});
+
+test('the block never names a kind of server: a server is its host', () => {
+  for (const kind of ['older', 'newer']) for (const canDownload of [true, false]) assert.doesNotMatch(page({ kind, canDownload }), /Varic Cloud/);
+  assert.doesNotMatch(require('fs').readFileSync(require.resolve('../lib/versiongate.js'), 'utf8'), /isCloud|Varic Cloud/);
 });
 
 test('the block under MDM: no Change server, and it says who manages it', () => {
@@ -108,13 +117,13 @@ test('the block page: text only, a CSP, no bridge, asks only by ASK, primary fir
   const targets = [...html.matchAll(/ask\('([a-z]+)'\)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(targets)].sort(), ['download', 'open']);
   assert.ok(html.includes(JSON.stringify(ASK)));
-  assert.match(page({ kind: 'newer' }), /ask\('recheck'\)/);
-  assert.match(page({ kind: 'newer' }), /b\.focus\(\)/, 'Check again keeps the focus once it answers');
+  assert.match(page({ kind: 'newer', canDownload: false }), /ask\('recheck'\)/);
+  assert.match(page({ kind: 'newer', canDownload: false }), /b\.focus\(\)/, 'Check again keeps the focus once it answers');
   assert.match(html, /<button[^>]*autofocus[^>]*>Download Varic/);
 });
 
 test('the block copy names no AI vendor or model', () => {
-  for (const over of [{ kind: 'older' }, { kind: 'older', canDownload: false }, { kind: 'newer' }, { kind: 'newer', isCloud: true }, { kind: 'older', locked: true }]) {
+  for (const over of [{ kind: 'older' }, { kind: 'older', canDownload: false }, { kind: 'newer' }, { kind: 'newer', canDownload: false }, { kind: 'older', locked: true }]) {
     assert.doesNotMatch(words(page(over)), /claude|anthropic|openai|gpt|gemini|llama|mistral|qwen/i);
   }
 });

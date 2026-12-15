@@ -1,6 +1,6 @@
 // The desktop title bar names the Varic server the app talks to and that server's version
-// (components/ServerChip.tsx, utils/serverLabel.ts): "Varic Cloud · v1.6.0", "varic.acme.com ·
-// v1.5.2", "… · offline", the name alone until the version is known.
+// (components/ServerChip.tsx, utils/serverLabel.ts): "varic.acme.com · v1.5.2", "… · offline",
+// the name alone until the version is known. A server is named by its host, always.
 //
 // Run: npm test -w apps/frontend
 
@@ -18,18 +18,21 @@ const out = join(mkdtempSync(join(tmpdir(), 'server-chip-test-')), 'serverLabel.
 writeFileSync(out, transformSync(readFileSync(join(here, '../src/utils/serverLabel.ts'), 'utf8'), { loader: 'ts', format: 'esm' }).code)
 const { serverLabel, serverChip } = await import(out)
 
-const CLOUD = { origin: 'https://varic.ai', host: 'varic.ai', isCloud: true }
-const ACME = { origin: 'https://varic.acme.com', host: 'varic.acme.com', isCloud: false }
+const OTHER = { origin: 'https://varic.example', host: 'varic.example' }
+const ACME = { origin: 'https://varic.acme.com', host: 'varic.acme.com' }
 
-test('the build\'s own server is "Varic Cloud"; any other is its bare host', () => {
-  assert.equal(serverLabel(CLOUD), 'Varic Cloud')
+test('every server is its bare host: no kind of server has a name of its own', () => {
+  assert.equal(serverLabel(OTHER), 'varic.example')
   assert.equal(serverLabel(ACME), 'varic.acme.com')
-  assert.equal(serverLabel({ host: '127.0.0.1:5175', isCloud: false }), '127.0.0.1:5175')
+  assert.equal(serverLabel({ host: '127.0.0.1:5175' }), '127.0.0.1:5175')
+  for (const file of ['../src/utils/serverLabel.ts', '../src/components/ServerChip.tsx']) {
+    assert.doesNotMatch(readFileSync(join(here, file), 'utf8'), /isCloud\b|Varic Cloud/, file)
+  }
 })
 
 test('the chip: name and the server\'s version, offline, or the name alone', () => {
   assert.deepEqual(serverChip(ACME, { version: '1.5.2' }), { text: 'varic.acme.com', version: 'v1.5.2', offline: false, label: 'Server https://varic.acme.com, version 1.5.2' })
-  assert.deepEqual(serverChip(CLOUD, { version: '1.6.0' }), { text: 'Varic Cloud', version: 'v1.6.0', offline: false, label: 'Server https://varic.ai, version 1.6.0' })
+  assert.deepEqual(serverChip(OTHER, { version: '1.6.0' }), { text: 'varic.example', version: 'v1.6.0', offline: false, label: 'Server https://varic.example, version 1.6.0' })
   assert.deepEqual(serverChip(ACME, { offline: true }), { text: 'varic.acme.com', version: 'offline', offline: true, label: 'Server https://varic.acme.com, offline' })
   for (const v of [null, { version: null }]) {
     assert.deepEqual(serverChip(ACME, v), { text: 'varic.acme.com', version: null, offline: false, label: 'Server https://varic.acme.com' })

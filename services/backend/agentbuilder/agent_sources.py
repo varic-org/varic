@@ -1,5 +1,5 @@
 """What "use the project's sources" resolves to on the cloud plane — the adapter over the
-policy both planes share (docs/private/OWNED_MCP_CLIENT_PLAN.md §D5).
+policy both planes share.
 
 ONE SWITCH, AND A PER-STEP CHOICE OF CONNECTIONS — a knowing departure from
 `DEBUG_LANE_PLAN.md` §5/D4 and `OWNED_MCP_CLIENT_PLAN.md` D3's "no picker". A node

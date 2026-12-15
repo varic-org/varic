@@ -158,6 +158,7 @@ from .runner import (
     RunStatusOut,
     StopRequestsOut,
 )
+from .server_network import ServerNetworkOut
 from .setup_recipe import (  # noqa: F401
     SetupProposalOut,
     SetupRecipeIn,
@@ -382,4 +383,5 @@ __all__ = [
     'WorkspacePatch',
     'WorkspaceRosterOut',
     'WorkspaceSearchOut',
+    'ServerNetworkOut',
 ]

@@ -23,7 +23,7 @@ from unittest import mock
 
 import httpx
 
-from credentials_core import urlguard
+from credentials_core import private_reach
 from credentials_core.serverprobe import NO_TOOLS
 
 from .. import target
@@ -145,20 +145,26 @@ class TheGuardRunsAtCallTime(NoAmbientUrl):
         with self.assertRaises(VendorRefused) as caught:
             target.resolve('endpoint', '', **_conn(_HOST, _TOKEN, execution_mode='cloud'))
         self.assertEqual(caught.exception.provider, 'endpoint')
-        self.assertEqual(str(caught.exception), urlguard.CLOUD_NEEDS_HTTPS)
+        self.assertEqual(
+            str(caught.exception), private_reach.refusal(private_reach.NEVER, '127.0.0.1')
+        )
 
     def test_a_cloud_project_pointed_at_a_private_https_host_is_refused(self):
         moved = _conn('https://127.0.0.1:8443', _TOKEN, execution_mode='cloud')
         with self.assertRaises(VendorRefused) as caught:
             target.resolve('endpoint', '', **moved)
-        self.assertEqual(str(caught.exception), urlguard.CLOUD_PRIVATE)
+        self.assertEqual(
+            str(caught.exception), private_reach.refusal(private_reach.NEVER, '127.0.0.1')
+        )
 
     def test_a_project_of_unknown_plane_is_judged_by_the_stricter_rule(self):
         # A connection carrying no plane at all — the shape that must NOT be granted a
         # private address by default.
         with self.assertRaises(VendorRefused) as caught:
             target.resolve('endpoint', '', **_conn(_HOST, _TOKEN, execution_mode=''))
-        self.assertEqual(str(caught.exception), urlguard.CLOUD_NEEDS_HTTPS)
+        self.assertEqual(
+            str(caught.exception), private_reach.refusal(private_reach.NEVER, '127.0.0.1')
+        )
 
 
 class ItReachesTheWire(NoAmbientUrl):

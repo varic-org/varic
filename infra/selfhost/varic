@@ -58,7 +58,7 @@ case "$cmd" in
     [ -z "$p" ] || [ ! -d "$p" ] || echo "previous: $(version_of "$p")" ;;
   update)
     url="${VARIC_GET_URL:-https://get.varic.ai}"
-    if [ "${1:-}" = --version ]; then url="$url/v/${2:?--version needs x.y.z}"; shift 2; fi
+    if [ "${1:-}" = --version ]; then url="$url/v/${2:?--version needs x.y.z or x.y.z-uat.N}"; shift 2; fi
     require_root
     say "fetch $url"
     script="$(curl -fsSL "$url")" || die "could not fetch $url"

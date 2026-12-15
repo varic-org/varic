@@ -93,8 +93,13 @@ function fakeExtract(_tarballPath, destDir) {
 const { publicKey: TEST_PUB, privateKey: TEST_PRIV } = crypto.generateKeyPairSync('ed25519');
 const TEST_PUB_PEM = TEST_PUB.export({ type: 'spki', format: 'pem' });
 
-function signManifest(m) {
+// The lane the app under test was built for; fixtures are published for it unless a test says not.
+const LANE = 'uat';
+
+function signManifest(m, lane = LANE) {
+  m.lane = lane;
   m.sig = crypto.sign(null, Buffer.from(ota.signedPayload(m)), TEST_PRIV).toString('base64');
+  m.lane_sig = crypto.sign(null, Buffer.from(ota.signedLanePayload(m, lane)), TEST_PRIV).toString('base64');
   return m;
 }
 
@@ -120,6 +125,15 @@ test('compareVersions orders dotted numeric versions', () => {
   assert.equal(compareVersions('2026.6.2', '2026.06.02'), 0);
 });
 
+test('compareVersions orders uat build numbers, and a release above its own builds', () => {
+  assert.equal(compareVersions('1.0.1-uat.7', '1.0.1-uat.6'), 1);
+  assert.equal(compareVersions('1.0.1-uat.10', '1.0.1-uat.9'), 1);
+  assert.equal(compareVersions('1.0.2-uat.1', '1.0.1-uat.9'), 1);
+  assert.equal(compareVersions('1.0.1', '1.0.1-uat.9'), 1);
+  assert.equal(compareVersions('1.0.1-uat.3', '1.0.1-uat.3'), 0);
+  assert.equal(compareVersions('1.0.1+5', '1.0.1'), 0);
+});
+
 test('resolveActiveDist returns null on empty cache', () => {
   assert.equal(resolveActiveDist({ cacheDir: tmp(), shellVersion: '2026.06.22' }), null);
 });
@@ -135,7 +149,7 @@ test('LOCKSTEP: a UI bundle whose version != the shell version is REFUSED', asyn
   const manifest = signManifest({ ui_version: '0.1.85', contract_version: 1, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '0.1.84',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /version mismatch: UI 0\.1\.85 != app 0\.1\.84/);
@@ -149,7 +163,7 @@ test('LOCKSTEP: an OLDER UI bundle is refused too (not just newer)', async () =>
   const manifest = signManifest({ ui_version: '0.1.83', contract_version: 1, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '0.1.84',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /version mismatch/);
@@ -161,7 +175,7 @@ test('LOCKSTEP: an unknown shell version fails CLOSED (no install)', async () =>
   const manifest = signManifest({ ui_version: '0.1.85', contract_version: 1, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /no shell version/);
@@ -196,7 +210,7 @@ test('happy path: a version-matched bundle replaces a STALE pointer', async () =
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.22',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, true);
   assert.equal(r.version, '2026.06.22');
@@ -211,7 +225,7 @@ test('contract gate: newer contract is rejected, baseline kept', async () => {
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 2, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.01',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /contract too new/);
@@ -225,7 +239,7 @@ test('contract gate: NaN contract_version is rejected (no fail-open)', async () 
   const manifest = signManifest({ ui_version: '9999.1.1', contract_version: NaN, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.01',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.equal(resolveActiveDist({ cacheDir: dir }), null);
@@ -239,7 +253,7 @@ test('already-at-this-version: the matching bundle is not re-downloaded', async 
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.22',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /already at this version/);
@@ -250,10 +264,10 @@ test('sha256 mismatch rejects install and leaves the previous bundle serving', a
   const dir = tmp();
   const stale = seedActive(dir, '2026.06.01');
   const buf = Buffer.from('TARBYTES');
-  const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: 'deadbeef' });
+  const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(Buffer.from('OTHER')) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.22',
-    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /sha256 mismatch/);
@@ -268,7 +282,7 @@ test('manifest fetch network error returns updated:false without throwing', asyn
   const dir = tmp();
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.01',
-    fetchFn: async () => { throw new Error('boom'); }, extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: async () => { throw new Error('boom'); }, extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.equal(resolveActiveDist({ cacheDir: dir }), null);
@@ -278,7 +292,7 @@ test('bad json manifest returns updated:false', async () => {
   const dir = tmp();
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.01',
-    fetchFn: async () => ({ ok: true, json: async () => ({ nope: true }) }), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: async () => ({ ok: true, json: async () => ({ nope: true }) }), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.match(r.reason, /invalid manifest/);
@@ -293,7 +307,7 @@ test('failed extract leaves previous active intact (atomicity)', async () => {
   const m2 = signManifest({ ui_version: '2026.06.23', contract_version: 1, url: BURL, sha256: sha(buf2) });
   const r = await checkAndDownload({
     manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.23',
-    fetchFn: fakeFetch(m2, buf2), extractFn: () => { throw new Error('boom'); }, pubKeyPem: TEST_PUB_PEM,
+    fetchFn: fakeFetch(m2, buf2), extractFn: () => { throw new Error('boom'); }, pubKeyPem: TEST_PUB_PEM, lane: LANE,
   });
   assert.equal(r.updated, false);
   assert.equal(resolveActiveDist({ cacheDir: dir, shellVersion: '2026.06.22' }), stale);
@@ -311,7 +325,7 @@ test('prune keeps the active version plus the newest two others', async () => {
     const m = signManifest({ ui_version: v, contract_version: 1, url: BURL, sha256: sha(buf) });
     const r = await checkAndDownload({
       manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: v,
-      fetchFn: fakeFetch(m, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM,
+      fetchFn: fakeFetch(m, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
     });
     assert.equal(r.updated, true, `expected ${v} to install`);
   }
@@ -330,7 +344,7 @@ test('SIG: a validly signed manifest installs', async () => {
   seedActive(dir, '2026.06.01');   // stale pointer => an install is reachable under lockstep
   const buf = Buffer.from('TARBYTES');
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) });
-  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.22', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM });
+  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.22', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE });
   assert.equal(r.updated, true);
 });
 
@@ -339,7 +353,7 @@ test('SIG: tampered sha256 after signing is rejected (bad signature)', async () 
   const buf = Buffer.from('TARBYTES');
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) });
   manifest.sha256 = sha(Buffer.from('DIFFERENT'));
-  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM });
+  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: dir, shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE });
   assert.equal(r.updated, false);
   assert.match(r.reason, /bad signature/);
   assert.equal(resolveActiveDist({ cacheDir: dir }), null);
@@ -349,15 +363,15 @@ test('SIG: tampered ui_version after signing is rejected', async () => {
   const buf = Buffer.from('TARBYTES');
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) });
   manifest.ui_version = '9999.9.9';
-  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM });
+  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE });
   assert.equal(r.updated, false);
   assert.match(r.reason, /bad signature/);
 });
 
 test('SIG: missing sig is rejected', async () => {
   const buf = Buffer.from('TARBYTES');
-  const manifest = { ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) };
-  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM });
+  const manifest = { ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf), lane: LANE };
+  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE });
   assert.equal(r.updated, false);
   assert.match(r.reason, /bad signature/);
 });
@@ -365,8 +379,8 @@ test('SIG: missing sig is rejected', async () => {
 test('SIG: garbage sig string is rejected', async () => {
   const buf = Buffer.from('TARBYTES');
   const manifest = signManifest({ ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) });
-  manifest.sig = 'not-a-real-base64-signature!!';
-  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM });
+  manifest.lane_sig = 'not-a-real-base64-signature!!';
+  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE });
   assert.equal(r.updated, false);
   assert.match(r.reason, /bad signature/);
 });
@@ -374,9 +388,9 @@ test('SIG: garbage sig string is rejected', async () => {
 test('SIG: a signature from the WRONG key is rejected', async () => {
   const { privateKey: WRONG } = crypto.generateKeyPairSync('ed25519');
   const buf = Buffer.from('TARBYTES');
-  const manifest = { ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf) };
-  manifest.sig = crypto.sign(null, Buffer.from(ota.signedPayload(manifest)), WRONG).toString('base64');
-  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM });
+  const manifest = { ui_version: '2026.06.22', contract_version: 1, url: BURL, sha256: sha(buf), lane: LANE };
+  manifest.lane_sig = crypto.sign(null, Buffer.from(ota.signedLanePayload(manifest, LANE)), WRONG).toString('base64');
+  const r = await checkAndDownload({ manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '2026.06.01', fetchFn: fakeFetch(manifest, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE });
   assert.equal(r.updated, false);
   assert.match(r.reason, /bad signature/);
 });
@@ -437,4 +451,40 @@ test('SECURITY: symlink entry cannot be written through to escape the dest dir',
   ]));
   try { defaultExtractFn(tgz, dest); } catch { /* refusal is acceptable */ }
   assert.ok(!fs.existsSync(path.join(victim, 'PWNED_SYMLINK')), 'symlink write escaped dest');
+});
+
+// --- the lane (R290): a UI bundle is taken only from a manifest published for this app's lane ---
+test('signedLanePayload puts the lane first, ahead of the pre-lane payload', () => {
+  const m = { ui_version: '0.1.0', contract_version: 2, sha256: 'ab' };
+  assert.equal(ota.signedLanePayload(m, 'production'), 'production\nui\n0.1.0\n2\nab');
+});
+
+test('LANE: another lane\'s manifest, one with no lane, or a rewritten lane is refused', async () => {
+  const buf = Buffer.from('TARBYTES');
+  const ask = (m) => checkAndDownload({
+    manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '0.1.0',
+    fetchFn: fakeFetch(m, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: 'uat',
+  });
+  const fresh = (lane) => signManifest({ ui_version: '0.1.0', contract_version: 1, url: BURL, sha256: sha(buf) }, lane);
+  assert.match((await ask(fresh('production'))).reason, /lane mismatch: manifest "production", app uat/);
+  const preLane = fresh('uat');
+  delete preLane.lane;
+  assert.match((await ask(preLane)).reason, /lane mismatch: manifest undefined, app uat/);
+  const rewritten = fresh('production');
+  rewritten.lane = 'uat';
+  assert.match((await ask(rewritten)).reason, /bad signature/);
+});
+
+test('LANE: a shell lane signature never verifies as a UI one; a sha256 must be 64 hex', async () => {
+  const shell = require('../lib/shell-update');
+  const buf = Buffer.from('TARBYTES');
+  const ask = (m) => checkAndDownload({
+    manifestUrl: MURL, cacheDir: tmp(), shellContractVersion: 1, currentVersion: '0.1.0',
+    fetchFn: fakeFetch(m, buf), extractFn: fakeExtract, pubKeyPem: TEST_PUB_PEM, lane: LANE,
+  });
+  const m = signManifest({ ui_version: '0.1.0', contract_version: 1, url: BURL, sha256: sha(buf) });
+  const asShell = { shell_version: m.ui_version, contract_version: m.contract_version };
+  m.lane_sig = crypto.sign(null, Buffer.from(shell.signedLanePlatformPayload(asShell, 'macos-arm64', { sha256: m.sha256 }, LANE)), TEST_PRIV).toString('base64');
+  assert.match((await ask(m)).reason, /bad signature/);
+  assert.match((await ask(signManifest({ ui_version: '0.1.0', contract_version: 1, url: BURL, sha256: 'xyz' }))).reason, /invalid manifest/);
 });

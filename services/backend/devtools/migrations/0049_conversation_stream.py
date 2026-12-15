@@ -1,5 +1,5 @@
 # Streams: per-stream chat. DevToolsConversation.stream FK (NULL = General).
-# See docs/private/STREAMS_PLAN.md. Additive + nullable — existing conversations get stream=NULL
+# Additive + nullable — existing conversations get stream=NULL
 # (General), exactly today's behavior.
 
 from django.db import migrations, models

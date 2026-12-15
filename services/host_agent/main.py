@@ -25,6 +25,8 @@ import sys
 import threading
 import time
 
+from credentials_core import private_reach
+from setup_core import netguard
 from setup_engine import container
 
 from . import (
@@ -78,6 +80,7 @@ class Agent:
             'last_error': '',
             'runner_version': config.runner_version(),
             'host_protocol': 2,
+            'public_ip': self.cfg.public_ip,
         }
         if isolation is not None:
             payload['isolation'] = isolation
@@ -312,6 +315,8 @@ def cli(argv=None) -> int:
             print(f'{key}: {found[key]}')
         return 0 if found.get('ok') else 1
 
+    private_reach.install(cfg.reach)
+    netguard.allow_private(lambda ip: cfg.reach.refused(ip) is None)
     otel.seal()
     if args.local and args.command == 'run':
         return local.main(cfg, Agent)

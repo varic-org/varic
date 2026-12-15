@@ -11,7 +11,7 @@ class ProjectCredential(ModelSecrets):
 
     It used to hold the project's GitHub token and Anthropic key. It does not any more:
     those are identities, they live on an `agentbuilder.Connection` (the credential
-    consolidation, `docs/private/GITHUB_IDENTITY_PLAN.md` Phase 2), and this row keeping a second
+    consolidation), and this row keeping a second
     copy is exactly the two-store read the consolidation deleted. What is left are the two
     blobs that were never identities: the env the booting app receives, and the
     non-Anthropic vendor keys. The validation stamps went the same way as the secrets —

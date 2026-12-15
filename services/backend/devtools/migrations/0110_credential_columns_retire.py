@@ -1,4 +1,4 @@
-"""The credential columns retire (`docs/private/GITHUB_IDENTITY_PLAN.md` Phase 2, Step 7).
+"""The credential columns retire (Step 7).
 
 Both secrets now live on `agentbuilder.Connection` and NOTHING reads these columns: the
 legacy rung came out of `devtools/credresolve/store.py`, the model properties are gone, and

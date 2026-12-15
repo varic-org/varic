@@ -116,6 +116,9 @@ export interface Connection {
    * the screen reads; it is not what enforces anything.
    */
   enabled: boolean
+  /** On a save's answer only: the server accepted plain http to an allowed private host
+   *  (R797 §5) and says so in one line. '' otherwise. */
+  note?: string
 }
 
 export interface ConnectionIn {

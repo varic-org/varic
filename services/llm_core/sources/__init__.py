@@ -1,4 +1,4 @@
-"""The owned MCP client, as a vendor-neutral sources runtime (docs/private/OWNED_MCP_CLIENT_PLAN.md).
+"""The owned MCP client, as a vendor-neutral sources runtime.
 
 `build(sources, caps, emit)` dials every source the resolver offered — all at once, on
 one event-loop thread per step — drops each one that fails its handshake with the

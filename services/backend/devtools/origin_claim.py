@@ -25,7 +25,7 @@ from ninja.errors import HttpError
 
 from . import origin_match
 from .models import Project, ProjectSiteOrigin
-from .urlguard import UrlGuardError, validate_url
+from .urlguard import INTERNAL, UrlGuardError, validate_url
 
 # The interim refusal of private NAMES ('http://localhost:3000' etc.) is GONE — they now
 # claim per workspace (D-A3 phase 2, migration 0105: `is_private` + `scope_key` on the
@@ -54,9 +54,9 @@ def refusal_copy(origin: str, exc: UrlGuardError) -> str:
     """urlguard's message, except for a literal private IP — where "I can only read
     public sites" would send a developer hunting a typo. Since private NAMES became
     claimable, `http://127.0.0.1:8000` has a one-edit fix, so the copy hands it over.
-    Gated on the SCREEN's message, not just an IP-shaped host: a URL refused for, say,
+    Gated on the SCREEN's typed reason, not just an IP-shaped host: a URL refused for, say,
     embedded credentials must keep the message about credentials."""
-    if 'private or internal network' not in str(exc):
+    if exc.reason != INTERNAL:
         return str(exc)
     try:
         parts = urlsplit((origin or '').strip())

@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 
 const { PLATFORMS, platformKey, versionDir, addRelease } = require('../lib/releases');
 
-const files = (v, sha = 'aa') => ({ 'macos-arm64': { file: PLATFORMS['macos-arm64'](v), path: `${versionDir(v)}/${PLATFORMS['macos-arm64'](v)}`, sha256: sha, size: 10 } });
+const files = (v, sha = 'aa') => ({ 'macos-arm64': { file: PLATFORMS['macos-arm64'](v, 'varic'), path: `${versionDir(v)}/${PLATFORMS['macos-arm64'](v, 'varic')}`, sha256: sha, size: 10 } });
 const entry = (version, date = '2026-11-02', sha) => ({ version, date, files: files(version, sha) });
 
 test('platformKey: the five builds a release ships, null elsewhere', () => {
@@ -21,8 +21,9 @@ test('platformKey: the five builds a release ships, null elsewhere', () => {
   assert.equal(platformKey('linux', 'constructor'), null);
 });
 
-test('PLATFORMS names the files release.sh publishes', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(PLATFORMS).map(([k, f]) => [k, f('1.2.3')])), {
+test('PLATFORMS names the files release.sh publishes, under the lane\'s artifact name', () => {
+  assert.equal(PLATFORMS['macos-arm64']('1.2.3', 'varic-uat'), 'varic-uat-1.2.3-arm64.dmg');
+  assert.deepEqual(Object.fromEntries(Object.entries(PLATFORMS).map(([k, f]) => [k, f('1.2.3', 'varic')])), {
     'macos-arm64': 'varic-1.2.3-arm64.dmg',
     'macos-x64': 'varic-1.2.3-x64.dmg',
     'linux-x64': 'varic-1.2.3-x86_64.AppImage',

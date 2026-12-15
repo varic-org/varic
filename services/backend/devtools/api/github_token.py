@@ -3,7 +3,7 @@
 **Why it exists.** "Connect GitHub" produces a CLOUD record — `devtools.GitHubAccount`, its
 token Fernet-encrypted at rest — and a LOCAL desktop project's runner resolves credentials
 from the orchestrator's own sqlite on the user's machine. So for a local project the grant has
-to cross once, or the button can only ever refuse. `docs/private/CONNECT_GITHUB_PLAN.md` risk **R-4**
+to cross once, or the button can only ever refuse. The GitHub connect design (risk **R-4**)
 names the shape this must take: *"prefer the cloud brokering a single-use handoff that the
 desktop redeems and seals"* — the cloud brokers, the desktop seals, and nothing plaintext
 lands in the local `connections` table (`orchestrator/db/schema.py:326`, "NOT encrypted yet").
@@ -40,8 +40,8 @@ session auth is what it has. It is narrowed as far as it can be without a new re
 caller must present a `connect_id` its own round trip minted, so there is nothing here to
 enumerate — but the raw token does become reachable to first-party browser code that already
 holds the session, which is a genuine step down from "the token never leaves the server".
-That is the price of a local project having a working GitHub at all, and it is recorded in
-`docs/private/CONNECT_GITHUB_PLAN.md` §0 beside R-4 rather than left for someone to discover.
+That is the price of a local project having a working GitHub at all, and it is recorded
+here beside R-4 rather than left for someone to discover.
 """
 
 from django.http import HttpResponse

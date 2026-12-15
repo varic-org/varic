@@ -68,13 +68,31 @@ _BLOCKED_V6 = tuple(
         'ff00::/8',
     )
 )
-#: v4-in-v6 embeddings: the EMBEDDED v4 is what is screened (a mapped public address passes).
-#: `::ffff:0:a.b.c.d` is SIIT's IPv4-translated form.
-_V4_EMBEDDED_V6 = tuple(
-    ipaddress.ip_network(n) for n in ('::ffff:0:0/96', '::ffff:0:0:0/96', '64:ff9b::/96')
-)
-_V4_COMPAT_V6 = ipaddress.ip_network('::/96')  # IPv4-compatible ::a.b.c.d (deprecated)
+#: Same-host spellings of a v4 (mapped, SIIT's `::ffff:0:a.b.c.d`, the deprecated compatible
+#: `::a.b.c.d`): the EMBEDDED v4 is what is screened (a mapped public address passes).
+V4_IN_V6 = tuple(ipaddress.ip_network(n) for n in ('::ffff:0:0/96', '::ffff:0:0:0/96', '::/96'))
+_NAT64 = ipaddress.ip_network('64:ff9b::/96')
 _6TO4_V6 = ipaddress.ip_network('2002::/16')  # 6to4 -- v4 in bits 16..48
+#: v6 that reaches a v4 THROUGH a translator or tunnel (NAT64, local-use NAT64, 6to4, Teredo):
+#: the packet leaves this network, so the operator's allowlist (`private_reach`) never opens one.
+TRANSLATED_V6 = (
+    _NAT64,
+    ipaddress.ip_network('64:ff9b:1::/48'),
+    _6TO4_V6,
+    ipaddress.ip_network('2001::/32'),
+)
+
+
+def embedded_v4(ip):
+    """The v4 a v6 address spells -- mapped, SIIT, compatible, NAT64 or 6to4 -- else None.
+    Teredo's obfuscated client address is not unwrapped: it is refused whole."""
+    if ip.version == 4:
+        return None
+    if ip in _NAT64 or any(ip in net for net in V4_IN_V6):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip in _6TO4_V6:
+        return ipaddress.IPv4Address((int(ip) >> 80) & 0xFFFFFFFF)
+    return None
 
 
 def blocked(ip):
@@ -83,11 +101,8 @@ def blocked(ip):
         return ip if any(ip in net for net in _BLOCKED_V4) else None
     if any(ip in net for net in _BLOCKED_V6):
         return ip  # before the v4 embeddings: `::1` is loopback, not the v4 0.0.0.1
-    if ip in _V4_COMPAT_V6 or any(ip in net for net in _V4_EMBEDDED_V6):
-        return blocked(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
-    if ip in _6TO4_V6:
-        return blocked(ipaddress.IPv4Address((int(ip) >> 80) & 0xFFFFFFFF))
-    return None
+    inner = embedded_v4(ip)
+    return None if inner is None else blocked(inner)
 
 
 _IPISH = re.compile(r'^\[?[0-9a-fA-FxX:.]+\]?$')
@@ -190,6 +205,18 @@ METADATA_IPS = frozenset(
 )
 
 
+#: R797: the operator's private-network allowlist, as `ip -> bool`. setup_core imports nothing
+#: outside the stdlib, so the process that read the list (`host_agent`, from
+#: `credentials_core.private_reach`) hands its predicate in; until then nothing is allowed.
+#: `blocked` never asks it: `webread` and the backend's URL guard stay strict.
+_allowed = None
+
+
+def allow_private(predicate) -> None:
+    global _allowed
+    _allowed = predicate
+
+
 def _kind(ip) -> str:
     if ip in METADATA_IPS:
         return 'metadata'
@@ -198,6 +225,8 @@ def _kind(ip) -> str:
         return ''
     if inner in METADATA_IPS:
         return 'metadata'
+    if _allowed is not None and _allowed(str(ip)):  # the spelling dialled: NAT64 is not its v4
+        return ''
     return 'link-local' if inner.is_link_local else 'private'
 
 

@@ -114,6 +114,7 @@ setup_release() {
     mv "$tmp" "$ENV_FILE"
   fi
   mkdir -p /var/www/certbot "$(data_dir)"
+  reach_check
   migrate
   say "start (HTTP until the certificate exists)"
   dc up -d
@@ -223,6 +224,8 @@ apply_release() {
   UPD_STAGE=built
   say "update $(version_of "$UPD_OLD") → $(version_of .)"
   trap release_exit EXIT
+  UPD_STEP='private allowlist'
+  reach_check
   UPD_STEP='nginx -t'
   nginx_check
   UPD_STEP=backup UPD_STAGE=stopped
@@ -284,6 +287,7 @@ roll_back_release() {
       dc start "${APP_SERVICES[@]}" ;;
     migrated)
       restore_backup "$UPD_BACKUP"
+      host_never_write
       dc up -d
       isolate_box
       dc restart nginx ;;
@@ -322,6 +326,7 @@ rollback_release() {
   cd "$prev"
   REPO_DIR="$prev"
   restore_backup "$bk"
+  host_never_write
   dc up -d
   isolate_box
   dc restart nginx
@@ -335,6 +340,7 @@ rollback_release() {
 # The same release again (and `varic start`): migrate (a no-op when nothing is pending), up.
 ensure_release() {
   require_root
+  reach_check
   migrate
   dc up -d
   isolate_box
@@ -354,6 +360,14 @@ box_add() {
   token="$(dc run --rm -T backend python manage.py mint_box_token </dev/null | tail -n1)"
   [[ "$token" == vbx_* ]] || die "could not get a worker install token (above)"
   curl -fsSL "$url/box/install.sh" | sh -s -- --token "$token"
+  # Its setup container's network is this host's too (R797): with a list set, the app learns it now.
+  if [ -n "$(env_get .env.prod VARIC_PRIVATE_ALLOW)" ]; then
+    say "the worker's network is this server's own: the app restarts to never reach it"
+    host_never_write
+    dc up -d
+    isolate_box
+    dc restart nginx
+  fi
 }
 
 # `varic admin-reset EMAIL`. At a terminal (stdin AND stdout: `PW=$(varic admin-reset E)` still

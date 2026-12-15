@@ -44,7 +44,7 @@ function verdict(appVersion, facts) {
   return 'ok';
 }
 
-function copy({ kind, name, host, appVersion, serverVersion, minAppVersion, canDownload, isCloud }) {
+function copy({ kind, name, host, appVersion, serverVersion, minAppVersion, canDownload }) {
   if (kind === 'older') {
     return {
       title: 'Update Varic to use this server',
@@ -53,13 +53,19 @@ function copy({ kind, name, host, appVersion, serverVersion, minAppVersion, canD
       primary: canDownload ? ['download', 'Download Varic'] : ['recheck', 'Check again'],
     };
   }
-  return isCloud
-    ? { title: 'Varic Cloud is catching up', body: `This app is Varic ${appVersion}. Varic Cloud is still on ${serverVersion}. Try again in a few minutes.`, primary: ['recheck', 'Check again'] }
-    : {
-      title: 'Your server needs an update',
-      body: `This app is Varic ${appVersion}. ${name} is on ${serverVersion}, which is older. Ask whoever runs ${host} to update it, or use another server.`,
-      primary: ['recheck', 'Check again'],
+  if (canDownload) {
+    return {
+      title: 'This app is newer than your server',
+      body: `This app is Varic ${appVersion}. ${host} is on ${serverVersion}. Download the app for that version, or ask whoever runs ${host} to update it.`,
+      primary: ['download', `Download Varic ${core(serverVersion).join('.')}`],
+      secondary: ['recheck', 'Check again'],
     };
+  }
+  return {
+    title: 'Your server needs an update',
+    body: `This app is Varic ${appVersion}. ${name} is on ${serverVersion}, which is older. Ask whoever runs ${host} to update it, or use another server.`,
+    primary: ['recheck', 'Check again'],
+  };
 }
 
 /** Where "Download Varic" goes: the build's own release feed's "Other versions" page, at the
@@ -79,7 +85,8 @@ function blockUrl(o) {
   const t = copy(o);
   const esc = escapeHtml;
   const btn = (id, label, primary) => `<button type="button" id="${id}"${primary ? ' class="go" autofocus' : ''} onclick="ask('${id}')">${esc(label)}</button>`;
-  const row = btn(t.primary[0], t.primary[1], true) + (o.locked ? '' : btn('open', 'Change server…', false));
+  const row = btn(t.primary[0], t.primary[1], true) + (t.secondary ? btn(t.secondary[0], t.secondary[1], false) : '')
+    + (o.locked ? '' : btn('open', 'Change server…', false));
   const html = `<!doctype html><html lang="en"><meta charset="utf-8">${CSP}<title>Varic</title><style>
 html,body{margin:0;height:100%}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;font:15px/1.5 -apple-system,system-ui,sans-serif;background:${c.bg};color:${c.fg};-webkit-app-region:drag}

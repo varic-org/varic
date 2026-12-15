@@ -164,7 +164,7 @@ def get_runner(
     `tool_results` (live chat pipe): opt-in for the reserved-name
     ('tool_result', …) on_status frames — chat only, so preview's agent-edit
     on_status collector keeps a byte-identical stream. Forwarded to BOTH
-    dialects since D3 (`docs/private/PROVIDER_PARITY_PLAN.md`), but it does not mean the
+    dialects since D3, but it does not mean the
     same amount on each: codex has no tool-result access (statuses only), so there
     the flag gates exactly one frame — the `cap_notice` its runaway stop emits. What it must never mean anywhere is "reserved chat names leak
     into a non-chat collector", which is why it is a flag and not an

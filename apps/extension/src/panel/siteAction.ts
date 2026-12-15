@@ -25,7 +25,7 @@ import type { SiteState } from './siteNotice'
  * build folds /devtools into /get-varic, so the old Settings link landed on a download page
  * and the Site-origins ask was lost with it. `/open` is the hand-off interstitial that fires
  * `varic://open?…` at the desktop app (R244), whose parser lands a no-project link on the
- * projects list carrying tab/section/origin (docs/private/EXTENSION_HANDOFF_PLAN.md, task 1). An
+ * projects list carrying tab/section/origin (task 1). An
  * empty origin is not carried at all: `origin=` with nothing after it would read as a claim.
  */
 export function connectUrl(appBase: string, origin: string): string {

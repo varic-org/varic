@@ -17,6 +17,11 @@
 #   add --otel-endpoint URL to install/upgrade to send one OpenTelemetry trace per agent turn
 #   to that OTLP/HTTP collector: it installs the agent's `otel` extra and writes the URL to
 #   host.env. Off by default; once set, upgrade keeps the extra.
+#   add --private-allow "10.20.0.0/16,100.64.0.0/10" to install/upgrade to write the private
+#   ranges this worker may reach (VARIC_PRIVATE_ALLOW, R797) into host.env. An empty value
+#   removes the line. Either re-applies the cage firewall. --public-ip IP writes the public
+#   address it connects out from (VARIC_PUBLIC_IP), which Settings › About shows when the server
+#   sees this worker connect from a private one; empty removes it.
 #
 # Run it FROM A CHECKOUT (or the /box/install.sh bundle) of the release this varic runs: the
 # box runner is installed from that tree's services/runner, never from PyPI.
@@ -28,7 +33,7 @@
 # What it deliberately does NOT do:
 #   - mint the token (Settings → Workers does that, and shows it once)
 #   - install BOTH container runtimes (podman if you have it, docker if you do not)
-#   - require gVisor or an egress allowlist. Measured on varic-hetzner 2026-09-24: plain
+#   - require gVisor or an egress allowlist. Measured on an Ubuntu 22.04 worker box 2026-09-24: plain
 #     docker + cap-drop + no-new-privileges + read-only + tmpfs ran a node:18 build on a node:20
 #     host and left the host's toolchain untouched. That IS the promise. On docker it DOES keep
 #     cages off link-local, private and CGNAT addresses (phase_cagenet): the metadata service.
@@ -59,8 +64,9 @@ RUNNER_USER="varic-runner"
 RUNNER_HOME="/var/lib/varic-runner"
 RUNNER_ROOT="/opt/varic-box/runner"
 # The runner and its import closure: llm_core imports these three at module load or on a path a
-# ticket takes. box_bundle_smoke.sh fails when one is missing.
-RUNNER_PKGS="runner llm_core credentials_core integrations plans_core"
+# ticket takes (credentials_core.private_reach imports setup_core.netguard, R797).
+# box_bundle_smoke.sh fails when one is missing.
+RUNNER_PKGS="runner llm_core credentials_core setup_core integrations plans_core"
 BOX_ENV_DIR="/etc/varic-box-runner"
 BOX_LOG_DIR="/var/log/varic-box"
 SUDOERS="/etc/sudoers.d/varic-host"
@@ -133,6 +139,7 @@ sysd_retry() {
 warn(){ printf '  \033[33mwarn\033[0m %s\n' "$*"; }
 
 VARIC_URL=""; BOX_TOKEN=""; BOX_NAME=""; WORKSPACE_ROOT="$WORKSPACE_ROOT_DEFAULT"; ALLOW_HOST_AGENTS=0; OTEL_ENDPOINT=""
+PRIVATE_ALLOW=""; PRIVATE_ALLOW_SET=0; PUBLIC_IP=""; PUBLIC_IP_SET=0
 CMD="${1:-verify}"; [ "$#" -gt 0 ] && shift || true
 case "$CMD" in -h|--help) CMD="help" ;; esac
 while [ "$#" -gt 0 ]; do
@@ -143,6 +150,8 @@ while [ "$#" -gt 0 ]; do
     --workspace-root) WORKSPACE_ROOT="$2"; shift 2 ;;
     --allow-host-agents) ALLOW_HOST_AGENTS=1; shift ;;
     --otel-endpoint) OTEL_ENDPOINT="$2"; shift 2 ;;
+    --private-allow) PRIVATE_ALLOW="$2"; PRIVATE_ALLOW_SET=1; shift 2 ;;
+    --public-ip) PUBLIC_IP="$2"; PUBLIC_IP_SET=1; shift 2 ;;
     -h|--help) CMD="help"; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -440,6 +449,27 @@ keep_memory_settings() {
   done
 }
 
+# One host.env line: $1 the key, $2 the value (empty removes it).
+set_env_line() {
+  local rest
+  rest="$($SUDO grep -v "^$1=" "$ENV_FILE" || true)"
+  { [ -z "$rest" ] || printf '%s\n' "$rest"; [ -z "$2" ] || printf '%s=%s\n' "$1" "$2"; } \
+    | $SUDO tee "$ENV_FILE" >/dev/null
+  ok "$1 ${2:-removed}"
+}
+
+# --private-allow / --public-ip (R797) into host.env: replaced when given, removed when given
+# empty, kept otherwise. The agent refuses to start on a bad entry, naming it.
+keep_network_settings() {
+  [ "$PUBLIC_IP_SET" = 1 ] && set_env_line VARIC_PUBLIC_IP "$PUBLIC_IP"
+  [ "$PRIVATE_ALLOW_SET" = 1 ] || return 0
+  set_env_line VARIC_PRIVATE_ALLOW "$PRIVATE_ALLOW"
+  # The cage firewall reads the list from host.env too; it ran before this phase.
+  if [ -f "$EGRESS_UNIT" ]; then
+    $SUDO systemctl restart varic-cage-egress || warn "the cage firewall did not apply: sudo journalctl -u varic-cage-egress"
+  fi
+}
+
 # A systemd size in MiB ($2: RAM in MiB, for a percentage); empty for infinity.
 size_mib() {
   awk -v s="$1" -v t="$2" 'BEGIN {
@@ -602,6 +632,7 @@ EOF
     ok "agent traces go to $OTEL_ENDPOINT"
   fi
   keep_memory_settings
+  keep_network_settings
 
   $SUDO tee "$UNIT" >/dev/null <<EOF
 [Unit]
@@ -870,5 +901,5 @@ case "$CMD" in
   probe)   phase_probe ;;
   verify)  phase_verify ;;
   help)    phase_help ;;
-  *) echo "usage: $0 {install|upgrade|software|probe|verify|help} [--url URL --token TOKEN --name NAME] [--allow-host-agents] [--otel-endpoint URL]" >&2; exit 2 ;;
+  *) echo "usage: $0 {install|upgrade|software|probe|verify|help} [--url URL --token TOKEN --name NAME] [--allow-host-agents] [--otel-endpoint URL] [--private-allow LIST] [--public-ip IP]" >&2; exit 2 ;;
 esac

@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 
+from credentials_core import private_reach
 from setup_core import cage_argv
 from setup_engine import container
 
@@ -31,6 +32,8 @@ BOX_ENV = ('HOME', 'CODEX_HOME', 'NO_COLOR', 'TERM', 'PI_CODING_AGENT_DIR', 'PI_
            'CLAUDE_CONFIG_DIR', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'VARIC_ENDPOINT_KEY', 'VARIC_TURN_TOKEN',
            'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'VARIC_GATE_URL', 'MCP_TOOL_TIMEOUT',
            'VARIC_TOOLS_URL')  # fmt: skip
+GIT_HELPER_KEY = 'credential.https://github.com.helper'
+GIT_HELPER = '!f() { echo username=x-access-token; echo "password=$VARIC_GITHUB_TOKEN"; }; f'
 CLI_ENV = ('PATH', 'SYSTEMROOT', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP',
            'DOCKER_HOST', 'XDG_RUNTIME_DIR')  # fmt: skip
 
@@ -192,11 +195,22 @@ def _expires(login):
     return exp if isinstance(exp, (int, float)) else 0
 
 
-RELAY_JS = r"""
+#: `[network / size, size]` per range the relay drops: `credentials_core.private_reach.STRICT_V4`,
+#: the one table. The operator's allowlist (R797) is deliberately NOT read: an agent's sandbox
+#: never reaches a private address, listed or not.
+_STRICT_NETS = ','.join(
+    f'[{int(n.network_address) >> (32 - n.prefixlen)},{2 ** (32 - n.prefixlen)}]'
+    for n in private_reach.STRICT_V4
+)
+
+RELAY_JS = (
+    r"""
 const net=require('net'),dns=require('dns');
 const UP=[%s],EGRESS=%d;
-const bad=ip=>ip.includes(':')||/^(0|10|127)\./.test(ip)||/^169\.254\./.test(ip)||/^192\.168\./.test(ip)
-  ||/^172\.(1[6-9]|2\d|3[01])\./.test(ip)||/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);
+const NETS=["""
+    + _STRICT_NETS
+    + r"""],v4=ip=>ip.split('.').reduce((a,o)=>a*256+(+o),0);
+const bad=ip=>ip.includes(':')||NETS.some(([n,m])=>Math.floor(v4(ip)/m)===n);
 const pipe=(a,b)=>{a.pipe(b).pipe(a);const x=()=>{a.destroy();b.destroy()};a.on('error',x);b.on('error',x)};
 net.createServer(c=>{c.on('error',()=>{});c.once('data',buf=>{c.pause();
   const head=buf.toString('latin1'),m=head.match(/^(\w+) (\S+) HTTP/),no=()=>c.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
@@ -211,6 +225,7 @@ net.createServer(c=>{c.on('error',()=>{});c.once('data',buf=>{c.pause();
     const u=net.connect(port,ip,()=>{method==='CONNECT'?c.write('HTTP/1.1 200 Connection Established\r\n\r\n'):u.write(buf);pipe(c,u)});
     u.on('error',()=>c.destroy())})})}).listen(%d);
 """
+)
 
 
 def relay(rt, image_tag, internet):
@@ -325,10 +340,25 @@ class Box:
             uid, gid = os.getuid(), os.getgid()
             argv += ['--user', f'{uid}:{gid}', '--env', 'USER=agent',
                      '--mount', f'type=bind,source={_passwd(uid, gid)},target=/etc/passwd,readonly']  # fmt: skip
+        config = []
         crlf = _git_config(mount, 'core.autocrlf')
         if crlf:  # else git in the box sees every file of a Windows checkout as changed
-            argv += ['--env', 'GIT_CONFIG_COUNT=1', '--env', 'GIT_CONFIG_KEY_0=core.autocrlf',
-                     '--env', f'GIT_CONFIG_VALUE_0={crlf}']  # fmt: skip
+            config.append(('core.autocrlf', crlf))
+        if agent.get('git_token') and self.internet:
+            # git fetch, pull and push on github.com work in the box. The value goes in by name
+            # (`--env KEY`), never on the command line, and is scrubbed from everything shown.
+            inner['VARIC_GITHUB_TOKEN'] = agent['git_token']
+            config.append((GIT_HELPER_KEY, GIT_HELPER))
+            argv += ['--env', 'GIT_TERMINAL_PROMPT=0']
+        if config:
+            argv += ['--env', f'GIT_CONFIG_COUNT={len(config)}']
+            for i, (key, value) in enumerate(config):
+                argv += [
+                    '--env',
+                    f'GIT_CONFIG_KEY_{i}={key}',
+                    '--env',
+                    f'GIT_CONFIG_VALUE_{i}={value}',
+                ]
         argv += [x for k in inner for x in ('--env', k)]
         outer = {k: v for k, v in os.environ.items() if k.upper() in CLI_ENV}
         return argv + [self.tag, *[swap(a) for a in args]], outer | inner

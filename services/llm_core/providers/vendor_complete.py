@@ -1,7 +1,7 @@
 """The thin multi-vendor completion — one POST per provider, owned, not rented.
 
 This is the loop the council recommended for the surfaces where a vendor CLI
-contributes nothing (docs/private/ONE_MODEL_LAYER_PLAN.md P3a): classify, extract, preview and
+contributes nothing: classify, extract, preview and
 consul are single completions over text, and what they need is not an agent loop but an
 HTTP call to the vendor the project actually selected. It lives in llm_core so both
 planes run the same code, and it speaks raw HTTP over httpx — already a dependency on

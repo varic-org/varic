@@ -197,7 +197,7 @@ def create_connection(request, data: ConnectionIn):
             return _save(request, held, data)
     guard.refuse_sign_in(data)
     _refuse_team_id(None, data)
-    guard.refuse_address(data.public_config)
+    note = guard.refuse_address(data.public_config)
     c = Connection(
         owner=request.user,
         workspace=workspace,
@@ -209,7 +209,7 @@ def create_connection(request, data: ConnectionIn):
     slack_team.bind(c, workspace)
     c.save()
     _github_changed(c)
-    return aw._conn_row(c)
+    return {**aw._conn_row(c), 'note': note}
 
 
 #: The integrations a workspace holds once (R617; enforced by a constraint on `Connection`).
@@ -248,8 +248,9 @@ def _save(request, c, data):
     kept = {k: v for k, v in stored_public.items() if k in kept_keys(c.integration)}
     c.public_config = {**kept, **guard.form_public(data.public_config), **reserved}
     signed = guard.signed_in(stored_public)
+    note = ''
     if moved := stored_public.get('url') != c.public_config.get('url'):
-        guard.refuse_address(c.public_config)
+        note = guard.refuse_address(c.public_config)
         if not signed and c.secret_config and not any((data.secrets or {}).values()):
             raise HttpError(422, 'A new address does not take the saved secrets: enter them again.')
     stored = {} if moved else c.secret_config  # a blank secret keeps the stored one
@@ -272,7 +273,7 @@ def _save(request, c, data):
     c.save(update_fields=['name', 'public_config', 'secret_config_enc', 'owner'])
     if replaced:
         _github_changed(c)
-    return aw._conn_row(c)
+    return {**aw._conn_row(c), 'note': note}
 
 
 def _github_changed(c) -> None:

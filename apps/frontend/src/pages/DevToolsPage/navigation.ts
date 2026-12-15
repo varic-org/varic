@@ -172,7 +172,7 @@ function useDevToolsNav() {
   // address (useWorkspaceLanding). Anything in the query — a tab, a conv — is an ask, and wins.
   const atLanding = projectId === null && !onProjectList && searchParams.toString() === ''
   // Navigation: ?stream=<id> → a ROOM; anything else → a capability. Inside a project NO
-  // PARAMS is the Chat capability (docs/private/GENERAL_CHAT_SPLIT_PLAN.md §3). Streams is a capability
+  // PARAMS is the Chat capability. Streams is a capability
   // like any other. Existing ?stream deep links keep working (?stream=general redirects
   // above); ?conv=<id> additionally opens that conversation (consumed once).
   // Inside a room, ?sview = chat|board.

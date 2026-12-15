@@ -16,7 +16,8 @@
 // requirable under a plain `node --test`.
 //
 // `ctx` is the host context main.js builds: { packaged, appVersion, uiCacheDir,
-// shellContractVersion, shellUiVersion, uiManifestUrl, shellManifestUrl, server (lib/server.js's row),
+// shellContractVersion, shellUiVersion, uiManifestUrl, shellManifestUrl, lane (the build's: a
+// manifest stamped for another is refused), server (lib/server.js's row),
 // Notification, log, send, refreshTray, openDownloadPage, win }.
 const fs = require('fs');
 const ota = require('./ota');
@@ -64,6 +65,7 @@ function scheduleOtaCheck(ctx) {
         cacheDir: ctx.uiCacheDir,
         shellContractVersion: ctx.shellContractVersion,
         currentVersion: ctx.shellUiVersion,
+        lane: ctx.lane,
         fetchFn: (...a) => fetch(...a),
       })
       .then((r) => {
@@ -124,6 +126,7 @@ function scheduleShellUpdateCheck(ctx) {
           currentVersion: ctx.appVersion,
           serverVersion: facts.version || null,
           pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
+          lane: ctx.lane,
           fetchFn: (...a) => fetch(...a),
         }).then((r) => ({ ...r, manifestUrl: url, serverVersion: facts.version || null }));
       })
@@ -141,6 +144,7 @@ function scheduleShellUpdateCheck(ctx) {
             serverVersion: r.serverVersion,
             pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
             cacheDir: ctx.shellCacheDir,
+            lane: ctx.lane,
             fetchFn: (...a) => fetch(...a),
           })
           .then((d) => {

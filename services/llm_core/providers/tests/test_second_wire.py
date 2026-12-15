@@ -1,4 +1,4 @@
-"""Two wires, one connection (docs/private/ENDPOINT_PLAN.md §6, R369).
+"""Two wires, one connection (R369).
 
 A user's server speaks the Messages API or the OpenAI-compatible chat-completions API. The
 connect DETECTS which (`serverprobe._serves`, Messages first, the other only on 404/405) and

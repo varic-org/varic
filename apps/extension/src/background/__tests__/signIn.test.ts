@@ -6,7 +6,7 @@ vi.mock('../auth', () => ({ authStatus: vi.fn() }))
 
 /**
  * The login tab STAYS OPEN once the token arrives. The page it shows is now the designer's
- * way to open or download the desktop app (docs/private/EXTENSION_HANDOFF_PLAN.md), so a worker
+ * way to open or download the desktop app, so a worker
  * that closed it on success would be taking away the screen that tells them what to do next.
  */
 

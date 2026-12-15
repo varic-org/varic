@@ -368,7 +368,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # Live-URL twin extraction worker (docs/private/WEB_PREVIEW_PLAN.md §15.7). Sole consumer
+  # Live-URL twin extraction worker. Sole consumer
   frontend:
     # Built from repo root so the @varic/ui workspace package resolves.
     build:

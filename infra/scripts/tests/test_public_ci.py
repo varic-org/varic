@@ -1,7 +1,6 @@
-"""infra/oss/ci.yml — the workflow the public repository runs on every pull request.
+"""The quick-checks workflow every pull request runs, before any maintainer looks at it.
 
-It is exported in place of our ci.yml (oss_export.sh), so it is never exercised here; this is the
-only check it gets before an outside contributor's PR does. Plain-text assertions on purpose: the
+Plain-text assertions on purpose: the
 pinned box has no YAML library in every lane, and these are the properties that matter — who may
 trigger it, what it can touch, and that it never leaves the pinned container.
 """
@@ -11,8 +10,20 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-PUBLIC = os.path.join(ROOT, 'infra', 'oss', 'ci.yml')
-OURS = os.path.join(ROOT, '.github', 'workflows', 'ci.yml')
+PUBLIC = os.path.join(ROOT, '.github', 'workflows', 'ci.yml')
+
+
+QUICK_CHECKS = (
+    'ruff check --output-format=github .',
+    'ruff format --check .',
+    'python infra/scripts/check_file_size.py',
+    'python infra/scripts/test_gate.py',
+    'npm run lint',
+    'npm run typecheck',
+    'VARIC_ENV=local npm run build --prefix apps/extension',
+    'npm run build -w apps/frontend',
+    'npm run build -w apps/control-panel',
+)
 
 
 class PublicCiTest(unittest.TestCase):
@@ -20,8 +31,6 @@ class PublicCiTest(unittest.TestCase):
     def setUpClass(cls):
         with open(PUBLIC) as f:
             cls.text = f.read()
-        with open(OURS) as f:
-            cls.ours = f.read()
 
     def test_runs_on_every_pull_request_without_a_label(self):
         self.assertRegex(self.text, r'\non:\n  pull_request:\n')
@@ -48,21 +57,8 @@ class PublicCiTest(unittest.TestCase):
         )
         self.assertEqual(self.text.count('if: always()'), 3)
 
-    def test_the_quick_checks_mirror_our_jobs_commands(self):
-        # Same commands as our python / tests / frontend jobs, so a verdict there is the verdict
-        # here. The one deliberate difference: check_public_words.py is not in the public tree.
-        for cmd in (
-            'ruff check --output-format=github .',
-            'ruff format --check .',
-            'python infra/scripts/check_file_size.py',
-            'python infra/scripts/test_gate.py',
-            'npm run lint',
-            'npm run typecheck',
-            'VARIC_ENV=local npm run build --prefix apps/extension',
-            'npm run build -w apps/frontend',
-            'npm run build -w apps/control-panel',
-        ):
-            self.assertIn(cmd, self.ours, cmd)
+    def test_the_quick_checks_run_the_gates(self):
+        for cmd in QUICK_CHECKS:
             self.assertIn(cmd, self.text, cmd)
         self.assertNotIn('check_public_words', self.text)
 

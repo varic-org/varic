@@ -26,7 +26,7 @@ const load = async (src, name) => {
   return import(file)
 }
 
-const { schemeUrl, connectUrl, SETTLE_MS, displayableOrigin, displayableRun } = await load(
+const { schemeUrl, connectUrl, appScheme, SETTLE_MS, displayableOrigin, displayableRun } = await load(
   '../src/utils/openInApp.ts',
   'openInApp.mjs',
 )
@@ -54,6 +54,23 @@ test('the connect url carries the server origin, encoded, as its only key', () =
   assert.equal(url, 'varic://connect?server=https%3A%2F%2Fvaric.acme.com%3A8443')
   assert.equal(new URL(url).searchParams.get('server'), 'https://varic.acme.com:8443')
   assert.equal(new URL(connectUrl('https://a.example&server=https://evil.example')).searchParams.getAll('server').length, 1)
+})
+
+// Each server hands its links to ITS app: uat.varic.ai's config.js names `varic-uat` (Varic UAT
+// installs beside Varic), a server that names none means `varic` (40-varic-site.sh).
+test('the scheme is the one this server\'s config.js names, `varic` otherwise', () => {
+  assert.equal(appScheme({ desktopScheme: 'varic-uat' }), 'varic-uat')
+  assert.equal(schemeUrl('a=1', { desktopScheme: 'varic-uat' }), 'varic-uat://open?a=1')
+  assert.equal(connectUrl('https://a.example', { desktopScheme: 'varic-uat' }), 'varic-uat://connect?server=https%3A%2F%2Fa.example')
+  for (const cfg of [undefined, {}, { webOperator: true }, { desktopScheme: '' }]) {
+    assert.equal(appScheme(cfg), 'varic', JSON.stringify(cfg))
+  }
+})
+
+test('a scheme that is not a Varic app\'s is never fired', () => {
+  for (const bad of ['javascript', 'https', 'varic-UAT', 'varic-', 'varic-uat:', 'xvaric', 42]) {
+    assert.equal(appScheme({ desktopScheme: bad }), 'varic', String(bad))
+  }
 })
 
 test('the settle window is the one every page shares', () => {

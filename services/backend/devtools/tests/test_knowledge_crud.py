@@ -1,4 +1,4 @@
-"""KB v1, the /knowledge/ API and the 30-entry cap (docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.4).
+"""KB v1, the /knowledge/ API and the 30-entry cap.
 
 The other half of the caps story. Entry #31 is REFUSED with guidance and never silently
 dropped; retiring frees a slot; RESTORING a retired entry re-checks the cap, or retire → add

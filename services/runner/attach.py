@@ -164,7 +164,7 @@ def attach_worktree(
         # symbolic HEAD (which is wherever the user's checkout happens to sit). A Stream must
         # branch off its own accumulating ref or the fork base ref, never the user's working
         # state. Prefer local refs/heads/{branch}, then refs/heads/{fork_base}, else HEAD as a
-        # last resort (warn loudly). See docs/private/STREAMS_PLAN.md (local-clone safety).
+        # last resort (warn loudly): local-clone safety.
         if (
             main._git(['rev-parse', '--verify', f'refs/heads/{branch}'], check=False).returncode
             == 0

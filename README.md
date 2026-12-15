@@ -2,7 +2,7 @@
 
 varic is one copilot for your organization: it answers, plans, builds and ships, on hardware you control. You create agents for your organization's processes, chat with it about a connected codebase, chain steps into workflows, and queue tickets that a runner turns into pull requests. Any git repository can be registered as a Project; the runner clones it, reads its `CODEBASE_RULEBOOK.md`, and executes tickets against it autonomously.
 
-Developed privately since 2025 and opened in 2026: the public history starts at the open-source
+In development since 2025, open source since 2026: the history here starts at the open-source
 release, not at the first line of code.
 
 ## Start here

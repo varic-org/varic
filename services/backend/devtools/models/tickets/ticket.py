@@ -28,7 +28,7 @@ class DevToolsTicket(TimestampedModel):
 
     # Structurally-unique display id: S{run_session.pk}-{seq:03d} (stream lane) or
     # G{project.pk}-{seq:03d} (General lane). Allocated by api._allocate_ticket_id
-    # off the lane's counter row. See docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.1.
+    # off the lane's counter row.
     id = models.CharField(max_length=20, primary_key=True)
     agent = models.CharField(max_length=50, blank=True, default='')
     # Computed, persisted, non-authoritative: the runner buckets the run's touched
@@ -69,7 +69,7 @@ class DevToolsTicket(TimestampedModel):
     # Streams (Sprint 1): the durable Stream (a RunSession with auto_close=False) this
     # ticket belongs to. NULL = General / unassigned. SOURCE OF TRUTH at claim time —
     # the runner session is selected by ticket.stream, never "newest active".
-    # See docs/private/STREAMS_PLAN.md.
+    #
     stream = models.ForeignKey(
         'RunSession',
         null=True,

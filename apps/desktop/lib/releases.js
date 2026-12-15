@@ -10,14 +10,15 @@
 // Electron-free.
 const { compareVersions } = require('./ota');
 
-/** Platform key -> the versioned file name its build job gives it (desktop-release.yml).
+/** Platform key -> the versioned file name its build job gives it (desktop-release.yml), for the
+ *  lane's artifact name `a` (lib/environments.js `identityFor`: `varic`, or `varic-uat`).
  *  infra/scripts/release.sh's RELEASE_FILES table names the same files. */
 const PLATFORMS = {
-  'macos-arm64': (v) => `varic-${v}-arm64.dmg`,
-  'macos-x64': (v) => `varic-${v}-x64.dmg`,
-  'linux-x64': (v) => `varic-${v}-x86_64.AppImage`,
-  'linux-arm64': (v) => `varic-${v}-arm64.AppImage`,
-  'windows-x64': (v) => `varic-${v}-x64-setup.exe`,
+  'macos-arm64': (v, a) => `${a}-${v}-arm64.dmg`,
+  'macos-x64': (v, a) => `${a}-${v}-x64.dmg`,
+  'linux-x64': (v, a) => `${a}-${v}-x86_64.AppImage`,
+  'linux-arm64': (v, a) => `${a}-${v}-arm64.AppImage`,
+  'windows-x64': (v, a) => `${a}-${v}-x64-setup.exe`,
 };
 
 /** This machine's platform key, or null where no build exists. */

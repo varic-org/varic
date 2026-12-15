@@ -1,7 +1,7 @@
 // Stream lifecycle around the list the shell already holds: the merge-op poll, the
 // ship-complete toast, the dismissed-shipped set, and the busy/error toasts every stream
 // action shares. General → stream promotion left with the promote row: General chat
-// creates nothing (docs/private/GENERAL_CHAT_SPLIT_PLAN.md §2).
+// creates nothing.
 //
 // Bodies are the pre-split code from DevToolsPage, unchanged. The hook is called at the
 // exact point the component declared the merge-op poll effect, so both effects inside it

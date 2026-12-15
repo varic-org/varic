@@ -33,7 +33,8 @@ def push(server):
 
 
 @tag('desktop')
-@override_settings(VARIC_HOST_TOKEN='h' * 64)
+# A local project lives on the desktop app's own backend (inproc): only there is it dialled as local.
+@override_settings(VARIC_HOST_TOKEN='h' * 64, BOX_RPC_TRANSPORT='inproc')
 class BothServers(TestCase):
     def setUp(self):
         team_link.forget()

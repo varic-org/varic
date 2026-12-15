@@ -153,8 +153,7 @@ class AgentUnitTests(unittest.TestCase):
         self.assertFalse(folder.exists())
 
     def test_an_agent_with_no_project_works_in_a_scratch_folder_of_its_own(self):
-        spec = {**self.spec, 'project_id': None, 'agent_id': 9, 'github_repo': 'o/r',
-                'github_token': 'ghs_x'}  # fmt: skip
+        spec = {**self.spec, 'project_id': None, 'agent_id': 9, 'github_repo': ''}
         with mock.patch.object(agent_unit.units, 'checkout') as checkout:
             path = Path(agent_unit._workdir(self.cfg, spec))
             self.assertEqual(Path(agent_unit._workdir(self.cfg, spec)), path)
@@ -228,7 +227,7 @@ class AgentUnitTests(unittest.TestCase):
         spec = {**self.spec, 'github_repo': 'o/r', 'github_token': 'ghs_x'}
         cloned = []
 
-        def checkout(cfg, *, work, token, workspace, clone):
+        def checkout(cfg, *, work, token, workspace, clone, mirror_scope):
             cloned.append(workspace)
             time.sleep(0.1)
             os.makedirs(workspace)
@@ -248,6 +247,9 @@ class AgentUnitTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('git'), 'git is not installed')
     def test_a_cloud_agent_gets_a_clone_git_works_in_inside_its_folder(self):
+        scratch = Path(agent_unit._workdir(self.cfg, self.spec))
+        self.assertEqual(scratch, self.folder())
+        (scratch / 'notes.txt').write_text('keep this')
         origin = Path(self.root.name, 'origin')
         git = lambda *a, cwd=origin: subprocess.run(
             ['git', *a], cwd=cwd, check=True, capture_output=True
@@ -268,10 +270,16 @@ class AgentUnitTests(unittest.TestCase):
             mock.patch.object(agent_unit.units.executor_git, 'SYNC_PROTOCOLS', ('file',)),
         ):
             path = Path(agent_unit._workdir(self.cfg, spec))
-        self.assertEqual(path, self.folder())
+            self.assertEqual(Path(agent_unit._workdir(self.cfg, spec)), path)
+            (path / 'local.txt').write_text('keep this too')
+            relinked = Path(agent_unit._workdir(self.cfg, {**spec, 'github_repo': 'o/other'}))
+        self.assertNotEqual(relinked, path)
+        self.assertEqual((relinked / 'a.txt').read_text(), 'hi')
+        self.assertEqual((path / 'local.txt').read_text(), 'keep this too')
+        self.assertEqual((scratch / 'notes.txt').read_text(), 'keep this')
         self.assertTrue((path / '.git').is_dir())
         self.assertEqual((path / 'a.txt').read_text(), 'hi')
-        self.assertEqual(git('status', '--short', cwd=path).stdout, b'')
+        self.assertEqual(git('status', '--short', cwd=relinked).stdout, b'')
 
     def test_two_agents_of_one_project_take_its_mirror_in_turn(self):
         busy, seen = [0], []
@@ -280,6 +288,8 @@ class AgentUnitTests(unittest.TestCase):
             busy[0] += 1
             seen.append(busy[0])
             time.sleep(0.05)
+            if args[:3] == ['clone', '--quiet', '--no-checkout']:
+                Path(args[-1]).mkdir()
             busy[0] -= 1
 
         specs = [{**self.spec, 'agent_id': n, 'github_repo': 'o/r', 'github_token': 'ghs_x'}

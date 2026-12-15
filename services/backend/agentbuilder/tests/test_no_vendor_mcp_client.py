@@ -5,7 +5,7 @@ API be the client*. Project sources shipped first on exactly one wire, Anthropic
 server-side connector (`betas=['mcp-client-2025-11-20']`, `mcp_servers=[…]` beside a
 `mcp_toolset` per server), and that shape failed the WHOLE request when any one source was
 down, did not say which, carried one Bearer token and no header map, and worked on one
-vendor. `docs/private/OWNED_MCP_CLIENT_PLAN.md` replaced it with the client in `llm_core/sources/`;
+vendor. The owned MCP client replaced it with the client in `llm_core/sources/`;
 this gate is what keeps it replaced.
 
 AST-based, like `devtools/test_no_direct_vendor_clients.py`: prose may say `mcp_servers`

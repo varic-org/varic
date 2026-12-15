@@ -67,9 +67,9 @@ const api = {
   },
   getConfig: () => ipcRenderer.invoke('get-config'),
   appVersion: () => ipcRenderer.invoke('app-version'),
-  // The Varic server this app talks to (lib/server.js): { origin, host, isCloud, locked }.
+  // The Varic server this app talks to (lib/server.js): { origin, host, locked } — origin null until one is connected.
   server: () => ipcRenderer.invoke('server'),
-  // The servers this computer has used: [{ origin, host, isCloud, current, isDefault, at }], current first.
+  // The servers this computer has used: [{ origin, host, current, isDefault, at }], current first.
   servers: () => ipcRenderer.invoke('servers'),
   // That server's own version facts (lib/server.js `version`) or { offline: true }.
   serverVersion: () => ipcRenderer.invoke('server-version'),

@@ -1,11 +1,13 @@
 // get.varic.ai: serves the self-host installer pinned to a release (worker.js). Not deployed by
-// CI. Deploy: npx wrangler deploy (from infra/get-varic, Node 22+).
+// a release — only when worker.js changes: npx wrangler deploy (from infra/get-varic, Node 22+).
+// The record is the RELEASES KV namespace; the owner creates it once and puts its id here
+// (docs/RUNNER_SETUP.md, "get.varic.ai"). Until then wrangler and pin.py refuse the placeholder.
 {
   "name": "varic-get",
   "compatibility_date": "2026-10-01",
   "main": "worker.js",
-  "rules": [{ "type": "Text", "globs": ["**/*.sh"], "fallthrough": true }],
   "routes": [{ "pattern": "get.varic.ai", "custom_domain": true }],
   "workers_dev": false,
-  "preview_urls": false
+  "preview_urls": false,
+  "kv_namespaces": [{ "binding": "RELEASES", "id": "94fee2abbb2040428e77c57b56ca2fbb" }]
 }

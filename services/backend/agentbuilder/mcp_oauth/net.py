@@ -15,13 +15,19 @@ from llm_core.sources.mcp_sdk import USER_AGENT
 
 
 def _pin(request):
+    from credentials_core.private_reach import plain_http_ok
     from devtools.urlguard import UrlGuardError, resolve_and_screen
 
     host = request.url.host
     try:
-        address = resolve_and_screen(host)[0]
+        vetted = resolve_and_screen(host, allowlist=True)
     except UrlGuardError as exc:
-        raise OAuthDiscoveryError(f'{host}: {exc}')
+        raise OAuthDiscoveryError(str(exc))  # every refusal already names the host
+    # Plain http (R797) is judged on the addresses this request is pinned to, not a lookup of
+    # its own: only when every one is on the operator's list and none is public.
+    if request.url.scheme == 'http' and not plain_http_ok(vetted):
+        raise OAuthDiscoveryError(f'{request.url} is not an https address.')
+    address = vetted[0]
     request.url = request.url.copy_with(host=address)
     request.extensions['sni_hostname'] = host
 

@@ -1,4 +1,4 @@
-"""P3b route B — cloud chat's vendor branch (docs/private/P3B_ROUTE_B_PLAN.md).
+"""P3b route B — cloud chat's vendor branch.
 
 The owned tool loop `api_chat_stream.generate()` has always been Anthropic-only;
 `llm_core.providers.vendor_tools.tool_round` speaks the same round to openai and google. This

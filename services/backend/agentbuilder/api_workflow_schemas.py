@@ -115,6 +115,9 @@ class ConnectionRow(Schema):
     # user turned off; `POST /connections/{id}/enabled/` is the only writer, which also keeps a
     # toggle from replacing `public_config` on its way past.
     enabled: bool = True
+    # On the answer to a save that took a new address only: the server accepted plain http to
+    # an allowed private host (R797 item 5), shown under the field. '' otherwise.
+    note: str = ''
 
 
 class SetEnabledIn(Schema):

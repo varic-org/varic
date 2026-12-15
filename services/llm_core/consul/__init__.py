@@ -1,4 +1,4 @@
-"""The council core both planes convene (docs/private/ONE_MODEL_LAYER_PLAN.md, the consul rung).
+"""The council core both planes convene (the consul rung).
 
 Until this module, the consul was written twice — `devtools/api/consul.py` (cloud) and
 `orchestrator/web_chat_actions.py` (local) — and the two had drifted into different

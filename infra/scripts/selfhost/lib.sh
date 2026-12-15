@@ -54,6 +54,39 @@ migrate() {
   dc run --rm -T backend python manage.py migrate --noinput </dev/null
 }
 
+# R797: this machine's own addresses (every interface's, as /32 or /128: eth0, docker0,
+# tailscale0, zt*, wg*) and every docker network's subnet and gateway. The backend's containers
+# see only their own networks, so these reach it in .env.host (VARIC_HOST_NEVER, every
+# backend-image service's second env_file) as never dialled whatever VARIC_PRIVATE_ALLOW says.
+host_addresses() {
+  local id
+  {
+    ip -o addr show 2>/dev/null | awk '{ split($4, a, "/"); print a[1] ($3 == "inet6" ? "/128" : "/32") }'
+    for id in $(docker network ls -q 2>/dev/null); do
+      docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}} {{end}}' "$id" 2>/dev/null | tr ' ' '\n'
+    done
+  } | { grep -E '^[0-9A-Fa-f.:]+(/[0-9]+)?$' || true; } | sort -u | paste -sd, -
+}
+
+# Rewritten on every start, never by hand, and never in the operator's /etc/varic/varic.env.
+host_never_write() {
+  local tmp
+  tmp="$(mktemp .env.host.XXXXXX)"
+  printf 'VARIC_HOST_NEVER=%s\n' "$(host_addresses)" >"$tmp"
+  chmod 644 "$tmp"
+  mv "$tmp" .env.host
+}
+
+# VARIC_PRIVATE_ALLOW judged by the backend image's own parser (credentials_core.private_reach)
+# BEFORE anything running is replaced: a bad entry is one line, and the stack keeps serving.
+reach_check() {
+  local out
+  host_never_write
+  out="$(dc run --rm --no-deps -T backend python -m credentials_core.private_reach </dev/null 2>&1)" \
+    || die "$(printf '%s\n' "$out" | tail -n1)
+   Fix it in /etc/varic/varic.env, then: sudo varic start. Nothing was changed: the server keeps running with its previous settings."
+}
+
 # nginx -t on the new image + config, before anything is swapped. Config only: the upstream
 # hosts are pinned to loopback, so a down (or old) backend can neither fail nor pass it. An
 # extras block skipped for a missing cert drops that whole site, so it stops the update unless

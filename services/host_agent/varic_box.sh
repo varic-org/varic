@@ -162,7 +162,21 @@ cmd_restart() {
   say "restarting the varic worker agent"
   systemctl daemon-reload || true
   systemctl restart "$AGENT_UNIT" || die "The agent did not restart. Logs: sudo journalctl -u $AGENT_UNIT -n 50"
-  sleep "${VARIC_BOX_SETTLE_S:-2}"
+  # The setup container's firewall reads VARIC_PRIVATE_ALLOW from host.env too (R797): an edit
+  # there takes effect with this restart, not only at the next boot.
+  if [ -f "$ROOT/etc/systemd/system/$EGRESS_UNIT.service" ]; then
+    systemctl restart "$EGRESS_UNIT" || warn "The setup container firewall did not apply, so setup containers stay off the network. Logs: sudo journalctl -u $EGRESS_UNIT -n 50"
+  fi
+  # Long enough for an agent that refuses its config to have exited (it is then "activating",
+  # waiting to be restarted): its own last line says why, e.g. a bad VARIC_PRIVATE_ALLOW entry.
+  sleep "${VARIC_BOX_SETTLE_S:-5}"
+  if [ "$(systemctl is-active "$AGENT_UNIT" 2>/dev/null || true)" != active ]; then
+    local why
+    why="$(journalctl -u "$AGENT_UNIT" -n 50 --no-pager -o cat 2>/dev/null \
+      | grep -vE "^$AGENT_UNIT\.service: |^(Started|Starting|Stopped|Stopping) " | tail -n1 || true)"
+    bad "the agent did not stay up${why:+: $why}"
+    die "Fix $ENV_FILE, then: sudo varic-box restart. Logs: sudo journalctl -u $AGENT_UNIT -n 50"
+  fi
   cmd_status
 }
 

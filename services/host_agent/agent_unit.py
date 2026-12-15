@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
 import threading
 import time
+from hashlib import sha256
 from pathlib import Path
 
 from agents_core import (
@@ -133,7 +135,14 @@ def _turn(cfg, spec, pipe, runtime, local=False):
         raise RuntimeError(HOST_RUNS_OFF)
     sink = _Sink(pipe)
     workdir = _folder(cfg, spec, local)
+    others = (
+        ''
+        if local and spec.get('folder')
+        else _others(cfg, spec, workdir, spec['agent'].get('sandbox', True))
+    )
     agent = {**spec['agent'], 'id': spec['agent_id'], 'workdir': workdir}
+    if spec.get('github_repo') and spec.get('github_token'):
+        agent['git_token'] = spec['github_token']
     login = _login(spec)
     if agent.get('sandbox', True) and not local:
         _image(runtime, sink)
@@ -149,7 +158,7 @@ def _turn(cfg, spec, pipe, runtime, local=False):
         None if spec.get('fresh') else sessions.resume_id(home, login.harness, agent['workdir'])
     )
     prompt = spec['prompt'] if resume else sessions.with_history(spec['prompt'], spec['history'])
-    prompt += attach(home, spec.get('files'), boxed=agent.get('sandbox', True))
+    prompt += others + attach(home, spec.get('files'), boxed=agent.get('sandbox', True))
     mem = root / 'memory'
     memory.prepare(mem, home, spec.get('memory'))
     told = memory.brief(mem, home, fresh=not resume, boxed=agent.get('sandbox', True))
@@ -196,6 +205,8 @@ def _background(cfg, spec, pipe, local) -> dict:
     if not (local or boxed or cfg.allow_host_agents):
         raise RuntimeError(HOST_RUNS_OFF)
     workdir = _folder(cfg, spec, local)
+    if not (local and spec.get('folder')):
+        _others(cfg, spec, workdir, boxed)
     sandbox.ON_BOX = not local
     rt = worktrees._box(boxed, not local or _set_up(cfg), log.info)
     job = spec['background']
@@ -237,22 +248,89 @@ def _workdir(cfg, spec) -> str:
     agent with no project, a scratch folder of its own beside its chats and memory."""
     if spec.get('project_id') is None:
         path = Path(cfg.workspace_root, 'agents', str(spec['agent_id']), 'work')
-        path.mkdir(parents=True, exist_ok=True)
-        return str(path)
-    mirror = container.mirror_path(cfg.workspace_root, project_id=spec['project_id'])
-    path = Path(mirror).parent / 'agents' / str(spec['agent_id'])
+    else:
+        mirror = container.mirror_path(cfg.workspace_root, project_id=spec['project_id'])
+        path = Path(mirror).parent / 'agents' / str(spec['agent_id'])
     with _FOLDERS.setdefault(spec['agent_id'], threading.Lock()):
-        if path.is_dir():
+        repo, token = spec.get('github_repo'), spec.get('github_token')
+        if not repo:
+            path.mkdir(parents=True, exist_ok=True)
             return str(path)
-        if spec.get('github_repo') and spec.get('github_token'):
-            where = {'project_id': spec['project_id'], 'work_id': 0,
-                     'github_repo': spec['github_repo'], 'default_branch': spec.get('default_branch')}  # fmt: skip
-            units.checkout(
-                cfg, work=where, token=spec['github_token'], workspace=str(path), clone=True
+        if not token:
+            raise RuntimeError(
+                f'The project is linked to {repo}, but no GitHub credential is available to '
+                'clone it. Connect GitHub for this project or its workspace, then run again.'
             )
-        else:
-            path.mkdir(parents=True)
-    return str(path)
+        if (path / '.git').is_dir():
+            try:
+                remote = units.executor_git._git(path, ['remote', 'get-url', 'origin'], 30)
+            except units.executor_git.GitError:
+                remote = b''
+            if remote.decode(errors='replace').strip() == units._remote(repo):
+                return str(path)
+        repo_key = sha256(repo.lower().encode()).hexdigest()[:24]
+        checkout = path.with_name(f'{path.name}-repo-{repo_key}')
+        if checkout.is_dir():
+            return str(checkout)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        where = {'project_id': spec['project_id'], 'work_id': 0,
+                 'github_repo': repo, 'default_branch': spec.get('default_branch')}  # fmt: skip
+        with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+            staged = Path(staging) / 'checkout'
+            units.checkout(
+                cfg,
+                work=where,
+                token=token,
+                workspace=str(staged),
+                clone=True,
+                mirror_scope=repo_key,
+            )
+            staged.rename(checkout)
+        return str(checkout)
+
+
+def _others(cfg, spec, base, boxed) -> str:
+    """The agent's other repos, cloned under `base/.repos/<owner>__<name>` (inside what the sandbox
+    mounts, and kept out of the checkout's own git status). -> a line for the prompt saying where
+    each is, or why one could not be cloned: the first repo is the folder itself, and a turn that
+    cannot get it fails, but a missing extra must not stop the work."""
+    first = (spec.get('github_repo') or '').lower()
+    names = [n for n in spec.get('github_repos') or [] if n.lower() != first]
+    token = spec.get('github_token')
+    if not (names and token and Path(base, '.git').is_dir()):
+        return ''
+    folder = Path(base, '.repos')
+    said = []
+    with _FOLDERS.setdefault(spec['agent_id'], threading.Lock()):
+        folder.mkdir(exist_ok=True)
+        exclude = Path(base, '.git', 'info', 'exclude')
+        exclude.parent.mkdir(exist_ok=True)
+        kept = exclude.read_text('utf-8', errors='replace') if exclude.exists() else ''
+        if '/.repos/' not in kept:
+            exclude.write_text(f'{kept}\n/.repos/\n', encoding='utf-8')
+        for name in names:
+            dest = folder / name.replace('/', '__')
+            if not dest.is_dir():
+                where = {'project_id': spec['project_id'], 'work_id': 0, 'github_repo': name,
+                         'default_branch': None}  # fmt: skip
+                try:
+                    with tempfile.TemporaryDirectory(dir=folder) as staging:
+                        staged = Path(staging) / 'checkout'
+                        units.checkout(
+                            cfg,
+                            work=where,
+                            token=token,
+                            workspace=str(staged),
+                            clone=True,
+                            mirror_scope=sha256(name.lower().encode()).hexdigest()[:24],
+                        )
+                        staged.rename(dest)
+                except Exception as exc:
+                    log.warning('agent %s: could not clone %s: %s', spec['agent_id'], name, exc)
+                    said.append(f'{name} (could not be cloned: {str(exc)[:120]})')
+                    continue
+            said.append(f'{sandbox.WORK}/.repos/{dest.name}' if boxed else str(dest))
+    return '\n\n(Your other repositories are checked out at: ' + ', '.join(said) + ')'
 
 
 def _image(runtime, sink) -> None:

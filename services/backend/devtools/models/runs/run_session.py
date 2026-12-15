@@ -34,7 +34,7 @@ class RunSession(TimestampedModel):
     base_branch = models.CharField(max_length=200, blank=True, default='')
     # FB-3: the branch this stream Syncs onto and Ships into. Blank ⇒ the project's default
     # branch (backward-compatible: every existing stream keeps main-only behavior). Chosen ONCE
-    # at creation and then immutable ("empty-stream only") — see docs/private/STREAM_TARGET_BRANCH_PLAN.md.
+    # at creation and then immutable ("empty-stream only").
     target_branch = models.CharField(max_length=200, blank=True, default='')
     # FB-27/FB-30: True ⇒ `base_branch` is a branch the USER already owns, not a varic-minted
     # `runner/stream-<id>`. It changes what the runner is allowed to do with that ref: attach a
@@ -79,7 +79,7 @@ class RunSession(TimestampedModel):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     # A durable Stream sets auto_close=False so it survives queue-drain — it stays ACTIVE
     # across dependency levels and across drains until archived. General/legacy drains keep
-    # auto_close=True and close when the queue empties. See docs/private/STREAMS_PLAN.md.
+    # auto_close=True and close when the queue empties.
     auto_close = models.BooleanField(default=True)
     # Stream-lane ticket counter (§2.1). THIS ROW IS THE ALLOCATION LOCK: an allocator
     # select_for_update()s the session, bumps this, and mints S{session.pk}-{seq:03d}.

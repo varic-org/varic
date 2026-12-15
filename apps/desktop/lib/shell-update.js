@@ -39,15 +39,23 @@ function signedPlatformPayload(manifest, platform, entry) {
   return `${manifest.shell_version}\n${manifest.contract_version}\n${platform}\n${entry.sha256}`;
 }
 
+// THE LANE (R290), as in lib/ota.js: each entry's `lane_sig` signs the manifest's lane as the
+// first line and the channel (`shell`) as the second, ahead of the platform payload, so an app
+// installs only its own lane's builds and a UI signature never stands in for one.
+// `sig` (above) is what apps from before the lane verify; no app of this version reads it.
+function signedLanePlatformPayload(manifest, platform, entry, lane) {
+  return `${lane}\nshell\n${signedPlatformPayload(manifest, platform, entry)}`;
+}
+
 function verifyShellManifestSig(manifest, pubKeyPem) {
   return verifySig(signedShellPayload(manifest), manifest.sig, pubKeyPem);
 }
 
-/** This platform's entry ({ url, sha256, sig }) when its signature verifies, else null. */
-function verifiedPlatformEntry(manifest, platform, pubKeyPem) {
+/** This platform's entry ({ url, sha256, lane_sig }) when its signature for `lane` verifies, else null. */
+function verifiedPlatformEntry(manifest, platform, pubKeyPem, lane) {
   const entry = platform && manifest.platforms && Object.hasOwn(manifest.platforms, platform) ? manifest.platforms[platform] : null;
-  if (!entry || typeof entry.url !== 'string' || typeof entry.sha256 !== 'string') return null;
-  return verifySig(signedPlatformPayload(manifest, platform, entry), entry.sig, pubKeyPem) ? entry : null;
+  if (!lane || !entry || typeof entry.url !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256)) return null;
+  return verifySig(signedLanePlatformPayload(manifest, platform, entry, lane), entry.lane_sig, pubKeyPem) ? entry : null;
 }
 
 // A version past the server's own is never offered: the app updates only to what its server
@@ -133,6 +141,7 @@ async function checkShellUpdateAvailable({
   pubKeyPem,
   fsImpl = fs,
   fetchFn,
+  lane,
 }) {
   try {
     const res = await fetchFn(manifestUrl);
@@ -150,12 +159,17 @@ async function checkShellUpdateAvailable({
 
     // FIRST trust gate: authenticity of THIS platform's entry, which also signs the version and
     // contract. Reject before we trust ANY field.
+    // Another lane's manifest (or one from before the lane) is refused by name; the platform
+    // signature binds the lane, so this only says why early.
+    if (!lane || manifest.lane !== lane) {
+      return { available: false, reason: `lane mismatch: manifest ${JSON.stringify(manifest.lane)}, app ${lane}` };
+    }
     if (!platform) return { available: false, reason: 'no build for this platform' };
     if (!manifest.platforms || !Object.hasOwn(manifest.platforms, platform)) {
       return { available: false, reason: `no ${platform} build in this release` };
     }
     const pubKey = loadPubKey({ pubKeyPem, pubKeyPath, fsImpl });
-    const entry = verifiedPlatformEntry(manifest, platform, pubKey);
+    const entry = verifiedPlatformEntry(manifest, platform, pubKey, lane);
     if (!entry) return { available: false, reason: 'bad signature' };
 
     // Contract gate (shell semantics): refuse a DOWNGRADE — never move to an
@@ -194,9 +208,10 @@ async function checkForShellUpdate({
   cacheDir,
   fsImpl = fs,
   fetchFn,
+  lane,
 }) {
   const gate = await checkShellUpdateAvailable({
-    manifestUrl, currentVersion, shellContractVersion, serverVersion, platform, pubKeyPath, pubKeyPem, fsImpl, fetchFn,
+    manifestUrl, currentVersion, shellContractVersion, serverVersion, platform, pubKeyPath, pubKeyPem, fsImpl, fetchFn, lane,
   });
   if (!gate.available) return { updated: false, reason: gate.reason };
   const { manifest, entry } = gate;
@@ -243,6 +258,7 @@ module.exports = {
   readStagedUpdate,
   signedShellPayload,
   signedPlatformPayload,
+  signedLanePlatformPayload,
   verifyShellManifestSig,
   verifiedPlatformEntry,
   sha256File,

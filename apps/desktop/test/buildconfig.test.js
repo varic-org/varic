@@ -48,8 +48,8 @@ test('bakeBuildConfig bakes the environment alongside the token, and no backend 
   assert.equal(baked.otaBase, UAT.VARIC_LANE_UAT_OTA_BASE);
   // A build has one backend: there is nothing to choose.
   assert.deepEqual(Object.keys(baked).sort(), ['apiUrl', 'appId', 'env', 'label', 'otaBase', 'voiceToken']);
-  // The bundle id travels too: the shipped package.json has no `build` key to read it from.
-  assert.equal(baked.appId, require('../package.json').build.appId);
+  // The bundle id travels too (the lane's own app): the shipped package.json has no `build` key.
+  assert.equal(baked.appId, require('../lib/environments').identityFor('uat').appId);
 });
 
 // electron-builder strips `build` from the package.json it ships. Reading `build.appId` there
@@ -66,6 +66,16 @@ test('readAppId: the baked id when packaged, package.json from source, never a t
   const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
   assert.doesNotMatch(main, /package\.json'\)\.build/, 'main.js never reads build.* from package.json');
   assert.match(main, /try \{ MANAGED = readManaged\(\{ bundleId: buildconfig\.readAppId\(\) \}\); \} catch/);
+});
+
+test('bakeBuildConfig bakes production with no server: the app asks on first launch', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-prod-'));
+  const { out, env, apiUrl } = bakeBuildConfig(dir, {
+    VARIC_ENV: 'production', VARIC_LANE_PRODUCTION_API_URL: 'https://app.example.test', VARIC_LANE_PRODUCTION_OTA_BASE: 'https://example.test/desktop/prod',
+  });
+  assert.deepEqual([env, apiUrl, require(out).apiUrl], ['production', null, null]);
+  const src = fs.readFileSync(require.resolve('../scripts/before-pack.js'), 'utf8');
+  assert.ok(src.includes("(API ${apiUrl || 'none (asks on first launch)'})"), 'the build log says the app has no server');
 });
 
 test('bakeBuildConfig REFUSES a lane whose host is not in the build env', () => {

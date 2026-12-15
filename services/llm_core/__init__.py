@@ -1,4 +1,4 @@
-"""llm_core — the model layer shared by every plane (docs/private/ONE_MODEL_LAYER_PLAN.md P1).
+"""llm_core — the model layer shared by every plane.
 
 Extracted verbatim from services/orchestrator/llm/ on 2026-09-05 the way preview_core was:
 call sites import `llm_core` directly; nothing here may import a web framework, Django or a
@@ -16,7 +16,7 @@ import importlib as _importlib
 #: Public module surface. The package is organised by SEAM — `providers/` (HTTP vendors),
 #: `harnesses/` (CLI/SDK agents), plus prompts/tools/refscope/catalog/consul/runtime — but
 #: call sites name a capability, not a location: `from llm_core import agent_sdk`. That
-#: indirection is the point (docs/private/OSS_PLUGIN_RESTRUCTURE_PLAN.md §2): moving a module inside
+#: indirection is the point: moving a module inside
 #: the package is not a breaking change for anyone importing it from here.
 #:
 #: Resolution is LAZY, exactly as it was when these were sibling files: importing llm_core

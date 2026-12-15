@@ -1,5 +1,5 @@
 """What a connected server can actually CARRY — asked at connect, recorded per model, never a
-refusal (docs/private/ENDPOINT_PLAN.md §5b).
+refusal.
 
 A green connection used to mean "it listed models and answered one token". It said nothing
 about whether a real turn could run: the window the model is SERVED with (Ollama defaults to

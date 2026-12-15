@@ -7,7 +7,7 @@ from ninja.errors import HttpError
 
 from credentials_core import Verdict, stamps
 from credentials_core.provenance import AUTH, OAUTH
-from devtools.connection_scope import refused_address
+from devtools.connection_scope import judged_address
 
 from .flow import MOVED, PENDING
 
@@ -22,9 +22,12 @@ def workspace_for(request, data):
     return workspace
 
 
-def refuse_address(public) -> None:
-    if why := refused_address(public):
+def refuse_address(public) -> str:
+    """Raises the refusal for this address; else the note to show under it, or ''."""
+    why, note = judged_address(public)
+    if why:
         raise HttpError(422, why)
+    return note
 
 
 def refuse_sign_in(data) -> None:

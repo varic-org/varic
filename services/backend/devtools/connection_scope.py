@@ -73,14 +73,23 @@ def mode_of(project) -> str:
     return 'local' if local_box.on_this_computer() else 'cloud'
 
 
-def refused_address(public_config) -> str | None:
-    """Why a connection may not take this address: a server dialling for its members never
-    takes an internal one. A secret is bound to its address, so a moved one takes it again."""
+def judged_address(public_config) -> tuple[str | None, str]:
+    """`(refusal, note)` for a connection's address: a server dialling for its members never
+    takes an internal one; the note is for plain http it accepted (R797 item 5). A secret is
+    bound to its address, so a moved one takes it again."""
     from credentials_core import urlguard
     from credentials_core.sources import address
 
     from . import local_box
 
     url = address({'public_config': public_config})
-    why = urlguard.refuse(url, private_ok=local_box.on_this_computer()) if url else None
-    return None if why == urlguard.UNRESOLVABLE else why  # not up yet: the dial judges it again
+    if not url:
+        return None, ''
+    why, found = urlguard.judge(url, private_ok=local_box.on_this_computer())
+    if why == urlguard.UNRESOLVABLE:  # not up yet: the dial judges it again
+        return None, ''
+    return why, '' if why else urlguard.http_note(url, found)
+
+
+def refused_address(public_config) -> str | None:
+    return judged_address(public_config)[0]

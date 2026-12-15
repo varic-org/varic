@@ -234,5 +234,25 @@ class EveryRequestIsCounted(unittest.TestCase):
         self.assertEqual(report['requests'], len(fake.seen))
 
 
+class ThePlainHttpNote(unittest.TestCase):
+    """R797 item 5: said on a run whose cloud address the server accepted over plain http."""
+
+    def _report(self, url, judged):
+        ctx = checks.Ctx(url, '', private_ok=False, kit=checks.plain(), until=time.monotonic() - 1)
+        with mock.patch.object(engine.urlguard, 'judge', return_value=judged):
+            return checks.run(ctx)
+
+    def test_accepted_plain_http_carries_it_https_and_a_refusal_do_not(self):
+        report = self._report('http://qa.corp.example:8000', (None, ('10.20.3.4',)))
+        self.assertEqual(
+            report['http_note'],
+            "Plain http: traffic to qa.corp.example isn't encrypted inside your network.",
+        )
+        self.assertNotIn(
+            'http_note', self._report('https://qa.corp.example', (None, ('10.20.3.4',)))
+        )
+        self.assertNotIn('http_note', self._report('http://qa.corp.example', ('Refused.', ())))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -18,8 +18,8 @@ keep your copyright.
 - **CI here is the quick checks only** — lint, types, builds and the unit-test gate, on every
   push, no secrets. The real-stack gate is on you: run `infra/scripts/preflight-docker.sh` before
   opening a PR that touches `apps/` or `services/`, and paste the `preflight: PASS …` line it
-  prints into the PR template. The maintainers run the whole pipeline again when they import
-  the PR (docs/CONTRIBUTING.md §2).
+  prints into the PR template. A maintainer runs the whole pipeline before the PR is merged
+  here (docs/CONTRIBUTING.md §2).
 - **[CODEBASE_RULEBOOK.md](CODEBASE_RULEBOOK.md) is binding**, and it is the only source of
   truth for how this codebase does things. Do not invent a rule that is not in it; if a
   change needs one, propose the rulebook edit in the same PR.

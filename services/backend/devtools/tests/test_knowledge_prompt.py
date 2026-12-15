@@ -1,5 +1,4 @@
-"""KB v1, injection surface 1: the extraction prompts
-(docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.4).
+"""KB v1, injection surface 1: the extraction prompts.
 
 All three extraction endpoints (extract-ticket, extract-tickets, extract-single-ticket) must
 carry the blessed intent block in their SYSTEM prompt, add nothing at all when the KB is

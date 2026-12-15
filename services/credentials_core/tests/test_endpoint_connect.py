@@ -22,10 +22,11 @@ import unittest
 from contextlib import contextmanager
 from typing import NamedTuple
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import httpx
 
-from .. import checks, urlguard
+from .. import checks, private_reach, urlguard
 from ..checks import c_connect
 from ..checks.result import FAILED
 from ..registry import (
@@ -46,6 +47,11 @@ MESSAGES_PATH = '/v1/messages'
 SECRET = 'the-user-started-llama-server-with-this'
 LOCAL_URL = 'http://localhost:11434'
 PUBLIC_URL = 'https://gpu-01.acme.example'
+
+
+def _private(host):
+    """The private-network refusals that name `host` (R797): which one is `private_reach`'s."""
+    return {private_reach.refusal(code, host) for code in private_reach.COPY}
 
 
 class Connected(NamedTuple):
@@ -332,7 +338,7 @@ class TheCloudPlaneRefusesWhatItMustNotReach(unittest.TestCase):
             with self.subTest(url):
                 found = self._refused(url)
             self.assertFalse(found.ok, url)
-            self.assertEqual(found.error, urlguard.CLOUD_PRIVATE)
+            self.assertIn(found.error, _private(urlsplit(url).hostname))
 
     def test_a_hostname_that_RESOLVES_private_is_refused_too(self):
         """`metadata.evil.example` is a public name whose A record is 169.254.169.254. The
@@ -341,11 +347,11 @@ class TheCloudPlaneRefusesWhatItMustNotReach(unittest.TestCase):
             with self.subTest(ip), _resolving(ip):
                 found = self._refused(PUBLIC_URL)
             self.assertFalse(found.ok)
-            self.assertEqual(found.error, urlguard.CLOUD_PRIVATE)
+            self.assertIn(found.error, _private('gpu-01.acme.example'))
 
     def test_one_private_answer_among_several_is_enough_to_refuse(self):
         with _resolving('93.184.216.34', '169.254.169.254'):
-            self.assertEqual(self._refused(PUBLIC_URL).error, urlguard.CLOUD_PRIVATE)
+            self.assertIn(self._refused(PUBLIC_URL).error, _private('gpu-01.acme.example'))
 
     def test_a_hostname_that_does_not_resolve_is_a_named_failure(self):
         with patch('socket.getaddrinfo', side_effect=socket.gaierror('no such host')):

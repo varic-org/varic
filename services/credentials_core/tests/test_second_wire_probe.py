@@ -1,4 +1,4 @@
-"""The connect on a server that speaks only the chat-completions wire (docs/private/ENDPOINT_PLAN.md §6).
+"""The connect on a server that speaks only the chat-completions wire.
 
 A plain `vllm serve`, `llama-server`, MLX or LM Studio answers `GET /v1/models` and
 `POST /v1/chat/completions` and 404s `/v1/messages`. Such a box used to be refused with a

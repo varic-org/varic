@@ -1,5 +1,5 @@
 // General chat is its own rail item AND a project's landing page; Streams is the other rail item
-// (docs/private/GENERAL_CHAT_SPLIT_PLAN.md Phase 1 — R407 proposal). Four things have to be
+// (R407). Four things have to be
 // true at once, and none of them is visible in a screenshot:
 //
 //   1. `chat` and `streams` are the first two CAPABILITIES, both reachable by address, both

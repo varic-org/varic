@@ -26,8 +26,9 @@
 
 // The registered URL scheme, and the verbs it accepts: `varic://open?...` and
 // `varic://connect?server=...`, each with its OWN allowlist — a third verb is added here on
-// purpose, never inherited. Declared once because three places name the scheme: the parser,
-// the OS registration below, and apps/desktop/package.json's electron-builder `protocols`.
+// purpose, never inherited. The scheme is the LANE's (lib/environments.js `identityFor`:
+// `varic`, or `varic-uat` for Varic UAT, which installs beside Varic): main.js passes it in,
+// and electron-builder's `protocols` come from the same row. `varic` is a source run's.
 const SCHEME = 'varic';
 const VERB = 'open';
 const CONNECT = 'connect';
@@ -73,8 +74,8 @@ const PARAMS = {
 // The tabs above that the WORKSPACE has: with no project named they open the workspace shell.
 const WORKSPACE_TABS = ['chat', 'integrations'];
 
-/** The parsed `varic:` url when its verb is `verb`, else null. */
-function linkFor(raw, verb) {
+/** The parsed `<scheme>:` url when its verb is `verb`, else null. */
+function linkFor(raw, verb, scheme) {
   if (typeof raw !== 'string' || raw === '') return null;
   let url;
   try {
@@ -82,7 +83,7 @@ function linkFor(raw, verb) {
   } catch {
     return null; // not a URL at all — the OS hands us the argv verbatim
   }
-  if (url.protocol !== 'varic:') return null;
+  if (url.protocol !== `${scheme}:`) return null;
   // The verb slot holds the verb and nothing else: no `user@`, no `:port`.
   if (url.username || url.password || url.port) return null;
   // `varic://open?x=1` parses with host 'open' and empty path; `varic:open?x=1` parses with
@@ -99,8 +100,8 @@ function linkFor(raw, verb) {
 /** The server a `varic://connect` link names, as it came: a string ('' when it names none, or
  *  names more than one), or null when the link is not a connect link. Every other key is
  *  ignored. The string is NOT judged here — lib/server.js refuses what it cannot use, aloud. */
-function parseConnect(raw) {
-  const url = linkFor(raw, CONNECT);
+function parseConnect(raw, scheme = SCHEME) {
+  const url = linkFor(raw, CONNECT, scheme);
   if (!url) return null;
   const named = url.searchParams.getAll('server');
   return named.length === 1 ? named[0] : '';
@@ -113,8 +114,8 @@ function parseConnect(raw) {
  * the caller joins it to the loaded page's own origin, so a link can never redirect the app
  * at another host.
  */
-function parseDeepLink(raw) {
-  const url = linkFor(raw, VERB);
+function parseDeepLink(raw, scheme = SCHEME) {
+  const url = linkFor(raw, VERB, scheme);
   if (!url) return null;
   const out = new URLSearchParams();
   for (const [key, check] of Object.entries(PARAMS)) {
@@ -141,9 +142,9 @@ function parseDeepLink(raw) {
  * instance via second-instance) rather than through an event, and it is not always last:
  * Chromium appends its own switches. So scan for the scheme instead of indexing.
  */
-function deepLinkFromArgv(argv) {
+function deepLinkFromArgv(argv, scheme = SCHEME) {
   if (!Array.isArray(argv)) return null;
-  return argv.find((a) => typeof a === 'string' && /^varic:\/\//i.test(a)) || null;
+  return argv.find((a) => typeof a === 'string' && a.toLowerCase().startsWith(`${scheme}://`)) || null;
 }
 
 /**
@@ -157,7 +158,7 @@ function deepLinkFromArgv(argv) {
  * `navigate(dest)` must return false when there is no page yet — that is the signal to park
  * the link rather than drop it, and it is the whole reason a cold start works at all.
  */
-function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv = [], execPath = '', defaultApp = false, resolve = (p) => p }) {
+function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv = [], execPath = '', defaultApp = false, resolve = (p) => p, scheme = SCHEME }) {
   let pending = null;
   let held = null; // a connect link that came before `ready`: there is no dialog to show yet
 
@@ -165,20 +166,20 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
   // re-launches THIS project — registering bare execPath would hand every varic:// link
   // to a stray electron binary with no app.
   if (defaultApp) {
-    if (argv.length >= 2) app.setAsDefaultProtocolClient(SCHEME, execPath, [resolve(argv[1])]);
+    if (argv.length >= 2) app.setAsDefaultProtocolClient(scheme, execPath, [resolve(argv[1])]);
   } else {
-    app.setAsDefaultProtocolClient(SCHEME);
+    app.setAsDefaultProtocolClient(scheme);
   }
 
   // `connect` first, and never through `navigate`: that waits for the sign-in, this must not.
   function route(raw) {
-    const server = parseConnect(raw);
+    const server = parseConnect(raw, scheme);
     if (server !== null) {
       if (app.isReady()) connect(server);
       else held = server;
       return;
     }
-    const dest = parseDeepLink(raw);
+    const dest = parseDeepLink(raw, scheme);
     if (!dest) return; // not ours, or nothing safe to do — dropped, never guessed at
     if (!navigate(dest)) pending = dest;
   }
@@ -191,13 +192,13 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
   if (isPrimary) {
     app.on('second-instance', (_event, nextArgv) => {
       showWindow();
-      route(deepLinkFromArgv(nextArgv));
+      route(deepLinkFromArgv(nextArgv, scheme));
     });
     // Cold start on Windows/Linux: the url is in OUR OWN argv, and there is no event for it.
     // Parked either way: nothing can be navigated or asked before `ready`.
-    const first = deepLinkFromArgv(argv);
-    held = parseConnect(first);
-    pending = parseDeepLink(first);
+    const first = deepLinkFromArgv(argv, scheme);
+    held = parseConnect(first, scheme);
+    pending = parseDeepLink(first, scheme);
   }
 
   // macOS route — an event, never argv, and it fires on both cold start and while running.

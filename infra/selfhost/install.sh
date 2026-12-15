@@ -48,6 +48,15 @@ BOX_MIN_KB=7500000    # a "8 GB" one ~7.7 GiB
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!! %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx %s\033[0m\n' "$*" >&2; exit 1; }
+# older NEW CUR: NEW sorts below CUR. x.y.z-uat.N (a uat build) sorts below the x.y.z it becomes.
+older() {
+  [ "$1" != "$2" ] || return 1
+  if [ "${1%%-*}" = "${2%%-*}" ]; then
+    case "$1" in *-*) ;; *) return 1 ;; esac
+    case "$2" in *-*) ;; *) return 0 ;; esac
+  fi
+  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$2" ]
+}
 q()    { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 ask()  { printf '%s ' "$1" >&2; ANSWER=''; read -r ANSWER <&3 || true; }
 GB()   { echo $((($1 + 524288) / 1048576)); }
@@ -181,7 +190,7 @@ main() {
   if [ "$UPDATE" = 1 ]; then
     CUR_V="$(tr -d '[:space:]' <"$OPT/current/VERSION")"
     [ -z "$SETUP_ARGS$BOX$WS_SET" ] || die "varic $CUR_V is already installed here: this updates it and takes no setup options. Domain later: sudo varic set-domain; a worker: sudo varic worker add"
-    if [ "$CUR_V" != "$VARIC_VERSION" ] && [ "$(printf '%s\n%s\n' "$CUR_V" "$VARIC_VERSION" | sort -V | tail -n1)" = "$CUR_V" ]; then
+    if older "$VARIC_VERSION" "$CUR_V"; then
       die "$VARIC_VERSION is older than the running $CUR_V: an update never goes back (its database is ahead). To return to the release before this one: sudo varic rollback"
     fi
   else
@@ -317,15 +326,18 @@ main() {
   cid="$(docker create "$REF_web")"
   docker cp "$cid:/opt/varic-release/." "$DIR.new/" || { docker rm "$cid" >/dev/null; die "$REF_web carries no release bundle (/opt/varic-release)"; }
   docker rm "$cid" >/dev/null
-  [ "$(tr -d '[:space:]' <"$DIR.new/VERSION")" = "$VARIC_VERSION" ] \
+  # A uat build (x.y.z-uat.N) runs a bundle of x.y.z; its directory and VERSION say the build,
+  # so `varic version`, the next update and a rollback tell one build from the next.
+  [ "$(tr -d '[:space:]' <"$DIR.new/VERSION")" = "${VARIC_VERSION%%-uat.*}" ] \
     || die "the web image's bundle is version $(cat "$DIR.new/VERSION"), not the pinned $VARIC_VERSION"
+  printf '%s\n' "$VARIC_VERSION" >"$DIR.new/VERSION"
   # Every `image:` → its resolved pin, build: blocks dropped, one fixed project name (volumes
   # keep their names across release directories). varic's own images are written
   # <repo>:${VARIC_VERSION:-local} in the compose file, the others <repo>:<tag>.
   for n in $(names); do
     repo="$(pin "$n" 2)"
     case "$repo" in
-      ghcr.io/varic-org/*) src="$repo:\${VARIC_VERSION:-local}" ;;
+      ghcr.io/varic-org/*) src="ghcr.io/varic-org/$n:\${VARIC_VERSION:-local}" ;; # the compose name
       *) src="$repo:$(pin "$n" 3)" ;;
     esac
     printf '%s %s\n' "$src" "$(printf '%s' "$MAP" | awk -v n="$n" '$1 == n { print $2 }')"

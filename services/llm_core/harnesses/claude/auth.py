@@ -225,7 +225,7 @@ def _kill_cli_subprocess(client) -> None:
 #: project id, i.e. EVERY project's secrets, not this run's. `dict(os.environ)` handed
 #: that whole pile to every Agent SDK child; the codex harness never had the bug because
 #: it builds its child env from an allowlist (`CODEX_ENV_PASSTHROUGH`) and claude did not.
-#: Filed as owed in docs/private/LOCAL_MODELS_PLAN.md §13 and paid here, because the endpoint
+#: Filed as owed and paid here, because the endpoint
 #: provider is about to put customer-owned server tokens into the same environment.
 #: Stripping the whole prefix rather than a list of names is deliberate: the next
 #: sealed secret will be added to the host, not to this file, and a denylist that has

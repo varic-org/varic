@@ -32,6 +32,7 @@ const { Supervisor, quitOnSignals } = require('./lib/supervisor');
 const logfile = require('./lib/logfile');
 const { resolveLlmSource } = require('./lib/llmsource');
 const buildconfig = require('./lib/buildconfig');
+const { identityFor } = require('./lib/environments');
 const server = require('./lib/server');
 const { readManaged, UNREADABLE } = require('./lib/server-mdm');
 const { fromAppPage } = require('./lib/sender');
@@ -74,6 +75,10 @@ const SHELL_UI_VERSION = app.getVersion();
 // shell-update.js verify them against the pinned key) and its download page are ONE row,
 // so the app can never talk to one server and update from another.
 const LANE = buildconfig.resolveLane({ packaged: app.isPackaged });
+// The lane's own app (lib/environments.js): its URL scheme, and the VARIC_TAG its runners inherit
+// from this process.env so Varic UAT's scratch paths never meet Varic's. A source run keeps its own.
+const IDENTITY = identityFor(app.isPackaged ? LANE.env : null);
+if (app.isPackaged) process.env.VARIC_TAG = IDENTITY.tag;
 
 // --- locations -------------------------------------------------------------
 // Dev isolation: `npm run dev` must NEVER share state with the installed app.
@@ -116,13 +121,14 @@ try {
 // boundary are in lib/deeplink.js. MUST STAY AT MODULE SCOPE, above `app.whenReady()`:
 // macOS delivers a cold start's url through open-url, which fires before ready.
 // A Linux AppImage has no desktop entry until it writes one, and so nothing to hand a link to.
-linuxdesktop.register({ packaged: app.isPackaged, iconFrom: path.join(process.resourcesPath || '', 'assets', 'icon.png') });
+linuxdesktop.register({ packaged: app.isPackaged, identity: IDENTITY, iconFrom: path.join(process.resourcesPath || '', 'assets', 'icon.png') });
 const deepLinks = deeplink.installDeepLinks({
   app,
   argv: process.argv,
   execPath: process.execPath,
   defaultApp: process.defaultApp,
   resolve: path.resolve,
+  scheme: IDENTITY.scheme,
   // A link naming a hosted project opens it in the cloud view; the rest is the local page's.
   // Not signed in to Varic yet: no link is honoured, it is held for the page that follows.
   navigate: (dest) => {
@@ -161,10 +167,11 @@ let hostToken = null;
 function createWindow() {
   win = windowLifecycle.createWindow(ctx, {
     isQuitting: () => isQuitting,
-    onReady: () => { booted = startServices(); },
+    onReady: () => { if (!server.needsServer(SERVER)) booted = startServices(); },
   });
-  // SIGN IN TO VARIC FIRST: what this window shows is the gate's decision (lib/cloudview.js),
-  // made while the local server starts. The local page is loaded by `showLocal`, below.
+  // No server yet (first launch): the window asks for one, nothing runs. Else SIGN IN FIRST: the
+  // gate decides what it shows (lib/cloudview.js) while the local server starts (`showLocal`).
+  if (server.needsServer(SERVER)) return void servers.welcome();
   cloud.enter();
   servers.check().catch((e) => forwardLog({ stream: 'stderr', line: `server: version check failed (${e && e.message})` }));
   // The parked deep link's ONLY delivery point: a link can arrive before there is any page
@@ -216,6 +223,7 @@ const ctx = hostctx.makeHostContext({
   shellUiVersion: SHELL_UI_VERSION,
   uiManifestUrl: SERVER.uiManifestUrl,
   shellManifestUrl: SERVER.shellManifestUrl,
+  lane: LANE.env, // update manifests name the lane they were published for; only this one is taken
   downloadPageUrl: SERVER.downloadPageUrl,
   apiUrl: SERVER.apiUrl,
   server: SERVER,
@@ -469,7 +477,7 @@ app.whenReady().then(() => {
   // process goes, and opening a window here would flash a duplicate app at the user.
   if (!deepLinks.isPrimary) return;
   logfile.init(APP_DIR); // open the on-disk log before anything starts emitting
-  forwardLog({ stream: 'stdout', line: `server: ${SERVER.origin || 'none'} (${SERVER.via}${SERVER.locked ? ', managed' : ''}), data in ${APP_DIR}` });
+  forwardLog({ stream: 'stdout', line: `server: ${SERVER.origin || 'none'} (${server.needsServer(SERVER) ? 'asks on first launch' : SERVER.via}${SERVER.locked ? ', managed' : ''}), data in ${APP_DIR}` });
   if (devdata.hasOldProfile(BASE_DIR)) forwardLog({ stream: 'stderr', line: `server: data from before per-server profiles is in ${BASE_DIR}; it is not opened (each server now keeps its own folder)` });
   menus.installAppMenu(ctx); // View → Toggle DevTools works when packaged
   menus.createTray(ctx);

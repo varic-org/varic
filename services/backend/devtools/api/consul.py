@@ -8,7 +8,7 @@ address per helper, and never a by-value import, so a test that patches it on
 
 The council itself — roster, persona loading, vote prompts, synthesis prompt,
 partial/total-loss handling — lives in `llm_core.consul` (the consul rung of
-docs/private/ONE_MODEL_LAYER_PLAN.md). This module keeps what is genuinely this plane's:
+the one model layer). This module keeps what is genuinely this plane's:
 auth, the one election of the vendor that answers (`utility_llm`: the conversation's own
 vendor at its 'mid' tier, or the project default), and the SSE shell.
 """

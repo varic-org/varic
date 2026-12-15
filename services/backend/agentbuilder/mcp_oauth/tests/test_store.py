@@ -80,7 +80,7 @@ class TheGuardedClient(TestCase):
         seen = []
         http = net.guarded(private_ok=False, transport=httpx.MockTransport(seen.append))
         meta = {**AS_META, 'token_endpoint': 'https://10.0.0.5/oauth/token'}
-        with self.assertRaisesRegex(oauth.OAuthDiscoveryError, 'private or internal'):
+        with self.assertRaisesRegex(oauth.OAuthDiscoveryError, '^10.0.0.5 is on a private network'):
             oauth.refresh(http, meta, refresh_token='r', client_id='c', resource='https://x/mcp')
         self.assertEqual(seen, [])
 
@@ -126,3 +126,45 @@ class TheGuardedClient(TestCase):
         self.assertEqual(len(fake.seen), 6)
         self.assertEqual({r.headers['user-agent'] for r in fake.seen},
                          {f'varic/{version()} (+https://varic.ai)'})  # fmt: skip
+
+
+class PlainHttpIsJudgedOnThePinnedAddress(TestCase):
+    """R797: plain http to a sign-in host is decided on the addresses the request is pinned to
+    (one lookup), and never to a public one -- even a listed one."""
+
+    def _refresh(self, url, *addresses, allow='10.20.0.0/16, 100.64.0.0/10'):
+        from unittest import mock
+
+        from credentials_core import private_reach
+
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json=TOKEN)
+
+        infos = [(2, 1, 6, '', (a, 0)) for a in addresses]
+        policy = private_reach.load(allow, discovered=())
+        http = net.guarded(private_ok=False, transport=httpx.MockTransport(handler))
+        with (
+            mock.patch.object(private_reach, '_installed', policy),
+            mock.patch('socket.getaddrinfo', return_value=infos) as lookups,
+        ):
+            meta = {**AS_META, 'token_endpoint': url}
+            oauth.refresh(http, meta, refresh_token='r', client_id='c', resource='https://x/mcp')
+        self.assertEqual(lookups.call_count, 1)
+        return seen
+
+    def test_an_allowed_private_address_is_dialled_over_http(self):
+        seen = self._refresh('http://sso.corp.example/token', '10.20.3.4')
+        self.assertEqual(seen[0].url.host, '10.20.3.4')
+
+    def test_a_public_or_translated_address_never_gets_http(self):
+        for found in (('93.184.216.34',), ('10.20.3.4', '93.184.216.34'),
+                      ('64:ff9b::a14:304',)):  # fmt: skip
+            with self.subTest(found=found), self.assertRaises(oauth.OAuthDiscoveryError):
+                self._refresh('http://sso.corp.example/token', *found)
+
+    def test_a_listed_public_range_still_needs_https(self):
+        with self.assertRaises(oauth.OAuthDiscoveryError):
+            self._refresh('http://sso.example/token', '93.184.216.34', allow='93.184.216.0/24')

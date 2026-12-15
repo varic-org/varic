@@ -1,4 +1,4 @@
-"""The derived output budget (docs/private/ENDPOINT_PLAN.md §3) — pure arithmetic, pinned.
+"""The derived output budget — pure arithmetic, pinned.
 
 Run: cd services && python3 -m unittest llm_core.tests.test_budget -v
 """

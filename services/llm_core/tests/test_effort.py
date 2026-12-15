@@ -1,4 +1,4 @@
-"""Effort per surface, rendered from the catalog ladder (docs/private/ENDPOINT_PLAN.md §3b).
+"""Effort per surface, rendered from the catalog ladder.
 
 Run: cd services && python3 -m unittest llm_core.tests.test_effort -v
 """

@@ -1,7 +1,7 @@
 # Build context is the REPO ROOT (compose: context ., dockerfile services/backend/…)
 # so the shared service libraries are copied next to the app — the
 # structural reason the old backend-dir context forced byte-copied preview code
-# (Phase E dedup, docs/private/CLICKABLE_TWIN_PLAN.md §E). The frontend/nginx image in the
+# (Phase E dedup). The frontend/nginx image in the
 # same compose already builds from root.
 # cage image (docs/CAGE_DESIGN.md §3.3): ONE combined boot+capture image =
 # the Dockerfile.preview Chromium base + Node LTS (pinned) + corepack. Install (Node)

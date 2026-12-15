@@ -54,6 +54,21 @@ class RunnerOnOwnServerTest(base.TokenServingTestCase):
             },
         )
 
+    def test_a_server_never_hands_a_runner_the_local_plane(self):
+        """A row saying `local` on a server (not the user's machine) is judged as cloud, so
+        the runner refuses private addresses there instead of dialling them."""
+        type(self.project).objects.filter(pk=self.project.pk).update(execution_mode='local')
+        body = self.runner_creds().json()
+        self.assertEqual(body['endpoint']['execution_mode'], 'cloud')
+
+    @override_settings(BOX_RPC_TRANSPORT='inproc')
+    def test_on_the_users_own_machine_a_local_project_stays_local(self):
+        type(self.project).objects.filter(pk=self.project.pk).update(execution_mode='local')
+        from devtools import local_box
+
+        self.project.refresh_from_db()
+        self.assertEqual(local_box.dial_plane(self.project), 'local')
+
     def test_the_chat_wire_gets_the_openai_base(self):
         cred = ProjectCredential.objects.get(project=self.project)
         cred.endpoint = {**cred.endpoint, 'compat': {'wire': 'chat-completions'}}

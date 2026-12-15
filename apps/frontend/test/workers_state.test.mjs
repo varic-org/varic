@@ -27,7 +27,7 @@ const NOW = Date.parse('2026-09-24T12:00:00Z')
 
 const box = (over = {}) => ({
   id: 1,
-  name: 'varic-hetzner',
+  name: 'worker-one',
   enabled: true,
   work_kinds: ['setup'],
   max_concurrent: 1,

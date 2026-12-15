@@ -32,6 +32,8 @@ class HostObservedIn(Schema):
     runner_version: str = ''
     #: The highest box protocol this agent speaks.
     host_protocol: int = 1
+    #: R797: this box's VARIC_PUBLIC_IP from its own host.env, '' for none.
+    public_ip: str = ''
 
 
 class HostObservedOut(Schema):

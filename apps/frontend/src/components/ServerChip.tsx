@@ -9,8 +9,7 @@ import { versionService } from '../services/versionService'
 // this page (no `server` on the bridge).
 //
 // The screens the app shows from the server itself (Settings, Skills — its cloud view) have no
-// bridge: there the server is the page's own origin and the version its own /api/version/. The
-// cloud view cannot tell Varic Cloud from any other server, so it names the host.
+// bridge: there the server is the page's own origin and the version its own /api/version/.
 export function ServerChip() {
   const [server, setServer] = useState<ShellServer | null>(null)
   const [version, setVersion] = useState<ServerVersion | null>(null)
@@ -18,7 +17,7 @@ export function ServerChip() {
   useEffect(() => {
     let live = true
     if (!window.varic && isCloudWindowHost()) {
-      setServer({ origin: window.location.origin, host: window.location.host, isCloud: false })
+      setServer({ origin: window.location.origin, host: window.location.host })
       versionService.get()
         .then((v) => { if (live) setVersion(v) })
         .catch(() => { if (live) setVersion({ offline: true }) })

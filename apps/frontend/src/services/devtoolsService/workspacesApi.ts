@@ -10,7 +10,28 @@ export interface HeldHarness { id: string; name: string; runnable: boolean }
 export interface MyGithub { connected: boolean; state: '' | 'valid' | 'unchecked' | 'invalid' | 'expired' | 'stored' }
 export interface MyHarness { mine: HeldHarness | null; team: HeldHarness | null; in_use: 'mine' | 'team' | null }
 
+/** Settings › About's network groups (R797). Admin only; anyone else gets 404. */
+export const serverNetworkPath = (workspaceId: number) => `/api/devtools/workspaces/${workspaceId}/server-network/`
+
+export interface AllowEntry { cidr: string; except: string[] }
+
+export interface NetworkWorker {
+  name: string
+  ip: string | null
+  source: 'observed' | 'config' | null
+  seen_at: string | null
+  config_line: string
+}
+
+export interface ServerNetwork {
+  allowlist: { set: boolean; entries: AllowEntry[]; config_key: string }
+  app_server: { ip: string | null; source: 'config' | null; config_line: string }
+  workers: NetworkWorker[]
+}
+
 export const workspacesApi = {
+  serverNetwork: (id: number): Promise<ServerNetwork> =>
+    api.get(serverNetworkPath(id)).then(r => r.data as ServerNetwork),
   // Every workspace the caller touches — active, invited AND requested. The pending
   // rows are for display only; filter on status === 'active' before treating one as
   // somewhere the user can actually work.

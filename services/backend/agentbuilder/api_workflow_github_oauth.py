@@ -148,7 +148,7 @@ def github_oauth_start(request, project_id: int = None, desktop: bool = False):
     # THIS DOES NOT REOPEN D2. The objection D2 rests on is that GitHub's own picker is the only
     # place a person chooses WHICH ACCOUNT — and `select_target` is no better at that than
     # authorize is: it lists the install targets of whoever is signed in to github.com in that
-    # browser, exactly the constraint authorize has. `docs/private/CONNECT_GITHUB_PLAN.md:65-68`
+    # browser, exactly the constraint authorize has. The GitHub connect design
     # already concedes there is no `prompt=select_account` and that no picker was faked. D2 is
     # about the DATA MODEL (several grants per user, never a silent reuse) and that is untouched
     # below: nothing is checked first, every press is a full browser trip.

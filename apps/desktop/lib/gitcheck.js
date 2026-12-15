@@ -20,7 +20,7 @@ function isGitRepo(dir, runner = defaultRunner) {
 // Resolve the repo's default branch. Returns the branch name, or null when it
 // genuinely can't be determined — callers MUST treat null as a LOUD failure and
 // surface it to the user, NEVER silently assume 'main' (the silent-default bug
-// that broke onboarding a `master` company repo — see docs/private/DOGFOOD_FINDINGS.md F1).
+// that broke onboarding a `master` company repo).
 // Resolution order, first hit wins, each step falls through on git failure:
 function defaultBranch(dir, runner = defaultRunner) {
   // a) local origin/HEAD — the clone's recorded default (often UNSET in a fresh clone).

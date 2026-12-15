@@ -1,4 +1,4 @@
-"""ReasoningBank write-side bench (Slice 6, docs/private/QM_SLICE_6_MEMORY_BENCH.md).
+"""ReasoningBank write-side bench (Slice 6).
 
 Measures LESSON QUALITY: replay a corpus of finished-ticket fixtures through the
 runner's real capture path (_distill_lessons — the same function, not a

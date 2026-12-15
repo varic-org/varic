@@ -1,6 +1,6 @@
 """llm_core is a plane-agnostic library, and this test is what makes that a property.
 
-Extracted from services/orchestrator/llm/ (docs/private/ONE_MODEL_LAYER_PLAN.md P1) so that the
+Extracted from services/orchestrator/llm/ so that the
 local orchestrator, the cloud backend and the runner can share one model layer. The whole
 point dies quietly if someone imports a host back in — the package would still work under
 the orchestrator and break only when cloud imports it, which is exactly the
@@ -88,7 +88,7 @@ class LLMCorePurity(unittest.TestCase):
             found,
             set(_HOST_HOOKS),
             'the host-hook set changed — that is a design decision '
-            '(docs/private/ONE_MODEL_LAYER_PLAN.md §2), not a convenience; update the plan first',
+            ', not a convenience; update the plan first',
         )
 
     def test_catalog_sibling_is_present(self):

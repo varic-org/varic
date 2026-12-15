@@ -8,7 +8,7 @@
 set -euf -o pipefail
 
 read -r mode version extra <<<"${SSH_ORIGINAL_COMMAND:-}" || true
-if [ -n "${extra:-}" ] || ! [[ "${version:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if [ -n "${extra:-}" ] || ! [[ "${version:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-uat\.[0-9]+)?$ ]]; then
   echo "varic-deploy-ssh: allowed commands are check <x.y.z> | update <x.y.z>" >&2
   exit 2
 fi

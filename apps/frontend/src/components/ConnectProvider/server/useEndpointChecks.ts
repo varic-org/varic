@@ -38,7 +38,7 @@ export interface EndpointChecks {
 const queued = (runId: string, model: string): CheckRun => ({
   run_id: runId, state: 'queued', seq: 0, tested_model: '', requested_model: model,
   rows: [], error: '', verdict: '', blocking: [], unfinished: [], unconfirmed: [], warnings: [], models: [],
-  embedding_models: [], needs_model: false, requests: 0, min_window: 0, wire: '', queued_s: 0, note: '',
+  embedding_models: [], needs_model: false, requests: 0, min_window: 0, wire: '', queued_s: 0, note: '', http_note: '',
 })
 
 export function useEndpointChecks(): EndpointChecks {

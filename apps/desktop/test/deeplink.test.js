@@ -252,3 +252,20 @@ test('the scheme and the verb are read in any case, for both verbs', () => {
   // The key stays exact: `SERVER` is not `server`.
   assert.equal(parseConnect('varic://connect?SERVER=https://a.example'), '');
 });
+
+// ── the lane's scheme: Varic UAT answers `varic-uat://`, Varic answers `varic://` ──
+
+test('each app reads its own scheme and refuses the other app\'s', () => {
+  assert.equal(parseDeepLink('varic-uat://open?project_id=3', 'varic-uat'), '/devtools?project_id=3');
+  assert.equal(parseConnect('varic-uat://connect?server=https://a.example', 'varic-uat'), 'https://a.example');
+  assert.equal(parseDeepLink('varic://open?project_id=3', 'varic-uat'), null);
+  assert.equal(parseConnect('varic://connect?server=https://a.example', 'varic-uat'), null);
+  assert.equal(parseDeepLink('varic-uat://open?project_id=3'), null);
+  assert.equal(parseConnect('varic-uat://connect?server=https://a.example'), null);
+});
+
+test('argv carries the app\'s own scheme only', () => {
+  const argv = ['/path/varic', 'varic://open?project_id=1', 'VARIC-UAT://open?project_id=2'];
+  assert.equal(deepLinkFromArgv(argv, 'varic-uat'), 'VARIC-UAT://open?project_id=2');
+  assert.equal(deepLinkFromArgv(['/path/varic', 'varic-uat://open'], 'varic'), null);
+});

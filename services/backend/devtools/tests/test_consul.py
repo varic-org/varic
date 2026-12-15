@@ -1,6 +1,6 @@
 """The cloud council convenes real personas, or says which ones it could not.
 
-D4 of `docs/private/PROVIDER_PARITY_PLAN.md`. Two defects, one surface:
+D4 of the provider-parity work. Two defects, one surface:
 
 1. **Six identical stubs.** `_CLAUDE_BASE_DIR` was
    `os.path.join(os.path.dirname(__file__), '..', '..', '.claude')` — which resolves to

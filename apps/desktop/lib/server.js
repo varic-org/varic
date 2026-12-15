@@ -9,6 +9,8 @@
 //                  no switching, and a value that is set but unusable is an error, not a fallback.
 //   2. stored    — `<base>/server.json`, written only by a switch the user confirmed.
 //   3. default   — the build's own server (the baked lane packaged, VARIC_ENV's lane from source).
+//                  The public (production) app has none: with nothing stored it is on NO server,
+//                  and asks for one (`needsServer`; lib/serverchoose.js `welcome`).
 // No environment variable is a source: a packaged app's server is never ambient state.
 //
 // A switch writes server.json and relaunches. Swapping at runtime would mean rebuilding the
@@ -26,7 +28,6 @@ const FILE = 'server.json';
 const VERSION_TIMEOUT_MS = 5000;
 const VERSION_MAX_BYTES = 16 * 1024;
 const LOOPBACK = new Set(['localhost', '127.0.0.1']);
-const CLOUD = 'Varic Cloud';
 
 // `*.localhost` is this machine too (Chromium resolves it to loopback).
 const isLoopback = (host) => LOOPBACK.has(host) || host.endsWith('.localhost');
@@ -106,21 +107,20 @@ function recordUsed(baseDir, origin, now = new Date()) {
 
 /**
  * This launch's server row: the default lane row's shape (`withOtaUrls`) plus `origin` (also its
- * `apiUrl`, canonical), `host`, `isDefault`, `isCloud`, `locked`, `via`, `defaultOrigin`,
- * `cloudOrigin`, `releasesBase` and, for an unusable MDM value, `error`. The default keeps its own OTA feed (Varic
- * Cloud's otaBase is not `<origin>/desktop`); any other server's updates come from
- * `<origin>/desktop`, where it serves its own signed manifests.
+ * `apiUrl`, canonical), `host`, `isDefault`, `locked`, `via`, `defaultOrigin`, `releasesBase`
+ * and, for an unusable MDM value, `error`. The default keeps its own OTA feed (its otaBase need
+ * not be `<origin>/desktop`); any other server's updates come from `<origin>/desktop`, where it
+ * serves its own signed manifests. A server is named by its host, whichever lane built the app.
  *
- * "Varic Cloud" is the PRODUCTION lane's server and nothing else: a dev or UAT build's default
- * is named by its host. `local` (not `packaged`) is whether a loopback server is allowed.
+ * No server (no MDM, nothing stored, no default): `origin` null, `via` 'none', unlocked and no
+ * error — the app asks for one. `local` (not `packaged`) is whether a loopback server is allowed.
  */
 function resolve({ baseDir, fallback, managed = '', packaged = true, log = () => {} }) {
-  const defaultOrigin = hostedOrigin(fallback.apiUrl);
-  const cloudOrigin = fallback.env === 'production' ? defaultOrigin : null;
+  const defaultOrigin = fallback.apiUrl ? hostedOrigin(fallback.apiUrl) : null;
   const local = !packaged;
   // The build's own release feed, whichever server is chosen: where the version block's
   // download link goes (lib/versiongate.js downloadUrl). Never an update feed.
-  const base = { defaultOrigin, cloudOrigin, local, releasesBase: fallback.otaBase || null };
+  const base = { defaultOrigin, local, releasesBase: fallback.otaBase || null };
   if (typeof managed === 'string' && managed.trim()) {
     const fromMdm = canonical(managed, { local });
     if (!fromMdm) {
@@ -128,7 +128,7 @@ function resolve({ baseDir, fallback, managed = '', packaged = true, log = () =>
       log(`server: the managed server ${shown} is not an https server address; the app stays locked and talks to no server`);
       return {
         ...withOtaUrls('server', { apiUrl: null, otaBase: null, label: '' }),
-        ...base, origin: null, host: '', isDefault: false, isCloud: false, locked: true, via: 'mdm',
+        ...base, origin: null, host: '', isDefault: false, locked: true, via: 'mdm',
         error: `Your organisation set this app's server to ${shown}, which is not an https server address. Ask your IT team to correct it.`,
       };
     }
@@ -137,12 +137,14 @@ function resolve({ baseDir, fallback, managed = '', packaged = true, log = () =>
   const store = readStore(baseDir);
   const stored = validOrigin(store.origin, { local });
   if (store.origin && !stored) log(`server: ${FILE} names ${JSON.stringify(String(store.origin).slice(0, 200))}, not a server address; ignored`);
-  return row(stored || defaultOrigin, fallback, { ...base, locked: false, via: stored ? String(store.via || 'stored') : 'default' });
+  const origin = stored || defaultOrigin;
+  return row(origin, fallback, { ...base, locked: false, via: stored ? String(store.via || 'stored') : origin ? 'default' : 'none' });
 }
 
 function row(origin, fallback, facts) {
-  const isDefault = origin === facts.defaultOrigin;
-  const lane = isDefault ? fallback : withOtaUrls('server', { apiUrl: origin, otaBase: `${origin}/desktop`, label: hostOf(origin) });
+  const isDefault = !!origin && origin === facts.defaultOrigin;
+  const lane = isDefault ? fallback
+    : withOtaUrls('server', origin ? { apiUrl: origin, otaBase: `${origin}/desktop`, label: hostOf(origin) } : { apiUrl: null, otaBase: null, label: '' });
   return {
     ...lane,
     // Any other server's own download page (`/download`): the app of ITS version, for each platform.
@@ -152,9 +154,12 @@ function row(origin, fallback, facts) {
     origin,
     host: origin ? hostOf(origin) : '',
     isDefault,
-    isCloud: !!origin && origin === facts.cloudOrigin,
   };
 }
+
+/** On no server, and free to pick one: the window asks for it (lib/serverchoose.js `welcome`).
+ *  A broken managed value is no server too, but locked: it shows the policy's sentence. */
+const needsServer = (server) => !server.origin && !server.locked;
 
 /** The signed shell manifest a launch on `server` asks for a newer app. The build's default keeps
  *  its own feed; any other server hosts no app, so its feed is Varic's release of exactly that
@@ -166,14 +171,14 @@ function shellFeed(server, serverVersion) {
   return `${server.releasesBase.replace(/\/+$/, '')}/v/${serverVersion}/shell-manifest.json`;
 }
 
-const nameOf = (origin, server) => (origin === server.cloudOrigin ? CLOUD : hostOf(origin));
+const nameOf = (origin) => (origin ? hostOf(origin) : '');
 
 /** What the page is told about the server: no URL beyond the origin, no token. */
 function describe(server) {
-  return { origin: server.origin, host: server.host, isCloud: server.isCloud, locked: server.locked, ...(server.error ? { error: server.error } : {}) };
+  return { origin: server.origin, host: server.host, locked: server.locked, ...(server.error ? { error: server.error } : {}) };
 }
 
-/** The servers this computer has used, current first, the default always listed, hidden ones not. */
+/** The servers this computer has used, current first, the default (if any) always listed, hidden ones not. */
 function list(baseDir, server) {
   const rows = history(readStore(baseDir), server.local);
   const seen = new Set();
@@ -182,7 +187,7 @@ function list(baseDir, server) {
     if (!origin || seen.has(origin)) return;
     seen.add(origin);
     const used = rows.find((s) => s.origin === origin);
-    out.push({ origin, host: hostOf(origin), isCloud: !!server.cloudOrigin && origin === server.cloudOrigin, current: origin === server.origin, isDefault: origin === server.defaultOrigin, at: used ? used.at : null });
+    out.push({ origin, host: hostOf(origin), current: origin === server.origin, isDefault: origin === server.defaultOrigin, at: used ? used.at : null });
   };
   add(server.origin);
   for (const s of rows) if (!s.hidden) add(s.origin);
@@ -196,7 +201,7 @@ function list(baseDir, server) {
 function forget(baseDir, server, raw) {
   if (server.locked) return { ok: false, error: LOCKED };
   if (raw === server.origin) return { ok: false, error: "You're using this server." };
-  if (raw === server.defaultOrigin) return { ok: false, error: 'This server is always listed.' };
+  if (server.defaultOrigin && raw === server.defaultOrigin) return { ok: false, error: 'This server is always listed.' };
   const store = readStore(baseDir);
   const servers = history(store);
   if (!validOrigin(raw, { local: server.local }) || !servers.some((s) => s.origin === raw)) return { ok: false, error: 'That is not a server this app has used.' };
@@ -258,10 +263,11 @@ async function cappedJson(res) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
 
-/** The arguments a relaunch starts with: this run's, minus any `varic:` link (Windows and Linux
- *  hand a link over in argv), so a link meant for the old server never fires on the new one. */
+/** The arguments a relaunch starts with: this run's, minus any Varic link — `varic:` or a lane's
+ *  `varic-<lane>:` (Windows and Linux hand a link over in argv) — so a link meant for the old
+ *  server never fires on the new one. */
 function relaunchArgs(argv) {
-  return argv.slice(1).filter((a) => !String(a).toLowerCase().startsWith('varic:'));
+  return argv.slice(1).filter((a) => !/^varic(-[a-z0-9]+)*:/i.test(String(a)));
 }
 
 /**
@@ -280,8 +286,8 @@ async function switchTo(raw, { baseDir, server, dialog, win, relaunch }) {
     buttons: ['Cancel', 'Switch'],
     defaultId: 0,
     cancelId: 0,
-    message: `Switch to ${nameOf(origin, server)}?`,
-    detail: `${origin}\n\nYou've used this server before. Your projects there are kept.\nYour ${nameOf(server.origin, server)} data stays on this computer.\n\nVaric restarts to switch.`,
+    message: `Switch to ${nameOf(origin)}?`,
+    detail: `${origin}\n\nYou've used this server before. Your projects there are kept.\n${server.origin ? `Your ${nameOf(server.origin)} data stays on this computer.\n` : ''}\nVaric restarts to switch.`,
   };
   if (!(await confirmed(dialog, win, opts))) return { ok: false, canceled: true };
   remember(baseDir, origin, 'switch');
@@ -362,6 +368,6 @@ function switcher(deps, run = serial()) {
 }
 
 module.exports = {
-  FILE, CLOUD, LOCKED, BUSY, NOT_VARIC, VERSION_MAX_BYTES, validOrigin, canonical, readStore, remember, recordUsed, resolve, shellFeed, describe, list, forget, nameOf, version, relaunchArgs,
+  FILE, LOCKED, BUSY, NOT_VARIC, VERSION_MAX_BYTES, validOrigin, canonical, readStore, remember, recordUsed, resolve, needsServer, shellFeed, describe, list, forget, nameOf, version, relaunchArgs,
   switchTo, connectTo, serial, switcher,
 };

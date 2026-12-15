@@ -15,6 +15,7 @@ from django.core import signing
 from django.test import TestCase, override_settings, tag
 from ninja.errors import HttpError
 
+from credentials_core import private_reach, urlguard
 from devtools import chat_sources, connection_scope
 from devtools.factories import mkproject, workspace_for
 from devtools.models import WorkspaceMembership
@@ -279,6 +280,24 @@ class DestinationTests(Case):
                                              'public_config': {'url': 'https://127.0.0.1/'},
                                              'secrets': {'Authorization': 'Bearer one'}})  # fmt: skip
         self.assertEqual(r.status_code, 422, r.content)
+
+    def test_accepted_plain_http_to_an_allowed_host_carries_the_note(self):
+        allowed = private_reach.load('10.20.0.0/16', discovered=())
+        note = "Plain http: traffic to qa.corp.example isn't encrypted inside your network."
+
+        def save(url, address='10.20.3.4'):
+            infos = [(2, 1, 6, '', (address, 0))]
+            with patch.object(private_reach, '_installed', allowed), \
+                    patch.object(urlguard.socket, 'getaddrinfo', return_value=infos):  # fmt: skip
+                return self.post(BASE, {'integration': 'http', 'name': url[:12],
+                                        'public_config': {'url': url}})  # fmt: skip
+
+        r = save('http://qa.corp.example:8080/mcp')
+        self.assertEqual((r.status_code, r.json()['note']), (200, note))
+        self.assertEqual(save('https://qa.corp.example/mcp').json()['note'], '')
+        refused = save('http://qa.corp.example/mcp', address='10.99.0.1')
+        self.assertEqual(refused.status_code, 422)
+        self.assertNotIn('Plain http', refused.content.decode())
 
     def test_a_new_address_does_not_take_the_saved_secrets(self):
         row = self.create(secrets={'Authorization': 'Bearer one', 'X-Team': 'acme'})

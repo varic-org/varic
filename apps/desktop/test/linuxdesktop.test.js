@@ -64,3 +64,19 @@ test('a path with spaces and shell characters is one quoted Exec argument', () =
   assert.equal(quoteExec('/home/u/My Apps/va"r$i`c\\100%.AppImage'), '"/home/u/My Apps/va\\"r\\$i\\`c\\\\100%%.AppImage"');
   assert.match(entry('/a b/varic.AppImage'), /^Exec="\/a b\/varic\.AppImage" %U$/m);
 });
+
+// Varic UAT's AppImage is its own app: its own entry file, scheme, name and icon.
+test('a lane build writes its own entry and takes its own scheme', () => {
+  const h = home();
+  const ran = [];
+  const identity = require('../lib/environments').identityFor('uat');
+  assert.equal(register(base(h, { identity, run: (cmd, args) => ran.push([cmd, ...args]) })), true);
+  const file = path.join(h.dir, '.local', 'share', 'applications', 'varic-uat.desktop');
+  const body = fs.readFileSync(file, 'utf8');
+  assert.match(body, /^Name=Varic UAT$/m);
+  assert.match(body, /^MimeType=x-scheme-handler\/varic-uat;$/m);
+  assert.match(body, /^Icon=varic-uat$/m);
+  assert.ok(!fs.existsSync(h.file), 'Varic\'s own entry is left alone');
+  assert.deepEqual(ran, [['xdg-mime', 'default', 'varic-uat.desktop', 'x-scheme-handler/varic-uat']]);
+  assert.ok(fs.existsSync(path.join(h.dir, '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'varic-uat.png')));
+});

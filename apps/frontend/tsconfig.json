@@ -12,7 +12,7 @@
     "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "paths": { "@ee": ["./src/ee/stub.ts"] }
+    "paths": { "@plugin": ["./src/plugin/stub.ts"] }
   },
   "include": ["src"]
 }

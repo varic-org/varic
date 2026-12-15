@@ -33,7 +33,7 @@ class CrossLaneHttpError(BatchProblemError):
 
 
 # ── Streams (UI) ─────────────────────────────────────────────────────────────
-# A Stream is a durable RunSession(auto_close=False). See docs/private/STREAMS_PLAN.md.
+# A Stream is a durable RunSession(auto_close=False).
 
 
 def get_stream_or_404(request, project, stream_id: int) -> RunSession:
@@ -377,8 +377,7 @@ def _close_drained_sessions(project) -> None:
 
     Streams (RunSession with auto_close=False) are durable and are NEVER auto-closed here —
     a Stream stays ACTIVE across drains until the user archives it. Without this exemption
-    the first drained stream would bulk-close every other stream in the project.
-    See docs/private/STREAMS_PLAN.md."""
+    the first drained stream would bulk-close every other stream in the project."""
     if not DevToolsTicket.objects.filter(project=project, status='queued').exists():
         RunSession.objects.filter(
             project=project,

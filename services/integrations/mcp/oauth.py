@@ -9,7 +9,9 @@ to refresh is the caller's.
 The chain (MCP authorization spec, 2025-06-18): a 401 names the protected-resource metadata
 (RFC 9728) → that names the authorization server → its metadata (RFC 8414, path-inserted, then
 OpenID) names the endpoints. A server that cannot do PKCE S256 is refused, and every endpoint it
-names must be https — plain http only on loopback, where a laptop calls its own port.
+names must be https — plain http only on loopback, where a laptop calls its own port, or, with
+the operator's private allowlist set (R797), to a host the server's pinning client then finds
+only on that list (`agentbuilder/mcp_oauth/net.py`).
 
 THIS MODULE IS NOT A PRESET. `integrations.mcp`'s registry imports every module here looking
 for `PRESET`; this one has none, and its SDK imports are lazy so that scan stays cheap.
@@ -51,12 +53,16 @@ class IssuerMismatch(OAuthError):
 
 
 def check_url(url):
-    """`url`, or `OAuthDiscoveryError`: https, or plain http to this machine's own loopback."""
+    """`url`, or `OAuthDiscoveryError`: https, or plain http to this machine's own loopback or,
+    with an allowlist set, to a host the pinning client judges by the addresses it dials."""
+    from credentials_core import private_reach
+
     parts = urlsplit(str(url or ''))
     if parts.scheme == 'https' and parts.hostname:
         return str(url)
-    if parts.scheme == 'http' and parts.hostname in LOOPBACK:
-        return str(url)
+    if parts.scheme == 'http' and parts.hostname:
+        if parts.hostname in LOOPBACK or private_reach.current().set:
+            return str(url)
     raise OAuthDiscoveryError(f'{url or "(no address)"} is not an https address.')
 
 
@@ -150,7 +156,17 @@ def server_metadata(http, issuer, mcp_url=None):
                 'revocation_endpoint'):  # fmt: skip
         if meta.get(key):
             check_url(meta[key])
+    _browser_url(meta['authorization_endpoint'])
     return meta
+
+
+def _browser_url(url):
+    """The sign-in page the person's BROWSER opens: no server-side pin judges it, so the
+    allowlist never buys it plain http. https, or http to loopback only."""
+    parts = urlsplit(str(url or ''))
+    if parts.scheme == 'https' or (parts.scheme == 'http' and parts.hostname in LOOPBACK):
+        return str(url)
+    raise OAuthDiscoveryError(f'{url or "(no address)"} is not an https address.')
 
 
 def _origin(url):

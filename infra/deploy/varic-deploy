@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /usr/local/sbin/varic-deploy (root:root 0755) — the ONE way the prod box is updated.
+# /usr/local/sbin/varic-deploy (root:root 0755) — the ONE way a varic box (uat, production) is updated.
 #
 #   sudo varic-deploy check  <x.y.z>   # what an update to that release would do; changes nothing
 #   sudo varic-deploy update <x.y.z>   # `varic update --version x.y.z`, the path every self-hosted server takes
@@ -11,7 +11,7 @@
 #
 # Reached three ways, all the same code: release.yml's `deploy` ssh key (forced into
 # varic-deploy-ssh, which can run only this, only these words), a maintainer's
-# `deploy-all.sh prod`, and a human on the box. Setup: docs/RUNNER_SETUP.md, "Releases from
+# `deploy-all.sh uat|prod`, and a human on the box. Setup: docs/RUNNER_SETUP.md, "Releases from
 # GitHub Actions".
 #
 # The update runs in a transient systemd unit, not as this process's child: a dropped ssh
@@ -35,13 +35,13 @@ case "$mode" in
   check|update) ;;
   *) echo "usage: varic-deploy check|update <x.y.z>" >&2; exit 2 ;;
 esac
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: varic-deploy $mode <x.y.z> (got '${version}')" >&2; exit 2; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-uat\.[0-9]+)?$ ]] || { echo "usage: varic-deploy $mode <x.y.z> (got '${version}')" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "varic-deploy: must run as root (sudo -n $0 $mode $version)" >&2; exit 2; }
 
 # A box still on the old git checkout has no release layout: the one-time move comes first.
 if [ ! -e "$OPT/.installed" ]; then
   echo "✗ $OPT is not an installed varic (no $OPT/.installed). A box on the old git checkout moves once with
-  infra/scripts/selfhost/migrate_clone.sh (docs/RUNNER_SETUP.md, \"Moving the prod box onto the images\")." >&2
+  infra/scripts/selfhost/migrate_clone.sh (docs/RUNNER_SETUP.md, \"Moving the uat box onto the images\")." >&2
   exit 3
 fi
 current="$(tr -d '[:space:]' <"$OPT/current/VERSION")"

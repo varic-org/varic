@@ -39,7 +39,7 @@ class TestWorkerHostAuth(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='dev')
         self.project = Project.objects.create(owner=self.user, name='p', github_repo='o/r')
-        self.host, self.token = mint_host(None, name='varic-hetzner')
+        self.host, self.token = mint_host(None, name='worker-one')
 
     def _get(self, token):
         return self.client.get(ASSIGNMENTS, HTTP_AUTHORIZATION=f'Bearer {token}')
@@ -135,7 +135,7 @@ class TestWorkerHostAuth(TestCase):
         self.assertEqual(self.host.disk_free_gb, 412)
         self.assertTrue(self.host.isolation['cgroup_limits_enforced'])
         self.assertIsNotNone(self.host.observed_at)
-        self.assertEqual(self.host.name, 'varic-hetzner', 'the box renamed itself')
+        self.assertEqual(self.host.name, 'worker-one', 'the box renamed itself')
         self.assertTrue(self.host.enabled, 'the box disabled itself')
         self.assertEqual(self.host.work_kinds, ['setup'], 'the box granted itself work kinds')
         self.assertEqual(self.host.max_concurrent, 3, 'the box raised its own concurrency')
@@ -183,7 +183,7 @@ class TestWorkersConsole(TestCase):
         self.client.force_login(self.staff)
         r = self.client.post(
             '/api/devtools/workers/',
-            data={'name': 'varic-hetzner'},
+            data={'name': 'worker-one'},
             content_type='application/json',
         )
         self.assertEqual(r.status_code, 200)
@@ -193,7 +193,7 @@ class TestWorkersConsole(TestCase):
         listed = self.client.get('/api/devtools/workers/')
         self.assertEqual(listed.status_code, 200)
         row = listed.json()[0]
-        self.assertEqual(row['name'], 'varic-hetzner')
+        self.assertEqual(row['name'], 'worker-one')
         self.assertNotIn('token', row, 'the token is shown once, at mint, and never again')
         self.assertIsNone(row['last_seen_at'], 'a box that never checked in must say so')
         self.assertEqual(row['container_runtime'], '')

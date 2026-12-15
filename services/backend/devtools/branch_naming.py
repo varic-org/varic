@@ -9,7 +9,7 @@ now readable:
     runner/fix/login-timeout-r412          the General / ad-hoc lane
     runner/feat/dark-mode-toggle-wf31-1    a workflow `launch_run` node
 
-…and since FB-5 Phase 3 (`docs/private/BRANCH_NAMING_SETTINGS_PLAN.md`) that shape is a DEFAULT,
+…and since FB-5 Phase 3 that shape is a DEFAULT,
 not a decree: a project states its own `branch_template` / `pr_title_template` once and
 every mint site honours it. `ENG/{slug}-{id}` is as valid as the built-in.
 

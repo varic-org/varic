@@ -4,8 +4,8 @@ from core.models import TimestampedModel
 
 
 class ProjectKnowledge(TimestampedModel):
-    """Per-project product-intent entry — the maintainer-authored knowledge base (§2.4 of
-    docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md, D5/D6/D13).
+    """Per-project product-intent entry — the maintainer-authored knowledge base
+    (D5/D6/D13).
 
     What only the maintainer knows: what the product is, who the users are, scale, business
     constraints, deliberate non-goals. If it is derivable from the repo it belongs in

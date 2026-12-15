@@ -172,6 +172,8 @@ export interface CheckRun {
   queued_s: number
   /** What the run is waiting on right now ("Your server is loading the model…"), or ''. */
   note: string
+  /** The server accepted this plain-http address to an allowed private host (R797 §5), or ''. */
+  http_note: string
 }
 
 export interface CheckRecord {

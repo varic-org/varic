@@ -308,8 +308,7 @@ OpenRouter as an AI provider, team harnesses and GitHub in AI Chat
 - varic.ai's web server block no longer hardcodes a "coming soon" page: it serves the public
   website's own rules and pages when they are present, and keeps the desktop update feed and
   the worker channel exactly as they were. A server you host yourself is not affected.
-- The public repository's CI is a quick-checks workflow (lint, types, builds, unit tests) on
-  every pull request; the real-stack gate runs on the contributor's machine and its last line is
+- CI is a quick-checks workflow (lint, types, builds, unit tests) on every pull request; the real-stack gate runs on the contributor's machine and its last line is
   pasted into the PR. `preflight.sh` now ends with that line: `preflight: PASS <commit> <time>`.
 
 ## 1.0.2 — 2026-11-28
@@ -369,5 +368,4 @@ extension becomes 1.0.0 too).
   works (the newer one needed a library the image does not ship).
 
 ### Security
-- The public repository is generated from the maintainers' repository by an export that runs a
-  secret scan and a hostname scan on every push; nothing reaches it by hand.
+- Every change published here passes a secret scan and a hostname scan first.

@@ -1,7 +1,7 @@
 """A sent LOCAL-plane session, seeded into the panel's own store and then OPENED from the
 list — in a real Chromium.
 
-WHY THIS EXISTS. Round 2 of docs/private/EXTENSION_HANDOFF_PLAN.md (R246) has two halves the unit
+WHY THIS EXISTS. The extension handoff (R246) has two halves the unit
 suite cannot reach. `linkFor`, `footerFor` and the controller's `view()` are pinned in
 vitest, but the press that joins them lives in panel.ts — which touches `document` at module
 scope and so is loaded by no test — and whether a real Chrome lets a press on a row's BODY

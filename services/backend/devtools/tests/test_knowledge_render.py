@@ -1,4 +1,4 @@
-"""KB v1, the renderer and the blessed-only query (docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.4).
+"""KB v1, the renderer and the blessed-only query.
 
 The story of this family is the caps, and this is where the render-side one is pinned. An
 over-budget render truncates at an ENTRY boundary and says so visibly IN THE PROMPT, with

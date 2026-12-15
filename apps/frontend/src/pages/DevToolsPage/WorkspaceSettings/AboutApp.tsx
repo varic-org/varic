@@ -2,23 +2,21 @@
 // talks to and that server's version, the way to another server, and the servers used on this
 // computer — Switch back to one, or Forget it (hidden from the list; its data stays). What a
 // switch or a forget means is the shell's (apps/desktop/lib/server.js); this only asks.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+// On the web (admins only): this server, and the admin network groups (ServerNetwork.tsx), which
+// the desktop page reads through the shell.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, Code, Flex, Skeleton, Text, Tooltip, toaster } from '@varic/ui'
 import { useAppVersion } from '../../../hooks/useAppVersion'
 import { InfoRow } from '../TeamTab/InfoRow'
 import { forgettable, lastUsed, serverLabel, type ServerVersion, type ShellServer, type ShellServerRow } from '../../../utils/serverLabel'
+import { devtoolsService, type ServerNetwork } from '../../../services/devtoolsService'
+import { versionService } from '../../../services/versionService'
+import { extractError } from '../../../utils/apiError'
+import { failedState, type NetworkState } from './networkState'
+import { Group, ServerNetworkView } from './ServerNetwork'
 
 const LOCKED = "Your organisation manages this app's server."
 const FAILED = "That didn't work. Try again."
-
-function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <Box as="section" aria-labelledby={id}>
-      <Text id={id} tabIndex={-1} textStyle="label" color="fg.muted" mb="8px" _focus={{ outline: 'none' }}>{title}</Text>
-      {children}
-    </Box>
-  )
-}
 
 function versionValue(v: ServerVersion | null): ReactNode {
   if (!v) return <Skeleton w="60px" h="12px" />
@@ -26,7 +24,62 @@ function versionValue(v: ServerVersion | null): ReactNode {
   return v.version ? `v${v.version}` : '—'
 }
 
-export function AboutApp() {
+const READ_FAILED = "Couldn't read this server's network settings."
+
+/** The app page asks the shell (a non-admin's or an older shell's answer has no data: hidden);
+ *  the web asks this server. */
+function useServerNetwork(app: boolean, workspaceId: number | null): [NetworkState, () => void] {
+  const [state, setState] = useState<NetworkState>({ kind: 'loading' })
+  const load = useCallback(() => {
+    setState({ kind: 'loading' })
+    const read = window.varic?.cloudRead
+    if (app) {
+      if (!read) { setState({ kind: 'hidden' }); return }
+      read('serverNetwork').then(
+        a => setState(a.data ? { kind: 'ready', data: a.data as ServerNetwork } : { kind: 'hidden' }),
+        () => setState({ kind: 'hidden' }))
+      return
+    }
+    if (workspaceId === null) { setState({ kind: 'hidden' }); return }
+    devtoolsService.serverNetwork(workspaceId)
+      .then(data => setState({ kind: 'ready', data }))
+      .catch(e => setState(failedState((e as { response?: { status?: number } })?.response?.status, extractError(e, READ_FAILED))))
+  }, [app, workspaceId])
+  useEffect(() => { load() }, [load])
+  return [state, load]
+}
+
+/** The web's Server group: this page's own origin and its /api/version/. */
+function WebServer() {
+  const [version, setVersion] = useState<ServerVersion | null>(null)
+  useEffect(() => {
+    let live = true
+    versionService.get().then(v => { if (live) setVersion(v) }, () => { if (live) setVersion({ offline: true }) })
+    return () => { live = false }
+  }, [])
+  return (
+    <Group id="about-server" title="Server">
+      <InfoRow label="Address" value={window.location.origin} mono />
+      <InfoRow label="Server version" value={versionValue(version)} mono={!!version && 'version' in version && !!version.version} divider={false} />
+    </Group>
+  )
+}
+
+/** `app`: the desktop app's own page. Elsewhere About is drawn for workspace admins only. */
+export function AboutApp({ app, workspaceId }: { app: boolean; workspaceId: number | null }) {
+  const [network, retry] = useServerNetwork(app, workspaceId)
+  if (!app) {
+    return (
+      <Flex direction="column" gap="28px" maxW="640px">
+        <WebServer />
+        <ServerNetworkView state={network} onRetry={retry} />
+      </Flex>
+    )
+  }
+  return <AppAbout network={<ServerNetworkView state={network} onRetry={retry} />} />
+}
+
+function AppAbout({ network }: { network: ReactNode }) {
   const appVersion = useAppVersion()
   const hasServer = !!window.varic?.server
   const [server, setServer] = useState<ShellServer | null>(null)
@@ -140,6 +193,8 @@ export function AboutApp() {
           )
         })}
       </Group>}
+
+      {network}
     </Flex>
   )
 }

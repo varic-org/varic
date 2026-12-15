@@ -14,13 +14,16 @@
 //
 // NO HOSTNAME LIVES IN THIS FILE. The deployed rows are filled from the build
 // environment — apps/desktop/.env, which release.sh and dev.sh load — and a lane
-// whose host is unset cannot be resolved: resolveEnvironment THROWS naming the
-// variable, so a build with no backend fails at build time, never at a customer.
+// whose variable is unset cannot be resolved: resolveEnvironment THROWS naming it,
+// so a misconfigured build fails at build time, never at a customer.
 //   VARIC_LANE_UAT_API_URL            the backend origin of the staging lane
 //   VARIC_LANE_UAT_OTA_BASE           where that lane's desktop builds poll for updates
-//   VARIC_LANE_PRODUCTION_API_URL
-//   VARIC_LANE_PRODUCTION_OTA_BASE
+//   VARIC_LANE_PRODUCTION_OTA_BASE    where the public app polls for updates
 //   VARIC_LANE_LOCAL_API_URL          OPTIONAL: the local front door's port (see below)
+//
+// PRODUCTION HAS NO SERVER. Varic is self-host only: the public app ships with apiUrl null
+// and asks for the person's own server on first launch (lib/serverchoose.js `welcome`).
+// No variable can give it one — there is none to read.
 //
 // otaBase is the ONLY OTA input; the three URLs below are DERIVED from it, so a
 // half-updated pair cannot be expressed. A lane without otaBase never self-updates.
@@ -66,7 +69,7 @@ function lanesFor(env = process.env) {
       label: LABELS.uat,
     },
     production: {
-      apiUrl: fromEnv(env, 'production', 'API_URL'),
+      apiUrl: null,
       otaBase: fromEnv(env, 'production', 'OTA_BASE'),
       label: LABELS.production,
     },
@@ -99,7 +102,8 @@ function withOtaUrls(name, row) {
 
 // The resolved row for `name`. Throws on an unknown lane rather than falling back —
 // a typo'd VARIC_ENV must fail the build, not quietly produce an app pointed
-// somewhere nobody intended — and throws on a lane whose host is not configured.
+// somewhere nobody intended — on a uat lane whose host is not configured, and on a
+// production lane with no feed (it has no server; its feed is all it is given).
 function resolveEnvironment(name, env = process.env) {
   const row = lanesFor(env)[name];
   if (!row) {
@@ -107,7 +111,9 @@ function resolveEnvironment(name, env = process.env) {
       `environments: unknown lane ${JSON.stringify(name)} — expected one of ${laneNames().join(', ')}`
     );
   }
-  if (!row.apiUrl) {
+  if (name === 'production') {
+    if (!row.otaBase) throw new Error(`environments: lane "production" has no feed — set ${envKey(name, 'OTA_BASE')} in apps/desktop/.env`);
+  } else if (!row.apiUrl) {
     throw new Error(
       `environments: lane ${JSON.stringify(name)} has no host — set ${envKey(name, 'API_URL')} `
       + `(and ${envKey(name, 'OTA_BASE')} for self-updates) in apps/desktop/.env`
@@ -116,6 +122,24 @@ function resolveEnvironment(name, env = process.env) {
   return withOtaUrls(name, row);
 }
 
+// Each published lane is its OWN app, so "Varic UAT" and "Varic" install side by side: every
+// name the OS keys an app on comes from here — the bundle id, the bundle name (`productName`),
+// Electron's app name (`appName`: userData, the single-instance lock, the "<appName> Safe
+// Storage" keychain item), the URL scheme, the artifact names and `tag`, the VARIC_TAG suffix
+// the runner puts on its scratch paths and compose names (~/.varic/stream-worktrees<tag>,
+// /tmp/varic-worktree<tag>-<job>, …) so two apps' job 1 never meet.
+// Production keeps the identity package.json names, so existing installs keep updating in place.
+// A source run has no baked lane and keeps production's (scripts/before-pack.js `builderConfig`,
+// main.js; the install pages: infra/scripts/render-distribution.sh).
+const IDENTITY = {
+  production: { appId: 'ai.varic.desktop', productName: 'varic', appName: 'varic-desktop', scheme: 'varic', artifact: 'varic', tag: '' },
+  uat: { appId: 'ai.varic.desktop.uat', productName: 'Varic UAT', appName: 'Varic UAT', scheme: 'varic-uat', artifact: 'varic-uat', tag: '-uat' },
+};
+
+function identityFor(lane) {
+  return IDENTITY[lane] || IDENTITY.production;
+}
+
 module.exports = {
-  LANES, DEFAULT_DEV_LANE, laneNames, lanesFor, resolveEnvironment, withOtaUrls, envKey,
+  LANES, DEFAULT_DEV_LANE, laneNames, lanesFor, resolveEnvironment, withOtaUrls, envKey, identityFor, IDENTITY,
 };

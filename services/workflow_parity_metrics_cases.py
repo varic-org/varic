@@ -2,7 +2,7 @@
 
 Assembled into `CASES` in workflow_parity_cases.py, which is the only name either runner
 imports. These are the cases about the numbers a step writes when it calls a model
-(docs/private/NODE_OBSERVABILITY_PLAN.md, R334) — one event per pass, on the step that made the
+(R334) — one event per pass, on the step that made the
 pass and on no other, carrying the counts the scripted reply reported. Without them a
 plane that stops metering is invisible: `test_node_metrics` exists on both planes but
 each asserts against its own storage, so one going quiet cannot make the other red.

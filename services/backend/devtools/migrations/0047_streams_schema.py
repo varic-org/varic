@@ -1,4 +1,4 @@
-# Streams epic — Sprint 1 schema. See docs/private/STREAMS_PLAN.md.
+# Streams epic — Sprint 1 schema.
 # Promotes RunSession into a durable Stream (name + auto_close) and points tickets at
 # their Stream (DevToolsTicket.stream, the claim-time source of truth). Additive + nullable
 # — existing rows get name='', auto_close=True, stream=NULL and behave exactly as before.

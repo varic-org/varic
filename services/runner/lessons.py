@@ -75,7 +75,7 @@ def _ticket_tag_hints(slug: str, ticket: dict, stream_slug: str = '', domain_tag
     Order-preserving dedup, capped at 12, comma-joined. '' when nothing useful.
 
     The LEADING tag is the recall-scoping key — it decides which slice of the project's
-    lessons this ticket recalls. Precedence (docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md D9):
+    lessons this ticket recalls. Precedence:
     the computed `domain_tag` when the claim carries one, else the stream-name slug,
     else `slug` (the legacy agent slug — empty once the claim drops the field). Both
     claim fields are additive, so an older control plane simply falls through."""
@@ -93,8 +93,8 @@ def _ticket_tag_hints(slug: str, ticket: dict, stream_slug: str = '', domain_tag
     return ','.join(out)
 
 
-# Computed, non-authoritative domain label for a finished ticket (D4 /
-# docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md §2.3). Matched in order, first hit wins — keep it
+# Computed, non-authoritative domain label for a finished ticket (D4).
+# Matched in order, first hit wins — keep it
 # ordered most-specific-first, so adding a broad prefix (a bare 'apps/') can never
 # shadow the narrower rows above it.
 _DOMAIN_BUCKETS: list[tuple[str, str]] = [

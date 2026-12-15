@@ -194,7 +194,7 @@ function myModelHarness(modelId: string, label: string): HarnessInput {
   }
 }
 
-// Declarations that cross a module boundary are exported from a trailing block rather
+// Declarations that cross a module boundary are exported in a trailing block rather
 // than by putting `export` on the declaration, so each body stays byte-identical to
 // what the compiler-API guard captured. (WorkflowsTab/context.ts uses the same shape.)
 // TICKET_RUN_RUNTIMES is re-exported rather than re-declared: this module is the

@@ -1,5 +1,5 @@
-"""The OpenAI-compatible chat-completions wire, shared — the SECOND protocol
-(docs/private/ENDPOINT_PLAN.md §6). Lifted out of `openai.py` (2026-09-18) and parameterised on the
+"""The OpenAI-compatible chat-completions wire, shared — the SECOND protocol.
+Lifted out of `openai.py` (2026-09-18) and parameterised on the
 three things that differ between OpenAI and a server the user runs: the host, the headers,
 and the reasoning policy. vLLM, llama.cpp, MLX and LM Studio serve this wire natively, and
 unlike the Messages wire it is where thinking is CONTROLLABLE on open-weight servers

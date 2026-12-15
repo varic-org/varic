@@ -1,7 +1,7 @@
 """_ticket_tag_hints recall-scoping tag — the successor to the deleted vertical slug.
 
-The LEADING tag decides which slice of a project's lessons a ticket recalls
-(docs/private/VERTICALS_TO_KNOWLEDGE_PLAN.md D9). Precedence: the claim's computed `domain_tag`
+The LEADING tag decides which slice of a project's lessons a ticket recalls.
+Precedence: the claim's computed `domain_tag`
 first when present, else the stream-name slug, else the legacy agent slug. Everything
 after the leading tag (word extraction, dedup, cap at 12, comma join) must be unchanged.
 """

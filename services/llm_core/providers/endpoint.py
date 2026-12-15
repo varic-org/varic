@@ -1,12 +1,12 @@
 """Your server: any host the user runs that speaks the Anthropic Messages API — or, since
-the second wire, the OpenAI-compatible chat-completions API (docs/private/ENDPOINT_PLAN.md §6).
+the second wire, the OpenAI-compatible chat-completions API.
 
 vLLM, llama.cpp's llama-server, Ollama, LM Studio, LiteLLM. The wire is the one
 `base._messages_*` already owns, so this module parses nothing of its own — it owns the
 two things that actually vary between a box on someone's desk and a company GPU server:
 WHERE the call goes and HOW it authenticates. That is what lets ONE credential shape
 serve a local project pointing at localhost and a cloud project pointing at a shared GPU
-box; only the URL's value differs (docs/private/LOCAL_MODELS_PLAN.md L2/L3).
+box; only the URL's value differs.
 """
 
 from ..catalog.model_catalog_gen import ENDPOINT_PREFIX

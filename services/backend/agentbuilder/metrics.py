@@ -2,8 +2,8 @@
 
 THE NUMBERS WERE ALWAYS THERE. Every Anthropic response carries `usage`; until this
 module nothing in `agentbuilder/` read it, `NodeRun.cost_usd` was None on every run, and
-"which run cost how much" was unanswerable after three uat runs burned real credit
-(docs/private/NODE_OBSERVABILITY_PLAN.md). This is the cloud capture: one `{'kind': 'metrics'}`
+"which run cost how much" was unanswerable after three uat runs burned real credit.
+This is the cloud capture: one `{'kind': 'metrics'}`
 trace event per PASS, the runner's vocabulary (`services/runner/main.py`), summed into the
 node's row at node end and rolled up into the run.
 

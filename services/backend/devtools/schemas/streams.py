@@ -1,5 +1,5 @@
 """A Stream is a durable RunSession (auto_close=False). These schemas are the UI
-surface; the model stays "RunSession". See docs/private/STREAMS_PLAN.md.
+surface; the model stays "RunSession".
 
 Also here: the Changes pane and the runner-facing merge-op lifecycle.
 

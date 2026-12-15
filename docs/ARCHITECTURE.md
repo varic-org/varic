@@ -172,19 +172,22 @@ rediscover them, and none of them is a secret.
 
 ## 8. Deployment
 
-- **Releases** run in GitHub Actions: `/full-deploy` merges a version bump, then
-  `.github/workflows/release.yml` gates main, builds, deploys and publishes — from any machine,
-  with the secrets in the `production` environment (the maintainers' runner notes, not part
-  of the public tree).
+- **Releases** run in GitHub Actions, in two lanes: `/uat-deploy` merges a version bump, then
+  `.github/workflows/release.yml` (`lane=uat`) gates main, builds the server images once, pins
+  them at get.varic.ai (staged), deploys uat and publishes the uat app; `/full-deploy`
+  (`lane=production`) promotes that same version — the same pinned images, the app built from its
+  tag — to production, then moves get.varic.ai's `latest`. From any machine, with each lane's
+  secrets in the GitHub environment named like it.
 - **Web** — the release's GHCR images, pinned by digest at get.varic.ai and run by the box's own
   `varic update --version <v>` (the self-host path, R684), reached through the root wrapper
   `infra/deploy/varic-deploy`; `uat.varic.ai` is the live
-  environment. `varic.ai` is the marketing site: the project-varic-website repo owns its content and its nginx rules and ships both; `infra/nginx/varic/` keeps only the shell of the block (certificate, update feed, box channel, `/download`). Ops console at `control.varic.ai`.
+  environment. `varic.ai` is the marketing site: the website's own repository owns its content and its nginx rules and ships both; `infra/nginx/varic/` keeps only the shell of the block (certificate, update feed, box channel, `/download`). Ops console at `control.varic.ai`.
 - **Desktop** — electron-builder produces a signed `.dmg` (macOS arm64 + x64), an NSIS installer
   (Windows x64) and an AppImage (Linux x64 + arm64), built by
   `.github/workflows/desktop-release.yml` (called by `release.yml`) and published by
   `infra/scripts/release.sh`; OTA updates are published under
-  `varic.ai/desktop`. **Two channels with different apply semantics, and confusing them
+  `app.varic.ai/desktop` (production; `varic.ai/desktop` serves the same files for older
+  installs) and `uat.varic.ai/desktop` (uat builds, `x.y.z-uat.N`). **Two channels with different apply semantics, and confusing them
   wastes a test cycle:** the *UI* channel is same-session — a new bundle lands in the cache,
   the renderer shows a Reload banner, and `location.reload()` serves it without a relaunch
   (the backend re-reads the active-bundle pointer per request, `core/desktop_spa.py`). The *shell* channel
@@ -192,6 +195,3 @@ rediscover them, and none of them is a secret.
 - **Runner** — deploys standalone onto a provisioned box; it ships only `services/runner`,
   which is why that package must not import the other services.
 
-Release tooling is `infra/scripts/release.sh` + `release-ui.mjs`. Server and runner setup is
-the maintainers' `docs/RUNNER_SETUP.md` (not part of the public tree), kept accurate by a rule
-in `.claude/rules/runner-setup.md` and a test in preflight.

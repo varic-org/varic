@@ -20,7 +20,7 @@ export const streamsApi = {
       ...(workBranch ? { work_branch: workBranch } : {}),
     }, { params: { project_id: projectId } }).then(r => r.data as Stream),
   // Fork a General conversation into a new stream (creates the stream + a stream-scoped
-  // conversation seeded with a summary of the source thread). See docs/private/STREAM_CHAT_PLAN.md §5.5.
+  // conversation seeded with a summary of the source thread).
   promoteStream: (conversationId: string, projectId: number, name?: string, targetBranch?: string, workBranch?: string): Promise<{ stream: Stream; seed_conversation_id: string }> =>
     api.post(`/api/devtools/conversations/${conversationId}/promote/`, {
       name,

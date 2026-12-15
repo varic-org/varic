@@ -9,10 +9,10 @@
     "dev": "electron .",
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist": "electron-builder",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist": "electron-builder --config electron-builder.config.js",
+    "dist:mac": "electron-builder --config electron-builder.config.js --mac",
+    "dist:win": "electron-builder --config electron-builder.config.js --win",
+    "dist:linux": "electron-builder --config electron-builder.config.js --linux"
   },
   "devDependencies": {
     "@electron/notarize": "^2.3.2",

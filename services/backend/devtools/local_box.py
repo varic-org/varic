@@ -75,6 +75,17 @@ def on_this_computer() -> bool:
     return settings.BOX_RPC_TRANSPORT == 'inproc'
 
 
+def dial_plane(project) -> str:
+    """The plane a model server is judged on for `project`'s calls: its own, except that
+    `local` holds only where this backend IS the user's machine. A server never dials as
+    local, whatever a row says, so a private address is judged by the server's own rules
+    (R797), never waved through."""
+    mode = getattr(project, 'execution_mode', '') or ''
+    if mode == 'local' and not on_this_computer():
+        return 'cloud'
+    return mode
+
+
 def runs_here(project) -> bool:
     """Whether this project's code and runner are on the machine this backend runs on: it
     is assigned to the box marked `this_computer`. A fact about the rows, never a settings

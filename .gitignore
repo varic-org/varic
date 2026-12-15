@@ -107,12 +107,6 @@ docker-compose.override.yml
 # Per-machine Claude Code instructions. Never shared.
 CLAUDE.local.md
 
-# Private documents — strategy, single-deployment runbooks, session logs, run journals
-# (docs/private/OSS_RELEASE_PLAN.md §3, itself now in here). The FOLDER is tracked through its
-# .gitkeep so the path exists in every clone; its CONTENTS never are, so nothing under it
-# can reach a public tree by construction. Keep the negation below the wildcard.
-docs/private/*
-!docs/private/.gitkeep
 
 # Personal working logs — written by /handoff, /daily-brief, /next-action, /team-start and
 # read back by their siblings. They stay on the machine that wrote them (decided 2026-09-18:
@@ -131,17 +125,10 @@ apps/docs/.vitepress/cache/
 .husky/_/
 apps/frontend/.claude/
 
-# Bookkeeping — material kept beside the code but never committed (the product explainer,
-# and whatever else is yours rather than the project's). The FOLDER is tracked through its
-# .gitkeep; its CONTENTS never are. Keep the negation below the wildcard.
-bookkeeping/*
-!bookkeeping/.gitkeep
 
-# The requirement registry (docs/requirements/) stays with the maintainers, not in the public
-# tree: shards, their generated INDEX.md and the GATE_GAPS.md built from them are ignored. The
-# FOLDER is tracked through its .gitkeep so gate_audit.py and the docs contract find the path.
+# The requirement registry (docs/requirements/) stays on maintainers' machines: shards, their
+# generated INDEX.md and the GATE_GAPS.md built from them are ignored.
 docs/requirements/*
-!docs/requirements/.gitkeep
 docs/GATE_GAPS.md
 
 # The machine's own deployment values (hosts, aliases, public URLs) — see .env.claude.example.
@@ -152,6 +139,7 @@ docs/GATE_GAPS.md
 # committed. The first line of this file is the exact string `.env`, which does NOT
 # cover this name. `.env.prod.example` is a different name and stays tracked.
 .env.prod
+.env.host
 
 # Local box state (infra/scripts/local_box.sh: venv, box token, workspaces, isolated CLI
 # config) and the host-agent bundle the dev front door serves (infra/scripts/box_bundle.sh).

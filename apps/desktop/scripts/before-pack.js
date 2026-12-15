@@ -6,7 +6,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { laneNames, resolveEnvironment } = require('../lib/environments');
+const { identityFor, laneNames, resolveEnvironment } = require('../lib/environments');
 
 // Write lib/build-config.generated.js (gitignored) from the build env: the packaged app is
 // launched from Finder with a stripped env, so what the build knows must travel in a file.
@@ -37,7 +37,7 @@ function bakeBuildConfig(libDir, env = process.env) {
   const lane = resolveEnvironment(laneName, env);
   // The bundle id, for the MDM read (lib/buildconfig.js `readAppId`): the shipped package.json
   // has no `build` key left to read it from.
-  const { appId } = require('../package.json').build;
+  const { appId } = identityFor(lane.env);
   const body = '// GENERATED at build time by scripts/before-pack.js — do NOT edit or commit.\n'
     + `module.exports = ${JSON.stringify({ voiceToken, env: lane.env, apiUrl: lane.apiUrl, otaBase: lane.otaBase, label: lane.label, appId })};\n`;
   const out = path.join(libDir, 'build-config.generated.js');
@@ -46,6 +46,29 @@ function bakeBuildConfig(libDir, env = process.env) {
 }
 
 exports.bakeBuildConfig = bakeBuildConfig;
+
+// The electron-builder config for a lane (electron-builder.config.js, which every dist script
+// names): package.json's `build` with the lane's identity (lib/environments.js `identityFor`)
+// applied. Production's identity IS package.json's, so its config comes back unchanged.
+// `extraMetadata.productName` lands in the shipped package.json, which is where Electron reads
+// the app name that userData, the single-instance lock and the keychain item are keyed on.
+function builderConfig(build, lane) {
+  const id = identityFor(lane);
+  if (id === identityFor('production')) return build;
+  const named = (artifactName) => artifactName.replace(/^varic-/, `${id.artifact}-`);
+  return {
+    ...build,
+    appId: id.appId,
+    productName: id.productName,
+    extraMetadata: { ...build.extraMetadata, productName: id.appName },
+    protocols: [{ name: id.productName, schemes: [id.scheme] }],
+    dmg: { ...build.dmg, artifactName: named(build.dmg.artifactName) },
+    nsis: { ...build.nsis, artifactName: named(build.nsis.artifactName) },
+    linux: { ...build.linux, executableName: id.artifact, artifactName: named(build.linux.artifactName) },
+  };
+}
+
+exports.builderConfig = builderConfig;
 
 // The agent CLIs the packaged app must be able to spawn. All land in the SAME
 // bundled bin dir, which extraResources ships and lib/spawnargs.js PREPENDS to
@@ -151,7 +174,7 @@ exports.default = async function beforePack() {
   assertBundledClis(PI_DIR, process.platform, process.env, cliPins(), ['pi', 'rg', 'fd']);
   assertBundledClis(MISE_DIR, process.platform, process.env, cliPins(), ['mise']);
   const { voiceToken, env, apiUrl } = bakeBuildConfig(path.join(__dirname, '..', 'lib'));
-  console.log(`==> Baked environment: ${env} (API ${apiUrl})`);
+  console.log(`==> Baked environment: ${env} (API ${apiUrl || 'none (asks on first launch)'})`);
   if (voiceToken) {
     console.log('==> Baked voice token into lib/build-config.generated.js');
   } else {

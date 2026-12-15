@@ -1,5 +1,5 @@
 # Streams epic — Sprint 2 merge-queue state on the Stream (RunSession).
-# See docs/private/STREAMS_PLAN.md. Additive + defaulted — existing rows get merge_state='idle'.
+# Additive + defaulted — existing rows get merge_state='idle'.
 
 from django.db import migrations, models
 

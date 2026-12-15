@@ -336,6 +336,30 @@ class Restart(BoxCtlCase):
         self.assertIn('agent running', done.stdout)
         self.assertFalse([c for c in self.calls() if 'varic-box-runner' in c and 'stop' in c])
 
+    def test_it_re_applies_the_setup_container_firewall_so_a_host_env_edit_lands(self):
+        self.assertTrue((self.root / 'etc/systemd/system/varic-cage-egress.service').exists())
+        self.run_box('restart')
+        self.assertIn('systemctl restart varic-cage-egress', self.calls())
+
+    def test_an_agent_that_does_not_stay_up_names_why_and_fails(self):
+        """Live (test server): a bad VARIC_PRIVATE_ALLOW looped "agent activating", exit 0."""
+        journal = self.stubs / 'journalctl'
+        journal.write_text(
+            '#!/bin/sh\n'
+            'echo "Started varic-host-agent.service - varic worker agent."\n'
+            "echo \"ERROR VARIC_PRIVATE_ALLOW: '10.0.0.0/8;x' is not an IP address or CIDR. "
+            'Fix it in /etc/varic-host/host.env and restart."\n'
+            'echo "varic-host-agent.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"\n'
+            'echo "varic-host-agent.service: Failed with result \'exit-code\'."\n'
+        )
+        journal.chmod(0o755)
+        done = self.run_box('restart', active='activating')
+        out = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 1, out)
+        self.assertIn("'10.0.0.0/8;x' is not an IP address or CIDR", out)
+        self.assertIn('/etc/varic-host/host.env', out)
+        self.assertNotIn('Main process exited', out)
+
     def test_without_root_it_does_not_restart(self):
         done = self.run_box('restart', uid='1000')
         self.assertNotEqual(done.returncode, 0)

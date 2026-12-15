@@ -1,4 +1,4 @@
-"""SSRF guard for live-URL twin extraction (docs/private/WEB_PREVIEW_PLAN.md §15.6).
+"""SSRF guard for live-URL twin extraction.
 
 The preview worker fetches customer-supplied URLs, so every fetch target is
 screened: http/https only, no userinfo, DNS-resolve ALL A/AAAA answers and
@@ -24,11 +24,20 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit
 
+from credentials_core import private_reach
 from setup_core import netguard
+
+#: `UrlGuardError.reason` for an address inside a private or internal network (the strict
+#: screen); an allowlist-aware screen gives `private_reach`'s code instead.
+INTERNAL = 'internal'
 
 
 class UrlGuardError(ValueError):
-    """Rejected URL/host — the message is user-facing copy."""
+    """Rejected URL/host — the message is user-facing copy, `reason` what a caller branches on."""
+
+    def __init__(self, message, reason=''):
+        super().__init__(message)
+        self.reason = reason
 
 
 # Names that resolve somewhere DIFFERENT for every person who types them. RFC 6761/6762
@@ -68,14 +77,22 @@ def is_private_host(host: str) -> bool:
     return False  # a literal IP: validate_url screens the private ranges itself
 
 
-def _screen_ip(ip) -> None:
+def _screen_ip(ip, host='', allowlist=False) -> None:
     """The one blocklist (`setup_core.netguard`, shared with the setup agent's `read_url`), both
-    callers. Raises UrlGuardError on a blocked address."""
+    callers. Raises UrlGuardError on a blocked address. `allowlist`: the operator's private
+    allowlist (R797) is asked first -- a source's sign-in, never an origin claim."""
     bad = netguard.blocked(ip)
-    if bad is not None:
-        raise UrlGuardError(
-            f'{bad} points at a private or internal network — I can only read public sites.'
-        )
+    if bad is None:
+        return
+    if allowlist:
+        code = private_reach.current().refused(str(ip))
+        if code is None:
+            return
+        raise UrlGuardError(private_reach.refusal(code, host), reason=code)
+    raise UrlGuardError(
+        f'{bad} points at a private or internal network — I can only read public sites.',
+        reason=INTERNAL,
+    )
 
 
 def canonical_host(hostname: str) -> str:
@@ -103,10 +120,10 @@ def canonical_host(hostname: str) -> str:
     return hostname
 
 
-def resolve_and_screen(hostname: str) -> list[str]:
+def resolve_and_screen(hostname: str, *, allowlist: bool = False) -> list[str]:
     """Resolve ALL DNS answers, screen each, and RETURN the vetted IP strings in
-    resolver order. Capture-side DNS-rebinding pin (docs/private/WEB_PREVIEW_PLAN.md
-    §15.10 S1): the caller pins the browser's resolver to a returned IP so the
+    resolver order. Capture-side DNS-rebinding pin
+    (S1): the caller pins the browser's resolver to a returned IP so the
     address that was screened is the address fetched. A literal IP is screened
     without DNS. ANY blocked answer rejects the host. Resolves the SAME canonical
     host the pin uses (`canonical_host`)."""
@@ -118,7 +135,7 @@ def resolve_and_screen(hostname: str) -> list[str]:
     except ValueError:
         literal = None
     if literal is not None:
-        _screen_ip(literal)
+        _screen_ip(literal, host, allowlist)
         return [str(literal)]
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
@@ -133,7 +150,7 @@ def resolve_and_screen(hostname: str) -> list[str]:
             ip = ipaddress.ip_address(address)
         except ValueError:
             continue
-        _screen_ip(ip)
+        _screen_ip(ip, host, allowlist)
         vetted.append(str(ip))
     if not vetted:
         raise UrlGuardError(

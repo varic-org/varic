@@ -5,7 +5,7 @@
 WHY IT EXISTS AT ALL. "Connect GitHub" produces a CLOUD record (`GitHubAccount`, Fernet at
 rest) and a LOCAL desktop project's runner resolves credentials from the orchestrator's sqlite
 on the user's own machine. So for a local project the grant has to cross once, or the button
-can only refuse. `docs/private/CONNECT_GITHUB_PLAN.md` risk R-4 names the shape: the cloud brokers, the
+can only refuse. Risk R-4 of the GitHub connect design names the shape: the cloud brokers, the
 desktop seals, and nothing plaintext lands in the local `connections` table.
 
 WHAT THIS FILE ASSERTS IS THE NARROWING, not the happy path. A route that hands over a live

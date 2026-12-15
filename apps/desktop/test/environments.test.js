@@ -22,9 +22,20 @@ test('local dev talks to the LOCAL django stack, never a deployed host', () => {
   assert.equal(lane.apiUrl, 'http://localhost:5175');
 });
 
-test('every lane names a distinct API host', () => {
-  const urls = laneNames().map((n) => resolveEnvironment(n, HOSTS).apiUrl);
+test('every lane with a default server names a distinct API host', () => {
+  const urls = laneNames().map((n) => resolveEnvironment(n, HOSTS).apiUrl).filter(Boolean);
+  assert.equal(urls.length, 2);
   assert.equal(new Set(urls).size, urls.length);
+});
+
+// The public app is self-host only: it ships with no server and asks on first launch
+// (lib/serverchoose.js welcome). No build variable can give it one.
+test('production has no default server, even with VARIC_LANE_PRODUCTION_API_URL set', () => {
+  assert.equal(lanesFor(HOSTS).production.apiUrl, null);
+  const lane = resolveEnvironment('production', HOSTS);
+  assert.equal(lane.apiUrl, null);
+  assert.equal(lane.shellManifestUrl, 'https://example.test/desktop/prod/shell-manifest.json', 'it still updates from its feed');
+  assert.throws(() => resolveEnvironment('production', {}), /VARIC_LANE_PRODUCTION_OTA_BASE/);
 });
 
 test('OTA urls are DERIVED from otaBase, so the pair cannot be mismatched', () => {
@@ -93,9 +104,9 @@ test('no hostname lives in the table: deployed lanes come entirely from the env'
   assert.ok(Object.keys(LANES).length === 3, 'the load-time table keeps the three lane names');
 });
 
-test('a lane with no configured host THROWS naming the variable to set', () => {
+test('a uat lane with no configured host THROWS naming the variable to set', () => {
   assert.throws(() => resolveEnvironment('uat', {}), /VARIC_LANE_UAT_API_URL/);
-  assert.throws(() => resolveEnvironment('production', {}), /VARIC_LANE_PRODUCTION_API_URL/);
+  assert.throws(() => resolveEnvironment('uat', { VARIC_LANE_UAT_OTA_BASE: 'https://staging.example.test/desktop' }), /VARIC_LANE_UAT_API_URL/);
 });
 
 test('a trailing slash on a configured host is dropped so derived urls stay clean', () => {
@@ -174,11 +185,13 @@ test('a packaged build with NO baked lane refuses to start', () => {
   );
 });
 
-test('a packaged build whose bake carries a name but no host refuses to start', () => {
+test('a packaged build whose bake carries a name but no host refuses to start — production excepted', () => {
   assert.throws(
     () => resolveLane({ packaged: true, env: {}, readBaked: () => ({ env: 'uat' }) }),
     /no API url/,
   );
+  const prod = resolveLane({ packaged: true, env: {}, readBaked: () => ({ env: 'production', apiUrl: null, otaBase: 'https://example.test/desktop/prod', label: '' }) });
+  assert.deepEqual([prod.env, prod.apiUrl, prod.otaBase], ['production', null, 'https://example.test/desktop/prod']);
 });
 
 // A fresh dev venv must hold what the desktop server imports, and the Chromium chat's PDFs use.

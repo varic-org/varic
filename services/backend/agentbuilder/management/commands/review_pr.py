@@ -30,7 +30,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('project_id', type=int)
-        parser.add_argument('repo', help="owner/name, e.g. 'varic-org/project-varic'")
+        parser.add_argument('repo', help="owner/name, e.g. 'varic-org/varic'")
         parser.add_argument('pr_number', type=int)
         parser.add_argument(
             '--profile', default='normal', choices=['normal', 'security', 'performance']

@@ -2,7 +2,7 @@
 // two pure pieces the page is built on: the gate that decides whether a window message is
 // the extension's ack, and the memo that makes one attempt mint exactly one token under
 // React.StrictMode. The React half (ExtensionConnectPage) has no harness here and is
-// covered by hand — docs/private/EXTENSION_HANDOFF_PLAN.md task 9.
+// covered by hand.
 //
 // Pure-logic tests in the frontend's `node --test test/` convention (see open_in_app.test.mjs):
 // esbuild strips the types and node's built-in runner executes.

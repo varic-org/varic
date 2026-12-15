@@ -6,7 +6,7 @@ settings and calls github.com, and knows nothing about our models or routes.
 
 Scope note — this is the App's **user-token** half, which is plain OAuth: no JWT, no
 PEM, no PyJWT. Installation (bot) tokens are a separate mechanism and are out of scope
-for v1 (docs/private/CONNECT_GITHUB_PLAN.md §4); nothing here should grow one without that
+for v1; nothing here should grow one without that
 decision being reopened, because a 1-hour token cannot survive a runner that fetches
 credentials once per run.
 

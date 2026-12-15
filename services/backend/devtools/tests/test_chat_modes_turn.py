@@ -1,4 +1,4 @@
-"""Chat modes v1, CLOUD plane — the TURN itself (docs/private/CHAT_MODES_V1_PLAN.md §2/§6a).
+"""Chat modes v1, CLOUD plane — the TURN itself.
 
 What a mode does to one request, before any document exists:
 

@@ -1,6 +1,6 @@
 // Opening the desktop app from a web page. Every page that does it — the build hand-off
 // (OpenInAppPage) and the extension connect page — builds the url HERE and shares one
-// settle window, so there is exactly one `varic://` literal in the frontend and one
+// settle window, so there is exactly one scheme rule in the frontend (`appScheme`) and one
 // answer to "how long before we admit nothing opened".
 //
 // WHY A TIMER AND NOT A RESULT. No browser will tell a page whether a custom-scheme
@@ -26,19 +26,29 @@
 
 export const SETTLE_MS = 2000
 
-const SCHEME = 'varic://'
+type Config = Window['__VARIC_CONFIG__']
+const runtimeConfig = (): Config => (typeof window !== 'undefined' ? window.__VARIC_CONFIG__ : undefined)
+
+/** The scheme of THIS server's desktop app: `desktopScheme` in /config.js (40-varic-site.sh,
+ *  from VARIC_DESKTOP_SCHEME) — `varic-uat` on the staging server, whose app (Varic UAT) installs
+ *  beside Varic — else `varic`. Only a Varic app's shape is ever fired. */
+export function appScheme(config: Config = runtimeConfig()): string {
+  const v = config?.desktopScheme
+  return typeof v === 'string' && /^varic(-[a-z0-9]+)*$/.test(v) ? v : 'varic'
+}
 
 /** The scheme url for a query. Accepts both shapes callers have on hand — `location.search`
  *  (leading `?`) and `URLSearchParams.toString()` (none) — and strips exactly one `?`. */
-export function schemeUrl(query: string): string {
+export function schemeUrl(query: string, config: Config = runtimeConfig()): string {
   const q = query.startsWith('?') ? query.slice(1) : query
-  return q ? `${SCHEME}open?${q}` : `${SCHEME}open`
+  const base = `${appScheme(config)}://open`
+  return q ? `${base}?${q}` : base
 }
 
 /** "Open in Varic app" on a server's own page: asks the app to connect to `origin` (the
  *  app judges it and confirms natively; apps/desktop/lib/deeplink.js `parseConnect`). */
-export function connectUrl(origin: string): string {
-  return `${SCHEME}connect?${new URLSearchParams({ server: origin })}`
+export function connectUrl(origin: string, config: Config = runtimeConfig()): string {
+  return `${appScheme(config)}://connect?${new URLSearchParams({ server: origin })}`
 }
 
 // IDENTICAL to `isOrigin` in apps/desktop/lib/deeplink.js: scheme + lowercase DNS-shaped

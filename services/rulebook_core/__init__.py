@@ -5,7 +5,7 @@ repo's styling stack, responsive mechanism and breakpoints; a static, code-owned
 converts the detected STACK into a `responsive_method`. The model never emits the method,
 because the gate and the build depend on it being deterministic.
 
-It lived in `preview_core` for a Phase-E dedup (docs/private/CLICKABLE_TWIN_PLAN.md §E) and
+It lived in `preview_core` for a Phase-E dedup and
 moved out when preview was removed: its consumers were never preview. The runner's idiom
 gate hard-blocks every ticket on it (`runner/gates.py`), and the cloud rulebook export
 renders it into the rulebook the runner reads (`devtools/rulebook.py`).

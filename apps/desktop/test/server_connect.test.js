@@ -12,7 +12,7 @@ const path = require('path');
 const server = require('../lib/server');
 const { withOtaUrls } = require('../lib/environments');
 
-const CLOUD = withOtaUrls('production', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: '' });
+const LANE = withOtaUrls('uat', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: 'UAT' });
 const ACME = 'https://varic.acme.com';
 let n = 0;
 // A server never asked before: what a server answered is kept for the launch.
@@ -41,7 +41,7 @@ function connecting(t, { response = 1, managed = '', version = '1.2.3', packaged
   const fetchFn = answers(version);
   const deps = {
     baseDir: dir,
-    server: server.resolve({ baseDir: dir, fallback: CLOUD, managed, packaged }),
+    server: server.resolve({ baseDir: dir, fallback: LANE, managed, packaged }),
     dialog: { showMessageBox: async (win, opts) => { asked.push(opts || win); log.push(`dialog ${(opts || win).buttons.join('/')}`); return { response }; } },
     win: { id: 'main' },
     relaunch: () => relaunched.push(true),

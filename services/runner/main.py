@@ -22,7 +22,7 @@ from collections import defaultdict
 import requests
 
 
-# The runtime seam (Slice 1, docs/private/QM_SLICE_1_RUNTIME_SEAM.md): every CLI spawn below
+# The runtime seam (Slice 1): every CLI spawn below
 # goes through a runtime's .run(). WHICH runtime is resolved from the model via the
 # catalog's `dialect` (D10: one model → one runtime, routing policy lives in DATA).
 # Dual-context import — the runner is loaded both as a package (runner.main) and

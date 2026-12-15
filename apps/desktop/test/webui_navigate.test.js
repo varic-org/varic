@@ -1,6 +1,6 @@
 // `navigateInApp` — what a `varic://` deep link actually does to the window.
 //
-// WHY THIS SUITE EXISTS. The GitHub callback bounce (docs/private/CONNECT_GITHUB_PLAN.md §6 slice 5)
+// WHY THIS SUITE EXISTS. The GitHub callback bounce
 // promises that when the app is brought forward by the link, the surface it lands on has
 // RE-READ its state — the Integrations row must flip to connected without a manual reload.
 // Nothing in the SPA subscribes to deep-link arrival; what makes the promise true is that

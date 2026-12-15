@@ -1,5 +1,5 @@
 # FB-3: per-stream target branch + the SHIPPED_TO_BRANCH terminal state.
-# See docs/private/STREAM_TARGET_BRANCH_PLAN.md.
+#
 
 from django.db import migrations, models
 

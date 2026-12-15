@@ -11,7 +11,9 @@ laptop calling its own port reaches nothing it was not already holding. The iden
 on the cloud plane means a varic server was told to fetch a URL only varic can see: the
 metadata endpoint at 169.254.169.254, a neighbour's admin port, the database. So the cloud
 kind refuses loopback, link-local and RFC1918, and requires https on top, because there the
-key would otherwise cross a network we do not own.
+key would otherwise cross a network we do not own. The one exception is the operator's own
+allowlist (`private_reach`, R797): a name whose every address is on it is accepted, over plain
+http too, since it never leaves their network.
 
 RESOLVED, NOT READ. `http://metadata.evil.example` is a public name with an A record of
 169.254.169.254. It passes every textual test there is, so the cloud path asks DNS and judges
@@ -32,6 +34,8 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
+from . import private_reach
+
 _ALLOWED_SCHEMES = ('http', 'https')
 
 #: R6 — every refusal names the thing and the action, under ~200 chars.
@@ -50,10 +54,6 @@ NO_HOST = (
 CLOUD_NEEDS_HTTPS = (
     'The Varic server has to reach this model server over https:// — plain http would send '
     'its key across the internet in the clear. Use an https address for the server.'
-)
-CLOUD_PRIVATE = (
-    'That address is inside a private network, which a varic server cannot reach — and must '
-    'not try. Point it at a public https address, or run this project on your own machine.'
 )
 UNRESOLVABLE = (
     'That hostname does not resolve. Check the spelling, or use the address the server is '
@@ -113,15 +113,33 @@ def judge(base_url, *, private_ok):
         # runs its own server, and paying a DNS round trip would fail the probe for a server
         # answering perfectly on the loopback interface a metre away.
         return None, ()
-    if parsed.scheme != 'https':
-        return CLOUD_NEEDS_HTTPS, ()
+    policy = private_reach.current()
+    # Resolved before the https rule even for http: a private address gets its own sentence
+    # (R797), the https one is for what would cross the internet.
     try:
         addresses = socket.getaddrinfo(parsed.hostname, None)
     except OSError:
-        return UNRESOLVABLE, ()
-    if any(_internal(info[4][0]) for info in addresses):
-        return CLOUD_PRIVATE, ()
-    return None, tuple(dict.fromkeys(info[4][0] for info in addresses))
+        plain = parsed.scheme != 'https' and not policy.set
+        return (CLOUD_NEEDS_HTTPS if plain else UNRESOLVABLE), ()
+    found = tuple(dict.fromkeys(info[4][0] for info in addresses))
+    for raw in found:
+        code = _internal(raw) and policy.refused(raw)
+        if code:
+            return private_reach.refusal(code, parsed.hostname), ()
+    # R797: plain http only when EVERY address is one the operator allowed; a public one
+    # still carries the key across the internet.
+    if parsed.scheme != 'https' and not private_reach.plain_http_ok(found):
+        return CLOUD_NEEDS_HTTPS, ()
+    return None, found
+
+
+def http_note(base_url, addresses):
+    """The note for an address `judge` accepted on the cloud plane (`addresses` set) over plain
+    http -- only ever an allowed private one (R797 item 5) -- else ''."""
+    parsed = urlparse((base_url or '').strip())
+    if not addresses or parsed.scheme != 'http':
+        return ''
+    return private_reach.refusal(private_reach.PLAIN_HTTP, parsed.hostname)
 
 
 def refuse(base_url, *, private_ok):

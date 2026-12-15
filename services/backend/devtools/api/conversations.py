@@ -56,8 +56,7 @@ def promote_conversation_to_stream(
     stream-scoped conversation seeded with a summary of the source thread. The source conversation
     is left untouched. A General conversation (no stream) is REFUSED — General chat creates
     nothing. Nested under /conversations/{id}/ so the literal route can never be shadowed by
-    the /streams/{stream_id}/ param route. See docs/private/STREAM_CHAT_PLAN.md §5.5 and
-    docs/private/GENERAL_CHAT_SPLIT_PLAN.md §2."""
+    the /streams/{stream_id}/ param route."""
     project = api.get_project_or_404(request, project_id)
     api._validate_id(conversation_id, 'conversation_id')
     source = conversation_access.conversation_or_404(

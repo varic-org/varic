@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from .. import urlguard
+from .. import private_reach, urlguard
 
 # ENDPOINT is the integration id; llm_core's provider key is spelled the same word, and
 # `test_registry_contract` forbids spelling either of them as a literal anywhere but the
@@ -41,6 +41,19 @@ def _trims(path):
         if any(isinstance(a, ast.Constant) and a.value == '/' for a in node.args):
             found.append(node.lineno)
     return found
+
+
+def _never(host):
+    return private_reach.refusal(private_reach.NEVER, host)
+
+
+def _no_list(host):
+    return private_reach.refusal(private_reach.NO_LIST, host)
+
+
+def _allowing(raw):
+    """This process's allowlist set to `raw` for one test (nothing discovered)."""
+    return mock.patch.object(private_reach, '_installed', private_reach.load(raw, discovered=()))
 
 
 def _resolves_to(*addresses):
@@ -235,7 +248,8 @@ class TheCloudPlaneRefusesEveryInternalRange(unittest.TestCase):
         the named-property union enforced a different policy per base image."""
         with _resolves_to('100.64.0.1'):
             self.assertEqual(
-                urlguard.refuse('https://cgnat.example', private_ok=False), urlguard.CLOUD_PRIVATE
+                urlguard.refuse('https://cgnat.example', private_ok=False),
+                _no_list('cgnat.example'),
             )
 
     def test_a_nat64_address_never_reaches_the_metadata_endpoint(self):
@@ -243,25 +257,25 @@ class TheCloudPlaneRefusesEveryInternalRange(unittest.TestCase):
         into 169.254.169.254."""
         with _resolves_to('64:ff9b::a9fe:a9fe'):
             self.assertEqual(
-                urlguard.refuse('https://nat64.example', private_ok=False), urlguard.CLOUD_PRIVATE
+                urlguard.refuse('https://nat64.example', private_ok=False), _never('nat64.example')
             )
 
     def test_the_ranges_that_were_already_covered_stay_covered(self):
-        for address in (
-            '127.0.0.1',
-            '169.254.169.254',
-            '10.0.0.5',
-            '192.168.1.50',
-            '172.16.0.1',
-            '0.0.0.0',
-            '::1',
-            '::ffff:169.254.169.254',
-            '224.0.0.1',
-            '240.0.0.1',
+        for address, sentence in (
+            ('127.0.0.1', _never),
+            ('169.254.169.254', _never),
+            ('10.0.0.5', _no_list),
+            ('192.168.1.50', _no_list),
+            ('172.16.0.1', _no_list),
+            ('0.0.0.0', _never),
+            ('::1', _never),
+            ('::ffff:169.254.169.254', _never),
+            ('224.0.0.1', _never),
+            ('240.0.0.1', _no_list),
         ):
             with self.subTest(address=address), _resolves_to(address):
                 self.assertEqual(
-                    urlguard.refuse('https://x.example', private_ok=False), urlguard.CLOUD_PRIVATE
+                    urlguard.refuse('https://x.example', private_ok=False), sentence('x.example')
                 )
 
     def test_one_internal_address_among_public_ones_still_refuses(self):
@@ -269,7 +283,7 @@ class TheCloudPlaneRefusesEveryInternalRange(unittest.TestCase):
         attacker picks which one the connection uses, not us."""
         with _resolves_to('93.184.216.34', '169.254.169.254'):
             self.assertEqual(
-                urlguard.refuse('https://mixed.example', private_ok=False), urlguard.CLOUD_PRIVATE
+                urlguard.refuse('https://mixed.example', private_ok=False), _never('mixed.example')
             )
 
     def test_a_genuinely_public_address_passes(self):
@@ -380,6 +394,103 @@ class AnOpenAiClientIsHandedTheV1Base(unittest.TestCase):
     def test_it_is_idempotent(self):
         once = urlguard.openai_base('http://box:11434')
         self.assertEqual(urlguard.openai_base(once), once)
+
+
+class AnAllowedPrivateHostIsAccepted(unittest.TestCase):
+    """R797: a name whose every address is on the operator's list is dialled -- over plain
+    http as well, since it never leaves their network -- and pinned to what was judged."""
+
+    def test_an_allowed_private_host_is_accepted_over_http_and_https_and_pinned(self):
+        with _allowing('10.20.0.0/16'), _resolves_to('10.20.3.4'):
+            for url in ('http://qa-db.corp.example:8080', 'https://qa-db.corp.example'):
+                with self.subTest(url=url):
+                    refusal, addresses = urlguard.judge(url, private_ok=False)
+                    self.assertIsNone(refusal)
+                    self.assertEqual(addresses, ('10.20.3.4',))
+                    self.assertEqual(
+                        urlguard.pin_for(url, addresses), ('qa-db.corp.example', '10.20.3.4')
+                    )
+
+    def test_a_public_address_still_needs_https(self):
+        with _allowing('10.20.0.0/16'), _resolves_to('93.184.216.34'):
+            self.assertEqual(
+                urlguard.refuse('http://ok.example', private_ok=False), urlguard.CLOUD_NEEDS_HTTPS
+            )
+        with _allowing('10.20.0.0/16'), _resolves_to('10.20.3.4', '93.184.216.34'):
+            self.assertEqual(
+                urlguard.refuse('http://ok.example', private_ok=False), urlguard.CLOUD_NEEDS_HTTPS
+            )
+
+    def test_a_listed_public_range_or_a_nat64_spelling_never_gets_plain_http(self):
+        with _allowing('10.20.0.0/16, 93.184.216.0/24'), _resolves_to('93.184.216.34'):
+            self.assertEqual(
+                urlguard.refuse('http://ok.example', private_ok=False), urlguard.CLOUD_NEEDS_HTTPS
+            )
+        with _allowing('10.20.0.0/16'), _resolves_to('64:ff9b::a14:304'):
+            self.assertEqual(
+                urlguard.refuse('http://nat.example', private_ok=False), _never('nat.example')
+            )
+
+    def test_one_unlisted_private_address_refuses_the_name(self):
+        with _allowing('10.20.0.0/16'), _resolves_to('10.20.3.4', '10.99.0.1'):
+            self.assertEqual(
+                urlguard.refuse('https://mixed.example', private_ok=False),
+                private_reach.refusal(private_reach.NOT_LISTED, 'mixed.example'),
+            )
+
+    def test_the_note_is_for_accepted_plain_http_only(self):
+        note = "Plain http: traffic to qa.corp.example isn't encrypted inside your network."
+        with _allowing('10.20.0.0/16'), _resolves_to('10.20.3.4'):
+            _, found = urlguard.judge('http://qa.corp.example:8080/mcp', private_ok=False)
+            self.assertEqual(urlguard.http_note('http://qa.corp.example:8080/mcp', found), note)
+            _, found = urlguard.judge('https://qa.corp.example', private_ok=False)
+            self.assertEqual(urlguard.http_note('https://qa.corp.example', found), '')
+        with _allowing('10.20.0.0/16'), _resolves_to('10.99.0.1'):
+            refusal, found = urlguard.judge('http://qa.corp.example', private_ok=False)
+            self.assertTrue(refusal)
+            self.assertEqual(urlguard.http_note('http://qa.corp.example', found), '')
+        self.assertEqual(urlguard.http_note('http://localhost:11434', ()), '')
+
+    def test_the_never_set_wins_inside_an_allowed_range(self):
+        with _allowing('100.64.0.0/10'), _resolves_to('100.100.100.200'):
+            self.assertEqual(
+                urlguard.refuse('https://meta.example', private_ok=False), _never('meta.example')
+            )
+
+
+class RefusalNamesTheOperatorList(unittest.TestCase):
+    """R797 must-pass 6: the host and the next action, never the URL (it can hold a secret)."""
+
+    def test_each_case_names_the_host_and_its_action(self):
+        with _allowing('10.20.0.0/16'), _resolves_to('192.168.1.5'):
+            listed = urlguard.refuse('https://wiki.corp.example/?t=s3cr3t', private_ok=False)
+        with _resolves_to('192.168.1.5'):
+            unlisted = urlguard.refuse('https://wiki.corp.example', private_ok=False)
+        self.assertTrue(listed.startswith('wiki.corp.example is on a private network'))
+        self.assertIn('add it to the allowlist', listed)
+        self.assertNotIn('s3cr3t', listed)
+        self.assertIn('run this project on your own machine', unlisted)
+        for sentence in (listed, unlisted, _never('x' * 300)):
+            self.assertLess(len(sentence), 200)
+            self.assertNotIn('varic server', sentence.lower())
+
+    def test_plain_http_to_a_private_address_with_no_list_names_it(self):
+        """Live (test server): http:// to a private address said the https-only sentence."""
+        with _allowing(''), _resolves_to('10.0.0.5'):
+            for url, host in (
+                ('http://10.0.0.5/mcp', '10.0.0.5'),
+                ('http://wiki.corp', 'wiki.corp'),
+            ):
+                with self.subTest(url=url):
+                    self.assertEqual(urlguard.refuse(url, private_ok=False), _no_list(host))
+        with _allowing(''), _resolves_to('93.184.216.34'):
+            self.assertEqual(
+                urlguard.refuse('http://ok.example', private_ok=False), urlguard.CLOUD_NEEDS_HTTPS
+            )
+        with _allowing(''), mock.patch.object(urlguard.socket, 'getaddrinfo', side_effect=OSError):
+            self.assertEqual(
+                urlguard.refuse('http://gone.example', private_ok=False), urlguard.CLOUD_NEEDS_HTTPS
+            )
 
 
 if __name__ == '__main__':

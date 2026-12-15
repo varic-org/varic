@@ -15,7 +15,7 @@ const serverchoose = require('../lib/serverchoose');
 const { withOtaUrls } = require('../lib/environments');
 const { platformKey } = require('../lib/releases');
 
-const CLOUD = withOtaUrls('production', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: '' });
+const LANE = withOtaUrls('uat', { apiUrl: 'https://app.varic.example', otaBase: 'https://varic.example/desktop', label: 'UAT' });
 let n = 0;
 const later = () => new Promise((r) => setTimeout(r, 5));
 
@@ -60,7 +60,7 @@ function shell(t, { app = '0.2.47', answers, managed = false, download = true, h
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const origin = `https://block-${(n += 1)}.example`;
   server.remember(dir, origin, 'link');
-  const row = server.resolve({ baseDir: dir, fallback: CLOUD, managed: managed ? origin : '' });
+  const row = server.resolve({ baseDir: dir, fallback: LANE, managed: managed ? origin : '' });
   if (!download) row.releasesBase = 'http://insecure.example/desktop';
   const s = { dir, origin, row, opened: [], asked: 0, windows: [], logged: [], held: [] };
   const queue = [...answers];
@@ -183,7 +183,9 @@ test('app too new: Check again asks afresh; still behind says so, caught up lift
   const s = shell(t, { app: '0.3.0', answers: [behind, behind, { version: '0.3.1', min_app_version: '0.3.0' }] });
   assert.equal(await s.servers.check(), 'newer');
   const block = s.win.children.at(-1);
-  assert.match(page(block), /Your server needs an update/);
+  assert.match(page(block), /This app is newer than your server/);
+  assert.deepEqual([...page(block).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Download Varic 0.2', 'Check again', 'Change server…']);
+  assert.doesNotMatch(page(block), /Varic Cloud/);
   await ask(block, 'recheck');
   assert.equal(s.asked, 2);
   assert.equal(block.webContents.ran.at(-1), 'still("Still on 0.2.47.")');

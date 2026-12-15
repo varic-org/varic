@@ -28,7 +28,13 @@ class CageEgressTest(unittest.TestCase):
             'case "$*" in "-C "*"-j VARIC-CAGE"|"-C "*"-j VARIC-CAGE-IN") exit 0;; '
             '"-C "*) exit 1;; esac\nexit 0'
         )
-        for name, body in (('iptables', fake), ('docker', 'echo "172.30.213.0/24 "')):
+        # `docker network ls -q` names two networks; inspect gives the cage's subnet, or the
+        # compose network's for the second id.
+        docker = (
+            'case "$*" in "network ls -q") printf "cage\\ncore\\n";; '
+            '*core*) echo "172.18.0.0/16 ";; *) echo "172.30.213.0/24 ";; esac'
+        )
+        for name, body in (('iptables', fake), ('docker', docker)):
             path = os.path.join(d, name)
             with open(path, 'w') as f:
                 f.write(f'#!/bin/sh\n{body}\n')
@@ -38,19 +44,22 @@ class CageEgressTest(unittest.TestCase):
         with open(self.resolv, 'w') as f:
             f.write('# comment\nnameserver 127.0.0.53\nnameserver 10.0.0.2\nsearch x\n')
 
-    def _run(self):
+    def _run(self, allow=None):
         env = {
             **os.environ,
             'PATH': f'{self.tmp.name}:{os.environ["PATH"]}',
             'VARIC_CAGE_RESOLV': self.resolv,
             'VARIC_CAGE_EGRESS_MARK': self.mark,
         }
+        env.pop('VARIC_PRIVATE_ALLOW', None)
+        if allow is not None:
+            env['VARIC_PRIVATE_ALLOW'] = allow
         subprocess.run(['bash', SCRIPT], env=env, check=True, capture_output=True)
         with open(self.log) as f:
             return [line.strip() for line in f]
 
-    def _rules(self):
-        return [r for r in self._run() if r.startswith('-A VARIC-CAGE-NEW ')]
+    def _rules(self, allow=None):
+        return [r for r in self._run(allow) if r.startswith('-A VARIC-CAGE-NEW ')]
 
     def test_dns_opens_only_to_the_resolver_docker_forwards_to(self):
         dns = [r for r in self._rules() if '--dport 53' in r]
@@ -84,6 +93,51 @@ class CageEgressTest(unittest.TestCase):
     def test_the_mark_the_agent_reads_is_written_only_once_the_rules_are_in(self):
         self._run()
         self.assertTrue(os.path.exists(self.mark))
+
+
+class PrivateAllowlistTest(CageEgressTest):
+    """R797: the operator's VARIC_PRIVATE_ALLOW opens listed ranges, never the never-set."""
+
+    TODAY = [
+        '-A VARIC-CAGE-NEW -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN',
+        '-A VARIC-CAGE-NEW -d 10.0.0.2 -p udp --dport 53 -j RETURN',
+        '-A VARIC-CAGE-NEW -d 10.0.0.2 -p tcp --dport 53 -j RETURN',
+        '-A VARIC-CAGE-NEW -d 169.254.0.0/16 -j DROP',
+        '-A VARIC-CAGE-NEW -d 10.0.0.0/8 -j DROP',
+        '-A VARIC-CAGE-NEW -d 172.16.0.0/12 -j DROP',
+        '-A VARIC-CAGE-NEW -d 192.168.0.0/16 -j DROP',
+        '-A VARIC-CAGE-NEW -d 100.64.0.0/10 -j DROP',
+    ]
+
+    def test_unset_or_empty_is_byte_identical_to_the_rules_before_the_list(self):
+        unset = self._run()
+        self.assertEqual([r for r in unset if r.startswith('-A VARIC-CAGE-NEW ')], self.TODAY)
+        os.remove(self.log)
+        self.assertEqual(self._run(''), unset)
+
+    def test_allow_rules_sit_between_never_drops_and_blocked_drops(self):
+        rules = self._rules('10.20.0.0/16, 100.64.0.0/10 fd12::/64')
+        at = rules.index
+        allow = [at('-A VARIC-CAGE-NEW -d 10.20.0.0/16 -j RETURN'),
+                 at('-A VARIC-CAGE-NEW -d 100.64.0.0/10 -j RETURN')]  # fmt: skip
+        never = [at(f'-A VARIC-CAGE-NEW -d {n} -j DROP') for n in (
+            '127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/4', '100.100.100.100/32',
+            '100.100.100.200/32', '172.30.213.0/24', '172.18.0.0/16')]  # fmt: skip
+        blocked = rules.index('-A VARIC-CAGE-NEW -d 10.0.0.0/8 -j DROP')
+        dns = max(i for i, r in enumerate(rules) if '--dport 53' in r)
+        self.assertLess(dns, min(never))
+        self.assertLess(max(never), min(allow))
+        self.assertLess(max(allow), blocked)
+        self.assertFalse([r for r in rules if 'fd12' in r])
+
+    def test_a_host_name_entry_fails_and_leaves_cages_off_the_network(self):
+        env = {**os.environ, 'PATH': f'{self.tmp.name}:{os.environ["PATH"]}',
+               'VARIC_CAGE_RESOLV': self.resolv, 'VARIC_CAGE_EGRESS_MARK': self.mark,
+               'VARIC_PRIVATE_ALLOW': 'qa-db.corp'}  # fmt: skip
+        done = subprocess.run(['bash', SCRIPT], env=env, capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("'qa-db.corp'", done.stderr)
+        self.assertFalse(os.path.exists(self.mark))
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-# Chat modes v1 slice 2 (docs/private/CHAT_MODES_V1_PLAN.md §6/§7) — the cloud plan row plus the
+# Chat modes v1 slice 2 — the cloud plan row plus the
 # two Build-provenance columns on DevToolsTicket.
 #
 # DEPLOY ORDER IS PART OF THE DESIGN (council precondition #4): this migration must be

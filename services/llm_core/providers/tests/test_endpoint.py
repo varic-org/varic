@@ -314,8 +314,8 @@ class OnlyTheProjectsOwnServerMayBePointedSomewhereElse(unittest.TestCase):
     """A fixed vendor's host is an INSTALL-level fact, not a per-call one.
 
     An earlier cut of this work gave the override to every vendor, reasoning that an
-    enterprise pointing anthropic at a Bedrock/LiteLLM gateway was the same mechanism
-    (docs/private/ON_PREM_PLAN.md G1). An architectural read refused it, and was right twice:
+    enterprise pointing anthropic at a Bedrock/LiteLLM gateway was the same mechanism.
+    An architectural read refused it, and was right twice:
     G1's seven sites are in `services/backend` and construct SDK clients with no base_url,
     so a per-call override buys that gap nothing; and `urlguard` vets an address on the way
     INTO storage, not here — so an ungated override on every vendor is an unvetted egress

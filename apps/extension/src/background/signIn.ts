@@ -24,7 +24,7 @@ import { authStatus } from './auth'
  *
  * THE TAB STAYS OPEN. This worker used to close the login tab the moment a token arrived,
  * as a courtesy. It no longer does: the page that tab shows is the designer's way to open
- * or download the desktop app (docs/private/EXTENSION_HANDOFF_PLAN.md), so closing it took away
+ * or download the desktop app, so closing it took away
  * the screen that says what to do next. The worker's only job here is to notice.
  */
 const CONNECT_PATH = '/extension/connect'

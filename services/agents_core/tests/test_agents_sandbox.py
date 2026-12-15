@@ -196,6 +196,24 @@ class BoxTests(unittest.TestCase):
         self.assertIn('GIT_CONFIG_VALUE_0=true', argv)
         self.assertFalse([a for a in bare if a.startswith('GIT_CONFIG')])
 
+    def test_git_in_the_box_gets_the_github_token_by_name_only_with_internet(self):
+        agent = {**AGENT, 'git_token': 'ghs_secret'}
+        for internet in (True, False):
+            box = self.open(Login('pi', 'openrouter', {'OPENROUTER_API_KEY': KEY}), internet)
+            try:
+                with patch.object(sandbox, '_git_config', return_value='true'):
+                    argv, env = self.wrap(box, agent, Pi)
+            finally:
+                box.close()
+            self.assertNotIn('ghs_secret', ' '.join(argv))
+            self.assertEqual(env.get('VARIC_GITHUB_TOKEN'), 'ghs_secret' if internet else None)
+            self.assertEqual('VARIC_GITHUB_TOKEN' in argv, internet)
+            if internet:
+                self.assertIn('GIT_CONFIG_COUNT=2', argv)
+                self.assertIn(f'GIT_CONFIG_KEY_1={sandbox.GIT_HELPER_KEY}', argv)
+            else:
+                self.assertIn('GIT_CONFIG_COUNT=1', argv)
+
     def test_the_box_user_has_a_name(self):
         box = self.open(Login('pi', 'openrouter', {'OPENROUTER_API_KEY': KEY}))
         run = tempfile.mkdtemp()

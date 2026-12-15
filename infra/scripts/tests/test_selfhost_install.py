@@ -128,6 +128,41 @@ class Install(base.Install):
             os.path.exists(os.path.join(self.root, 'opt', 'varic', 'releases', '0.3.0'))
         )
 
+    # ── uat builds: x.y.z-uat.N runs a bundle of x.y.z, in its own release directory ──
+    def uat_build(self, build, tag):
+        self.have(build, tag=tag)
+        base = build.split('-uat.')[0]
+        return self.run_install(base, tag=tag, script=self.script(build, tag=tag))
+
+    def test_a_uat_build_installs_as_its_own_release(self):
+        self.installed()
+        r = self.uat_build('0.3.1-uat.1', '2')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.varic_line()[-1], 'VARIC 0.3.1-uat.1 _apply')
+        d = os.path.join(self.root, 'opt', 'varic', 'releases', '0.3.1-uat.1')
+        with open(os.path.join(d, 'VERSION')) as fh:
+            self.assertEqual(fh.read().strip(), '0.3.1-uat.1')
+
+    def test_the_next_build_and_its_release_update_and_an_earlier_build_is_refused(self):
+        self.installed()
+        self.assertEqual(self.uat_build('0.3.1-uat.2', '2').returncode, 0)
+        os.symlink(
+            os.path.join(self.root, 'opt', 'varic', 'releases', '0.3.1-uat.2'),
+            os.path.join(self.root, 'opt', 'varic', 'current.new'),
+        )
+        os.replace(
+            os.path.join(self.root, 'opt', 'varic', 'current.new'),
+            os.path.join(self.root, 'opt', 'varic', 'current'),
+        )
+        self.assertEqual(self.uat_build('0.3.1-uat.10', '3').returncode, 0)
+        r = self.uat_build('0.3.1-uat.1', '4')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('varic rollback', r.stderr)
+        self.have('0.3.1', tag='5')
+        self.assertEqual(
+            self.run_install('0.3.1', tag='5').returncode, 0, 'x.y.z is above its builds'
+        )
+
     def test_r679_rerun_on_the_same_release_only_makes_sure_it_runs(self):
         self.installed()
         r = self.run_install('0.3.0')

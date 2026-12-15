@@ -225,7 +225,7 @@ class Project(TimestampedModel):
     )
     # Route hints, `name=route` / bare route, comma/newline separated — the same format
     # the desktop orchestrator reads. Capped at 4 extra screens per extraction (D3).
-    # FB-5 Phase 3 (docs/private/BRANCH_NAMING_SETTINGS_PLAN.md): how this project wants the
+    # FB-5 Phase 3: how this project wants the
     # branches varic mints and the pull requests it opens to be NAMED. `{name}` placeholders
     # over `devtools/branch_naming.py`'s variable set; validated at save on both planes by
     # the same functions, because a template one plane stores and the other refuses is the
