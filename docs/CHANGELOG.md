@@ -15,6 +15,44 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.15 — 2026-12-15
+
+A public app that asks for your server, private hosts your server may reach, and setup that keeps going while it makes progress
+
+### Added
+- The public desktop app asks for your Varic server on first launch. Type its address; Varic
+  checks it is a Varic server, asks you to confirm, and restarts connected to it. It has no
+  server of its own.
+- A self-hosted server can reach the private hosts its operator allows. List CIDRs or IPs in
+  `VARIC_PRIVATE_ALLOW` (`/etc/varic/varic.env`, and a worker's `host.env`) to let chat, agents,
+  setup and sign-in reach tools on your company network, such as an internal MCP server, a QA
+  database or a model server. Loopback, link-local and the server's own networks stay refused
+  whatever the list says.
+- Workspace owners and admins see that allowlist in About, with the servers' public IPs to give
+  IT, and a warning on any plain-http address.
+- Test builds carry a build number (1.0.15-uat.1, -uat.2, …), so a version can be rebuilt and
+  tested many times before it ships. Servers install each build as its own release, so a
+  rollback steps back one build.
+
+### Changed
+- The server images are built and signed by github.com/varic-org/varic from the release's tag,
+  so anyone can check where an image came from (`infra/scripts/selfhost/verify_images.sh`).
+- A release ships a tested build as the plain version, from the same commit it was tested on.
+- The public app's updates and downloads come from app.varic.ai. It serves release files only
+  and is not indexed by search engines; varic.ai/desktop keeps serving older apps.
+- Setup keeps going while it makes progress. Only failed commands count against its limit; it
+  stops after 20 minutes with no new step succeeding, or 60 minutes in all, and always says what
+  to do next.
+- A bigger icon in the dock, and a browser tab icon that reads on dark tabs.
+
+### Fixed
+- A sandboxed agent gets the project's linked GitHub repository even when it already has a
+  scratch folder, and switching a project to another repository keeps its scratch files.
+
+### Security
+- A server never treats a project as running on this computer, so a model server on a private
+  address follows the operator's allowlist even if a project's record says otherwise.
+
 ## 1.0.14 — 2026-12-14
 
 A new Agents tab, web search in AI Chat and agents, and chat that fits the model's context

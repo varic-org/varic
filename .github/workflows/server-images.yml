@@ -1,0 +1,167 @@
+name: Server images
+
+# The three images a server runs — ghcr.io/varic-org/varic-{backend,renderer,web}, the names
+# docker-compose.prod.yml carries — for linux/amd64 and linux/arm64, at the one version the root
+# VERSION file names. Built on an arm64 runner (vars.LINUX_ARM64_RUNNER, else GitHub's hosted
+# ubuntu-24.04-arm), amd64 under QEMU.
+#
+# A release tag (vX.Y.Z) pushed to varic-org/varic builds, pushes and signs them. Anywhere else,
+# and on any other ref, the workflow only builds: both platforms, nothing kept — a proof of the
+# Dockerfiles and the emulation. Callers pass push=false; "Run workflow" by hand for a dry run.
+#
+# Every pushed image is signed keyless, by digest: cosign trades the job's GitHub OIDC token for
+# a short-lived Fulcio certificate naming this workflow at the release tag, logged in Rekor. No
+# key is stored anywhere. infra/scripts/selfhost/verify_images.sh is the check a server runs.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_call:
+    inputs:
+      version:
+        description: 'x.y.z, which must equal VERSION (empty = whatever it says)'
+        required: false
+        default: ''
+        type: string
+      push:
+        description: 'Push to ghcr.io (only varic-org/varic, at a release tag)'
+        required: false
+        default: false
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'x.y.z to assert against VERSION (empty = whatever it says)'
+        required: false
+        default: ''
+        type: string
+      push:
+        description: 'Push to ghcr.io (only varic-org/varic, at a release tag)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+# No concurrency group: under workflow_call it would share its caller's and could deadlock.
+
+jobs:
+  images:
+    # A tag pushed to any other repository builds nothing: there it is not a release.
+    if: github.event_name != 'push' || github.repository == 'varic-org/varic'
+    runs-on: ${{ fromJSON(vars.LINUX_ARM64_RUNNER || '["ubuntu-24.04-arm"]') }}
+    permissions:
+      contents: read
+      packages: write # the push and its signatures, and nothing else in this workflow writes
+      id-token: write # the OIDC token cosign signs with; it grants no repo access
+    timeout-minutes: 120
+    env:
+      BUILDER: varic-images
+      PUSH: ${{ github.event_name == 'push' || inputs.push }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          VERSION_IN: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [ -n "$VERSION_IN" ]; then
+            [[ "$VERSION_IN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version must be x.y.z, got '$VERSION_IN'"
+            [ "$VERSION_IN" = "$version" ] || fail "asked for $VERSION_IN but VERSION says $version — this workflow never bumps."
+          fi
+          if [ "$PUSH" = true ]; then
+            [ "$REPO" = varic-org/varic ] || fail "images are pushed from varic-org/varic only (this is $REPO)."
+            [ "$REF" = "refs/tags/v$version" ] || fail "images are pushed from the release tag v$version only (got $REF)."
+          fi
+          { echo "version=$version"; echo "suffix="; } >> "$GITHUB_OUTPUT"
+
+      # A hosted runner starts without emulators. The image is pinned by digest.
+      - name: QEMU for linux/amd64
+        if: runner.environment == 'github-hosted'
+        run: docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install amd64
+
+      # A docker-container builder: the default docker driver cannot build two platforms at once.
+      # Named and reused, so its layer cache is warm on the next run.
+      - name: builder with linux/amd64
+        run: |
+          set -euo pipefail
+          docker buildx inspect "$BUILDER" >/dev/null 2>&1 \
+            || docker buildx create --name "$BUILDER" --driver docker-container >/dev/null \
+            || docker buildx inspect "$BUILDER" >/dev/null # the other runner made it first
+          has_amd64() { docker buildx inspect "$BUILDER" --bootstrap | grep '^Platforms:' | grep -Eq '[ ,]linux/amd64(,|$)'; }
+          # buildkitd lists emulators when it starts, so one started before binfmt never sees them.
+          has_amd64 || { docker buildx stop "$BUILDER"; has_amd64; } || {
+            echo "::error title=NO linux/amd64 ON THIS RUNNER::QEMU binfmt is not installed on this self-hosted runner, so it cannot build amd64. One-time fix: docker run --privileged --rm tonistiigi/binfmt --install amd64 (as root, re-run at every boot)."
+            exit 1
+          }
+
+      - name: log in to ghcr.io
+        if: env.PUSH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Per job, into the job's temp dir: nothing is installed on the runner.
+      - name: cosign
+        if: env.PUSH == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+          install-dir: ${{ runner.temp }}/cosign
+
+      # One at a time: amd64 is emulated and the runner may be shared.
+      - name: build ${{ env.PUSH == 'true' && 'and push ' || '' }}${{ steps.plan.outputs.version }}
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          SUFFIX: ${{ steps.plan.outputs.suffix }} # appended to each image name; empty for a release
+          RUNNER_VERSION: ${{ github.sha }}
+          # The desktop feed the web image's /download links.
+          DESKTOP_RELEASES_URL: ${{ vars.VARIC_LANE_PRODUCTION_OTA_BASE || vars.VARIC_LANE_UAT_OTA_BASE }}
+        run: |
+          set -euo pipefail
+          out=(); [ "$PUSH" = true ] && out=(--push)
+          {
+            echo "### Server images $VERSION ($([ "$PUSH" = true ] && echo pushed || echo built, not pushed))"
+            echo ""
+            echo "| image | digest |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          build_one() {
+            local name="$1" file="$2"; shift 2
+            local ref="ghcr.io/varic-org/$name$SUFFIX" meta="$RUNNER_TEMP/$name.json"
+            docker buildx build --builder "$BUILDER" --progress plain \
+              --platform linux/amd64,linux/arm64 -f "$file" \
+              --label org.opencontainers.image.source=https://github.com/varic-org/varic \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              -t "$ref:$VERSION" -t "$ref:sha-${GITHUB_SHA:0:7}" \
+              --metadata-file "$meta" "${out[@]}" "$@" .
+            digest='—'
+            if [ "$PUSH" = true ]; then
+              digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$meta")"
+              # The digest just pushed, never a tag: a tag can move between push and sign.
+              cosign sign --yes "$ref@$digest"
+            fi
+            echo "| \`$ref:$VERSION\` | \`$digest\` |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          build_one varic-backend services/backend/Dockerfile.prod
+          build_one varic-renderer services/renderer/Dockerfile
+          build_one varic-web Dockerfile.web --build-arg RUNNER_VERSION="$RUNNER_VERSION" --build-arg DESKTOP_RELEASES_URL="$DESKTOP_RELEASES_URL"
+
+      # What a server will run, the way it will run it: proves the signatures on every push.
+      - name: verify the signatures
+        if: env.PUSH == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: infra/scripts/selfhost/verify_images.sh "$VERSION"
+
+      - name: log out, drop week-old build cache
+        if: always()
+        run: |
+          [ "$PUSH" != true ] || docker logout ghcr.io || true
+          docker buildx prune --builder "$BUILDER" --force --filter until=168h || true
