@@ -42,7 +42,22 @@ class Workflow(unittest.TestCase):
             self.assertIn('vars.PRODUCTION_RUNNER', body, name)
             steps = re.findall(r'^      - (?:name: .*\n\s+run: (.*)|uses: (\S+))', body, re.M)
             first_real = next(r or u for r, u in steps if u != 'actions/checkout@v4')
-            self.assertEqual(first_real, CHECK, name)
+            self.assertRegex(
+                first_real,
+                r'^bash (\.release-tools/)?infra/scripts/release_runner_tools\.sh check$',
+                name,
+            )
+
+    def test_a_job_on_an_older_ref_runs_the_workflows_own_check(self):
+        # stage checks out the uat build's tag, which can predate the script (1.0.16's did).
+        for name in ('runner', 'stage', 'promote'):
+            body = job(name)
+            if 'ref: ${{ needs.guard.outputs.ref }}' in body:
+                self.assertIn('path: .release-tools', body, name)
+                self.assertIn('sparse-checkout: infra/scripts/release_runner_tools.sh', body, name)
+                self.assertIn('bash .release-tools/' + CHECK.removeprefix('bash '), body, name)
+            else:
+                self.assertIn(CHECK, body, name)
 
     def test_the_builds_wait_for_the_runner_check(self):
         build = job('build')
