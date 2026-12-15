@@ -15,6 +15,14 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.16 — 2026-12-15
+
+Everything in 1.0.15, which a failed release step kept from shipping
+
+### Fixed
+- 1.0.16 ships the 1.0.15 changes listed below. A release step stopped before 1.0.15 reached
+  any server or app, so servers and apps go straight from 1.0.14 to 1.0.16.
+
 ## 1.0.15 — 2026-12-15
 
 A public app that asks for your server, private hosts your server may reach, and setup that keeps going while it makes progress
