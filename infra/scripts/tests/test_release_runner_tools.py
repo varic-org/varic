@@ -17,6 +17,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 WF = (ROOT / '.github/workflows/release.yml').read_text()
 SCRIPT = ROOT / 'infra/scripts/release_runner_tools.sh'
 CHECK = 'bash infra/scripts/release_runner_tools.sh check'
+# Every tool the check looks for, stubbed, so the test proves the script and not this machine:
+# the CI box has no rsync. python3 is the real one (the script runs it).
+TOOLS = re.search(r'^TOOLS=\((.*)\)$', SCRIPT.read_text(), re.M).group(1).split()
+STUBS = tuple(t for t in TOOLS if t != 'python3')
 
 
 def job(name):
@@ -68,7 +72,7 @@ class Workflow(unittest.TestCase):
 
 
 class Script(unittest.TestCase):
-    def run_check(self, creds_store, stubs=('envsubst', 'docker')):
+    def run_check(self, creds_store, stubs=STUBS):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             (tmp / 'bin').mkdir()
@@ -103,7 +107,7 @@ class Script(unittest.TestCase):
         self.assertIn('release_runner_tools.sh setup', r.stderr)
 
     def test_a_missing_tool_fails_naming_its_fix(self):
-        r, _ = self.run_check('', stubs=('docker',))
+        r, _ = self.run_check('', stubs=tuple(t for t in STUBS if t != 'envsubst'))
         if r.returncode == 0:  # this machine has envsubst on a Homebrew path check adds
             self.skipTest('envsubst found outside the stub PATH')
         self.assertIn('envsubst is missing', r.stdout)
