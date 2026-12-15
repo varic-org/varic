@@ -92,6 +92,13 @@ test('not set: "Not set" and the one config line to add, with a Copy for it', ()
   assert.deepEqual(N.splitConfigLine(APP_LINE), { line: 'VARIC_PUBLIC_IP=<public IP>', where: '/etc/varic/varic.env' })
 })
 
+test('a worker whose list differs is named, with what to do; unknown (null) or matching is not a mismatch', () => {
+  const t = text(ready({ workers: [worker('alpha', null, { list_matches: false }), worker('beta', null, { list_matches: null }), worker('gamma', null, { list_matches: true })] }))
+  assert.match(t, /alpha has a different list\. Set the same one on every server\./)
+  assert.doesNotMatch(t, /beta has a different list/)
+  assert.doesNotMatch(t, /gamma has a different list/)
+})
+
 test('no worker yet says so', () => {
   assert.match(text(ready({ workers: [] })), /No worker connected yet\./)
 })

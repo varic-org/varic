@@ -32,7 +32,7 @@ from llm_core import sources as sources_mod
 from llm_core.sources import catalog
 from llm_core.sources.runtime import read_only
 
-from . import agents_sources, chat_sources, this_computer
+from . import agents_sources, chat_sources, local_box, this_computer
 from .agents_sources_guard import Answer, Call, admit, settle, tools_of, with_tools
 from .models import AgentTurn
 
@@ -96,7 +96,7 @@ def _query(turn, dbs, args) -> str:
         str(args.get('connection') or ''), chat_db.NAME, {'sql': str(args.get('sql') or '')}
     )
     _admit(turn, call)
-    queried = chat_db.Databases(dbs)
+    queried = chat_db.Databases(dbs, private_ok=local_box.on_this_computer())
     try:
         text, _ = queried.run(args)
     except BaseException:

@@ -34,6 +34,9 @@ class HostObservedIn(Schema):
     host_protocol: int = 1
     #: R797: this box's VARIC_PUBLIC_IP from its own host.env, '' for none.
     public_ip: str = ''
+    #: R824: this box's VARIC_PRIVATE_ALLOW fingerprint, '' for none; None from an agent that
+    #: predates it, which leaves the stored one alone.
+    allow_digest: str | None = None
 
 
 class HostObservedOut(Schema):

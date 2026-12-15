@@ -49,8 +49,11 @@ def _driver():
 
 
 def connect(public_config, secret, timeout_s, read_only):
+    # The address the cloud plane judged (`live._connect`); libpq keeps `host` for TLS.
+    pinned = {'hostaddr': public_config['hostaddr']} if public_config.get('hostaddr') else {}
     conn = _driver().connect(
         host=(public_config.get('host') or '').strip(),
+        **pinned,
         port=port_of(public_config, _PORT),
         dbname=public_config.get('database'),
         user=public_config.get('user'),

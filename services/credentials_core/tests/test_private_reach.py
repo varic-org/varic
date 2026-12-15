@@ -329,3 +329,15 @@ class DiscoveryReadsThisMachine(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheListsFingerprint(unittest.TestCase):
+    """R824: About compares each worker's list with the app server's by this digest."""
+
+    def test_the_same_list_gives_the_same_digest_whatever_each_server_carves_out(self):
+        a = pr.load('10.20.0.0/16, 100.64.0.0/10', discovered=())
+        b = pr.load('100.64.0.0/10 10.20.0.0/16', discovered=['10.20.0.9/32'])
+        self.assertEqual(a.digest, b.digest)
+        self.assertEqual(len(a.digest), 16)
+        self.assertNotEqual(a.digest, pr.load('10.20.0.0/16', discovered=()).digest)
+        self.assertEqual(pr.EMPTY.digest, '')

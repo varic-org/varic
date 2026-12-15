@@ -17,7 +17,7 @@ from django.test import TestCase
 
 from agentbuilder.models import Connection
 from integrations.database import postgres
-from integrations.database._fakes import Conn, Cursor, FakePostgres
+from integrations.database._fakes import Conn, Cursor, FakePostgres, resolving
 
 from .. import api
 from ..factories import mkproject
@@ -40,9 +40,9 @@ class QueryDatabaseChatTool(TestCase):
         row.save()
         self.conn = Conn(Cursor())
         self.driver = FakePostgres(self.conn)
-        patcher = mock.patch.object(postgres, '_driver', lambda: self.driver)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (mock.patch.object(postgres, '_driver', lambda: self.driver), resolving()):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_the_tool_is_offered_to_the_model(self):
         self.assertIn('query_database', [t['name'] for t in api.CHAT_TOOL_DEFINITIONS])

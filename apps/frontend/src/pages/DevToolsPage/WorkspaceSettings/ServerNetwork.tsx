@@ -5,7 +5,7 @@ import { Box, Button, Code, Flex, Link, Skeleton, Text, Tooltip } from '@varic/u
 import { CopyValue } from '../../../components/CopyValue'
 import { PRIVATE_TOOLS_DOCS } from '../../../utils/docs'
 import {
-  NONE_SET, NO_WORKER, SET_HERE, exceptText, splitConfigLine, workerRows, workersLabel, type NetworkState,
+  NONE_SET, NO_WORKER, SET_HERE, exceptText, listMismatches, splitConfigLine, workerRows, workersLabel, type NetworkState,
 } from './networkState'
 
 export function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -77,6 +77,9 @@ export function ServerNetworkView({ state, onRetry }: { state: NetworkState; onR
       </Group>
 
       <Group id="about-allowlist" title="Private network allowlist">
+        {listMismatches(workers).map(warning => (
+          <Text key={warning} role="status" textStyle="bodySmall" color="warning.solid" mb="6px">{warning}</Text>
+        ))}
         {allowlist.set && allowlist.entries.length > 0 ? <>
           {allowlist.entries.map(e => (
             <Flex key={e.cidr} align="baseline" gap="8px" wrap="wrap" py="6px">

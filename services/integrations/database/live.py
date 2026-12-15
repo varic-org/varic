@@ -16,6 +16,8 @@ on first use only: the desktop runtime must load without it and say what is miss
 
 from decimal import Decimal
 
+from credentials_core import urlguard
+
 from .base import (  # noqa: F401  (sentences re-exported: callers and the shards read them here)
     BAD_PORT,
     DUPLICATE_COLUMN,
@@ -69,9 +71,12 @@ class LiveDatabaseBackend:
     plus a read-only `fetch`/`run_sql` for the builder's Query node and a committing
     `run_write` for its destructive node."""
 
-    def __init__(self, public_config: dict, secret_config: dict):
+    def __init__(self, public_config: dict, secret_config: dict, *, private_ok: bool = True):
         self.cfg = public_config or {}
         self.secrets = secret_config or {}
+        # The PLANE (R824). False on a server: the host is judged as R797 judges a URL and dialled
+        # at the address judged. True on the user's own machine, which reaches its own network.
+        self.private_ok = private_ok
 
     def _engine(self):
         engine_id = (self.cfg.get('engine') or DEFAULT_ENGINE).lower()
@@ -83,10 +88,17 @@ class LiveDatabaseBackend:
         return engine
 
     def _connect(self, engine, read_only: bool, timeout_s: int = QUERY_TIMEOUT_S):
-        if not (self.cfg.get('host') or '').strip():
+        host = (self.cfg.get('host') or '').strip()
+        if not host:
             raise DatabaseError(NO_HOST)
+        cfg = self.cfg
+        if not self.private_ok:
+            refusal, addresses = urlguard.judge_host(host)
+            if refusal:
+                raise DatabaseError(refusal)
+            cfg = {**cfg, 'hostaddr': addresses[0]}
         return _classified(
-            engine, timeout_s, engine.connect, self.cfg, self.secrets, timeout_s, read_only
+            engine, timeout_s, engine.connect, cfg, self.secrets, timeout_s, read_only
         )
 
     def fetch(

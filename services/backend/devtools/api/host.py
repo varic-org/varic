@@ -187,6 +187,10 @@ def host_observed(request, payload: HostObservedIn):
     # R797: where the box connects out from, as nginx saw it, and what its own host.env says.
     host.observed_ip = _public(request.META.get('HTTP_X_REAL_IP'))
     host.configured_public_ip = _public(payload.public_ip)
+    if payload.allow_digest is not None:
+        host.allow_digest = payload.allow_digest[
+            : WorkerHost._meta.get_field('allow_digest').max_length
+        ]
     if payload.isolation:
         # Only stamp isolation_at when a probe actually ran — a heartbeat with no probe
         # must not make a stale measurement look fresh.

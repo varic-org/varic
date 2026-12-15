@@ -37,6 +37,13 @@ class TheWorkerReadsItsOwnList(unittest.TestCase):
         ).report()
         self.assertEqual(client.observed_payload['public_ip'], '93.184.216.34')
 
+    def test_the_report_carries_the_lists_fingerprint(self):
+        cfg = config.from_env({**ENV, 'VARIC_PRIVATE_ALLOW': '10.20.0.0/16'})
+        client = FakeClient()
+        Agent(dataclasses.replace(CFG, reach=cfg.reach), client=client, runtime=DOCKER).report()
+        self.assertEqual(client.observed_payload['allow_digest'], cfg.reach.digest)
+        self.assertNotEqual(cfg.reach.digest, '')
+
     def test_unset_is_the_empty_policy(self):
         self.assertIs(config.from_env(ENV).reach, private_reach.EMPTY)
 

@@ -187,7 +187,7 @@ def databases_for(project, selected, workspace=None):
     rows = rows_of(project, workspace)
     if selected is not None:
         rows = [row for row in rows if str(row['id']) in selected]
-    return chat_db.Databases(rows)
+    return chat_db.Databases(rows, private_ok=local_box.on_this_computer())
 
 
 def departed(rows):

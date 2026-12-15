@@ -130,7 +130,7 @@ def describe(rows) -> str:
     )
 
 
-def query_database(rows, connection_name, sql, log=None) -> str:
+def query_database(rows, connection_name, sql, log=None, private_ok=True) -> str:
     """One read-only query, as the model reads it: the connection's name and its rows.
 
     `log` is the turn's call list (`Databases.calls`) or None. Every outcome appends exactly
@@ -144,7 +144,7 @@ def query_database(rows, connection_name, sql, log=None) -> str:
     statement = str(sql or '').strip()
     if not statement:
         return f'{row["name"]}: no SQL to run — send the statement in `sql`.'
-    backend = _backend(row)
+    backend = _backend(row, private_ok)
     started = time.monotonic()
     try:
         got = backend.fetch(statement, read_only=True, limit=ROW_CAP)
@@ -161,10 +161,12 @@ def query_database(rows, connection_name, sql, log=None) -> str:
     return _answer(row['name'], got['rows'], backend, statement)
 
 
-def run(rows, args, log=None):
+def run(rows, args, log=None, private_ok=True):
     """`(text, is_error)` for one call, in the shape every dialect's dispatcher wants."""
     args = args if isinstance(args, dict) else {}
-    text = query_database(rows, args.get('connection'), args.get('sql'), log=log)
+    text = query_database(
+        rows, args.get('connection'), args.get('sql'), log=log, private_ok=private_ok
+    )
     return text, False
 
 
@@ -178,8 +180,9 @@ class Databases:
     the model invented, which is the whole reason "Sources consulted" exists.
     """
 
-    def __init__(self, rows=()):
+    def __init__(self, rows=(), private_ok=True):
         self.rows = databases(rows)
+        self.private_ok = private_ok  # the plane: False on a server (`live.LiveDatabaseBackend`)
         self.calls = []
         self._protocol = None
 
@@ -195,7 +198,7 @@ class Databases:
         return SPEC if self.rows else None
 
     def run(self, args):
-        return run(self.rows, args, log=self.calls)
+        return run(self.rows, args, log=self.calls, private_ok=self.private_ok)
 
     def names(self):
         """The databases that ANSWERED, in first-read order — the account's `used`."""
@@ -249,11 +252,13 @@ def _match(known, name):
     return None
 
 
-def _backend(row):
+def _backend(row, private_ok=True):
     """The engine the connection names: a server it dials, never a file on this machine.
     Everything above and below this line is written against
     `fetch(sql, read_only, limit) -> {'rows', 'read_only'}`."""
-    return LiveDatabaseBackend(row.get('public_config') or {}, row.get('secret_config') or {})
+    return LiveDatabaseBackend(
+        row.get('public_config') or {}, row.get('secret_config') or {}, private_ok=private_ok
+    )
 
 
 def _unknown(name, known) -> str:

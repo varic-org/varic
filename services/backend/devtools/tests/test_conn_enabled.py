@@ -212,11 +212,14 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
             public={'engine': 'mysql', 'host': 'db.example', 'port': '3306', 'database': 'app'},
         )
         driver = _fakes.FakeMySQL(_fakes.Conn(_fakes.Cursor()))
-        with patch.object(mysql, '_driver', lambda: driver):
+        with patch.object(mysql, '_driver', lambda: driver), _fakes.resolving():
             rows = _connection_resolver(self.project)(db.pk).run_sql('select 1')
         self.assertEqual(rows, _fakes.ROWS)
         kw = driver.connect_kwargs
-        self.assertEqual((kw['host'], kw['port'], kw['password']), ('db.example', 3306, 'x'))
+        # A server dials the address it judged (R824), not the name.
+        self.assertEqual(
+            (kw['host'], kw['port'], kw['password']), (_fakes.PUBLIC_ADDRESS, 3306, 'x')
+        )
 
     def test_a_query_node_naming_an_engine_no_file_serves_REFUSES_by_sentence(self):
         from agentbuilder.run_builder import _connection_resolver

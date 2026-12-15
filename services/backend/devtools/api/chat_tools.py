@@ -14,7 +14,7 @@ from integrations.database import chat_tool as chat_db
 from llm_core import outputs as chat_out
 from llm_core import web as llm_web
 
-from .. import api, chat_review  # noqa: F401
+from .. import api, chat_review, local_box  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # Tool definitions registered with Claude for the chat() endpoint.
@@ -363,7 +363,11 @@ def _execute_tool(
         # THE READ-ONLY GUARANTEE IS THE ENGINE'S, not this dispatch's: `chat_tool` reaches
         # `LiveDatabaseBackend.fetch(read_only=True)`, which opens the session read-only and
         # rolls the transaction back in its `finally`. Nothing here can ask for another path.
-        reads = database if database is not None else chat_db.Databases(_project_rows(project))
+        reads = (
+            database
+            if database is not None
+            else chat_db.Databases(_project_rows(project), private_ok=local_box.on_this_computer())
+        )
         result = reads.run(tool_input)[0]
         api.logger.info(
             'tool %s(connection=%s) → %dms, %d chars',

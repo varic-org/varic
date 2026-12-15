@@ -23,7 +23,7 @@ WORKER_CONFIG_LINE = 'VARIC_PUBLIC_IP=<public IP> in /etc/varic-host/host.env'
 router = api.router
 
 
-def _worker(host):
+def _worker(host, digest):
     ip, source = host.observed_ip, 'observed'
     if not ip:
         ip, source = host.configured_public_ip, 'config'
@@ -32,6 +32,7 @@ def _worker(host):
         'ip': ip or None,
         'source': source if ip else None,
         'seen_at': host.observed_at.isoformat() if host.observed_at else None,
+        'list_matches': None if host.allow_digest is None else host.allow_digest == digest,
         'config_line': WORKER_CONFIG_LINE,
     }
 
@@ -56,5 +57,5 @@ def server_network(request, workspace_id: int):
             'source': 'config' if public_ip else None,
             'config_line': APP_CONFIG_LINE,
         },
-        'workers': [_worker(h) for h in boxes.servers(workspace)],
+        'workers': [_worker(h, policy.digest) for h in boxes.servers(workspace)],
     }

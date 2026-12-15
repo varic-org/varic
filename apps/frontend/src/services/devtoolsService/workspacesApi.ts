@@ -20,6 +20,8 @@ export interface NetworkWorker {
   ip: string | null
   source: 'observed' | 'config' | null
   seen_at: string | null
+  /** R824: whether its VARIC_PRIVATE_ALLOW is the app server's; null until it has said. */
+  list_matches: boolean | null
   config_line: string
 }
 

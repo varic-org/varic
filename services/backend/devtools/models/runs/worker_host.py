@@ -84,6 +84,9 @@ class WorkerHost(TimestampedModel):
     # VARIC_PUBLIC_IP, the fallback when that address is private.
     observed_ip = models.GenericIPAddressField(null=True, blank=True)
     configured_public_ip = models.GenericIPAddressField(null=True, blank=True)
+    # R824: the box's VARIC_PRIVATE_ALLOW fingerprint (`private_reach.Policy.digest`), '' for
+    # none; NULL until an agent that reports it checks in, which About reads as "unknown".
+    allow_digest = models.CharField(max_length=16, null=True, blank=True)
 
     class Meta:
         ordering = ['name']

@@ -38,6 +38,10 @@ export function splitConfigLine(line: string): { line: string; where: string } {
   return at < 0 ? { line, where: '' } : { line: line.slice(0, at), where: line.slice(at + 4) }
 }
 
+/** R824: one warning per worker whose list differs from the app server's; unknown (null) is not one. */
+export const listMismatches = (workers: NetworkWorker[]) =>
+  workers.filter(w => w.list_matches === false).map(w => `${w.name} has a different list. Set the same one on every server.`)
+
 export const exceptText = (except: string[]) => (except.length ? `except ${except.join(', ')}` : '')
 
 export const NONE_SET = 'None set. Cloud projects reach public addresses only.'

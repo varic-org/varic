@@ -438,6 +438,7 @@ def generate_query(request, data: GenerateQueryIn):
     """Smart query: introspect the chosen database's schema and turn the user's
     natural-language request into a reviewable read-only SELECT. Build-time only —
     the user reviews/edits the SQL before it's frozen into the node."""
+    from devtools.local_box import on_this_computer
     from llm_core.providers.vendor_complete import VendorRefused
 
     from .integrations.db_live import LiveDatabaseBackend
@@ -458,7 +459,9 @@ def generate_query(request, data: GenerateQueryIn):
     except VendorRefused as exc:
         raise HttpError(400, str(exc)) from None
 
-    backend = LiveDatabaseBackend(conn.public_config, conn.secret_config)
+    backend = LiveDatabaseBackend(
+        conn.public_config, conn.secret_config, private_ok=on_this_computer()
+    )
     try:
         schema = introspect_schema(backend)
     except Exception as exc:  # connection/SQL error — surface, don't 500

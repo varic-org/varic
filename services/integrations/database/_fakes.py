@@ -95,3 +95,18 @@ class FakeMySQL(_Driver):
     """PyMySQL as `mysql.py` uses it: `connect(**kw)` and `cursors.SSDictCursor`."""
 
     cursors = _MySQLCursors()
+
+
+#: A public address (example.com's): what a test's made-up database host resolves to, so the
+#: cloud plane's guard (`urlguard.judge_host`, R824) judges it and the driver is handed it pinned.
+PUBLIC_ADDRESS = '93.184.216.34'
+
+
+def resolving(*addresses):
+    """Every host the cloud plane looks up resolves to `addresses` (default: one public one)."""
+    from unittest import mock
+
+    from credentials_core import urlguard
+
+    infos = [(2, 1, 6, '', (a, 0)) for a in (addresses or (PUBLIC_ADDRESS,))]
+    return mock.patch.object(urlguard.socket, 'getaddrinfo', return_value=infos)

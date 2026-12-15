@@ -59,6 +59,12 @@ UNRESOLVABLE = (
     'That hostname does not resolve. Check the spelling, or use the address the server is '
     'actually published on.'
 )
+#: R824: a database host is ONE name or address. libpq reads `a,b` as a list of hosts and a
+#: `/path` as a Unix socket directory; neither is an address this module can judge.
+ONE_HOST = (
+    'Use one host name or IP address for the database, not a list or a socket path. '
+    'Fix the host and check again.'
+)
 #: `https://user:token@box/v1` is a legal thing to paste, and the userinfo IS a credential —
 #: which would then be written verbatim into `endpoint_base_url`, a plaintext field in the
 #: registry file, defeating the three-field split whose whole point is that exactly ONE field
@@ -130,6 +136,34 @@ def judge(base_url, *, private_ok):
     # still carries the key across the internet.
     if parsed.scheme != 'https' and not private_reach.plain_http_ok(found):
         return CLOUD_NEEDS_HTTPS, ()
+    return None, found
+
+
+def judge_host(host):
+    """`(refusal, addresses)` for a bare host -- a database's -- on the cloud plane: `judge`'s
+    rule without the URL around it (R824). Every address it resolves to is judged, and the
+    caller dials the first one, so the driver never makes a second lookup of its own.
+
+    NOTHING UNJUDGED IS DIALLED. A name that does not resolve here is refused rather than handed
+    to the driver, whose own lookup could answer differently (a SERVFAIL, then 127.0.0.1).
+    """
+    name = (host or '').strip()
+    if not name:
+        return NO_HOST, ()
+    if any(c in name for c in ',/\\') or any(c.isspace() for c in name):
+        return ONE_HOST, ()
+    try:
+        infos = socket.getaddrinfo(name, None)
+    except (OSError, UnicodeError):
+        return UNRESOLVABLE, ()
+    found = tuple(dict.fromkeys(info[4][0] for info in infos))
+    if not found:
+        return UNRESOLVABLE, ()
+    policy = private_reach.current()
+    for raw in found:
+        code = _internal(raw) and policy.refused(raw)
+        if code:
+            return private_reach.refusal(code, name), ()
     return None, found
 
 

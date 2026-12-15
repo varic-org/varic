@@ -81,6 +81,7 @@ class Agent:
             'runner_version': config.runner_version(),
             'host_protocol': 2,
             'public_ip': self.cfg.public_ip,
+            'allow_digest': self.cfg.reach.digest,
         }
         if isolation is not None:
             payload['isolation'] = isolation

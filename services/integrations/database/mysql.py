@@ -91,7 +91,8 @@ def _driver():
 
 def connect(public_config, secret, timeout_s, read_only):
     conn = _driver().connect(
-        host=(public_config.get('host') or '').strip(),
+        # The address the cloud plane judged (`live._connect`), else the name.
+        host=public_config.get('hostaddr') or (public_config.get('host') or '').strip(),
         port=port_of(public_config, _PORT),
         database=public_config.get('database') or None,
         user=public_config.get('user'),

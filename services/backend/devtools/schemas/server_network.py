@@ -26,6 +26,8 @@ class WorkerIp(Schema):
     ip: str | None
     source: Literal['observed', 'config'] | None
     seen_at: str | None
+    #: R824: whether its VARIC_PRIVATE_ALLOW is the app server's; None until it has said.
+    list_matches: bool | None
     config_line: str
 
 

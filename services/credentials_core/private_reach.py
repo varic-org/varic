@@ -18,6 +18,7 @@ Run from services/:
     python -m unittest credentials_core.tests.test_private_reach -v
 """
 
+import hashlib
 import ipaddress
 import logging
 import os
@@ -163,6 +164,15 @@ class Policy:
     @property
     def set(self):
         return bool(self.entries)
+
+    @property
+    def digest(self):
+        """The list's fingerprint, the same on every server that has the same list ('' for
+        none). Only the entries count: each server carves out its own addresses (R824)."""
+        if not self.entries:
+            return ''
+        text = ','.join(sorted(str(net) for net, _ in self.entries))
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def describe(self):
         """The entries as Settings › About shows them, each with what was carved out of it."""

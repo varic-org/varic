@@ -11,7 +11,7 @@ from unittest import mock
 from agentbuilder.models import Connection
 from devtools.tests.test_agents_sources import SourcesCase
 from integrations.database import postgres
-from integrations.database._fakes import Conn, Cursor, FakePostgres
+from integrations.database._fakes import Conn, Cursor, FakePostgres, resolving
 
 CFG = {'engine': 'postgres', 'host': 'db.example', 'port': '5433', 'database': 'app', 'user': 'ro'}
 
@@ -26,9 +26,9 @@ class DatabaseCase(SourcesCase):
         self.db = row
         self.conn = Conn(Cursor())
         self.driver = FakePostgres(self.conn)
-        p = mock.patch.object(postgres, '_driver', lambda: self.driver)
-        p.start()
-        self.addCleanup(p.stop)
+        for p in (mock.patch.object(postgres, '_driver', lambda: self.driver), resolving()):
+            p.start()
+            self.addCleanup(p.stop)
 
     def card(self):
         return self.client.get(f'/api/agents/sources/?project_id={self.project.id}').json()

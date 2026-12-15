@@ -15,6 +15,7 @@ resolved `input` is a list runs once per item.
 
 from devtools.connection_scope import visible
 from devtools.credresolve import anthropic_key_for
+from devtools.local_box import on_this_computer
 
 # `rb.` READS AND RE-EXPORTS. Every import from here down that this file no longer calls
 # itself is still reached THROUGH this module — by the executors' `rb.<name>` view, by
@@ -170,7 +171,7 @@ def _connection_resolver(project):
             raise DatabaseError(db_nodes.MISSING_OR_OFF)
         if c.integration != 'database':
             raise DatabaseError(db_nodes.NOT_A_DATABASE)
-        return LiveDatabaseBackend(c.public_config, c.secret_config)
+        return LiveDatabaseBackend(c.public_config, c.secret_config, private_ok=on_this_computer())
 
     return resolve
 
