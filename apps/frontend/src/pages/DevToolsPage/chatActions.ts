@@ -96,6 +96,7 @@ function useChatActions({
       const base = buf.messages.length > 0 ? buf.messages : (args.priorMessages ?? [])
       buf.messages = turnMessages(base, args.optimistic, args.retry)
       buf.loading = true
+      buf.extractError = null
       // Fresh turn ⇒ fresh trace. Prior turns' traces already moved onto their messages.
       buf.trace = []
       buf.traceStartedAt = Date.now()
@@ -328,6 +329,7 @@ function useChatActions({
       chatBuffersRef.current.set(convKey, b)
     }
     b.extracting = true
+    b.extractError = null
     bumpBuffers()
     const key = convKey
     b.extractAbortController = devtoolsService.streamExtractTickets(
@@ -346,7 +348,7 @@ function useChatActions({
         if (!bb) return
         bb.extracting = false
         bb.extractAbortController = null
-        bb.messages = [...bb.messages, { role: 'error', content: error }]
+        bb.extractError = error
         bumpBuffers()
       },
       source,

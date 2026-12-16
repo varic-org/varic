@@ -1,10 +1,10 @@
-// The team's AI keys, model server, harnesses and default harness, from the desktop app's own page: read and changed on the
+// The team's AI keys, model server, harnesses, default harness and naming (Branches & PRs), from the desktop app's own page: read and changed on the
 // Varic server through the shell (apps/desktop/lib/cloudread.js, cloudkeys.js), which holds the
 // sign-in. A key typed here goes to the shell and on to the server; nothing keeps it. Offline the
 // shell answers the team's last read, with when (`at`).
 import type { Harness, HarnessInput } from './devtoolsService/harnessTypes'
 import type { CredentialCheck } from './devtoolsService/credentialTypes'
-import type { WorkspaceKeys } from './devtoolsService/projectTypes'
+import type { NamingPreview, NamingTemplates, WorkspaceKeys } from './devtoolsService/projectTypes'
 import type { CheckRun, EndpointIn, EndpointStatus } from './endpointTypes'
 import { harnessSetNote } from '../utils/harnessNote'
 
@@ -18,8 +18,8 @@ const bridge = () => (typeof window === 'undefined' ? undefined : window.varic)
 /** The page can read and change the team's rows here (the desktop app's own page). */
 export const hasTeamBridge = (): boolean => !!bridge()?.cloudRead && !!bridge()?.cloudProjectWrite
 
-/** An error `extractError` reads, as it reads an axios refusal. */
-const refusal = (detail: string) => Object.assign(new Error(detail), { response: { data: { detail } } })
+/** An error `extractError` reads, as it reads an axios refusal; `field`: the input it is about. */
+const refusal = (detail: string, field?: string) => Object.assign(new Error(detail), { response: { data: { detail, field } } })
 
 async function read<T>(kind: 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses', id?: string, after?: number): Promise<TeamRead<T>> {
   const a = await bridge()!.cloudRead!(kind, id, after)
@@ -35,7 +35,7 @@ async function write<T = unknown>(ws: number | null, change: TeamChange): Promis
   if (!ws) throw refusal('The team’s AI providers have not been read yet. Try again in a moment.')
   const res = await bridge()?.cloudProjectWrite?.({ ...change, workspace_id: ws } as import('../utils/cloudProjects').CloudChange)
   if (!res) throw refusal('This needs the Varic desktop app.')
-  if (!res.ok) throw refusal(res.error || 'Your Varic server did not make that change.')
+  if (!res.ok) throw refusal(res.error || 'Your Varic server did not make that change.', res.field)
   harnessSetNote(res.harness_set)
   return res.data as unknown as T
 }
@@ -46,6 +46,16 @@ async function must<T>(kind: 'endpoint' | 'endpointRun', id?: string, after?: nu
   if (got.error || !got.data) throw refusal(got.error || 'Your Varic server did not answer.')
   return got.data
 }
+
+/** The hosted workspace's naming: `workspace` the one read, `role` the person's there. */
+export interface TeamNaming { data: NamingTemplates | null; error: string; signedIn: boolean; workspace: number | null; role: string }
+
+/** Naming as the shell takes it: every field, nothing else (not the read-only trackers). */
+const namingFields = (n: NamingTemplates) => ({
+  branch_template: n.branch_template, pr_title_template: n.pr_title_template, commit_template: n.commit_template,
+  require_issue_key: n.require_issue_key, issue_key_pattern: n.issue_key_pattern, issue_key_required_in: [...n.issue_key_required_in],
+  issue_tracker: n.issue_tracker, issue_tracker_scope: n.issue_tracker_scope, agents_create_issues: n.agents_create_issues,
+})
 
 /** A harness as the shell takes one: every field, nothing else. */
 const roles = (h: HarnessInput) => ({
@@ -80,5 +90,13 @@ export const teamService = {
   createHarness: (ws: number | null, h: HarnessInput) => write<Harness>(ws, { action: 'team-harness-create', ...roles(h) }),
   updateHarness: (ws: number | null, id: string, h: HarnessInput) => write<Harness>(ws, { action: 'team-harness-update', harness_id: id, ...roles(h) }),
   deleteHarness: (ws: number | null, id: string) => write(ws, { action: 'team-harness-delete', harness_id: id }).then(() => undefined),
+  naming: async (): Promise<TeamNaming> => {
+    const a = await bridge()!.cloudRead!('naming')
+    return { data: (a.data as NamingTemplates | undefined) ?? null, error: a.error ?? '', signedIn: a.signedIn,
+      workspace: a.workspace?.id ?? null, role: a.workspace?.role ?? '' }
+  },
+  saveNaming: (ws: number, n: NamingTemplates) => write<NamingTemplates>(ws, { action: 'team-naming-save', ...namingFields(n) }),
+  previewNaming: (ws: number, branch: string, prTitle: string, commit: string) => write<NamingPreview>(ws,
+    { action: 'team-naming-preview', branch_template: branch, pr_title_template: prTitle, commit_template: commit }),
   stop: (ws: number, runId: string) => write<Partial<CheckRun>>(ws, { action: 'team-server-stop', run_id: runId }),
 }

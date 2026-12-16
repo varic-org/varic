@@ -78,12 +78,12 @@ test.describe('Chat', () => {
   })
 
   test(
-    'General offers no build actions; a workstream has Plan, Review and the + menu',
+    'General offers no build actions; a workstream has Plan, Review, Extract tickets and the + menu',
     { tag: ['@smoke'], annotation: caseId('CHAT-GENERAL-NO-BUILD-ACTIONS-001') },
     async ({ chat }) => {
       // General's blank screen reads "Ask anything" over one line and offers no build actions —
       // no "+", no Plan or Review; a workstream's blank screen reads "What should the agents
-      // do?", has Plan and Review, and its "+" holds Ask the consul and Extract tickets.
+      // do?", has Plan and Review, Extract tickets beside Send, and its "+" holds Ask the consul.
       const pg = chat.page
       await chat.newChat()
       await expect(
@@ -92,7 +92,10 @@ test.describe('Chat', () => {
             'Building happens in a workstream.',
         ),
       ).toBeVisible()
-      for (const name of ['More composer actions', 'Plan', 'Review', 'Plan mode', 'Review mode'])
+      for (const name of [
+        'More composer actions', 'Extract tickets from this conversation',
+        'Plan', 'Review', 'Plan mode', 'Review mode',
+      ])
         await expect(pg.getByRole('button', { name, exact: true })).toHaveCount(0)
       await expect(chat.transcript.getByText(/agents/i)).toHaveCount(0)
 
@@ -104,11 +107,13 @@ test.describe('Chat', () => {
         await expect(chat.transcript.getByRole('button', { name })).toBeVisible()
       for (const name of ['Plan', 'Review'])
         await expect(pg.getByRole('button', { name, exact: true })).toBeVisible()
+      await expect(
+        pg.getByRole('button', { name: 'Extract tickets from this conversation', exact: true }),
+      ).toBeVisible()
       await pg.getByRole('button', { name: 'More composer actions' }).click()
-      for (const name of ['Ask the consul', 'Extract tickets']) {
-        const menu = pg.getByRole('menu', { name: 'More composer actions' })
-        await expect(menu.getByRole('menuitem').filter({ hasText: name })).toBeVisible()
-      }
+      const menu = pg.getByRole('menu', { name: 'More composer actions' })
+      await expect(menu.getByRole('menuitem').filter({ hasText: 'Ask the consul' })).toBeVisible()
+      await expect(menu.getByRole('menuitem').filter({ hasText: 'Extract tickets' })).toHaveCount(0)
     },
   )
 

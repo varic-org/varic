@@ -134,7 +134,11 @@ export function SourcesPicker({ sources, selected, onChange, onOpenIntegrations,
           flexShrink={0}
         >
           <Box as="span" display="inline-flex" color="fg.muted"><PlugIcon size={14} strokeWidth={2} /></Box>
-          Sources
+          {/* The word goes in a narrow composer (its toolbar is a size container) so the row
+              stays one line; the icon, count and aria-label still say what it is. */}
+          <Box as="span" display="none" css={{ '@container (min-width: 440px)': { display: 'inline' } }}>
+            Sources
+          </Box>
           <Box
             as="span"
             display="inline-flex"

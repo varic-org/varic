@@ -1,4 +1,4 @@
-// The team's AI keys, model server, harnesses and default harness, changed from the app's own page (Settings › AI providers and Harness,
+// The team's AI keys, model server, harnesses, default harness and naming (Branches & PRs), changed from the app's own page (Settings › AI providers and Harness,
 // "Everyone in <workspace>"), sent by lib/cloudwrite.js on the ACTIVE hosted workspace. The page
 // names an action and hands the fields; their shape is checked HERE and the request built from a
 // fixed table, so no path, method or other field can ride along.
@@ -9,7 +9,7 @@
 //
 // Electron-free like the rest of lib/.
 const NOT_A_CHANGE = 'That is not a change the app can make on your Varic server.';
-const SWITCHED = 'You switched workspaces, so nothing was changed. Check the AI providers shown now and try again.';
+const SWITCHED = 'You switched workspaces, so nothing was changed. Check what it shows now and try again.';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROVIDER = /^[a-z][a-z0-9_]{0,31}$/;
 // NUL and the C0 / C1 control characters: never part of a key, an address or a model id.
@@ -25,6 +25,13 @@ const [NAME_MAX, DESCRIPTION_MAX, MODEL_ID_MAX] = [100, 500, 100];
 const EFFORT = /^[a-z]{0,16}$/;
 // devtools/harness/resolve.py `AGENT_MODEL_PERSONAS`.
 const PERSONAS = ['sherlock', 'bughunter', 'architect', 'auditor'];
+// devtools/schemas/projects.py `WorkspaceNamingIn`: every field, each of its own shape. Lengths
+// are bounds, not the rule: the server says which field is too long, under that field.
+const NAMING_TEXT = ['branch_template', 'pr_title_template', 'commit_template', 'issue_key_pattern', 'issue_tracker', 'issue_tracker_scope'];
+const NAMING_FIELDS = [...NAMING_TEXT, 'require_issue_key', 'agents_create_issues', 'issue_key_required_in'];
+const TEMPLATES = ['branch_template', 'pr_title_template', 'commit_template'];
+const NAMING_MAX = 1000;
+const PLACES = ['branch', 'pr_title', 'commits'];
 const HARNESS_FIELDS = ['name', 'description', 'worker_model', 'review_model', 'worker_effort', 'review_effort', 'premap_enabled',
   'arch_review_enabled', 'agent_models'];
 
@@ -35,7 +42,8 @@ const text = (v, max, required = false) => typeof v === 'string' && v.length <= 
 const ws = (id) => `/api/devtools/workspaces/${id}`;
 
 const ACTIONS = ['team-key-save', 'team-key-remove', 'team-key-check', 'team-server-test', 'team-server-save', 'team-server-remove', 'team-server-stop',
-  'team-harness-save', 'team-harness-clear', 'team-harness-create', 'team-harness-update', 'team-harness-delete'];
+  'team-harness-save', 'team-harness-clear', 'team-harness-create', 'team-harness-update', 'team-harness-delete',
+  'team-naming-save', 'team-naming-preview'];
 
 const isTeam = (args) => isObject(args) && ACTIONS.includes(own(args, 'action'));
 const workspaceId = (v) => Number.isSafeInteger(v) && v >= 1;
@@ -64,6 +72,15 @@ function harness(args) {
   return { ...f, name: f.name.trim(), agent_models: Object.fromEntries(PERSONAS.filter((k) => Object.hasOwn(agents, k)).map((k) => [k, agents[k]])) };
 }
 
+/** The workspace's naming as the page drew it: every field, nothing else, or null. */
+function naming(args, fields) {
+  const f = Object.fromEntries(fields.map((k) => [k, own(args, k)]));
+  if (!fields.filter((k) => NAMING_TEXT.includes(k)).every((k) => text(f[k], NAMING_MAX))) return null;
+  if (fields === TEMPLATES) return f;
+  if (typeof f.require_issue_key !== 'boolean' || typeof f.agents_create_issues !== 'boolean') return null;
+  return Array.isArray(f.issue_key_required_in) && f.issue_key_required_in.every((p) => PLACES.includes(p)) ? f : null;
+}
+
 // What a run or a status may say back: the server's own non-secret fields, nothing else.
 const pick = (keys) => (body) => (isObject(body) ? Object.fromEntries(keys.filter((k) => Object.hasOwn(body, k)).map((k) => [k, body[k]])) : null);
 const STATUS = pick(['connected', 'host', 'models', 'embedding_models', 'tool_support', 'compat', 'token_set', 'checks']);
@@ -76,6 +93,8 @@ const teamRow = (body) => { const row = ROW(body); return row && TEAM_HARNESS.te
 const teamRows = (body) => (isObject(body) && Array.isArray(body.harnesses) ? { harnesses: body.harnesses.map(teamRow).filter(Boolean) } : null);
 // What the vendor said of a stored key: `ok` null when it could not be asked.
 const VERDICT = (body) => (isObject(body) && [true, false, null].includes(own(body, 'ok')) ? pick(['ok', 'at', 'error'])(body) : null);
+const NAMED = pick([...NAMING_FIELDS, 'issue_key_suggestion', 'trackers', 'effective']);
+const PREVIEWED = pick(['sample', 'defaults', 'variables', 'branch', 'pr_title', 'commit']);
 const DONE = (body) => (isObject(body) && body.ok === true ? { ok: true } : null);
 const STARTED = (body) => (isObject(body) && typeof body.run_id === 'string' && UUID.test(body.run_id) ? { run_id: body.run_id } : null);
 
@@ -141,6 +160,15 @@ function asked(args) {
     if (!onlyKeys(args, WITH(['harness_id'])) || !TEAM_HARNESS.test(made ?? '')) return refused;
     return { build: (id) => ({ method: 'DELETE', pathname: `/api/devtools/harnesses/${made}/?workspace_id=${id}`, answer: DONE }) };
   }
+  // Admins only (devtools/api/naming.py). The team pass carries no naming: nothing to mint again.
+  if (action === 'team-naming-save') {
+    const body = onlyKeys(args, WITH(NAMING_FIELDS)) && naming(args, NAMING_FIELDS);
+    return body ? { build: (id) => ({ method: 'PUT', pathname: `${ws(id)}/naming/`, body, answer: NAMED, changes: false }) } : refused;
+  }
+  if (action === 'team-naming-preview') {
+    const body = onlyKeys(args, WITH(TEMPLATES)) && naming(args, TEMPLATES);
+    return body ? { build: (id) => ({ method: 'POST', pathname: `${ws(id)}/naming/preview/`, body, answer: PREVIEWED, changes: false }) } : refused;
+  }
   if (action === 'team-server-remove') {
     return onlyKeys(args, WITH([])) ? { build: (id) => ({ method: 'DELETE', pathname: `${ws(id)}/endpoint/`, answer: STATUS }) } : refused;
   }
@@ -151,4 +179,8 @@ function asked(args) {
   return refused;
 }
 
-module.exports = { ask, isTeam, teamRows, NOT_A_CHANGE, SWITCHED };
+/** The naming field a refused save names (a 422's `field`), so the page shows it under that input. */
+const refusedField = (args, body) => (isObject(args) && own(args, 'action') === 'team-naming-save' && isObject(body)
+  && NAMING_FIELDS.includes(body.field) ? body.field : null);
+
+module.exports = { ask, isTeam, teamRows, refusedField, NOT_A_CHANGE, SWITCHED };

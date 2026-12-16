@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { Box, Flex, Text, Input, Button, Modal, Radio, toaster } from '@varic/ui'
+import { Box, Flex, Text, Input, Button, Modal, Radio, Select, Skeleton, Switch, toaster } from '@varic/ui'
 import { GitBranch, GitMerge, GitPullRequest } from '@varic/ui/icons'
 import { TargetBranchSelect } from '../TargetBranchSelect'
-import type { IssueTrackerOffer, Stream } from '../../../services/devtoolsService'
+import type { IssueTrackerAnswer, Stream } from '../../../services/devtoolsService'
 import { devtoolsService } from '../../../services'
 
 // Lowest free integer among existing "Untitled Workstream N" names. The pattern still
@@ -42,12 +42,15 @@ export function CreateStreamModal({
   const [workBranch, setWorkBranch] = useState('')
   // Optional. Given now, the key can be the branch name; the branch is named at creation.
   const [issueKey, setIssueKey] = useState('')
-  // The workspace's connected tracker, null while none (or until it answers): "create one"
-  // is offered only with one that can create.
-  const [tracker, setTracker] = useState<IssueTrackerOffer | null>(null)
-  // The workspace requires a key: without one the work waits until a key is linked.
-  const [required, setRequired] = useState(false)
-  const [createIssue, setCreateIssue] = useState(false)
+  // The tracker in effect and what to ask when Varic can't tell; null until it answers (a
+  // submit before then creates no ticket). `slow`: still unanswered after 300ms.
+  const [answer, setAnswer] = useState<IssueTrackerAnswer | null>(null)
+  const [slow, setSlow] = useState(false)
+  // Creating a ticket is on by default; switched off, it stays off for this dialog.
+  const [optedOut, setOptedOut] = useState(false)
+  // The inline question's answer: which tracker (when several) and where its tickets go.
+  const [askTracker, setAskTracker] = useState('')
+  const [askScope, setAskScope] = useState('')
   const [preview, setPreview] = useState<{ branch: string; error: string | null } | null>(null)
   // Create failure renders INLINE in this modal (R137: no native alerts) — the modal
   // stays open, so the user can fix the input and retry in place.
@@ -57,14 +60,26 @@ export function CreateStreamModal({
   const sameRef = attach && !!workBranch && workBranch === branch
   const fallbackName = nextUntitled(streams)
   const key = issueKey.trim()
-  const offerCreate = Boolean(tracker?.can_create) && !key
+  const tracker = answer?.tracker ?? null
+  const required = !!answer?.required
+  const ready = !!(tracker?.can_create && tracker.scope)
+  const ask = !ready && (!tracker || tracker.can_create) ? answer?.ask ?? null : null
+  const picked = ask ? (tracker ? ask.trackers[0] : ask.trackers.find(t => t.id === askTracker)) : undefined
+  const answered = !!picked && !!askScope.trim()
+  const scopeLabel = picked?.scopes?.find(s => s.value === askScope)?.label ?? askScope.trim()
+  const creating = !key && !optedOut && (ready || answered)
+  const keyHint = tracker?.scope_label.match(/^[A-Z][A-Z0-9_]+/)?.[0]
+  // A ticket about to be created satisfies "required": the note says so only while nothing will.
+  const ticketNote = required ? (creating ? '' : '(required)') : '(optional)'
 
   useEffect(() => {
     let live = true
+    const timer = setTimeout(() => { if (live) setSlow(true) }, 300)
     devtoolsService.getIssueTracker(projectId)
-      .then(a => { if (live) { setTracker(a?.tracker ?? null); setRequired(!!a?.required) } })
-      .catch(() => {})
-    return () => { live = false }
+      .then(a => { if (live) setAnswer(a ?? { tracker: null }) })
+      .catch(() => { if (live) setAnswer({ tracker: null }) })
+      .finally(() => clearTimeout(timer))
+    return () => { live = false; clearTimeout(timer) }
   }, [projectId])
 
   // The branch this dialog would mint, from the server's own renderer — and its verdict on
@@ -73,7 +88,7 @@ export function CreateStreamModal({
     if (attach) { setPreview(null); return }
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      devtoolsService.previewStreamBranch(projectId, name.trim() || fallbackName, key, branch, controller.signal)
+      devtoolsService.previewStreamBranch(projectId, name.trim() || fallbackName, key, branch, creating, controller.signal)
         .then(p => setPreview({ branch: p.branch, error: null }))
         .catch((e: { response?: { status?: number; data?: { detail?: string } } }) => {
           if (controller.signal.aborted) return
@@ -81,17 +96,32 @@ export function CreateStreamModal({
         })
     }, 250)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [projectId, name, key, branch, attach, fallbackName])
+  }, [projectId, name, key, branch, attach, fallbackName, creating])
   const keyError = key ? preview?.error ?? null : null
+
+  // The inline answer is saved for the workspace first (a 409: someone set it meanwhile — the
+  // stored pair is used). It never blocks the workstream: anything else creates it without one.
+  const withAnswer = (): Promise<boolean> => {
+    if (!picked || !(ask && !key && !optedOut)) return Promise.resolve(creating)
+    const without = () => { toaster.create({ description: 'Created without a ticket.', type: 'info' }); return false }
+    if (!answered) return Promise.resolve(askTracker ? without() : false)
+    return devtoolsService.fillIssueTracker(projectId, picked.id, askScope.trim())
+      .then(() => true)
+      .catch((e: { response?: { status?: number } }) => e?.response?.status === 409
+        ? devtoolsService.getIssueTracker(projectId).then(a => !!(a?.tracker?.can_create && a.tracker.scope)).catch(() => false)
+        : false)
+      .then(ok => ok || without())
+  }
 
   const submit = () => {
     if (busy || (attach && !workBranch) || sameRef || keyError) return
     setBusy(true)
     setError(null)
-    devtoolsService.createStream(
-      name.trim() || fallbackName, projectId, branch || undefined,
-      attach ? workBranch : undefined, key || undefined, offerCreate && createIssue,
-    )
+    withAnswer()
+      .then(create => devtoolsService.createStream(
+        name.trim() || fallbackName, projectId, branch || undefined,
+        attach ? workBranch : undefined, key || undefined, create,
+      ))
       .then(s => {
         if (s.notice) toaster.create({ description: s.notice, type: 'info' })
         onCreated(s)
@@ -100,6 +130,45 @@ export function CreateStreamModal({
         setError(e?.response?.data?.detail ?? 'Could not create the workstream'))
       .finally(() => setBusy(false))
   }
+
+  const help = keyError ?? (required && !key && !creating ? 'Required — work waits for a ticket.' : null)
+  const onScope = (v: string) => { setAskScope(v); setOptedOut(false) }
+  const ticketRow = key ? null
+    : !answer ? (slow ? <Skeleton h="12px" w="200px" borderRadius="sm" aria-hidden="true" /> : null)
+      : ready ? (
+        <Switch checked={!optedOut} onChange={(on: boolean) => setOptedOut(!on)}>
+          <Text as="span" textStyle="bodySmall" color="fg.muted">
+            Create a {tracker!.noun} in <Text as="span" color="fg.default" fontFamily="mono">{tracker!.scope_label}</Text>
+          </Text>
+        </Switch>
+      ) : ask ? (
+        <Flex align="center" gap="8px">
+          <Text textStyle="bodySmall" color="fg.muted" flexShrink={0}>{tracker ? `Create a ${tracker.noun} in` : 'Ticket in'}</Text>
+          {!tracker && (
+            <Select size="sm" minW="120px" maxW="180px" aria-label="Ticket tracker" value={askTracker}
+              onChange={e => { setAskTracker(e.target.value); setAskScope('') }}>
+              <option value="" disabled>Tracker</option>
+              {ask.trackers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+          )}
+          {picked && (picked.scopes
+            ? (
+              <Select size="sm" minW="120px" maxW="180px" aria-label={picked.scope_label} value={askScope}
+                onChange={e => onScope(e.target.value)}>
+                <option value="" disabled>Project</option>
+                {picked.scopes.map(s => <option key={s.value} value={s.value}>{s.label} — {s.name}</option>)}
+              </Select>
+            ) : (
+              <Input size="sm" w="120px" fontFamily="mono" spellCheck={false} autoComplete="off"
+                aria-label={picked.scope_label} placeholder={picked.scope_label} value={askScope}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => onScope(e.target.value)}
+                onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter') submit() }} />
+            ))}
+          <Box flex="1" />
+          <Switch w="auto" checked={creating} disabled={!answered} onChange={(on: boolean) => setOptedOut(!on)}
+            aria-label={answered ? `Create a ${picked!.noun} in ${scopeLabel}` : 'Create a ticket'} />
+        </Flex>
+      ) : null
 
   return (
     <Modal open onOpenChange={(o: boolean) => { if (!o && !busy) onClose() }} size="sm" aria-label="New workstream">
@@ -121,32 +190,28 @@ export function CreateStreamModal({
           mb="14px"
         />
         <Text fontSize="10px" fontWeight={700} letterSpacing="0.06em" color="fg.muted" mb="4px" aria-hidden="true">
-          TICKET <Text as="span" fontWeight={500} letterSpacing="normal">{required ? '(required)' : '(optional)'}</Text>
+          TICKET{ticketNote && <> <Text as="span" fontWeight={500} letterSpacing="normal">{ticketNote}</Text></>}
         </Text>
         <Input
           name="workstream-issue"
-          aria-label={required ? 'Ticket (required)' : 'Ticket (optional)'}
+          aria-label={ticketNote ? `Ticket ${ticketNote}` : 'Ticket'}
           type="text"
-          placeholder="PROJ-123"
+          placeholder={`${keyHint ?? 'PROJ'}-123`}
           value={issueKey}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setIssueKey(e.target.value); setCreateIssue(false) }}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setIssueKey(e.target.value)}
           onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter') submit() }}
           aria-invalid={!!keyError}
           aria-describedby="workstream-issue-help"
           fontFamily="mono"
           fontSize="13px"
         />
-        <Text id="workstream-issue-help" role="status" fontSize="12px" mt="4px" mb="14px"
+        <Text id="workstream-issue-help" role="status" fontSize="12px" mt={help ? '4px' : 0}
           color={keyError ? 'danger.solid' : 'fg.muted'}>
-          {keyError ?? (offerCreate && createIssue
-            ? <>A new {tracker!.name} ticket is created with it.{' '}
-                <CreateLink onClick={() => setCreateIssue(false)}>Don’t create one</CreateLink></>
-            : offerCreate
-              ? <>{required ? 'This workspace needs one: add it, or' : 'Add one now or later, or'}{' '}
-                  <CreateLink onClick={() => setCreateIssue(true)}>create one</CreateLink>{' '}in {tracker!.name}.</>
-              : required ? 'This workspace needs one. Without it, work waits until you link a ticket.'
-                : 'Add one now or later.')}
+          {help}
         </Text>
+        <Box mt="8px" mb="14px" minH="24px" aria-live="polite" aria-busy={!answer && slow}>
+          {ticketRow}
+        </Box>
         <Text fontSize="10px" fontWeight={700} letterSpacing="0.06em" color="fg.muted" mb="6px">BRANCH</Text>
         <Flex direction="column" gap="6px" mb="12px">
           <Radio
@@ -237,14 +302,5 @@ export function CreateStreamModal({
         </Flex>
       </Modal.Body>
     </Modal>
-  )
-}
-
-function CreateLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <Button variant="link" size="sm" h="auto" p="0" minW="0" fontSize="12px" color="inherit"
-      textDecoration="underline" onClick={onClick}>
-      {children}
-    </Button>
   )
 }

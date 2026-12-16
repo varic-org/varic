@@ -132,9 +132,12 @@ export default function ChatTab({
   // Displayed list: the live buffer's messages, else the server-loaded set; a pending
   // extract draft (parked in the buffer) is appended as a synthetic ticket-draft bubble.
   const baseMessages = bufferWins && buffer ? buffer.messages : messages
-  const displayMessages: Message[] = (buffer?.ticketDraft && buffer.ticketDraft.length)
+  const withDraft: Message[] = (buffer?.ticketDraft && buffer.ticketDraft.length)
     ? [...baseMessages, { role: 'ticket-draft' as const, content: '', payload: buffer.ticketDraft }]
     : baseMessages
+  const displayMessages: Message[] = buffer?.extractError
+    ? [...withDraft, { role: 'error' as const, content: buffer.extractError, fromExtract: true }]
+    : withDraft
 
   const { scrollToBottom, handleMessagesScroll, rePin } = useStickToBottom({
     messagesContainerRef, setShouldAutoScroll, displayMessages, loading, streamingProgress,
@@ -212,6 +215,25 @@ export default function ChatTab({
     councilLoading, setCouncilLoading, setMessages, sendMessage, rePin,
   })
 
+  // The composer's Extract tickets button reads the LATEST finished reply: a reply still
+  // streaming has nothing to extract yet. A draft or created tickets after it mean this
+  // exchange was already extracted; an unbuilt plan on it is opened instead, so its tickets
+  // come from the plan the person reviewed and not from the whole conversation.
+  let lastReply = -1
+  displayMessages.forEach((m, i) => {
+    // A stopped turn leaves an empty assistant row: that is no reply to extract from.
+    if (m.role === 'assistant' && !(loading && i === displayMessages.length - 1)
+      && m.content?.trim() && !m.trace?.stopped) lastReply = i
+  })
+  const hasExchange = lastReply >= 0
+  const alreadyExtracted = hasExchange
+    && displayMessages.slice(lastReply + 1).some(m => m.role === 'ticket-draft' || m.role === 'success')
+  const replyPlan = hasExchange ? displayMessages[lastReply].plan : undefined
+  const opensPlan = !!(replyPlan && conversationId && onOpenPlan && !plansBuilt?.get(replyPlan.id)?.length)
+  const extractOrOpenPlan = opensPlan && replyPlan && conversationId && onOpenPlan
+    ? () => onOpenPlan({ planId: replyPlan.id, title: replyPlan.title, conversationId })
+    : handleExtractTickets
+
   // Memoize rendered messages so typing in the input box doesn't re-render the whole list.
   // Renders the reconciled list (buffer if a live stream is winning, else server-loaded),
   // so a stream in flight keeps painting deltas after this ChatTab remounts.
@@ -265,7 +287,8 @@ export default function ChatTab({
     setSelectedThinking, catalog, chatDefaultModel, connectedProviders: sendable, connectProvider,
     chatRunnableRuntimes, chatEffortRuntimes, noAI, teamKeyNote, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
     isRecording, isTranscribing, committedTextRef, handleSend, handleToggleRecording,
-    micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets, stopReady,
+    micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets: extractOrOpenPlan,
+    hasExchange, alreadyExtracted, opensPlan, stopReady,
     handleStop, sendHovered, setSendHovered, sendActive, setSendActive, pendingAttachments,
     addFiles, removeAttachment, attachError, setAttachError, attachPolicy, dropActive,
     setDropActive,

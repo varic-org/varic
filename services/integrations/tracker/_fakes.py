@@ -5,17 +5,30 @@ import json
 
 import httpx
 
+from .base import TrackerError
 from .github_link import GithubLink
 from .mcp_link import call
 
 SITE = {'cloudId': 'cloud-1', 'url': 'https://acme.atlassian.net', 'name': 'acme'}
 
 
+def jira_projects(*keys):
+    """A project listing's answer (`{"values": [...]}`, paged like Jira's REST), `UF` named
+    `UF web`."""
+    return {'values': [{'key': k, 'name': f'{k} web'} for k in keys]}
+
+
+def jira_types(*names):
+    """A project's issue types; a name ending `*` is a subtask type."""
+    return {'issueTypes': [{'name': n.rstrip('*'), 'subtask': n.endswith('*')} for n in names]}
+
+
 class FakeMcpLink:
     """`tools` maps a tool name to `(properties, answer)`; `answer` is a value or a callable
-    of the arguments. Every call lands in `calls` as `(tool, args)`."""
+    of the arguments. Every call lands in `calls` as `(tool, args)`. `wide`: the link
+    `widened` opens (None: it cannot be reached); the queries asked land in `widened_with`."""
 
-    def __init__(self, tools: dict):
+    def __init__(self, tools: dict, wide=None):
         tools = {name: spec for name, spec in tools.items() if spec is not None}  # None: absent
         self._schemas = {
             name: {'name': name, 'input_schema': {'properties': dict.fromkeys(props, {})}}
@@ -26,6 +39,7 @@ class FakeMcpLink:
         self.timeout = 1.0
         self.scope = ''
         self._sync = self
+        self.wide, self.widened_with = wide, []
 
     def __enter__(self):
         return self
@@ -35,6 +49,12 @@ class FakeMcpLink:
 
     def tools(self):
         return self._schemas
+
+    def widened(self, query):
+        self.widened_with.append(query)
+        if self.wide is None:
+            raise TrackerError('Jira could not be reached (refused).')
+        return self.wide
 
     def call(self, names, args=None, timeout=None, must=()):
         if args is None or not isinstance(names, str):  # the link's own API
@@ -47,7 +67,7 @@ class FakeMcpLink:
         return (answer if isinstance(answer, str) else json.dumps(answer)), False
 
 
-def jira_server(**over):
+def jira_server(wide=None, **over):
     tools = {
         'getAccessibleAtlassianResources': ((), {'data': {'resources': [SITE]}}),
         'getJiraIssue': (
@@ -65,8 +85,13 @@ def jira_server(**over):
             {'id': '10001', 'key': 'UF-77'},
         ),
         'addOrEditJiraIssueComment': (('cloudId', 'issueIdOrKey', 'commentBody'), {'id': 'c1'}),
+        'listJiraProjects': (('cloudId',), jira_projects('UF')),
+        'listJiraProjectIssueTypesMetadata': (
+            ('cloudId', 'projectIdOrKey'),
+            jira_types('Task', 'Bug', 'Subtask*'),
+        ),
     }
-    return FakeMcpLink({**tools, **over})
+    return FakeMcpLink({**tools, **over}, wide)
 
 
 def linear_server(**over):

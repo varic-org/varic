@@ -41,16 +41,43 @@ export interface Stream {
   notice?: string
 }
 
-/** The workspace's chosen, connected tracker, as the New-workstream dialog sees it. */
+/** The tracker in effect (chosen, or detected from the workspace's connections), as the
+ *  New-workstream dialog sees it. */
 export interface IssueTrackerOffer {
   name: string
+  /** One of its tickets in a sentence: "Jira ticket". */
+  noun: string
   can_create: boolean
+  /** Where new tickets go ('' = Varic could not tell; `ask` says what to ask). */
+  scope: string
+  /** How a person reads `scope`: `KAN`, or `KAN · acme` with several sites. */
+  scope_label: string
+  /** Varic picked it from the connections, not an admin. */
+  detected: boolean
 }
 
-/** The New-workstream dialog's question: the tracker it may offer "create one" in, and
- *  whether the workspace requires a ticket key. */
+/** A place a tracker's new tickets may go. */
+export interface IssueTrackerScope {
+  value: string
+  label: string
+  name: string
+}
+
+/** A tracker the dialog asks about, with its places (null = type one). */
+export interface IssueTrackerAskOption {
+  id: string
+  name: string
+  noun: string
+  /** What its place is called: "Jira project key", "Linear team". */
+  scope_label: string
+  scopes: IssueTrackerScope[] | null
+}
+
+/** The New-workstream dialog's question: the tracker it may offer "create one" in, what to
+ *  ask once when Varic can't tell, and whether the workspace requires a ticket key. */
 export interface IssueTrackerAnswer {
   tracker: IssueTrackerOffer | null
+  ask?: { trackers: IssueTrackerAskOption[] } | null
   required?: boolean
 }
 

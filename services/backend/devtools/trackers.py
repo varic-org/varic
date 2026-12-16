@@ -1,5 +1,5 @@
-"""The workspace's issue tracker on this plane: which ones are connected, the one it chose,
-and the three things Varic does with it — read the issue a person names, create the one they
+"""The workspace's issue tracker on this plane: which ones are connected, the one in effect
+(chosen, or detected from its connections — R849), and the three things Varic does with it — read the issue a person names, create the one they
 ask for, and comment the pull request link on it once.
 
 Never a search, never a status change (`integrations.tracker`). Nothing here knows a vendor:
@@ -12,11 +12,13 @@ does not go on without its issue — it fails, before anything was made, and say
 """
 
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 
 from django.db import transaction
+from django.db.models import Q
 
 from core import background
 from integrations.tracker import Issue, TrackerError, tracker_for, trackers
@@ -67,6 +69,8 @@ class Need:
     default_scope: object  # (repo) -> str
     #: The workspace must name a scope (a project key, a team); else the repo is it.
     asks_scope: bool = True
+    #: In effect only when the workspace picks it — never detected from its connection.
+    implicit: bool = False
 
 
 NEEDS = {
@@ -80,6 +84,7 @@ NEEDS = {
         credentials=lambda t, project, workspace: {'token': _github_token(project, workspace)},
         default_scope=lambda repo: repo,
         asks_scope=False,
+        implicit=True,
     ),
 }
 
@@ -109,15 +114,146 @@ def describe(t) -> dict:
     }
 
 
-def chosen(project, workspace=None, repo: str = ''):
-    """`(tracker, scope)` the workspace picked, while it is still connected; else `(None, '')`.
-    With no project (an agent of the workspace's own), `workspace` and the `repo` it works on."""
+@dataclass(frozen=True)
+class Effective:
+    """The tracker in effect and where its new tickets go ('' = not known yet). `detected`:
+    Varic picked it, not an admin. `ask`: the trackers to ask between when none is."""
+
+    tracker: object = None
+    scope: str = ''
+    detected: bool = False
+    ask: tuple = ()
+
+
+def implicit(t) -> bool:
+    """In effect only by an admin's pick, never detected or filled by a member (GitHub)."""
+    return NEEDS[t.needs].implicit
+
+
+def _latest(ws, ids) -> IssueLink | None:
+    """The workspace's most recently linked ticket in one of the trackers `ids`."""
+    return (
+        IssueLink.objects.filter(session__project__workspace=ws, tracker__in=list(ids))
+        .exclude(key='')
+        .order_by('-created_at', '-pk')
+        .first()
+    )
+
+
+def effective(project, workspace=None, repo: str = '') -> Effective:
+    """The stored choice while still connected; else the one connected tracker that is not
+    `implicit`; else, with several, the one the workspace's latest linked ticket is in; else
+    none, and `ask` names them. Detection reads the workspace's own connections (Settings and
+    the dialog name the same one). No network call. With no project (an agent of the
+    workspace's own), `workspace` and the `repo` it works on."""
     ws = issue_keys.naming(project) if project is not None else workspace
+    repo = (project.github_repo if project is not None else repo) or ''
     t = tracker_for(ws.issue_tracker)
-    if t is None or t not in available(ws if project is None else project.workspace, project):
-        return None, ''
-    repo = project.github_repo if project is not None else repo
-    return t, ws.issue_tracker_scope or NEEDS[t.needs].default_scope(repo or '')
+    if t is not None and t in available(ws if project is None else project.workspace, project):
+        scope = ws.issue_tracker_scope or NEEDS[t.needs].default_scope(repo)
+        return Effective(t, scope, ws.issue_tracker_detected)
+    if ws.pk is None:
+        return Effective()
+    candidates = [c for c in available(ws) if not implicit(c)]
+    if len(candidates) > 1:
+        last = _latest(ws, [c.id for c in candidates])
+        found = [c for c in candidates if last is not None and c.id == last.tracker]
+        if not found:
+            return Effective(ask=tuple(candidates))
+        candidates = found
+    if not candidates:
+        return Effective()
+    t = candidates[0]
+    stored = ws.issue_tracker_scope if ws.issue_tracker == t.id else ''
+    return Effective(t, stored or NEEDS[t.needs].default_scope(repo), True)
+
+
+def chosen(project, workspace=None, repo: str = ''):
+    """`(tracker, scope)` in effect (`effective`); `(None, '')` when none is."""
+    e = effective(project, workspace, repo)
+    return e.tracker, e.scope
+
+
+def _plain(text: str) -> str:
+    return re.sub(r'[^a-z0-9]', '', (text or '').lower())
+
+
+def _alike(a: str, b: str) -> bool:
+    """Equal, or one inside the other — two characters at least, so `r` matches nothing."""
+    return bool(a and b) and (a == b or (min(len(a), len(b)) > 1 and (a in b or b in a)))
+
+
+def _pick(t, listed, ws, names) -> str:
+    """One project → it; several → the latest linked key's, else the one named like the
+    project or repo; else ''."""
+    if len(listed) == 1:
+        return listed[0].value
+    last = _latest(ws, [t.id])
+    prefix = last.key.rsplit('-', 1)[0].upper() if last is not None else ''
+    hit = [s for s in listed if prefix and s.key.upper() == prefix]
+    if not hit:
+        names = [_plain(n) for n in names if _plain(n)]
+        hit = [
+            s for s in listed if any(_alike(_plain(x), n) for x in (s.key, s.name) for n in names)
+        ]
+    return hit[0].value if len(hit) == 1 else ''
+
+
+def list_scopes(t, project, workspace=None):
+    """Where `t`'s new tickets may go, or None when it cannot list them (no `scopes`, or it
+    failed or took longer than `LOOKUP_SECONDS`). Never raises."""
+    if not t.scopes:
+        return None
+    try:
+        creds = _credentials(t, project, workspace)
+        return _bounded(lambda: _with(t, creds, '', t.scopes, LOOKUP_SECONDS), LOOKUP_SECONDS)
+    except TrackerError as exc:
+        log.warning('[trackers] listing %s: %s', t.name, exc)
+        return None
+
+
+def find_scope(t, project, workspace=None, repo: str = ''):
+    """`(scope, listed)`: where `t`'s new tickets go, found from its listing and stored on the
+    workspace (`fill_empty`), or '' — and the listing, for the dialog to ask from."""
+    ws = workspace if project is None else project.workspace
+    listed = list_scopes(t, project, ws)
+    if not listed:
+        return '', listed
+    repo = (project.github_repo if project is not None else repo) or ''
+    names = [project.name if project is not None else '', repo.rsplit('/', 1)[-1]]
+    scope = _pick(t, listed, ws, names)
+    if scope:
+        fill_empty(ws, t, scope)
+    return scope, listed
+
+
+def ensure_scope(t, project, workspace=None, repo: str = '') -> str:
+    return find_scope(t, project, workspace, repo)[0]
+
+
+def fill_empty(ws, t, scope: str) -> bool:
+    """Store `t` and `scope` as the workspace's tracker — only where nothing in effect would be
+    overwritten: no tracker, one (detected or chosen) no longer connected, or `t` itself with
+    no scope (an admin's pick of `t` stays theirs). True when it wrote."""
+    from .models import Workspace
+
+    rows = Workspace.objects.filter(pk=ws.pk)
+    wrote = rows.filter(issue_tracker=t.id, issue_tracker_scope='').update(
+        issue_tracker_scope=scope
+    )
+    if not wrote:
+        empty = Q(issue_tracker='')
+        gone = tracker_for(ws.issue_tracker)
+        if ws.issue_tracker and (gone is None or gone not in available(ws)):
+            empty |= Q(issue_tracker=ws.issue_tracker, issue_tracker_scope=ws.issue_tracker_scope)
+        wrote = rows.filter(empty).update(
+            issue_tracker=t.id, issue_tracker_scope=scope, issue_tracker_detected=True
+        )
+    if wrote:
+        ws.refresh_from_db(
+            fields=['issue_tracker', 'issue_tracker_scope', 'issue_tracker_detected']
+        )
+    return bool(wrote)
 
 
 def validate_choice(workspace, tracker_id: str, scope: str) -> tuple[str, str]:
@@ -129,7 +265,7 @@ def validate_choice(workspace, tracker_id: str, scope: str) -> tuple[str, str]:
     if t is None or t not in available(workspace):
         raise InvalidTemplateError('Connect it in Integrations first.', 'issue_tracker')
     scope = (scope or '').strip()[:200]
-    if not scope and NEEDS[t.needs].asks_scope:
+    if not scope and NEEDS[t.needs].asks_scope and not t.scopes:
         raise InvalidTemplateError(
             f'Say which {t.scope_label} new tickets go to.', 'issue_tracker_scope'
         )
@@ -163,6 +299,13 @@ def _bounded(fn, seconds):
         pool.shutdown(wait=False)
 
 
+def unknown_scope(t) -> str:
+    return (
+        f'Couldn’t tell which {t.scope_label} new tickets go to — pick it in Workspace '
+        'settings › Branches & PRs.'
+    )
+
+
 @dataclass
 class Found:
     """What the tracker said about a workstream's issue, before the workstream exists."""
@@ -182,6 +325,10 @@ def resolve(project, key: str, create: bool, title: str) -> Found:
     t, scope = chosen(project)
     if t is None or not (t.create if create else key and t.get):
         return Found()
+    if create and not scope:
+        scope = ensure_scope(t, project)
+        if not scope:
+            return Found(notice=unknown_scope(t))
 
     def look(link):
         if create:

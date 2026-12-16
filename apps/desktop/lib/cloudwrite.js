@@ -66,15 +66,20 @@ function request(args) {
   return { method: 'PATCH', pathname, body: { name: clean } };
 }
 
+/** The server's refusal body, or null. */
+async function refused(res) {
+  try { return await res.json(); } catch { return null; } // not JSON
+}
+
 /** The server's own sentence for a refusal (ninja's `detail`), cut to a sentence's length,
  *  or one that says it refused. */
-async function refusal(res) {
-  let body = null;
-  try { body = await res.json(); } catch { /* not JSON */ }
+function sentence(body, status) {
   const said = body && typeof body === 'object' ? body.detail : null;
-  if (typeof said !== 'string' || !said.trim()) return `Your Varic server did not make that change (HTTP ${res.status}).`;
+  if (typeof said !== 'string' || !said.trim()) return `Your Varic server did not make that change (HTTP ${status}).`;
   return said.length > DETAIL_MAX ? `${said.slice(0, DETAIL_MAX - 1)}…` : said;
 }
+
+const refusal = async (res) => sentence(await refused(res), res.status);
 
 /** Register the channel. `cloud` is what lib/cloudview.js's `install` returned. */
 function install(ctx, ipcMain, cloud) {
@@ -128,8 +133,13 @@ function install(ctx, ipcMain, cloud) {
     }
     if (res.status === 409 && ask.method === 'DELETE' && !ask.pathname.includes('?')) return { ok: false, error: await refusal(res), agents: true };
     // A chat write's status rides along so the page can tell a chat gone already (404) or
-    // refused for good from one to try again (5xx). Never the body.
-    if (res.status !== 401 && res.status !== 403) return { ok: false, error: await refusal(res), ...(cloudchat.isChat(args) && { status: res.status }) };
+    // refused for good from one to try again (5xx); a naming save's refused field, so the page
+    // puts the sentence under that input. Never the body.
+    if (res.status !== 401 && res.status !== 403) {
+      const body = await refused(res);
+      const field = cloudkeys.refusedField(args, body);
+      return { ok: false, error: sentence(body, res.status), ...(cloudchat.isChat(args) && { status: res.status }), ...(field && { field }) };
+    }
     // 401 and 403 are both how the server says "not signed in" — and 403 is also how it
     // refuses a change from someone who is (CSRF, a permission). So the server is asked
     // which: the list's own read (lib/cloudview.js `projects`) puts the sign-in page up when

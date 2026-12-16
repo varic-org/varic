@@ -26,7 +26,7 @@ const STUBS = {
     const pass = ({ children }) => h('div', null, children)
     export const Box = pass, Flex = pass, Text = pass
     export const toaster = { create() {} }
-    export const Radio = () => null
+    export const Radio = () => null, Select = () => null, Skeleton = () => null, Switch = () => null
     export const Modal = Object.assign(pass, { Body: pass })
     export const Input = props => { seen.input = props; return h('input', { value: props.value, placeholder: props.placeholder, readOnly: true }) }
     export const Button = props => { seen.buttons.push(props); return h('button', null, props.children) }`,
@@ -82,6 +82,7 @@ test('an empty Create still names the workstream Untitled Workstream N', async (
   seen.buttons = []
   render(streams)
   seen.buttons.find(b => b.children === 'Create workstream').onClick()
+  await new Promise(r => setImmediate(r))
   assert.equal(created.length, 1)
   assert.deepEqual(created[0].slice(0, 2), ['Untitled Workstream 2', 3])
 })

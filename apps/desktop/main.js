@@ -65,7 +65,7 @@ const serverchoose = require('./lib/serverchoose');
 // whose UI an older shell must not load, together with infra/scripts/release-ui.mjs.
 // (infra/scripts/release.sh and release-ui.mjs both GREP this line out of this
 // file — keep the declaration here, and keep it a plain `const … = <int>;`.)
-const SHELL_CONTRACT_VERSION = 22;
+const SHELL_CONTRACT_VERSION = 23;
 
 // The UI version shipped inside this shell (the bundled frontend/dist baseline).
 // OTA only installs bundles strictly newer than this (or the active cached one).

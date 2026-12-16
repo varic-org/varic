@@ -7,6 +7,7 @@ plane: what is connected, what creating a workstream does with it, and the write
 """
 
 import time
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -21,6 +22,8 @@ from ..factories import mkproject
 from ..models import IssueLink, RunSession
 
 JIRA = tracker_for('jira')
+LINEAR = tracker_for('linear')
+GITHUB = tracker_for('github_issues')
 PR = 'https://github.com/o/r/pull/7'
 
 
@@ -99,24 +102,45 @@ class NamingPicksTheTracker(TrackerCase):
         body = self.put(issue_tracker='jira', issue_tracker_scope=' UF ').json()
         self.assertEqual((body['issue_tracker'], body['issue_tracker_scope']), ('jira', 'UF'))
         self.assertEqual([t['id'] for t in body['trackers']], ['jira'])
-        self.assertEqual(body['trackers'][0]['ops'], ['get', 'create', 'create_child', 'comment'])
+        self.assertEqual(
+            body['trackers'][0]['ops'], ['get', 'create', 'create_child', 'comment', 'scopes']
+        )
 
     def test_a_tracker_that_is_not_connected_is_refused(self):
         self.connected = []
         r = self.put(issue_tracker='jira', issue_tracker_scope='UF')
         self.assertEqual(r.status_code, 422, r.content)
 
-    def test_a_jira_pick_needs_its_project_key(self):
-        self.assertEqual(self.put(issue_tracker='jira').status_code, 422)
+    def test_a_jira_pick_may_leave_its_project_to_varic(self):
+        r = self.put(issue_tracker='jira')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()['issue_tracker'], r.json()['issue_tracker_scope']), ('jira', ''))
+        self.connected = [JIRA, LINEAR]
+        self.assertEqual(self.put(issue_tracker='linear').status_code, 422)
 
     def test_the_dialog_learns_whether_it_may_offer_create(self):
         url = f'/api/devtools/issue-tracker/?project_id={self.project.id}'
+        jira = {'name': 'Jira', 'noun': 'Jira ticket', 'can_create': True, 'scope': 'UF',
+                'scope_label': 'UF', 'detected': False}  # fmt: skip
         self.assertEqual(
-            self.client.get(url).json(),
-            {'tracker': {'name': 'Jira', 'can_create': True}, 'required': False},
+            self.client.get(url).json(), {'tracker': jira, 'ask': None, 'required': False}
         )
         self.connected = []
-        self.assertEqual(self.client.get(url).json(), {'tracker': None, 'required': False})
+        self.assertEqual(
+            self.client.get(url).json(), {'tracker': None, 'ask': None, 'required': False}
+        )
+
+    def test_an_admins_save_keeps_detected_unless_the_tracker_or_scope_changed(self):
+        self.ws.issue_tracker_detected = True
+        self.ws.save()
+        body = self.put(issue_tracker='jira', issue_tracker_scope='UF', branch_template='{slug}')
+        self.assertEqual(
+            body.json()['effective'], {'tracker': 'jira', 'scope': 'UF', 'detected': True}
+        )
+        body = self.put(issue_tracker='jira', issue_tracker_scope='OPS')
+        self.assertEqual(
+            body.json()['effective'], {'tracker': 'jira', 'scope': 'OPS', 'detected': False}
+        )
 
 
 class CreatingAWorkstream(TrackerCase):
@@ -191,12 +215,103 @@ class CreatingAWorkstream(TrackerCase):
         self.assertEqual(body['issue']['key'], 'UF-5')
         self.assertEqual(len(later), 1)  # the title, fetched again off the request
 
-    def test_no_tracker_chosen_means_no_tracker_call(self):
+    def test_nothing_connected_means_no_tracker_call(self):
         self.ws.issue_tracker = ''
         self.ws.save()
+        self.connected = []
         body = self.create(issue_key='UF-5', create_issue=True)
         self.assertEqual((body['issue']['key'], body['notice']), ('UF-5', ''))
         self.assertEqual(self.server.calls, [])
+
+    def test_one_connected_jira_is_used_with_nothing_chosen(self):
+        self.ws.issue_tracker, self.ws.issue_tracker_scope = '', ''
+        self.ws.save()
+        body = self.create(issue_key='UF-5')
+        self.assertEqual(body['issue']['title'], 'Title of UF-5')
+        self.assertEqual(IssueLink.objects.get(key='UF-5').tracker, 'jira')
+
+
+class EffectiveTracker(TrackerCase):
+    """R849: the workspace's stored choice while connected; else the one connected MCP
+    tracker; else, with several, the latest linked ticket's; never GitHub unless chosen."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws.issue_tracker, self.ws.issue_tracker_scope = '', ''
+        self.ws.save()
+        self.url = f'/api/devtools/issue-tracker/?project_id={self.project.id}'
+
+    def effective(self):
+        e = trackers.effective(self.project)
+        return (e.tracker and e.tracker.id, e.scope, e.detected)
+
+    def linked(self, key, tracker, ago=0):
+        stream = RunSession.objects.create(owner=self.user, project=self.project, name=key)
+        link = IssueLink.objects.create(session=stream, key=key, tracker=tracker)
+        IssueLink.objects.filter(pk=link.pk).update(
+            created_at=link.created_at - timedelta(days=ago)
+        )
+
+    def test_one_connected_jira_is_used_with_no_settings(self):
+        self.assertEqual(self.effective(), ('jira', '', True))
+        body = self.create(create_issue=True)
+        self.assertEqual((body['issue']['key'], body['notice']), ('UF-77', ''))
+        self.assertEqual(dict(self.server.calls)['createJiraIssue']['projectKey'], 'UF')
+        self.ws.refresh_from_db()
+        self.assertEqual((self.ws.issue_tracker, self.ws.issue_tracker_scope), ('jira', 'UF'))
+        self.assertTrue(self.ws.issue_tracker_detected)
+
+    def test_a_stored_choice_still_connected_wins(self):
+        self.connected = [JIRA, LINEAR]
+        self.linked('UF-1', 'jira')
+        self.ws.issue_tracker, self.ws.issue_tracker_scope = 'linear', 'ENG'
+        self.ws.save()
+        self.assertEqual(self.effective(), ('linear', 'ENG', False))
+
+    def test_a_stored_choice_no_longer_connected_falls_through_to_detection(self):
+        self.ws.issue_tracker, self.ws.issue_tracker_scope = 'linear', 'ENG'
+        self.ws.save()
+        self.assertEqual(self.effective(), ('jira', '', True))
+
+    def test_github_alone_is_never_detected(self):
+        self.connected = [GITHUB]
+        self.assertEqual(self.effective(), (None, '', False))
+        self.assertEqual(self.client.get(self.url).json()['tracker'], None)
+        self.assertEqual(self.client.get(self.url).json()['ask'], None)
+        self.ws.issue_tracker = 'github_issues'
+        self.ws.save()
+        self.assertEqual(self.effective(), ('github_issues', 'o/r', False))
+
+    def test_a_connected_mcp_tracker_beats_github(self):
+        self.connected = [GITHUB, JIRA]
+        self.assertEqual(self.effective()[0], 'jira')
+
+    def test_several_mcp_trackers_follow_the_latest_linked_ticket(self):
+        self.connected = [JIRA, LINEAR]
+        self.linked('UF-1', 'jira', ago=2)
+        self.linked('ENG-1', 'linear', ago=1)
+        self.linked('GH-1', 'github_issues')
+        self.assertEqual(self.effective(), ('linear', '', True))
+
+    def test_several_with_no_history_detect_none_and_the_dialog_asks(self):
+        self.connected = [JIRA, LINEAR]
+        self.assertEqual(self.effective(), (None, '', False))
+        body = self.client.get(self.url).json()
+        self.assertIsNone(body['tracker'])
+        asked = body['ask']['trackers']
+        self.assertEqual([(t['id'], t['noun']) for t in asked],
+                         [('jira', 'Jira ticket'), ('linear', 'Linear issue')])  # fmt: skip
+        self.assertEqual([s['value'] for s in asked[0]['scopes']], ['UF'])
+        self.assertIsNone(asked[1]['scopes'])
+
+    def test_settings_and_the_dialog_name_the_same_tracker(self):
+        self.connected = []
+        with mock.patch.object(trackers, 'available',
+                               lambda ws, project=None: [JIRA] if project else []):  # fmt: skip
+            self.assertEqual(self.effective(), (None, '', False))
+            self.assertIsNone(self.client.get(self.url).json()['tracker'])
+            naming = self.client.get(f'/api/devtools/workspaces/{self.ws.id}/naming/').json()
+        self.assertEqual(naming['effective'], {'tracker': None, 'scope': '', 'detected': False})
 
 
 class TitleFetch(TrackerCase):

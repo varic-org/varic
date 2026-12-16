@@ -36,6 +36,10 @@ export interface StreamBuffer {
   streamingProgress: number
   extracting: boolean
   ticketDraft: ExtractedTicket[] | null
+  // A failed extract's message, parked like the draft and shown AFTER the transcript. Never
+  // put into `messages`: an extract buffer holds no turns, and a non-empty `messages` wins
+  // over the server transcript, so the chat used to vanish behind the error.
+  extractError?: string | null
   abortController: AbortController | null
   extractAbortController: AbortController | null
   // Explicit New Chat dismisses a finished/idle buffer so remount re-bind won't re-adopt it.
@@ -237,6 +241,9 @@ export type { OutgoingAttachment, AttachmentOut }
 
 export interface Message {
   role: 'user' | 'assistant' | 'system' | 'error' | 'success' | 'warning' | 'compact' | 'ticket-draft' | 'dev-consul' | 'stream-link'
+  /** An error from Extract tickets, not from a chat turn: Retry would resend the chat
+      message, so it gets none (the Extract tickets button is the retry). */
+  fromExtract?: boolean
   content: string
   payload?: ExtractedTicket[]
   id?: string

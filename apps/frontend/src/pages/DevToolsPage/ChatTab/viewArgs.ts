@@ -120,6 +120,9 @@ interface ChatShellArgs {
   setMicHovered: ChatState['setMicHovered']
   handleInvokeDevConsul: () => void
   handleExtractTickets: () => void
+  hasExchange: boolean
+  alreadyExtracted: boolean
+  opensPlan: boolean
   stopReady: boolean
   handleStop: (e: { detail: number }) => void
   sendHovered: boolean

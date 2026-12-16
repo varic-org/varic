@@ -349,7 +349,7 @@ function useMessageActions({
   // attachments renders the card without the button — never a dead button.
   const retryText = useMemo(() => {
     const last = displayMessages[displayMessages.length - 1]
-    if (!last || last.role !== 'error') return null
+    if (!last || last.role !== 'error' || last.fromExtract) return null
     for (let i = displayMessages.length - 2; i >= 0; i--) {
       const m = displayMessages[i]
       if (m.role === 'user') {

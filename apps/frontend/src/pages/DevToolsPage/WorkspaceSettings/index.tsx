@@ -1,9 +1,10 @@
 // Workspace Settings. AI providers first: one card per provider, each saying who holds it — the
 // team and, on the desktop app's own page, just me. Then the harness (the team's and, in the app,
-// mine), This computer, Naming (how every project's branches and pull requests are named), and
+// mine), This computer, Naming (how every project's branches and pull requests are named; on the
+// desktop app signed in to a Varic server, that server's workspace's -- `namingSource`), and
 // About (this app, its server, the servers used here). On the web, About is for workspace
 // admins: this server, its public IPs and private network allowlist.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Box, Flex, Heading, Text } from '@varic/ui'
 import { devtoolsService } from '../../../services'
@@ -20,8 +21,11 @@ import { useTeamName } from '../../../components/ConnectProvider/holders'
 import { WorkspaceProviders } from './WorkspaceProviders'
 import { AboutApp } from './AboutApp'
 import { useAppVersion } from '../../../hooks/useAppVersion'
+import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
 import type { NamingTemplates } from '../../../services/devtoolsService'
 import { NamingSection } from './NamingSection'
+import { loadNaming, sameNaming } from './namingSource'
+import type { NamingSource } from './namingSource'
 import { namingCaption } from '../SettingsTab/namingState'
 
 type Section = 'providers' | 'intelligence' | 'computer' | 'naming' | 'about'
@@ -57,19 +61,32 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
   // section change, and a half-written template must survive it.
   const [naming, setNaming] = useState<NamingTemplates | null>(null)
   const [namingDraft, setNamingDraft] = useState<NamingTemplates | null>(null)
+  const [namingSource, setNamingSource] = useState<NamingSource | null>(null)
   const [namingError, setNamingError] = useState(false)
   const workspaceId = workspace?.id ?? null
+  const epoch = useCloudEpoch()
+  // The source in force, for the load and a save that land after the workspace moved on.
+  const namingSourceRef = useRef<NamingSource | null>(null)
+  useEffect(() => { namingSourceRef.current = namingSource }, [namingSource])
+  // Read again on every cloud-changed (a team-pass push after a key saved here, a hand-back, a
+  // switch): a half-written draft survives a read of the SAME workspace, never one of another.
   useEffect(() => {
     if (workspaceId === null) return
     let active = true
-    setNaming(null)
-    setNamingDraft(null)
     setNamingError(false)
-    devtoolsService.getNaming(workspaceId)
-      .then(n => { if (active) setNaming(n) })
-      .catch(() => { if (active) setNamingError(true) })
+    loadNaming(workspaceId)
+      .then(s => {
+        if (!active) return
+        if (!sameNaming(namingSourceRef.current, s)) setNamingDraft(null)
+        setNamingSource(s)
+        setNaming(s.saved)
+      })
+      .catch(() => {
+        if (!active) return
+        setNamingSource(null); setNaming(null); setNamingDraft(null); setNamingError(true)
+      })
     return () => { active = false }
-  }, [workspaceId])
+  }, [workspaceId, epoch])
   const items = sections.map(id => ({
     id, label: TITLES[id],
     caption: id === 'intelligence' && !groups.mine ? harnessName ?? workspace?.harness_name ?? undefined
@@ -87,9 +104,9 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
         {section === 'about' && sections.includes('about') && <AboutApp app={groups.mine} workspaceId={workspace?.id ?? null} />}
         {section === 'naming' && (!workspace ? loading : namingError
           ? <Text textStyle="bodySmall" color="danger.solid">Couldn’t load this workspace’s naming. Refresh to try again.</Text>
-          : <NamingSection workspaceId={workspace.id} workspaceName={workspace.name} saved={naming}
+          : <NamingSection source={namingSource} saved={naming}
               draft={namingDraft} setDraft={setNamingDraft}
-              onSaved={n => { setNaming(n); setNamingDraft(n) }} />)}
+              onSaved={(n, from) => { if (sameNaming(namingSourceRef.current, from)) { setNaming(n); setNamingDraft(n) } }} />)}
         {section === 'computer' && <Flex direction="column" gap="16px" maxW="1000px">
           <ThisComputerStatus />
           {workspace && <MyGitHub workspaceId={workspace.id} />}

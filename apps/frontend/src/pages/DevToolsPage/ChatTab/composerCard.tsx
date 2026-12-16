@@ -1,10 +1,11 @@
 import React from 'react'
 import { Box, Flex, Text, Textarea, Button, FileButton, Menu } from '@varic/ui'
-import { Mic, SendHorizontal, Square, Paperclip, Plus } from '@varic/ui/icons'
+import { Mic, Paperclip, Plus } from '@varic/ui/icons'
 import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import { GENERAL_PLACEHOLDER, MODE_PLACEHOLDERS, STREAM_PLACEHOLDER } from './modes'
 import { HintRotator } from './composerHint'
 import { SourcesPicker } from './SourcesPicker'
+import { ExtractTicketsButton, renderSendControl } from './composerActions'
 import type { ComposerCardArgs } from './composerArgs'
 
 // Pull File objects out of a paste/drop DataTransfer, skipping non-file items.
@@ -23,7 +24,7 @@ function filesFromDataTransfer(dt: DataTransfer | null): File[] {
 
 // ─── The card composer ────────────────────────────────────────────────────────
 // The textarea, its armed-mode chrome (border, rail, focus ring), the toolbar (mic,
-// attach, the "+" overflow) and the Send/Stop control. A plain render FUNCTION — the
+// attach, the "+" overflow) and the right group (composerActions.tsx). A plain render FUNCTION — the
 // textarea holds the live draft, so a new component boundary here is exactly the kind
 // of remount this split must not introduce.
 //
@@ -45,6 +46,8 @@ function renderComposerCard({
   handleInvokeDevConsul,
   extracting,
   handleExtractTickets,
+  hasExchange,
+  alreadyExtracted, opensPlan,
   isGeneral,
   chatEmpty,
   onOpenIntegrations,
@@ -257,8 +260,9 @@ function renderComposerCard({
         />
         {rotateHints && <HintRotator paused={isFocused} />}
 
-        {/* Toolbar strip */}
-        <Flex align="center" px="10px" py="6px" h="38px">
+        {/* Toolbar strip: ONE line at every width. A size container, so a narrow chat (a plan
+            pane open beside it) drops the Sources word, not Extract tickets' text. */}
+        <Flex align="center" px="10px" py="6px" minH="38px" css={{ containerType: 'inline-size' }}>
           {/* Mic button — disabled with a hover tooltip when offline (transcription needs the server) */}
           {micIdleOffline ? (
             <TooltipRoot openDelay={150} closeDelay={100} positioning={{ placement: 'top' }}>
@@ -330,22 +334,21 @@ function renderComposerCard({
             </Box>
           )}
 
-          {/* "+" overflow — Attach file… / Ask the consul / Extract tickets. Replaces
-              the always-visible Dev Consul + Extract buttons (boldness budget: only
-              mic + attach + Send stay visible). Busy states show on the trigger.
-              THE WHOLE MENU IS A STREAM'S. Consul and extract turn a conversation into work
-              and General starts nothing, which left General a menu holding one item,
+          {/* "+" overflow — Attach file… / Ask the consul. Extract tickets left it for a
+              visible button beside Send: it is how a workstream chat becomes work, and a
+              menu hid it. The consul's busy state shows on the trigger.
+              THE WHOLE MENU IS A STREAM'S. The consul turns a conversation into work and
+              General starts nothing, which left General a menu holding one item,
               "Attach file…", whose only job was re-clicking the attach button beside it
-              (Ashwani 2026-09-24). A stream keeps all three — it is the only home consul and
-              extract have. Stored consul cards and ticket drafts still render in the
-              transcript: the button is gone, the messages are not. */}
+              (Ashwani 2026-09-24). Stored consul cards and ticket drafts still render in
+              the transcript: the button is gone, the messages are not. */}
           {!isGeneral && (
           <Menu>
             <Menu.Trigger asChild>
               <Button
                 variant="plain"
                 aria-label="More composer actions"
-                aria-busy={councilLoading || extracting}
+                aria-busy={councilLoading}
                 ml="6px"
                 w="28px"
                 h="28px"
@@ -362,7 +365,7 @@ function renderComposerCard({
                 _hover={{ bg: colors.rowHover, color: colors.text }}
                 transition="background 0.15s, color 0.15s"
               >
-                {(councilLoading || extracting) ? (
+                {councilLoading ? (
                   <Box
                     w="11px"
                     h="11px"
@@ -392,15 +395,6 @@ function renderComposerCard({
                   {councilLoading ? 'Deliberating…' : 'Ask the consul'}
                 </Menu.Item>
               )}
-              {!isGeneral && (
-                <Menu.Item
-                  onClick={handleExtractTickets}
-                  disabled={!conversationId || extracting || loading}
-                  aria-label="Extract tickets from conversation"
-                >
-                  {extracting ? 'Extracting…' : 'Extract tickets'}
-                </Menu.Item>
-              )}
             </Menu.Content>
           </Menu>
           )}
@@ -421,76 +415,31 @@ function renderComposerCard({
             workspace={onWorkspace}
           />
 
-          {!isGeneral && (councilLoading || extracting) && (
+          {!isGeneral && councilLoading && (
             <Text fontFamily="body" fontSize="11px" color={colors.muted} ml="8px" whiteSpace="nowrap">
-              {councilLoading ? 'Consul deliberating…' : 'Extracting tickets…'}
+              Consul deliberating…
             </Text>
           )}
 
-          {/* Right group: Stop (while loading) / Send (idle) */}
+          {/* Right group: Extract tickets (a stream's), then Stop (while loading) / Send (idle).
+              The button is a STREAM's: General starts nothing (R418, isGeneralChat). */}
           <Flex ml="auto" gap="6px" align="center">
-            {/* Stop button (while loading) / Send button (idle) */}
-            {loading ? (
-              <Button
-                variant="plain"
-                onClick={handleStop}
-                // Stop means the AI stops, everywhere. Hosted: aborting the request ends
-                // the turn. On this computer the turn outlives its stream, so Stop also
-                // tells the server (`stopChatTurn`); nothing is saved for a stopped reply.
-                aria-label="Stop generation"
-                onMouseEnter={() => setSendHovered(true)}
-                onMouseLeave={() => setSendHovered(false)}
-                w="34px"
-                h="34px"
-                minW="34px"
-                borderRadius="10px"
-                border={`1px solid ${stopReady ? colors.riskOff : colors.border}`}
-                bg={stopReady && sendHovered ? 'danger.subtle' : 'transparent'}
-                color={stopReady ? colors.riskOff : colors.muted}
-                cursor={stopReady ? 'pointer' : 'not-allowed'}
-                display="flex"
-                alignItems="center"
-                justifyContent="center"
-                flexShrink={0}
-                opacity={stopReady ? 1 : 0.4}
-                transition="background 0.15s, border-color 0.3s, color 0.3s, opacity 0.3s"
-              >
-                <Square size={12} fill="currentColor" />
-              </Button>
-            ) : (
-              <Button
-                variant="plain"
-                onClick={handleSend}
-                disabled={!canSend}
-                aria-label="Send message"
-                onMouseEnter={() => setSendHovered(true)}
-                onMouseLeave={() => { setSendHovered(false); setSendActive(false) }}
-                onMouseDown={() => setSendActive(true)}
-                onMouseUp={() => setSendActive(false)}
-                title="Send message"
-                w="34px"
-                h="34px"
-                minW="34px"
-                borderRadius="10px"
-                bg={!canSend ? colors.sectionBg : colors.accent}
-                border={`1px solid ${!canSend ? colors.border : colors.accent}`}
-                color={!canSend ? colors.muted : 'accent.fg'}
-                cursor={!canSend ? 'not-allowed' : 'pointer'}
-                _disabled={{ opacity: 1 }}
-                display="flex"
-                alignItems="center"
-                justifyContent="center"
-                flexShrink={0}
-                filter={sendActive && canSend
-                  ? 'brightness(0.78)'
-                  : sendHovered && canSend
-                  ? 'brightness(0.88)'
-                  : 'none'}
-                transition="background 0.15s, filter 0.1s"
-              >
-                <SendHorizontal size={17} />
-              </Button>
+            {!isGeneral && (
+              <ExtractTicketsButton
+                conversationId={conversationId}
+                hasExchange={hasExchange}
+                alreadyExtracted={alreadyExtracted}
+                opensPlan={opensPlan}
+                canSend={canSend}
+                loading={loading}
+                extracting={extracting}
+                handleExtractTickets={handleExtractTickets}
+              />
             )}
+            {renderSendControl({
+              loading, handleStop, stopReady, sendHovered, setSendHovered, sendActive,
+              setSendActive, handleSend, canSend,
+            })}
           </Flex>
         </Flex>
       </Box>

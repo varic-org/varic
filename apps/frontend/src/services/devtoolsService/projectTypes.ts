@@ -107,6 +107,8 @@ export interface NamingTemplates {
   agents_create_issues: boolean
   /** Read-only: the trackers connected in Integrations, the ones it may pick. */
   trackers?: NamingTracker[]
+  /** Read-only: the tracker in effect — the stored one, or one Varic detected. */
+  effective?: { tracker: string | null; scope: string; detected: boolean }
 }
 
 export interface NamingTracker {

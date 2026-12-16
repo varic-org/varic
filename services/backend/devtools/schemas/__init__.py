@@ -135,6 +135,7 @@ from .lessons import (
     RunnerLessonsOut,
 )
 from .projects import (
+    IssueTrackerFillIn,
     NamingPreviewIn,
     ProjectCreate,
     ProjectOut,
@@ -325,6 +326,7 @@ __all__ = [
     'MessageOut',
     'ModelCatalogEntryOut',
     'NamingPreviewIn',
+    'IssueTrackerFillIn',
     'StreamIssueIn',
     'WorkspaceNamingIn',
     'NewTicketForm',

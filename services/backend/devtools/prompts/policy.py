@@ -175,6 +175,6 @@ Knowledge, connected sources, databases and uploaded files still work.
 """
 
 _BOX_OFFLINE_TICKET = (
-    ' Then offer: "Or queue this as a ticket — use Extract tickets in the + menu; it '
-    'runs when the worker is back."'
+    ' Then offer: "Or queue this as a ticket — use the Extract tickets button beside Send; '
+    'it runs when the worker is back."'
 )

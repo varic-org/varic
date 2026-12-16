@@ -23,6 +23,9 @@ const GENERAL_LINE =
   "Answered from your code, whatever you've connected, and files you upload. Building happens in a workstream."
 const GENERAL_EMPTY_LINE = 'This chat is empty.'
 
+// A workstream's three steps from talk to work (step 2 is the composer's button).
+const EXTRACT_STEPS = ['Talk it through', 'Extract tickets', 'Review them, then build']
+
 // In a STREAM the blank screen's affordance IS the mode roster. It used to be four prefill
 // buttons that pasted a sentence into the composer — including "Review the changes", which
 // pasted prose while the real Review mode sat one row below it. These arm instead, off the
@@ -91,6 +94,26 @@ function ChatEmptyState({
             {saves && <Text fontFamily="body" fontSize="12px" color={colors.muted} mt="2px">{saves}</Text>}
           </Box>
         </Flex>
+
+        {/* How a workstream chat becomes work, said where a chat starts. Step 2 is the
+            Extract tickets button beside Send, named the same. A stream's alone: General
+            builds nothing. */}
+        {!isGeneral && !readOnly && (
+          <Flex as="ol" aria-label="How a workstream chat becomes work" listStyleType="none" m={0}
+            mb="14px" wrap="wrap" align="center" gap="8px" bg="bg.surface" border="1px solid"
+            borderColor="border.default" borderRadius="10px" py="12px" px="14px" fontSize="12.5px"
+            color="fg.muted" lineHeight="1.45">
+            {EXTRACT_STEPS.map((step, i) => (
+              <Flex as="li" key={step} align="center" gap="8px">
+                {i > 0 && <Box as="span" aria-hidden="true">·</Box>}
+                <Box as="span" fontWeight={650} color={i === 1 ? 'accent.solid' : undefined}>{i + 1}</Box>
+                <Box as="span" color={i === 1 ? 'fg.default' : undefined} fontWeight={i === 1 ? 600 : undefined}>
+                  {step}
+                </Box>
+              </Flex>
+            ))}
+          </Flex>
+        )}
 
         {/* No armable-or-explainable mode in this context ⇒ no row at all, rather than an
             empty box under the heading. */}

@@ -34,7 +34,8 @@ function renderChat({
   setSelectedThinking, catalog, chatDefaultModel, connectedProviders, connectProvider,
   chatRunnableRuntimes, chatEffortRuntimes, noAI, teamKeyNote, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
   isRecording, isTranscribing, committedTextRef, handleSend, handleToggleRecording,
-  micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets, stopReady,
+  micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets, hasExchange,
+  alreadyExtracted, opensPlan, stopReady,
   handleStop, sendHovered, setSendHovered, sendActive, setSendActive, pendingAttachments,
   addFiles, removeAttachment, attachError, setAttachError, attachPolicy, dropActive,
   setDropActive,
@@ -249,6 +250,9 @@ function renderChat({
           handleInvokeDevConsul={handleInvokeDevConsul}
           extracting={extracting}
           handleExtractTickets={handleExtractTickets}
+          hasExchange={hasExchange}
+          alreadyExtracted={alreadyExtracted}
+          opensPlan={opensPlan}
           stopReady={stopReady}
           handleStop={handleStop}
           sendHovered={sendHovered}

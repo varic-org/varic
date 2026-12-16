@@ -46,8 +46,8 @@ export type {
   MenuLabelProps,
   MenuSeparatorProps,
 } from './Menu'
-export { Popover, PopoverTrigger, PopoverContent } from './Popover'
-export type { PopoverProps, PopoverTriggerProps, PopoverContentProps } from './Popover'
+export { Popover, PopoverTrigger, PopoverAnchor, PopoverContent } from './Popover'
+export type { PopoverProps, PopoverTriggerProps, PopoverAnchorProps, PopoverContentProps } from './Popover'
 export { HelpPopover } from './HelpPopover'
 export type { HelpPopoverProps } from './HelpPopover'
 export { SegmentedControl } from './SegmentedControl'

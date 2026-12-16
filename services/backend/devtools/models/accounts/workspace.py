@@ -92,6 +92,9 @@ class Workspace(TimestampedModel):
     # = none) and where new ones go: a Jira project key, a Linear team, a repository.
     issue_tracker = models.CharField(max_length=40, default='', blank=True)
     issue_tracker_scope = models.CharField(max_length=200, default='', blank=True)
+    # Varic filled the two above from the workspace's connections (or a member answered the
+    # New-workstream dialog's one question), not an admin: a later fill may still replace them.
+    issue_tracker_detected = models.BooleanField(default=False)
     # Workflows and agents may create and comment on issues in that tracker without a
     # per-run approval (the one ACT-tier capability, `agentbuilder.integrations.tracker`).
     agents_create_issues = models.BooleanField(default=True)

@@ -94,7 +94,7 @@ class CodeToolsFailFastAndOtherSourcesAnswer(_Offline):
         _resp, round_, _elapsed, _call = self._offline_turn(stream_id=stream.id)
         self.assertEqual(DevToolsConversation.objects.get().stream_id, stream.id)
         self.assertIn(
-            'queue this as a ticket — use Extract tickets', round_.call_args.kwargs['system']
+            'use the Extract tickets button beside Send', round_.call_args.kwargs['system']
         )
 
 

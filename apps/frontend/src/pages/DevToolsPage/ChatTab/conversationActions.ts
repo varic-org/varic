@@ -92,7 +92,7 @@ function useConversationActions({
         // load. Neutralize it (clear messages + draft) so it stops winning reconciliation
         // and the server stays authoritative; a still-active extract is left intact.
         const done = getBuffer(id)
-        if (done && !done.loading && !done.extracting) { done.messages = []; done.ticketDraft = null }
+        if (done && !done.loading && !done.extracting) { done.messages = []; done.ticketDraft = null; done.extractError = null }
       })
       .catch(() => { setLoadError('Couldn’t load this conversation. Please try again.') })
       .finally(() => setMessagesLoading(false))
@@ -177,7 +177,7 @@ function useConversationActions({
         // (the target is gone) — and to drop its buffer so it can't render a dead stream.
         stopChatStream(id)
         const dead = getBuffer(id)
-        if (dead) { dead.extractAbortController?.abort(); dead.messages = []; dead.ticketDraft = null; dead.extracting = false }
+        if (dead) { dead.extractAbortController?.abort(); dead.messages = []; dead.ticketDraft = null; dead.extractError = null; dead.extracting = false }
         // If the deleted conversation was active, switch to next or reset
         if (conversationId === id) {
           rePin()

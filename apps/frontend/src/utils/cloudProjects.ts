@@ -144,7 +144,23 @@ export type CloudChange = { action: 'rename'; id: number; name: string } | { act
     | { action: 'team-harness-save'; harness_id: string } | { action: 'team-harness-clear' }
     // A team harness of that workspace: made, changed, deleted (any member). Needs shell contract 22.
     | ({ action: 'team-harness-create' } & TeamHarnessFields) | ({ action: 'team-harness-update'; harness_id: string } & TeamHarnessFields)
-    | { action: 'team-harness-delete'; harness_id: string }))
+    | { action: 'team-harness-delete'; harness_id: string }
+    // The workspace's naming (Branches & PRs): saved (admins) or dry-run. Needs shell contract 23.
+    | ({ action: 'team-naming-save' } & TeamNamingFields)
+    | { action: 'team-naming-preview'; branch_template: string; pr_title_template: string; commit_template: string }))
+
+/** Every naming field a save sends: the shell checks each one's shape. */
+export interface TeamNamingFields {
+  branch_template: string
+  pr_title_template: string
+  commit_template: string
+  require_issue_key: boolean
+  issue_key_pattern: string
+  issue_key_required_in: string[]
+  issue_tracker: string
+  issue_tracker_scope: string
+  agents_create_issues: boolean
+}
 
 /** What a team harness is made of, every field sent: the shell checks each one's shape. */
 export interface TeamHarnessFields {

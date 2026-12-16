@@ -122,9 +122,27 @@ class IssueKeyTests(TestCase):
             f'/api/devtools/branch-preview/?project_id={self.project.id}',
             data={'name': 'Login fix'}, content_type='application/json',
         )  # fmt: skip
-        self.assertEqual(r.json()['branch'], 'fix/login-fix-s…')
+        self.assertEqual(r.json()['branch'], 'fix/login-fix-s<id>')
         made = self._create('Login fix').json()['base_branch']
         self.assertEqual(made, f'fix/login-fix-s{RunSession.objects.get().id}')
+
+    def test_the_preview_places_a_ticket_to_be_created_where_its_key_goes(self):
+        def preview(**data):
+            r = self.client.post(
+                f'/api/devtools/branch-preview/?project_id={self.project.id}',
+                data={'name': 'Login', **data}, content_type='application/json',
+            )  # fmt: skip
+            self.assertEqual(r.status_code, 200, r.content)
+            return r.json()['branch']
+
+        self._naming(branch_template='{type}/{ticket}-{slug}')
+        self.assertEqual(preview(create_issue=True), 'feat/<ticket_id>-login')
+        self.assertEqual(preview(create_issue=True, issue_key='uf-7'), 'feat/UF-7-login')
+        self.assertEqual(preview(), 'feat/login-s<id>')
+        self._naming(branch_template='{type}/{slug}')
+        self.assertEqual(preview(create_issue=True), 'feat/login-s<id>')
+        made = self._create('Login').json()['base_branch']
+        self.assertNotRegex(made, '[<>]')
 
     def test_in_branch_is_the_key_itself_not_a_longer_one(self):
         from ..issue_keys import in_branch

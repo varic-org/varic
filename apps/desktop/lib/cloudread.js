@@ -46,6 +46,9 @@ const KINDS = {
   messages: { noun: 'messages', path: (ws, id) => `${WORKSPACES}${ws.id}/conversations/${id}/messages/`, scoped: true, id: true },
   // The Cloud Slack connection's status (never a token), for the Agents page's read-only card.
   slack: { noun: 'Slack connection', path: (ws) => `/api/agents/slack/?workspace_id=${ws.id}`, scoped: true },
+  // Workspace settings › Branches & PRs, trackers included. `role`: the person's in that
+  // workspace rides on `workspace` (only an admin may save it).
+  naming: { noun: 'naming', path: (ws) => `${WORKSPACES}${ws.id}/naming/`, scoped: true, role: true },
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -164,6 +167,7 @@ function install(ctx, ipcMain, view) {
       const data = spec.pick(got.body);
       return data ? { signedIn: true, data, workspace: ref(ws) } : { signedIn: false, error: `Your Varic server did not list its ${spec.noun} (HTTP 200).` };
     }
+    if (spec.role) return { signedIn: true, data: got.body, workspace: { ...ref(ws), role: String(ws.role || '') } };
     return spec.rows ? { signedIn: true, rows: got.body } : { signedIn: true, data: got.body };
   }
 

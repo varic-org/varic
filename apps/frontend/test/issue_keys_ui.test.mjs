@@ -124,14 +124,14 @@ test('the chip shows the title the tracker gave', () => {
 })
 
 const { IssueTracker } = await load(`${SRC}WorkspaceSettings/IssueTracker.tsx`)
-const JIRA = { id: 'jira', name: 'Jira', scope_label: 'Jira project key', scope_help: 'Like UF.', ops: ['get', 'create'] }
+const JIRA = { id: 'jira', name: 'Jira', scope_label: 'Jira project key', scope_help: 'Like UF.', ops: ['get', 'create', 'scopes'] }
 const picker = (over = {}) => mount(IssueTracker, {
   issue_tracker: '', issue_tracker_scope: '', trackers: [JIRA], disabled: false,
   trackerError: null, scopeError: null, onChange() {}, ...over,
 }).tree
 
 test('Branches & PRs offers only connected trackers, and asks where new tickets go once one is picked', () => {
-  assert.deepEqual(all(picker(), 'option').map(text), ['None', 'Jira'])
+  assert.deepEqual(all(picker(), 'option').map(text), ['Automatic', 'Jira'])
   assert.equal(all(picker(), 'Input').length, 0)
   const tree = picker({ issue_tracker: 'jira', issue_tracker_scope: 'UF' })
   const [tracker, scope] = all(tree, 'Field')
@@ -144,6 +144,31 @@ test('with nothing connected, Branches & PRs says where to connect a tracker', (
   const tree = picker({ trackers: [] })
   assert.equal(all(tree, 'Select').length, 0)
   assert.match(text(tree), /Connect Jira, Linear or GitHub in Integrations/)
+})
+
+const LINEAR = { id: 'linear', name: 'Linear', scope_label: 'Linear team', scope_help: 'Like ENG.', ops: ['get', 'create'] }
+test('Branches & PRs tags a detected tracker', () => {
+  const changes = []
+  const effective = { tracker: 'jira', scope: '', detected: true }
+  const tree = picker({ trackers: [JIRA, LINEAR], effective, onChange: f => changes.push(f) })
+  assert.equal(all(tree, 'Select')[0].props.value, 'jira')
+  assert.equal(all(tree, 'Badge', /Detected/).length, 1)
+  assert.equal(all(tree, 'Tooltip')[0].props.label, 'Picked from your connections')
+  const [scope] = all(tree, 'Input')
+  assert.deepEqual([scope.props.value, scope.props.placeholder], ['', 'Found automatically'])
+  scope.props.onChange({ target: { value: 'KAN' } })
+  assert.deepEqual(changes.at(-1), { issue_tracker: 'jira', issue_tracker_scope: 'KAN' })
+  const stored = { issue_tracker: 'jira', issue_tracker_scope: 'KAN', effective: { tracker: 'jira', scope: 'KAN', detected: true } }
+  assert.equal(all(picker({ trackers: [JIRA, LINEAR], ...stored }), 'Badge').length, 1)
+  assert.equal(all(picker({ trackers: [JIRA, LINEAR], ...stored, issue_tracker_scope: 'OPS' }), 'Badge').length, 0,
+    'changed from the detected pair: the tag goes before saving')
+  assert.equal(all(picker({ trackers: [JIRA, LINEAR], ...stored, issue_tracker: 'linear', issue_tracker_scope: '' }), 'Badge').length, 0)
+  const typed = picker({ trackers: [JIRA, LINEAR], effective, issue_tracker: 'jira', issue_tracker_scope: 'KAN', onChange: f => changes.push(f) })
+  all(typed, 'Input')[0].props.onChange({ target: { value: '' } })
+  assert.deepEqual(changes.at(-1), { issue_tracker: '', issue_tracker_scope: '' },
+    'typed then cleared: back to Automatic, so saving does not pin Jira as an admin choice')
+  const none = picker({ trackers: [JIRA, LINEAR], effective: { tracker: null, scope: '', detected: false } })
+  assert.deepEqual([all(none, 'Select')[0].props.value, all(none, 'Badge').length, all(none, 'Input').length], ['', 0, 0])
 })
 
 const catalog = await load(`${SRC}IntegrationsTab/catalog/index.ts`)
@@ -160,8 +185,10 @@ test('a row a tracker works through says it reads and creates tickets', () => {
 
 const created = []
 const toasts = []
-let offer = null
-let required = false
+const log = []
+const previews = []
+let answer = { tracker: null }
+let fill = () => Promise.resolve()
 const named = k => Object.defineProperty(() => undefined, 'name', { value: k })
 const ui = new Proxy({ toaster: { create: t => toasts.push(t) } }, {
   get: (t, k) => k === '__esModule' ? true : k in t ? t[k] : named(k),
@@ -169,9 +196,10 @@ const ui = new Proxy({ toaster: { create: t => toasts.push(t) } }, {
 const { CreateStreamModal } = await load(`${SRC}Home/CreateStreamModal.tsx`, {
   '@varic/ui': ui,
   '../../../services': { devtoolsService: {
-    getIssueTracker: () => Promise.resolve({ tracker: offer, required }),
-    previewStreamBranch: () => new Promise(() => {}),
-    createStream: (...a) => { created.push(a); return Promise.resolve({ id: 9, notice: a[5] ? 'Couldn’t create the ticket in Jira: down' : '' }) },
+    getIssueTracker: () => { log.push('get'); return Promise.resolve(answer) },
+    fillIssueTracker: (...a) => { log.push(['fill', ...a]); return fill() },
+    previewStreamBranch: (...a) => { previews.push(a); return new Promise(() => {}) },
+    createStream: (...a) => { log.push('create'); created.push(a); return Promise.resolve({ id: 9, notice: a[5] ? 'Couldn’t create the ticket in Jira: down' : '' }) },
   } },
 })
 const dialog = async () => {
@@ -179,45 +207,151 @@ const dialog = async () => {
   await m.settle()
   return m
 }
+const JIRA_KAN = { name: 'Jira', noun: 'Jira ticket', can_create: true, scope: 'KAN', scope_label: 'KAN', detected: true }
+const ticket = m => all(m.tree, 'Input').find(i => i.props.name === 'workstream-issue')
+const submit = async m => { all(m.tree, 'Button', /Create workstream/)[0].props.onClick(); await m.settle() }
 
-test('the dialog offers "create one" only with a tracker that can create', async () => {
-  offer = null
-  assert.equal(all((await dialog()).tree, 'CreateLink').length, 0)
-  offer = { name: 'Linear', can_create: false }
-  assert.equal(all((await dialog()).tree, 'CreateLink').length, 0)
-  offer = { name: 'Jira', can_create: true }
+test('the dialog defaults to creating a ticket and names the detected tracker and project', async () => {
+  answer = { tracker: null }
+  assert.equal(all((await dialog()).tree, 'Switch').length, 0)
+  answer = { tracker: { ...JIRA_KAN, name: 'Linear', can_create: false } }
+  assert.equal(all((await dialog()).tree, 'Switch').length, 0)
+  answer = { tracker: JIRA_KAN }
   const m = await dialog()
-  assert.match(text(m.tree), /or create one in Jira\./)
-  all(m.tree, 'CreateLink')[0].props.onClick()
-  m.flush()
-  assert.match(text(m.tree), /A new Jira ticket is created with it\./)
-  all(m.tree, 'Button', /Create workstream/)[0].props.onClick()
-  await m.settle()
+  const [sw] = all(m.tree, 'Switch')
+  assert.equal(text(sw), 'Create a Jira ticket in KAN')
+  assert.equal(sw.props.checked, true)
+  assert.doesNotMatch(text(m.tree), /detected/i)
+  assert.equal(ticket(m).props.placeholder, 'KAN-123')
+  toasts.length = 0
+  await submit(m)
   assert.equal(created.at(-1)[5], true)
   assert.deepEqual(toasts.map(t => t.description), ['Couldn’t create the ticket in Jira: down'])
 })
 
+test('the dialog offers "create one" only with a tracker that can create, and the switch turns it off', async () => {
+  answer = { tracker: JIRA_KAN }
+  const m = await dialog()
+  all(m.tree, 'Switch')[0].props.onChange(false)
+  m.flush()
+  assert.equal(all(m.tree, 'Switch')[0].props.checked, false)
+  assert.equal(text(all(m.tree, 'Switch')[0]), 'Create a Jira ticket in KAN')
+  await submit(m)
+  assert.equal(created.at(-1)[5], false)
+})
+
 test('a workspace that requires a key says so instead of "optional"', async () => {
-  offer = null
-  required = true
+  answer = { tracker: null, required: true }
   const m = await dialog()
   assert.match(text(m.tree), /\(required\)/)
-  assert.match(text(m.tree), /Without it, work waits until you link a ticket\./)
-  required = false
+  assert.match(text(m.tree), /Required — work waits for a ticket\./)
+  answer = { tracker: JIRA_KAN, required: true }
+  const on = await dialog()
+  assert.doesNotMatch(text(on.tree), /work waits|\(required\)/)
+  assert.equal(ticket(on).props['aria-label'], 'Ticket')
+  all(on.tree, 'Switch')[0].props.onChange(false)
+  on.flush()
+  assert.match(text(on.tree), /\(required\)/)
+  assert.match(text(on.tree), /Required — work waits for a ticket\./)
+  answer = { tracker: null }
   assert.match(text((await dialog()).tree), /\(optional\)/)
 })
 
-test('typing a key withdraws "create one"', async () => {
-  offer = { name: 'Jira', can_create: true }
+test('the branch preview is asked whether a ticket will be created', async () => {
+  answer = { tracker: JIRA_KAN }
   const m = await dialog()
-  all(m.tree, 'CreateLink')[0].props.onClick()
+  previews.length = 0
+  await new Promise(r => setTimeout(r, 300))
+  assert.equal(previews.at(-1)[4], true)
+  all(m.tree, 'Switch')[0].props.onChange(false)
   m.flush()
-  all(m.tree, 'Input').find(i => i.props.name === 'workstream-issue').props.onChange({ target: { value: 'UF-1' } })
+  await new Promise(r => setTimeout(r, 300))
+  assert.equal(previews.at(-1)[4], false)
+})
+
+test('typing a key withdraws "create one"', async () => {
+  answer = { tracker: JIRA_KAN }
+  const m = await dialog()
+  assert.equal(all(m.tree, 'Switch')[0].props.checked, true)
+  ticket(m).props.onChange({ target: { value: 'UF-1' } })
   m.flush()
-  assert.equal(all(m.tree, 'CreateLink').length, 0)
-  all(m.tree, 'Button', /Create workstream/)[0].props.onClick()
+  assert.equal(all(m.tree, 'Switch').length, 0)
+  await submit(m)
   assert.equal(created.at(-1)[4], 'UF-1')
   assert.equal(created.at(-1)[5], false)
+})
+
+test('clearing a typed key restores the default unless "Don\'t create one" was clicked', async () => {
+  answer = { tracker: JIRA_KAN }
+  const m = await dialog()
+  const type = v => { ticket(m).props.onChange({ target: { value: v } }); m.flush() }
+  type('UF-1')
+  type('')
+  assert.equal(all(m.tree, 'Switch')[0].props.checked, true)
+  all(m.tree, 'Switch')[0].props.onChange(false)
+  m.flush()
+  type('UF-1')
+  type('')
+  assert.equal(all(m.tree, 'Switch')[0].props.checked, false)
+})
+
+const ASK = { trackers: [
+  { id: 'jira', name: 'Jira', noun: 'Jira ticket', scope_label: 'Jira project key',
+    scopes: [{ value: 'KAN', label: 'KAN', name: 'Kanban web' }, { value: 'OPS', label: 'OPS', name: 'Ops' }] },
+  { id: 'linear', name: 'Linear', noun: 'Linear issue', scope_label: 'Linear team', scopes: null },
+] }
+const pick = (m, label, value) => { all(m.tree, 'Select').find(s => s.props['aria-label'] === label).props.onChange({ target: { value } }); m.flush() }
+
+test('an ambiguous tracker is asked inline once and saved before the workstream is created', async () => {
+  answer = { tracker: null, ask: ASK }
+  const m = await dialog()
+  assert.match(text(m.tree), /Ticket in/)
+  assert.equal(all(m.tree, 'Select').length, 1)
+  const sw = () => all(m.tree, 'Switch')[0]
+  assert.deepEqual([sw().props.disabled, sw().props['aria-label']], [true, 'Create a ticket'])
+  pick(m, 'Ticket tracker', 'jira')
+  const project = all(m.tree, 'Select').find(s => s.props['aria-label'] === 'Jira project key')
+  assert.deepEqual(all(project, 'option').map(text), ['Project', 'KAN — Kanban web', 'OPS — Ops'])
+  pick(m, 'Jira project key', 'KAN')
+  assert.deepEqual([sw().props.disabled, sw().props.checked, sw().props['aria-label']],
+    [false, true, 'Create a Jira ticket in KAN'])
+  log.length = 0
+  await submit(m)
+  assert.deepEqual(log, [['fill', 3, 'jira', 'KAN'], 'create'])
+  assert.equal(created.at(-1)[5], true)
+
+  const linear = await dialog()
+  pick(linear, 'Ticket tracker', 'linear')
+  const team = all(linear.tree, 'Input').find(i => i.props['aria-label'] === 'Linear team')
+  assert.equal(team.props.placeholder, 'Linear team')
+  team.props.onChange({ target: { value: 'ENG' } })
+  linear.flush()
+  assert.equal(all(linear.tree, 'Switch')[0].props.checked, true)
+})
+
+test('a 409 uses the stored pair; any other failure creates the workstream without a ticket', async () => {
+  answer = { tracker: { ...JIRA_KAN, scope: '', scope_label: '' }, ask: { trackers: [ASK.trackers[0]] } }
+  const m = await dialog()
+  assert.match(text(m.tree), /Create a Jira ticket in/)
+  assert.equal(all(m.tree, 'Select').length, 1, 'project only: the tracker is known')
+  pick(m, 'Jira project key', 'OPS')
+  fill = () => Promise.reject({ response: { status: 409 } })
+  answer = { tracker: JIRA_KAN }
+  log.length = 0
+  toasts.length = 0
+  await submit(m)
+  assert.deepEqual(log.map(x => Array.isArray(x) ? x[0] : x), ['fill', 'get', 'create'])
+  assert.equal(created.at(-1)[5], true)
+
+  answer = { tracker: { ...JIRA_KAN, scope: '', scope_label: '' }, ask: { trackers: [ASK.trackers[0]] } }
+  const down = await dialog()
+  pick(down, 'Jira project key', 'OPS')
+  fill = () => Promise.reject({ response: { status: 502 } })
+  toasts.length = 0
+  await submit(down)
+  assert.equal(created.at(-1)[5], false)
+  assert.deepEqual(toasts.map(t => t.description), ['Created without a ticket.'])
+  fill = () => Promise.resolve()
 })
 
 // ── Phase 4: agents, Slack, workflows ────────────────────────────────────────
@@ -250,18 +384,31 @@ test('the Create ticket step saves only the inputs it was given; a Coding agent 
 
 const { NamingSection } = await load(`${SRC}WorkspaceSettings/NamingSection.tsx`, {
   'react-router-dom': { useSearchParams: () => [new URLSearchParams('')] },
-  '../../../services': { devtoolsService: { previewNaming: () => new Promise(() => {}), saveNaming: () => new Promise(() => {}) } },
 })
+const pending = () => new Promise(() => {})
+const source = (readOnly = false) => ({ saved: null, hosted: readOnly ? 9 : null, readOnly, save: pending, preview: pending })
+const savedNaming = { branch_template: '', pr_title_template: '', commit_template: '',
+  require_issue_key: false, issue_key_pattern: '', issue_key_required_in: [], issue_tracker: '', issue_tracker_scope: '',
+  agents_create_issues: false, trackers: [] }
 
 test('Branches & PRs: two columns on a wide screen, the preview and tracker sticky on the right', () => {
-  const saved = { branch_template: '', pr_title_template: '', commit_template: '',
-    require_issue_key: false, issue_key_pattern: '', issue_key_required_in: [], issue_tracker: '', issue_tracker_scope: '',
-    agents_create_issues: false, trackers: [] }
-  const tree = mount(NamingSection, { workspaceId: 4, workspaceName: 'Acme', saved, draft: saved, setDraft() {}, onSaved() {} }).tree
+  const saved = savedNaming
+  const tree = mount(NamingSection, { source: source(), saved, draft: saved, setDraft() {}, onSaved() {} }).tree
   assert.equal(tree.type.name, 'Grid')
   assert.deepEqual(tree.props.templateColumns, { base: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(300px, 400px)' })
   const [edit, see] = tree.props.children
   assert.ok(all(edit, 'IssueKeyRule').length && all(edit, 'Button', /Save/).length)
   assert.deepEqual(see.props.position, { lg: 'sticky' })
   assert.deepEqual([all(see, 'NamingPreviewCard').length, all(see, 'IssueTracker').length], [1, 1])
+})
+
+test('Branches & PRs for a non-admin of the hosted workspace: every input locked, no Save, and why', () => {
+  const tree = mount(NamingSection, { source: source(true), saved: savedNaming, draft: savedNaming, setDraft() {}, onSaved() {} }).tree
+  const [edit, see] = tree.props.children
+  assert.equal(all(edit, 'Button', /Save/).length, 0)
+  assert.match(text(all(edit, 'Text', /Only an admin/)[0]), /Only an admin of this workspace can change/)
+  assert.ok(all(edit, 'TemplateField').every(f => f.props.disabled))
+  assert.equal(all(edit, 'TemplateField').length, 3)
+  assert.equal(all(edit, 'IssueKeyRule')[0].props.disabled, true)
+  assert.equal(all(see, 'IssueTracker')[0].props.disabled, true)
 })

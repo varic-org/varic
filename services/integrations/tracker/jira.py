@@ -7,12 +7,32 @@ a cloudId"), `getJiraIssue`, `createJiraIssue`, and `addOrEditJiraIssueComment` 
 v1 servers ship as `addCommentToJiraIssue`. The reference lists no parameters; the names
 below are the servers' `tools/list` schema, and `mcp_link.pick` drops any a server no longer
 declares. Deliberately unused: `searchJiraIssuesUsingJql`, `transitionJiraIssue`, `editJiraIssue`.
+
+Where new tickets go (`scopes`) is the projects list, `listJiraProjects` (v1 servers:
+`getVisibleJiraProjects`), sent the site's `cloudId` and a page size — never its text filter —
+and followed page by page while it says there is more. A site whose listing fails is skipped.
+A new ticket's type comes from `listJiraProjectIssueTypesMetadata` (v1:
+`getJiraProjectIssueTypesMetadata`): `Task` when the project has it, else its first type that
+is not a subtask. Both v2 names are on the same reference but NOT "Primary" ("Tools marked as
+`Primary` are visible directly to agents"): the plain `/v2/mcp` endpoint defers them, and the
+reference's switch for them is "the `https://mcp.atlassian.com/v2/mcp?tools=all` MCP endpoint".
+So a tool the session does not list is called on the same address with `?tools=all`; that
+failing too, the listing is None (the dialog asks) and the type falls back to `Task`.
+Renames per https://github.com/atlassian/atlassian-mcp-server/tree/main/skills (read 2026-12-16).
 """
 
-from .base import Issue, Tracker, TrackerError, with_footer
+import time
+
+from .base import Issue, Scope, Tracker, TrackerError, with_footer
 from .mcp_link import TIMEOUT, McpLink
 
 _CHILD_OF = {'epic': 'Task', 'story': 'Subtask'}
+_PROJECTS = ('listJiraProjects', 'getVisibleJiraProjects')
+_TYPES = ('listJiraProjectIssueTypesMetadata', 'getJiraProjectIssueTypesMetadata')
+_KIND = 'Task'
+#: The query that lists Atlassian's deferred (not "Primary") tools.
+_ALL_TOOLS = 'tools=all'
+_PAGE, _PAGES = 50, 5
 
 
 def _split(scope: str) -> tuple[str, str]:
@@ -37,16 +57,25 @@ def _sites(reply) -> list:
     return [{**s, 'id': s.get('cloudId') or s.get('id')} for s in reply if isinstance(s, dict)]
 
 
-def _site(link) -> dict:
-    """The Jira site the workspace's scope names (`acme/UF`: the site whose name or address is
-    `acme`); a bare key names none, so the sign-in's first site — the only one, for most."""
+def _host(site) -> str:
+    """`https://acme.atlassian.net` → `acme`: how a scope names a site."""
+    return str(site.get('url') or '').split('//')[-1].split('.')[0].lower()
+
+
+def _all_sites(link) -> list:
     sites = [s for s in _sites(link.call(('getAccessibleAtlassianResources',), {})) if s['id']]
     if not sites:
         raise TrackerError('This Atlassian sign-in reaches no Jira site.')
+    return sites
+
+
+def _site(link) -> dict:
+    """The Jira site the workspace's scope names (`acme/UF`: the site whose name or address is
+    `acme`); a bare key names none, so the sign-in's first site — the only one, for most."""
+    sites = _all_sites(link)
     want = _split(getattr(link, 'scope', ''))[0]
     for site in sites if want else ():
-        host = str(site.get('url') or '').split('//')[-1].split('.')[0].lower()
-        if want in (str(site.get('name') or '').lower(), host):
+        if want in (str(site.get('name') or '').lower(), _host(site)):
             return site
     if want:
         raise TrackerError(f'This Atlassian sign-in reaches no Jira site named {want}.')
@@ -78,8 +107,85 @@ def get(link, key):
     return _issue(site, link.call(('getJiraIssue',), args))
 
 
+def _listed(reply, *names) -> list:
+    """The rows of a listing: a list, or the first of `names` a `{…}` answer carries."""
+    reply = _data(reply)
+    if isinstance(reply, dict):
+        reply = next((reply[n] for n in names if isinstance(reply.get(n), list)), [])
+    return [r for r in reply if isinstance(r, dict)] if isinstance(reply, list) else []
+
+
+def _deferred(link, names, args):
+    """`names` on this session, else on the server's all-tools address."""
+    if not any(n in link.tools() for n in names):
+        link = link.widened(_ALL_TOOLS)
+    return link.call(names, args)
+
+
+def _projects(link, site) -> list:
+    """Every project of one site: pages of `_PAGE`, followed while the answer says there is
+    more and one adds a new key — at most `_PAGES`, none begun past half the link's timeout."""
+    rows, seen, args = [], set(), {'cloudId': site['id'], 'maxResults': _PAGE}
+    stop = time.monotonic() + link.timeout / 2
+    for _ in range(_PAGES):
+        reply = _data(_deferred(link, _PROJECTS, args))
+        page = [p for p in _listed(reply, 'values', 'projects') if p.get('key')]
+        fresh = [p for p in page if p['key'] not in seen]
+        rows += fresh
+        seen.update(p['key'] for p in fresh)
+        more = reply if isinstance(reply, dict) else {}
+        token = more.get('nextPageToken') or more.get('cursor')
+        if not fresh or not (token or more.get('isLast') is False or more.get('nextPage')):
+            break
+        if time.monotonic() > stop:
+            break
+        args = {'cloudId': site['id'], 'maxResults': _PAGE, 'startAt': len(rows)}
+        if token:
+            args.update(nextPageToken=token, cursor=token)
+    return rows
+
+
+def scopes(link):
+    """Every project the sign-in sees: `KEY`, or `site/KEY` when a bare key would not name its
+    site — projects on several sites, or on one that is not the first. A site whose listing
+    fails is skipped; every site failing is the error."""
+    sites, found, error = _all_sites(link), [], None
+    for site in sites:
+        try:
+            found += [(site, p) for p in _projects(link, site)]
+        except TrackerError as exc:
+            error = exc
+    if error is not None and not found:
+        raise error
+    bare = {s['id'] for s, _ in found} <= {sites[0]['id']}
+    return [
+        Scope(p['key'] if bare else f'{_host(site) or site.get("name")}/{p["key"]}',
+              p['key'], p.get('name') or '')
+        for site, p in found
+    ]  # fmt: skip
+
+
+def scope_name(scope: str) -> str:
+    site, key = _split(scope)
+    return f'{key} · {site}' if site else key
+
+
+def _kind(link, site, project) -> str:
+    """`Task` if the project has it, else its first type that is not a subtask; `Task` when
+    the server cannot say."""
+    try:
+        reply = _deferred(link, _TYPES, {'cloudId': site['id'], 'projectIdOrKey': project})
+    except TrackerError:
+        return _KIND
+    kinds = [t for t in _listed(reply, 'issueTypes', 'values') if not t.get('subtask')]
+    names = [str(t.get('name') or '') for t in kinds if t.get('name')]
+    return next((n for n in names if n.lower() == _KIND.lower()), names[0] if names else _KIND)
+
+
 def _create(link, args):
     site = _site(link)
+    if not args.get('issueType'):
+        args = {**args, 'issueType': _kind(link, site, args['projectKey'])}
     made = _data(link.call(('createJiraIssue',), {'cloudId': site['id'], **args}))
     if not isinstance(made, dict):
         raise TrackerError(f'Jira answered without a ticket key: {str(made)[:200]}')
@@ -88,7 +194,7 @@ def _create(link, args):
 
 
 def create(link, scope, kind, title, body):
-    return _create(link, {'projectKey': _split(scope)[1], 'issueType': kind or 'Task',
+    return _create(link, {'projectKey': _split(scope)[1], 'issueType': kind,
                           'summary': title, 'description': with_footer(body)})  # fmt: skip
 
 
@@ -108,6 +214,7 @@ def comment(link, key, body):
 TRACKER = Tracker(
     id='jira',
     name='Jira',
+    noun='Jira ticket',
     needs='mcp',
     preset='atlassian',
     scope_label='Jira project key',
@@ -118,4 +225,6 @@ TRACKER = Tracker(
     create=create,
     create_child=create_child,
     comment=comment,
+    scopes=scopes,
+    scope_name=scope_name,
 )

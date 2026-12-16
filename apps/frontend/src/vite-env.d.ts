@@ -105,7 +105,8 @@ interface VaricBridge {
   // than contract 20; 'endpoint' and 'endpointRun' need 21, 'teamHarnesses' 22. 'slack' (the
   // Cloud Slack connection's status) answers an error on an older shell: the page says so.
   // 'serverNetwork' (Settings › About, admins): an error on an older shell or for a non-admin.
-  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages' | 'slack' | 'serverNetwork',
+  // 'naming' (Settings › Branches & PRs) needs 23; `workspace.role` is the person's there.
+  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages' | 'slack' | 'serverNetwork' | 'naming',
     id?: string, after?: number) => Promise<{
     signedIn: boolean
     rows?: unknown[]
@@ -113,7 +114,7 @@ interface VaricBridge {
     error?: string
     at?: string
     /** The hosted workspace the team's rows are of (aiKeys, endpoint). */
-    workspace?: { id: number; name: string }
+    workspace?: { id: number; name: string; role?: string }
   }>
   // Who the app is signed in to the Varic server as (utils/cloudAccount.ts), or null when the
   // server cannot be asked. Three strings; the sign-in itself never leaves the shell.
@@ -127,8 +128,9 @@ interface VaricBridge {
   // rides here), its model server (`team-server-*`, with its token) and its default harness
   // (`team-harness-*`). The shell builds each request from a fixed table (apps/desktop/lib/
   // cloudkeys.js, cloudchat.js); `error` is the server's own refusal, or the shell's sentence;
-  // `harness_set`: the harness a first team connect chose. Absent on a shell older than this page.
-  cloudProjectWrite?: (change: import('./utils/cloudProjects').CloudChange) => Promise<{ ok: boolean; error?: string; status?: number; agents?: boolean; harness_set?: string; data?: { id: string; synced?: string[]; title?: string } }>
+  // `harness_set`: the harness a first team connect chose; `field`: the naming input a refused
+  // save is about. Absent on a shell older than this page.
+  cloudProjectWrite?: (change: import('./utils/cloudProjects').CloudChange) => Promise<{ ok: boolean; error?: string; status?: number; agents?: boolean; harness_set?: string; field?: string; data?: { id: string; synced?: string[]; title?: string } }>
   // Fires when the user comes back from the hosted side, or signs in or out there.
   // Returns an unsubscribe fn.
   onCloudChanged: (cb: () => void) => () => void

@@ -163,5 +163,13 @@ class WorkspaceNamingIn(Schema):
     agents_create_issues: bool = True
 
 
+class IssueTrackerFillIn(Schema):
+    """The New-workstream dialog's one question, answered: the tracker and where its new
+    tickets go. Stored only while the workspace has none (`trackers.fill_empty`)."""
+
+    tracker: str
+    scope: str = ''
+
+
 class StreamIssueIn(Schema):
     issue_key: str

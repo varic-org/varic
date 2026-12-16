@@ -57,6 +57,7 @@ def comment(link, key, body):
 TRACKER = Tracker(
     id='github_issues',
     name='GitHub Issues',
+    noun='GitHub issue',
     needs='github',
     preset='',
     scope_label='Repository',

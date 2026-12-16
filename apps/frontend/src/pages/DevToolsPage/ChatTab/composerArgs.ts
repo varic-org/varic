@@ -86,7 +86,14 @@ interface ComposerProps {
   councilLoading: boolean
   handleInvokeDevConsul: () => void
   extracting: boolean
+  /** Extract tickets, or open the latest reply's unbuilt plan (ChatTab decides which). */
   handleExtractTickets: () => void
+  /** At least one assistant reply has finished — Extract has something to read. */
+  hasExchange: boolean
+  /** The latest exchange already became a ticket draft or tickets: Extract stops leading. */
+  alreadyExtracted: boolean
+  /** The latest reply is an unbuilt plan: the button opens its pane instead. */
+  opensPlan: boolean
   stopReady: boolean
   handleStop: (e: { detail: number }) => void
   sendHovered: boolean
@@ -161,7 +168,8 @@ export type AttachStripArgs = Pick<ComposerProps,
 export interface ComposerCardArgs extends Pick<ComposerProps,
   'loading' | 'conversationId' | 'isFocused' | 'setIsFocused' | 'input' | 'setInput' |
   'isRecording' | 'isTranscribing' | 'committedTextRef' | 'handleSend' | 'councilLoading' |
-  'handleInvokeDevConsul' | 'extracting' | 'handleExtractTickets' | 'stopReady' |
+  'handleInvokeDevConsul' | 'extracting' | 'handleExtractTickets' | 'hasExchange' |
+  'alreadyExtracted' | 'opensPlan' | 'stopReady' |
   'handleStop' | 'sendHovered' | 'setSendHovered' | 'sendActive' | 'setSendActive' |
   'showAttach' | 'attachPolicy' | 'onAddFiles' | 'dropActive' | 'setDropActive' | 'micError' |
   'handleToggleRecording' | 'micHovered' | 'setMicHovered' | 'chatSources' |

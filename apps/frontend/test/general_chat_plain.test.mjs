@@ -125,16 +125,19 @@ test('the stream blank screen keeps the words it had', () => {
 // ── 3. extract + consul ──────────────────────────────────────────────────────────
 
 test('Ask the consul and Extract tickets are a stream affordance only', () => {
+  // The consul stays in the "+" menu; Extract tickets is a visible button beside Send
+  // (composerActions.tsx). Each sits under its own nearest `!isGeneral &&` guard in the
+  // toolbar, which is what decides whether General renders it.
   const card = chat('composerCard.tsx')
-  for (const label of ["'Ask the consul'", "'Extract tickets'"]) {
+  for (const label of ["'Ask the consul'", '<ExtractTicketsButton']) {
     const at = card.indexOf(label)
     assert.notEqual(at, -1, `composerCard.tsx no longer offers "${label}" — a stream keeps both`)
-    // The item and its sibling live inside ONE `!isGeneral &&` block; the nearest guard
-    // above the label is what decides whether General renders it.
     const guard = card.lastIndexOf('!isGeneral', at)
     assert.notEqual(guard, -1, `"${label}" is not scoped — General still renders it`)
-    assert.ok(at - guard < 1400, `"${label}" is too far from its !isGeneral guard to be inside it`)
+    assert.ok(at - guard < 400, `"${label}" is too far from its !isGeneral guard to be inside it`)
   }
+  assert.match(chat('composerActions.tsx'), /'Extract tickets'/,
+    'the Extract tickets button lost its visible text')
 })
 
 test('General never renders the consul or extract status strings', () => {

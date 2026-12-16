@@ -16,8 +16,9 @@ from .models import IssueFingerprint
 
 OFF = 'Agents may not create tickets in this workspace (Workspace settings › Branches & PRs).'
 NO_TRACKER = (
-    'No ticket tracker that creates tickets is connected and chosen in Workspace settings › '
-    'Branches & PRs.'
+    'No ticket tracker that creates tickets is connected — connect Jira, Linear or GitHub in '
+    'Integrations (or pick one in Workspace settings › Branches & PRs when several are '
+    'connected).'
 )
 
 
@@ -42,6 +43,10 @@ def file(
     if why := refusal(project, workspace, repo):
         raise TrackerError(why)
     t, scope = trackers.chosen(project, workspace, repo)
+    if not scope:
+        scope = trackers.ensure_scope(t, project, workspace, repo)
+    if not scope:
+        raise TrackerError(trackers.unknown_scope(t))
     fingerprint = (fingerprint or '').strip()[:200]
     claim = None
     if fingerprint and workspace:

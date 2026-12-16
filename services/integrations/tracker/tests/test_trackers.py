@@ -1,4 +1,4 @@
-"""Issue trackers: one file each, four operations at most, mapped onto each vendor's real
+"""Issue trackers: one file each, five operations at most, mapped onto each vendor's real
 tools, and nothing anywhere that searches a tracker or changes an issue's status.
 
     cd services && python -m unittest integrations.tracker.tests.test_trackers -v
@@ -12,7 +12,14 @@ from pathlib import Path
 
 from integrations.mcp import preset_ids
 from integrations.tracker import OPS, Tracker, TrackerError, tracker_for, tracker_ids, trackers
-from integrations.tracker._fakes import SITE, FakeGithub, jira_server, linear_server
+from integrations.tracker._fakes import (
+    SITE,
+    FakeGithub,
+    jira_projects,
+    jira_server,
+    jira_types,
+    linear_server,
+)
 from integrations.tracker.base import CREATED_BY, Issue
 
 _SERVICES = Path(__file__).resolve().parents[3]
@@ -20,12 +27,14 @@ _FOLDER = Path(__file__).resolve().parents[1]
 
 
 class RegistryContract(unittest.TestCase):
-    def test_every_tracker_is_a_file_and_offers_only_the_four_operations(self):
+    def test_every_tracker_is_a_file_and_offers_only_the_five_operations(self):
         self.assertEqual(tracker_ids(), ['github_issues', 'jira', 'linear'])
+        self.assertEqual(OPS, ('get', 'create', 'create_child', 'comment', 'scopes'))
         for t in trackers().values():
             self.assertIsInstance(t, Tracker)
             self.assertTrue(set(t.ops()) <= set(OPS))
             self.assertIn('get', t.ops())
+            self.assertTrue(t.noun, t.id)
 
     def test_an_mcp_tracker_rides_a_preset_that_exists(self):
         for t in trackers().values():
@@ -105,6 +114,55 @@ class JiraOps(unittest.TestCase):
         self.assertEqual(
             (args['parent'], args['issueType'], args['projectKey']), ('UF-5', 'Subtask', 'UF')
         )
+
+    def test_scopes_lists_projects_per_site_and_never_sends_a_search_string(self):
+        # v1 servers' name (v2 renamed it `listJiraProjects`, the fake's default).
+        listing = (('cloudId', 'searchString'), lambda a: jira_projects('UF', 'OPS'))
+        link = jira_server(getVisibleJiraProjects=listing, listJiraProjects=None)
+        listed = self.jira.scopes(link)
+        self.assertEqual([(s.value, s.key, s.name) for s in listed],
+                         [('UF', 'UF', 'UF web'), ('OPS', 'OPS', 'OPS web')])  # fmt: skip
+        self.assertEqual(link.calls[-1], ('getVisibleJiraProjects', {'cloudId': 'cloud-1'}))
+        other = {'cloudId': 'cloud-2', 'url': 'https://beta.atlassian.net', 'name': 'Beta'}
+        two = jira_server(
+            getAccessibleAtlassianResources=((), [SITE, other]),
+            listJiraProjects=(('cloudId', 'searchString'), jira_projects('KAN')),
+        )  # fmt: skip
+        listed = self.jira.scopes(two)
+        self.assertEqual([s.value for s in listed], ['acme/KAN', 'beta/KAN'])
+        self.assertEqual(
+            [self.jira.scope_name(s.value) for s in listed], ['KAN · acme', 'KAN · beta']
+        )
+        self.assertEqual(self.jira.scope_name('KAN'), 'KAN')
+        self.assertEqual([n for n, _ in two.calls if n != 'getAccessibleAtlassianResources'],
+                         ['listJiraProjects', 'listJiraProjects'])  # fmt: skip
+        for _, args in link.calls + two.calls:
+            self.assertNotIn('searchString', args)
+
+    def test_create_uses_task_or_the_first_non_subtask_type(self):
+        def made(types):
+            link = jira_server(
+                listJiraProjectIssueTypesMetadata=(('cloudId', 'projectIdOrKey'), types)
+            )
+            self.jira.create(link, 'UF', '', 'Login fix', '')
+            return link.calls[-1][1]['issueType']
+
+        self.assertEqual(made(jira_types('Bug', 'Task')), 'Task')
+        self.assertEqual(made(jira_types('Sub-task*', 'Story', 'Bug')), 'Story')
+        self.assertEqual(made(lambda a: RuntimeError('down')), 'Task')
+        old = jira_server(  # a v1 server: the pre-rename name
+            listJiraProjectIssueTypesMetadata=None,
+            getJiraProjectIssueTypesMetadata=(('cloudId', 'projectIdOrKey'), jira_types('Bug')),
+        )
+        self.jira.create(old, 'UF', '', 't', '')
+        self.assertEqual(old.calls[-1][1]['issueType'], 'Bug')
+        # v2's plain endpoint may defer both (not "Primary"): no tool → Task, no error.
+        bare = jira_server(listJiraProjectIssueTypesMetadata=None)
+        self.jira.create(bare, 'UF', '', 't', '')
+        self.assertEqual(bare.calls[-1][1]['issueType'], 'Task')
+        typed = jira_server()
+        self.jira.create(typed, 'UF', 'Bug', 't', '')
+        self.assertEqual([n for n, _ in typed.calls if 'Metadata' in n], [])
 
     def test_comment_uses_the_v2_tool_and_falls_back_to_v1s_name(self):
         link = jira_server()
@@ -227,6 +285,150 @@ class GithubOps(unittest.TestCase):
             self.gh.get(link, 'GH-1')
         with self.assertRaisesRegex(TrackerError, 'GH-42'):
             self.gh.get(link, '42')
+
+
+class JiraListing(unittest.TestCase):
+    jira = tracker_for('jira')
+
+    def test_a_deferred_tool_is_reached_on_the_all_tools_address(self):
+        wide = jira_server(
+            listJiraProjectIssueTypesMetadata=(('cloudId', 'projectIdOrKey'), jira_types('Bug'))
+        )
+        plain = jira_server(wide, listJiraProjects=None, listJiraProjectIssueTypesMetadata=None)
+        self.assertEqual([s.value for s in self.jira.scopes(plain)], ['UF'])
+        self.jira.create(plain, 'UF', '', 't', '')
+        self.assertEqual(plain.calls[-1][1]['issueType'], 'Bug')
+        self.assertEqual(set(plain.widened_with), {'tools=all'})
+        self.assertEqual([n for n, _ in wide.calls],
+                         ['listJiraProjects', 'listJiraProjectIssueTypesMetadata'])  # fmt: skip
+
+    def test_an_unreachable_all_tools_address_is_a_tracker_error_and_create_still_works(self):
+        plain = jira_server(listJiraProjects=None, listJiraProjectIssueTypesMetadata=None)
+        with self.assertRaisesRegex(TrackerError, 'could not be reached'):
+            self.jira.scopes(plain)
+        self.assertEqual(self.jira.create(plain, 'UF', '', 't', '').kind, 'Task')
+
+    def test_pages_are_followed_bounded_and_asked_at_a_size(self):
+        def paged(last_after, same=False):
+            def answer(a):
+                start = 0 if same else a.get('startAt', 0)
+                keys = [f'P{i}' for i in range(start, start + 50)]
+                return {'values': [{'key': k} for k in keys], 'isLast': start >= last_after}
+
+            return jira_server(listJiraProjects=(('cloudId', 'maxResults', 'startAt'), answer))
+
+        link = paged(50)
+        self.assertEqual(len(self.jira.scopes(link)), 100)
+        sent = [a for n, a in link.calls if n == 'listJiraProjects']
+        self.assertEqual(sent, [{'cloudId': 'cloud-1', 'maxResults': 50},
+                                {'cloudId': 'cloud-1', 'maxResults': 50, 'startAt': 50}])  # fmt: skip
+        endless = paged(10**6)
+        self.assertEqual(len(self.jira.scopes(endless)), 250)
+        ignored = paged(10**6, same=True)  # a server that ignores startAt
+        self.assertEqual(len(self.jira.scopes(ignored)), 50)
+        self.assertEqual(sum(n == 'listJiraProjects' for n, _ in ignored.calls), 2)
+        token = jira_server(listJiraProjects=(('cloudId', 'nextPageToken'), lambda a: (
+            {'values': [{'key': 'B'}]} if a.get('nextPageToken') == 't2'
+            else {'values': [{'key': 'A'}], 'nextPageToken': 't2'})))  # fmt: skip
+        self.assertEqual([s.value for s in self.jira.scopes(token)], ['A', 'B'])
+
+    def test_one_failing_site_is_skipped_and_keys_stay_bare_when_they_name_their_site(self):
+        beta = {'cloudId': 'cloud-2', 'url': 'https://beta.atlassian.net', 'name': 'beta'}
+
+        def two(failing, keys):
+            def answer(a):
+                return RuntimeError('403') if a['cloudId'] == failing else jira_projects(*keys)
+
+            return jira_server(
+                getAccessibleAtlassianResources=((), [SITE, beta]),
+                listJiraProjects=(('cloudId',), answer),
+            )
+
+        self.assertEqual([s.value for s in self.jira.scopes(two('cloud-2', ['KAN']))], ['KAN'])
+        self.assertEqual([s.value for s in self.jira.scopes(two('cloud-1', ['KAN']))], ['beta/KAN'])
+        everywhere = jira_server(
+            getAccessibleAtlassianResources=((), [SITE, beta]),
+            listJiraProjects=(('cloudId',), RuntimeError('403')),
+        )
+        with self.assertRaisesRegex(TrackerError, '403'):
+            self.jira.scopes(everywhere)
+
+
+class JiraWire(unittest.TestCase):
+    """Atlassian's v2 endpoint over the REAL client: the plain address defers the listing
+    (not "Primary"); the same address with `?tools=all` lists it."""
+
+    def test_a_deferred_listing_is_found_on_the_all_tools_address(self):
+        url, stop = _atlassian_stub()
+        self.addCleanup(stop)
+        jira = tracker_for('jira')
+        with jira.link(
+            {'source': {'name': 'Jira', 'url': url, 'transport': 'http'}}, '', 6.0
+        ) as link:
+            self.assertNotIn('listJiraProjects', link.tools())
+            self.assertEqual([(s.value, s.name) for s in jira.scopes(link)], [('KAN', 'Kanban')])
+            self.assertEqual(jira.create(link, 'KAN', '', 'Login fix', 'b').key, 'KAN-1')
+        self.assertEqual(_STUB_SEEN, [('list', {'cloudId': 'cloud-1', 'maxResults': 50}),
+                                      ('create', 'Story')])  # fmt: skip
+
+
+_STUB_SEEN = []
+
+
+def _atlassian_stub():
+    import contextlib
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+    from mcp.server.fastmcp import FastMCP
+    from starlette.applications import Starlette
+
+    plain, full = FastMCP('atl'), FastMCP('atl')
+    for srv in (plain, full):
+
+        @srv.tool()
+        def getAccessibleAtlassianResources() -> str:
+            return json.dumps({'data': {'resources': [{**SITE, 'cloudId': 'cloud-1'}]}})
+
+        @srv.tool()
+        def createJiraIssue(cloudId: str, projectKey: str, issueType: str, summary: str) -> dict:
+            _STUB_SEEN.append(('create', issueType))
+            return {'id': '1', 'key': f'{projectKey}-1'}
+
+    @full.tool()
+    def listJiraProjects(cloudId: str, maxResults: int = 0, searchString: str = '') -> dict:
+        _STUB_SEEN.append(('list', {'cloudId': cloudId, 'maxResults': maxResults}))
+        return {'values': [{'key': 'KAN', 'name': 'Kanban'}], 'isLast': True}
+
+    @full.tool()
+    def listJiraProjectIssueTypesMetadata(cloudId: str, projectIdOrKey: str) -> dict:
+        return jira_types('Subtask*', 'Story')
+
+    apps = plain.streamable_http_app(), full.streamable_http_app()
+
+    @contextlib.asynccontextmanager
+    async def both(_app):
+        async with plain.session_manager.run(), full.session_manager.run():
+            yield
+
+    life = Starlette(lifespan=both)
+
+    async def app(scope, receive, send):
+        if scope['type'] != 'http':
+            return await life(scope, receive, send)
+        return await apps[b'tools=all' in scope['query_string']](scope, receive, send)
+
+    _STUB_SEEN.clear()
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level='error'))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+    return f'http://127.0.0.1:{port}/mcp', lambda: setattr(server, 'should_exit', True)
 
 
 @unittest.skipUnless(os.environ.get('VARIC_TRACKER_LIVE'), 'live proof: set VARIC_TRACKER_LIVE=1')

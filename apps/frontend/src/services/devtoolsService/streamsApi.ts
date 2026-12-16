@@ -26,9 +26,14 @@ export const streamsApi = {
   getIssueTracker: (projectId: number): Promise<IssueTrackerAnswer> =>
     api.get('/api/devtools/issue-tracker/', { params: { project_id: projectId } })
       .then(r => r.data as IssueTrackerAnswer),
-  // The branch the New-workstream dialog would mint now. A bad key is a 422 {detail, field}.
-  previewStreamBranch: (projectId: number, name: string, issueKey: string, targetBranch: string, signal?: AbortSignal): Promise<{ branch: string }> =>
-    api.post('/api/devtools/branch-preview/', { name, issue_key: issueKey, target_branch: targetBranch },
+  // The dialog's one question answered: stored only while the workspace has none (else 409).
+  fillIssueTracker: (projectId: number, tracker: string, scope: string): Promise<void> =>
+    api.post('/api/devtools/issue-tracker/', { tracker, scope }, { params: { project_id: projectId } })
+      .then(() => undefined),
+  // The branch the New-workstream dialog would mint now; `createIssue`: a ticket will be created,
+  // shown where its key goes as `<ticket_id>`. A bad key is a 422 {detail, field}.
+  previewStreamBranch: (projectId: number, name: string, issueKey: string, targetBranch: string, createIssue: boolean, signal?: AbortSignal): Promise<{ branch: string }> =>
+    api.post('/api/devtools/branch-preview/', { name, issue_key: issueKey, target_branch: targetBranch, create_issue: createIssue },
       { params: { project_id: projectId }, signal }).then(r => r.data as { branch: string }),
   // A workstream's one implementing issue. The branch is never renamed by a link.
   linkStreamIssue: (streamId: number, issueKey: string, projectId: number): Promise<Stream> =>

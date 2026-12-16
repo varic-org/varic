@@ -33,7 +33,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core import checks
 
-SHELL_CONTRACT_VERSION = 22
+SHELL_CONTRACT_VERSION = 23
 EXTENSION_CONTRACT = 1
 
 #: `1.5`, `1.5.2`, `1.5.2-rc.1`, `1.5.2+build`: what `parse` accepts.

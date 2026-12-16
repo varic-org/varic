@@ -85,6 +85,9 @@ test('the mixed lists hand back to the app\'s own page, signed in too', () => {
     ['/devtools?tab=settings&section=providers&add=team', null],
     ['/devtools?tab=settings&section=intelligence', null],
     ['/devtools?tab=settings&section=members', null],
+    // Branches & PRs is the app's own page too (it edits the hosted workspace through the shell),
+    // but a hosted link to it is the hosted page's to show: the same workspace either way.
+    ['/devtools?tab=settings&section=naming', null],
     ['/devtools?project_id=3&tab=agents', null],
     ['/devtools?project_id=3&tab=settings', null],
     ['/devtools?tab=skills', null],

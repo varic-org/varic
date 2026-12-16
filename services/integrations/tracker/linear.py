@@ -50,6 +50,7 @@ def comment(link, key, body):
 TRACKER = Tracker(
     id='linear',
     name='Linear',
+    noun='Linear issue',
     needs='mcp',
     preset='linear',
     scope_label='Linear team',

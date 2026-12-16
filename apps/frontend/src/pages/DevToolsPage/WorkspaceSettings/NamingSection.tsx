@@ -2,7 +2,8 @@
 // every project in the workspace names its work with (a project only inherits them), the
 // ticket link pattern, the "Require a ticket key" rule, the ticket tracker, and the
 // server-rendered dry-run. Two columns when there is room: what you edit on the left, what
-// you get on the right, kept in view while you type.
+// you get on the right, kept in view while you type. Read and saved where `source` says (the
+// hosted workspace's on the desktop app signed in to a Varic server); read-only for a non-admin.
 //
 // NOTHING about the template language is written here: the placeholders are the
 // server's own defaults, the chips and their meanings are its `variables[]`, and every
@@ -20,8 +21,8 @@ import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react
 import { useSearchParams } from 'react-router-dom'
 import type { MutableRefObject, ReactNode } from 'react'
 import { Box, Button, Code, Field, Flex, Grid, HelpPopover, Input, Text, Tooltip } from '@varic/ui'
-import { devtoolsService } from '../../../services'
 import type { NamingPreview, NamingTemplates, NamingVariable } from '../../../services/devtoolsService'
+import type { NamingSource } from './namingSource'
 import { NamingPreviewCard } from './NamingPreviewCard'
 import { ISSUE_KEYS_FOCUS, IssueKeyRule } from './IssueKeyRule'
 import { IssueTracker } from './IssueTracker'
@@ -135,8 +136,8 @@ function VariablesHelp({ variables }: { variables: NamingVariable[] }) {
 }
 
 interface NamingSectionProps {
-  workspaceId: number
-  workspaceName: string
+  /** Where it is read, previewed and saved; null = still loading. */
+  source: NamingSource | null
   /** null = still loading. '' is a real value: inherit varic's default. */
   saved: NamingTemplates | null
   // The in-progress edits live in the PARENT, not here. This pane is unmounted by the
@@ -145,10 +146,11 @@ interface NamingSectionProps {
   // half-written template while the pane was still saying "unsaved changes".
   draft: NamingTemplates | null
   setDraft: (next: NamingTemplates) => void
-  onSaved: (saved: NamingTemplates) => void
+  /** `from`: the source it was saved to, so a save that lands after a switch is not shown as the new one's. */
+  onSaved: (saved: NamingTemplates, from: NamingSource) => void
 }
 
-function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingSectionProps) {
+function NamingSection({ source, saved, draft, setDraft, onSaved }: NamingSectionProps) {
   const [preview, setPreview] = useState<NamingPreview | null>(null)
   const [previewDown, setPreviewDown] = useState(false)
   const [previewing, setPreviewing] = useState(false)
@@ -203,7 +205,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
   // saying so". Locally the round trip is single-digit milliseconds, so dimming on every
   // burst made the card pulse under a type-pause-type rhythm while reporting nothing.
   useEffect(() => {
-    if (branch === null || prTitle === null) return
+    if (!source || branch === null || prTitle === null) return
     let live = true
     let dimTimer: ReturnType<typeof setTimeout> | null = null
     const controller = new AbortController()
@@ -213,7 +215,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
     }
     const timer = setTimeout(() => {
       dimTimer = setTimeout(() => { if (live) setPreviewing(true) }, PREVIEW_DIM_AFTER_MS)
-      devtoolsService.previewNaming(workspaceId, branch, prTitle, commit ?? '', controller.signal)
+      source.preview(branch, prTitle, commit ?? '', controller.signal)
         .then(p => settle(() => { setPreview(p); setPreviewDown(false) }))
         // Unreachable is degraded, never blocking: the pane says so and the save is
         // untouched.
@@ -225,20 +227,22 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
       if (dimTimer) clearTimeout(dimTimer)
       controller.abort()
     }
-  }, [workspaceId, branch, prTitle, commit])
+  }, [source, branch, prTitle, commit])
 
   const loading = current === null
+  const readOnly = !!source?.readOnly
+  const locked = loading || saving || readOnly
   const dirty = !loading && namingDirty(saved, current)
 
   const handleSave = useCallback(() => {
-    if (!dirty || !current) return
+    if (!dirty || !current || !source || readOnly) return
     setSaving(true)
     setRefusal(null)
-    devtoolsService.saveNaming(workspaceId, current)
+    source.save(current)
       .then(next => {
         // The templates land whether or not this pane is still mounted — they live in the
         // parent now, and the save succeeded either way.
-        onSaved(next)
+        onSaved(next, source)
         if (!aliveRef.current) return
         setShowSaved(true)
         if (savedTimer.current) clearTimeout(savedTimer.current)
@@ -246,7 +250,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
       })
       .catch((e: unknown) => { if (aliveRef.current) setRefusal(saveRefusal(e)) })
       .finally(() => { if (aliveRef.current) setSaving(false) })
-  }, [dirty, current, workspaceId, onSaved])
+  }, [dirty, current, source, readOnly, onSaved])
 
   const edit = (field: NamingField) => (value: string) => {
     typedRef.current = true
@@ -286,7 +290,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
             issue_key_pattern={current.issue_key_pattern}
             issue_key_required_in={current.issue_key_required_in}
             suggestion={suggestionOf(current)}
-            disabled={saving}
+            disabled={saving || readOnly}
             patternError={fieldError('issue_key_pattern', refusal, null)}
             placesError={fieldError('issue_key_required_in', refusal, null)}
             focus={search.get('focus') === ISSUE_KEYS_FOCUS}
@@ -299,7 +303,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
           helperText="Plain text plus any of the variables below. Empty means varic names it."
           placeholder={preview?.defaults.branch ?? ''}
           value={branch ?? ''}
-          disabled={loading || saving}
+          disabled={locked}
           errorText={branchError}
           variables={variablesFor(variables, 'branch_template')}
           inputRef={branchRef}
@@ -314,7 +318,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
           helperText="Plain text plus the same variables. Empty means varic titles it."
           placeholder={preview?.defaults.pr_title ?? ''}
           value={prTitle ?? ''}
-          disabled={loading || saving}
+          disabled={locked}
           errorText={titleError}
           variables={variablesFor(variables, 'pr_title_template')}
           inputRef={titleRef}
@@ -329,7 +333,7 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
           helperText="How each commit varic writes begins; its summary follows. Empty means varic's own."
           placeholder={preview?.defaults.commit ?? ''}
           value={commit ?? ''}
-          disabled={loading || saving}
+          disabled={locked}
           errorText={commitError}
           variables={variablesFor(variables, 'commit_template')}
           inputRef={commitRef}
@@ -346,13 +350,19 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
           </Box>
         )}
 
-        <Flex align="center" gap="14px" mt="20px">
-          <Button variant="solid" onClick={handleSave} disabled={!dirty || saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-          {dirty && !saving && <Text textStyle="bodySmall" color="accent.solid">unsaved changes</Text>}
-          {showSaved && <Text textStyle="bodySmall" color="success.solid">Saved ✓</Text>}
-        </Flex>
+        {readOnly ? (
+          <Text role="note" textStyle="bodySmall" color="fg.muted" mt="20px">
+            Only an admin of this workspace can change how its work is named.
+          </Text>
+        ) : (
+          <Flex align="center" gap="14px" mt="20px">
+            <Button variant="solid" onClick={handleSave} disabled={!dirty || saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+            {dirty && !saving && <Text textStyle="bodySmall" color="accent.solid">unsaved changes</Text>}
+            {showSaved && <Text textStyle="bodySmall" color="success.solid">Saved ✓</Text>}
+          </Flex>
+        )}
       </Box>
 
       <Box minW="0" position={{ lg: 'sticky' }} top="0">
@@ -370,7 +380,8 @@ function NamingSection({ workspaceId, saved, draft, setDraft, onSaved }: NamingS
             issue_tracker_scope={current.issue_tracker_scope}
             agents_create_issues={current.agents_create_issues}
             trackers={current.trackers ?? []}
-            disabled={loading || saving}
+            effective={current.effective}
+            disabled={locked}
             trackerError={fieldError('issue_tracker', refusal, null)}
             scopeError={fieldError('issue_tracker_scope', refusal, null)}
             onChange={fields => { typedRef.current = true; setRefusal(null); patch(fields) }}

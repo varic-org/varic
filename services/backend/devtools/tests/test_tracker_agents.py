@@ -131,6 +131,19 @@ class CreateIssueNode(Case):
         self.assertEqual(session.base_branch, 'fix/UF-77-fix-login')
         self.assertEqual(issue_keys.key_of(session), 'UF-77')
 
+    def test_the_node_files_in_the_detected_tracker_with_nothing_chosen(self):
+        self.ws.issue_tracker, self.ws.issue_tracker_scope = '', ''
+        self.ws.save()
+        run = self.run_graph(
+            [{'id': 'start', 'type': 'trigger', 'config': {}},
+             {'id': 'file', 'type': 'create_issue', 'config': {'cfg': {'title': 'Login 500s'}}}],
+            [{'source': 'start', 'target': 'file'}],
+        )  # fmt: skip
+        self.assertEqual(NodeRun.objects.get(run=run, node_id='file').outputs['key'], 'UF-77')
+        self.assertEqual(dict(self.server.calls)['createJiraIssue']['projectKey'], 'UF')
+        self.ws.refresh_from_db()
+        self.assertEqual((self.ws.issue_tracker, self.ws.issue_tracker_scope), ('jira', 'UF'))
+
     def test_switched_off_the_node_fails_by_name(self):
         self.ws.agents_create_issues = False
         self.ws.save()
