@@ -11,10 +11,6 @@ const { identityFor, laneNames, resolveEnvironment } = require('../lib/environme
 // Write lib/build-config.generated.js (gitignored) from the build env: the packaged app is
 // launched from Finder with a stripped env, so what the build knows must travel in a file.
 function bakeBuildConfig(libDir, env = process.env) {
-  // The shared voice/feedback token the app's server presents to the hosted one when it
-  // forwards in-app feedback. Extractable from the shipped app by design (casual-abuse
-  // guard, not a real secret). Empty → feedback from this build is refused by hosted.
-  const voiceToken = env.VOICE_TOKEN || '';
   // Which hosted server the shipped app talks to (cloud projects, the update feeds). A
   // packaged build cannot read an env var, so this is the ONLY channel — and it is a
   // HARD requirement, not a default: guessing would mean shipping customers at
@@ -35,6 +31,12 @@ function bakeBuildConfig(libDir, env = process.env) {
   // Throws on an unknown name AND on a lane whose host is not in the build env: the
   // resolved row is what gets baked, because the shipped app cannot resolve a name.
   const lane = resolveEnvironment(laneName, env);
+  // The shared voice/feedback token the app's server presents to the hosted one when it
+  // forwards in-app feedback. Extractable from the shipped app by design (casual-abuse
+  // guard, not a real secret). Empty → feedback from this build is refused by hosted.
+  // Only a build WITH a default server bakes one: it is that server's token, sent nowhere
+  // else. A build with none (production asks on first launch) would only publish it.
+  const voiceToken = lane.apiUrl ? (env.VOICE_TOKEN || '') : '';
   // The bundle id, for the MDM read (lib/buildconfig.js `readAppId`): the shipped package.json
   // has no `build` key left to read it from.
   const { appId } = identityFor(lane.env);
@@ -177,6 +179,8 @@ exports.default = async function beforePack() {
   console.log(`==> Baked environment: ${env} (API ${apiUrl || 'none (asks on first launch)'})`);
   if (voiceToken) {
     console.log('==> Baked voice token into lib/build-config.generated.js');
+  } else if (!apiUrl) {
+    console.log('==> No voice token baked: this build has no default server to present it to.');
   } else {
     console.warn('⚠  VOICE_TOKEN unset — baked an EMPTY voice token. In-app feedback from this build '
       + 'will be refused by the hosted server. Set VOICE_TOKEN to fix.');

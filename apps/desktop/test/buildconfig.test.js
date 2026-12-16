@@ -78,6 +78,17 @@ test('bakeBuildConfig bakes production with no server: the app asks on first lau
   assert.ok(src.includes("(API ${apiUrl || 'none (asks on first launch)'})"), 'the build log says the app has no server');
 });
 
+test('bakeBuildConfig bakes NO voice token into a build with no default server', () => {
+  // 1.0.16's public app carried the token it was given; it had no server to send it to.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-prod-tok-'));
+  const { out, voiceToken } = bakeBuildConfig(dir, {
+    VOICE_TOKEN: 'tok-must-not-ship', VARIC_ENV: 'production', VARIC_LANE_PRODUCTION_OTA_BASE: 'https://example.test/desktop/prod',
+  });
+  assert.equal(voiceToken, '');
+  assert.equal(require(out).voiceToken, '');
+  assert.ok(!fs.readFileSync(out, 'utf8').includes('tok-must-not-ship'));
+});
+
 test('bakeBuildConfig REFUSES a lane whose host is not in the build env', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-nohost-'));
   assert.throws(() => bakeBuildConfig(dir, { VARIC_ENV: 'uat' }), /VARIC_LANE_UAT_API_URL/);
