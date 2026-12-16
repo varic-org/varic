@@ -26,8 +26,14 @@ export interface CatalogPreset {
   token_help: string
   search: string
   /** How it may be connected, first offered first: 'oauth' (sign in on the vendor's own
-   *  page) and/or 'token'. */
+   *  page) and/or 'token'; or ['none'] — the customer's own server, which takes no credential
+   *  (`url` is then '' and the token_* fields are ''). */
   auth_modes: string[]
+  /** The empty address field's placeholder when `url` is '' — the shape of the person's own
+   *  server's address. */
+  address_placeholder: string
+  /** One line the model reads beside the server's own description. Not shown on screen. */
+  guide: string
 }
 
 /** An issue tracker Varic reads and creates issues in (`integrations.tracker`). It works

@@ -72,14 +72,18 @@ def source_line(source, instructions=''):
     The server's own words win — the `instructions` it returned from `initialize`, first
     line — because the honest answer to "what is this source" comes from the source. A
     server that said nothing falls back to what the person named it in Integrations, with
-    its preset when the row carries one. No new field, no new UI.
+    its preset when the row carries one. A preset with a `guide` — how its tools want to be
+    called — has it appended either way (`integrations.mcp.guide_for`).
     """
-    for line in (instructions or '').strip().splitlines():
-        if line.strip():
-            return line.strip()
-    name = (source.get('name') or '').strip() or 'source'
-    preset = str(source.get('preset') or source.get('integration') or '').strip()
-    return f'{name} ({preset})' if preset else name
+    from integrations.mcp import guide_for
+
+    line = next((x.strip() for x in (instructions or '').splitlines() if x.strip()), '')
+    if not line:
+        name = (source.get('name') or '').strip() or 'source'
+        preset = str(source.get('preset') or source.get('integration') or '').strip()
+        line = f'{name} ({preset})' if preset else name
+    guide = guide_for(source.get('preset'))
+    return f'{line} — {guide}' if guide else line
 
 
 def _destructive(spec):

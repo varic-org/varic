@@ -70,3 +70,18 @@ export function tokenProblem(preset: CatalogPreset, token: string): string {
 export function tokenHelp(preset: CatalogPreset): string {
   return `${preset.token_help} Stored as a secret and never shown again.`
 }
+
+/** Whether the preset's form asks for a token: not for the customer's own server, which takes
+ *  no credential (`auth_modes: ['none']` — CubeAPM). Asking anyway would refuse every Save. */
+export function takesToken(preset: CatalogPreset): boolean {
+  return !preset.auth_modes?.includes('none')
+}
+
+/** What the form says when the server did not answer before Save: the reason as the backend
+ *  gave it, then the one fix that is ours to name — where Varic runs, or the allowlist. */
+export function reachProblem(host: string, reason: string): string {
+  const why = reason.trim().replace(/[.\s]+$/, '')
+  return `Varic couldn’t reach ${host}${why ? `: ${why}` : ''}. If it is on a private network `
+    + 'or VPN, run Varic on a machine inside it, or ask your admin to add its IP to the private '
+    + 'network allowlist.'
+}

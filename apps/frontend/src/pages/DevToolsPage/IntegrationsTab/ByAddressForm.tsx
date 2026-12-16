@@ -10,12 +10,17 @@
 // headers box is replaced by ONE token field, and the preset composes the header the token
 // travels in (`presetHeaders`). Every word of that comes from the catalog — this file names
 // no vendor. Without a preset it is exactly the form it was.
+//
+// A PRESET THAT TAKES NO CREDENTIAL (`auth_modes: ['none']` — the customer's own server, CubeAPM)
+// arrives with an empty address and no token field, and Save first asks the backend to reach
+// it (`onReach`): such a server usually sits on a private network, and a row saved for one
+// Varic cannot reach would read "Saved" and fail on the first step that asks it.
 import { useState } from 'react'
 import { Box, Button, Field, Flex, Input, PasswordInput, Text, Textarea, VendorMark } from '@varic/ui'
 import { ChevronLeft } from '@varic/ui/icons'
 import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
 import { addressProblem, addressWarning, probesBeforeSave } from './byAddress'
-import { presetHeaders, tokenHelp, tokenProblem } from './browse'
+import { presetHeaders, reachProblem, takesToken, tokenHelp, tokenProblem } from './browse'
 
 export interface ByAddressFormProps {
   /** `Project.execution_mode === 'local'` — whether this project's RUNS happen on this
@@ -42,6 +47,9 @@ export interface ByAddressFormProps {
   onProbe?: (url: string) => Promise<boolean>
   /** Connect with sign-in, offered in place of the headers box when the probe said so. */
   onConnect?: (name: string, url: string) => void
+  /** Asked before a no-credential preset saves: does the server answer, and with how many
+   *  tools? Not reached keeps the form open with the reason. */
+  onReach?: (url: string) => Promise<{ reached: boolean, tools: number, reason: string }>
 }
 
 function hostOf(url: string): string {
@@ -50,8 +58,9 @@ function hostOf(url: string): string {
 
 export function ByAddressForm({
   runsOnThisMachine, busy, error, preset = null, onStartBlank, onBack, onCancel, onSubmit,
-  embedded = false, onProbe, onConnect,
+  embedded = false, onProbe, onConnect, onReach,
 }: ByAddressFormProps) {
+  const tokenField = Boolean(preset && takesToken(preset))
   const [name, setName] = useState(preset?.name ?? '')
   const [url, setUrl] = useState(preset?.url ?? '')
   const [headers, setHeaders] = useState('')
@@ -92,9 +101,16 @@ export function ByAddressForm({
     // because the server wants one, and a row saved without it reads "Saved" and then fails
     // on the first step that asks it. One with a line break inside it is refused too — it
     // would be cut at the break and fail the same way, one step later.
-    const badToken = preset ? tokenProblem(preset, token) : ''
+    const badToken = tokenField ? tokenProblem(preset!, token) : ''
     setTokenMissing(badToken)
     if (!cleanName || badUrl || badToken) return
+    if (preset && !tokenField && onReach) {
+      setProbing(true)
+      const got = await onReach(cleanUrl)
+        .catch(() => ({ reached: false, tools: 0, reason: 'the check itself failed — try again' }))
+      setProbing(false)
+      if (!got.reached) { setUrlError(reachProblem(hostOf(cleanUrl), got.reason)); return }
+    }
     if (signIn && onConnect) { onConnect(cleanName, cleanUrl); return }
     if (onProbe && probesBeforeSave(Boolean(preset), headers, Boolean(onConnect))) {
       setProbing(true)
@@ -102,7 +118,7 @@ export function ByAddressForm({
       setProbing(false)
       if (asks) { setSignIn(true); return }
     }
-    onSubmit(cleanName, cleanUrl, preset ? presetHeaders(preset, token) : headers, preset?.id ?? '')
+    onSubmit(cleanName, cleanUrl, tokenField ? presetHeaders(preset!, token) : preset ? '' : headers, preset?.id ?? '')
   }
 
   return (
@@ -144,7 +160,7 @@ export function ByAddressForm({
         <Field label="Address" errorText={urlError} invalid={Boolean(urlError)} required
           helperText={preset?.address_help}>
           <Input value={url} onChange={e => changeUrl(e.target.value)} disabled={busy}
-            placeholder="https://logs.acme.com/mcp" autoComplete="off" spellCheck={false}
+            placeholder={preset?.address_placeholder || 'https://logs.acme.com/mcp'} autoComplete="off" spellCheck={false}
             w="100%" />
         </Field>
         {warning && (
@@ -152,7 +168,7 @@ export function ByAddressForm({
             {warning}
           </Text>
         )}
-        {preset ? (
+        {preset && !tokenField ? null : preset ? (
           // ONE field, where the headers box was. The preset knows which header the token
           // travels in and what precedes it; the person only has to have the token.
           <Field label={preset.token_label} errorText={tokenMissing} invalid={Boolean(tokenMissing)}

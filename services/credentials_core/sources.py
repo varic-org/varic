@@ -27,7 +27,7 @@ import json
 import re
 
 from . import urlguard
-from .provenance import AUTH, OAUTH
+from .provenance import AUTH, OAUTH, PRESET
 from .state import EXPIRED, USABLE, row_state
 
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
@@ -261,15 +261,19 @@ def resolve_sources(rows, execution_mode, selected=None):
             gap = {'name': name, 'reason': problem}
             not_reached.append({**gap, 'id': str(row.get('id'))} if signed_in else gap)
             continue
-        sources.append(
-            {
-                'id': str(row.get('id')),
-                'name': name,
-                'transport': transport,
-                'url': url,
-                'auth': {'mode': 'oauth' if signed_in else 'headers', 'headers': headers},
-            }
-        )
+        source = {
+            'id': str(row.get('id')),
+            'name': name,
+            'transport': transport,
+            'url': url,
+            'auth': {'mode': 'oauth' if signed_in else 'headers', 'headers': headers},
+        }
+        # The preset a row was saved from rides along only when there is one, so the runtime
+        # can add that preset's `guide` to the server's line (`llm_core.sources.source_line`).
+        preset = cfg.get(PRESET)
+        if isinstance(preset, str) and preset:
+            source['preset'] = preset
+        sources.append(source)
     for rid in sorted((selected or set()) - matched, key=_id_order):
         not_reached.append({'name': f'source #{rid}', 'reason': 'not a connection of this project'})
     return sources, not_reached

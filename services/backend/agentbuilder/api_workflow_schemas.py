@@ -166,6 +166,16 @@ class SignInProbeIn(Schema):
     url: str
 
 
+class ReachIn(Schema):
+    url: str
+
+
+class ReachOut(Schema):
+    reached: bool
+    tools: int = 0  # how many tools the server listed
+    reason: str = ''  # why it was not reached, in the guard's or the session's own words
+
+
 class ResolveConflictIn(Schema):
     """R293's answer: which of two conflicting credentials the user keeps.
 

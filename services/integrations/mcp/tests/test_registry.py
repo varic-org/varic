@@ -83,7 +83,16 @@ class Facts(unittest.TestCase):
             p = preset_for(preset_id)
             with self.subTest(preset=preset_id):
                 self.assertEqual(p.id, preset_id)
-                for field in ('name', 'blurb', 'url', 'token_label', 'token_header', 'token_help'):
+                self.assertTrue(p.name and p.blurb and p.address_help)
+                if 'none' in p.auth_modes:
+                    # The person's own server: no vendor address, no credential to ask for.
+                    self.assertEqual(p.auth_modes, ('none',))
+                    self.assertEqual(p.url, '')
+                    self.assertTrue(p.address_placeholder.startswith(('http://', 'https://')))
+                    for field in ('token_label', 'token_header', 'token_prefix', 'token_help'):
+                        self.assertEqual(getattr(p, field), '', field)
+                    continue
+                for field in ('url', 'token_label', 'token_header', 'token_help'):
                     self.assertTrue(getattr(p, field), field)
                 self.assertTrue(p.url.startswith('https://'), p.url)
                 # The prefix is glued straight onto the token, so its trailing space is data.
@@ -93,6 +102,27 @@ class Facts(unittest.TestCase):
                 # Browse lowercases the query and matches words; the key must already be that.
                 self.assertEqual(p.search, p.search.lower().strip())
                 self.assertIn(preset_id, p.search.split())
+
+    def test_search_words_hold_for_a_no_credential_preset_too(self):
+        for preset_id in preset_ids():
+            p = preset_for(preset_id)
+            with self.subTest(preset=preset_id):
+                self.assertEqual(p.search, p.search.lower().strip())
+                self.assertIn(preset_id, p.search.split())
+
+    def test_cubeapm_is_the_customers_own_server_and_takes_no_credential(self):
+        # docs.cubeapm.com/mcp-server: http://<host>:3140/mcp, no auth, read-only tools.
+        from integrations.mcp import cubeapm
+
+        p = cubeapm.PRESET
+        self.assertIs(preset_for('cubeapm'), p)
+        self.assertEqual(p.auth_modes, ('none',))
+        self.assertEqual(p.url, '')
+        self.assertTrue(p.address_placeholder.endswith(':3140/mcp'))
+        # Where it usually lives decides whether it is reachable: the field says so.
+        self.assertIn('allowlist', p.address_help)
+        for word in ('LogsQL', 'PromQL', 'time range'):
+            self.assertIn(word, p.guide)
 
     def test_sentry_uses_its_own_bearer_scheme(self):
         # Sentry's docs: `Authorization: Sentry-Bearer <token>`; plain Bearer is their OAuth.

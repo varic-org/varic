@@ -1,0 +1,19 @@
+<!--
+  CubeAPM logomark, monochrome, normalised onto a 24x24 viewBox.
+  Source: https://cubeapm.com/wp-content/uploads/2025/07/cubeapm-logo.svg
+  Retrieved: 2026-12-16
+
+  The logo in cubeapm.com's own header (<svg viewBox="0 0 185 45">): the cube mark is its first
+  two paths, the outline and the centre square, both fill #0F62E6; the rest is the CUBEAPM
+  wordmark and was not taken. The two subpaths are joined into one path and uniformly scaled
+  from the 45x45 square they sit in into 0 0 24 24 (scale 24/45). Their only commands are
+  M/H/V/Z, so every coordinate maps exactly (43.59375 -> 23.25, 26.71875 -> 14.25, ...); the
+  two "close back to the start" moves before Z (V43.5938, V18.2812) are folded into Z.
+  Tint: #0F62E6 is CubeAPM's own blue; dark mode uses #3D82F0, a lighter shade for headroom
+  on near-black (3.52:1 -> 5.1:1).
+
+  THIS FILE IS THE ORIGINAL. The inline copy in
+  packages/ui/src/components/vendorMarks/cubeapm.ts is asserted character-identical to the
+  path data below by apps/frontend/test/vendor_marks.test.mjs.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M23.25 23.25H0.75V0.75H23.25V14.25H18.75V5.25H5.25V18.75H23.25ZM9.75 9.75H14.25V14.25H9.75Z"/></svg>

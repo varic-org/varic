@@ -45,6 +45,13 @@ class WhatCountsAsASource(unittest.TestCase):
         self.assertEqual(sources[0]['id'], '1')
         self.assertEqual(not_reached, [])
 
+    def test_the_preset_a_row_was_saved_from_rides_along_and_a_plain_row_has_none(self):
+        # The runtime adds that preset's `guide` to the server's line (`source_line`).
+        cfg = {'transport': 'http', 'url': 'http://10.0.0.5:3140/mcp', 'preset': 'cubeapm'}
+        sources, _ = resolve_sources([_row(public_config=cfg)], LOCAL)
+        self.assertEqual(sources[0]['preset'], 'cubeapm')
+        self.assertNotIn('preset', resolve_sources([_row()], LOCAL)[0][0])
+
     def test_a_connection_with_no_address_is_not_a_source_and_not_a_failure(self):
         rows = [
             _row(integration='slack', name='acme workspace', public_config={'team_id': 'T1'}),

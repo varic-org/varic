@@ -133,8 +133,14 @@ def main():
                 r[0]
                 for r in rows('SELECT name FROM django_migrations WHERE app = ? ORDER BY id', app)
             ]
-            target = names[-steps - 1] if len(names) > steps else 'zero'
-            back = manage('migrate', app, target, '--noinput')
+            # Row order is not graph order: behind a merge migration, the row `steps` back can
+            # be one parent while the other stays applied (0199 merging two 0198s undid only
+            # two). Step further back until `steps` of this app's migrations really are undone.
+            for back_by in range(steps, len(names) + 1):
+                target = names[-back_by - 1] if len(names) > back_by else 'zero'
+                back = manage('migrate', app, target, '--noinput')
+                if back.returncode or sum(a == app for a, _ in before - applied()) >= steps:
+                    break
             base.check(
                 f'{app}: migrated back {steps} to {target}',
                 back.returncode == 0,

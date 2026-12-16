@@ -28,6 +28,8 @@ SENTRY = {
     'search': 'sentry errors issues',
     # Sign-in first, a pasted token second: the screen offers them in this order.
     'auth_modes': ['oauth', 'token'],
+    'address_placeholder': '',
+    'guide': '',
 }
 
 

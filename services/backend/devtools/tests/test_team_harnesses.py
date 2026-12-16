@@ -168,9 +168,9 @@ class TeamDefault(_Team):
         mine = DevToolsHarness.objects.create(id='a' * 32, name='Admins', owner=self.owner,
             worker_model=GATEWAY, review_model=GATEWAY, agent_models={'bughunter': GATEWAY})  # fmt: skip
         type(self.ws).objects.filter(pk=self.ws.pk).update(harness=mine)
-        import_module('devtools.migrations.0190_harness_workspace').defaults_become_team_harnesses(
-            apps, None
-        )
+        import_module(
+            'devtools.migrations.0200_harness_defaults_to_team'
+        ).defaults_become_team_harnesses(apps, None)
         self.ws.refresh_from_db()
         ours = self.ws.harness
         self.assertEqual(

@@ -22,3 +22,13 @@ def preset_for(preset_id: str) -> Preset | None:
 
 def preset_ids() -> list[str]:
     return list(presets())
+
+
+def guide_for(preset_id) -> str:
+    """The preset's ONE line on how to ask its server well (CubeAPM: LogsQL, PromQL, a time
+    range) — what `llm_core.sources.source_line` ADDS to the server's own words, never puts in
+    their place. '' for no preset, an unknown one, or one with nothing to add."""
+    if not isinstance(preset_id, str) or not preset_id:
+        return ''
+    preset = preset_for(preset_id)
+    return preset.guide if preset is not None else ''

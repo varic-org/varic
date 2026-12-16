@@ -136,3 +136,25 @@ test('the blank-token error and the help name the field by the preset\'s own lab
   assert.equal(B.tokenHelp(SENTRY),
     'Sentry → Settings → Auth Tokens. Needs org:read and project:read. Stored as a secret and never shown again.')
 })
+
+// ── the customer's own server: no credential, reached before Save ────────────────
+
+const CUBEAPM = {
+  ...SENTRY, id: 'cubeapm', name: 'CubeAPM', url: '', address_placeholder: 'http://cubeapm.internal:3140/mcp',
+  token_label: '', token_header: '', token_prefix: '', token_help: '', auth_modes: ['none'],
+}
+
+test('only a preset marked none skips the token field', () => {
+  assert.equal(B.takesToken(CUBEAPM), false)
+  assert.equal(B.takesToken({ ...SENTRY, auth_modes: ['oauth', 'token'] }), true)
+  assert.equal(B.takesToken({ ...SENTRY, auth_modes: ['token'] }), true)
+  // An older catalog with no auth_modes is the token form it always was.
+  assert.equal(B.takesToken(SENTRY), true)
+})
+
+test('an unreached server names the host, its reason once, and where the fix lives', () => {
+  const got = B.reachProblem('10.0.0.5:3140', 'connection refused.')
+  assert.ok(got.startsWith('Varic couldn’t reach 10.0.0.5:3140: connection refused. If it is on a private network'))
+  assert.match(got, /private network allowlist\.$/)
+  assert.ok(B.reachProblem('h', '').startsWith('Varic couldn’t reach h. If'))
+})

@@ -74,6 +74,12 @@ export const connectionService = {
     q.set('resumed', '1')
     return `${BASE}/oauth/callback/?${q.toString()}`
   },
+  /** Whether the server at `url` answers this backend — dialled the way a step dials it,
+   *  with no headers — and how many tools it listed; `reason` is why not. */
+  reach: (url: string): Promise<{ reached: boolean, tools: number, reason: string }> =>
+    api.post(`${BASE}/address/reach/`, { url }).then(r => ({
+      reached: Boolean(r.data?.reached), tools: Number(r.data?.tools) || 0, reason: String(r.data?.reason || ''),
+    })),
   /** Whether the server at `url` asks for a sign-in rather than headers. */
   signInProbe: (url: string): Promise<boolean> =>
     api.post(`${BASE}/oauth/probe/`, { url }).then(r => Boolean(r.data?.needs_oauth)),

@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react'
 import { Box, Button, Flex, Grid, Input, Modal, ModalBody, Text, VendorMark } from '@varic/ui'
 import { Search } from '@varic/ui/icons'
 import type { Connection } from '../../../services/connectionTypes'
-import type { ConnectionScope } from '../../../services/connectionService'
+import { connectionService, type ConnectionScope } from '../../../services/connectionService'
 import { fetchIntegrationsCatalog } from '../../../services/integrationsCatalog'
 import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
 import { ByAddressForm } from './ByAddressForm'
@@ -124,6 +124,7 @@ export function BrowseDialog({
             onStartBlank={() => setPane({ kind: 'form', preset: null })}
             onCancel={onClose}
             onSubmit={onInstallByAddress}
+            onReach={connectionService.reach}
           />
         ) : (
           <Box>
