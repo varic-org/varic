@@ -123,6 +123,14 @@ class SetupModelsTest(TestCase):
         self.assertNotIn('llm_token', out)
         self.assertEqual(out['setup_model'], 'gpt-5.6-terra')
         self.assertNotIn('setup_stronger', out)
+        self.assertIsNone(out['setup_window'])  # a catalog model's window rides the catalog
+
+    def test_a_gateway_models_window_from_its_listing_is_handed_to_the_box(self):
+        from unittest import mock
+
+        with mock.patch('devtools.provider_models.context', return_value=1048576) as ctx:
+            self.assertEqual(setup_models.window_for('openrouter/zz-vendor/zz-model'), 1048576)
+        ctx.assert_called_once_with('openrouter/zz-vendor/zz-model')
 
     def test_the_cloud_checklist_names_the_vendor_the_project_builds_with(self):
         from unittest import mock

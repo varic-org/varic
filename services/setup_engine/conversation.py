@@ -76,6 +76,7 @@ class Conversation:
         codex_auth: str = '',
         base_urls: dict | None = None,
         endpoint: dict | None = None,
+        window: int | None = None,
         on_event=None,
         env: dict | None = None,
         machine=None,
@@ -111,6 +112,8 @@ class Conversation:
         self.base_urls = dict(base_urls or {})
         #: The project's own server as the plane hands it over (`owned_runner`), or {}.
         self.endpoint = dict(endpoint or {})
+        #: The model's window from a gateway's listing (`setup_models.window_for`), or None.
+        self.window = window
         self.env = dict(env or {})
         self.redactor = Redactor()
         self.redactor.seed(self.env)
@@ -379,6 +382,7 @@ class Conversation:
             base_urls=self.base_urls,
             endpoint=self.endpoint,
             cancel=self.cancel,
+            window=self.window,
         )
         return True
 

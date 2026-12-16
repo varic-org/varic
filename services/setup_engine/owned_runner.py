@@ -26,6 +26,8 @@ import types
 
 #: Model rounds one turn may take before it is ended with what it has.
 MAX_ROUNDS = 80
+#: Times one turn re-fits itself after the server said the request was too long for it.
+REFITS = 3
 #: What a trimmed tool result is replaced with when the window runs short.
 TRIMMED = '[earlier output trimmed to fit the model window]'
 
@@ -65,6 +67,19 @@ def _read(name: str, args: dict, root: str) -> str:
     )
 
 
+def refit(exc, window, refits: int):
+    """The window to fit the next try into, after `exc`; None when it was not the server
+    refusing a too-long request, it named no window, or this turn has re-fitted enough. The
+    server's own number wins over one Varic did not know or got wrong; already at it, the
+    server counts denser than Varic's estimate, so aim a quarter lower."""
+    from llm_core import budget
+
+    said = budget.said_window(exc)
+    if refits >= REFITS or said is None or not budget.is_overflow(exc):
+        return None
+    return said if window is None or window > said else int(window * 0.75)
+
+
 def _trim(messages: list) -> bool:
     """Replace the oldest untrimmed tool result with a stub; False when none is left."""
     for message in messages:
@@ -78,8 +93,12 @@ def _trim(messages: list) -> bool:
 class OwnedRunner:
     """`run_turn` as `RunnerSession` calls it, over the shell (`sources`) and the read tools."""
 
-    def __init__(self, endpoint=None, cancel=None, *, provider='endpoint', key='', relay=''):
+    def __init__(
+        self, endpoint=None, cancel=None, *, provider='endpoint', key='', relay='', window=None
+    ):
         self.endpoint = dict(endpoint or {})
+        #: The model's window as Varic was told it (a gateway's listing), or None.
+        self.window = window if isinstance(window, int) and window > 0 else None
         self.cancel = cancel
         self.provider = provider
         self.key = key
@@ -142,9 +161,11 @@ class OwnedRunner:
 
         base_url, key = self._target()
         on_server = self.provider == 'endpoint'
-        window = self.endpoint.get('window') if on_server else budget.window_for(model)
+        window = (
+            self.endpoint.get('window') if on_server else self.window or budget.window_for(model)
+        )
         messages = [{'role': 'user', 'content': prompt}]
-        reads, texts, asked = 0, [], False
+        reads, texts, asked, refits = 0, [], False, 0
         for _ in range(MAX_ROUNDS):
             if self._stopped():
                 break
@@ -157,22 +178,30 @@ class OwnedRunner:
                     break
             if refused:
                 raise vt.VendorRefused(self.provider, budget.NO_ROOM)
-            res = until_cancelled(
-                self.cancel,
-                functools.partial(
-                    _round,
+            try:
+                res = until_cancelled(
                     self.cancel,
-                    self.provider,
-                    model,
-                    key,
-                    messages,
-                    tools,
-                    system=system,
-                    max_tokens=max_tokens,
-                    base_url=base_url,
-                    timeout=600.0,
-                ),
-            )
+                    functools.partial(
+                        _round,
+                        self.cancel,
+                        self.provider,
+                        model,
+                        key,
+                        messages,
+                        tools,
+                        system=system,
+                        max_tokens=max_tokens,
+                        base_url=base_url,
+                        timeout=600.0,
+                    ),
+                )
+            except Exception as exc:
+                # Too long for the model: its oldest outputs go, to the window it named.
+                fitted = refit(exc, window, refits)
+                if fitted is None:
+                    raise
+                window, refits = fitted, refits + 1
+                continue
             if self._stopped():
                 break
             ids = [c['id'] for c in res.tool_calls]

@@ -178,6 +178,9 @@ class HostCredentialOut(Schema):
     #: `tool_support`, `window`), plus `base_url`/`token` where no relay stands between --
     #: under the LLM proxy a box dials `llm_base_urls['endpoint']` on `llm_token` instead.
     endpoint: dict = {}
+    #: The setup model's window from its gateway's listing (OpenRouter's `context_length`),
+    #: None where nobody said: the box's own loop trims to it before the gateway refuses.
+    setup_window: int | None = None
 
 
 class HostRunnerTokenOut(Schema):

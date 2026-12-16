@@ -155,6 +155,14 @@ def reaches_a_box(provider: str) -> bool:
     return not settings.VARIC_BOX_LLM_PROXY or provider in llm_tokens.PROXIED
 
 
+def window_for(model: str) -> int | None:
+    """The window a gateway's listing gives `model` (`provider_models.context`), or None:
+    a catalog model's is in the catalog the box carries, and a server's in its connect."""
+    from . import provider_models
+
+    return provider_models.context(model)
+
+
 def for_a_box(work, project) -> dict:
     """The model fields and the ONE credential a box is handed for a setup run of `project`:
     a job token for the writer's vendor and the proxy's address, or -- with the proxy off --
@@ -166,7 +174,7 @@ def for_a_box(work, project) -> dict:
 
     chosen = models_for(project)
     provider = chosen['provider']
-    out = {'setup_model': chosen['model']}
+    out = {'setup_model': chosen['model'], 'setup_window': window_for(chosen['model'])}
     if is_server(provider):
         out['endpoint'] = endpoint_for(project, with_address=not settings.VARIC_BOX_LLM_PROXY)
     if settings.VARIC_BOX_LLM_PROXY:

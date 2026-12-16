@@ -304,6 +304,17 @@ _PROMPT_SAID = re.compile(
 _SUM_SAID = re.compile(r'(\d+) \+ \d+ > (\d+)')
 
 
+def said_window(exc):
+    """The window a server named when it refused a request for not fitting it ("maximum
+    context length is 1048576 tokens"), or None where it named none."""
+    text = str(exc)
+    body = getattr(exc, 'body', None)
+    if isinstance(body, dict):
+        text += json.dumps(body, default=str)
+    found = _WINDOW_SAID.search(text)
+    return int(found.group(1)) if found else None
+
+
 def _prompt_alone_over(text):
     summed = _SUM_SAID.search(text)
     if summed:

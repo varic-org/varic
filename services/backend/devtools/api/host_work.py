@@ -160,6 +160,7 @@ def _here(host, project, *, secret: bool) -> dict:
 
         chosen = setup_models.models_for(project)
         out['setup_model'] = chosen['model']
+        out['setup_window'] = setup_models.window_for(chosen['model'])
         if chosen['provider'] == 'anthropic':
             token = subscription_token_for(project) if on_subscription else None
             out['oauth_token'] = token or ''

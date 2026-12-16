@@ -31,6 +31,7 @@ def open_session(
     base_urls=None,
     endpoint=None,
     cancel=None,
+    window=None,
 ):
     """The live agent session, on whichever runner carries `model`.
 
@@ -77,6 +78,7 @@ def open_session(
             provider=provider,
             key=(provider_keys or {}).get(provider) or '',
             relay=(base_urls or {}).get(provider) or '',
+            window=window,
         )
         runner_for = lambda m: runner  # noqa: E731
     elif dialect == 'codex':
@@ -106,5 +108,5 @@ def open_session(
         shell=shell,
         on_status=on_status,
         on_round=on_round,
-        window=(endpoint or {}).get('window') if dialect == 'endpoint' else None,
+        window=(endpoint or {}).get('window') if dialect == 'endpoint' else window,
     )

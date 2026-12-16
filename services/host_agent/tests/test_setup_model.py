@@ -98,6 +98,18 @@ class OnThisComputerTest(unittest.TestCase):
             spends = conversation_kwargs(cred, '/zz', where='the worker')
         self.assertEqual(spends['provider_keys'], {'openrouter': 'vjt_zz'})
         self.assertEqual(spends['base_urls'], {'openrouter': relay})
+        self.assertNotIn('window', spends)
+
+    def test_a_gateway_models_listed_window_reaches_the_conversation(self):
+        cred = {
+            'setup_model': 'openrouter/zz-vendor/zz-model',
+            'provider_keys': {'openrouter': 'zz-or'},
+            'setup_window': 1048576,
+        }
+        with _found():
+            self.assertEqual(conversation_kwargs(cred, '/zz')['window'], 1048576)
+            cred['setup_window'] = None
+            self.assertNotIn('window', conversation_kwargs(cred, '/zz'))
 
     def test_a_credential_naming_no_model_is_refused_never_claude(self):
         with _found('claude'), self.assertRaises(NotReady) as caught:

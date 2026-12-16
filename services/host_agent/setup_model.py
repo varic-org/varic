@@ -73,6 +73,10 @@ def conversation_kwargs(cred: dict, home: str, *, where: str = 'this computer') 
             )
         base = {provider: urls[provider]} if proxied else {}
         spends = {**out, 'provider_keys': {provider: key}, 'base_urls': base}
+        window = cred.get('setup_window')
+        if isinstance(window, int) and window > 0:
+            # A gateway model's window, from its listing: the owned loop trims to it.
+            spends['window'] = window
     if name and cli is None:
         raise NotReady(
             f'The {_NAMED[name]} CLI was not found on {where}, so setup cannot run. Reinstall '
