@@ -33,7 +33,7 @@ test('taken away, the view is kept: hidden on the window, its page still running
 });
 
 test('a kept view is put on the window ONCE: taken off and put back, it never draws again', async () => {
-  // Measured, Electron 33 on macOS: Skills, Projects, Skills left a blank window for good.
+  // Measured on Electron 33, macOS; still applied: Skills, Projects, Skills left a blank window for good.
   const { ctx, channels, page, views } = await opened();
   const moves = [];
   const { addChildView, removeChildView } = ctx.win.contentView;

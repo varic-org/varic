@@ -307,6 +307,9 @@ echo "    data:   <Electron userData>${VARIC_DEV_DATA_SUFFIX:--dev}-backend"
 echo "==> Launching varic (VARIC_BACKEND_PYTHON=$VARIC_BACKEND_PYTHON, lane=$VARIC_ENV)"
 
 cd "$HERE"
+# Since Electron 42 `npm ci` no longer downloads Electron itself; fetch it here (a no-op once
+# present) so a failed download is named before launch, not inside the app's output.
+npx --no-install install-electron || { echo "✗ dev: could not download Electron. Run: (cd $HERE && npx --no-install install-electron)" >&2; exit 1; }
 # EVERY terminal inside VS Code exports ELECTRON_RUN_AS_NODE=1, including the one an agent
 # runs in. Electron then executes main.js as plain Node, `require('electron').app` is
 # undefined, and the app dies on a stack trace that says nothing about the cause. The

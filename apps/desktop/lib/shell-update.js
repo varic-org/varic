@@ -14,6 +14,7 @@
 // UI), so it RAISES the ceiling — we refuse a contract DOWNGRADE instead (never
 // move the user to an older-contract shell) and accept newer contracts.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { verifyManifestSig: verifySig } = require('./signing');
@@ -57,6 +58,10 @@ function verifiedPlatformEntry(manifest, platform, pubKeyPem, lane) {
   if (!lane || !entry || typeof entry.url !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256)) return null;
   return verifySig(signedLanePlatformPayload(manifest, platform, entry, lane), entry.lane_sig, pubKeyPem) ? entry : null;
 }
+
+// The shell's Electron (45) runs on macOS 13 or later, Darwin 22: an older Mac keeps the shell it has.
+const MIN_DARWIN = 22;
+const macTooOld = (platform, osRelease) => String(platform).startsWith('macos-') && parseInt(osRelease, 10) < MIN_DARWIN;
 
 // A version past the server's own is never offered: the app updates only to what its server
 // runs. Pre-release suffixes are dropped for the comparison.
@@ -140,9 +145,11 @@ async function checkShellUpdateAvailable({
   pubKeyPath = DEFAULT_PUBKEY_PATH,
   pubKeyPem,
   fsImpl = fs,
+  osRelease = os.release(),
   fetchFn,
   lane,
 }) {
+  if (macTooOld(platform, osRelease)) return { available: false, reason: 'needs macOS 13 or later' };
   try {
     const res = await fetchFn(manifestUrl);
     if (!res || !res.ok) return { available: false, reason: `manifest fetch failed: ${res && res.status}` };
@@ -207,11 +214,12 @@ async function checkForShellUpdate({
   pubKeyPem,
   cacheDir,
   fsImpl = fs,
+  osRelease = os.release(),
   fetchFn,
   lane,
 }) {
   const gate = await checkShellUpdateAvailable({
-    manifestUrl, currentVersion, shellContractVersion, serverVersion, platform, pubKeyPath, pubKeyPem, fsImpl, fetchFn, lane,
+    manifestUrl, currentVersion, shellContractVersion, serverVersion, platform, pubKeyPath, pubKeyPem, fsImpl, osRelease, fetchFn, lane,
   });
   if (!gate.available) return { updated: false, reason: gate.reason };
   const { manifest, entry } = gate;

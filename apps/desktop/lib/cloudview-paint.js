@@ -4,7 +4,7 @@
 // NO BLINK. A view put over the window before its page has drawn is a white rectangle, then
 // the hosted page's first frame (dark, whatever the theme), then the page. So the view is
 // attached HIDDEN and shown once its page has rendered: loaded, and the app inside it has
-// mounted (`RENDERED`). A hidden view runs no animation frames (measured on Electron 33:
+// mounted (`RENDERED`). A hidden view runs no animation frames (measured on Electron 33, still applied:
 // requestAnimationFrame never fires while it is hidden or off the window), so what is DRAWN
 // is asked only after it is shown (`frames`) — and that is what the caller waits on, with its
 // own page still under the see-through view. Both are bounded: a page that never says so is

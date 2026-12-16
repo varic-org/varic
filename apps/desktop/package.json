@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "@electron/notarize": "^2.3.2",
-    "electron": "^33.4.11",
+    "electron": "45.7.0",
     "electron-builder": "^24.13.3"
   },
   "build": {
@@ -269,6 +269,8 @@
         "dmg"
       ],
       "category": "public.app-category.developer-tools",
+      "minimumSystemVersion": "13.0",
+      "notarize": false,
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",

@@ -22,7 +22,7 @@ cp .env.example .env                # gitignored; compose aborts without it
 key=$(openssl rand -base64 32 | tr '+/' '-_'); perl -pi -e "s|^CREDENTIAL_ENCRYPTION_KEY=\$|CREDENTIAL_ENCRYPTION_KEY=$key|" .env
 
 npm ci
-npm ci --prefix apps/desktop        # the desktop app is a standalone package
+npm ci --prefix apps/desktop        # the desktop app is a standalone package; dev.sh downloads Electron on first launch
 npm ci --prefix apps/extension      # so is the Chrome extension
 npm ci --prefix apps/docs           # and the docs site (only needed to work on the docs)
 pip install -r requirements-dev.txt # ruff, pinned — the pre-commit hook needs it

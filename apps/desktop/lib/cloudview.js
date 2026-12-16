@@ -30,12 +30,12 @@
 // HOW IT LOOKS (hidden until rendered, see-through, the local theme): lib/cloudview-paint.js.
 //
 // ONE VIEW PER WINDOW, KEPT, on its window from its build and never moved: a view put on a
-// window after its page ran never draws again (Electron 33, macOS: Skills, Projects, Skills
-// left a blank window). Taken away it is hidden, its page running; the next hosted page is
+// window after its page ran never draws again (measured on Electron 33, macOS, still applied:
+// Skills, Projects, Skills left a blank window). Taken away it is hidden, its page running; the next hosted page is
 // routed there in place (`inPlace`) and shown once rendered. A new view boots the hosted app
 // from nothing (measured 2–4 s blank on every Skills open); signed in, it is warmed first.
 // The see-through create wizard alone gets a view of its own: one that has shown an opaque
-// page keeps that colour behind a see-through one (measured, Electron 33, macOS).
+// page keeps that colour behind a see-through one (measured on Electron 33, macOS; still applied).
 //
 // SIGN IN FIRST (lib/cloudgate.js holds the rule). Until the hosted server says this profile
 // is signed in, the view IS the app: the hosted /login over the whole window, the local page

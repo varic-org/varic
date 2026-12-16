@@ -412,3 +412,32 @@ test('a UI lane signature never verifies as a shell one, and a sha256 must be on
   const bad = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: 'AA'.repeat(32) });
   assert.strictEqual(shell.verifiedPlatformEntry(bad, HOST, TEST_PUB_PEM, LANE), null);
 });
+
+// Electron 45 needs macOS 13 (Darwin 22): a Mac below that is never offered the new shell.
+test('checkShellUpdateAvailable: a Mac below macOS 13 is not offered the shell, and nothing is fetched', async () => {
+  let fetched = false;
+  const fetchFn = async () => { fetched = true; return { ok: false }; };
+  for (const osRelease of ['21.6.0', '20.6.0']) {
+    const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, platform: 'macos-arm64', osRelease, fetchFn, pubKeyPem: TEST_PUB_PEM, lane: LANE });
+    assert.deepStrictEqual(r, { available: false, reason: 'needs macOS 13 or later' });
+  }
+  const d = await checkForShellUpdate({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, platform: 'macos-x64', osRelease: '21.6.0', cacheDir: tmp(), fetchFn, pubKeyPem: TEST_PUB_PEM, lane: LANE });
+  assert.deepStrictEqual(d, { updated: false, reason: 'needs macOS 13 or later' });
+  assert.strictEqual(fetched, false);
+});
+
+test('checkShellUpdateAvailable: macOS 13 and later, and other systems on any release, are offered it', async () => {
+  const buf = Buffer.from('DMGBYTES');
+  for (const [platform, osRelease] of [['macos-arm64', '22.1.0'], ['macos-arm64', '25.5.0'], ['linux-x64', '5.15.0'], ['windows-x64', '10.0.19045']]) {
+    const m = signManifest({ shell_version: '0.2.0', contract_version: 1, url: DURL, sha256: sha(buf) }, [platform]);
+    const r = await shell.checkShellUpdateAvailable({ manifestUrl: MURL, currentVersion: '0.1.0', shellContractVersion: 1, platform, osRelease, fetchFn: fakeFetch(m, buf), pubKeyPem: TEST_PUB_PEM, lane: LANE });
+    assert.strictEqual(r.available, true, `${platform} ${osRelease}: ${r.reason}`);
+  }
+});
+
+test('the packaged Mac app declares macOS 13 as its minimum, and only scripts/notarize.js notarizes it', () => {
+  const { mac, afterSign } = require('../package.json').build;
+  assert.strictEqual(mac.minimumSystemVersion, '13.0');
+  assert.strictEqual(mac.notarize, false);
+  assert.strictEqual(afterSign, 'scripts/notarize.js');
+});
