@@ -15,6 +15,27 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.19 — 2026-12-16
+
+Hosted MongoDB, CubeAPM from your own network, and in-place updates on macOS
+
+### Added
+- Varic can run MongoDB's MCP server for you. A hosted MongoDB connection is read-only, and
+  Varic enforces that, not the prompt.
+- CubeAPM connects from your own network. Save checks that the endpoint answers before it
+  stores the connection.
+
+### Changed
+- Updating the desktop app on macOS replaces it in place and reopens it.
+- Setup fits its requests to the model's context window on any provider.
+- A project whose only Claude connection is an API key runs on that key.
+- A self-hosted server detects its public IP when `VARIC_PUBLIC_IP` is unset.
+- docs.varic.ai is open to search engines and AI crawlers, with one description everywhere.
+
+### Fixed
+- The upgrade that moves harness defaults to the team runs as its own migration step, so a
+  server applies it cleanly.
+
 ## 1.0.18 — 2026-12-16
 
 Everything in 1.0.17, which never reached production

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Varic",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Part of Varic, the shared AI workspace for your team: mark up a live page and Varic opens the pull request.",
   "icons": {
     "16": "icons/icon-16.png",
