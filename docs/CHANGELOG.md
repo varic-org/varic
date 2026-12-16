@@ -38,9 +38,6 @@ A public app that asks for your server, private hosts your server may reach, and
   whatever the list says.
 - Workspace owners and admins see that allowlist in About, with the servers' public IPs to give
   IT, and a warning on any plain-http address.
-- Test builds carry a build number (1.0.15-uat.1, -uat.2, …), so a version can be rebuilt and
-  tested many times before it ships. Servers install each build as its own release, so a
-  rollback steps back one build.
 
 ### Changed
 - The server images are built and signed by github.com/varic-org/varic from the release's tag,
