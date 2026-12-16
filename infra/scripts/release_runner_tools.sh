@@ -12,7 +12,8 @@
 #
 # Who needs what: sigstore/cosign-installer shells out to envsubst; verify_images.sh's cosign
 # reads ~/.docker/config.json, so its credsStore helper must resolve; pin.py runs
-# `docker buildx imagetools`; the feed upload uses rsync/ssh/zip; everything curl + python3.
+# `docker buildx imagetools`; the feed upload uses rsync 3 (the box's rrsync refuses macOS's
+# openrsync), ssh and zip; everything curl + python3.
 # node comes from actions/setup-node in the job itself. docs/RUNNER_SETUP.md, "Production runner".
 set -euo pipefail
 
@@ -22,6 +23,7 @@ BARE_PATH=/usr/bin:/bin:/usr/sbin:/sbin
 hint() {
   case "$1" in
     envsubst) echo 'brew install gettext' ;;
+    rsync-3) echo "brew install rsync — $(command -v rsync) is openrsync, which the box's rrsync refuses" ;;
     docker | docker-buildx) echo 'install Docker Desktop (its CLI and buildx are enough; it need not be running)' ;;
     docker-credential-*) echo "the helper ~/.docker/config.json's credsStore names — Docker Desktop ships it, or remove credsStore" ;;
     *) echo "install $1" ;;
@@ -39,12 +41,15 @@ check() {
   local d missing=() t helper
   while read -r d; do
     [ -n "$d" ] || continue
-    case ":$PATH:" in *":$d:"*) ;; *) PATH="$PATH:$d" ;; esac
-    # Appended, not prepended: what the runner already resolves keeps winning.
+    # Ahead of /usr/bin, as $GITHUB_PATH puts it for the job's later steps: Homebrew's rsync
+    # must win over macOS's openrsync.
+    case ":$PATH:" in *":$d:"*) ;; *) PATH="$d:$PATH" ;; esac
     [ -n "${GITHUB_PATH:-}" ] && echo "$d" >>"$GITHUB_PATH"
   done < <(extra_dirs)
   export PATH
   for t in "${TOOLS[@]}"; do command -v "$t" >/dev/null || missing+=("$t"); done
+  # macOS's /usr/bin/rsync is openrsync; the box's rrsync refuses its options.
+  if command -v rsync >/dev/null && rsync --version 2>&1 | grep -qi openrsync; then missing+=(rsync-3); fi
   if command -v docker >/dev/null; then
     docker buildx version >/dev/null 2>&1 || missing+=(docker-buildx)
     helper="$(python3 -c 'import json,os,sys
@@ -67,7 +72,9 @@ setup() {
     local brew
     brew="$(command -v brew || ls /opt/homebrew/bin/brew /usr/local/bin/brew 2>/dev/null | head -n1 || true)"
     [ -n "$brew" ] || { echo "Homebrew is missing: https://brew.sh" >&2; return 1; }
-    "$brew" list gettext >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 "$brew" install gettext
+    for f in gettext rsync; do
+      "$brew" list "$f" >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 "$brew" install "$f"
+    done
   fi
   # As the runner service will see it: bare PATH, then check's own additions.
   env -i HOME="$HOME" USER="${USER:-}" PATH="$BARE_PATH" bash "$0" check

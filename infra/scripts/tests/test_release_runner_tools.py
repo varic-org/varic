@@ -63,6 +63,15 @@ class Workflow(unittest.TestCase):
             else:
                 self.assertIn(CHECK, body, name)
 
+    def test_production_uploads_on_a_macos_host_check_first(self):
+        # 1.0.16's publish hit macOS's openrsync, which the box's rrsync refuses.
+        cond = "inputs.lane == 'production' && contains(vars.PRODUCTION_RUNNER, 'macOS')"
+        for name in ('deploy', 'publish-desktop'):
+            body = job(name)
+            check_at = body.index('bash .release-tools/' + CHECK.removeprefix('bash '))
+            self.assertLess(check_at, body.index('uses: ./.github/actions/release-tools'), name)
+            self.assertEqual(body.count(f'if: {cond}'), 2, name)
+
     def test_the_builds_wait_for_the_runner_check(self):
         build = job('build')
         self.assertIn('needs: [guard, runner]', build)
@@ -118,6 +127,28 @@ class Script(unittest.TestCase):
         _, added = self.run_check('')
         expected = [d for d in ('/opt/homebrew/bin', '/usr/local/bin') if os.path.isdir(d)]
         self.assertEqual(added, expected)
+
+    def test_openrsync_fails_naming_brew_rsync(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / 'bin').mkdir()
+            for name, out in (
+                ('envsubst', ''),
+                ('docker', ''),
+                ('rsync', 'openrsync: protocol version 29'),
+            ):
+                stub = tmp / 'bin' / name
+                stub.write_text(f'#!/bin/sh\necho "{out}"\n')
+                stub.chmod(0o755)
+            (tmp / 'bin/python3').symlink_to(sys.executable)
+            env = {'HOME': str(tmp), 'PATH': f'{tmp}/bin:/usr/bin:/bin'}
+            r = subprocess.run(
+                ['/bin/bash', str(SCRIPT), 'check'], env=env, capture_output=True, text=True
+            )
+        if 'rsync-3' not in r.stdout:  # a Homebrew rsync on this machine wins over the stub
+            self.skipTest('a real rsync 3 is ahead of the stub here')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('brew install rsync', r.stdout)
 
     def test_usage(self):
         r = subprocess.run(['/bin/bash', str(SCRIPT)], capture_output=True, text=True)
