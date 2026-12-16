@@ -6,6 +6,7 @@ import { GENERAL_PLACEHOLDER, MODE_PLACEHOLDERS, STREAM_PLACEHOLDER } from './mo
 import { HintRotator } from './composerHint'
 import { SourcesPicker } from './SourcesPicker'
 import { ExtractTicketsButton, renderSendControl } from './composerActions'
+import { ExtractCoach } from './ExtractCoach'
 import type { ComposerCardArgs } from './composerArgs'
 
 // Pull File objects out of a paste/drop DataTransfer, skipping non-file items.
@@ -260,6 +261,7 @@ function renderComposerCard({
         />
         {rotateHints && <HintRotator paused={isFocused} />}
 
+        <ExtractCoach show={!isGeneral && !!conversationId && hasExchange && !loading && !extracting} />
         {/* Toolbar strip: ONE line at every width. A size container, so a narrow chat (a plan
             pane open beside it) drops the Sources word, not Extract tickets' text. */}
         <Flex align="center" px="10px" py="6px" minH="38px" css={{ containerType: 'inline-size' }}>

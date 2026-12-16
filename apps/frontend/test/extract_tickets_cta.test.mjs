@@ -45,7 +45,7 @@ test('its name stays distinct from the plan pane, and unavailable stays focusabl
   const src = chat('composerActions.tsx')
   assert.match(src, /aria-label="Extract tickets from this conversation"/)
   assert.match(src, /aria-disabled=\{!available \|\| undefined\}/)
-  assert.match(src, /onClick=\{\(\) => \{ if \(available\) handleExtractTickets\(\) \}\}/)
+  assert.match(src, /onClick=\{\(\) => \{ if \(available\) \{ markExtractTipSeen\(\); handleExtractTickets\(\) \} \}\}/)
   assert.doesNotMatch(src.slice(src.indexOf('function ExtractTicketsButton')), /[^-]disabled=\{/,
     'HTML-disabled takes no hover or focus, so the tooltip saying why would be unreachable')
   assert.match(src, /const available = !!conversationId && hasExchange && !loading && !extracting/)
@@ -74,8 +74,8 @@ test('the coach is a one-time, per-device tip on the button', () => {
   assert.match(coach, /localStorage\.setItem\(KEY/)
   assert.match(coach, /Turn this chat into work/)
   assert.match(coach, />Got it</)
-  assert.match(coach, /<Popover\.Anchor/, 'the coach toggles on the button\'s own click again')
-  assert.match(chat('composerActions.tsx'), /<ExtractCoach show=\{available\}>/)
+  assert.match(chat('composerActions.tsx'), /if \(available\) \{ markExtractTipSeen\(\); handleExtractTickets\(\) \}/,
+    'pressing Extract tickets does not retire the tip')
 })
 
 test('a stream\'s empty screen names the three steps; General does not', () => {
@@ -91,7 +91,9 @@ test('a stopped or empty assistant row is not a finished reply; the coach waits 
   const idx = chat('index.tsx')
   assert.match(idx, /m\.content\?\.trim\(\) && !m\.trace\?\.stopped/, 'a stopped turn would count as a reply')
   const src = chat('composerActions.tsx')
-  assert.match(src, /<ExtractCoach show=\{available\}>/, 'the coach can point at an unavailable button')
+  assert.match(chat('composerCard.tsx'),
+    /<ExtractCoach show=\{!isGeneral && !!conversationId && hasExchange && !loading && !extracting\} \/>/,
+    'the tip can show while the button is unavailable, or in General')
   assert.match(src, /opensPlan \? 'Opens the plan/, 'the plan route has no tooltip of its own')
 })
 
@@ -103,4 +105,12 @@ test('a failed extract shows its error after the transcript, never in place of i
   assert.match(chat('index.tsx'), /buffer\?\.extractError\s*\n?\s*\? \[\.\.\.withDraft, \{ role: 'error'/)
   assert.match(chat('sendPipeline.ts'), /last\.role !== 'error' \|\| last\.fromExtract\) return null/,
     'an extract error offers Retry, which would resend the chat message instead')
+})
+
+test('the tip is a plain box in the composer, never a popover (menus and dialogs share that stack)', () => {
+  const src = chat('ExtractCoach.tsx')
+  assert.doesNotMatch(src, /Popover/, 'a popover tip closed the Workstream options menu and its Discard dialog in CI')
+  assert.match(src, /role="note"/)
+  const card = chat('composerCard.tsx')
+  assert.ok(card.indexOf('<ExtractCoach') < card.indexOf('Toolbar strip'), 'the tip is not above the toolbar')
 })

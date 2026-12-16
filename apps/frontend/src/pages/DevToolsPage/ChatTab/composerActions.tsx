@@ -1,7 +1,7 @@
 import { Box, Button, Tooltip } from '@varic/ui'
 import { ListChecks, SendHorizontal, Square } from '@varic/ui/icons'
 import { colors } from '../../../design-system'
-import { ExtractCoach } from './ExtractCoach'
+import { markExtractTipSeen } from './ExtractCoach'
 import type { ComposerCardArgs } from './composerArgs'
 
 // ─── The composer's right group ───────────────────────────────────────────────
@@ -101,35 +101,33 @@ function ExtractTicketsButton({
     : alreadyExtracted ? 'Tickets were already drafted from this reply'
     : 'Turn this conversation into tickets you review'
   return (
-    <ExtractCoach show={available}>
-      <Tooltip label={tip} placement="top">
-        <Button
-          variant={strong ? 'solid' : 'outline'}
-          onClick={() => { if (available) handleExtractTickets() }}
-          aria-label="Extract tickets from this conversation"
-          aria-disabled={!available || undefined}
-          aria-busy={extracting || undefined}
-          h="34px"
-          minH="34px"
-          px="12px"
-          gap="6px"
-          borderRadius="10px"
-          fontSize="13px"
-          flexShrink={0}
-          opacity={available ? 1 : 0.55}
-          cursor={available ? 'pointer' : 'not-allowed'}
-        >
-          {extracting ? (
-            <Box w="12px" h="12px" border="1.5px solid" borderColor="border.default"
-              borderTopColor="accent.solid" borderRadius="50%" animation="spin 0.7s linear infinite"
-              flexShrink={0} />
-          ) : (
-            <ListChecks size={14} />
-          )}
-          {extracting ? 'Extracting…' : 'Extract tickets'}
-        </Button>
-      </Tooltip>
-    </ExtractCoach>
+    <Tooltip label={tip} placement="top">
+      <Button
+        variant={strong ? 'solid' : 'outline'}
+        onClick={() => { if (available) { markExtractTipSeen(); handleExtractTickets() } }}
+        aria-label="Extract tickets from this conversation"
+        aria-disabled={!available || undefined}
+        aria-busy={extracting || undefined}
+        h="34px"
+        minH="34px"
+        px="12px"
+        gap="6px"
+        borderRadius="10px"
+        fontSize="13px"
+        flexShrink={0}
+        opacity={available ? 1 : 0.55}
+        cursor={available ? 'pointer' : 'not-allowed'}
+      >
+        {extracting ? (
+          <Box w="12px" h="12px" border="1.5px solid" borderColor="border.default"
+            borderTopColor="accent.solid" borderRadius="50%" animation="spin 0.7s linear infinite"
+            flexShrink={0} />
+        ) : (
+          <ListChecks size={14} />
+        )}
+        {extracting ? 'Extracting…' : 'Extract tickets'}
+      </Button>
+    </Tooltip>
   )
 }
 

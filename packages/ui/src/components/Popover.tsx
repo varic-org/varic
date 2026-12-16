@@ -37,13 +37,6 @@ export function PopoverTrigger(props: PopoverTriggerProps) {
   return <ChakraPopover.Trigger {...props} />
 }
 
-// Positions the content against an element that is not the trigger — a coach mark on a
-// control whose own click must do its own job, not toggle the popover.
-export type PopoverAnchorProps = ComponentProps<typeof ChakraPopover.Anchor>
-export function PopoverAnchor(props: PopoverAnchorProps) {
-  return <ChakraPopover.Anchor {...props} />
-}
-
 export type PopoverContentProps = ComponentProps<typeof ChakraPopover.Content>
 export function PopoverContent({ children, ...rest }: PopoverContentProps) {
   // null outside a modal → Portal falls back to document.body, unchanged.
@@ -60,5 +53,4 @@ export function PopoverContent({ children, ...rest }: PopoverContentProps) {
 }
 
 Popover.Trigger = PopoverTrigger
-Popover.Anchor = PopoverAnchor
 Popover.Content = PopoverContent
