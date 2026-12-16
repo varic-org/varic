@@ -28,6 +28,7 @@ from ..credresolve import (
     clear_one_secret,
     clear_secret,
     has_github,
+    own_keys,
     resolved_keys,
     subscription_token_for,
     team_workspace,
@@ -179,6 +180,21 @@ def put_credentials(request, project_id: int, data: CredentialWriteIn):
         or any(str(v or '').strip() for v in (data.provider_keys or {}).values())
     ):
         use_own_keys(project)
+    # A key or a plan, one or the other, is what Connect Claude offers. With no plan held the
+    # key is the project's only Claude connection, and the switch between the two (shown
+    # only while both are held) is not on screen: a project left on `subscription` would
+    # refuse every chat turn with "connect your subscription" beside an accepted key.
+    if (
+        (
+            str(getattr(data, WRITABLE[ANTHROPIC], None) or '').strip()
+            or _CLEAR_SUBSCRIPTION in (data.clear or [])
+        )
+        and project.model_access == Project.ModelAccess.SUBSCRIPTION
+        and subscription_token_for(project) is None
+        and ANTHROPIC in own_keys(project)
+    ):
+        core_credentials._set_model_access(project, Project.ModelAccess.API_KEY)
+        project.save(update_fields=['model_access'])
     # A Check now stamp speaks for the key it checked: a new or removed key has none yet.
     touched = {*(data.clear or []), *(str(n).strip().lower() for n in data.provider_keys or {})}
     touched |= {i for i, f in WRITABLE.items() if str(getattr(data, f, None) or '').strip()}
