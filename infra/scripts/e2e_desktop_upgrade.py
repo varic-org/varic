@@ -172,7 +172,9 @@ def main():
         undone = make_older()
         base.check(
             f'{len(undone)} migrations are pending again, across more than one app',
-            len(undone) >= sum(OLDER_BY.values()) and len({app for app, _ in undone}) > 1,
+            # Per app, not a count: stepping back past a merge migration leaves its sibling
+            # branch applied, so fewer than OLDER_BY's steps can come undone.
+            {app for app, _ in undone} == set(OLDER_BY),
             f'{sorted(undone)}',
         )
         older = applied()
