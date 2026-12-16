@@ -176,6 +176,8 @@ export interface MicProps {
   conversations: ConversationSummary[]
   /** Whose chats `conversations` holds; null until a list has landed. */
   conversationsFor: ChatScope | null
+  /** This scope's list is still being fetched: skeletons, never an empty-list message. */
+  conversationsLoading: boolean
   onConversationsChange: (updated: ConversationSummary[]) => void
   refreshConversations: () => void
   onPinConversation: (id: string) => void

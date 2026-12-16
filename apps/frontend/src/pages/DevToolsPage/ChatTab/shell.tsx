@@ -14,6 +14,7 @@ import { Composer } from './Composer'
 import { unpricedTurns } from './messages'
 import { ID_NAMESPACES } from '../../../providers/registry'
 import { ConversationSidebar } from './ConversationSidebar'
+import { TranscriptSkeleton } from './ChatSkeletons'
 import { ReadOnlyStrip } from './ReadOnlyStrip'
 import { BoxOfflineNotice } from './BoxOfflineNotice'
 import type { ChatShellArgs } from './viewArgs'
@@ -25,6 +26,7 @@ function renderChat({
   handleSelectConversation, handleNewChat, onNewChat, onConversationsChange, setRenameError,
   handleDeleteConversation, onPinConversation, messagesContainerRef,
   handleMessagesScroll, displayMessages, loadError, loadConversation, messagesLoading,
+  conversationsLoading,
   modeChips, mode, setMode, isGeneral, chatEmpty, onOpenIntegrations, boxOffline,
   chatSources, selectedSources, setSelectedSources, sourcesUnreached, retrySources,
   renderedMessages, scrollRef, shouldAutoScroll, rePin, scrollToBottom,
@@ -48,6 +50,7 @@ function renderChat({
       {!panelHidden && (
         <ConversationSidebar
           conversations={conversations}
+          loading={conversationsLoading}
           activeId={conversationId}
           scope={scope}
           workspaceId={workspaceId}
@@ -126,16 +129,10 @@ function renderChat({
                     )}
                   </Box>
                 </Flex>
-              ) : messagesLoading ? (
-                // F6a: a real fetch is in flight — bounded spinner, never eternal.
-                <Flex align="center" justify="center" gap="8px" minH="100%">
-                  <Box
-                    w="14px" h="14px" flexShrink={0} borderRadius="50%"
-                    border={`2px solid ${colors.border}`} borderTopColor={colors.accent}
-                    animation="spin 0.7s linear infinite"
-                  />
-                  <Text fontFamily="body" fontSize="14px" color={colors.muted}>Loading…</Text>
-                </Flex>
+              ) : messagesLoading || (conversationsLoading && conversationId === null) ? (
+                // A chat's messages are being read, or the list is (its latest chat is opened
+                // when it lands): the shape of a conversation, never the empty screen first.
+                <TranscriptSkeleton />
               ) : (
                 <ChatEmptyState
                   readOnly={readOnly}

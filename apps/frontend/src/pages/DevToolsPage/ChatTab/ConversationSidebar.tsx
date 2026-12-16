@@ -8,6 +8,7 @@ import { summaryText } from './helpers'
 import { relativeTime } from './messages'
 import { SHARE_FILES_NOTE } from './cloudSync'
 import { shareChat } from './useCloudSync'
+import { ConversationListSkeleton } from './ChatSkeletons'
 
 function ConversationItem({
   conv,
@@ -293,6 +294,7 @@ function ConversationItem({
 // The old collapse toggle + drag-to-resize persistence are gone (one panel).
 export function ConversationSidebar({
   conversations,
+  loading = false,
   activeId,
   scope,
   workspaceId,
@@ -305,6 +307,7 @@ export function ConversationSidebar({
   onPin,
 }: {
   conversations: ConversationSummary[]
+  loading?: boolean   // the list is still being fetched
   activeId: string | null
   scope: ChatScope
   workspaceId: number | null
@@ -429,7 +432,8 @@ export function ConversationSidebar({
         />
       </Box>
 
-      {conversations.length === 0 && (
+      {conversations.length === 0 && loading && <ConversationListSkeleton />}
+      {conversations.length === 0 && !loading && (
         <Text fontSize="11px" color="fg.muted" px="8px" py="14px">
           No conversations yet.
         </Text>

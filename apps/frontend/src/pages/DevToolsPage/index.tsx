@@ -249,7 +249,7 @@ export default function DevToolsPage() {
   )
 
   const {
-    roomStreamId, conversations, conversationsFor, setConversations, refreshConversations,
+    roomStreamId, conversations, conversationsFor, conversationsLoading, setConversations, refreshConversations,
     handlePinConversation, newChatToken, newChatTokenRef, requestNewChat,
     pendingFreshChat, setPendingFreshChat,
   } = useRoomConversations(chatScope, selectedStream, chatMounted)
@@ -411,7 +411,7 @@ export default function DevToolsPage() {
     openPlanPane, plansBuilt, reviewsBuilt, activeConvKey, buildingPlan, setPlansBuilt,
     setBuildingPlan, buildingReview, setReviewsBuilt, setBuildingReview,
     projectId, chatScope, workspaceId, selectedStream, streamReadOnly,
-    conversations, conversationsFor, setConversations, refreshConversations, handlePinConversation,
+    conversations, conversationsFor, conversationsLoading, setConversations, refreshConversations, handlePinConversation,
     railHandover, pendingOpenConv, setPendingOpenConv, pendingFreshChat,
     setPendingFreshChat, newChatToken, requestNewChat, lastRekey, isLocal, isRecording, micError,
     setMicError, isTranscribing, committedTextRef, handleToggleRecording, chatSetInputRef,

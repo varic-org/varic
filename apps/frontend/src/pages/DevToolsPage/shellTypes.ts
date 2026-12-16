@@ -64,6 +64,7 @@ interface ChatTabArgs {
   streamReadOnly: boolean
   conversations: ConversationSummary[]
   conversationsFor: ChatScope | null
+  conversationsLoading: boolean
   setConversations: Dispatch<SetStateAction<ConversationSummary[]>>
   refreshConversations: () => Promise<ConversationSummary[] | null>
   handlePinConversation: (id: string) => void

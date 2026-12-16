@@ -62,6 +62,7 @@ export default function ChatTab({
   stopChatStream,
   conversations,
   conversationsFor,
+  conversationsLoading,
   onConversationsChange,
   refreshConversations,
   onPinConversation,
@@ -275,6 +276,7 @@ export default function ChatTab({
     handleSelectConversation, handleNewChat, onNewChat, onConversationsChange, setRenameError,
     handleDeleteConversation, onPinConversation, messagesContainerRef,
     handleMessagesScroll, displayMessages, loadError, loadConversation, messagesLoading,
+    conversationsLoading,
     modeChips, mode, setMode, isGeneral, onOpenIntegrations, boxOffline,
     // The typing hints belong to the empty screen alone — see composerArgs.chatEmpty.
     chatEmpty: displayMessages.length === 0,

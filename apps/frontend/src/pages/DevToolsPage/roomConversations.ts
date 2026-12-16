@@ -9,7 +9,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { devtoolsService } from '../../services'
 import type { ChatScope, ConversationSummary } from '../../services/devtoolsService'
-import { isWorkspaceScope } from '../../services/devtoolsService'
+import { isWorkspaceScope, scopeKey } from '../../services/devtoolsService'
 import { syncedList, useCloudSync } from './ChatTab/useCloudSync'
 
 function useRoomConversations(
@@ -26,6 +26,11 @@ function useRoomConversations(
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   // Whose chats `conversations` holds: it stays the last scope's until this one's list lands.
   const [conversationsFor, setConversationsFor] = useState<ChatScope | null>(null)
+  // Which list's fetch has SETTLED (landed or failed): until this one's has, the chat shows
+  // skeletons, never "No conversations yet". A failure settles too, so it is never eternal.
+  const listKey = scope === null ? null : `${scopeKey(scope)}:${roomStreamId ?? ''}`
+  const [settledKey, setSettledKey] = useState<string | null>(null)
+  const conversationsLoading = chatMounted && listKey !== null && settledKey !== listKey
   const sortConversations = (list: ConversationSummary[]): ConversationSummary[] =>
     [...list].sort((a, b) => {
       if (a.pinned === b.pinned) return new Date(b.latest_activity).getTime() - new Date(a.latest_activity).getTime()
@@ -47,6 +52,7 @@ function useRoomConversations(
         return sorted
       })
       .catch((): ConversationSummary[] | null => null)
+      .finally(() => setSettledKey(`${scopeKey(scope)}:${roomStreamId ?? ''}`))
   }, [scope, roomStreamId, chatMounted])
   useCloudSync(scope !== null && isWorkspaceScope(scope) && chatMounted, refreshConversations)
 
@@ -80,7 +86,7 @@ function useRoomConversations(
   const [pendingFreshChat, setPendingFreshChat] = useState(false)
 
   return {
-    roomStreamId, conversations, conversationsFor, setConversations, refreshConversations,
+    roomStreamId, conversations, conversationsFor, conversationsLoading, setConversations, refreshConversations,
     handlePinConversation, newChatToken, newChatTokenRef, requestNewChat,
     pendingFreshChat, setPendingFreshChat,
   }

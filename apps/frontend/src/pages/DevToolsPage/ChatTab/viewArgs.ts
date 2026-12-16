@@ -40,6 +40,7 @@ interface TranscriptArgs {
 interface ChatShellArgs {
   panelHidden: boolean
   conversations: MicProps['conversations']
+  conversationsLoading: boolean
   conversationId: string | null
   scope: MicProps['scope']
   workspaceId: number | null
