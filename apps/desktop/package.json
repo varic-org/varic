@@ -274,7 +274,10 @@
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "signIgnore": [
+        "/Contents/Resources/(py-runtime|pw-browsers|claude-cli|pi-cli|mise)/"
+      ]
     },
     "dmg": {
       "sign": false,
