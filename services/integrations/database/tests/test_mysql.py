@@ -167,6 +167,28 @@ class MySQLWiring(unittest.TestCase):
         self.assertEqual(driver.connect_kwargs['read_timeout'], 301)
         self.assertIn('SET SESSION MAX_EXECUTION_TIME=300000', cur.executed)
 
+    def test_the_statement_timeout_is_the_one_the_servers_own_version_string_names(self):
+        # MariaDB has no MAX_EXECUTION_TIME: setting it was 1193 on EVERY call. Its
+        # max_statement_time is seconds and times every statement, not only SELECT. The
+        # handshake's version string decides — no extra round trip.
+        for version, statement in (
+            ('8.4.13', 'SET SESSION MAX_EXECUTION_TIME=5000'),
+            ('8.0.40-0ubuntu0.22.04.1', 'SET SESSION MAX_EXECUTION_TIME=5000'),
+            ('5.5.5-10.11.6-MariaDB-0+deb12u1', 'SET SESSION max_statement_time=5'),
+            ('11.8.10-MariaDB-ubu2404', 'SET SESSION max_statement_time=5'),
+        ):
+            with self.subTest(version=version):
+                cur = Cursor()
+                patcher = _patched(FakeMySQL(Conn(cur, server_version=version)))
+                patcher.start()
+                self.addCleanup(patcher.stop)
+                live.LiveDatabaseBackend(CFG, SECRETS).fetch('select 1', timeout_s=5)
+                self.assertEqual(cur.executed[0], statement)
+                self.assertEqual(
+                    cur.executed[1:3],
+                    ['SET SESSION TRANSACTION READ ONLY', 'START TRANSACTION READ ONLY'],
+                )
+
     def test_rows_come_back_as_dicts_capped_at_500(self):
         backend, _driver, _conn, cur = self._backend()
         self.assertEqual(backend.run_sql('select id, name from t'), ROWS)
@@ -256,6 +278,9 @@ class DriverErrorsBecomeSentences(unittest.TestCase):
         server = OperationalError(3024, 'Query execution was interrupted, maximum statement …')
         self.assertEqual(self._failing(server), 'the statement exceeded 60 seconds')
         self.assertEqual(self._failing(server, timeout_s=1), 'the statement exceeded 1 second')
+        # MariaDB's max_statement_time cut
+        maria = OperationalError(1969, 'Query execution was interrupted (max_statement_time …)')
+        self.assertEqual(self._failing(maria), 'the statement exceeded 60 seconds')
         # the client's read_timeout — the write the server never times
         client = OperationalError(
             2013, 'Lost connection to MySQL server during query (The read operation timed out)'

@@ -1,4 +1,6 @@
-"""`LiveDatabaseBackend` against a REAL MySQL 8 — the feature, not the plumbing (R385).
+"""`LiveDatabaseBackend` against a REAL MySQL 8 or MariaDB — the feature, not the plumbing
+(R385, R835). The same suite runs against either: point MYSQL_HOST/MYSQL_PORT at a MariaDB
+and the two places the servers differ (below, `S['mariadb']`) assert MariaDB's answer.
 
 Run from services/ (a server: `docker compose up -d mysql`, or MYSQL_HOST/MYSQL_PORT):
     python -m unittest integrations.database.tests.test_live_mysql -v
@@ -55,6 +57,11 @@ def setUpModule():
         )
     S['server'] = _mysql_harness.start()
     admin = _backend()
+    try:
+        version = admin.run_sql('SELECT VERSION() AS v')[0]['v']
+    except errors.DatabaseError:
+        version = ''  # the sign-in message below says why
+    S['mariadb'] = 'MariaDB' in version
     try:
         admin.run_write('DROP TABLE IF EXISTS integrations_things')
     except errors.DatabaseError as exc:
@@ -218,11 +225,15 @@ class RealMySQL(unittest.TestCase):
         # A write the transaction never saw: a file on the DB host. `secure_file_priv`
         # points at this directory on the compose server, so the path is one the server
         # WOULD write; 3954 (INTO inside a subquery) is the wrap's refusal, and LOAD_FILE
-        # answers NULL for a file that is not there.
+        # answers NULL for a file that is not there. MariaDB's parser refuses INTO inside a
+        # derived table outright: 1064, the generic sentence.
         path = f'/var/lib/mysql-files/varic_ro_probe_{int(time.time() * 1000)}'
         with self.assertRaises(errors.DatabaseError) as raised:
             _backend().run_sql(f"SELECT 1 INTO OUTFILE '{path}'", read_only=True)
-        self.assertEqual(str(raised.exception), live.READ_ONLY_REFUSED)
+        if S['mariadb']:
+            self.assertTrue(str(raised.exception).startswith(_SYNTAX_REFUSED), raised.exception)
+        else:
+            self.assertEqual(str(raised.exception), live.READ_ONLY_REFUSED)
         self.assertEqual(_backend().run_sql(f"SELECT LOAD_FILE('{path}') AS f"), [{'f': None}])
 
     def test_every_statement_that_returns_no_rows_is_refused_by_the_parser_and_changes_nothing(
@@ -260,6 +271,31 @@ class RealMySQL(unittest.TestCase):
         with self.assertRaises(errors.DatabaseError) as raised:
             _backend().run_sql('SELECT id FROM integrations_things FOR UPDATE', read_only=True)
         self.assertEqual(str(raised.exception), live.READ_ONLY_REFUSED)
+
+    def test_mariadbs_own_write_shapes_are_refused_and_change_nothing(self):
+        # Row-returning writes MySQL lacks: `… RETURNING` does not parse inside the wrap;
+        # NEXTVAL/SETVAL do, and advance a sequence — the READ ONLY transaction's 1792.
+        if not S['mariadb']:
+            self.skipTest('MariaDB-only statements')
+        admin = _backend()
+        admin.run_write('CREATE OR REPLACE SEQUENCE integrations_seq')
+        self.addCleanup(lambda: _backend().run_write('DROP SEQUENCE IF EXISTS integrations_seq'))
+        for sql, sentence in (
+            ('DELETE FROM integrations_things WHERE id = 1 RETURNING id', None),
+            ("INSERT INTO integrations_things (name) VALUES ('w') RETURNING id", None),
+            ("REPLACE INTO integrations_things (id, name) VALUES (1, 'w') RETURNING id", None),
+            ('SELECT NEXTVAL(integrations_seq) AS n', live.READ_ONLY_REFUSED),
+            ('SELECT SETVAL(integrations_seq, 100) AS n', live.READ_ONLY_REFUSED),
+        ):
+            with self.subTest(sql=sql):
+                with self.assertRaises(errors.DatabaseError) as raised:
+                    _backend().run_sql(sql, read_only=True)
+                text = str(raised.exception)
+                self.assertTrue(text == sentence if sentence else text.startswith(_SYNTAX_REFUSED))
+        self.assertEqual(_count("name = 'w' OR id > 600"), [{'n': 0}])
+        self.assertEqual(_count("id = 1 AND name = 'thing-1'"), [{'n': 1}])
+        got = _backend().fetch('SELECT NEXTVAL(integrations_seq) AS n', read_only=False)
+        self.assertEqual(got['rows'], [{'n': 1}])
 
     def test_show_and_explain_need_the_read_only_switch_off_and_run_with_it_off(self):
         # R383 accepts that SHOW-style statements do not run read-only; opting out is the
@@ -347,16 +383,24 @@ class RealMySQL(unittest.TestCase):
 
     # ── a statement cannot run for ever (bughunter F5) ──
     def test_a_statement_past_its_timeout_is_cut_and_says_by_how_much(self):
-        # The server's cut (3024, MAX_EXECUTION_TIME), which times SELECT statements.
+        # The server's cut: MySQL's 3024 (MAX_EXECUTION_TIME, SELECT only), MariaDB's 1969
+        # (max_statement_time, every statement).
         with self.assertRaises(errors.DatabaseError) as raised:
             _backend().fetch(_SLOW, timeout_s=1)
         self.assertEqual(str(raised.exception), 'the statement exceeded 1 second')
 
     def test_a_write_past_its_timeout_is_cut_too(self):
-        # NOT a SELECT, so the server never times it: the client's read_timeout is the cut.
+        # MySQL: NOT a SELECT, so the server never times it — the client's read_timeout is
+        # the cut. MariaDB: the server's max_statement_time cuts the write itself and nothing
+        # lands. (Not `DO SLEEP` there: MariaDB ends an interrupted DO as a success.)
+        if not S['mariadb']:
+            sql = 'DO SLEEP(4)'
+        else:
+            sql = f"INSERT INTO integrations_things (name) SELECT 'slow' FROM ({_SLOW}) s"
         with self.assertRaises(errors.DatabaseError) as raised:
-            _backend().run_write('DO SLEEP(4)', timeout_s=1)
+            _backend().run_write(sql, timeout_s=1)
         self.assertEqual(str(raised.exception), 'the statement exceeded 1 second')
+        self.assertEqual(_count("name = 'slow'"), [{'n': 0}])
 
 
 if __name__ == '__main__':

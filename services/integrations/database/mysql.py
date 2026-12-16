@@ -29,6 +29,17 @@ session to `timeout_s` and cuts a query with 3024; PyMySQL's `read_timeout`, one
 so the server's precise cut speaks first, is the backstop for a write hung on a lock (2013,
 "timed out"), which the server would otherwise let run for ever.
 
+MariaDB speaks this engine too (R835), told apart by the handshake's version string (it
+contains "MariaDB"; no extra round trip). It has no `MAX_EXECUTION_TIME` — setting it was
+1193 on EVERY call — so it gets `max_statement_time`, in seconds, which times every statement,
+writes included, and cuts with 1969. Everything else is the same SQL and holds the same way,
+proven live against MariaDB 11 (`test_live_mysql.py`): the read-only session and transaction,
+`sql_select_limit`, the derived-table wrap, 1792 for `SELECT … FOR UPDATE` and for
+NEXTVAL/SETVAL on a sequence. Two answers differ: `SELECT … INTO OUTFILE` is 1064 (MariaDB's
+parser refuses INTO inside a derived table) — refused, generic sentence — and MariaDB's own
+`… RETURNING` writes are 1064 too. An interrupted `DO` ends as a success on MariaDB, so a
+timed-out `DO SLEEP(n)` write reports no error after the cut.
+
 Every driver error is CLASSIFIED before any of its text passes on (F3): a connection-phase
 failure names the user and the client host (1045), the database (1049) or the server (2003)
 in its one line — and so does a PRIVILEGE refusal, at connect (1044: no access to the named
@@ -72,7 +83,7 @@ _SIGN_IN = (1045, 1130, 1129)  # wrong password; this host may not connect / is 
 _NO_DATABASE = (1049,)
 _NO_PRIVILEGE = (1044, 1142, 1143, 1370)  # database / table / column / routine access denied
 _UNREACHABLE = (2003, 2005, 2006, 2013)
-_TIMED_OUT = (3024,)
+_TIMED_OUT = (3024, 1969)  # MySQL's MAX_EXECUTION_TIME; MariaDB's max_statement_time
 # 1792: a locking read inside the transaction; 1568: a mode change while it is open; 3954:
 # `SELECT … INTO OUTFILE/DUMPFILE/@var` — INTO cannot sit inside the read-only wrap.
 _READ_ONLY = (1792, 1568, 3954)
@@ -87,6 +98,15 @@ def _driver():
     except ImportError as exc:
         raise DatabaseError(DRIVER_MISSING) from exc
     return pymysql
+
+
+def _statement_timeout(conn, timeout_s):
+    # The handshake's version string, no round trip: MariaDB has no MAX_EXECUTION_TIME (1193
+    # on every call) and its max_statement_time is seconds, timing EVERY statement. MySQL's
+    # times SELECT only; `read_timeout` caps a write there.
+    if 'MariaDB' in conn.get_server_info():
+        return f'SET SESSION max_statement_time={timeout_s}'
+    return f'SET SESSION MAX_EXECUTION_TIME={int(timeout_s * 1000)}'
 
 
 def connect(public_config, secret, timeout_s, read_only):
@@ -104,8 +124,7 @@ def connect(public_config, secret, timeout_s, read_only):
     )
     try:
         with conn.cursor() as cur:
-            # SELECT only — MySQL times no other statement; `read_timeout` above caps a write.
-            cur.execute(f'SET SESSION MAX_EXECUTION_TIME={int(timeout_s * 1000)}')
+            cur.execute(_statement_timeout(conn, timeout_s))
             if read_only:
                 cur.execute('SET SESSION TRANSACTION READ ONLY')
                 cur.execute('START TRANSACTION READ ONLY')

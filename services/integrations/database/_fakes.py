@@ -38,8 +38,9 @@ class Conn:
     psycopg2's `set_session` and named cursor, PyMySQL's cursor class. One cursor answers
     every `cursor()` call, so `executed` is the whole statement sequence in order."""
 
-    def __init__(self, cursor):
+    def __init__(self, cursor, server_version='8.4.0'):
         self._cursor = cursor
+        self.server_version = server_version  # PyMySQL: the handshake's version string
         self.session = None  # psycopg2: set_session kwargs
         self.factory = None  # psycopg2: cursor_factory
         self.cursor_name = None  # psycopg2: a named (server-side) cursor
@@ -47,6 +48,9 @@ class Conn:
         self.commits = 0
         self.rollbacks = 0
         self.closed = False
+
+    def get_server_info(self):
+        return self.server_version
 
     def set_session(self, **kw):
         self.session = kw

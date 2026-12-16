@@ -1,4 +1,6 @@
 """A REAL MySQL 8 for `test_live_mysql.py` — the one the env names, else the compose one.
+A MariaDB is the env's to name: MYSQL_HOST/MYSQL_PORT at it, and the suite asserts MariaDB's
+answers where the two differ (R835).
 
 Not a `test_` module: unittest discovery would collect it. Nothing is booted here, unlike
 `_pg_harness`: MySQL has no `initdb`, so the server is a container — `docker compose up -d
