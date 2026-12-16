@@ -15,6 +15,26 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.17 — 2026-12-16
+
+Ticket keys in branch and PR names, database connections behind the allowlist, MariaDB, and Electron 45
+
+### Added
+- Branch and pull request names can carry the ticket key. Naming now lives in the workspace's
+  Branches & PRs settings, where `{ticket}` puts a Jira Cloud, Linear or GitHub Issues key in
+  the name, with a live preview. A workspace can require a ticket key before a run starts; chat,
+  Slack, workflows and agents all honour it, and Varic's own ids stay out of PR text.
+- The MySQL database engine works on MariaDB as well as MySQL, timeouts included.
+
+### Changed
+- The desktop app runs on Electron 45 and needs macOS 13 or later. An older Mac is not offered
+  the update.
+
+### Security
+- Database integrations follow the private-network allowlist. A database host is checked like
+  any other address and reached at the address that was checked; lists, sockets and names that
+  do not resolve are refused. About warns when a worker's allowlist differs from the server's.
+
 ## 1.0.16 — 2026-12-15
 
 Everything in 1.0.15, which a failed release step kept from shipping
