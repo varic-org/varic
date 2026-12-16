@@ -30,6 +30,7 @@ def _check_in(client, bearer, **payload):
     )  # fmt: skip
 
 
+@override_settings(VARIC_PUBLIC_IP='93.184.216.34')  # no lookup of the app server's IP
 class AWorkerWithADifferentListIsNamed(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user('owner', 'o@example.com', 'pw')

@@ -17,7 +17,8 @@ class Allowlist(Schema):
 
 class AppServerIp(Schema):
     ip: str | None
-    source: Literal['config'] | None
+    #: 'config': its VARIC_PUBLIC_IP; 'detected': asked a "what's my IP" service (public_ip.py).
+    source: Literal['config', 'detected'] | None
     config_line: str
 
 

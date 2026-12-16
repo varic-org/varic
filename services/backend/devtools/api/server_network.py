@@ -5,16 +5,16 @@ READ-ONLY, ON PURPOSE. Both are set in each server's own config (`/etc/varic/var
 app server, `/etc/varic-host/host.env` on a worker); nothing a member, an admin or an AI does in
 the app changes them. A private address is never shown as a public IP: a worker's is the address
 nginx saw it connect from when that is public, else the one its own host.env names, else none.
+The app server's is its own VARIC_PUBLIC_IP, else the one it detected (`devtools/public_ip.py`).
 
 `router` IS api.py's router, so these routes register on import (`api/__init__.py`'s tail).
 """
 
-from django.conf import settings
 from ninja.errors import HttpError
 
 from credentials_core import private_reach
 
-from .. import api, boxes
+from .. import api, boxes, public_ip
 from ..schemas import ServerNetworkOut
 
 APP_CONFIG_LINE = 'VARIC_PUBLIC_IP=<public IP> in /etc/varic/varic.env'
@@ -45,7 +45,7 @@ def server_network(request, workspace_id: int):
     except HttpError:
         raise HttpError(404, 'Workspace not found') from None
     policy = private_reach.current()
-    public_ip = settings.VARIC_PUBLIC_IP
+    app_ip, app_source = public_ip.app_server()
     return {
         'allowlist': {
             'set': policy.set,
@@ -53,8 +53,8 @@ def server_network(request, workspace_id: int):
             'config_key': private_reach.ENV,
         },
         'app_server': {
-            'ip': public_ip or None,
-            'source': 'config' if public_ip else None,
+            'ip': app_ip,
+            'source': app_source,
             'config_line': APP_CONFIG_LINE,
         },
         'workers': [_worker(h, policy.digest) for h in boxes.servers(workspace)],

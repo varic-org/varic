@@ -27,7 +27,7 @@ export interface NetworkWorker {
 
 export interface ServerNetwork {
   allowlist: { set: boolean; entries: AllowEntry[]; config_key: string }
-  app_server: { ip: string | null; source: 'config' | null; config_line: string }
+  app_server: { ip: string | null; source: 'config' | 'detected' | null; config_line: string }
   workers: NetworkWorker[]
 }
 
