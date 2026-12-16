@@ -372,9 +372,11 @@ class IntegrationsTest(IntegrationsCase):
         """R385: the select offers exactly what this plane's registry serves — read here
         over the same catalog route the page uses — and the chosen engine is what the row
         stores and what its line reads."""
-        served = harness.api_get(
+        catalog = harness.api_get(
             S['port'], f'/api/devtools/projects/{S["pid"]}/integrations/catalog/'
-        )['engines']
+        )
+        # The engines, then the servers Varic runs for a connection (MongoDB, R841).
+        served = catalog['engines'] + catalog.get('hosted', [])
         self.assertIn('mysql', [e['id'] for e in served], served)
         self.section('data').get_by_role('button', name='Add database').click()
         dialog = self.page.get_by_role('dialog')

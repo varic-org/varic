@@ -54,6 +54,20 @@ test('an engine the plane no longer serves keeps its line, so a row can still SH
   assert.equal(options.length, 3)
 })
 
+test('editing a saved row offers only engines that save the same kind of row', () => {
+  const served = [...ENGINES, { id: 'mongodb', name: 'MongoDB', default_port: 0 }]
+  const ids = (current, editing) => C.engineChoices(current, served, editing).options.map(o => o.value)
+  // a new connection may become any of them
+  assert.deepEqual(ids('postgres', false), ['mysql', 'postgres', 'mongodb'])
+  // a saved Postgres or MySQL row is a database row: MongoDB is a different integration
+  assert.deepEqual(ids('postgres', true), ['mysql', 'postgres'])
+  assert.deepEqual(ids('mysql', true), ['mysql', 'postgres'])
+  // a saved engine this plane no longer serves still shows, beside the database engines
+  assert.deepEqual(ids('cockroach', true), ['cockroach', 'mysql', 'postgres'])
+  // a hosted row offers only itself
+  assert.deepEqual(ids('mongodb', true), ['mongodb'])
+})
+
 // ── the card, which is what posts the engine id ───────────────────────────────
 
 test('a chosen engine writes through a card whose preset is the engine id', () => {

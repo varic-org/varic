@@ -39,6 +39,8 @@ const ARCHIVE_DIR = join(here, '../../../packages/ui/src/assets/brand/vendor')
 // one of these instead of a card: the card list is TypeScript, the preset list is the
 // engine's, and both are consumers a mark can be reached from.
 const PRESET_DIR = join(here, '../../../services/integrations/mcp')
+// A database engine the registry serves is one file here (MySQL): the Engine list draws its mark.
+const ENGINE_DIR = join(here, '../../../services/integrations/database')
 const { transformSync } = createRequire(import.meta.url)('esbuild')
 const outDir = mkdtempSync(join(tmpdir(), 'vendor-marks-test-'))
 
@@ -174,7 +176,8 @@ for (const file of files) {
     // A mark with no consumer is a logo nothing can reach, and the pair are keyed by the SAME
     // string on purpose — the moment they need a mapping table, one of them has drifted. A
     // preset's file is its consumer: Browse draws the mark on its card and the row it saves.
-    assert.ok(catalog.CATALOG_BY_ID[id] || existsSync(join(PRESET_DIR, `${id}.py`)),
-      `${id} has a mark but no catalog entry and no preset file`)
+    assert.ok(catalog.CATALOG_BY_ID[id] || existsSync(join(PRESET_DIR, `${id}.py`))
+      || existsSync(join(ENGINE_DIR, `${id}.py`)),
+      `${id} has a mark but no catalog entry, no preset file and no database engine`)
   })
 }

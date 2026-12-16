@@ -7,7 +7,7 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 
 from ninja.errors import HttpError
 
-from .. import branch_truth, decide, issue_keys, local_box, team_github
+from .. import branch_truth, decide, issue_keys, local_box, team_databases, team_github
 from ..credresolve import ai_source
 from ..models import Agent, WorkspaceMembership
 from ..schemas import ProjectOut, WorkspaceOut
@@ -39,9 +39,10 @@ def _implicit_membership(user):
     )
 
 
-def _membership_out(m, active_id=None, github_revs=None) -> 'WorkspaceOut':
-    """A list reads `active_members` as an annotation and `github_revs` (`team_github.revs`)
-    for all its rows at once (`list_workspaces`); one row counts and asks for itself."""
+def _membership_out(m, active_id=None, github_revs=None, database_revs=None) -> 'WorkspaceOut':
+    """A list reads `active_members` as an annotation, and `github_revs` (`team_github.revs`)
+    and `database_revs` (`team_databases.revs`) for all its rows at once (`list_workspaces`);
+    one row counts and asks for itself."""
     count = getattr(m, 'active_members', None)
     if count is None:
         count = m.workspace.memberships.filter(status=WorkspaceMembership.Status.ACTIVE).count()
@@ -61,6 +62,11 @@ def _membership_out(m, active_id=None, github_revs=None) -> 'WorkspaceOut':
             team_github.rev(m.workspace)
             if github_revs is None
             else github_revs.get(m.workspace_id, '')
+        ),
+        databases_rev=(
+            team_databases.rev(m.workspace)
+            if database_revs is None
+            else database_revs.get(m.workspace_id, '')
         ),
     )
 

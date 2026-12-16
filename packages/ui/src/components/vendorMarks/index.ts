@@ -21,6 +21,8 @@ import { postgres } from './postgres'
 import { sentry } from './sentry'
 import { atlassian } from './atlassian'
 import { linear } from './linear'
+import { mysql } from './mysql'
+import { mongodb } from './mongodb'
 import { cubeapm } from './cubeapm'
 
 export type { VendorMarkDef, VendorTint } from './types'
@@ -33,5 +35,7 @@ export const VENDOR_MARKS: Record<string, VendorMarkDef> = {
   sentry,
   atlassian,
   linear,
+  mysql,
+  mongodb,
   cubeapm,
 }

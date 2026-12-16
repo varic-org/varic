@@ -222,7 +222,9 @@ class BothPlanesRenewBeforeTheyResolve(_Rows, TestCase):
 
         def build(sources, *a, **kw):
             built['sources'] = sources
-            return mock.Mock(names=lambda: [], unreached=lambda: [], refused=lambda: [])
+            return mock.Mock(
+                names=lambda: [], offered=lambda: [], unreached=lambda: [], refused=lambda: []
+            )
 
         with mock.patch.object(refresh, 'time', mock.Mock(time=lambda: NOW)), \
                 mock.patch('agentbuilder.mcp_oauth.net.guarded', lambda: fake.client()), \

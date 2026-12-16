@@ -10,6 +10,7 @@ three fields a form needs; a preset is described whole, because every field of i
 from dataclasses import asdict
 
 from .database import engine_for, engine_ids
+from .hosted import hosted
 from .mcp import preset_for, preset_ids
 from .tracker import trackers
 
@@ -19,6 +20,8 @@ def describe() -> dict:
     return {
         'engines': [{'id': e.id, 'name': e.name, 'default_port': e.default_port} for e in engines],
         'presets': [_preset(preset_for(i)) for i in preset_ids()],
+        # Servers Varic RUNS for a connection (MongoDB's), offered beside the engines.
+        'hosted': [{'id': h.id, 'name': h.name} for h in hosted().values()],
         # Which connections read and create issues: a tracker riding a preset's connection,
         # or (`preset` '') the GitHub one.
         'trackers': [

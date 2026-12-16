@@ -60,7 +60,19 @@ def _runtime(sessions, emit=lambda _e: None, **kw):
 class ATurnWithNothingToReport(unittest.TestCase):
     def test_the_account_is_exactly_todays_frame(self):
         runtime = _runtime([_Session('logs', [_spec('search')])])
-        self.assertEqual(account(runtime), {'used': ['logs']})
+        self.assertEqual(account(runtime), {'used': []})
+
+    def test_a_source_offered_and_never_called_was_not_consulted(self):
+        """e2e C4: MongoDB was connected, the model read only the SQL databases, and the
+        answer still said "Sources consulted · 3" with MongoDB among them. A database the
+        person sees there is one the answer read, the rule a SQL database already follows."""
+        runtime = _runtime(
+            [_Session('orders', [_spec('find')]), _Session('logs', [_spec('search')])]
+        )
+        runtime.call(SEARCH, {})
+        got = account(runtime)
+        self.assertEqual(got['used'], ['logs'])
+        self.assertEqual([c['source'] for c in got['calls']], ['logs'])
 
     def test_a_turn_that_reached_no_source_still_says_used(self):
         self.assertEqual(account(_runtime([])), {'used': []})
@@ -72,6 +84,7 @@ class TheWithheldToolIsNamed(unittest.TestCase):
             [_Session('logs', [_spec('search'), _spec('delete_issue', destructiveHint=True)])],
             read_only=True,
         )
+        runtime.call(SEARCH, {})
         got = account(runtime)
         self.assertEqual(got['used'], ['logs'])
         self.assertEqual([r['name'] for r in got['refused']], [DELETE])
@@ -159,6 +172,7 @@ class WhichWayTheTurnWent(unittest.TestCase):
     def test_a_protocol_the_model_did_not_follow_says_so(self):
         runtime = _runtime([_Session('logs', [_spec('search')])])
         runtime.note_protocol('prompted', 'the model did not answer with a call', followed=False)
+        runtime.call(SEARCH, {})
         got = account(runtime)
         self.assertFalse(got['protocol']['followed'])
         self.assertEqual(got['used'], ['logs'], 'the sources are still what they were')
@@ -265,3 +279,58 @@ class TheWebJoinsTheSameAccount(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheModelIsToldTheDataMaySpan(unittest.TestCase):
+    """e2e C4: the answer needed billing (SQL) and orders (MongoDB); every run read part."""
+
+    DBS = 'DATABASES you can query, by name: billing, accounts. Read-only.'
+
+    def test_a_source_beside_a_database_says_to_combine_them(self):
+        from llm_core.sources.facts import brief
+
+        orders = [{'name': 'orders', 'engine': 'MongoDB'}]
+        self.assertIn('THE DATA MAY BE SPLIT', brief(orders, [], databases=self.DBS))
+
+    def test_two_databases_alone_say_it_too(self):
+        from llm_core.sources.facts import brief
+
+        self.assertIn('THE DATA MAY BE SPLIT', brief([], [], databases=self.DBS))
+
+    def test_one_place_says_nothing(self):
+        from llm_core.sources.facts import brief
+
+        one = 'DATABASES you can query, by name: billing. Read-only.'
+        self.assertNotIn('SPLIT', brief([], [], databases=one))
+        self.assertNotIn('SPLIT', brief([{'name': 'logs'}], []))
+
+    def test_github_or_another_server_beside_one_database_says_nothing(self):
+        from llm_core.sources.facts import brief
+
+        one = 'DATABASES you can query, by name: billing. Read-only.'
+        servers = [{'name': 'GitHub', 'engine': ''}, {'name': 'Sentry', 'engine': ''}]
+        self.assertNotIn('SPLIT', brief(servers, [], databases=one))
+        mongo = [{'name': 'GitHub', 'engine': ''}, {'name': 'orders', 'engine': 'MongoDB'}]
+        self.assertNotIn('SPLIT', brief(mongo, []))
+        self.assertIn('SPLIT', brief(mongo, [], databases=one))
+
+
+class AHostedDatabaseIsNamedAsADatabase(unittest.TestCase):
+    """e2e C4: MongoDB sat among the SOURCES while the SQL ones had a DATABASES line, and
+    Haiku read only the SQL ones."""
+
+    def test_its_engine_puts_it_on_a_databases_line(self):
+        from llm_core.sources.facts import brief
+
+        told = brief([{'name': 'orders', 'engine': 'MongoDB'}, {'name': 'logs'}], [])
+        self.assertIn('DATABASES reached as sources, by name: orders (MongoDB).', told)
+        self.assertNotIn('logs (', told)
+
+    def test_a_server_with_no_engine_adds_no_line(self):
+        from llm_core.sources.facts import brief
+
+        self.assertNotIn('DATABASES', brief([{'name': 'logs', 'engine': ''}], []))
+
+    def test_the_runtime_offers_each_server_with_its_engine(self):
+        runtime = _runtime([_Session('logs', [_spec('search')])])
+        self.assertEqual(runtime.offered(), [{'name': 'logs', 'engine': ''}])

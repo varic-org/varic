@@ -72,6 +72,7 @@ class OnTheDesktop(_Link):
                     'reason': '',
                     'expires_at': status.json()['team']['expires_at'],
                     'github': None,
+                    'databases': [],
                 },
             },
         )
@@ -110,6 +111,7 @@ class OnTheDesktop(_Link):
                 'reason': 'offline',
                 'expires_at': None,
                 'github': None,
+                'databases': [],
             },
         )
 
@@ -129,6 +131,7 @@ class OnTheDesktop(_Link):
                     'reason': 'signed_out',
                     'expires_at': None,
                     'github': None,
+                    'databases': [],
                 },
             },
         )

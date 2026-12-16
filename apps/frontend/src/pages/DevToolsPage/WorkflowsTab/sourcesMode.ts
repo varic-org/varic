@@ -13,7 +13,7 @@
 import type { Connection as Conn } from '../../../services/connectionService'
 // The resolver's own predicate (credentials_core/sources.py), shared with the Sources group
 // in Integrations so the node's list and that group are one set — never a private copy.
-import { isSource } from '../../../utils/isSource'
+import { isSource, sourceHost } from '../../../utils/isSource'
 
 export type SourcesMode = 'off' | 'all' | 'selected'
 export type ConnectionsStatus = 'loading' | 'ready' | 'failed'
@@ -81,16 +81,11 @@ export function applySourcesMode(cfg: Record<string, string>, mode: SourcesMode,
   if (mode === 'selected') cfg[SOURCES_SELECTED] = JSON.stringify(ids)
 }
 
-/** The host (port kept) a row is reached at, or the raw address when it will not parse. */
-export function hostOf(url: string): string {
-  try { return new URL(url).host || url } catch { return url }
-}
-
-/** The rows the list shows: url-bearing connections by name, then the ticked ids no
+/** The rows the list shows: source connections by name, then the ticked ids no
  *  connection carries any more — rendered ticked, so unticking is how they leave. */
 export function sourceRows(connections: Conn[], ticked: number[]): SourceRow[] {
   const rows = connections.filter(isSource).map((c): SourceRow => {
-    const host = hostOf(String(c.public_config.url).trim())
+    const host = sourceHost(c)
     const off = c.enabled === false
     const bad = c.state === 'invalid' ? "Rejected in Integrations — won't be reached"
       : c.state === 'expired' ? "Grant expired — won't be reached" : ''

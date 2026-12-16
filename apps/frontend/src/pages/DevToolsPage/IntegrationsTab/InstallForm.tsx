@@ -5,7 +5,7 @@
 // fields say so, and
 // that is the entire form.
 import { useState } from 'react'
-import { Box, Button, Field, Flex, Input, OptionSelect, Text, VendorMark } from '@varic/ui'
+import { Box, Button, Checkbox, Field, Flex, Input, OptionSelect, Text, VendorMark } from '@varic/ui'
 import { ChevronLeft } from '@varic/ui/icons'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
@@ -34,6 +34,8 @@ export interface InstallFormProps {
   engines: CatalogEngine[] | null
   busy: boolean
   error: string
+  /** What a long save is doing (the one-time download of a server Varic runs), or ''. */
+  note?: string
   /** Only when there is somewhere to go back TO. The doors open this dialog straight on the
    *  form, so there is no list behind it and no arrow. */
   onBack?: () => void
@@ -44,7 +46,7 @@ export interface InstallFormProps {
 }
 
 export function InstallForm({
-  title, entry, existing, engines, busy, error, onBack, onCancel, onSubmit,
+  title, entry, existing, engines, busy, error, note, onBack, onCancel, onSubmit,
 }: InstallFormProps) {
   // An IDENTITY is one-of-a-kind, so its name is decided for it — a name field on a record
   // with one right answer is a question nobody wants asked. A connection is a list, and
@@ -66,7 +68,7 @@ export function InstallForm({
   const [engineId, setEngineId] = useState(
     asText(existing?.public_config.engine).toLowerCase() || entry.preset?.engine || '',
   )
-  const { options, ready } = engineChoices(engineId, engines)
+  const { options, ready } = engineChoices(engineId, engines, Boolean(existing))
   const card = isDatabase ? cardForEngine(entry, engineId, engines) : entry
 
   const submit = () => {
@@ -110,11 +112,12 @@ export function InstallForm({
                 Root, and the name has to be on the TRIGGER, which is what a reader lands on. */}
             <Field label="Engine">
               <OptionSelect
-                items={options}
+                items={options.map(o => ({ ...o, media: <VendorMark id={o.value} size={20} tone="brand" /> }))}
                 value={engineId}
                 onValueChange={setEngineId}
                 disabled={busy || !ready}
                 size="sm"
+                matchWidth
                 aria-label="Engine"
               />
             </Field>
@@ -129,6 +132,15 @@ export function InstallForm({
           </Box>
         )}
         {card.fields.map(f => {
+          if (f.checkbox) {
+            return (
+              <Box key={f.key} mb="12px">
+                <Checkbox checked={values[f.key] !== 'false'} disabled={busy} label={f.label}
+                  onChange={on => setValues(v => ({ ...v, [f.key]: on ? 'true' : 'false' }))} />
+                {f.note && <Text textStyle="caption" color="fg.muted" mt="4px" pl="21px">{f.note}</Text>}
+              </Box>
+            )
+          }
           const saved = f.secret && existing?.secret_keys.includes(f.key)
           return (
             <Box key={f.key} mb="12px">
@@ -158,6 +170,7 @@ export function InstallForm({
       {(nameError || error) && (
         <Text textStyle="caption" color="danger.solid" mt="4px">{nameError || error}</Text>
       )}
+      {note && !error && <Text textStyle="caption" color="fg.muted" mt="4px" aria-live="polite">{note}</Text>}
 
       <Flex gap="8px" mt="18px" wrap="wrap">
         {/* "Save AND CHECK" — a saved secret nobody asked about is the `unchecked` state

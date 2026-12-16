@@ -221,6 +221,8 @@ class TeamPassIn(Schema):
     harness: dict = {}
     # The team's GitHub as chat may read it (`team_github.listing`), {} when it has none.
     github: dict = {}
+    # The team's databases as chat and agents may query them (`team_databases.listing`).
+    databases: dict = {}
     # Where chat lists and reads the team's projects (`team_projects.listing`); {} from a
     # server older than that route, which lists none.
     projects: dict = {}
@@ -257,6 +259,8 @@ class TeamStatusOut(Schema):
     expires_at: datetime | None
     # The team's GitHub the Sources picker offers here: {id, name, usable}; null for none.
     github: dict | None = None
+    # The team's databases the Sources picker offers here: [{id, name, engine}].
+    databases: list[dict] = []
 
 
 class ThisComputerOut(Schema):

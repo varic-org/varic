@@ -160,6 +160,24 @@ test('the team’s GitHub connected, refused or removed since the mint mints aga
   assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2);
 });
 
+test('a team database added, changed or removed since the mint mints again', async () => {
+  const h = harness();
+  const made = (databases) => (ws) => res(201, { ...pass(ws), server: {}, databases });
+  h.ws = signedIn({ ...ACME, databasesRev: '' });
+  h.mint = made({});
+  await h.tp.refresh();
+  await h.tp.refresh();
+  assert.equal(h.hosted.length, 1, 'none then, none now: the pass held stands');
+  const listed = { items: [{ connection_id: 31, name: 'billing', engine: 'postgres', usable: true }], url: 'https://uat.varic.ai/llm/databases/read', rev: 'd1' };
+  h.ws = signedIn({ ...ACME, databasesRev: 'd1' });
+  h.mint = made(listed);
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2, 'a teammate added a database: minted again');
+  assert.deepEqual(h.pushes.at(-1).body.pass.databases, listed);
+  await h.tp.refresh();
+  assert.equal(h.hosted.filter((c) => c.startsWith('POST')).length, 2);
+});
+
 test('a team key moved in another workspace re-mints that workspace\'s pass, read for it', async () => {
   const h = harness();
   h.ws = signedIn(ACME, [BETA]);

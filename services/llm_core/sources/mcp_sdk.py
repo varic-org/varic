@@ -2,7 +2,8 @@
 
 ASYNC, and the only module that names the SDK. `McpSession` opens the transport the
 resolver chose (`streamable_http_client` or the legacy `sse_client`) with the row's whole
-header map, enters a `ClientSession`, initialises, lists tools across every page and
+header map — or, for a server Varic runs itself, the `launch` the hosted registry built
+(`mcp_stdio.py`) — enters a `ClientSession`, initialises, lists tools across every page and
 calls them under a per-call timeout. Its imports of `mcp.client.*` are LAZY, inside
 functions, the `base._post` pattern: the client side of the SDK pulls `starlette` and
 `uvicorn` into `sys.modules` transitively, and the purity gate is an AST check on OUR
@@ -100,6 +101,8 @@ def describe(exc, credentialed=False):
     the server also offers a sign-in."""
     while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
         exc = exc.exceptions[0]
+    if isinstance(exc, SourceDown):
+        return str(exc)
     import httpx  # lazy: llm_core imports clean on hosts that never dial a source
 
     if isinstance(exc, httpx.HTTPStatusError):
@@ -227,8 +230,11 @@ class McpSession:
         timeouts=None,
         httpx_client_factory=None,
         pin=None,
+        launch=None,
     ):
         self.name = name
+        self.launch = launch
+        self._tail = ''  # a launched child's redacted stderr tail, kept when it failed
         self.url = url
         self.transport = transport
         self.headers = dict((auth or {}).get('headers') or {})
@@ -281,7 +287,11 @@ class McpSession:
 
             timeout = httpx.Timeout(self.connect_timeout, read=READ_SECONDS)
             async with AsyncExitStack() as stack:
-                if self.transport == 'sse':
+                if self.launch is not None:
+                    from .mcp_stdio import open_child
+
+                    streams = await open_child(stack, self.launch, self._keep_tail)
+                elif self.transport == 'sse':
                     from mcp.client.sse import sse_client
 
                     def factory(**_ignored):
@@ -309,6 +319,8 @@ class McpSession:
             try:
                 self.dead_reason = describe(exc, credentialed=bool(self.headers))
                 self._limit = _limited(exc, credentialed=bool(self.headers))
+                if self._tail:
+                    self.dead_reason = f'{self.dead_reason} — it said: {self._tail}'
             except Exception:  # noqa: BLE001 — `ready` must resolve whatever happens
                 self.dead_reason = f'failed: {type(exc).__name__}'
             self._dead.set()
@@ -316,6 +328,9 @@ class McpSession:
                 ready.set_exception(self._down())
             if isinstance(exc, asyncio.CancelledError):
                 raise
+
+    def _keep_tail(self, text):
+        self._tail = text
 
     async def close(self, bound=5.0):
         if self._task is not None:

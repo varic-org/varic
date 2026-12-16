@@ -28,12 +28,19 @@ def _dial(source, loop):
     from .loop_thread import SyncSession
     from .mcp_sdk import McpSession
 
+    launch = None
+    if source.get('transport') == 'hosted':
+        # The ONE place a hosted source becomes a command: its provider file builds it.
+        from integrations.hosted import launch_for
+
+        launch = launch_for(source)
     session = McpSession(
         source['name'],
-        source['url'],
+        source.get('url'),
         auth=source.get('auth'),
         transport=source.get('transport') or 'http',
         pin=source.get('pin'),
+        launch=launch,
     )
     return SyncSession(session, loop)
 
@@ -49,6 +56,7 @@ def build(
     withhold=None,
     mark=None,
     limits=False,
+    asked=False,
 ):
     """Dial, drop-alone, list, namespace, report. `caps` is `runtime.caps(config)`.
 
@@ -71,6 +79,9 @@ def build(
     `builtin` is CHAT's too: ready `Server`s that are not dialled — the connected GitHub
     account — listed first and offered, counted and reported like any other. A workflow step
     never passes it.
+
+    `asked`: a person approved THIS call's change (an agent's `source_change`), so a server's
+    `vet` may let a read-only surface's call write (`SourcesRuntime`).
     """
     from .loop_thread import LoopThread
     from .mcp_sdk import HANDSHAKE_SECONDS, SourceDown, SourceLimited
@@ -95,6 +106,7 @@ def build(
             withhold=withhold,
             mark=mark,
             limits=limits,
+            asked=asked,
         )
 
     loop = LoopThread()
@@ -135,7 +147,14 @@ def build(
             session.close()
             continue
         description = source_line(source, getattr(session.session, 'instructions', ''))
-        servers.append(Server(source['name'], session, result, description=description))
+        launch = getattr(session.session, 'launch', None)
+        if launch is not None:  # a server Varic runs: what the model must know to use it
+            description = f'{description}. {launch.note}'
+        vet = getattr(launch, 'vet', None)
+        engine = getattr(getattr(launch, 'hosted', None), 'name', '')
+        servers.append(
+            Server(source['name'], session, result, description=description, vet=vet, engine=engine)
+        )
     runtime = SourcesRuntime(
         servers,
         budget,
@@ -147,6 +166,7 @@ def build(
         withhold=withhold,
         mark=mark,
         limits=limits,
+        asked=asked,
     )
     weakref.finalize(runtime, loop.close)
     emit(

@@ -43,6 +43,9 @@ export interface OptionSelectProps {
   disabled?: boolean
   /** Accessible name when the control is not wrapped in a <Field>. */
   'aria-label'?: string
+  /** Open the list exactly as wide as the trigger: for a full-width form field, where a list
+   *  narrower than the box it drops from reads as belonging to something else. */
+  matchWidth?: boolean
 }
 
 interface Slots {
@@ -78,7 +81,7 @@ interface Slots {
 export function OptionSelect({
   items, value, onValueChange, placeholder = 'Choose one',
   showSubtextInTrigger = true, size = 'md', invalid, disabled,
-  'aria-label': ariaLabel,
+  'aria-label': ariaLabel, matchWidth,
 }: OptionSelectProps) {
   const recipe = useSlotRecipe({ key: 'uiOptionSelect' })
   const styles = recipe({ size }) as unknown as Slots
@@ -118,7 +121,9 @@ export function OptionSelect({
       onValueChange={(d) => onValueChange?.(d.value[0])}
       disabled={disabled}
       invalid={invalid}
-      positioning={container ? { strategy: 'fixed' } : undefined}
+      positioning={container || matchWidth
+        ? { ...(container ? { strategy: 'fixed' as const } : {}), ...(matchWidth ? { sameWidth: true } : {}) }
+        : undefined}
       {...field}
     >
       {/* NO `Select.HiddenSelect`. Chakra ships a visually-hidden real `<select>` so the

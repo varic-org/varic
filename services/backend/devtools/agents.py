@@ -261,11 +261,11 @@ def leave_project(project, choice: str) -> None:
     before its own work is stopped. Nothing moves while one of them is working."""
     live = [(agent, _live(agent)) for agent in project.agents.all()]
     if choice == 'detach':
-        have = agents_sources.have(None, project.workspace)
         for agent, _ in live:
             agent.repos = agents_github.repos(agent)
             agent.project, agent.worktree = None, False
-            agent.sources = agents_sources.kept(agent, have)
+            # Its own workspace's team list, not the one the page shows.
+            agent.sources = agents_sources.kept(agent)
             agent.save(update_fields=['project', 'worktree', 'repos', 'sources', 'updated_at'])
             _repin(agent)
         return

@@ -23,7 +23,7 @@ import type { ConnectionsStatus, SourceRow, SourcesMode } from './sourcesMode'
 
 const MODES: [SourcesMode, string, string][] = [
   ['off', "Don't use sources", 'Works from its input and the tools ticked above.'],
-  ['all', 'Use every source', 'Offered every connection with an address this project has turned on; it decides which to ask.'],
+  ['all', 'Use every source', 'Offered every source this project has turned on, except its SQL databases; it decides which to ask.'],
   ['selected', 'Use only these', 'Offered just the sources you tick.'],
 ]
 

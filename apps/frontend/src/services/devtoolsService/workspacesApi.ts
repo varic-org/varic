@@ -180,5 +180,7 @@ export interface ThisComputer {
     online: boolean; vendors: string[]; reason: string; expires_at: string | null
     // The team's GitHub chat may read here through its Varic server; null or absent for none.
     github?: { id: string; name: string; usable: boolean } | null
+    // The team's databases chat may query here through its Varic server; absent from an older backend.
+    databases?: { id: string; name: string; engine: string }[]
   }
 }

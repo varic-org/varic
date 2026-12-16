@@ -43,6 +43,17 @@ RUN . /tmp/cli_versions.env && set -e; apt-get update && apt-get install -y --no
     printf '%s  %s\n' "$rg" "$rgs.tar.gz" "$fd" "$fds.tar.gz" | sha256sum -c -; \
     tar -xzf "$rgs.tar.gz"; tar -xzf "$fds.tar.gz"; cp "$rgs/rg" "$fds/fd" /clibin/
 
+# MongoDB's official MCP server, which the backend runs for a MongoDB connection: infra/hosted/
+# mongodb's committed lockfile, no optional packages and no install scripts, so the tree is pure JS
+# (the one the desktop app downloads). It must report its pin (cli_versions.env) or the build fails.
+FROM node:22-slim AS hosted-mongodb
+COPY infra/scripts/cli_versions.env /tmp/cli_versions.env
+COPY infra/hosted/mongodb/package.json infra/hosted/mongodb/package-lock.json /opt/varic/hosted/mongodb/
+RUN . /tmp/cli_versions.env && cd /opt/varic/hosted/mongodb \
+    && npm ci --omit=optional --ignore-scripts --no-audit --no-fund \
+    && MDB_MCP_LOGGERS=stderr MDB_MCP_TELEMETRY=disabled node node_modules/mongodb-mcp-server/dist/index.js --version \
+       | grep -Fx "$MONGODB_MCP_VERSION"
+
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -69,6 +80,10 @@ COPY --from=vendor-clis /usr/local/lib/node_modules /usr/local/lib/node_modules
 # platform ELF launcher, pi a node script, that resolve package resources through that path),
 # so they are carried as a directory copy — single-file COPY dereferences and breaks them.
 COPY --from=vendor-clis /clibin/ /usr/local/bin/
+# The hosted MCP servers, run with the node above (VARIC_HOSTED_*, read by integrations/hosted).
+COPY --from=hosted-mongodb /opt/varic/hosted/mongodb /opt/varic/hosted/mongodb
+ENV VARIC_HOSTED_NODE=node
+ENV VARIC_HOSTED_MONGODB_DIR=/opt/varic/hosted/mongodb
 # The launchers resolve through the copied tree; emulated (see vendor-clis) only the files are checked.
 ARG BUILDPLATFORM
 ARG TARGETPLATFORM

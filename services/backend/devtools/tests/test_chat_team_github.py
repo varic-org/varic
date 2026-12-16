@@ -129,7 +129,7 @@ class TheTeamsGitHubIsASourceHere(_Team):
 
     def test_it_is_ticked_by_its_own_id_and_unticked_it_is_not_asked(self):
         got, rnd = self.ask([_answer()], sources=['team-12'])
-        self.assertEqual(got[-1]['sources'], {'used': [NAME]})
+        self.assertEqual(got[-1]['sources'], {'used': []})  # offered, never called (R844)
         self.assertIn('source_call', [t['name'] for t in rnd.call_args.args[4]])
         got, rnd = self.ask([_answer()], sources=[])
         self.assertEqual(got[-1]['sources'], {'used': []})

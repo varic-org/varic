@@ -50,6 +50,11 @@ CALL_LABEL = 'read-only query'
 #: context without the answer becoming a summary of the rendering.
 ROW_CAP = 200
 
+#: A row carrying its own engine under this key is queried through it rather than dialled
+#: from here: the team's databases on a member's desktop (`devtools.team_databases`), run on
+#: the Varic server that holds the password. The same `fetch` shape, so every line below holds.
+BACKEND = 'backend'
+
 #: One cell's characters. A single TEXT column can be a megabyte on its own, and 200 of
 #: those is the turn's whole window spent on one row nobody asked to see in full.
 _CELL = 200
@@ -256,6 +261,8 @@ def _backend(row, private_ok=True):
     """The engine the connection names: a server it dials, never a file on this machine.
     Everything above and below this line is written against
     `fetch(sql, read_only, limit) -> {'rows', 'read_only'}`."""
+    if row.get(BACKEND) is not None:
+        return row[BACKEND]
     return LiveDatabaseBackend(
         row.get('public_config') or {}, row.get('secret_config') or {}, private_ok=private_ok
     )

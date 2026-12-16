@@ -101,14 +101,16 @@ class TheAccountCarriesEverythingThatHappened(_Account):
 class ATurnWithNothingToReportIsUnchanged(_Account):
     def test_the_frame_carries_used_and_not_one_key_more(self):
         resp, _round = self._turn()
-        self.assertEqual(self._frames(resp)[-1]['sources'], {'used': ['logs', 'metrics']})
+        self.assertEqual(
+            self._frames(resp)[-1]['sources'], {'used': []}
+        )  # offered, never called: not consulted
 
     def test_and_that_is_what_is_stored(self):
         resp, _round = self._turn()
         done = self._frames(resp)[-1]
         self.assertEqual(
             self._stored(done['conversation_id'], done['message_id'])['sources'],
-            {'used': ['logs', 'metrics']},
+            {'used': []},
         )
 
     def test_an_unticked_send_stores_the_empty_account_not_nothing(self):

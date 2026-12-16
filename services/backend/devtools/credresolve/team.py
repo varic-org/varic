@@ -68,6 +68,21 @@ def team_github(project=None, agent=None) -> dict:
     return {**link.github, 'token': link.token, 'workspace': link.workspace_name}
 
 
+def team_databases(project=None, agent=None) -> dict:
+    """The team's databases as the pass listed them (`team_databases.listing`), with the pass
+    that queries them and the workspace's name; {} for none."""
+    link = _link(project, agent)
+    if link is None or not link.databases:
+        return {}
+    return {**link.databases, 'token': link.token, 'workspace': link.workspace_name}
+
+
+def team_live(project=None, agent=None) -> bool:
+    """Whether this work holds a live pass, so what the pass lists is known: without one
+    (offline, expired, signed out) the team's lists are unknown, not empty."""
+    return _link(project, agent) is not None
+
+
 def team_web(project=None, agent=None) -> dict:
     """Where this work searches the web through its Varic server (`team_web.listing`), with the
     pass that opens it and the workspace's name; {} for none."""

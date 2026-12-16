@@ -37,7 +37,7 @@ from credentials_core import (
 )
 from devtools.connection_scope import manageable_q, mode_of, visible
 
-from . import slack_team
+from . import hosted_save, slack_team
 from .api_workflow_ns import aw
 from .api_workflow_schemas import (
     ConnectionIn,
@@ -207,6 +207,7 @@ def create_connection(request, data: ConnectionIn):
     )
     c.secret_config = {k: v for k, v in (data.secrets or {}).items() if v}
     slack_team.bind(c, workspace)
+    hosted_save.checked(c)
     c.save()
     _github_changed(c)
     return {**aw._conn_row(c), 'note': note}
@@ -270,6 +271,7 @@ def _save(request, c, data):
     if moved and signed:
         guard.unsign_moved(c, timezone.now().isoformat())
     slack_team.bind(c, c.workspace, stored.get('bot_token', ''))
+    hosted_save.checked(c)
     c.save(update_fields=['name', 'public_config', 'secret_config_enc', 'owner'])
     if replaced:
         _github_changed(c)

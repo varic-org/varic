@@ -34,9 +34,10 @@ SENTRY = {
 
 
 class Describe(unittest.TestCase):
-    def test_the_shape_is_engines_presets_and_trackers_and_nothing_else(self):
+    def test_the_shape_is_engines_presets_trackers_and_hosted_and_nothing_else(self):
         got = describe()
-        self.assertEqual(set(got), {'engines', 'presets', 'trackers'})
+        self.assertEqual(set(got), {'engines', 'presets', 'trackers', 'hosted'})
+        self.assertEqual(got['hosted'], [{'id': 'mongodb', 'name': 'MongoDB'}])
         jira = {'id': 'jira', 'name': 'Jira', 'preset': 'atlassian', 'needs': 'mcp'}
         self.assertIn(jira, got['trackers'])
         self.assertIn(POSTGRES, got['engines'])

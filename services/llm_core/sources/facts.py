@@ -12,6 +12,14 @@ function knows nothing about a trace context, a celery task or an orchestrator r
 #: reader treats as settled, which is why an incomplete investigation may not reach it.
 CONFIDENCE = ('plausible', 'confirmed')
 
+#: Said when a turn can read two or more databases (`brief`, `devtools.agents_sources.brief`).
+SPLIT = (
+    'THE DATA MAY BE SPLIT across those sources and databases. For a count, a sum, a ranking '
+    'or a "who/which most" question, find every one that could hold part of it (the code and '
+    'the names say which store holds what), read each, and combine them. Name any you did not '
+    'check. Count a row only if its own status says it belongs in what was asked.'
+)
+
 
 def brief(
     sources,
@@ -100,6 +108,16 @@ def brief(
             'or broken — it exists and was withheld on purpose. If the question needs one, '
             'say which and stop.'
         )
+    hosted = [s for s in sources or () if s.get('engine')]
+    if hosted:
+        # e2e C4: a MongoDB source sat in the SOURCES list beside Sentry-like servers while
+        # the SQL ones had a DATABASES line, and a small model read only the SQL ones. Named
+        # here, all of a project's databases read as one list.
+        lines.append(
+            'DATABASES reached as sources, by name: '
+            + ', '.join(f'{s["name"]} ({s["engine"]})' for s in hosted)
+            + '. They hold records like any database: query them through `source_call`.'
+        )
     if databases:
         # NAMED BESIDE THE SOURCES, not inside them, and for the same reason `unreached`
         # is named: a database the model is not told about is one it answers around,
@@ -107,6 +125,12 @@ def brief(
         # is `integrations.database.chat_tool.describe` — the tool's own words, so what the
         # model is promised and what the tool does cannot be written twice.
         lines.append(databases)
+    if _stores(sources, databases) > 1:
+        # e2e C4, three runs, two models: "best customer and what they paid" lived in
+        # billing (SQL) AND orders (MongoDB). Each run read one or two of the three and
+        # answered as if that was all of it — told what it COULD ask, never that one
+        # answer may need several of them.
+        lines.append(SPLIT)
     if github:
         # The connected GitHub account is one of `sources`; this says what it IS, in the
         # source's own words (`github_chat.brief`), so a question about "this repo" becomes
@@ -146,10 +170,13 @@ def account(runtime, database=None, outputs=None, web=None):
     off one runtime, so the answer's account and the instructions the answer was written
     under can never disagree.
 
-      - `used`      — the servers still answering when the turn ended. ALWAYS present: `[]`
-                      is a real value ("this project has sources and this turn consulted
-                      none"), which is why the caller decides the key's PRESENCE and this
-                      function never omits it.
+      - `used`      — the servers this turn CALLED and that were still answering when it
+                      ended. Offered and never called is not consulted: a database a
+                      person sees under "Sources consulted" is one the answer read, the
+                      same rule a connected SQL database and the web follow. ALWAYS
+                      present: `[]` is a real value ("this project has sources and this
+                      turn consulted none"), which is why the caller decides the key's
+                      PRESENCE and this function never omits it.
       - `refused`   — the tools the servers declared and this turn withheld, by name and
                       reason. A capability that is silently absent comes back as a
                       confident false claim about what could not be done — same reason
@@ -199,7 +226,9 @@ def account(runtime, database=None, outputs=None, web=None):
     lists exactly as a database does: `Web` in `used` once a search or a page answered, its
     calls as `search` / `read <host>`, and `Web` in `unreached` when every call failed.
     """
-    names = list(runtime.names()) if runtime is not None else []
+    calls = list(runtime.call_log()) if runtime is not None else []
+    called = {c['source'] for c in calls}
+    names = [n for n in runtime.names() if n in called] if runtime is not None else []
     refused = (
         [{'name': r['name'], 'reason': r['reason']} for r in runtime.refused()]
         if runtime is not None
@@ -210,7 +239,6 @@ def account(runtime, database=None, outputs=None, web=None):
         if runtime is not None
         else []
     )
-    calls = list(runtime.call_log()) if runtime is not None else []
     protocol = runtime.protocol() if runtime is not None else None
     if outputs is not None:
         protocol = protocol or outputs.protocol()
@@ -276,3 +304,12 @@ def with_facts(out, unreached, emit):
         # may have filled with prose about nothing.
         out = {**out, 'not_reached': []}
     return out
+
+
+def _stores(sources, databases):
+    """How many databases this turn can read: each source with an engine (a database Varic
+    hosts), each named SQL one. GitHub, the web and other servers hold no rows to combine.
+    The database line is `chat_tool.describe`'s own sentence, its names before the first '. '."""
+    named = databases.split('. ', 1)[0].split(': ', 1)[-1] if databases else ''
+    hosted = sum(1 for s in sources or () if s.get('engine'))
+    return hosted + (len([n for n in named.split(', ') if n]) if named else 0)

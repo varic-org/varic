@@ -26,7 +26,7 @@ import { devtoolsService } from '../../../services'
 import type { CredentialStatus } from '../../../services/devtoolsService'
 import { fetchIntegrationsCatalog } from '../../../services/integrationsCatalog'
 import type { IntegrationsCatalog } from '../../../services/integrationsCatalogTypes'
-import { CATALOG_BY_ID, DATABASE_DOOR, IDENTITY_SLOTS, cardOf, focusedSlot } from './catalog'
+import { CATALOG_BY_ID, DATABASE_DOOR, IDENTITY_SLOTS, cardOf, engineList, focusedSlot } from './catalog'
 import type { CatalogEntry, IdentitySlotDef } from './catalog'
 import { actsCaveat } from './conflictCopy'
 import {
@@ -85,6 +85,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   const [browseAt, setBrowseAt] = useState<string | null>(null)
   const [doorBusy, setDoorBusy] = useState(false)
   const [doorError, setDoorError] = useState('')
+  const [doorNote, setDoorNote] = useState('') // a long save's one line (MongoDB's one-time download)
   // The connection list failed to load. NOT the same as an empty project, and drawing it
   // as one is what invited a user to add a duplicate of a row that is already there.
   const [loadError, setLoadError] = useState(false)
@@ -103,12 +104,11 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   // credential it governs is a subscription sign-in only the shell can perform. It decides
   // which doors render (`doorsFor`) and whether a localhost address warns (`addressWarning`).
   const [executionMode, setExecutionMode] = useState('')
-  // WHAT THE EXECUTING PLANE RUNS — the catalog's database engines, null until it answers.
-  // ONE fetch for the whole tab: every database row's label, mark and "Not supported" read
-  // it, and so does the form's Engine select. A failure leaves it null — rows are taken at
-  // their word and the select stays on the engine it opened with.
+  // WHAT THE EXECUTING PLANE RUNS — its database engines and hosted servers (`engineList`), null
+  // until it answers. ONE fetch for the tab: every database row's label, mark and "Not supported"
+  // and the Engine select read it. A failure leaves it null: rows are taken at their word.
   const [catalog, setCatalog] = useState<IntegrationsCatalog | null>(null)
-  const engines = catalog?.engines ?? null
+  const engines = engineList(catalog)
   useEffect(() => {
     if (!scope) return
     let live = true
@@ -330,7 +330,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
     setDoorBusy(true); setDoorError('');
     try {
       const { saved, checked } = await writeConnection(
-        scope!, entry, name, values, door?.kind === 'form' ? door.row : null,
+        scope!, entry, name, values, door?.kind === 'form' ? door.row : null, setDoorNote,
       )
       setDoor(null)
       if (checked) announceRow(name, checked)
@@ -473,7 +473,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
         engines={engines}
         onClose={() => { setDoor(null); setOpenSlot(null) }}
         busy={slotDef ? busySlot === slotDef.key : doorBusy}
-        error={slotDef ? (slotError[slotDef.key] ?? '') : doorError}
+        error={slotDef ? (slotError[slotDef.key] ?? '') : doorError} note={slotDef ? '' : doorNote}
         onInstall={(entry, name, values) => {
           if (slotDef) void save(slotDef, values)
           else void install(entry, name, values)

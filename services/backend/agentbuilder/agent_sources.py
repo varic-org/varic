@@ -68,8 +68,8 @@ def _rows(project, workspace=None, consult_only=False):
     the workspace's alone (`connection_scope.visible`) -- in the plain-dict shape the resolver
     reads. `secret_config` is the decrypt-on-access view; an undecryptable row reads as `{}`
     there, so it is "no headers" here and never a crash. `consult_only`: only rows a turn can
-    consult -- an address, or a database -- so no other row's secret is decrypted."""
-    from credentials_core.sources import address
+    consult -- a source (`is_source`), or a database -- so no other row's secret is decrypted."""
+    from credentials_core.sources import is_source
     from devtools.connection_scope import visible
 
     return [
@@ -85,7 +85,7 @@ def _rows(project, workspace=None, consult_only=False):
         for c in visible(project, workspace).order_by('id')
         if not consult_only
         or c.integration == 'database'
-        or address({'public_config': c.public_config})
+        or is_source({'public_config': c.public_config, 'integration': c.integration})
     ]
 
 
@@ -131,7 +131,7 @@ def for_step(ctx, project, tool_ids=()):
         runtime,
         unreached,
         brief(
-            [{'name': n} for n in runtime.names()],
+            runtime.offered(),
             missed,
             block,
             repo,

@@ -42,7 +42,7 @@ const SURFACE = {
   openExternal: 'open-external', openFolder: 'open-folder', cloudProjects: 'cloud-projects', cloudRead: 'cloud-read', openCloud: 'open-cloud', cloudAccount: 'cloud-account', cloudSignOut: 'cloud-sign-out',
   cloudProjectWrite: 'cloud-project-write',
   getConfig: 'get-config',
-  appVersion: 'app-version', server: 'server', servers: 'servers', serverVersion: 'server-version', switchServer: 'switch-server', chooseServer: 'choose-server', forgetServer: 'forget-server', start: 'start', stop: 'stop', restart: 'restart', status: 'status',
+  appVersion: 'app-version', server: 'server', servers: 'servers', serverVersion: 'server-version', switchServer: 'switch-server', chooseServer: 'choose-server', forgetServer: 'forget-server', installHosted: 'install-hosted', start: 'start', stop: 'stop', restart: 'restart', status: 'status',
   recentLogs: 'recent-logs', setDebug: 'set-debug', revealLogFile: 'reveal-log-file', getLogBundle: 'get-log-bundle',
   runnerControl: 'runner-control',
   getShellUpdate: 'get-shell-update', openDownloadPage: 'open-download-page', installShellUpdate: 'install-shell-update', getUiUpdate: 'get-ui-update',

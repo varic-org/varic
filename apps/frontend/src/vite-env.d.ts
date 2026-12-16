@@ -65,6 +65,8 @@ interface VaricBridge {
   chooseServer?: () => Promise<{ ok: boolean; error?: string }>
   // Hide a server used before from `servers()`; its data stays on this computer.
   forgetServer?: (origin: string) => Promise<{ ok: boolean; error?: string }>
+  // Download a server Varic runs for a connection ('mongodb'), once (desktop lib/hosted.js).
+  installHosted?: (id: string) => Promise<{ ok: boolean; reason: string }>
   // Live process supervision (desktop Runner panel + Debug panel).
   status: () => Promise<RunnerSnapshot>
   // onStatus/onLog return an unsubscribe fn (call it in effect cleanup).

@@ -69,8 +69,10 @@ def selection(project, requested, workspace=None):
     from .connection_scope import visible
 
     have = {str(cid) for cid in visible(project, workspace).values_list('id', flat=True)}
-    # The team's GitHub, read through its Varic server, is a row here too (`team_github`).
+    # The team's GitHub and databases, reached through its Varic server, are rows here too
+    # (`team_github`, `team_databases`).
     have |= {team['id'] for team in [_team(project)] if team}
+    have |= {team['id'] for team in _team_databases_offered(project)}
     missing = [w for w in wanted if w not in have]
     if missing:
         raise HttpError(400, UNKNOWN_SOURCE.format(ids=', '.join(missing)))
@@ -127,6 +129,12 @@ def _team(project) -> dict:
     return team_github.offered(project)
 
 
+def _team_databases_offered(project) -> list:
+    from . import team_databases
+
+    return team_databases.offered(project)
+
+
 def _team_github_for(project, selected, taken=()):
     """`github_for`'s answer for the team's GitHub: ticked by its own id, named so the person
     sees whose it is, and unusable or unticked exactly as this computer's own would be."""
@@ -166,7 +174,7 @@ def has_any(project, workspace=None) -> bool:
     """
     rows = rows_of(project, workspace)
     sources, _unreached = resolve_sources(rows, _mode_of(project), None)
-    if sources or chat_db.databases(rows):
+    if sources or chat_db.databases(rows) or _team_databases_offered(project):
         return True
     # The connected GitHub account is one too: chat reads repositories through it.
     from .credresolve import resolved_github
@@ -183,8 +191,14 @@ def databases_for(project, selected, workspace=None):
     checkbox each, so unticking it there is what stops this turn querying it. `None` is
     every connection, including one added tomorrow; `set()` is the person saying *none*,
     and it leaves nothing to query.
+
+    On the desktop the team's databases join them, queried through its Varic server on the
+    team pass (`team_databases`); this computer's own wins a name they share.
     """
+    from . import team_databases
+
     rows = rows_of(project, workspace)
+    rows = [*rows, *team_databases.rows(rows, project)]
     if selected is not None:
         rows = [row for row in rows if str(row['id']) in selected]
     return chat_db.Databases(rows, private_ok=local_box.on_this_computer())
@@ -260,7 +274,7 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
     # disagree about a source.
     runtime.add_unreached(unreached)
     return runtime, brief(
-        [{'name': name} for name in runtime.names()],
+        runtime.offered(),
         runtime.unreached(),
         refused=runtime.refused(),
         databases=databases_line,

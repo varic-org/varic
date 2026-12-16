@@ -79,6 +79,8 @@ const api = {
   chooseServer: () => ipcRenderer.invoke('choose-server'),
   // Hide one of `servers()` from the list; its data stays on this computer. Resolves { ok, error? }.
   forgetServer: (origin) => ipcRenderer.invoke('forget-server', { origin }),
+  // Download the server Varic runs for a connection ('mongodb'), once. Resolves { ok, reason }.
+  installHosted: (id) => ipcRenderer.invoke('install-hosted', { id }),
   start: () => ipcRenderer.invoke('start'),
   stop: () => ipcRenderer.invoke('stop'),
   restart: () => ipcRenderer.invoke('restart'),

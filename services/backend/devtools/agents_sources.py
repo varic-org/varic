@@ -8,7 +8,7 @@ back and named. Read and write offers the whole server, and a change goes throug
 `source_change`, which the gate asks the person about each time (its `ask_every`). Chat's
 read-only rule is looser on purpose and unchanged.
 
-A source is a connection with an address, or a database. A database is always Read only: it is
+A source is a connection with an address (or a server Varic runs, `is_source`), or a database. A database is always Read only: it is
 asked through `query_database` (chat's own tool, `integrations.database.chat_tool`), whose query
 runs in a transaction that is rolled back, so `change` never holds one. `source_rows` loads them
 once (no other row's secret is decrypted), and resolving is chat's (`chat_sources.resolve`), so a source reads the same in both
@@ -20,10 +20,18 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from credentials_core.sources import SOURCES_SELECTED, address, guard, resolve_sources, selected_ids
+from credentials_core.sources import (
+    SOURCES_SELECTED,
+    address,
+    guard,
+    resolve_sources,
+    selected_ids,
+)
 from integrations.database import chat_tool as chat_db
+from integrations.hosted import hosted_for
+from llm_core.sources.facts import SPLIT
 
-from . import chat_sources, local_box
+from . import chat_sources, local_box, team_databases
 from .connection_scope import mode_of
 
 UNKNOWN = 'These are not sources of this agent’s {place}: {ids}. Pick from its connected sources.'
@@ -33,17 +41,16 @@ OFF = 'turned off in Integrations'
 HONEST = 'When a source can’t be asked, say which one and why, in its reason’s words.'
 
 
-def source_rows(project, workspace) -> list[dict]:
-    return chat_sources.rows_of(project, workspace, consult_only=True)
+def source_rows(project, workspace, agent=None) -> list[dict]:
+    """Its place's rows; on the desktop, the team's databases too, queried through its Varic
+    server (`team_databases`), Read only like every database. A local name wins a shared one."""
+    local = chat_sources.rows_of(project, workspace, consult_only=True)
+    return [*local, *team_databases.rows(local, project, agent)]
 
 
 def _database_ids(rows) -> set[str]:
     """Every database, turned off or not: a database is never a source with Read and write."""
     return {str(r['id']) for r in rows if r.get('integration') == 'database'}
-
-
-def have(project, workspace) -> set[str]:
-    return {str(r['id']) for r in source_rows(project, workspace)}
 
 
 def rows(project, workspace) -> list[dict]:
@@ -57,10 +64,15 @@ def rows(project, workspace) -> list[dict]:
          'problem': '' if r.get('enabled', True) else OFF,
          'host': str((r['public_config'] or {}).get('host') or '')}
         if str(r['id']) in databases else
-        {'id': str(r['id']), 'name': r['name'], 'database': False, 'host': urlsplit(address(r)).netloc,
+        {'id': str(r['id']), 'name': r['name'], 'database': False, 'host': _host(r),
          'mark': _mark(r), 'problem': _problem(r, mode, private_ok)}
         for r in marked
     ]  # fmt: skip
+
+
+def _host(row) -> str:
+    """Where it is: its address's host, or the hosts a server Varic runs connects to."""
+    return urlsplit(address(row)).netloc or str((row['public_config'] or {}).get('hosts') or '')
 
 
 def _mark(row) -> str:
@@ -93,9 +105,18 @@ def _stored(ids, change, have) -> dict:
     return {'ids': None if ids is None else sorted(ids & have), 'change': sorted(change & have)}
 
 
-def kept(agent, have) -> dict:
-    """Its setting with every id not in `have` (its place's sources) dropped."""
-    return _stored(*_setting(agent), have)
+def _there(agent, loaded) -> set[str]:
+    """The ids it may keep: `loaded`'s, and a team database it ticked while the team's list
+    can't be read (no live pass) -- unknown is not gone."""
+    ids = _setting(agent)[0] or set()
+    return {str(r['id']) for r in loaded} | team_databases.unknown(ids, agent.project, agent)
+
+
+def kept(agent) -> dict:
+    """Its setting with every id that is not a source of its place (now) dropped."""
+    return _stored(
+        *_setting(agent), _there(agent, source_rows(agent.project, agent.workspace, agent))
+    )
 
 
 def _ids(value) -> set[str]:
@@ -112,8 +133,8 @@ def validate(agent, value) -> dict:
         raise ValueError(SHAPE)
     ids, change = None if ids is None else _ids(ids), _ids(change)
     had, had_change = _setting(agent)
-    loaded = source_rows(agent.project, agent.workspace)
-    there = {str(r['id']) for r in loaded}
+    loaded = source_rows(agent.project, agent.workspace, agent)
+    there = _there(agent, loaded)
     new = {*(ids or ()), *change} - there - (had or set()) - had_change
     if new:
         place = 'project' if agent.project_id else 'workspace'
@@ -131,7 +152,7 @@ def listed(agent, rows=None) -> tuple[list, list]:
 def databases(agent, rows=None) -> list[dict]:
     """The databases it may query: every one when `ids` is None, else those ticked."""
     ids = _setting(agent)[0]
-    rows = source_rows(agent.project, agent.workspace) if rows is None else rows
+    rows = source_rows(agent.project, agent.workspace, agent) if rows is None else rows
     return [r for r in chat_db.databases(rows) if ids is None or str(r['id']) in ids]
 
 
@@ -149,13 +170,17 @@ def writes(agent, source) -> bool:
 
 
 def _access(agent, source) -> str:
-    return 'Read and write' if writes(agent, source) else 'Read only'
+    # A database Varic hosts says so (e2e C4: unnamed, it read as one more server).
+    # `source` is RESOLVED (`chat_sources.resolve`): its server is `hosted`, not a row's config.
+    hosted = hosted_for(source.get('hosted') or '') if source.get('hosted') else None
+    kind = f'{hosted.name} database, ' if hosted else ''
+    return kind + ('Read and write' if writes(agent, source) else 'Read only')
 
 
 def brief(turn) -> str:
     """What the instructions say about its sources: '' with none ticked."""
     agent = turn.agent
-    rows = source_rows(agent.project, agent.workspace)
+    rows = source_rows(agent.project, agent.workspace, agent)
     sources, unreached = listed(agent, rows)
     unreached += _off(agent, rows)
     dbs = databases(agent, rows)
@@ -173,13 +198,16 @@ def brief(turn) -> str:
         lines.append(f'These can’t be asked now: {gaps}.')
     if dbs:
         lines.append(f'{chat_db.describe(dbs)} Ask one with {chat_db.NAME}.')
+    # Only places that hold data can split it: a GitHub or Sentry beside one database can't.
+    if sum(1 for s in sources if s.get('hosted')) + len(dbs) > 1:
+        lines.append(SPLIT)  # e2e A2: found MongoDB, answered from billing alone
     return '\n'.join(lines)
 
 
 def tool(turn, name, args) -> str:
     """`sources`: its sources and their access, nothing dialled or renewed."""
     agent = turn.agent
-    rows = source_rows(agent.project, agent.workspace)
+    rows = source_rows(agent.project, agent.workspace, agent)
     sources, unreached = listed(agent, rows)
     unreached += _off(agent, rows)
     dbs = databases(agent, rows)

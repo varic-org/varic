@@ -1,8 +1,9 @@
 """Which connections a step may ASK — the policy both planes share (OWNED_MCP_CLIENT §D5).
 
-A source is a connection that carries an ADDRESS. The Slack workspace varic posts to and
-the GitHub account it opens pull requests with are connections for a different job; they
-are in neither list. Everything with an address is either offered, or named with the
+A source is a connection that carries an ADDRESS, or one whose server Varic RUNS itself
+(`hosted_id`: MongoDB, `integrations.hosted`) — `is_source` asks both. The Slack workspace
+varic posts to and the GitHub account it opens pull requests with are connections for a
+different job; they are in neither list. Every source is either offered, or named with the
 reason it was not: turned off in Integrations, a recorded state outside `USABLE`, a
 transport the client cannot speak, or a header the wire cannot carry. A source dropped
 without a reason is the failure `not_reached[]` exists to prevent. Two connections with
@@ -32,9 +33,13 @@ from .state import EXPIRED, USABLE, row_state
 
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
-#: Transports the owned client can dial. stdio (package-only vendors: CloudWatch, MongoDB)
-#: stays out of scope, stated rather than discovered.
+#: Transports the owned client can DIAL at an address a row stored. A row's own `stdio` (or a
+#: `command`) is refused: a row field never becomes a command. The one thing Varic runs is a
+#: server it hosts itself (`hosted_id`, `integrations.hosted`), whose command comes from its
+#: provider file, never from the row.
 DIALABLE = ('http', 'sse')
+HOSTED = 'hosted'
+NO_CONNECTION_STRING = 'no connection string is stored — add it again in Integrations'
 
 #: The node config key naming WHICH of the project's sources a step may ask — a JSON
 #: array of connection ids, written by the picker on the node. Absent means every
@@ -161,9 +166,21 @@ def _display_names(rows):
 
 
 def address(row) -> str:
-    """The row's ADDRESS — the one thing that makes a connection a source; `''` for none.
-    THE predicate, spelled once: every reader that asks "is this a source" asks here."""
+    """The row's ADDRESS; `''` for none. One of the two things that make a connection a
+    source — a reader asking "is this a source" asks `is_source`, which reads both."""
     return str((row.get('public_config') or {}).get('url') or '').strip()
+
+
+def hosted_id(row) -> str:
+    """The id of the server Varic RUNS for this row ('' for none): `public_config.hosted`, when
+    the row's integration is that same id (`integration='mongodb'`, never `'database'`)."""
+    hosted = str((row.get('public_config') or {}).get('hosted') or '').strip()
+    return hosted if hosted and hosted == row.get('integration') else ''
+
+
+def is_source(row) -> bool:
+    """THE predicate a reader asks "is this a source": an address, or a server Varic hosts."""
+    return bool(address(row) or hosted_id(row))
 
 
 def addressed_ids(rows, selected):
@@ -177,7 +194,7 @@ def addressed_ids(rows, selected):
     """
     if selected is None:
         return None
-    have = {str(r.get('id')) for r in rows if address(r)}
+    have = {str(r.get('id')) for r in rows if is_source(r)}
     return {s for s in selected if s in have}
 
 
@@ -187,6 +204,10 @@ def guard(sources, *, private_ok):
     address judged, so a later DNS answer cannot move the dial."""
     kept, refused = [], []
     for source in sources:
+        if source['transport'] == HOSTED:
+            # No address to judge here: its relay judges every host the child reaches, at spawn.
+            kept.append({**source, 'private_ok': private_ok})
+            continue
         why, addresses = urlguard.judge(source['url'], private_ok=private_ok)
         if why:
             refused.append({'name': source['name'], 'reason': why})
@@ -219,7 +240,7 @@ def resolve_sources(rows, execution_mode, selected=None):
     silently source-less.
     """
     sources, not_reached = [], []
-    rows = [r for r in rows if address(r)]
+    rows = [r for r in rows if is_source(r)]
     # Names are deduped over EVERY url-bearing row, before the selection applies, so the
     # `#<id>` suffix a twin carries does not move when its namesake is deselected.
     matched = set()
@@ -245,6 +266,23 @@ def resolve_sources(rows, execution_mode, selected=None):
             continue
         if state not in USABLE:
             not_reached.append({'name': name, 'reason': f'connection is {state}'})
+            continue
+        if hosted := hosted_id(row):
+            secret = str((row.get('secret_config') or {}).get('connection_string') or '').strip()
+            if not secret:
+                not_reached.append({'name': name, 'reason': NO_CONNECTION_STRING})
+                continue
+            sources.append(
+                {
+                    'id': str(row.get('id')),
+                    'name': name,
+                    'transport': HOSTED,
+                    'hosted': hosted,
+                    'integration': hosted,
+                    'read_only': cfg.get('read_only') is not False,
+                    'connection_string': secret,
+                }
+            )
             continue
         transport = str(cfg.get('transport') or '').strip().lower() or 'http'
         if transport not in DIALABLE:

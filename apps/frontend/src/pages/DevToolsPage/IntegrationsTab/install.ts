@@ -31,12 +31,39 @@ export interface WriteResult {
  */
 export class WriteRefused extends Error {}
 
+/** The backend's answer to a save that needs a server Varic runs which is not on this
+ *  computer yet (`agentbuilder/hosted_save.py` `NOT_INSTALLED_STATUS`). */
+export const NOT_INSTALLED = 424
+
+const statusOf = (e: unknown) => (e as { response?: { status?: number } }).response?.status
+
+/** Save; and where the desktop can fetch the server the save needs, fetch it once (saying so
+ *  through `onNote`) and save again. Anywhere else the backend's sentence stands. */
+async function sendInstalling(
+  send: () => Promise<Connection>, entry: CatalogEntry, onNote?: (line: string) => void,
+): Promise<Connection> {
+  try {
+    return await send()
+  } catch (e) {
+    const hosted = entry.preset?.hosted
+    const install = window.varic?.installHosted
+    if (statusOf(e) !== NOT_INSTALLED || !hosted || !install) throw e
+    onNote?.(`Setting up ${entry.name} support (one-time download)…`)
+    const got = await install(hosted)
+    if (!got.ok) throw new WriteRefused(`Could not set up ${entry.name} support: ${got.reason}. Try again.`)
+    return send()
+  } finally {
+    onNote?.('')
+  }
+}
+
 export async function writeConnection(
   scope: ConnectionScope,
   entry: CatalogEntry,
   name: string,
   values: Record<string, string>,
   existing: Connection | null,
+  onNote?: (line: string) => void,
 ): Promise<WriteResult> {
   // The preset first, so a vendor's own field can never be shadowed by it — and so
   // `postgres` and `mysql` reach the shared `database` manifest carrying the engine that
@@ -95,9 +122,9 @@ export async function writeConnection(
   }
 
   const payload = { ...scopeParams(scope), integration, name, public_config, secrets }
-  const saved = existing
-    ? await connectionService.update(existing.id, payload)
-    : await connectionService.create(payload)
+  const saved = await sendInstalling(() => (existing
+    ? connectionService.update(existing.id, payload)
+    : connectionService.create(payload)), entry, onNote)
   // "Save AND CHECK". A saved secret nobody asked about is `unchecked`, and a screen that
   // leaves every new credential there has just moved the problem.
   //
@@ -105,9 +132,10 @@ export async function writeConnection(
   // have to make the call, and it is false for most of the catalog; sending the request
   // anyway spends a round-trip to be told 400 and then reports "not checked yet" — a wait
   // for a check that is never coming. The row says `stored` instead, which is true.
+  // A server Varic runs (MongoDB) was checked BY the save: a refusal never saves.
   const checked = saved.can_check
     ? await connectionService.validate(saved.id, projectId).catch(() => null)
-    : null
+    : entry.preset?.hosted ? saved : null
   return { saved, checked }
 }
 
@@ -161,6 +189,7 @@ export function failureText(e: unknown): string {
   // A 422 is the backend refusing the INPUT in a sentence written for the user (an address a
   // server cannot reach, a Slack team set by hand): "try again" would hide the one thing to fix.
   const r = (e as { response?: { status?: number; data?: { detail?: unknown } } }).response
-  if (r?.status === 422 && typeof r.data?.detail === 'string') return r.data.detail
+  // A 424 is a server Varic runs that is not here (and the desktop's fetch did not fix it).
+  if ((r?.status === 422 || r?.status === NOT_INSTALLED) && typeof r.data?.detail === 'string') return r.data.detail
   return 'Could not save it. Nothing was changed — try again.'
 }

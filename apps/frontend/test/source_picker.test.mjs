@@ -33,7 +33,8 @@ const load = async (src, name, edit = (s) => s) => {
 const IS_SOURCE = join(out, 'isSource.mjs')
 writeFileSync(IS_SOURCE, transformSync(readFileSync(join(here, '../src/utils/isSource.ts'), 'utf8'), { loader: 'ts', format: 'esm' }).code)
 
-const { sourcesModeFrom, applySourcesMode, sourceRows, hostOf, countMeta, SOURCES_SELECTED, USE_PROJECT_SOURCES } =
+const { sourceHost } = await import(IS_SOURCE)
+const { sourcesModeFrom, applySourcesMode, sourceRows, countMeta, SOURCES_SELECTED, USE_PROJECT_SOURCES } =
   await load(`${TAB}/sourcesMode.ts`, 'sourcesMode.mjs', s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`))
 
 // ── the stored form, both directions ─────────────────────────────────────────
@@ -131,9 +132,19 @@ const conn = (over) => ({
   secret_keys: [], acts: true, state: 'valid', can_check: false, enabled: true, ...over,
 })
 
-test('hostOf keeps the port and falls back to the raw address when it will not parse', () => {
-  assert.equal(hostOf('https://logs.example:8443/mcp'), 'logs.example:8443')
-  assert.equal(hostOf('not a url'), 'not a url')
+test('sourceHost keeps the port and falls back to the raw address when it will not parse', () => {
+  assert.equal(sourceHost(conn({})), 'logs.example:8443')
+  assert.equal(sourceHost(conn({ public_config: { url: 'not a url' } })), 'not a url')
+})
+
+test('a server Varic runs (MongoDB) is a row with no address: its line is the hosts it reaches', () => {
+  const mongo = conn({
+    id: 4, integration: 'mongodb', name: 'orders',
+    public_config: { hosted: 'mongodb', read_only: true, hosts: 'db.example:27017' },
+  })
+  const forged = conn({ id: 5, integration: 'database', name: 'pg', public_config: { hosted: 'mongodb', host: 'x' } })
+  const rows = sourceRows([mongo, forged], [])
+  assert.deepEqual(rows.map(r => [r.id, r.host, r.line2]), [[4, 'db.example:27017', 'db.example:27017']])
 })
 
 test('only url-bearing connections are rows — a github or slack row without an address never appears', () => {

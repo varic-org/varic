@@ -27,6 +27,8 @@ class WorkspaceOut(Schema):
     # The team's GitHub as the pass lists it, hashed (`team_github.rev`): the desktop mints
     # again when it moves. '' with none connected.
     github_rev: str = ''
+    # The team's databases as the pass lists them, hashed (`team_databases.rev`); '' for none.
+    databases_rev: str = ''
 
 
 class WorkspaceCreate(Schema):

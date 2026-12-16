@@ -76,6 +76,8 @@ test('the server env is an allowlist: nothing else from the shell reaches migrat
   assert.equal(env.VARIC_DATA_DIR, path.join(ctx.appDir, 'backend'));
   assert.equal(env.VARIC_FRONTEND_DIST, path.resolve(__dirname, '..', '..', 'frontend', 'dist'));
   assert.equal(env.VARIC_UI_CACHE_DIR, ctx.uiCacheDir);
+  assert.deepEqual(['VARIC_HOSTED_NODE', 'VARIC_HOSTED_NODE_IS_ELECTRON', 'VARIC_HOSTED_MONGODB_DIR'].map((k) => env[k]),
+    [process.execPath, '1', path.join(ctx.appDir, 'backend', 'hosted', `mongodb-${require('../lib/hosted').MONGODB.version}`)]);
   // What the server is told about the shell: the hosted origin (feedback is forwarded
   // there), and the version and contract a cached UI bundle must match to be served.
   assert.equal(env.VARIC_URL, 'https://hosted.example.test');

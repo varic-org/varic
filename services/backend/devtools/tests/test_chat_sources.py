@@ -69,6 +69,9 @@ class _Runtime:
     def names(self):
         return list(self._names)
 
+    def offered(self):
+        return [{'name': n, 'engine': ''} for n in self._names]
+
     def sources(self):
         """Name + one line each — what the `sources()` meta-tool renders."""
         return [{'name': n, 'description': f'the {n} server'} for n in self._names]
@@ -219,7 +222,9 @@ class CloudChatSourcesTest(_CloudSourced):
         resp, _round = self._turn()
         done = self._frames(resp)[-1]
         self.assertTrue(done.get('done'))
-        self.assertEqual(done.get('sources', {}).get('used'), ['logs', 'metrics'])
+        self.assertEqual(
+            done.get('sources', {}).get('used'), []
+        )  # offered, never called: not consulted
 
     def test_the_runtime_is_closed_when_the_turn_ends(self):
         self._turn()
@@ -335,7 +340,7 @@ class ADatabaseIsOneOfTheTickableRows(_CloudSourced):
         self.assertIn('DATABASES you can query, by name: warehouse', told)
         self.assertNotIn(self.PHANTOM, told)
         account = self._frames(resp)[-1]['sources']
-        self.assertEqual(account.get('used'), ['logs'])
+        self.assertEqual(account.get('used'), [])  # offered, never called: not consulted
         self.assertNotIn('unreached', account)
 
     def test_an_unticked_database_is_not_offered(self):

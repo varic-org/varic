@@ -32,6 +32,10 @@ export interface Field {
   key: string
   label: string
   secret?: boolean
+  /** A tick box, not a text box: its value is 'true' or 'false', and blank reads as ticked. */
+  checkbox?: true
+  /** One line always shown under the field — what it does, not where to find it. */
+  note?: string
   placeholder?: string
   /**
    * OPTIONAL, AND ITS ABSENCE IS THE DESIGN. Release 1 writes guides for the three
@@ -305,6 +309,33 @@ export const BY_ADDRESS: CatalogEntry = {
   fields: [],
 }
 
+/** MongoDB, a server Varic RUNS (`integrations.hosted.mongodb`). Its own integration, never
+ *  `database`: chat and agents reach it as a source, and the Databases door offers it. */
+const MONGODB_FIELDS: Field[] = [
+  {
+    key: 'connection_string',
+    label: 'Connection string',
+    secret: true,
+    placeholder: 'mongodb+srv://user:password@cluster0.example.mongodb.net/',
+    help: {
+      steps: [
+        'Make a database user for Varic with the read role only.',
+        'A cloud project connects from Varic’s servers — add their address to your Atlas IP '
+          + 'access list.',
+      ],
+      docsUrl: 'https://www.mongodb.com/docs/manual/reference/connection-string/',
+      docsLabel: 'MongoDB: connection strings',
+    },
+  },
+  {
+    key: 'read_only',
+    label: 'Read only',
+    checkbox: true,
+    note: 'Varic checks the user’s permissions when you save and every time it connects, and '
+      + 'refuses a user that can change data.',
+  },
+]
+
 export const CATALOG: CatalogEntry[] = [
   {
     id: 'github', role: 'acts', name: 'GitHub', identity: true,
@@ -330,5 +361,9 @@ export const CATALOG: CatalogEntry[] = [
     id: 'postgres', role: 'reads', name: 'Postgres', writes: 'database',
     preset: { engine: 'postgres' },
     blurb: 'A database your steps can query.', fields: DB_FIELDS,
+  },
+  {
+    id: 'mongodb', role: 'reads', name: 'MongoDB', preset: { hosted: 'mongodb' },
+    blurb: 'A database your steps can query.', fields: MONGODB_FIELDS,
   },
 ]

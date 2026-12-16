@@ -161,7 +161,7 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
         self.assertNotIn('source_call', [t['name'] for t in rnd.call_args.args[4]])
         self.assertEqual(self.github.calls, [])
         got, rnd = self.turn([_answer()], sources=[str(row.id)])
-        self.assertEqual(got[-1]['sources'], {'used': ['GitHub']})
+        self.assertEqual(got[-1]['sources'], {'used': []})  # offered, never called: not consulted
         self.assertIn('source_call', [t['name'] for t in rnd.call_args.args[4]])
 
     def test_unticked_it_is_not_offered_and_nothing_is_recorded(self):

@@ -54,8 +54,9 @@ const ref = (w) => ({ id: w.id, name: String(w.name || '') });
 // A workspace as the team pass needs it: `harness`, its default's id, and `rev`, what that
 // harness runs (`harness_rev`; absent from an older server), so a change made on the hosted page
 // or by a teammate -- another default, or an edit of this one -- mints its pass again (lib/teampass.js).
-// `githubRev` does the same for the team's GitHub (`github_rev`), which chat here reads through the server.
-const withHarness = (w) => ({ ...ref(w), harness: w.harness_id || null, ...(typeof w.harness_rev === 'string' && { rev: w.harness_rev }), ...(typeof w.github_rev === 'string' && { githubRev: w.github_rev }) });
+// `githubRev` does the same for the team's GitHub (`github_rev`), which chat here reads through the server,
+// and `databasesRev` for the team's databases (`databases_rev`), which chat and agents here query through it.
+const withHarness = (w) => ({ ...ref(w), harness: w.harness_id || null, ...(typeof w.harness_rev === 'string' && { rev: w.harness_rev }), ...(typeof w.github_rev === 'string' && { githubRev: w.github_rev }), ...(typeof w.databases_rev === 'string' && { databasesRev: w.databases_rev }) });
 // What is noted for offline: the rows less any address -- the team's server is shown by name.
 const keep = (body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;

@@ -54,9 +54,9 @@ export function byAddressConfig(
  *
  * Those are the two a run can dial. The connector takes a URL, so an address that is not one
  * cannot be reached at all — a package or a command (`npx -y some-server`,
- * `uvx some-package`) is a server varic would have to RUN rather than call, and the desktop
- * plane is the only one that could, and it has no client. `addressProblem` is what says so
- * on the form; this function only classifies what is dialable.
+ * `uvx some-package`) is a server varic would have to RUN rather than call, and varic runs
+ * only the ones it hosts itself (MongoDB, under Databases), never a command typed here.
+ * `addressProblem` is what says so on the form; this function only classifies what is dialable.
  */
 export function transportFor(url: string): string {
   const u = url.trim().toLowerCase()

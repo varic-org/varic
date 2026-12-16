@@ -28,11 +28,11 @@ for (const e of [...C.CATALOG, ...C.IDENTITY_SLOTS]) {
   for (const f of e.fields) if (f.help) withHelp.push(`${e.id ?? e.key}.${f.key}`)
 }
 
-test('ONLY the three integrations with a connector behind them carry guides', () => {
-  // GitHub, Postgres and Claude. Everything else renders no expander at all, which reads as
+test('ONLY the integrations with a connector behind them carry guides', () => {
+  // GitHub, Postgres, MongoDB and Claude. Everything else renders no expander at all, which reads as
   // "nothing to say here" rather than as a gap somebody forgot to fill.
   const vendors = [...new Set(withHelp.map(k => k.split('.')[0]))].sort()
-  assert.deepEqual(vendors, ['anthropic', 'github', 'postgres'],
+  assert.deepEqual(vendors, ['anthropic', 'github', 'mongodb', 'postgres'],
     'a guide was written for an integration with no connector behind it — instructions for '
     + 'connecting something varic cannot yet use are instructions for a dead end')
 })

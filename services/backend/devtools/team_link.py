@@ -41,6 +41,8 @@ class Link:
     harness: dict = field(default_factory=dict)
     #: The team's GitHub as chat may read it (`team_github.listing`), {} when it has none.
     github: dict = field(default_factory=dict)
+    #: The team's databases as chat and agents may query them (`team_databases.listing`).
+    databases: dict = field(default_factory=dict)
     #: Where chat lists and reads the team's projects (`team_projects.listing`), {} for none.
     projects: dict = field(default_factory=dict)
     #: Where chat and agents search the web (`team_web.listing`), {} for none.
@@ -73,6 +75,7 @@ def _link(workspace: dict, team_pass: dict | None, reason: str) -> Link:
         server=dict(p.get('server') or {}),
         harness=dict(p.get('harness') or {}),
         github=dict(p.get('github') or {}),
+        databases=dict(p.get('databases') or {}),
         projects=dict(p.get('projects') or {}),
         web=dict(p.get('web') or {}),
     )

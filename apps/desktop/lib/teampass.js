@@ -46,7 +46,7 @@ const PUSH_TIMEOUT_MS = 10000;
 const WORKER_BOOT = 'Booting worker with pid';
 
 const passPath = (id) => `/api/devtools/workspaces/${id}/team-pass/`;
-const ref = (ws) => ({ id: ws.id, name: String(ws.name || ''), harness: ws.harness, ...(typeof ws.rev === 'string' && { rev: ws.rev }), ...(typeof ws.githubRev === 'string' && { githubRev: ws.githubRev }) });
+const ref = (ws) => ({ id: ws.id, name: String(ws.name || ''), harness: ws.harness, ...(typeof ws.rev === 'string' && { rev: ws.rev }), ...(typeof ws.githubRev === 'string' && { githubRev: ws.githubRev }), ...(typeof ws.databasesRev === 'string' && { databasesRev: ws.databasesRev }) });
 
 /**
  * `deps`: `appDir`, `baseUrl()` and `hostToken()` (the local backend), `admitted()` (the hosted
@@ -134,6 +134,8 @@ function create(deps) {
     // The team's GitHub, which chat here reads through the server (`team_github.rev`, on the pass
     // and on the workspace alike): connected, renamed, refused or removed since the mint.
     if (typeof workspace.githubRev === 'string' && pass.github && typeof pass.github === 'object' && (pass.github.rev || '') !== workspace.githubRev) return true;
+    // The team's databases, which chat and agents here query through the server (`team_databases.rev`).
+    if (typeof workspace.databasesRev === 'string' && pass.databases && typeof pass.databases === 'object' && (pass.databases.rev || '') !== workspace.databasesRev) return true;
     // Both at once, on the workspace `run` just read from the server's list (no second ask).
     const [got, srv] = await Promise.all([deps.read('aiKeys', undefined, workspace), deps.read('endpoint', undefined, workspace)]);
     if (!got.data || !Array.isArray(got.data.keys) || got.error) return false;

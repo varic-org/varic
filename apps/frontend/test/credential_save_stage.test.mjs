@@ -144,6 +144,9 @@ const writeConnection = async ({
     values,
     existing,
     WriteRefused,
+    // The one-time install around the save is its own function (`sendInstalling`, below);
+    // here the save is only the save.
+    sendInstalling: (send) => send(),
     integrationOf: (e) => e.writes ?? e.key ?? e.id,
     // The RECORD leg. `Project.github_repo` is what the validate call and every run read;
     // the connection's `public_config.repo` is only a mirror of it.
@@ -181,7 +184,7 @@ const writeConnection = async ({
 // The real mapping from a thrown thing to the sentence on screen, lifted rather than
 // re-stated: a refusal is advice the user must act on, a failed call is "try again".
 const FAILURE_TEXT = blockAfter(INSTALL, 'function failureText(e: unknown): string')
-const failureText = (e) => run(FAILURE_TEXT, { e, WriteRefused }, [])
+const failureText = (e) => run(FAILURE_TEXT, { e, WriteRefused, NOT_INSTALLED: 424 }, [])
 
 /** One press of an identity card's Save, over a stubbed writer. `refuse` is the writer
  *  declining to attempt the write at all. */
@@ -330,6 +333,7 @@ test('an unreadable list does not block a save — it cannot prove a clash', asy
   const calls = []
   const seed = {
     projectId: 7, entry: DEF, name: 'GitHub', existing: null, WriteRefused,
+    sendInstalling: (send) => send(),
     values: { token: 'ghp_secret' },
     integrationOf: (e) => e.writes ?? e.key ?? e.id,
     devtoolsService: { putCredentials: () => Promise.resolve({}) },

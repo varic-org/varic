@@ -47,6 +47,7 @@ const connect = require('./lib/ipc-connect');
 const logsIpc = require('./lib/ipc-logs');
 const projectsIpc = require('./lib/ipc-projects');
 const runnerIpc = require('./lib/ipc-runner');
+const hostedIpc = require('./lib/ipc-hosted');
 const deeplink = require('./lib/deeplink');
 const linuxdesktop = require('./lib/linuxdesktop');
 const externalurl = require('./lib/externalurl');
@@ -279,13 +280,7 @@ ipcMain.handle('cancel-workspace-subscription-token', (_e, args) => backend.ipc.
 // Open an external URL in the user's browser (e.g. the cloud api-key console).
 ipcMain.handle('open-external', (_e, { url } = {}) => externalurl.openExternalUrl(url, shell.openExternal));
 // Reveal an agent's working folder. Directories only: openPath on a file would run it.
-ipcMain.handle('open-folder', async (_e, { path: dir } = {}) => {
-  try {
-    if (!dir || !require('fs').statSync(dir).isDirectory()) return { ok: false, error: 'Not a folder.' };
-  } catch { return { ok: false, error: 'That folder does not exist yet.' } }
-  const error = await shell.openPath(dir);
-  return error ? { ok: false, error } : { ok: true };
-});
+ipcMain.handle('open-folder', (_e, { path: dir } = {}) => projectsIpc.openFolder(dir, shell.openPath));
 
 // The hosted server, in a view over this window: the sign-in gate, and cloud projects
 // ('cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out').
@@ -327,6 +322,8 @@ const fromAppWindow = fromAppPage(ctx);
 ipcMain.handle('switch-server', (e, args) => (fromAppWindow(e) ? servers.switchTo(args && args.origin) : { ok: false, error: 'Not allowed.' }));
 ipcMain.handle('choose-server', (e) => (fromAppWindow(e) ? servers.choose() : { ok: false, error: 'Not allowed.' }));
 ipcMain.handle('forget-server', (e, args) => (fromAppWindow(e) ? server.forget(BASE_DIR, SERVER, args && args.origin) : { ok: false, error: 'Not allowed.' }));
+// Download a server Varic runs for a connection (MongoDB's), on its first save (lib/ipc-hosted.js).
+ipcMain.handle('install-hosted', (e, args) => (fromAppWindow(e) ? hostedIpc.installHosted(ctx, args) : { ok: false, reason: 'Not allowed.' }));
 
 // --- IPC: shell update redirect --------------------------------------------
 // The renderer PULLS on mount (handles the case where the React app loads after

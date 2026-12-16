@@ -40,14 +40,15 @@ const WITH_SQLITE = [...ENGINES, { id: 'sqlite', name: 'SQLite', default_port: 0
 
 // ── only what the engines use ─────────────────────────────────────────────────────
 
-test('the catalog is exactly the six things a run reads', () => {
+test('the catalog is exactly the seven things a run reads', () => {
   // github/anthropic: the identities. openai/gemini: the keys the model catalog dispatches
   // on. slack: the workspace varic posts to. postgres: the Data door's card — the one
   // engine whose field guides were written and whose links were opened. Every OTHER engine
   // is the registry's (R385: one file under services/integrations/database/), reached
-  // through the served list and never a card here.
+  // through the served list and never a card here. mongodb: a server Varic RUNS, its own
+  // integration (not `database`), offered in the same Engine select.
   assert.deepEqual(C.CATALOG.map(e => e.id).sort(),
-    ['anthropic', 'gemini', 'github', 'openai', 'postgres', 'slack'])
+    ['anthropic', 'gemini', 'github', 'mongodb', 'openai', 'postgres', 'slack'])
   assert.equal(entry('mysql'), undefined, 'a MySQL card is the hand edit R385 exists to end')
 })
 
@@ -222,4 +223,39 @@ test('the retired ?section=credentials deep link still lands on GitHub', () => {
   assert.equal(C.focusedSlot('slack'), 'slack')
   assert.equal(C.focusedSlot('nope'), null)
   assert.equal(C.focusedSlot(undefined), null)
+})
+
+// ── the Engine select offers MongoDB, a server Varic runs ─────────────────────────
+
+test('the Engine select is the served engines, then the hosted servers — MongoDB last', () => {
+  const catalog = {
+    engines: [{ id: 'mysql', name: 'MySQL', default_port: 3306 }, { id: 'postgres', name: 'Postgres', default_port: 5432 }],
+    presets: [], trackers: [], hosted: [{ id: 'mongodb', name: 'MongoDB' }],
+  }
+  const { options, ready } = C.engineChoices('postgres', C.engineList(catalog))
+  assert.equal(ready, true)
+  assert.deepEqual(options.map(o => o.label), ['MySQL', 'Postgres', 'MongoDB'])
+  assert.equal(C.engineList(null), null)
+  // an older server with no `hosted` answer offers the engines alone
+  assert.deepEqual(C.engineList({ ...catalog, hosted: undefined }).map(e => e.id), ['mysql', 'postgres'])
+})
+
+test('choosing MongoDB opens its own card: Name, Connection string, Read only — no host or port', () => {
+  const card = C.cardForEngine(C.DATABASE_DOOR, 'mongodb', C.engineList({ engines: [], presets: [], trackers: [], hosted: [{ id: 'mongodb', name: 'MongoDB' }] }))
+  assert.equal(C.integrationOf(card), 'mongodb')
+  assert.deepEqual(card.preset, { hosted: 'mongodb' })
+  assert.deepEqual(card.fields.map(f => [f.key, f.label, Boolean(f.secret), Boolean(f.checkbox)]), [
+    ['connection_string', 'Connection string', true, false],
+    ['read_only', 'Read only', false, true],
+  ])
+  const cs = card.fields[0]
+  assert.equal(cs.placeholder, 'mongodb+srv://user:password@cluster0.example.mongodb.net/')
+  assert.deepEqual(cs.help.steps, [
+    'Make a database user for Varic with the read role only.',
+    'A cloud project connects from Varic’s servers — add their address to your Atlas IP access list.',
+  ])
+  assert.equal(cs.help.docsUrl, 'https://www.mongodb.com/docs/manual/reference/connection-string/')
+  assert.equal(cs.help.docsLabel, 'MongoDB: connection strings')
+  assert.equal(card.fields[1].note,
+    'Varic checks the user’s permissions when you save and every time it connects, and refuses a user that can change data.')
 })

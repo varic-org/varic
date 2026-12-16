@@ -26,7 +26,7 @@ const compile = (src, name, edit = (s) => s) => {
 // The leaf's one runtime specifier is the address predicate it shares with Integrations and
 // the node's picker, pointed at that util compiled here (source_picker.test.mjs does the same).
 const IS_SOURCE = compile('../src/utils/isSource.ts', 'isSource.mjs')
-const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, OFFLINE_LINE, teamGithubLine } = await import(compile(
+const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, OFFLINE_LINE, teamGithubLine, teamDatabaseLine } = await import(compile(
   '../src/pages/DevToolsPage/ChatTab/chatSources.ts', 'chatSources.mjs',
   s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`),
 ))
@@ -48,6 +48,11 @@ test('a connected database is listed beside the sources, with its host under its
 })
 
 // The connected GitHub account is a source of its own: chat reads the repositories it can see.
+test('a MongoDB connection (a server Varic runs) is listed with the hosts it reaches', () => {
+  const mongo = row(7, 'mongodb', 'orders', { hosted: 'mongodb', read_only: true, hosts: 'db.example:27017' })
+  assert.deepEqual(chatSources([mongo]), [{ id: '7', name: 'orders', host: 'db.example:27017', mark: 'mongodb' }])
+})
+
 test('a connected GitHub account is listed, saying what a tick lets chat read', () => {
   assert.deepEqual(chatSources([slack, github]), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, mark: 'github', github: true }])
   assert.match(GITHUB_SOURCE_LINE, /repositories this account can read/)
@@ -139,6 +144,23 @@ test('a team GitHub that cannot be read, or none, is no row', () => {
   assert.deepEqual(chatSources([logs], { ...team, usable: false }, 'Acme').map(s => s.id), ['1'])
   assert.deepEqual(chatSources([logs], null, 'Acme').map(s => s.id), ['1'])
   assert.deepEqual(chatSources([logs]).map(s => s.id), ['1'])
+})
+
+// The TEAM'S databases (`devtools/team_databases.py`): queried on the Varic server, one row each,
+// ticked by default like every database, and a connection of this computer by the same name wins.
+const billing = { id: 'team-31', name: 'billing', engine: 'Postgres' }
+
+test('the team’s databases are rows, on by default, and a local connection of the same name wins', () => {
+  assert.deepEqual(chatSources([logs], null, 'Acme', [billing]), [
+    { id: 'team-31', name: 'billing', host: 'Acme’s database · queried on your Varic server', mark: 'postgres' },
+    { id: '1', name: 'logs', host: 'logs.example.test', mark: 'http' },
+  ])
+  assert.equal(teamDatabaseLine('Acme'), 'Acme’s database · queried on your Varic server')
+  assert.deepEqual(defaultSelection([logs], null, [], [billing]), ['team-31', '1'])
+  assert.deepEqual(chatSources([{ ...warehouse, name: 'Billing' }], null, 'Acme', [billing]).map(s => s.id), ['2'])
+  // Unticked, it stays unticked; gone from the team, its stored tick is dropped.
+  assert.deepEqual(listedOnly(['1'], chatSources([logs], null, 'Acme', [billing])), ['1'])
+  assert.deepEqual(listedOnly(['team-31'], chatSources([logs])), [])
 })
 
 // Projects (`devtools/chat_projects.py`): code chat reads directly. Their rows come FIRST, carry

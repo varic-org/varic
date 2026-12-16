@@ -207,5 +207,35 @@ class ImageContractTests(unittest.TestCase):
         )
 
 
+class HostedServersTest(unittest.TestCase):
+    """The images that run the backend (dev and prod) carry MongoDB's MCP server where the backend
+    is told to look (VARIC_HOSTED_*), outside /app so the dev bind mount cannot hide it: the
+    committed lockfile, pure JS (no optional packages, no install scripts), checked against its pin
+    at build. `.cage` runs no backend."""
+
+    IMAGES = ('Dockerfile', 'Dockerfile.prod')
+
+    def test_each_backend_image_installs_and_points_at_the_pinned_server(self):
+        for name in self.IMAGES:
+            src = (_BACKEND / name).read_text()
+            with self.subTest(name):
+                self.assertIn('FROM node:22-slim AS hosted-mongodb', src)
+                self.assertIn(
+                    'COPY infra/hosted/mongodb/package.json infra/hosted/mongodb/package-lock.json '
+                    '/opt/varic/hosted/mongodb/',
+                    src,
+                )
+                self.assertIn('npm ci --omit=optional --ignore-scripts', src)
+                self.assertRegex(
+                    src, r'dist/index\.js --version \\\s+\| grep -Fx "\$MONGODB_MCP_VERSION"'
+                )
+                self.assertIn(
+                    'COPY --from=hosted-mongodb /opt/varic/hosted/mongodb /opt/varic/hosted/mongodb',
+                    src,
+                )
+                self.assertIn('ENV VARIC_HOSTED_NODE=node\n', src)
+                self.assertIn('ENV VARIC_HOSTED_MONGODB_DIR=/opt/varic/hosted/mongodb\n', src)
+
+
 if __name__ == '__main__':
     unittest.main()

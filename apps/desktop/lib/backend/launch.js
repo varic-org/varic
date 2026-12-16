@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 
 const hostenv = require('../hostenv');
+const { hostedEnv } = require('../hosted');
 const { hostedOrigin } = require('../cloudroutes');
 const { childPath } = require('../spawnargs');
 
@@ -78,6 +79,8 @@ function serverEnv({ env, servicesDir, dataDir, pycacheDir, port, installSecret,
     VARIC_HOST_TOKEN: hostToken,
     VARIC_FRONTEND_DIST: frontendDist,
     VARIC_UI_CACHE_DIR: uiCacheDir,
+    // The MCP servers it runs itself (MongoDB's), on this app's own Node (lib/hosted.js).
+    ...hostedEnv(dataDir),
     // The hosted server (in-app feedback is forwarded there), and which shell this is: the
     // server serves a cached UI bundle only when it is this shell's.
     ...(apiUrl ? { VARIC_URL: apiUrl } : {}),

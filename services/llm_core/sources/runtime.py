@@ -103,8 +103,10 @@ def _chat_withholds(spec):
 class Server:
     """One dialled source: its name, its session, and the tools it declared."""
 
-    def __init__(self, name, session, tools, description=''):
+    def __init__(self, name, session, tools, description='', vet=None, engine=''):
         self.name = name
+        self.engine = engine  # a hosted server's database ('MongoDB'), else '' (`facts.brief`)
+        self.vet = vet  # hosted only: (args, read_only) -> refusal | None, e.g. a writing pipeline
         self.description = description or name
         self.session = session
         self.raw = list(tools)
@@ -126,8 +128,10 @@ class SourcesRuntime:
         withhold=None,
         mark=None,
         limits=False,
+        asked=False,
     ):
         self._servers = list(servers)
+        self._asked = asked
         self._budget = budget
         self._timeout = call_timeout
         self._emit = emit
@@ -194,6 +198,10 @@ class SourcesRuntime:
     def names(self):
         """The servers still answering, in offer order — what the brief tells the model."""
         return [s.name for s in self._servers]
+
+    def offered(self):
+        """`[{'name', 'engine'}]`, one per server still answering — `facts.brief`'s input."""
+        return [{'name': s.name, 'engine': getattr(s, 'engine', '')} for s in self._servers]
 
     def refused(self):
         """`[{'name', 'reason'}]` — what read-only withheld, for `facts.brief`. Empty on
@@ -330,6 +338,11 @@ class SourcesRuntime:
             return _refused(reason)
         args = args if isinstance(args, dict) else {}
         tool = server.lookup[name]
+        why = server.vet and server.vet(args, self.read_only and not self._asked)
+        if why:
+            self._emit({'kind': 'tool', 'tool': name, 'source': server.name,
+                        'error': f'refused — {why}'})  # fmt: skip
+            return _refused(f'{name} was refused — {why}.')
         at = self._budget.record(server.name, tool)
         row = {'kind': 'tool', 'tool': name, 'source': server.name, 'args': _summary(args)}
         return server, tool, args, row, at

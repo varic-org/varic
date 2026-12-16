@@ -18,7 +18,7 @@
 // Run: npm test -w apps/frontend  (test/connection_groups.test.mjs)
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
-import { isSource } from '../../../utils/isSource'
+import { hasAddress } from '../../../utils/isSource'
 import { CATALOG_BY_ID, markIdOf } from './catalog'
 
 export type Group = 'varic' | 'sources' | 'data'
@@ -96,9 +96,10 @@ export function doorsFor(mode: string): Record<Group, DoorState> {
 }
 
 /**
- * 1. An ADDRESS makes a source, whatever card the row came from — the exact predicate the
- *    engine offers a step, shared with the node's picker through `isSource`, so the group
- *    and the node's list are one set.
+ * 1. An ADDRESS makes a source, whatever card the row came from — `hasAddress`, the address
+ *    half of the predicate the node's picker reads (`isSource`). A server Varic RUNS for a
+ *    row (MongoDB) is a source to the pickers but has no address: its card (`reads`) files
+ *    it under Databases, where people look for it.
  * 2. Otherwise the CARD the row resolved to says what it is for: `acts` is what varic
  *    posts, pushes, pays or deploys with; `reads` is what a step reads.
  * 3. A row no card claims is Databases — a legacy row for a vendor that was cut, or a
@@ -109,7 +110,7 @@ export function doorsFor(mode: string): Record<Group, DoorState> {
  * engine says, so the answer never waits on the catalog's round trip.
  */
 export function groupOf(row: Connection): Group {
-  if (isSource(row)) return 'sources'
+  if (hasAddress(row)) return 'sources'
   const card = CATALOG_BY_ID[markIdOf(row.integration, row.public_config, null)]
   return card?.role === 'acts' ? 'varic' : 'data'
 }
@@ -128,7 +129,7 @@ export function groupOf(row: Connection): Group {
  * queries ran. Every other row is supported exactly when a card claims it.
  */
 export function isSupported(row: Connection, engines: CatalogEngine[] | null): boolean {
-  if (isSource(row)) return true
+  if (hasAddress(row)) return true
   const id = markIdOf(row.integration, row.public_config, engines)
   return row.integration === 'database' ? id !== 'database' : Boolean(CATALOG_BY_ID[id])
 }

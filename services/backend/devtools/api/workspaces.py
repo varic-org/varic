@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from ninja.errors import HttpError
 
-from .. import api, runner_tokens, team_github
+from .. import api, runner_tokens, team_databases, team_github
 from ..harness import scope
 from ..models import (
     RunnerToken,
@@ -199,8 +199,9 @@ def list_workspaces(request):
     ):
         implicit = api._implicit_membership(request.user)
         active_id = implicit.workspace_id if implicit else None
-    revs = team_github.revs([m.workspace_id for m in rows])
-    return [api._membership_out(m, active_id, revs) for m in rows]
+    ids = [m.workspace_id for m in rows]
+    revs, db_revs = team_github.revs(ids), team_databases.revs(ids)
+    return [api._membership_out(m, active_id, revs, db_revs) for m in rows]
 
 
 def create_workspace_with_owner(

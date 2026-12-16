@@ -123,6 +123,13 @@ test('cloudRead workspaces: the team’s GitHub as its pass lists it (`github_re
     { active: { id: 7, name: 'Acme', harness: null, githubRev: 'g1' }, others: [{ id: 4, name: 'Other', harness: null, githubRev: '' }] });
 });
 
+test('cloudRead workspaces: the team’s databases as its pass lists them (`databases_rev`) ride too', async () => {
+  const { channels, jar, page } = await rig();
+  serve(jar, { '/api/devtools/workspaces/': [{ ...WORKSPACES[1], databases_rev: 'd1' }, WORKSPACES[0]] });
+  assert.deepEqual((await channels['cloud-read'](page, { kind: 'workspaces' })).data,
+    { active: { id: 7, name: 'Acme', harness: null, databasesRev: 'd1' }, others: [{ id: 4, name: 'Other', harness: null }] });
+});
+
 test('cloudRead workspaces: the active one and every other one the person is an active member of', async () => {
   const { channels, cloud, fetched, jar, page } = await rig();
   serve(jar, { '/api/devtools/workspaces/': WORKSPACES, '/api/devtools/workspaces/4/ai-keys/': { keys: [] } });

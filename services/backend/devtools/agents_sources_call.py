@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from agents_core.rules import cut
 from core.dblock import xact_lock
+from integrations import hosted
 from integrations.database import chat_tool as chat_db
 from llm_core import sources as sources_mod
 from llm_core.sources import catalog
@@ -59,7 +60,7 @@ NO_DATABASES = 'You have no databases to query: a person ticks them on your page
 
 def run(turn, name, args) -> str:
     agent = turn.agent
-    rows = agents_sources.source_rows(agent.project, agent.workspace)
+    rows = agents_sources.source_rows(agent.project, agent.workspace, agent)
     if name == chat_db.NAME:
         return _query(turn, agents_sources.databases(agent, rows), args)
     found = _named(agent, rows, str(args.get('source') or ''))
@@ -153,7 +154,7 @@ def _dial(agent, rows, found, name, call, write) -> tuple[Answer | str, dict | N
 
     runtime = sources_mod.build(
         [source], sources_mod.caps({}), lambda event: None, read_only=True, withhold=withhold, limits=True,
-        mark=(lambda spec: None if read_only(spec) else CHANGES) if write else None,
+        asked=name == 'source_change', mark=(lambda spec: None if read_only(spec) else CHANGES) if write else None,
     )  # fmt: skip
     try:
         if not runtime.names():
@@ -170,6 +171,10 @@ def _dial(agent, rows, found, name, call, write) -> tuple[Answer | str, dict | N
             return Answer(_with_held(text, call.source, held, bool(runtime.tools())), failed), tools
         if refused := _refusal(name, call, tools):
             return refused, tools
+        if write and name == 'source_call' and hosted.writes(source, call.args):
+            # A server that marks a tool read-only although its arguments can write (MongoDB's
+            # aggregate with $out): that call is a change, so it goes through source_change.
+            return USE_CHANGE.format(tool=call.tool, source=call.source), tools
         text, failed = catalog.run(
             runtime, 'source_call', {'source': call.source, 'tool': call.tool, 'args': call.args}
         )

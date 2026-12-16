@@ -5,9 +5,9 @@
 // (test/mcp_word.test.mjs).
 //
 // TWO KINDS OF ROW, AND BOTH PREDICATES ARE THE ENGINE'S. A SOURCE passes `isSource`, the
-// shared address rule (`credentials_core/sources.py` keeps only url-bearing rows, and the
-// node's picker and the Sources group in Integrations read it through that same function),
-// on a transport in `DIALABLE`. A DATABASE is `integration === 'database'` and still
+// shared rule (`credentials_core/sources.py` `is_source`: an address, or a server Varic runs
+// such as MongoDB; the node's picker reads it through that same function), on a transport in
+// `DIALABLE` — a hosted row carries none, and reads as `http` like any blank one. A DATABASE is `integration === 'database'` and still
 // switched on — `integrations/database/chat_tool.py` `databases`, the rows `query_database`
 // may reach. THE CONNECTED GITHUB ACCOUNT is the third: `integration === 'github'`, switched
 // on and not refused by GitHub — `devtools/chat_sources.py` `github_for`, which reads the
@@ -19,10 +19,15 @@
 // TEAM'S GitHub, connected on its Varic server and read through that server
 // (`devtools/team_github.py`). The backend offers it only when this computer has no GitHub of
 // its own switched on (`github_for`), so the same rule decides the row here.
+//
+// AND THE TEAM'S DATABASES, queried through that server the same way
+// (`devtools/team_databases.py`): one row each, ON by default like every database. A
+// connection of this computer with the same name wins (`team_databases.rows`), so its team
+// twin is not listed.
 
 import type { Connection } from '../../../services/connectionTypes'
 import type { ChatProjectRow } from '../../../services/devtoolsService/chatTypes'
-import { isSource } from '../../../utils/isSource'
+import { isSource, sourceHost } from '../../../utils/isSource'
 
 /** The transports the owned client dials — `credentials_core/sources.py` `DIALABLE`.
  *  A blank `transport` reads as `http` there, so it reads as `http` here. */
@@ -47,10 +52,6 @@ export interface ChatSource {
   offline?: boolean
   /** A GitHub account (this computer's, or the team's): listed LAST, and OFF until ticked. */
   github?: boolean
-}
-
-function hostOf(url: string): string {
-  try { return new URL(url).host || url } catch { return url }
 }
 
 function transportOf(c: Connection): string {
@@ -82,7 +83,7 @@ function markOf(c: Connection): string {
 
 function lineOf(c: Connection): string {
   if (isGithub(c)) return GITHUB_SOURCE_LINE
-  return isDatabase(c) ? String(c.public_config?.host ?? '').trim() : hostOf(String(c.public_config.url).trim())
+  return isDatabase(c) ? String(c.public_config?.host ?? '').trim() : sourceHost(c)
 }
 
 /** The team's GitHub as the desktop's backend lists it (`GET /this-computer/` `team.github`):
@@ -90,6 +91,20 @@ function lineOf(c: Connection): string {
 export interface TeamGithub { id: string; name: string; usable: boolean }
 /** An id of the team's (`team_github.offered`), never a connection of this computer. */
 const TEAM_ID = /^team-/
+
+/** A team database as the desktop's backend lists it (`GET /this-computer/` `team.databases`). */
+export interface TeamDatabase { id: string; name: string; engine: string }
+
+/** The line under a team database: whose it is, and where the query runs. */
+export const teamDatabaseLine = (workspace: string) => `${workspace}’s database · queried on your Varic server`
+
+/** The team's databases, minus any whose name a connection of this computer already has. */
+function teamDatabaseRows(connections: Connection[], dbs: TeamDatabase[], workspace = ''): ChatSource[] {
+  const taken = new Set(connections.map(c => c.name.toLowerCase()))
+  return dbs
+    .filter(d => !taken.has(d.name.toLowerCase()))
+    .map(d => ({ id: d.id, name: d.name, host: teamDatabaseLine(workspace || 'Your team'), mark: (d.engine || 'database').toLowerCase() }))
+}
 
 /** The line under the team's GitHub: whose it is, and what a tick lets chat read. */
 export const teamGithubLine = (workspace: string) =>
@@ -103,11 +118,14 @@ function teamRow(connections: Connection[], team?: TeamGithub | null, workspace 
 }
 
 /** The connection rows the picker offers: the integrations by name, then GitHub last. */
-export function chatSources(connections: Connection[], team?: TeamGithub | null, workspace?: string): ChatSource[] {
+export function chatSources(
+  connections: Connection[], team?: TeamGithub | null, workspace?: string, teamDbs: TeamDatabase[] = [],
+): ChatSource[] {
   return connections
     .filter(c => isDatabase(c) || isGithub(c) || (isSource(c) && DIALABLE.includes(transportOf(c))))
     .map((c): ChatSource => ({ id: String(c.id), name: c.name, host: lineOf(c), mark: markOf(c), ...(isGithub(c) && { github: true }) }))
     .concat(teamRow(connections, team, workspace))
+    .concat(teamDatabaseRows(connections, teamDbs, workspace))
     .sort((a, b) => Number(!!a.github) - Number(!!b.github) || a.name.localeCompare(b.name))
 }
 
@@ -136,10 +154,11 @@ export function projectSources(rows: ChatProjectRow[]): ChatSource[] {
  *  box is online and every connection, except GitHub (the owner's call, 2026-12-09). */
 export function defaultSelection(
   connections: Connection[], team?: TeamGithub | null, projects: ChatProjectRow[] = [],
+  teamDbs: TeamDatabase[] = [],
 ): string[] {
   return [
     ...projectSources(projects).filter(s => !s.offline).map(s => s.id),
-    ...chatSources(connections, team).filter(s => !s.github).map(s => s.id),
+    ...chatSources(connections, team, '', teamDbs).filter(s => !s.github).map(s => s.id),
   ]
 }
 

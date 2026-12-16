@@ -4,6 +4,7 @@
 //
 // Electron's `dialog` arrives through ctx rather than a `require('electron')`, keeping this
 // module requirable under a plain `node --test` like the rest of lib/.
+const fs = require('fs');
 const gitcheck = require('./gitcheck');
 
 // Folders the USER picked in the native dialog this session. initGitRepo WRITES,
@@ -62,4 +63,13 @@ async function initGitRepo(_ctx, folderPath) {
   return { ok: true, isGitRepo: gitcheck.isGitRepo(dir) };
 }
 
-module.exports = { pickFolder, pickProjectFolder, initGitRepo };
+// Reveal an agent's working folder. Directories only: openPath on a file would run it.
+async function openFolder(dir, openPath) {
+  try {
+    if (!dir || !fs.statSync(dir).isDirectory()) return { ok: false, error: 'Not a folder.' };
+  } catch { return { ok: false, error: 'That folder does not exist yet.' }; }
+  const error = await openPath(dir);
+  return error ? { ok: false, error } : { ok: true };
+}
+
+module.exports = { pickFolder, pickProjectFolder, initGitRepo, openFolder };

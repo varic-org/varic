@@ -25,6 +25,8 @@ export interface AddDialogProps {
   onClose: () => void
   busy: boolean
   error: string
+  /** What a long save is doing, under the form (`InstallForm`'s `note`). */
+  note?: string
   /** The database engines the executing plane serves (R385), null until the catalog
    *  answers — the database form's Engine select. */
   engines: CatalogEngine[] | null
@@ -42,7 +44,7 @@ export interface AddDialogProps {
 }
 
 export function AddDialog({
-  door, onClose, busy, error, engines, onInstall, onInstallByAddress, onConnectByAddress, runsOnThisMachine,
+  door, onClose, busy, error, note, engines, onInstall, onInstallByAddress, onConnectByAddress, runsOnThisMachine,
 }: AddDialogProps) {
   // NAMED AFTER THE DOOR THAT OPENED IT, never after the card: the Data door adds "a
   // database", and a form titled with one vendor's name reads as if that vendor were the
@@ -76,6 +78,7 @@ export function AddDialog({
             engines={engines}
             busy={busy}
             error={error}
+            note={note}
             onCancel={onClose}
             onSubmit={(name, values, entry) => onInstall(entry, name, values)}
           />

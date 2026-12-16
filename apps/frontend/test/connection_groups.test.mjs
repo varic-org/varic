@@ -197,7 +197,7 @@ test('an integration no card knows, with no address, is Databases', () => {
 
 // ── the Sources group IS the node's list ──────────────────────────────────────────
 
-test("the Sources group is the node picker's list — same set, same order", () => {
+test("the Sources group is the node picker's list — same order, plus the servers Varic runs", () => {
   const conns = [
     row({ id: 1, integration: 'http', name: 'zeta', public_config: { url: 'https://z.example' } }),
     row({ id: 2, integration: 'github', name: 'GitHub', public_config: { repo: 'o/r' } }),
@@ -205,11 +205,27 @@ test("the Sources group is the node picker's list — same set, same order", () 
     row({ id: 4, integration: 'mongo', name: 'jsijd' }),
     row({ id: 5, integration: 'http', name: 'blank', public_config: { url: ' ' } }),
     row({ id: 6, integration: 'datadog', name: 'mid', public_config: { url: 'https://m.example' }, enabled: false }),
+    row({ id: 7, integration: 'mongodb', name: 'orders', public_config: { hosted: 'mongodb', hosts: 'db:27017' } }),
   ]
   const group = conns.filter(c => G.groupOf(c) === 'sources').sort((a, b) => a.name.localeCompare(b.name)).map(c => c.id)
   const picker = M.sourceRows(conns, []).map(r => r.id)
   assert.deepEqual(group, [3, 6, 1])
-  assert.deepEqual(picker, group)
+  // MongoDB runs as a source but is filed under Databases, where people look for it.
+  assert.deepEqual(picker, [3, 6, 7, 1])
+  assert.equal(G.groupOf(conns[6]), 'data')
+})
+
+test('a MongoDB row is a supported database, and says Read only the way the owner wrote it', () => {
+  const mongo = (cfg) => row({ id: 8, integration: 'mongodb', name: 'orders', public_config: { hosted: 'mongodb', ...cfg } })
+  assert.equal(G.groupOf(mongo({ read_only: true })), 'data')
+  assert.equal(G.isSupported(mongo({ read_only: true }), null), true)
+  assert.equal(C.markIdOf('mongodb', { hosted: 'mongodb' }, null), 'mongodb')
+  assert.equal(C.typeLabelOf('mongodb', { hosted: 'mongodb', read_only: true }, null), 'MongoDB · Read only')
+  assert.equal(C.typeLabelOf('mongodb', { hosted: 'mongodb', read_only: true, no_access_control: true }, null),
+    'MongoDB · Read only (server has no sign-in)')
+  assert.equal(C.typeLabelOf('mongodb', { hosted: 'mongodb', read_only: false }, null), 'MongoDB')
+  // `hosted` naming another integration is not a server Varic runs for this row
+  assert.equal(C.typeLabelOf('database', { engine: 'postgres', hosted: 'mongodb' }, null), 'Postgres')
 })
 
 // ── what a row can offer: supported, or "Not supported — remove it" ──────────────

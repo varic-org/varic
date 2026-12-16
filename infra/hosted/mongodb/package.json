@@ -1,0 +1,9 @@
+{
+  "name": "varic-hosted-mongodb",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "MongoDB's official MCP server, pinned, as Varic runs it (infra/scripts/cli_versions.env MONGODB_MCP_VERSION)",
+  "dependencies": {
+    "mongodb-mcp-server": "3.5.0"
+  }
+}

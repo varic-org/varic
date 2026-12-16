@@ -123,6 +123,10 @@ services:
     image: ghcr.io/varic-org/varic-backend:${VARIC_VERSION:-local}
     restart: always
     command: celery -A config worker -l info --concurrency=2 -Q default,provisioning
+    # A reaper as PID 1: a prefork child killed mid-step (OOM, time limit) orphans the
+    # MongoDB server Varic spawned; it exits on stdin EOF, and the celery master never
+    # waits on it, so without this its zombie stays until the container restarts.
+    init: true
     volumes:
       # THE RESOLVER RUNS HERE and it consumes extension crops. This service mounted
       # NOTHING before; without the mount, uploads succeed and the resolver silently sees

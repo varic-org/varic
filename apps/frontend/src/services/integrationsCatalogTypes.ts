@@ -45,8 +45,17 @@ export interface CatalogTracker {
   needs: string
 }
 
+/** A server Varic RUNS for a connection (`integrations.hosted`): MongoDB's. Offered in the
+ *  Databases door's Engine select beside the engines. */
+export interface CatalogHosted {
+  id: string
+  name: string
+}
+
 export interface IntegrationsCatalog {
   engines: CatalogEngine[]
   presets: CatalogPreset[]
   trackers: CatalogTracker[]
+  /** Absent from a server older than it. */
+  hosted?: CatalogHosted[]
 }

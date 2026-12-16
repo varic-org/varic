@@ -11,7 +11,7 @@
 // `from './catalog'` keeps naming one surface.
 //
 // Run: npm test -w apps/frontend  (test/browse_catalog.test.mjs)
-import type { CatalogEngine, CatalogTracker } from '../../../../services/integrationsCatalogTypes'
+import type { CatalogEngine, CatalogTracker, IntegrationsCatalog } from '../../../../services/integrationsCatalogTypes'
 import { BY_ADDRESS, CATALOG, IDENTITY_SLOTS } from './entries'
 import type { CatalogEntry, Field } from './entries'
 
@@ -89,7 +89,15 @@ export function markIdOf(
   return engineServed(engine, engines) ? engine : 'database'
 }
 
-/** The type shown after a row's name — `prod-db · Postgres`. A url-bearing row shows its
+/** A row's Read only word, for a server Varic runs for it (`public_config.hosted` naming its own
+ *  integration): ` · Read only`, saying so when the server has no sign-in at all; '' when
+ *  unticked, and for every other row. */
+function readOnlyOf(integration: string, publicConfig: Record<string, unknown>): string {
+  if (publicConfig.hosted !== integration || publicConfig.read_only === false) return ''
+  return publicConfig.no_access_control === true ? ' · Read only (server has no sign-in)' : ' · Read only'
+}
+
+/** The type shown after a row's name — `prod-db · Postgres`, `orders · MongoDB · Read only`. A url-bearing row shows its
  *  address's HOST (`Sentry · <the vendor's host>`, `acme logs · logs.acme.com`): the host is
  *  what tells two rows apart, and it is what the node's picker shows for the same row. A
  *  database row says the SERVED engine's name (`MySQL`), then its card's, then its id
@@ -104,7 +112,8 @@ export function typeLabelOf(
   }
   const id = markIdOf(integration, publicConfig, engines)
   const served = integration === 'database' ? engines?.find(e => e.id === id)?.name : undefined
-  return served ?? CATALOG_BY_ID[id]?.name ?? id.charAt(0).toUpperCase() + id.slice(1)
+  const name = served ?? CATALOG_BY_ID[id]?.name ?? id.charAt(0).toUpperCase() + id.slice(1)
+  return name + readOnlyOf(integration, publicConfig)
 }
 
 /**
@@ -138,6 +147,16 @@ export function focusedSlot(section: string | undefined): string | null {
 // The engines are what the EXECUTING PLANE's registry serves (R383: never a list kept in
 // TypeScript), fetched once per project; these rules turn that answer into a control.
 
+/**
+ * The Engine select's list, null until the catalog answers: the engines the plane serves, then
+ * the servers it RUNS for a database (MongoDB, `hosted`). A hosted entry has no port; its card
+ * (`cardForEngine`) asks for none.
+ */
+export function engineList(catalog: IntegrationsCatalog | null): CatalogEngine[] | null {
+  if (!catalog) return null
+  return [...catalog.engines, ...(catalog.hosted ?? []).map(h => ({ id: h.id, name: h.name, default_port: 0 }))]
+}
+
 export interface EngineOption {
   value: string
   label: string
@@ -149,15 +168,25 @@ export interface EngineOption {
  * row being replaced — so the user never sees an empty list or a flash of one. A row saved
  * with an engine this plane no longer serves keeps its own line, so the select can still
  * SHOW it rather than silently pointing at another engine.
+ *
+ * EDITING a saved row offers only engines that save the same kind of row: a Postgres row
+ * re-saved as MongoDB would overwrite the database row, not make a MongoDB connection.
  */
 export function engineChoices(
-  current: string, engines: CatalogEngine[] | null,
+  current: string, engines: CatalogEngine[] | null, editing = false,
 ): { options: EngineOption[]; ready: boolean } {
   const own = { value: current, label: CATALOG_BY_ID[current]?.name ?? current }
   if (!engines) return { options: [own], ready: false }
-  const options = engines.map(e => ({ value: e.id, label: e.name }))
+  const options = engines
+    .filter(e => !editing || rowKind(e.id) === rowKind(current))
+    .map(e => ({ value: e.id, label: e.name }))
   if (!options.some(o => o.value === current)) options.unshift(own)
   return { options, ready: true }
+}
+
+/** The integration an engine's row is saved under, as `cardForEngine` decides it. */
+function rowKind(engineId: string): string {
+  return CATALOG_BY_ID[engineId]?.preset?.hosted ? engineId : 'database'
 }
 
 /**
@@ -172,7 +201,8 @@ export function cardForEngine(
   door: CatalogEntry, engineId: string, engines: CatalogEngine[] | null,
 ): CatalogEntry {
   const own = CATALOG_BY_ID[engineId]
-  if (own?.writes === 'database') return own
+  // Postgres's card, or a server Varic runs (MongoDB): a card with fields of its own.
+  if (own?.writes === 'database' || own?.preset?.hosted) return own
   const served = engines?.find(e => e.id === engineId)
   if (!served) return door
   return {
