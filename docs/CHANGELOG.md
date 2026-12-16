@@ -15,6 +15,14 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.18 — 2026-12-16
+
+Everything in 1.0.17, which never reached production
+
+### Fixed
+- 1.0.18 ships the 1.0.17 changes listed below. 1.0.17 was published but never released to
+  servers or the public app, so they go straight from 1.0.16 to 1.0.18.
+
 ## 1.0.17 — 2026-12-16
 
 Ticket keys in branch and PR names, database connections behind the allowlist, MariaDB, and Electron 45
