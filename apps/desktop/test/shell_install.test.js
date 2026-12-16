@@ -51,11 +51,23 @@ test('linux .deb (no APPIMAGE): nothing is touched', () => {
   assert.deepEqual(r.calls, []);
 });
 
-test('macos: the verified disk image opens and the app quits', async () => {
+test('macos: the app installs in place when it can, and nothing else runs', async () => {
   const r = rig();
+  r.inPlace = async (dmg) => { r.calls.push(['in-place', dmg]); return { ok: true, how: 'in-place' }; };
   const out = await installStaged({ staged: staged('/c/varic-1.0.5-arm64.dmg'), platform: 'macos-arm64', ...r });
-  assert.deepEqual(out, { ok: true, how: 'dmg' });
-  assert.deepEqual(r.calls, [['open', '/c/varic-1.0.5-arm64.dmg'], ['quit']]);
+  assert.deepEqual(out, { ok: true, how: 'in-place' });
+  assert.deepEqual(r.calls, [['in-place', '/c/varic-1.0.5-arm64.dmg']]);
+});
+
+test('macos: when in place is not possible (or throws), the verified disk image opens and the app quits', async () => {
+  for (const inPlace of [async () => ({ ok: false, reason: 'runs from a disk image' }), async () => { throw new Error('boom'); }, undefined]) {
+    const r = rig();
+    const logs = [];
+    const out = await installStaged({ staged: staged('/c/varic-1.0.5-arm64.dmg'), platform: 'macos-arm64', ...r, inPlace, log: (l) => logs.push(l) });
+    assert.deepEqual(out, { ok: true, how: 'dmg' });
+    assert.deepEqual(r.calls, [['open', '/c/varic-1.0.5-arm64.dmg'], ['quit']]);
+    if (inPlace) assert.match(logs[0], /in-place install not possible \((runs from a disk image|boom)\), opening the disk image/);
+  }
   const r2 = rig();
   r2.openPath = () => Promise.resolve('no app for it');
   const bad = await installStaged({ staged: staged('/c/a.dmg'), platform: 'macos-x64', ...r2 });
@@ -79,6 +91,40 @@ test('Update with nothing installable opens the download page instead', async ()
   const r = await updates.installShellUpdate(ctx, { platform: 'windows-x64', spawn: () => { throw new Error('never') } });
   assert.equal(r.ok, false);
   assert.deepEqual(seen, ['download page']);
+});
+
+// Once a press has quit, every later press on the same app joins it.
+test('Update on macOS: a notice shows, a failed in-place install is logged and the disk image opens; later presses join it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shell-cache-'));
+  const dmg = path.join(dir, 'varic-1.0.5-arm64.dmg');
+  fs.writeFileSync(dmg, 'bytes');
+  const sha = require('../lib/shell-update').sha256File(dmg);
+  fs.writeFileSync(path.join(dir, 'shell-update.json'), JSON.stringify({ version: '1.0.5', dmgPath: dmg, sha256: sha }));
+  const bundle = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'apps-')), 'varic.app');
+  fs.mkdirSync(bundle);
+  const seen = [];
+  class Notification {
+    static isSupported() { return true; }
+    constructor(o) { this.o = o; }
+    show() { seen.push(['notify', this.o.title, this.o.body]); }
+  }
+  const ctx = {
+    shellCacheDir: dir, packaged: true, Notification,
+    shell: { openPath: (p) => { seen.push(['open', p]); return ''; } }, relaunchAs: () => {}, quitApp: () => seen.push(['quit']),
+    openDownloadPage: () => seen.push(['download page']), log: (l) => seen.push(['log', l.line]),
+  };
+  const deps = { platform: 'macos-arm64', execPath: path.join(bundle, 'Contents', 'MacOS', 'varic'), execFile: async () => { throw new Error('no hdiutil') } };
+  const first = updates.installShellUpdate(ctx, deps);
+  assert.equal(updates.installShellUpdate(ctx, deps), first);
+  assert.deepEqual(await first, { ok: true, how: 'dmg' });
+  assert.equal(updates.installShellUpdate(ctx, deps), first, 'the app is quitting: no second prepare');
+  assert.deepEqual(seen, [
+    ['notify', 'Installing varic v1.0.5', 'Checking and copying it takes about a minute.'],
+    ['log', 'shell-update: could not clear an earlier attempt (no hdiutil)'],
+    ['log', 'shell-update: in-place install not possible (no hdiutil), opening the disk image'],
+    ['open', dmg], ['quit'],
+    ['log', 'shell-update: install started (dmg)'],
+  ]);
 });
 
 test('a downloaded update this app already runs is removed', () => {

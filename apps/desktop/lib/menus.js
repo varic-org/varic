@@ -128,8 +128,8 @@ function installAppMenu(ctx) {
   ctx.Menu.setApplicationMenu(buildAppMenu(ctx));
 }
 
-// Open the download page in the user's browser. The active update path never
-// downloads the .dmg in-app — detection + redirect only.
+// Open the download page in the user's browser: Update's fallback when the downloaded
+// update cannot install here (lib/updates.js installShellUpdate).
 function openDownloadPage(ctx) {
   ctx.shell.openExternal(ctx.downloadPageUrl);
 }

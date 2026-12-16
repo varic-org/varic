@@ -15,7 +15,7 @@
 //
 // CONSEQUENCE, accepted deliberately: this channel now installs nothing, because a
 // matching version is by definition already installed. Shipping a UI change means
-// shipping a .dmg, and shell-update.js's reinstall prompt is the delivery path.
+// shipping a .dmg, and the shell update (shell-update.js) is the delivery path.
 // `release.sh` therefore has no `ui` mode — publishing a UI bundle alone would
 // produce a manifest every installed app correctly refuses.
 //
@@ -226,7 +226,7 @@ async function checkAndDownload({
     // Refusing on version inequality needs no one to remember anything.
     //
     // The consequence is deliberate: there is never a "newer" UI to fetch, so this
-    // channel installs nothing and shell-update.js's reinstall prompt is the only path
+    // channel installs nothing and the shell update (shell-update.js) is the only path
     // forward. A stray or replayed manifest therefore cannot move any installed app.
     if (!currentVersion) {
       return { updated: false, reason: 'no shell version to match against' };

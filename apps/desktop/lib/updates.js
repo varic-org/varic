@@ -20,6 +20,9 @@
 // manifest stamped for another is refused), server (lib/server.js's row),
 // Notification, log, send, refreshTray, openDownloadPage, win }.
 const fs = require('fs');
+const childProcess = require('child_process');
+const { promisify } = require('util');
+const macInstall = require('./mac-install');
 const ota = require('./ota');
 const shellInstall = require('./shell-install');
 const { platformKey } = require('./releases');
@@ -85,7 +88,7 @@ function scheduleOtaCheck(ctx) {
 
 // Surface a detected newer shell version: refresh the tray, PUSH to the renderer
 // (robust to async React load — also pull-able via the get-shell-update IPC), and
-// (once) notify. Clicking anywhere opens the download page — no in-app .dmg pull.
+// (once) notify. Clicking any of them installs the update (installShellUpdate).
 function surfaceShellUpdate(ctx, update, notify) {
   if (!update) return;
   const ready = !!update.ready;
@@ -103,10 +106,10 @@ function surfaceShellUpdate(ctx, update, notify) {
 }
 
 // Background SHELL self-update CHECK — same packaged-only gating as the UI OTA.
-// Detection only: asks the signed manifest whether a strictly-newer version is
-// offered for this platform and no newer than the server, then surfaces an in-app "Update" button + tray item + notification
-// that redirect to the download page. Never blocks launch, never throws — and
-// never downloads the .dmg in this active path.
+// Asks the signed manifest whether a strictly-newer version is offered for this
+// platform and no newer than the server, surfaces an in-app "Update" button + tray
+// item + notification, then downloads and verifies the installer so Update installs
+// it at once. Never blocks launch, never throws.
 function scheduleShellUpdateCheck(ctx) {
   const manifestUrl = feedUrl(ctx, 'VARIC_SHELL_MANIFEST_URL', ctx.shellManifestUrl);
   if (!manifestUrl) return;
@@ -167,16 +170,52 @@ function dropInstalled(ctx, fsImpl = fs) {
 
 // Update pressed (the header button, the tray, the notification, the banner): install the
 // downloaded update, or open the download page when there is none or it cannot install here.
-async function installShellUpdate(ctx, deps = {}) {
+// A second press while the first is still preparing (mounting, verifying, copying) joins it,
+// and once a press has quit the app every later press does too: quitting is async
+// (before-quit stops the backend), so the window and tray stay live a while.
+const STUCK_QUIT_MS = 10 * 60 * 1000;
+const installing = new WeakMap(); // per app ctx, so one app's press never joins another's
+function installShellUpdate(ctx, deps = {}) {
+  if (installing.has(ctx)) return installing.get(ctx);
+  let quitting = false;
+  const quit = () => { quitting = true; ctx.quitApp(); };
+  // A quit that never completes (teardown stuck) must not leave Update dead for good.
+  const p = installNow(ctx, deps, quit).finally(() => {
+    if (!quitting) installing.delete(ctx);
+    else setTimeout(() => installing.delete(ctx), STUCK_QUIT_MS).unref();
+  });
+  installing.set(ctx, p);
+  return p;
+}
+
+function notifyInstalling(ctx, version) {
+  if (!ctx.Notification || !ctx.Notification.isSupported()) return;
+  new ctx.Notification({ title: `Installing varic v${version}`, body: 'Checking and copying it takes about a minute.' }).show();
+}
+
+async function installNow(ctx, deps, quit) {
   const staged = ctx.shellCacheDir ? shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir }) : null;
+  const spawn = deps.spawn || childProcess.spawn;
   const r = await shellInstall.installStaged({
     staged,
     platform: deps.platform || platformKey(),
     env: deps.env || process.env,
-    spawn: deps.spawn || require('child_process').spawn,
+    spawn,
     openPath: (p) => ctx.shell.openPath(p),
     relaunch: ctx.relaunchAs,
-    quit: ctx.quitApp,
+    quit,
+    inPlace: (dmg) => macInstall.installInPlace({
+      dmg,
+      packaged: ctx.packaged,
+      execPath: deps.execPath || process.execPath,
+      pid: process.pid,
+      execFile: deps.execFile || promisify(childProcess.execFile),
+      spawn,
+      quit,
+      log: (line) => ctx.log({ stream: 'stderr', line }),
+      onStart: () => notifyInstalling(ctx, staged.version),
+    }),
+    log: (line) => ctx.log({ stream: 'stderr', line }),
   });
   ctx.log({ stream: r.ok ? 'stdout' : 'stderr', line: `shell-update: install ${r.ok ? 'started (' + r.how + ')' : 'not possible (' + r.reason + '), opening the download page'}` });
   if (!r.ok) ctx.openDownloadPage();

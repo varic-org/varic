@@ -1,8 +1,7 @@
 // Shell self-update channel — Electron-free, pure logic with injected deps.
 // Downloads + Ed25519-verifies a signed .dmg manifest in the background, records
-// the verified download to a state file, and lets main.js PROMPT the user to
-// install it (the app is UNSIGNED, so macOS cannot silently apply a shell update
-// — we surface a one-click "Install update" that opens the verified .dmg).
+// the verified download to a state file, and lets main.js surface a one-click
+// "Update" that installs it (lib/shell-install.js).
 //
 // This parallels lib/ota.js (the UI bundle channel) exactly: reason-object
 // returns, never-throw top-level check, the same pinned pubkey, the same
@@ -225,8 +224,8 @@ async function checkForShellUpdate({
   const { manifest, entry } = gate;
 
   try {
-    // Already-staged short-circuit: an unsigned app stays on the OLD running
-    // version until the user drag-installs, so the version gate above keeps
+    // Already-staged short-circuit: the app stays on the OLD running version
+    // until the user presses Update, so the version gate above keeps
     // re-passing every launch. Without this we'd re-download the full multi-hundred-
     // MB dmg every time. If a verified staged update already covers this manifest
     // version, stop BEFORE fetching bytes. readStagedUpdate is local-only and

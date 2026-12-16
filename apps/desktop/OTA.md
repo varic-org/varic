@@ -4,7 +4,7 @@ The desktop app ships on **two independent channels**:
 
 | Channel | Ships | Mechanism |
 | --- | --- | --- |
-| **Shell** | Electron binary + bundled Python server/runner | signed shell manifest → download page (`lib/shell-update.js`) |
+| **Shell** | Electron binary + bundled Python server/runner | signed shell manifest → background download → **Update** installs it (`lib/shell-update.js`, `lib/shell-install.js`) |
 | **OTA UI** | the web-UI bundle (`frontend/dist` — HTML/JS/CSS) | this module |
 
 The app's backend serves the SPA from a directory (`services/backend/core/desktop_spa.py`).
@@ -29,8 +29,9 @@ stale cache rather than delivering new UI: a UI change ships as a `.dmg`.
   download lands, `main.js` pushes `ui-update-ready` to the renderer, which shows a
   one-click **Reload** banner (`UpdateBanner`); clicking it does a `location.reload()`
   that re-hits `GET /` and serves the new bundle in the SAME session. The user is
-  never told to quit and relaunch for a UI-only release. (The **shell**/.dmg channel
-  still applies on reinstall — only the UI channel is same-session.)
+  never told to quit and relaunch for a UI-only release. (The **shell** channel applies
+  when the user presses **Update**, which restarts the app — only the UI channel is
+  same-session.)
 
 Cache lives under `app.getPath('userData')/ui`:
 

@@ -1,19 +1,21 @@
 // Installing a downloaded, verified shell update (lib/shell-update.js staged it) when the user
 // presses Update. Electron-free: `openPath`, `spawn` and `quit` arrive injected.
 //
-// What one press can do depends on the platform, because the app is not code-signed:
+// What one press does depends on the platform:
 //   windows  the NSIS one-click installer, silently (`/S`), relaunching the app when it is done
 //            (`--force-run`); the app quits so its files can be replaced.
 //   linux    an AppImage replaces its own file (APPIMAGE names it) and starts the new one. A
 //            .deb install has no APPIMAGE and is never touched: the download page.
-//   macos    the verified .dmg opens; macOS will not let an unsigned app replace itself, so the
-//            user drags Varic to Applications. The app quits so the copy is not refused.
+//   macos    the signed app in the verified .dmg replaces this one in place and reopens
+//            (lib/mac-install.js, injected as `inPlace`). When it cannot (run from the disk
+//            image, a folder it cannot write, another bundle id), the .dmg opens for the user to
+//            drag Varic to Applications, and the app quits so the copy is not refused.
 // Anything that cannot install returns { ok: false, reason } and the caller opens the download
 // page instead: a press on Update always does something.
 const fs = require('fs');
 const path = require('path');
 
-function installStaged({ staged, platform, env = process.env, spawn, openPath, relaunch, quit, fsImpl = fs }) {
+function installStaged({ staged, platform, env = process.env, spawn, openPath, relaunch, quit, inPlace, log = () => {}, fsImpl = fs }) {
   if (!staged || !staged.dmgPath) return { ok: false, reason: 'nothing downloaded yet' };
   const file = staged.dmgPath;
   try {
@@ -38,12 +40,18 @@ function installStaged({ staged, platform, env = process.env, spawn, openPath, r
       return { ok: true, how: 'appimage' };
     }
     if (platform === 'macos-arm64' || platform === 'macos-x64') {
-      // openPath answers '' on success, else the error text.
-      return Promise.resolve(openPath(file)).then((err) => {
+      return (async () => {
+        if (inPlace) {
+          const r = await Promise.resolve().then(() => inPlace(file)).catch((e) => ({ ok: false, reason: e && e.message }));
+          if (r.ok) return r;
+          log(`shell-update: in-place install not possible (${r.reason}), opening the disk image`);
+        }
+        // openPath answers '' on success, else the error text.
+        const err = await openPath(file);
         if (err) return { ok: false, reason: `could not open the disk image: ${err}` };
         quit();
         return { ok: true, how: 'dmg' };
-      });
+      })().catch((e) => ({ ok: false, reason: e && e.message ? e.message : 'install failed' }));
     }
     return { ok: false, reason: `no installer for ${platform}` };
   } catch (e) {
