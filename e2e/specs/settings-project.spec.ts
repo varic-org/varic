@@ -2,7 +2,7 @@
 // Each test puts the project back the way the boot left it, so no other spec sees its choice.
 import type { Page } from '@playwright/test'
 import { test, expect } from 'e2e-engine'
-import { type Goto, cleanups, openSection, pickLater, save, section } from './helpers/settings'
+import { type Goto, cleanups, openSection, pick, pickLater, save, section } from './helpers/settings'
 
 const later = cleanups()
 
@@ -19,7 +19,7 @@ test.describe('ProjectSettings', () => {
     const mode = page.getByRole('radiogroup', { name: 'ReasoningBank mode' })
     await expect(mode.getByRole('radio', { name: /^Shadow / })).toBeChecked()
 
-    await mode.getByRole('radio', { name: /^On / }).check()
+    await pick(page, 'ReasoningBank mode', 'On')
     await expect(page.getByText('unsaved changes', { exact: true })).toBeVisible()
     await save(page)
     await expect(section(page, 'ReasoningBank')).toHaveAccessibleName('ReasoningBank On')
@@ -51,19 +51,13 @@ test.describe('ProjectSettings', () => {
           'opens no PR either way.',
       ),
     ).toBeVisible()
-    await page
-      .getByRole('radiogroup', { name: 'Delivery mode' })
-      .getByRole('radio', { name: /^Branch only / })
-      .check()
+    await pick(page, 'Delivery mode', 'Branch only')
     await save(page)
     await expect(section(page, 'Delivery')).toHaveAccessibleName('Delivery Branch only')
 
     await section(page, 'Reviews').click()
     await expect(page.getByRole('heading', { level: 2, name: 'Reviews' })).toBeVisible()
-    await page
-      .getByRole('radiogroup', { name: 'Review identity' })
-      .getByRole('radio', { name: /^varic-bot / })
-      .check()
+    await pick(page, 'Review identity', 'varic-bot')
     await save(page)
     await expect(section(page, 'Reviews')).toHaveAccessibleName('Reviews varic-bot')
     await expect(section(page, 'Delivery')).toHaveAccessibleName('Delivery Branch only')

@@ -93,6 +93,14 @@ export async function save(page: Page) {
   await expect(page.getByText('Saved ✓', { exact: true })).toBeVisible({ timeout: 15_000 })
 }
 
+/** Pick the radio whose name starts with `radio`. The cards ignore clicks until the saved
+ * choice has loaded, which is when one of them reads checked. */
+export async function pick(page: Page, group: string, radio: string) {
+  const choices = page.getByRole('radiogroup', { name: group })
+  await expect(choices.getByRole('radio', { checked: true })).toHaveCount(1, { timeout: 15_000 })
+  await choices.getByRole('radio', { name: new RegExp('^' + escape(radio)) }).check()
+}
+
 /** Cleanup: pick `radio` in `group` on section `label` again, save if that changed anything,
  * and wait until the section's caption reads it. */
 export function pickLater(
@@ -105,10 +113,7 @@ export function pickLater(
 ) {
   later(async () => {
     await openSection(page, goto, label)
-    const choice = page
-      .getByRole('radiogroup', { name: group })
-      .getByRole('radio', { name: new RegExp('^' + escape(radio)) })
-    await choice.check({ timeout: 15_000 })
+    await pick(page, group, radio)
     if (await page.getByText('unsaved changes', { exact: true }).isVisible()) await save(page)
     await expect(section(page, label)).toHaveAccessibleName(`${label} ${radio}`, {
       timeout: 10_000,
