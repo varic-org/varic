@@ -15,6 +15,28 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.21 — 2026-12-17
+
+Setup in a fresh, isolated box, update offers in the desktop app, and tickets done only on a real commit
+
+### Added
+- Project setup runs in a fresh, isolated box with Docker. A verified setup is saved as the
+  project's template, so later setups start from it; the worker install adds what it needs.
+- The desktop app notices a server update while it is open. A strip under a cloud project
+  offers Update and restart, Download or Later, and nothing installs until you press it.
+- Desktop Home offers Create or Join a workspace when you are signed in to a server.
+
+### Changed
+- A ticket is marked done only when its change is really committed. An empty or refused commit
+  blocks the ticket, and a blocked ticket's commit is taken off the branch.
+- Work runs the repository's own git hooks. A hook rejection goes back to the AI to fix.
+- Config changes no longer block a ticket. The note lists the config files and suppression
+  comments the change touched.
+
+### Fixed
+- Public server images list desktop downloads again. The build now fails when it has no
+  downloads address.
+
 ## 1.0.20 — 2026-12-17
 
 Jira tickets with no setup, Extract tickets beside Send, and AI Chat loading skeletons
