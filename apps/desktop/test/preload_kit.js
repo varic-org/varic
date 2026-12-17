@@ -47,7 +47,7 @@ const SURFACE = {
   runnerControl: 'runner-control',
   getShellUpdate: 'get-shell-update', openDownloadPage: 'open-download-page', installShellUpdate: 'install-shell-update', getUiUpdate: 'get-ui-update',
 };
-const SUBSCRIBERS = ['onLog', 'onStatus', 'onShellUpdate', 'onUiUpdate', 'onCloudChanged'];
+const SUBSCRIBERS = ['onLog', 'onStatus', 'onShellUpdate', 'onUiUpdate', 'onCloudChanged', 'onServerVersion'];
 // What the bridge offered when the shell stored project secrets and proxied the hosted
 // server. A method back on it would seal a secret in a folder nothing reads.
 const GONE = [

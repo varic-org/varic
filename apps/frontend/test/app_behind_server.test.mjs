@@ -37,11 +37,33 @@ test('the strip is drawn in the header every signed-in page has', () => {
   assert.match(nav, /<AppBehindBanner \/>/)
 })
 
-test("the strip's Update installs the downloaded update, like the header's", () => {
+test("the strip's Update installs the downloaded update, like the header's, and both say so until it returns", () => {
   const strip = readFileSync(join(here, '../src/components/AppBehindBanner.tsx'), 'utf8')
   const nav = readFileSync(join(here, '../src/design-system/components/Nav.tsx'), 'utf8')
   const upd = readFileSync(join(here, '../src/utils/updateApp.ts'), 'utf8')
-  assert.match(strip, /onClick: updateApp/)
-  assert.match(nav, /onClick=\{updateApp\}/)
-  assert.match(upd, /installShellUpdate\(\)/)
+  const press = readFileSync(join(here, '../src/hooks/useUpdateApp.ts'), 'utf8')
+  assert.match(upd, /return window\.varic\.installShellUpdate\(\)/)
+  assert.match(press, /setBusy\(true\)/)
+  // ok: the app is quitting to install — it stays busy; it could not, or failed: pressable again.
+  assert.match(press, /updateApp\(\)\.then\(\(r\) => \{ if \(!isOk\(r\)\) setBusy\(false\) \}, \(\) => setBusy\(false\)\)/)
+  assert.match(strip, /const \{ busy, press \} = useUpdateApp\(\)/)
+  assert.match(strip, /\{ label: 'Update', onClick: press, busy \}/)
+  assert.match(nav, /const \{ busy: installing, press: pressUpdate \} = useUpdateApp\(\)/)
+  assert.match(nav, /onClick=\{pressUpdate\}/)
+  assert.match(nav, /disabled=\{installing\}/)
+  assert.match(nav, /installing \? `Installing v\$\{update\.version\}…` : updateLabel\(update\)/)
+})
+
+test('busy: the strip\'s button says Installing… and takes no second press', () => {
+  const header = readFileSync(join(here, '../src/components/HeaderStrip.tsx'), 'utf8')
+  assert.match(header, /busy\?: boolean/)
+  assert.match(header, /disabled=\{action\.busy\}/)
+  assert.match(header, /action\.busy \? 'Installing…' : action\.label/)
+})
+
+// A server deployed while the app is open: the strip appears without a relaunch.
+test('the strip follows the server version as the shell pushes it, not only at mount', () => {
+  const strip = readFileSync(join(here, '../src/components/AppBehindBanner.tsx'), 'utf8')
+  assert.match(strip, /const server = useServerVersion\(\)/)
+  assert.doesNotMatch(strip, /serverVersion\(\)/)
 })

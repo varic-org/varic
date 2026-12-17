@@ -17,6 +17,7 @@ const path = require('path');
 
 const mainlock = require('./mainlock');
 const webui = require('./webui');
+const updates = require('./updates');
 const { colours } = require('./backend/page');
 const { isDark, palette } = require('./cloudview-paint');
 
@@ -70,6 +71,8 @@ function createWindow(ctx, { isQuitting, onReady }) {
     e.preventDefault();
     win.hide();
   });
+  // Back at the window: a server deployed meanwhile is seen now (throttled there).
+  win.on('focus', () => updates.shellUpdateOnFocus(ctx));
   // No first-launch screen: always start services and open straight to the web Projects page.
   onReady();
   return win;

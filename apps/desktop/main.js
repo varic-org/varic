@@ -56,6 +56,7 @@ const cloudwrite = require('./lib/cloudwrite');
 const teampass = require('./lib/teampass');
 const cloudpaint = require('./lib/cloudview-paint');
 const serverchoose = require('./lib/serverchoose');
+const updatestrip = require('./lib/updatestrip');
 
 // The shell's contract number: what the signed update manifests are compared with. OTA
 // refuses a UI bundle whose contract_version exceeds it; the shell channel refuses one below
@@ -284,12 +285,14 @@ ipcMain.handle('open-folder', (_e, { path: dir } = {}) => projectsIpc.openFolder
 
 // The hosted server, in a view over this window: the sign-in gate, and cloud projects
 // ('cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out').
+const strip = updatestrip.install(ctx); // the update notice docked under a cloud project
 const cloud = cloudview.install(ctx, ipcMain, {
   showLocal: () => booted.then(() => backend.loadUi(ctx)),
   showSentence: (text) => booted.then(() => { if (win && !win.isDestroyed()) win.loadURL(backend.pageUrl(text, { dark: cloudpaint.isDark(ctx), palette: cloudpaint.palette(ctx) })); }),
   onChange: () => team.refresh(),
   beforeSignOut: () => team.signedOut(),
   onGate: (up) => servers.gate(up), // the "Change server" strip under the sign-in
+  strip,
 });
 // The active hosted workspace's team pass, handed to the local server in memory (lib/teampass.js).
 const team = teampass.install(ctx, cloud);
@@ -315,7 +318,7 @@ ipcMain.handle('server', () => server.describe(SERVER));
 ipcMain.handle('servers', () => server.list(BASE_DIR, SERVER));
 ipcMain.handle('server-version', () => server.version(SERVER.origin));
 const servers = serverchoose.install(ctx, {
-  baseDir: BASE_DIR, row: SERVER, relaunch: () => { deepLinks.dropHeld(); app.relaunch({ args: server.relaunchArgs(process.argv) }); quitApp(); },
+  baseDir: BASE_DIR, row: SERVER, onBlock: (up) => strip.block(up), relaunch: () => { deepLinks.dropHeld(); app.relaunch({ args: server.relaunchArgs(process.argv) }); quitApp(); },
 });
 ctx.chooseServer = () => servers.choose();
 const fromAppWindow = fromAppPage(ctx);
@@ -480,9 +483,6 @@ app.whenReady().then(() => {
   menus.createTray(ctx);
   createWindow();
   deepLinks.ready(); // a `varic://connect` that came before there was a window to ask over
-  // Dock icon stays visible by default — this is a windowed app that also lives
-  // in the tray. Flip the next line on for a pure menu-bar/Ollama-style agent:
-  // app.dock?.hide()  // uncomment for a Dock-less menu-bar agent
 });
 
 // Menu-bar app: closing every window must NOT quit, even on non-mac. The app

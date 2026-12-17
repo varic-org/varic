@@ -73,6 +73,12 @@ const api = {
   servers: () => ipcRenderer.invoke('servers'),
   // That server's own version facts (lib/server.js `version`) or { offline: true }.
   serverVersion: () => ipcRenderer.invoke('server-version'),
+  // …PUSHED whenever a fresh read finds it moved (lib/updates.js). Returns an unsubscribe fn.
+  onServerVersion: (cb) => {
+    const handler = (_e, facts) => cb(facts);
+    ipcRenderer.on('server-version-changed', handler);
+    return () => ipcRenderer.removeListener('server-version-changed', handler);
+  },
   // Switch to one of `servers()`: MAIN asks natively, then relaunches. Resolves { ok, canceled?, error? }.
   switchServer: (origin) => ipcRenderer.invoke('switch-server', { origin }),
   // Open the chooser ("Where is your Varic?") for any other server: a window of MAIN's own.

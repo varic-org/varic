@@ -60,6 +60,7 @@ function setTheme(ctx, palette) {
   // line, never worth failing the click.
   if (!res.ok) ctx.log({ stream: 'stderr', line: `theme: could not persist choice (${res.error})` });
   for (const w of ctx.BrowserWindow.getAllWindows()) w.webContents.send('palette', palette);
+  if (ctx.onTheme) ctx.onTheme(); // the shell's own update strip (lib/updatestrip.js)
   installAppMenu(ctx);
 }
 

@@ -69,5 +69,20 @@ test('in the cloud view the chip is the page\'s own server and its own /api/vers
   assert.match(chip, /!window\.varic && isCloudWindowHost\(\)/)
   assert.match(chip, /origin: window\.location\.origin, host: window\.location\.host/)
   assert.match(chip, /versionService\.get\(\)/)
-  assert.match(chip, /setVersion\(\{ offline: true \}\)/, 'unreachable reads offline, as on the bridge')
+  assert.match(chip, /setHosted\(\{ offline: true \}\)/, 'unreachable reads offline, as on the bridge')
+})
+
+// A server deployed while the app is open: chip, About and the behind strip show its new version
+// without a relaunch — the shell pushes it (desktop lib/updates.js), its own focus re-check
+// throttled there. The page never re-reads on focus: with the server down every read is a fetch.
+test('the server version is read on mount and taken from the shell\'s push, never on focus', () => {
+  const hook = readFileSync(join(here, '../src/hooks/useServerVersion.ts'), 'utf8')
+  assert.doesNotMatch(hook, /addEventListener/)
+  assert.match(hook, /const off = window\.varic\?\.onServerVersion\?\.\(/)
+  assert.match(hook, /if \(typeof off === 'function'\) off\(\)/)
+  for (const file of ['../src/components/ServerChip.tsx', '../src/pages/DevToolsPage/WorkspaceSettings/AboutApp.tsx', '../src/components/AppBehindBanner.tsx']) {
+    const src = readFileSync(join(here, file), 'utf8')
+    assert.match(src, /useServerVersion\(\)/, file)
+    assert.doesNotMatch(src, /varic\?\.serverVersion/, file)
+  }
 })

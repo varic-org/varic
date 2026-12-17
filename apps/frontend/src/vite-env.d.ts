@@ -60,6 +60,8 @@ interface VaricBridge {
   server?: () => Promise<import('./utils/serverLabel').ShellServer>
   servers?: () => Promise<import('./utils/serverLabel').ShellServerRow[]>
   serverVersion?: () => Promise<import('./utils/serverLabel').ServerVersion>
+  // …pushed whenever the shell's re-check finds it moved (a server deployed while the app is open).
+  onServerVersion?: (cb: (v: import('./utils/serverLabel').ServerVersion) => void) => () => void
   switchServer?: (origin: string) => Promise<{ ok: boolean; canceled?: boolean; current?: boolean; error?: string }>
   // Open the shell's server chooser (any server, not only ones used before).
   chooseServer?: () => Promise<{ ok: boolean; error?: string }>

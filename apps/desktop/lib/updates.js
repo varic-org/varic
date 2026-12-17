@@ -18,7 +18,8 @@
 // `ctx` is the host context main.js builds: { packaged, appVersion, uiCacheDir,
 // shellContractVersion, shellUiVersion, uiManifestUrl, shellManifestUrl, lane (the build's: a
 // manifest stamped for another is refused), server (lib/server.js's row),
-// Notification, log, send, refreshTray, openDownloadPage, win }.
+// Notification, log, send, refreshTray, openDownloadPage, win }, and the two hooks the cloud
+// view's update strip sets (lib/updatestrip.js): onShellUpdate(update), onServerVersion(facts).
 const fs = require('fs');
 const childProcess = require('child_process');
 const { promisify } = require('util');
@@ -98,6 +99,7 @@ function surfaceShellUpdate(ctx, update, notify) {
   ctx.refreshTray();
   const win = ctx.win;
   if (win && !win.isDestroyed()) win.webContents.send('shell-update-available', availableShellUpdate);
+  if (ctx.onShellUpdate) ctx.onShellUpdate(availableShellUpdate); // the cloud view's strip (lib/updatestrip.js)
   if (notify && ctx.Notification.isSupported()) {
     const n = new ctx.Notification({ title: `varic v${update.version} available`, body: 'A new version is ready — click to update.' });
     n.on('click', () => installShellUpdate(ctx));
@@ -110,54 +112,106 @@ function surfaceShellUpdate(ctx, update, notify) {
 // platform and no newer than the server, surfaces an in-app "Update" button + tray
 // item + notification, then downloads and verifies the installer so Update installs
 // it at once. Never blocks launch, never throws.
+//
+// AGAIN WHILE OPEN: a server deployed while the app runs must be seen without a relaunch
+// (owner, 2026-12-17). The first call arms a re-check every RECHECK_MS (unref'd), and window
+// focus checks too (`shellUpdateOnFocus`, at most once a FOCUS_GAP_MS); never two at once.
+// Each reads the server's version FRESH — the cap and a company server's feed follow it —
+// with or without a feed (from source, no variable: the version alone, no manifest).
+// Nothing installs on its own: only a press on Update does.
+const RECHECK_MS = 10 * 60 * 1000;
+const FOCUS_GAP_MS = 60 * 1000;
+const rechecks = new WeakMap(); // per app ctx: { running, last, timer }
+
 function scheduleShellUpdateCheck(ctx) {
+  if (!rechecks.has(ctx)) {
+    const timer = setInterval(() => recheckShellUpdate(ctx), RECHECK_MS);
+    timer.unref();
+    rechecks.set(ctx, { running: null, last: 0, timer });
+    dropInstalled(ctx); // once: it re-hashes the staged installer
+  }
+  setImmediate(() => recheckShellUpdate(ctx));
+}
+
+/** A check now, unless one is running or the last began under `minGap` ms ago. */
+function recheckShellUpdate(ctx, { minGap = 0, now = Date.now() } = {}) {
+  const r = rechecks.get(ctx);
+  if (!r || r.running || now - r.last < minGap) return r ? r.running : null;
+  r.last = now;
+  r.running = checkShellUpdate(ctx).finally(() => { r.running = null; });
+  return r.running;
+}
+
+const shellUpdateOnFocus = (ctx, now = Date.now()) => recheckShellUpdate(ctx, { minGap: FOCUS_GAP_MS, now });
+
+// The server's version, asked again past what this launch remembered (lib/server.js `known`,
+// which the 'server-version' channel answers from). What moved is PUSHED to the page (its chip,
+// About, the behind strip) — unreachable included, so "offline" clears when the server answers
+// again on the same version — and a version to the shell's own strip (`ctx.onServerVersion`).
+// Reads that overlap (a re-check, a cloud view opening) share one request: no stale answer last.
+const SERVER_VERSION_CHANNEL = 'server-version-changed';
+const toldVersion = new WeakMap();
+const reading = new WeakMap();
+function readServerVersion(ctx) {
+  if (reading.has(ctx)) return reading.get(ctx);
+  const p = server.version(ctx.apiUrl, (...a) => fetch(...a), { fresh: true }).then((facts) => {
+    const now = facts.version || null;
+    if (toldVersion.has(ctx) && toldVersion.get(ctx) === now) return facts;
+    toldVersion.set(ctx, now);
+    ctx.send(SERVER_VERSION_CHANNEL, facts);
+    if (now && ctx.onServerVersion) ctx.onServerVersion(facts);
+    return facts;
+  }).finally(() => reading.delete(ctx));
+  reading.set(ctx, p);
+  return p;
+}
+
+function checkShellUpdate(ctx) {
   const manifestUrl = feedUrl(ctx, 'VARIC_SHELL_MANIFEST_URL', ctx.shellManifestUrl);
-  if (!manifestUrl) return;
-  setImmediate(() => {
-    // Never past the server's own version: an unknown one (offline, an older server) sets no cap.
-    server
-      .version(ctx.apiUrl)
-      .then((facts) => {
-        // Packaged: the chosen server's feed, which for a company server is Varic's release of
-        // exactly that server's version (server.shellFeed); none while that version is unknown.
-        const url = ctx.packaged && ctx.server ? server.shellFeed(ctx.server, facts.version) : manifestUrl;
-        if (!url) return { available: false, reason: 'server version unknown' };
-        dropInstalled(ctx);
-        return shellUpdate.checkShellUpdateAvailable({
-          manifestUrl: url,
+  // Never past the server's own version: an unknown one (offline, an older server) sets no cap.
+  return readServerVersion(ctx)
+    .then((facts) => {
+      if (!manifestUrl) return { available: false, reason: 'no update feed' };
+      // Packaged: the chosen server's feed, which for a company server is Varic's release of
+      // exactly that server's version (server.shellFeed); none while that version is unknown.
+      const url = ctx.packaged && ctx.server ? server.shellFeed(ctx.server, facts.version) : manifestUrl;
+      if (!url) return { available: false, reason: 'server version unknown' };
+      return shellUpdate.checkShellUpdateAvailable({
+        manifestUrl: url,
+        shellContractVersion: ctx.shellContractVersion,
+        currentVersion: ctx.appVersion,
+        serverVersion: facts.version || null,
+        pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
+        lane: ctx.lane,
+        fetchFn: (...a) => fetch(...a),
+      }).then((r) => ({ ...r, manifestUrl: url, serverVersion: facts.version || null }));
+    })
+    .then((r) => {
+      ctx.log({ stream: 'stdout', line: `shell-update: ${r.available ? 'available ' + r.version : 'no update (' + r.reason + ')'}` });
+      if (!r.available) return;
+      // Already downloaded (a re-check of the same version): it stays ready, and there is
+      // nothing to fetch or re-hash. Else download and verify it now, so Update installs at once.
+      const ready = !!availableShellUpdate && availableShellUpdate.version === r.version && availableShellUpdate.ready;
+      surfaceShellUpdate(ctx, { version: r.version, ready }, true);
+      if (!ctx.shellCacheDir || ready) return;
+      return shellUpdate
+        .checkForShellUpdate({
+          manifestUrl: r.manifestUrl,
           shellContractVersion: ctx.shellContractVersion,
           currentVersion: ctx.appVersion,
-          serverVersion: facts.version || null,
+          serverVersion: r.serverVersion,
           pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
+          cacheDir: ctx.shellCacheDir,
           lane: ctx.lane,
           fetchFn: (...a) => fetch(...a),
-        }).then((r) => ({ ...r, manifestUrl: url, serverVersion: facts.version || null }));
-      })
-      .then((r) => {
-        ctx.log({ stream: 'stdout', line: `shell-update: ${r.available ? 'available ' + r.version : 'no update (' + r.reason + ')'}` });
-        if (!r.available) return;
-        surfaceShellUpdate(ctx, { version: r.version }, true);
-        // Download and verify it now, so a press on Update installs at once.
-        if (!ctx.shellCacheDir) return;
-        return shellUpdate
-          .checkForShellUpdate({
-            manifestUrl: r.manifestUrl,
-            shellContractVersion: ctx.shellContractVersion,
-            currentVersion: ctx.appVersion,
-            serverVersion: r.serverVersion,
-            pubKeyPath: shellUpdate.DEFAULT_PUBKEY_PATH,
-            cacheDir: ctx.shellCacheDir,
-            lane: ctx.lane,
-            fetchFn: (...a) => fetch(...a),
-          })
-          .then((d) => {
-            ctx.log({ stream: 'stdout', line: `shell-update: ${d.updated ? 'downloaded ' + d.version : 'download: ' + d.reason}` });
-            const staged = shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir });
-            if (staged && staged.version === r.version) surfaceShellUpdate(ctx, { version: r.version, ready: true }, false);
-          });
-      })
-      .catch((e) => ctx.log({ stream: 'stderr', line: `shell-update: check failed ${e && e.message}` }));
-  });
+        })
+        .then((d) => {
+          ctx.log({ stream: 'stdout', line: `shell-update: ${d.updated ? 'downloaded ' + d.version : 'download: ' + d.reason}` });
+          const staged = shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir });
+          if (staged && staged.version === r.version) surfaceShellUpdate(ctx, { version: r.version, ready: true }, false);
+        });
+    })
+    .catch((e) => ctx.log({ stream: 'stderr', line: `shell-update: check failed ${e && e.message}` }));
 }
 
 // A downloaded update this app already runs (or passed): its installer is dead weight.
@@ -230,5 +284,10 @@ module.exports = {
   scheduleOtaCheck,
   surfaceShellUpdate,
   scheduleShellUpdateCheck,
+  shellUpdateOnFocus,
+  readServerVersion,
   feedUrl,
+  RECHECK_MS,
+  FOCUS_GAP_MS,
+  SERVER_VERSION_CHANNEL,
 };

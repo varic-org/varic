@@ -194,8 +194,9 @@ async function answer(url, c) {
  *   check()           at each window: the version block, if this app and its server disagree;
  *   welcome()         at each window while there is no server (lib/server.js `needsServer`).
  * `row` is this launch's server (lib/server.js `resolve`); `relaunch()` restarts the app.
+ * `onBlock(up)`: the version block went up or came down (lib/updatestrip.js hides under it).
  */
-function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, now = Date.now }) {
+function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, now = Date.now, onBlock = () => {} }) {
   const deps = (win, via, more) => ({ baseDir, server: row, dialog: ctx.dialog, win, relaunch, via, fetchFn, ...more });
   const live = (w) => (w && !w.isDestroyed() ? w : null);
   const tell = (text, win = live(ctx.win)) => {
@@ -387,6 +388,7 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
   }
   function lift() {
     blocked = null;
+    onBlock(false);
     const c = wall;
     wall = null;
     under.again();
@@ -408,6 +410,7 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
     }
     const changed = blocked && blocked.kind !== kind;
     blocked = { kind, facts };
+    onBlock(true);
     if (changed && wall) wall.view.webContents.loadURL(wallUrl()).catch(() => {});
     raise();
     return kind;

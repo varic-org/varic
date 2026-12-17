@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, Code, Flex, Skeleton, Text, Tooltip, toaster } from '@varic/ui'
 import { useAppVersion } from '../../../hooks/useAppVersion'
+import { useServerVersion } from '../../../hooks/useServerVersion'
 import { InfoRow } from '../TeamTab/InfoRow'
 import { forgettable, lastUsed, serverLabel, type ServerVersion, type ShellServer, type ShellServerRow } from '../../../utils/serverLabel'
 import { devtoolsService, type ServerNetwork } from '../../../services/devtoolsService'
@@ -83,7 +84,7 @@ function AppAbout({ network }: { network: ReactNode }) {
   const appVersion = useAppVersion()
   const hasServer = !!window.varic?.server
   const [server, setServer] = useState<ShellServer | null>(null)
-  const [version, setVersion] = useState<ServerVersion | null>(null)
+  const version = useServerVersion()
   const [rows, setRows] = useState<ShellServerRow[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -95,7 +96,6 @@ function AppAbout({ network }: { network: ReactNode }) {
   useEffect(() => {
     let live = true
     window.varic?.server?.().then((s) => { if (live) setServer(s) }).catch(() => {})
-    window.varic?.serverVersion?.().then((v) => { if (live) setVersion(v) }).catch(() => {})
     window.varic?.servers?.().then((r) => { if (live) setRows(r) }).catch(() => {})
     return () => { live = false }
   }, [])

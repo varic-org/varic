@@ -3,12 +3,13 @@ import { TriangleAlert } from '@varic/ui/icons'
 
 // The strip under the header for something every page must say until it is fixed (a worker
 // or this app behind its server). `danger` for "may fail", `warning` otherwise. "Later" is the
-// caller's: it decides how long the strip stays away.
+// caller's: it decides how long the strip stays away. `busy`: the action was pressed and has not
+// answered yet (an update installing).
 export function HeaderStrip({ tone, text, onLater, action }: {
   tone: 'danger' | 'warning'
   text: string
   onLater: () => void
-  action?: { label: string; onClick: () => void } | null
+  action?: { label: string; onClick: () => void; busy?: boolean } | null
 }) {
   return (
     <Flex
@@ -22,7 +23,11 @@ export function HeaderStrip({ tone, text, onLater, action }: {
       <Text textStyle="bodySmall" color="fg.default" flex="1" minW="0">{text}</Text>
       <Flex gap="8px" flexShrink={0}>
         <Button variant="ghost" size="sm" onClick={onLater}>Later</Button>
-        {action && <Button variant="solid" size="sm" onClick={action.onClick}>{action.label}</Button>}
+        {action && (
+          <Button variant="solid" size="sm" onClick={action.onClick} disabled={action.busy}>
+            {action.busy ? 'Installing…' : action.label}
+          </Button>
+        )}
       </Flex>
     </Flex>
   )

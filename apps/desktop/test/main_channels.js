@@ -32,7 +32,7 @@ const electron = {
     on: (channel) => channels.on.push(channel),
   },
   BrowserWindow: class {}, Menu: {}, Tray: class {}, Notification: class {},
-  dialog: {}, nativeImage: {}, safeStorage: {}, shell: {},
+  dialog: {}, nativeImage: {}, nativeTheme: { shouldUseDarkColors: false, on: noop }, safeStorage: {}, shell: {},
 };
 
 // The host context main.js builds, kept so the window options below are made from ITS values.

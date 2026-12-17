@@ -302,3 +302,16 @@ test('the mark on the starting page is the brand indigo, flat, whichever palette
 test('Electron-free', async () => {
   assert.ok(!/require\('electron'\)/.test(fs.readFileSync(require.resolve('../lib/cloudview-paint'), 'utf8')));
 });
+
+// The update strip under a cloud project (lib/updatestrip.js) is drawn in the local page's look:
+// a look learned that differs from the one kept draws it again; the same look does not.
+test('a new look learned tells the shell\'s own pages (ctx.onTheme)', () => {
+  const appDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'paint-theme-'));
+  let told = 0;
+  const ctx = { appDir, onTheme: () => { told += 1; } };
+  paint.learn(ctx, { vt: 'dark', vp: 'iris' });
+  paint.learn(ctx, { vt: 'dark', vp: 'iris' });
+  paint.learn(ctx, { vt: 'light', vp: 'iris' });
+  assert.equal(told, 2);
+  fs.rmSync(appDir, { recursive: true, force: true });
+});

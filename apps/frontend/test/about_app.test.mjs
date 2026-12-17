@@ -51,7 +51,8 @@ test('About: the design system only, the shell asked for what it shows, no vendo
     assert.ok(!m[1].startsWith('@') || m[1] === '@varic/ui' || m[1] === '@varic/ui/icons', m[1])
   }
   assert.doesNotMatch(about, /@chakra-ui\/react/)
-  for (const call of ['server', 'servers', 'serverVersion', 'switchServer', 'chooseServer', 'forgetServer']) {
+  assert.match(about, /const version = useServerVersion\(\)/)
+  for (const call of ['server', 'servers', 'switchServer', 'chooseServer', 'forgetServer']) {
     assert.match(about, new RegExp(`window\\.varic[?!]\\.${call}\\b`), call)
   }
   assert.match(about, /forgettable\(row, window\.varic, locked\)/)

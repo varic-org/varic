@@ -157,6 +157,18 @@ test('onShellUpdate returns an unsubscribe fn that removes the listener (no leak
   assert.equal(off[0].handler, on[0].handler);
 });
 
+// A server deployed while the app is open: its new version reaches the chip, About and the
+// behind strip without a relaunch (lib/updates.js SERVER_VERSION_CHANNEL).
+test('onServerVersion hands on the version main pushes', () => {
+  const { api, calls } = loadPreloadWithListenerSpy();
+  const seen = [];
+  api.onServerVersion((facts) => seen.push(facts));
+  const on = calls.on.filter((c) => c.channel === require('../lib/updates').SERVER_VERSION_CHANNEL);
+  assert.equal(on.length, 1);
+  on[0].handler({ sender: 'ipc' }, { version: '1.0.21' });
+  assert.deepEqual(seen, [{ version: '1.0.21' }]);
+});
+
 test('every subscription the page is offered can be taken back', () => {
   const { api, calls } = loadPreloadWithListenerSpy();
   for (const name of SUBSCRIBERS) {

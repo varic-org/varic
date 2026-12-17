@@ -14,7 +14,7 @@ import WorkspaceSwitcher from './WorkspaceSwitcher'
 // chip slot.
 import { RunRepoControl } from '../../pages/DevToolsPage/HowToRunTab/RunRepoControl'
 import { UpdateBanner } from './UpdateBanner'
-import { updateApp } from '../../utils/updateApp'
+import { useUpdateApp } from '../../hooks/useUpdateApp'
 import { WorkersBehindBanner } from '../../components/WorkersBehindBanner'
 import { AppBehindBanner } from '../../components/AppBehindBanner'
 import { ServerChip } from '../../components/ServerChip'
@@ -44,6 +44,7 @@ export default function Nav() {
   // isn't a mystery, and the tooltip says why.
   const logUnavailable = !isDesktop && isCloudWindowHost()
   const [update, setUpdate] = useState<{ version: string; ready?: boolean } | null>(null)
+  const { busy: installing, press: pressUpdate } = useUpdateApp()
   // Same-session UI OTA: a staged bundle → the Reload banner. Pull-on-mount covers
   // detection before React loaded; the subscription covers detection after. "Later"
   // dismisses for this session (the staged bundle still applies on next relaunch).
@@ -281,10 +282,11 @@ export default function Nav() {
           </Tooltip>
         )}
         {isDesktop && update && (
-          <Tooltip label={updateLabel(update)}>
+          <Tooltip label={installing ? `Installing v${update.version}…` : updateLabel(update)}>
             <Button
               variant="plain"
-              onClick={updateApp}
+              onClick={pressUpdate}
+              disabled={installing}
               aria-label={`Update to v${update.version}`}
               px="8px"
               py="4px"

@@ -75,6 +75,7 @@ const routeTo = (dest) => `(() => { const dest = ${JSON.stringify(dest)}; if (lo
   + ' const end = () => { seen.disconnect(); clearTimeout(quiet); done(true); };'
   + ' const seen = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(end, 40); });'
   + ' if (root) seen.observe(root, { childList: true, subtree: true, characterData: true }); setTimeout(end, 800); }); })()';
+const NO_STRIP = { place: () => {}, height: () => 0 };
 const isWizard = (url) => { const at = parse(url); return !!at && at.pathname === LIST_PATH && at.searchParams.get('new') === '1'; };
 const lookOf = (url) => { const at = parse(url); return at ? Object.keys(paint.LOOK_KEYS).map((k) => at.searchParams.get(k)).join('|') : ''; };
 
@@ -92,9 +93,10 @@ function errorPageUrl(origin, failedUrl, { gate = false, dark = false, vp = null
  * it, when there is no window yet. `contents()` is the view's webContents while it is showing
  * (what the app menu should act on), else null. `onChange()` runs wherever the sign-in or the
  * view changed (lib/teampass.js refreshes on it); `beforeSignOut()` while the cookie still works.
- * `onGate(up)` runs as the gate goes up (true) and comes down (false).
+ * `onGate(up)` runs as the gate goes up (true) and comes down (false). `strip` is the update
+ * notice docked under a signed-in view (lib/updatestrip.js): placed while one is up, its room kept.
  */
-function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, beforeSignOut = async () => {}, onGate = () => {} }) {
+function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, beforeSignOut = async () => {}, onGate = () => {}, strip = NO_STRIP }) {
   const origin = hostedOrigin(ctx.apiUrl);
   // The addresses the shell opens itself carry the local page's look, as the page's own do.
   const login = () => paint.withLook(ctx, `${origin}${LOGIN_PATH}`);
@@ -157,7 +159,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
   const fit = () => {
     if (!view || !host || host.isDestroyed()) return;
     const [width, height] = host.getContentSize();
-    view.setBounds({ x: 0, y: 0, width, height });
+    view.setBounds({ x: 0, y: 0, width, height: height - (admitted ? strip.height() : 0) });
   };
 
   // The page underneath, while the view is over it: drags nothing, takes no input.
@@ -188,6 +190,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
     turn += 1;
     shown = false;
     if (was) was.removeListener('resize', fit);
+    strip.place(null);
     // Kept and hidden (see the top of this file). Asked for again meanwhile, it is left up.
     const away = () => {
       if (kept && host && view === kept) return;
@@ -228,6 +231,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
     if (host && host !== win) detach();
     if (view && !host && (home !== win || isWizard(url))) drop();
     if (!view) build(win);
+    strip.place(admitted ? win : null, fit);
     onGate(!admitted); // every page: what the shell lays over it (the gate's strip, the version block) stays above the view
     const kept = host !== win;
     if (kept) {
@@ -293,7 +297,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
     if (view && doc && !doc.wizard && doc.look === lookOf(url) && (doc.ok || !doc.done)) return; // ready, or on its way
     if (!view) build(win);
     const [width, height] = win.getContentSize();
-    view.setBounds({ x: 0, y: 0, width, height });
+    view.setBounds({ x: 0, y: 0, width, height: height - strip.height() });
     load(view.webContents, url).catch(() => {});
   }
   const warmSoon = () => { const timer = setTimeout(warm, WARM_DELAY_MS); if (timer && timer.unref) timer.unref(); };
@@ -303,6 +307,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
   function gate(url) {
     const was = admitted;
     admitted = false;
+    strip.place(null);
     if (was) onChange();
     const win = ctx.win;
     if (!win || win.isDestroyed()) return;
@@ -322,7 +327,7 @@ function install(ctx, ipcMain, { showLocal, showSentence, onChange = () => {}, b
     const at = host && view ? parse(view.webContents.getURL()) : null;
     const stays = !list && !!at && at.origin === origin && at.pathname !== LOGIN_PATH && !isListRoute(origin, at.href);
     if (host && !stays) detach();
-    else { reveal(); changed(); }
+    else { strip.place(host, fit); reveal(); changed(); }
     // A gate that came down again while the page was on its way takes it away again.
     Promise.resolve(showLocal()).then(() => {
       if (admitted) warmSoon();

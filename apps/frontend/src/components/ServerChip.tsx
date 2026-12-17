@@ -3,6 +3,7 @@ import { Box, Text, Tooltip } from '@varic/ui'
 import { serverChip, type ServerVersion, type ShellServer } from '../utils/serverLabel'
 import { isCloudWindowHost } from '../utils/runnerStatus'
 import { versionService } from '../services/versionService'
+import { useServerVersion } from '../hooks/useServerVersion'
 
 // Which Varic server the desktop app talks to, and that server's version, always in sight in the
 // title bar. Quiet on purpose: no border, no fill. Absent on the web and on a shell older than
@@ -10,29 +11,29 @@ import { versionService } from '../services/versionService'
 //
 // The screens the app shows from the server itself (Settings, Skills — its cloud view) have no
 // bridge: there the server is the page's own origin and the version its own /api/version/.
+// In the app the version follows the shell's re-checks (a deploy while the app is open shows).
 export function ServerChip() {
   const [server, setServer] = useState<ShellServer | null>(null)
-  const [version, setVersion] = useState<ServerVersion | null>(null)
+  const [hosted, setHosted] = useState<ServerVersion | null>(null)
+  const shell = useServerVersion()
 
   useEffect(() => {
     let live = true
     if (!window.varic && isCloudWindowHost()) {
       setServer({ origin: window.location.origin, host: window.location.host })
       versionService.get()
-        .then((v) => { if (live) setVersion(v) })
-        .catch(() => { if (live) setVersion({ offline: true }) })
+        .then((v) => { if (live) setHosted(v) })
+        .catch(() => { if (live) setHosted({ offline: true }) })
       return () => { live = false }
     }
     window.varic?.server?.()
       .then((s) => { if (live) setServer(s) })
       .catch(() => {})
-    window.varic?.serverVersion?.()
-      .then((v) => { if (live) setVersion(v) })
-      .catch(() => {})
     return () => { live = false }
   }, [])
 
   if (!server) return null
+  const version = window.varic ? shell : hosted
   const chip = serverChip(server, version)
   return (
     <Tooltip label={server.origin}>

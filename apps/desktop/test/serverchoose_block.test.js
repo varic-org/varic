@@ -223,3 +223,15 @@ test('main.js: each window asks; Forget is the app page\'s only', () => {
   assert.match(main, /cloud\.enter\(\);\n\s+servers\.check\(\)/);
   assert.match(main, /ipcMain\.handle\('forget-server', \(e, args\) => \(fromAppWindow\(e\) \? server\.forget\(BASE_DIR, SERVER, args && args\.origin\) : \{ ok: false, error: 'Not allowed\.' \}\)\);/);
 });
+
+// The update strip under a cloud project (lib/updatestrip.js) hides while the block is up.
+test('the block says when it goes up and comes down', async (t) => {
+  const s = shell(t, { app: '0.1.9', answers: [{ version: '0.2.47', min_app_version: '0.2.0' }, { version: '0.2.47', min_app_version: '0.1.0' }] });
+  const told = [];
+  const servers = serverchoose.install(s.ctx, { baseDir: s.dir, row: s.row, relaunch: () => {}, fetchFn: async () => new Response(JSON.stringify({ version: '0.2.47', min_app_version: told.length ? '0.1.0' : '0.2.0' })), onBlock: (up) => told.push(up) });
+  assert.equal(await servers.check(), 'older');
+  assert.deepEqual(told, [true]);
+  const block = s.win.children.at(-1);
+  await ask(block, 'recheck');
+  assert.deepEqual(told, [true, false]);
+});

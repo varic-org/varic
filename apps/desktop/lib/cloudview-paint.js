@@ -108,6 +108,7 @@ function learn(ctx, { vt, vp }) {
     fs.mkdirSync(ctx.appDir, { recursive: true });
     fs.writeFileSync(path.join(ctx.appDir, LOOK_FILE), `${JSON.stringify(next)}\n`);
   } catch { /* the next launch starts in the system's appearance */ }
+  if (ctx.onTheme) ctx.onTheme(); // the shell's own update strip (lib/updatestrip.js)
 }
 
 /** Learn the look from a path the local page asked for (it puts its own on every one). */

@@ -126,3 +126,15 @@ test('a link that opens a new tab goes to the browser, never an app window', asy
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(opened, ['https://auth.openai.com/codex/device']);
 });
+
+// A server deployed while Varic is open is seen when the person comes back to the window
+// (lib/updates.js `shellUpdateOnFocus`, which throttles it).
+test('focusing the window checks for an update again', (t) => {
+  const updates = require('../lib/updates');
+  const seen = [];
+  t.mock.method(updates, 'shellUpdateOnFocus', (c) => { seen.push(c); });
+  const c = ctx();
+  const win = createWindow(c, { isQuitting: () => false, onReady: () => {} });
+  win.handlers.focus();
+  assert.deepEqual(seen, [c]);
+});

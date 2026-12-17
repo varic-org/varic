@@ -152,7 +152,7 @@ test('a detected update is downloaded in the background, then Update says it is 
     const ctx = {
       packaged: false, appVersion: '1.0.0', shellContractVersion: 22, shellCacheDir: '/c',
       refreshTray: () => {}, win: { isDestroyed: () => false, webContents: { send: (ch, v) => pushed.push([ch, v]) } },
-      Notification: { isSupported: () => false }, log: (l) => logs.push(l.line),
+      Notification: { isSupported: () => false }, log: (l) => logs.push(l.line), send: () => {},
     };
     process.env.VARIC_SHELL_MANIFEST_URL = 'https://feed.example/shell-manifest.json';
     updates.scheduleShellUpdateCheck(ctx);
