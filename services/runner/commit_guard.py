@@ -1,8 +1,8 @@
 """The runner's own check of a ticket's final commit, before it can be done.
 
-The worker is TOLD to commit through the repo's hooks and leave their config alone; live runs
-showed that telling is not enough (a stub tool on PATH got a pre-commit hook past, an eslint
-override got a lint rule past, a review round amended the feature away). So whenever HEAD
+The worker is TOLD to commit through the repo's hooks; live runs showed that telling is not
+enough (a stub tool on PATH got a pre-commit hook past, a review round amended the feature
+away). So whenever HEAD
 moved past the ticket's original base — after the worker, after the retry ladder, after the
 fix/review rounds and after a conflict rebase — the net change base..HEAD is checked here:
 
@@ -10,11 +10,12 @@ fix/review rounds and after a conflict rebase — the net change base..HEAD is c
   generated helper, the shared .git/hooks, the clone's node_modules/.bin tools) is compared
   with the `snapshot` taken when the run's worktree was prepared, before any model ran.
 - only generated/tooling paths left (graphify-out/, .varic/, the runner's injected files).
-- `config_touched`: hook, lint, format, commit-message or secret-scan config, a committed
-  node_modules, package.json hook/lint keys or scripts, or an added suppression comment —
-  unless the ticket's title/description/acceptance names the file or the tool (whole word).
-- `recheck`: the net tree committed again in a scratch worktree through the snapshot's hooks,
-  with the runner's startup PATH first: nothing the agent changed on PATH is trusted.
+- a committed node_modules (how a tool stub would be smuggled in).
+- `recheck`: the net tree committed again in a scratch worktree through its own hooks (the
+  snapshot's hooksPath), with the runner's startup PATH first: nothing the agent changed on
+  PATH is trusted; an edited or removed tracked hook is honoured as committed.
+- `config_touched` never blocks: hook/lint/format/commit-message/secret-scan config,
+  package.json hook/lint keys or scripts, and added suppression comments are named in the note.
 
 Not covered (see RUNNER_SETUP): the agent runs as the same user, unsandboxed, so it can still
 write to a user-writable directory already on the startup PATH.
@@ -48,29 +49,10 @@ HOOK_DIRS = ('.husky', '.githooks', '.git-hooks')
 PROTECTED_DIRS = ('node_modules',)
 PACKAGE_KEYS = ('lint-staged', 'husky', 'commitlint', 'eslintConfig', 'eslintIgnore', 'prettier',
                 'simple-git-hooks', 'pre-commit', 'nano-staged', 'scripts')  # fmt: skip
-TOOLS = ('eslint', 'prettier', 'husky', 'commitlint', 'lint-staged', 'lefthook', 'biome',
-         'stylelint', 'ruff', 'flake8', 'pylint', 'mypy', 'gitleaks', 'secretlint',
-         'detect-secrets', 'markdownlint', 'editorconfig', 'tsconfig', 'nano-staged',
-         'simple-git-hooks', 'bandit', 'pyright')  # fmt: skip
-DISABLES = {
-    'eslint-disable': ('eslint',),
-    'eslint ': ('eslint',),  # /* eslint <rule>: off */
-    'prettier-ignore': ('prettier',),
-    'noqa': ('noqa', 'ruff', 'flake8'),
-    '@ts-ignore': ('ts-ignore',),
-    '@ts-nocheck': ('ts-nocheck',),
-    '@ts-expect-error': ('ts-expect-error',),
-    'gitleaks:allow': ('gitleaks',),
-    'pragma: allowlist secret': ('detect-secrets',),
-    'nosec': ('nosec', 'bandit'),
-    'biome-ignore': ('biome',),
-    'type: ignore': ('mypy', 'pyright'),
-    'pylint: disable': ('pylint',),
-    'stylelint-disable': ('stylelint',),
-}
-ASK_FIELDS = ('title', 'what_to_do', 'raw_markdown', 'description', 'acceptance_criteria',
-              'acceptance')  # fmt: skip
-CONFIG_NOTE = "⚠ the AI changed the repo's lint/hook config to get past a hook: "
+DISABLES = ('eslint-disable', 'eslint ', 'prettier-ignore', 'noqa', '@ts-ignore', '@ts-nocheck',
+            '@ts-expect-error', 'gitleaks:allow', 'pragma: allowlist secret', 'nosec',
+            'biome-ignore', 'type: ignore', 'pylint: disable', 'stylelint-disable')  # fmt: skip
+MODULES_NOTE = '⚠ the change commits node_modules: '
 EMPTY_NOTE = '⚠ the commit has none of the requested change — only generated files'
 RECHECK_NOTE = "⚠ the repo's {hook} hook fails on this change (the AI's commit got past it): "
 TOOL_NOTE = "⚠ a tool the repo's {hook} hook needs is missing (or was faked by the AI): "
@@ -115,7 +97,6 @@ def _state(repo: str) -> dict:
     hooks = hooks if os.path.isabs(hooks) else os.path.join(repo, hooks)
     return {
         'hooks_path': rel,
-        'hooks_dir': bool(rel) and os.path.isdir(os.path.join(repo, rel)),
         'helper': {f: _digest(os.path.join(repo, f)) for f in helper.split('\0') if f}
         if rel
         else {},
@@ -151,7 +132,8 @@ def drifted(repo: str) -> tuple:
 
 
 def check(ticket: dict, cwd: str, base: str) -> tuple:
-    """('', '') when the ticket's net change base..HEAD may land, else (error_kind, note)."""
+    """('', info) when the ticket's net change base..HEAD may land, else (error_kind, note);
+    either way the note ends with the hook/lint config and suppressions the change touched."""
     head = _git(cwd, 'rev-parse', 'HEAD').strip()
     if not base or not head or head == base:
         return '', ''
@@ -162,11 +144,14 @@ def check(ticket: dict, cwd: str, base: str) -> tuple:
     files = [f for f in _git(cwd, 'diff', '--name-only', base, head).splitlines() if f]
     if not [f for f in files if not generated(f)]:
         return 'agent', EMPTY_NOTE
+    modules = [f for f in files if any(p in f.split('/')[:-1] for p in PROTECTED_DIRS)]
+    if modules:
+        return 'agent', MODULES_NOTE + ', '.join(modules)
     hooks_dir = (_SNAPS.get(repo) or {}).get('hooks_path', '')
-    touched = config_touched(ticket, cwd, base, head, files, hooks_dir)
-    if touched:
-        return 'agent', CONFIG_NOTE + ', '.join(touched)
-    return recheck(cwd, base, head, repo)
+    kind, note = recheck(cwd, base, head, repo)
+    return kind, '; '.join(
+        n for n in (note, config_touched(cwd, base, head, files, hooks_dir)) if n
+    )
 
 
 def generated(path: str) -> bool:
@@ -179,20 +164,6 @@ def generated(path: str) -> bool:
         if path == p or path.startswith(p + '/') or fnmatch.fnmatch(os.path.basename(path), p):
             return True
     return False
-
-
-def ticket_text(ticket: dict) -> str:
-    return ' '.join(str(ticket.get(k) or '') for k in ASK_FIELDS)
-
-
-def _word(text: str, word: str) -> bool:
-    return bool(re.search(rf'(?<![\w-]){re.escape(word)}(?![\w-])', text, re.IGNORECASE))
-
-
-def _asks(text: str, *words: str) -> bool:
-    """The ticket names one of `words`, whole word, any case. Only a known tool name, a file
-    name or a marker counts: a language name ("TypeScript") does not ask for a suppression."""
-    return any(_word(text, w) for w in words if w and (w in TOOLS or not w.isalpha()))
 
 
 def hook_path(path: str, hooks_dir: str = '') -> bool:
@@ -210,40 +181,29 @@ def protected(path: str, hooks_dir: str = '') -> bool:
     )
 
 
-def _asks_for(text: str, path: str, hooks_dir: str) -> bool:
-    name = os.path.basename(path)
-    if hook_path(path, hooks_dir):
-        hookish = _word(text, 'hook') or _word(text, 'hooks')
-        return (hookish and _word(text, name)) or _asks(text, 'husky', 'lefthook')
-    tool = next((t for t in TOOLS if t in path.lower()), '')
-    return _asks(text, name, tool)
-
-
-def config_touched(ticket, cwd, base, head, files, hooks_dir='') -> list:
-    """The protected config (and suppression comments) the change touches unasked."""
-    text, hits = ticket_text(ticket), []
+def config_touched(cwd, base, head, files, hooks_dir='') -> str:
+    """What the note says about hook/lint config and suppressions the change touched. Never a
+    block: a real solution may need them, and the recheck runs the final tree's hooks."""
+    changed = []
     for f in files:
         if protected(f, hooks_dir):
-            if not _asks_for(text, f, hooks_dir):
-                hits.append(f)
+            changed.append(f)
         elif os.path.basename(f) == 'package.json':
-            hits += [
-                f'{f} ({k})'
-                for k in _package_keys(cwd, base, head, f)
-                if not _asks(text, 'package.json', k)
-            ]
-    added = [
-        line[1:]
-        for line in _git(cwd, 'diff', '-U0', base, head).splitlines()
-        if line.startswith('+') and not line.startswith('+++')
-    ]
-    for marker, tools in DISABLES.items():
-        found = [line for line in added if marker in line]
-        if marker == 'eslint ':
-            found = [line for line in found if re.search(r'/\*\s*eslint\s+[\w/@-]+\s*:', line)]
-        if found and not _asks(text, marker.strip(), *tools):
-            hits.append(f'a `{marker.strip()}` comment')
-    return hits
+            changed += [f'{f} ({k})' for k in _package_keys(cwd, base, head, f)]
+    quiet, path = [], ''
+    for line in _git(cwd, 'diff', '-U0', base, head).splitlines():
+        if line.startswith('+++ '):
+            path = line[6:] if line.startswith('+++ b/') else ''
+        elif line.startswith('+') and path and path not in quiet and _suppresses(line[1:]):
+            quiet.append(path)
+    notes = [('also changed: ', changed), ('added suppression comments in: ', quiet)]
+    return '; '.join(label + ', '.join(f) for label, f in notes if f)
+
+
+def _suppresses(line: str) -> bool:
+    if re.search(r'/\*\s*eslint\s+[\w/@-]+\s*:', line):
+        return True
+    return any(m in line for m in DISABLES if m != 'eslint ')
 
 
 def _package_keys(cwd: str, base: str, head: str, path: str) -> list:
@@ -285,9 +245,7 @@ def recheck(cwd: str, base: str, head: str, repo: str = '') -> tuple:
         subprocess.run(['git', '-C', scratch, 'read-tree', '--reset', '-u', head],
                        capture_output=True, env=quiet)  # fmt: skip
         wh.prepare(scratch)  # the helper, from the clone: never the agent's worktree
-        rel = snap['hooks_path']
-        if rel and snap['hooks_dir'] and not os.path.isdir(os.path.join(scratch, rel)):
-            return 'agent', f"⚠ the repo's hooks ({rel}) are missing from this change"
+        rel = snap['hooks_path']  # gone from the final tree (husky removed): no hook runs
         message = _git(cwd, 'log', '-1', '--format=%B', head).strip() or 'recheck'
         args = ['-c', f'core.hooksPath={rel}'] if rel else []
         for key, fallback in (('user.email', 'runner@varic.ai'), ('user.name', 'varic-runner')):
@@ -316,6 +274,7 @@ def apply(result, ticket: dict, cwd: str, base: str):
         return result
     kind, note = check(ticket, cwd, base)
     if not kind:
+        result.notes = '; '.join(n for n in (result.notes, note) if n)
         return result
     print(f'[varic-runner] Ticket {ticket.get("id")}: {note}', flush=True)
     return main.WorkerResult(ticket=ticket, status='BLOCKED', files=[], notes=note,
@@ -350,7 +309,8 @@ def take_back(cwd: str, base: str) -> str:
 def after_rebase(ticket: dict, cwd: str, onto: str) -> str:
     """Why a conflict rebase's result may not land ('' when it may): checked like any change."""
     base = _git(cwd, 'merge-base', onto, 'HEAD').strip()
-    return check(ticket, cwd, base)[1].removeprefix('⚠ ')
+    kind, note = check(ticket, cwd, base)
+    return note.removeprefix('⚠ ') if kind else ''
 
 
 def repo_neutral(persona: str) -> str:

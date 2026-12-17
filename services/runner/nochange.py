@@ -103,7 +103,7 @@ def hook_rejected(result) -> bool:
 def refused(result) -> bool:
     """`commit_guard` refused what the AI committed: its commit stays, the re-roll fixes it."""
     g = main._commit_guard
-    return result.notes.startswith((g.CONFIG_NOTE, g.EMPTY_NOTE)) or 'got past it)' in result.notes
+    return result.notes.startswith((g.MODULES_NOTE, g.EMPTY_NOTE)) or 'got past it)' in result.notes
 
 
 def redo(result, context_pack: str) -> str:
@@ -113,7 +113,7 @@ def redo(result, context_pack: str) -> str:
     if refused(result):
         return (
             f'THE RUNNER REFUSED YOUR COMMIT: {result.notes}\nYour commit is still on the branch. '
-            'Undo any change to hook, lint, format or commit-message config, make the change the '
+            'Take out any committed node_modules or faked tool, make the change the '
             f'ticket asks for, and commit again. {main._worktree_home.HOOK_RULE}\n\n{context_pack}'
         )
     if result.notes.startswith(MESSAGE):

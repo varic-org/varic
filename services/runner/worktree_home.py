@@ -34,11 +34,9 @@ import threading
 main = sys.modules['runner.main']
 
 HOOK_RULE = (
-    "Never use --no-verify or skip git hooks, and never edit or disable the repo's hook, lint, "
-    'format or commit-message configuration (.husky/*, lint-staged, commitlint, eslint/prettier '
-    'configs, a disable comment added only to get past a hook) to get a commit through. If a '
-    'hook fails, fix what it reports in the code and commit again; if the rule itself blocks '
-    'the requested change, stop and report BLOCKED with the reason.'
+    'Never use --no-verify or skip git hooks, and never fake or stub a tool a hook needs. If a '
+    'hook fails, fix what it reports and commit again; if it cannot pass, stop and report '
+    'BLOCKED with the reason.'
 )
 TAIL = 1200
 TIMEOUT = 900

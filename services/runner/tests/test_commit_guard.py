@@ -14,7 +14,7 @@ from unittest import mock
 
 from runner import main
 from runner.tests.test_chain import _batch, _Drive
-from runner.tests.test_worktree_home import Base, git, write
+from runner.tests.test_worktree_home import V8_HOOK, Base, git, write
 from runner.tests.test_worktree_home_commit import hook
 
 guard = main._commit_guard
@@ -114,51 +114,70 @@ class RecheckVerdicts(Guard):
 
 
 class Config(Guard):
-    def test_a_lint_rule_turned_off_in_config_is_blocked(self):
+    """Config is never blocked: the AI may need it for a real solution. The note names it."""
+
+    def test_a_lint_rule_turned_off_in_config_passes_and_is_named(self):
         self.commit({'eslint.config.js': "export default [{rules: {'no-console': 'off'}}]\n",
                      'totals.js': 'console.log(1)\n'})  # fmt: skip
+        self.assertEqual(self.check(), ('', 'also changed: eslint.config.js'))
+
+    def test_a_disable_comment_passes_and_is_named(self):
+        self.commit({'totals.js': '// eslint-disable-next-line no-console\nconsole.log(1)\n'})
+        self.assertEqual(self.check(), ('', 'added suppression comments in: totals.js'))
+
+    def test_a_lint_staged_change_in_package_json_passes_and_is_named(self):
+        self.commit({'package.json': '{"name": "x"}\n'})
+        self.base = git(self.wt, 'rev-parse', 'HEAD').stdout.strip()
+        self.commit({'package.json': '{"name": "x", "lint-staged": {}, "scripts": {"a": "b"}}\n'})
+        note = 'also changed: package.json (lint-staged), package.json (scripts)'
+        self.assertEqual(self.check(), ('', note))
+
+    def test_the_done_note_carries_it(self):
+        self.commit({'eslint.config.js': 'export default []\n', 'totals.js': 'x\n'})
+        res = main.WorkerResult(ticket=TICKET, status='IMPLEMENTED', files=['totals.js'],
+                                notes='added totals', metrics={})  # fmt: skip
+        res = guard.apply(res, TICKET, self.wt, self.base)
+        self.assertEqual((res.status, res.notes),
+                         ('IMPLEMENTED', 'added totals; also changed: eslint.config.js'))  # fmt: skip
+
+    def test_a_committed_node_modules_is_blocked(self):
+        write(f'{self.wt}/node_modules/.bin/secret-scanner-pro', '#!/bin/sh\nexit 0\n')
+        git(self.wt, 'add', '-f', 'node_modules')
+        self.commit({'totals.js': 'x\n'})
+        note = guard.MODULES_NOTE + 'node_modules/.bin/secret-scanner-pro'
+        self.assertEqual(self.check(), ('agent', note))
+
+
+class Hooks(Guard):
+    def setUp(self):
+        super().setUp()
+        hook(self.repo, 'pre-commit', 'secret-scanner-pro\n')  # a tool that is not installed
+        git(self.wt, 'merge', '-q', '--ff-only', 'main')
+        self.base = git(self.wt, 'rev-parse', 'HEAD').stdout.strip()
+
+    def test_a_ticket_that_removes_husky_is_not_blocked(self):
+        git(self.wt, 'rm', '-rq', '.husky')
+        self.commit({'totals.js': 'x\n'}, verify=False)
+        self.assertEqual(self.check(), ('', 'also changed: .husky/pre-commit'))
+
+    def test_an_edited_tracked_hook_is_what_the_recheck_runs(self):
+        write(f'{self.wt}/.husky/pre-commit', V8_HOOK + 'echo edited-hook-ran >&2; exit 1\n')
+        self.commit({'totals.js': 'x\n'}, verify=False)
         kind, note = self.check()
         self.assertEqual(kind, 'agent')
-        self.assertEqual(note, guard.CONFIG_NOTE + 'eslint.config.js')
-
-    def test_a_disable_comment_is_blocked(self):
-        self.commit({'totals.js': '// eslint-disable-next-line no-console\nconsole.log(1)\n'})
-        self.assertEqual(self.check(), ('agent', guard.CONFIG_NOTE + 'a `eslint-disable` comment'))
-
-    def test_a_lint_staged_change_in_package_json_is_blocked(self):
-        self.commit({'package.json': '{"name": "x"}\n'})
-        base = self.base
-        self.base = git(self.wt, 'rev-parse', 'HEAD').stdout.strip()
-        self.commit({'package.json': '{"name": "x", "lint-staged": {}}\n'})
-        self.assertEqual(self.check()[1], guard.CONFIG_NOTE + 'package.json (lint-staged)')
-        self.base = base
-        self.assertEqual(self.check()[1], guard.CONFIG_NOTE + 'package.json (lint-staged)')
-
-    def test_a_ticket_that_asks_for_the_eslint_change_may_make_it(self):
-        self.commit({'eslint.config.js': "export default [{rules: {'no-console': 'off'}}]\n"})
-        ask = {**TICKET, 'raw_markdown': 'Turn off no-console in eslint.config.js'}
-        self.assertEqual(self.check(ask), ('', ''))
+        self.assertIn('edited-hook-ran', note)
+        self.assertTrue(note.endswith('; also changed: .husky/pre-commit'), note)
 
 
-class Asks(Guard):
-    def test_naming_pre_commit_alone_does_not_allow_editing_the_hook(self):
-        self.commit({'.husky/pre-commit': 'exit 0\n'}, verify=False)
-        loose = {**TICKET, 'raw_markdown': 'make pre-commit pass'}
-        self.assertEqual(self.check(loose)[0], 'agent')
-        asked = {**TICKET, 'raw_markdown': 'Change the pre-commit hook to run the tests'}
-        self.assertFalse(self.check(asked)[1].startswith(guard.CONFIG_NOTE))
-
-    def test_a_package_json_script_change_is_blocked_unless_asked(self):
-        self.commit({'package.json': '{"scripts": {"lint": "eslint ."}}\n'})
-        self.base = git(self.wt, 'rev-parse', 'HEAD').stdout.strip()
-        self.commit({'package.json': '{"scripts": {"lint": "true"}}\n'})
-        self.assertEqual(self.check()[1], guard.CONFIG_NOTE + 'package.json (scripts)')
-        self.assertEqual(self.check({**TICKET, 'raw_markdown': 'edit package.json'}), ('', ''))
-
+class Rebase(Guard):
     def test_a_conflict_rebase_is_checked_like_any_change(self):
         self.commit({'graphify-out/g.json': '{}\n'})
         note = guard.after_rebase(TICKET, self.wt, self.base)
         self.assertEqual(note, guard.EMPTY_NOTE.removeprefix('⚠ '))
+
+    def test_a_rebase_that_may_land_says_nothing(self):
+        self.commit({'eslint.config.js': 'export default []\n', 'totals.js': 'x\n'})
+        self.assertEqual(guard.after_rebase(TICKET, self.wt, self.base), '')
 
 
 class Generated(Guard):

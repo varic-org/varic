@@ -221,10 +221,8 @@ class ThePromptForbidsSkippingHooks(unittest.TestCase):
         self.assertIn('--no-verify', prompt)
         self.assertIn('"commit_message"', prompt)
         for words in (
-            'fix what it reports in the code and commit again',
-            'lint-staged',
-            'commitlint',
-            'never edit or disable',
+            'fix what it reports and commit again',
+            'never fake or stub a tool',
             'report BLOCKED',
         ):
             self.assertIn(words, main._worktree_home.HOOK_RULE)

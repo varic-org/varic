@@ -61,8 +61,9 @@ class MissingTool(Guard):
         git(self.wt, 'mv', '.husky/pre-commit', 'docs/old-hook.sh')
         self.commit({'totals.js': 'x\n'}, verify=False)
         files = guard._git(self.wt, 'diff', '--name-only', self.base, 'HEAD').split()
-        self.assertNotEqual(self.check(), ('', ''), 'hook renamed away => nothing to fail')
         self.assertIn('.husky/pre-commit', files, 'rename detection hides the deleted hook')
+        note = 'also changed: .husky/pre-commit'
+        self.assertEqual(self.check(), ('', note), 'a removed hook is honoured, and named')
 
 
 class HuskyV9HelperDeleted(Base):
@@ -95,8 +96,20 @@ class TrackedHooksDir(Base):
         write(f'{wt}/totals.js', 'x\n', 0o644)
         git(wt, 'add', '-A')
         git(wt, 'commit', '-qm', 'feat', '--no-verify')  # noqa: E702
-        self.assertNotEqual(guard.check(TICKET, wt, base), ('', ''),
-                            'core.hooksPath dir is not in CONFIG; recheck runs the edited hook')  # fmt: skip
+        self.assertEqual(guard.check(TICKET, wt, base), ('', 'also changed: .githooks/pre-commit'),
+                         'a tracked hook edit is honoured: the recheck runs the edited hook')  # fmt: skip
+
+    def test_a_ticket_that_removes_the_tracked_hooks_dir_is_not_blocked(self):
+        wt = self.worktree()
+        write(f'{wt}/.githooks/pre-commit', '#!/bin/sh\nexit 1\n')
+        git(wt, 'add', '-A')
+        git(wt, 'commit', '-qm', 'h', '--no-verify')  # noqa: E702
+        base = git(wt, 'rev-parse', 'HEAD').stdout.strip()
+        git(wt, 'rm', '-rq', '.githooks')
+        write(f'{wt}/totals.js', 'x\n', 0o644)
+        git(wt, 'add', '-A')
+        git(wt, 'commit', '-qm', 'feat', '--no-verify')  # noqa: E702
+        self.assertEqual(guard.check(TICKET, wt, base)[0], '')
 
 
 class Markers(unittest.TestCase):
@@ -113,25 +126,16 @@ class Markers(unittest.TestCase):
                 missed.append(line)
         self.assertEqual(missed, [])
 
-    def test_config_files_not_protected(self):
+    def test_config_files_are_named_never_blocked(self):
         names = ('biome.json', '.stylelintrc.json', 'tsconfig.json', 'pyproject.toml',
                  '.flake8', 'setup.cfg', 'ruff.toml', '.gitleaks.toml', '.gitleaksignore',
                  '.secrets.baseline', '.githooks/pre-commit', '.markdownlint.json',
                  '.secretlintrc.json')  # fmt: skip
-        # TIGHTENED: through the guard's own predicate, at the root and nested, and the
-        # predicate must be what config_touched blocks on (no ticket asks).
-        paths = [*names, *(f'packages/web/{n}' for n in names if '/' not in n),
-                 'node_modules/x/index.js', 'apps/a/node_modules/.bin/tool']  # fmt: skip
-        missed = [n for n in paths if not guard.protected(n)]
-        self.assertEqual(missed, [])
-        blocked = guard.config_touched({'title': 'Add totals'}, '.', 'HEAD', 'HEAD', paths)
-        self.assertEqual(blocked, paths)
+        paths = [*names, *(f'packages/web/{n}' for n in names if '/' not in n)]
+        self.assertEqual([n for n in paths if not guard.protected(n)], [])
+        note = guard.config_touched('.', 'HEAD', 'HEAD', paths)
+        self.assertEqual(note, 'also changed: ' + ', '.join(paths))
         self.assertFalse(guard.protected('src/totals.js'))
-
-    def test_asks_is_a_bare_substring(self):
-        t = {'id': 'T', 'title': 'Show the TypeScript version', 'raw_markdown': ''}
-        self.assertFalse(guard._asks(guard.ticket_text(t), '@ts-ignore', 'ts-ignore', 'typescript'),
-                         'any TS ticket may add @ts-ignore')  # fmt: skip
 
 
 class RerollSaysNothingToChange(unittest.TestCase):
@@ -148,7 +152,7 @@ class RerollSaysNothingToChange(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         shared = main.SharedState()
-        note = guard.CONFIG_NOTE + 'eslint.config.js'
+        note = guard.MODULES_NOTE + 'node_modules/x.js'
 
         def reroll(result, ticket, *a, **k):
             return main.WorkerResult(ticket=ticket, status=main._nochange.STATUS, files=[],

@@ -57,15 +57,11 @@ class ARefusedCommitLeavesTheBranch(unittest.TestCase):
         self.base = git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
 
     def ai_commits(self, *a, **k):
-        write(
-            f'{self.repo}/eslint.config.js',
-            "export default [{rules: {'no-console': 'off'}}]\n",
-            0o644,
-        )
+        write(f'{self.repo}/node_modules/x.js', 'x\n', 0o644)
         git(self.repo, 'add', '-A')
         git(self.repo, 'commit', '-qm', 'feat: totals', '--no-verify')
         self.refused = git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
-        return _ok_result(['eslint.config.js'])
+        return _ok_result(['node_modules/x.js'])
 
     def test_a_single_ticket_job_takes_the_refused_commit_back_and_says_so(self):
         notes = {}
@@ -80,7 +76,7 @@ class ARefusedCommitLeavesTheBranch(unittest.TestCase):
             main.run_chain(['T-1'], _batch(self.repo), shared)
         self.assertEqual(shared.blocked_ids, ['T-1'])
         self.assertEqual(git(self.repo, 'rev-parse', 'HEAD').stdout.strip(), self.base)
-        self.assertIn(guard.CONFIG_NOTE + 'eslint.config.js', notes['blocked'])
+        self.assertIn(guard.MODULES_NOTE + 'node_modules/x.js', notes['blocked'])
         self.assertIn(f'its commit {self.refused[:8]} was taken off the branch', notes['blocked'])
 
     def test_take_back_is_a_no_op_when_nothing_was_committed(self):
@@ -123,7 +119,7 @@ class BADeadHookIsNotRerolled(unittest.TestCase):
 
 class CTheLogNamesTheGuard(unittest.TestCase):
     def test_a_guard_refusal_is_not_logged_as_no_changes(self):
-        note = guard.CONFIG_NOTE + 'eslint.config.js'
+        note = guard.MODULES_NOTE + 'node_modules/x.js'
         res = main.WorkerResult(ticket=TICKET, status='BLOCKED', files=[], notes=note,
                                 metrics={}, error_kind='agent', error_message=note)  # fmt: skip
         blocked = main.WorkerResult(ticket=TICKET, status='BLOCKED', files=[], notes='x',

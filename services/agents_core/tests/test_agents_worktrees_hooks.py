@@ -77,8 +77,8 @@ class AgentWorktreeHooks(unittest.TestCase):
             t for t in varic_tools.GROUPS['pull_requests'] if t['name'] == 'open_pull_request'
         )
         self.assertIn('never with --no-verify', tool['description'])
-        self.assertIn('fix what it reports in the code and commit again', tool['description'])
-        self.assertIn("never by editing or disabling the repo's hook, lint", tool['description'])
+        self.assertIn('fix what it reports and commit again', tool['description'])
+        self.assertIn('never by faking or stubbing a tool', tool['description'])
 
 
 if __name__ == '__main__':
