@@ -59,13 +59,13 @@ class RenderedReplyTests(SlackCase):
 
     def test_a_reply_is_posted_as_slack_text_with_mentions_kept(self):
         agents_slack.reply(self.settle('## Plan\n**ask** <@U2> in <#C1|ops> `a<b` @channel'))
-        self.assertEqual(self.posts, [('C9', '*Helper*\n*Plan*\n*ask* <@U2> in <#C1|ops> `a&lt;b` '
+        self.assertEqual(self.posts, [('C9', '*Plan*\n*ask* <@U2> in <#C1|ops> `a&lt;b` '
                                              '@​channel', '1.0')])  # fmt: skip
 
     def test_a_long_reply_is_several_messages_in_the_thread(self):
         agents_slack.reply(self.settle('```\n' + 'code line\n' * 1000 + '```'))
         self.assertGreater(len(self.posts), 1)
-        self.assertTrue(self.posts[0][1].startswith('*Helper*\n```\n'))
+        self.assertTrue(self.posts[0][1].startswith('```\n'))
         self.assertTrue(all(p[2] == '1.0' and p[1].count('```') % 2 == 0 for p in self.posts))
 
     def test_slack_post_renders_text_and_splits_for_a_quiet_job_and_another_channel(self):
@@ -85,7 +85,7 @@ class RenderedReplyTests(SlackCase):
         self.assertEqual(posted[0]['text'], '*hi* <@U2>')
         self.assertGreater(len(posted), 2)
         self.assertTrue(posted[1]['text'].startswith('*yo*\n'))
-        self.assertTrue(posted[-1]['text'].endswith('_Helper, asked in <http://p|this thread>_'))
+        self.assertTrue(posted[-1]['text'].endswith('\n_asked in <http://p|this thread>_'))
 
 
 class SpecCase(SlackCase):
@@ -173,6 +173,9 @@ class SlackNoteTests(SpecCase):
         self.assertNotIn('eyes', note)
         self.assertNotIn('answer every other one', note)
         self.assertIn('plainly meant for other people', note)
+        # data goes in one csv block, which Varic attaches as a file (agents_slack_out)
+        self.assertIn(agents_box.SLACK_STYLE, note)
+        self.assertIn('```csv', agents_box.SLACK_STYLE)
 
     def test_nothing_to_an_untagged_message_posts_nothing_and_a_tagged_one_still_settles(self):
         self.trigger('mention')

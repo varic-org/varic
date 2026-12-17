@@ -74,6 +74,15 @@ SLACK_NOTE = ('You were started from a Slack message. Your final answer is poste
               'posted; answer every message that is for you or asks you something. React to a message '
               'that is for you when that fits, as a person would: thumbsup or white_check_mark to '
               'acknowledge an OK or a thanks; none on talk that is not for you.')  # fmt: skip
+SLACK_STYLE = ('Write for Slack: the answer first, in a short message. Bold only headline numbers '
+               'and section labels, italics only for caveats and notes; no headings. Use "-" '
+               'bullets for lists, numbers for steps in order, ``` blocks (no language) for code, '
+               'commands and logs, and `backticks` for names, paths and values. Put tabular '
+               'data in a Markdown table. When data is asked for as CSV, or runs past about 15 '
+               'rows, put it in one ```csv block, which Varic attaches as a file; put a short bold '
+               'label on the line above it, which names the file. Never paste rows as prose. Show '
+               'a day or category with nothing in it as 0.')  # fmt: skip
+SLACK_NOTE = f'{SLACK_NOTE} {SLACK_STYLE}'
 
 
 def login_refusal(work: HostWork) -> str:
@@ -184,8 +193,9 @@ def spec(work: HostWork) -> dict:
         watching = turn.trigger_id and turn.trigger.kind == 'watch'
         if watching:
             note = WATCH_NOTE.format(job=turn.trigger.config.get('prompt') or 'anything')
+            note = f'{note} {SLACK_STYLE}'
         elif fresh:
-            note = JOB_NOTE
+            note = f'{JOB_NOTE} {SLACK_STYLE}'
         else:
             lead = SLACK_NOTE if turn.reply_to else APP_NOTE
     if slack and (me := _bot_id(agent)):

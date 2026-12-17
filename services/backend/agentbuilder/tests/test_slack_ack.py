@@ -60,6 +60,7 @@ class TheMentionIsAcknowledgedBeforeAnythingIsClassified(SimpleTestCase):
         from django.conf import settings
 
         self.assertIn('reactions:write', settings.SLACK_BOT_SCOPES.split(','))
+        self.assertIn('files:write', settings.SLACK_BOT_SCOPES.split(','))
 
 
 class TheReactionDegradesRatherThanBreaking(_SlackActionBase):

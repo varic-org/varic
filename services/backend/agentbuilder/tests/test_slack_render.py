@@ -32,6 +32,19 @@ class ToMrkdwnTests(SimpleTestCase):
         self.assertEqual(to_mrkdwn('this is **bold** ok'), 'this is *bold* ok')
         self.assertEqual(to_mrkdwn('__also bold__'), '*also bold*')
 
+    def test_lists_become_slack_bullets_and_numbers_stay(self):
+        md = '- one\n* two\n  - nested\n+ three\n1. first\n2. second'
+        self.assertEqual(to_mrkdwn(md), '• one\n• two\n    ◦ nested\n• three\n1. first\n2. second')
+
+    def test_italic_and_strike_use_slack_marks(self):
+        self.assertEqual(to_mrkdwn('*note* and **big**'), '_note_ and *big*')
+        self.assertEqual(to_mrkdwn('~~gone~~'), '~gone~')
+        self.assertEqual(to_mrkdwn('2 * 3 * 4'), '2 * 3 * 4')
+
+    def test_code_blocks_keep_their_bullets_and_stars(self):
+        out = to_mrkdwn('```python\n- x = a*b*c\n```')
+        self.assertEqual(out, '```\n- x = a*b*c\n```')
+
     def test_headers_become_bold(self):
         self.assertEqual(to_mrkdwn('## Section'), '*Section*')
         self.assertEqual(to_mrkdwn('# Title\nbody'), '*Title*\nbody')

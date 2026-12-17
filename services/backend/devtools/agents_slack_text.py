@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-LIMIT = 3800  # a Slack message under 4000 characters shows whole; this leaves room for a name
+LIMIT = 3800  # a Slack message under 4000 characters shows whole; this leaves a margin
 FENCE = '```'
 KEEP, TOPIC = 50, 120
 

@@ -116,7 +116,7 @@ class WatchTests(SlackCase):
         loud.refresh_from_db()
         agents_slack.reply(quiet)
         agents_slack.reply(loud)
-        self.assertEqual(self.posts, [('C9', '*Helper*\nLooks like the card API is down.', '2.0')])
+        self.assertEqual(self.posts, [('C9', 'Looks like the card API is down.', '2.0')])
 
     def test_the_agent_starts_and_stops_a_watch_itself(self):
         self.trigger('mention')

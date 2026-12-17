@@ -12,6 +12,7 @@ from agents_core import triggers as shared
 from . import agents_inbox as inbox
 from . import (
     agents_router,
+    agents_slack_out,
     agents_slack_read,
     agents_slack_text,
     this_computer,
@@ -355,7 +356,8 @@ def _route(conn, t, event) -> inbox.Addressed:
 
 
 def reply(turn: AgentTurn) -> None:
-    """Post a finished Slack-started turn's answer in its thread, under the agent's name."""
+    """Post a finished Slack-started turn's answer in its thread, its data as files
+    (`agents_slack_out`). No agent name: the bot is the one speaking."""
     target = turn.reply_to or {}
     conn = for_agent(turn.agent)
     if conn is None or not target.get('channel'):
@@ -378,13 +380,13 @@ def reply(turn: AgentTurn) -> None:
     )
     watch = turn.trigger_id and turn.trigger.kind == 'watch'
     if silent and said[-1].get('tagged') and not said[-1].get('not_yours'):
-        _say(conn, target['channel'], target['thread_ts'], f'*{turn.agent.name}*\n{SILENT}')
+        _say(conn, target['channel'], target['thread_ts'], SILENT)
         return
     if silent:
         ran = turn.settings.get('job') or {}
         if ran and not ran.get('once') and not AgentTrigger.objects.filter(pk=ran['id']).exists():
             _say(conn, target['channel'], target['thread_ts'],
-                 f'*{turn.agent.name}*\nJob {ran["id"]} ({ran.get("what", "")}) has stopped.')  # fmt: skip
+                 f'Job {ran["id"]} ({ran.get("what", "")}) has stopped.')  # fmt: skip
         return
     if watch and not done:
         return
@@ -395,13 +397,7 @@ def reply(turn: AgentTurn) -> None:
         text = agents_jobs.failed_text(turn, text)
         if not text:
             return
-    for i, part in enumerate(agents_slack_text.parts(text)):
-        _say(
-            conn,
-            target['channel'],
-            target['thread_ts'],
-            f'*{turn.agent.name}*\n{part}' if not i else part,
-        )
+    agents_slack_out.send(conn, target, text)
 
 
 def waiting(turn: AgentTurn, card: dict) -> None:
@@ -421,7 +417,7 @@ def waiting(turn: AgentTurn, card: dict) -> None:
              else 'answer it in the varic app')  # fmt: skip
     asked = str(card.get('text') or '')[:300]
     _say(conn, target['channel'], target['thread_ts'],
-         f'*{turn.agent.name}* is waiting for your OK to run `{asked}`: {where}.')  # fmt: skip
+         f'Waiting for your OK to run `{asked}`: {where}.')  # fmt: skip
 
 
 HINTS = {'not_in_channel': ': invite the bot to that channel first',

@@ -136,7 +136,11 @@ class Paste(TestCase):
         short = self.put(who={**WHO, 'scopes': 'chat:write'}).json()
         self.assertEqual(short['code'], 'scopes')
         self.assertIn('reactions:write', short['missing'])
+        self.assertNotIn('files:write', short['missing'])
         self.assertFalse(Connection.objects.filter(integration='slack').exists())
+        # an install made before files:write still connects: its data is posted as text
+        slack_own_app.check_scopes(','.join(set(slack_own_app.SCOPES) - {'files:write'}))
+        self.assertIn('files:write', slack_own_app.manifest()['oauth_config']['scopes']['bot'])
 
     def test_approvers_save_on_their_own(self):
         self.put()

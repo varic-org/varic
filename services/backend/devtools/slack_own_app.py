@@ -36,8 +36,11 @@ READ_SCOPES = (
 SCOPES = [
     'app_mentions:read', 'channels:history', 'groups:history', 'channels:read', 'groups:read',
     'chat:write', 'chat:write.customize', 'users:read', 'reactions:write', 'files:read',
-    'im:history', 'mpim:history', 'im:read', 'mpim:read',
+    'im:history', 'mpim:history', 'im:read', 'mpim:read', 'files:write',
 ]  # fmt: skip
+#: Asked for, never required: a token without one connects and that one thing degrades
+#: (`files:write`: data is posted as a code block instead of a file, `agents_slack_out`).
+OPTIONAL = frozenset({'files:write'})
 #: A listener beats every `agents_socket.EVERY_S`; three missed beats is a listener gone.
 STALE = timedelta(seconds=90)
 
@@ -143,7 +146,7 @@ def check_scopes(granted) -> None:
     if not isinstance(granted, str):
         return
     have = {s.strip() for s in granted.split(',') if s.strip()}
-    if missing := [s for s in SCOPES if s not in have]:
+    if missing := [s for s in SCOPES if s not in have and s not in OPTIONAL]:
         raise Refused('scopes', MISSING, 'missing_scope: ' + ', '.join(missing), missing)
 
 

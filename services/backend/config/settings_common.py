@@ -122,11 +122,15 @@ SLACK_BOT_SCOPES = config(
     # removed from the doc, because the attachment path is shipped and tested; it rides the
     # same re-install `reactions:write` already needs.
     #
+    # `files:write` uploads the data an agent answers with (a CSV, a long table) as a file
+    # in the thread (`agents_slack_out`); without it the data is posted as a code block and
+    # the Slack status names the scope. Not load-bearing either.
+    #
     # Keep this list and the Slack app's documented scopes in step, in BOTH directions
     # — a permission we ask for and never document, and one we document and never ask for,
     # are the same drift.
     default='app_mentions:read,chat:write,channels:history,groups:history,users:read,'
-    'files:read,reactions:write,im:history,mpim:history,channels:read,groups:read,im:read,mpim:read',
+    'files:read,files:write,reactions:write,im:history,mpim:history,channels:read,groups:read,im:read,mpim:read',
 )
 # No host defaults anywhere below: a callback URL is a deployment's own address, and a
 # default here once sent every fresh install's OAuth round-trip to somebody else's

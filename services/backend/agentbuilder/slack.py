@@ -65,6 +65,9 @@ _MENTION = re.compile(
     r'<(@[A-Z0-9]+|#[A-Z0-9]+|!subteam\^[A-Z0-9]+|(?:https?://|mailto:)[^\s<>|]+)(\|[^<>|]*)?>'
 )
 _BROADCAST = re.compile(r'(?<![\w.])@(channel|here|everyone)\b')
+# A Markdown bullet (`-`, `*`, `+`); an indented one is a nested item. Slack draws neither.
+_BULLET = re.compile(r'^([ \t]*)[-*+][ \t]+(?=\S)', re.M)
+_ITALIC = re.compile(r'(?<![*\w])\*(?![\s*])([^*\n]+?)(?<![\s*])\*(?![*\w])')
 
 
 def to_mrkdwn(text: str, mentions: bool = False) -> str:
@@ -73,9 +76,13 @@ def to_mrkdwn(text: str, mentions: bool = False) -> str:
     LLMs emit CommonMark (`**bold**`, `# headers`, `[t](url)`); Slack's text field
     wants `*bold*`, has no headers, and links as `<url|text>`. We also escape the raw
     content's control chars first (neutralizing `<!channel>` broadcasts), protecting
-    real Markdown links from the escape so they can become Slack links.
+    real Markdown links from the escape so they can become Slack links. Slack draws no
+    tables, so a Markdown table becomes an aligned code block (`slack_tables`), and no
+    list markers, so `- item` becomes `• item`; `*x*` (Markdown italic) becomes `_x_`.
     """
-    s = str(text or '')
+    from .slack_tables import render
+
+    s = render(str(text or ''))
     esc = lambda x: x.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')  # noqa: E731
     stash = []
 
@@ -100,7 +107,10 @@ def to_mrkdwn(text: str, mentions: bool = False) -> str:
     s = esc(s)
     s = _BROADCAST.sub(lambda m: f'@​{m[1]}', s)
     # 3) Markdown → mrkdwn
-    s = re.sub(r'^#{1,6}\s+(.+?)\s*$', r'*\1*', s, flags=re.M)  # headers → bold
+    s = re.sub(r'^#{1,6}\s+(.+?)\s*$', r'**\1**', s, flags=re.M)  # headers → bold
+    s = _BULLET.sub(lambda m: '    ◦ ' if m[1] else '• ', s)  # - item → • item
+    s = _ITALIC.sub(r'_\1_', s)  # *italic* → _italic_ (Slack reads *x* as bold)
+    s = re.sub(r'~~(.+?)~~', r'~\1~', s)  # ~~strike~~ → ~strike~
     s = re.sub(r'\*\*(.+?)\*\*', r'*\1*', s)  # **bold** → *bold*
     s = re.sub(r'__(.+?)__', r'*\1*', s)  # __bold__ → *bold*
     s = re.sub(r'^\s*([-*_])\1{2,}\s*$', '', s, flags=re.M)  # --- rules → gone
@@ -442,14 +452,15 @@ def web_api(token, method, params):
     import time
 
     post = method in ('chat.postMessage', 'reactions.add', 'reactions.remove')
+    form = method.startswith('files.') and method != 'files.info'  # Slack: POST, form body
     for attempt in range(2):
         try:
             response = requests.request(
-                'POST' if post else 'GET',
+                'POST' if post or form else 'GET',
                 f'{_API}/{method}',
                 timeout=15,
                 headers={'Authorization': f'Bearer {token}'},
-                **({'json': params} if post else {'params': params}),
+                **({'json': params} if post else {'data': params} if form else {'params': params}),
             )
             if response.status_code != 429:
                 data = response.json()

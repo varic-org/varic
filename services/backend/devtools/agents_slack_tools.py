@@ -161,7 +161,7 @@ def tool(turn, name, args) -> str | dict:
             return 'Posted in your thread.'
         link = _api(conn, 'chat.getPermalink', channel=here, message_ts=thread).get('permalink', '')
         body = agents_slack_text.parts(text)
-        body[-1] += f'\n_{turn.agent.name}, asked in <{link}|this thread>_'
+        body[-1] += f'\n_asked in <{link}|this thread>_'
         for part in body:
             _api(conn, 'chat.postMessage', channel=channel, text=part)
         return 'Posted.'

@@ -141,7 +141,7 @@ class SlackAgentTests(SlackCase):
         inline = mock.patch('core.background.submit', side_effect=lambda task, *a: task(*a))
         with inline, self.captureOnCommitCallbacks(execute=True):
             self.finish(self.claim(), final='Found it')
-        self.assertEqual(self.posts[-1], ('C9', '*Helper*\nFound it', '1.0'))
+        self.assertEqual(self.posts[-1], ('C9', 'Found it', '1.0'))
         # a follow-up in the thread continues the same chat
         self.mention(ts='2.0', thread_ts='1.0', text='<@UBOT> and now?')
         follow = AgentTurn.objects.filter(agent_id=self.agent['id']).order_by('-id').first()
@@ -228,7 +228,7 @@ class SlackAgentTests(SlackCase):
             self.assertIn('#nowhere', ask('slack_post', text='x', channel='nowhere')['error'])
         posted = [c for n, c in calls if n == 'chat.postMessage']
         self.assertEqual(posted, [{'channel': 'C2',
-                                   'text': 'shipped\n_Helper, asked in <https://x/p1|this thread>_'}])  # fmt: skip
+                                   'text': 'shipped\n_asked in <https://x/p1|this thread>_'}])  # fmt: skip
         self.assertIn(
             ('reactions.add', {'channel': 'C9', 'timestamp': '1.0', 'name': 'eyes'}), calls
         )
@@ -280,7 +280,7 @@ class SlackAgentTests(SlackCase):
             self.beat(work, 1, [card])
         channel, text, thread = self.posts[-1]
         self.assertEqual((channel, thread), ('C9', '1.0'))
-        self.assertIn('waiting for your OK to run `git push origin main`', text)
+        self.assertTrue(text.startswith('Waiting for your OK to run `git push origin main`: <'))
         self.assertIn(
             f'https://varic.example/devtools?project_id={self.project.id}&tab=agents', text
         )

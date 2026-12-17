@@ -80,7 +80,7 @@ class JobTests(JobCase):
         self.posts.clear()
         self.done(run, 'CI passed.')
         agents_slack.reply(run)
-        self.assertEqual(self.posts, [('C9', '*Helper*\nCI passed.', '1.0')])
+        self.assertEqual(self.posts, [('C9', 'CI passed.', '1.0')])
         report = self.last()
         self.assertEqual((report.session, report.final_text), (asked.session, 'CI passed.'))
         self.assertFalse(AgentTrigger.objects.filter(kind='schedule').exists())
@@ -123,9 +123,9 @@ class JobTests(JobCase):
         self.assertEqual(len(self.posts), 1)
         channel, text, thread = self.posts[0]
         self.assertEqual((channel, thread), ('C9', '1.0'))
-        self.assertIn(
-            f'Job {job.id} (Weekdays at 09:30: Summarise merged PRs.) was cancelled from another chat.',
+        self.assertEqual(
             text,
+            f'Job {job.id} (Weekdays at 09:30: Summarise merged PRs.) was cancelled from another chat.',
         )
         mine = AgentTrigger.objects.create(agent_id=self.agent['id'], kind='schedule',
                                            config={'every': 60, 'prompt': 'Ping', 'session': 99,
@@ -292,9 +292,7 @@ class JobTests(JobCase):
         run = self.done(run, 'NOTHING')
         self.posts.clear()
         agents_slack.reply(run)
-        self.assertEqual(
-            self.posts, [('C9', f'*Helper*\nJob {job.id} (Every 5 min) has stopped.', '1.0')]
-        )
+        self.assertEqual(self.posts, [('C9', f'Job {job.id} (Every 5 min) has stopped.', '1.0')])
 
     def test_a_repeating_job_says_why_at_its_first_failure_and_is_paused_at_the_third(self):
         self.trigger('mention')

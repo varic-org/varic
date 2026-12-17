@@ -177,7 +177,7 @@ def cancel(job, where=None) -> None:
     if conn := agents_slack.for_agent(job.agent):
         what = f'{shared.describe("schedule", job.config)}: {job.config.get("prompt", "")[:120]}'
         agents_slack._say(conn, thread['channel'], thread['thread_ts'],
-                          f'*{job.agent.name}*\nJob {jid} ({what}) was cancelled {where}.')  # fmt: skip
+                          f'Job {jid} ({what}) was cancelled {where}.')  # fmt: skip
 
 
 def _note(job, args) -> str:

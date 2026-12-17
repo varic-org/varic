@@ -79,9 +79,9 @@ class SlackThreadTests(SlackCase):
         for t in ran:
             t.refresh_from_db()
             agents_slack.reply(t)
-        said = f'*Helper*\n{agents_slack.SILENT}'
+        said = agents_slack.SILENT
         self.assertEqual(self.posts, [('C9', said, '1.0'), ('C9', said, '3.0'),
-                                      ('C9', '*Helper*\nI could not finish: no model', '4.0')])  # fmt: skip
+                                      ('C9', 'I could not finish: no model', '4.0')])  # fmt: skip
 
     def test_a_person_mentioned_reaches_the_agent_and_only_the_bot_is_dropped(self):
         self.trigger('mention', channel_name='ops')
@@ -119,7 +119,7 @@ class SlackThreadTests(SlackCase):
         ran = self.client.get(
             f'/api/devtools/host/work/{self.claim()}/agent/', **_bearer(self.box)
         ).json()['agent']['instructions']
-        self.assertIn(agents_box.JOB_NOTE, ran)
+        self.assertIn(f'{agents_box.JOB_NOTE} {agents_box.SLACK_STYLE}', ran)
         self.assertNotIn(agents_box.SLACK_NOTE, ran)
 
     def test_a_thread_line_is_one_line_however_many_the_message_has(self):
@@ -222,7 +222,7 @@ class SlackEditTests(SlackCase):
         for t in (asked, edits):
             t.refresh_from_db()
             agents_slack.reply(t)
-        self.assertEqual(self.posts, [('C9', '*Helper*\nok', '1.0')])
+        self.assertEqual(self.posts, [('C9', 'ok', '1.0')])
 
 
 class SilentNoticeTests(SlackCase):
@@ -238,7 +238,7 @@ class SilentNoticeTests(SlackCase):
         for t in (tagged, untagged):
             t.refresh_from_db()
             agents_slack.reply(t)
-        self.assertEqual(self.posts, [('C9', f'*Helper*\n{agents_slack.SILENT}', '1.0')])
+        self.assertEqual(self.posts, [('C9', agents_slack.SILENT, '1.0')])
 
 
 class SocketTests(SlackCase):

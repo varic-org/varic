@@ -147,7 +147,7 @@ class TemplateApiTests(AgentCase):
         self.assertEqual(r.status_code, 201, r.content)
         out = r.json()
         self.assertEqual((out['agent']['name'], out['agent']['template'], out['agent']['template_version']),
-                         ('Slack helper', 'slack-helper', 1))  # fmt: skip
+                         ('Slack helper', 'slack-helper', 2))  # fmt: skip
         self.assertEqual(out['agent']['tools'], ['read', 'ls', 'grep', 'find'])
         self.assertEqual(
             out['triggers'][0]['config'], {'channel_id': 'C1', 'channel_name': 'general'}
