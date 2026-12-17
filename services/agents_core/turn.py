@@ -118,6 +118,9 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
         args, env = harness.spawn_args(agent, dials, home, resume)
         if not box and agent.get('memory'):
             memory.link(agent['memory'], home)
+        if not box and agent.get('mount'):  # in a worktree: the bare tools its hooks call
+            tools_bin = os.path.join(agent['mount'], 'node_modules', '.bin')
+            env = {**env, 'PATH': os.pathsep.join([tools_bin, env.get('PATH', '')])}
         if box:
             args, env = box.wrap(args, {**env, **box.login.env}, agent, home, f'varic-agent-{name}')
             sink.step('status', 'sandbox', {'message': f'Running in a {box.rt.name} sandbox.'})

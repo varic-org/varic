@@ -199,6 +199,14 @@ def _pr_naming(
     return title, pr_body
 
 
+def ticket_key(ticket: dict) -> str:
+    """The issue key inside the claim's head (`PROJ-1` of `feat(PROJ-1):`), else the head bare:
+    what a `Refs:` trailer carries when the repo's convention will not lead with the head."""
+    head = str(ticket.get('_commit_prefix') or '').strip()
+    found = re.search(r'\b[A-Z][A-Z0-9_]*-\d+\b', head)
+    return found.group(0) if found else head.strip(':-| ')
+
+
 def commit_message(ticket: dict, subject: str = '') -> str:
     """`<head> <subject>` for a commit the runner writes. The head is the claim's
     `commit_prefix` for this ticket (stamped on it as `_commit_prefix`, the workstream's ticket

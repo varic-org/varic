@@ -34,6 +34,10 @@ def _claim(notes):
     return f'<<<RESULT>>>\n{body}\n<<<END>>>'
 
 
+DONE_CLAIM = '<<<RESULT>>>\n{"status":"IMPLEMENTED","files":["main.tsx"],"notes":"done"}\n<<<END>>>'
+OPENROUTER = 'openrouter/qwen/qwen3.7-flash'
+
+
 def _dialects(text):
     """The same assistant message as each runtime streams it."""
     return {
@@ -139,6 +143,35 @@ class ParseWorkerResult(unittest.TestCase):
         self.assertEqual(res.files, ['main.tsx'])
         self.assertNotEqual(_head(self.repo), self.base, 'the edit must be committed, not lost')
 
+    def test_implemented_claim_on_a_clean_tree_is_blocked_on_every_runtime(self):
+        """Seen in prod on an OpenRouter model: two tickets "done", zero edits."""
+        models = {'claude': 'claude-sonnet-4-6', 'codex': 'gpt-5.6-sol', 'pi': OPENROUTER}
+        for runtime, model in models.items():
+            with self.subTest(runtime=runtime):
+                res = self._parse(_dialects(DONE_CLAIM)[runtime], model)
+                self.assertEqual(res.status, 'BLOCKED')
+                self.assertEqual(res.error_kind, 'agent')
+                self.assertIn('said it implemented this, but no file changed', res.notes)
+                self.assertEqual(res.files, [])
+
+    def test_a_failed_commit_on_behalf_is_blocked_infra_not_retried(self):
+        _dirty(self.repo)
+        with unittest.mock.patch.object(
+            main,
+            '_commit_uncommitted_work',
+            return_value=('', ('infra', main._nochange.UNSAVED + 'fatal: index.lock exists')),
+        ):
+            res = self._parse(_dialects(DONE_CLAIM)['pi'], OPENROUTER)
+        self.assertEqual(res.status, 'BLOCKED')
+        self.assertEqual(res.error_kind, 'infra', 'infra: not retried')
+        self.assertIn('could not be committed', res.notes)
+        self.assertEqual(_head(self.repo), self.base)
+        self.assertTrue(
+            subprocess.run(
+                ['git', '-C', self.repo, 'status', '--porcelain'], capture_output=True, text=True
+            ).stdout.strip()
+        )
+
     def test_claim_with_an_infra_failure_is_blocked(self):
         failed = json.dumps(
             {'type': 'result', 'is_error': True, 'api_error_status': 401, 'result': 'bad key'},
@@ -199,6 +232,42 @@ class TheChainEndsItDone(unittest.TestCase):
         self.assertEqual(self.retries, ['BLOCKED'])
         self.assertEqual(shared.blocked_ids, ['T-1'])
 
+    def _ladder(self, *rerolls):
+        """The real retry ladder: the first attempt claims done with no edit, each re-roll
+        prints the next of `rerolls`, and the forced fast path changes nothing."""
+        texts = [DONE_CLAIM, *rerolls]
+
+        def worker(ticket, ctx, cwd, *a, **kw):
+            base = _head(cwd)
+            ticket = {**ticket, '_model': OPENROUTER}
+            return main._parse_worker_result(_dialects(texts.pop(0))['pi'], cwd, ticket, base)
+
+        fast = unittest.mock.Mock(return_value=None)
+        shared = main.SharedState()
+        with _Drive(
+            _run_worker=worker,
+            _run_fast_path=fast,
+            _relevant_files=lambda *a, **kw: [('main.tsx', 1)],
+            _patch_ticket_status=lambda tid, status, *a, note=None, **kw: self.notes.append(
+                (status, note)
+            ),
+        ):
+            main.run_chain(['T-1'], _batch(self.repo), shared)
+        return shared, fast
+
+    def test_implemented_claim_with_no_edit_rerolls_fast_paths_then_blocks(self):
+        shared, fast = self._ladder(DONE_CLAIM)
+        self.assertEqual(shared.done_ids, [])
+        self.assertEqual(shared.blocked_ids, ['T-1'])
+        fast.assert_called_once()
+        self.assertNotIn('done', [s for s, _ in self.notes])
+
+    def test_a_reroll_that_proves_nothing_to_change_is_done(self):
+        shared, fast = self._ladder(CLAIM)
+        self.assertEqual(shared.done_ids, ['T-1'])
+        fast.assert_not_called()
+        self.assertIn(('done', f'Nothing to change: {REASON}'), self.notes)
+
     def test_claim_with_a_dirty_tree_is_implemented_and_reviewed(self):
         base = _head(self.repo)
         shared, seen = self._run(CLAIM, dirty=True)
@@ -244,3 +313,48 @@ class TheJobOfANothingToChangeTicketIsDone(unittest.TestCase):
             )  # fmt: skip
         self.assertEqual((got[0], got[2], got[3]), ('done', None, ''))
         push.assert_not_called()
+
+
+class AReRollThatCannotSaveItsEditsKeepsThem(unittest.TestCase):
+    """Bughunter gap: the ladder's infra fail-fast checks only the FIRST attempt. A re-roll
+    that wrote edits the runner could not commit (BLOCKED/infra, UNSAVED) must not then be
+    reset + fast-pathed -- that is the exact reset nochange.reason exists to prevent."""
+
+    def test_unsaved_reroll_is_not_reset_or_fast_pathed(self):
+        repo = _repo()
+        calls = []
+
+        def worker(ticket, ctx, cwd, *a, **kw):
+            base = _head(cwd)
+            calls.append(base)
+            if len(calls) == 2:
+                _dirty(cwd)
+            return main._parse_worker_result(
+                _dialects(DONE_CLAIM)['pi'], cwd, {**ticket, '_model': OPENROUTER}, base
+            )
+
+        fast = unittest.mock.Mock(return_value=None)
+        with (
+            unittest.mock.patch.object(
+                main,
+                '_commit_uncommitted_work',
+                return_value=('', ('infra', main._nochange.UNSAVED + 'fatal: index.lock exists')),
+            ),
+            _Drive(
+                _run_worker=worker,
+                _run_fast_path=fast,
+                _relevant_files=lambda *a, **kw: [('main.tsx', 1)],
+                _patch_ticket_status=lambda *a, **kw: None,
+            ),
+        ):
+            first = worker({'id': 'T-1', 'raw_markdown': 'x'}, '', repo)
+            res = main._retry_blocked_ticket(
+                first, {'id': 'T-1'}, '', repo, '', '', None, OPENROUTER
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(res.error_kind, 'infra', res.notes)
+        fast.assert_not_called()
+        dirty = subprocess.run(
+            ['git', '-C', repo, 'status', '--porcelain'], capture_output=True, text=True
+        ).stdout
+        self.assertTrue(dirty.strip(), 'the re-roll edits were wiped by _reset_tree')

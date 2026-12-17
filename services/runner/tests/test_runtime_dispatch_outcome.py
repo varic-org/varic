@@ -365,6 +365,7 @@ class CommitOnBehalfTest(unittest.TestCase):
             {'id': 'T-5'},
             base,
         )
+        self.assertEqual((res.status, res.error_kind), ('BLOCKED', 'infra'))
         self.assertEqual(res.files, [])
         self.assertEqual(self._head(), base)
 

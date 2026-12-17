@@ -9,6 +9,6 @@
 #
 # 3 entries. Every one is a file a new engineer will have to read in full to change
 # one line of it.
-3996 services/runner/main.py
+3978 services/runner/main.py
 731 services/llm_core/harnesses/claude/agent_sdk.py
 504 infra/scripts/gate_audit.py

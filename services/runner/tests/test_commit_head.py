@@ -2,12 +2,14 @@
 
 The control plane renders `commit_prefix` (ticket id → head) at claim; the runner stamps it on
 each ticket and writes `<head> <subject>`. No head → `ticket <id>: <subject>`, byte for byte
-what every run wrote before. A worker is not ORDERED to commit when there is a head: the
-runner commits for it, so the head cannot be paraphrased away.
+what every run wrote before. A worker that can write .git commits itself, the key in its
+message (leading the subject, or a `Refs:` trailer); the runner's commit is the fallback for a
+dirty tree, and codex's path.
 
     PYTHONPATH=services python -m unittest runner.tests.test_commit_head -v
 """
 
+import json
 import os
 import subprocess
 import tempfile
@@ -55,7 +57,7 @@ class RunnerWritesTheHeadTests(unittest.TestCase):
         self.assertTrue(
             main._commit_uncommitted_work(
                 self.repo.name, {**TICKET, '_commit_prefix': 'UF-12 fix:'}
-            )
+            )[0]
         )
         self.assertEqual(self.git('log', '-1', '--format=%s').strip(), 'UF-12 fix: Fix login')
 
@@ -84,13 +86,57 @@ class RunnerWritesTheHeadTests(unittest.TestCase):
         self.assertEqual(self.git('log', '-1', '--format=%s').strip(), 'UF-12 fix: codezilla')
 
 
-class WorkerIsNotOrderedToCommitAHeadTests(unittest.TestCase):
-    def test_a_head_means_the_runner_commits(self):
-        prompt = main._worker_prompt({**TICKET, '_commit_prefix': 'UF-12 fix:'}, '')
-        self.assertIn('Do NOT run git commit', prompt)
+class TheAICommitsItselfWithTheKeyTests(unittest.TestCase):
+    """Every dialect that can write .git commits its own work, ticket key in the message; the
+    runner's `<head> <subject>` commit is only the fallback for a dirty tree, and codex's path
+    (its sandbox cannot write .git)."""
+
+    HEADED = {**TICKET, '_commit_prefix': 'feat(UF-12):'}
+
+    def test_a_head_means_the_ai_commits_with_the_key(self):
+        prompt = main._worker_prompt(self.HEADED, '')
+        self.assertNotIn('Do NOT run git commit', prompt)
+        self.assertIn('Commit your work yourself', prompt)
+        self.assertIn('"feat(UF-12): "', prompt)
+        self.assertIn('Refs: UF-12', prompt)
+        self.assertIn('--no-verify', prompt)
 
     def test_no_head_keeps_the_order_to_commit(self):
         self.assertIn('Commit your work:', main._worker_prompt(TICKET, ''))
+
+    def test_codex_is_never_ordered_to_commit(self):
+        prompt = main._worker_prompt(self.HEADED, '', self_commit=False)
+        self.assertIn('Do NOT run git commit', prompt)
+
+    def test_the_trailer_key_is_the_issue_key_inside_the_head(self):
+        key = main._pr_naming_mod.ticket_key
+        self.assertEqual(key(self.HEADED), 'UF-12')
+        self.assertEqual(key({'_commit_prefix': 'ACME:'}), 'ACME')
+        self.assertEqual(key(TICKET), '')
+
+
+class ASelfCommittedTicketTests(RunnerWritesTheHeadTests):
+    MARKER = json.dumps({
+        'type': 'message_end',
+        'message': {'role': 'assistant', 'content': [{'type': 'text', 'text':
+            '<<<RESULT>>>\n{"status":"IMPLEMENTED","files":["a.txt"],"notes":"done"}\n<<<END>>>'}]},
+    })  # fmt: skip
+    HEADED = {**TICKET, '_commit_prefix': 'UF-12:', '_model': 'claude-sonnet-4-6'}
+
+    def test_a_refs_trailer_commit_is_accepted_and_left_as_the_ai_wrote_it(self):
+        base = self.git('rev-parse', 'HEAD').strip()
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'feat: fix login', '-m', 'Refs: UF-12')
+        res = main._parse_worker_result([self.MARKER], self.repo.name, self.HEADED, base)
+        self.assertEqual(res.status, 'IMPLEMENTED', res.notes)
+        self.assertEqual(self.git('rev-list', '--count', f'{base}..HEAD').strip(), '1')
+        self.assertIn('Refs: UF-12', self.git('log', '-1', '--format=%B'))
+
+    def test_codex_left_the_tree_dirty_so_the_runner_commits_with_the_head(self):
+        base = self.git('rev-parse', 'HEAD').strip()
+        res = main._parse_worker_result([self.MARKER], self.repo.name, self.HEADED, base)
+        self.assertEqual(res.status, 'IMPLEMENTED', res.notes)
+        self.assertEqual(self.git('log', '-1', '--format=%s').strip(), 'UF-12: Fix login')
 
 
 class TheClaimReachesTheTicketTests(unittest.TestCase):

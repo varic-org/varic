@@ -220,6 +220,8 @@ def run_chain(chain: list[str], batch, shared) -> None:
                     plan=batch.plan_block,
                 )
 
+            guard = main._commit_guard
+            result = guard.apply(result, ticket, cwd, pre_impl_head)
             if result.status == 'BLOCKED':
                 # A block here = "no changes produced". Before tearing down, run the bounded
                 # retry ladder (re-roll → forced fast-path); a recovered ticket
@@ -241,6 +243,8 @@ def run_chain(chain: list[str], batch, shared) -> None:
                     knowledge=batch.knowledge_block,
                     plan=batch.plan_block,
                 )
+                result = guard.apply(result, ticket, cwd, pre_impl_head)
+            checked = main._git(['-C', cwd, 'rev-parse', 'HEAD'], check=False).stdout.strip()
 
             cap_result = result  # ReasoningBank: capture the outcome (status defaults to blocked)
 
@@ -256,39 +260,9 @@ def run_chain(chain: list[str], batch, shared) -> None:
 
             if result.status == 'BLOCKED':
                 cap_learn = result.error_kind != 'infra'
-                print(f'[varic-runner] Ticket {tid}: BLOCKED — {result.notes}', flush=True)
-                with shared.result_lock:
-                    shared.blocked_ids.append(tid)
-                    shared.batch_errors[tid] = (
-                        result.error_kind or 'agent',
-                        result.error_message or result.notes or 'no changes produced',
-                    )
-                # Infra failure: the structured message IS the note — never the
-                # misleading 'no changes produced — ticket path issue' (the agent
-                # never ran, so the path hint is noise).
-                note_src = result.error_message if result.error_kind == 'infra' else result.notes
-                blocked_note = (
-                    note_src
-                    if note_src and note_src.startswith('⚠')
-                    else f'⚠ {note_src}'
-                    if note_src
-                    else '⚠ Blocked — no reason reported'
+                main.block_ticket(
+                    batch, shared, tid, ticket, result, ticket_wt, ticket_branch, cwd, pre_impl_head
                 )
-                main._patch_ticket_status(
-                    tid,
-                    'blocked',
-                    batch.base_url,
-                    batch.headers,
-                    result.metrics.get('cost_usd'),
-                    result.metrics.get('turns'),
-                    note=blocked_note,
-                )
-                main.record_metric(batch, tid, ticket, 'blocked', result.metrics)
-                if ticket_wt and os.path.exists(ticket_wt):
-                    main._git(['worktree', 'remove', ticket_wt, '--force'], check=False)
-                    main._git(
-                        ['-C', batch.worktree_path, 'branch', '-D', ticket_branch], check=False
-                    )
                 continue
 
             if premap_note:
@@ -378,11 +352,13 @@ def run_chain(chain: list[str], batch, shared) -> None:
                     batch.headers,
                     result.metrics.get('cost_usd'),
                     result.metrics.get('turns'),
-                    note='⚠ Still failing checks after 2 fix attempts: ' + '; '.join(fails),
+                    note='⚠ Still failing checks after 2 fix attempts: '
+                    + '; '.join(fails)
+                    + guard.take_back(cwd, pre_impl_head),
                 )
                 main.record_metric(batch, tid, ticket, 'blocked', result.metrics)
-                if ticket_wt and os.path.exists(ticket_wt):
-                    main._git(['worktree', 'remove', ticket_wt, '--force'], check=False)
+                if ticket_wt:
+                    main._git(['worktree', 'remove', ticket_wt, '--force', '--force'], check=False)
                     main._git(
                         ['-C', batch.worktree_path, 'branch', '-D', ticket_branch], check=False
                     )
@@ -405,6 +381,12 @@ def run_chain(chain: list[str], batch, shared) -> None:
             # A review is advisory and swallows its own error, a stop included.
             main._stop_mod.supervise.check()
             review_note = main._stop_mod.fit(review_gate.sentences(unreviewed))
+            result = cap_result = guard.final(result, ticket, cwd, pre_impl_head, checked)
+            if result.status == 'BLOCKED':
+                main.block_ticket(
+                    batch, shared, tid, ticket, result, ticket_wt, ticket_branch, cwd, pre_impl_head
+                )
+                continue
             if not main.land_ticket(
                 batch, shared, tid, ticket, cwd, ticket_branch, ticket_wt, result, review_note
             ):

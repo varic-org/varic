@@ -472,7 +472,7 @@ class CommitOnBehalfSubjectTest(unittest.TestCase):
             'raw_markdown': '---\nid: G1-001\n---\n## What to do\nAdd a line.',
             'what_to_do': 'Add one line to README.md.',
         }
-        self.assertTrue(rm._commit_uncommitted_work(repo.name, ticket))
+        self.assertTrue(rm._commit_uncommitted_work(repo.name, ticket)[0])
         self.assertEqual(git('log', '-1', '--format=%s').strip(), 'Add one line to README.md.')
 
 

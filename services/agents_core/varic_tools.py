@@ -182,7 +182,9 @@ GROUPS['pull_requests'] = [
     {
         'name': 'open_pull_request',
         'description': 'Push the commits in your folder (HEAD; commit '
-        'first) and open a pull request, named the way this workspace names them. issue: the ticket '
+        "first, never with --no-verify and never by editing or disabling the repo's hook, lint, "
+        'format or commit-message config: when a git hook rejects a commit, fix what it reports in '
+        'the code and commit again; if the rule itself blocks the change, say so) and open a pull request, named the way this workspace names them. issue: the ticket '
         'key it implements (like PROJ-123), if any.',
         'input_schema': {
             'type': 'object',

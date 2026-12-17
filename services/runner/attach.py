@@ -76,27 +76,27 @@ def clear_stale_runner_worktrees(branch: str, worktree_path: str) -> None:
     Every later ticket of that stream then blocks the same way.
 
     Only ever touches a worktree that is all of: linked (never the main working tree);
-    directly under /tmp with the runner's own name for THIS `VARIC_TAG`; holding this
+    directly under the runner's worktree home (or /tmp, its old one) with the runner's own name for THIS `VARIC_TAG`; holding this
     run's branch (or sitting at this run's own path, whose lock this process holds); and
     whose job's run lock nobody holds. A worktree the user made, or one a live runner job
     is using, fails one of those and is left alone.
     """
     tag = os.getenv('VARIC_TAG', '')
-    tmp = os.path.realpath('/tmp')
+    homes = _homes()
     own = os.path.realpath(worktree_path)
     run_name = re.compile(rf'varic-worktree{re.escape(tag)}-(\d+)')
     linked = _linked_worktrees()
     for path, ref in linked:
         real = os.path.realpath(path)
         named = run_name.fullmatch(os.path.basename(real))
-        if not named or os.path.dirname(real) != tmp:
+        if not named or os.path.dirname(real) not in homes:
             continue
         if real != own and (ref != f'refs/heads/{branch}' or not _job_gone(tag, named.group(1))):
             continue
         print(f'[varic-runner] Removing the worktree a dead run left behind: {path}', flush=True)
         # The dead run's per-ticket sub-worktrees and their `<branch>-t-<ticket>` branches
         # go with it: `worktree add -b` refuses a branch that already exists.
-        sub_prefix = os.path.join(tmp, f'varic-wt{tag}-{named.group(1)}-')
+        sub_prefix = os.path.join(os.path.dirname(real), f'varic-wt{tag}-{named.group(1)}-')
         for sub, sub_ref in linked:
             if os.path.realpath(sub).startswith(sub_prefix) and sub_ref.startswith(
                 f'refs/heads/{branch}-t-'
@@ -104,6 +104,7 @@ def clear_stale_runner_worktrees(branch: str, worktree_path: str) -> None:
                 _remove(sub)
                 main._git(['branch', '-D', sub_ref[len('refs/heads/') :]], check=False)
         _remove(path)
+    main._worktree_home.unlock_dead()
     main._git(['worktree', 'prune'], check=False)
 
 
@@ -113,29 +114,35 @@ def clear_project_worktrees() -> None:
     ever come back for them (`python -m runner.clear_worktrees`).
 
     Only ever touches a worktree that is all of: linked to THIS repository (never the main
-    working tree); directly under /tmp with one of the runner's two names for THIS
+    working tree); directly under the runner's worktree home (or /tmp, its old one) with one of the runner's two names for THIS
     `VARIC_TAG` -- a run's `varic-worktree<tag>-<job>` or its per-ticket
     `varic-wt<tag>-<job>-<ticket>`; and whose job's run lock nobody holds. A worktree the
     user made fails the first two wherever it is; one a live job is using (another project
     on the same folder) fails the third. Branches are left: they are the work.
     """
     tag = re.escape(os.getenv('VARIC_TAG', ''))
-    tmp = os.path.realpath('/tmp')
+    homes = _homes()
     run_name = re.compile(rf'varic-worktree{tag}-(\d+)|varic-wt{tag}-(\d+)-.+')
     for path, _ref in _linked_worktrees():
         real = os.path.realpath(path)
         named = run_name.fullmatch(os.path.basename(real))
-        if not named or os.path.dirname(real) != tmp:
+        if not named or os.path.dirname(real) not in homes:
             continue
         if not _job_gone(os.getenv('VARIC_TAG', ''), named.group(1) or named.group(2)):
             continue
         print(f"[varic-runner] Removing a deleted project's worktree: {path}", flush=True)
         _remove(path)
+    main._worktree_home.unlock_dead()
     main._git(['worktree', 'prune'], check=False)
 
 
+def _homes() -> set:
+    """Where the runner's worktrees live (`worktree_home.home`), and /tmp, where they did."""
+    return {os.path.realpath('/tmp'), os.path.realpath(main._worktree_home.home())}
+
+
 def _remove(path: str) -> None:
-    main._git(['worktree', 'remove', '--force', path], check=False)
+    main._git(['worktree', 'remove', '--force', '--force', path], check=False)  # locked
     shutil.rmtree(path, ignore_errors=True)
 
 

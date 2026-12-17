@@ -50,6 +50,8 @@ BOTH = (
     '.varic/stream-worktrees-uat',
     'tmp/varic-worktree-1',
     'tmp/varic-worktree-uat-1',
+    'tmp/varic-worktrees-1a2b3c4d',
+    'tmp/varic-worktrees-uat-1a2b3c4d',
 )
 
 

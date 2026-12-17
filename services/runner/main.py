@@ -66,6 +66,8 @@ _rt_codex = _seam_module('runtime.codex')
 _rt_pi = _seam_module('runtime.pi')
 _degenerate = _seam_module('runtime.degenerate')
 _nochange = _seam_module('nochange')
+_worktree_home = _seam_module('worktree_home')
+_commit_guard = _seam_module('commit_guard')
 _catalog = _seam_module('model_catalog_gen')
 
 
@@ -375,7 +377,7 @@ def _load_persona(name: str) -> str | None:
         parts = text.split('\n---', 1)
         if len(parts) == 2:
             text = parts[1].lstrip('-\n')
-    body = text.strip()
+    body = _commit_guard.repo_neutral(text).strip()  # runs are in the person's repo
     return body or None
 
 
@@ -702,6 +704,7 @@ _RUNNER_INJECTED_PATTERNS = [
     # own services/api/.env was reset out of THEIR commit and reported as a runner
     # artifact — the same defect already fixed once for the materialised names (PR #451
     # review 3).
+    'graphify-out/',  # a reviewer's code-graph cache: never the person's change
     '.varic_record/',  # QUARANTINE: mark screenshots (mark_assets.py §7) + setup's replay
     '.varic_record',  # cache. Was `.varic/` until 2026-09-20, when that became the folder
     # varic writes for the person to KEEP; one prefix cannot mean commit-this and never-commit.
@@ -2240,17 +2243,20 @@ def _worker_prompt(
         '5. If the ticket already appears implemented, confirm it in <=2 reads of the CURRENT files\n'
         '   and report NOTHING_TO_CHANGE (below). Do NOT dig through git history to prove it.\n'
         '6. Read back ONLY the specific lines you changed; verify against acceptance criteria.\n'
-        # Rule 7 must match what the sandbox ALLOWS. Codex's workspace-write sandbox
-        # denies .git writes (index.lock), so ordering it to commit produced honest
-        # BLOCKED reports on finished work: "Implemented both labels, but the
-        # required commit could not be created". The runner already commits on the
-        # worker's behalf for exactly this sandbox (_commit_uncommitted_work), but
-        # that path fires only on a marker-claimed IMPLEMENTED — so the prompt and
-        # the sandbox must agree, or done work grades as BLOCKED. Caught live by
-        # D12 sweep attempt 2, cases 1-2. A workspace commit head is the runner's to write.
+        # Rule 7 must match what the sandbox ALLOWS: codex's denies .git writes, so ordering
+        # it to commit made honest BLOCKED reports on finished work (D12 sweep 2); the runner
+        # commits for it (_commit_uncommitted_work). Every other AI commits itself, key
+        # included, through the repo's hooks; commit_guard re-checks what it committed.
         + (
-            '7. Commit your work:  git add -A && git commit -m "<one-line summary>"\n\n'
+            '7. Commit your work:  git add -A && git commit -m "<one-line summary>"\n'
+            f'   {_worktree_home.HOOK_RULE}\n\n'
             if self_commit and not ticket.get('_commit_prefix')
+            else '7. Commit your work yourself, before you report:  git add -A && git commit\n'
+            "   with a message in this repo's convention (its commitlint config, its recent git\n"
+            f'   log) that carries the ticket key: start the subject with "{str(ticket["_commit_prefix"]).strip()} ",\n'
+            '   or, if the convention or a commit-msg hook will not take that, add the trailer\n'
+            f'   "Refs: {_pr_naming_mod.ticket_key(ticket)}".  {_worktree_home.HOOK_RULE}\n\n'
+            if self_commit
             else '7. Do NOT run git commit — this sandbox cannot write .git. Leave your edits\n'
             '   in the working tree; the runner commits them for you. Report IMPLEMENTED\n'
             '   with the files you changed — an uncommitted tree is NOT a reason to\n'
@@ -2259,68 +2265,34 @@ def _worker_prompt(
         + 'When done, output EXACTLY this block as the LAST thing you print (machine-parsed):\n'
         '<<<RESULT>>>\n'
         '{"status":"IMPLEMENTED","files":["path",...],"notes":"<short>"}\n'
-        '<<<END>>>\n\n' + _nochange.PROMPT + 'If you cannot complete the ticket, output:\n'
+        '<<<END>>>\n'
+        'Add "commit_message" to that JSON when the runner commits for you: a message in this\n'
+        "repo's convention (its commitlint config, its recent git log)"
+        + (' that keeps the ticket key' if ticket.get('_commit_prefix') else '')
+        + '.\n\n'
+        + _nochange.PROMPT
+        + 'If you cannot complete the ticket, output:\n'
         '<<<RESULT>>>\n'
         '{"status":"BLOCKED","files":[],"notes":"<reason>"}\n'
         '<<<END>>>'
     )
 
 
-def _commit_uncommitted_work(cwd: str, ticket: dict) -> str:
-    """Commit a dirty tree on the agent's behalf. Returns the new HEAD, or ''.
+def _commit_uncommitted_work(cwd: str, ticket: dict, message: str = '') -> tuple[str, tuple]:
+    """Commit a dirty tree on the agent's behalf, running the repo's own hooks
+    (`worktree_home.commit`). -> (new HEAD, ()) or ('', `_nochange.commit_failed`'s (kind,
+    note)). `message`: the AI's own, tried when the commit-msg hook refuses the runner's.
 
-    Not every runtime CAN commit. Codex sandboxes the workspace and denies writes to
-    .git, so `git commit` fails with "cannot create .git/index.lock" no matter how
-    correct the work is — proven on a real ticket, where it wrote the right code and
-    the runner then reported "no changes produced" because HEAD had not moved.
-
-    Committing here keeps git state authoritative for everything downstream (the
-    branch push and the PR both need a commit) without asking each adapter to fight
-    its own sandbox. Respects _protect_worktree: `git commit -a` stages tracked edits
-    and any file the worktree's exclude rules already permit."""
-    tid = ticket.get('id', 'ticket')
-    add = subprocess.run(
-        ['git', '-C', cwd, 'add', '-A'], capture_output=True, text=True, check=False
-    )
-    if add.returncode != 0:
-        print(
-            f"[varic-runner] {tid}: could not stage the agent's work: {add.stderr.strip()[:160]}",
-            flush=True,
-        )
-        return ''
-    # Fill ONLY a missing identity, exactly as _ensure_repo_has_commit does and for the
-    # same reason: `git commit` refuses outright without one, and a fresh desktop clone
-    # (or any CI runner) often has none. Without this the commit silently failed, HEAD
-    # never moved, and a correct run was reported as "no changes produced" — the precise
-    # outcome this function exists to prevent. A configured user still authors their own
-    # commit, because a present field is left alone.
-    idents: list[str] = []
-    for key, fallback in (('user.email', 'runner@varic.ai'), ('user.name', 'varic-runner')):
-        have = subprocess.run(
-            ['git', '-C', cwd, 'config', key], capture_output=True, text=True, check=False
-        )
-        if not have.stdout.strip():
-            idents += ['-c', f'{key}={fallback}']
-    commit = subprocess.run(
-        ['git', '-C', cwd, *idents, 'commit', '-m', _pr_naming_mod.commit_message(ticket)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if commit.returncode != 0:
-        print(
-            f'[varic-runner] {tid}: commit-on-behalf failed: {commit.stderr.strip()[:160]}',
-            flush=True,
-        )
-        return ''
-    print(
-        f"[varic-runner] {tid}: committed the agent's uncommitted work "
-        f'(its runtime could not write .git).',
-        flush=True,
-    )
-    return subprocess.run(
-        ['git', '-C', cwd, 'rev-parse', 'HEAD'], capture_output=True, text=True, check=False
-    ).stdout.strip()
+    Not every runtime CAN commit: codex's sandbox denies .git writes, so `git commit` fails
+    with "cannot create .git/index.lock" however correct the work. Committing here keeps git
+    state authoritative downstream (the push and the PR need a commit)."""
+    tid, msgs = ticket.get('id', 'ticket'), [_pr_naming_mod.commit_message(ticket), message]
+    head, kind, hook, out = _worktree_home.commit(cwd, msgs, _pr_naming_mod.ticket_key(ticket))
+    if head:
+        print(f"[varic-runner] {tid}: committed the agent's uncommitted work.", flush=True)
+        return head, ()
+    print(f'[varic-runner] {tid}: commit-on-behalf failed ({kind} {hook}): {out}', flush=True)
+    return '', _nochange.commit_failed(kind, hook, out)
 
 
 def _metrics_for(lines: list[str], model: str = None) -> dict:
@@ -2350,6 +2322,7 @@ def _parse_worker_result(
     # success (or "nothing to change" over real edits — work, never discarded) and the
     # stream shows no infra failure. A BLOCKED marker or a crashed CLI's half-edit stays
     # dirty + BLOCKED, so the retry ladder's _reset_tree holds.
+    failed = ()
     if base_head and base_head == new_head:
         dirty = subprocess.run(
             ['git', '-C', cwd, 'status', '--porcelain'], capture_output=True, text=True, check=False
@@ -2359,9 +2332,9 @@ def _parse_worker_result(
             and (payload or {}).get('status') in ('IMPLEMENTED', _nochange.STATUS)
             and _classify_stream_failure(lines, ticket.get('_model'))[0] != 'infra'
         ):
-            moved = _commit_uncommitted_work(cwd, ticket)
-            if moved:
-                new_head = moved
+            message = str((payload or {}).get('commit_message') or '')
+            moved, failed = _commit_uncommitted_work(cwd, ticket, message)
+            new_head = moved or new_head
 
     if base_head and base_head != new_head:
         diff = subprocess.run(
@@ -2379,25 +2352,20 @@ def _parse_worker_result(
     error_kind, error_message = '', ''
     if changed:
         status, notes = 'IMPLEMENTED', marker_notes
-    elif marker_status == 'IMPLEMENTED':
-        # Worker reports done but produced NO commit — usually the ticket was already
-        # implemented (a no-op). Treat as done so dependents aren't stuck, but flag it
-        # loudly so a genuinely-silent failure isn't hidden behind a clean "done".
-        status = 'IMPLEMENTED'
-        notes = '⚠ no file changes — already implemented or no-op (verify)'
     elif why := _nochange.accepted(payload, lines, cwd, ticket.get('_model')):
         status, notes = _nochange.STATUS, f'Nothing to change: {why}'
     else:
         status = 'BLOCKED'
         # Honest status: a CLI-level failure (bad API key, overloaded, network) means the
         # agent never really ran — report THAT, not a generic "no changes produced".
-        error_kind, error_message = _classify_stream_failure(lines, ticket.get('_model'))
-        if error_kind == 'infra':
-            # Guard 3's path hint is about what the AGENT saw; on an infra failure the
-            # agent never ran, so the hint would be misleading noise. Skip it.
+        error_kind, error_message = _nochange.reason(lines, ticket.get('_model'), failed, cwd)
+        if error_kind:
+            # Guard 3's path hint is about what the AGENT saw; an infra failure or a hook's
+            # rejection is its own reason, and the hint would be noise. Skip it.
             notes = error_message
         else:
-            notes = marker_notes or 'no changes produced'
+            notes = _nochange.CLAIMED if marker_status == 'IMPLEMENTED' else marker_notes
+            notes = notes or 'no changes produced'
             # Guard 3: if the ticket referenced paths that don't exist, say so in the block
             # note instead of a generic "no changes" — turns a silent dead-end into a fix hint.
             _pn, _unresolved = _resolve_ticket_paths(ticket, cwd)
@@ -2508,6 +2476,7 @@ def _run_worker(
         **_gitident_mod.missing_identity_env(cwd),  # never `<login>@<hostname>`
         **(extra_env or {}),
     }
+    env = _worktree_home.env(env, cwd)  # the repo's node_modules/.bin: tools its hooks call
     ambient_flag = None
     system_prompt_append = None
     if BARE_WORKER == '1':
@@ -2644,11 +2613,12 @@ def _retry_blocked_ticket(
     # Retry 1: re-roll the agent loop on the WORKER's own model. _run_worker recomputes
     # base_head from current HEAD, so re-running on the same worktree is safe.
     print(
-        f'[varic-runner] Ticket {tid}: no changes produced — re-rolling the implementer '
-        f'once on its own model.',
+        f'[varic-runner] Ticket {tid}: {"rejected by the commit guard" if _nochange.refused(result) else "no changes produced"}'
+        ' — re-rolling the implementer once on its own model.',
         flush=True,
     )
-    _reset_tree()
+    if not _nochange.hook_rejected(result):  # a rejected commit's edits are the AI's to fix
+        _reset_tree()
     retry = _run_worker(
         ticket,
         agent_ctx,
@@ -2657,7 +2627,7 @@ def _retry_blocked_ticket(
         token,
         extra_env,
         worker_model,
-        context_pack=context_pack,
+        context_pack=_nochange.redo(result, context_pack),
         lessons=lessons,
         packs=packs,
         creds=creds,
@@ -2666,7 +2636,7 @@ def _retry_blocked_ticket(
         plan=plan,
     )
     attempts.append(retry)
-    if retry.status != 'BLOCKED':
+    if retry.status != 'BLOCKED' or retry.error_kind == 'infra':
         return _merge_retry_metrics(retry, attempts)
 
     # Retry 2: force the deterministic fast-path one-shot. This deliberately ignores the
@@ -2929,7 +2899,8 @@ def _fix_attempt(
     prompt = (
         f'Your change to ticket {tid} failed these automated checks:\n{fail_str}\n\n'
         'Fix them in this worktree. Re-read the files you modified.\n'
-        'Commit the fix: git add -A && git commit --amend --no-edit\n\n'
+        'Commit the fix: git add -A && git commit --amend --no-edit\n'
+        f'{_worktree_home.HOOK_RULE}\n\n'
         'Then print the RESULT block:\n'
         '<<<RESULT>>>\n'
         '{"status":"IMPLEMENTED","files":["path",...],"notes":"fixed"}\n'
@@ -2944,6 +2915,7 @@ def _fix_attempt(
         **_gitident_mod.missing_identity_env(cwd),
         **(extra_env or {}),
     }
+    env = _worktree_home.env(env, cwd)
     try:
         run_model(
             prompt=prompt,
@@ -2992,6 +2964,7 @@ def _rebase_with_review_model(
         **_gitident_mod.missing_identity_env(cwd),
         **(extra_env or {}),
     }
+    env = _worktree_home.env(env, cwd)
     # DISPATCH: `model` comes off the HARNESS (review_model), so calling the
     # Claude adapter directly would have run `claude --model gpt-…` with the
     # project's Anthropic env applied the moment RUNNABLE_RUNTIMES widened — the
@@ -3030,7 +3003,9 @@ def _patch_ticket_status(
     if turns is not None:
         payload['last_turns'] = turns
     if note is not None:
-        payload['last_run_note'] = note[:600]
+        payload['last_run_note'] = (
+            note if len(note) <= 600 else f'{note[:60]}…{note[-539:]}'
+        )  # a hook's error is at its end
     if review_note is not None:
         payload['review_note'] = review_note[:600]
     try:
@@ -3127,7 +3102,7 @@ def _implement_batch(
     chains = _group(list(tickets.keys()), tickets)
     single = len(ticket_ids) == 1
 
-    # Discriminator for the /tmp/varic-wt-{job_num}-{tid} worktree dirs. Was PARSED back out of
+    # Discriminator for the varic-wt-{job_num}-{tid} worktree dirs. Was PARSED back out of
     # the branch's last dash-segment — the job id only while the branch is named after the job.
     # A base-branch lane yielded the STREAM id, colliding across concurrent runs on that lane.
     job_num = str(first_job_id)
@@ -3263,7 +3238,12 @@ def _legacy_orchestrator_run(prompt: str, env: dict, cwd: str, creds: dict | Non
     run_model's claude/full_tools branch). Extracted so the dispatch is
     testable per-site (test_dispatch_sites.py)."""
     return run_model(
-        prompt=prompt, model=model, base_env=env, cwd=cwd, creds=creds, full_tools=True
+        prompt=prompt,
+        model=model,
+        base_env=_worktree_home.env(env, cwd),
+        cwd=cwd,
+        creds=creds,
+        full_tools=True,
     )
 
 
@@ -3429,9 +3409,10 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     cred_github_repo = creds.get('github_repo') or ''
     cred_default_branch = _creds.default_branch(creds)
 
-    # Create an isolated worktree for this run so two concurrent runs
-    # never share a working tree or git index (fixes S2).
-    worktree_path = f'/tmp/varic-worktree{os.getenv("VARIC_TAG", "")}-{first_job_id}'
+    # An isolated worktree per run (fixes S2), inside the repo: see worktree_home.
+    worktree_path = _worktree_home.path(
+        f'varic-worktree{os.getenv("VARIC_TAG", "")}-{first_job_id}'
+    )
     _git(['worktree', 'prune'], check=False)
     # `prune` only DEREGISTERS worktrees whose directory vanished. It cannot remove a
     # directory git never knew about — and that is the state that wedges a job forever:
@@ -3528,6 +3509,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     # Block git add -A from ever committing runner-injected artifacts into the customer's
     # PR. One call here covers this run worktree and every sub-worktree (shared common .git).
     _protect_worktree(worktree_path)
+    _worktree_home.prepare(worktree_path, fresh=True)  # the run's hook-setup snapshot
 
     # LOCAL delivery only: carry the user's ignored env files (.env / .env.local /
     # .env.<mode>.local) from their checkout into the worktree, so a build that needs the
@@ -3739,7 +3721,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
         _refresh_template_db()
 
     # Clean up the run worktree now that push/PR are done.
-    _git(['worktree', 'remove', worktree_path, '--force'], check=False)
+    _git(['worktree', 'remove', worktree_path, '--force', '--force'], check=False)
     _git(['worktree', 'prune'], check=False)
 
     # Release the per-run lock.
@@ -3890,6 +3872,7 @@ record_metric = _chaincontext_mod.record_metric
 
 _chainsteps_mod = _seam_module('chainsteps')
 land_ticket = _chainsteps_mod.land_ticket
+block_ticket = _chainsteps_mod.block_ticket
 prepare_ticket_workspace = _chainsteps_mod.prepare_ticket_workspace
 recall_lessons = _chainsteps_mod.recall_lessons
 review_passes = _chainsteps_mod.review_passes

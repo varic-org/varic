@@ -15,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import runner.main as main
+from runner.tests.test_worktree_home import forget_homes
 
 
 class _CellHarness(unittest.TestCase):
@@ -32,6 +33,7 @@ class _CellHarness(unittest.TestCase):
             p = mock.patch.object(main, name, value)
             p.start()
             self.addCleanup(p.stop)
+        self.addCleanup(forget_homes, os.getcwd())  # _run_cell's worktree home, off the cwd
 
     def _drive(self, data, batch_files=None, done=('T-1',)):
         """Returns (completion_payloads, implement_kwargs)."""

@@ -26,6 +26,7 @@ import unittest
 from unittest import mock
 
 import runner.main as main
+from runner.tests.test_worktree_home import forget_homes
 
 
 class TestLocalGuardIntegration(unittest.TestCase):
@@ -37,6 +38,7 @@ class TestLocalGuardIntegration(unittest.TestCase):
         os.environ['VARIC_RUN_DB'] = '0'
         os.environ['VARIC_ORCHESTRATOR'] = 'python'
         importlib.reload(main)
+        self.addCleanup(forget_homes, os.getcwd())  # _run_cell's worktree home, off the cwd
 
     def tearDown(self):
         for k, v in self._orig_env.items():

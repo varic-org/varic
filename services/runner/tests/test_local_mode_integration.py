@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 import runner.main as main
+from runner.tests.test_worktree_home import forget_homes
 
 
 def _git(cwd, *args):
@@ -67,6 +68,7 @@ class TestLocalModeIntegration(unittest.TestCase):
                 os.environ[k] = v
         importlib.reload(main)
         subprocess.run(['rm', '-rf', self.repo], check=False)
+        forget_homes(self.repo)
 
     def _run(self, creds, batch_done, make_commit=True):
         """Drive the real _run_cell. Returns (statuses POSTed, branch stamps, git argv seen)."""

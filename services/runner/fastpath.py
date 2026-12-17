@@ -267,11 +267,24 @@ def _run_fast_path(
             flush=True,
         )
         return None
-    main._git(['-C', cwd, 'add', '-A'], check=False)
+    if not main._git(['-C', cwd, 'status', '--porcelain'], check=False).stdout.strip():
+        print(
+            f'[varic-runner] Ticket {tid}: fast-path edits changed nothing → fallback.', flush=True
+        )
+        return None
+    base = main._git(['-C', cwd, 'rev-parse', 'HEAD'], check=False).stdout.strip()
     msg = main._pr_naming_mod.commit_message(ticket, ticket.get('agent') or 'fast-path')
-    main._git(['-C', cwd, 'commit', '-m', msg], check=False)
+    key = main._pr_naming_mod.ticket_key(ticket)
+    head, kind, hook, out = main._worktree_home.commit(cwd, [msg], key)
+    if not head:
+        # Never IMPLEMENTED over a refused commit: HEAD~1..HEAD would list the PREVIOUS
+        # commit's files. A hook's rejection is the AI's to fix ('agent'); else 'infra'.
+        kind, note = main._nochange.commit_failed(kind, hook, out)
+        print(f'[varic-runner] Ticket {tid}: fast-path commit failed — {note}', flush=True)
+        return main.WorkerResult(ticket=ticket, status='BLOCKED', files=[], notes=note,
+                                 metrics=metrics, error_kind=kind, error_message=note)  # fmt: skip
     changed = subprocess.run(
-        ['git', '-C', cwd, 'diff', '--name-only', 'HEAD~1', 'HEAD'],
+        ['git', '-C', cwd, 'diff', '--name-only', base, 'HEAD'],
         capture_output=True,
         text=True,
         check=False,

@@ -77,6 +77,23 @@ def enter(repo, name, host):
     if '/.varic/' not in (exclude.read_text() if exclude.exists() else ''):
         with exclude.open('a') as f:
             f.write('\n/.varic/\n')
+    _hooks(repo, tree)
+
+
+def _hooks(repo, tree):
+    """The repo's own git hooks run on the agent's commits as on a laptop. A hook manager
+    (husky) installed with a RELATIVE core.hooksPath writes its helper (`.husky/_`, gitignored)
+    only into the checkout, so a worktree has the branch's hooks but not the helper they run
+    through. Copy exactly those generated files in; the repo's config is never written.
+    The runner's twin: runner/worktree_home.prepare."""
+    rel = git(repo, 'config', '--file', str(repo / '.git' / 'config'), '--default', '',
+              'core.hooksPath')  # fmt: skip
+    if not rel or os.path.isabs(rel) or os.path.normpath(rel).startswith('..'):
+        return
+    made = git(repo, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', rel)
+    for name in filter(None, made.split('\0')):
+        tree.joinpath(name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo / name, tree / name, follow_symlinks=False)
 
 
 def leave(repo, name, host=''):

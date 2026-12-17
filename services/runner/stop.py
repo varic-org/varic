@@ -158,9 +158,9 @@ def settle(batch, shared, tid: str, ticket: dict, exc, cwd, pre_head, ticket_bra
         except Exception:  # noqa: BLE001 -- the note already went; the branch is a label
             print(f'[varic-runner] Warning: could not stamp branch on ticket {tid}', flush=True)
     main.record_metric(batch, tid, ticket, 'blocked', {'route': 'agent-loop'})
-    if ticket_wt and os.path.exists(ticket_wt):
+    if ticket_wt:
         # The sub-worktree goes; its branch stays, because the commits are on it.
-        main._git(['worktree', 'remove', ticket_wt, '--force'], check=False)
+        main._git(['worktree', 'remove', ticket_wt, '--force', '--force'], check=False)
 
 
 def only_interrupted(batch_result) -> bool:

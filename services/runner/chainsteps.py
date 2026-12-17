@@ -57,7 +57,11 @@ def prepare_ticket_workspace(batch, shared, tid: str):
         ticket_wt: str | None = None
     else:
         ticket_branch = f'{batch.branch}-t-{tid}'
-        ticket_wt = f'/tmp/varic-wt{os.getenv("VARIC_TAG", "")}-{batch.job_num}-{tid}'
+        # Beside the run worktree, in its home (worktree_home): hooks' tools resolve.
+        home = os.path.dirname(batch.worktree_path)
+        ticket_wt = os.path.join(
+            home, f'varic-wt{os.getenv("VARIC_TAG", "")}-{batch.job_num}-{tid}'
+        )
         wt = main._git(
             [
                 '-C',
@@ -87,6 +91,7 @@ def prepare_ticket_workspace(batch, shared, tid: str):
             )
             return None
         cwd = ticket_wt
+        main._worktree_home.prepare(cwd)  # the repo's hook helper: its own hooks run here
         # The injected rulebook lives only in the parent worktree (untracked +
         # excluded), so it is NOT in this sub-worktree's HEAD. Write it here too so
         # the worker can read it. Shares the common .git exclude → never committed.
@@ -370,11 +375,11 @@ def land_ticket(
     """
     if not batch.single and ticket_wt:
         with shared.merge_lock:
-            m = main._git(
-                ['-C', batch.worktree_path, 'merge', ticket_branch, '--no-edit'], check=False
-            )
-            if m.returncode != 0:
-                main._git(['-C', batch.worktree_path, 'merge', '--abort'], check=False)
+            # A hook refusing the merge is not a conflict: never the review model's to rebase.
+            merged, refused = main._worktree_home.merge(batch.worktree_path, ticket_branch)
+            if not merged:
+                rebased = False
+            if not merged and not refused:
                 print(
                     f'[varic-runner] Ticket {tid}: merge conflict — asking the review model to rebase.',
                     flush=True,
@@ -391,39 +396,37 @@ def land_ticket(
                     creds=batch.claude_creds,
                     effort=batch.review_effort,
                 )
+                refused = rebased and main._commit_guard.after_rebase(ticket, cwd, batch.branch)
+                rebased = rebased and not refused  # a rebase is a change too: checked again
                 if rebased:
-                    m2 = main._git(
-                        ['-C', batch.worktree_path, 'merge', ticket_branch, '--no-edit'],
-                        check=False,
-                    )
-                    if m2.returncode != 0:
-                        main._git(['-C', batch.worktree_path, 'merge', '--abort'], check=False)
-                        rebased = False
-                if not rebased:
-                    print(
-                        f'[varic-runner] Ticket {tid}: merge failed after rebase — blocking.',
-                        flush=True,
-                    )
-                    with shared.result_lock:
-                        shared.blocked_ids.append(tid)
-                    main._patch_ticket_status(
-                        tid,
-                        'blocked',
-                        batch.base_url,
-                        batch.headers,
-                        result.metrics.get('cost_usd'),
-                        result.metrics.get('turns'),
-                        note=f'⚠ Merge into {batch.branch} failed after rebase (conflict) — needs manual resolution.',
-                    )
-                    main.record_metric(batch, tid, ticket, 'blocked', result.metrics)
-                    main._git(['worktree', 'remove', ticket_wt, '--force'], check=False)
-                    main._git(
-                        ['-C', batch.worktree_path, 'branch', '-D', ticket_branch],
-                        check=False,
-                    )
-                    return False
+                    rebased, refused = main._worktree_home.merge(batch.worktree_path, ticket_branch)
+            if not merged and not rebased:
+                print(
+                    f'[varic-runner] Ticket {tid}: merge failed after rebase — blocking.',
+                    flush=True,
+                )
+                with shared.result_lock:
+                    shared.blocked_ids.append(tid)
+                main._patch_ticket_status(
+                    tid,
+                    'blocked',
+                    batch.base_url,
+                    batch.headers,
+                    result.metrics.get('cost_usd'),
+                    result.metrics.get('turns'),
+                    note=f'⚠ {refused}'
+                    if refused
+                    else f'⚠ Merge into {batch.branch} failed after rebase (conflict) — needs manual resolution.',
+                )
+                main.record_metric(batch, tid, ticket, 'blocked', result.metrics)
+                main._git(['worktree', 'remove', ticket_wt, '--force', '--force'], check=False)
+                main._git(
+                    ['-C', batch.worktree_path, 'branch', '-D', ticket_branch],
+                    check=False,
+                )
+                return False
             print(f'[varic-runner] Ticket {tid}: merged into {batch.branch}.', flush=True)
-        main._git(['worktree', 'remove', ticket_wt, '--force'], check=False)
+        main._git(['worktree', 'remove', ticket_wt, '--force', '--force'], check=False)
         main._git(['-C', batch.worktree_path, 'branch', '-D', ticket_branch], check=False)
 
     with shared.result_lock:
@@ -443,3 +446,42 @@ def land_ticket(
     )
     main.record_metric(batch, tid, ticket, 'done', result.metrics)
     return True
+
+
+def block_ticket(
+    batch, shared, tid: str, ticket: dict, result, ticket_wt, ticket_branch, cwd='', base=''
+) -> None:
+    """Report a BLOCKED ticket, take its commits back off the branch (`base`: the ticket's
+    original HEAD) and drop its sub-worktree and branch: after the worker's retry ladder, or
+    when `commit_guard` refuses the final change."""
+    print(f'[varic-runner] Ticket {tid}: BLOCKED — {result.notes}', flush=True)
+    with shared.result_lock:
+        shared.blocked_ids.append(tid)
+        shared.batch_errors[tid] = (
+            result.error_kind or 'agent',
+            result.error_message or result.notes or 'no changes produced',
+        )
+    # Infra failure: the structured message IS the note — never the
+    # misleading 'no changes produced — ticket path issue' (the agent
+    # never ran, so the path hint is noise).
+    note_src = result.error_message if result.error_kind == 'infra' else result.notes
+    blocked_note = (
+        note_src
+        if note_src and note_src.startswith('⚠')
+        else f'⚠ {note_src}'
+        if note_src
+        else '⚠ Blocked — no reason reported'
+    ) + main._commit_guard.take_back(cwd, base)
+    main._patch_ticket_status(
+        tid,
+        'blocked',
+        batch.base_url,
+        batch.headers,
+        result.metrics.get('cost_usd'),
+        result.metrics.get('turns'),
+        note=blocked_note,
+    )
+    main.record_metric(batch, tid, ticket, 'blocked', result.metrics)
+    if ticket_wt:  # even when its folder is gone: unlocks and deregisters it
+        main._git(['worktree', 'remove', ticket_wt, '--force', '--force'], check=False)
+        main._git(['-C', batch.worktree_path, 'branch', '-D', ticket_branch], check=False)

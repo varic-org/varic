@@ -94,7 +94,8 @@ async function retoken(ctx, sup, child, row, python, reread) {
 }
 
 // A deleted project's runner has stopped (django.js `projectDeleted`): what its killed ticket
-// left in the user's repository — /tmp/varic-worktree*, still registered there — is removed by
+// left in the user's repository — under /tmp/varic-worktrees-<repo>/ (older: /tmp/varic-worktree*),
+// still registered there — is removed by
 // the runner's own code, which is what knows which worktrees are its own; the user's folder
 // and the worktrees they made are not among them. The folder is the one the server named
 // before it forgot the project. Its environment is built FROM NOTHING, like the box agent's.
