@@ -116,6 +116,14 @@ class Lima:
     def names(self, prefix: str) -> list[str]:
         return [i['name'] for i in self.list() if i.get('name', '').startswith(prefix)]
 
+    def idle(self, prefix: str) -> list[str]:
+        """VMs whose name starts with `prefix` that are not running (stopped or broken)."""
+        return [
+            i['name']
+            for i in self.list()
+            if i.get('name', '').startswith(prefix) and i.get('status') != 'Running'
+        ]
+
     def running_copies(self) -> list[str]:
         return [
             i['name']

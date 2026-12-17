@@ -15,7 +15,7 @@ import unittest
 from setup_engine import vm_run
 from setup_engine.cage import BoxFault
 from setup_engine.tests.test_vm_template import FAKE
-from setup_engine.vm_template import Lima
+from setup_engine.vm_template import Lima, VmError
 
 
 class SetupVmTest(unittest.TestCase):
@@ -72,6 +72,26 @@ class SetupVmTest(unittest.TestCase):
         s = vm_run.SetupVm(Lima(limactl=os.path.join(self.d, 'none')), project_id=1, work_id=7)
         with self.assertRaises(BoxFault):
             s.machine(self.repo)
+
+    def test_a_vm_that_fails_to_boot_is_deleted_before_the_fault(self):
+        def fails(name):
+            raise VmError('boot failed')
+
+        self.lima.start = fails
+        with self.assertRaises(BoxFault):
+            vm_run.SetupVm(self.lima, project_id=1, work_id=7).machine(self.repo)
+        self.assertEqual(self.names(), [])
+
+    def test_a_new_setup_clears_its_projects_stopped_vms_and_nothing_else(self):
+        for name in ('varic-setup-p4-w77', 'varic-setup-p4-w78', 'varic-setup-p41-w1'):
+            self.lima.create(name)
+        self.lima.stop('varic-setup-p4-w78')
+        self.lima.stop('varic-setup-p41-w1')
+        self.run_setup(4, 5, verified=True)
+        self.assertEqual(self.run_setup(4, 79, verified=False), '')
+        self.assertEqual(
+            self.names(), ['varic-setup-p4-w77', 'varic-setup-p41-w1', 'varic-tpl-p4-w5']
+        )
 
     def test_names_are_plain_and_short(self):
         s = vm_run.SetupVm(self.lima, project_id='P/1', work_id='9f1c2e3d-aaaa-bbbb-cccc')

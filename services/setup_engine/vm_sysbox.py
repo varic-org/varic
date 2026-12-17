@@ -4,7 +4,7 @@ Most cloud servers (Ubuntu, no nested virtualisation) cannot run a VM at a usabl
 (`sysbox-runc`, installed by install_host_agent.sh) runs a container that behaves like a small
 VM: its own Docker daemon, root inside mapped to an unprivileged user outside, its own network
 namespace. It has the same surface as `vm_template.Lima`, so `vm_run.SetupVm` drives either:
-`create`, `ssh` (here `docker exec`), `save` (`docker commit`), `names`, `delete`.
+`create`, `ssh` (here `docker exec`), `save` (`docker commit`), `names`, `idle`, `delete`.
 
 **Measured on Ubuntu 24.04 with no /dev/kvm, Sysbox 0.7.2, 2026-12-17:** inner Docker ready
 in 1 s; the egress table blocks the outer gateway, LAN and metadata from the box and from its
@@ -67,6 +67,15 @@ class Sysbox:
         boxes = self._run('ps', '-a', '--format', '{{.Names}}', timeout=60).split()
         images = self._run('images', '--format', '{{.Repository}}', timeout=60).split()
         return sorted({n for n in boxes + images if n.startswith(prefix)})
+
+    def idle(self, prefix: str) -> list[str]:
+        """Boxes whose name starts with `prefix` that are not running: made but never started
+        (`docker run` failed), or ended."""
+        rows = self._run('ps', '-a', '--format', '{{.Names}} {{.State}}', timeout=60).splitlines()
+        return sorted(
+            n for n, _, state in (r.partition(' ') for r in rows)
+            if n.startswith(prefix) and state in ('created', 'exited', 'dead')
+        )  # fmt: skip
 
     # -- lifecycle ------------------------------------------------------------------------
     def _image(self) -> None:

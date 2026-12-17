@@ -14,6 +14,7 @@ import textwrap
 import unittest
 
 from setup_engine import vm_run
+from setup_engine.cage import BoxFault
 from setup_engine.vm_sysbox import DOCKERFILE, IMAGE, RUNTIME, Sysbox
 from setup_engine.vm_template import VmError
 
@@ -29,7 +30,8 @@ FAKE = textwrap.dedent(
     def save(): json.dump(st, open(db, 'w'))
     cmd, rest = args[0], args[1:]
     if cmd == 'ps':
-        print('\\n'.join(st['boxes']))
+        fmt = rest[rest.index('--format') + 1]
+        print('\\n'.join(f'{n} {s}' if 'State' in fmt else n for n, s in st['boxes'].items()))
     elif cmd == 'images':
         if '-q' in rest: print('abc' if rest[-1] in st['images'] else '')
         elif rest and not rest[0].startswith('-'):
@@ -40,11 +42,13 @@ FAKE = textwrap.dedent(
     elif cmd == 'run':
         name = rest[rest.index('--name') + 1]
         if rest[-1] not in st['images']: sys.exit('no such image')
+        if os.environ.get('FAKE_RUN_FAILS'):
+            st['boxes'][name] = 'created'; save(); sys.exit('failed to pre-register with sysbox-fs')
         st['boxes'][name] = 'running'; save()
     elif cmd == 'exec':
         if os.environ.get('FAKE_NO_DOCKERD') and 'info' in rest: sys.exit('no dockerd')
     elif cmd == 'stop':
-        st['boxes'][rest[0]] = 'stopped'; save()
+        st['boxes'][rest[0]] = 'exited'; save()
     elif cmd == 'commit':
         st['images'].append(rest[1]); save()
     elif cmd == 'rm':
@@ -66,9 +70,10 @@ class SysboxTest(unittest.TestCase):
         os.chmod(self.bin, 0o755)
         self.log = os.path.join(self.d, 'log')
         os.environ.update(FAKE_DB=os.path.join(self.d, 'db'), FAKE_LOG=self.log)
-        os.environ.pop('FAKE_NO_DOCKERD', None)
+        for flag in ('FAKE_NO_DOCKERD', 'FAKE_RUN_FAILS'):
+            os.environ.pop(flag, None)
+            self.addCleanup(os.environ.pop, flag, None)
         self.box = Sysbox(docker=self.bin)
-        self.addCleanup(lambda: os.environ.pop('FAKE_NO_DOCKERD', None))
 
     def ours(self):
         """Boxes and templates, not Varic's base image."""
@@ -134,6 +139,28 @@ class SysboxTest(unittest.TestCase):
             s.machine(repo)
             s.finish(verified=verified)
         self.assertEqual(self.ours(), ['varic-tpl-p5-w3'])
+
+    def test_a_box_docker_made_but_could_not_start_is_deleted_before_the_fault(self):
+        os.environ['FAKE_RUN_FAILS'] = '1'  # Ubuntu 26.04, sysbox-fs denied by AppArmor
+        repo = os.path.join(self.d, 'repo')
+        os.mkdir(repo)
+        with self.assertRaises(BoxFault):
+            vm_run.SetupVm(self.box, project_id=4, work_id=78).machine(repo)
+        self.assertEqual(self.ours(), [])
+
+    def test_a_new_setup_clears_its_projects_boxes_that_are_not_running(self):
+        self.box.create('varic-setup-p4-w77')
+        boxes = {'varic-setup-p4-w76': 'exited', 'varic-setup-p4-w78': 'created',
+                 'varic-setup-p41-w1': 'exited'}  # fmt: skip
+        db = json.load(open(os.environ['FAKE_DB']))
+        db['boxes'].update(boxes)
+        json.dump(db, open(os.environ['FAKE_DB'], 'w'))
+        repo = os.path.join(self.d, 'repo')
+        os.mkdir(repo)
+        s = vm_run.SetupVm(self.box, project_id=4, work_id=79)
+        s.machine(repo)
+        s.finish(verified=False)
+        self.assertEqual(self.ours(), ['varic-setup-p4-w77', 'varic-setup-p41-w1'])
 
 
 if __name__ == '__main__':

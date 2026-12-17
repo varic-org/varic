@@ -85,6 +85,7 @@ MISE_DIR="/opt/varic-host/mise"
 # Setup boxes (R855): Lima where /dev/kvm exists (setup_engine/vm_run.py finds it here), else
 # Sysbox under Docker. Neither: setup runs in the cage, as before.
 LIMA_DIR="/opt/varic-host/lima"
+APPARMOR_DIR="/etc/apparmor.d"
 WORKSPACE_ROOT_DEFAULT="/var/lib/varic-host/workspaces"
 # What the box warms up so a first capture is not also a 1.1G pull. A WARM CACHE STEP, not a
 # gate: with egress open the container pulls its own image if this was skipped.
@@ -377,7 +378,7 @@ setupbox_sysbox() {  # no KVM: Sysbox system containers under Docker
   fi
   if $SUDO docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw sysbox-runc \
     && dpkg-query -W -f='${Version}' sysbox-ce 2>/dev/null | grep -q "^$SYSBOX_VERSION"; then
-    ok "sysbox $SYSBOX_VERSION"; return 0
+    ok "sysbox $SYSBOX_VERSION"; sysbox_fuse_apparmor; return
   fi
   # Installing Sysbox restarts Docker, which would end every running container on this box.
   if [ -n "$($SUDO docker ps -q 2>/dev/null)" ]; then
@@ -395,7 +396,30 @@ setupbox_sysbox() {  # no KVM: Sysbox system containers under Docker
   rm -rf "$tmp"
   $SUDO docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw sysbox-runc \
     || { bad "Sysbox installed but Docker does not list sysbox-runc"; return 1; }
+  sysbox_fuse_apparmor
   ok "setup runs in a fresh Sysbox container per run (sysbox $SYSBOX_VERSION)"
+}
+
+# Ubuntu 25.04+ ships an AppArmor profile for fusermount3 that allows FUSE mounts only under
+# $HOME, /mnt, /media, /run/user and /tmp, so sysbox-fs's mount under /var/lib/sysboxfs is
+# denied and no box starts ("failed to pre-register with sysbox-fs", Ubuntu 26.04, 2026-12-17).
+# The profile includes local/fusermount3: add the two rules there, keep any other lines, and
+# reload the profile only when a rule was missing. No Docker restart.
+sysbox_fuse_apparmor() {
+  local f="$APPARMOR_DIR/local/fusermount3" rule added=0
+  [ -e "$APPARMOR_DIR/fusermount3" ] || return 0
+  $SUDO mkdir -p "$APPARMOR_DIR/local"
+  for rule in 'mount fstype=fuse options=(nosuid,nodev) options in (ro,rw) -> /var/lib/sysboxfs/**/,' \
+    'umount /var/lib/sysboxfs/**/,'; do
+    $SUDO grep -qxF "$rule" "$f" 2>/dev/null && continue
+    if [ "$added" = 0 ] && [ -s "$f" ] && [ -n "$($SUDO tail -c1 "$f")" ]; then
+      echo | $SUDO tee -a "$f" >/dev/null
+    fi
+    printf '%s\n' "$rule" | $SUDO tee -a "$f" >/dev/null; added=1
+  done
+  [ "$added" = 1 ] || return 0
+  $SUDO apparmor_parser -r "$APPARMOR_DIR/fusermount3" || { bad "AppArmor did not reload fusermount3"; return 1; }
+  ok "AppArmor lets sysbox-fs mount under /var/lib/sysboxfs"
 }
 
 # ── agent: the venv and the wheel ─────────────────────────────────────────────

@@ -90,7 +90,7 @@ def template_prefix(project_id) -> str:
 
 class SetupVm:
     def __init__(self, box, *, project_id, work_id):
-        #: `vm_template.Lima` or `vm_sysbox.Sysbox`: the same five calls.
+        #: `vm_template.Lima` or `vm_sysbox.Sysbox`: the same six calls.
         self.box = box
         self.project_id = project_id
         work = _slug(work_id)
@@ -103,7 +103,12 @@ class SetupVm:
         try:
             if not self.made:
                 self._forget(self.name)  # left by a worker that died mid-run
-                self.box.create(self.name)
+                self._prune()
+                try:
+                    self.box.create(self.name)
+                except VmError:
+                    self._forget(self.name)  # docker can make a box it then cannot start
+                    raise
                 self.made = True
             ssh = self.box.ssh(self.name)
         except VmError as exc:
@@ -128,6 +133,18 @@ class SetupVm:
             log.warning('setup VM %s was not saved as a template: %s', self.name, exc)
         self._forget(self.name)
         return saved
+
+    def _prune(self) -> None:
+        """Delete this project's setup boxes that are not running: left by a run that failed.
+        The server runs one setup per project at a time, but a worker that lost its lease may
+        still be running the last one, so a running box is left alone."""
+        try:
+            stale = self.box.idle(f'{SETUP_PREFIX}p{_slug(self.project_id)}-w')
+        except VmError as exc:
+            log.warning('old setup VMs could not be listed: %s', exc)
+            return
+        for name in stale:
+            self._forget(name)
 
     def _forget(self, name: str) -> None:
         try:
