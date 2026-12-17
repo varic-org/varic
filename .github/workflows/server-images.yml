@@ -124,6 +124,11 @@ jobs:
           DESKTOP_RELEASES_URL: ${{ vars.VARIC_LANE_PRODUCTION_OTA_BASE || vars.VARIC_LANE_UAT_OTA_BASE }}
         run: |
           set -euo pipefail
+          # Empty means every server on this image shows no downloads on /download.
+          if [ "$PUSH" = true ] && [ -z "$DESKTOP_RELEASES_URL" ]; then
+            echo "::error::DESKTOP_RELEASES_URL is empty: set the VARIC_LANE_PRODUCTION_OTA_BASE repository variable."
+            exit 1
+          fi
           out=(); [ "$PUSH" = true ] && out=(--push)
           {
             echo "### Server images $VERSION ($([ "$PUSH" = true ] && echo pushed || echo built, not pushed))"
