@@ -74,6 +74,8 @@ from setup_engine.local import IDLE_S
 from setup_engine.tracked_guard import open_within as _open_within
 
 log = logging.getLogger(__name__)
+#: What a command that ran out of time reports, as `timeout(1)` does.
+TIMED_OUT_EXIT = 124
 
 #: The container CLI and the kill-switch, by name. Both are read through `setup_core.flag`
 #: so Django's advertisement and this constructor's refusal cannot disagree.
@@ -352,6 +354,11 @@ class CageMachine:
                 idle_s=IDLE_S,
             )
             if done.get('timed_out'):
+                # docker's `exec` client exits 0 when it is ended, so a 300 s pip install that
+                # was cut off read as "ok" and counted as progress (ttyu, 2026-12-16): a command
+                # that did not finish never reports success.
+                if not done.get('exit_code'):
+                    done['exit_code'] = TIMED_OUT_EXIT
                 ended = self._end(self._fg)
                 done['output'] += '\nin the sandbox ' + (
                     'it was ended' if ended else 'it could not be ended and may still be running'

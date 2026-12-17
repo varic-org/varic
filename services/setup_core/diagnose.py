@@ -103,9 +103,13 @@ def _docker_df(probe) -> tuple[float, float]:
     return used, reclaimable
 
 
-def _free(probe) -> tuple[str, str]:
-    """`(free, mount)` for the filesystem the command ran on, from `df -k .`, or ('', '')."""
-    lines = [ln.split() for ln in (probe(['df', '-k', '.']) or '').splitlines()[1:] if ln.strip()]
+#: The path an out-of-space error names (`[Errno 28] No space left on device: '/x/y'`).
+_FULL_PATH = re.compile(r"No space left on device: '(/[^']+)'")
+
+
+def _free(probe, where: str = '.') -> tuple[str, str]:
+    """`(free, mount)` for the filesystem at `where`, from `df -k`, or ('', '')."""
+    lines = [ln.split() for ln in (probe(['df', '-k', where]) or '').splitlines()[1:] if ln.strip()]
     if not lines or len(lines[-1]) < 6:
         return '', ''
     row = lines[-1]
@@ -140,7 +144,12 @@ def _disk(argv, output, probe) -> dict:
             'message': f"Out of disk space: Docker's disk is full, so `{step}` could not write.",
             'action': action,
         }
-    free, mount = _free(probe)
+    # The disk that filled, when the error names it: a cage's HOME is its own 1 GB tmpfs, and
+    # `df .` there said "40 GB free on /work/app" about a pip install that filled HOME.
+    named = _FULL_PATH.search(output)
+    free, mount = _free(probe, os.path.dirname(named.group(1))) if named else ('', '')
+    if not free:
+        free, mount = _free(probe)
     need = _NEED.search(output)
     if free and need:
         message = f'Out of disk space: {free} free on {mount}, needs ~{need.group(1)}.'

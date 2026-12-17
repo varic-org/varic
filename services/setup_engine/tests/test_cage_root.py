@@ -110,3 +110,14 @@ class CageRootTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WallOutlastsAConversationTest(unittest.TestCase):
+    def test_the_container_outlives_a_full_message_and_the_idle_wait_after_it(self):
+        """At 1800 s the container died at minute 30 while #1211 lets a message run 60: ttyu's
+        services and its end check went with it (2026-12-16)."""
+        from setup_engine import budget, conversation
+
+        self.assertGreaterEqual(
+            container.CONTAINER_WALL_S, 2 * budget.RUN_BUDGET_S + conversation.IDLE_S
+        )

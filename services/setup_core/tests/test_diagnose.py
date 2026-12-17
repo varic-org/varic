@@ -144,6 +144,16 @@ class DiskFullTest(unittest.TestCase):
         d = diagnose(['pnpm', 'install'], 1, out, probe_with({'df -k': DF_K}))
         self.assertIn('1.8 GB free on /System/Volumes/Data, needs ~2.4 GB', d['message'])
 
+    def test_the_disk_the_error_names_is_the_one_measured(self):
+        """A cage's HOME is its own 1 GB tmpfs: `df .` measured the project's disk and said
+        40 GB were free about a pip install that had filled HOME (ttyu, 2026-12-16)."""
+        home = 'Filesystem 1K-blocks Used Available Use% Mounted on\ntmpfs 1048576 1048576 0 100% /tmp/home\n'
+        out = "ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device: '/tmp/home/.local/lib/x.so'\n"
+        probe = probe_with({'df -k /tmp/home/.local/lib': home, 'df -k .': DF_K})
+        d = diagnose(['pip3', 'install', '-r', 'requirements.txt'], 1, out, probe)
+        self.assertEqual(d['cls'], 'disk_full')
+        self.assertIn('0.0 GB free on /tmp/home', d['message'])
+
 
 class PortInUseTest(unittest.TestCase):
     def test_each_spelling_names_the_port(self):

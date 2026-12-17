@@ -80,7 +80,13 @@ ALLOWED_STDLIB = {
     'typing',
     'unittest',
     'urllib',
+    'base64',
+    'io',
+    'zipfile',
 }
+# `base64`, `io` and `zipfile` were added for `predicates_login_box.py` (2026-12-16, R852): a
+# box's `login_ok` runs inside the setup container, so the stdlib-only sign-in modules travel
+# there as a zip in memory. Stdlib; they only pack bytes.
 # `inspect` was added for `test_capture.py` (2026-09-16): R373 is asserted by checking that
 # `capture.replay` has no `plan_fn` parameter, which reads the signature rather than trusting a
 # comment. Test-only, stdlib, read-only.

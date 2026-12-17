@@ -70,6 +70,27 @@ class TimeoutKillsTheMarkedCommandTest(unittest.TestCase):
         self.assertIn('could not be ended', out['output'])
 
 
+class TimedOutIsNeverSuccessTest(unittest.TestCase):
+    def test_an_exec_client_that_exits_0_when_ended_still_reports_a_failure(self):
+        def run_once(argv, **kw):
+            return {'exit_code': 0, 'timed_out': True, 'output': '', 'stalled': ''}
+
+        def fake(argv, **kw):
+            return subprocess.CompletedProcess(argv, 0, stdout='0\n', stderr='')
+
+        with mock.patch.dict(os.environ, _ENV), tempfile.TemporaryDirectory() as d:
+            m = _cage(d)
+            m._started = True
+            with (
+                mock.patch.object(setup_cage.proc, 'run_once', run_once),
+                mock.patch.object(setup_cage.subprocess, 'run', fake),
+            ):
+                out = m.run(
+                    ['pip', 'install', '-r', 'requirements.txt'], cwd='/work/app', timeout_s=1
+                )
+        self.assertEqual(out['exit_code'], setup_cage.TIMED_OUT_EXIT)
+
+
 def _live_runtime() -> str:
     for rt in ('docker', 'podman'):
         if shutil.which(rt):

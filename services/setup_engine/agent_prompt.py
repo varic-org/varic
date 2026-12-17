@@ -315,6 +315,7 @@ def task_prompt(
     deploy: str = '',
     branch: str = '',
     image: bool = False,
+    vm: bool = False,
 ) -> str:
     """The first turn's instruction: where the project is, where commands land, and what the
     person said -- their note, and the commands they have now said yes to."""
@@ -323,7 +324,11 @@ def task_prompt(
         'the setup-result block. This is a fresh copy of the repository: nothing is '
         'installed yet, which is exactly the situation the runbook must cover.'
     )
-    if contained:
+    if vm:
+        from setup_engine.agent_prompt_vm import IN_VM
+
+        prompt += IN_VM
+    elif contained:
         prompt += (
             '\n\nCommands run INSIDE a container, and varic asks your `http_ok` url from '
             'inside that same container, so `http://localhost:PORT/` is right. Still start '

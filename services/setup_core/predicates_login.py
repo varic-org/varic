@@ -110,8 +110,46 @@ class _OwnHost(http.cookiejar.DefaultCookiePolicy):
         return self._own(domain, request) or super().domain_return_ok(domain, request)
 
 
-def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, str]:
-    """`(passed, detail, partial_why)`."""
+def why_unanswered(exc: BaseException) -> str:
+    """How a request failed, in the words that say what to fix: `URLError` alone hid whether
+    the port was refused, the name did not resolve or the read timed out."""
+    reason = getattr(exc, 'reason', None) or exc
+    said = str(reason).strip()
+    return (
+        f'{type(exc).__name__}: {said}'
+        if said and said != type(exc).__name__
+        else type(exc).__name__
+    )
+
+
+def _in_the_box(pred, fetch) -> tuple[bool, str, str]:
+    """The box's own probe asks, INSIDE the container: `localhost` from this process is the
+    host's, where a caged app is not published -- the check failed with URLError while the
+    page answered 200 in the container. No redirects are followed there, so a 3xx from the app
+    url (to its login) is it answering."""
+    from setup_core.predicates import Unanswered
+
+    try:
+        if pred.app_url:
+            status, _ = fetch(pred.app_url, pred.timeout_s)
+            if status >= 400:
+                return False, f'the app at {pred.app_url} answered {status}', ''
+        if pred.login_url:
+            status, _ = fetch(pred.login_url, pred.timeout_s)
+            if status != 200:
+                return False, f'{pred.login_url} answered {status}, not the login page', ''
+    except Unanswered as exc:
+        where = pred.login_url or pred.app_url or pred.api_login_url
+        return False, f'{where} did not answer ({exc})', ''
+    where = pred.login_url or pred.api_login_url
+    return True, f'{where} answered ({ON_THE_BOX})', ON_THE_BOX
+
+
+def login_ok(
+    pred, env: dict, *, contained: bool = False, fetch=None, run=None
+) -> tuple[bool, str, str]:
+    """`(passed, detail, partial_why)`. `fetch` is the box's in-container probe
+    (`predicates.evaluate`); with it, only the pages are checked, from inside the box."""
     user = str(env.get(pred.user_env or USER_ENV) or '')
     password = str(env.get(pred.pass_env or PASS_ENV) or '')
     if not user or not password:
@@ -123,6 +161,16 @@ def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, st
             ),
             '',
         )
+    if contained and run is not None:
+        # The whole sign-in, inside the container (`predicates_login_box`); an image with no
+        # python3 to run it falls back to checking the login page.
+        from setup_core import predicates_login_box
+
+        got = predicates_login_box.sign_in(pred, run)
+        if got is not None:
+            return got
+    if contained and fetch is not None:
+        return _in_the_box(pred, fetch)
     jar = http.cookiejar.CookieJar(policy=_OwnHost())
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
@@ -191,7 +239,7 @@ def login_ok(pred, env: dict, *, contained: bool = False) -> tuple[bool, str, st
         status, page = get(pred.then_url, None, auth)
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         where = pred.login_url or pred.api_login_url
-        return False, f'{where} did not answer ({type(exc).__name__})', ''
+        return False, f'{where} did not answer ({why_unanswered(exc)})', ''
     if status != 200 and not has_password_field(page):
         # Signed in and sent somewhere that does not answer: the page is at fault, not the login.
         on = landed['url'] if landed['url'] and landed['url'] != pred.then_url else ''

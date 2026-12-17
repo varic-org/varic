@@ -299,6 +299,7 @@ class Conversation:
             branch=branch,
             env=self.env,
             image=self.chosen is not None,
+            vm=getattr(self.machine, 'plane', '') == 'vm',
         )
         if self.resumed_from:
             prompt += (

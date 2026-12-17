@@ -214,3 +214,49 @@ class DownloadWithPython3Test(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InstallSaysWhyTest(unittest.TestCase):
+    """A conda-forge install that fails says what it printed, and gets one more try: ttyu's
+    run (2026-12-16) said "installing postgresql failed (above)" six times with nothing above
+    it, and the same install worked the next minute."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        os.makedirs(os.path.join(self.dir, 'bin'))
+        self.mm = os.path.join(self.dir, 'bin', 'micromamba')
+
+    def install(self, body):
+        with open(self.mm, 'w') as fh:
+            fh.write('#!/bin/sh\n' + body)
+        os.chmod(self.mm, 0o755)
+        fns = subprocess.run(
+            ['sed', '-n', '/^die()/p;/^say()/p;/^arch()/,/^}/p;/^install_pkg()/,/^}/p',
+             container.SERVICE_SH], capture_output=True, text=True,
+        ).stdout  # fmt: skip
+        script = f'ROOT={self.dir}; MM={self.mm}\n{fns}\ninstall_pkg pg postgresql'
+        return subprocess.run(['/bin/sh', '-c', script], capture_output=True, text=True)
+
+    def test_a_failure_names_what_the_install_said(self):
+        done = self.install(
+            'echo "critical libmamba Download error (28) Timeout was reached"\nexit 1\n'
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('Timeout was reached', done.stderr)
+        self.assertIn('trying once more', done.stderr)
+
+    def test_a_second_try_that_works_is_a_success(self):
+        flag = os.path.join(self.dir, 'tried')
+        done = self.install(
+            f'[ -f {flag} ] || {{ touch {flag}; echo flaky; exit 1; }}\n'
+            'while [ "$1" != -p ]; do shift; done; mkdir -p "$2/lib"\n'
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, 'pg', '.varic-ok')))
+
+    def test_the_package_cache_is_never_on_the_project_disk(self):
+        """$TMPDIR is the project's bind mount in the cage; a Mac's disk there cannot hold
+        ncurses' case-twin terminfo files, so linking postgres failed every time."""
+        with open(container.SERVICE_SH) as fh:
+            self.assertIn('cache="/tmp/varic-mamba"', fh.read())

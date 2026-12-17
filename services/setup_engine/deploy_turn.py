@@ -46,7 +46,9 @@ def facts(conv) -> tuple:
     ev, machine, branch = _of(conv)
     deploy = policy.facts_block(ev, machine) if ev is not None else ''
     found = getattr(conv, 'compose_apps', [])
-    contained = getattr(conv, '_machine_spec', None) is not None
+    spec = getattr(conv, '_machine_spec', None)
+    # A VM runs the compose file itself, so its facts are the laptop's, not the cage's.
+    contained = spec is not None and getattr(spec, 'plane', '') != 'vm'
     apps = compose_app.facts_block(found, contained=contained)
     where = found[0].service if found and not contained else ''
     root = getattr(conv, 'read_root', '')

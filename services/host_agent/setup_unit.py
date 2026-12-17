@@ -182,7 +182,15 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
     built: dict = {}
     image = work.get('image') or cfg.image or container.DEFAULT_IMAGE
 
+    from setup_engine import vm
+
+    in_vm = vm.configured()  # VARIC_SETUP_VM_SSH: a VM with Docker (R855)
+
     def machine(path, runtimes=None, chosen=None):
+        if in_vm:
+            built['machine'] = vm.from_env(path, env=dict(cred.get('app_env') or {}))
+            built['machine'].start_container()
+            return built['machine']
         # `chosen`: the repository's own image (`image_turn`), at its own root, as Varic's user.
         built['machine'] = cage.CageMachine(
             path,
@@ -230,6 +238,9 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
 
         allowed = str(work.get('repo_image') or '')
         ctx = image_turn.ImageCtx(work['project_id'], runtime, allowed, user) if runtime else None
+        machine.plane = 'vm' if in_vm else 'cage'
+        if in_vm:  # the repository's own compose builds its images inside the VM
+            ctx = None
 
         conv = built['conv'] = conversation.Conversation(
             workspace,
@@ -244,7 +255,9 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
             save_secret=pipe.secret,
             reload_env=lambda: dict(client.credential(work_id).get('app_env') or {}),
             autonomy=str(work.get('autonomy') or 'manual'),
-            runtimes=store_config(cfg, 'cage', image=image, runtime=runtime, user=user),
+            runtimes=None
+            if in_vm
+            else store_config(cfg, 'cage', image=image, runtime=runtime, user=user),
             prior_runtimes=dict(work.get('prior_runtimes') or {}),
             branch=branch,
             image=ctx,

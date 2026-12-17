@@ -147,7 +147,8 @@ class CageRuntimesTest(unittest.TestCase):
         path_sh = next(a for a in ran if 'corepack' in ' '.join(a))
         self.assertTrue(
             path_sh[5].startswith(
-                'PATH="/opt/varic/runtimes/mise/installs/node/18.20.8/bin:$PATH"; '
+                'PATH="/opt/varic/runtimes/mise/installs/node/18.20.8/bin:'
+                f'{setup_cage.WORKDIR}/.varic-scratch/py/bin:$PATH"; '
             )
         )
         exec_argv = machine._exec_argv(['node', '-v'], cwd='/work/app')

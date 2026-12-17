@@ -169,3 +169,142 @@ class FormErrorTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InTheBoxTest(unittest.TestCase):
+    """A caged app is on the CONTAINER's localhost: the check must ask through the box's probe,
+    never this process's urllib (a real run: URLError while the page answered 200 inside)."""
+
+    def _pred(self, **kw):
+        return Predicate.from_dict(
+            {
+                'kind': 'login_ok',
+                'login_url': 'http://localhost:8000/accounts/login/',
+                'then_url': 'http://localhost:8000/',
+                'contains': 'Inbox',
+                **kw,
+            }
+        )
+
+    def test_the_login_page_is_asked_for_inside_the_box(self):
+        asked = []
+
+        def fetch(url, timeout_s):
+            asked.append(url)
+            return 200, '<form method="post"><input type="password" name="password"></form>'
+
+        ok, details = predicates.evaluate_all([self._pred()], wait_s=0, env=ENV, fetch=fetch)
+        self.assertTrue(ok, details)
+        self.assertEqual(asked, ['http://localhost:8000/accounts/login/'])
+
+    def test_a_redirect_from_the_app_url_is_it_answering(self):
+        def fetch(url, timeout_s):
+            return (302, '') if url.endswith(':8000/') else (200, '')
+
+        pred = self._pred(app_url='http://localhost:8000/')
+        ok, details = predicates.evaluate_all([pred], wait_s=0, env=ENV, fetch=fetch)
+        self.assertTrue(ok, details)
+
+    def test_nothing_answering_inside_says_so(self):
+        def fetch(url, timeout_s):
+            raise predicates.Unanswered('nothing answered inside the sandbox')
+
+        ok, details = predicates.evaluate_all([self._pred()], wait_s=0, env=ENV, fetch=fetch)
+        self.assertFalse(ok)
+        self.assertIn('nothing answered inside the sandbox', details[0]['detail'])
+
+
+class WhyUnansweredTest(unittest.TestCase):
+    def test_the_reason_is_named_not_only_the_class(self):
+        import urllib.error
+
+        from setup_core.predicates_login import why_unanswered
+
+        said = why_unanswered(
+            urllib.error.URLError(ConnectionRefusedError(61, 'Connection refused'))
+        )
+        self.assertIn('URLError', said)
+        self.assertIn('Connection refused', said)
+
+    def test_a_refused_port_says_refused(self):
+        pred = Predicate.from_dict(
+            {
+                'kind': 'login_ok',
+                'login_url': 'http://127.0.0.1:9/login/',
+                'then_url': 'http://127.0.0.1:9/',
+                'contains': 'x',
+            }
+        )
+        _, details = predicates.evaluate_all([pred], wait_s=0, env=ENV)
+        self.assertIn('refused', details[0]['detail'].lower())
+
+
+class SignInInsideTheBoxTest(_Served, unittest.TestCase):
+    """The whole sign-in runs in the container's python3 (`predicates_login_box`): here a real
+    python3 subprocess stands in for the container, against the fake Django app."""
+
+    def _inside(self, env):
+        import os
+        import subprocess
+
+        ran = []
+
+        def run(argv, timeout_s):
+            ran.append(argv)
+            done = subprocess.run(
+                argv, capture_output=True, text=True, timeout=timeout_s,
+                env={'PATH': os.environ['PATH'], **env}, cwd='/',
+            )  # fmt: skip
+            return done.returncode, done.stdout + done.stderr
+
+        return run, ran
+
+    def _box(self, base, env, run):
+        pred = Predicate.from_dict(
+            {
+                'kind': 'login_ok',
+                'login_url': f'{base}/admin/login/?next=/admin/',
+                'then_url': f'{base}/admin/',
+                'contains': 'Site administration',
+            }
+        )
+
+        def fetch(url, timeout_s):
+            raise AssertionError('the page-only probe is not used when the sign-in can run')
+
+        ok, details = predicates.evaluate_all([pred], wait_s=0, fetch=fetch, env=env, run=run)
+        return ok, details[0]['detail']
+
+    def test_it_signs_in_from_inside_and_proves_the_page_past_the_login(self):
+        base = self._serve()
+        run, ran = self._inside(ENV)
+        passed, detail = self._box(base, ENV, run)
+        self.assertTrue(passed, detail)
+        self.assertIn('signed in as the test login', detail)
+        # The login is read from the container's own environment, never put on a command line.
+        self.assertNotIn(ENV['SETUP_TEST_PASSWORD'], ' '.join(ran[0]))
+
+    def test_a_wrong_password_inside_fails_as_a_refused_sign_in(self):
+        base = self._serve()
+        bad = {**ENV, 'SETUP_TEST_PASSWORD': 'wrong'}
+        run, _ = self._inside(bad)
+        passed, detail = self._box(base, bad, run)
+        self.assertFalse(passed)
+        self.assertIn('refused the test login', detail)
+
+    def test_no_python3_in_the_image_falls_back_to_the_login_page(self):
+        base = self._serve()
+
+        def run(argv, timeout_s):
+            return 127, 'sh: python3: not found'
+
+        pred = Predicate.from_dict(
+            {'kind': 'login_ok', 'login_url': f'{base}/admin/login/', 'then_url': f'{base}/admin/',
+             'contains': 'x'}
+        )  # fmt: skip
+        passed, details = predicates.evaluate_all(
+            [pred], wait_s=0, fetch=lambda u, t: (200, ''), env=ENV, run=run
+        )
+        detail = details[0]['detail']
+        self.assertTrue(passed)
+        self.assertIn('checked the login page only', detail)

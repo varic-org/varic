@@ -75,6 +75,7 @@ class SecretsNeverReachTheHostCommandLineTest(unittest.TestCase):
                 'TMPDIR',
                 'GOTMPDIR',
                 'PIP_CACHE_DIR',
+                'PYTHONUSERBASE',
                 'UV_CACHE_DIR',
                 'COREPACK_ENABLE_DOWNLOAD_PROMPT',
                 'npm_config_cache',

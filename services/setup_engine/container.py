@@ -58,12 +58,24 @@ def scratch(root: str) -> tuple:
     return f'{root}/.varic-scratch/tmp', f'{root}/.varic-scratch/cache'
 
 
+def py_user(root: str) -> str:
+    """`pip install` with no venv goes to the user site, which is under HOME: the 1 GB tmpfs.
+    ttyu's requirements filled it at 727 MB and the run failed `disk_full` (2026-12-16), so the
+    user site is on the project's disk beside TMPDIR, and its `bin` is on PATH."""
+    return f'{root}/.varic-scratch/py'
+
+
 EXEC_TMP, DISK_CACHE = scratch(WORKDIR)
 #: npm's cache, explicitly OFF the read-only root and on the /tmp tmpfs, so it is writable
 #: during the run and gone the moment the container stops.
 NPM_CACHE = '/tmp/npmcache'
-#: Wall clock for the whole container, independent of any one command's timeout.
-CONTAINER_WALL_S = 1800
+#: Wall clock for the whole container, independent of any one command's timeout: only the
+#: backstop for a box agent that died without closing it (`--rm` and the startup sweep are
+#: the cleanup). It must outlast a whole conversation -- messages of up to an hour each
+#: (`budget.RUN_BUDGET_S`), a pause after 30 idle minutes. At 1800 s ttyu's container (and
+#: every service in it) was gone at minute 30 and the end check died as a box fault
+#: (2026-12-16).
+CONTAINER_WALL_S = 6 * 3600
 #: What the container may spend when the box's memory is unknown. A measured box gives the
 #: setup container all of its memory but `RESERVE_MB` (`memory_limit`). See the docstring:
 #: enforced under rootful docker, ignored under rootless podman + cgroupfs, and never the
@@ -243,6 +255,8 @@ def run_argv(
         '--env',
         f'PIP_CACHE_DIR={cache}/pip',
         '--env',
+        f'PYTHONUSERBASE={py_user(root)}',
+        '--env',
         f'UV_CACHE_DIR={cache}/uv',
         '--env',
         'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',
@@ -358,7 +372,7 @@ def exec_path(rt_bin: str, name: str, prefix=(), root: str = WORKDIR) -> str:
     them first, so `corepack enable` writes pnpm/yarn shims for the store's Node."""
     with open(SERVICE_SH, encoding='utf-8') as fh:
         helper = fh.read()
-    lead = ':'.join(prefix)
+    lead = ':'.join((*prefix, f'{py_user(root)}/bin'))
     script = f'PATH="{lead}:$PATH"; {PATH_SH}' if lead else PATH_SH
     got = subprocess.run(
         [rt_bin, 'exec', name, 'sh', '-c', script, 'sh', BIN_DIR, helper, scratch(root)[0]],

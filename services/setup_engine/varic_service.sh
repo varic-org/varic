@@ -74,13 +74,26 @@ install_pkg() { # name conda-spec
   fi
   # The package cache sits on /tmp (noexec does not matter to a cache) and goes afterwards:
   # HOME is a size-capped tmpfs and the cache alone is the size of the install.
-  cache="${TMPDIR:-/tmp}/varic-mamba"
+  # Not $TMPDIR: in the cage that is on the project's bind mount, and on a Mac's
+  # case-insensitive disk ncurses' terminfo (`2621a` beside `2621A`) cannot be linked, so every
+  # postgres install failed there (ttyu, 2026-12-16).
+  cache="/tmp/varic-mamba"
   say "installing $2 from conda-forge"
-  if ! MAMBA_ROOT_PREFIX="$cache" CONDA_PKGS_DIRS="$cache/pkgs" XDG_CACHE_HOME="$cache/xdg" \
-      "$MM" create -y -q -p "$ROOT/$1" -c conda-forge --override-channels "$2" >&2; then
+  # Twice: a conda-forge download fails now and then and works on the next try (measured on
+  # ttyu, 2026-12-16). `-q` printed nothing on failure, so "failed (above)" had nothing above
+  # it: the install's own last lines are what the agent and the person read.
+  log="$ROOT/$1-install.log"
+  for try in 1 2; do
+    rm -rf "$ROOT/$1"
+    if MAMBA_ROOT_PREFIX="$cache" CONDA_PKGS_DIRS="$cache/pkgs" XDG_CACHE_HOME="$cache/xdg" \
+        "$MM" create -y -p "$ROOT/$1" -c conda-forge --override-channels "$2" >"$log" 2>&1; then
+      break
+    fi
+    [ "$try" = 2 ] || { say "installing $2 failed; trying once more"; continue; }
     rm -rf "$cache" "$ROOT/$1"
-    die "installing $2 failed (above)"
-  fi
+    die "installing $2 failed: $(tail -n 15 "$log")"
+  done
+  rm -f "$log"
   rm -rf "$cache" "$ROOT/$1/include"
   find "$ROOT/$1/lib" -name '*.a' -type f -exec rm -f {} + 2>/dev/null || true
   touch "$ROOT/$1/.varic-ok"

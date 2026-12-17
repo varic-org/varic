@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import http.client
 import os
+import re
 import socket
 import subprocess
 import time
@@ -22,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 from setup_core.classify import classify
-from setup_core.predicates_login import login_ok
+from setup_core.predicates_login import login_ok, why_unanswered
 from setup_core.vocab import (
     CMD_EXIT_ZERO,
     EXIT_ZERO,
@@ -87,6 +88,18 @@ def _can_still_come_up(pred) -> bool:
 # PORT_FREE is deliberately absent: it is a PRE-condition, and waiting for a port to be
 # vacated would sit out the whole budget every time something really is holding it.
 _WAITABLE = frozenset({HTTP_OK, PORT_LISTENING})
+#: A `login_ok` failure that means "not up yet", so waiting can fix it: nothing answered, or a
+#: proxy in front said the app behind it is not there yet (502/503/504). A wrong password or a
+#: sign-in form shown again is a verdict, never retried. Found on a copy of a saved VM: the
+#: proxy answered 502 one second after start and the check gave up (2026-12-17).
+_STARTING = re.compile(r'did not answer|\b(502|503|504)\b')
+
+
+def _waits(pred, result) -> bool:
+    kind = getattr(pred, 'kind', '')
+    if kind in _WAITABLE:
+        return _can_still_come_up(pred)
+    return kind == LOGIN_OK and bool(_STARTING.search(str(result[1] if result else '')))
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -140,7 +153,7 @@ def evaluate(
         return _cmd_exit_zero(pred, cwd, run)
 
     if kind == LOGIN_OK:
-        return login_ok(pred, env or {}, contained=fetch is not None)
+        return login_ok(pred, env or {}, contained=fetch is not None, fetch=fetch, run=run)
 
     return False, f'unknown predicate kind {kind!r}'
 
@@ -174,7 +187,7 @@ def _fetch(url: str, timeout_s: float) -> tuple[int, str]:
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         # `http.client.InvalidURL` is an HTTPException, NOT an OSError or a ValueError:
         # `http://localhost:${port}/` raises it ("nonnumeric port").
-        raise Unanswered(type(exc).__name__) from None
+        raise Unanswered(why_unanswered(exc)) from None
 
 
 def _http_ok(pred, fetch) -> tuple[bool, str]:
@@ -295,10 +308,7 @@ def evaluate_all(
         return [
             i
             for i, pred in enumerate(predicates)
-            if i not in refusals
-            and not results[i][0]
-            and getattr(pred, 'kind', '') in _WAITABLE
-            and _can_still_come_up(pred)
+            if i not in refusals and not results[i][0] and _waits(pred, results[i])
         ]
 
     delay = 0.25
@@ -328,7 +338,7 @@ def evaluate_all(
             partial = rest[0] if rest else ''
             # Say what was actually done. "did not answer" read like an instant verdict and
             # sent the reporter looking for a network fault that was never there.
-            if not ok and kind in _WAITABLE and budget > 0 and _can_still_come_up(pred):
+            if not ok and budget > 0 and _waits(pred, results[i]):
                 detail = f'{detail}, and it was still not up {waited:.0f}s later'
         details.append(
             {

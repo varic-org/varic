@@ -157,7 +157,8 @@ class SetupShell:
         # Snapshotted now, before any command: the host path the tracked files live at.
         host = getattr(machine, 'checkout', None)
         host = host or (self.root if isinstance(machine, LocalMachine) else '')
-        self._guard = TrackedGuard(host)
+        own = getattr(machine, 'tracked_guard', None)  # a VM answers from inside (`vm.VmGuard`)
+        self._guard = own() if callable(own) else TrackedGuard(host)
         #: The files the project had before any command, and where this run put files by
         #: name since: whose code a script is (`script_scan._authored`).
         self._originals = Originals(host, self._guard)

@@ -125,6 +125,8 @@ class ContainerArgvTest(unittest.TestCase):
                 '--env',
                 f'PIP_CACHE_DIR={setup_cage.WORKDIR}/.varic-scratch/cache/pip',
                 '--env',
+                f'PYTHONUSERBASE={setup_cage.WORKDIR}/.varic-scratch/py',
+                '--env',
                 f'UV_CACHE_DIR={setup_cage.WORKDIR}/.varic-scratch/cache/uv',
                 # corepack's pnpm/yarn: no y/N prompt with nobody at the keyboard.
                 '--env',
