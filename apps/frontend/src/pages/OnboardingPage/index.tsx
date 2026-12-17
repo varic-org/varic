@@ -335,11 +335,14 @@ export default function OnboardingPage({
         {error && (
           <Text role="alert" textStyle="bodySmall" color="danger.solid" mt="14px">{error}</Text>
         )}
-        {mode === 'add' && onCancel && step !== 'pending' && (
+        {/* While a request waits the exit reads "Done", not "Cancel": beside "Cancel request" a
+            bare Cancel would read as withdrawing it, and leaving keeps the request. Without an exit
+            here the desktop app's cloud view had no way back to the app. */}
+        {mode === 'add' && onCancel && (
           <Flex justify="center" mt="18px" pt="16px" borderTop="1px solid" borderColor="border.subtle">
             <Button variant="plain" onClick={onCancel} color="fg.default" textStyle="bodySmall"
               _hover={{ textDecoration: 'underline' }}>
-              Cancel
+              {step === 'pending' ? 'Done' : 'Cancel'}
             </Button>
           </Flex>
         )}

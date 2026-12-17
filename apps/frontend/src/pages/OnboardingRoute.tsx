@@ -1,7 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import OnboardingPage from './OnboardingPage'
 import { safeNext } from './LoginPage'
-import type { Workspace } from '../services/devtoolsService'
 
 /**
  * Route wrapper for OnboardingPage, which deliberately owns no routes of its own —
@@ -13,7 +12,7 @@ export default function OnboardingRoute() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
 
-  const done = (_ws: Workspace) => {
+  const leave = () => {
     // Reuse the login page's return-path check: `next` is attacker-influenceable
     // here for exactly the same reason it is there, and a second, subtly different
     // implementation is how one of them ends up wrong.
@@ -27,11 +26,12 @@ export default function OnboardingRoute() {
   const step = params.get('step')
   return (
     <OnboardingPage
-      onComplete={done}
+      onComplete={leave}
       mode={add ? 'add' : 'required'}
       initialStep={step === 'create' || step === 'join' ? step : undefined}
-      // Only in add mode — the mandatory gate has nowhere to cancel TO.
-      onCancel={add ? () => navigate('/devtools', { replace: true }) : undefined}
+      // Only in add mode — the mandatory gate has nowhere to cancel TO. Same exit as
+      // completion: in the desktop app's cloud view `next` is what hands back to the app.
+      onCancel={add ? leave : undefined}
     />
   )
 }

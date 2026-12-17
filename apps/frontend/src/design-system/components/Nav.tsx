@@ -19,7 +19,9 @@ import { WorkersBehindBanner } from '../../components/WorkersBehindBanner'
 import { AppBehindBanner } from '../../components/AppBehindBanner'
 import { ServerChip } from '../../components/ServerChip'
 import { isCloudWindowHost, isFixedUserHost } from '../../utils/runnerStatus'
-import { logoutLane } from '../../utils/cloudAccount'
+import { addWorkspaceTarget, logoutLane } from '../../utils/cloudAccount'
+import { hasCloudAccount } from '../../auth/useCloudAccount'
+import { openTeam } from '../../pages/DevToolsPage/WorkspaceSettings/teamOpen'
 import { extensionInstallUrl } from '../../utils/webDistribution'
 import { Sun, Moon, Bug, Puzzle } from '@varic/ui/icons'
 
@@ -52,6 +54,13 @@ export default function Nav() {
   const [searchParams] = useSearchParams()
   const rawProjectId = searchParams.get('project_id')
   const projectId: number | null = rawProjectId ? parseInt(rawProjectId, 10) : null
+
+  // The switcher only offers these when there is a target.
+  const addWorkspace = (step: 'create' | 'join') => {
+    const target = addWorkspaceTarget(step, { shell: hasCloudAccount(), fixedUser: isFixedUserHost() })
+    if (target?.cloud) return openTeam(target.path)
+    if (target) navigate(target.path)
+  }
 
   // Desktop-only: ask the shell whether a newer signed version is available (pull on mount,
   // in case it was detected before React loaded) and subscribe to the push. The Update button
@@ -141,8 +150,8 @@ export default function Nav() {
             active workspace, and a partial refetch would leave stale rows behind. */}
         <WorkspaceSwitcher
           onSwitched={() => { window.location.href = '/devtools' }}
-          onCreateWorkspace={() => navigate('/onboarding?mode=add&step=create')}
-          onJoinWorkspace={() => navigate('/onboarding?mode=add&step=join')}
+          onCreateWorkspace={() => addWorkspace('create')}
+          onJoinWorkspace={() => addWorkspace('join')}
         />
         {projectId !== null && !Number.isNaN(projectId) && (
           <>

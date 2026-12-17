@@ -7,7 +7,7 @@ import type { Workspace } from '../../services/devtoolsService'
 import { extractError, statusOf } from '../../utils/apiError'
 import { isFixedUserHost } from '../../utils/runnerStatus'
 import { hasCloudAccount, useCloudAccount } from '../../auth/useCloudAccount'
-import { shownEmail, switcherRows } from '../../utils/cloudAccount'
+import { addWorkspaceTarget, shownEmail, switcherRows } from '../../utils/cloudAccount'
 import type { SwitcherRow } from '../../utils/cloudAccount'
 import { writeCloud } from '../../utils/cloudProjects'
 import { WORKSPACES_CHANGED, pickActiveWorkspace } from '../../utils/activeWorkspace'
@@ -82,9 +82,10 @@ export interface WorkspaceSwitcherProps {
   // required rather than optional.
   onSwitched: (workspace: Workspace) => void
   // Create/Join own routes and modals this component cannot reach. Required so the
-  // menu can never render an item that silently does nothing.
-  onCreateWorkspace: () => void
-  onJoinWorkspace: () => void
+  // menu can never render an item that silently does nothing. A sentence they resolve
+  // to is shown as the menu's error.
+  onCreateWorkspace: () => Promise<string> | void
+  onJoinWorkspace: () => Promise<string> | void
 }
 
 /**
@@ -145,6 +146,11 @@ export default function WorkspaceSwitcher({
   const shell = hasCloudAccount()
   const rows = switcherRows(joined, current?.id ?? null, { shell, cloud: account?.workspaces })
   const currentRow = rows.find(r => r.current) ?? null
+  const canAdd = addWorkspaceTarget('create', { shell, fixedUser: isFixedUserHost() }) !== null
+  const add = (go: () => Promise<string> | void) => () => {
+    setError(null)
+    void Promise.resolve(go()).then(e => { if (e) setError(e) })
+  }
   const pick = (row: SwitcherRow) => {
     setError(null)
     if (shell) {
@@ -271,15 +277,16 @@ export default function WorkspaceSwitcher({
             </>
           )}
 
-          {/* The backend inside the desktop app has one user and one workspace: nobody
-              to create a second one for, and nothing to join. */}
-          {!isFixedUserHost() && (
+          {/* The backend inside the desktop app has one user and one workspace, so alone it
+              offers neither; signed in to a Varic server the rows are that account's, and
+              these act on that server (utils/cloudAccount addWorkspaceTarget). */}
+          {canAdd && (
             <>
               <Menu.Separator />
-              <Menu.Item value="create-workspace" onSelect={onCreateWorkspace}>
+              <Menu.Item value="create-workspace" onSelect={add(onCreateWorkspace)}>
                 Create a workspace
               </Menu.Item>
-              <Menu.Item value="join-workspace" onSelect={onJoinWorkspace}>
+              <Menu.Item value="join-workspace" onSelect={add(onJoinWorkspace)}>
                 Join a workspace
               </Menu.Item>
             </>

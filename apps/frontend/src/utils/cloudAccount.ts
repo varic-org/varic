@@ -62,3 +62,15 @@ export function switcherRows(
   }
   return joined.map(w => ({ key: `ws-${w.id}`, id: w.id, name: w.name, slug: w.slug, current: w.id === currentId }))
 }
+
+/** Where the switcher's Create/Join a workspace go; null hides them. The app's own backend has
+ *  one user and one workspace, so alone it offers neither. With the shell signed in the rows are
+ *  the server account's, so they open the server's onboarding in the cloud view, and `next` is
+ *  an app path the view hands back (plain /devtools is not), on finish or cancel. */
+export function addWorkspaceTarget(
+  step: 'create' | 'join', host: { shell: boolean; fixedUser: boolean },
+): { cloud: boolean; path: string } | null {
+  const path = `/onboarding?mode=add&step=${step}`
+  if (!host.fixedUser) return { cloud: false, path }
+  return host.shell ? { cloud: true, path: `${path}&next=/devtools/projects` } : null
+}
