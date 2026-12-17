@@ -68,6 +68,45 @@ pin_extra() {
 }
 names() { printf '%s\n' "$VARIC_PINS" | awk 'NF { print $1 }'; }
 
+disk_ok() {
+  free_kb="$(df -Pk "$R/" | awk 'NR == 2 { print $4 }')"
+  [ "$free_kb" -ge $((need_gb * 1048576)) ]
+}
+
+# Every update used to leave the old release's images behind, 2-3 GB each, until the disk was
+# full (a 38 GB server held 21 GB of them, 2026-12-17). Kept: every image `current` or
+# `previous` pins (a rollback needs `previous`'s). Removed: any other ghcr.io/varic-org image
+# and release directory. Never forced: docker refuses an image a container still uses, and it
+# stays. Nothing pinned can be read = nothing is removed.
+prune_old_releases() {
+  keep='' cur='' prev=''
+  cur="$(readlink -f "$OPT/current" 2>/dev/null || true)"
+  prev="$(readlink -f "$OPT/previous" 2>/dev/null || true)"
+  for d in "$cur" "$prev"; do
+    [ -n "$d" ] && [ -f "$d/docker-compose.prod.yml" ] || continue
+    # shellcheck disable=SC2013 # one pinned ref per line, no spaces
+    for ref in $(sed -n 's/^ *image: *//p' "$d/docker-compose.prod.yml"); do
+      id="$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null)" && [ -n "$id" ] && keep="$keep $id "
+    done
+  done
+  [ -n "$keep" ] || return 0
+  say "remove old varic releases (keeping $(basename "$cur")${prev:+ and $(basename "$prev")})"
+  docker image ls --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}}' 2>/dev/null \
+    | while read -r id repo tag dig; do
+      case "$repo" in ghcr.io/varic-org/*) ;; *) continue ;; esac
+      case "$keep" in *" $id "*) continue ;; esac
+      ref="$id"
+      [ "$dig" = '<none>' ] || ref="$repo@$dig"
+      [ "$tag" = '<none>' ] || ref="$repo:$tag"
+      docker image rm "$ref" >/dev/null 2>&1 || true
+    done
+  for d in "$OPT"/releases/*; do
+    [ -d "$d" ] || continue
+    d="$(readlink -f "$d")"
+    [ "$d" = "$cur" ] || [ "$d" = "$prev" ] || rm -rf "$d"
+  done
+}
+
 # The token lives in a throwaway DOCKER_CONFIG for this run only: root's own ghcr.io login (if
 # any) is never touched, and nothing of ours is left on disk, whatever way this exits.
 TMPCFG='' ECHO_OFF=0
@@ -236,8 +275,8 @@ main() {
   need_gb=10
   [ "$UPDATE" = 0 ] || need_gb=5
   [ "$BOX" != 1 ] || need_gb=30
-  free_kb="$(df -Pk "$R/" | awk 'NR == 2 { print $4 }')"
-  [ "$free_kb" -ge $((need_gb * 1048576)) ] || die "need $need_gb GB free disk, have $(GB "$free_kb") GB"
+  # An update frees old releases first (below, under the lock), then checks.
+  [ "$UPDATE" = 1 ] || disk_ok || die "need $need_gb GB free disk, have $(GB "$free_kb") GB"
 
   mkdir -p "$OPT/releases"
   exec 9>"$OPT/.lock"
@@ -250,6 +289,10 @@ main() {
   fi
   systemctl enable --now docker >/dev/null
   docker compose version >/dev/null 2>&1 || die "docker compose v2 plugin missing"
+  if [ "$UPDATE" = 1 ]; then
+    prune_old_releases
+    disk_ok || die "need $need_gb GB free disk, have $(GB "$free_kb") GB (old varic releases already removed: sudo docker system df shows what else uses it)"
+  fi
 
   # ── the images, by digest ───────────────────────────────────────────────────────────────
   if [ -n "$IMAGES_FROM" ]; then

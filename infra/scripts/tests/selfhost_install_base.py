@@ -58,7 +58,11 @@ last="${@: -1}"
 case "$1 $2" in
   "image inspect")
     present "$last" || exit 1
-    case "$*" in *RootFS*) printf '%s\n' $IMAGE_LAYERS; echo ;; *.Id*) echo "$IMAGE_ID" ;; esac ;;
+    case "$*" in
+      *RootFS*) printf '%s\n' $IMAGE_LAYERS; echo ;;
+      *.Id*) id="$(awk -v r="$last" '$1 == r { print $2 }' "${STUB_IDS:-/dev/null}")"; echo "${id:-$IMAGE_ID}" ;;
+    esac ;;
+  "image ls") cat "${STUB_IMAGES:-/dev/null}" ;;
   "load -i"*) printf '%s\n' $LOADS >>"$STUB_PRESENT" ;;
   "login "*) cat >"$STUB_LOG.login"; echo "login-config $DOCKER_CONFIG" >>"$STUB_LOG"
     [ -z "${LOGIN_RC:-}" ] || { rm -f "$STUB_LOG.login"; exit 1; } ;;

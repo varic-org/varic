@@ -15,6 +15,9 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+### Changed
+- A server update removes older releases' images before it checks the disk. It keeps the running release and the one before it, so rollback still works; each release used to leave 2–3 GB behind.
+
 ## 1.0.21 — 2026-12-17
 
 Setup in a fresh, isolated box, update offers in the desktop app, and tickets done only on a real commit
