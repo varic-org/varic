@@ -88,7 +88,7 @@ class _Client(Recorder):
         'auth_mode': 'subscription',
         'oauth_token': 'project-token',
         'app_env': {},
-        'setup_model': 'claude-sonnet-4-6',
+        'setup_model': 'claude-sonnet-5-5',
     }
 
     def credential(self, work_id):
@@ -196,7 +196,7 @@ class TestTheCredentialIsTheProjects(unittest.TestCase):
             self.assertEqual(sorted(gone), sorted(set(self.AMBIENT) - {'PATH', 'HOME'}))
             with mock.patch.object(setup_model, '_cli', return_value='/pinned/claude'):
                 credential = setup_model.conversation_kwargs(
-                    {**cred, 'setup_model': 'claude-sonnet-4-6'}, '/tmp/cfg-home'
+                    {**cred, 'setup_model': 'claude-sonnet-5-5'}, '/tmp/cfg-home'
                 )['oauth_token']
             self.assertEqual(credential.cli_path, '/pinned/claude')
             env = _sdk_env(credential)
@@ -228,7 +228,7 @@ class TestTheCredentialIsTheProjects(unittest.TestCase):
             ({'auth_mode': 'subscription', 'oauth_token': 'tok'}, 'Claude CLI'),
         ):
             client = _Client()
-            client.cred = {**cred, 'app_env': {}, 'setup_model': 'claude-sonnet-4-6'}
+            client.cred = {**cred, 'app_env': {}, 'setup_model': 'claude-sonnet-5-5'}
             cfg = config.Config(url='http://x', token='t', name='', workspace_root='/nonexistent')
             with mock.patch.object(setup_model, '_cli', return_value=None):
                 payload = work.run_unit(

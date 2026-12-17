@@ -75,7 +75,7 @@ class TheCapCountsEveryCall(MemberPassTestCase):
 
 class ACutStreamCountsItsBytes(MemberPassTestCase):
     def test_output_is_at_least_the_bytes_sent(self):
-        u = {'model': 'claude-haiku-4-5', 'input_tokens': 10, 'output_tokens': 1,
+        u = {'model': 'claude-haiku-5-5', 'input_tokens': 10, 'output_tokens': 1,
              'cache_read_tokens': 0, 'cache_write_tokens': 0}  # fmt: skip
         cut = charge('v1/messages', u, None, b'x' * 40, 40_000, False, 200)
         self.assertEqual(cut, price({**u, 'output_tokens': 10_000}))
@@ -89,19 +89,19 @@ NOTHING_READ = {'model': '', 'input_tokens': 0, 'output_tokens': 0,
 
 class AnUnreadCallCountsAFloor(SimpleTestCase):
     def test_a_tiny_previous_response_call_counts_its_models_full_context(self):
-        body = json.dumps({'model': 'gpt-5.6-luna', 'previous_response_id': 'resp_1',
+        body = json.dumps({'model': 'gpt-6-luna', 'previous_response_id': 'resp_1',
                            'input': 'go', 'max_output_tokens': 16}).encode()  # fmt: skip
         got = charge('v1/responses', dict(NOTHING_READ), None, body, 50, False, 200)
-        self.assertEqual(got, floor('gpt-5.6-luna'))
+        self.assertEqual(got, floor('gpt-6-luna'))
         self.assertGreater(got, Decimal('0.1'))
 
     def test_an_unknown_model_counts_the_widest_context_at_the_dearest_rate(self):
-        self.assertGreater(floor('nobody/knows'), floor('gpt-5.6-luna'))
+        self.assertGreater(floor('nobody/knows'), floor('gpt-6-luna'))
 
     def test_bytes_still_count_when_they_say_more(self):
-        body = b'{"model": "gpt-5.6-luna", "input": "' + b'y' * 40_000_000 + b'"}'
+        body = b'{"model": "gpt-6-luna", "input": "' + b'y' * 40_000_000 + b'"}'
         got = charge('v1/responses', dict(NOTHING_READ), None, body, 0, True, 200)
-        self.assertGreater(got, floor('gpt-5.6-luna'))
+        self.assertGreater(got, floor('gpt-6-luna'))
 
 
 class ResponsesEndsAreRead(SimpleTestCase):
@@ -109,7 +109,7 @@ class ResponsesEndsAreRead(SimpleTestCase):
         for end in ('response.incomplete', 'response.failed'):
             with self.subTest(end=end):
                 tap = Tap('text/event-stream')
-                event = {'type': end, 'response': {'model': 'gpt-5.6-luna', 'usage': {
+                event = {'type': end, 'response': {'model': 'gpt-6-luna', 'usage': {
                     'input_tokens': 200_000, 'output_tokens': 16, 'total_tokens': 200_016,
                     'input_tokens_details': {'cached_tokens': 0}}}}  # fmt: skip
                 tap.feed(b'data: ' + json.dumps(event).encode() + b'\n')

@@ -110,7 +110,7 @@ class BuildCmdTest(unittest.TestCase):
         self.assertIn('plugins', cx.CODEX_OFF)
 
     def test_coding_stage_workspace_write(self):
-        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-5.6-sol')
+        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-6.2-sol')
         self.assertEqual(cmd[:2], ['codex', 'exec'])
         for flag in ('--strict-config', '--json', '--skip-git-repo-check', '--ephemeral'):
             self.assertIn(flag, cmd)
@@ -141,19 +141,18 @@ class BuildCmdTest(unittest.TestCase):
         self.assertNotIn('model_reasoning_effort', ' '.join(cx.RUNTIME.build_cmd(prompt='P')))
 
     def test_none_is_a_level_unset_is_no_flag(self):
-        # 'none' is a real SELECTABLE level on the 5.6 ladder (live-proven
-        # 2026-08-10: the API completed on it; it means "no reasoning") —
-        # distinct from unset effort, which must send no flag at all.
-        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-5.6-sol', effort='none')
+        # 'none' is a real SELECTABLE level on Terra's and Luna's ladders (it means "no
+        # reasoning") — distinct from unset effort, which must send no flag at all.
+        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-6.1-terra', effort='none')
         self.assertIn('model_reasoning_effort="none"', ' '.join(cmd))
-        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-5.6-sol', effort=None)
+        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-6.1-terra', effort=None)
         self.assertNotIn('model_reasoning_effort', ' '.join(cmd))
 
     def test_minimal_is_the_old_family_level_and_is_dropped(self):
         # 'minimal' belongs to the 5.4/5.5 family; the live 5.6 API 400s it
         # (unsupported_value, 2026-08-10), so it is off every cataloged codex
         # row's ladder and must degrade to no flag.
-        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-5.6-sol', effort='minimal')
+        cmd = cx.RUNTIME.build_cmd(prompt='P', model='gpt-6.2-sol', effort='minimal')
         self.assertNotIn('model_reasoning_effort', ' '.join(cmd))
 
 
@@ -225,15 +224,15 @@ class CostDerivationTest(unittest.TestCase):
         # Anthropic rows carry no pricing (the Claude CLI reports its own cost),
         # so deriving must yield None — never a fabricated $0.
         self.assertIsNone(
-            cx.derive_cost_usd('claude-opus-4-8', {'input_tokens': 1000, 'output_tokens': 10})
+            cx.derive_cost_usd('claude-opus-5-5', {'input_tokens': 1000, 'output_tokens': 10})
         )
         self.assertIsNone(cx.derive_cost_usd('not-in-the-catalog', {'input_tokens': 5}))
 
     def test_catalog_priced_gpt_row_derives_a_real_cost(self):
-        # gpt-5.6-sol is priced ($5/$30 per MTok) precisely BECAUSE codex reports
-        # no cost. 1M in + 100k out = 5.00 + 3.00.
+        # gpt-6.2-sol is priced ($2/$10 per MTok) precisely BECAUSE codex reports
+        # no cost. 1M in + 100k out = 2.00 + 1.00.
         cost = cx.derive_cost_usd(
-            'gpt-5.6-sol',
+            'gpt-6.2-sol',
             {
                 'input_tokens': 1_000_000,
                 'output_tokens': 100_000,
@@ -241,17 +240,20 @@ class CostDerivationTest(unittest.TestCase):
                 'cache_write': 0,
             },
         )
-        self.assertAlmostEqual(cost, 8.0, places=4)
+        self.assertAlmostEqual(cost, 3.0, places=4)
 
     def test_cached_input_is_billed_once_not_twice(self):
         """codex reports cached_input_tokens as a SUBSET of input_tokens. Billing
         the full input AND the cache read over-reports several-fold on a warm
         turn — measured 3.3x on this repo's own recorded numbers."""
-        # The real numbers from the 2026-08-05 spike: 11873 in, 8960 cached.
-        cost = cx.derive_cost_usd(
-            'gpt-5.6-sol',
-            {'input_tokens': 11873, 'output_tokens': 0, 'cache_read': 8960, 'cache_write': 0},
-        )
+        # The real numbers from the 2026-08-05 spike: 11873 in, 8960 cached, at that
+        # day's rates ($5 in, $0.50 cached), pinned so a price change cannot move it.
+        rates = {'input': 5.0, 'output': 30.0, 'cache_read': 0.5, 'cache_write': 0.0}
+        with mock.patch.object(cx._catalog, 'pricing', return_value=rates):
+            cost = cx.derive_cost_usd(
+                'gpt-6.2-sol',
+                {'input_tokens': 11873, 'output_tokens': 0, 'cache_read': 8960, 'cache_write': 0},
+            )
         expected = (11873 - 8960) * 5.0 / 1e6 + 8960 * 0.5 / 1e6
         self.assertAlmostEqual(cost, round(expected, 6), places=6)
         # And the naive double-count would have been ~3.3x larger.
@@ -260,7 +262,7 @@ class CostDerivationTest(unittest.TestCase):
 
     def test_cache_read_larger_than_input_cannot_go_negative(self):
         cost = cx.derive_cost_usd(
-            'gpt-5.6-sol',
+            'gpt-6.2-sol',
             {'input_tokens': 100, 'output_tokens': 0, 'cache_read': 500, 'cache_write': 0},
         )
         self.assertGreater(cost, 0)
@@ -308,7 +310,7 @@ class RunTest(unittest.TestCase):
             mock.patch.object(cx.shutil, 'which', return_value='/bin/codex'),
             mock.patch.object(cx.subprocess, 'run', return_value=done) as m,
         ):
-            res = cx.RUNTIME.run(prompt='P', model='gpt-5.6-sol', stream=False, **kwargs)
+            res = cx.RUNTIME.run(prompt='P', model='gpt-6.2-sol', stream=False, **kwargs)
         return res, m
 
     def test_happy_path(self):
@@ -316,7 +318,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(res.status, 'ok')
         self.assertEqual(res.turns, 1)
         self.assertEqual(res.usage['output_tokens'], 122)
-        # gpt-5.6-sol is priced in the catalog, so the seam DERIVES a cost from
+        # gpt-6.2-sol is priced in the catalog, so the seam DERIVES a cost from
         # the token counts codex reported (codex itself reports none).
         self.assertIsNotNone(res.cost_usd)
         self.assertGreater(res.cost_usd, 0)

@@ -111,7 +111,7 @@ class OnTheDesktop(TestCase):
         from ..credresolve import key_sources
 
         push(vendors=('anthropic',))
-        claude = 'claude-sonnet-4-6'
+        claude = 'claude-sonnet-5-5'
         self.assertFalse(chat_workspace.holds_subscription(self.ws, claude))
         self.assertEqual(chat_workspace.claude_key(self.ws), PASS)
         self.assertEqual(key_sources(None, self.ws), {'anthropic': 'team'})

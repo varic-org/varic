@@ -38,7 +38,7 @@ from llm_core.harnesses.codex.tests import codex_runner_harness as cxh  # noqa: 
 
 REFUSAL = 'Failed to authenticate. API Error: 401 OAuth access token is invalid.'
 GOOGLE_REJECTION = 'API key not valid. Please pass a valid API key.'
-CODEX_MODEL = 'gpt-5.6-terra'
+CODEX_MODEL = 'gpt-6.1-terra'
 
 # A SHORT, REAL ANSWER THAT TALKS ABOUT SIGNING IN. The sniff on both drivers lives
 # inside the shared `_call`, which also serves `run_completion` — where `tool_calls` is

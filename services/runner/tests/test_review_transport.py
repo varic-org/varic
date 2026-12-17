@@ -49,7 +49,7 @@ except ImportError:
     from runner import review as rv
     from runner.runtime import claude as rc
 
-MODEL = 'claude-opus-4-8'
+MODEL = 'claude-opus-5-5'
 CLEAN = 'Reviewed the diff end to end. No correctness bugs.\n\n<<<ISSUES>>>\nNONE\n<<<END>>>'
 FINDING = (
     'One real problem.\n\n<<<ISSUES>>>\n'

@@ -32,7 +32,7 @@ from .test_chat_usage_rounds import _Round, _usage
 from .test_chat_vendor_rounds import _Base
 
 BIG = 'x' * 4_000
-_MODEL = 'claude-sonnet-4-6'
+_MODEL = 'claude-sonnet-5-5'
 KIMI = 'openrouter/moonshotai/kimi-k2'
 
 
@@ -97,9 +97,14 @@ class TheWindowEveryPathLooksUp(_Turn):
     def test_the_anthropic_path_builds_against_its_models_window(self):
         with patch.object(api, '_build_messages_list', wraps=api._build_messages_list) as built:
             done = self.anthropic(_reply())
-        self.assertEqual(built.call_args.kwargs['window'], 200_000)
-        self.assertEqual(done['context']['window'], 200_000)
-        self.assertEqual(done['context']['threshold'], 150_000)
+        self.assertEqual(built.call_args.kwargs['window'], 1_000_000)
+        self.assertEqual(done['context']['window'], 1_000_000)
+        # On a 1M window the history cap binds first: instructions + tools + HISTORY_MAX,
+        # well short of the window less its reserve (750k).
+        from llm_core import budget
+
+        self.assertGreater(done['context']['threshold'], budget.HISTORY_MAX)
+        self.assertLess(done['context']['threshold'], 750_000)
 
     def test_a_gateway_model_has_the_window_its_listing_gives(self):
         listed = {'models': [{'id': 'moonshotai/kimi-k2', 'context': 262_144}], 'source': 'live'}
@@ -109,20 +114,20 @@ class TheWindowEveryPathLooksUp(_Turn):
         self.assertIsNone(chat_vendor_rounds.vendor_window(self.project, 'openrouter/no/such'))
 
     def test_a_claude_model_on_the_subscription_has_the_catalogs_window(self):
-        self.assertEqual(chat_vendor_rounds.vendor_window(self.project, 'claude-sonnet-4-6'), 200_000)  # fmt: skip
+        self.assertEqual(chat_vendor_rounds.vendor_window(self.project, 'claude-sonnet-5-5'), 1_000_000)  # fmt: skip
 
     def test_the_vendor_loop_is_handed_the_same_window(self):
         self.project.provider_pin = 'openai'
         self.project.save(update_fields=['provider_pin'])
         self._add_openai_key()
-        final = RoundResult('42.', [], 'end_turn', 'gpt-5.6-terra', 700, 9, cache_read=50)
+        final = RoundResult('42.', [], 'end_turn', 'gpt-6.1-terra', 700, 9, cache_read=50)
         with (
             patch('llm_core.providers.vendor_tools.tool_round', return_value=final),
             patch.object(
                 chat_vendor_rounds, 'run_rounds', wraps=chat_vendor_rounds.run_rounds
             ) as rounds,
         ):
-            res = self._post({'message': 'q', 'model': 'gpt-5.6-terra'})
+            res = self._post({'message': 'q', 'model': 'gpt-6.1-terra'})
         done = self._frames(res)[-1]
         self.assertEqual(rounds.call_args.kwargs['window'], 1_050_000)
         self.assertEqual(done['context']['window'], 1_050_000)
@@ -140,7 +145,7 @@ class TheDoneFrame(_Turn):
         row = DevToolsMessage.objects.get(id=done['message_id'])
         self.assertEqual(row.context_tokens, 1_000)  # not the 940 that carried the file body
         self.assertEqual(done['context']['used'], 1_000 + len('the answer') // 4)
-        self.assertEqual(done['context']['model_label'], 'Sonnet 4.6')
+        self.assertEqual(done['context']['model_label'], 'Sonnet 5.5')
         self.assertEqual(
             {k: done['context'][k] for k in ('model', 'compressed', 'compressed_pending')},
             {'model': _MODEL, 'compressed': False, 'compressed_pending': False},
@@ -271,7 +276,7 @@ class Routes(_Turn):
                 conv = self.history(20, landing=landing)
                 got = self.client.get(self.url(conv, 'context')).json()
                 self.assertEqual(got['action'], 'none')
-                self.assertEqual(got['context']['window'], 200_000)
+                self.assertEqual(got['context']['window'], 1_000_000)
                 with patch.object(chat_vendor_rounds, 'vendor_window', return_value=32_000):
                     got = self.client.get(
                         self.url(conv, 'context')

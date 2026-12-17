@@ -254,7 +254,7 @@ class TestSecrets(unittest.TestCase):
         client = Recorder()
         client.credential = lambda work_id: {
             'anthropic_key': 'k',
-            'setup_model': 'claude-sonnet-4-6',
+            'setup_model': 'claude-sonnet-5-5',
             'github_token': '',
             'app_env': {'STRIPE_KEY': 'sk_test_zzzz9'},
         }

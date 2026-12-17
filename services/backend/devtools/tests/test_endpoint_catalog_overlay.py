@@ -243,7 +243,7 @@ class RefusedByNameWhereThisPlaneCannotDialIt(TestCase):
         from ..api.harnesses import _validate_harness_models
 
         with self.assertRaises(HttpError) as caught:
-            _validate_harness_models('not a real model', 'claude-opus-4-8', {})
+            _validate_harness_models('not a real model', 'claude-opus-5-5', {})
         self.assertIn('Unknown model', str(caught.exception))
 
 

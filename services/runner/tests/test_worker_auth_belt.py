@@ -54,9 +54,9 @@ except ImportError:  # pragma: no cover - flat/package dual import
     from runner import main as rm
     from runner.runtime import claude as rc
 
-CLAUDE_MODEL = 'claude-opus-4-8'
-CODEX_MODEL = 'gpt-5.6-terra'
-GEMINI_MODEL = 'gemini-3.6-flash'
+CLAUDE_MODEL = 'claude-opus-5-5'
+CODEX_MODEL = 'gpt-6.1-terra'
+GEMINI_MODEL = 'gemini-4-hydrogen'
 
 REFUSAL_401 = 'Failed to authenticate. API Error: 401 OAuth access token is invalid.'
 REFUSAL_SIGNED_OUT = 'Not logged in · Please run /login'

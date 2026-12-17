@@ -73,7 +73,7 @@ class AnOpenAIProject(_Base):
     def test_classify_labels_on_openai_at_its_cheap_tier(self):
         out = ClassifyExec(self.p).run(_ctx('llm', options=['build', 'ask'], input='a question'))
         self.assertEqual(out['outcome'], 'ask')
-        self.assertEqual(self.calls, [('openai', 'gpt-5.6-luna', None)])
+        self.assertEqual(self.calls, [('openai', 'gpt-6-luna', None)])
         # A reasoning model at its default effort thinks away the 16 tokens and labels nothing.
         self.assertEqual((self.sent[0]['effort'], self.sent[0]['max_tokens']), ('none', 16))
 
@@ -81,23 +81,23 @@ class AnOpenAIProject(_Base):
         self.reply = 'done'
         out = AgentExec(self.p).run(_ctx('agent', instructions='answer', input='a question'))
         self.assertEqual(out['output'], 'done')
-        self.assertEqual(self.calls, [('openai', 'gpt-5.6-luna', None)])
+        self.assertEqual(self.calls, [('openai', 'gpt-6-luna', None)])
 
     def test_a_seeded_step_naming_a_tier_runs_that_tier_of_the_project_default(self):
-        self.assertEqual(_resolve_agent_model('tier:mid', project=self.p), 'gpt-5.6-terra')
-        self.assertEqual(_resolve_agent_model('', reviewing=True, project=self.p), 'gpt-5.6-sol')
+        self.assertEqual(_resolve_agent_model('tier:mid', project=self.p), 'gpt-6.1-terra')
+        self.assertEqual(_resolve_agent_model('', reviewing=True, project=self.p), 'gpt-6.2-sol')
 
     def test_a_pr_review_runs_on_openai_at_its_best_tier(self):
         self.reply = _REVIEW
         result = reviewer_for(self.p).review('diff --git a/x b/x\n+bad\n', 'look')
         self.assertEqual(result.summary, 'one issue')
-        self.assertEqual(self.calls, [('openai', 'gpt-5.6-sol', None)])
+        self.assertEqual(self.calls, [('openai', 'gpt-6.2-sol', None)])
 
     def test_nl_to_sql_runs_on_openai(self):
         self.reply = 'SELECT 1'
         call, model = for_call(self.p, '', 'extract')
         self.assertEqual(generate_sql(call, model, 'one', 'schema'), 'SELECT 1')
-        self.assertEqual(self.calls, [('openai', 'gpt-5.6-luna', None)])
+        self.assertEqual(self.calls, [('openai', 'gpt-6-luna', None)])
 
 
 class OnItsOwnServer(_Base):

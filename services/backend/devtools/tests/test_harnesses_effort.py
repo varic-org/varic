@@ -26,8 +26,8 @@ class HarnessEffortTest(HarnessMixin, TestCase):
             data=_json.dumps(
                 {
                     'name': 'GPT mix',
-                    'worker_model': 'gpt-5.6-luna',
-                    'review_model': 'claude-sonnet-4-6',
+                    'worker_model': 'gpt-6-luna',
+                    'review_model': 'claude-sonnet-5-5',
                     'worker_effort': 'xhigh',
                 }
             ),
@@ -42,27 +42,26 @@ class HarnessEffortTest(HarnessMixin, TestCase):
         self.assertIsNone(h.review_effort)
 
     def test_effort_rejected_for_a_model_without_levels(self):
-        # Haiku has no reasoning_levels (round 2: Opus/Sonnet DO now);
-        # 'minimal' is the 5.4/5.5 family's level, not on the live-proven 5.6
-        # codex ladder; 'xhigh' is not on sonnet-4-6's.
+        # Gemini has no reasoning_levels; 'minimal' is not on the codex ladder;
+        # 'none' is a GPT level, not on Claude's.
         for payload in (
             {
                 'name': 'X',
-                'worker_model': 'claude-haiku-4-5-20251001',
-                'review_model': 'claude-sonnet-4-6',
+                'worker_model': 'gemini-4-hydrogen',
+                'review_model': 'claude-sonnet-5-5',
                 'worker_effort': 'high',
             },
             {
                 'name': 'X',
-                'worker_model': 'gpt-5.6-luna',
-                'review_model': 'claude-sonnet-4-6',
+                'worker_model': 'gpt-6-luna',
+                'review_model': 'claude-sonnet-5-5',
                 'worker_effort': 'minimal',
             },
             {
                 'name': 'X',
-                'worker_model': 'claude-sonnet-4-6',
-                'review_model': 'claude-sonnet-4-6',
-                'worker_effort': 'xhigh',
+                'worker_model': 'claude-sonnet-5-5',
+                'review_model': 'claude-sonnet-5-5',
+                'worker_effort': 'none',
             },
         ):
             resp = self.client.post(
@@ -81,8 +80,8 @@ class HarnessEffortTest(HarnessMixin, TestCase):
             data=_json.dumps(
                 {
                     'name': 'No thinking',
-                    'worker_model': 'gpt-5.6-luna',
-                    'review_model': 'claude-sonnet-4-6',
+                    'worker_model': 'gpt-6-luna',
+                    'review_model': 'claude-sonnet-5-5',
                     'worker_effort': 'none',
                 }
             ),
@@ -103,7 +102,7 @@ class HarnessEffortTest(HarnessMixin, TestCase):
     def test_effort_cleared_by_empty_string(self):
         # '' clears the stored effort (None would leave it untouched) — the
         # twin of the orchestrator-side test.
-        h = self._make_custom(worker_model='gpt-5.6-luna', worker_effort='high')
+        h = self._make_custom(worker_model='gpt-6-luna', worker_effort='high')
         resp = self.client.put(
             f'/api/devtools/harnesses/{h.id}/',
             data=_json.dumps({'worker_effort': ''}),
@@ -115,13 +114,13 @@ class HarnessEffortTest(HarnessMixin, TestCase):
         self.assertIsNone(h.worker_effort)
 
     def test_stale_effort_dropped_when_model_changes(self):
-        h = self._make_custom(worker_model='gpt-5.6-luna', worker_effort='high')
-        # PUT moves the worker to a level-less model (haiku) WITHOUT sending an
+        h = self._make_custom(worker_model='gpt-6-luna', worker_effort='high')
+        # PUT moves the worker to a level-less model (gemini) WITHOUT sending an
         # effort — keeping the stored 'high' would claim a knob the model
         # doesn't have. (A move to opus now KEEPS 'high' — it's on its ladder.)
         resp = self.client.put(
             f'/api/devtools/harnesses/{h.id}/',
-            data=_json.dumps({'worker_model': 'claude-haiku-4-5-20251001'}),
+            data=_json.dumps({'worker_model': 'gemini-4-hydrogen'}),
             content_type='application/json',
         )
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -132,9 +131,9 @@ class HarnessEffortTest(HarnessMixin, TestCase):
         from ..api import _harness_config
 
         h = self._make_custom(
-            worker_model='gpt-5.6-luna',
+            worker_model='gpt-6-luna',
             worker_effort='low',
-            review_model='gpt-5.6-terra',
+            review_model='gpt-6.1-terra',
             review_effort='xhigh',
         )
         self.project.harness = h
@@ -153,11 +152,11 @@ class HarnessEffortTest(HarnessMixin, TestCase):
     def test_chat_off_ladder_effort_is_a_400_before_any_row(self):
         """An off-ladder chat effort must 400 BEFORE any conversation/message
         row is written or any Anthropic call is made (mirror of the model
-        guard). 'turbo' is on nobody's ladder; haiku has no ladder at all."""
+        guard). 'turbo' is on nobody's ladder; 'none' is GPT's, not Haiku's."""
 
         for payload in (
-            {'message': 'hi', 'model': 'claude-opus-4-8', 'effort': 'turbo'},
-            {'message': 'hi', 'model': 'claude-haiku-4-5-20251001', 'effort': 'high'},
+            {'message': 'hi', 'model': 'claude-opus-5-5', 'effort': 'turbo'},
+            {'message': 'hi', 'model': 'claude-haiku-5-5', 'effort': 'none'},
         ):
             resp = self.client.post(
                 f'/api/devtools/chat/stream/?project_id={self.project.id}',
@@ -171,7 +170,7 @@ class HarnessEffortTest(HarnessMixin, TestCase):
     def test_chat_stream_off_ladder_effort_is_a_400_before_the_stream(self):
         resp = self.client.post(
             f'/api/devtools/chat/stream/?project_id={self.project.id}',
-            data=_json.dumps({'message': 'hi', 'model': 'claude-opus-4-8', 'effort': 'turbo'}),
+            data=_json.dumps({'message': 'hi', 'model': 'claude-opus-5-5', 'effort': 'turbo'}),
             content_type='application/json',
         )
         self.assertEqual(resp.status_code, 400, resp.content)
@@ -184,9 +183,9 @@ class HarnessEffortTest(HarnessMixin, TestCase):
         from ..api import _harness_config
 
         h = self._make_custom(
-            worker_model='gpt-5.6-luna',
+            worker_model='gpt-6-luna',
             worker_effort='low',
-            review_model='gpt-5.6-terra',
+            review_model='gpt-6.1-terra',
             review_effort='xhigh',
         )
         # Simulate the catalog release: write around the API's own write-time
@@ -211,15 +210,15 @@ class HarnessEffortTest(HarnessMixin, TestCase):
         self.project.harness = DevToolsHarness.objects.get(id='claude_codex_gemini')
         self.project.save()
         cfg = _harness_config(self.project)
-        self.assertEqual(cfg['worker_model'], 'claude-sonnet-4-6')
-        self.assertEqual(cfg['review_model'], 'gpt-5.6-sol')
+        self.assertEqual(cfg['worker_model'], 'claude-sonnet-5-5')
+        self.assertEqual(cfg['review_model'], 'gpt-6.2-sol')
         self.assertEqual(
             cfg['agent_models'],
             {
-                'sherlock': 'gemini-3.6-flash',
-                'bughunter': 'gpt-5.6-terra',
-                'architect': 'claude-opus-4-8',
-                'auditor': 'claude-sonnet-4-6',
+                'sherlock': 'gemini-4-hydrogen',
+                'bughunter': 'gpt-6.1-terra',
+                'architect': 'claude-opus-5-5',
+                'auditor': 'claude-sonnet-5-5',
             },
         )
         self.assertEqual((cfg['worker_effort'], cfg['review_effort']), ('medium', 'high'))
@@ -228,7 +227,7 @@ class HarnessEffortTest(HarnessMixin, TestCase):
         self.project.harness = DevToolsHarness.objects.get(id='claude_gemini')
         self.project.save()
         cfg = _harness_config(self.project)
-        self.assertEqual(cfg['review_model'], 'gemini-3.1-pro-preview')
+        self.assertEqual(cfg['review_model'], 'gemini-4-neon')
         self.assertEqual(cfg['worker_effort'], 'medium')
         self.assertIsNone(cfg['review_effort'])
 

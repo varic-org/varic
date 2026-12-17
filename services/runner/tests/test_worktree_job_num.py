@@ -53,7 +53,7 @@ class WorktreeDirIsKeyedOnTheJobId(unittest.TestCase):
                 token='t',
                 headers={},
                 model_config=main._harness_to_config(
-                    {'worker_model': 'gpt-5.6-sol', 'review_model': 'gpt-5.6-sol'}
+                    {'worker_model': 'gpt-6.2-sol', 'review_model': 'gpt-6.2-sol'}
                 ),
                 job_ids=[job_id],
             )

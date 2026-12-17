@@ -5,8 +5,8 @@ import unittest
 from runner import main as rm
 from runner.main import _harness_to_config
 
-OPUS, SONNET, HAIKU = 'claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5-20251001'
-PICKED = {'worker_model': 'gpt-5.6-sol', 'review_model': 'gemini-3.6-flash'}
+OPUS, SONNET, HAIKU = 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
+PICKED = {'worker_model': 'gpt-6.2-sol', 'review_model': 'gemini-4-hydrogen'}
 
 
 class TestHarnessConfig(unittest.TestCase):
@@ -41,7 +41,7 @@ class TestHarnessConfig(unittest.TestCase):
         )
         self.assertEqual(
             (cfg.get('agent_models') or {}).get('sherlock') or cfg['review_model'],
-            'gemini-3.6-flash',
+            'gemini-4-hydrogen',
         )
 
     def test_agent_models_filters_junk(self):
@@ -60,7 +60,7 @@ class TestHarnessConfig(unittest.TestCase):
 
     def test_the_selected_models_are_the_only_models(self):
         cfg = _harness_to_config({**PICKED, 'agent_models': 'nope'})
-        self.assertEqual((cfg['worker'], cfg['review_model']), ('gpt-5.6-sol', 'gemini-3.6-flash'))
+        self.assertEqual((cfg['worker'], cfg['review_model']), ('gpt-6.2-sol', 'gemini-4-hydrogen'))
         self.assertEqual(cfg['agent_models'], {})
 
 
@@ -69,7 +69,7 @@ class TestHarnessResolution(unittest.TestCase):
         """R40: the harness the claim carries is the run's models; an old claim's
         `intelligence_level` names none (R577: no tier table to fall back on)."""
         cfg = _harness_to_config({**PICKED, 'intelligence_level': 'low', 'worker_model': OPUS})
-        self.assertEqual((cfg['worker'], cfg['review_model']), (OPUS, 'gemini-3.6-flash'))
+        self.assertEqual((cfg['worker'], cfg['review_model']), (OPUS, 'gemini-4-hydrogen'))
 
 
 class NoTierModelsTest(unittest.TestCase):

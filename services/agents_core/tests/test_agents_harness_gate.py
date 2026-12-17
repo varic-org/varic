@@ -132,7 +132,7 @@ class HarnessGateTests(unittest.TestCase):
                                             str(Path(root, 'hooks.json')), 2)  # fmt: skip
             message = str(said.exception)
             self.assertIn('codex-cli 0.144.5', message)
-            self.assertIn('npm install -g @openai/codex@0.156.1', message)
+            self.assertIn('npm install -g @openai/codex@0.177.3', message)
             self.assertIn('VARIC_CODEX_BIN', message)
             with self.assertRaises(harnesses.Unavailable):
                 harnesses.check_codex_trust(argv, {**env, 'FAKE_TRUST': 'untrusted'}, root,

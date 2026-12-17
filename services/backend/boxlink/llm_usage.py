@@ -140,7 +140,7 @@ class Tap:
 
 
 def _named(model: str, table):
-    # OpenRouter names `openai/gpt-5.6-luna`, and Claude dotted: `anthropic/claude-sonnet-4.6`.
+    # OpenRouter names `openai/gpt-6-luna`, and Claude dotted: `anthropic/claude-sonnet-4.6`.
     bare = model.rpartition('/')[2]
     for name in (model, _DATED.sub('', model), bare, bare.replace('.', '-')):
         if name and name in table:

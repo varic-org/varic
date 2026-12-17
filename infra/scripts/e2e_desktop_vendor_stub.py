@@ -31,7 +31,7 @@ import sys
 import urllib.request
 
 AS = os.environ.get('E2E_STUB_AS') or os.path.basename(sys.argv[0])
-VERSION = {'codex': 'codex-cli 0.156.1', 'pi': '1.0.2'}
+VERSION = {'codex': 'codex-cli 0.177.3', 'pi': '1.0.2'}
 RULEBOOK = '## tests\n\n### location\n\nTests live beside the code. Evidence: README.md'
 RUNBOOK = (
     '# How to run\n\nRead the README.\n\n```setup-result\n'

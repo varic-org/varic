@@ -27,10 +27,10 @@ except ImportError:
 from llm_core import vendor_complete as vc
 from llm_core import vendor_tools as vt
 
-OPENAI_MODEL = 'gpt-5.6-terra'
-GOOGLE_MODEL = 'gemini-3.6-flash'
+OPENAI_MODEL = 'gpt-6.1-terra'
+GOOGLE_MODEL = 'gemini-4-hydrogen'
 
-CLAUDE_MODEL = 'claude-sonnet-4-6'
+CLAUDE_MODEL = 'claude-sonnet-5-5'
 
 TICKET = {'id': 'T-1', 'raw_markdown': 'Change the login copy.'}
 

@@ -67,9 +67,7 @@ def _ctx(**config):
 
 
 def _round(text='', calls=()):
-    return RoundResult(
-        text, list(calls), 'tool_use' if calls else 'end_turn', 'gpt-5.6-luna', 10, 5
-    )
+    return RoundResult(text, list(calls), 'tool_use' if calls else 'end_turn', 'gpt-6-luna', 10, 5)
 
 
 def _call(path, cid='t1'):
@@ -142,7 +140,7 @@ class LitVendorTests(unittest.TestCase):
             patch('llm_core.providers.vendor_tools.tool_round') as tool_round,
             patch(
                 'llm_core.providers.vendor_complete.complete',
-                return_value=CompletionResult('hi', 'gpt-5.6-luna'),
+                return_value=CompletionResult('hi', 'gpt-6-luna'),
             ) as complete,
         ):
             out = AgentExec(_Project('openai', keys={'openai': 'sk-oai'})).run(
@@ -168,7 +166,7 @@ class LitVendorTests(unittest.TestCase):
         self.assertEqual(complete.call_args[0][1], _OPENAI_BEST)
 
     def test_a_foreign_or_unknown_model_falls_to_the_mid_tier(self):
-        for configured in ('claude-haiku-4-5-20251001', 'opus', 'byo-mystery-model'):
+        for configured in ('claude-haiku-5-5', 'opus', 'byo-mystery-model'):
             with self.subTest(configured=configured):
                 with (
                     patch(

@@ -223,7 +223,7 @@ class TheModelIsNeverSubstituted(TestCase):
         # `model_for_tier('mid', 'endpoint')` is None by construction — one box serving two
         # unrelated open models has no cheap/mid/best ladder. Substituting returned None and
         # the turn ran on no model at all.
-        self.assertEqual(vendor_route.model_for('endpoint', 'claude-haiku-4-5-20251001'), '')
+        self.assertEqual(vendor_route.model_for('endpoint', 'claude-haiku-5-5'), '')
 
     def test_a_hosted_vendor_still_substitutes_its_mid_tier(self):
         from ..model_catalog_gen import model_for_tier
@@ -231,7 +231,7 @@ class TheModelIsNeverSubstituted(TestCase):
         for provider in ('openai', 'google'):
             with self.subTest(provider=provider):
                 self.assertEqual(
-                    vendor_route.model_for(provider, 'claude-haiku-4-5-20251001'),
+                    vendor_route.model_for(provider, 'claude-haiku-5-5'),
                     model_for_tier('mid', provider),
                 )
 
@@ -257,8 +257,8 @@ class TheAgentDoorElectsFromTheModel(_Base):
 
         self.project.provider_pin = 'openai'
         self.project.save(update_fields=['provider_pin'])
-        r = utility_llm.route(self.project, 'gpt-5.6-terra', 'agent')
-        self.assertEqual(r, ('openai', 'gpt-5.6-terra'))
+        r = utility_llm.route(self.project, 'gpt-6.1-terra', 'agent')
+        self.assertEqual(r, ('openai', 'gpt-6.1-terra'))
 
     def test_the_step_dials_the_projects_server_with_its_token(self):
         from agentbuilder import agent_vendor

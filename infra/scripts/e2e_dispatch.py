@@ -40,7 +40,7 @@ PROMPT = f'Reply with exactly the word: {CANARY}. Nothing else.'
 
 # One cataloged model per dialect. Deliberately read from the catalog rather than
 # hardcoded, so a model row change cannot make this script silently test nothing.
-PROBES = {'claude': 'claude-opus-4-8', 'codex': 'gpt-5.6-sol'}
+PROBES = {'claude': 'claude-opus-5-5', 'codex': 'gpt-6.2-sol'}
 
 
 def _creds_for(dialect):

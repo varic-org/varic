@@ -197,8 +197,8 @@ class TestRetryBlockedTicketFailFast(unittest.TestCase):
                 'http://x',
                 'tok',
                 None,
-                'claude-haiku-4-5',
-                'claude-sonnet-4-6',
+                'claude-haiku-5-5',
+                'claude-sonnet-5-5',
             )
             run_worker.assert_not_called()
             git.assert_not_called()
@@ -228,8 +228,8 @@ class TestRetryBlockedTicketFailFast(unittest.TestCase):
                 'http://x',
                 'tok',
                 None,
-                'claude-haiku-4-5',
-                'claude-sonnet-4-6',
+                'claude-haiku-5-5',
+                'claude-sonnet-5-5',
             )
             run_worker.assert_called_once()
         self.assertEqual(out.status, 'IMPLEMENTED')
@@ -248,7 +248,7 @@ class CodexFailureClassificationTest(unittest.TestCase):
         ]
 
     def test_codex_auth_failure_is_infra_with_the_real_reason(self):
-        ticket = {'id': 'T-C', 'raw_markdown': 'x', '_model': 'gpt-5.6-sol'}
+        ticket = {'id': 'T-C', 'raw_markdown': 'x', '_model': 'gpt-6.2-sol'}
         with tempfile.TemporaryDirectory() as cwd:
             r = rm._parse_worker_result(
                 self._codex_fail_lines('401 Unauthorized: invalid api key'), cwd, ticket
@@ -268,7 +268,7 @@ class CodexFailureClassificationTest(unittest.TestCase):
             '{"type":"thread.started","thread_id":"t"}\n',
             '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}\n',
         ]
-        self.assertEqual(rm._classify_stream_failure(lines, 'gpt-5.6-sol'), ('', ''))
+        self.assertEqual(rm._classify_stream_failure(lines, 'gpt-6.2-sol'), ('', ''))
 
     def test_commit_on_behalf_survives_that_notice(self):
         """End to end: dirty tree + IMPLEMENTED marker + the stdin notice must
@@ -304,7 +304,7 @@ class CodexFailureClassificationTest(unittest.TestCase):
             '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}\n',
         ]
         r = rm._parse_worker_result(
-            lines, repo.name, {'id': 'GE-001', 'raw_markdown': '', '_model': 'gpt-5.6-luna'}, base
+            lines, repo.name, {'id': 'GE-001', 'raw_markdown': '', '_model': 'gpt-6-luna'}, base
         )
         self.assertEqual(r.status, 'IMPLEMENTED')
         self.assertEqual(r.files, ['LoginForm.tsx'])
@@ -382,7 +382,7 @@ class CodexFailureClassificationTest(unittest.TestCase):
             r = rm._parse_worker_result(
                 lines,
                 repo.name,
-                {'id': 'GE-002', 'raw_markdown': '', '_model': 'gpt-5.6-luna'},
+                {'id': 'GE-002', 'raw_markdown': '', '_model': 'gpt-6-luna'},
                 base,
             )
         self.assertEqual(r.status, 'IMPLEMENTED')
@@ -392,7 +392,7 @@ class CodexFailureClassificationTest(unittest.TestCase):
     def test_repo_content_mentioning_billing_is_NOT_an_auth_failure(self):
         """Classification must read turn.failed + notices only — an item payload
         (a model's cat/grep over the repo) that says 'billing 403' is data."""
-        ticket = {'id': 'T-C2', 'raw_markdown': 'x', '_model': 'gpt-5.6-sol'}
+        ticket = {'id': 'T-C2', 'raw_markdown': 'x', '_model': 'gpt-6.2-sol'}
         lines = [
             json.dumps(
                 {
@@ -410,7 +410,7 @@ class CodexFailureClassificationTest(unittest.TestCase):
         self.assertNotEqual(r.error_kind, 'infra')
 
     def test_claude_streams_still_use_the_claude_classifier(self):
-        ticket = {'id': 'T-C3', 'raw_markdown': 'x', '_model': 'claude-sonnet-4-6'}
+        ticket = {'id': 'T-C3', 'raw_markdown': 'x', '_model': 'claude-sonnet-5-5'}
         with tempfile.TemporaryDirectory() as cwd:
             r = rm._parse_worker_result(
                 [_result_line(is_error=True, api_error_status=401, result='authentication_failed')],

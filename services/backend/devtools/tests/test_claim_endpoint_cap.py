@@ -60,13 +60,13 @@ class OwnServerClaimTest(_Case):
         self.assertIn('own server', ' '.join(said.output))
 
     def test_one_role_on_the_server_is_enough_to_withhold(self):
-        self.assertIsNone(self._pick('claude-sonnet-4-6', OWN, {'user-branch'}))
+        self.assertIsNone(self._pick('claude-sonnet-5-5', OWN, {'user-branch'}))
 
     def test_a_runner_with_pi_claims_it(self):
         self.assertIsNotNone(self._pick(OWN, OWN, {'user-branch', 'endpoint'}))
 
     def test_a_vendor_model_needs_no_pi(self):
-        self.assertIsNotNone(self._pick('claude-sonnet-4-6', 'gpt-5.6-sol', {'user-branch'}))
+        self.assertIsNotNone(self._pick('claude-sonnet-5-5', 'gpt-6.2-sol', {'user-branch'}))
 
 
 @tag('desktop')
@@ -105,7 +105,7 @@ class OwnServerOneRunAcrossWorkstreams(_Case):
         self.assertEqual(self._lane(OWN, {'VARIC_OWN_SERVER_CONCURRENCY': '2'}), self.free.id)
 
     def test_hosted_models_run_two_workstreams_at_once(self):
-        self.assertEqual(self._lane('claude-sonnet-4-6'), self.free.id)
+        self.assertEqual(self._lane('claude-sonnet-5-5'), self.free.id)
 
 
 @tag('desktop')

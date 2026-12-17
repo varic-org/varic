@@ -14,8 +14,8 @@ class HarnessEffortMappingTest(unittest.TestCase):
     def test_efforts_carried_from_wire(self):
         cfg = _harness_to_config(
             {
-                'worker_model': 'gpt-5.6-luna',
-                'review_model': 'gpt-5.6-terra',
+                'worker_model': 'gpt-6-luna',
+                'review_model': 'gpt-6.1-terra',
                 'worker_effort': 'low',
                 'review_effort': 'xhigh',
             }
@@ -29,8 +29,8 @@ class HarnessEffortMappingTest(unittest.TestCase):
         # conflated with an unset effort.
         cfg = _harness_to_config(
             {
-                'worker_model': 'gpt-5.6-luna',
-                'review_model': 'gpt-5.6-terra',
+                'worker_model': 'gpt-6-luna',
+                'review_model': 'gpt-6.1-terra',
                 'worker_effort': 'none',
             }
         )
@@ -38,7 +38,7 @@ class HarnessEffortMappingTest(unittest.TestCase):
         self.assertIsNone(cfg['review_effort'])
 
     def test_missing_or_junk_efforts_become_none(self):
-        picked = {'worker_model': 'gpt-5.6-sol', 'review_model': 'gpt-5.6-sol'}
+        picked = {'worker_model': 'gpt-6.2-sol', 'review_model': 'gpt-6.2-sol'}
         for efforts in ({}, {'worker_effort': ''}, {'worker_effort': 7, 'review_effort': []}):
             harness = {**picked, **efforts}
             cfg = _harness_to_config(harness)
@@ -55,7 +55,7 @@ class EffortReachesRunModelTest(unittest.TestCase):
             {'id': 'T1', 'raw_markdown': 'x'},
             '/tmp',
             [('a.py', 'pass')],
-            'gpt-5.6-luna',
+            'gpt-6-luna',
             {},
             effort='high',
         )
@@ -71,7 +71,7 @@ class EffortReachesRunModelTest(unittest.TestCase):
             '/tmp',
             'http://x',
             'tok',
-            'gpt-5.6-luna',
+            'gpt-6-luna',
             {},
             effort='medium',
         )
@@ -99,12 +99,12 @@ class ReviewStageEffortGateTest(unittest.TestCase):
 
     def test_stage_on_review_model_gets_review_effort(self):
         self.assertEqual(
-            rm._review_stage_effort('gpt-5.6-terra', 'gpt-5.6-terra', 'xhigh'), 'xhigh'
+            rm._review_stage_effort('gpt-6.1-terra', 'gpt-6.1-terra', 'xhigh'), 'xhigh'
         )
 
     def test_stage_overridden_to_other_model_gets_none(self):
-        self.assertIsNone(rm._review_stage_effort('claude-opus-4-8', 'gpt-5.6-terra', 'xhigh'))
-        self.assertIsNone(rm._review_stage_effort('gpt-5.6-terra', 'gpt-5.6-terra', None))
+        self.assertIsNone(rm._review_stage_effort('claude-opus-5-5', 'gpt-6.1-terra', 'xhigh'))
+        self.assertIsNone(rm._review_stage_effort('gpt-6.1-terra', 'gpt-6.1-terra', None))
 
 
 if __name__ == '__main__':

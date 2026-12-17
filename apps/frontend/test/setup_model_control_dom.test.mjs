@@ -53,10 +53,10 @@ await build({
 const { html } = createRequire(import.meta.url)(out)
 
 const BLOCK = {
-  picked: 'claude-sonnet-4-6', connected: ['anthropic'], runnable: ['anthropic'], missing: '',
+  picked: 'claude-sonnet-5-5', connected: ['anthropic'], runnable: ['anthropic'], missing: '',
   models: [
-    { id: 'claude-sonnet-4-6', name: 'Sonnet 4.6', provider: 'anthropic', runtime: 'claude' },
-    { id: 'claude-opus-4-8', name: 'Opus 4.8', provider: 'anthropic', runtime: 'claude' },
+    { id: 'claude-sonnet-5-5', name: 'Sonnet 4.6', provider: 'anthropic', runtime: 'claude' },
+    { id: 'claude-opus-5-5', name: 'Opus 4.8', provider: 'anthropic', runtime: 'claude' },
   ],
 }
 const props = { projectId: 1, block: BLOCK, locked: false, nextRun: false, onChooseAI: () => {} }
@@ -77,7 +77,7 @@ test('idle, it is the shared picker on a named model, and it opens', () => {
 })
 
 test('a saved pick is what the trigger names', () => {
-  assert.match(trigger(html({ ...props, block: { ...BLOCK, picked: 'claude-opus-4-8' } })), /Setup model: Opus 4\.8/)
+  assert.match(trigger(html({ ...props, block: { ...BLOCK, picked: 'claude-opus-5-5' } })), /Setup model: Opus 4\.8/)
 })
 
 test('locked while a run is live: focusable, aria-disabled, and described by why', () => {

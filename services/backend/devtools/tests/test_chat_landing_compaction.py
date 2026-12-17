@@ -55,7 +55,7 @@ class ALandingChatCompactsOnTheWorkspace(TestCase):
         api._build_messages_list(conv)
         conv.refresh_from_db()
         self.assertEqual(conv.compact_summary, '- the summary')
-        self.assertEqual(self.calls, [('openai', 'gpt-5.6-luna', 'sk-team-openai')])
+        self.assertEqual(self.calls, [('openai', 'gpt-6-luna', 'sk-team-openai')])
 
     def test_an_empty_summary_is_not_saved_and_the_full_history_goes_on(self):
         vendor_complete.complete.side_effect = lambda *a, **k: CompletionResult('  ', 'm', 10, 0)

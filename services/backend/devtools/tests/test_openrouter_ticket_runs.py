@@ -68,8 +68,8 @@ class AHarnessRoleOnOpenRouter(TestCase):
     def test_an_id_that_is_not_one_openrouter_model_is_refused(self):
         for bad in ('openrouter/novendor', 'openrouter/anthropic/', 'openrouter//x',
                     'openrouter/anthropic/claude x', 'openrouter/anthropic/' + 'x' * 80):  # fmt: skip
-            for body in ({'worker_model': bad, 'review_model': 'claude-opus-4-8'},
-                         {'worker_model': 'claude-opus-4-8', 'review_model': 'claude-opus-4-8',
+            for body in ({'worker_model': bad, 'review_model': 'claude-opus-5-5'},
+                         {'worker_model': 'claude-opus-5-5', 'review_model': 'claude-opus-5-5',
                           'agent_models': {'bughunter': bad}}):  # fmt: skip
                 with self.subTest(bad=bad, body=body):
                     self.assertEqual(self.post(**body).status_code, 400)
@@ -84,7 +84,7 @@ class AHarnessRoleOnOpenRouter(TestCase):
         self.assertFalse(runs(ROW))
         hold(self.project, openrouter='sk-or-held')
         self.assertTrue(runs(ROW))
-        self.assertFalse(runs({**ROW, 'review_model': 'gemini-3.6-flash'}))
+        self.assertFalse(runs({**ROW, 'review_model': 'gemini-4-hydrogen'}))
 
 
 @override_settings(PUBLIC_APP_URL='https://varic.test')

@@ -94,7 +94,7 @@ class NoProgressTest(unittest.TestCase):
         binary = _script('echo \'{"type":"agent_start"}\'\nsleep 120\n', 'pi')
         self._assert_stalls(
             lambda: rp.PiRuntime(binary=binary, profile=rp.HOSTED_PROFILE).run(
-                prompt='p', model='gemini-3.6-flash', env=ENV
+                prompt='p', model='gemini-4-hydrogen', env=ENV
             )
         )
 
@@ -222,7 +222,7 @@ class SpawnContractTest(unittest.TestCase):
     def test_pi_keeps_a_group_of_its_own(self):
         out = os.path.join(tempfile.mkdtemp(prefix='pgid-'), 'pgid')
         binary = _script(f'ps -o pgid= -p $$ > {out}\necho "{{}}"\n', 'pi')
-        rp.PiRuntime(binary=binary).run(prompt='p', model='gemini-3.6-flash', env=ENV)
+        rp.PiRuntime(binary=binary).run(prompt='p', model='gemini-4-hydrogen', env=ENV)
         with open(out) as f:
             self.assertNotEqual(int(f.read()), os.getpgid(0))
 

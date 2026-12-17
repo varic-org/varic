@@ -38,7 +38,7 @@ def _round(*calls):
         'let me look',
         [{'id': f't{i}', 'name': n, 'input': a} for i, (n, a) in enumerate(calls)],
         'tool_use',
-        'gpt-5.6-terra',
+        'gpt-6.1-terra',
         100,
         10,
     )

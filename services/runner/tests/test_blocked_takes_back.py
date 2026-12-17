@@ -23,7 +23,7 @@ from runner.tests.test_chain import _batch, _Drive, _ok_result
 from runner.tests.test_worktree_home import Base, git, write
 
 guard = main._commit_guard
-TICKET = {'id': 'T-1', 'title': 'x', 'raw_markdown': 'x', '_model': 'claude-sonnet-4-6'}
+TICKET = {'id': 'T-1', 'title': 'x', 'raw_markdown': 'x', '_model': 'claude-sonnet-5-5'}
 HUSKY_127 = 'husky - pre-commit script failed (code 127)'
 SH_127 = '.husky/pre-commit: line 3: secret-scanner-pro: command not found'
 

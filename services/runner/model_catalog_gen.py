@@ -28,8 +28,8 @@ NAMESPACE_ID = '[!-.0-~]+/[!-~]+'  # what follows the prefix: `<vendor>/<model>`
 
 MODEL_CATALOG = [
     {
-        "id": "claude-fable-5",
-        "name": "Fable 5",
+        "id": "claude-fable-5-2",
+        "name": "Fable 5.2",
         "provider": "anthropic",
         "dialect": "claude",
         "capabilities": [
@@ -44,7 +44,7 @@ MODEL_CATALOG = [
             "max"
         ],
         "default_reasoning_level": "high",
-        "context_window": 200000,
+        "context_window": 1000000,
         "aliases": [
             "fable"
         ],
@@ -53,14 +53,14 @@ MODEL_CATALOG = [
         "tier": "frontier"
     },
     {
-        "id": "claude-opus-4-8",
-        "name": "Opus 4.8",
+        "id": "claude-opus-5-5",
+        "name": "Opus 5.5",
         "provider": "anthropic",
         "dialect": "claude",
         "capabilities": [
             "images",
             "fast-mode",
-            "thinking-toggle"
+            "thinking-always"
         ],
         "reasoning_levels": [
             "low",
@@ -69,8 +69,8 @@ MODEL_CATALOG = [
             "xhigh",
             "max"
         ],
-        "default_reasoning_level": "high",
-        "context_window": 200000,
+        "default_reasoning_level": "medium",
+        "context_window": 1000000,
         "aliases": [
             "opus"
         ],
@@ -80,22 +80,23 @@ MODEL_CATALOG = [
         "tier": "best"
     },
     {
-        "id": "claude-sonnet-4-6",
-        "name": "Sonnet 4.6",
+        "id": "claude-sonnet-5-5",
+        "name": "Sonnet 5.5",
         "provider": "anthropic",
         "dialect": "claude",
         "capabilities": [
             "images",
-            "thinking-toggle"
+            "thinking-always"
         ],
         "reasoning_levels": [
             "low",
             "medium",
             "high",
+            "xhigh",
             "max"
         ],
         "default_reasoning_level": "high",
-        "context_window": 200000,
+        "context_window": 1000000,
         "aliases": [
             "sonnet"
         ],
@@ -104,14 +105,23 @@ MODEL_CATALOG = [
         "tier": "mid"
     },
     {
-        "id": "claude-haiku-4-5-20251001",
-        "name": "Haiku 4.5",
+        "id": "claude-haiku-5-5",
+        "name": "Haiku 5.5",
         "provider": "anthropic",
         "dialect": "claude",
         "capabilities": [
-            "images"
+            "images",
+            "thinking-always"
         ],
-        "context_window": 200000,
+        "reasoning_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+        ],
+        "default_reasoning_level": "medium",
+        "context_window": 1000000,
         "aliases": [
             "haiku"
         ],
@@ -120,15 +130,14 @@ MODEL_CATALOG = [
         "tier": "cheap"
     },
     {
-        "id": "gpt-5.6-sol",
-        "name": "GPT-5.6 Sol",
+        "id": "gpt-6.3-astra",
+        "name": "GPT-6.3 Astra",
         "provider": "openai",
         "dialect": "codex",
         "capabilities": [
             "images"
         ],
         "reasoning_levels": [
-            "none",
             "low",
             "medium",
             "high",
@@ -141,16 +150,45 @@ MODEL_CATALOG = [
         "selectable": True,
         "auxiliary": False,
         "pricing": {
-            "input": 5.0,
-            "output": 30.0,
-            "cache_read": 0.5,
+            "input": 8.0,
+            "output": 40.0,
+            "cache_read": 0.4,
             "cache_write": 0.0
         },
+        "tier": "frontier"
+    },
+    {
+        "id": "gpt-6.2-sol",
+        "name": "GPT-6.2 Sol",
+        "provider": "openai",
+        "dialect": "codex",
+        "capabilities": [
+            "images"
+        ],
+        "reasoning_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+        ],
+        "default_reasoning_level": "medium",
+        "context_window": 1050000,
+        "aliases": [],
+        "selectable": True,
+        "auxiliary": False,
+        "pricing": {
+            "input": 2.0,
+            "output": 10.0,
+            "cache_read": 0.1,
+            "cache_write": 0.0
+        },
+        "default": True,
         "tier": "best"
     },
     {
-        "id": "gpt-5.6-terra",
-        "name": "GPT-5.6 Terra",
+        "id": "gpt-6.1-terra",
+        "name": "GPT-6.1 Terra",
         "provider": "openai",
         "dialect": "codex",
         "capabilities": [
@@ -170,16 +208,16 @@ MODEL_CATALOG = [
         "selectable": True,
         "auxiliary": False,
         "pricing": {
-            "input": 2.5,
-            "output": 15.0,
-            "cache_read": 0.25,
+            "input": 1.0,
+            "output": 5.0,
+            "cache_read": 0.05,
             "cache_write": 0.0
         },
         "tier": "mid"
     },
     {
-        "id": "gpt-5.6-luna",
-        "name": "GPT-5.6 Luna",
+        "id": "gpt-6-luna",
+        "name": "GPT-6 Luna",
         "provider": "openai",
         "dialect": "codex",
         "capabilities": [
@@ -199,16 +237,16 @@ MODEL_CATALOG = [
         "selectable": True,
         "auxiliary": True,
         "pricing": {
-            "input": 1.0,
-            "output": 6.0,
-            "cache_read": 0.1,
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
             "cache_write": 0.0
         },
         "tier": "cheap"
     },
     {
-        "id": "gemini-3.1-pro-preview",
-        "name": "Gemini 3.1 Pro",
+        "id": "gemini-4-carbon",
+        "name": "Gemini 4 Carbon",
         "provider": "google",
         "dialect": "pi",
         "capabilities": [
@@ -219,16 +257,57 @@ MODEL_CATALOG = [
         "selectable": True,
         "auxiliary": False,
         "pricing": {
-            "input": 2.0,
-            "output": 12.0,
+            "input": 4.0,
+            "output": 20.0,
             "cache_read": 0.2,
+            "cache_write": 0.0
+        },
+        "tier": "frontier"
+    },
+    {
+        "id": "gemini-4-neon",
+        "name": "Gemini 4 Neon",
+        "provider": "google",
+        "dialect": "pi",
+        "capabilities": [
+            "images"
+        ],
+        "context_window": 1000000,
+        "aliases": [],
+        "selectable": True,
+        "auxiliary": False,
+        "pricing": {
+            "input": 3.0,
+            "output": 15.0,
+            "cache_read": 3.0,
             "cache_write": 0.0
         },
         "tier": "best"
     },
     {
-        "id": "gemini-3.6-flash",
-        "name": "Gemini 3.6 Flash",
+        "id": "gemini-4-hydrogen",
+        "name": "Gemini 4 Hydrogen",
+        "provider": "google",
+        "dialect": "pi",
+        "capabilities": [
+            "images"
+        ],
+        "context_window": 1000000,
+        "aliases": [],
+        "selectable": True,
+        "auxiliary": False,
+        "pricing": {
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 1.5,
+            "cache_write": 0.0
+        },
+        "default": True,
+        "tier": "mid"
+    },
+    {
+        "id": "gemini-3.8-flash",
+        "name": "Gemini 3.8 Flash",
         "provider": "google",
         "dialect": "pi",
         "capabilities": [
@@ -241,11 +320,10 @@ MODEL_CATALOG = [
         "pricing": {
             "input": 0.75,
             "output": 3.75,
-            "cache_read": 0.075,
+            "cache_read": 0.75,
             "cache_write": 0.0
         },
-        "tier": "mid",
-        "default": True
+        "tier": "mid"
     },
     {
         "id": "gemini-3.5-flash-lite",

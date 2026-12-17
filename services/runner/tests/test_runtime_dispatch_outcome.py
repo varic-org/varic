@@ -100,7 +100,7 @@ class WorkerResultPerRuntimeTest(unittest.TestCase):
                 }
             )
         ]
-        m = main._metrics_for(lines, 'gpt-5.6-sol')
+        m = main._metrics_for(lines, 'gpt-6.2-sol')
         self.assertEqual(m['input_tokens'], 85950)
         self.assertEqual(m['output_tokens'], 1160)
         self.assertEqual(m['cache_read'], 74240)
@@ -110,7 +110,7 @@ class WorkerResultPerRuntimeTest(unittest.TestCase):
         """Claude's numbers live on its `result` event — the parser keys off that,
         so the fixture has to be the real shape, not a bare object."""
         line = '{"type":"result","subtype":"success","total_cost_usd":0.05,"num_turns":3}'
-        m = main._metrics_for([line], 'claude-opus-4-8')
+        m = main._metrics_for([line], 'claude-opus-5-5')
         self.assertEqual(m['cost_usd'], 0.05)
         self.assertEqual(m['turns'], 3)
 
@@ -346,7 +346,7 @@ class CommitOnBehalfTest(unittest.TestCase):
         res = main._parse_worker_result(
             WorkerResultPerRuntimeTest.PI_MARKER,
             self.repo,
-            {'id': 'T-6', 'title': 'do it', '_model': 'gemini-3.6-flash'},
+            {'id': 'T-6', 'title': 'do it', '_model': 'gemini-4-hydrogen'},
             base,
         )
         self.assertEqual(res.status, 'IMPLEMENTED')

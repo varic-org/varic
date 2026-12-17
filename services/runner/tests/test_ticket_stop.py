@@ -196,7 +196,7 @@ class ChainTest(unittest.TestCase):
         generic = 'You exceeded your current quota, please check your plan and billing details.'
         metric = (
             'Quota exceeded for metric: generativelanguage.googleapis.com/'
-            'generate_content_free_tier_requests, limit: 20, model: gemini-3.6-flash.'
+            'generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen.'
         )
         words = ' '.join([generic] * 5 + [metric])
         tail = ' Reset, then Run, to try again.'

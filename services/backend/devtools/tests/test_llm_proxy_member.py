@@ -92,7 +92,7 @@ class MemberPassTestCase(TransactionTestCase):
         return self.http.post(
             '/llm/anthropic/v1/messages',
             headers={'x-api-key': token or self.token, 'anthropic-version': '2023-06-01'},
-            content=json.dumps({'model': 'claude-haiku-4-5', 'stream': True}),
+            content=json.dumps({'model': 'claude-haiku-5-5', 'stream': True}),
         )
 
 

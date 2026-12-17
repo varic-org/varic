@@ -32,7 +32,7 @@ from ..models import Project, RunnerToken
 from .test_box_inproc import _git
 
 TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
-MODEL = 'claude-sonnet-4-6'
+MODEL = 'claude-sonnet-5-5'
 OPTIONS = '/api/devtools/model-access/options/'
 SENTENCE = (
     'A cloud project uses an Anthropic API key. A Claude subscription can only be used by '

@@ -104,7 +104,7 @@ class AttachmentChatBase(TestCase):
         # The model the person picked; the project has no account a default could come from.
         body = {
             'message': message,
-            'model': 'claude-haiku-4-5-20251001',
+            'model': 'claude-haiku-5-5',
             'attachments': attachments,
         }
         if conversation_id:
@@ -274,7 +274,7 @@ class AttachmentStreamRouteTest(AttachmentChatBase):
                 data=json.dumps(
                     {
                         'message': 'see this',
-                        'model': 'claude-haiku-4-5-20251001',
+                        'model': 'claude-haiku-5-5',
                         'attachments': attachments,
                     }
                 ),
@@ -312,7 +312,7 @@ class AttachmentAccessControlTest(TestCase):
         self.project = mkproject(name='A', github_repo='o/a', owner=self.owner)
         self.other = mkproject(name='B', github_repo='o/b', owner=self.stranger)
         conv = DevToolsConversation.objects.create(
-            model='claude-haiku-4-5-20251001', owner=self.owner, project=self.project
+            model='claude-haiku-5-5', owner=self.owner, project=self.project
         )
         msg = DevToolsMessage.objects.create(
             conversation=conv, role=DevToolsMessage.Role.USER, content='secret'
@@ -363,7 +363,7 @@ class AttachmentAccessControlTest(TestCase):
         must never come back as text/html — that is stored XSS against everyone
         else in the workspace."""
         conv = DevToolsConversation.objects.create(
-            model='claude-haiku-4-5-20251001', owner=self.owner, project=self.project
+            model='claude-haiku-5-5', owner=self.owner, project=self.project
         )
         msg = DevToolsMessage.objects.create(
             conversation=conv, role=DevToolsMessage.Role.USER, content='x'

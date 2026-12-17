@@ -163,7 +163,7 @@ class _Folder(unittest.TestCase):
                 {
                     'scan_id': 'sid-1',
                     'default_branch': 'main',
-                    'agent_models': {'auditor': 'claude-sonnet-4-6'},
+                    'agent_models': {'auditor': 'claude-sonnet-5-5'},
                 },
                 'tok',
                 'http://x',

@@ -26,7 +26,7 @@ import time
 import unittest
 
 LIVE = os.environ.get('RUN_LIVE_AGENT_SDK') == '1'
-MODEL = 'claude-haiku-4-5'
+MODEL = 'claude-haiku-5-5'
 
 
 @unittest.skipUnless(LIVE, 'set RUN_LIVE_AGENT_SDK=1 to run live Agent SDK tests')

@@ -22,9 +22,9 @@ class AgentModelResolutionTests(unittest.TestCase):
     def test_legacy_aliases_resolve_to_the_same_ids_as_before(self):
         # The only three values the old 3-item builder Select could ever write.
         for alias, expected in {
-            'opus': 'claude-opus-4-8',
-            'sonnet': 'claude-sonnet-4-6',
-            'haiku': 'claude-haiku-4-5-20251001',
+            'opus': 'claude-opus-5-5',
+            'sonnet': 'claude-sonnet-5-5',
+            'haiku': 'claude-haiku-5-5',
         }.items():
             with self.subTest(alias=alias):
                 self.assertEqual(_resolve_agent_model(alias), expected)
@@ -32,10 +32,10 @@ class AgentModelResolutionTests(unittest.TestCase):
     def test_fable_no_longer_silently_downgrades(self):
         # The builder has offered Fable since it shipped; the hand-written map never
         # learned it, so `.get(value, haiku)` quietly ran every Fable workflow on Haiku.
-        self.assertEqual(_resolve_agent_model('fable'), 'claude-fable-5')
+        self.assertEqual(_resolve_agent_model('fable'), 'claude-fable-5-2')
 
     def test_a_real_catalog_id_passes_through(self):
-        self.assertEqual(_resolve_agent_model('claude-opus-4-8'), 'claude-opus-4-8')
+        self.assertEqual(_resolve_agent_model('claude-opus-5-5'), 'claude-opus-5-5')
 
     def test_a_step_naming_nothing_on_a_project_with_nothing_has_no_model(self):
         for value in ['', None, '   ', 'tier:best']:
@@ -43,6 +43,6 @@ class AgentModelResolutionTests(unittest.TestCase):
                 self.assertEqual(_resolve_agent_model(value), '')
 
     def test_an_id_is_never_swapped_for_another(self):
-        for value in ('some-byo-model', 'gpt-5.6-sol', 'endpoint/qwen3:8b'):
+        for value in ('some-byo-model', 'gpt-6.2-sol', 'endpoint/qwen3:8b'):
             with self.subTest(value=value):
                 self.assertEqual(_resolve_agent_model(value), value)

@@ -75,7 +75,7 @@ class OnlyTestedModelsRun(TestCase):
             agents_login.untested(execution.of_project(self.project), 'endpoint', 'qwen3:8b'), ''
         )
         # Not the project's server: nothing to say.
-        self.assertEqual(vendor_route.untested(self.project, 'claude-haiku-4-5'), '')
+        self.assertEqual(vendor_route.untested(self.project, 'claude-haiku-5-5'), '')
 
     def test_an_agent_on_the_default_server_runs_only_a_tested_model(self):
         from .. import agents, agents_inbox

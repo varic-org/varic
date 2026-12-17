@@ -34,25 +34,25 @@ class CeilingSeamTest(unittest.TestCase):
         agent_sdk_module.set_runner_factory(None)
 
     def test_claude_runner_binds_the_ceiling(self):
-        runner = agent_sdk_module.get_runner(model='claude-haiku-4-5-20251001', turn_ceiling_s=123)
+        runner = agent_sdk_module.get_runner(model='claude-haiku-5-5', turn_ceiling_s=123)
         self.assertEqual(runner._inner._turn_ceiling_s, 123)
 
     def test_codex_runner_binds_the_ceiling(self):
-        runner = agent_sdk_module.get_runner(model='gpt-5.6-luna', turn_ceiling_s=456)
+        runner = agent_sdk_module.get_runner(model='gpt-6-luna', turn_ceiling_s=456)
         self.assertEqual(runner._inner._turn_ceiling_s, 456)
 
     def test_default_is_unbounded(self):
         # Non-chat consumers construct without the arg — byte-identical behavior.
-        runner = agent_sdk_module.get_runner(model='claude-haiku-4-5-20251001')
+        runner = agent_sdk_module.get_runner(model='claude-haiku-5-5')
         self.assertIsNone(runner._inner._turn_ceiling_s)
 
     def test_tool_results_flag_defaults_off_and_binds(self):
         # F6: the reserved-name ('tool_result', …) on_status frames are opt-in —
         # a non-chat caller passing on_status (preview's agent-edit collector)
         # keeps a byte-identical callback stream.
-        runner = agent_sdk_module.get_runner(model='claude-haiku-4-5-20251001')
+        runner = agent_sdk_module.get_runner(model='claude-haiku-5-5')
         self.assertFalse(runner._inner._tool_results)
-        runner = agent_sdk_module.get_runner(model='claude-haiku-4-5-20251001', tool_results=True)
+        runner = agent_sdk_module.get_runner(model='claude-haiku-5-5', tool_results=True)
         self.assertTrue(runner._inner._tool_results)
 
     def test_env_ceiling_is_clamped_below_the_join_cap(self):
@@ -114,9 +114,7 @@ class RunAsyncCeilingTest(unittest.TestCase):
             t0 = time.monotonic()
             with self.assertRaises(TimeoutError) as ctx:
                 asyncio.run(
-                    runner._run_async(
-                        'p', 's', 'claude-haiku-4-5-20251001', None, 5, 'cap', None, None
-                    )
+                    runner._run_async('p', 's', 'claude-haiku-5-5', None, 5, 'cap', None, None)
                 )
             elapsed = time.monotonic() - t0
         return ctx.exception, elapsed, killed

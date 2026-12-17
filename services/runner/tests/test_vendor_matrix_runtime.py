@@ -40,9 +40,9 @@ SERVER = {
 }
 #: (vendor, model, the runtime it must run on, the wire on a server)
 MATRIX = (
-    ('anthropic', 'claude-sonnet-4-6', 'claude', ''),
-    ('openai', 'gpt-5.6-terra', 'codex', ''),
-    ('google', 'gemini-3.6-flash', 'pi', ''),
+    ('anthropic', 'claude-sonnet-5-5', 'claude', ''),
+    ('openai', 'gpt-6.1-terra', 'codex', ''),
+    ('google', 'gemini-4-hydrogen', 'pi', ''),
     ('endpoint', 'endpoint/qwen3:8b', 'endpoint', 'chat-completions'),
     ('endpoint', 'endpoint/qwen3:8b', 'endpoint', 'messages'),
 )
@@ -138,12 +138,12 @@ class EachStageRunsOnItsOwnCLI(_Matrix):
                 self.assertEqual(provider['baseUrl'], SERVER['base_url'])
 
     def test_a_gemini_stage_dials_google_on_its_own_api(self):
-        self.run_stage('gemini-3.6-flash', _every_credential())
+        self.run_stage('gemini-4-hydrogen', _every_credential())
         provider = json.loads(self.seen['pi']['jail'])['providers']['endpoint']
         self.assertEqual(provider['api'], 'google-generative-ai')
         self.assertEqual(provider['baseUrl'], 'https://generativelanguage.googleapis.com/v1beta')
         self.assertEqual(
-            provider['models'], [{'id': 'gemini-3.6-flash', 'input': ['text', 'image']}]
+            provider['models'], [{'id': 'gemini-4-hydrogen', 'input': ['text', 'image']}]
         )
         self.assertEqual(self.seen['pi']['env']['VARIC_ENDPOINT_KEY'], SECRET['google'])
 

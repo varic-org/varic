@@ -24,7 +24,7 @@ import e2e_kit as base
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'services'))
 from credentials_core.checks.fake_servers_harness import FakeServer, OverHttp  # noqa: E402
 
-MODEL = 'claude-sonnet-4-6'
+MODEL = 'claude-sonnet-5-5'
 WF = '/api/agent/workflow'
 DIFF = '--- a/v.py\n+++ b/v.py\n@@ -1,2 +1,3 @@\n a\n b\n+c\n'
 SLOW = 'STUB-SLOW-STEP decide'

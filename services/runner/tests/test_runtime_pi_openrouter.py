@@ -100,7 +100,7 @@ class DispatchTest(unittest.TestCase):
         so `review.py` falls to `run_model`."""
         review_vendor = main._seam_module('review_vendor')
         self.assertIsNone(review_vendor.lit_provider_for(MODEL, CREDS))
-        self.assertEqual(review_vendor.lit_provider_for('gemini-3.6-flash', CREDS), 'google')
+        self.assertEqual(review_vendor.lit_provider_for('gemini-4-hydrogen', CREDS), 'google')
 
 
 class RouteTableTest(unittest.TestCase):
@@ -278,7 +278,7 @@ class TallyTest(unittest.TestCase):
     def test_a_vendor_whose_answers_state_no_price_is_never_tapped(self):
         server = pi.hosted_server({'provider_keys': {'google': 'AIza'}}, 'google')
         with tempfile.TemporaryDirectory() as jail:
-            env = pi.child_env({}, jail, server, 'gemini-3.6-flash', full_tools=False)
+            env = pi.child_env({}, jail, server, 'gemini-4-hydrogen', full_tools=False)
         self.assertNotIn(pi.TALLY, env)
 
 

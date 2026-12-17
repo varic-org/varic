@@ -148,7 +148,7 @@ class OwnerFilteringTest(TestCase):
         )
         self.conv = DevToolsConversation.objects.create(
             title='Test',
-            model='claude-haiku-4-5-20251001',
+            model='claude-haiku-5-5',
             owner=self.user_a,
             project=self.project_a,
         )

@@ -18,6 +18,7 @@ from ..default_workflows import ensure_default_workflows
 from ..models import WorkflowDefinition
 
 migration = importlib.import_module('agentbuilder.migrations.0019_seeded_steps_name_tiers')
+_LATER = importlib.import_module('agentbuilder.migrations.0029_step_models_2026_12').SUCCESSOR
 
 
 def _models(d):
@@ -87,7 +88,8 @@ class SeededTiersMigrationTest(TestCase):
         from llm_core.catalog import model_catalog_gen as catalog
 
         for alias, full in migration._FULL.items():
-            self.assertTrue(catalog.provider_for(full), full)
+            # 0029 moves 0019's frozen targets to the 2026-12 catalog.
+            self.assertTrue(catalog.provider_for(_LATER.get(full, full)), full)
             self.assertNotEqual(catalog.provider_for(alias), 'anthropic', alias)
         self.assertLessEqual(set(catalog.aliases()), set(migration._FULL))
 
@@ -98,7 +100,8 @@ class SeededTiersMigrationTest(TestCase):
 
         self.assertEqual(migration._TIERS, RETIRED_SEED_MODELS)
         for old in RETIRED_SEED_MODELS:
-            self.assertTrue(catalog.provider_for(migration._FULL.get(old, old)), old)
+            full = migration._FULL.get(old, old)
+            self.assertTrue(catalog.provider_for(_LATER.get(full, full)), old)
 
     def test_a_claude_id_written_after_0019_is_brought_to_the_tier_on_read(self):
         row = next(

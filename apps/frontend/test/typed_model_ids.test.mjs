@@ -38,7 +38,7 @@ test('the prefixes are the catalog’s, and "Use a model ID…" never offers a n
   assert.deepEqual(registry.TYPED_VENDORS, [...new Set(catalog.models.map(m => m.provider))])
   assert.deepEqual(registry.ID_NAMESPACES, catalog.namespaces.map(n => n.provider))
   assert.ok(registry.ID_NAMESPACES.every(n => registry.providerDef(n) && !registry.TYPED_VENDORS.includes(n)))
-  const rows = [row('gpt-5.6-luna', 'openai'), row('openrouter/anthropic/claude-x', 'openrouter')]
+  const rows = [row('gpt-6-luna', 'openai'), row('openrouter/anthropic/claude-x', 'openrouter')]
   assert.deepEqual(typed.typedProviders(rows, () => true), ['openai'])
 })
 
@@ -51,7 +51,7 @@ const { ModelPicker } = await load(`${SRC}components/ModelPicker/index.tsx`, { '
 
 test('the picker shows a stored typed id bare, typed, from its vendor, and emits the namespaced form', () => {
   const changes = []
-  const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model: 'openai/gpt-5.7' },
+  const h = mount(ModelPicker, { models: [row('gpt-6-luna', 'openai')], value: { model: 'openai/gpt-5.7' },
     onChange: v => changes.push(v) })
   const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? ''))
   assert.match(trigger.props['aria-label'], /Model: gpt-5\.7 · typed from OpenAI/)
@@ -64,11 +64,11 @@ test('the picker shows a stored typed id bare, typed, from its vendor, and emits
 })
 
 test('an agent keeps the vendor in its provider and the vendor’s own id as its model', async () => {
-  const { useAgentModelPicker } = await agentModels({ rows: [{ id: 'gpt-5.6-luna', name: 'Luna', provider: 'openai' },
+  const { useAgentModelPicker } = await agentModels({ rows: [{ id: 'gpt-6-luna', name: 'Luna', provider: 'openai' },
     { id: 'endpoint/qwen', name: 'qwen', provider: 'endpoint' }] })
   const picks = []
   const h = mount(p => useAgentModelPicker(p), { scope: { kind: 'workspace', workspaceId: 9 }, projectId: null, workspaceId: 9,
-    value: { provider: 'openai', model: 'gpt-5.6-luna', effort: '' }, onChange: p => picks.push(p) })
+    value: { provider: 'openai', model: 'gpt-6-luna', effort: '' }, onChange: p => picks.push(p) })
   await h.settle()
   h.tree.onChange({ model: 'openai/gpt-5.7', provider: 'openai' })
   h.tree.onChange({ model: 'openrouter/anthropic/claude-x', provider: 'openrouter' })
@@ -90,7 +90,7 @@ test('the typed pane prefills only an id that was typed, never a namespace id’
 
 test('a saved id no provider offers anymore reads "No longer available", never typed, and says why', () => {
   for (const model of ['endpoint/mine-model-x', 'retired-model']) {
-    const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model }, onChange() {} })
+    const h = mount(ModelPicker, { models: [row('gpt-6-luna', 'openai')], value: { model }, onChange() {} })
     const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? ''))
     assert.equal(trigger.props['aria-label'], `Model: No longer available · ${model.slice(model.lastIndexOf('/') + 1)}`, model)
     assert.ok(all(h.tree, 'ProviderDot').some(d => d.props.color === 'warning.solid'), 'a warning dot')
@@ -101,19 +101,19 @@ test('a saved id no provider offers anymore reads "No longer available", never t
   }
   // A gateway's id is never called gone: any exact id may be typed, so one its list dropped
   // reads like any other and fails when it runs, with the gateway's own error.
-  const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model: 'openrouter/anthropic/claude-x' }, onChange() {} })
+  const h = mount(ModelPicker, { models: [row('gpt-6-luna', 'openai')], value: { model: 'openrouter/anthropic/claude-x' }, onChange() {} })
   const label = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? '')).props['aria-label']
   assert.equal(label, 'Model: claude-x · via OpenRouter')
 })
 
 test('nothing armed: the trigger says "Choose a model", muted, no dot; nothing connected: "Connect an AI provider" and its click connects', async () => {
   const trig = tree => [...walk(tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? ''))
-  const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model: '' }, onChange() {}, connectedProviders: ['openai'] })
+  const h = mount(ModelPicker, { models: [row('gpt-6-luna', 'openai')], value: { model: '' }, onChange() {}, connectedProviders: ['openai'] })
   assert.equal(trig(h.tree).props['aria-label'], 'Model: Choose a model')
   assert.equal(all(trig(h.tree), 'ProviderDot').length, 0, 'no colour dot')
   assert.ok(all(trig(h.tree), 'Text', /^Choose a model$/).some(t => t.props.color === 'fg.muted'))
   const asked = []
-  const none = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model: '' }, onChange() {}, connectedProviders: [],
+  const none = mount(ModelPicker, { models: [row('gpt-6-luna', 'openai')], value: { model: '' }, onChange() {}, connectedProviders: [],
     connect: { connect: async () => true, canConnect: () => true, connectAny: async () => { asked.push('any') } } })
   assert.equal(trig(none.tree).props['aria-label'], 'Model: Connect an AI provider')
   const pop = all(none.tree, 'Popover')[0]

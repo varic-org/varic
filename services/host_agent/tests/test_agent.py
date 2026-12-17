@@ -49,7 +49,7 @@ class FakeClient:
             'anthropic_key': 'sk-ant-x',
             'github_token': '',
             'app_env': {},
-            'setup_model': 'claude-sonnet-4-6',
+            'setup_model': 'claude-sonnet-5-5',
         }
 
     def progress(self, work_id, *, seq, frames, phase=''):
@@ -278,7 +278,7 @@ class TestRunUnit(unittest.TestCase):
         self._run(
             credential={
                 'anthropic_key': '',
-                'setup_model': 'claude-sonnet-4-6',
+                'setup_model': 'claude-sonnet-5-5',
                 'llm_token': 'vjt_job',
                 'llm_base_urls': {'anthropic': 'https://varic.test/llm/anthropic'},
                 'github_token': '',

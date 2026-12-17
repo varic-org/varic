@@ -111,10 +111,10 @@ class ParseWorkerResult(unittest.TestCase):
 
     def test_claim_on_a_clean_tree_is_nothing_to_change_on_every_runtime(self):
         models = {
-            'claude': 'claude-sonnet-4-6',
-            'codex': 'gpt-5.6-sol',
+            'claude': 'claude-sonnet-5-5',
+            'codex': 'gpt-6.2-sol',
             'pi': 'endpoint/mlx-community/Qwen3.6-35B-A3B-6bit',
-            'pi on gemini': 'gemini-3.6-flash',
+            'pi on gemini': 'gemini-4-hydrogen',
         }
         for runtime, model in models.items():
             with self.subTest(runtime=runtime):
@@ -145,7 +145,7 @@ class ParseWorkerResult(unittest.TestCase):
 
     def test_implemented_claim_on_a_clean_tree_is_blocked_on_every_runtime(self):
         """Seen in prod on an OpenRouter model: two tickets "done", zero edits."""
-        models = {'claude': 'claude-sonnet-4-6', 'codex': 'gpt-5.6-sol', 'pi': OPENROUTER}
+        models = {'claude': 'claude-sonnet-5-5', 'codex': 'gpt-6.2-sol', 'pi': OPENROUTER}
         for runtime, model in models.items():
             with self.subTest(runtime=runtime):
                 res = self._parse(_dialects(DONE_CLAIM)[runtime], model)

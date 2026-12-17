@@ -85,12 +85,12 @@ class LedgerTests(UsageCase):
         self.assertEqual(kept, [(5, None), (6, None)])
 
     def test_the_harness_cost_wins_codex_is_priced_from_the_catalog_and_unknown_is_not(self):
-        self.settle(usage={'input': 1000, 'output': 10, 'cost': 0.25, 'model': 'gpt-5.6-sol'})
-        self.settle(usage={'input': 2000, 'cached': 1000, 'output': 100, 'model': 'gpt-5.6-sol'})
+        self.settle(usage={'input': 1000, 'output': 10, 'cost': 0.25, 'model': 'gpt-6.2-sol'})
+        self.settle(usage={'input': 2000, 'cached': 1000, 'output': 100, 'model': 'gpt-6.2-sol'})
         self.settle(usage={'input': 5, 'model': 'nobody-knows'})
         harness, catalog, none = self.rows().order_by('id')
-        rate_in, rate_out = MODEL_PRICING['gpt-5.6-sol']
-        rate_read = MODEL_CACHE_READ_PRICING.get('gpt-5.6-sol', rate_in)
+        rate_in, rate_out = MODEL_PRICING['gpt-6.2-sol']
+        rate_read = MODEL_CACHE_READ_PRICING.get('gpt-6.2-sol', rate_in)
         self.assertEqual((harness.cost_usd, harness.priced_by), (Decimal('0.25'), PricedBy.HARNESS))
         self.assertEqual(
             (catalog.cost_usd, catalog.priced_by),
@@ -99,7 +99,7 @@ class LedgerTests(UsageCase):
         self.assertEqual((none.cost_usd, none.priced_by), (None, PricedBy.NONE))
 
     def test_a_harness_cost_of_zero_is_no_price_not_free(self):
-        self.settle(usage={'input': 1000, 'output': 10, 'cost': 0, 'model': 'gpt-5.6-sol'})
+        self.settle(usage={'input': 1000, 'output': 10, 'cost': 0, 'model': 'gpt-6.2-sol'})
         self.settle(usage={'input': 1000, 'output': 10, 'cost': 0, 'model': 'nobody-knows'})
         catalog, none = self.rows().order_by('id')
         self.assertEqual(catalog.priced_by, PricedBy.CATALOG)
@@ -111,8 +111,8 @@ class LedgerTests(UsageCase):
         self.assertFalse(self.rows().exists())
 
     def test_the_turns_chosen_model_names_a_run_whose_harness_did_not(self):
-        self.settle(usage={'input': 1000}, settings={'model': 'gpt-5.6-luna'})
-        self.assertEqual(self.rows().get().model, 'gpt-5.6-luna')
+        self.settle(usage={'input': 1000}, settings={'model': 'gpt-6-luna'})
+        self.assertEqual(self.rows().get().model, 'gpt-6-luna')
 
     def test_deleting_the_agent_deletes_its_rows(self):
         self.settle(usage={'input': 1})

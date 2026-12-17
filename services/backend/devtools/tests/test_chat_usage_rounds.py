@@ -18,7 +18,7 @@ from django.test import tag
 from ..models import DevToolsMessage
 from .test_chat_vendor_rounds import _Base
 
-_MODEL = 'claude-haiku-4-5'
+_MODEL = 'claude-haiku-5-5'
 
 
 def _usage(inp, out, read, write):
@@ -92,9 +92,10 @@ class EveryRoundIsCountedTests(_Base):
         # in = plain + cache read + cache write, both rounds; out = both rounds.
         self.assertEqual(row.tokens_input, 400 + 5000 + 430 + 5000 + 100)
         self.assertEqual(row.tokens_output, 58)
-        # haiku: $1/MTok in, $5 out, read 0.1x, write 1.25x.
-        want = (Decimal(830) + Decimal(5000) / 10 + Decimal(5100) * Decimal('1.25')) / 10**6
-        want += Decimal(58) * 5 / 10**6
+        # haiku 5.5: $0.10/MTok in, $0.50 out, read 0.1x, write 1.25x.
+        rate = Decimal('0.10')
+        want = (Decimal(830) + Decimal(5000) / 10 + Decimal(5100) * Decimal('1.25')) * rate / 10**6
+        want += Decimal(58) * rate * 5 / 10**6
         self.assertAlmostEqual(Decimal(row.cost_usd), want, places=6)
 
     def test_the_streamed_turn_records_every_round_and_the_cache(self):

@@ -53,7 +53,7 @@ def _asks(name, args):
         'let me look',
         [{'id': 't0', 'name': name, 'input': args}],
         'tool_use',
-        'gpt-5.6-terra',
+        'gpt-6.1-terra',
         100,
         10,
     )

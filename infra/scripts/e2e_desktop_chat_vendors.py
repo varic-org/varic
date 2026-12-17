@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from credentials_core.checks.fake_servers_harness import FakeServer, OverHttp  # noqa: E402
 from llm_core.providers.tests.vendor_stub_harness import ANSWER, VendorStub  # noqa: E402
 
-GPT = 'gpt-5.6-luna'
+GPT = 'gpt-6-luna'
 KEY = 'sk-e2e-FAKE-openai'
 SERVED = 'stub-model'
 REFUSED = "can't run in chat yet"

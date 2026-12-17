@@ -55,7 +55,7 @@ test('collapsed, the pane is a strip: how many triggers are on, read or write, i
   const { Mini } = await load(`${DIR}Inspector/Mini.tsx`, { '../../../../components/ModelPicker/gateway': gateway,
     '../agentOptions': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/agentOptions.ts') })
   let opened = 0
-  const agent = { name: 'R', tools: ['read', 'write', 'edit'], model: 'claude-sonnet-4-6', provider: 'anthropic', proactive: '', proactive_tz: '' }
+  const agent = { name: 'R', tools: ['read', 'write', 'edit'], model: 'claude-sonnet-5-5', provider: 'anthropic', proactive: '', proactive_tz: '' }
   const tree = mount(Mini, { agent, triggers: [{ id: 1, kind: 'webhook', enabled: true, config: {} }, { id: 2, kind: 'webhook', enabled: false, config: {} }],
     bot: 'varic', ready: true, onOpen: () => opened++ }).tree
   const tiles = all(tree, 'Tile')

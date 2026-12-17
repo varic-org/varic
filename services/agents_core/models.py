@@ -36,7 +36,7 @@ def curated(provider, models, catalog):
 
 
 # ChatGPT lists only the models this codex client version can run.
-CODEX_CLIENT = '0.156.1'
+CODEX_CLIENT = '0.177.3'
 
 
 def fetch(login):

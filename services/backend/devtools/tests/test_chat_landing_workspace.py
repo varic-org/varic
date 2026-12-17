@@ -35,7 +35,7 @@ class LandingChatSpendsItsOwnWorkspaceTest(TestCase):
         with patch.dict('os.environ', {'ANTHROPIC_API_KEY': ''}):
             res = self.client.post(
                 f'/api/devtools/workspaces/{self.ws.id}/chat/stream/',
-                data=json.dumps({'message': 'hi', 'model': 'claude-haiku-4-5',
+                data=json.dumps({'message': 'hi', 'model': 'claude-haiku-5-5',
                                  'conversation_id': str(conv.id)}),
                 content_type='application/json',
             )  # fmt: skip

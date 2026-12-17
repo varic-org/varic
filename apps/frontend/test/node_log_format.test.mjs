@@ -39,7 +39,7 @@ const text = segs => segs.map((s, i) => (i === 0 ? '' : s.sep ?? ' · ') + s.tex
 const INVESTIGATE = {
   passes: 1, turns: 3, calls: 9,
   input_tokens: 500, cache_read: 11_900, cache_write: 0, output_tokens: 1_100,
-  model: 'claude-opus-4-8', cost_usd: 0.184,
+  model: 'claude-opus-5-5', cost_usd: 0.184,
 }
 const node = (over = {}) => ({ node_type: 'agent', status: 'done', latency_ms: 62_000, metrics: INVESTIGATE, ...over })
 

@@ -76,7 +76,7 @@ class HarnessClaimTest(HarnessMixin, TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         body = resp.json()
         self.assertEqual(body['harness']['name'], 'Claude')
-        self.assertEqual(body['harness']['worker_model'], 'claude-sonnet-4-6')
+        self.assertEqual(body['harness']['worker_model'], 'claude-sonnet-5-5')
         self.assertEqual(body['intelligence_level'], 'low')  # legacy field untouched
         run = Run.objects.get(id=body['run_id'])
         self.assertEqual(run.harness_config, body['harness'])
@@ -98,17 +98,17 @@ class HarnessClaimTest(HarnessMixin, TestCase):
             body['harness'],
             {
                 'name': 'Gemini',
-                'worker_model': 'gemini-3.6-flash',
-                'review_model': 'gemini-3.1-pro-preview',
+                'worker_model': 'gemini-4-hydrogen',
+                'review_model': 'gemini-4-neon',
                 'worker_effort': None,
                 'review_effort': None,
                 'premap_enabled': True,
                 'arch_review_enabled': True,
                 'agent_models': {
-                    'sherlock': 'gemini-3.6-flash',
-                    'bughunter': 'gemini-3.6-flash',
-                    'architect': 'gemini-3.1-pro-preview',
-                    'auditor': 'gemini-3.6-flash',
+                    'sherlock': 'gemini-4-hydrogen',
+                    'bughunter': 'gemini-4-hydrogen',
+                    'architect': 'gemini-4-neon',
+                    'auditor': 'gemini-4-hydrogen',
                 },
             },
         )
@@ -128,7 +128,7 @@ class HarnessClaimTest(HarnessMixin, TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         body = resp.json()
         self.assertEqual(body['harness']['name'], 'Claude')
-        self.assertEqual(body['harness']['worker_model'], 'claude-sonnet-4-6')
+        self.assertEqual(body['harness']['worker_model'], 'claude-sonnet-5-5')
         run = Run.objects.get(id=body['run_id'])
         self.assertEqual(run.harness_config, body['harness'])
 

@@ -58,7 +58,7 @@ class DispatchUnderABox(unittest.TestCase):
     def test_claude_is_pointed_at_the_proxy(self):
         # The claude key rides the env every caller builds with apply_claude_auth.
         extra = main.apply_claude_auth({}, BOX)
-        main.run_model(prompt='p', model='claude-opus-4-8', creds=BOX, extra_env=extra)
+        main.run_model(prompt='p', model='claude-opus-5-5', creds=BOX, extra_env=extra)
         env = runtime_seam._REGISTRY['claude'].calls[0]['env']
         self.assertEqual(env['ANTHROPIC_API_KEY'], 'vjt_job')
         self.assertEqual(env['ANTHROPIC_BASE_URL'], URLS['anthropic'])
@@ -75,7 +75,7 @@ class DispatchUnderABox(unittest.TestCase):
             return 'ok'
 
         runtime_seam._REGISTRY['codex'].run = capture
-        main.run_model(prompt='p', model='gpt-5.6-sol', creds=BOX)
+        main.run_model(prompt='p', model='gpt-6.2-sol', creds=BOX)
         # codex 0.144.5 IGNORES the OPENAI_BASE_URL env var (proven live: it sent the job
         # token to api.openai.com); only the `openai_base_url` config key moves it.
         self.assertEqual(seen['config'], f'openai_base_url = "{URLS["openai"]}"\n')
@@ -83,7 +83,7 @@ class DispatchUnderABox(unittest.TestCase):
 
     def test_gemini_is_pointed_at_the_relay_with_the_token_in_its_env(self):
         creds = {**BOX, 'provider_keys': {**BOX['provider_keys'], 'google': 'vjt_job'}}
-        main.run_model(prompt='p', model='gemini-3.6-flash', creds=creds)
+        main.run_model(prompt='p', model='gemini-4-hydrogen', creds=creds)
         spy = runtime_seam._REGISTRY['pi']
         server = spy.models[0]['providers']['endpoint']
         self.assertEqual(server['baseUrl'], URLS['google'])
@@ -96,7 +96,7 @@ class DispatchUnderABox(unittest.TestCase):
         spy.profile = runtime_seam.RuntimeProfile(id='pi', control_transport='cli-jsonl')
         creds = {**BOX, 'provider_keys': {**BOX['provider_keys'], 'google': 'vjt_job'}}
         with self.assertRaises(runtime_seam.RuntimeCapabilityMissing) as caught:
-            main.run_model(prompt='p', model='gemini-3.6-flash', creds=creds)
+            main.run_model(prompt='p', model='gemini-4-hydrogen', creds=creds)
         self.assertIn('llm-proxy', str(caught.exception))
         self.assertEqual(spy.calls, [])
 
@@ -111,7 +111,7 @@ class DispatchUnderABox(unittest.TestCase):
             'provider_keys': {'anthropic': 'vjt_pass', 'google': 'AIza-own-key'},
             'llm_base_urls': {'anthropic': URLS['anthropic']},
         }
-        main.run_model(prompt='p', model='gemini-3.6-flash', creds=creds)
+        main.run_model(prompt='p', model='gemini-4-hydrogen', creds=creds)
         server = spy.models[0]['providers']['endpoint']
         self.assertEqual(server['baseUrl'], 'https://generativelanguage.googleapis.com/v1beta')
         self.assertEqual(spy.calls[0]['env']['VARIC_ENDPOINT_KEY'], 'AIza-own-key')

@@ -86,7 +86,7 @@ class MissingIdentityTest(unittest.TestCase):
             env={**os.environ, **gitident.missing_identity_env(self.repo)},
             check=True,
         )
-        for model in ('claude-sonnet-4-6', 'gpt-5.6-terra', 'gemini-3.6-flash'):
+        for model in ('claude-sonnet-5-5', 'gpt-6.1-terra', 'gemini-4-hydrogen'):
             seen.clear()
             with (
                 mock.patch.object(main, 'run_model', fake_run_model),

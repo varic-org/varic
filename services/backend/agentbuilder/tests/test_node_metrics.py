@@ -175,24 +175,22 @@ class PassCaptureTests(_Base):
             metrics.capturing(ctx),
             patch('anthropic.Anthropic', return_value=_FakeAnthropic([bare])),
         ):
-            _llm_classify(
-                ModelCall(None, 'x'), 'is it?', 'data', ['yes', 'no'], 'claude-haiku-4-5-20251001'
-            )
+            _llm_classify(ModelCall(None, 'x'), 'is it?', 'data', ['yes', 'no'], 'claude-haiku-5-5')
         (got,) = _events(ctx.trace)
         self.assertEqual({k: got[k] for k in _FIELDS}, dict.fromkeys(_FIELDS))
         self.assertIsNone(got['cost_usd'])
-        self.assertEqual(got['model'], 'claude-haiku-4-5-20251001')
+        self.assertEqual(got['model'], 'claude-haiku-5-5')
         self.assertEqual(got['passes'], 1)
 
     def test_a_free_form_step_names_the_model_it_was_actually_sent(self):
         """The event names the id on the wire — the step's own, never swapped."""
-        ctx = self._ctx({'input': {'value': 1}, 'instructions': 'go', 'model': 'claude-sonnet-4-6'})
+        ctx = self._ctx({'input': {'value': 1}, 'instructions': 'go', 'model': 'claude-sonnet-5-5'})
         client = _FakeAnthropic([_reply([_text('ok')])])
         with metrics.capturing(ctx), patch('anthropic.Anthropic', return_value=client):
             run_builder.AgentExec(self.project).run(ctx)
         (got,) = _events(ctx.trace)
         self.assertEqual(got['model'], client.messages.calls[-1]['model'])
-        self.assertEqual(got['model'], 'claude-sonnet-4-6')
+        self.assertEqual(got['model'], 'claude-sonnet-5-5')
         self.assertIsInstance(got['cost_usd'], float)
         self.assertIsInstance(got['input_tokens'], int)
 
@@ -206,7 +204,7 @@ class PassCaptureTests(_Base):
                     'is it?',
                     'data',
                     ['yes', 'no'],
-                    'claude-haiku-4-5-20251001',
+                    'claude-haiku-5-5',
                 ),
                 'yes',
             )
@@ -223,7 +221,7 @@ class SourcedPassCaptureTests(_Sourced):
             {
                 'input': 'why is it broken',
                 'instructions': 'find it',
-                'model': 'claude-haiku-4-5-20251001',
+                'model': 'claude-haiku-5-5',
                 'use_project_sources': True,
             }
         )
@@ -263,13 +261,13 @@ class SumAndRowTests(SimpleTestCase):
         """A total with an unknown term is not a total. Two passes, one of which the API
         did not price: the node's cost is unknown, not the known half."""
         trace = [
-            metrics.Usage().event('claude-haiku-4-5'),  # nothing reported
+            metrics.Usage().event('claude-haiku-5-5'),  # nothing reported
             {
                 'kind': 'metrics',
                 'passes': 1,
                 'turns': 1,
                 'calls': 0,
-                'model': 'claude-haiku-4-5-20251001',
+                'model': 'claude-haiku-5-5',
                 'input_tokens': 10,
                 'cache_read': 0,
                 'cache_write': 0,
@@ -287,16 +285,16 @@ class SumAndRowTests(SimpleTestCase):
         cheaper than an input token and a cache write is priced as one (the seam has no
         write rate — noted in the plan)."""
         base = {'input_tokens': 1000, 'cache_read': 0, 'cache_write': 0, 'output_tokens': 0}
-        plain = metrics.cost_usd('claude-haiku-4-5', base)
-        read = metrics.cost_usd('claude-haiku-4-5', {**base, 'input_tokens': 0, 'cache_read': 1000})
+        plain = metrics.cost_usd('claude-haiku-5-5', base)
+        read = metrics.cost_usd('claude-haiku-5-5', {**base, 'input_tokens': 0, 'cache_read': 1000})
         write = metrics.cost_usd(
-            'claude-haiku-4-5', {**base, 'input_tokens': 0, 'cache_write': 1000}
+            'claude-haiku-5-5', {**base, 'input_tokens': 0, 'cache_write': 1000}
         )
-        self.assertEqual(plain, 0.001)
+        self.assertEqual(plain, 0.0001)
         self.assertLess(read, plain)
         self.assertEqual(write, plain * 1.25)  # Anthropic bills a 5-minute cache write at 1.25x
         self.assertIsNone(metrics.cost_usd('claude-x', base))
-        self.assertIsNone(metrics.cost_usd('claude-haiku-4-5', dict.fromkeys(_FIELDS)))
+        self.assertIsNone(metrics.cost_usd('claude-haiku-5-5', dict.fromkeys(_FIELDS)))
 
     def test_run_44_is_priced_as_the_invoice_will_price_it(self):
         """The one live run of the caching PR on claude-sonnet-4-6: 6 uncached, 8787 read,
@@ -403,14 +401,14 @@ class ReviewLaneIsMeteredTests(SimpleTestCase):
         )
         client = _FakeAnthropic([_reply([_text(review)], usage=_usage(900, 120, cache_read=400))])
         with metrics.capturing(ctx), patch('anthropic.Anthropic', return_value=client):
-            got = ClaudeReviewer(ModelCall(None, 'k'), model='claude-haiku-4-5-20251001').review(
+            got = ClaudeReviewer(ModelCall(None, 'k'), model='claude-haiku-5-5').review(
                 'diff', 'look'
             )
         self.assertEqual(got.summary, 'one real bug')
         (event,) = _events(ctx.trace)
         self.assertEqual(event['input_tokens'], 900)
         self.assertEqual(event['cache_read'], 400)
-        self.assertEqual(event['model'], 'claude-haiku-4-5-20251001')
+        self.assertEqual(event['model'], 'claude-haiku-5-5')
         self.assertGreater(event['cost_usd'], 0)
 
 

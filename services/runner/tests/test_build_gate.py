@@ -318,6 +318,6 @@ class EnvelopeNeverOneShotsTests(unittest.TestCase):
                     {'id': 'S1-001', 'title': 't', 'raw_markdown': 'x'},
                     '/nowhere',
                     [],
-                    'claude-haiku-4-5-20251001',
+                    'claude-haiku-5-5',
                 )
         prompt.assert_called_once()

@@ -33,7 +33,7 @@ class ExposedVendorIsCoherentTest(unittest.TestCase):
     nobody can pick. Assert they move together.
     """
 
-    GOOGLE_IDS = ('gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.5-flash-lite')
+    GOOGLE_IDS = ('gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite')
 
     def test_every_selectable_provider_resolves_at_every_tier(self):
         for provider in gen.providers():

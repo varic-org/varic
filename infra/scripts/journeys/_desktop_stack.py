@@ -42,7 +42,7 @@ REPO_ROOT = os.path.dirname(
 SCRIPTS = os.path.join(REPO_ROOT, 'infra', 'scripts')
 BACKEND = os.path.join(REPO_ROOT, 'services', 'backend')
 STUB_CLI = os.path.join(SCRIPTS, 'e2e_desktop_claude_stub.py')
-MODEL = 'claude-haiku-4-5-20251001'
+MODEL = 'claude-haiku-5-5'
 FAKE_TOKEN = 'sk-ant-oat01-journey-FAKE-not-a-real-token'
 
 sys.path.insert(0, SCRIPTS)

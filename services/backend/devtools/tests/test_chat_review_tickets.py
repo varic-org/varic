@@ -42,7 +42,7 @@ class DraftFixTickets(TestCase):
 
     def talk(self, project):
         conversation = DevToolsConversation.objects.create(
-            owner=self.user, project=project, model='claude-sonnet-4-6'
+            owner=self.user, project=project, model='claude-sonnet-5-5'
         )
         self.say(conversation, 'user', 'Build the checkout tax change.')
         return conversation

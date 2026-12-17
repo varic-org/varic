@@ -24,7 +24,7 @@ from unittest import mock
 from llm_core.harnesses.codex import runner as codex_runner
 from llm_core.harnesses.codex.runner import CodexRunner
 
-MODEL = 'gpt-5.6-terra'
+MODEL = 'gpt-6.1-terra'
 BODY = (
     '{"type":"thread.started","thread_id":"t0"}\n'
     '{"type":"turn.started"}\n'

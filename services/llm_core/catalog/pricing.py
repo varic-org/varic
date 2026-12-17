@@ -12,6 +12,11 @@ MODEL_PRICING: dict[str, tuple[Decimal, Decimal]] = {
     # Fable 5 is selectable in the cloud (`_resolve_agent_model` passes any claude id
     # through) and was absent here, so every step on it priced None and made the run's
     # total None. $10/$50 per MTok, cache reads at 0.1x.
+    'claude-fable-5-2': (Decimal('8.00'), Decimal('40.00')),
+    'claude-opus-5-5': (Decimal('4.00'), Decimal('20.00')),
+    'claude-sonnet-5-5': (Decimal('2.00'), Decimal('10.00')),
+    # Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens ($0.50/$2.50 beyond); the base rate.
+    'claude-haiku-5-5': (Decimal('0.10'), Decimal('0.50')),
     'claude-fable-5': (Decimal('10.00'), Decimal('50.00')),
     'claude-opus-4-8': (Decimal('5.00'), Decimal('25.00')),
     'claude-opus-4-7': (Decimal('5.00'), Decimal('25.00')),
@@ -22,12 +27,22 @@ MODEL_PRICING: dict[str, tuple[Decimal, Decimal]] = {
     # OpenAI rows (codex dialect) — $/MTok from services/model_catalog.json's
     # pricing blocks. Without them every codex call logs "Unknown model for
     # pricing" and reports no cost at all.
+    'gpt-6.3-astra': (Decimal('8.00'), Decimal('40.00')),
+    'gpt-6.2-sol': (Decimal('2.00'), Decimal('10.00')),
+    'gpt-6.1-terra': (Decimal('1.00'), Decimal('5.00')),
+    'gpt-6-luna': (Decimal('0.10'), Decimal('0.50')),
     'gpt-5.6-sol': (Decimal('5.00'), Decimal('30.00')),
     'gpt-5.6-terra': (Decimal('2.50'), Decimal('15.00')),
     'gpt-5.6-luna': (Decimal('1.00'), Decimal('6.00')),
     # Gemini rows (pi dialect and the HTTP loop) — Google's paid-tier list price
     # (ai.google.dev/gemini-api/docs/pricing, 2026-10-19; Pro at <=200k prompt tokens).
     # 3.6 Flash is at its price through 2026-12-31 ($1.50/$7.50 from 2027-01-01).
+    # Gemini 4 + 3.8 Flash: aistudio.google.com/docs/pricing, 2026-12-17. 3.8 Flash is at
+    # its introductory price through 2026-12-31.
+    'gemini-4-carbon': (Decimal('4.00'), Decimal('20.00')),
+    'gemini-4-neon': (Decimal('3.00'), Decimal('15.00')),
+    'gemini-4-hydrogen': (Decimal('1.50'), Decimal('7.50')),
+    'gemini-3.8-flash': (Decimal('0.75'), Decimal('3.75')),
     'gemini-3.1-pro-preview': (Decimal('2.00'), Decimal('12.00')),
     'gemini-3.6-flash': (Decimal('0.75'), Decimal('3.75')),
     'gemini-3.5-flash-lite': (Decimal('0.30'), Decimal('2.50')),
@@ -45,9 +60,14 @@ MODEL_PRICING: dict[str, tuple[Decimal, Decimal]] = {
 # the FULL input rate: conservative over-billing is honest when the cache rate
 # is unknown; a fabricated discount is not.
 MODEL_CACHE_READ_PRICING: dict[str, Decimal] = {
+    'gpt-6.3-astra': Decimal('0.40'),
+    'gpt-6.2-sol': Decimal('0.10'),
+    'gpt-6.1-terra': Decimal('0.05'),
+    'gpt-6-luna': Decimal('0.01'),
     'gpt-5.6-sol': Decimal('0.50'),
     'gpt-5.6-terra': Decimal('0.25'),
     'gpt-5.6-luna': Decimal('0.10'),
+    'gemini-4-carbon': Decimal('0.20'),
     'gemini-3.1-pro-preview': Decimal('0.20'),
     'gemini-3.6-flash': Decimal('0.075'),
     'gemini-3.5-flash-lite': Decimal('0.03'),
@@ -55,6 +75,10 @@ MODEL_CACHE_READ_PRICING: dict[str, Decimal] = {
     # caching). These rows arrived with the cloud workflow steps (agentbuilder.metrics),
     # which call the API directly and price the read themselves; before them a cached
     # Claude prompt was billed here at the full input rate, 10x over.
+    'claude-fable-5-2': Decimal('0.20'),
+    'claude-opus-5-5': Decimal('0.20'),
+    'claude-sonnet-5-5': Decimal('0.10'),
+    'claude-haiku-5-5': Decimal('0.01'),
     'claude-fable-5': Decimal('1.00'),
     'claude-opus-4-8': Decimal('0.50'),
     'claude-opus-4-7': Decimal('0.50'),

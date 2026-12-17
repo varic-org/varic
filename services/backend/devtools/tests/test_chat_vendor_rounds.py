@@ -39,13 +39,13 @@ def _tool_result(text='let me look', calls=1, tokens=(100, 10)):
             for i in range(calls)
         ],
         'tool_use',
-        'gpt-5.6-terra',
+        'gpt-6.1-terra',
         *tokens,
     )
 
 
 def _final_result(text='The answer is 42.', tokens=(200, 20)):
-    return RoundResult(text, [], 'end_turn', 'gpt-5.6-terra', *tokens)
+    return RoundResult(text, [], 'end_turn', 'gpt-6.1-terra', *tokens)
 
 
 class _Base(TestCase):
@@ -140,7 +140,7 @@ class LitVendorTurnTests(_Base):
             'let me look',
             [{'id': 't0', 'name': 'read_file', 'input': {'path': 'file0.py'}}],
             'stop',
-            'gpt-5.6-terra',
+            'gpt-6.1-terra',
             100,
             10,
         )
@@ -161,10 +161,10 @@ class LitVendorTurnTests(_Base):
                 'llm_core.providers.vendor_tools.tool_round', side_effect=[_final_result()]
             ) as round_,
         ):
-            resp = self._post({'message': 'hi', 'model': 'gpt-5.6-luna'})
+            resp = self._post({'message': 'hi', 'model': 'gpt-6-luna'})
         self.assertEqual(resp.status_code, 200)
         self._frames(resp)
-        self.assertEqual(round_.call_args.args[1], 'gpt-5.6-luna')
+        self.assertEqual(round_.call_args.args[1], 'gpt-6-luna')
 
     def test_cap_reached_triggers_the_summarise_turn(self):
         # Cap 1, one tool call per round: round 1 spends the budget, round 2 trips the
@@ -272,16 +272,16 @@ class UnpinnedModelChoiceTests(_Base):
                 'llm_core.providers.vendor_tools.tool_round', side_effect=[_final_result()]
             ) as round_,
         ):
-            resp = self._post({'message': 'hi', 'model': 'gpt-5.6-luna'})
+            resp = self._post({'message': 'hi', 'model': 'gpt-6-luna'})
         self.assertEqual(resp.status_code, 200)
         deltas = ''.join(f['delta'] for f in self._frames(resp) if 'delta' in f)
         self.assertEqual(deltas, 'The answer is 42.')
         # The vendor the MODEL names, the model the user PICKED, the project's own key.
         provider, model, key = round_.call_args.args[:3]
-        self.assertEqual((provider, model, key), ('openai', 'gpt-5.6-luna', 'sk-oai-test'))
+        self.assertEqual((provider, model, key), ('openai', 'gpt-6-luna', 'sk-oai-test'))
         self.assertEqual(
             DevToolsMessage.objects.get(role=DevToolsMessage.Role.ASSISTANT).model_used,
-            'gpt-5.6-luna',
+            'gpt-6-luna',
         )
 
     def test_no_credential_for_the_elected_vendor_is_still_a_loud_400(self):
@@ -293,7 +293,7 @@ class UnpinnedModelChoiceTests(_Base):
             patch('llm_core.providers.vendor_tools.tool_round') as round_,
             patch('devtools.api._resolve_anthropic_key') as anthropic_key,
         ):
-            resp = self._post({'message': 'hi', 'model': 'gpt-5.6-luna'})
+            resp = self._post({'message': 'hi', 'model': 'gpt-6-luna'})
         self.assertEqual(resp.status_code, 400, resp.content[:300])
         self.assertIn('OpenAI', resp.json().get('detail', ''))
         round_.assert_not_called()
@@ -303,7 +303,7 @@ class UnpinnedModelChoiceTests(_Base):
     def test_a_claude_model_on_an_unpinned_project_never_acquires_a_vendor(self):
         """The other direction, and the one a model-first rule could get wrong: an
         Anthropic row stays on the Anthropic path."""
-        self.assertEqual(chat_vendor_rounds.vendor_provider(self.project, 'claude-sonnet-4-6'), '')
+        self.assertEqual(chat_vendor_rounds.vendor_provider(self.project, 'claude-sonnet-5-5'), '')
         # A BYO id the catalog cannot attribute has no vendor to name either.
         self.assertEqual(chat_vendor_rounds.vendor_provider(self.project, 'some-byo-id'), '')
 
@@ -317,7 +317,7 @@ class PinnedFallbackTests(_Base):
         at the same tier. Unchanged behaviour, and the reason the pin did not simply
         stop being read."""
         self.assertEqual(
-            chat_vendor_rounds.vendor_provider(self.project, 'claude-haiku-4-5-20251001'),
+            chat_vendor_rounds.vendor_provider(self.project, 'claude-haiku-5-5'),
             'openai',
         )
 
@@ -329,5 +329,5 @@ class PinnedFallbackTests(_Base):
         the user did not ask for is the D5 shape one layer in. The credential for that
         vendor is still its own loud 400 (`vendor_api_key`)."""
         self.assertEqual(
-            chat_vendor_rounds.vendor_provider(self.project, 'gemini-3.6-flash'), 'google'
+            chat_vendor_rounds.vendor_provider(self.project, 'gemini-4-hydrogen'), 'google'
         )

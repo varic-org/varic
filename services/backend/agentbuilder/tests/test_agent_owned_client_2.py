@@ -34,7 +34,7 @@ class OnlyTheSourcesTheNodeNamedTests(_Sourced):
     CFG = {
         'input': 'why is it broken',
         'instructions': 'find it',
-        'model': 'claude-haiku-4-5-20251001',
+        'model': 'claude-haiku-5-5',
     }
 
     def _id(self, name):
@@ -105,7 +105,7 @@ class TheStubPathStillCarriesTheFactsTests(_Sourced):
     CFG = {
         'input': 'why is it broken',
         'instructions': 'find it',
-        'model': 'claude-haiku-4-5-20251001',
+        'model': 'claude-haiku-5-5',
     }
 
     def test_a_free_form_stub_carries_not_reached_and_no_sources_used(self):

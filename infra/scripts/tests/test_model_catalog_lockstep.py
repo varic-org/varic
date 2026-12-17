@@ -62,18 +62,19 @@ class GoldenValuesTest(unittest.TestCase):
     stored harnesses reference those ids. GPT rows were added deliberately
     (2026-08-05) and are asserted as an addition, not a replacement."""
 
-    # Fable 5 leads (frontier); the three original rows keep their relative
-    # order because stored harnesses reference those ids.
+    # 2026-12 catalog: each vendor's rows replaced in place, frontier first. Stored
+    # choices of the old ids were moved by devtools 0202 / agentbuilder 0029.
     CLAUDE = [
-        ('claude-fable-5', 'Fable 5'),
-        ('claude-opus-4-8', 'Opus 4.8'),
-        ('claude-sonnet-4-6', 'Sonnet 4.6'),
-        ('claude-haiku-4-5-20251001', 'Haiku 4.5'),
+        ('claude-fable-5-2', 'Fable 5.2'),
+        ('claude-opus-5-5', 'Opus 5.5'),
+        ('claude-sonnet-5-5', 'Sonnet 5.5'),
+        ('claude-haiku-5-5', 'Haiku 5.5'),
     ]
     OPENAI = [
-        ('gpt-5.6-sol', 'GPT-5.6 Sol'),
-        ('gpt-5.6-terra', 'GPT-5.6 Terra'),
-        ('gpt-5.6-luna', 'GPT-5.6 Luna'),
+        ('gpt-6.3-astra', 'GPT-6.3 Astra'),
+        ('gpt-6.2-sol', 'GPT-6.2 Sol'),
+        ('gpt-6.1-terra', 'GPT-6.1 Terra'),
+        ('gpt-6-luna', 'GPT-6 Luna'),
     ]
     # Google rows added 2026-08-07 (dialect `pi` since 2026-11-04), and NOT selectable —
     # cataloged so dispatch can route an explicit id, invisible to every picker
@@ -82,8 +83,10 @@ class GoldenValuesTest(unittest.TestCase):
     # gemini-2.5-pro) HANG on a trivial prompt on an unbilled key and are
     # deliberately absent rather than cataloged on the strength of their names.
     GOOGLE = [
-        ('gemini-3.1-pro-preview', 'Gemini 3.1 Pro'),
-        ('gemini-3.6-flash', 'Gemini 3.6 Flash'),
+        ('gemini-4-carbon', 'Gemini 4 Carbon'),
+        ('gemini-4-neon', 'Gemini 4 Neon'),
+        ('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
+        ('gemini-3.8-flash', 'Gemini 3.8 Flash'),
         ('gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite'),
     ]
 
@@ -97,18 +100,18 @@ class GoldenValuesTest(unittest.TestCase):
         self.assertEqual(
             gen.aliases(),
             {
-                'fable': 'claude-fable-5',
-                'opus': 'claude-opus-4-8',
-                'sonnet': 'claude-sonnet-4-6',
-                'haiku': 'claude-haiku-4-5-20251001',
+                'fable': 'claude-fable-5-2',
+                'opus': 'claude-opus-5-5',
+                'sonnet': 'claude-sonnet-5-5',
+                'haiku': 'claude-haiku-5-5',
             },
         )
 
     def test_auxiliary_per_provider(self):
         # The cheap same-provider model for side work (classify, distill), so a
         # GPT project doesn't fall back to billing Anthropic for its metadata.
-        self.assertEqual(gen.auxiliary_model('anthropic'), 'claude-haiku-4-5-20251001')
-        self.assertEqual(gen.auxiliary_model('openai'), 'gpt-5.6-luna')
+        self.assertEqual(gen.auxiliary_model('anthropic'), 'claude-haiku-5-5')
+        self.assertEqual(gen.auxiliary_model('openai'), 'gpt-6-luna')
         self.assertIsNone(gen.auxiliary_model('nobody'))
 
 
@@ -162,17 +165,25 @@ class LadderInvariantTest(unittest.TestCase):
 
 class ThinkingAlwaysTest(unittest.TestCase):
     """`thinking-always` drives the picker's "Always thinks" indicator, which is
-    an assertion about the model printed as plain text. It is a VERIFIED FACT
-    (the Anthropic API rejects thinking:{type:'disabled'} on Fable 5), never an
-    inference from "has a ladder but no thinking-toggle" — that shape also
-    describes the three GPT rows, which do not always think. This test is the
-    guard against the indicator silently spreading to a row it would lie about."""
+    an assertion about the model printed as plain text. It is a VERIFIED FACT,
+    never an inference from "has a ladder but no thinking-toggle" — that shape
+    also describes the GPT rows, which do not always think. This test is the
+    guard against the indicator silently spreading to a row it would lie about.
 
-    def test_only_fable_5_always_thinks(self):
+    Why each row (2026-12-17, Claude API model docs): Fable 5.2 and Opus 5.5 reject
+    thinking:{type:'disabled'} at every effort. Sonnet 5.5 rejects it too (its only
+    off-switch is `between_tools`, which no varic seam sends) and Haiku 5.5 runs
+    adaptive when `thinking` is omitted — and no varic seam sends 'disabled' (a
+    toggle's off leaves the field untouched), so on every call varic makes, all
+    four think."""
+
+    def test_only_rows_that_think_on_every_varic_call_say_so(self):
         rows = [
             m['id'] for m in gen.MODEL_CATALOG if 'thinking-always' in (m.get('capabilities') or ())
         ]
-        self.assertEqual(rows, ['claude-fable-5'])
+        self.assertEqual(
+            rows, ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+        )
 
     def test_no_row_claims_both_always_and_a_toggle(self):
         for row in gen.MODEL_CATALOG:

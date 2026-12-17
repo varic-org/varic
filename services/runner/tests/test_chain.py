@@ -450,12 +450,12 @@ class TheCrewReviewsOnItsReviewModelTest(unittest.TestCase):
 
     CREW = {
         'name': 'Claude + Gemini',
-        'worker_model': 'claude-sonnet-4-6',
-        'review_model': 'gemini-3.1-pro-preview',
+        'worker_model': 'claude-sonnet-5-5',
+        'review_model': 'gemini-4-neon',
         'premap_enabled': False,
         'arch_review_enabled': False,
         # What the claim sends for the built-in since devtools migration 0143.
-        'agent_models': {'sherlock': 'claude-sonnet-4-6', 'architect': 'claude-opus-4-8'},
+        'agent_models': {'sherlock': 'claude-sonnet-5-5', 'architect': 'claude-opus-5-5'},
     }
 
     def setUp(self):
@@ -475,10 +475,8 @@ class TheCrewReviewsOnItsReviewModelTest(unittest.TestCase):
         return d.seen['worker'], d.seen['bughunter']
 
     def test_the_writer_writes_and_the_review_model_reviews(self):
-        self.assertEqual(
-            self._reviewed_on(self.CREW), (['claude-sonnet-4-6'], ['gemini-3.1-pro-preview'])
-        )
+        self.assertEqual(self._reviewed_on(self.CREW), (['claude-sonnet-5-5'], ['gemini-4-neon']))
 
     def test_the_old_row_is_why_no_gemini_call_was_made(self):
-        pinned = {**self.CREW, 'agent_models': {'bughunter': 'claude-sonnet-4-6'}}
-        self.assertEqual(self._reviewed_on(pinned)[1], ['claude-sonnet-4-6'])
+        pinned = {**self.CREW, 'agent_models': {'bughunter': 'claude-sonnet-5-5'}}
+        self.assertEqual(self._reviewed_on(pinned)[1], ['claude-sonnet-5-5'])

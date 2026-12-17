@@ -101,7 +101,7 @@ test.describe('Models server', () => {
       await chat.assertOnFake(u)
 
       await chat.trigger('fake-model from My model').click()
-      const gpt = picker(chat).getByRole('option', { name: 'GPT-5.6 Luna' })
+      const gpt = picker(chat).getByRole('option', { name: 'GPT-6 Luna' })
       await expect(gpt).toBeDisabled()
       await gpt.hover()
       await expect(pg.getByText('Needs your OpenAI connection.')).toBeVisible()

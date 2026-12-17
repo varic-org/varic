@@ -156,7 +156,7 @@ class StreamTargetBranchTest(TestCase):
         conv = DevToolsConversation.objects.create(
             owner=self.user,
             project=self.project,
-            model='claude-haiku-4-5-20251001',
+            model='claude-haiku-5-5',
             title='t',
             stream=self._stream('source'),
         )

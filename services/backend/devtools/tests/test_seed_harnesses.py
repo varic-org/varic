@@ -111,8 +111,8 @@ class SeedHarnessesTest(TestCase):
             name='Mine',
             owner=user,
             is_builtin=False,
-            worker_model='claude-sonnet-4-6',
-            review_model='claude-sonnet-4-6',
+            worker_model='claude-sonnet-5-5',
+            review_model='claude-sonnet-5-5',
         )
         DevToolsHarness.objects.all().filter(is_builtin=True).delete()
 

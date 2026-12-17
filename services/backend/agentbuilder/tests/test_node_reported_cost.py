@@ -23,7 +23,7 @@ from ..model_access import VendorCall
 from ..models import NodeRun, WorkflowRun
 from ..run_builder import AgentExec
 
-PRICED = 'claude-haiku-4-5'
+PRICED = 'claude-haiku-5-5'
 
 
 def _event(model, *rounds):

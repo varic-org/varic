@@ -58,7 +58,7 @@ class CredentialRefusalTest(_MergeCellCase):
         connect it. Swallowed by the cell's blanket handler it became a repr of an
         exception class, attached to an outcome that blames the merge."""
         refusal = main.NoProjectCredential(
-            'this project has no google credential — gemini-3.6-flash runs on the '
+            'this project has no google credential — gemini-4-hydrogen runs on the '
             "pi CLI, which needs that vendor's API key."
         )
         with mock.patch('runner.main._git_sync_branch', side_effect=refusal):
@@ -99,12 +99,12 @@ class ResolverModelTest(_MergeCellCase):
 
     def test_the_harness_model_is_used_not_the_anthropic_constant(self):
         self.assertEqual(
-            self._resolver_model({'harness': {'review_model': 'gemini-3.6-flash'}}),
-            'gemini-3.6-flash',
+            self._resolver_model({'harness': {'review_model': 'gemini-4-hydrogen'}}),
+            'gemini-4-hydrogen',
         )
 
     def test_no_harness_runs_no_model_and_asks_the_user_why(self):
-        for data in (None, {'harness': None}, {'harness': {'worker_model': 'gpt-5.6-sol'}}):
+        for data in (None, {'harness': None}, {'harness': {'worker_model': 'gpt-6.2-sol'}}):
             outcomes = []
 
             def sync(wt_dir, target_ref, resolver, user_owned=False, outcomes=outcomes):

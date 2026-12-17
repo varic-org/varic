@@ -20,25 +20,25 @@ test('the label: a gateway’s stored id or an agent’s pair as the closed pick
   assert.equal(gateway.modelIdLabel(STORED), SAID)
   assert.equal(gateway.modelIdLabel('meta-llama/llama-3.3-70b-instruct:free', GW.id), SAID)
   assert.equal(gateway.modelIdLabel(STORED), gateway.gatewayLabel(GW.id, 'meta-llama/llama-3.3-70b-instruct:free'), 'the closed picker’s own words')
-  for (const id of ['claude-opus-4-8', 'openai/gpt-5.7', 'endpoint/qwen', '', 'tier:cheap', `${GW.id}/auto`]) assert.equal(gateway.modelIdLabel(id), id)
+  for (const id of ['claude-opus-5-5', 'openai/gpt-5.7', 'endpoint/qwen', '', 'tier:cheap', `${GW.id}/auto`]) assert.equal(gateway.modelIdLabel(id), id)
   assert.equal(gateway.modelIdLabel('glm-5', GW.id), 'glm-5', 'no vendor, no gateway id: as it is')
 })
 
 const MODS = { '../../../components/ModelPicker/gateway': gateway, '../../../providers/registry': R,
   '../../../components/ModelPicker/shortName': await loadTs('../src/components/ModelPicker/shortName.ts') }
-const MODELS = [{ id: 'claude-opus-4-8', name: 'Opus 4.8', provider: 'anthropic' }]
+const MODELS = [{ id: 'claude-opus-5-5', name: 'Opus 4.8', provider: 'anthropic' }]
 
 test('a harness’s summary and its "Default ·" name a gateway’s model through it; a catalog model keeps its name', async () => {
   const { modelName } = await load(`${SRC}pages/DevToolsPage/Harness/harnessDefs.ts`, MODS)
   assert.equal(modelName(MODELS, STORED), SAID)
-  assert.equal(modelName(MODELS, 'claude-opus-4-8'), 'Opus 4.8')
+  assert.equal(modelName(MODELS, 'claude-opus-5-5'), 'Opus 4.8')
   assert.equal(modelName(MODELS, 'endpoint/mlx-community/Qwen3.6-35B-A3B-6bit'), 'mlx-community/Qwen3.6-35B-A3B-6bit')
 })
 
 test('a workflow step on the canvas names it the same way; a tier and a catalog model keep theirs', async () => {
   const { modelLabel } = await load(`${SRC}pages/DevToolsPage/WorkflowsTab/inspectorMeta.tsx`, MODS)
   assert.equal(modelLabel(MODELS, STORED), SAID)
-  assert.equal(modelLabel(MODELS, 'claude-opus-4-8'), 'Opus 4.8')
+  assert.equal(modelLabel(MODELS, 'claude-opus-5-5'), 'Opus 4.8')
   assert.equal(modelLabel(MODELS, 'tier:cheap'), 'Project default · fast')
 })
 

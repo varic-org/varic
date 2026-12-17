@@ -25,7 +25,7 @@ class OnThisComputerTest(unittest.TestCase):
         with _found('claude'):
             token = conversation_kwargs(
                 {
-                    'setup_model': 'claude-sonnet-4-6',
+                    'setup_model': 'claude-sonnet-5-5',
                     'auth_mode': 'subscription',
                     'oauth_token': 'zz-tok',
                 },
@@ -33,7 +33,7 @@ class OnThisComputerTest(unittest.TestCase):
             )['oauth_token']
             key = conversation_kwargs(
                 {
-                    'setup_model': 'claude-sonnet-4-6',
+                    'setup_model': 'claude-sonnet-5-5',
                     'auth_mode': 'api_key',
                     'anthropic_key': 'zz-key',
                 },
@@ -42,11 +42,11 @@ class OnThisComputerTest(unittest.TestCase):
         self.assertEqual(token.cli_path, '/pinned/claude')
         self.assertEqual(type(token).__name__, 'SubscriptionToken')
         self.assertEqual(type(key['oauth_token']).__name__, 'ApiKey')
-        self.assertEqual(key['model'], 'claude-sonnet-4-6')
+        self.assertEqual(key['model'], 'claude-sonnet-5-5')
 
     def test_a_chatgpt_project_spends_its_openai_key_and_no_claude_credential(self):
         cred = {
-            'setup_model': 'gpt-5.6-terra',
+            'setup_model': 'gpt-6.1-terra',
             'provider_keys': {'openai': 'zz-openai'},
             'oauth_token': 'zz-claude-canary',
         }
@@ -54,12 +54,12 @@ class OnThisComputerTest(unittest.TestCase):
             spends = conversation_kwargs(cred, '/zz/home')
         self.assertEqual(spends['provider_keys'], {'openai': 'zz-openai'})
         self.assertEqual(spends['base_urls'], {})
-        self.assertEqual(spends['model'], 'gpt-5.6-terra')
+        self.assertEqual(spends['model'], 'gpt-6.1-terra')
         self.assertNotIn('stronger', spends, 'setup runs exactly the model it was handed')
         self.assertNotIn('oauth_token', spends)
 
     def test_a_chatgpt_sign_in_is_spent_with_no_key_beside_it(self):
-        cred = {'setup_model': 'gpt-5.6-terra', 'codex_auth': '{"tokens": {}}', 'oauth_token': 'zz'}
+        cred = {'setup_model': 'gpt-6.1-terra', 'codex_auth': '{"tokens": {}}', 'oauth_token': 'zz'}
         with _found('codex'):
             spends = conversation_kwargs(cred, '/zz/home')
         self.assertEqual(spends['codex_auth'], '{"tokens": {}}')
@@ -67,7 +67,7 @@ class OnThisComputerTest(unittest.TestCase):
         self.assertNotIn('oauth_token', spends)
 
     def test_a_gemini_project_spends_its_google_key(self):
-        cred = {'setup_model': 'gemini-3.6-flash', 'provider_keys': {'google': 'zz-google'}}
+        cred = {'setup_model': 'gemini-4-hydrogen', 'provider_keys': {'google': 'zz-google'}}
         with _found():
             self.assertEqual(
                 conversation_kwargs(cred, '/zz')['provider_keys'], {'google': 'zz-google'}
@@ -153,21 +153,21 @@ class OwnServerTest(unittest.TestCase):
 
 class OnABoxTest(unittest.TestCase):
     def test_claude_through_the_proxy(self):
-        cred = {'setup_model': 'claude-sonnet-4-6', 'llm_token': 'vjt_zz', 'llm_base_urls': PROXY}
+        cred = {'setup_model': 'claude-sonnet-5-5', 'llm_token': 'vjt_zz', 'llm_base_urls': PROXY}
         with _found('claude'):
             credential = conversation_kwargs(cred, '/zz/home', where='this worker')['oauth_token']
         self.assertEqual(type(credential).__name__, 'ApiKey')
         self.assertEqual(credential.base_url, PROXY['anthropic'])
 
     def test_openai_through_the_proxy_is_the_token_and_the_proxys_address(self):
-        cred = {'setup_model': 'gpt-5.6-terra', 'llm_token': 'vjt_zz', 'llm_base_urls': PROXY}
+        cred = {'setup_model': 'gpt-6.1-terra', 'llm_token': 'vjt_zz', 'llm_base_urls': PROXY}
         with _found('codex'):
             spends = conversation_kwargs(cred, '/zz/home', where='this worker')
         self.assertEqual(spends['provider_keys'], {'openai': 'vjt_zz'})
         self.assertEqual(spends['base_urls'], {'openai': PROXY['openai']})
 
     def test_a_box_with_no_proxy_spends_the_projects_own_key(self):
-        cred = {'setup_model': 'gpt-5.6-terra', 'provider_keys': {'openai': 'zz-openai'}}
+        cred = {'setup_model': 'gpt-6.1-terra', 'provider_keys': {'openai': 'zz-openai'}}
         with _found('codex'):
             spends = conversation_kwargs(cred, '/zz/home', where='this worker')
         self.assertEqual(
@@ -178,15 +178,15 @@ class OnABoxTest(unittest.TestCase):
 class NotReadyTest(unittest.TestCase):
     def test_a_missing_key_names_the_vendor_the_project_chose(self):
         with _found('codex'), self.assertRaises(NotReady) as caught:
-            conversation_kwargs({'setup_model': 'gpt-5.6-terra', 'anthropic_key': 'zz'}, '/zz')
+            conversation_kwargs({'setup_model': 'gpt-6.1-terra', 'anthropic_key': 'zz'}, '/zz')
         self.assertIn('OpenAI', str(caught.exception))
         self.assertNotIn('Claude', str(caught.exception))
 
     def test_a_missing_cli_names_it_and_the_machine(self):
         keys = {'openai': 'k', 'google': 'k'}
         for model, cli in (
-            ('gpt-5.6-terra', 'Codex'),
-            ('claude-sonnet-4-6', 'Claude'),
+            ('gpt-6.1-terra', 'Codex'),
+            ('claude-sonnet-5-5', 'Claude'),
         ):
             cred = {'setup_model': model, 'anthropic_key': 'k', 'provider_keys': keys}
             with self.subTest(cli=cli), _found(), self.assertRaises(NotReady) as caught:
@@ -194,7 +194,7 @@ class NotReadyTest(unittest.TestCase):
             self.assertIn(f'The {cli} CLI was not found on this worker', str(caught.exception))
 
     def test_gemini_needs_no_cli_setup_runs_on_varics_own_loop(self):
-        cred = {'setup_model': 'gemini-3.6-flash', 'provider_keys': {'google': 'zz-google'}}
+        cred = {'setup_model': 'gemini-4-hydrogen', 'provider_keys': {'google': 'zz-google'}}
         with _found():
             spends = conversation_kwargs(cred, '/zz', where='this worker')
         self.assertEqual(spends['provider_keys'], {'google': 'zz-google'})

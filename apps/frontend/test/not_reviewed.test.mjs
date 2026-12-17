@@ -78,13 +78,13 @@ test('the board and the workstream header count it beside the done count', () =>
 
 test('a crew with no reviewer of its own is reviewed by its review model', () => {
   assert.equal(reviewerModel({ review_model: 'gemini-3.1-pro', agent_models: {} }), 'gemini-3.1-pro')
-  assert.equal(reviewerModel({ review_model: 'gemini-3.1-pro', agent_models: { sherlock: 'claude-sonnet-4-6' } }), 'gemini-3.1-pro')
+  assert.equal(reviewerModel({ review_model: 'gemini-3.1-pro', agent_models: { sherlock: 'claude-sonnet-5-5' } }), 'gemini-3.1-pro')
 })
 
 test('a crew that pins its bughunter is reviewed by that model, whatever the review model says', () => {
   // A copy of "Claude + Gemini" made before the built-in stopped pinning it.
-  const copy = { review_model: 'gemini-3.1-pro', agent_models: { bughunter: 'claude-sonnet-4-6' } }
-  assert.equal(reviewerModel(copy), 'claude-sonnet-4-6')
+  const copy = { review_model: 'gemini-3.1-pro', agent_models: { bughunter: 'claude-sonnet-5-5' } }
+  assert.equal(reviewerModel(copy), 'claude-sonnet-5-5')
 })
 
 test('the crew list names the model that will review', () => {
@@ -93,23 +93,23 @@ test('the crew list names the model that will review', () => {
   assert.doesNotMatch(library, /modelName\(models, h\.review_model\)\} reviews/)
 })
 
-const VENDOR = { 'claude-sonnet-4-6': 'Claude', 'gemini-3.1-pro': 'Gemini', 'gpt-5.6-sol': 'ChatGPT' }
+const VENDOR = { 'claude-sonnet-5-5': 'Claude', 'gemini-3.1-pro': 'Gemini', 'gpt-6.2-sol': 'ChatGPT' }
 const vendorOf = id => VENDOR[id]
-const crew = (description, review_model, agent_models = {}) => ({ description, worker_model: 'claude-sonnet-4-6', review_model, agent_models })
+const crew = (description, review_model, agent_models = {}) => ({ description, worker_model: 'claude-sonnet-5-5', review_model, agent_models })
 
 test('a copy that kept "Claude writes, Gemini reviews." but reviews on Claude says Claude reviews', () => {
-  const copy = crew('Claude writes, Gemini reviews.', 'gemini-3.1-pro', { bughunter: 'claude-sonnet-4-6' })
+  const copy = crew('Claude writes, Gemini reviews.', 'gemini-3.1-pro', { bughunter: 'claude-sonnet-5-5' })
   assert.equal(crewDescription(copy, vendorOf), 'Claude writes, Claude reviews.')
 })
 
 test('the built-in and a copy made since keep the sentence, because it is true of them', () => {
   assert.equal(crewDescription(crew('Claude writes, Gemini reviews.', 'gemini-3.1-pro'), vendorOf), 'Claude writes, Gemini reviews.')
-  assert.equal(crewDescription(crew('Claude writes, ChatGPT reviews.', 'gpt-5.6-sol', { sherlock: 'claude-sonnet-4-6' }), vendorOf), 'Claude writes, ChatGPT reviews.')
+  assert.equal(crewDescription(crew('Claude writes, ChatGPT reviews.', 'gpt-6.2-sol', { sherlock: 'claude-sonnet-5-5' }), vendorOf), 'Claude writes, ChatGPT reviews.')
 })
 
 test('a description a person wrote is shown as written', () => {
   for (const own of ['My careful crew', 'Sonnet writes, Sonnet reviews. No extra passes.', 'Claude writes, ChatGPT hunts bugs and reviews, Gemini maps, Claude arbitrates.', '']) {
-    assert.equal(crewDescription(crew(own, 'gemini-3.1-pro', { bughunter: 'claude-sonnet-4-6' }), vendorOf), own)
+    assert.equal(crewDescription(crew(own, 'gemini-3.1-pro', { bughunter: 'claude-sonnet-5-5' }), vendorOf), own)
   }
 })
 

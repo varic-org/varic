@@ -46,7 +46,7 @@ class TestOneCardTwoCodePaths(_PlanTest):
                 'tokens_input': 120,
                 'tokens_output': 340,
                 'cost_usd': 0.0,
-                'model_used': 'claude-haiku-4-5-20251001',
+                'model_used': 'claude-haiku-5-5',
                 # chat.py _plan_from_turn's return shape, verbatim.
                 'plan': {
                     'plan_id': _S['msg_card'],

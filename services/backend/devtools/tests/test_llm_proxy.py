@@ -41,7 +41,7 @@ from devtools.factories import attach_box, give_anthropic, mkproject
 from devtools.models import HostWork, JobLlmToken, LlmProxyUsage, ProjectCredential
 
 SSE = [
-    b'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-haiku-4-5",'
+    b'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-haiku-5-5",'
     b'"usage":{"input_tokens":12,"cache_read_input_tokens":100,'
     b'"cache_creation_input_tokens":0,"output_tokens":1}}}\n\n',
     b'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,'
@@ -145,7 +145,7 @@ class LlmProxyTestCase(TransactionTestCase):
                 'anthropic-beta': 'prompt-caching-2024-07-31',
                 **headers,
             },
-            content=json.dumps({'model': 'claude-haiku-4-5', 'stream': True}),
+            content=json.dumps({'model': 'claude-haiku-5-5', 'stream': True}),
         )
 
 
@@ -167,7 +167,7 @@ class TestStreaming(LlmProxyTestCase):
         # Compressed, the stream still reaches the job intact but the usage tap reads nothing:
         # a live Anthropic call gzips unless told not to (httpx asks for gzip by default).
         self.assertEqual(sent.headers['accept-encoding'], 'identity')
-        self.assertEqual(json.loads(sent.content)['model'], 'claude-haiku-4-5')
+        self.assertEqual(json.loads(sent.content)['model'], 'claude-haiku-5-5')
 
     def test_the_query_string_passes_through(self):
         # The claude CLI posts to /v1/messages?beta=true.
@@ -183,18 +183,18 @@ class TestStreaming(LlmProxyTestCase):
         )
 
     def test_openai_takes_a_bearer_token_and_gets_the_project_key(self):
-        body = {'model': 'gpt-5.6-luna', 'usage': {'input_tokens': 10, 'output_tokens': 4}}
+        body = {'model': 'gpt-6-luna', 'usage': {'input_tokens': 10, 'output_tokens': 4}}
         self.reply = lambda r: json_reply(200, body)
         got = self.http.post(
             '/llm/openai/v1/responses',
             headers={'authorization': f'Bearer {self.token}'},
-            content=b'{"model":"gpt-5.6-luna"}',
+            content=b'{"model":"gpt-6-luna"}',
         )
         self.assertEqual(got.status_code, 200)
         self.assertEqual(str(self.seen[0].url), 'https://api.openai.com/v1/responses')
         self.assertEqual(self.seen[0].headers['authorization'], 'Bearer sk-openai-real')
         row = LlmProxyUsage.objects.get()
-        self.assertEqual((row.model, row.input_tokens, row.output_tokens), ('gpt-5.6-luna', 10, 4))
+        self.assertEqual((row.model, row.input_tokens, row.output_tokens), ('gpt-6-luna', 10, 4))
 
     def test_a_vendor_error_reaches_the_job_unchanged(self):
         err = {'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'busy'}}
@@ -211,12 +211,14 @@ class TestUsage(LlmProxyTestCase):
         self.assertEqual(row.host_work_id, self.work.id)
         self.assertEqual(row.project_id, self.project.id)
         self.assertEqual(
-            (row.vendor, row.model, row.status), ('anthropic', 'claude-haiku-4-5', 200)
+            (row.vendor, row.model, row.status), ('anthropic', 'claude-haiku-5-5', 200)
         )
         self.assertEqual((row.input_tokens, row.output_tokens), (12, 7))
         self.assertEqual((row.cache_read_tokens, row.cache_write_tokens), (100, 0))
-        # haiku: 12 x $1 + 100 x $0.10 + 7 x $5 per MTok
-        self.assertEqual(float(row.cost_usd), (12 * 1 + 100 * 0.1 + 7 * 5) / 1_000_000)
+        # haiku: 12 x $0.10 + 100 x $0.01 + 7 x $0.50 per MTok; the column keeps 6 decimals
+        self.assertEqual(
+            float(row.cost_usd), round((12 * 0.1 + 100 * 0.01 + 7 * 0.5) / 1_000_000, 6)
+        )
 
     def test_a_token_over_its_spend_cap_is_refused(self):
         JobLlmToken.objects.filter(host_work=self.work).update(spend_cap_usd='0.000001')

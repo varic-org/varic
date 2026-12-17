@@ -22,7 +22,7 @@ from runner.runtime.dispatch_harness import _Spy  # noqa: E402
 
 pi = main._rt_pi
 
-MODEL = 'gemini-3.6-flash'
+MODEL = 'gemini-4-hydrogen'
 CREDS = {'provider_keys': {'google': 'AIza-own', 'anthropic': 'sk-ant-other'}}
 FIXTURES = os.path.join(HERE, 'tests', 'fixtures')
 

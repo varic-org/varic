@@ -73,7 +73,7 @@ class ModelRefusedTest(unittest.TestCase):
         events = []
         conv = Conversation(
             self.repo,
-            model='claude-haiku-4-5',
+            model='claude-haiku-5-5',
             oauth_token='k',
             on_event=events.append,
             idle_s=0.1,

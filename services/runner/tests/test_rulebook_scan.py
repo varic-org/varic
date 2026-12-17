@@ -133,7 +133,7 @@ class TestRunScanCell(unittest.TestCase):
             'scan_id': 'sid-1',
             'default_branch': 'main',
             'github_repo': 'o/r',
-            'agent_models': {'auditor': 'claude-sonnet-4-6'},
+            'agent_models': {'auditor': 'claude-sonnet-5-5'},
         }
 
     def tearDown(self):

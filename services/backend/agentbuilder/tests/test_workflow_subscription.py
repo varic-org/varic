@@ -34,7 +34,7 @@ from ..review_prompt import _SYSTEM
 from ..run_builder import AgentExec, ClassifyExec, run_definition
 from ..workflow.executor import NodeFailure
 
-HAIKU = 'claude-haiku-4-5-20251001'
+HAIKU = 'claude-haiku-5-5'
 _DIFF = '--- a/v.py\n+++ b/v.py\n@@ -1,2 +1,3 @@\n a\n b\n+c\n'
 #: What a CLI turn really says: a sentence first, then the JSON in a fence.
 _REVIEW = (

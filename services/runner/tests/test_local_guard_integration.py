@@ -94,8 +94,8 @@ class TestLocalGuardIntegration(unittest.TestCase):
         main._run_cell(
             {
                 'harness': {
-                    'worker_model': 'claude-haiku-4-5-20251001',
-                    'review_model': 'claude-sonnet-4-6',
+                    'worker_model': 'claude-haiku-5-5',
+                    'review_model': 'claude-sonnet-5-5',
                 },
                 **data,
             },
@@ -135,8 +135,8 @@ class TestLocalGuardIntegration(unittest.TestCase):
         for harness in (
             None,
             {},
-            {'worker_model': 'claude-sonnet-4-6'},
-            {'review_model': 'claude-sonnet-4-6'},
+            {'worker_model': 'claude-sonnet-5-5'},
+            {'review_model': 'claude-sonnet-5-5'},
         ):
             posted, implement_calls, worktree_adds = self._drive(
                 {'job_ids': [7], 'ticket_ids': ['T-1'], 'harness': harness}

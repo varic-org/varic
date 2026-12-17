@@ -68,8 +68,8 @@ class _CellHarness(unittest.TestCase):
         main._run_cell(
             {
                 'harness': {
-                    'worker_model': 'claude-haiku-4-5-20251001',
-                    'review_model': 'claude-sonnet-4-6',
+                    'worker_model': 'claude-haiku-5-5',
+                    'review_model': 'claude-sonnet-5-5',
                 },
                 **data,
             },

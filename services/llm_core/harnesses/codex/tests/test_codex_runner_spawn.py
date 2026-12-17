@@ -41,7 +41,7 @@ class CredentialIsolationTest(unittest.TestCase):
     def test_no_credential_var_reaches_the_child_env(self):
         with mock.patch.dict(os.environ, self.AMBIENT):
             with patched(fixture('tool_free_completion.jsonl')):
-                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-5.6-luna')
+                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-6-luna')
         env = FakePopen.last.env
         for var in self.AMBIENT:
             self.assertNotIn(var, env, f'{var} leaked into the codex child env')
@@ -55,7 +55,7 @@ class NoCredentialTest(unittest.TestCase):
         with mock.patch.dict(os.environ):
             os.environ.pop('VARIC_ALLOW_AMBIENT_AUTH', None)
             with self.assertRaises(agent_sdk.NoProjectCredential):
-                CodexRunner(FakeProject(codex_auth='')).run_completion('p', 's', 'gpt-5.6-luna')
+                CodexRunner(FakeProject(codex_auth='')).run_completion('p', 's', 'gpt-6-luna')
 
     def test_ambient_opt_in_runs_on_the_real_codex_home_with_a_warning(self):
         codex_runner._warned.discard('ambient')  # one-shot — re-arm for this test
@@ -63,7 +63,7 @@ class NoCredentialTest(unittest.TestCase):
             with patched(fixture('tool_free_completion.jsonl')):
                 with self.assertLogs('orchestrator.codex_runner', level='WARNING') as logs:
                     result = CodexRunner(FakeProject(codex_auth='')).run_completion(
-                        'p', 's', 'gpt-5.6-luna'
+                        'p', 's', 'gpt-6-luna'
                     )
         self.assertEqual(json.loads(result.text), {'ok': True, 'n': 3})
         self.assertTrue(any('.codex' in m for m in logs.output))
@@ -86,7 +86,7 @@ class ArgvContractTest(unittest.TestCase):
         statuses, on_status = collect_status()
         with patched(fixture('agentic_turn.jsonl')):
             CodexRunner(FakeProject()).run_turn(
-                'the prompt', 'SYS', 'gpt-5.6-terra', '/tmp/proj', 5, 'CAP', on_status, None, **kw
+                'the prompt', 'SYS', 'gpt-6.1-terra', '/tmp/proj', 5, 'CAP', on_status, None, **kw
             )
         return FakePopen.last
 
@@ -115,7 +115,7 @@ class ArgvContractTest(unittest.TestCase):
             CodexRunner(FakeProject()).run_turn(
                 'the prompt',
                 'SYS',
-                'gpt-5.6-terra',
+                'gpt-6.1-terra',
                 '/tmp/proj',
                 5,
                 'CAP',
@@ -165,7 +165,7 @@ class ArgvContractTest(unittest.TestCase):
         proc = self._run_turn()
         self.assertIs(proc.stdin_arg, subprocess.DEVNULL)  # inherited stdin hangs exec
         self.assertIn('--ephemeral', proc.argv)
-        self.assertEqual(proc.argv[proc.argv.index('-m') + 1], 'gpt-5.6-terra')
+        self.assertEqual(proc.argv[proc.argv.index('-m') + 1], 'gpt-6.1-terra')
         self.assertEqual(proc.argv[proc.argv.index('-C') + 1], '/tmp/proj')
 
     def test_system_prompt_is_prepended_as_a_delimited_preamble(self):
@@ -191,7 +191,7 @@ class ToolBudgetRunawayTest(unittest.TestCase):
         statuses, on_status = collect_status()
         with patched(body):
             with self.assertRaises(RuntimeError) as ctx:
-                runner.run_turn('p', 's', 'gpt-5.6-terra', '/tmp/proj', 2, 'CAP', on_status, None)
+                runner.run_turn('p', 's', 'gpt-6.1-terra', '/tmp/proj', 2, 'CAP', on_status, None)
         return statuses, ctx.exception
 
     def test_runaway_tool_starts_kill_the_process_and_raise_naming_the_cap(self):
@@ -231,7 +231,7 @@ class AuthWritebackTest(unittest.TestCase):
         project = FakeProject()
         with mock.patch.object(codex_runner.codex_env, 'prepare_codex_home', prepare_and_refresh):
             with patched(fixture('tool_free_completion.jsonl')):
-                CodexRunner(project).run_completion('p', 's', 'gpt-5.6-terra')
+                CodexRunner(project).run_completion('p', 's', 'gpt-6.1-terra')
         self.assertEqual(project.codex_auth, refreshed)
 
 
@@ -269,7 +269,7 @@ class SourcesMountTheStdioProxyTest(unittest.TestCase):
     def _turn(self, **kw):
         with patched(fixture('tool_free_completion.jsonl')):
             CodexRunner(FakeProject()).run_turn(
-                'p', 's', 'gpt-5.6-luna', None, 5, 'CAP', None, None, **kw
+                'p', 's', 'gpt-6-luna', None, 5, 'CAP', None, None, **kw
             )
 
     def test_an_unknown_config_key_fails_the_turn_instead_of_dropping_silently(self):

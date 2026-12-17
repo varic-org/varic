@@ -26,7 +26,7 @@ class PromoteGeneralRefusedTest(TestCase):
 
     def test_promoting_a_general_conversation_is_refused_and_creates_nothing(self):
         conv = DevToolsConversation.objects.create(
-            owner=self.user, project=self.project, model='claude-haiku-4-5-20251001', title='t'
+            owner=self.user, project=self.project, model='claude-haiku-5-5', title='t'
         )
         r = self.client.post(
             f'/api/devtools/conversations/{conv.id}/promote/?project_id={self.project.id}',

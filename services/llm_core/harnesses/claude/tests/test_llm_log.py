@@ -50,8 +50,8 @@ class LlmLogFormatTest(unittest.TestCase, _EnvMixin):
             self.assertRegex(i, r'^[0-9a-f]{3}$')
 
     def test_model_label(self):
-        self.assertEqual(llm_log.model_label('claude-sonnet-4-6'), 'claude-sonnet')
-        self.assertEqual(llm_log.model_label('claude-haiku-4-5-20251001'), 'claude-haiku')
+        self.assertEqual(llm_log.model_label('claude-sonnet-5-5'), 'claude-sonnet')
+        self.assertEqual(llm_log.model_label('claude-haiku-5-5'), 'claude-haiku')
         self.assertEqual(llm_log.model_label(''), '?')
 
     def test_the_send_line_names_the_model_AND_the_vendor(self):
@@ -64,8 +64,8 @@ class LlmLogFormatTest(unittest.TestCase, _EnvMixin):
         which credential was just spent is the fact a user is owed, and it rides the one
         line every one of those surfaces already prints."""
         for model, expected in (
-            ('claude-sonnet-4-6', 'claude-sonnet (anthropic)'),
-            ('gpt-5.6-sol', 'gpt-5.6-sol (openai)'),
+            ('claude-sonnet-5-5', 'claude-sonnet (anthropic)'),
+            ('gpt-6.2-sol', 'gpt-6.2-sol (openai)'),
             ('gemini-3.5-flash-lite', 'gemini-3.5-flash-lite (google)'),
         ):
             self.assertEqual(llm_log.model_line(model), expected)
@@ -92,7 +92,7 @@ class LlmLogFormatTest(unittest.TestCase, _EnvMixin):
 
     def test_send_header_and_reply_format(self):
         with _captured() as (out, _):
-            ex = llm_log.Exchange('twin-draw', 'claude-sonnet-4-6', 'line one\nline two')
+            ex = llm_log.Exchange('twin-draw', 'claude-sonnet-5-5', 'line one\nline two')
             ex.ok('reply text')
         lines = out.getvalue().splitlines()
         self.assertTrue(all(ln.startswith('[llm] ') for ln in lines))  # EVERY physical line
@@ -142,7 +142,7 @@ class LlmLogFormatTest(unittest.TestCase, _EnvMixin):
 
     def test_chat_bodies_only_under_debug(self):
         with _captured() as (out, _):
-            ex = llm_log.Exchange('chat', 'claude-sonnet-4-6', 'secret question')
+            ex = llm_log.Exchange('chat', 'claude-sonnet-5-5', 'secret question')
             ex.ok('secret answer')
         text = out.getvalue()
         self.assertIn('→ #', text)  # headers always
@@ -151,7 +151,7 @@ class LlmLogFormatTest(unittest.TestCase, _EnvMixin):
         self.assertNotIn('secret answer', text)
         self._set_debug('1')
         with _captured() as (out2, _):
-            ex = llm_log.Exchange('chat', 'claude-sonnet-4-6', 'secret question')
+            ex = llm_log.Exchange('chat', 'claude-sonnet-5-5', 'secret question')
             ex.ok('secret answer')
         self.assertIn('secret question', out2.getvalue())
         self.assertIn('secret answer', out2.getvalue())
@@ -206,8 +206,8 @@ class LlmLogFormatTest(unittest.TestCase, _EnvMixin):
             ex.failed(TimeoutError('boom'))
         self.assertRegex(
             err.getvalue(),
-            # `claude-haiku-4-5` is not a catalog id (the shipped row carries a date
-            # suffix), so the vendor degrades to nothing rather than being guessed —
+            # `claude-haiku-4-5` is not a catalog id (a retired row), so the vendor
+            # degrades to nothing rather than being guessed —
             # the uncataloged/BYO case, asserted here on a real header.
             r'^\[llm\] ← #[0-9a-f]{3} twin-gate · claude-haiku · FAILED · \d+\.\ds · TimeoutError$',
         )
@@ -259,7 +259,7 @@ class LoggedRunnerSeamTest(unittest.TestCase, _EnvMixin):
         agent_sdk.set_runner_factory(lambda: _Fake())
         with _captured() as (out, _):
             result = agent_sdk.get_runner().run_completion(
-                prompt='p', system='s', model='claude-haiku-4-5', purpose='twin-gate'
+                prompt='p', system='s', model='claude-haiku-5-5', purpose='twin-gate'
             )
         self.assertEqual(result.text, 'ok-text')
         self.assertEqual(seen['prompt'], 'p')

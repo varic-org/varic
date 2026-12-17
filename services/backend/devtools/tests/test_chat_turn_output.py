@@ -94,7 +94,7 @@ class WorkspaceTurnOutputTest(AttachmentChatBase):
         ):
             resp = self.client.post(
                 f'/api/devtools/workspaces/{self.project.workspace_id}/chat/stream/',
-                {'message': 'export users as csv', 'model': 'claude-haiku-4-5-20251001'},
+                {'message': 'export users as csv', 'model': 'claude-haiku-5-5'},
                 content_type='application/json',
             )
             self.assertEqual(resp.status_code, 200, b'' if resp.streaming else resp.content)

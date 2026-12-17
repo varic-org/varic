@@ -273,7 +273,7 @@ class TestTheDoneFrameMovesNothing(_PlanTest):
             'tokens_input': 90,
             'tokens_output': 40,
             'cost_usd': 0.0,
-            'model_used': 'claude-haiku-4-5-20251001',
+            'model_used': 'claude-haiku-5-5',
         }
         payload = json.dumps([*self.FRAMES, done])
         self.page.add_init_script(

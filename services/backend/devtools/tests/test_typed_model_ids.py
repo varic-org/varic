@@ -91,7 +91,7 @@ class AgentTypedModelTests(AgentCase):
 @tag('desktop')
 class SurfaceTypedModelTests(AgentCase):
     def test_a_harness_role_takes_a_typed_id_with_its_vendor_but_not_a_bare_or_malformed_one(self):
-        _validate_harness_models(OPENAI_TYPED, 'claude-opus-4-8', {'bughunter': GEMINI_TYPED})
+        _validate_harness_models(OPENAI_TYPED, 'claude-opus-5-5', {'bughunter': GEMINI_TYPED})
         _validate_harness_models('openrouter/x/y', None, None)
         for bad in (
             'gemini-9-pro',

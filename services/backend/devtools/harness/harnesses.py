@@ -22,8 +22,8 @@ class HarnessMixin:
     def _make_custom(self, owner=None, **kwargs):
         defaults = dict(
             name='Custom',
-            worker_model='claude-haiku-4-5-20251001',
-            review_model='claude-sonnet-4-6',
+            worker_model='claude-haiku-5-5',
+            review_model='claude-sonnet-5-5',
         )
         defaults.update(kwargs)
         import uuid as _uuid

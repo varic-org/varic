@@ -55,7 +55,7 @@ class _Base(TestCase):
             stream=self.stream if stream else None,
         )
 
-    def job(self, ticket, status, kind='', message='', pr_url='', model='claude-sonnet-4-6'):
+    def job(self, ticket, status, kind='', message='', pr_url='', model='claude-sonnet-5-5'):
         run = Run.objects.create(
             owner=self.user,
             project=self.project,
@@ -215,13 +215,13 @@ class CostBasisTests(_Base):
             return self.row('S1-001')['cost_basis']
 
     def test_a_claude_run_on_the_subscription_is_plan_usage(self):
-        self.assertEqual(self.basis('claude-sonnet-4-6', True), 'plan')
+        self.assertEqual(self.basis('claude-sonnet-5-5', True), 'plan')
 
     def test_an_openai_run_is_spend_even_where_the_project_says_subscription(self):
-        self.assertEqual(self.basis('gpt-5.6-terra', True), 'spend')
+        self.assertEqual(self.basis('gpt-6.1-terra', True), 'spend')
 
     def test_a_claude_run_on_an_api_key_is_spend(self):
-        self.assertEqual(self.basis('claude-sonnet-4-6', False), 'spend')
+        self.assertEqual(self.basis('claude-sonnet-5-5', False), 'spend')
 
     def test_a_ticket_that_never_ran_has_none(self):
         self.ticket('S1-009', status='todo')

@@ -218,7 +218,7 @@ class TestReviewTurnsTerminalRow(_PlanTest):
                 'tokens_input': 10,
                 'tokens_output': 10,
                 'cost_usd': 0.0,
-                'model_used': 'claude-haiku-4-5-20251001',
+                'model_used': 'claude-haiku-5-5',
                 'review': {
                     'review_id': 'live-review-msg',
                     'findings': 2,

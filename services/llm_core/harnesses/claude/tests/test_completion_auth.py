@@ -168,7 +168,7 @@ class RunTurnAuthTest(unittest.TestCase):
     `test_chat_ceiling.RunAsyncCeilingTest`.
     """
 
-    MODEL = 'claude-haiku-4-5-20251001'
+    MODEL = 'claude-haiku-5-5'
     LIVE = LIVE_INVALID
 
     # A REAL rulebook answer that legitimately quotes the live 401 sentence, because it
@@ -309,7 +309,7 @@ class RunCompletionAuthTest(unittest.TestCase):
     so the same three refusals and the same honest answers are pinned on BOTH drivers.
     A belt on only one of the two is the defect R233 exists for."""
 
-    MODEL = 'claude-haiku-4-5-20251001'
+    MODEL = 'claude-haiku-5-5'
 
     def _drive(self, reply):
         from unittest import mock

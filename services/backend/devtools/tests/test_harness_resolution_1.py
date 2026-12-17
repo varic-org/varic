@@ -131,8 +131,8 @@ class RowResolutionTest(unittest.TestCase):
     CLAUDE_ROW = {
         'id': 'claude',
         'name': 'Claude',
-        'worker_model': 'claude-sonnet-4-6',
-        'review_model': 'claude-opus-4-8',
+        'worker_model': 'claude-sonnet-5-5',
+        'review_model': 'claude-opus-5-5',
         'worker_effort': 'medium',
         'review_effort': 'high',
         'premap_enabled': True,
@@ -179,23 +179,23 @@ class RowResolutionTest(unittest.TestCase):
         self.assertEqual(agents['auditor'], catalog.model_for_tier('mid', 'openai'))
 
     def test_an_explicit_persona_pin_is_never_overwritten(self):
-        row = self._row('codex', agent_models={'auditor': 'claude-sonnet-4-6'})
+        row = self._row('codex', agent_models={'auditor': 'claude-sonnet-5-5'})
         out = harness_resolve.row_for_providers(row, ['openai'])
-        self.assertEqual(out['agent_models']['auditor'], 'claude-sonnet-4-6')
+        self.assertEqual(out['agent_models']['auditor'], 'claude-sonnet-5-5')
 
     def test_a_custom_harness_is_returned_untouched(self):
         # The user named those models explicitly; resolution does not second-guess.
-        row = self._row('a3f9c1d2e4b5', worker_model='claude-opus-4-8')
+        row = self._row('a3f9c1d2e4b5', worker_model='claude-opus-5-5')
         self.assertEqual(harness_resolve.row_for_providers(row, ['openai']), row)
 
     def test_a_cross_vendor_builtin_passes_through_untouched(self):
         # They are deliberately outside BUILTIN_TIERS/HARNESS_PROVIDER: re-pointing
         # would collapse the foreign review slot onto one vendor and the harness
         # would stop meaning what its name says.
-        row = self._row('claude_codex', review_model='gpt-5.6-sol')
+        row = self._row('claude_codex', review_model='gpt-6.2-sol')
         out = harness_resolve.row_for_providers(row, ['openai'])
-        self.assertEqual(out['worker_model'], 'claude-sonnet-4-6')
-        self.assertEqual(out['review_model'], 'gpt-5.6-sol')
+        self.assertEqual(out['worker_model'], 'claude-sonnet-5-5')
+        self.assertEqual(out['review_model'], 'gpt-6.2-sol')
 
     def test_nothing_connected_leaves_the_row_alone(self):
         row = self._row('quick_fix')
@@ -327,7 +327,7 @@ class ChatModelResolutionTest(TestCase):
     def test_a_claude_project_with_no_key_resolves_to_claude_so_the_refusal_names_it(self):
         # Nothing answers; the refusal is made against the vendor its AI runs on.
         self.assertEqual(
-            _resolve_chat_model('', self.project(harness_id='claude')), 'claude-haiku-4-5-20251001'
+            _resolve_chat_model('', self.project(harness_id='claude')), 'claude-haiku-5-5'
         )
 
     def test_a_project_that_selected_nothing_is_refused_by_name(self):
@@ -353,7 +353,7 @@ class ChatModelResolutionTest(TestCase):
         # Including an uncataloged BYO id — chat is not the place to start rejecting
         # values that used to work.
         p = _FakeProject(keys={'anthropic': 'sk-ant'})
-        self.assertEqual(_resolve_chat_model('claude-opus-4-8', p), 'claude-opus-4-8')
+        self.assertEqual(_resolve_chat_model('claude-opus-5-5', p), 'claude-opus-5-5')
         self.assertEqual(_resolve_chat_model('some-byo-model', p), 'some-byo-model')
 
     def test_a_pinned_project_resolves_to_ITS_vendor_so_the_gate_can_see_it(self):

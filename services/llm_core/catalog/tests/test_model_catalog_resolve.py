@@ -24,15 +24,15 @@ class DefaultModelTest(unittest.TestCase):
     def test_both_connected_picks_claude(self):
         # Opus is pinned with `default: true` — adding Fable ABOVE it in the
         # list must not change what new projects start on.
-        self.assertEqual(gen.default_model(['anthropic', 'openai']), 'claude-opus-4-8')
+        self.assertEqual(gen.default_model(['anthropic', 'openai']), 'claude-opus-5-5')
         # order of the caller's list must not matter
-        self.assertEqual(gen.default_model(['openai', 'anthropic']), 'claude-opus-4-8')
+        self.assertEqual(gen.default_model(['openai', 'anthropic']), 'claude-opus-5-5')
 
     def test_only_openai_picks_gpt(self):
-        self.assertEqual(gen.default_model(['openai']), 'gpt-5.6-sol')
+        self.assertEqual(gen.default_model(['openai']), 'gpt-6.2-sol')
 
     def test_only_anthropic_picks_claude(self):
-        self.assertEqual(gen.default_model(['anthropic']), 'claude-opus-4-8')
+        self.assertEqual(gen.default_model(['anthropic']), 'claude-opus-5-5')
 
     def test_nothing_connected_is_no_model_never_a_vendor(self):
         # No vendor is anyone's default (R577): nothing connected has selected nothing.
@@ -60,11 +60,11 @@ class PickerDataTest(unittest.TestCase):
     def test_models_for_provider(self):
         self.assertEqual(
             [m['id'] for m in gen.models_for_provider('anthropic')],
-            ['claude-fable-5', 'claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5-20251001'],
+            ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
         )
         self.assertEqual(
             [m['id'] for m in gen.models_for_provider('openai')],
-            ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'],
+            ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
         )
         self.assertEqual(gen.models_for_provider('nope'), [])
 
@@ -84,23 +84,21 @@ class PickerDataTest(unittest.TestCase):
     def test_reasoning_levels_drive_the_thinking_row(self):
         # FB-19: the boolean 'reasoning-effort' capability is gone — the picker
         # keys off the model's OWN ladder, present only where a runtime flag can
-        # deliver it. Round 2: claude has a real --effort seam (per-model
-        # ladders; sonnet-4-6 class lacks xhigh); the codex ladder is
-        # live-proven 2026-08-10 against gpt-5.6 ('minimal' belongs to the older
-        # 5.4/5.5 family — the API 400s it; 'none' and 'max' completed live);
-        # haiku stays ladderless (the API rejects effort for it); gemini stays
-        # ladderless until the pi adapter sends a thinking level.
-        self.assertEqual(
-            gen.reasoning_levels('gpt-5.6-sol'), ['none', 'low', 'medium', 'high', 'xhigh', 'max']
-        )
-        self.assertEqual(
-            gen.reasoning_levels('claude-opus-4-8'), ['low', 'medium', 'high', 'xhigh', 'max']
-        )
-        self.assertEqual(
-            gen.reasoning_levels('claude-sonnet-4-6'), ['low', 'medium', 'high', 'max']
-        )
-        self.assertEqual(gen.reasoning_levels('claude-haiku-4-5-20251001'), [])
-        self.assertEqual(gen.reasoning_levels('gemini-3.1-pro-preview'), [])
+        # deliver it. Per-model ladders (developers.openai.com models page,
+        # 2026-12-17): Astra and Sol stop at low, Terra and Luna also take 'none'.
+        # Every 2026-12 Claude row takes low..max; gemini stays ladderless until the
+        # pi adapter sends a thinking level.
+        full = ['low', 'medium', 'high', 'xhigh', 'max']
+        self.assertEqual(gen.reasoning_levels('gpt-6.2-sol'), full)
+        self.assertEqual(gen.reasoning_levels('gpt-6.1-terra'), ['none', *full])
+        for claude in (
+            'claude-fable-5-2',
+            'claude-opus-5-5',
+            'claude-sonnet-5-5',
+            'claude-haiku-5-5',
+        ):
+            self.assertEqual(gen.reasoning_levels(claude), full, claude)
+        self.assertEqual(gen.reasoning_levels('gemini-4-neon'), [])
         self.assertEqual(gen.reasoning_levels('unknown-model'), [])
         for m in gen.MODEL_CATALOG:
             self.assertNotIn('reasoning-effort', m['capabilities'])
@@ -168,23 +166,23 @@ class RoleResolutionTest(unittest.TestCase):
 
 class SupportedByRuntimeTest(unittest.TestCase):
     def test_cataloged_row_routes_by_dialect_only(self):
-        self.assertTrue(gen.supported_by_runtime('claude-opus-4-8', 'claude'))
+        self.assertTrue(gen.supported_by_runtime('claude-opus-5-5', 'claude'))
         # One model → ONE runtime (revised D10): even though pi could technically
         # serve an anthropic model, the catalog row says claude.
-        self.assertFalse(gen.supported_by_runtime('claude-opus-4-8', 'pi'))
+        self.assertFalse(gen.supported_by_runtime('claude-opus-5-5', 'pi'))
 
     def test_uncataloged_vendor_shapes(self):
         self.assertTrue(gen.supported_by_runtime('claude-x-9', 'claude'))
-        self.assertTrue(gen.supported_by_runtime('gpt-5.6-sol', 'codex'))
+        self.assertTrue(gen.supported_by_runtime('gpt-6.2-sol', 'codex'))
         self.assertTrue(gen.supported_by_runtime('o3-pro', 'codex'))
         self.assertFalse(gen.supported_by_runtime('deepseek/deepseek-chat', 'pi'))
         self.assertTrue(gen.supported_by_runtime('google/gemini-9-pro', 'pi'))
-        self.assertFalse(gen.supported_by_runtime('gpt-5.6-sol', 'claude'))
+        self.assertFalse(gen.supported_by_runtime('gpt-6.2-sol', 'claude'))
         self.assertFalse(gen.supported_by_runtime('deepseek/deepseek-chat', 'codex'))
 
     def test_empty_and_unknown_runtime(self):
         self.assertFalse(gen.supported_by_runtime('', 'claude'))
-        self.assertFalse(gen.supported_by_runtime('claude-opus-4-8', 'gemini'))
+        self.assertFalse(gen.supported_by_runtime('claude-opus-5-5', 'gemini'))
 
     def test_validation_rejects_a_removed_model(self):
         # A model absent from the catalog must fail harness validation, which keys its

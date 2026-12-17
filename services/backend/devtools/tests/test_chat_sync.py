@@ -35,7 +35,7 @@ def message(text='hi', role='user', minutes=0, **more):
         'client_id': str(uuid.uuid4()),
         'role': role,
         'content': text,
-        'model': 'gpt-5.6-luna' if role == 'assistant' else '',
+        'model': 'gpt-6-luna' if role == 'assistant' else '',
         'created_at': (T0 + timedelta(minutes=minutes)).isoformat(),
         **more,
     }
@@ -76,7 +76,7 @@ class OnHosted(_Base):
         self.assertEqual(res.json()['synced'], [m['client_id'] for m in body['messages']])
         self.assertEqual(
             list(conv.messages.values_list('content', 'model_used')),
-            [('hi', None), ('yo', 'gpt-5.6-luna')],
+            [('hi', None), ('yo', 'gpt-6-luna')],
         )
         self.assertEqual(conv.messages.first().timestamp, T0)
 

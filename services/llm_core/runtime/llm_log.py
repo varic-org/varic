@@ -54,7 +54,7 @@ def next_pair_id() -> str:
 
 
 def model_label(model) -> str:
-    """'claude-sonnet-4-6' → 'claude-sonnet' — the short family label the drawer shows."""
+    """'claude-sonnet-5-5' → 'claude-sonnet' — the short family label the drawer shows."""
     if not model:
         return '?'
     parts = str(model).split('-')

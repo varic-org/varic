@@ -10,8 +10,8 @@ import { agentModels } from '../test-support/agent_picker.mjs'
 
 globalThis.window ??= globalThis
 const ROWS = [
-  { id: 'claude-opus-4-8', name: 'Claude Opus 4.8', provider: 'anthropic', runtime: 'claude' },
-  { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', provider: 'openai', runtime: 'codex' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 4.8', provider: 'anthropic', runtime: 'claude' },
+  { id: 'gpt-6-luna', name: 'GPT-5.6 Luna', provider: 'openai', runtime: 'codex' },
   { id: 'endpoint/qwen', name: 'qwen', provider: 'endpoint', runtime: 'endpoint', capabilities: ['untested'] },
   { id: 'endpoint/llama', name: 'llama', provider: 'endpoint', runtime: 'endpoint' },
 ]
@@ -58,8 +58,8 @@ test('a chosen Pi provider with no model gets its first model that passed Test s
 test('picking a model picks its provider; a server model is stored by its own name', async () => {
   const { h, picks } = await mountPicker({ rows: ROWS }, { value: { provider: 'endpoint', model: 'llama', effort: '' } })
   assert.equal(h.tree.value.model, 'endpoint/llama')
-  h.tree.onChange({ model: 'claude-opus-4-8', effort: 'high' })
-  assert.deepEqual(picks.at(-1), { provider: 'anthropic', model: 'claude-opus-4-8', effort: 'high' })
+  h.tree.onChange({ model: 'claude-opus-5-5', effort: 'high' })
+  assert.deepEqual(picks.at(-1), { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high' })
 })
 
 test('a server model Test server saw think offers Pi thinking levels; the rest offer none', async () => {

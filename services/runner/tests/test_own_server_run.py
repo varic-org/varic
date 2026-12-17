@@ -95,7 +95,7 @@ class OneTicketAtATimeOnYourOwnServer(unittest.TestCase):
         self.assertEqual(self._peak(harness)[0], 1)
 
     def test_a_hosted_vendor_keeps_its_parallelism(self):
-        peak, log = self._peak({'worker_model': 'gpt-5.6-sol', 'review_model': 'gpt-5.6-sol'})
+        peak, log = self._peak({'worker_model': 'gpt-6.2-sol', 'review_model': 'gpt-6.2-sol'})
         self.assertEqual(peak, 3)
         self.assertNotIn('your own server', log)
 

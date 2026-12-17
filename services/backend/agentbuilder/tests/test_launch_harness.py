@@ -41,8 +41,8 @@ class _Base(TestCase):
             id=uuid4().hex,
             owner=owner,
             name='Custom',
-            worker_model='claude-haiku-4-5-20251001',
-            review_model='claude-sonnet-4-6',
+            worker_model='claude-haiku-5-5',
+            review_model='claude-sonnet-5-5',
         )
 
 
@@ -121,7 +121,7 @@ class LaunchHarnessTests(_Base):
 
         cfg = _harness_config(self.project, override=ticket.stream.harness)
         self.assertEqual(cfg['name'], 'Quick Fix')
-        self.assertEqual(cfg['worker_model'], 'claude-sonnet-4-6')
-        self.assertEqual(cfg['review_model'], 'claude-sonnet-4-6')
+        self.assertEqual(cfg['worker_model'], 'claude-sonnet-5-5')
+        self.assertEqual(cfg['review_model'], 'claude-sonnet-5-5')
         self.assertFalse(cfg['premap_enabled'])
         self.assertFalse(cfg['arch_review_enabled'])

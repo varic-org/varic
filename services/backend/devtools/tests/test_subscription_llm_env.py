@@ -34,7 +34,7 @@ from .test_local_box import _Create
 from .test_subscription_llm import frames
 
 OAUTH = 'sk-ant-oat01-FAKE-subscription-llm-env-token'
-MODEL = 'claude-sonnet-4-6'
+MODEL = 'claude-sonnet-5-5'
 STUB = Path(__file__).resolve().parents[4] / 'infra' / 'scripts' / 'e2e_desktop_claude_stub.py'
 
 #: Everything the CLI may be started with. Nothing else, by name.

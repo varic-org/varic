@@ -245,19 +245,18 @@ class CatalogLadderContractTest(unittest.TestCase):
                 )
 
     def test_ladderless_claude_row_drops_every_effort(self):
-        # Haiku-class rows carry NO ladder (the API rejects effort for them) —
-        # an effort must never reach their wire, whatever other rows accept.
-        rows = [
-            m
-            for m in rc._catalog.MODEL_CATALOG
-            if m.get('dialect') == 'claude' and not m.get('reasoning_levels')
-        ]
-        self.assertTrue(rows, 'expected at least one ladderless claude row (haiku)')
-        for row in rows:
-            cmd = rc.RUNTIME.build_cmd(prompt='P', model=row['id'], effort='high')
-            self.assertNotIn(
-                '--effort', ' '.join(cmd), f"{row['id']}: effort reached a ladderless model's wire"
-            )
+        # A row with NO ladder (the API rejects effort for it; Haiku 4.5 was one) —
+        # an effort must never reach its wire, whatever other rows accept. The current
+        # catalog has none, so the row is planted.
+        row = {'id': 'claude-ladderless', 'dialect': 'claude'}
+        with (
+            mock.patch.dict(rc._catalog._BY_ID, {'claude-ladderless': row}),
+            mock.patch.object(
+                rc._catalog, 'MODEL_IDS', frozenset(rc._catalog.MODEL_IDS | {'claude-ladderless'})
+            ),
+        ):
+            cmd = rc.RUNTIME.build_cmd(prompt='P', model='claude-ladderless', effort='high')
+        self.assertNotIn('--effort', ' '.join(cmd), "effort reached a ladderless model's wire")
 
     def test_narrower_row_gates_on_its_own_ladder_not_the_union(self):
         """Control-plane/runner catalog skew guard: an effort on another claude
@@ -284,7 +283,7 @@ class CatalogLadderContractTest(unittest.TestCase):
         # The silent-degrade contract: a stale control-plane value means no
         # flag, never a crash (main.py _harness_to_config).
         for effort in ('turbo', None):
-            cmd = rc.RUNTIME.build_cmd(prompt='P', model='claude-opus-4-8', effort=effort)
+            cmd = rc.RUNTIME.build_cmd(prompt='P', model='claude-opus-5-5', effort=effort)
             self.assertNotIn('--effort', ' '.join(cmd), str(effort))
 
 

@@ -70,18 +70,18 @@ class CredentialRefusalTest(unittest.TestCase):
 
     def test_full_tools_refuses_without_a_project_credential(self):
         with self.assertRaises(main.NoProjectCredential):
-            main.run_model(prompt='p', model='claude-opus-4-8', full_tools=True)
+            main.run_model(prompt='p', model='claude-opus-5-5', full_tools=True)
         self.assertEqual(self.claude.calls, [], 'the CLI must never spawn on a refusal')
 
     def test_ambient_flag_restores_dev_behaviour(self):
         os.environ['VARIC_ALLOW_AMBIENT_AUTH'] = '1'
-        main.run_model(prompt='p', model='claude-opus-4-8', full_tools=True)
+        main.run_model(prompt='p', model='claude-opus-5-5', full_tools=True)
         self.assertEqual(len(self.claude.calls), 1)
 
     def test_project_credential_runs_without_the_flag(self):
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             full_tools=True,
             extra_env={'ANTHROPIC_API_KEY': 'sk-ant-x'},
         )
@@ -96,7 +96,7 @@ class CredentialRefusalTest(unittest.TestCase):
             'http://localhost:9',
             'tok',
             None,
-            'claude-sonnet-4-6',
+            'claude-sonnet-5-5',
         )
         self.assertEqual(res.status, 'BLOCKED')
         self.assertEqual(res.error_kind, 'infra')
@@ -131,8 +131,8 @@ class CredentialRefusalTest(unittest.TestCase):
                 'http://localhost:9',
                 'tok',
                 {},
-                'claude-sonnet-4-6',
-                'claude-sonnet-4-6',
+                'claude-sonnet-5-5',
+                'claude-sonnet-5-5',
             )
         self.assertEqual(out.status, 'BLOCKED')
         self.assertEqual(out.error_kind, 'infra')
@@ -160,22 +160,22 @@ class CodexCredentialRefusalTest(unittest.TestCase):
     def test_no_openai_credential_refuses_before_the_spawn(self):
         for creds in (None, {}, {'provider_keys': {'google': 'k-other'}}):
             with self.assertRaises(main.NoProjectCredential) as ctx:
-                main.run_model(prompt='p', model='gpt-5.6-sol', creds=creds)
+                main.run_model(prompt='p', model='gpt-6.2-sol', creds=creds)
             self.assertIn('OpenAI', str(ctx.exception))
         self.assertEqual(self.codex.calls, [], 'the CLI must never spawn on a refusal')
 
     def test_either_credential_shape_runs(self):
         # cloud API key
-        main.run_model(prompt='p', model='gpt-5.6-sol', creds={'provider_keys': {'openai': 'sk-o'}})
+        main.run_model(prompt='p', model='gpt-6.2-sol', creds={'provider_keys': {'openai': 'sk-o'}})
         # desktop ChatGPT subscription blob
         main.run_model(
-            prompt='p', model='gpt-5.6-sol', creds={'codex_auth': '{"auth_mode":"chatgpt"}'}
+            prompt='p', model='gpt-6.2-sol', creds={'codex_auth': '{"auth_mode":"chatgpt"}'}
         )
         self.assertEqual(len(self.codex.calls), 2)
 
     def test_ambient_opt_in_restores_dev_behaviour(self):
         os.environ['VARIC_ALLOW_AMBIENT_AUTH'] = '1'
-        main.run_model(prompt='p', model='gpt-5.6-sol', creds=None)
+        main.run_model(prompt='p', model='gpt-6.2-sol', creds=None)
         self.assertEqual(len(self.codex.calls), 1)
 
 

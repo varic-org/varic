@@ -29,7 +29,7 @@ _ANSWER = {
     'id': 'msg_1',
     'type': 'message',
     'role': 'assistant',
-    'model': 'claude-haiku-4-5-20251001',
+    'model': 'claude-haiku-5-5',
     'content': [{'type': 'text', 'text': 'grouped'}],
     'stop_reason': 'end_turn',
     'stop_sequence': None,

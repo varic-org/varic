@@ -84,7 +84,7 @@ class OnlyTheProxiesAreOffered(unittest.TestCase):
         self.options = turnkit.options(
             self.turn,
             system='sys',
-            model='claude-sonnet-4-6',
+            model='claude-sonnet-5-5',
             max_turns=8,
             project_root='/tmp/an-empty-folder',
             tools=[],

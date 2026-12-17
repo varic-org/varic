@@ -1,7 +1,7 @@
 /**
  * VARIC WORKS ON ANY MODEL: the chat composer never preselects a vendor.
  *
- * Cloud chat used to send 'claude-haiku-4-5-20251001' when nothing was picked, so a workspace
+ * Cloud chat used to send 'claude-haiku-5-5' when nothing was picked, so a workspace
  * with only OpenAI connected read "Needs your Anthropic connection." under its composer, and
  * one with nothing connected was told to connect Anthropic. Every plane now sends '' — the
  * server runs the default (the harness the project, or the workspace, chose:

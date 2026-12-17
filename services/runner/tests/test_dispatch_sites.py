@@ -109,7 +109,7 @@ class ConflictResolverDispatchTest(_SiteDispatchCase):
         )
 
     def test_gpt_model_reaches_codex_not_claude(self):
-        self._resolve(creds=CREDS, model='gpt-5.6-sol')
+        self._resolve(creds=CREDS, model='gpt-6.2-sol')
         self.assertEqual(len(self.codex.calls), 1)
         self.assertEqual(len(self.claude.calls), 0)
         env = self.codex.calls[0]['env']
@@ -121,7 +121,7 @@ class ConflictResolverDispatchTest(_SiteDispatchCase):
         prompt from stdin, which is why this site passes prompt=None + stdin_input —
         but codex takes it on argv and would spawn with an EMPTY prompt,
         then have this parser read the resulting non-answer as 'needs your choice'."""
-        self._resolve(creds=CREDS, model='gpt-5.6-sol')
+        self._resolve(creds=CREDS, model='gpt-6.2-sol')
         call = self.codex.calls[0]
         self.assertTrue(
             (call['prompt'] or '').startswith('You are resolving a code merge'),
@@ -134,12 +134,12 @@ class ConflictResolverDispatchTest(_SiteDispatchCase):
         )
 
     def test_claude_model_reaches_claude_with_no_tools(self):
-        self._resolve(creds=CREDS, model='claude-sonnet-4-6')
+        self._resolve(creds=CREDS, model='claude-sonnet-5-5')
         self.assertEqual(len(self.claude.calls), 1)
         self.assertEqual(len(self.codex.calls), 0)
         call = self.claude.calls[0]
         # stdin prompt, CLI-default output, no permission skip, no tools, 180s, capture.
-        self.assertEqual(call['model'], 'claude-sonnet-4-6')
+        self.assertEqual(call['model'], 'claude-sonnet-5-5')
         self.assertIsNone(call['prompt'])
         self.assertTrue(call['stdin_input'].startswith('You are resolving a code merge'))
         self.assertIsNone(call['output'])
@@ -154,7 +154,7 @@ class ConflictResolverDispatchTest(_SiteDispatchCase):
         self.assertEqual(call['env']['ANTHROPIC_API_KEY'], 'sk-ant-SECRET')
 
     def test_result_still_feeds_the_resolution_parser(self):
-        out = self._resolve(creds=CREDS, model='claude-sonnet-4-6')
+        out = self._resolve(creds=CREDS, model='claude-sonnet-5-5')
         self.assertEqual(out['confidence'], 'clean')
 
 
@@ -177,7 +177,7 @@ class RebaseEscalationDispatchTest(_SiteDispatchCase):
         )
 
     def test_gpt_escalation_model_reaches_codex_not_claude(self):
-        ok = self._rebase(model='gpt-5.6-sol', creds=CREDS)
+        ok = self._rebase(model='gpt-6.2-sol', creds=CREDS)
         self.assertTrue(ok)
         self.assertEqual(len(self.codex.calls), 1)
         self.assertEqual(len(self.claude.calls), 0)
@@ -188,7 +188,7 @@ class RebaseEscalationDispatchTest(_SiteDispatchCase):
         self.assertNotIn('CLAUDE_CODE_OAUTH_TOKEN', env)
 
     def test_claude_model_reaches_claude_with_unchanged_arguments(self):
-        ok = self._rebase(model='claude-sonnet-4-6', creds=CREDS)
+        ok = self._rebase(model='claude-sonnet-5-5', creds=CREDS)
         self.assertTrue(ok)
         self.assertEqual(len(self.claude.calls), 1)
         self.assertEqual(len(self.codex.calls), 0)
@@ -198,7 +198,7 @@ class RebaseEscalationDispatchTest(_SiteDispatchCase):
         # run_model forwards because it was passed explicitly. Nothing else may appear.
         self.assertEqual(set(call), {'prompt', 'model', 'env', 'cwd', 'effort'})
         self.assertIsNone(call['effort'])
-        self.assertEqual(call['model'], 'claude-sonnet-4-6')
+        self.assertEqual(call['model'], 'claude-sonnet-5-5')
         self.assertEqual(call['cwd'], '/tmp/wt')
         self.assertIn('git rebase run-branch', call['prompt'])
         env = call['env']
@@ -219,7 +219,7 @@ class LegacyOrchestratorDispatchTest(_SiteDispatchCase):
 
     def test_gpt_model_reaches_codex_not_claude(self):
         main._legacy_orchestrator_run(
-            '/run-tickets-server-v2 T-1', dict(self.ENV), '/tmp/wt', CREDS, model='gpt-5.6-sol'
+            '/run-tickets-server-v2 T-1', dict(self.ENV), '/tmp/wt', CREDS, model='gpt-6.2-sol'
         )
         self.assertEqual(len(self.codex.calls), 1)
         self.assertEqual(len(self.claude.calls), 0)
@@ -230,14 +230,14 @@ class LegacyOrchestratorDispatchTest(_SiteDispatchCase):
 
     def test_a_claude_model_reaches_claude_with_unchanged_arguments(self):
         res = main._legacy_orchestrator_run(
-            '/run-tickets-server-v2 T-1', dict(self.ENV), '/tmp/wt', None, 'claude-sonnet-4-6'
+            '/run-tickets-server-v2 T-1', dict(self.ENV), '/tmp/wt', None, 'claude-sonnet-5-5'
         )
         self.assertEqual(len(self.claude.calls), 1)
         self.assertEqual(len(self.codex.calls), 0)
         call = self.claude.calls[0]
         # Old direct call: prompt/model/env/cwd only.
         self.assertEqual(set(call), {'prompt', 'model', 'env', 'cwd'})
-        self.assertEqual(call['model'], 'claude-sonnet-4-6')
+        self.assertEqual(call['model'], 'claude-sonnet-5-5')
         self.assertEqual(call['prompt'], '/run-tickets-server-v2 T-1')
         self.assertEqual(call['cwd'], '/tmp/wt')
         self.assertEqual(call['env']['ANTHROPIC_API_KEY'], 'sk-ant-SECRET')
@@ -288,7 +288,7 @@ class FastPathDispatchTest(_SiteDispatchCase):
         )
 
     def test_codex_one_shot_is_parsed_not_discarded(self):
-        res = self._fast_path('gpt-5.6-sol', {})
+        res = self._fast_path('gpt-6.2-sol', {})
         self.assertEqual(len(self.codex.calls), 1)
         self.assertEqual(len(self.claude.calls), 0)
         self.assertIsNotNone(res, 'valid codex ops must be applied, not fall back')
@@ -302,7 +302,7 @@ class FastPathDispatchTest(_SiteDispatchCase):
         self.assertEqual(res.metrics.get('route'), 'fast-path')
 
     def test_claude_one_shot_behaviour_is_unchanged(self):
-        res = self._fast_path('claude-sonnet-4-6', {'ANTHROPIC_API_KEY': 'sk-ant-x'})
+        res = self._fast_path('claude-sonnet-5-5', {'ANTHROPIC_API_KEY': 'sk-ant-x'})
         self.assertEqual(len(self.claude.calls), 1)
         self.assertEqual(len(self.codex.calls), 0)
         self.assertEqual(res.status, 'IMPLEMENTED')
@@ -373,7 +373,7 @@ class ScanCellDispatchTest(_SiteDispatchCase):
 
         rvv = main._seam_module('review_vendor')
         with mock.patch.object(rvv, 'lit_provider_for', return_value=None):
-            posted = self._scan({'auditor': 'gpt-5.6-sol'})
+            posted = self._scan({'auditor': 'gpt-6.2-sol'})
         self.assertEqual(len(self.codex.calls), 1, posted.get('error'))
         self.assertEqual(len(self.claude.calls), 0)
         self.assertNotIn('ANTHROPIC_API_KEY', self.codex.calls[0]['env'])
@@ -389,11 +389,11 @@ class ScanCellDispatchTest(_SiteDispatchCase):
         self.assertIn('no model is selected', posted.get('error'))
 
     def test_a_claude_auditor_reaches_claude_with_unchanged_arguments(self):
-        posted = self._scan({'auditor': 'claude-sonnet-4-6'})
+        posted = self._scan({'auditor': 'claude-sonnet-5-5'})
         self.assertEqual(len(self.claude.calls), 1, posted.get('error'))
         self.assertEqual(len(self.codex.calls), 0)
         call = self.claude.calls[0]
-        self.assertEqual(call['model'], 'claude-sonnet-4-6')
+        self.assertEqual(call['model'], 'claude-sonnet-5-5')
         self.assertEqual(call['tools'], 'Read,Grep,Glob')
         self.assertEqual(call['timeout'], 900)
         self.assertEqual(call['env'].get('ANTHROPIC_API_KEY'), 'sk-ant-x')

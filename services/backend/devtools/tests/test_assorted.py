@@ -15,10 +15,10 @@ from ..slugs import SLUG_RE, repo_slug
 
 class PricingTests(TestCase):
     def test_known_model_returns_decimal(self):
-        result = compute_cost_usd('claude-sonnet-4-6', 1_000_000, 1_000_000)
-        # 1M input * $3/M + 1M output * $15/M = $18.00
+        result = compute_cost_usd('claude-sonnet-5-5', 1_000_000, 1_000_000)
+        # 1M input * $2/M + 1M output * $10/M = $12.00
         self.assertIsInstance(result, Decimal)
-        self.assertEqual(result, Decimal('18.00'))
+        self.assertEqual(result, Decimal('12.00'))
 
     def test_unknown_model_returns_none(self):
         with self.assertLogs('llm_core.catalog.pricing', level='WARNING') as cm:
@@ -31,7 +31,7 @@ class PricingTests(TestCase):
             self.assertEqual(compute_cost_usd('endpoint/qwen3:8b', 1000, 1000), Decimal('0'))
 
     def test_zero_tokens_returns_zero(self):
-        result = compute_cost_usd('claude-haiku-4-5', 0, 0)
+        result = compute_cost_usd('claude-haiku-5-5', 0, 0)
         self.assertEqual(result, Decimal('0'))
 
 

@@ -46,23 +46,23 @@ class HarnessTest(HarnessMixin, TestCase):
         self.assertEqual(claude.name, 'Claude')
         self.assertTrue(claude.premap_enabled)
         self.assertTrue(claude.arch_review_enabled)
-        self.assertEqual(claude.worker_model, 'claude-sonnet-4-6')
-        self.assertEqual(claude.review_model, 'claude-opus-4-8')
+        self.assertEqual(claude.worker_model, 'claude-sonnet-5-5')
+        self.assertEqual(claude.review_model, 'claude-opus-5-5')
         self.assertEqual((claude.worker_effort, claude.review_effort), ('medium', 'high'))
         gemini = builtins.get(id='gemini')
         self.assertEqual(gemini.name, 'Gemini')
-        self.assertEqual(gemini.worker_model, 'gemini-3.6-flash')
-        self.assertEqual(gemini.review_model, 'gemini-3.1-pro-preview')
+        self.assertEqual(gemini.worker_model, 'gemini-4-hydrogen')
+        self.assertEqual(gemini.review_model, 'gemini-4-neon')
         # Gemini rows carry no reasoning_levels in the catalog → efforts NULL,
         # never a value the runtime flag can't deliver (FB-19 rule).
         self.assertIsNone(gemini.worker_effort)
         self.assertIsNone(gemini.review_effort)
         codex = builtins.get(id='codex')
-        self.assertEqual(codex.worker_model, 'gpt-5.6-terra')
-        self.assertEqual(codex.review_model, 'gpt-5.6-sol')
+        self.assertEqual(codex.worker_model, 'gpt-6.1-terra')
+        self.assertEqual(codex.review_model, 'gpt-6.2-sol')
         quick_fix = builtins.get(id='quick_fix')
-        self.assertEqual(quick_fix.worker_model, 'claude-sonnet-4-6')
-        self.assertEqual(quick_fix.review_model, 'claude-sonnet-4-6')
+        self.assertEqual(quick_fix.worker_model, 'claude-sonnet-5-5')
+        self.assertEqual(quick_fix.review_model, 'claude-sonnet-5-5')
         self.assertFalse(quick_fix.premap_enabled)
         self.assertFalse(quick_fix.arch_review_enabled)
 
@@ -117,18 +117,19 @@ class HarnessTest(HarnessMixin, TestCase):
         self.assertEqual({m['id'] for m in body['models']}, {m['id'] for m in SELECTABLE})
         # FB-19: the picker keys the thinking row off reasoning_levels.
         # Round 2: claude has a real --effort seam (opus carries the full
-        # ladder); the codex ladder is live-proven 2026-08-10 against gpt-5.6
-        # ('minimal' is the older 5.4/5.5 family's — the API 400s it); haiku
-        # stays ladderless (the API rejects effort for it).
+        # ladder); on GPT, 'none' is Terra's and Luna's only.
         by_id = {m['id']: m for m in body['models']}
         self.assertEqual(
-            by_id['gpt-5.6-sol']['reasoning_levels'],
+            by_id['gpt-6.2-sol']['reasoning_levels'], ['low', 'medium', 'high', 'xhigh', 'max']
+        )
+        self.assertEqual(
+            by_id['gpt-6-luna']['reasoning_levels'],
             ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
         )
         self.assertEqual(
-            by_id['claude-opus-4-8']['reasoning_levels'], ['low', 'medium', 'high', 'xhigh', 'max']
+            by_id['claude-opus-5-5']['reasoning_levels'], ['low', 'medium', 'high', 'xhigh', 'max']
         )
-        self.assertEqual(by_id['claude-haiku-4-5-20251001']['reasoning_levels'], [])
+        self.assertEqual(by_id['gemini-4-hydrogen']['reasoning_levels'], [])
 
     def test_create_custom_harness(self):
         resp = self.client.post(
@@ -137,11 +138,11 @@ class HarnessTest(HarnessMixin, TestCase):
                 {
                     'name': 'My mix',
                     'description': 'd',
-                    'worker_model': 'claude-sonnet-4-6',
-                    'review_model': 'claude-opus-4-8',
+                    'worker_model': 'claude-sonnet-5-5',
+                    'review_model': 'claude-opus-5-5',
                     'premap_enabled': True,
                     'arch_review_enabled': False,
-                    'agent_models': {'bughunter': 'claude-sonnet-4-6'},
+                    'agent_models': {'bughunter': 'claude-sonnet-5-5'},
                 }
             ),
             content_type='application/json',
@@ -151,31 +152,31 @@ class HarnessTest(HarnessMixin, TestCase):
         self.assertFalse(body['is_builtin'])
         h = DevToolsHarness.objects.get(id=body['id'])
         self.assertEqual(h.owner, self.user)
-        self.assertEqual(h.worker_model, 'claude-sonnet-4-6')
-        self.assertEqual(h.review_model, 'claude-opus-4-8')
+        self.assertEqual(h.worker_model, 'claude-sonnet-5-5')
+        self.assertEqual(h.review_model, 'claude-opus-5-5')
         self.assertTrue(h.premap_enabled)
-        self.assertEqual(h.agent_models, {'bughunter': 'claude-sonnet-4-6'})
+        self.assertEqual(h.agent_models, {'bughunter': 'claude-sonnet-5-5'})
 
     def test_create_rejects_a_malformed_model(self):
         # An unlisted vendor id is saved as typed (test_typed_model_ids); one with a space is not an id.
         resp = self.client.post(
             '/api/devtools/harnesses/',
             data=_json.dumps(
-                {'name': 'X', 'worker_model': 'gpt 4', 'review_model': 'claude-sonnet-4-6'}
+                {'name': 'X', 'worker_model': 'gpt 4', 'review_model': 'claude-sonnet-5-5'}
             ),
             content_type='application/json',
         )
         self.assertEqual(resp.status_code, 400, resp.content)
 
     def test_create_rejects_unknown_agent_persona_and_model(self):
-        for agent_models in ({'poet': 'claude-sonnet-4-6'}, {'bughunter': 'gpt 4'}):
+        for agent_models in ({'poet': 'claude-sonnet-5-5'}, {'bughunter': 'gpt 4'}):
             resp = self.client.post(
                 '/api/devtools/harnesses/',
                 data=_json.dumps(
                     {
                         'name': 'X',
-                        'worker_model': 'claude-sonnet-4-6',
-                        'review_model': 'claude-sonnet-4-6',
+                        'worker_model': 'claude-sonnet-5-5',
+                        'review_model': 'claude-sonnet-5-5',
                         'agent_models': agent_models,
                     }
                 ),
@@ -197,15 +198,15 @@ class HarnessTest(HarnessMixin, TestCase):
         h = self._make_custom()
         resp = self.client.put(
             f'/api/devtools/harnesses/{h.id}/',
-            data=_json.dumps({'name': 'Renamed', 'review_model': 'claude-opus-4-8'}),
+            data=_json.dumps({'name': 'Renamed', 'review_model': 'claude-opus-5-5'}),
             content_type='application/json',
         )
         self.assertEqual(resp.status_code, 200, resp.content)
         h.refresh_from_db()
         self.assertEqual(h.name, 'Renamed')
-        self.assertEqual(h.review_model, 'claude-opus-4-8')
+        self.assertEqual(h.review_model, 'claude-opus-5-5')
         # Untouched fields survive a partial update.
-        self.assertEqual(h.worker_model, 'claude-haiku-4-5-20251001')
+        self.assertEqual(h.worker_model, 'claude-haiku-5-5')
 
     def test_update_custom_rejects_a_malformed_model(self):
         h = self._make_custom()
@@ -273,8 +274,8 @@ class HarnessTest(HarnessMixin, TestCase):
             data=_json.dumps(
                 {
                     'name': '   ',
-                    'worker_model': 'claude-sonnet-4-6',
-                    'review_model': 'claude-sonnet-4-6',
+                    'worker_model': 'claude-sonnet-5-5',
+                    'review_model': 'claude-sonnet-5-5',
                 }
             ),
             content_type='application/json',

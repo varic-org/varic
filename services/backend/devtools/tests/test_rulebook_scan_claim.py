@@ -140,9 +140,9 @@ class NextScanAgentModelsTest(TestCase):
             id='am-h1',
             name='H',
             owner=self.user,
-            worker_model='claude-haiku-4-5-20251001',
-            review_model='claude-sonnet-4-6',
-            agent_models={'auditor': 'gpt-5.6-sol'},
+            worker_model='claude-haiku-5-5',
+            review_model='claude-sonnet-5-5',
+            agent_models={'auditor': 'gpt-6.2-sol'},
         )
         # The auditor pin bills to OpenAI, so the widened credential gate needs
         # the OpenAI key present before the scan may be claimed.
@@ -152,7 +152,7 @@ class NextScanAgentModelsTest(TestCase):
         self.project.save(update_fields=['harness'])
         resp = self._claim()
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['agent_models'], {'auditor': 'gpt-5.6-sol'})
+        self.assertEqual(resp.json()['agent_models'], {'auditor': 'gpt-6.2-sol'})
 
     def test_claim_without_pins_resolves_the_auditor_server_side(self):
         """CONTRACT CHANGED (scoped re-review C1): an empty auditor slot used to
@@ -163,7 +163,7 @@ class NextScanAgentModelsTest(TestCase):
         byte-identical to the old runner fallback, so nothing moves."""
         resp = self._claim()
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['agent_models'].get('auditor'), 'claude-sonnet-4-6')
+        self.assertEqual(resp.json()['agent_models'].get('auditor'), 'claude-sonnet-5-5')
 
     def test_gpt_harness_unpinned_auditor_scans_on_gpt(self):
         """The case that motivated C1: GPT-only harness, auditor left on the UI
@@ -174,8 +174,8 @@ class NextScanAgentModelsTest(TestCase):
         h = DevToolsHarness.objects.create(
             owner=self.user,
             name='gpt-crew',
-            worker_model='gpt-5.6-luna',
-            review_model='gpt-5.6-terra',
+            worker_model='gpt-6-luna',
+            review_model='gpt-6.1-terra',
             agent_models={},
         )
         self.cred.extra_provider_keys = {'openai': 'sk-openai-test'}

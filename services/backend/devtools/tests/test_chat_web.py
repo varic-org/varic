@@ -22,7 +22,7 @@ from .. import api, chat_vendor_rounds, chat_web, subscription_llm
 from .test_attachments import AttachmentChatBase
 from .test_chat_usage_rounds import _Round, _usage
 
-MODEL = 'claude-haiku-4-5-20251001'
+MODEL = 'claude-haiku-5-5'
 PAGE = Page('https://docs.example.com/install', 200, 'Run make dev.', False)
 
 

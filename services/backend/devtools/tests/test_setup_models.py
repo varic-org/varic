@@ -55,13 +55,13 @@ class SetupModelsTest(TestCase):
                 self.assertNotIn('stronger', chosen)
 
     def test_a_mixed_crew_sets_up_on_the_one_that_writes(self):
-        self._builds_with('zz-mix', 'claude-sonnet-4-6', 'gpt-5.6-sol')
+        self._builds_with('zz-mix', 'claude-sonnet-5-5', 'gpt-6.2-sol')
         self.assertEqual(setup_models.provider_of(self.project), 'anthropic')
-        self._builds_with('zz-mix2', 'gpt-5.6-terra', 'claude-sonnet-4-6')
+        self._builds_with('zz-mix2', 'gpt-6.1-terra', 'claude-sonnet-5-5')
         self.assertEqual(setup_models.provider_of(self.project), 'openai')
 
     def test_only_the_writers_own_key_is_handed_over(self):
-        self._builds_with('zz-gpt2', 'gpt-5.6-terra', 'gpt-5.6-sol')
+        self._builds_with('zz-gpt2', 'gpt-6.1-terra', 'gpt-6.2-sol')
         give_anthropic(self.project, 'sk-ant-zz-canary', validated=True)
         self._keys(openai='sk-zz-openai')
         self.assertEqual(setup_models.key_for(self.project, 'openai'), {'openai': 'sk-zz-openai'})
@@ -70,13 +70,13 @@ class SetupModelsTest(TestCase):
         self.assertEqual(setup_models.key_for(self.project, 'google'), {})
 
     def test_a_chatgpt_project_is_not_left_queued_for_want_of_claude(self):
-        self._builds_with('zz-gpt3', 'gpt-5.6-terra', 'gpt-5.6-sol')
+        self._builds_with('zz-gpt3', 'gpt-6.1-terra', 'gpt-6.2-sol')
         self._keys(openai='sk-zz-openai')
         with self.settings(), _runs_here(True):
             self.assertEqual(host_work_gate.credential_missing(self._work()), '')
 
     def test_a_missing_key_names_the_vendor_the_project_chose_never_claude(self):
-        self._builds_with('zz-gpt4', 'gpt-5.6-terra', 'gpt-5.6-sol')
+        self._builds_with('zz-gpt4', 'gpt-6.1-terra', 'gpt-6.2-sol')
         give_anthropic(self.project, 'sk-ant-zz-canary', validated=True)
         with _runs_here(True):
             missing = host_work_gate.credential_missing(self._work())
@@ -84,7 +84,7 @@ class SetupModelsTest(TestCase):
         self.assertNotIn('Claude', missing)
 
     def test_a_box_follows_the_same_rule_as_this_computer(self):
-        self._builds_with('zz-gpt5', 'gpt-5.6-terra', 'gpt-5.6-sol')
+        self._builds_with('zz-gpt5', 'gpt-6.1-terra', 'gpt-6.2-sol')
         with _runs_here(False):
             self.assertIn(
                 'OpenAI is not connected', host_work_gate.credential_missing(self._work())
@@ -95,7 +95,7 @@ class SetupModelsTest(TestCase):
                     self.assertEqual(host_work_gate.credential_missing(self._work()), '')
 
     def test_every_vendor_reaches_a_proxied_box_through_the_relay(self):
-        self._builds_with('zz-gem2', 'gemini-3.6-flash', 'gemini-3.6-flash')
+        self._builds_with('zz-gem2', 'gemini-4-hydrogen', 'gemini-4-hydrogen')
         self._keys(google='zz-google')
         for proxy in (True, False):
             with _runs_here(False), self.settings(VARIC_BOX_LLM_PROXY=proxy):
@@ -104,7 +104,7 @@ class SetupModelsTest(TestCase):
     def test_a_box_is_handed_a_token_for_the_writers_vendor_or_its_key_never_both(self):
         from unittest import mock
 
-        self._builds_with('zz-gpt6', 'gpt-5.6-terra', 'gpt-5.6-sol')
+        self._builds_with('zz-gpt6', 'gpt-6.1-terra', 'gpt-6.2-sol')
         give_anthropic(self.project, 'sk-ant-zz-canary', validated=True)
         self._keys(openai='sk-zz-openai')
         with (
@@ -121,7 +121,7 @@ class SetupModelsTest(TestCase):
         self.assertEqual(out['provider_keys'], {'openai': 'sk-zz-openai'})
         self.assertNotIn('anthropic_key', out)
         self.assertNotIn('llm_token', out)
-        self.assertEqual(out['setup_model'], 'gpt-5.6-terra')
+        self.assertEqual(out['setup_model'], 'gpt-6.1-terra')
         self.assertNotIn('setup_stronger', out)
         self.assertIsNone(out['setup_window'])  # a catalog model's window rides the catalog
 
@@ -137,7 +137,7 @@ class SetupModelsTest(TestCase):
 
         from .. import readiness
 
-        self._builds_with('zz-gpt7', 'gpt-5.6-terra', 'gpt-5.6-sol')
+        self._builds_with('zz-gpt7', 'gpt-6.1-terra', 'gpt-6.2-sol')
         with mock.patch('devtools.api._credentials_valid', return_value=True):
             step = readiness._credentials(self.project)
         # It read "GitHub and Anthropic connected" for a project that never uses Anthropic.

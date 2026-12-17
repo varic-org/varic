@@ -148,9 +148,9 @@ class TheLoginAnAgentWithNoProviderRunsOn(Case):
             self.assertEqual(agents_login.pick(self.ctx(), 'openrouter'), 'openrouter')
 
     def test_shown_it_does_not_take_the_default_from_the_vendor_the_workspace_writes_on(self):
-        self.writes_on('gemini-3.6-flash')
+        self.writes_on('gemini-4-hydrogen')
         self.also_holds('google', 'AIza-held-key-0123456789')
-        writer = catalog.provider_for('gemini-3.6-flash')
+        writer = catalog.provider_for('gemini-4-hydrogen')
         for shown in (SHOWN, HIDDEN):
             with shown:
                 self.assertEqual(agents_login.pick(self.ctx(), ''), writer)
@@ -211,7 +211,7 @@ class TheRoutersQuickModel(Case):
         rows = [{'id': m['id'], 'name': m['id']} for m in catalog.models_for_provider('google')]
         with mock.patch('agents_core.models.fetch', return_value=rows):
             self.also_google()
-            got = agents_router.fast(self.ctx(), 'google', 'gemini-3.1-pro-preview')
+            got = agents_router.fast(self.ctx(), 'google', 'gemini-4-neon')
         aux = [m['id'] for m in catalog.models_for_provider('google') if m.get('auxiliary')]
         self.assertIn(got, aux)
 

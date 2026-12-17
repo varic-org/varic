@@ -23,7 +23,7 @@ from .tests.test_local_box import _Create
 
 OAUTH = 'sk-ant-oat01-FAKE-subscription-llm-token'
 KEY = 'sk-ant-api03-FAKE-subscription-llm-key'
-MODEL = 'claude-sonnet-4-6'
+MODEL = 'claude-sonnet-5-5'
 CLI = '/opt/varic/bin/claude'
 
 

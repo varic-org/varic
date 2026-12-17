@@ -81,9 +81,9 @@
       "storable": true
     },
     {
-      "id": "claude-fable-5",
+      "id": "claude-fable-5-2",
       "provider": "anthropic",
-      "model": "claude-fable-5",
+      "model": "claude-fable-5-2",
       "dialect": "claude",
       "typed": false,
       "storable": true

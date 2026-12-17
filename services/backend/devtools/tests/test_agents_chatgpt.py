@@ -123,7 +123,7 @@ class ModelListTests(TestCase):
         project = mkproject(owner=user, name='P', execution_mode='cloud')
         attach_box(project, this_computer=True)
         keyed = [{'id': 'gpt-5.4-nano', 'name': 'nano'}]
-        plan = [{'id': 'gpt-5.6-luna', 'name': 'luna'}]
+        plan = [{'id': 'gpt-6-luna', 'name': 'luna'}]
         with mock.patch.object(agents_login, 'for_box', return_value={'provider': 'openai', 'key': 'sk-x'}), \
                 mock.patch('agents_core.models.fetch', return_value=keyed):  # fmt: skip
             self.assertEqual(

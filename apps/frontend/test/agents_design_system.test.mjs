@@ -60,7 +60,7 @@ test('a typed id is non-empty, has no whitespace and a sensible length', () => {
 })
 
 test('only vendor providers take a typed id: never My model, a gateway or an unusable one', () => {
-  const models = [row('endpoint/qwen', 'endpoint'), row('gpt-5.6-luna', 'openai'), row('claude-x', 'anthropic'), row('or/x', 'openrouter')]
+  const models = [row('endpoint/qwen', 'endpoint'), row('gpt-6-luna', 'openai'), row('claude-x', 'anthropic'), row('or/x', 'openrouter')]
   assert.deepEqual(typed.typedProviders(models, () => true), ['anthropic', 'openai'])
   assert.deepEqual(typed.typedProviders(models, p => p !== 'openai'), ['anthropic'])
   assert.deepEqual(typed.typedProviders([row('endpoint/qwen', 'endpoint')], () => true), [])
@@ -81,7 +81,7 @@ test('the shared picker offers "Use a model ID…" for a vendor, and not for My 
 })
 
 test('a typed id shows as selected, marked typed, with its provider', () => {
-  const h = mount(ModelPicker, { models: [row('gpt-5.6-luna', 'openai')], value: { model: 'gpt-5.7', provider: 'openai' }, onChange() {} })
+  const h = mount(ModelPicker, { models: [row('gpt-6-luna', 'openai')], value: { model: 'gpt-5.7', provider: 'openai' }, onChange() {} })
   const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model: /.test(n.props['aria-label'] ?? ''))
   assert.match(trigger.props['aria-label'], /gpt-5\.7 · typed/)
   assert.match(text(typedRow(h.tree)), /gpt-5\.7 · typed/)

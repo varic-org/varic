@@ -81,7 +81,7 @@ class ShippedStreamReadOnlyTest(TestCase):
             {
                 'conversation_id': str(conv.id),
                 'message': 'hi',
-                'model': 'claude-haiku-4-5-20251001',
+                'model': 'claude-haiku-5-5',
             },
         )
         self.assertEqual(resp.status_code, 409, resp.content)
@@ -94,7 +94,7 @@ class ShippedStreamReadOnlyTest(TestCase):
             {
                 'conversation_id': str(conv.id),
                 'message': 'hi',
-                'model': 'claude-haiku-4-5-20251001',
+                'model': 'claude-haiku-5-5',
             },
         )
         self.assertEqual(resp.status_code, 409, resp.content)
@@ -166,7 +166,7 @@ class ShippedStreamReadOnlyTest(TestCase):
                 'conversation_id': None,
                 'message': 'hi',
                 'stream_id': self.shipped.id,
-                'model': 'claude-haiku-4-5-20251001',
+                'model': 'claude-haiku-5-5',
             },
         )
         self.assertEqual(resp.status_code, 409, resp.content)

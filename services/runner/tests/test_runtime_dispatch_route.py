@@ -55,8 +55,8 @@ class DispatchTest(unittest.TestCase):
 
     # --- routing -----------------------------------------------------------
     def test_model_selects_the_runtime(self):
-        self.assertEqual(main.runtime_for('claude-opus-4-8').profile.id, 'claude')
-        self.assertEqual(main.runtime_for('gpt-5.6-sol').profile.id, 'codex')
+        self.assertEqual(main.runtime_for('claude-opus-5-5').profile.id, 'claude')
+        self.assertEqual(main.runtime_for('gpt-6.2-sol').profile.id, 'codex')
         self.assertEqual(main.runtime_for('endpoint/qwen3:8b').profile.id, 'endpoint')
 
     def test_an_unknown_or_missing_model_is_refused_never_run_as_claude(self):
@@ -71,8 +71,8 @@ class DispatchTest(unittest.TestCase):
 
     def test_a_gpt_stage_and_a_claude_stage_coexist(self):
         """The mixed harness in one assertion."""
-        main.run_model(prompt='write it', model='claude-opus-4-8')
-        main.run_model(prompt='review it', model='gpt-5.6-sol')
+        main.run_model(prompt='write it', model='claude-opus-5-5')
+        main.run_model(prompt='review it', model='gpt-6.2-sol')
         self.assertEqual(len(self.claude.calls), 1)
         self.assertEqual(len(self.codex.calls), 1)
         self.assertEqual(self.claude.calls[0]['prompt'], 'write it')
@@ -82,7 +82,7 @@ class DispatchTest(unittest.TestCase):
     def test_claude_child_never_sees_the_openai_key(self):
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             creds={'provider_keys': {'openai': 'sk-openai-secret'}},
             extra_env={'ANTHROPIC_API_KEY': 'sk-ant-key'},
         )
@@ -94,7 +94,7 @@ class DispatchTest(unittest.TestCase):
     def test_codex_child_never_sees_the_anthropic_key(self):
         main.run_model(
             prompt='p',
-            model='gpt-5.6-sol',
+            model='gpt-6.2-sol',
             creds={'provider_keys': {'openai': 'sk-openai-secret'}},
             extra_env={'ANTHROPIC_API_KEY': 'sk-ant-key'},
         )
@@ -116,7 +116,7 @@ class DispatchTest(unittest.TestCase):
 
         self.codex.run = capture
         main.run_model(
-            prompt='p', model='gpt-5.6-sol', creds={'provider_keys': {'openai': 'sk-openai-secret'}}
+            prompt='p', model='gpt-6.2-sol', creds={'provider_keys': {'openai': 'sk-openai-secret'}}
         )
         blob = json.loads(captured['auth'])
         self.assertEqual(blob['auth_mode'], 'apikey')
@@ -136,7 +136,7 @@ class DispatchTest(unittest.TestCase):
             return 'ok'
 
         self.codex.run = capture
-        main.run_model(prompt='p', model='gpt-5.6-sol', creds=None)
+        main.run_model(prompt='p', model='gpt-6.2-sol', creds=None)
         self.assertFalse(captured['exists'])
 
     def test_call_matches_every_real_adapter_signature(self):
@@ -144,7 +144,7 @@ class DispatchTest(unittest.TestCase):
         actually accepts. `effort` applies on claude (--effort) AND codex
         (model_reasoning_effort) since FB-19 round 2; each adapter gates the value
         against its model's own catalog ladder."""
-        for model in ('claude-opus-4-8', 'gpt-5.6-sol'):
+        for model in ('claude-opus-5-5', 'gpt-6.2-sol'):
             main.run_model(prompt='p', model=model, effort='high')
         self.assertEqual(self.claude.calls[0]['effort'], 'high')
         self.assertEqual(self.codex.calls[0]['effort'], 'high')
@@ -153,11 +153,11 @@ class DispatchTest(unittest.TestCase):
         """runtime_claude defaults to 'stream-json'. Passing a literal None would
         drop --output-format and silently zero every metric, so an unspecified
         output must not appear in the call at all."""
-        main.run_model(prompt='p', model='claude-opus-4-8')
+        main.run_model(prompt='p', model='claude-opus-5-5')
         self.assertNotIn('output', self.claude.calls[0])
 
     def test_explicit_output_is_forwarded(self):
-        main.run_model(prompt='p', model='claude-opus-4-8', output='text')
+        main.run_model(prompt='p', model='claude-opus-5-5', output='text')
         self.assertEqual(self.claude.calls[0]['output'], 'text')
 
     def test_seam_drift_fails_loudly(self):
@@ -173,7 +173,7 @@ class DispatchTest(unittest.TestCase):
             {'profile': type('P', (), {'id': 'claude'})(), 'run': staticmethod(narrow_run)},
         )()
         with self.assertRaises(TypeError) as ctx:
-            main.run_model(prompt='p', model='claude-opus-4-8', timeout=5)
+            main.run_model(prompt='p', model='claude-opus-5-5', timeout=5)
         self.assertIn('drifted', str(ctx.exception))
 
     def test_openai_key_from_shapes(self):
@@ -189,7 +189,7 @@ class DispatchTest(unittest.TestCase):
         claude_child_env's own docstring excludes this child for that reason."""
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             full_tools=True,
             base_env={'HOME': '/home/runner', 'PATH': '/usr/bin'},
         )
@@ -200,7 +200,7 @@ class DispatchTest(unittest.TestCase):
     def test_without_full_tools_home_is_jailed(self):
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             base_env={'HOME': '/home/runner', 'ANTHROPIC_API_KEY': 'sk-ant-k'},
         )
         env = self.claude.calls[0]['env']
@@ -212,7 +212,7 @@ class DispatchTest(unittest.TestCase):
         what CODEX_HOME is for, and it is also where the key is delivered."""
         main.run_model(
             prompt='p',
-            model='gpt-5.6-sol',
+            model='gpt-6.2-sol',
             full_tools=True,
             base_env={'HOME': '/home/runner'},
             creds={'provider_keys': {'openai': 'sk-o'}},
@@ -225,7 +225,7 @@ class DispatchTest(unittest.TestCase):
     def test_base_env_replaces_os_environ_and_extra_env_layers_on(self):
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             full_tools=True,
             base_env={'HOME': '/h', 'DEVTOOLS_URL': 'https://x'},
             extra_env={'VARIC_RUNNER_TOKEN': 'tok'},
@@ -248,7 +248,7 @@ class DispatchTest(unittest.TestCase):
 
         main.run_model(
             prompt='p',
-            model='gpt-5.6-sol',
+            model='gpt-6.2-sol',
             base_env=agent_env,
             full_tools=True,
             creds={'provider_keys': {'openai': 'sk-o'}},
@@ -264,13 +264,13 @@ class DispatchTest(unittest.TestCase):
         main.apply_claude_auth(
             agent_env, {'auth_mode': 'subscription', 'oauth_token': 'oat-SECRET'}
         )
-        main.run_model(prompt='p', model='gpt-5.6-sol', base_env=agent_env, full_tools=True)
+        main.run_model(prompt='p', model='gpt-6.2-sol', base_env=agent_env, full_tools=True)
         self.assertNotIn('oat-SECRET', json.dumps(self.codex.calls[0]['env']))
 
     def test_full_tools_claude_does_not_inherit_an_ambient_openai_key(self):
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             full_tools=True,
             base_env={'HOME': '/h', 'OPENAI_API_KEY': 'sk-openai-SECRET'},
         )
@@ -282,7 +282,7 @@ class DispatchTest(unittest.TestCase):
         """Stripping must be one-directional per child — not a blanket scrub."""
         main.run_model(
             prompt='p',
-            model='claude-opus-4-8',
+            model='claude-opus-5-5',
             full_tools=True,
             base_env={'HOME': '/h', 'ANTHROPIC_API_KEY': 'sk-ant-mine'},
         )
@@ -292,14 +292,14 @@ class DispatchTest(unittest.TestCase):
     def test_jail_is_removed_even_when_the_run_raises(self):
         self.codex.raise_on_run = RuntimeError('boom')
         with self.assertRaises(RuntimeError):
-            main.run_model(prompt='p', model='gpt-5.6-sol')
+            main.run_model(prompt='p', model='gpt-6.2-sol')
         self.assertTrue(self._jails, 'expected a jail to have been created')
         for d in self._jails:
             self.assertFalse(os.path.exists(d), f'jail leaked: {d}')
 
     def test_each_run_gets_its_own_jail(self):
-        main.run_model(prompt='a', model='gpt-5.6-sol')
-        main.run_model(prompt='b', model='gpt-5.6-sol')
+        main.run_model(prompt='a', model='gpt-6.2-sol')
+        main.run_model(prompt='b', model='gpt-6.2-sol')
         self.assertEqual(len(set(self._jails)), 2)
 
     def test_an_unspecified_ambient_flag_sends_NO_flag(self):
@@ -308,15 +308,15 @@ class DispatchTest(unittest.TestCase):
         one here silently changed what every existing Claude project reviews
         against. Suppression is opt-in (BARE_WORKER) — the caller states it."""
         main.run_model(
-            prompt='p', model='claude-opus-4-8', extra_env={'ANTHROPIC_API_KEY': 'sk-ant-key'}
+            prompt='p', model='claude-opus-5-5', extra_env={'ANTHROPIC_API_KEY': 'sk-ant-key'}
         )
         self.assertNotIn('ambient_flag', self.claude.calls[0])
-        main.run_model(prompt='p', model='gpt-5.6-sol')
+        main.run_model(prompt='p', model='gpt-6.2-sol')
         self.assertNotIn('ambient_flag', self.codex.calls[0])
 
     def test_an_explicit_ambient_flag_is_forwarded(self):
         """The worker computes bare_mode_flag() itself when BARE_WORKER=1."""
-        main.run_model(prompt='p', model='claude-opus-4-8', ambient_flag='--safe-mode')
+        main.run_model(prompt='p', model='claude-opus-5-5', ambient_flag='--safe-mode')
         self.assertEqual(self.claude.calls[0]['ambient_flag'], '--safe-mode')
 
     def test_codex_env_never_carries_an_openai_key_even_the_boxs_own(self):
@@ -324,7 +324,7 @@ class DispatchTest(unittest.TestCase):
         runner box would silently outrank the PROJECT's credential."""
         main.run_model(
             prompt='p',
-            model='gpt-5.6-sol',
+            model='gpt-6.2-sol',
             full_tools=True,
             base_env={'HOME': '/h', 'OPENAI_API_KEY': 'sk-BOX-ambient'},
             creds={'provider_keys': {'openai': 'sk-PROJECT'}},

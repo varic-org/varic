@@ -90,7 +90,7 @@ class RunnerOnOwnServerTest(base.TokenServingTestCase):
     @override_settings(VARIC_BOX_LLM_PROXY=True)
     def test_a_project_whose_ai_is_on_no_server_gets_none(self):
         self.project.harness = DevToolsHarness.objects.create(
-            id='zz-cl', name='zz', owner=self.project.owner, worker_model='claude-sonnet-4-6'
+            id='zz-cl', name='zz', owner=self.project.owner, worker_model='claude-sonnet-5-5'
         )
         self.project.save(update_fields=['harness'])
         self.assertEqual(self.runner_creds().json()['endpoint'], {})

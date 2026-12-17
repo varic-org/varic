@@ -231,7 +231,7 @@ class ThePromptForbidsSkippingHooks(unittest.TestCase):
     def test_fix_prompt(self):
         seen = {}
         with mock.patch.object(main, 'run_model', lambda **kw: seen.update(kw)):
-            main._fix_attempt({'id': 'T-1'}, ['lint'], os.getcwd(), '', '', 'claude-sonnet-4-6')
+            main._fix_attempt({'id': 'T-1'}, ['lint'], os.getcwd(), '', '', 'claude-sonnet-5-5')
         self.assertIn(main._worktree_home.HOOK_RULE, seen['prompt'])
 
 

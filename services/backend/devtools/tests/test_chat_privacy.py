@@ -196,7 +196,7 @@ class ProjectOrWorkspaceTests(_Two):
         with patch('llm_core.vendor_http.anthropic_client', side_effect=client_for):
             resp = self.a.post(
                 f'{API}/workspaces/{self.ws.id}/chat/stream/',
-                data=json.dumps({'message': 'what is a monad?', 'model': 'claude-haiku-4-5'}),
+                data=json.dumps({'message': 'what is a monad?', 'model': 'claude-haiku-5-5'}),
                 content_type='application/json',
             )
             self.assertEqual(resp.status_code, 200, b'' if resp.streaming else resp.content)
@@ -214,7 +214,7 @@ class ProjectOrWorkspaceTests(_Two):
         with patch.dict('os.environ', {'ANTHROPIC_API_KEY': ''}):
             resp = self.a.post(
                 f'{API}/workspaces/{self.ws.id}/chat/stream/',
-                data=json.dumps({'message': 'hi', 'model': 'claude-haiku-4-5'}),
+                data=json.dumps({'message': 'hi', 'model': 'claude-haiku-5-5'}),
                 content_type='application/json',
             )
         self.assertEqual(resp.status_code, 400)

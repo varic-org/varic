@@ -80,7 +80,7 @@ class RunnerWritesTheHeadTests(unittest.TestCase):
             mock.patch.object(fastpath, '_apply_fast_path_ops', return_value=True),
         ):
             try:
-                fastpath._run_fast_path(ticket, self.repo.name, [], 'claude-sonnet-4-6', {})
+                fastpath._run_fast_path(ticket, self.repo.name, [], 'claude-sonnet-5-5', {})
             except Exception:  # noqa: BLE001 -- only the commit it made is under test
                 pass
         self.assertEqual(self.git('log', '-1', '--format=%s').strip(), 'UF-12 fix: codezilla')
@@ -121,7 +121,7 @@ class ASelfCommittedTicketTests(RunnerWritesTheHeadTests):
         'message': {'role': 'assistant', 'content': [{'type': 'text', 'text':
             '<<<RESULT>>>\n{"status":"IMPLEMENTED","files":["a.txt"],"notes":"done"}\n<<<END>>>'}]},
     })  # fmt: skip
-    HEADED = {**TICKET, '_commit_prefix': 'UF-12:', '_model': 'claude-sonnet-4-6'}
+    HEADED = {**TICKET, '_commit_prefix': 'UF-12:', '_model': 'claude-sonnet-5-5'}
 
     def test_a_refs_trailer_commit_is_accepted_and_left_as_the_ai_wrote_it(self):
         base = self.git('rev-parse', 'HEAD').strip()
@@ -155,7 +155,7 @@ class TheClaimReachesTheTicketTests(unittest.TestCase):
                 run_db=None, first_job_id=1, base_url='http://control-plane.invalid', token='t',
                 headers={}, job_ids=[1], commit_prefix={'S1-001': 'UF-12 fix:'},
                 model_config=main._harness_to_config(
-                    {'worker_model': 'gpt-5.6-sol', 'review_model': 'gpt-5.6-sol'}
+                    {'worker_model': 'gpt-6.2-sol', 'review_model': 'gpt-6.2-sol'}
                 ),
             )  # fmt: skip
         self.assertEqual(seen, {'S1-001': 'UF-12 fix:'})

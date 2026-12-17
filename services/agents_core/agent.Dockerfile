@@ -29,6 +29,6 @@ RUN set -e; case "$(dpkg --print-architecture)" in \
     tar -xzf $rgs.tar.gz; tar -xzf $fds.tar.gz; \
     install -m 755 $rgs/rg $fds/fd /usr/local/bin/; \
     rm -rf /tmp/ripgrep-* /tmp/fd-*
-RUN npm install -g @earendil-works/pi-coding-agent@1.0.2 @openai/codex@0.156.1 \
+RUN npm install -g @earendil-works/pi-coding-agent@1.0.2 @openai/codex@0.177.3 \
     @anthropic-ai/claude-code@2.1.314 \
  && npm cache clean --force

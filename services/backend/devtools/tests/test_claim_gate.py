@@ -244,18 +244,18 @@ class HarnessAwareCredentialGateTests(TestCase):
         return h
 
     def test_gpt_only_harness_validates_on_the_openai_key_alone(self):
-        self._harness('cg-gpt', 'gpt-5.6-sol', 'gpt-5.6-sol')
+        self._harness('cg-gpt', 'gpt-6.2-sol', 'gpt-6.2-sol')
         self._cred(github=True, anthropic=False, providers={'openai': 'sk-o'})
         self.assertTrue(_credentials_valid(self.project))
 
     def test_gpt_only_harness_without_the_openai_key_is_invalid(self):
         # A valid Anthropic key does NOT satisfy a harness that never bills to it.
-        self._harness('cg-gpt2', 'gpt-5.6-sol', 'gpt-5.6-sol')
+        self._harness('cg-gpt2', 'gpt-6.2-sol', 'gpt-6.2-sol')
         self._cred(github=True, anthropic=True)
         self.assertFalse(_credentials_valid(self.project))
 
     def test_mixed_harness_needs_every_provider_it_names(self):
-        self._harness('cg-mix', 'claude-haiku-4-5-20251001', 'gpt-5.6-sol')
+        self._harness('cg-mix', 'claude-haiku-5-5', 'gpt-6.2-sol')
         cred = self._cred(github=True, anthropic=True)
         self.assertFalse(_credentials_valid(self.project))
         cred.extra_provider_keys = {'openai': 'sk-o'}

@@ -32,7 +32,7 @@ class FixtureReplayTest(unittest.TestCase):
         statuses, on_status = collect_status()
         with patched(fixture('agentic_turn.jsonl')):
             result = CodexRunner(FakeProject()).run_turn(
-                'make upper.txt', 'SYS', 'gpt-5.6-terra', '/tmp/proj', 5, 'CAP MSG', on_status, None
+                'make upper.txt', 'SYS', 'gpt-6.1-terra', '/tmp/proj', 5, 'CAP MSG', on_status, None
             )
         # BOTH messages, joined the way the Claude path joins rounds.
         self.assertEqual(result.text, want.turn_text())
@@ -59,7 +59,7 @@ class FixtureReplayTest(unittest.TestCase):
 
     def test_run_completion_returns_only_the_final_json(self):
         with patched(fixture('tool_free_completion.jsonl')):
-            result = CodexRunner(FakeProject()).run_completion('emit json', 'SYS', 'gpt-5.6-terra')
+            result = CodexRunner(FakeProject()).run_completion('emit json', 'SYS', 'gpt-6.1-terra')
         # The LAST message only — a preamble welded in front breaks json.loads.
         self.assertEqual(json.loads(result.text), {'ok': True, 'n': 3})
         self.assertEqual((result.tokens_input, result.tokens_output), (13700, 13))
@@ -70,7 +70,7 @@ class FixtureReplayTest(unittest.TestCase):
             CodexRunner(FakeProject()).run_completion(
                 'emit json',
                 'SYS',
-                'gpt-5.6-terra',
+                'gpt-6.1-terra',
                 on_progress=lambda elapsed, chars: ticks.append((elapsed, chars)),
             )
         self.assertTrue(ticks)
@@ -84,19 +84,29 @@ class CachedTokensTest(unittest.TestCase):
     def test_cached_input_rides_the_turn_result(self):
         with patched(fixture('agentic_turn.jsonl')):
             result = CodexRunner(FakeProject()).run_turn(
-                'p', 's', 'gpt-5.6-terra', '/tmp/proj', 5, 'CAP', None, None
+                'p', 's', 'gpt-6.1-terra', '/tmp/proj', 5, 'CAP', None, None
             )
         self.assertEqual(result.tokens_cached_input, 47104)
 
     def test_pricing_bills_the_cached_subset_at_the_cache_rate(self):
         """The fixture's real numbers through the real pricing seam: input 57432
-        of which 47104 cached, output 436, on gpt-5.6-terra ($2.50/$15.00 in,
-        $0.25 cache-read per MTok)."""
+        of which 47104 cached, output 436, at a row with a published cache rate
+        ($2.50/$15.00 in, $0.25 cache-read per MTok, the rates this fixture was
+        recorded at), pinned so a price change cannot move it."""
         from decimal import Decimal
+        from unittest import mock
 
+        from llm_core.catalog import pricing
         from llm_core.catalog.pricing import compute_cost_usd
 
-        got = compute_cost_usd('gpt-5.6-terra', 57432, 436, cached_input_tokens=47104)
+        with (
+            mock.patch.dict(
+                pricing.MODEL_PRICING, {'gpt-6.1-terra': (Decimal('2.50'), Decimal('15.00'))}
+            ),
+            mock.patch.dict(pricing.MODEL_CACHE_READ_PRICING, {'gpt-6.1-terra': Decimal('0.25')}),
+        ):
+            got = compute_cost_usd('gpt-6.1-terra', 57432, 436, cached_input_tokens=47104)
+            full = compute_cost_usd('gpt-6.1-terra', 57432, 436)
         want = (
             Decimal(57432 - 47104) * Decimal('2.50')
             + Decimal(47104) * Decimal('0.25')
@@ -104,13 +114,13 @@ class CachedTokensTest(unittest.TestCase):
         ) / Decimal('1000000')
         self.assertEqual(got, want)
         # And the old 3.8x over-bill is actually gone.
-        self.assertLess(got, compute_cost_usd('gpt-5.6-terra', 57432, 436))
+        self.assertLess(got, full)
 
     def test_unknown_cache_rate_bills_conservatively_at_full_rate(self):
         """No fabricated discount: a model with no cache-read row charges all
         input at the full rate — identical to passing no cached count.
 
-        A SYNTHETIC model, not a real one. This used `claude-sonnet-4-6` as its example
+        A SYNTHETIC model, not a real one. This used `claude-sonnet-5-5` as its example
         of "no cache row" and went red the day the Anthropic rows were added for the
         cloud workflow steps — the rule was fine, the fixture had borrowed a real id
         whose facts could change."""
@@ -136,7 +146,7 @@ class FailureMappingTest(unittest.TestCase):
         )
         with patched(body):
             with self.assertRaises(agent_sdk.AuthExpired) as ctx:
-                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-5.6-terra')
+                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-6.1-terra')
         self.assertEqual(str(ctx.exception), agent_sdk.AUTH_EXPIRED_MESSAGE_CODEX)
         # The Claude copy tells the user to reconnect the WRONG provider.
         self.assertNotEqual(str(ctx.exception), agent_sdk.AUTH_EXPIRED_MESSAGE)
@@ -151,13 +161,13 @@ class FailureMappingTest(unittest.TestCase):
         )
         with patched(body):
             with self.assertRaises(RuntimeError) as ctx:
-                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-5.6-terra')
+                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-6.1-terra')
         self.assertIn('no output', str(ctx.exception))
 
     def test_nonzero_exit_with_junk_is_a_runtime_error(self):
         with patched('some non-json crash spew\n', exit_code=1):
             with self.assertRaises(RuntimeError):
-                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-5.6-terra')
+                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-6.1-terra')
 
     # C4: failure classification must read TRUSTWORTHY text only (turn.failed /
     # CLI notices), never the JSONL transcript — item payloads embed repo content.
@@ -177,7 +187,7 @@ class FailureMappingTest(unittest.TestCase):
         with patched(self._BILLING_REPO_LINES, exit_code=1):
             with self.assertRaises(RuntimeError) as ctx:
                 CodexRunner(FakeProject()).run_turn(
-                    'p', 's', 'gpt-5.6-terra', '/tmp/proj', 5, 'CAP', None, None
+                    'p', 's', 'gpt-6.1-terra', '/tmp/proj', 5, 'CAP', None, None
                 )
         self.assertNotIsInstance(ctx.exception, agent_sdk.AuthExpired)
 
@@ -193,7 +203,7 @@ class FailureMappingTest(unittest.TestCase):
         )
         with patched(body, exit_code=0):
             result = CodexRunner(FakeProject()).run_turn(
-                'p', 's', 'gpt-5.6-terra', '/tmp/proj', 5, 'CAP', None, None
+                'p', 's', 'gpt-6.1-terra', '/tmp/proj', 5, 'CAP', None, None
             )
         self.assertIn('billing page', result.text)
 
@@ -203,7 +213,7 @@ class FailureMappingTest(unittest.TestCase):
         body = 'ERROR: 401 unauthorized — run codex login\n'
         with patched(body, exit_code=1):
             with self.assertRaises(agent_sdk.AuthExpired):
-                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-5.6-terra')
+                CodexRunner(FakeProject()).run_completion('p', 's', 'gpt-6.1-terra')
 
 
 if __name__ == '__main__':

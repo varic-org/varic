@@ -11,7 +11,7 @@ from .proc import FLAGS
 def codex_trust(hooks_file, hooks):
     """config.toml lines that make codex trust exactly these hooks (and so no other hook, such as
     a repo's own .codex/hooks.json). Codex keys a hook by `<file>:<event>:<group>:<n>` and trusts
-    it by the sha256 of its normalised definition (codex 0.156.1, hooks/engine/discovery.rs)."""
+    it by the sha256 of its normalised definition (codex 0.156.1, hooks/engine/discovery.rs; unchanged on 0.177.3)."""
     out = []
     for event, groups in hooks['hooks'].items():
         name = re.sub(r'(?<!^)(?=[A-Z])', '_', event).lower()
@@ -29,7 +29,7 @@ def codex_trust(hooks_file, hooks):
     return '\n'.join(out)
 
 
-CODEX_PIN = '0.156.1'
+CODEX_PIN = '0.177.3'
 TRUSTED = set()
 
 

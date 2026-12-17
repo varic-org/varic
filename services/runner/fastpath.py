@@ -204,7 +204,7 @@ def _run_fast_path(
     # subscription-auth fast path (--bare never reads OAuth; MULTI_RUNTIME §8).
     # DISPATCH: the model here comes straight off the HARNESS (worker_model /
     # review_model), so calling the Claude adapter directly meant a GPT worker
-    # would have run `claude --model gpt-5.6-sol`. Latent only because
+    # would have run `claude --model gpt-6.2-sol`. Latent only because
     # RUNNABLE_RUNTIMES still blocks GPT harnesses — it goes live the moment that
     # gate widens, which is exactly when nobody would be looking for it.
     #

@@ -88,7 +88,7 @@ def _reads(*paths):
         'let me look',
         [{'id': f't{i}', 'name': 'read_file', 'input': {'path': p}} for i, p in enumerate(paths)],
         'tool_use',
-        'gpt-5.6-terra',
+        'gpt-6.1-terra',
         100,
         10,
     )
@@ -104,7 +104,7 @@ def _quote_last_results(*args, **kwargs):
         if isinstance(b, dict) and b.get('type') == 'tool_result'
     ]
     return RoundResult(
-        'The code says: ' + ' | '.join(results), [], 'end_turn', 'gpt-5.6-terra', 1, 1
+        'The code says: ' + ' | '.join(results), [], 'end_turn', 'gpt-6.1-terra', 1, 1
     )
 
 

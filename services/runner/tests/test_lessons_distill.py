@@ -46,7 +46,7 @@ class TestDistillLessons(unittest.TestCase):
             '[{"kind":"avoid","title":"Do not foo","body":"because bar","tags":["a"]}]'
         )
         out = _distill_lessons(
-            self.TICKET, 'done', ['a.py'], 'notes', [], 'tail', 'claude-haiku-4-5-20251001'
+            self.TICKET, 'done', ['a.py'], 'notes', [], 'tail', 'claude-haiku-5-5'
         )
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0]['kind'], 'avoid')
@@ -57,42 +57,42 @@ class TestDistillLessons(unittest.TestCase):
     def test_caps_at_three(self, m_run):
         items = ','.join(f'{{"kind":"avoid","title":"t{i}","body":"b"}}' for i in range(6))
         m_run.return_value = _proc(f'[{items}]')
-        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         self.assertLessEqual(len(out), 3)
 
     @mock.patch('runner.main.subprocess.run')
     def test_non_array_returns_empty(self, m_run):
         m_run.return_value = _proc('{"kind":"avoid","title":"x"}')  # object, not array
         self.assertEqual(
-            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001'), []
+            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5'), []
         )
 
     @mock.patch('runner.main.subprocess.run')
     def test_malformed_json_returns_empty(self, m_run):
         m_run.return_value = _proc('[{"kind": broken json')
         self.assertEqual(
-            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001'), []
+            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5'), []
         )
 
     @mock.patch('runner.main.subprocess.run')
     def test_no_json_in_output_returns_empty(self, m_run):
         m_run.return_value = _proc('I refuse to answer in JSON.')
         self.assertEqual(
-            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001'), []
+            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5'), []
         )
 
     @mock.patch('runner.main.subprocess.run')
     def test_empty_output_returns_empty(self, m_run):
         m_run.return_value = _proc('')
         self.assertEqual(
-            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001'), []
+            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5'), []
         )
 
     @mock.patch('runner.main.subprocess.run')
     def test_subprocess_exception_returns_empty(self, m_run):
         m_run.side_effect = RuntimeError('claude crashed')
         self.assertEqual(
-            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001'), []
+            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5'), []
         )
 
     @mock.patch('runner.main.subprocess.run')
@@ -101,7 +101,7 @@ class TestDistillLessons(unittest.TestCase):
 
         m_run.side_effect = subprocess.TimeoutExpired(cmd='claude', timeout=120)
         self.assertEqual(
-            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001'), []
+            _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5'), []
         )
 
     @mock.patch('runner.main.subprocess.run')
@@ -109,40 +109,40 @@ class TestDistillLessons(unittest.TestCase):
         m_run.return_value = _proc(
             '[{"kind":"avoid","body":"no title"},{"kind":"avoid","title":"keeper","body":"b"}]'
         )
-        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         self.assertEqual([o['title'] for o in out], ['keeper'])
 
     @mock.patch('runner.main.subprocess.run')
     def test_invalid_kind_coerced_to_avoid(self, m_run):
         m_run.return_value = _proc('[{"kind":"wishlist","title":"t","body":"b"}]')
-        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         self.assertEqual(out[0]['kind'], 'avoid')
 
     @mock.patch('runner.main.subprocess.run')
     def test_non_dict_items_skipped(self, m_run):
         m_run.return_value = _proc('["a string", 42, {"kind":"fact","title":"ok","body":"b"}]')
-        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         self.assertEqual([o['title'] for o in out], ['ok'])
 
     @mock.patch('runner.main.subprocess.run')
     def test_non_list_tags_coerced(self, m_run):
         m_run.return_value = _proc('[{"kind":"fact","title":"t","body":"b","tags":"oops"}]')
-        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         self.assertEqual(out[0]['tags'], [])
 
     @mock.patch('runner.main.subprocess.run')
     def test_title_truncated_to_200(self, m_run):
         m_run.return_value = _proc('[{"kind":"avoid","title":"' + 'z' * 500 + '","body":"b"}]')
-        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        out = _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         self.assertEqual(len(out[0]['title']), 200)
 
     @mock.patch('runner.main.subprocess.run')
     def test_uses_the_passed_model(self, m_run):
         m_run.return_value = _proc('[]')
-        _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-4-5-20251001')
+        _distill_lessons(self.TICKET, 'done', [], '', [], '', 'claude-haiku-5-5')
         cmd = m_run.call_args[0][0]
         self.assertIn('--model', cmd)
-        self.assertIn('claude-haiku-4-5-20251001', cmd)
+        self.assertIn('claude-haiku-5-5', cmd)
 
 
 # ──────────────── the result is read the way the runtime wrote it ────────────
@@ -172,19 +172,19 @@ class TestDistillReadsEveryDialectsResult(unittest.TestCase):
         line = json.dumps(
             {'type': 'item.completed', 'item': {'type': 'agent_message', 'text': self.LESSONS}}
         )
-        out = self._distill('gpt-5.6-sol', [line])
+        out = self._distill('gpt-6.2-sol', [line])
         self.assertEqual([o['title'] for o in out], ['Do not foo'])
 
     def test_a_gemini_result_on_pi_still_yields_a_lesson(self):
         message = {'role': 'assistant', 'content': [{'type': 'text', 'text': self.LESSONS}]}
         lines = [json.dumps({'type': 'message_end', 'message': message})]
-        out = self._distill('gemini-3.6-flash', lines)
+        out = self._distill('gemini-4-hydrogen', lines)
         self.assertEqual([o['title'] for o in out], ['Do not foo'])
 
     def test_a_claude_result_is_read_exactly_as_before(self):
         """The claude path answers plain prose (`output='text'` IS honoured there), which
         the stream-json extractor cannot parse — so the raw fallback must survive."""
-        out = self._distill('claude-haiku-4-5-20251001', [self.LESSONS])
+        out = self._distill('claude-haiku-5-5', [self.LESSONS])
         self.assertEqual([o['title'] for o in out], ['Do not foo'])
 
 
@@ -214,12 +214,12 @@ class TestLessonDistillModel(unittest.TestCase):
     vendor the run is already using, or declines."""
 
     def test_anthropic_worker_gets_the_cheap_anthropic_model(self):
-        chosen = main._lesson_distill_model('claude-opus-4-8')
+        chosen = main._lesson_distill_model('claude-opus-5-5')
         self.assertEqual(chosen, main._catalog.auxiliary_model('anthropic'))
         self.assertTrue(chosen.startswith('claude-'), chosen)
 
     def test_openai_worker_never_gets_an_anthropic_model(self):
-        chosen = main._lesson_distill_model('gpt-5.6-sol')
+        chosen = main._lesson_distill_model('gpt-6.2-sol')
         self.assertTrue(chosen.startswith('gpt-'), chosen)
 
     def test_every_cataloged_model_resolves_to_its_own_vendor(self):

@@ -285,7 +285,7 @@ class LegacyDefinitionStillRunsTests(TestCase):
         rd.assert_called_once()
         # positional: _review_diff(call, model, instructions, skill_bodies, diff) — the
         # project default's best tier (a Claude project here: Opus), resolved per run.
-        self.assertEqual(rd.call_args[0][1], 'claude-opus-4-8')
+        self.assertEqual(rd.call_args[0][1], 'claude-opus-5-5')
 
     def test_the_model_less_definition_is_still_stored_model_less(self):
         """Nothing back-fills the row behind the user's back — it runs as written."""

@@ -156,7 +156,7 @@ class AnAgentsTurn(AgentCase):
 
     def test_an_agent_on_another_provider_is_not(self):
         Agent.objects.filter(pk=self.agent['id']).update(
-            provider='google', model='gemini-3.6-flash'
+            provider='google', model='gemini-4-hydrogen'
         )
         cred = self.project.credential
         cred.extra_provider_keys = {'google': 'AIza-held-key-0123456789'}

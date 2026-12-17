@@ -46,7 +46,7 @@ const text = segs => segs.map((s, i) => (i === 0 ? '' : s.sep ?? ' · ') + s.tex
 const METRICS = {
   kind: 'metrics', t: 62.0, passes: 1, turns: 3, calls: 9,
   input_tokens: 500, cache_read: 11_900, cache_write: 0, output_tokens: 1_100,
-  model: 'claude-opus-4-8', cost_usd: 0.184,
+  model: 'claude-opus-5-5', cost_usd: 0.184,
 }
 const { kind: _k, t: _t, ...INVESTIGATE } = METRICS
 const row = (over = {}) => ({ id: 1, node_id: 'investigate', node_type: 'agent', status: 'done', latency_ms: 62_000, metrics: INVESTIGATE, inputs: {}, outputs: {}, error: '', ...over })
@@ -140,9 +140,9 @@ describe('NodeLogRow', () => {
   })
 
   test('agent: model · shaped · attempts; a stub is a danger row', () => {
-    assert.equal(R.shapeEvent({ kind: 'agent', t: 62, model: 'claude-opus-4-8', shaped: true, attempts: 1 }).message, 'claude-opus-4-8 · shaped · 1 attempt')
-    assert.equal(R.shapeEvent({ kind: 'agent', model: 'claude-opus-4-8', shaped: true, attempts: 2 }).message, 'claude-opus-4-8 · shaped · 2 attempts')
-    assert.equal(R.shapeEvent({ kind: 'agent', model: 'claude-opus-4-8' }).message, 'claude-opus-4-8')
+    assert.equal(R.shapeEvent({ kind: 'agent', t: 62, model: 'claude-opus-5-5', shaped: true, attempts: 1 }).message, 'claude-opus-5-5 · shaped · 1 attempt')
+    assert.equal(R.shapeEvent({ kind: 'agent', model: 'claude-opus-5-5', shaped: true, attempts: 2 }).message, 'claude-opus-5-5 · shaped · 2 attempts')
+    assert.equal(R.shapeEvent({ kind: 'agent', model: 'claude-opus-5-5' }).message, 'claude-opus-5-5')
     // A gateway's stored id reads as the closed picker says it, never raw.
     assert.equal(R.shapeEvent({ kind: 'agent', model: 'openrouter/openai/gpt-4o-mini', shaped: true }).message, 'gpt-4o-mini · via OpenRouter · shaped')
     const stub = R.shapeEvent({ kind: 'agent', stub: true, error: 'no key' })

@@ -363,7 +363,7 @@ class TemplateAiTests(AgentCase):
     def test_a_workspace_default_does_not_hide_the_choice_among_several_logins(self):
         """R636: the sheet shows no default, so several logins ask -- the agent never saves
         provider '' because a default was set somewhere the person cannot see."""
-        with mock.patch('devtools.agents_templates.writer', return_value='claude-sonnet-4-6'):
+        with mock.patch('devtools.agents_templates.writer', return_value='claude-sonnet-5-5'):
             t = self.catalog(['anthropic', 'endpoint'], SERVER)['slack-helper']
             self.assertEqual((t['missing'], t['provider_gap']), (['provider'], 'choose'))
             refused = self.make(['anthropic', 'endpoint'], SERVER)

@@ -70,7 +70,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_codex_model_dispatches_to_codex_runner_bound_to_the_project(self):
         project = FakeProject()
-        inner = self._inner(agent_sdk.get_runner(project=project, model='gpt-5.6-terra'))
+        inner = self._inner(agent_sdk.get_runner(project=project, model='gpt-6.1-terra'))
         self.assertIsInstance(inner, CodexRunner)
         self.assertIs(inner._project, project)
 
@@ -78,17 +78,17 @@ class DispatchTest(unittest.TestCase):
         """D3: the runaway stop's `cap_notice` is gated on this flag, so a flag get_runner
         never forwards is a notice that never fires in production — the exact shape of the
         C4 defect one file over (a channel wired to nothing)."""
-        chat = agent_sdk.get_runner(model='gpt-5.6-terra', tool_results=True)
+        chat = agent_sdk.get_runner(model='gpt-6.1-terra', tool_results=True)
         self.assertTrue(self._inner(chat)._tool_results)
         # ...and every non-chat consumer keeps the byte-identical stream it had.
-        self.assertFalse(self._inner(agent_sdk.get_runner(model='gpt-5.6-terra'))._tool_results)
+        self.assertFalse(self._inner(agent_sdk.get_runner(model='gpt-6.1-terra'))._tool_results)
 
     def test_no_arguments_keeps_todays_exact_behaviour(self):
         self.assertIsInstance(self._inner(agent_sdk.get_runner()), agent_sdk._AgentSDKRunner)
 
     def test_claude_model_keeps_the_agent_sdk_runner(self):
         self.assertIsInstance(
-            self._inner(agent_sdk.get_runner(model='claude-sonnet-4-6')), agent_sdk._AgentSDKRunner
+            self._inner(agent_sdk.get_runner(model='claude-sonnet-5-5')), agent_sdk._AgentSDKRunner
         )
 
     def test_an_unadapted_dialect_refuses_instead_of_borrowing_the_claude_sdk(self):
@@ -131,14 +131,14 @@ class DispatchTest(unittest.TestCase):
         """Gemini's dialect is `pi`: tickets run it on the runner, chat and setup on Varic's
         own HTTP loop. This seam has no adapter for it and must say so, not borrow Claude."""
         with self.assertRaises(ValueError) as ctx:
-            agent_sdk.get_runner(project=FakeProject(), model='gemini-3.6-flash')
+            agent_sdk.get_runner(project=FakeProject(), model='gemini-4-hydrogen')
         self.assertIn("'pi'", str(ctx.exception))
 
     def test_runner_factory_wins_regardless_of_model(self):
         fake = object()
         agent_sdk.set_runner_factory(lambda: fake)
         try:
-            inner = self._inner(agent_sdk.get_runner(project=FakeProject(), model='gpt-5.6-terra'))
+            inner = self._inner(agent_sdk.get_runner(project=FakeProject(), model='gpt-6.1-terra'))
             self.assertIs(inner, fake)
         finally:
             agent_sdk.set_runner_factory(None)

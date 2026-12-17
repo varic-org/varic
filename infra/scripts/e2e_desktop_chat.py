@@ -16,7 +16,7 @@ import time
 import e2e_desktop_sse as sse
 import e2e_kit as base
 
-MODEL = 'claude-sonnet-4-6'
+MODEL = 'claude-sonnet-5-5'
 BUSY = 'Two requests are already running on your Claude subscription'
 TICKET = {
     'what_to_do': 'Add a hello file.',

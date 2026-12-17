@@ -24,7 +24,7 @@ def _review_kwargs(lessons):
         ticket={'id': 'T1', 'raw_markdown': 'do the thing', 'acceptance_criteria': ['ac1']},
         cwd='/tmp/x',
         diff_base='HEAD~1',
-        model='claude-sonnet-4-6',
+        model='claude-sonnet-5-5',
         base_url=BASE,
         token='t',
         lessons=lessons,

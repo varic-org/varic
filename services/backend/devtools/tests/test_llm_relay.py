@@ -35,7 +35,7 @@ from . import test_llm_proxy as base
 GEMINI = (
     b'data: {"candidates":[{"content":{"parts":[{"text":"hi"}]}}],'
     b'"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":5},'
-    b'"modelVersion":"gemini-3.6-flash"}\n\n'
+    b'"modelVersion":"gemini-4-hydrogen"}\n\n'
 )
 PUBLIC_IP = '93.184.216.34'
 PASSED = {'v': 2, 'models': {'m': {'verdict': 'ready'}}}
@@ -72,7 +72,7 @@ class RelayTest(base.LlmProxyTestCase):
             200, headers={'content-type': 'text/event-stream'}, content=base.chunks([GEMINI])
         )
         res = self.post(
-            '/llm/google/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse',
+            '/llm/google/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse',
             **{'x-goog-api-key': self.token},
         )
         self.assertEqual(res.status_code, 200, res.text)
@@ -81,7 +81,7 @@ class RelayTest(base.LlmProxyTestCase):
         self.assertIn('alt=sse', str(sent.url))
         row = LlmProxyUsage.objects.get()
         self.assertEqual(
-            (row.model, row.input_tokens, row.output_tokens), ('gemini-3.6-flash', 20, 5)
+            (row.model, row.input_tokens, row.output_tokens), ('gemini-4-hydrogen', 20, 5)
         )
 
     def test_a_google_path_outside_inference_never_leaves(self):
@@ -163,7 +163,7 @@ class RelayTest(base.LlmProxyTestCase):
             200, headers={'content-type': 'text/event-stream'}, content=base.chunks([GEMINI])
         )
         res = self.post(
-            '/llm/google/v1beta/models/gemini-3.6-flash:streamGenerateContent',
+            '/llm/google/v1beta/models/gemini-4-hydrogen:streamGenerateContent',
             **{'x-goog-api-key': self.token},
         )
         self.assertEqual(res.status_code, 200, res.text)
@@ -213,15 +213,15 @@ class SpendCapTest(base.LlmProxyTestCase):
         self.assertEqual(float(row.cost_usd), 0.0123)
 
     def test_a_streamed_chat_call_is_asked_for_its_usage(self):
-        self.openrouter('openai/gpt-5.6-luna', {'prompt_tokens': 1, 'completion_tokens': 1})
+        self.openrouter('openai/gpt-6-luna', {'prompt_tokens': 1, 'completion_tokens': 1})
         self.assertEqual(
             json.loads(self.seen[-1].content)['stream_options'], {'include_usage': True}
         )
 
     def test_an_openrouter_id_without_a_returned_cost_prices_at_the_catalog_rate(self):
-        self.openrouter('openai/gpt-5.6-luna', {'prompt_tokens': 1000, 'completion_tokens': 100})
-        # luna: 1000 x $1 + 100 x $6 per MTok
-        self.assertEqual(float(LlmProxyUsage.objects.get().cost_usd), 1600 / 1_000_000)
+        self.openrouter('openai/gpt-6-luna', {'prompt_tokens': 1000, 'completion_tokens': 100})
+        # luna: 1000 x $0.10 + 100 x $0.50 per MTok
+        self.assertEqual(float(LlmProxyUsage.objects.get().cost_usd), 150 / 1_000_000)
 
     def test_openrouter_spend_trips_the_cap(self):
         self.capped('0.01')

@@ -37,7 +37,7 @@ class PassGuard(unittest.TestCase):
 
     def complete(self, key, base_url=None):
         return vendor_complete.complete(
-            'anthropic', 'claude-haiku-4-5', key, 'hi', transport=self.transport, base_url=base_url
+            'anthropic', 'claude-haiku-5-5', key, 'hi', transport=self.transport, base_url=base_url
         )
 
     def test_a_pass_with_no_proxy_known_is_refused_before_any_call(self):
@@ -69,7 +69,7 @@ class PassGuard(unittest.TestCase):
     def test_the_tool_loop_is_guarded_too(self):
         with self.assertRaises(base.VendorRefused):
             vendor_tools.tool_round(
-                'anthropic', 'claude-haiku-4-5', 'vmp_pass', [{'role': 'user', 'content': 'x'}],
+                'anthropic', 'claude-haiku-5-5', 'vmp_pass', [{'role': 'user', 'content': 'x'}],
                 [], transport=self.transport,
             )  # fmt: skip
         self.assertEqual(self.seen, [])

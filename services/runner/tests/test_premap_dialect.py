@@ -44,7 +44,7 @@ def codex_stream(text):
 class AssistantTextDispatchTest(unittest.TestCase):
     def test_codex_result_is_read_by_the_codex_extractor(self):
         res = _Res(text=''.join(codex_stream(CODEX_MAP)), lines=codex_stream(CODEX_MAP))
-        got = rm.assistant_text_for(res, 'gpt-5.6-terra')
+        got = rm.assistant_text_for(res, 'gpt-6.1-terra')
         self.assertIn('The login copy lives in LoginForm.tsx.', got)
         # THE POINT: clean prose, not the raw JSONL scaffolding.
         self.assertNotIn('"type":"item.completed"', got)
@@ -63,7 +63,7 @@ class AssistantTextDispatchTest(unittest.TestCase):
             + '\n'
         ]
         res = _Res(text=''.join(lines), lines=lines)
-        self.assertIn('claude prose here', rm.assistant_text_for(res, 'claude-sonnet-4-6'))
+        self.assertIn('claude prose here', rm.assistant_text_for(res, 'claude-sonnet-5-5'))
 
     def test_no_model_defaults_to_claude_unchanged(self):
         import json
@@ -83,13 +83,13 @@ class AssistantTextDispatchTest(unittest.TestCase):
         """The concrete loss: sherlock's relevant_files/where_to_change never reached
         the worker, because the regex ran against escaped JSON instead of prose."""
         res = _Res(text=''.join(codex_stream(CODEX_MAP)), lines=codex_stream(CODEX_MAP))
-        text = rm.assistant_text_for(res, 'gpt-5.6-terra')
+        text = rm.assistant_text_for(res, 'gpt-6.1-terra')
         handoff = rm._parse_premap_handoff(text)
         self.assertTrue(rm._handoff_has_content(handoff))
         self.assertIn('src/app/components/LoginForm.tsx', handoff.relevant_files)
 
     def test_unparseable_output_still_fails_soft(self):
-        self.assertEqual(rm.assistant_text_for(_Res('not json at all', []), 'gpt-5.6-terra'), '')
+        self.assertEqual(rm.assistant_text_for(_Res('not json at all', []), 'gpt-6.1-terra'), '')
 
 
 if __name__ == '__main__':
@@ -124,7 +124,11 @@ class GeminiOnPiPremapTest(unittest.TestCase):
             redirect_stdout(out),
         ):
             pack = rm._sherlock_premap(
-                {'id': 'S3-001', 'raw_markdown': 'do it'}, '/w', 'gemini-3.6-flash', 'http://x', 't'
+                {'id': 'S3-001', 'raw_markdown': 'do it'},
+                '/w',
+                'gemini-4-hydrogen',
+                'http://x',
+                't',
             )
         return pack, out.getvalue()
 
@@ -138,6 +142,6 @@ class GeminiOnPiPremapTest(unittest.TestCase):
     def test_real_text_events_are_still_read(self):
         lines = self._lines('pi_1_0_2_read_only.jsonl')
         self.assertEqual(
-            rm.assistant_text_for(_Res(lines=lines), 'gemini-3.6-flash'),
+            rm.assistant_text_for(_Res(lines=lines), 'gemini-4-hydrogen'),
             'The deploy uses port 7431.',
         )

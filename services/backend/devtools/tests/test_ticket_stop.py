@@ -335,8 +335,8 @@ class TheCrewThatSaysItReviews(TestCase):
             for row in rows:
                 self.assertEqual(self._reviewer(row), vendor, harness_id)
                 # Claude still writes, maps and arbitrates.
-                self.assertEqual(row['agent_models']['sherlock'], 'claude-sonnet-4-6')
-                self.assertEqual(row['agent_models']['architect'], 'claude-opus-4-8')
+                self.assertEqual(row['agent_models']['sherlock'], 'claude-sonnet-5-5')
+                self.assertEqual(row['agent_models']['architect'], 'claude-opus-5-5')
 
     def test_the_claim_hands_the_runner_a_crew_whose_review_is_the_other_vendor(self):
         from .. import api
@@ -345,6 +345,6 @@ class TheCrewThatSaysItReviews(TestCase):
         project = mkproject(owner=User.objects.create(username='crew'), name='crew')
         project.harness = DevToolsHarness.objects.get(pk='claude_gemini')
         wire = api._harness_config(project)
-        self.assertEqual(wire['worker_model'], 'claude-sonnet-4-6')
+        self.assertEqual(wire['worker_model'], 'claude-sonnet-5-5')
         self.assertNotIn('bughunter', wire['agent_models'])
         self.assertEqual(self._reviewer(wire), 'google')

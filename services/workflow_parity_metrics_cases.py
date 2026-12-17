@@ -164,7 +164,7 @@ def _shaped_step_graph():
                 input='{{ src.value }}',
                 instructions='group the changes',
                 skills=SKILL,
-                model='claude-haiku-4-5-20251001',
+                model='claude-haiku-5-5',
             ),
             node('sink', 'echo', input='{{ step.groups }}'),
         ],

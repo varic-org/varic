@@ -69,8 +69,8 @@ def rg():
     return review_gate
 
 
-MODEL = 'claude-opus-4-8'
-CODEX_MODEL = 'gpt-5.6-terra'
+MODEL = 'claude-opus-5-5'
+CODEX_MODEL = 'gpt-6.1-terra'
 
 # ── what a DEAD credential actually answers with, verbatim ───────────────────
 # Both observed live; both are the WHOLE reply, which is what makes them refusals.
