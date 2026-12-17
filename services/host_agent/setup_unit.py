@@ -182,13 +182,18 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
     built: dict = {}
     image = work.get('image') or cfg.image or container.DEFAULT_IMAGE
 
-    from setup_engine import vm
+    from setup_engine import vm_run
 
-    in_vm = vm.configured()  # VARIC_SETUP_VM_SSH: a VM with Docker (R855)
+    # A fresh box with Docker when the machine can run one (VM, else Sysbox); saved as the
+    # project's template when verified (R855). None: the cage.
+    setup_vm = (
+        vm_run.from_env(project_id=work['project_id'], work_id=work_id) if cfg.setup_boxes else None
+    )
+    in_vm = setup_vm is not None
 
     def machine(path, runtimes=None, chosen=None):
         if in_vm:
-            built['machine'] = vm.from_env(path, env=dict(cred.get('app_env') or {}))
+            built['machine'] = setup_vm.machine(path, env=dict(cred.get('app_env') or {}))
             built['machine'].start_container()
             return built['machine']
         # `chosen`: the repository's own image (`image_turn`), at its own root, as Varic's user.
@@ -215,6 +220,7 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
             built['machine'].interrupt()
 
     commit = ''
+    out = None
 
     def on_event(ev):
         pipe.event(transcript.wire(ev))
@@ -330,6 +336,10 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
                 alive.close()
             except Exception:
                 log.warning('the container for work %s could not be closed', work_id)
+        if setup_vm is not None:
+            saved = setup_vm.finish(verified=bool((out or {}).get('verified')))
+            if saved and alive is not None:
+                alive.template = saved
         shutil.rmtree(workspace, ignore_errors=True)
         shutil.rmtree(home, ignore_errors=True)
 

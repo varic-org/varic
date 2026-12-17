@@ -485,7 +485,9 @@ def cage_command(machine, argv: list) -> str:
 
 
 def summary(machine) -> dict:
-    """What the run recorded about where it happened. Stored beside the runbook."""
+    """Where the run happened, stored beside the runbook; a VM run names its template."""
+    if getattr(machine, 'plane', '') == 'vm':
+        return {'where': 'vm', 'template': getattr(machine, 'template', '') or ''}
     if isinstance(machine, CageMachine):
         return {
             'where': 'cage',

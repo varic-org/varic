@@ -157,10 +157,13 @@ class VmPromptTest(unittest.TestCase):
         self.assertIn('read-only', agent_prompt.task_prompt('/r', contained=True))
 
 
-class FromEnvTest(unittest.TestCase):
-    def test_unset_means_no_vm(self):
-        os.environ.pop('VARIC_SETUP_VM_SSH', None)
-        self.assertIsNone(vm.from_env('/tmp'))
+class ViaTest(unittest.TestCase):
+    def test_via_carries_the_ssh_argv_and_the_line_as_one_quoted_command(self):
+        repo = tempfile.mkdtemp(prefix='vm-via-')
+        self.addCleanup(shutil.rmtree, repo, True)
+        m = vm.VmMachine(repo, ssh=['sh', '-c'], via=['sh', '-c'], name='v')
+        self.assertEqual(m._argv("echo 'a b'"), ['sh', '-c', "sh -c 'echo '\"'\"'a b'\"'\"''"])
+        self.assertEqual(m._ssh("echo 'a b'").stdout.decode(), 'a b\n')
 
 
 if __name__ == '__main__':

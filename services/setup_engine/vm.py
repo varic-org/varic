@@ -117,11 +117,18 @@ class VmMachine:
     #: asked about them, because it can reach the host and its network.
     guarded = False
 
-    def __init__(self, checkout: str, *, ssh: list, env: dict | None = None, name: str = ''):
+    def __init__(
+        self, checkout: str, *, ssh: list, env: dict | None = None, name: str = '', via=()
+    ):
         if not ssh:
             raise BoxFault('no VM to run setup in: the worker named no ssh target')
         self.checkout = os.path.realpath(os.path.abspath(checkout))
         self.ssh = list(ssh)
+        #: The argv that reaches the machine `ssh` runs on, when that is not this one (a worker
+        #: beside its VM host): `ssh` and the line then cross it as one quoted command.
+        self.via = list(via)
+        #: The template this run was saved as (`vm_run.SetupVm.finish`), once it was.
+        self.template = ''
         self.env = dict(env or {})
         self.name = name or 'app'
         self._tracked = _tracked_files(self.checkout)
@@ -132,11 +139,15 @@ class VmMachine:
         self.root = ''
 
     # -- the VM -----------------------------------------------------------------------------
+    def _argv(self, line: str) -> list:
+        argv = [*self.ssh, line]
+        return [*self.via, shlex.join(argv)] if self.via else argv
+
     def _ssh(self, line: str, *, stdin: str | bytes | None = None, timeout: float = 120):
-        data = stdin.encode() if isinstance(stdin, str) else stdin
+        data = stdin.encode() if isinstance(stdin, str) else (stdin or b'')  # never ours
         try:
             return subprocess.run(
-                [*self.ssh, line], input=data, capture_output=True, timeout=timeout
+                self._argv(line), input=data, capture_output=True, timeout=timeout
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise BoxFault(f'the VM did not answer: {exc}') from None
@@ -166,7 +177,9 @@ class VmMachine:
         )
         if packed.returncode != 0:
             raise BoxFault(f'packing the project failed: {packed.stderr.decode()[:300]}')
-        self._ok(f'tar -xzf - -C {q} 2>/dev/null', 'copying the project', stdin=packed.stdout,
+        # As root (a Sysbox box) tar would keep the worker's uid, and git then refuses the folder.
+        self._ok(f'tar --no-same-owner -xzf - -C {q} 2>/dev/null', 'copying the project',
+                 stdin=packed.stdout,
                  timeout=900)  # fmt: skip
         self._ok(
             f'cd {q} && git init -q && git add -A && git -c user.name=varic '
@@ -219,7 +232,7 @@ class VmMachine:
         self._fg = os.urandom(8).hex()
         try:
             line = remote(argv, cwd=cwd or self.root, mark=self._fg)
-            done = proc.run_once([*self.ssh, line], env=dict(os.environ), timeout_s=timeout_s,
+            done = proc.run_once(self._argv(line), env=dict(os.environ), timeout_s=timeout_s,
                                  idle_s=IDLE_S)  # fmt: skip
             if done.get('timed_out'):
                 # Ending the ssh client reads as 255 (or 0): never as the command's own code.
@@ -239,7 +252,7 @@ class VmMachine:
         self._send_env()
         mark = os.urandom(8).hex()
         popen = subprocess.Popen(  # noqa: S603 -- argv list, never a host shell string
-            [*self.ssh, remote(argv, cwd=cwd or self.root, mark=mark)],
+            self._argv(remote(argv, cwd=cwd or self.root, mark=mark)),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -292,13 +305,3 @@ class VmMachine:
         for service in list(self._services.values()):
             service.stop()
         self._services.clear()
-
-
-def configured() -> bool:
-    return bool(os.environ.get('VARIC_SETUP_VM_SSH', '').strip())
-
-
-def from_env(checkout: str, *, env: dict | None = None, name: str = '') -> VmMachine | None:
-    """`VARIC_SETUP_VM_SSH` (an ssh argv, shell-quoted) names the VM; unset means no VM."""
-    raw = os.environ.get('VARIC_SETUP_VM_SSH', '').strip()
-    return VmMachine(checkout, ssh=shlex.split(raw), env=env, name=name) if raw else None

@@ -82,6 +82,9 @@ AGENT_CLIS="/opt/varic-host/agent-clis"
 # /var/lib/varic-host).
 RUNTIME_STORE="/var/lib/varic-host/runtimes"
 MISE_DIR="/opt/varic-host/mise"
+# Setup boxes (R855): Lima where /dev/kvm exists (setup_engine/vm_run.py finds it here), else
+# Sysbox under Docker. Neither: setup runs in the cage, as before.
+LIMA_DIR="/opt/varic-host/lima"
 WORKSPACE_ROOT_DEFAULT="/var/lib/varic-host/workspaces"
 # What the box warms up so a first capture is not also a 1.1G pull. A WARM CACHE STEP, not a
 # gate: with egress open the container pulls its own image if this was skipped.
@@ -320,6 +323,79 @@ runtime_mise() {  # the pinned static mise the fill container runs (setup_engine
     ok "mise -> $MISE_VERSION"
   fi
   $SUDO ln -sfn "$bin" "$MISE_DIR/mise"
+}
+
+# ── setup boxes: a VM per setup where the machine can run one, else Sysbox (R855) ──
+phase_setupbox() {
+  say "setup boxes — a VM (/dev/kvm) or a Sysbox container, each with Docker inside"
+  local arch mem
+  case "$(uname -m)" in
+    aarch64|arm64) arch=ARM64 ;; x86_64|amd64) arch=X64 ;;
+    *) warn "no setup box for $(uname -m) — setup runs in the container"; return 0 ;;
+  esac
+  mem="$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo)"
+  if [ "$mem" -lt 15 ]; then
+    warn "${mem} GB of memory; a setup box needs 16 — setup runs in the container"; return 0
+  fi
+  if [ -e /dev/kvm ]; then setupbox_lima "$arch"; else setupbox_sysbox "$arch"; fi
+}
+
+setupbox_lima() {  # the pinned Lima, the QEMU it drives on Linux, and /dev/kvm for the agent
+  local sha_key="LIMA_SHA256_LINUX_$1" asset tmp
+  asset="lima-$LIMA_VERSION-Linux-$([ "$1" = ARM64 ] && echo aarch64 || echo x86_64).tar.gz"
+  if "$LIMA_DIR/bin/limactl" --version 2>/dev/null | grep -q " $LIMA_VERSION\$"; then
+    ok "lima $LIMA_VERSION"
+  else
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/$asset" "https://github.com/lima-vm/lima/releases/download/v$LIMA_VERSION/$asset"
+    # The sha256 pinned in cli_versions.env, never a checksum file from the same release.
+    if [ "$(sha256_of "$tmp/$asset")" != "${!sha_key}" ]; then
+      rm -rf "$tmp"; bad "$asset does not match $sha_key in cli_versions.env"; return 1
+    fi
+    $SUDO rm -rf "$LIMA_DIR"; $SUDO mkdir -p "$LIMA_DIR"
+    $SUDO tar -xzf "$tmp/$asset" -C "$LIMA_DIR"; rm -rf "$tmp"
+    ok "lima -> $LIMA_VERSION"
+  fi
+  if command -v apt-get >/dev/null 2>&1; then
+    if [ "$1" = ARM64 ]; then
+      $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 qemu-utils
+    else
+      $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq qemu-system-x86 qemu-utils
+    fi
+  else
+    warn "no apt-get — install QEMU yourself, Lima drives it on Linux"
+  fi
+  id "$AGENT_USER" >/dev/null 2>&1 || $SUDO useradd --system --create-home --shell /usr/sbin/nologin "$AGENT_USER"
+  $SUDO usermod -aG kvm "$AGENT_USER"  # the unit restarts after this phase, with the group
+  ok "setup runs in a fresh VM per run"
+}
+
+setupbox_sysbox() {  # no KVM: Sysbox system containers under Docker
+  local sha_key="SYSBOX_SHA256_$1" deb tmp
+  if ! command -v docker >/dev/null 2>&1 || ! command -v apt-get >/dev/null 2>&1; then
+    warn "Sysbox needs Docker and apt — setup runs in the container"; return 0
+  fi
+  if $SUDO docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw sysbox-runc \
+    && dpkg-query -W -f='${Version}' sysbox-ce 2>/dev/null | grep -q "^$SYSBOX_VERSION"; then
+    ok "sysbox $SYSBOX_VERSION"; return 0
+  fi
+  # Installing Sysbox restarts Docker, which would end every running container on this box.
+  if [ -n "$($SUDO docker ps -q 2>/dev/null)" ]; then
+    warn "Sysbox is not installed: it restarts Docker and containers are running here — run 'upgrade' again when this worker is idle"
+    return 0
+  fi
+  deb="sysbox-ce_${SYSBOX_VERSION}.linux_$([ "$1" = ARM64 ] && echo arm64 || echo amd64).deb"
+  tmp="$(mktemp -d)"
+  curl -fsSL -o "$tmp/$deb" "https://github.com/nestybox/sysbox/releases/download/v$SYSBOX_VERSION/$deb"
+  if [ "$(sha256_of "$tmp/$deb")" != "${!sha_key}" ]; then
+    rm -rf "$tmp"; bad "$deb does not match $sha_key in cli_versions.env"; return 1
+  fi
+  chmod 755 "$tmp"; chmod 644 "$tmp/$deb"
+  quiet $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq jq "$tmp/$deb" || { rm -rf "$tmp"; return 1; }
+  rm -rf "$tmp"
+  $SUDO docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw sysbox-runc \
+    || { bad "Sysbox installed but Docker does not list sysbox-runc"; return 1; }
+  ok "setup runs in a fresh Sysbox container per run (sysbox $SYSBOX_VERSION)"
 }
 
 # ── agent: the venv and the wheel ─────────────────────────────────────────────
@@ -893,10 +969,10 @@ phase_help() {
 }
 
 case "$CMD" in
-  install) phase_base; phase_runtime; phase_clis; phase_agent; phase_runner; phase_boxrunner; phase_cagenet; phase_unit; phase_images; phase_probe; phase_verify ;;
+  install) phase_base; phase_runtime; phase_clis; phase_agent; phase_runner; phase_boxrunner; phase_cagenet; phase_setupbox; phase_unit; phase_images; phase_probe; phase_verify ;;
   # phase_unit keeps host.env, rewrites the unit and restarts the agent. Runner units are not
   # in the agent's cgroup, so a running ticket survives it and the new agent adopts it.
-  upgrade) phase_clis; phase_agent; phase_runner; phase_boxrunner; phase_cagenet; phase_unit; phase_verify ;;
+  upgrade) phase_clis; phase_agent; phase_runner; phase_boxrunner; phase_cagenet; phase_setupbox; phase_unit; phase_verify ;;
   software) phase_agent; phase_runner ;;
   probe)   phase_probe ;;
   verify)  phase_verify ;;

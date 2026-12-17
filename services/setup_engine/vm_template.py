@@ -40,7 +40,9 @@ EGRESS_SH = """#!/bin/sh
 # Varic setup VM: no private or metadata address is reachable, from the VM or its containers.
 # DNS to the VM's own resolver, Docker's bridges and the public internet stay open.
 set -eu
-DNS=$(awk '/^nameserver/ && $2 !~ /:/ {print $2; exit}' /run/systemd/resolve/resolv.conf 2>/dev/null || true)
+# systemd-resolved's upstream on a VM; a container (`vm_sysbox`) lists its resolver in /etc.
+DNS=$({ cat /run/systemd/resolve/resolv.conf 2>/dev/null || cat /etc/resolv.conf; } |
+  awk '/^nameserver/ && $2 !~ /:/ {print $2; exit}')
 DNSRULE=''
 [ -n "$DNS" ] && DNSRULE="ip daddr $DNS meta l4proto { tcp, udp } th dport 53 accept"
 nft -f - <<NFT
@@ -86,10 +88,10 @@ class Size:
 
 
 class Lima:
-    def __init__(self, *, limactl: str = 'limactl', prefix=(), arch: str = 'arm64'):
+    def __init__(self, *, limactl: str = 'limactl', prefix=(), size: Size | None = None):
         self.limactl = limactl
         self.prefix = list(prefix)
-        self.arch = arch
+        self.size = size or Size()
 
     def _run(self, *args: str, timeout: float = 600) -> str:
         argv = [self.limactl, *args, '--tty=false']
@@ -111,6 +113,9 @@ class Lima:
         out = self._run('list', '--json', timeout=60)
         return [json.loads(line) for line in out.splitlines() if line.strip()]
 
+    def names(self, prefix: str) -> list[str]:
+        return [i['name'] for i in self.list() if i.get('name', '').startswith(prefix)]
+
     def running_copies(self) -> list[str]:
         return [
             i['name']
@@ -123,10 +128,12 @@ class Lima:
         return max(0, max_copies - len(self.running_copies()))
 
     # -- lifecycle ------------------------------------------------------------------------
-    def create(self, name: str, size: Size = Size()) -> None:
+    def create(self, name: str, size: Size | None = None) -> None:
         """A fresh VM with Docker, from an LTS image, with no shared folder or port."""
+        # Both builds: Lima boots the one that matches the host it runs on.
+        size = size or self.size
         image = json.dumps(
-            [{'location': IMAGE.format(arch=self.arch), 'arch': _lima_arch(self.arch)}]
+            [{'location': IMAGE.format(arch=a), 'arch': _lima_arch(a)} for a in ('arm64', 'amd64')]
         )
         self._run(
             'create', f'--name={name}', f'--cpus={size.cpus}', f'--memory={size.memory_gb}',
@@ -174,9 +181,13 @@ class Lima:
     def delete(self, name: str) -> None:
         self._run('delete', '--force', name, timeout=300)
 
-    def ssh(self, name: str, home: str) -> list:
-        """The ssh argv into `name`, for `vm.VmMachine`, on the machine that runs Lima."""
-        return ['ssh', '-F', f'{home}/.lima/{name}/ssh.config', f'lima-{name}']
+    def ssh(self, name: str) -> list:
+        """The ssh argv into `name`, for `vm.VmMachine`, on the machine that runs Lima (run it
+        through `prefix` when that is another machine: `VmMachine(via=...)`)."""
+        home = self._run('list', name, '--format', '{{.Dir}}', timeout=60).strip()
+        if not home.startswith('/'):
+            raise VmError(f'limactl gave no folder for {name} ({home!r})')
+        return ['ssh', '-F', f'{home}/ssh.config', f'lima-{name}']
 
 
 def _lima_arch(arch: str) -> str:

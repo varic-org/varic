@@ -60,6 +60,9 @@ class Config:
     #: it says it connects out from (VARIC_PUBLIC_IP), both from host.env.
     reach: object = private_reach.EMPTY
     public_ip: str = ''
+    #: Setup may run in a box (VM or Sysbox) when the machine can run one (`vm_run.choose`).
+    #: A real worker always may; a Config built in code (tests, harnesses) never probes.
+    setup_boxes: bool = False
 
     @property
     def base(self) -> str:
@@ -100,6 +103,7 @@ def from_env(env=None) -> Config:
         runtime_store_max_gb=store_cap_gb(env.get(RUNTIME_MAX_ENV)),
         reach=reach,
         public_ip=public_ip,
+        setup_boxes=True,
     )
 
 

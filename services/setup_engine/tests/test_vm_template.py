@@ -25,7 +25,9 @@ FAKE = textwrap.dedent(
     vms = json.load(open(db)) if os.path.exists(db) else {}
     cmd, rest = args[0], args[1:]
     def save(): json.dump(vms, open(db, 'w'))
-    if cmd == 'list':
+    if cmd == 'list' and rest[:1] != ['--json']:
+        print('/home/w/.lima/' + rest[0])
+    elif cmd == 'list':
         for n, s in vms.items(): print(json.dumps({'name': n, 'status': s}))
     elif cmd == 'create':
         vms[[a for a in rest if a.startswith('--name=')][0][7:]] = 'Stopped'; save()
@@ -71,6 +73,8 @@ class LimaTest(unittest.TestCase):
         spec = argv[argv.index('--set') + 1]
         self.assertIn(NO_PORTS, spec)
         self.assertIn('ubuntu-24.04', spec)
+        self.assertIn('aarch64', spec)  # both builds: Lima boots the host's
+        self.assertIn('x86_64', spec)
         self.assertNotIn('.provision', spec)  # never at boot: it stalled Lima's probe
         self.assertEqual(self.calls()[1], ['start', 'varic-setup-1'])
         guard = self.calls()[2]
@@ -99,6 +103,12 @@ class LimaTest(unittest.TestCase):
     def test_a_copy_must_carry_the_copy_prefix(self):
         with self.assertRaises(ValueError):
             self.lima.copy('varic-tpl-9', 'someone-elses-vm')
+
+    def test_ssh_uses_the_instance_folder_lima_reports(self):
+        self.assertEqual(
+            self.lima.ssh('varic-setup-1'),
+            ['ssh', '-F', '/home/w/.lima/varic-setup-1/ssh.config', 'lima-varic-setup-1'],
+        )
 
     def test_prefix_runs_limactl_elsewhere_as_one_quoted_line(self):
         lima = Lima(limactl='limactl', prefix=['sh', '-c'])

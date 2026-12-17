@@ -55,6 +55,7 @@ def run(cfg, rt: container.Runtime | None = None) -> dict:
     before = _tool_versions()
     workspace = tempfile.mkdtemp(prefix='varic-probe-', dir=_probe_dir(cfg))
     found = {'ok': True, 'runtime': rt.bin, 'runtime_version': rt.version, 'rootless': rt.rootless}
+    found['setup_box'] = _setup_box()
     try:
         argv = container.run_argv(
             rt,
@@ -137,3 +138,13 @@ def _free_gb(cfg) -> int:
     from . import config
 
     return config.free_gb(cfg.workspace_root)
+
+
+def _setup_box() -> str:
+    """What setup runs in here (`vm_run.choose`): a VM, a Sysbox container, or the cage."""
+    from setup_engine import vm_run
+
+    box = vm_run.choose(vm_run.probe())
+    return {'Lima': 'vm (lima)', 'Sysbox': 'container with docker (sysbox)'}.get(
+        type(box).__name__, 'cage (no VM or Sysbox here)'
+    )

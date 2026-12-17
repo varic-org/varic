@@ -100,6 +100,12 @@ def conversation_of(agent):
 
 
 class TestConfig(unittest.TestCase):
+    def test_a_real_worker_may_use_setup_boxes_and_a_config_in_code_never_probes(self):
+        self.assertTrue(
+            config.from_env({'VARIC_URL': 'https://x', config.TOKEN_ENV: 't'}).setup_boxes
+        )
+        self.assertFalse(CFG.setup_boxes)
+
     def test_a_missing_token_is_named_at_startup_not_at_the_first_401(self):
         with self.assertRaises(config.Misconfigured) as caught:
             config.from_env({'VARIC_URL': 'https://x'})
