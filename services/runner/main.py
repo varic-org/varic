@@ -68,6 +68,7 @@ _degenerate = _seam_module('runtime.degenerate')
 _nochange = _seam_module('nochange')
 _worktree_home = _seam_module('worktree_home')
 _commit_guard = _seam_module('commit_guard')
+_hook_tools = _seam_module('hook_tools')
 _catalog = _seam_module('model_catalog_gen')
 
 
@@ -2776,9 +2777,8 @@ def _provision_worktree_deps(proj_dir: str, shared_proj_dir: str) -> str:
 
 
 def _ensure_clone_deps() -> None:
-    """Warm the shared per-project clone's node_modules (root + frontend/ pair) so the
-    seeded build gate can BORROW it (symlink) at gate time instead of paying an install.
-    Cloud-only: inert under VARIC_LOCAL_REPO (never install into the user's own checkout),
+    """Warm the shared per-project clone's node_modules (root + frontend/ pair) so the seeded
+    build gate can BORROW it (symlink) at gate time, and the tools its hooks run. Cloud-only: inert under VARIC_LOCAL_REPO (never install into the user's own checkout),
     in legacy shared-checkout mode, and behind the VARIC_WARM_DEPS kill-switch. Sidecar
     marker/lock files live under REPOS_DIR/.deps-meta/<slug>/{root,frontend}.{sig,lock}
     (never inside the clone → its git status stays clean; per-slug dirs can't collide).
@@ -2787,7 +2787,7 @@ def _ensure_clone_deps() -> None:
     missing npm/lockfile/marker → skip with a log line, never raise. Cheap when warm."""
     if WARM_DEPS != '1' or LOCAL_REPO or PER_PROJECT_REPO != '1':
         return
-
+    _hook_tools.ensure(REPO_ROOT)  # a tool the hooks call, e.g. pre-commit
     slug = os.path.basename(REPO_ROOT.rstrip('/'))
     meta_dir = os.path.join(REPOS_DIR, '.deps-meta', slug)
     try:

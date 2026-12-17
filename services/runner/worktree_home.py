@@ -144,12 +144,13 @@ def _repo_of(worktree: str) -> str:
 
 def env(base: dict | None = None, worktree: str = '') -> dict:
     """`base` with the bare tools the repo's hooks call first on PATH: the home's
-    node_modules/.bin, then each installed sub-package's in the clone. `worktree`: any tree of
-    the repo (default: the cwd)."""
+    node_modules/.bin, then each installed sub-package's in the clone, then the hook tools Varic
+    installed (`hook_tools`). `worktree`: any tree of the repo (default: the cwd)."""
     base = dict(base or {})
     repo = _repo_of(worktree or os.getcwd())
     bins = [os.path.join(home(repo), 'node_modules', '.bin')]
     bins += [b for s in SUBS if os.path.isdir(b := os.path.join(repo, s, 'node_modules', '.bin'))]
+    bins += [b for b in (main._hook_tools.bin_dir(),) if b]  # hook_tools: e.g. pre-commit
     base['PATH'] = os.pathsep.join([*bins, base.get('PATH') or os.environ.get('PATH', '')])
     return base
 
