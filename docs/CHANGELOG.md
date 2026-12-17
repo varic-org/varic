@@ -15,6 +15,21 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.20 — 2026-12-17
+
+Jira tickets with no setup, Extract tickets beside Send, and AI Chat loading skeletons
+
+### Added
+- A connected Jira creates tickets with no extra setup. Varic detects the issue tracker the
+  workspace uses.
+- Extract tickets sits beside Send in workstream chat. It turns the conversation into tickets in
+  one click.
+
+### Changed
+- Branches & PRs settings save to the server from the desktop app. Every device sees the same
+  settings.
+- AI Chat shows skeletons while it loads chats and messages. The page no longer flashes empty.
+
 ## 1.0.19 — 2026-12-16
 
 Hosted MongoDB, CubeAPM from your own network, and in-place updates on macOS
