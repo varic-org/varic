@@ -15,7 +15,7 @@ import unittest
 
 from setup_engine import vm_run
 from setup_engine.cage import BoxFault
-from setup_engine.vm_sysbox import DOCKERFILE, IMAGE, RUNTIME, Sysbox
+from setup_engine.vm_sysbox import DOCKERFILE, IMAGE, MEMLOCK, RUNTIME, Sysbox
 from setup_engine.vm_template import Size, VmError
 
 FAKE = textwrap.dedent(
@@ -102,6 +102,16 @@ class SysboxTest(unittest.TestCase):
         self.assertEqual(run[-1], IMAGE)
         guard = next(c for c in self.calls() if c['args'][-2:] == ['sh', '-s'])
         self.assertIn('varic_egress', guard['stdin'])
+
+    def test_boxes_and_copies_let_inner_services_lock_memory(self):
+        self.box.create('varic-setup-p1-w1')
+        self.box.save('varic-setup-p1-w1', 'varic-tpl-p1-w1')
+        self.box.copy('varic-tpl-p1-w1', 'varic-copy-a')
+        runs = [c['args'] for c in self.calls() if c['args'][0] == 'run']
+        self.assertEqual(len(runs), 2)
+        self.assertEqual(MEMLOCK, '--ulimit=memlock=-1:-1')
+        for run in runs:
+            self.assertIn(MEMLOCK, run)
 
     def test_a_new_base_image_replaces_the_old_one(self):
         repo = IMAGE.split(':')[0]

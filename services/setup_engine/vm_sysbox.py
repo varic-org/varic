@@ -40,6 +40,8 @@ CMD ["dockerd"]
 """
 #: Templates are images; this tag keeps a template's name a plain name.
 TAG = ':latest'
+#: No locked-memory cap, so services inside the box can use `memlock: -1`.
+MEMLOCK = '--ulimit=memlock=-1:-1'
 #: On a template: the most memory its setup held at once, in MB, from the box's own cgroup (a
 #: Sysbox box has its own cgroup namespace, so its root is the box; kernel 5.19+).
 PEAK_LABEL = 'varic.peak_mb'
@@ -108,7 +110,8 @@ class Sysbox:
             self._image()
         self._run(
             'run', '-d', '--init', f'--runtime={RUNTIME}', '--name', name, '--hostname', name,
-            f'--memory={self.size.memory_gb}g', f'--cpus={self.size.cpus}', image or IMAGE,
+            f'--memory={self.size.memory_gb}g', f'--cpus={self.size.cpus}', MEMLOCK,
+            image or IMAGE,
             timeout=300,
         )  # fmt: skip
         try:
