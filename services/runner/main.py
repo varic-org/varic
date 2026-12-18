@@ -264,12 +264,6 @@ WARM_DEPS = _runner_env('WARM_DEPS', '1')
 # day — which is how a gate stops existing. Kill-switch: '0'.
 BUILD_GATE_ALL = _runner_env('BUILD_GATE_ALL', '1')
 
-# '1' → work on the server-provided shared base branch for the whole run-all drain
-#       (every claim/level branches off it and merges back), so dependent tickets see
-#       their prerequisites' merged code and the run produces ONE PR. Falls back to the
-#       per-job branch (legacy) when off or when the claim has no base_branch.
-BASE_BRANCH = _runner_env('BASE_BRANCH', '0')
-
 # ReasoningBank (per-project learned lessons). FLEET MASTER KILL: '0' forces the per-run
 # mode to 'off' regardless of the per-project setting stamped on the claim (reasoningbank_mode
 # off|shadow|on). '1' (default) defers to the claimed mode — which itself defaults to SHADOW
@@ -3259,11 +3253,11 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     ticket_ids: list[str] = data.get('ticket_ids') or [data['ticket_id']]
     first_job_id = job_ids[0]
 
-    # Base-branch mode: every claim in a run-all drain shares the server-provided base
-    # branch, so dependent tickets branch off code that already has their prereqs and the
-    # run yields ONE PR. Falls back to a per-job branch when off or absent.
+    # The workstream's branch, as the server named it: every claim works on it, so dependent
+    # tickets see their prerequisites' code and the workstream is ONE PR. A claim without
+    # one gets a per-job branch.
     server_base = data.get('base_branch')
-    use_base_branch = BASE_BRANCH == '1' and bool(server_base)
+    use_base_branch = bool(server_base)
     # Per-job branch is named off the first ticket title (feat|fix/<slug>-j<id>);
     # ticket_titles is additive/optional on the claim — an older control plane
     # sends none and we fall back to the legacy runner/job-<id>. In base-branch

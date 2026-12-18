@@ -158,7 +158,6 @@ class TestClaimReachesTheBatch(unittest.TestCase):
             ('ORCHESTRATOR', 'python'),
             ('RUN_DB', '0'),
             ('LOCAL_REPO', ''),
-            ('BASE_BRANCH', '0'),
         ):
             p = mock.patch.object(main, name, value)
             p.start()

@@ -103,15 +103,6 @@ function runnerSpawn({ python, port, token, repoRoot, sourceRoot, pycacheDir, cl
     ...process.env,
     VARIC_LOCAL_REPO: repoRoot,
     VARIC_RUN_DB: '0',
-    // Streams REQUIRE base-branch mode: a stream's tickets run on its durable
-    // branch (runner/stream-<id>), which the runner only honors when BASE_BRANCH=1
-    // (main.py `use_base_branch`). Without this the local runner ignores the stream
-    // branch and runs every stream ticket on a classic runner/job-N branch, so the
-    // stream branch is never created and ship finds nothing. The cloud runner
-    // always ran this way — the local runner must match
-    // or streams silently don't work in the desktop app. General tickets are
-    // unaffected (they have no server base_branch, so they still get job branches).
-    VARIC_BASE_BRANCH: '1',
     PYTHONUNBUFFERED: '1',
     PYTHONPATH: sourceRoot,
     ...(pycacheDir ? { PYTHONPYCACHEPREFIX: pycacheDir } : {}),

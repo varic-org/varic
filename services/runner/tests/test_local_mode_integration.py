@@ -43,7 +43,6 @@ class TestLocalModeIntegration(unittest.TestCase):
             'VARIC_LOCAL_REPO',
             'VARIC_RUN_DB',
             'VARIC_ORCHESTRATOR',
-            'VARIC_BASE_BRANCH',
         )
         self._orig_env = {k: os.environ.get(k) for k in self._env_keys}
         self._orig_cwd = os.getcwd()
@@ -52,7 +51,6 @@ class TestLocalModeIntegration(unittest.TestCase):
         os.environ['VARIC_LOCAL_REPO'] = self.repo
         os.environ['VARIC_RUN_DB'] = '0'
         os.environ['VARIC_ORCHESTRATOR'] = 'python'
-        os.environ.pop('VARIC_BASE_BRANCH', None)
         importlib.reload(main)
         self._data = {'job_ids': [42], 'ticket_ids': ['T-1']}
         # _run_cell does git operations against process cwd (no -C); local mode chdirs
@@ -375,8 +373,6 @@ class TestLocalModeIntegration(unittest.TestCase):
     # --- Base-branch + local arm (line ~2458): no `git fetch origin`, base point
     #     resolves from LOCAL refs, and a creds-less run is still SUCCESS.
     def test_base_branch_local_arm_no_fetch_and_success(self):
-        os.environ['VARIC_BASE_BRANCH'] = '1'
-        importlib.reload(main)
         self._data = {'job_ids': [42], 'ticket_ids': ['T-1'], 'base_branch': 'accumulate/run-7'}
         try:
             creds = {

@@ -15,9 +15,6 @@ test('runnerSpawn builds local-mode runner argv + env, under the runner\'s own t
   assert.equal(s.command, 'python3');
   assert.equal(s.env.VARIC_LOCAL_REPO, '/repo');
   assert.equal(s.env.VARIC_RUN_DB, '0');
-  // Streams need base-branch mode or stream tickets run on classic job branches and
-  // the stream branch is never created (parity with the cloud runner).
-  assert.equal(s.env.VARIC_BASE_BRANCH, '1');
   assert.equal(s.env.PYTHONPATH, '/src');
   assert.equal(s.cwd, '/src');
 });

@@ -329,7 +329,6 @@ def main():
             'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),
             'VARIC_LOCAL_REPO': repo,
             'VARIC_RUN_DB': '0',
-            'VARIC_BASE_BRANCH': '1',
             'VARIC_ORCHESTRATOR': 'python',
             'VARIC_BARE_WORKER': '0',
             'VARIC_CONTEXT_PACK': '0',

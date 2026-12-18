@@ -342,8 +342,7 @@ VENDOR_URLS = ('ANTHROPIC', 'OPENAI', 'GOOGLE', 'OPENROUTER')
 
 def start_runner(state):
     """The real runner for the project, with the environment the desktop shell gives it
-    (`apps/desktop/lib/spawnargs.js` `runnerSpawn`) -- VARIC_BASE_BRANCH=1 above all, without
-    which a workstream's ticket runs on a per-job branch and Ship finds nothing. No model
+    (`apps/desktop/lib/spawnargs.js` `runnerSpawn`). No model
     credential is in it: the project's own arrives through the runner's credential fetch."""
     token = session(state).call('GET', f'/api/devtools/runner-token/?project_id={state["pid"]}')[
         'token'
@@ -372,7 +371,6 @@ def start_runner(state):
             'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),
             'VARIC_LOCAL_REPO': state['repo'],
             'VARIC_RUN_DB': '0',
-            'VARIC_BASE_BRANCH': '1',
             'VARIC_ORCHESTRATOR': 'python',
             'VARIC_BARE_WORKER': '0',
             'VARIC_CONTEXT_PACK': '0',

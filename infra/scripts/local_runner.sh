@@ -169,10 +169,7 @@ say "project $PROJECT -- runner token ready"
 
 # ── 6. run it ────────────────────────────────────────────────────────────────────────
 #
-# VARIC_BASE_BRANCH=1 is REQUIRED: without it the runner ignores the server's base_branch and
-# forks off the default branch, so the diff is computed against the wrong base and the review
-# reads as nonsense. VARIC_RUN_DB=0 keeps the runner's own bookkeeping DB out of a dev run.
-export VARIC_BASE_BRANCH=1
+# VARIC_RUN_DB=0 keeps the runner's own bookkeeping DB out of a dev run.
 export VARIC_RUN_DB=0
 export VARIC_REPOS_DIR="${VARIC_REPOS_DIR:-$HOME/varic-repos}"
 mkdir -p "$VARIC_REPOS_DIR"
