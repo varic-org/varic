@@ -205,6 +205,28 @@ class Listening(TestCase):
         self.row.refresh_from_db()
         self.assertEqual(slack_own_app.listening(self.row), (False, failed['error']))
 
+    def test_a_client_that_lost_slack_is_replaced(self):
+        up = {'value': True}
+        dropped = mock.Mock(is_connected=lambda: up['value'])
+        fresh = mock.Mock(is_connected=lambda: True)
+        entries = [
+            {'tokens': ('xoxb-1', 'xapp-1'), 'client': c, 'error': ''} for c in (dropped, fresh)
+        ]
+        with mock.patch.object(agents_socket, '_connect', side_effect=entries) as connect:
+            agents_socket.ensure_all()
+            up['value'] = False
+            agents_socket.ensure_all()
+            agents_socket.beat()
+            self.assertEqual(connect.call_count, 1)
+            self.row.refresh_from_db()
+            self.assertFalse(slack_own_app.listening(self.row)[0])
+            agents_socket.ensure_all()
+            agents_socket.beat()
+        self.assertEqual(connect.call_count, 2)
+        self.assertIs(agents_socket.CLIENTS[self.row.pk]['client'], fresh)
+        self.row.refresh_from_db()
+        self.assertEqual(slack_own_app.listening(self.row), (True, ''))
+
     def test_a_beat_gone_quiet_is_not_listening(self):
         self.row.listened_at = timezone.now() - timedelta(minutes=5)
         self.assertEqual(slack_own_app.listening(self.row), (False, slack_own_app.STOPPED))

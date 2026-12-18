@@ -29,6 +29,9 @@ _lock = threading.Lock()
 _stop = threading.Event()
 _wake = threading.Event()
 EVERY_S = 30
+#: Passes a client that once connected may stay down before it is replaced: the SDK's own
+#: reconnect gets a pass, then a fresh client (its reconnect can give up for good).
+DOWN_PASSES = 2
 #: The server's process beat (`listen`): touched every pass, rows or none; the compose
 #: healthcheck reads its age (`healthy`).
 BEAT_FILE = '/tmp/varic-slack-socket.beat'
@@ -117,20 +120,31 @@ def wake() -> None:
 
 def ensure_all() -> None:
     """Connect every listening Slack app (`_rows`) that has an app token; drop clients whose
-    row is gone, whose tokens changed or that never connected (they are tried again)."""
+    row is gone, whose tokens changed, that never connected or that lost Slack for
+    DOWN_PASSES passes (they are tried again)."""
     rows = {c.pk: c for c in _rows()}
     with _lock:
-        for pk in [
-            pk
-            for pk, live in CLIENTS.items()
-            if pk not in rows or live['tokens'] != _tokens(rows[pk]) or not live['client']
-        ]:
+        for pk in [pk for pk, live in CLIENTS.items() if pk not in rows]:
             client = CLIENTS.pop(pk)['client']
             if client:
                 client.close()
+        for pk in [pk for pk, live in CLIENTS.items() if _dead(live, _tokens(rows[pk]))]:
+            client = CLIENTS.pop(pk)['client']
+            if client:
+                # Its own reconnect may be mid-call: closing waits on it, the loop must not.
+                threading.Thread(target=client.close, name='varic-slack-close', daemon=True).start()
         for pk, conn in rows.items():
             if pk not in CLIENTS and _tokens(conn)[1]:
                 CLIENTS[pk] = _connect(conn)
+
+
+def _dead(live, tokens) -> bool:
+    """Replace this client: its tokens changed, it never connected, or it has been down for
+    DOWN_PASSES passes in a row."""
+    if live['tokens'] != tokens or not live['client']:
+        return True
+    live['down'] = 0 if live['client'].is_connected() else live.get('down', 0) + 1
+    return live['down'] >= DOWN_PASSES
 
 
 def beat() -> None:
