@@ -87,6 +87,14 @@ class LitVendorTurnTests(_Base):
         super().setUp()
         self._add_openai_key()
 
+    def test_cached_input_still_counts_as_sent(self):
+        """The wire reports cached tokens apart from `input_tokens`; the row is all of them."""
+        cached = _final_result()
+        cached.cache_read, cached.cache_write = 5000, 400
+        with patch('llm_core.providers.vendor_tools.tool_round', side_effect=[cached]):
+            frames = self._frames(self._post())
+        self.assertEqual(frames[-1]['tokens_input'], 200 + 5000 + 400)
+
     def test_two_round_conversation_streams_the_same_frames(self):
         rounds = [_tool_result(), _final_result()]
         with (

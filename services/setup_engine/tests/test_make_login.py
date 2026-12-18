@@ -149,3 +149,23 @@ class PastTheLoginTest(_Harness, unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LoginWallOnAWorkerTest(unittest.TestCase):
+    """Live 2026-12-18: on a worker the login page alone was taken as partial, so a run
+    skipped the test login. A worker signs in inside the box: it fails as on a laptop."""
+
+    def test_a_login_page_on_a_worker_fails_and_asks_for_a_test_login(self):
+        from setup_engine import agent
+
+        form = '<form method="post"><input name="username"><input type="password" name="p"></form>'
+
+        class _Box:
+            def fetch(self, url, timeout_s):
+                return 200, form
+
+        page = {'kind': 'http_ok', 'url': 'http://localhost:8000/accounts/login/'}
+        got = agent._login_wall([page], _Box())
+        self.assertFalse(got['passed'])
+        self.assertNotIn('partial', got)
+        self.assertIn('make_test_login', got['detail'])

@@ -89,6 +89,12 @@ class _Harness:
         kw.setdefault('hold_s', 5)
         return Conversation(self.repo, on_event=self._emit, **kw)
 
+    def _keep_open(self):
+        """A session a message reached before it settled: it stays open for the next one."""
+        patch = mock.patch.object(conversation.turns, 'linger', lambda conv: conv.idle_s)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def _start(self, conv, first=''):
         t = threading.Thread(target=conv.run, args=(first,), daemon=True)
         t.start()
@@ -212,23 +218,21 @@ class ConversationTest(_Harness, unittest.TestCase):
         self.assertEqual(tx.state(history, running=True), tx.DONE)
         self.assertEqual(tx.blocked_by(history), wall)
 
-    def test_after_done_the_same_session_answers_a_follow_up(self):
-        def script(s, prompt):
-            if len(s.prompts) == 1:
-                s.shell.call('write_file', {'path': 'ready.txt', 'content': 'x'})
-                return _VERIFIED
-            return 'the admin login is admin/admin'
+    def test_a_verified_result_that_asked_nothing_rests_at_once(self):
+        """R865: "Done" needs nothing more from the person -- no session left open."""
 
-        conv = self._conv(script)
-        self._start(conv)
-        done = self._wait('done')
-        self.assertTrue(done['outcome']['verified'])
-        self.assertEqual(conv.state, DONE)
-        conv.say('what is the admin login?')
-        said = self._wait('said')
-        self.assertEqual(said['text'], 'the admin login is admin/admin')
-        self.assertEqual(len(self.sessions), 1)
-        self.assertEqual(self.sessions[0].prompts[1], 'what is the admin login?')
+        def script(s, prompt):
+            s.shell.call('write_file', {'path': 'ready.txt', 'content': 'x'})
+            return _VERIFIED
+
+        conv = self._conv(script)  # IDLE_S is 30 minutes: only the rest can end this run
+        t = self._start(conv)
+        t.join(10)
+        self.assertFalse(t.is_alive(), 'a verified run kept its session open')
+        self.assertTrue(self._wait('done')['outcome']['verified'])
+        self._wait('paused')
+        self.assertEqual(conv.state, PAUSED)
+        self.assertTrue(self.sessions[0].closed)
 
     def test_idle_pauses_tears_down_and_a_resume_carries_the_digest(self):
         def script(s, prompt):

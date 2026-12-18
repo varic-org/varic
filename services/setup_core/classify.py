@@ -221,6 +221,7 @@ def classify(
     guarded: bool = False,
     scratch: str = '',
     cwd: str = '',
+    installs: bool = False,
 ) -> tuple[str, str]:
     """Return `(verdict, reason)`. Verdict is one of RUN / ASK / STOP; default ASK.
 
@@ -231,6 +232,8 @@ def classify(
     asked about a probe of the dev server setup itself started.
     `cwd`: the host folder it runs in, when not `repo_root` (a runtime's source tree is told by
     its files).
+    `installs`: a throwaway VM with root (`VmMachine`): setup installs whatever the app needs
+    there, runtimes and system packages too, so `sudo` and a runtime install run.
     `reason` is written for the human who will read it in a question card, not for a log.
     """
     if not argv:
@@ -252,7 +255,13 @@ def classify(
         )
     if inners:
         # The strictest of the wrapper itself and everything it runs, the inner's reason first.
-        kw = {'disposable': disposable, 'guarded': guarded, 'scratch': scratch, 'cwd': cwd}
+        kw = {
+            'disposable': disposable,
+            'guarded': guarded,
+            'scratch': scratch,
+            'cwd': cwd,
+            'installs': installs,
+        }
         verdicts = [classify(i, stdin, repo_root, **kw) for i in inners]
         verdicts.append(classify(outer, stdin, repo_root, **kw))
         if not disposable and _program(outer) in SHELLISH:
@@ -270,12 +279,20 @@ def classify(
     sub = _subcommand(argv)
     tokens = [str(a) for a in argv]
 
+    if program in PRIVILEGE and installs and len(argv) > 1:
+        # `sudo -n apt-get install -y nodejs`: judged as the command it runs.
+        rest = list(argv[1:])
+        while rest and str(rest[0]).startswith('-'):
+            rest.pop(0)
+        if rest:
+            kw = {'disposable': disposable, 'guarded': guarded, 'scratch': scratch, 'cwd': cwd}
+            return classify(rest, stdin, repo_root, installs=True, **kw)
     if program in PRIVILEGE:
         return (
             STOP,
             f'{program} escalates privilege; varic prints the command instead of running it',
         )
-    form = runtime_install(tokens, cwd or repo_root)
+    form = '' if installs else runtime_install(tokens, cwd or repo_root)
     if form:
         return STOP, (
             f'{form} installs a language runtime. Varic installs the runtimes this repository '

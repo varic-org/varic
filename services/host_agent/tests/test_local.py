@@ -307,9 +307,11 @@ class TestSetupLeavesTheFolderAsItWas(unittest.TestCase):
             self.assertTrue(wait_for(lambda: client.checkpoints, 30), seen)
             during = checksums(self.repo)
             added = sorted(set(during) - set(before))
-            self.assertTrue(added and all(a.startswith('.git/worktrees') for a in added), added)
+            # Only git's own worktree note, if anything: a verified run rests by itself (R865),
+            # so its teardown may already have removed the note by now.
+            self.assertTrue(all(a.startswith('.git/worktrees') for a in added), added)
             self.assertEqual({k: during[k] for k in before}, before)
-            client.stop.set()
+            # A verified run ends by itself (R865): no Stop, or a fast one beats the rest.
             runner.join(20)
             self.assertFalse(runner.is_alive())
             self.assertTrue(wait_for(lambda: not setup_unit_local.OPEN, 20), 'never torn down')
@@ -324,9 +326,9 @@ class TestSetupLeavesTheFolderAsItWas(unittest.TestCase):
         if sandbox.available():
             add = next(r for r in seen['replies'] if r[0] == 'run' and r[2])
             self.assertIn('unable to create temporary file', add[1])
-        # Verified, then ended with Stop: recorded as verified, and ended.
+        # Verified: it rests by itself (R865), recorded as verified.
         self.assertEqual((done['payload']['ok'], done['payload']['verified']), (True, True))
-        self.assertTrue(done['payload']['detail']['ended'])
+        self.assertTrue(done['payload']['frame'].get('paused'))
         checkpoint = client.checkpoints[0]
         self.assertTrue(checkpoint['verified'])
         self.assertEqual(checkpoint['commit'], head)

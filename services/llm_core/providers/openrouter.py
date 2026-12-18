@@ -11,10 +11,34 @@ model runs at its own default.
 
 Nothing is sent to ask for usage: OpenRouter always returns it, `usage.cost` included (the
 USD billed — a gateway model has no catalog price, so `wire_chat` reads that instead).
+
+PROMPT-CACHE BREAKPOINTS go only where the gateway documents them (`cache_breakpoints`).
+Every other model behind it caches on its own (OpenAI, DeepSeek, Kimi, GLM, Grok) or not at
+all, and a marker a provider does not know is a 400 on some of them.
 """
+
+from urllib.parse import urlsplit
 
 from . import wire_chat
 from .base import _base_url
+
+#: Which markers each model family takes, by OpenRouter's caching docs. Claude takes the
+#: system block plus the top-level automatic breakpoint, which advances along the transcript
+#: as a loop grows; Gemini takes per-block markers only (and reads just the last one).
+_BREAKPOINTS = {
+    'anthropic/': ('system', 'auto'),
+    'google/': ('system',),
+}
+
+
+def cache_breakpoints(provider, base_url, model):
+    """Where this call may carry `cache_control`: `()` for nowhere, else the places
+    `wire_chat` marks. The gateway is OpenRouter by vendor or by host (a user's server
+    pointed at openrouter.ai), and the model a family it passes markers through for."""
+    host = urlsplit(base_url or '').hostname or ''
+    if provider != 'openrouter' and host != 'openrouter.ai' and not host.endswith('.openrouter.ai'):
+        return ()
+    return next((v for k, v in _BREAKPOINTS.items() if str(model or '').startswith(k)), ())
 
 
 def _url(base_url):
@@ -49,6 +73,7 @@ def _complete_openrouter(
         transport,
         json_schema,
         max_tokens_key='max_tokens',  # the spelling every model behind the gateway takes
+        cache=cache_breakpoints('openrouter', base_url, model),
     )
 
 
@@ -76,4 +101,5 @@ def _round_openrouter(
         timeout,
         transport,
         max_tokens_key='max_tokens',
+        cache=cache_breakpoints('openrouter', base_url, model),
     )

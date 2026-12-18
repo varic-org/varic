@@ -27,14 +27,17 @@ import time
 from contextlib import contextmanager
 
 from .base import (
-    UNREACHABLE,
+    Blip,
     VendorRefused,
     _json_body,
     _reached,
+    _refusal_class,
     _refuse_http,
     _who,
     _words,
     remember_server,
+    transient,
+    unreachable,
 )
 
 #: Seconds without a byte, once the answer has started, before it counts as stalled. Our own
@@ -77,13 +80,21 @@ def stop_on(event):
 
 
 def cut_short(provider):
-    return VendorRefused(provider, CUT_SHORT.format(who=_who(provider)))
+    return Blip(provider, CUT_SHORT.format(who=_who(provider)))
 
 
 def broke_off(provider, error):
+    """A `Blip` unless the error names a class a resend meets again (a dead key, no credit)
+    or a status that is not a brief overload."""
     error = error if isinstance(error, dict) else {'message': str(error)}
     detail = _words(None, error) or 'no reason given'
-    return VendorRefused(provider, BROKE_OFF.format(who=_who(provider), detail=detail))
+    code = error.get('code')
+    code = int(code) if str(code).isdigit() else None
+    kind = _refusal_class(code, error)
+    blip = transient(code, kind) or (code is None and not kind)
+    return (Blip if blip else VendorRefused)(
+        provider, BROKE_OFF.format(who=_who(provider), detail=detail)
+    )
 
 
 def answer(
@@ -153,7 +164,10 @@ class _Pipe:
             if now >= self.deadline:
                 raise VendorRefused(self.provider, TOO_LONG.format(who=who, n=round(self.timeout)))
             if self.heard is not None and now - self.heard >= IDLE_S:
-                raise VendorRefused(self.provider, WENT_QUIET.format(who=who, n=round(IDLE_S)))
+                # One resend: a stall costs IDLE_S to notice, so a second would hold the
+                # caller for minutes on a server that may simply be down.
+                said = WENT_QUIET.format(who=who, n=round(IDLE_S))
+                raise Blip(self.provider, said, retries=1)
             try:
                 kind, item = self.out.get(timeout=TICK_S)
             except queue.Empty:
@@ -162,9 +176,7 @@ class _Pipe:
                 import httpx
 
                 if isinstance(item, (httpx.HTTPError, httpx.InvalidURL)):
-                    raise VendorRefused(
-                        self.provider, UNREACHABLE.format(who=who, name=type(item).__name__)
-                    ) from item
+                    raise unreachable(self.provider, item) from item
                 raise item
             if kind == 'bytes':
                 self.heard = time.monotonic()

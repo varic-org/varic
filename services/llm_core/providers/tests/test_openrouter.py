@@ -7,6 +7,7 @@ Run: cd services && python3 -m pytest llm_core/providers/tests/test_openrouter.p
 import json
 import os
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 import httpx
@@ -14,6 +15,7 @@ import httpx
 from llm_core import vendor_complete as vc
 from llm_core import vendor_tools as vt
 from llm_core.catalog import pricing
+from llm_core.providers import resend
 
 _TEXT = {
     'model': 'anthropic/x',
@@ -56,6 +58,11 @@ _ON_THE_WIRE = {
     'anthropic/x': 'anthropic/x',
     'meta-llama/y:free': 'meta-llama/y:free',
 }
+
+
+def setUpModule():
+    # Resends here would wait the real backoff; what is resent is `test_resend`'s.
+    unittest.enterModuleContext(mock.patch.object(resend, 'BACKOFF_S', (0, 0)))
 
 
 def _transport(reply, seen):
@@ -136,7 +143,7 @@ class OpenRouterOnTheWire(unittest.TestCase):
                 self.assertEqual(
                     sorted(_sent(request)) if 'tools' not in _sent(request) else
                     sorted(k for k in _sent(request) if k != 'tools'),
-                    ['max_tokens', 'messages', 'model'],
+                    ['cache_control', 'max_tokens', 'messages', 'model'],  # a Claude id caches
                 )  # fmt: skip
 
     def test_an_address_that_names_the_api_version_is_not_given_it_twice(self):

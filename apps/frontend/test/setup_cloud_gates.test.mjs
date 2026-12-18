@@ -253,3 +253,11 @@ test('a box claiming the work flips queued to running', () => {
   assert.equal(g.queued, false)
   assert.equal(g.running, true)
 })
+
+test('a cloud setup that finished verified and rested is known, not "paused" (R865)', () => {
+  // Live 2026-12-18: the verified run rested at once, and the bar said "paused; send a message".
+  const done = { state: 'done', reason: '', at: '2026-12-18T00:00:00Z', origin: '', blocked: false }
+  const v = R.runRepoState({ ...CLOUD, state: 'paused', runbook: '# how', healthy: null, last_attempt: done }, T.emptyThread())
+  assert.equal(v.kind, 'known')
+  assert.equal(R.runRepoState({ ...CLOUD, state: 'paused', last_attempt: done }, T.emptyThread()).kind, 'paused')
+})

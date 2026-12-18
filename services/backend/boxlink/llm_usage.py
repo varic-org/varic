@@ -30,6 +30,8 @@ _JSON_CAP = 8 * 1024 * 1024
 _DATED = re.compile(r'-\d{8}$')
 _TOP_IN = max(rates[0] for rates in pricing.MODEL_PRICING.values())
 _TOP_OUT = max(rates[1] for rates in pricing.MODEL_PRICING.values())
+_TOP_READ = max(pricing.MODEL_CACHE_READ_PRICING.values())
+_TOP_WRITE = max(pricing.MODEL_CACHE_WRITE_PRICING.values())
 _WINDOWS = {m['id']: m.get('context_window') or 0 for m in model_catalog_gen.MODEL_CATALOG}
 _TOP_WINDOW = max(_WINDOWS.values())
 _RESPONSE_ENDS = ('response.completed', 'response.incomplete', 'response.failed')
@@ -204,7 +206,11 @@ def _asked(body: bytes) -> str:
     return named if isinstance(named, str) else ''
 
 
-def ceiling(input_tokens: int, output_tokens: int) -> Decimal:
-    """What unpriced tokens count as against a cap: the dearest rate the catalog knows. An
-    over-count stops a job early; a zero would let it spend without limit."""
-    return (input_tokens * _TOP_IN + output_tokens * _TOP_OUT) / 1_000_000
+def ceiling(input_tokens: int, output_tokens: int, read: int = 0, write: int = 0) -> Decimal:
+    """What unpriced tokens count as against a cap: the dearest rates the catalog knows, cache
+    reads and writes at the dearest CACHE rates (0.1x and 1.25x the dearest input). An
+    over-count stops a job early; a zero would let it spend without limit. Reads at the full
+    input rate counted a cache-heavy Claude CLI run 10x over: $25 against a sub-$1 bill."""
+    return (
+        input_tokens * _TOP_IN + read * _TOP_READ + write * _TOP_WRITE + output_tokens * _TOP_OUT
+    ) / 1_000_000

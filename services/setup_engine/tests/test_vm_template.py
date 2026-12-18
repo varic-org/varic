@@ -13,7 +13,7 @@ import tempfile
 import textwrap
 import unittest
 
-from setup_engine.vm_template import COPY_PREFIX, NO_PORTS, Lima, VmError
+from setup_engine.vm_template import COPY_PREFIX, NO_PORTS, Lima, Size, VmError
 
 FAKE = textwrap.dedent(
     """\
@@ -25,8 +25,9 @@ FAKE = textwrap.dedent(
     vms = json.load(open(db)) if os.path.exists(db) else {}
     cmd, rest = args[0], args[1:]
     def save(): json.dump(vms, open(db, 'w'))
+    home = os.environ.get('FAKE_HOME') or '/home/w/.lima'
     if cmd == 'list' and rest[:1] != ['--json']:
-        print('/home/w/.lima/' + rest[0])
+        print(home + '/' + rest[0])
     elif cmd == 'list':
         for n, s in vms.items(): print(json.dumps({'name': n, 'status': s}))
     elif cmd == 'create':
@@ -36,8 +37,9 @@ FAKE = textwrap.dedent(
         if dst in vms: sys.exit('instance already exists')
         if vms.get(src) != 'Stopped': sys.exit('source must be stopped')
         vms[dst] = 'Stopped'; save()
+        if os.environ.get('FAKE_HOME'): os.makedirs(home + '/' + dst, exist_ok=True)
     elif cmd == 'shell':
-        pass
+        if 'memory.peak' in rest[-1]: print(os.environ.get('FAKE_PEAK', ''))
     elif cmd == 'start':
         if os.environ.get('FAKE_BOOT_FAILS') and rest[0].startswith('varic-copy-'): sys.exit('boot failed')
         vms[rest[0]] = 'Running'; save()
@@ -59,7 +61,9 @@ class LimaTest(unittest.TestCase):
         os.chmod(self.bin, 0o755)
         self.log = os.path.join(self.d, 'log')
         os.environ.update(FAKE_DB=os.path.join(self.d, 'db'), FAKE_LOG=self.log)
-        os.environ.pop('FAKE_BOOT_FAILS', None)
+        for flag in ('FAKE_BOOT_FAILS', 'FAKE_HOME', 'FAKE_PEAK'):
+            os.environ.pop(flag, None)
+            self.addCleanup(os.environ.pop, flag, None)
         self.lima = Lima(limactl=self.bin)
 
     def calls(self):
@@ -109,6 +113,26 @@ class LimaTest(unittest.TestCase):
             self.lima.ssh('varic-setup-1'),
             ['ssh', '-F', '/home/w/.lima/varic-setup-1/ssh.config', 'lima-varic-setup-1'],
         )
+
+    def test_a_saved_template_keeps_the_setups_peak_beside_it(self):
+        os.environ.update(FAKE_HOME=self.d, FAKE_PEAK=str(6 << 30))
+        self.lima.create('varic-setup-p1-w1')
+        self.lima.save('varic-setup-p1-w1', 'varic-tpl-p1-w1')
+        self.assertEqual(self.lima.peak_mb('varic-tpl-p1-w'), 6144)
+        self.assertEqual(self.lima.peak_mb('varic-tpl-p2-w'), 0)
+        self.lima.forget_peak('varic-tpl-p1-w1')
+        self.assertEqual(self.lima.peak_mb('varic-tpl-p1-w'), 0)
+
+    def test_no_peak_from_the_kernel_records_none(self):
+        os.environ['FAKE_HOME'] = self.d
+        self.lima.create('varic-setup-p1-w1')
+        self.lima.save('varic-setup-p1-w1', 'varic-tpl-p1-w1')
+        self.assertEqual(os.listdir(os.path.join(self.d, 'varic-tpl-p1-w1')), [])
+
+    def test_create_takes_its_size(self):
+        Lima(limactl=self.bin, size=Size(cpus=7, memory_gb=24)).create('varic-setup-1')
+        self.assertIn('--cpus=7', self.calls()[0])
+        self.assertIn('--memory=24', self.calls()[0])
 
     def test_prefix_runs_limactl_elsewhere_as_one_quoted_line(self):
         lima = Lima(limactl='limactl', prefix=['sh', '-c'])

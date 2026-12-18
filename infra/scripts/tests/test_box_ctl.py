@@ -397,9 +397,11 @@ class InStepWithTheInstaller(unittest.TestCase):
 
     def test_the_container_rule_is_the_agents_own(self):
         work = (ROOT / 'services/host_agent/work.py').read_text()
-        self.assertIn(r"r'^varic-(setup-\d+-\d+|agent-.+|relay|relay-net)$'", work)
         self.assertIn(
-            "BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|agent-.+|relay|relay-net)$'",
+            r"r'^varic-(setup-\d+-\d+|setup-p[a-z0-9-]+-w\d+|agent-.+|relay|relay-net)$'", work
+        )
+        self.assertIn(
+            "BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|setup-p[a-z0-9-]+-w[0-9]+|agent-.+|relay|relay-net)$'",
             SCRIPT.read_text(),
         )
 

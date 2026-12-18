@@ -275,8 +275,9 @@ class SetupShell:
 
     def _run(self, args: dict) -> tuple[str, bool]:
         argv = [str(a) for a in (args.get('argv') or [])]
-        if not argv:
-            return 'run needs argv, a non-empty list', True
+        bad = checks.malformed(self, argv)
+        if bad:
+            return bad, True
         extra = args.get('env') or {}
         if not isinstance(extra, dict):
             return 'env must be an object of NAME: value', True
@@ -292,10 +293,10 @@ class SetupShell:
             self._refused(argv, spent)
             return spent, True
         disposable = getattr(self.machine, 'disposable', False)
-        guarded = getattr(self.machine, 'guarded', False)
+        guarded, installs = (getattr(self.machine, k, False) for k in ('guarded', 'installs'))
         verdict, reason = classify(
             argv, repo_root=self.root, disposable=disposable, guarded=guarded, scratch=self._scratch,
-            cwd=os.path.normpath(os.path.join(self.root, self.machine.display(cwd))),
+            cwd=os.path.normpath(os.path.join(self.root, self.machine.display(cwd))), installs=installs,
         )  # fmt: skip
         verdict, reason = checks.gate(self, argv, verdict, reason, STOP, ASK)
         # A script this run authored is read first (`script_scan`) -- on a laptop, and in a
@@ -398,7 +399,7 @@ class SetupShell:
             head = f'STOPPED: it printed nothing for {local.IDLE_S:.0f}s (exit {exit_code})'
         elif result.get('timed_out'):
             head = f'TIMED OUT after {timeout:.0f}s (exit {exit_code})'
-        oom = checks.out_of_memory(self.machine, exit_code)
+        oom = checks.out_of_memory(self.machine, exit_code, argv)
         return (
             f'{head}\n{_tail(result.get("output") or "")}{login}{told}{more}{oom}',
             exit_code != 0,

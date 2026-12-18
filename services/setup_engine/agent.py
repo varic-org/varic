@@ -35,7 +35,7 @@ import threading
 from setup_core import predicates
 from setup_core.model import Predicate
 from setup_core.plan_schema import _check_predicate
-from setup_core.predicates_login import ON_THE_BOX, login_wall
+from setup_core.predicates_login import login_wall
 from setup_engine.llm import (  # noqa: F401  (re-export)
     PlannerUnavailable,
     setup_model,
@@ -451,8 +451,9 @@ def _runs_in(machine):
 
 def _login_wall(checks, machine) -> dict | None:
     """A passing check whose page is a login (R439 §7): reaching the login screen proves
-    nothing behind it. On this machine that fails until a `login_ok` signs in past it; a box
-    cannot sign in yet, so there it is partial."""
+    nothing behind it, so it fails until a `login_ok` signs in past it -- on a worker too: the
+    sign-in runs inside the box (`predicates_login_box`), and accepting the login page there
+    as partial let a run skip the test login (live 2026-12-18)."""
     checks = [c for c in checks if isinstance(c, dict)]
     if any(c.get('kind') == 'login_ok' for c in checks):
         return None
@@ -462,8 +463,6 @@ def _login_wall(checks, machine) -> dict | None:
         wall = login_wall(c['url'], getattr(machine, 'fetch', None))
         if not wall:
             continue
-        if machine is not None:
-            return {'kind': 'login_ok', 'passed': True, 'detail': wall, 'partial': ON_THE_BOX}
         return {
             'kind': 'login_ok',
             'passed': False,

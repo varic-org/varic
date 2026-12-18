@@ -376,9 +376,11 @@ setupbox_sysbox() {  # no KVM: Sysbox system containers under Docker
   if ! command -v docker >/dev/null 2>&1 || ! command -v apt-get >/dev/null 2>&1; then
     warn "Sysbox needs Docker and apt — setup runs in the container"; return 0
   fi
+  # First, whatever happens below: it never restarts Docker, and a busy box skips the install.
+  sysbox_fuse_apparmor || return 1
   if $SUDO docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw sysbox-runc \
     && dpkg-query -W -f='${Version}' sysbox-ce 2>/dev/null | grep -q "^$SYSBOX_VERSION"; then
-    ok "sysbox $SYSBOX_VERSION"; sysbox_fuse_apparmor; return
+    ok "sysbox $SYSBOX_VERSION"; return 0
   fi
   # Installing Sysbox restarts Docker, which would end every running container on this box.
   if [ -n "$($SUDO docker ps -q 2>/dev/null)" ]; then
@@ -396,7 +398,6 @@ setupbox_sysbox() {  # no KVM: Sysbox system containers under Docker
   rm -rf "$tmp"
   $SUDO docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw sysbox-runc \
     || { bad "Sysbox installed but Docker does not list sysbox-runc"; return 1; }
-  sysbox_fuse_apparmor
   ok "setup runs in a fresh Sysbox container per run (sysbox $SYSBOX_VERSION)"
 }
 

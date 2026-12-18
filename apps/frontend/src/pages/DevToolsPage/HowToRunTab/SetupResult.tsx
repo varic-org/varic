@@ -5,7 +5,7 @@ import { extractError } from '../../../utils/apiError'
 import { SetupRecipeCard } from './SetupRecipeCard'
 import { SetupRunbookCard } from './SetupRunbookCard'
 import { saveRefusal, savedAs, verdictLine } from './setupConversation'
-import { SAVED_WITH_PROJECT, keptInApp } from './setupCopy'
+import { SAVED_WITH_PROJECT, keptInApp, savingResult } from './setupCopy'
 import type { SetupRecipe, SetupStatus } from '../../../services/devtoolsService/setupTypes'
 import type { ThreadState } from './setupThread'
 
@@ -87,7 +87,8 @@ export function SetupResult({
         savedLabel={selfSaved ? kept || SAVED_WITH_PROJECT : refusal || undefined}
         savedPath={onDisk?.path}
         healthy={onDisk?.healthy}
-        recording={saving}
+        // A worker's run saves its own result: the button waits for that, not a press.
+        recording={saving || (!isLocal && savingResult(thread))}
         recordedPath={runbookPath}
         commitPaths={commitPaths}
       />

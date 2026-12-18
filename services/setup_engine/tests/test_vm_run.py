@@ -55,6 +55,49 @@ class SetupVmTest(unittest.TestCase):
         self.run_setup(1, 8, verified=True)
         self.assertEqual(self.names(), ['varic-tpl-p1-w8', 'varic-tpl-p12-w3'])
 
+    def disk(self, need, free, old=0):
+        self._disk = (lambda vm: (need, free)), (lambda template: old)
+
+    def save_log(self):
+        self.run_setup(1, 7, verified=True)
+        if getattr(self, '_disk', None):  # the disk as the SECOND save finds it
+            self.lima.room, self.lima.size_mb = self._disk
+        open(os.environ['FAKE_LOG'], 'w').close()
+        saved = self.run_setup(1, 8, verified=True)
+        with open(os.environ['FAKE_LOG']) as fh:
+            return saved, fh.read()
+
+    def test_with_room_for_both_the_new_is_saved_before_the_old_goes(self):
+        self.disk(need=10, free=100, old=20)
+        saved, log = self.save_log()
+        self.assertEqual(saved, 'varic-tpl-p1-w8')
+        self.assertLess(log.index('varic-tpl-p1-w8'), log.rindex('varic-tpl-p1-w7'), log)
+        self.assertEqual(self.names(), ['varic-tpl-p1-w8'])
+
+    def test_with_room_only_without_the_old_the_old_goes_first(self):
+        """Both on one disk at once filled a 77 GB worker live (2026-12-18)."""
+        self.disk(need=50, free=40, old=20)
+        saved, log = self.save_log()
+        self.assertEqual(saved, 'varic-tpl-p1-w8')
+        self.assertLess(log.index('varic-tpl-p1-w7'), log.index('varic-tpl-p1-w8'), log)
+        self.assertEqual(self.names(), ['varic-tpl-p1-w8'])
+
+    def test_with_no_room_even_then_the_last_template_stays(self):
+        """Live 2026-12-18: the old one deleted, then the save hit a full disk: none left."""
+        self.disk(need=100, free=40, old=20)
+        saved, _ = self.save_log()
+        self.assertEqual(saved, '')
+        self.assertEqual(self.names(), ['varic-tpl-p1-w7'])
+
+    def test_a_disk_that_cannot_be_read_clears_the_old_first(self):
+        def unreadable(vm):
+            raise VmError('df failed')
+
+        self._disk = unreadable, (lambda template: 0)
+        saved, log = self.save_log()
+        self.assertEqual(saved, 'varic-tpl-p1-w8')
+        self.assertLess(log.index('varic-tpl-p1-w7'), log.index('varic-tpl-p1-w8'), log)
+
     def test_a_failed_setup_keeps_the_last_good_template(self):
         self.run_setup(1, 7, verified=True)
         self.run_setup(1, 8, verified=False)
@@ -123,15 +166,59 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(self.kind(os='Darwin', lima='/l', mem=str(14 * GB)), 'NoneType')
         self.assertEqual(self.kind(os='Darwin', lima='/l'), 'NoneType')
 
-    def test_a_16_gb_server_gets_a_smaller_box_than_a_32_gb_one(self):
-        small = vm_run.choose({'os': 'Darwin', 'lima': '/l', 'mem': str(int(15.6 * GB))})
-        big = vm_run.choose({'os': 'Darwin', 'lima': '/l', 'mem': str(32 * GB)})
-        self.assertEqual((small.size.memory_gb, big.size.memory_gb), (8, 12))
+    def size(self, gib, cores, **facts):
+        box = vm_run.choose({'mem': str(int(gib * GB)), 'cores': str(cores), **facts})
+        return box and (box.size.memory_gb, box.size.cpus)
+
+    def test_worked_sizes_from_the_worker(self):
+        """`vm_size`'s rule on the workers people run: GiB as each reports its memory."""
+        sysbox = {'os': 'Linux', 'runtimes': 'runc,sysbox-runc,'}
+        vm = {'os': 'Darwin', 'lima': '/l'}
+        self.assertEqual(self.size(15.3, 4, **sysbox), (12, 3))  # m7i.xlarge: was 8
+        self.assertEqual(self.size(31.3, 8, **sysbox), (28, 7))
+        self.assertEqual(self.size(62.8, 16, **sysbox), (59, 15))
+        self.assertEqual(self.size(16, 4, **vm), (12, 3))
+        self.assertEqual(self.size(32, 8, **vm), (24, 7))  # a VM holds its memory: at most 24
+        self.assertEqual(self.size(64, 16, **vm), (24, 15))
+
+    def test_never_fewer_than_two_cpus(self):
+        self.assertEqual(self.size(32, 2, os='Darwin', lima='/l')[1], 2)
+        self.assertEqual(self.size(32, 0, os='Darwin', lima='/l')[1], 2)
+
+    def test_memory_in_use_now_is_left_alone(self):
+        self.assertEqual(self.size(31.3, 8, os='Darwin', lima='/l', avail=str(10 * GB))[0], 9)
+
+    def test_other_live_boxes_ceilings_come_off_first(self):
+        sysbox = {'os': 'Linux', 'runtimes': 'sysbox-runc,'}
+        self.assertEqual(self.size(31.3, 8, **sysbox, held_docker=str(12 * GB))[0], 16)
+        self.assertEqual(self.size(31.3, 8, **sysbox, held_lima=str(12 * GB))[0], 16)
+
+    def test_a_busy_worker_with_no_room_for_a_box_keeps_the_cage(self):
+        sysbox = {'os': 'Linux', 'runtimes': 'sysbox-runc,'}
+        self.assertIsNone(self.size(15.3, 4, **sysbox, held_docker=str(12 * GB)))
+        self.assertIsNone(self.size(15.3, 4, **sysbox, avail=str(4 * GB)))
+
+    def test_two_setups_sized_at_once_never_promise_more_than_the_worker(self):
+        from unittest import mock
+
+        from setup_engine.vm_sysbox import Sysbox
+
+        facts = {'os': 'Linux', 'runtimes': 'sysbox-runc,', 'mem': str(int(31.3 * GB)),
+                 'cores': '8'}  # fmt: skip
+        with mock.patch.object(vm_run, 'probe', return_value=facts), \
+                mock.patch.object(Sysbox, 'peak_mb', return_value=0):  # fmt: skip
+            first = vm_run.from_env(project_id=1, work_id=1)
+            self.assertEqual(first.box.size.memory_gb, 28)
+            self.assertIsNone(vm_run.from_env(project_id=2, work_id=1))  # 31 - 28 - 3 < 4
+            first.finish(verified=False)
+            self.assertEqual(vm_run.from_env(project_id=2, work_id=2).box.size.memory_gb, 28)
+        vm_run._PENDING.clear()
 
     def test_the_probe_reads_this_machine(self):
         facts = vm_run.probe()
         self.assertIn(facts.get('os'), ('Darwin', 'Linux'))
         self.assertGreater(int(facts.get('mem') or 0), GB)
+        self.assertGreaterEqual(int(facts.get('cores') or 0), 1)
 
 
 if __name__ == '__main__':

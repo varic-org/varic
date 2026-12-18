@@ -72,14 +72,45 @@ class FuseOverride(unittest.TestCase):
 
 
 class WhereItRuns(unittest.TestCase):
-    def test_both_sysbox_paths_apply_it_and_install_and_upgrade_reach_them(self):
+    def test_it_runs_once_before_either_early_return_and_install_and_upgrade_reach_it(self):
         body = _function('setupbox_sysbox')
-        self.assertEqual(body.count('sysbox_fuse_apparmor'), 2)  # already there, just installed
+        self.assertEqual(body.count('sysbox_fuse_apparmor'), 1)
+        self.assertLess(body.index('sysbox_fuse_apparmor'), body.index('docker info'))
         self.assertNotIn('docker', _function('sysbox_fuse_apparmor'))  # never a restart
         text = INSTALLER.read_text()
         for verb in ('install', 'upgrade'):
             line = re.search(rf'^\s*{verb}\)(.*);;$', text, re.M)
             self.assertIn('phase_setupbox', line.group(1), verb)
+
+
+class ABusyBoxStillGetsTheOverride(unittest.TestCase):
+    """Containers running and Sysbox not at the pinned version: the install is skipped (it
+    restarts Docker), the AppArmor override is not (it never does)."""
+
+    def run_phase(self, docker_ps, sysbox_listed):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'log'
+            runtimes = 'runc sysbox-runc' if sysbox_listed else 'runc'
+            script = (
+                'set -euo pipefail\nSUDO=""; SYSBOX_VERSION=0.6.7\n'
+                f'ok() {{ echo "ok $*" >> {log}; }}; warn() {{ echo "warn $*" >> {log}; }}\n'
+                f'sysbox_fuse_apparmor() {{ echo apparmor >> {log}; }}\n'
+                f'docker() {{ case "$1" in info) echo "{runtimes}";; ps) echo "{docker_ps}";; esac; }}\n'
+                'dpkg-query() { echo 0.6.7; }; apt-get() { :; }\n'
+                + _function('setupbox_sysbox')
+                + 'setupbox_sysbox AMD64\n'
+            )
+            done = subprocess.run(['bash', '-c', script], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return log.read_text().splitlines()
+
+    def test_running_containers_skip_the_install_but_not_the_override(self):
+        said = self.run_phase('abc123', sysbox_listed=False)
+        self.assertEqual(said[0], 'apparmor')
+        self.assertTrue(said[1].startswith('warn Sysbox is not installed'), said)
+
+    def test_sysbox_already_there_gets_it_too(self):
+        self.assertEqual(self.run_phase('', sysbox_listed=True)[0], 'apparmor')
 
 
 if __name__ == '__main__':

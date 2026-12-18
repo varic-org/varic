@@ -17,7 +17,7 @@ from llm_core.providers import vendor_tools
 from llm_core.providers.base import VendorRefused
 from setup_engine.llm import PlannerUnavailable
 from setup_engine.owned_runner import REFITS, TRIMMED, OwnedRunner, refit
-from setup_engine.tests.test_owned_runner import _round, _Shell
+from setup_engine.tests.test_owned_runner import SERVER, _round, _Shell
 
 SAID = (
     "This endpoint's maximum context length is 1048576 tokens. However, you requested about "
@@ -98,6 +98,34 @@ class RefitTest(unittest.TestCase):
         self.assertIsNone(refit(_overflow(), 1048576, REFITS))
         with self.assertRaises(PlannerUnavailable):
             self._turn([_run(0)] + [_overflow(window=30_000)] * (REFITS + 1))
+
+
+class WhatOneRoundAsksToWrite(unittest.TestCase):
+    """OpenRouter reserves credit for the whole `max_tokens` before it answers."""
+
+    def _asked(self, runner, model):
+        asked = []
+
+        def tool_round(*_a, max_tokens, **_k):
+            asked.append(max_tokens)
+            return _round('It runs.')
+
+        with mock.patch.object(vendor_tools, 'tool_round', side_effect=tool_round):
+            runner.run_turn('Go.', 'S', model, tempfile.mkdtemp(), 60, 'cap', sources=_Shell())
+        return asked
+
+    def test_a_hosted_vendor_is_asked_for_16k(self):
+        for window, want in ((None, 16_000), (1_000_000, 16_000), (9_000, None)):
+            with self.subTest(window=window):
+                runner = OwnedRunner(provider='openrouter', key='sk-or-zz', window=window)
+                (asked,) = self._asked(runner, 'openrouter/zz-vendor/zz-model')
+                if want:
+                    self.assertEqual(asked, want)
+                else:
+                    self.assertLess(asked, 9_000)  # the window still wins
+
+    def test_a_users_own_server_keeps_the_full_ceiling(self):
+        self.assertEqual(self._asked(OwnedRunner(SERVER), 'endpoint/zz'), [budget.CEILING])
 
 
 def _copy(content):

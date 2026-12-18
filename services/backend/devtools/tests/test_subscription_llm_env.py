@@ -43,6 +43,8 @@ ALLOWED = {
     'CLAUDE_CODE_OAUTH_TOKEN',
     'CLAUDE_CONFIG_DIR',
     'HOME',
+    # Varic's own output ceiling (`auth.child_env`): the CLI alone asks for 128,000
+    'CLAUDE_CODE_MAX_OUTPUT_TOKENS',
     # what any program needs to run and to reach the network
     'PATH',
     'TMPDIR',
@@ -123,7 +125,8 @@ class TheCliIsStartedWithAnExactAllowlist(TransactionTestCase):
             self.assertFalse([n for n in names if n.startswith('DJANGO_')], what)
         names = set(turns[0]['names']) - INTERPRETER
         handed = {n for n in ALLOWED if os.environ.get(n)}
-        always = {'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'HOME', 'PWD'}
+        always = {'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'HOME', 'PWD',
+                  'CLAUDE_CODE_MAX_OUTPUT_TOKENS'}  # fmt: skip
         sdk = {'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_AGENT_SDK_VERSION'}
         self.assertEqual(names, handed | always | sdk, what)
         self.assertEqual(set(turns[0]['valued']) - INTERPRETER, names, what)  # none handed empty

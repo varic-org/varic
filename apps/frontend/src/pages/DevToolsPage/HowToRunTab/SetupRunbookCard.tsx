@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, Code, Flex, Text } from '@varic/ui'
 import { Lock } from '@varic/ui/icons'
+import { Spinner } from '../../../design-system/components/Spinner'
 import { AnswerMarkdown } from '../ChatTab/AnswerMarkdown'
 import { dashes } from '../ChatTab/questionChoices'
 import { TEST_LOGIN_NOTE, TEST_LOGIN_USER, hasTestLogin } from './setupAutonomyCopy'
@@ -120,7 +121,8 @@ export function SetupRunbookCard({
           )}
         </Box>
         {onRecord && !recordedPath && !savedPath && !savedLabel && (
-          <Button size="sm" onClick={onRecord} disabled={recording}>
+          <Button size="sm" onClick={onRecord} disabled={recording} gap="6px">
+            {recording && <Spinner size={10} aria-label="Saving" />}
             {recording ? 'Saving…' : 'Save to .varic/SETUP.md'}
           </Button>
         )}

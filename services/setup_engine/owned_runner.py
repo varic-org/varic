@@ -28,6 +28,10 @@ import types
 MAX_ROUNDS = 80
 #: Times one turn re-fits itself after the server said the request was too long for it.
 REFITS = 3
+#: The most one round asks a hosted vendor to write. OpenRouter reserves credit for all of it
+#: before it answers: a setup run died at 32,000 on "requires more credits, or fewer
+#: max_tokens" (2026-12-18), while setup's longest logged answers are about 4,000 tokens.
+HOSTED_MAX_TOKENS = 16_000
 #: What a trimmed tool result is replaced with when the window runs short.
 TRIMMED = '[earlier output trimmed to fit the model window]'
 
@@ -178,6 +182,8 @@ class OwnedRunner:
                     break
             if refused:
                 raise vt.VendorRefused(self.provider, budget.NO_ROOM)
+            if not on_server:
+                max_tokens = min(max_tokens, HOSTED_MAX_TOKENS)
             try:
                 res = until_cancelled(
                     self.cancel,

@@ -13,7 +13,16 @@ import json
 
 from .. import usage_tap
 from . import sse
-from .base import CompletionResult, RoundResult, VendorRefused, _who, refusal_sentence
+from .base import (
+    Blip,
+    CompletionResult,
+    RoundResult,
+    VendorRefused,
+    _who,
+    refusal_sentence,
+    transient,
+)
+from .vendor_http import CACHE_CONTROL
 
 #: The route, off a resolved host.
 CHAT_PATH = '/v1/chat/completions'
@@ -33,7 +42,7 @@ def _refuse_error_body(provider, body):
     kind, said = refusal_sentence(provider, code, error)
     if not kind and code is None:
         raise sse.broke_off(provider, error)
-    raise VendorRefused(provider, said, status=code)
+    raise (Blip if transient(code, kind) else VendorRefused)(provider, said, status=code)
 
 
 def to_chat_messages(messages, system):
@@ -97,6 +106,34 @@ def to_chat_messages(messages, system):
     return out
 
 
+def _cached(payload, cache):
+    """`payload` with the prompt-cache markers `cache` names — the CALLER'S answer to whether
+    this destination takes them (`openrouter.cache_breakpoints`); `()` changes nothing.
+    `system`: the system message as one text block carrying the marker, which caches the tools
+    and instructions before it. `auto`: the top-level breakpoint the gateway moves along the
+    transcript, so each round re-reads the previous round's prefix."""
+    if 'system' in cache:
+        for m in payload['messages'][:1]:
+            if m['role'] == 'system':
+                text = m['content']
+                m['content'] = [
+                    {'type': 'text', 'text': text, 'cache_control': dict(CACHE_CONTROL)}
+                ]
+    if 'auto' in cache:
+        payload['cache_control'] = dict(CACHE_CONTROL)
+    return payload
+
+
+def _counts(usage):
+    """`(uncached input, cache read, cache write)` off a `usage` block. This wire's
+    `prompt_tokens` INCLUDES the cached part; the result types keep the three disjoint, so the
+    cached counts come out of it. None for a count the server did not report."""
+    details = usage.get('prompt_tokens_details') or {}
+    read, write = details.get('cached_tokens'), details.get('cache_write_tokens')
+    prompt = usage.get('prompt_tokens', 0)
+    return max(prompt - (read or 0) - (write or 0), 0), read, write
+
+
 def _tools_param(tools):
     """Our tool definitions in this wire's `function` envelope. An empty array is a 400
     here ("[] is too short"), so the caller omits the key for a tool-free round."""
@@ -129,6 +166,7 @@ def complete(
     reasoning_effort='',
     extra=None,
     stream=None,
+    cache=(),
 ):
     """One completion. `max_tokens_key` is the caller's: OpenAI's gpt-5.x take only the new
     spelling, the servers people run all take the old one and some take nothing else.
@@ -137,7 +175,9 @@ def complete(
     messages = ([{'role': 'system', 'content': system}] if system else []) + [
         {'role': 'user', 'content': prompt}
     ]
-    payload = {'model': model, 'messages': messages, max_tokens_key: max_tokens, **(extra or {})}
+    payload = _cached(
+        {'model': model, 'messages': messages, max_tokens_key: max_tokens, **(extra or {})}, cache
+    )
     if reasoning_effort:
         payload['reasoning_effort'] = reasoning_effort
     if json_schema:
@@ -153,13 +193,16 @@ def complete(
     choices = body.get('choices') or []
     if not choices:
         raise VendorRefused(provider, f'{_who(provider)} returned no choices — retry.')
-    usage = body.get('usage', {})
+    usage = body.get('usage') or {}
+    fresh, read, write = _counts(usage)
     return CompletionResult(
         (choices[0].get('message') or {}).get('content') or '',
         body.get('model', model),
-        usage.get('prompt_tokens', 0),
+        fresh,
         usage.get('completion_tokens', 0),
         choices[0].get('finish_reason') or '',
+        cache_read=read,
+        cache_write=write,
         cost=usage_tap.billed(usage),
     )
 
@@ -180,14 +223,18 @@ def round_(
     reasoning_effort='',
     extra=None,
     stream=None,
+    cache=(),
 ):
     """One tool round: the canonical transcript translated in, a `RoundResult` out."""
-    payload = {
-        'model': model,
-        'messages': to_chat_messages(messages, system),
-        max_tokens_key: max_tokens,
-        **(extra or {}),
-    }
+    payload = _cached(
+        {
+            'model': model,
+            'messages': to_chat_messages(messages, system),
+            max_tokens_key: max_tokens,
+            **(extra or {}),
+        },
+        cache,
+    )
     if reasoning_effort:
         payload['reasoning_effort'] = reasoning_effort
     if tools:
@@ -206,15 +253,18 @@ def round_(
         except ValueError:
             args = {'_unparsed': fn.get('arguments') or ''}
         calls.append({'id': c.get('id') or '', 'name': fn.get('name') or '', 'input': args})
-    usage = body.get('usage', {})
+    usage = body.get('usage') or {}
+    fresh, read, write = _counts(usage)
     finish = choices[0].get('finish_reason') or ''
     return RoundResult(
         msg.get('content') or '',
         calls,
         'tool_use' if calls else (finish or 'end_turn'),
         body.get('model', model),
-        usage.get('prompt_tokens', 0),
+        fresh,
         usage.get('completion_tokens', 0),
+        cache_read=read,
+        cache_write=write,
         cost=usage_tap.billed(usage),
     )
 

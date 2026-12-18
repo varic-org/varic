@@ -28,6 +28,8 @@ from .registry import (  # noqa: F401  (same: `vendor_complete.HTTP_VENDORS` is 
     PROVIDERS,
     REGISTRY,
 )
+from .resend import resent
+from .vendor_http import log_cache
 
 
 def wire_model(provider, model):
@@ -96,19 +98,12 @@ def complete(
             f'connect one in Settings → AI providers and retry.',
         )
     fn = REGISTRY[provider].complete
-    result = fn(
-        wire_model(provider, model),
-        api_key,
-        system,
-        prompt,
-        max_tokens,
-        timeout,
-        transport,
-        json_schema,
-        base_url,
-        effort,
-    )
+    result = resent(provider, timeout, lambda left: fn(
+        wire_model(provider, model), api_key, system, prompt, max_tokens, left, transport,
+        json_schema, base_url, effort,
+    ))  # fmt: skip
     # HERE, not on each wire: a spent budget with nothing written is the same non-answer in
     # every vendor's spelling of "ran out" (D2), and only the facade sees all of them.
     _base.spent_thinking(provider, result.stop_reason, result.text, [], max_tokens)
+    log_cache(provider, model, result)
     return result

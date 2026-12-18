@@ -206,7 +206,11 @@ test('a done verdict with the session open reads "Done"; a failed one never does
     { kind: 'verdict', verified: true, partial: false, blocked_by: '', why_not_recorded: '', app_url: '' },
     { kind: 'state', state: 'done' }] })
   assert.deepEqual(V.statusBadge(done, true), { label: 'Done', tone: 'neutral' })
-  assert.equal(V.dockLine(done, 60), 'Done. Ask for changes below')
+  // R865: verified closes itself; nothing on the dock asks the person for anything more.
+  assert.equal(V.dockLine(done, 60), 'Done. Saving the result…')
+  // Once the save settles the line says how: saved, or refused with the reason below.
+  assert.equal(V.dockLine({ ...done, stored: true }, 60), 'Done. Saved with the project')
+  assert.equal(V.dockLine({ ...done, whyNotRecorded: 'it carries a secret' }, 60), 'Done, but not saved. See why below')
   assert.notEqual(R.runRepoState({ ...BLOCKED_OPEN, transcript: [] }, T.emptyThread()).glyph, 'spinner')
   const failed = T.applyFrame({ ...T.emptyThread(), phase: 'running', plannedSteps: 3 }, { kind: 'done', verified: false })
   assert.deepEqual(V.statusBadge(failed, true), { label: 'Not finished — needs you', tone: 'warning' })

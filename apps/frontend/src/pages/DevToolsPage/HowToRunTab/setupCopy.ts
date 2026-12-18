@@ -379,3 +379,24 @@ export function statusReply(snap: SetupLiveStatus): string {
     n ? `${n} question${n === 1 ? '' : 's'} waiting for you.` : 'No questions open.',
   ].join('\n')
 }
+
+/** Verified and the turn over: setup closes itself (R865). Nothing is left for the person. */
+export function finishedVerified(thread: Pick<ThreadState, 'phase' | 'verified'>): boolean {
+  return thread.verified && (thread.phase === 'done' || thread.phase === 'paused')
+}
+
+/** A verified run whose result is still being written: nothing to press until it lands or is
+ *  refused ("Saving the result…" spins, the save button waits). */
+export function savingResult(thread: Pick<ThreadState, 'phase' | 'verified' | 'stored' | 'whyNotRecorded'>): boolean {
+  return finishedVerified(thread) && !thread.stored && !thread.whyNotRecorded
+}
+
+/** The dock's line over a verified run: saving, saved, or refused (the reason sits below). */
+export function verifiedLine(thread: Pick<ThreadState, 'phase' | 'verified' | 'stored' | 'whyNotRecorded'>): string {
+  if (!finishedVerified(thread)) return ''
+  if (savingResult(thread)) return 'Done. Saving the result…'
+  return thread.whyNotRecorded ? 'Done, but not saved. See why below' : 'Done. Saved with the project'
+}
+
+/** A verified setup is finished: it closes itself (R865), so the box only offers more. */
+export const DONE_PLACEHOLDER = 'Setup is done. Want something else? Describe it and setup runs again.'

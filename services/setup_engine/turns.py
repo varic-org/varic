@@ -268,6 +268,14 @@ def settle(conv) -> None:
     conv._emit({'event': 'waiting', 'pending': pending, 'outcome': out})
 
 
+def linger(conv) -> float:
+    """How long a settled turn keeps the box for the person. A verified result that asked
+    nothing is the end of the job (R865): it rests now, so the template is saved, the box goes
+    back and "Done" asks nothing more of anyone. A later message resumes it like any pause."""
+    verified = conv.state == DONE and (conv.outcome or {}).get('verified')
+    return 0 if verified else conv.idle_s
+
+
 def stand_ins(conv, out):
     """A result that works only because a command wrote code the project does not have is
     not a working setup (R743 §5): blocked, naming the files, and nothing is saved."""

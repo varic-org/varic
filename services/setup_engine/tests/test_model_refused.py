@@ -25,6 +25,8 @@ _REFUSAL = 'Credit balance is too low'
 
 
 class _OutOfCredit:
+    said, error = _REFUSAL, 'billing_error'
+
     def __init__(self, options=None):
         self.options = options
 
@@ -36,9 +38,7 @@ class _OutOfCredit:
 
     def receive_response(self):
         async def gen():
-            yield AssistantMessage(
-                content=[TextBlock(text=_REFUSAL)], model='m', error='billing_error'
-            )
+            yield AssistantMessage(content=[TextBlock(text=self.said)], model='m', error=self.error)
             yield ResultMessage(
                 subtype='success',
                 duration_ms=1,
@@ -46,7 +46,7 @@ class _OutOfCredit:
                 is_error=True,
                 num_turns=1,
                 session_id='s',
-                result=_REFUSAL,
+                result=self.said,
             )
 
         return gen()
@@ -56,6 +56,16 @@ class _OutOfCredit:
 
     async def disconnect(self):
         pass
+
+
+class _SpendCapped(_OutOfCredit):
+    """The relay's 403 at the job's spend cap, as the CLI reports it (live, 2026-12-18)."""
+
+    said = (
+        'Failed to authenticate. API Error: 403 This job reached its Varic spend cap ($25), so'
+        ' it stopped. Nothing is wrong with your key. (varic_spend_cap)'
+    )
+    error = 'authentication_failed'
 
 
 class ModelRefusedTest(unittest.TestCase):
@@ -86,6 +96,22 @@ class ModelRefusedTest(unittest.TestCase):
         )
         kinds = {e['event'] for e in events}
         self.assertFalse(kinds & {'said', 'waiting', 'done'}, kinds)
+
+    def test_a_spend_cap_hit_is_told_plainly_never_as_a_dead_key(self):
+        with mock.patch('claude_agent_sdk.ClaudeSDKClient', _SpendCapped):
+            conv = Conversation(
+                self.repo,
+                model='claude-haiku-4-5',
+                oauth_token='k',
+                on_event=[].append,
+                idle_s=0.1,
+            )
+            with self.assertRaises(AuthoredRefusal) as got:
+                conv.run('')
+        said = str(got.exception)
+        self.assertIn('Varic’s spend limit', said)
+        self.assertIn('Nothing is wrong with your key', said)
+        self.assertNotIn('rejected this credential', said)
 
 
 if __name__ == '__main__':

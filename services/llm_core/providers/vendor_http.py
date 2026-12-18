@@ -18,6 +18,8 @@ never calls a vendor over HTTP (the runner's CLI paths, a desktop bundle without
 package). A missing SDK surfaces on first use, at the call site that needs it.
 """
 
+import logging
+
 
 def anthropic_client(api_key, *, timeout=None, max_retries=None, base_url=None):
     """Construct the Anthropic HTTP client every cloud surface used to build inline.
@@ -51,6 +53,20 @@ def anthropic_client(api_key, *, timeout=None, max_retries=None, base_url=None):
 #: (`llm_core.budget`, ceiling 32k) is a circuit breaker a step's answer never approaches,
 #: so the call says ten minutes — the SDK's own default — and is let through.
 LONG_REQUEST_TIMEOUT_S = 600.0
+
+_log = logging.getLogger(__name__)
+
+
+def log_cache(provider, model, result):
+    """One INFO line per call whose wire reported prompt-cache counts — the proof a loop's
+    rounds are re-reading their prefix rather than paying full input price each time."""
+    if result.cache_read is None and result.cache_write is None:
+        return
+    _log.info(
+        'prompt cache %s %s: read=%s write=%s uncached=%s',
+        provider, model, result.cache_read, result.cache_write, result.input_tokens,
+    )  # fmt: skip
+
 
 #: The prompt-cache breakpoint: `ephemeral` with no `ttl` is the 5-minute entry, refreshed
 #: by every read. A tool loop's rounds arrive seconds apart, so the 1h entry would only

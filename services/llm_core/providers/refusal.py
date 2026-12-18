@@ -19,6 +19,15 @@ _WORDS_CAP = 300
 _NO_QUOTA = ('insufficient_quota', 'billing_error', 'billing_not_active')
 _DEAD_KEY = ('api_key_invalid', 'invalid_api_key', 'authentication_error')
 
+#: Varic's relay refusing a job or a member's pass that has spent its cap (`boxlink.llm_proxy`).
+#: It rides the error's `type` AND its message: the Claude CLI hands back only the message,
+#: and reads the relay's 403 as a dead key.
+SPEND_CAP = 'varic_spend_cap'
+
+
+def spend_capped(*marks) -> bool:
+    return any(SPEND_CAP in str(m or '').lower() for m in marks)
+
 
 #: "For more information on this error, head to: <url>." -- a vendor's pointer to its docs.
 #: Google leads its quota message with two of them, which is most of the cap spent before
@@ -133,7 +142,7 @@ def _retry_seconds(error):
 
 
 def _refusal_class(code, error):
-    """auth / permission / quota / spent / rate / server / '' — from the status and the
+    """spend_cap / auth / permission / quota / spent / rate / server / '' — from the status and the
     vendor's own classification. The vendor's word wins where it is more specific than the
     status: a dead Google key is a 400, and a key with no quota at all is a 429 like a real
     rate limit. So is a quota that is used up for the day (`spent`): what tells it from a
@@ -147,6 +156,8 @@ def _refusal_class(code, error):
         if v
     )
     message = str(error.get('message') or '').lower()
+    if spend_capped(marks, message):
+        return 'spend_cap'
     if code == 401 or any(m in marks for m in _DEAD_KEY):
         return 'auth'
     if code == 402 or any(m in marks for m in _NO_QUOTA):
@@ -167,6 +178,27 @@ def _refusal_class(code, error):
         )
         return 'spent' if any(m in named for m in _PER_DAY) else 'rate'
     return 'server' if (code or 0) >= 500 else ''
+
+
+#: Statuses a resend gets past: the far end, or the upstream behind a gateway, overloaded or
+#: failing for a moment (529 is Anthropic's "overloaded").
+_BLIP_STATUS = (500, 502, 503, 504, 529)
+
+
+def transient(code, kind):
+    """A refusal a resend in a few seconds may not meet: a brief overload or a rate limit."""
+    return code in _BLIP_STATUS or kind == 'rate'
+
+
+def unreachable(provider, exc):
+    """`UNREACHABLE`, a `Blip` when the connection dropped after the request went out."""
+    import httpx
+
+    from . import base
+
+    dropped = isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError))
+    said = base.UNREACHABLE.format(who=base._who(provider), name=type(exc).__name__)
+    return (base.Blip if dropped else base.VendorRefused)(provider, said)
 
 
 def _answered(provider, code) -> str:
@@ -191,6 +223,8 @@ def refusal_sentence(provider, code, error, resp=None):
     status = f' ({code})' if code else ''
     kind = _refusal_class(code, error)
     wait, timed = _retry_seconds(error), False
+    if kind == 'spend_cap':
+        return kind, base._SDK_REFUSALS[kind]
     if kind == 'auth':
         fix = base._KEY_FIX.get(provider)
         said = (

@@ -46,7 +46,9 @@ _SECRET_SHAPED = re.compile(
     r')'
 )
 _ASSIGNED_SECRET = re.compile(
-    r'\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)\b\s*=\s*\S+',
+    # `password=$SETUP_TEST_PASSWORD` names a saved secret, it does not carry one.
+    r'\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)\b\s*=\s*'
+    r'(?![\'"]?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?(?:[\s\'"&;|]|$))\S+',
     re.I,
 )
 
@@ -54,8 +56,12 @@ _ASSIGNED_SECRET = re.compile(
 def looks_like_a_secret_value(text: str) -> bool:
     """True when a string appears to carry a credential rather than name one."""
     # A masked value (`setup_core.redact.MASK`) is the one thing that is certainly not one.
-    t = str(text or '').replace('••••', '')
-    return bool(_SECRET_SHAPED.search(t) or _ASSIGNED_SECRET.search(t))
+    text = str(text or '')
+    # In an assignment the mask reads as a reference, so `"password=••••"` passes and
+    # `password=••••abc` (only its start masked) does not (live 2026-12-18: a masked sign-in
+    # refused a runbook).
+    return bool(_SECRET_SHAPED.search(text.replace('••••', ''))
+                or _ASSIGNED_SECRET.search(text.replace('••••', '${MASKED}')))  # fmt: skip
 
 
 def _check_predicate(raw, where, problems):

@@ -240,6 +240,7 @@ class DownAndTriedAgainTest(_Loop, unittest.TestCase):
                 s.shell.call('write_file', {'path': 'zz-other.txt', 'content': 'x'})
             return 'Tried.'
 
+        self._keep_open()
         conv = self._conv(script)
         self._start(conv)
         self._wait('done')

@@ -316,6 +316,7 @@ class DownIsNotForeverTest(_Loop, unittest.TestCase):
                 return _result()
             return 'It is up.'
 
+        self._keep_open()
         conv = self._conv(script)
         self._start(conv)
         self.assertTrue(self._wait('done')['outcome']['verified'])

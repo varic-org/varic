@@ -12,7 +12,7 @@ import os
 from setup_core.container_argv import parse
 from setup_core.grants import writes_outside
 from setup_core.redact import unsafe_name
-from setup_engine import container, registry_login
+from setup_engine import container, registry_login, split_code
 from setup_engine.budget import _probing as probing
 
 #: Programs that run a FILE they are handed as their program. A file this run wrote itself is
@@ -132,6 +132,17 @@ def outside_write(shell, argv: list) -> str:
     return ''
 
 
+def malformed(shell, argv: list) -> str:
+    """Why this argv is not even a command to judge, or ''. Code split across items is not
+    the step failing, so its shell call is given back (`split_code`)."""
+    if not argv:
+        return 'run needs argv, a non-empty list'
+    said = split_code.before(argv)
+    if said:
+        shell.uncount(total=False)
+    return said
+
+
 def before(shell, argv: list) -> str:
     """Why this command may not run at all, said before it is classified, or ''."""
     spent = shell.budget.before(argv) if shell.budget is not None else ''
@@ -202,8 +213,9 @@ def after(shell, argv: list, result: dict, cwd: str = '') -> tuple[str, dict]:
         # (`call` gives a clean one back already). The conversation's own limit still counts
         # it, and a `sleep` still runs the clock.
         shell.uncount(total=False)
+    hint = split_code.after(argv, result.get('output') or '') if result.get('exit_code') else ''
     if shell.budget is None:
-        return '', {}
+        return hint, {}
     shell.budget.ran(argv, result.get('duration_s') or 0)
     text, seen = shell.budget.after(
         argv,
@@ -214,12 +226,20 @@ def after(shell, argv: list, result: dict, cwd: str = '') -> tuple[str, dict]:
     )
     if shell.budget.credit(seen.get('diagnosis')):
         shell.uncount()
-    return text + registry_login.after(shell, seen.get('diagnosis')), seen
+    return text + hint + registry_login.after(shell, seen.get('diagnosis')), seen
 
 
-def out_of_memory(machine, code) -> str:
+_RUN_LESS = (
+    'Run less at once: stop services this check does not need, one worker (`--concurrency=1`), '
+    'one build at a time.'
+)
+
+
+def out_of_memory(machine, code, argv=()) -> str:
     """What exit 137 (killed, almost always for memory) means and what comes next, for the
     agent to act on and to say to the person in plain words -- never a bare "blocked"."""
+    if getattr(machine, 'memory', ()):
+        return _vm_out_of_memory(machine, code, argv)
     if code not in (137, -9):  # -9: a native process's SIGKILL, as Python reports it
         return ''
     rt = getattr(machine, 'runtime', None)
@@ -233,8 +253,34 @@ def out_of_memory(machine, code) -> str:
         where, fix = 'this box', 'give this box more memory'
     return (
         f'\n\nVARIC: exit 137 = killed, almost always out of memory on {where}. Do not retry '
-        'it as it was. Run less at once: stop services this check does not need, one worker '
-        '(`--concurrency=1`), one build at a time. If it still dies, end with `blocked_by` '
+        f'it as it was. {_RUN_LESS} If it still dies, end with `blocked_by` '
         f'saying: "This project needs more memory than {where} has. Next: {fix}, then run '
         'setup again."'
+    )
+
+
+def _vm_out_of_memory(machine, code, argv) -> str:
+    """In a setup VM: a command killed (137), or a container Docker killed for memory, which a
+    `docker compose up -d` that exited 0 never shows. Varic's sentence for the person, in
+    plain numbers, is fixed here; the verdict puts it in place of the agent's (`verdict`)."""
+    killed = ['the command'] if code in (137, -9) else []
+    if code not in (0, None) or any('docker' in str(a) for a in argv):
+        try:
+            new = [n for n in machine.oom_killed() if n not in machine.oom_seen]
+        except Exception:  # noqa: BLE001 -- a check that cannot run says nothing
+            new = []
+        machine.oom_seen.update(new)
+        named = [f'`{n}`' for n in new if not n.startswith('#')]
+        killed += named or (['a process'] if new and not killed else [])
+    if not killed:
+        return ''
+    from setup_engine.vm_size import short_of_memory
+
+    machine.oom = True
+    limit, most, kind = machine.memory
+    return (
+        f'\n\nVARIC: out of memory: {", ".join(killed)} was killed at the {limit} GB this setup '
+        f'has (this worker gives at most {most} GB). Do not retry it as it was. {_RUN_LESS} '
+        'If it still runs out, end with exactly this `blocked_by`, and ask nothing else about '
+        f'memory: "{short_of_memory(limit, most, kind)}"'
     )

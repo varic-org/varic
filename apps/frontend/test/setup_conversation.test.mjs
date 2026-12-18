@@ -147,7 +147,8 @@ test('the run keeps every row when the person talks to it — nothing starts ove
 test('a message to a finished conversation puts it back to work', () => {
   const done = T.applyFrame({ ...T.emptyThread(), phase: 'running' }, ev('done', { frame: { kind: 'done', verified: true, runbook: '# Run' } }))
   assert.equal(done.phase, 'done')
-  assert.equal(V.composerPlaceholder(done, { live: true, questionOpen: false, knows: true }), 'Ask for changes…')
+  assert.equal(V.composerPlaceholder(done, { live: true, questionOpen: false, knows: true }), C.DONE_PLACEHOLDER)
+  assert.match(C.DONE_PLACEHOLDER, /^Setup is done\./)
   assert.equal(T.applyFrame(done, ev('you_said', { text: 'also seed the db' })).phase, 'running')
 })
 
@@ -318,7 +319,7 @@ test('a pause over a setup that worked reads as done, live and after a reload', 
   assert.equal(C.restingOnSuccess(reloaded), true)
   assert.deepEqual(V.statusBadge(reloaded, false), { label: 'Done', tone: 'neutral' })
   const said = { live: false, questionOpen: false, knows: true }
-  assert.equal(V.composerPlaceholder(reloaded, said), V.CHANGES_PLACEHOLDER)
+  assert.equal(V.composerPlaceholder(reloaded, said), C.DONE_PLACEHOLDER)
 
   // Live: the pause frame carries no verdict, and must not take the proven one back.
   const done = T.applyFrame({ ...T.emptyThread(), phase: 'running' }, { kind: 'done', verified: true })

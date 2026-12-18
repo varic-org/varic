@@ -36,6 +36,17 @@ class SecretDetectorTest(unittest.TestCase):
     def test_an_assignment_carrying_a_value_is_caught(self):
         self.assertTrue(looks_like_a_secret_value('PASSWORD=hunter2'))
 
+    def test_a_variable_named_in_place_of_the_value_is_not_one(self):
+        # Live 2026-12-18: a box sign-in `curl ... "password=$SETUP_TEST_PASSWORD"` refused
+        # a verified setup's runbook.
+        for ref in ('password=$SETUP_TEST_PASSWORD', 'password=${PW}',
+                    '--data-urlencode "password=$SETUP_TEST_PASSWORD" http://localhost:8000/'):  # fmt: skip
+            self.assertFalse(looks_like_a_secret_value(ref), ref)
+        self.assertFalse(looks_like_a_secret_value('--data-urlencode "password=••••" http://x'))
+        for value in ('password=$abc123xyz$', 'PASSWORD=$(cat f)', 'token=$X-real',
+                      'password=••••abc'):  # fmt: skip
+            self.assertTrue(looks_like_a_secret_value(value), value)
+
     def test_it_does_not_fire_on_ordinary_text(self):
         # A detector that fires on `npm` gets switched off, and then it detects nothing. The
         # tuning leans toward false positives, but not this far.

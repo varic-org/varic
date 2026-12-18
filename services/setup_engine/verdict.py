@@ -13,10 +13,11 @@ from setup_core.classify_rules import RUN_EXACT, SHELLISH, VERSION_FLAGS
 from setup_core.container_argv import parse
 from setup_engine import agent as setup_agent
 from setup_engine import cage as setup_cage
-from setup_engine import deploy_turn, runtime_audit
+from setup_engine import deploy_turn, frontends, runtime_audit
 from setup_engine.budget import _probing, _step
 from setup_engine.local_key import is_local_key
 from setup_engine.make_login import RUNBOOK_LINE
+from setup_engine.vm_size import short_of_memory
 
 #: The turn after the person said to finish (`prose.wants_finish`) ended without a result.
 FINISH_NUDGE = (
@@ -255,6 +256,27 @@ def _why_partial(invented: list, missing: list, checked: list, down: list = ()) 
     return 'It starts, but ' + '; and '.join(why) + '.'
 
 
+_MEMORY = re.compile(r'memory|\boom|\bram\b|\b137\b', re.IGNORECASE)
+
+
+def ran_out(machine, blocked: str) -> str:
+    """A setup VM that ran out of memory and a stop about memory: the person hears Varic's
+    numbers, never the agent's words about a VM (`shell_checks.out_of_memory`)."""
+    if blocked and getattr(machine, 'oom', False) is True and _MEMORY.search(blocked):
+        return short_of_memory(*machine.memory)
+    return blocked
+
+
+def _stop_report(conv, res, blocked: str) -> dict:
+    got = deploy_turn.from_result(conv, res, blocked)
+    machine = conv.shell.machine
+    if getattr(machine, 'oom', False) is True and blocked == short_of_memory(*machine.memory):
+        # Varic's memory sentence: the agent's question and options about it go too.
+        got = {**got, 'failed': blocked, 'cause': blocked, 'question': '', 'options': [],
+               'you_do': blocked}  # fmt: skip
+    return got
+
+
 def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dict:
     blocked = str(res.get('blocked_by') or '').strip()
     # Before anything that works can be saved: did it run on a runtime setup installed itself?
@@ -263,7 +285,7 @@ def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dic
         if (end_passed and not blocked)
         else ''
     )
-    blocked = own or blocked
+    blocked = own or ran_out(conv.shell.machine, blocked)
     # A value the model made up cannot be evidence that the project works (R384).
     invented = setup_agent._normalise_invented(res.get('invented'))
     # A framework's own local signing key is a real key for this install, whoever made it:
@@ -275,6 +297,11 @@ def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dic
     # A check that passed on less than it asked for (`login_ok` on a JS login, a box).
     checked = [d['partial'] for d in details or [] if d.get('partial')]
     down = exited(conv.shell)
+    if end_passed and not blocked:  # every frontend the repo declares, loaded (R866)
+        problems = [
+            *problems,
+            *frontends.unchecked(frontends.root_of(conv.shell), res.get('end_check')),
+        ]
     left = [] if end_passed else stopped_own(conv.shell)
     if left:
         names = ', '.join(f'`{n}`' for n in left)
@@ -300,7 +327,7 @@ def outcome(res, runbook, problems, text, end_passed, details, conv, now) -> dic
         )
         if partial
         else '',
-        'stop_report': deploy_turn.from_result(conv, res, blocked) if blocked else None,
+        'stop_report': _stop_report(conv, res, blocked) if blocked else None,
         'runbook': untemp(
             f'{runbook}\n\n{RUNBOOK_LINE}'
             if conv.test_login.made and runbook and 'SETUP_TEST_USER' not in runbook

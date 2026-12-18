@@ -200,6 +200,11 @@ def vendor_window(project, model, workspace=None):
     )
 
 
+def _sent(result):
+    """Every input token of a round: plain, read from the cache and written to it."""
+    return result.input_tokens + (result.cache_read or 0) + (result.cache_write or 0)
+
+
 def _add_cost(total, result):
     cost = getattr(result, 'cost', None)
     return None if total is None or cost is None else total + cost
@@ -304,7 +309,7 @@ def run_rounds(
         if _elapsed > api._chat_turn_ceiling_s():
             raise api.ChatTurnCeiling(_elapsed, count.counted)
         result = _round()
-        tokens_input += result.input_tokens
+        tokens_input += _sent(result)
         tokens_output += result.output_tokens
         cost = _add_cost(cost, result)
 
@@ -376,7 +381,7 @@ def run_rounds(
             messages_list.append(cap_message)
             turn.after(result, messages_list[-2], messages_list[-1])
             final = _round()
-            tokens_input += final.input_tokens
+            tokens_input += _sent(final)
             tokens_output += final.output_tokens
             cost = _add_cost(cost, final)
             turn.after(final)

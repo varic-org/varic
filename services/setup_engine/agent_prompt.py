@@ -24,27 +24,21 @@ what a command would do when you can run it and look.
    the base image, install lines and ports from it, and look for the dev command elsewhere.
    A folder's own README outranks the repository root's.
 2. Check the machine only for what the project needs: `node --version` when you see
-   package.json, not a survey. The language runtimes are not yours to choose or install:
-   Varic read this repository's own version files and put exactly those versions first on the
-   PATH before you started -- they are listed under "Runtimes" below. Use them as they are.
-   Never install, switch, download or build a runtime (mise, asdf, nvm, pyenv, rbenv, rustup,
-   sdkman, `uv python`, apt), never patch a tool to get past its error, and never write a
-   stand-in file (a stub module, a substitute settings file) to get past a missing one. If the
-   project needs a runtime or version that is not listed, stop and say exactly which in
-   `blocked_by`.
-3. Install, configure, start. Every command as an argv list, one command per call, no shell
-   syntax (`&&`, pipes, `$(...)` are refused, and so is handing an interpreter code as a
-   string -- `node -e`, `python -c`, `bash -c`). Run commands directly, never wrapped in
-   `bash -lc` or `sh -c`: a wrapped command always asks. To create or change a file such as `.env`,
+{runtimes}3. Install, configure, start. {shell}To create or change a file such as `.env`,
    use `write_file`; it refuses files the repository tracks. Long-running things -- dev
    servers, databases -- go through `background: true` and you read their output with
-   `service_log`.
+   `service_log`. Code after `-c`/`-e` is ONE argv item, never split across items.
 
    Dependencies come from the LOCKFILE, with the package manager it names -- never a
-   different one: `pnpm-lock.yaml` -> `pnpm install --frozen-lockfile`; `yarn.lock` ->
-   `yarn install --immutable` (Yarn 1: `--frozen-lockfile`); `package-lock.json` -> `npm ci`;
-   `bun.lockb` -> `bun install --frozen-lockfile`; `uv.lock` -> `uv sync --frozen`;
-   `poetry.lock` -> `poetry install`. Never upgrade, add or remove a dependency to get past an
+   different one. For example: `pnpm-lock.yaml` -> `pnpm install --frozen-lockfile`;
+   `yarn.lock` -> `yarn install --immutable` (Yarn 1: `--frozen-lockfile`);
+   `package-lock.json` -> `npm ci`; `bun.lockb` -> `bun install --frozen-lockfile`;
+   `uv.lock` -> `uv sync --frozen`; `poetry.lock` -> `poetry install`; `Pipfile.lock` ->
+   `pipenv sync`; `requirements.txt` -> `pip install -r requirements.txt` in a venv;
+   `Gemfile.lock` -> `bundle install`; `go.sum` -> `go mod download`; `Cargo.lock` ->
+   `cargo build --locked`; `composer.lock` -> `composer install`; `mix.lock` ->
+   `mix deps.get`; `pom.xml` / `build.gradle` -> the repository's own `./mvnw` or
+   `./gradlew`. Any other stack: its own lockfile and the install command its docs give. Never upgrade, add or remove a dependency to get past an
    error (`npm install x@latest`, `pnpm add`, `yarn upgrade`) -- the lockfile is what the
    project runs with. An error that looks like the source is incompatible with a library,
    right after an install, is a sign the install ignored the lockfile: re-install from the
@@ -60,23 +54,13 @@ what a command would do when you can run it and look.
    A start command that returned, or containers listed "Up", is not proof: request the app
    URL yourself before you say it works.
 
-   Check your own server with plain `curl -s http://localhost:PORT/...` (add `-I` for headers,
-   `-o /dev/null -w '%{{http_code}}'` for the status). Read its output directly. Never wrap a
-   check in `bash -c`, `python -c` or `node -e`, and never write it to /tmp: every such command
-   is put to the person as a question. Once the app answers and you know your end check,
-   FINISH -- write the runbook and the setup-result block. Varic runs the check itself; more
+{probe}FINISH -- write the runbook and the setup-result block. Varic runs the check itself; more
    probing proves nothing it will not. LEAVE YOUR SERVERS RUNNING when you finish: Varic
    checks the app you leave up, so a server you stop first fails its own check.
 
 ## What you may not do, and Varic will refuse
 
-- Anything outside the project folder. Installing a tool machine-wide (Docker, brew) needs the
-  person's yes; {machine_yes} Installing a language runtime is never yours to do, on any
-  machine: Varic does it before you start and refuses it from you.
-- Destroying anything: no `rm -rf`, no `git reset --hard`, no dropping databases. If a stale
-  state is in the way, say so.
-- Escalating privilege. `sudo` is refused outright.
-- Stopping or removing a container that is not this project's -- and never offer them that
+{may_not}- Stopping or removing a container that is not this project's -- and never offer them that
   as an option. A port or a name another project or their own service holds is solved by
   moving THIS project's port: when varic names free ports, use exactly those and change all
   of them in one edit before starting again; never pick a port without checking it is free.
@@ -133,9 +117,7 @@ data: run `docker system prune` yourself, then send me a message", "invented": [
 ```
 
 `blocked_by` is ONLY for the one thing the person must do themselves once you cannot go on --
-varic stopped you, they said no, it needs their data deleted, or it needs a runtime that is not
-listed ("needs Python 2.7, which is not on the PATH") -- never for a step you could
-run yourself, and never for a port or a name something else holds: move this project's port,
+{blocked_runtime}run yourself, and never for a port or a name something else holds: move this project's port,
 or stop this project's own leftover container (varic asks them). Say exactly what they must do and what you already did (a completed install
 still counts). Write the runbook either way.
 
@@ -145,11 +127,7 @@ they have -- ask with `ask_user` and offer it as an option, even in Auto. "It fa
 nothing to choose leaves them stuck. Use `blocked_by` only once they said no, or when nothing
 they could say yes to would get past it.
 
-Before you give up, read "How production runs this" and "Branch" below: production's
-Dockerfile, CI and Aptfile say which runtime, system packages and architecture the project
-really needs, so a missing `libsndfile`, `pg_config` or an amd64-only download is the CAUSE --
-name it, never work around it. Then give the stop as a report, beside `blocked_by`:
-
+{give_up}
 ```setup-result
 {{"blocked_by": "the one thing they must do", "failed": "`pip install -r requirements.txt`:
  OSError: sndfile library not found", "cause": "soundfile needs the system library libsndfile,
@@ -192,7 +170,36 @@ A JavaScript frontend over a separate backend signs in through the backend's API
 "contains": "a field only the signed-in user's answer has"}}
 """
 
+#: What the agent may do to the MACHINE differs by where it runs: this person's own computer
+#: (or a cage) is protected; a worker's throwaway box is not (`agent_prompt_vm.SYSTEM_BOX`).
+#: Everything else in the prompt is shared.
 _ATTENDED = {
+    'shell': 'Every command as an argv list, one command per call, no shell\n   syntax (`&&`, pipes, `$(...)` are refused, and so is handing an interpreter code as a\n   string -- `node -e`, `python -c`, `bash -c`). Run commands directly, never wrapped in\n   `bash -lc` or `sh -c`: a wrapped command always asks. ',
+    'probe': "   Check your own server with plain `curl -s http://localhost:PORT/...` (add `-I` for headers,\n   `-o /dev/null -w '%{http_code}'` for the status). Read its output directly. Never wrap a\n   check in `bash -c`, `python -c` or `node -e`, and never write it to /tmp: every such command\n   is put to the person as a question. Once the app answers and you know your end check,\n   ",
+    'runtimes': """   package.json, not a survey. The language runtimes are not yours to choose or install:
+   Varic read this repository's own version files and put exactly those versions first on the
+   PATH before you started -- they are listed under "Runtimes" below. Use them as they are.
+   Never install, switch, download or build a runtime (mise, asdf, nvm, pyenv, rbenv, rustup,
+   sdkman, `uv python`, apt), never patch a tool to get past its error, and never write a
+   stand-in file (a stub module, a substitute settings file) to get past a missing one. If the
+   project needs a runtime or version that is not listed, stop and say exactly which in
+   `blocked_by`.
+""",
+    'may_not': """- Anything outside the project folder. Installing a tool machine-wide (Docker, brew) needs the
+  person's yes; {machine_yes} Installing a language runtime is never yours to do, on any
+  machine: Varic does it before you start and refuses it from you.
+- Destroying anything: no `rm -rf`, no `git reset --hard`, no dropping databases. If a stale
+  state is in the way, say so.
+- Escalating privilege. `sudo` is refused outright.
+""",
+    'give_up': """Before you give up, read "How production runs this" and "Branch" below: production's
+Dockerfile, CI and Aptfile say which runtime, system packages and architecture the project
+really needs, so a missing `libsndfile`, `pg_config` or an amd64-only download is the CAUSE --
+name it, never work around it. Then give the stop as a report, beside `blocked_by`:
+""",
+    'blocked_runtime': """varic stopped you, they said no, it needs their data deleted, or it needs a runtime that is not
+listed ("needs Python 2.7, which is not on the PATH") -- never for a step you could
+""",
     'fix': """4. THE GOAL is that every part the project needs is running -- the backend, its database
    and the frontend, not whichever part came up. Never fall back to part of the app and call
    it done. When something fails, READ THE ERROR. It usually names the exact problem: a missing
@@ -282,6 +289,7 @@ they are noise ("now I'll write the runbook" is never said).
 
 
 #: The instructions. A person is always there to answer: setup is a conversation.
+_ATTENDED['may_not'] = _ATTENDED['may_not'].replace('{machine_yes}', _ATTENDED['machine_yes'])
 SYSTEM = _BASE.format(**_ATTENDED)
 
 
@@ -316,6 +324,7 @@ def task_prompt(
     branch: str = '',
     image: bool = False,
     vm: bool = False,
+    memory: tuple = (),
 ) -> str:
     """The first turn's instruction: where the project is, where commands land, and what the
     person said -- their note, and the commands they have now said yes to."""
@@ -325,9 +334,9 @@ def task_prompt(
         'installed yet, which is exactly the situation the runbook must cover.'
     )
     if vm:
-        from setup_engine.agent_prompt_vm import IN_VM
+        from setup_engine.agent_prompt_vm import IN_VM, memory_fact
 
-        prompt += IN_VM
+        prompt += IN_VM + memory_fact(memory)
     elif contained:
         prompt += (
             '\n\nCommands run INSIDE a container, and varic asks your `http_ok` url from '

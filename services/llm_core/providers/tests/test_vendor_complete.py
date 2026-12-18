@@ -15,6 +15,12 @@ from unittest import mock
 import httpx
 
 from llm_core import vendor_complete as vc
+from llm_core.providers import resend
+
+
+def setUpModule():
+    # Resends here would wait the real backoff; what is resent is `test_resend`'s.
+    unittest.enterModuleContext(mock.patch.object(resend, 'BACKOFF_S', (0, 0)))
 
 
 def _transport(reply, status=200, capture=None):

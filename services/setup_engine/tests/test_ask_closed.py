@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import unittest
 
-from setup_engine.conversation import DONE
+from setup_engine.conversation import PAUSED
 from setup_engine.tests.test_conversation import _VERIFIED, _Harness
 
 
@@ -18,7 +18,7 @@ def _ready(s):
 
 
 class FinishClosesAsksTest(_Harness, unittest.TestCase):
-    def test_a_verified_result_withdraws_the_card_left_open_and_settles_done(self):
+    def test_a_verified_result_withdraws_the_card_left_open_and_rests(self):
         def script(s, prompt):
             # Asked, no answer inside the hold: the card stays open while it carries on.
             s.shell.call('run', {'argv': ['bash', '-c', 'echo hi']})
@@ -33,7 +33,8 @@ class FinishClosesAsksTest(_Harness, unittest.TestCase):
         self.assertEqual([c['id'] for c in closed], [ask['id']])
         self.assertLess(self.events.index(closed[0]), self.events.index(done))
         self.assertEqual(conv.inbox.pending(), [])
-        self.assertEqual(conv.state, DONE)
+        self._wait('paused')
+        self.assertEqual(conv.state, PAUSED)
         self.assertFalse([e for e in self.events if e['event'] == 'waiting'])
 
     def test_a_stop_withdraws_what_was_open(self):

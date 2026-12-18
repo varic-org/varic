@@ -126,7 +126,7 @@ def _own(path: str, machine, had) -> str:
 def audit(machine, log, had=frozenset()) -> str:
     """The `blocked_by` that refuses the runbook, or '' when every interpreter is Varic's,
     the image's or the person's own."""
-    if not _home(machine):
+    if getattr(machine, 'installs', False) or not _home(machine):
         return ''
     got = machine.run(['sh', '-c', PROBE, 'sh', *names(log, machine)], cwd=machine.root,
                       timeout_s=60)  # fmt: skip

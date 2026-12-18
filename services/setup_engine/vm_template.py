@@ -19,9 +19,12 @@ signed in at 33 s; two copies side by side at 40/41 s. Each copy needs the templ
 from __future__ import annotations
 
 import json
+import logging
 import shlex
 import subprocess
 from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
 
 #: An LTS image, never "latest": Ubuntu 26.04's kernel 7.0 crashes the JVM bundled with
 #: Elasticsearch 8.1 (found in step 1), and real servers run LTS.
@@ -74,6 +77,15 @@ NFT
 """
 TEMPLATE_PREFIX = 'varic-tpl-'
 COPY_PREFIX = 'varic-copy-'
+#: The most a setup's processes held at once, in bytes (cgroup v2, kernel 5.19+). Docker's
+#: containers sit under system.slice and the agent's commands under user.slice; their peaks
+#: may fall at different times, so the sum is an upper bound.
+PEAK_SH = (
+    'cat /sys/fs/cgroup/system.slice/memory.peak /sys/fs/cgroup/user.slice/memory.peak '
+    "2>/dev/null | awk '{s += $1} END {print s + 0}'"
+)
+#: Beside a template (its Lima folder): that peak in MB, read when the project's next box is sized.
+PEAK_FILE = 'varic-peak-mb'
 
 
 class VmError(RuntimeError):
@@ -88,6 +100,8 @@ class Size:
 
 
 class Lima:
+    KIND = 'vm'
+
     def __init__(self, *, limactl: str = 'limactl', prefix=(), size: Size | None = None):
         self.limactl = limactl
         self.prefix = list(prefix)
@@ -157,23 +171,74 @@ class Lima:
         self.guard(name)
 
     def guard(self, name: str) -> None:
-        argv = [self.limactl, 'shell', '--workdir', '/', name, 'sudo', 'sh', '-c', EGRESS_SH]
+        self._sh([self.limactl, 'shell', '--workdir', '/', name, 'sudo', 'sh', '-c', EGRESS_SH],
+                 f'closing the egress of {name}')  # fmt: skip
+
+    def _sh(self, argv: list, what: str) -> str:
+        """`argv` on the machine that runs Lima, not through limactl's own flags."""
         if self.prefix:
             argv = [*self.prefix, shlex.join(argv)]
         try:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=120)
         except (OSError, subprocess.SubprocessError) as exc:
-            raise VmError(f'closing the egress of {name} did not run: {exc}') from None
+            raise VmError(f'{what} did not run: {exc}') from None
         if done.returncode != 0:
-            raise VmError(f'closing the egress of {name} failed: {done.stderr.strip()[-300:]}')
+            raise VmError(f'{what} failed: {(done.stderr or done.stdout).strip()[-300:]}')
+        return done.stdout
+
+    def _dir(self, name: str) -> str:
+        home = self._run('list', name, '--format', '{{.Dir}}', timeout=60).strip()
+        if not home.startswith('/'):
+            raise VmError(f'limactl gave no folder for {name} ({home!r})')
+        return home
+
+    def _peak(self, name: str) -> int:
+        """The running VM's peak memory in MB, 0 when the kernel does not keep one."""
+        try:
+            return _mb(self._sh([self.limactl, 'shell', '--workdir', '/', name, 'sh', '-c',
+                                 PEAK_SH], f'reading the memory of {name}'))  # fmt: skip
+        except VmError as exc:
+            log.warning('%s', exc)
+            return 0
+
+    def peak_mb(self, prefix: str) -> int:
+        """The recorded peak of the template whose name starts with `prefix`, 0 with none."""
+        for name in self.names(prefix):
+            path = shlex.quote(f'{self._dir(name)}/{PEAK_FILE}')
+            return _mb(self._sh(['sh', '-c', f'cat {path} 2>/dev/null || :'], 'reading a peak'),
+                       scale=1)  # fmt: skip
+        return 0
+
+    def forget_peak(self, template: str) -> None:
+        self._sh(['rm', '-f', f'{self._dir(template)}/{PEAK_FILE}'], 'forgetting a peak')
+
+    def room(self, vm: str) -> tuple[int, int]:
+        """(MB a save of `vm` needs, MB free where it goes): a clone copies the VM's folder
+        once, plus 2 GB."""
+        home = shlex.quote(self._dir(vm))
+        out = self._sh(['sh', '-c', f"du -sm {home} | cut -f1; df -Pm {home} | awk 'NR==2 {{print $4}}'"],
+                       'reading the disk').split()  # fmt: skip
+        return int(out[0]) + 2048, int(out[1])
+
+    def size_mb(self, template: str) -> int:
+        home = shlex.quote(self._dir(template))
+        return int(self._sh(['sh', '-c', f'du -sm {home} | cut -f1'], 'reading a size').split()[0])
 
     def stop(self, name: str) -> None:
         self._run('stop', name, timeout=300)
 
     def save(self, vm: str, template: str) -> None:
-        """Stop the verified VM and keep its disk as `template` (a clone: `vm` may go)."""
+        """Stop the verified VM and keep its disk as `template` (a clone: `vm` may go), with
+        the most memory the setup used beside it."""
+        peak = self._peak(vm)
         self.stop(vm)
         self._run('clone', vm, template, timeout=900)
+        if peak:
+            try:
+                path = shlex.quote(f'{self._dir(template)}/{PEAK_FILE}')
+                self._sh(['sh', '-c', f'echo {peak} > {path}'], 'recording a peak')
+            except VmError as exc:  # the template stands; its next box is sized as a first
+                log.warning('%s', exc)
 
     def copy(self, template: str, name: str) -> None:
         """A running copy of `template`. The template must be stopped, as `save` leaves it."""
@@ -192,10 +257,15 @@ class Lima:
     def ssh(self, name: str) -> list:
         """The ssh argv into `name`, for `vm.VmMachine`, on the machine that runs Lima (run it
         through `prefix` when that is another machine: `VmMachine(via=...)`)."""
-        home = self._run('list', name, '--format', '{{.Dir}}', timeout=60).strip()
-        if not home.startswith('/'):
-            raise VmError(f'limactl gave no folder for {name} ({home!r})')
-        return ['ssh', '-F', f'{home}/ssh.config', f'lima-{name}']
+        return ['ssh', '-F', f'{self._dir(name)}/ssh.config', f'lima-{name}']
+
+
+def _mb(out: str, *, scale: int = 1 << 20) -> int:
+    """A number a box printed, in MB (`scale`: what one MB is in its unit); 0 when none."""
+    try:
+        return int(out.strip() or 0) // scale
+    except ValueError:
+        return 0
 
 
 def _lima_arch(arch: str) -> str:

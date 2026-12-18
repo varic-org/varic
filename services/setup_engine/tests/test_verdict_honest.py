@@ -92,6 +92,7 @@ class DownNowTest(_Harness, unittest.TestCase):
             os.remove(ready)  # what `docker compose down` does to the app, here
             return 'Stopped it as you asked.'
 
+        self._keep_open()
         conv = self._conv(script)
         self._start(conv)
         self.assertTrue(self._wait('done')['outcome']['verified'])

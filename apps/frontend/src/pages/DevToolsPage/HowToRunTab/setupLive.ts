@@ -108,6 +108,7 @@ export function modelLocked({ live, state, stopping }: { live: boolean; state: s
 
 export const MODEL_LOCKED = 'Can’t change the model while setup is running. Stop it to switch.'
 export const NEXT_RUN = 'Applies to the next run.'
+export const MODEL_HINT = 'Setup is a long, multi-step job; more capable models finish it more reliably.'
 
 /** What blocks setup is the shown model's credential; with none shown (no AI, nothing picked),
  *  the project's own gate. */

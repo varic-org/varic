@@ -52,6 +52,16 @@ class VendorRefused(Exception):
         super().__init__(message)
 
 
+class Blip(VendorRefused):
+    """A failure in transit a resend may get past: the answer broke off or ended early, the
+    connection dropped after the request went out, the far end was overloaded for a moment.
+    `retries` is how many resends it earns (`resend.py`)."""
+
+    def __init__(self, provider, message, status=None, retries=2):
+        super().__init__(provider, message, status)
+        self.retries = retries
+
+
 _BASE_URLS = {
     'anthropic': ('VARIC_ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
     'openai': ('VARIC_OPENAI_BASE_URL', 'https://api.openai.com'),
@@ -222,9 +232,7 @@ def _reached(provider, url, headers, payload, timeout, transport):
     try:
         return _post(url, headers, payload, timeout, transport)
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
-        raise VendorRefused(
-            provider, UNREACHABLE.format(who=_who(provider), name=type(exc).__name__)
-        ) from exc
+        raise unreachable(provider, exc) from exc
 
 
 #: How a sentence NAMES the far end: the product's name for it, never our id. `endpoint` is
@@ -280,7 +288,7 @@ def _refuse_http(provider, resp, forced_shape=False):
     kind, said = refusal_sentence(provider, code, error, resp)
     if not kind and code == 400 and forced_shape:
         said = FORCED_SHAPE_REFUSED.format(who=_who(provider), detail=resp.text[:60].strip())
-    refused = VendorRefused(provider, said, status=code)
+    refused = (Blip if transient(code, kind) else VendorRefused)(provider, said, status=code)
     refused.overflow = is_overflow(VendorRefused(provider, str(error)))
     return refused
 
@@ -354,6 +362,9 @@ _SDK_REFUSALS = {
         "key's permissions for this project, then retry."
     ),
     'rate_limit_error': '{p} is rate-limiting this key — retry shortly.',
+    'spend_cap': (
+        'This run reached Varic’s spend limit, so it stopped. Nothing is wrong with your key.'
+    ),
 }
 
 #: `.type` is absent when the body is not the vendor's JSON envelope (a proxy's HTML 502,
@@ -375,7 +386,9 @@ def refusal_kind(error_type=None, status=None, text=''):
 
     `refuse_sdk`'s classification, shared with the Claude CLI harness, which sees the same
     refusal with no SDK exception: an error type, maybe a status, and the vendor's sentence.
-    `text` is matched only for the credit balance, and only where the caller passes it."""
+    `text` is matched for the credit balance and Varic's spend-cap code (`SPEND_CAP`)."""
+    if spend_capped(error_type, text):
+        return 'spend_cap'
     kind = error_type if error_type in _SDK_REFUSALS else _SDK_STATUS.get(status)
     if kind is None and status == 429:
         kind = 'rate_limit_error'
@@ -481,4 +494,7 @@ from .refusal import (  # noqa: E402, F401
     _words,
     fit_words,
     refusal_sentence,
+    spend_capped,
+    transient,
+    unreachable,
 )

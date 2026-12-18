@@ -69,7 +69,7 @@ class TheChildGetsExactlyItsAllowlist(unittest.TestCase):
         self.assertEqual(
             names,
             {'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'HOME', 'PATH', 'PWD',
-             'CLAUDE_CODE_ENTRYPOINT'},
+             'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS'},
         )  # fmt: skip
 
     def test_an_api_key(self):
@@ -78,7 +78,7 @@ class TheChildGetsExactlyItsAllowlist(unittest.TestCase):
         self.assertEqual(
             names,
             {'ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR', 'HOME', 'PATH', 'PWD',
-             'CLAUDE_CODE_ENTRYPOINT'},
+             'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS'},
         )  # fmt: skip
 
     def test_the_version_probe_which_inherits_everything_is_not_run(self):

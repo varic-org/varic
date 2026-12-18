@@ -176,6 +176,8 @@ class TheBoxCliHasOnlyTheJobToken(SpawnedCliTestCase):
             and (k.startswith(('ANTHROPIC_', 'CLAUDE_', 'VARIC_')) or k == 'VOICE_TOKEN')
             # The SDK's own protocol flag ("1"), set by its transport since 0.2.15x: no secret.
             and k != 'CLAUDE_CODE_SDK_READS_SESSION_STATE'
+            # Varic's output cap (`budget.CEILING`): a number, no secret.
+            and k != 'CLAUDE_CODE_MAX_OUTPUT_TOKENS'
         }
         self.assertEqual(
             sorted(credentials),
@@ -270,3 +272,24 @@ class TheSdksOwnNamesAreLeftToTheSdkTest(unittest.TestCase):
         self.assertNotIn('CLAUDE_AGENT_SDK_VERSION', env)
         self.assertEqual(env['CLAUDE_CODE_OAUTH_TOKEN'], 'oat-project')
         self.assertEqual(env['HOME'], '/tmp/cfg')
+
+
+class TheCliAsksForNoMoreThanTheCeilingTest(unittest.TestCase):
+    """Left alone CLI 2.1.314 asks for 128,000 on Sonnet 5.5 (measured 2026-12-18). Every
+    builder caps it at Varic's own loops' ceiling, over whatever the parent exported."""
+
+    def test_every_builder_caps_max_output_tokens(self):
+        from ....budget import CEILING
+        from ..auth import SubscriptionToken
+
+        slots = (
+            ApiKey('vjt_job', base_url='https://varic.test/llm/anthropic'),
+            SubscriptionToken('oat-project', config_dir='/tmp/cfg'),
+            'oat-project',
+        )
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_MAX_OUTPUT_TOKENS': '128000'}, clear=True):
+            for slot in slots:
+                with self.subTest(slot=type(slot).__name__):
+                    env = _sdk_env(slot)
+                    self.assertEqual(env['CLAUDE_CODE_MAX_OUTPUT_TOKENS'], str(CEILING))
+        self.assertEqual(CEILING, 32_000)

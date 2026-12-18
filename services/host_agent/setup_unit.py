@@ -245,6 +245,7 @@ def run(cfg, client, work: dict, runtime, user: str, pipe, post) -> dict:
         allowed = str(work.get('repo_image') or '')
         ctx = image_turn.ImageCtx(work['project_id'], runtime, allowed, user) if runtime else None
         machine.plane = 'vm' if in_vm else 'cage'
+        machine.memory = setup_vm.memory if in_vm else ()
         if in_vm:  # the repository's own compose builds its images inside the VM
             ctx = None
 

@@ -8,8 +8,8 @@ everything the agent already read and ran still in context.
 
 What stays Varic's is unchanged: every command goes through the classifier (R372), and
 "working" is Varic's verdict on the agent's proposed end check, taken per setup-result block
-(R370). After a verified result the session stays open for follow-up messages; after
-`IDLE_S` with nobody talking it pauses -- services stopped, workspace and session torn down,
+(R370). A verified result that asked nothing rests at once (`turns.linger`); any other turn
+waits `IDLE_S` for the person. Resting -- services stopped, workspace and session torn down,
 the transcript kept -- and a later message resumes a NEW conversation seeded with `digest()`.
 
 States: `working`, `waiting_for_you` (the turn ended on a question the person has to answer),
@@ -29,7 +29,7 @@ from setup_core.container_argv import compose_project_name
 from setup_core.redact import Redactor
 from setup_core.runtimes import RuntimeStop
 from setup_engine import agent as setup_agent
-from setup_engine import deploy_turn, image_turn, runtime_turn, turns, verdict, web
+from setup_engine import deploy_turn, frontends, image_turn, runtime_turn, turns, verdict, web
 from setup_engine.agent_prompt import task_prompt
 from setup_engine.budget import AUTONOMY
 from setup_engine.digest import digest as digest_of
@@ -265,7 +265,7 @@ class Conversation:
                 if self.cancel.is_set():
                     return self._end(STOPPED)
                 self._settle()
-                if not self.inbox.wait(self.idle_s, self.cancel):
+                if not self.inbox.wait(turns.linger(self), self.cancel):
                     return self._end(STOPPED if self.cancel.is_set() else PAUSED)
                 self._set(WORKING)
                 message = self.inbox.take()
@@ -294,12 +294,13 @@ class Conversation:
             note=first,
             approved=self.approved,
             db=dbdetect.facts_block(self.db),
-            runtimes=self.prepared.facts,
+            runtimes=self.prepared.facts + frontends.facts(frontends.root_of(self.shell)),
             deploy=deploy,
             branch=branch,
             env=self.env,
             image=self.chosen is not None,
             vm=getattr(self.machine, 'plane', '') == 'vm',
+            memory=getattr(self.machine, 'memory', ()),
         )
         if self.resumed_from:
             prompt += (

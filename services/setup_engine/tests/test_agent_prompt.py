@@ -186,6 +186,10 @@ class DependenciesComeFromTheLockfileTest(unittest.TestCase):
             ('bun.lockb', 'bun install --frozen-lockfile'),
             ('uv.lock', 'uv sync --frozen'),
             ('poetry.lock', 'poetry install'),
+            ('Gemfile.lock', 'bundle install'),
+            ('go.sum', 'go mod download'),
+            ('Cargo.lock', 'cargo build --locked'),
+            ('composer.lock', 'composer install'),
         ):
             with self.subTest(lockfile=lockfile):
                 self.assertIn(f'`{lockfile}` -> `{command}`', _FLAT)

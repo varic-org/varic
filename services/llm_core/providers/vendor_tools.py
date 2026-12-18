@@ -28,7 +28,9 @@ from . import base as _base
 from . import vendor_complete as _vc
 from .base import RoundResult, VendorRefused  # noqa: F401  (the public face)
 from .registry import PROVIDERS, REGISTRY
+from .resend import resent
 from .sse import StreamStopped, stop_on  # noqa: F401  (the public face: a caller's Stop)
+from .vendor_http import log_cache
 
 
 def assistant_blocks(result):
@@ -120,12 +122,13 @@ def tool_round(
         )
     fn = REGISTRY[provider].tool_round
     model = _vc.wire_model(provider, model)
-    result = fn(
-        model, api_key, messages, tools, system, max_tokens, timeout, transport, base_url, effort
-    )
+    result = resent(provider, timeout, lambda left: fn(
+        model, api_key, messages, tools, system, max_tokens, left, transport, base_url, effort
+    ))  # fmt: skip
     # HERE, not on each wire: a spent budget with nothing written is the same non-answer in
     # every vendor's spelling of "ran out" (D2), and only the facade sees all of them.
     _base.spent_thinking(provider, result.stop_reason, result.text, result.tool_calls, max_tokens)
+    log_cache(provider, model, result)
     return result
 
 

@@ -110,8 +110,10 @@ export function runRepoState(status: SetupStatus | null, thread: ThreadState): R
     }
   }
   // Paused over a setup that worked is not "paused": the conversation went quiet, the result
-  // stands. It falls through to the verdict below (`restingOnSuccess`).
+  // stands. It falls through to the verdict below (`restingOnSuccess`). A cloud project has no
+  // recipe: its proof is a finished last attempt with a runbook (a verified run rests at once).
   const worked = thread.verified || status.recipe?.verified.status === 'ok'
+    || (status.last_attempt?.state === 'done' && Boolean(status.runbook))
   if ((thread.phase === 'paused' || status.state === 'paused') && !worked) {
     return {
       kind: 'paused',

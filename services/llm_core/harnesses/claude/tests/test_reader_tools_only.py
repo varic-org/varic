@@ -154,7 +154,10 @@ class OnlyTheProxiesAreOffered(unittest.TestCase):
             self.assertEqual(env[name], '', name)
         self.assertEqual(env['PATH'], '/usr/bin:/bin')  # what a CLI needs still arrives
         kept = {k for k, v in env.items() if v}
-        self.assertEqual(kept - set(os.environ), {'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR'})
+        self.assertEqual(
+            kept - set(os.environ),
+            {'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS'},
+        )
 
     def test_a_plain_token_keeps_this_process_s_home(self):
         # Every existing caller: unchanged.

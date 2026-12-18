@@ -225,7 +225,12 @@ class TestUsage(LlmProxyTestCase):
         self.messages()
         got = self.messages()
         self.assertEqual(got.status_code, 403)
-        self.assertIn('spend cap', got.json()['error']['message'])
+        error = got.json()['error']
+        self.assertIn('spend cap', error['message'])
+        # The code a worker names it by: the Claude CLI hands back only the message.
+        self.assertEqual(error['type'], 'varic_spend_cap')
+        self.assertIn('(varic_spend_cap)', error['message'])
+        self.assertIn('Nothing is wrong with your key', error['message'])
         self.assertEqual(len(self.seen), 1)
 
 

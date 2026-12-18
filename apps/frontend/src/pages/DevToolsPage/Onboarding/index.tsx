@@ -183,7 +183,8 @@ export function useOnboarding({ projectId, projectName, tab, onGo }: {
   const wantsChecklist = searchParams.get(CHECKLIST_PARAM) !== null
   useEffect(() => {
     if (!wantsChecklist || !readiness) return
-    const toChecklist = !isLocal(readiness) && setupRepoOpensChecklist(readiness)  // local: How to run
+    // A checklist that is not shown (dismissed) would swallow the press: How to run instead.
+    const toChecklist = !isLocal(readiness) && setupRepoOpensChecklist(readiness) && visible  // local: How to run
     // ONE write: two setSearchParams in a row each start from the same URL, so the second
     // would put the flag straight back.
     setSearchParams(p => {
@@ -197,7 +198,7 @@ export function useOnboarding({ projectId, projectName, tab, onGo }: {
       setOpen(false)
       if (projectId !== null) clearFlag(stillOpenKey(projectId))
     }
-  }, [wantsChecklist, readiness, setSearchParams, openPanel, projectId])
+  }, [wantsChecklist, readiness, visible, setSearchParams, openPanel, projectId])
 
   useEffect(() => {
     if (!open) return

@@ -36,6 +36,7 @@ from starlette.responses import JSONResponse, StreamingResponse
 from credentials_core import bounded
 from devtools import llm_tokens
 from llm_core import provider_target
+from llm_core.providers import refusal
 
 from . import llm_limits, llm_routes
 from .llm_usage import Tap, ceiling, charge
@@ -139,18 +140,21 @@ def _ask_usage(vendor: str, path: str, body: bytes) -> bytes:
 
 
 def _spent(token) -> Decimal:
-    """What the job has spent, a call with no price counted at `ceiling`."""
-    from django.db.models import F, Sum
+    """What the job has spent, a call with no price counted at `ceiling`, its cache reads and
+    writes at the cache rates."""
+    from django.db.models import Sum
 
     unpriced = (
         llm_tokens.counted(token)
         .filter(cost_usd__isnull=True)
         .aggregate(
-            i=Sum(F('input_tokens') + F('cache_read_tokens') + F('cache_write_tokens')),
+            i=Sum('input_tokens'),
             o=Sum('output_tokens'),
+            r=Sum('cache_read_tokens'),
+            w=Sum('cache_write_tokens'),
         )
     )
-    return llm_tokens.spent(token) + ceiling(unpriced['i'] or 0, unpriced['o'] or 0)
+    return llm_tokens.spent(token) + ceiling(*(unpriced[k] or 0 for k in 'iorw'))
 
 
 def _admit(plain: str, vendor: str, found, model: str = ''):
@@ -171,11 +175,15 @@ def _admit(plain: str, vendor: str, found, model: str = ''):
         if vendor not in token.vendors:
             return _refuse(403, 'permission_error', f'This job token does not open {vendor}.')
         if _spent(token) >= token.spend_cap_usd:
+            # 403 as ever: a 402 reads as "out of credit" and a 429 is retried. The code is how
+            # a worker tells it from a dead key (`llm_core.providers.refusal.SPEND_CAP`).
+            cap = f'${token.spend_cap_usd.normalize():f}'
             return _refuse(
                 403,
-                'permission_error',
+                refusal.SPEND_CAP,
                 f'This {"pass reached your daily" if token.kind == token.Kind.MEMBER else "job reached its"}'
-                f' spend cap (${token.spend_cap_usd}).',
+                f' Varic spend cap ({cap}), so it stopped. Nothing is wrong with your key.'
+                f' ({refusal.SPEND_CAP})',
             )
         where = {} if token.project_id is not None else {'workspace': token.workspace}
         own = provider_target.is_per_project(vendor)

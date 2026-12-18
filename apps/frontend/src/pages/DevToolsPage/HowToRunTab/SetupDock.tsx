@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { Sparkles } from '@varic/ui/icons'
+import { Spinner } from '../../../design-system/components/Spinner'
 import { SetupComposer } from './SetupComposer'
 import { SetupStatusLine } from './SetupStatusLine'
-import { showsLive } from './setupLive'
+import { MODEL_HINT, showsLive } from './setupLive'
 import { dockLine, dockShowsStart, turnActive } from './setupConversation'
+import { finishedVerified, savingResult } from './setupCopy'
 import type { ModelGate } from '../Onboarding/onboardingState'
 import { stopControl, stoppingNote } from './unwatchedCopy'
 import type { SetupLiveStatus, SetupRecipe, SetupStatus } from '../../../services/devtoolsService/setupTypes'
@@ -59,20 +61,24 @@ export function SetupDock({
   const brake = stopControl(turnActive(thread, running))
   // The snapshot's line only while the run works or waits: an ended turn keeps its own words.
   const busy = turnActive(thread, running) || thread.phase === 'needs-you'
+  // "Saving the result…" is work in progress: it spins like the run did.
+  const saving = !stopping && !busy && savingResult(thread)
   return (
     <Box flexShrink={0} borderTop="1px solid" borderColor="border.default" bg="bg.surface"
       px="28px" pt="10px" pb="14px">
       {(running || stopping) && (
         <Flex align="center" gap="8px" maxW="820px" mx="auto" mb="8px" minH="28px">
-          <Box as="span" display="inline-flex" color="accent.solid" flexShrink={0} aria-hidden="true">
-            <Sparkles size={14} />
-          </Box>
+          {saving ? <Spinner size={12} aria-label="Saving the result" /> : (
+            <Box as="span" display="inline-flex" color="accent.solid" flexShrink={0} aria-hidden="true">
+              <Sparkles size={14} />
+            </Box>
+          )}
           {!stopping && busy && showsLive(live) ? <SetupStatusLine snap={live} /> : (
             <Text fontSize="12px" color="fg.default" flex="1" minW={0}>
               {stopping ? stoppingNote(status?.running_kind, Boolean(status?.sandboxed)) : dockLine(thread, elapsedS)}
             </Text>
           )}
-          {canStop && !stopping && (
+          {canStop && !stopping && !finishedVerified(thread) && (
             <Button variant="ghost" size="sm" onClick={onStop} aria-label={brake.name}>{brake.label}</Button>
           )}
         </Flex>
@@ -87,6 +93,9 @@ export function SetupDock({
         )}
         {canStop && (
           <SetupComposer value={draft} onChange={onDraft} onSend={onSend} disabled={loading || (!!needsModel && !running)} placeholder={placeholder} focusKey={focusKey} leading={toolbar} />
+        )}
+        {canStop && !running && !stopping && !needsModel && !finishedVerified(thread) && (
+          <Text fontSize="12px" color="fg.muted" mt="6px">{MODEL_HINT}</Text>
         )}
         {idle && (
           <Flex gap="8px" mt="8px" align="center" wrap="wrap">

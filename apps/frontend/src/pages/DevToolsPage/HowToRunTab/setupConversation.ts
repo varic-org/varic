@@ -14,7 +14,7 @@
 // React-free leaf with type-only imports (plus its two sibling leaves).
 
 import { emptyThread, foldOf, rowCount } from './setupThread'
-import { LOGIN_DONT, isRegistryLogin, restingOnSuccess, runHeaderLabel, runtimeDont, stepLabel } from './setupCopy'
+import { DONE_PLACEHOLDER, LOGIN_DONT, finishedVerified, isRegistryLogin, restingOnSuccess, runHeaderLabel, runtimeDont, stepLabel, verifiedLine } from './setupCopy'
 import type { ComposedAnswer } from '../ChatTab/questionChoices'
 import type { Question } from '../ChatTab/helpers'
 import type { Message, Phase, ThreadState } from './setupThread'
@@ -103,6 +103,7 @@ export function composerPlaceholder(
 ): string {
   if (stopping) return STOPPING_PLACEHOLDER
   if (questionOpen) return ANSWER_PLACEHOLDER
+  if (finishedVerified(thread)) return DONE_PLACEHOLDER
   if (thread.phase === 'done') return CHANGES_PLACEHOLDER
   if (thread.phase === 'awaiting-brief') return BRIEF_PLACEHOLDER
   if (thread.phase === 'paused') return restingOnSuccess(thread) ? CHANGES_PLACEHOLDER : PAUSED_PLACEHOLDER
@@ -154,7 +155,7 @@ export function dockLine(thread: ThreadState, elapsedS: number): string {
   if (thread.phase === 'needs-you') return 'Waiting for your answer'
   if (!turnActive(thread, true)) {
     if (thread.blockedBy) return 'Blocked. Tell me what changed below'
-    return thread.verified || thread.partial ? 'Done. Ask for changes below' : 'Not finished. Reply below to carry on'
+    return verifiedLine(thread) || (thread.partial ? 'Done. Ask for changes below' : 'Not finished. Reply below to carry on')
   }
   return runHeaderLabel(thread, elapsedS)
 }

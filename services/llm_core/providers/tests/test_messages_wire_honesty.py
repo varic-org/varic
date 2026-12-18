@@ -20,12 +20,18 @@ import httpx
 
 from llm_core import vendor_complete as vc
 from llm_core import vendor_tools as vt
+from llm_core.providers import resend
 from llm_core.providers.base import VendorRefused
 from llm_core.runtime import scrub
 
 _LOCAL = 'http://127.0.0.1:8080'
 TOOLS = [{'name': 'read_file', 'description': 'Read a file.', 'input_schema': {'type': 'object'}}]
 SCHEMA = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}}}
+
+
+def setUpModule():
+    # Resends here would wait the real backoff; what is resent is `test_resend`'s.
+    unittest.enterModuleContext(mock.patch.object(resend, 'BACKOFF_S', (0, 0)))
 
 
 def _server(status=200, json=None, text=None):

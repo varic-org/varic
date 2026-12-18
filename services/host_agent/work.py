@@ -28,7 +28,11 @@ FRESH_S = 0.5
 RESULT_TRY_S = 9 * 60
 RESULT_BACKOFF_S = (2, 5, 10, 20, 30, 60)
 
-BOX_CONTAINER = re.compile(r'^varic-(setup-\d+-\d+|agent-.+|relay|relay-net)$')
+#: `varic-setup-p1-w5` is a setup's box with Docker (`vm_run`): one a restart left running held
+#: its memory, so the next setup found no room and fell back to the cage (live 2026-12-18).
+BOX_CONTAINER = re.compile(
+    r'^varic-(setup-\d+-\d+|setup-p[a-z0-9-]+-w\d+|agent-.+|relay|relay-net)$'
+)
 
 
 class _Pipe:

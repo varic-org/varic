@@ -144,7 +144,11 @@ def _setup_box() -> str:
     """What setup runs in here (`vm_run.choose`): a VM, a Sysbox container, or the cage."""
     from setup_engine import vm_run
 
-    box = vm_run.choose(vm_run.probe())
+    # What the worker can run, not what is free this minute: other setups' boxes left out.
+    facts = {
+        k: v for k, v in vm_run.probe().items() if k in ('os', 'kvm', 'lima', 'runtimes', 'mem')
+    }
+    box = vm_run.choose(facts)
     return {'Lima': 'vm (lima)', 'Sysbox': 'container with docker (sysbox)'}.get(
         type(box).__name__, 'cage (no VM or Sysbox here)'
     )

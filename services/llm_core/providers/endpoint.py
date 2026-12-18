@@ -12,6 +12,7 @@ box; only the URL's value differs.
 from ..catalog.model_catalog_gen import ENDPOINT_PREFIX
 from . import wire_chat, wire_messages
 from .base import NO_SERVER_CONNECTED, VendorRefused, _base_url, remember_server, server_facts
+from .openrouter import cache_breakpoints
 
 
 def _wire_model(model):
@@ -144,6 +145,13 @@ def _missing_route(exc):
     return getattr(exc, 'status', None) in (404, 405)
 
 
+def _cache(url, model):
+    """Prompt-cache markers for this call: none, unless the "server" is the OpenRouter gateway
+    and the model one it passes them through for. Every other server here is one a user runs,
+    and a marker it does not know is a 400 (Groq: `property 'cache_control' is unsupported`)."""
+    return cache_breakpoints('endpoint', url, _wire_model(model))
+
+
 def _complete_endpoint(
     model,
     api_key,
@@ -181,6 +189,7 @@ def _complete_endpoint(
                 reasoning_effort=reasoning,
                 extra=_with(extra, more),
                 stream=stream,
+                cache=_cache(url, model),
             )),
         )  # fmt: skip
 
@@ -202,10 +211,9 @@ def _complete_endpoint(
                 timeout,
                 transport,
                 json_schema,
-                # NO PROMPT-CACHE BREAKPOINTS ON THIS WIRE. `cache_control` is an Anthropic
-                # extension, and this vendor is every server a user might run. Groq answers a
-                # request carrying it with `400 property 'cache_control' is unsupported`.
-                cache=False,
+                # The Messages breakpoints are Claude's: placed only where `_cache` says the
+                # gateway takes the automatic one, never on a server a user runs.
+                cache='auto' in _cache(url, model),
                 extra=_with(extra, more),
                 stream=stream,
             )),
@@ -257,6 +265,7 @@ def _round_endpoint(
                 reasoning_effort=reasoning,
                 extra=_with(extra, more),
                 stream=stream,
+                cache=_cache(url, model),
             )),
         )  # fmt: skip
 
@@ -278,7 +287,7 @@ def _round_endpoint(
                 max_tokens,
                 timeout,
                 transport,
-                cache=False,  # as above — the breakpoints are Anthropic's, the servers are not
+                cache='auto' in _cache(url, model),  # as above
                 extra=_with(extra, more),
                 stream=stream,
             )),

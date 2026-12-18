@@ -15,6 +15,7 @@ import logging
 import os
 import re
 
+from ...budget import CEILING
 from ...runtime.scrub import _TOKEN_RE, AuthoredRefusal
 
 _log = logging.getLogger('orchestrator.agent_sdk')
@@ -381,11 +382,22 @@ def _sdk_env(oauth_token=None, auth_mode='subscription') -> dict:
       ANTHROPIC_API_KEY and everything outside `_API_KEY_PASSTHROUGH` blanked, so
       the box's own key and any ambient login can never pay for a project's run.
 
-    Never log the token."""
+    Never log the token.
+
+    Every branch caps the CLI's `max_tokens` at `budget.CEILING`, Varic's own loops' ceiling:
+    left alone CLI 2.1.314 asks for 128,000 on Sonnet 5.5 and Opus 5.5 (measured 2026-12-18).
+    The CLI keeps a thinking budget under it (`min(budget, max_tokens - 1)`)."""
     if isinstance(oauth_token, ApiKey):
-        return _api_key_env(oauth_token)
-    if getattr(oauth_token, 'config_dir', ''):
-        return _sandboxed_env(oauth_token)
+        env = _api_key_env(oauth_token)
+    elif getattr(oauth_token, 'config_dir', ''):
+        env = _sandboxed_env(oauth_token)
+    else:
+        env = _ambient_env(oauth_token, auth_mode)
+    env['CLAUDE_CODE_MAX_OUTPUT_TOKENS'] = str(CEILING)
+    return env
+
+
+def _ambient_env(oauth_token, auth_mode) -> dict:
     env = {k: ('' if _sealed(k) else v) for k, v in os.environ.items()}
     if auth_mode != 'subscription':
         env['ANTHROPIC_API_KEY'] = str(oauth_token or '')

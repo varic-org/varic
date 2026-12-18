@@ -415,7 +415,8 @@ class SweepTests(unittest.TestCase):
         from host_agent import work
 
         names = ['a1 varic-setup-3-12', 'a2 varic-agent-w9', 'a3 varic-relay-net',
-                 'b1 varic-backend-1', 'b2 varic-db-1', 'b3 hestia']  # fmt: skip
+                 'a4 varic-setup-p1-w5', 'b1 varic-backend-1', 'b2 varic-db-1', 'b3 hestia',
+                 'b4 varic-tpl-p1-w3']  # fmt: skip
         listed = '\n'.join(names)
         calls = []
 
@@ -427,7 +428,7 @@ class SweepTests(unittest.TestCase):
         with mock.patch.object(work.subprocess, 'run', side_effect=run):
             work.sweep(cfg, mock.Mock(bin='docker'))
         removed = [c[-1] for c in calls if c[1] == 'rm']
-        self.assertEqual(removed, ['a1', 'a2', 'a3'])
+        self.assertEqual(removed, ['a1', 'a2', 'a3', 'a4'])
         self.assertTrue(all('--volumes' in c for c in calls if c[1] == 'rm'))
 
 

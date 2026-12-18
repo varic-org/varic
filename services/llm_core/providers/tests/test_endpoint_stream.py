@@ -19,7 +19,7 @@ import httpx
 from credentials_core.checks import fake_servers_harness as fake
 from llm_core import vendor_complete as vc
 from llm_core import vendor_tools as vt
-from llm_core.providers import base, sse, target
+from llm_core.providers import base, resend, sse, target
 
 HOST = 'http://127.0.0.1:8080'
 MODEL = 'endpoint/qwen3:8b'
@@ -35,9 +35,12 @@ class _Server(unittest.TestCase):
         os.environ.pop('VARIC_ENDPOINT_BASE_URL', None)
         base._SERVER_FACTS.clear()
         self.addCleanup(base._SERVER_FACTS.clear)
-        idle = mock.patch.object(sse, 'IDLE_S', 0.4)
-        idle.start()
-        self.addCleanup(idle.stop)
+        for patcher in (
+            mock.patch.object(sse, 'IDLE_S', 0.4),
+            mock.patch.object(resend, 'BACKOFF_S', (0.01, 0.01)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def serve(self, server, wire='messages'):
         target.resolve('endpoint', '', base_url=HOST, execution_mode='local', wire=wire)

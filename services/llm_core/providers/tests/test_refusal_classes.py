@@ -12,11 +12,12 @@ Run: cd services && python3 -m unittest llm_core.providers.tests.test_refusal_cl
 """
 
 import unittest
+from unittest import mock
 
 import httpx
 
 from llm_core import vendor_tools as vt
-from llm_core.providers import base
+from llm_core.providers import base, resend
 
 TOOLS = [{'name': 'read_file', 'description': 'Read.', 'input_schema': {'type': 'object'}}]
 KEY = 'sk-proj-THISISTHEKEYTHATWASSPENT1234'
@@ -26,6 +27,11 @@ HOST = 'http://127.0.0.1:8099'
 _OPENAI = lambda m, **k: {'error': {'message': m, **k}}  # noqa: E731
 _GOOGLE = lambda m, **k: {'error': {'code': 0, 'message': m, **k}}  # noqa: E731
 _ANTHROPIC = lambda m, **k: {'type': 'error', 'error': {'message': m, **k}}  # noqa: E731
+
+
+def setUpModule():
+    # Resends here would wait the real backoff; what is resent is `test_resend`'s.
+    unittest.enterModuleContext(mock.patch.object(resend, 'BACKOFF_S', (0, 0)))
 
 
 def _refused(provider, status, body, base_url=None, text=None):

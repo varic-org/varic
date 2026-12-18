@@ -17,11 +17,14 @@ after every start (`guard`), because a commit does not carry kernel state.
 
 from __future__ import annotations
 
+import logging
 import shlex
 import subprocess
 import time
 
-from setup_engine.vm_template import EGRESS_SH, VmError
+from setup_engine.vm_template import EGRESS_SH, Size, VmError, _mb
+
+log = logging.getLogger(__name__)
 
 RUNTIME = 'sysbox-runc'
 #: Varic's own box image, built on the worker from this text the first time (~30 s): Ubuntu LTS
@@ -37,14 +40,26 @@ CMD ["dockerd"]
 """
 #: Templates are images; this tag keeps a template's name a plain name.
 TAG = ':latest'
+#: On a template: the most memory its setup held at once, in MB, from the box's own cgroup (a
+#: Sysbox box has its own cgroup namespace, so its root is the box; kernel 5.19+).
+PEAK_LABEL = 'varic.peak_mb'
+PEAK_SH = 'cat /sys/fs/cgroup/memory.peak 2>/dev/null || :'
+
+
+#: MB the box holds (its own disk and its inner Docker's), then MB free on the disk under it.
+ROOM_SH = (
+    "du -sxm / /var/lib/docker 2>/dev/null | awk '{s+=$1} END {print s+0}'; "
+    "df -Pm /var/lib/docker | awk 'NR==2 {print $4}'"
+)
 
 
 class Sysbox:
-    def __init__(self, *, docker: str = 'docker', prefix=(), memory_gb: int = 12, cpus: int = 4):
+    KIND = 'sysbox'
+
+    def __init__(self, *, docker: str = 'docker', prefix=(), size: Size | None = None):
         self.docker = docker
         self.prefix = list(prefix)
-        self.memory_gb = memory_gb
-        self.cpus = cpus
+        self.size = size or Size()
 
     def _argv(self, args) -> list:
         argv = [self.docker, *args]
@@ -93,7 +108,7 @@ class Sysbox:
             self._image()
         self._run(
             'run', '-d', '--init', f'--runtime={RUNTIME}', '--name', name, '--hostname', name,
-            f'--memory={self.memory_gb}g', f'--cpus={self.cpus}', image or IMAGE,
+            f'--memory={self.size.memory_gb}g', f'--cpus={self.size.cpus}', image or IMAGE,
             timeout=300,
         )  # fmt: skip
         try:
@@ -117,9 +132,44 @@ class Sysbox:
         self._run('exec', '-i', name, 'sh', '-s', stdin=EGRESS_SH, timeout=120)
 
     def save(self, vm: str, template: str) -> None:
-        """Stop the verified box and keep it, inner images and volumes too, as `template`."""
+        """Stop the verified box and keep it, inner images and volumes too, as `template`,
+        labelled with the most memory the setup used."""
+        try:
+            peak = _mb(self._run('exec', vm, 'sh', '-c', PEAK_SH, timeout=60))
+        except VmError as exc:
+            log.warning('%s', exc)
+            peak = 0
         self._run('stop', vm, timeout=300)
-        self._run('commit', vm, template + TAG, timeout=1800)
+        label = ['--change', f'LABEL {PEAK_LABEL}={peak}'] if peak else []
+        self._run('commit', *label, vm, template + TAG, timeout=1800)
+
+    def room(self, vm: str) -> tuple[int, int]:
+        """(MB a save of `vm` needs, MB free where it goes). The box's inner Docker data sits
+        on the worker's own disk, so the box's `df` is the worker's; a commit copies that data
+        once more and writes the layer, so twice what the box holds, plus 2 GB."""
+        out = self._run('exec', vm, 'sh', '-c', ROOM_SH, timeout=300).split()
+        used, free = int(out[0]), int(out[1])
+        return 2 * used + 2048, free
+
+    def size_mb(self, template: str) -> int:
+        out = self._run('image', 'inspect', '--format', '{{.Size}}', template + TAG, timeout=60)
+        return int(out.strip() or 0) >> 20
+
+    def peak_mb(self, prefix: str) -> int:
+        """The recorded peak of the template whose name starts with `prefix`, 0 with none."""
+        images = self._run('images', '--format', '{{.Repository}}', timeout=60).split()
+        for name in sorted(n for n in images if n.startswith(prefix)):
+            fmt = f'{{{{index .Config.Labels "{PEAK_LABEL}"}}}}'
+            out = self._run('image', 'inspect', '--format', fmt, name + TAG, timeout=60)
+            return _mb(out, scale=1)
+        return 0
+
+    def forget_peak(self, template: str) -> None:
+        """Clear a template's peak (a box sized from it ran out of memory): a new image with the
+        label emptied, layers shared, under the same name."""
+        ref = template + TAG
+        self._run('build', '-q', '-t', ref, '-', stdin=f'FROM {ref}\nLABEL {PEAK_LABEL}=""\n',
+                  timeout=300)  # fmt: skip
 
     def copy(self, template: str, name: str) -> None:
         self.create(name, image=template + TAG)

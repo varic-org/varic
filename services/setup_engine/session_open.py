@@ -6,6 +6,7 @@ seam tests replace (nothing below it spends a model)."""
 from __future__ import annotations
 
 from setup_engine.agent_prompt import SYSTEM
+from setup_engine.agent_prompt_vm import system_box
 from setup_engine.llm import NO_MODEL, PlannerUnavailable
 
 #: The catalog reads (list_files/read_file/grep_code) one message may make.
@@ -15,6 +16,12 @@ _CAP_MESSAGE = (
     'You have used all your reads for this message. Carry on with what you have seen, and '
     'when you finish, write the runbook and the setup-result block.'
 )
+
+
+def system_for(shell) -> str:
+    """A worker's throwaway box gets its own instructions; this computer and a cage the rest."""
+    plane = getattr(getattr(shell, 'machine', None), 'plane', '')
+    return system_box() if plane == 'vm' else SYSTEM
 
 
 def open_session(
@@ -50,7 +57,7 @@ def open_session(
         from llm_core.harnesses.claude.session import ClaudeSession
 
         return ClaudeSession(
-            system=SYSTEM,
+            system=system_for(shell),
             model=model,
             tool_call_cap=READ_CAP,
             cap_message=_CAP_MESSAGE,
@@ -100,7 +107,7 @@ def open_session(
         )
     return RunnerSession(
         runner_for=runner_for,
-        system=SYSTEM,
+        system=system_for(shell),
         model=model,
         tool_call_cap=READ_CAP,
         cap_message=_CAP_MESSAGE,

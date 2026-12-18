@@ -16,7 +16,7 @@ import unittest
 from setup_engine import vm_run
 from setup_engine.cage import BoxFault
 from setup_engine.vm_sysbox import DOCKERFILE, IMAGE, RUNTIME, Sysbox
-from setup_engine.vm_template import VmError
+from setup_engine.vm_template import Size, VmError
 
 FAKE = textwrap.dedent(
     """\
@@ -27,6 +27,7 @@ FAKE = textwrap.dedent(
     stdin = '' if sys.stdin.isatty() else sys.stdin.read()
     open(log, 'a').write(json.dumps({'args': args, 'stdin': stdin[:4000]}) + '\\n')
     st = json.load(open(db)) if os.path.exists(db) else {'boxes': {}, 'images': []}
+    labels = st.setdefault('labels', {})
     def save(): json.dump(st, open(db, 'w'))
     cmd, rest = args[0], args[1:]
     if cmd == 'ps':
@@ -37,8 +38,13 @@ FAKE = textwrap.dedent(
         elif rest and not rest[0].startswith('-'):
             print('\\n'.join(i.split(':')[1] for i in st['images'] if i.split(':')[0] == rest[0]))
         else: print('\\n'.join(i.split(':')[0] for i in st['images']))
+    elif cmd == 'image':
+        print(labels.get(rest[-1], '<no value>'))
     elif cmd == 'build':
-        st['images'].append(rest[rest.index('-t') + 1]); save()
+        ref = rest[rest.index('-t') + 1]
+        if ref not in st['images']: st['images'].append(ref)
+        if 'peak_mb=""' in stdin: labels[ref] = ''
+        save()
     elif cmd == 'run':
         name = rest[rest.index('--name') + 1]
         if rest[-1] not in st['images']: sys.exit('no such image')
@@ -47,10 +53,13 @@ FAKE = textwrap.dedent(
         st['boxes'][name] = 'running'; save()
     elif cmd == 'exec':
         if os.environ.get('FAKE_NO_DOCKERD') and 'info' in rest: sys.exit('no dockerd')
+        if 'memory.peak' in rest[-1]: print(os.environ.get('FAKE_PEAK', ''))
     elif cmd == 'stop':
         st['boxes'][rest[0]] = 'exited'; save()
     elif cmd == 'commit':
-        st['images'].append(rest[1]); save()
+        st['images'].append(rest[-1])
+        if rest[0] == '--change': labels[rest[-1]] = rest[1].split('=', 1)[1]
+        save()
     elif cmd == 'rm':
         st['boxes'].pop(rest[-1], None); save()
     elif cmd == 'rmi':
@@ -70,7 +79,7 @@ class SysboxTest(unittest.TestCase):
         os.chmod(self.bin, 0o755)
         self.log = os.path.join(self.d, 'log')
         os.environ.update(FAKE_DB=os.path.join(self.d, 'db'), FAKE_LOG=self.log)
-        for flag in ('FAKE_NO_DOCKERD', 'FAKE_RUN_FAILS'):
+        for flag in ('FAKE_NO_DOCKERD', 'FAKE_RUN_FAILS', 'FAKE_PEAK'):
             os.environ.pop(flag, None)
             self.addCleanup(os.environ.pop, flag, None)
         self.box = Sysbox(docker=self.bin)
@@ -161,6 +170,63 @@ class SysboxTest(unittest.TestCase):
         s.machine(repo)
         s.finish(verified=False)
         self.assertEqual(self.ours(), ['varic-setup-p4-w77', 'varic-setup-p41-w1'])
+
+    def run_setup(self, box, work, *, verified, oom=False):
+        repo = os.path.join(self.d, f'repo{work}')
+        os.makedirs(repo, exist_ok=True)
+        s = vm_run.SetupVm(box, project_id=5, work_id=work)
+        s.machine(repo).oom = oom
+        return s.finish(verified=verified)
+
+    def test_create_runs_at_its_size(self):
+        Sysbox(docker=self.bin, size=Size(cpus=3, memory_gb=12)).create('varic-setup-p1-w1')
+        run = next(c['args'] for c in self.calls() if c['args'][0] == 'run')
+        self.assertIn('--memory=12g', run)
+        self.assertIn('--cpus=3', run)
+
+    def test_a_verified_setup_labels_its_template_with_its_peak(self):
+        os.environ['FAKE_PEAK'] = str(5 << 30)
+        self.run_setup(self.box, 1, verified=True)
+        self.assertEqual(self.box.peak_mb('varic-tpl-p5-w'), 5120)
+        self.assertEqual(self.box.peak_mb('varic-tpl-p6-w'), 0)
+
+    def test_no_peak_from_the_kernel_leaves_no_label(self):
+        self.run_setup(self.box, 1, verified=True)
+        commit = next(c['args'] for c in self.calls() if c['args'][0] == 'commit')
+        self.assertNotIn('--change', commit)
+        self.assertEqual(self.box.peak_mb('varic-tpl-p5-w'), 0)
+
+    def facts(self, **more):
+        return {'os': 'Linux', 'runtimes': f'runc,{RUNTIME},', 'mem': str(31 << 30),
+                'cores': '8', **more}  # fmt: skip
+
+    def chosen(self, **more):
+        """`vm_run.choose` on this worker, its `docker` the fake."""
+        path = os.environ['PATH']
+        self.addCleanup(os.environ.__setitem__, 'PATH', path)
+        os.environ['PATH'] = f'{self.d}{os.pathsep}{path}'
+        return vm_run.choose(self.facts(**more), project_id=5)
+
+    def test_the_next_box_is_sized_from_the_last_peak(self):
+        self.assertEqual(self.chosen().size.memory_gb, 28)  # no record: the worker's rule
+        os.environ['FAKE_PEAK'] = str(5 << 30)
+        self.run_setup(self.box, 1, verified=True)
+        self.assertEqual(self.chosen().size.memory_gb, 9)  # 5 GB x 1.5, rounded up, + 1
+
+    def test_a_learned_box_that_ran_out_of_memory_forgets_the_peak(self):
+        os.environ['FAKE_PEAK'] = str(5 << 30)
+        self.run_setup(self.box, 1, verified=True)
+        learned = self.chosen()
+        self.assertTrue(learned.learned)
+        self.run_setup(learned, 2, verified=False, oom=True)
+        self.assertEqual(self.box.peak_mb('varic-tpl-p5-w'), 0)
+        self.assertEqual(self.chosen().size.memory_gb, 28)
+
+    def test_a_box_that_ran_out_at_the_workers_size_keeps_the_peak(self):
+        os.environ['FAKE_PEAK'] = str(5 << 30)
+        self.run_setup(self.box, 1, verified=True)
+        self.run_setup(self.chosen(), 2, verified=False, oom=False)
+        self.assertEqual(self.box.peak_mb('varic-tpl-p5-w'), 5120)
 
 
 if __name__ == '__main__':
