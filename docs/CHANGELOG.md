@@ -15,8 +15,33 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 1.0.22 — 2026-12-18
+
+Repo setup that finishes on its own, current model lists and cleaner Slack replies
+
+### Added
+- Work installs pre-commit for repositories whose git hooks run it. A box without it gets a
+  pinned, checksum-verified copy, so the AI's commits pass the repo's hooks.
+
 ### Changed
-- A server update removes older releases' images before it checks the disk. It keeps the running release and the one before it, so rollback still works; each release used to leave 2–3 GB behind.
+- Repo setup finishes on its own once verified. With no question open it saves the project's
+  template and closes; it turns green only when every web frontend it found has loaded.
+- The setup box is sized from the worker's memory and the last run's peak. Dropped or cut-short
+  model answers are retried, and prompts are cached on OpenRouter.
+- Model lists carry each vendor's current models. Saved choices move to the same-tier successor,
+  and the defaults are Claude Opus 5.5, GPT-6.2 Sol and Gemini 4 Hydrogen.
+- Slack replies no longer name the agent. Data comes as files, tables as tables.
+- A server update removes older releases' images before it checks the disk. It keeps the
+  running release and the one before it, so rollback still works; each release used to leave
+  2–3 GB behind.
+- Production releases are faster on slow networks.
+
+### Fixed
+- Setup no longer hits the spend cap by mistake. Spend is the real spend.
+- Sysbox starts on Ubuntu 25.04 and later. A new setup clears its project's leftover setup
+  boxes.
+- A template saves on a full disk: the project's old templates are deleted first. A build
+  killed for memory is reported as that.
 
 ## 1.0.21 — 2026-12-17
 
