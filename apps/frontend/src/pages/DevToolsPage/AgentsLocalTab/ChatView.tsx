@@ -32,6 +32,8 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
   const [turns, setTurns] = useState(() => peek<AgentTurn[]>(key) ?? null)
   const [waiting, setWaiting] = useState<AgentMessage[]>([])
   const [error, setError] = useState('')
+  // An action's failure (stop, retry, take back) is kept apart from the chat's load error, which every poll clears.
+  const [failed, setFailed] = useState('')
   const request = useRef(0)
   const load = useCallback(async () => {
     const version = ++request.current
@@ -50,7 +52,7 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
     return () => window.clearInterval(timer)
   }, [busy, load])
   const act = async (fn: () => Promise<unknown>, failure: string) => {
-    try { await fn(); await load(); onRefresh() } catch (e) { setError(extractError(e, failure)) }
+    try { setFailed(''); await fn(); await load(); onRefresh() } catch (e) { setFailed(extractError(e, failure)) }
   }
   const send = async (message: string) => {
     if (running) {
@@ -96,11 +98,12 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
     <Box flex="1" minH="0" overflowY="auto" px="32px" pt="20px" pb="12px">
       {error && <Flex gap="8px" align="center" mb="12px"><Text color="danger.solid" role="alert" fontSize="13px">{error}</Text>
         <Button size="sm" variant="ghost" onClick={() => void load()}>Try again</Button></Flex>}
+      {failed && <Text mb="12px" color="danger.solid" role="alert" fontSize="13px">{failed}</Text>}
       {turns === null && !error ? <Text color="fg.muted">Loading chat…</Text>
         : turns && <ChatThread turns={turns} agent={agent} agentName={agent.name}
           onRetryWith={(t, model) => void act(async () => { await turn.update({ model }); await service.startTurn(agent.id, t.prompt, session, { ...turn.value, model }) }, 'Could not retry the task.')} onNew={onNew} focusTurn={focusTurn}
           onTrigger={onTrigger} onRetry={id => void act(() => service.retryTurn(id), 'Could not retry the task.')}
-          onSettled={() => { void load(); onRefresh() }} onCancel={id => void act(() => service.cancelTurn(id), 'Could not stop it.')}
+          onSettled={() => { void load(); onRefresh() }} onCancel={id => act(() => service.cancelTurn(id), 'Could not stop it.')}
           waiting={waiting} onTakeBack={id => void act(() => service.takeBack(id), 'Could not take it back.')} />}
     </Box>
     <Box px="32px" pb="18px">

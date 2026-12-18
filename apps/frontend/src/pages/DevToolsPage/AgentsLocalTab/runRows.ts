@@ -28,6 +28,7 @@ export interface RunRow {
   costTip: string
   started_at: string | null
   ended_at: string | null
+  stopping?: boolean
 }
 
 export type RunFilter = 'all' | 'failed' | 'trigger'
@@ -74,7 +75,7 @@ export function runRows(turns: AgentTurn[], triggers: AgentTrigger[] | null, rec
       trigger: t.source === 'trigger' || t.origin === 'proactive', outcome: outcome(t),
       input: u.input ?? null, output: u.output ?? null,
       cachedPct: u.cached !== undefined && u.input ? Math.round(u.cached / u.input * 100) : null,
-      ...priced(t, byTurn.get(t.id)), started_at: t.started_at, ended_at: t.ended_at }
+      ...priced(t, byTurn.get(t.id)), started_at: t.started_at, ended_at: t.ended_at, stopping: t.stopping }
   })
 }
 

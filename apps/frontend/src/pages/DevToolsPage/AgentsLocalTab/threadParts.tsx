@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
-import { AtSign, Check, Clock, Terminal, X, Zap } from '@varic/ui/icons'
+import { AtSign, Check, Clock, Square, Terminal, X, Zap } from '@varic/ui/icons'
 import type { AgentSession, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { proactiveLabel } from './proactiveSchedule'
@@ -33,6 +34,17 @@ export function StatusChip({ tone, children }: { tone: keyof typeof TONES; child
     : tone === 'queued' ? <Clock size={13} /> : <X size={13} />
   return <Flex as="span" align="center" gap="6px" h="22px" px="9px" borderRadius="full" borderWidth="1px"
     fontSize="12px" fontWeight={600} flexShrink={0} color="fg.default" {...look}><Flex as="span" color={color}>{icon}</Flex>{children}</Flex>
+}
+
+/** Stop for a run: Stopping… from the click until the run ends; `stopping` is the server saying a stop is on its way. */
+export function StopButton({ stopping, onStop }: { stopping?: boolean; onStop: () => Promise<unknown> | void }) {
+  const [asked, setAsked] = useState(false)
+  const busy = asked || !!stopping
+  const stop = async () => { setAsked(true); try { await onStop() } finally { setAsked(false) } }
+  return <>
+    <Button size="sm" variant="outline" loading={busy} loadingText="Stopping…" disabled={busy} onClick={() => void stop()}><Square size={12} />Stop</Button>
+    <Text srOnly role="status">{busy ? 'Stopping' : ''}</Text>
+  </>
 }
 
 export function SourceChip({ icon, children }: { icon?: ReactNode; children: ReactNode }) {

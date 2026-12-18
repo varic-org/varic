@@ -2,7 +2,7 @@ import { onBox } from '../../../services/agentsLocalService'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
-import { ChevronDown, ChevronRight, Folder, Plus, Square, X } from '@varic/ui/icons'
+import { ChevronDown, ChevronRight, Folder, Plus, X } from '@varic/ui/icons'
 import type { AgentMessage, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
 import { StepRow } from './StepRow'
 import { elapsed, pairSteps, stepCount } from './turnPresentation'
@@ -12,7 +12,7 @@ import { CopyButton } from './CopyButton'
 import { AnswerMarkdown } from '../ChatTab/AnswerMarkdown'
 import { TurnFailure } from './TurnFailure'
 import { ApprovalCards } from './ApprovalCards'
-import { Bubble, Reply, StatusChip, UserMessage } from './threadParts'
+import { Bubble, Reply, StatusChip, StopButton, UserMessage } from './threadParts'
 import { EFFORTS, permissionLabel } from './agentOptions'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 
@@ -30,7 +30,7 @@ interface TurnBlockProps {
   onRetryWith: (turn: AgentTurn, model: string) => void
   turn: AgentTurn
   onSettled: () => void
-  onCancel: (id: number) => void
+  onCancel: (id: number) => Promise<unknown> | void
   onRetry: (id: number) => void
   onTrigger: (id: number) => void
   superseded?: boolean
@@ -74,7 +74,7 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onCan
         {!!current.usage?.input && <Text fontFamily="mono" fontSize="12px" color="fg.subtle" title="Tokens this reply used">{usageLabel(current.usage)}</Text>}
         {!active && work.length > 0 && <Fold open={open} onClick={() => setOpen(o => !o)}>{`${open ? 'Hide' : 'Show'} ${stepCount(work.length)}`}</Fold>}
         {!readOnly && <Flex ml="auto" gap="4px">
-          {active && <Button size="sm" variant="outline" onClick={() => onCancel(current.id)}><Square size={12} />Stop</Button>}
+          {active && <StopButton stopping={!!(current.stopping || turn.stopping)} onStop={() => onCancel(current.id)} />}
         </Flex>}
       </Flex>
       {error && <Text role="alert" color="danger.solid">{error}</Text>}

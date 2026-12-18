@@ -446,7 +446,7 @@ def delete_chat(request, agent_id: int, session: int):
 def list_turns(request, agent_id: int, session: int | None = None, limit: int | None = None,
                before: int | None = None):  # fmt: skip
     """Newest first. `limit` pages it, `before` (a turn id) asks for the turns older than that one."""
-    turns = _agent(request, agent_id).turns.prefetch_related('events').order_by('-id')
+    turns = _agent(request, agent_id).turns.select_related('work').prefetch_related('events').order_by('-id')  # fmt: skip
     if session is not None:
         turns = turns.filter(session=session)
     if before is not None:

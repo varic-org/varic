@@ -164,10 +164,16 @@ class CloudAgentTests(AgentCase):
         inbox = self.beat(work_id, 2)['inbox']
         self.assertEqual((inbox[0]['approval'], inbox[0]['always']), ('a1', True))
         self.assertEqual(self.beat(work_id, 3, ack=inbox[0]['id'])['inbox'], [])
-        self.post(f'/api/agents/turns/{started["turn_id"]}/cancel/')
+        turn = f'/api/agents/turns/{started["turn_id"]}/'
+        self.assertFalse(self.client.get(turn).json()['stopping'])
+        stopped = self.post(turn + 'cancel/').json()
+        self.assertEqual((stopped['status'], stopped['stopping']), ('running', True))
+        listed = self.client.get(f'/api/agents/{self.agent["id"]}/turns/').json()
+        self.assertTrue(listed[0]['stopping'], 'every view says so')
         self.assertTrue(self.beat(work_id, 4)['cancel'])
         self.finish(work_id, status='cancelled', final='')
         self.assertEqual(AgentTurn.objects.get(pk=started['turn_id']).status, 'cancelled')
+        self.assertFalse(self.client.get(turn).json()['stopping'])
 
     def test_no_live_box_is_refused_by_name(self):
         self.box.last_seen_at = None

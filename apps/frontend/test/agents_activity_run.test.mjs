@@ -75,12 +75,13 @@ test('a running run’s detail has Stop, which stops that run', async () => {
     '../triggerPresentation': { stamp: () => '' },
     '../UsageView/format': { compact: String, cost: String },
     '../../../../components/ModelPicker/gateway': { modelIdLabel: m => m },
+    '../threadParts': await load(`${DIR}threadParts.tsx`),
   })
   const stopped = []
   const props = run => ({ agent, turn: run, row: { id: run.id, status: run.status, by: 'you', outcome: 'go', input: null, output: null, cachedPct: null, cost: null },
     onBack() {}, onChat() {}, onSettled() {}, onCancel: id => stopped.push(id), onRetry() {}, onRetryWith() {}, onTrigger() {} })
-  const stop = tree => all(tree, 'Button').find(b => text(b) === 'Stop')
-  stop(mount(RunDetail, props(turn(7, 'running'))).tree).props.onClick()
+  const stop = tree => all(tree, 'StopButton')[0]
+  stop(mount(RunDetail, props(turn(7, 'running'))).tree).props.onStop()
   assert.deepEqual(stopped, [7])
   assert.equal(stop(mount(RunDetail, props(turn(7, 'done'))).tree), undefined, 'a finished run has none')
 })

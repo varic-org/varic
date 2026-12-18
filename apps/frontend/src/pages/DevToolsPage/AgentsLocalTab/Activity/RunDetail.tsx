@@ -17,7 +17,7 @@ import { AnswerMarkdown } from '../../ChatTab/AnswerMarkdown'
 import { stamp } from '../triggerPresentation'
 import { compact, cost } from '../UsageView/format'
 import { modelIdLabel } from '../../../../components/ModelPicker/gateway'
-import { StatusChip } from '../threadParts'
+import { StatusChip, StopButton } from '../threadParts'
 
 const LABEL = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'fg.muted' } as const
 const WELL = { bg: 'bg.subtle', borderRadius: '10px', px: '14px', py: '12px', fontSize: '14px', lineHeight: '1.55' } as const
@@ -33,7 +33,7 @@ interface RunDetailProps {
   onBack: () => void
   onChat: (session: number) => void
   onSettled: () => void
-  onCancel: (id: number) => void
+  onCancel: (id: number) => Promise<unknown> | void
   onRetry: (id: number) => Promise<unknown> | void
   onRetryWith: (turn: AgentTurn, model: string) => Promise<unknown> | void
   onTrigger: (id: number) => void
@@ -62,7 +62,7 @@ export function RunDetail({ agent, turn, row, onBack, onChat, onSettled, onCance
       <Flex align="center" gap="10px" mt="10px">
         <Text as="h2" ref={heading} tabIndex={-1} outline="none" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" flex="1" minW="0" truncate title={row.outcome}>{row.outcome}</Text>
         <StatusChip tone={tone}>{tone === 'working' ? 'Working' : tone.charAt(0).toUpperCase() + tone.slice(1)}</StatusChip>
-        {active && <Button size="sm" variant="outline" onClick={() => onCancel(current.id)}>Stop</Button>}
+        {active && <StopButton stopping={!!(current.stopping || turn.stopping)} onStop={() => onCancel(current.id)} />}
         <Button size="sm" variant="outline" onClick={() => onChat(turn.session)}><MessageSquare size={14} />Open chat</Button>
       </Flex>
       <Text fontSize="12.5px" color="fg.muted" mt="6px">{meta}</Text>

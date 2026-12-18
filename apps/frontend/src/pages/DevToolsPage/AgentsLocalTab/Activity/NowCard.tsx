@@ -1,20 +1,19 @@
 // What it is doing right now: the run in progress, its latest steps, any approval it waits on.
 import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, Text } from '@varic/ui'
-import { Square } from '@varic/ui/icons'
 import type { RunRow } from '../runRows'
 import { useTurnSteps } from '../useTurnSteps'
 import { elapsed, pairSteps } from '../turnPresentation'
 import { StepRow } from '../StepRow'
 import { ApprovalCards } from '../ApprovalCards'
-import { StatusChip } from '../threadParts'
+import { StatusChip, StopButton } from '../threadParts'
 import { nowLine } from '../homeRows'
 
 const SHOWN = 4
 /** The newest step is said at most this often, so a busy run doesn't flood a screen reader. */
 const SAY_EVERY = 5000
 
-interface NowCardProps { run: RunRow; onOpen: () => void; onStop: () => void; onSettled: () => void }
+interface NowCardProps { run: RunRow; onOpen: () => void; onStop: () => Promise<unknown> | void; onSettled: () => void }
 
 export function NowCard({ run, onOpen, onStop, onSettled }: NowCardProps) {
   const { steps, error } = useTurnSteps(run.id, onSettled)
@@ -35,7 +34,7 @@ export function NowCard({ run, onOpen, onStop, onSettled }: NowCardProps) {
       <Text fontSize="13px" truncate>Started by {run.by}{run.started_at && <Text as="span" fontSize="12.5px" color="fg.muted"> · {elapsed(run.started_at)}</Text>}</Text>
       <Flex ml="auto" gap="6px">
         <Button size="sm" variant="ghost" color="fg.muted" onClick={onOpen}>Open run</Button>
-        <Button size="sm" variant="outline" onClick={onStop}><Square size={12} />Stop</Button>
+        <StopButton stopping={run.stopping} onStop={onStop} />
       </Flex>
     </Flex>
     {error && <Text role="alert" fontSize="13px" color="danger.solid">{error}</Text>}

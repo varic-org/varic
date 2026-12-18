@@ -113,14 +113,15 @@ def turn_out(t: AgentTurn) -> dict:
     out = {'id': t.id, 'agent_id': t.agent_id, 'session': t.session, 'source': t.source,
            'prompt': t.prompt, 'status': t.status, 'final_text': t.final_text, 'error': t.error,
            'trigger_id': t.trigger_id, 'reply_to': t.reply_to or None, 'origin': t.origin, 'settings': t.settings,
-           'usage': t.usage, 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at)}  # fmt: skip
+           'usage': t.usage, 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at),
+           'stopping': t.status == Status.RUNNING and t.work_id is not None and t.work.cancel_requested}  # fmt: skip
     if len(asked := agents_inbox.asked(t)) > 1:
         out['messages'] = [event_out(e) for e in asked]
     return out
 
 
 def agent_out(a: Agent) -> dict:
-    last = a.turns.order_by('-id').first()
+    last = a.turns.select_related('work').order_by('-id').first()
     here = a.project_id is not None and local_box.runs_here(a.project)  # only a project has one
     folder = local_box.repo_path(a.project) if here else a.workdir if a.project_id is None else ''
     return {'id': a.id, 'workspace_id': a.workspace_id, 'project_id': a.project_id,

@@ -145,6 +145,8 @@ export interface AgentTurn {
    *  model held at its last call and `window` its limit, when the CLI said. Empty while running. */
   usage?: { input?: number; cached?: number; output?: number; cost?: number; model?: string; context?: number; window?: number
     parts?: ContextParts }
+  /** Running, and a stop was asked for: the worker ends it at its next check. */
+  stopping?: boolean
   started_at: string | null
   ended_at: string | null
 }

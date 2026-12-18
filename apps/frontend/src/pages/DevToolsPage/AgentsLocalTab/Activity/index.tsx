@@ -56,7 +56,7 @@ export function ActivityView({ agent, triggers, blocked, runId, onRun, onChat, o
   }
   const actions = {
     onSettled: () => { void reload(); onRefresh() },
-    onCancel: (id: number) => void act(() => service.cancelTurn(id), 'Could not stop it.'),
+    onCancel: (id: number) => act(() => service.cancelTurn(id), 'Could not stop it.'),
     onRetry: (id: number) => retried(() => service.retryTurn(id)),
     onRetryWith: (t: AgentTurn, model: string) => retried(() => service.startTurn(agent.id, t.prompt, t.session, { ...t.settings, model,
       effort: t.settings?.effort ?? agent.effort, tools: t.settings?.tools ?? agent.tools })),
