@@ -41,6 +41,7 @@ test('the outcome is the answer’s first plain line, else what happened', () =>
   assert.equal(said({ status: 'failed', error: 'npm test exit 1\ntrace' }), 'Failed: npm test exit 1')
   assert.equal(said({ status: 'failed' }), 'Failed')
   assert.equal(said({ status: 'running' }), 'Working…')
+  assert.equal(said({ status: 'running', waiting: true }), 'Needs approval')
   assert.equal(said({ status: 'queued' }), 'Queued, waiting to start')
   assert.equal(said({ status: 'cancelled' }), 'Stopped')
   assert.equal(said({ final_text: '' }), 'No answer')

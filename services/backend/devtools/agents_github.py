@@ -67,11 +67,15 @@ def team_meant_for(agent, names) -> bool:
     names is one of its workspace's projects'."""
     if local_box.on_this_computer():
         return True
+    ours = _project_repos(agent.workspace_id)
+    return all(n.lower() in ours for n in names)
+
+
+def _project_repos(workspace_id) -> set[str]:
     from .models import Project
 
-    ours = Project.objects.filter(workspace_id=agent.workspace_id, deleted_at__isnull=True)
-    ours = {r.lower() for r in ours.values_list('github_repo', flat=True) if r}
-    return all(n.lower() in ours for n in names)
+    ours = Project.objects.filter(workspace_id=workspace_id, deleted_at__isnull=True)
+    return {r.lower() for r in ours.values_list('github_repo', flat=True) if r}
 
 
 def check_repos(value) -> list[str]:
@@ -96,7 +100,8 @@ def no_github() -> str:
 
 
 def listed(ctx) -> dict:
-    """What the agent's GitHub reaches, for its repo picker: {connected, repos}."""
+    """What the agent's GitHub reaches, for its repo picker: {connected, repos}. `clones`: the
+    agent gets a copy of it to work in (`team_meant_for`), not only GitHub's API."""
     key = token(ctx)
     if not key:
         return {'connected': False, 'repos': []}
@@ -107,7 +112,9 @@ def listed(ctx) -> dict:
         raise ValueError('Could not reach GitHub to list the repositories. Try again.') from exc
     if resp.status_code != 200:
         raise ValueError(f'GitHub did not list the repositories ({resp.status_code}).')
-    rows = [{'full_name': r['full_name'], 'private': bool(r.get('private'))} for r in resp.json()]
+    ours = None if local_box.on_this_computer() else _project_repos(ctx.workspace.id)
+    rows = [{'full_name': r['full_name'], 'private': bool(r.get('private')),
+             'clones': ours is None or r['full_name'].lower() in ours} for r in resp.json()]  # fmt: skip
     return {'connected': True, 'repos': rows}
 
 

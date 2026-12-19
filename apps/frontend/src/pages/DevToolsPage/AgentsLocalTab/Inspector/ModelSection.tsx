@@ -14,6 +14,7 @@ import { AgentSetup } from '../AgentSetup'
 import type { Setup } from '../AgentSetup'
 import { ENGINE, UNTESTED } from '../agentOptions'
 import { useAgentModelPicker } from '../agentModels'
+import type { AgentPick } from '../agentModels'
 import { agentScope, providersHref } from '../agentScope'
 import { Needs, SMALL, Section } from './parts'
 
@@ -26,9 +27,11 @@ interface ModelSectionProps {
   onCheck: () => void
   onSave: (patch: Partial<AgentInput>) => Promise<boolean>
   prefill?: boolean
+  /** Saves the model `prefill` picked; else `onSave` does. */
+  onPrefill?: (pick: AgentPick) => void
 }
 
-export function ModelSection({ agent, providers, health, setup, checked, onCheck, onSave, prefill }: ModelSectionProps) {
+export function ModelSection({ agent, providers, health, setup, checked, onCheck, onSave, prefill, onPrefill }: ModelSectionProps) {
   const navigate = useNavigate()
   const [reload, setReload] = useState(0)
   const scope = agentScope(agent)
@@ -37,7 +40,7 @@ export function ModelSection({ agent, providers, health, setup, checked, onCheck
   const cloud = onBox()
   const connect = useConnectProvider({ projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, onProviders: () => { setReload(n => n + 1); onCheck() } })
   const picker = useAgentModelPicker({ scope, projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, disabled: !providers, reload, connect,
-    value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onSave(p),
+    value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onSave(p), onPrefill,
     // A model it can run now: a login here and, on this computer, its CLI installed.
     prefill: prefill ? id => !!providers?.some(p => p.id === id && (cloud || health?.harnesses?.[p.harness]?.installed !== false)) : undefined })
   const provider = providers?.find(p => p.id === agent.provider)

@@ -2,12 +2,15 @@
 // Use), it asks its name and "What should it do?", with lines to add. Its model, where it works and
 // runs, what starts it and what it can touch are in the inspector on the right.
 import { useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { Box, Button, Flex, Input, Text, Textarea } from '@varic/ui'
-import { PanelRight, Plus } from '@varic/ui/icons'
+import { PanelRight, Plus, Sparkles } from '@varic/ui/icons'
 import type { AgentInput, LocalAgent } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
 import { EVERY } from './sourceAccess'
 import { INSPECTOR_ID } from './AgentHeader'
+import { AI_PANEL_ID } from './AiCreate'
+import type { FormValues } from './AiCreate/useAiCreate'
 
 export const STARTERS = ['Post the result in #eng.', 'Ask me before pushing, deleting or paying for anything.',
   'Keep it under 10 bullet points.', 'If a step fails, say which one and why.', 'Link every PR or file you used.']
@@ -20,6 +23,23 @@ export const blankAgent = (name: string, projectId: number, workspaceId: number 
   name, instructions: '', model: '', provider: '', project_id: projectId || null, workspace_id: workspaceId ?? null, box_id: null,
   tools: ['read', 'ls', 'find', 'grep'], workdir: '', effort: '', network: true, rules: [], proactive: '', proactive_tz: '', repos: [], sources: EVERY })
 
+const token = (name: string) => `var(--chakra-colors-${name})`
+// Indigo, violet, pink, teal. A wide button shows mostly two opposite sides of the turn, so opposites differ most.
+const HUES = ['brand-solid', 'type-frontend-solid', 'type-gateway-solid', 'type-server-solid', 'brand-solid']
+// The app's one rotation keyframe turns a gradient behind a border-shaped mask, so only the
+// compositor works and the button's own box never changes.
+const RING = {
+  position: 'absolute', inset: '-1px', p: '1.5px', borderRadius: 'inherit', overflow: 'hidden', pointerEvents: 'none', transition: 'opacity 0.15s',
+  maskImage: 'linear-gradient(black, black), linear-gradient(black, black)', maskClip: 'content-box, border-box', maskComposite: 'exclude',
+  _before: { content: '""', position: 'absolute', top: '50%', left: '50%', w: '200px', h: '200px', m: '-100px', borderRadius: 'full',
+    bgImage: `conic-gradient(${HUES.map(token).join(', ')})` },
+} as const
+
+/** The moving gradient border of Create via AI; still and softer while its panel is open. */
+const GradientRing = ({ open }: { open: boolean }) => <Box as="span" aria-hidden="true" {...RING} opacity={open ? 0.6 : 1}
+  css={{ '&::before': { animation: `ui-spin 5s linear infinite ${open ? 'paused' : 'running'}` },
+    '@media (prefers-reduced-motion: reduce)': { '&::before': { animation: 'none' } } }} />
+
 interface AgentFormProps {
   agent: LocalAgent
   details: boolean
@@ -27,13 +47,25 @@ interface AgentFormProps {
   /** Saves its name and instructions; `start` also runs it once now. Throws what the server said. */
   onSave: (patch: { name: string; instructions: string }, start: boolean) => Promise<void>
   onCancel: () => void
+  /** Create via AI: its panel, and the button that opens it (focus returns there). `applying`: it is
+   *  filling the setup in, so nothing ends the setup until it is done. */
+  ai?: { open: boolean; applying: boolean; onToggle: () => void; button: RefObject<HTMLButtonElement> }
+  /** Values put in from outside (an applied draft); `n` changes each time. */
+  fill?: Partial<FormValues> & { n: number }
+  onChange?: (values: FormValues) => void
 }
 
-export function AgentForm({ agent, details, onDetails, onSave, onCancel }: AgentFormProps) {
-  const [name, setName] = useState(agent.name)
-  const [instructions, setInstructions] = useState(agent.instructions)
+export function AgentForm({ agent, details, onDetails, onSave, onCancel, ai, fill, onChange }: AgentFormProps) {
+  const [name, setName] = useState(fill?.name ?? agent.name)
+  const [instructions, setInstructions] = useState(fill?.instructions ?? agent.instructions)
+  useEffect(() => {
+    if (fill?.name !== undefined) setName(fill.name)
+    if (fill?.instructions !== undefined) setInstructions(fill.instructions)
+  }, [fill?.n])
+  useEffect(() => { onChange?.({ name, instructions }) }, [name, instructions])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const held = busy || !!ai?.applying
   const area = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { area.current?.focus() }, [])
   const question = `What should ${name.trim() || 'this agent'} do?`
@@ -48,7 +80,9 @@ export function AgentForm({ agent, details, onDetails, onSave, onCancel }: Agent
     <Flex align="center" gap="10px" pl="32px" pr="24px" h="60px" flexShrink={0} borderBottomWidth="1px" borderColor="border.subtle">
       <Text as="h1" fontSize="20px" fontWeight={600} letterSpacing="-0.01em">Set up</Text>
       <Box flex="1" />
-      <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
+      {ai && <Button ref={ai.button} size="sm" variant="outline" aria-expanded={ai.open} aria-controls={ai.open ? AI_PANEL_ID : undefined}
+        position="relative" borderColor="transparent" bg={ai.open ? 'accent.subtle' : undefined} onClick={ai.onToggle}><GradientRing open={ai.open} /><Sparkles size={14} />Create via AI</Button>}
+      <Button size="sm" variant="ghost" disabled={held} onClick={onCancel}>Cancel</Button>
       <Button size="sm" variant="ghost" w="30px" h="30px" minW="30px" p="0" aria-label={details ? 'Hide capabilities' : 'Show capabilities'} aria-expanded={details}
         aria-controls={INSPECTOR_ID} color={details ? 'accent.solid' : 'fg.muted'} bg={details ? 'accent.subtle' : undefined} onClick={onDetails}><PanelRight size={16} /></Button>
     </Flex>
@@ -69,8 +103,8 @@ export function AgentForm({ agent, details, onDetails, onSave, onCancel }: Agent
         </Flex>
         {error && <Text role="alert" mt="16px" fontSize="13px" color="danger.solid">{error}</Text>}
         <Flex align="center" gap="10px" mt="28px" wrap="wrap">
-          <Button h="38px" px="20px" fontSize="15px" disabled={busy || !instructions.trim()} onClick={() => void save(true)}>{busy ? 'Saving…' : 'Save and start'}</Button>
-          <Button h="38px" px="16px" fontSize="15px" variant="ghost" disabled={busy} onClick={() => void save(false)}>Skip for now</Button>
+          <Button h="38px" px="20px" fontSize="15px" disabled={held || !instructions.trim()} onClick={() => void save(true)}>{busy ? 'Saving…' : 'Save and start'}</Button>
+          <Button h="38px" px="16px" fontSize="15px" variant="ghost" disabled={held} onClick={() => void save(false)}>Skip for now</Button>
           <Text fontSize="12.5px" color="fg.muted">When it runs, what it can touch and its model are on the right.</Text>
         </Flex>
       </Box>

@@ -23,6 +23,7 @@ export function Spinner() {
 const TONES = {
   done: { bg: 'accent.subtle', icon: 'accent.solid', borderColor: 'accent.solid/30' },
   working: { bg: 'bg.canvas', icon: 'accent.solid', borderColor: 'accent.solid/30' },
+  waiting: { bg: 'warning.subtle', icon: 'warning.solid', borderColor: 'warning.solid/40' },
   queued: { bg: 'info.subtle', icon: 'info.solid', borderColor: 'info.solid/40' },
   failed: { bg: 'danger.subtle', icon: 'danger.solid', borderColor: 'danger.solid/30' },
   stopped: { bg: 'bg.hover', icon: 'fg.muted', borderColor: 'border.default' },
@@ -31,7 +32,7 @@ const TONES = {
 export function StatusChip({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
   const { icon: color, ...look } = TONES[tone]
   const icon = tone === 'done' ? <Check size={13} /> : tone === 'working' ? <Spinner />
-    : tone === 'queued' ? <Clock size={13} /> : <X size={13} />
+    : tone === 'queued' || tone === 'waiting' ? <Clock size={13} /> : <X size={13} />
   return <Flex as="span" align="center" gap="6px" h="22px" px="9px" borderRadius="full" borderWidth="1px"
     fontSize="12px" fontWeight={600} flexShrink={0} color="fg.default" {...look}><Flex as="span" color={color}>{icon}</Flex>{children}</Flex>
 }

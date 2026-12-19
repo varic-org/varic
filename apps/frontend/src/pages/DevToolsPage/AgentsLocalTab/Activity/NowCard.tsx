@@ -1,6 +1,7 @@
 // What it is doing right now: the run in progress, its latest steps, any approval it waits on.
 import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, Text } from '@varic/ui'
+import { NEEDS_APPROVAL } from '../runRows'
 import type { RunRow } from '../runRows'
 import { useTurnSteps } from '../useTurnSteps'
 import { elapsed, pairSteps } from '../turnPresentation'
@@ -30,7 +31,8 @@ export function NowCard({ run, onOpen, onStop, onSettled }: NowCardProps) {
     borderRadius="10px" bg="bg.surface">
     <Flex align="center" gap="10px" wrap="wrap">
       <Text fontSize="11px" fontWeight={600} letterSpacing="0.07em" textTransform="uppercase" color="fg.subtle">Now</Text>
-      <StatusChip tone={run.status === 'queued' ? 'queued' : 'working'}>{run.status === 'queued' ? 'Queued' : 'Working'}</StatusChip>
+      {run.outcome === NEEDS_APPROVAL ? <StatusChip tone="waiting">{NEEDS_APPROVAL}</StatusChip>
+        : <StatusChip tone={run.status === 'queued' ? 'queued' : 'working'}>{run.status === 'queued' ? 'Queued' : 'Working'}</StatusChip>}
       <Text fontSize="13px" truncate>Started by {run.by}{run.started_at && <Text as="span" fontSize="12.5px" color="fg.muted"> · {elapsed(run.started_at)}</Text>}</Text>
       <Flex ml="auto" gap="6px">
         <Button size="sm" variant="ghost" color="fg.muted" onClick={onOpen}>Open run</Button>

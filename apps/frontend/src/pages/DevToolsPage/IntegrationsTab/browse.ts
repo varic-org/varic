@@ -10,7 +10,7 @@
 // Nothing here says the protocol's name (`mcp_word.test.mjs`): the door and the form do.
 //
 // Run: npm test -w apps/frontend  (test/browse.test.mjs)
-import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
+import type { CatalogPreset, IntegrationsCatalog } from '../../../services/integrationsCatalogTypes'
 import type { Connection } from '../../../services/connectionTypes'
 
 /** The cards a query leaves — every card for an empty query. Matched on the preset's own
@@ -20,6 +20,13 @@ export function filterPresets(presets: CatalogPreset[], query: string): CatalogP
   const q = query.trim().toLowerCase()
   if (!q) return presets
   return presets.filter(p => `${p.name} ${p.search}`.toLowerCase().includes(q))
+}
+
+/** The cards that connect an issue tracker: those `label` names ("Jira"), else every one. */
+export function trackerPresets({ presets, trackers }: IntegrationsCatalog, label: string): CatalogPreset[] {
+  const named = trackers.filter(t => new RegExp(`\\b${t.name.split(' ')[0]}\\b`, 'i').test(label))
+  const ids = new Set((named.length ? named : trackers).map(t => t.preset))
+  return presets.filter(p => ids.has(p.id))
 }
 
 /** The preset ids this project already has a row for — a row Browse saved carries

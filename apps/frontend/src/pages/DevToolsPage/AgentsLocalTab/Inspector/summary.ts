@@ -1,11 +1,12 @@
 // What the inspector says about an agent, in words, from its settings alone.
 import type { LocalAgent } from '../../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
-import { TOOL_GROUPS } from '../agentOptions'
+import { ISSUE_TOOLS, TOOL_GROUPS } from '../agentOptions'
 import { triggerLabel } from '../triggerPresentation'
 import { proactiveLabel } from '../proactiveSchedule'
 
 type Agent = Pick<LocalAgent, 'tools' | 'network' | 'sandbox' | 'worktree' | 'project_id' | 'proactive' | 'proactive_tz' | 'sources'>
+  & Partial<Pick<LocalAgent, 'repos'>>
 
 const VERB: Record<string, string> = { 'Read files': 'read', Search: 'search' }
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -18,9 +19,15 @@ export function startsLine(agent: Agent, triggers: AgentTrigger[], bot = 'varic'
   return on.length ? `Starts ${list(on)}.` : 'Starts only when you message it.'
 }
 
-/** "Can read, search and edit files, with internet, in a sandbox." */
+/** "Can read, search and edit files, with internet, in a sandbox." Everything that writes or acts
+ *  is named, by any one of its tools; web, which only reads, is said beside the internet. */
 export function canLine(agent: Agent): string {
-  const can = TOOL_GROUPS.filter(g => g.tools.every(t => agent.tools.includes(t))).map(g => VERB[g.label] ?? lower(g.label))
+  const has = (...tools: string[]) => tools.some(t => agent.tools.includes(t))
+  const can = TOOL_GROUPS.filter(g => g.risky ? has(...g.tools) : g.tools.every(t => agent.tools.includes(t))).map(g => VERB[g.label] ?? lower(g.label))
+  if (has('powershell') && !has('bash')) can.push('run commands')
+  if (has('browser') && agent.sandbox) can.push('use a web browser')
+  if (has(...ISSUE_TOOLS.tools)) can.push('create tickets', 'open pull requests')
+  if (agent.repos?.length) can.push('change its GitHub repos')
   if (!can.length) return 'Can not touch any files.'
   const net = !agent.network ? ', no internet' : agent.tools.includes('web') ? ', with internet and web search' : ', with internet'
   return `Can ${list(can)}${net}${agent.sandbox ? ', in a sandbox.' : ', not sandboxed.'}`

@@ -2,7 +2,7 @@
 // needs the person (failed, can't run, waiting on an approval), its last 7 days, and the summary.
 import type { AgentStep, AgentUsageReport, LocalAgent } from '../../../services/agentsLocalTypes'
 import type { Setup } from './AgentSetup'
-import { outcome } from './runRows'
+import { NEEDS_APPROVAL, outcome } from './runRows'
 import { pendingApprovals, stepLabel } from './turnPresentation'
 
 export interface HomeFlag { tone: 'warning' | 'danger'; label: string }
@@ -17,8 +17,8 @@ export function setupShort(s: Setup): string {
 }
 
 /** What it needs from the person, most urgent first; null when nothing. */
-export function flagOf(agent: Pick<LocalAgent, 'working' | 'last_turn'>, setup: Setup | null, approval: boolean): HomeFlag | null {
-  if (approval) return { tone: 'warning', label: 'Needs approval' }
+export function flagOf(agent: Pick<LocalAgent, 'working' | 'waiting' | 'last_turn'>, setup: Setup | null, approval: boolean): HomeFlag | null {
+  if (approval || agent.waiting) return { tone: 'warning', label: NEEDS_APPROVAL }
   if (setup) return { tone: 'warning', label: `Can’t run: ${setupShort(setup)}` }
   if (!agent.working && agent.last_turn?.status === 'failed') return { tone: 'danger', label: 'Failed' }
   return null
@@ -34,7 +34,8 @@ export function nowLine(steps: AgentStep[]): string {
 export const waitsOnYou = (steps: AgentStep[]) => pendingApprovals(steps).length > 0
 
 /** The line under the sentence: what it is doing now, else how its last run ended. */
-export function outcomeLine(agent: Pick<LocalAgent, 'working' | 'last_turn'>, now?: string): string {
+export function outcomeLine(agent: Pick<LocalAgent, 'working' | 'waiting' | 'last_turn'>, now?: string): string {
+  if (agent.waiting) return `Now · ${NEEDS_APPROVAL.toLowerCase()}`
   if (agent.working) return now ?? 'Now · working'
   const last = agent.last_turn
   return last ? `Last: ${outcome(last)}` : 'No runs yet'

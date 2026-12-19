@@ -22,11 +22,13 @@ from credentials_core import (
     ANTHROPIC_SUBSCRIPTION,
     GITHUB,
     GITHUB_PAT,
+    UNCHECKED,
     record_state,
     stamps,
     unasked,
     vendor_keys,
 )
+from credentials_core.provenance import VALIDATION_ERROR
 
 from . import github_probe, providers
 from .credresolve import (
@@ -171,14 +173,53 @@ MY_GITHUB_HERE = ('Your own GitHub is kept on your own computer: connect it in t
                   'desktop app under Settings, This computer.')  # fmt: skip
 
 
+#: Seconds GitHub gets while the person waits, under the app's own 10 s limit on a request.
+READ_S, SAVE_S = 4, 8
+
+
 def my_github(user, workspace) -> dict:
-    """The person's own GitHub on this computer: connected or not, and its check `state` as an
-    Integrations row has it (`unchecked` when GitHub was never asked), never the token."""
+    """The person's own GitHub on this computer: connected or not, its check `state` as an
+    Integrations row has it, and the `error` of a refusal; never the token. One not checked yet
+    is asked again here; `error` then says what GitHub answered, '' when it could not be reached."""
     _mine(user, workspace)
-    if not github_token_for(None, workspace=workspace):
-        return {'connected': False, 'state': ''}
+    return _my_github(workspace)
+
+
+def _my_github(workspace, ask=True) -> dict:
+    token = github_token_for(None, workspace=workspace)
+    if not token:
+        return {'connected': False, 'state': '', 'error': ''}
     rows = preferred_rows(None, GITHUB, workspace)
-    return {'connected': True, 'state': record_state(rows[0].public_config if rows else {})}
+    config, unsaid = (rows[0].public_config if rows else None) or {}, ''
+    if ask and rows and record_state(config) == UNCHECKED:
+        config, unsaid = _asked_again(workspace, rows[0], token)
+    return {'connected': True, 'state': record_state(config),
+            'error': unsaid or config.get(VALIDATION_ERROR) or ''}  # fmt: skip
+
+
+#: GitHub answered with neither a yes nor a no: a 403 (a rate limit, an organization's approval
+#: missing) or an error of its own. The token is kept, and not called refused.
+NOT_SAID = ('GitHub answered, but would not check the token. It may be busy, or the token may need '
+            'your organization’s approval.')  # fmt: skip
+
+
+def _asked_again(workspace, row, token) -> tuple[dict, str]:
+    """(the row's config, NOT_SAID or ''). Recorded: a yes, GitHub no longer knowing the token, and
+    a token without the access it needs, as a save refuses it."""
+    verdict = github_probe.probe(workspace.id, GITHUB_PAT, token, repo_optional=True, within=READ_S)
+    if verdict.unreached:
+        return row.public_config or {}, ''
+    said = verdict.ok or verdict.expired or verdict.denied or verdict.scopes
+    if not (said or verdict.scopes is None):
+        return row.public_config or {}, NOT_SAID
+    with transaction.atomic():
+        now = type(row).objects.select_for_update().filter(pk=row.pk).first()
+        # GitHub took its time: a token replaced or removed meanwhile is not the one asked about.
+        if now is None or github_token_for(None, workspace=workspace) != token:
+            return (now.public_config if now else None) or {}, ''
+        now.public_config = {**(now.public_config or {}), **stamps(verdict, timezone.now().isoformat())}  # fmt: skip
+        now.save(update_fields=['public_config'])
+    return now.public_config, ''
 
 
 def save_my_github(user, workspace, token: str) -> dict:
@@ -186,18 +227,18 @@ def save_my_github(user, workspace, token: str) -> dict:
     token = str(token or '').strip()
     if not token:
         raise ValueError('Paste a GitHub token.')
-    verdict = github_probe.probe(workspace.id, GITHUB_PAT, token)
+    verdict = github_probe.probe(workspace.id, GITHUB_PAT, token, repo_optional=True, within=SAVE_S)
     if verdict is not None and not verdict.unreached and not verdict.ok:
         raise ValueError(f'GitHub refused that token. {verdict.error}'.strip())
     row = write_secret(None, GITHUB, token, workspace=workspace, owner=user)
-    # Kept unasked (no repo to prove it on) reads as not checked, never as refused.
+    # Kept unasked (GitHub could not be reached) reads as not checked, never as refused.
     row.public_config = (
         unasked(row.public_config)
         if verdict is None or verdict.unreached
         else {**(row.public_config or {}), **stamps(verdict, timezone.now().isoformat())}
     )
     row.save(update_fields=['public_config'])
-    return my_github(user, workspace)
+    return _my_github(workspace, ask=False)
 
 
 def remove_my_github(user, workspace) -> dict:

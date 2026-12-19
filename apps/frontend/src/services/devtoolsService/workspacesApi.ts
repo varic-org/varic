@@ -7,7 +7,12 @@ import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, Worksp
 /** One holder's harness here: its name, and whether everything it names can run now. */
 export interface HeldHarness { id: string; name: string; runnable: boolean }
 /** The person's own GitHub on this computer; `state` '' when not connected. */
-export interface MyGithub { connected: boolean; state: '' | 'valid' | 'unchecked' | 'invalid' | 'expired' | 'stored' }
+export interface MyGithub {
+  connected: boolean
+  state: '' | 'valid' | 'unchecked' | 'invalid' | 'expired' | 'stored'
+  /** Why GitHub refused it or, while 'unchecked', what it answered instead of a check; else ''. */
+  error: string
+}
 export interface MyHarness { mine: HeldHarness | null; team: HeldHarness | null; in_use: 'mine' | 'team' | null }
 
 /** Settings › About's network groups (R797). Admin only; anyone else gets 404. */
@@ -64,7 +69,7 @@ export const workspacesApi = {
   checkWorkspaceKey: (id: number, provider: string): Promise<CredentialCheck> =>
     api.post(`/api/devtools/workspaces/${id}/ai-keys/${provider}/check/`).then(r => r.data as CredentialCheck),
   // The person's own GitHub, kept on this computer (the desktop app; hosted refuses it).
-  // `state` is an Integrations row's: 'unchecked' when there was no repo to prove the token on.
+  // `state` is an Integrations row's: 'unchecked' while GitHub has not said whether it works.
   getMyGithub: (id: number): Promise<MyGithub> =>
     api.get(`/api/devtools/workspaces/${id}/my-github/`).then(r => r.data),
   saveMyGithub: (id: number, token: string): Promise<MyGithub> =>

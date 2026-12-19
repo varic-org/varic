@@ -7,7 +7,7 @@ import type { AgentTrigger, TriggerFire } from '../../../services/agentsTriggerT
 import { cardKind, type CardKind } from './triggerConfig'
 import { agentsTriggerService as service } from '../../../services/agentsTriggerService'
 import { extractError } from '../../../utils/apiError'
-import { CLASH_RULE, clashes, githubLabel, latestFailures, scheduleLabel, stamp, triggerName } from './triggerPresentation'
+import { CLASH_RULE, clashes, githubLabel, latestFailures, scheduleLabel, slackManner, stamp, triggerName } from './triggerPresentation'
 import { pageHandle } from '../../../components/SlackConnect/useSlack'
 import { Spinner } from './threadParts'
 import { TriggerCard } from './Inspector/TriggerCard'
@@ -34,9 +34,9 @@ function sentence(t: AgentTrigger): ReactNode {
   if (t.kind === 'schedule') return <><B>{scheduleLabel(c)}</B>{c.check && <>, when <B>{c.check.github ? `GitHub ${c.check.github}` : c.check.url}</B> changes</>}, run {agent} with “{c.prompt}”</>
   if (t.kind === 'mention') return <>When <B>@{pageHandle()}</B> is mentioned in <PlaceChip>Slack · #{c.channel_name}</PlaceChip>, run {agent} and reply in the thread.</>
   if (t.kind === 'match') return <>When a message in <PlaceChip>Slack · #{c.channel_name}</PlaceChip> contains {c.words?.map((w, i) =>
-    <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)}, run {agent}. No @ needed.</>
+    <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)}, run {agent}. No @ needed.{slackManner(t) && ` ${slackManner(t)}.`}</>
   if (t.kind === 'watch') return <>Watching <PlaceChip>Slack · #{c.channel_name}</PlaceChip> with {agent} for “{c.prompt}”{c.only_words && c.words?.length
-    ? <> (messages with {c.words.map((w, i) => <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)})</> : ''}. It replies when one needs attention.</>
+    ? <> (messages with {c.words.map((w, i) => <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)})</> : ''}. {slackManner(t) || 'It replies when one needs attention'}.</>
   if (t.kind === 'webhook' && c.github) return <>When <PlaceChip>{githubLabel(c.github)}</PlaceChip>, run {agent}.</>
   if (t.kind === 'webhook') {
     const line = c.prompt?.trim().split('\n')[0] ?? ''

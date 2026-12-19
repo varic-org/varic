@@ -19,7 +19,6 @@ interface TemplateGalleryProps {
   workspace: string
   onClose?: () => void
   onBlank: () => void
-  onConnections: () => void
   onMade: (agent: LocalAgent) => void
   /** The agent made, to open on its setup. */
   onOpen: (agent: LocalAgent) => void
@@ -27,7 +26,7 @@ interface TemplateGalleryProps {
   initial?: string | null
 }
 
-export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onConnections, onMade, onOpen, initial = null }: TemplateGalleryProps) {
+export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onMade, onOpen, initial = null }: TemplateGalleryProps) {
   const [templates, setTemplates] = useState<AgentTemplate[] | null>(null)
   const [error, setError] = useState('')
   const [picked, setPicked] = useState<string | null>(initial)
@@ -42,7 +41,7 @@ export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onCo
   if (made) return <CreatedNotice made={made} setup={template?.setup ?? ''} onOpen={() => onOpen(made.agent)} />
   if (template) return <SetupSheet key={template.key} template={template} scope={scope} runs={runs} workspace={workspace}
     onBack={() => setPicked(null)}
-    onRecheck={() => void load()} onConnections={onConnections}
+    onRecheck={() => void load()}
     onCreated={result => {
       onMade(result.agent)
       if (result.triggers.some(t => t.url)) setMade(result)

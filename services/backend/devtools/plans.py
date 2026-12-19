@@ -245,11 +245,18 @@ def render_questions(questions: list[dict]) -> str:
 
     lines = [QUESTIONS_FOLD_HEADER]
     for i, q in enumerate(questions, 1):
-        lines.append(f'{i}. ({q["id"]}) {q["text"]}')
+        several = ' (any number may be chosen)' if q.get('multi') else ''
+        lines.append(f'{i}. ({q["id"]}) {q["text"]}{several}')
         for o in q['options']:
-            badge = f' — recommended (evidence: {o["evidence"]})' if o['recommended'] else ''
+            why = f' (evidence: {o["evidence"]})' if o['evidence'] else ''
+            badge = f' — recommended{why}' if o['recommended'] else ''
             lines.append(f'   {o["id"]}) {o["label"]}{badge}')
     return '\n'.join(lines)
+
+
+def _chosen(q: dict | None, oid: str) -> str:
+    opt = next((o for o in (q['options'] if q else []) if o['id'] == oid), None)
+    return f'{opt["label"]}  [option {oid}]' if opt is not None else f'option {oid}'
 
 
 def render_answers(questions: list[dict], answers: list[dict]) -> str:
@@ -269,12 +276,7 @@ def render_answers(questions: list[dict], answers: list[dict]) -> str:
         if a['other']:
             chose = f'in their own words: "{a["other"]}"'
         elif a['option']:
-            opt = next((o for o in (q['options'] if q else []) if o['id'] == a['option']), None)
-            chose = (
-                f'{opt["label"]}  [option {a["option"]}]'
-                if opt is not None
-                else f'option {a["option"]}'
-            )
+            chose = '; '.join(_chosen(q, oid) for oid in a.get('options') or [a['option']])
         else:
             chose = 'SKIPPED — no answer given.'
         lines.append(f'- ({a["id"]}) {asked} -> {chose}')

@@ -2,7 +2,7 @@
 // per kind, "Who does this?". Own: `OwnApp`'s guided steps for one kind.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Box, Button, Flex, Modal, ModalBody, Text, toaster } from '@varic/ui'
+import { Box, Button, Flex, Modal, ModalBody, ModalCloseButton, Text, toaster } from '@varic/ui'
 import { ChevronDown, Copy, Laptop } from '@varic/ui/icons'
 import type { SlackScope } from '../../services/agentsTriggerService'
 import type { SlackConnection, SlackKind } from '../../services/agentsTriggerTypes'
@@ -80,7 +80,7 @@ export function SlackDialog({ open, onClose, scope, shown, note, status, other, 
   return <Modal open={open} onOpenChange={o => { if (!o) onClose() }} size="lg" aria-label={title}>
     <ModalBody>
       <Flex direction="column" gap="16px">
-        <Text as="h2" textStyle="h2">{title}</Text>
+        <Flex align="center" justify="space-between"><Text as="h2" textStyle="h2">{title}</Text><ModalCloseButton /></Flex>
         {own ? <OwnApp kind={own.kind} scope={scope} reconnect={own.reconnect} onBack={() => setOwn(null)} onConnected={done}
           cloudAppId={own.kind === 'computer' && other !== 'unread' ? other?.app_id ?? '' : ''} />
           : <>

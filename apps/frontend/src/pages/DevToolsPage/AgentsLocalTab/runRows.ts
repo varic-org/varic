@@ -51,8 +51,11 @@ function startedBy(t: AgentTurn, triggers: AgentTrigger[] | null, bot: string): 
   return trigger ? triggerLabel(trigger, bot) : t.origin ? `Trigger · ${t.origin}` : 'A trigger'
 }
 
-export function outcome(t: Pick<AgentTurn, 'status' | 'error' | 'final_text'>): string {
-  if (t.status === 'running') return 'Working…'
+/** What a run paused on an approval is called everywhere. */
+export const NEEDS_APPROVAL = 'Needs approval'
+
+export function outcome(t: Pick<AgentTurn, 'status' | 'waiting' | 'error' | 'final_text'>): string {
+  if (t.status === 'running') return t.waiting ? NEEDS_APPROVAL : 'Working…'
   if (t.status === 'queued') return 'Queued, waiting to start'
   if (t.status === 'cancelled') return 'Stopped'
   if (t.status === 'failed') { const why = firstLine(t.error); return why ? `Failed: ${why}` : 'Failed' }

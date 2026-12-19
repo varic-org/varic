@@ -36,6 +36,8 @@ def check(kind, config):
             raise ValueError('That time has passed.')
     if not isinstance(config.get('continue', False), bool):
         raise ValueError('"Continue the same chat" is on or off.')
+    if any(not isinstance(config.get(k, False), bool) for k in ('own_chats', 'quiet')):
+        raise ValueError('"own_chats" and "quiet" are on or off.')
     only = config.get('only', {})
     if not isinstance(only, dict) or any(
         not FIELD_PATH.fullmatch(k) or not isinstance(v, list) or not v
@@ -68,7 +70,7 @@ def _zone(name, fallback):
         return fallback
     try:
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
+    except (ZoneInfoNotFoundError, ValueError, TypeError, OSError):  # 'US' is a folder
         raise ValueError(f'Unknown time zone: {name}.') from None
 
 

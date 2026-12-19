@@ -112,6 +112,8 @@ def _add(turn, args, mine) -> str:
         config.update(check=check, check_state=seen)
     if args.get('quiet') is True:
         config['quiet'] = True
+    if turn.settings.get('quiet'):  # its trigger posts nothing in the thread, nor may its jobs
+        config.update(quiet=True, from_quiet=True)
     if (after := args.get('after_job')) is not None:
         if type(after) is not int or not mine.filter(pk=after).exists():
             raise ValueError('after_job is the id of another job of yours.')
@@ -122,7 +124,8 @@ def _add(turn, args, mine) -> str:
     job.save()
     if 'script' in check:
         _ask_box(job)
-    where = ' and answers in this Slack thread' if thread.get('channel') else ''
+    said = thread.get('channel') and not config.get('quiet')
+    where = ' and answers in this Slack thread' if said else ''
     watch = ', only when its check changes' if check else ''
     return (f'Scheduled job {job.pk}: {shared.describe("schedule", config)}{watch}, next at '
             f'{job.next_fire_at.isoformat(timespec="minutes")}. Each run reports to this chat{where}.')  # fmt: skip
@@ -170,7 +173,7 @@ def cancel(job, where=None) -> None:
     not still look scheduled there."""
     jid, thread = job.pk, job.config.get('reply_to') or {}
     job.delete()
-    if not (where and thread.get('channel')):
+    if not (where and thread.get('channel')) or job.config.get('quiet'):
         return
     from . import agents_slack
 

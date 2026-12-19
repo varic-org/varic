@@ -8,7 +8,8 @@ MOST = 150  # of a sender's own id; the column holds 200
 
 
 def slack(kind: str, team, channel, ts, edited_from: str | None = None) -> str:
-    """`kind` (mention or message) is in it: Slack sends an @mention twice, once as each."""
+    """`kind` (mention, message, or app: another app's post) is in it: Slack sends an @mention
+    twice, once as each."""
     was = hashlib.sha1(edited_from.encode()).hexdigest()[:10] if edited_from is not None else ''
     return f'{kind}:{team}:{channel}:{ts}:{was}'
 

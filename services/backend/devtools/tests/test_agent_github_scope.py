@@ -7,9 +7,11 @@ Run (desktop profile): SQLITE_LANE_ALL=1 infra/scripts/backend_tests_sqlite.sh
 devtools.tests.test_agent_github_scope"""
 
 import os
+import threading
 from unittest import mock
 
 import django
+import httpx
 
 from credentials_core import Verdict
 
@@ -49,6 +51,22 @@ class AgentGithubScope(AgentCase):
         with mock.patch('requests.request', return_value=ANSWER) as call:
             said = agents_github.tool(turn, 'github', {'path': '/pulls', **args})
         return said, call
+
+    @override_settings(PERSONAL_LOGINS_STORE=False)
+    def test_the_picker_says_which_repos_an_agent_gets_a_copy_of(self):
+        self.workspace_github('ghp-team')
+        type(self.project).objects.filter(pk=self.project.pk).update(github_repo='acme/Web')
+        rows = [{'full_name': 'acme/web'}, {'full_name': 'acme/other'}]
+        ctx = execution.of_agent(self.loose())
+        for here, expected in ((False, [True, False]), (True, [True, True])):
+            answer = mock.Mock(status_code=200, json=lambda: rows)
+            with (
+                mock.patch('requests.get', return_value=answer),
+                mock.patch.object(agents_github, 'token', return_value='t'),
+                mock.patch.object(agents_github.local_box, 'on_this_computer', return_value=here),
+            ):
+                got = agents_github.listed(ctx)['repos']
+            self.assertEqual([r['clones'] for r in got], expected)
 
     @override_settings(PERSONAL_LOGINS_STORE=False)
     def test_a_cloud_agent_with_no_project_acts_with_its_teams_github_on_its_own_repo(self):
@@ -103,6 +121,7 @@ class AgentGithubScope(AgentCase):
         self.assertEqual(r.status_code, 400, r.content)
         self.assertIn('owner/name', r.json()['detail'])
 
+    @mock.patch('devtools.agents_github.local_box.on_this_computer', lambda: True)
     def test_the_repo_picker_lists_what_the_agents_github_reaches(self):
         self.workspace_github('ghp-team')
         rows = [{'full_name': 'acme/web', 'private': True, 'id': 1}]
@@ -110,9 +129,8 @@ class AgentGithubScope(AgentCase):
         with mock.patch('requests.get', return_value=listed) as get:
             r = self.client.get(f'/api/agents/github-repos/?workspace_id={self.ws.id}')
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(
-            r.json(), {'connected': True, 'repos': [{'full_name': 'acme/web', 'private': True}]}
-        )
+        repo = {'full_name': 'acme/web', 'private': True, 'clones': True}
+        self.assertEqual(r.json(), {'connected': True, 'repos': [repo]})
         self.assertEqual(get.call_args.kwargs['headers']['Authorization'], 'Bearer ghp-team')
         import requests
 
@@ -173,6 +191,9 @@ class TemplateGithubWithoutProject(AgentCase):
         self.assertEqual((out['project_id'], out['repos']), (None, ['acme/web', 'acme/api']))
 
 
+VALID_NOW = {'connected': True, 'state': 'valid', 'error': ''}
+
+
 def _fine_grained(user_status=200, push=True):
     """GitHub for a fine-grained token: `/user` reports no scopes, `o/r` grants `push`."""
 
@@ -189,7 +210,7 @@ def _fine_grained(user_status=200, push=True):
 @override_settings(PERSONAL_LOGINS_STORE=True)
 class MyGithubFineGrained(AgentCase):
     """A fine-grained token reports no scopes: it is proven on the workspace's repos, and with
-    no repo anywhere it is kept as not checked -- only GitHub refusing it is a refusal."""
+    no repo anywhere by GitHub knowing it -- only GitHub refusing it is a refusal."""
 
     def setUp(self):
         super().setUp()
@@ -200,19 +221,78 @@ class MyGithubFineGrained(AgentCase):
             return self.client.put(f'/api/devtools/workspaces/{self.ws.id}/my-github/',
                                    {'token': 'github_pat_x'}, content_type='application/json')  # fmt: skip
 
-    def test_with_no_repo_in_the_workspace_it_is_kept(self):
+    def no_repo(self):
         self.project.github_repo = ''
         self.project.save(update_fields=['github_repo'])
+
+    def read(self):
+        return self.client.get(f'/api/devtools/workspaces/{self.ws.id}/my-github/').json()
+
+    def test_with_no_repo_in_the_workspace_github_knowing_it_is_enough(self):
+        self.no_repo()
         r = self.save()
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json(), {'connected': True, 'state': 'unchecked'})
-        got = self.client.get(f'/api/devtools/workspaces/{self.ws.id}/my-github/')
-        self.assertEqual(got.json(), {'connected': True, 'state': 'unchecked'})
+        self.assertEqual(r.json(), VALID_NOW)
+        with mock.patch('httpx.get') as get:
+            self.assertEqual(self.read(), VALID_NOW)
+        get.assert_not_called()
+
+    def test_with_no_repo_a_token_github_refuses_is_refused(self):
+        self.no_repo()
+        self.assertEqual(self.save(user_status=401).status_code, 400)
+
+    def test_one_saved_while_github_was_down_is_asked_again_when_read(self):
+        self.no_repo()
+        down = {'connected': True, 'state': 'unchecked', 'error': ''}
+        with mock.patch('httpx.get', side_effect=httpx.ConnectError('down')):
+            r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/my-github/',
+                                {'token': 'github_pat_x'}, content_type='application/json')  # fmt: skip
+            self.assertEqual((r.json(), self.read()), (down, down))
+        for answer in (403, 502):
+            with _fine_grained(answer):
+                said = self.read()
+            self.assertEqual((said['connected'], said['state']), (True, 'unchecked'), answer)
+            self.assertIn('GitHub answered, but would not check', said['error'])
+        with _fine_grained():
+            self.assertEqual(self.read(), VALID_NOW)
+
+    def test_one_saved_while_github_was_down_that_cannot_push_is_refused_as_a_save_would(self):
+        write_secret(None, GITHUB, 'github_pat_x', workspace=self.ws, owner=self.user)
+        with _fine_grained(push=False):
+            got = self.read()
+        self.assertEqual((got['connected'], got['state']), (True, 'invalid'))
+        self.assertIn('lacks push access', got['error'])
+
+    def test_github_hanging_never_holds_the_answer_past_the_apps_own_limit(self):
+        hung = threading.Event()
+        self.addCleanup(hung.set)
+        waits = mock.patch.multiple('devtools.workspace_keys', READ_S=0.05, SAVE_S=0.05)
+        with waits, mock.patch('httpx.get', side_effect=lambda *a, **k: hung.wait(20)) as get:
+            r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/my-github/',
+                                {'token': 'github_pat_x'}, content_type='application/json')  # fmt: skip
+            self.assertEqual(get.call_count, 1)  # saved, it is not asked about a second time
+            down = {'connected': True, 'state': 'unchecked', 'error': ''}
+            self.assertEqual((r.json(), self.read()), (down, down))
+
+    def test_one_never_checked_without_the_repo_scope_is_refused_by_name(self):
+        write_secret(None, GITHUB, 'ghp_x', workspace=self.ws, owner=self.user)
+        answer = httpx.Response(200, headers={'X-OAuth-Scopes': 'gist, read:org'})
+        with mock.patch('httpx.get', return_value=answer):
+            got = self.read()
+        self.assertEqual((got['connected'], got['state']), (True, 'invalid'))
+        self.assertIn("missing the required 'repo' scope", got['error'])
+
+    def test_one_never_checked_that_github_no_longer_knows_is_an_error(self):
+        write_secret(None, GITHUB, 'github_pat_x', workspace=self.ws, owner=self.user)
+        with _fine_grained(401):
+            got = self.read()
+        self.assertEqual((got['connected'], got['state']), (True, 'expired'))
+        self.assertIn('no longer accepts', got['error'])
 
     def test_a_repo_it_can_push_to_proves_it(self):
         r = self.save()
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json(), {'connected': True, 'state': 'valid'})
+        self.assertEqual(r.json(), VALID_NOW)
 
     def test_a_repo_it_cannot_push_to_is_refused_and_nothing_saved(self):
         r = self.save(push=False)

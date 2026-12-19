@@ -20,17 +20,29 @@ export interface FoldBackRow {
   skipped: boolean
 }
 
+const str = (v: unknown): string => typeof v === 'string' ? v.trim() : ''
+const texts = (v: unknown): string[] => Array.isArray(v) ? v.map(str).filter(Boolean) : []
+
+/** What a picker's answer on the wire chose, as it reads. */
+function pickedIn(answer: object): string[] {
+  const { repos, channel } = answer as { repos?: unknown; channel?: { id?: unknown; name?: unknown } | null }
+  const id = str(channel?.id)
+  return id ? [id === '*' ? 'Any channel' : `#${str(channel?.name) || id}`] : texts(repos)
+}
+
 export function foldBackRows(questions: Question[], answers: Answer[]): FoldBackRow[] {
   const byId = new Map(questions.map(q => [q.id, q]))
   const answered = new Set(answers.map(a => a.id))
   const rows: FoldBackRow[] = answers.map(a => {
     const q = byId.get(a.id)
-    const option = q?.options.find(o => o.id === a.option)
+    const chosen = a.options ?? (a.option ? [a.option] : [])
+    const picked = a.picks && !a.other ? pickedIn(a.picks) : []
+    const said = picked.length ? picked : chosen.map(id => q?.options.find(o => o.id === id)?.label ?? `Option ${id}`)
     return {
       key: a.id,
       question: q ? q.text : 'A question from earlier in this conversation',
-      answer: a.other ? `“${a.other}”` : a.option ? (option?.label ?? `Option ${a.option}`) : 'Skipped',
-      skipped: a.skip,
+      answer: a.other ? `“${a.other}”` : said.length ? said.join(', ') : 'Skipped',
+      skipped: a.skip && !said.length,
     }
   })
   for (const q of questions) {

@@ -23,6 +23,8 @@ test('what needs you: an approval first, then why it can’t run, then a failed 
   assert.deepEqual(H.flagOf(failed, null, false), { tone: 'danger', label: 'Failed' })
   assert.deepEqual(H.flagOf(failed, { kind: 'login', provider: 'OpenAI' }, false), { tone: 'warning', label: 'Can’t run: no OpenAI login' })
   assert.deepEqual(H.flagOf({ working: 1, last_turn: turn('running') }, null, true), { tone: 'warning', label: 'Needs approval' })
+  assert.deepEqual(H.flagOf({ working: 1, waiting: 1, last_turn: turn('running') }, null, false), { tone: 'warning', label: 'Needs approval' })
+  assert.equal(H.outcomeLine({ working: 1, waiting: 1, last_turn: turn('running') }, 'Now · step 2'), 'Now · needs approval')
   assert.equal(H.flagOf({ working: 1, last_turn: turn('failed') }, null, false), null, 'working again: not failed')
   assert.equal(H.flagOf({ working: 0, last_turn: turn('done') }, null, false), null)
   assert.equal(H.setupShort({ kind: 'choose' }), 'no model chosen')
@@ -192,6 +194,8 @@ test('a new agent’s setup: the question names it, starter lines append, Save a
   assert.match(text(h.tree), /When it runs, what it can touch and its model are on the right\./)
   assert.equal(byText(h.tree, 'Button', /^Save and start$/).props.disabled, true, 'nothing to do yet')
   assert.equal(byText(h.tree, 'Button', /^Skip for now$/).props.disabled, false)
+  const filling = mount(AgentForm, { agent: { id: 8, name: 'A', instructions: 'Do it' }, details: true, ai: { open: true, applying: true, onToggle() {}, button: {} } }).tree
+  for (const end of [/^Save and start$/, /^Skip for now$/, /^Cancel$/]) assert.equal(byText(filling, 'Button', end).props.disabled, true, 'not while Create via AI fills it in')
   name.props.onChange({ target: { value: '' } })
   h.flush()
   assert.match(text(h.tree), /What should this agent do\?/)

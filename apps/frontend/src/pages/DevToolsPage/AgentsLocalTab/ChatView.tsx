@@ -72,7 +72,9 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
   useEffect(() => { void loadTitle() }, [loadTitle])
   const edit = useChatEdit(agent.id, () => { if (edit.deleting === session) onBack(); else void loadTitle() })
   const slack = first && slackOrigin(first.origin)
-  const started = !first ? '' : slack ? `Started by ${slack.who || 'someone'} · replies go back to the thread`
+  // Until the chat's title is read, a Slack prompt would show the history around its message.
+  const name = title || (slack ? '' : first?.prompt) || ''
+  const started = !first ? '' : slack ? `Started by ${slack.who || 'someone'} · ${first.settings?.quiet ? 'works quietly, nothing is posted in the thread' : 'replies go back to the thread'}`
     : first.source === 'trigger' ? `Started by ${startedBy(first, triggers)} · ${new Date(first.started_at ?? '').toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
       : first.source === 'cli' ? `Started from the CLI · ${clock(first.started_at)}` : `Started by you · ${clock(first.started_at)}`
 
@@ -82,7 +84,7 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
         <Button alignSelf="flex-start" variant="ghost" size="sm" h="auto" px="0" gap="2px" color="fg.muted" fontWeight={500} fontSize="13px" bg="transparent"
           _hover={{ bg: 'transparent', color: 'fg.default' }} onClick={onBack}><ChevronLeft size={16} />All chats</Button>
         {edit.renaming === session ? <RenameField edit={edit} session={session} />
-          : <Text as="h1" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" truncate title={title || first?.prompt}>{title || first?.prompt || 'Chat'}</Text>}
+          : <Text as="h1" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" truncate title={name}>{name || 'Chat'}</Text>}
         {first && <Flex align="center" gap="6px" fontSize="12.5px" color="fg.muted" wrap="wrap">
           {first.source !== 'ui' && <SourceChip>{sourceLabel(first.source, first.origin)}{slack ? ' thread' : ''}</SourceChip>}
           <Text>{started} · each reply is also a run in Activity</Text>
@@ -91,7 +93,7 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
         </Flex>}
       </Flex>
       <Button variant="ghost" onClick={onNew}><Plus size={14} />New chat</Button>
-      <ChatMenu running={!!busy} onRename={() => edit.rename(session, title || first?.prompt || '')} onDelete={() => edit.askDelete(session)} />
+      <ChatMenu running={!!busy} onRename={() => edit.rename(session, name)} onDelete={() => edit.askDelete(session)} />
     </Flex>
     {edit.deleting === session && <Box px="32px" pt="10px"><DeleteConfirm edit={edit} session={session} /></Box>}
     {edit.error && <Text px="32px" pt="8px" role="alert" fontSize="13px" color="danger.solid">{edit.error}</Text>}

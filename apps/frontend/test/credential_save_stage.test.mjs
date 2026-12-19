@@ -450,7 +450,7 @@ const load = async ({ list }) => {
   const calls = []
   const seed = {
     projectId: 7,
-    connectionService: { list: () => (list ? Promise.resolve([{ id: 1 }]) : Promise.reject(new Error('502'))) },
+    listRows: (scope, workspace, show) => (list ? Promise.resolve([{ id: 1 }]).then(show) : Promise.reject(new Error('502'))),
     devtoolsService: {
       getCredentialStatus: () => Promise.resolve({}),
       getProject: () => Promise.resolve({ review_identity: 'account' }),

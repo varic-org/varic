@@ -111,7 +111,7 @@ def event_out(e: AgentEvent) -> dict:
 
 def turn_out(t: AgentTurn) -> dict:
     out = {'id': t.id, 'agent_id': t.agent_id, 'session': t.session, 'source': t.source,
-           'prompt': t.prompt, 'status': t.status, 'final_text': t.final_text, 'error': t.error,
+           'prompt': t.prompt, 'status': t.status, 'waiting': t.waiting, 'final_text': t.final_text, 'error': t.error,
            'trigger_id': t.trigger_id, 'reply_to': t.reply_to or None, 'origin': t.origin, 'settings': t.settings,
            'usage': t.usage, 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at),
            'stopping': t.status == Status.RUNNING and t.work_id is not None and t.work.cancel_requested}  # fmt: skip
@@ -124,13 +124,14 @@ def agent_out(a: Agent) -> dict:
     last = a.turns.select_related('work').order_by('-id').first()
     here = a.project_id is not None and local_box.runs_here(a.project)  # only a project has one
     folder = local_box.repo_path(a.project) if here else a.workdir if a.project_id is None else ''
+    running = list(a.turns.filter(status=Status.RUNNING))
     return {'id': a.id, 'workspace_id': a.workspace_id, 'project_id': a.project_id,
             'box_id': a.box_id, 'workdir': folder,
             **{k: getattr(a, k) for k in EDITABLE}, 'session': a.session,
             'template': a.template, 'template_version': a.template_version,
             'created_at': _iso(a.created_at), 'updated_at': _iso(a.updated_at),
             'last_turn': turn_out(last) if last else None,
-            'working': a.turns.filter(status=Status.RUNNING).count()}  # fmt: skip
+            'working': len(running), 'waiting': sum(t.waiting for t in running)}  # fmt: skip
 
 
 def steps(turn: AgentTurn, after: int = 0) -> dict:
@@ -416,18 +417,18 @@ def cancel(turn: AgentTurn) -> None:
         HostWork.objects.filter(pk=work.pk).update(cancel_requested=True)
 
 
-def _in_chat(turn: AgentTurn, text, **run) -> AgentEvent:
+def _in_chat(turn: AgentTurn, text, keep=('tz',), **run) -> AgentEvent:
     """A message to `turn`'s chat, run as `turn` was (model, effort, tools, approvals)."""
     settings = {k: v for k, v in turn.settings.items() if k in TURN_SETTINGS}
     return agents_inbox.post(AgentEvent.Source.APP, agent=turn.agent, session=turn.session,
-                             text=text, settings=settings, payload={'tz': turn.settings.get('tz', '')},
+                             text=text, settings=settings, payload={k: turn.settings[k] for k in keep if k in turn.settings},
                              approvals=turn.settings.get('approvals', ''), **run)  # fmt: skip
 
 
 def retry(turn: AgentTurn) -> AgentEvent:
     if turn.status in ACTIVE:
         raise Conflict('That turn has not finished yet.')
-    return _in_chat(turn, turn.prompt)
+    return _in_chat(turn, turn.prompt, keep=('tz', 'quiet'))
 
 
 def steer(turn: AgentTurn, message: str) -> dict:

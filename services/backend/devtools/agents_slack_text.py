@@ -50,3 +50,14 @@ def where(name, topic, dm) -> str:
         return 'In a direct message'
     topic = ' '.join(topic.replace('(', ' ').replace(')', ' ').split())[:TOPIC].strip()
     return f'In #{name}' + (f' (topic: {topic})' if topic else '')
+
+
+def code(text, most=300) -> str:
+    """A command as Slack shows it literally: inline when it is one line, else a block. Escaped,
+    so nothing in it becomes a link or a mention."""
+    text = str(text or '').strip()
+    text = f'{text[:most]}…' if len(text) > most else text
+    text = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    if '\n' in text or '`' in text:
+        return '\n```\n' + text.replace('```', "'''") + '\n```\n'
+    return f'`{text}`'

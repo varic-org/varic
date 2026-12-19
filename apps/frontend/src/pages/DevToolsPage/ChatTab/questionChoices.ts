@@ -10,6 +10,9 @@ import type { Question } from './helpers'
 export type Choice =
   | { kind: 'none' }
   | { kind: 'option'; id: string }
+  | { kind: 'options'; ids: string[] }
+  | { kind: 'repos'; repos: string[] }
+  | { kind: 'channel'; id: string; name: string }
   | { kind: 'other'; text: string }
   | { kind: 'skip' }
   | { kind: 'secret'; value: string }
@@ -18,6 +21,11 @@ export type Choice =
 export interface ComposedAnswer {
   id: string
   option?: string
+  /** A multi-select question's picks. */
+  options?: string[]
+  /** A repos question's picks, by full name: any of them, offered or not. */
+  repos?: string[]
+  channel?: { id: string; name: string }
   other?: string
   /** The value itself, and ONLY for a `secret` question. It never travels in `other`:
    *  `other` is quoted back in the fold-back, and a secret must never be. */
@@ -33,6 +41,8 @@ export function answered(c: Choice | undefined): boolean {
   if (!c) return false
   if (c.kind === 'other') return Boolean(c.text.trim())
   if (c.kind === 'secret') return Boolean(c.value)
+  if (c.kind === 'options') return c.ids.length > 0
+  if (c.kind === 'repos') return c.repos.length > 0
   return c.kind !== 'none'
 }
 
@@ -77,6 +87,9 @@ export function compose(questions: Pick<Question, 'id'>[], all: Record<string, C
   return questions.map(q => {
     const c = all[q.id] ?? { kind: 'none' }
     if (c.kind === 'option') return { id: q.id, option: c.id }
+    if (c.kind === 'options') return { id: q.id, options: c.ids }
+    if (c.kind === 'repos') return { id: q.id, repos: c.repos }
+    if (c.kind === 'channel') return { id: q.id, channel: { id: c.id, name: c.name } }
     if (c.kind === 'other' && c.text.trim()) return { id: q.id, other: c.text.trim() }
     if (c.kind === 'secret' && c.value) return { id: q.id, secret: c.value }
     if (c.kind === 'file') return { id: q.id, file: c.file }

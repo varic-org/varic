@@ -434,6 +434,15 @@ test('the summary says when an agent can search the web', async () => {
   assert.equal(canLine({ tools: [...tools, 'web'], network: false, sandbox: true }), 'Can read and search, no internet, in a sandbox.')
 })
 
+test('the summary names every tool that writes or acts', async () => {
+  const { canLine } = await load(`${DIR}Inspector/summary.ts`, { '../agentOptions': await load(`${DIR}agentOptions.ts`) })
+  const says = (tool, more) => canLine({ tools: ['read', 'ls', 'find', tool], network: true, sandbox: true, ...more })
+  for (const [tool, words] of Object.entries({ write: 'edit files', edit: 'edit files', bash: 'run commands', powershell: 'run commands',
+    browser: 'use a web browser', web: 'web search', issues: 'create tickets and open pull requests' }))
+    assert.match(says(tool), new RegExp(words), tool)
+  assert.doesNotMatch(says('browser', { sandbox: false }), /browser/, 'it needs a sandbox to run')
+})
+
 test('Can touch: Tickets & pull requests shows only what the workspace can give, and saves the issues tool', async () => {
   const saved = []
   const props = { agent: agent({ project_id: null, rules: [], approvals: 'ask', tools: ['read'] }), ready: true,

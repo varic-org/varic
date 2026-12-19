@@ -15,5 +15,5 @@ const teamRows = await import(pathToFileURL(file).href)
 export const teamModules = (where = 'web', search = '') => ({
   '../../../utils/teamRows': teamRows,
   '../../../hooks/useTeamRows': { hostWhere: () => where, useTeamRows: () => ({ kind: 'none' }) },
-  'react-router-dom': { useNavigate: () => () => {}, useSearchParams: () => [new URLSearchParams(search)] },
+  'react-router-dom': { useNavigate: () => () => {}, useSearchParams: () => [new URLSearchParams(search), () => {}] },
 })

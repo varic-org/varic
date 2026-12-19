@@ -9,6 +9,8 @@ import { teamModules } from '../test-support/team_modules.mjs'
 import { agentModels } from '../test-support/agent_picker.mjs'
 
 globalThis.window ??= globalThis
+const everyWindow = new Map()
+globalThis.localStorage = { getItem: k => everyWindow.get(k) ?? null, setItem: (k, v) => everyWindow.set(k, v), removeItem: k => everyWindow.delete(k) }
 const never = () => new Promise(() => {})
 const DIR = fileURLToPath(new URL('../src/pages/DevToolsPage/AgentsLocalTab/', import.meta.url))
 // The hosted app runs every project on its box; the desktop app runs them on this computer.
@@ -90,6 +92,21 @@ test('many agents scroll inside the rail instead of squeezing', async () => {
   assert.equal(mount(row.type, row.props).tree.props.flexShrink, 0, 'a flex row shrinks unless told not to')
 })
 
+test('an agent paused on an approval says so on its rail row and header, not Working', async () => {
+  const waiting = agent({ working: 1, waiting: 1, last_turn: { status: 'running', started_at: null, ended_at: null } })
+  const { AgentRailRow } = await load(`${DIR}AgentRailRow.tsx`, shared())
+  const row = mount(AgentRailRow, { agent: waiting, triggers: [], selected: false, onSelect() {} })
+  const inner = mount(row.tree.type, row.tree.props)
+  const { AgentHeader } = await load(`${DIR}AgentHeader.tsx`, shared())
+  const head = mount(AgentHeader, { agent: waiting, view: 'activity', chats: 0, details: true, onView() {}, onMessage() {}, onDetails() {}, onMemory() {}, onDelete() {} })
+  try {
+    for (const { tree } of [inner, head]) {
+      assert.match(text(tree), /Needs approval/)
+      assert.doesNotMatch(text(tree), /Working/)
+    }
+  } finally { for (const h of [row, inner, head]) h.unmount() }
+})
+
 test('a rail row says what starts the agent, in one line', async () => {
   const { startsWhen } = await load(`${DIR}AgentRailRow.tsx`, shared())
   const sched = (id, enabled = true) => ({ id, kind: 'schedule', enabled, config: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], time: '09:00' } })
@@ -142,6 +159,23 @@ test('a slow unfiltered load does not replace the chats a search found', async (
     await h.settle()
     assert.match(text(h.tree), /No chats mention “bug”/)
   } finally { h.unmount() }
+})
+
+test('a search shows the line with the word, and a chat found by its name keeps its state', async () => {
+  const row = { session: 1, title: 'Sentry (app): cart is null', turns: 1, source: 'trigger', origin: 'Slack #eng', trigger_id: 1, status: 'running', waiting: true, steps: 0, answer: '', error: null, last_at: '2026-12-19T00:00:00Z' }
+  const find = async (q, match) => {
+    const { ChatList } = await load(`${DIR}ChatList.tsx`, shared({ sessions: async () => [{ ...row, match }] }))
+    const h = mount(ChatList, { agent: agent({ id: 78 }), blocked: '', triggers: [], onOpen() {}, onStarted() {}, onCount() {} })
+    try {
+      ;[...walk(h.tree)].find(n => n.props['aria-label'] === 'Search chats').props.onChange({ target: { value: q } })
+      h.flush()
+      await new Promise(r => setTimeout(r, 300))
+      await h.settle()
+      return all(h.tree, 'Marked').map(n => n.props.text)
+    } finally { h.unmount() }
+  }
+  assert.deepEqual(await find('cart', row.title), [row.title, 'Needs approval'])
+  assert.deepEqual(await find('older', 'an older message'), [row.title, 'an older message'])
 })
 
 test('a failed turn has one Retry, and one step is singular', async () => {
@@ -222,7 +256,8 @@ test('Start blank makes "Untitled agent N" where it was asked and opens its setu
     createAgent: async input => { calls.push(['create', input]); const a = agent({ ...input, id: 40 + calls.length }); rows = [...rows, a]; return a },
     updateAgent: async (id, patch) => { calls.push(['update', id, patch]); return agent({ ...rows.find(a => a.id === id), ...patch }) },
     startTurn: async (id, prompt) => { calls.push(['run', id, prompt]); return { session: 1 } },
-    deleteAgent: async id => { calls.push(['delete', id]); rows = rows.filter(a => a.id !== id); return [] } }
+    getAgent: async id => rows.findLast(a => a.id === id),
+    deleteUntouched: async id => { if (triggers.some(t => t.agent_id === id)) return false; calls.push(['delete', id]); rows = rows.filter(a => a.id !== id); return true } }
   const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, shared(service, {
     '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => triggers, fires: async () => [] } },
   }))
@@ -268,8 +303,8 @@ test('Start blank makes "Untitled agent N" where it was asked and opens its setu
   triggers = [{ id: 1, agent_id: page.props.agent.id, config: {} }]
   page.props.setup.onCancel()
   await h.settle()
-  assert.deepEqual(calls.map(c => c[0]), ['create'], 'one something starts is kept')
-  assert.equal(all(h.tree, 'AgentDetail')[0].props.setup, undefined)
+  assert.deepEqual(calls.map(c => c[0]), ['create'], 'one something starts is kept until the person says so')
+  assert.equal(all(h.tree, 'DiscardDialog')[0].props.agent.id, page.props.agent.id)
   } finally { h.unmount() }
 })
 
@@ -315,16 +350,17 @@ test('the built-in General agent sits in the "Runs on this computer" group, firs
   assert.deepEqual(all(list, 'AgentRailRow').map(r => r.props.agent.name), ['General', 'Notes'])
 })
 
-async function setupTab(t, more = {}) {
+async function setupTab(t, more = {}, trigger = {}) {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const calls = []
   let rows = [agent({ id: 1, name: 'General' })], hold = null
   const service = { health: async () => ({}), usage: never, providers: async () => [], templates: async () => [], sandbox: never, sessions: async () => [],
     listAgents: () => hold ?? Promise.resolve(rows),
     createAgent: async input => { const a = agent({ ...input, id: 41 + calls.filter(c => c[0] === 'create').length }); calls.push(['create', a.id]); rows = [...rows, a]; return a },
-    deleteAgent: async id => { calls.push(['delete', id]); rows = rows.filter(a => a.id !== id); return [] }, ...more }
+    getAgent: async id => rows.findLast(a => a.id === id),
+    deleteUntouched: async id => { calls.push(['delete', id]); rows = rows.filter(a => a.id !== id); return true }, ...more }
   const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, shared(service, {
-    '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => [], fires: async () => [] } },
+    '../../../services/agentsTriggerService': { agentsTriggerService: { list: async () => [], fires: async () => [], ...trigger } },
   }))
   const h = mount(AgentsLocalTab, { projectId: 2 })
   await h.settle()
@@ -372,4 +408,21 @@ test('a poll already on its way when an agent is made does not swap its setup fo
     await h.settle()
     assert.equal(all(h.tree, 'AgentDetail')[0]?.props.setup !== undefined, true, 'still on its setup')
   } finally { h.unmount() }
+})
+
+test('Save and start turns on the triggers Create via AI added, and only those; Skip for now leaves them off', async t => {
+  const on = [], store = new Map()
+  globalThis.sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) }
+  const list = async () => [5, 6, 7].map(id => ({ id, agent_id: 41, kind: 'match', config: { words: ['x'] }, enabled: id === 6 }))
+  const { h, blank } = await setupTab(t, { updateAgent: async (id, patch) => agent({ id, ...patch }), startTurn: async () => ({ session: 1 }) },
+    { list, update: async (id, patch) => { on.push([id, patch]) } })
+  try {
+    for (const run of [false, true]) {
+      const page = await blank(), key = `varic.agents.ai.${page.props.agent.id}`
+      store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)), waiting: [5, 6] }))
+      await page.props.setup.onSave({ name: 'N', instructions: 'I' }, run)
+      await h.settle()
+      assert.deepEqual(on, run ? [[5, { enabled: true }]] : [], run ? 'started' : 'skipped')
+    }
+  } finally { h.unmount(); delete globalThis.sessionStorage }
 })

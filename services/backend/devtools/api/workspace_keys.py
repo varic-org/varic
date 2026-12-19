@@ -80,7 +80,7 @@ def check_workspace_key(request, workspace_id: int, provider: str):
 
 @router.get('/workspaces/{workspace_id}/my-github/')
 def get_my_github(request, workspace_id: int):
-    """The person's own GitHub on this computer (the desktop app only): {connected}."""
+    """The person's own GitHub on this computer (the desktop app only): {connected, state, error}."""
     workspace = _workspace_member_or_403(request, workspace_id).workspace
     return _call(workspace_keys.my_github, request.user, workspace)
 

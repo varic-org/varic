@@ -30,5 +30,15 @@ class AgentTrigger(models.Model):
             models.Index(fields=['kind', 'enabled', 'next_fire_at'], name='agenttrigger_due_idx')
         ]
 
+    @property
+    def one_chat(self) -> bool:
+        """A watch that hears its whole channel in one chat, not each message in its own."""
+        return self.kind == self.Kind.WATCH and not self.config.get('own_chats')
+
+    @property
+    def quiet(self) -> bool:
+        """Its runs post nothing in the thread, unless someone there @mentions the bot."""
+        return self.kind in (self.Kind.MATCH, self.Kind.WATCH) and bool(self.config.get('quiet'))
+
     def __str__(self) -> str:
         return f'{self.kind} trigger {self.pk} of agent {self.agent_id}'

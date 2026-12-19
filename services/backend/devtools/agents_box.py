@@ -53,6 +53,14 @@ WATCH_NOTE = ('You are watching a Slack channel for: {job}. Each new message the
               'this one chat, so you remember the earlier ones. Reply only when a message needs '
               'attention; your answer is posted in a thread under it. Otherwise answer exactly NOTHING '
               'and nothing is posted.')  # fmt: skip
+WATCHES = 'You watch this Slack channel for: {job}.'
+OWN_NOTE = ('Each new message in this Slack channel comes to you in a chat of its own, with its thread. '
+            'You are there for: {job}.')  # fmt: skip
+QUIET_NOTE = ('You were started from a Slack message, and you work quietly: nothing you say is posted '
+              'in that thread, and your final answer is kept in the Varic app. Do the work, then say '
+              'there what you did. Nobody in Slack sees a question from you, so decide, or say in your '
+              'answer what is left open. slack_post still reaches another channel, when your job '
+              'says to report there.')  # fmt: skip
 TOOLS = ('Varic gives you these tools in this turn: {names}. They are real tools: use them for what '
          'they do{via}. A call that needs the person\'s approval waits until they answer, which can '
          'take minutes or hours: wait for its result; never retry it or take the wait for a '
@@ -73,7 +81,9 @@ SLACK_NOTE = ('You were started from a Slack message. Your final answer is poste
               'meant for other people, with nothing in it for you, gets exactly NOTHING and nothing is '
               'posted; answer every message that is for you or asks you something. React to a message '
               'that is for you when that fits, as a person would: thumbsup or white_check_mark to '
-              'acknowledge an OK or a thanks; none on talk that is not for you.')  # fmt: skip
+              'acknowledge an OK or a thanks; none on talk that is not for you. To ask something, or '
+              'to get a go-ahead before you act, end with the question: their reply in the thread '
+              'comes back to you in this chat, and you go on from there.')  # fmt: skip
 SLACK_STYLE = ('Write for Slack: the answer first, in a short message. Bold only headline numbers '
                'and section labels, italics only for caveats and notes; no headings. Use "-" '
                'bullets for lists, numbers for steps in order, ``` blocks (no language) for code, '
@@ -184,15 +194,24 @@ def spec(work: HostWork) -> dict:
         fields['effort'] = ''  # Pi marks a model with a level as reasoning; a plain one may 400
     for key in ('slack_thread', 'picked', 'sources'):
         fields.pop(key, None)
+    quiet = bool(fields.pop('quiet', False))
     where, tz = fields.pop('where', ''), fields.pop('tz', '') or _zone(turn)
     fresh = bool(fields.pop('job', None)) or bool(fields.get('review'))
     slack = not fields.get('review') and bool(agents_slack_tools.thread_of(turn).get('channel'))
     conn = agents_slack_tools.for_agent(agent) if not fields.get('review') else None
     note, lead = '', ''
     if slack:
-        watching = turn.trigger_id and turn.trigger.kind == 'watch'
-        if watching:
-            note = WATCH_NOTE.format(job=turn.trigger.config.get('prompt') or 'anything')
+        watch = turn.trigger if turn.trigger_id and turn.trigger.kind == 'watch' else None
+        job_of = watch and (watch.config.get('prompt') or 'anything')
+        if watch and not watch.one_chat:
+            note = OWN_NOTE.format(job=job_of)
+        asked = any(e.payload.get('tagged') for e in turn.events.all())
+        if watch and watch.one_chat and (quiet or asked):
+            note = WATCHES.format(job=job_of)
+        if quiet:
+            note = f'{JOB_NOTE if fresh else note} {QUIET_NOTE}'.strip()
+        elif watch and watch.one_chat and not asked:
+            note = WATCH_NOTE.format(job=job_of)
             note = f'{note} {SLACK_STYLE}'
         elif fresh:
             note = f'{JOB_NOTE} {SLACK_STYLE}'

@@ -242,8 +242,8 @@ export interface QuestionOption {
   evidence: string
 }
 
-/** Absent means 'choice' — every question the chat fence produces, unchanged. */
-export type QuestionKind = 'choice' | 'consent' | 'secret' | 'file'
+/** Absent means 'choice' — every question the chat fence produces, unchanged. 'repos' and 'channel' need a `pickers` entry. */
+export type QuestionKind = 'choice' | 'consent' | 'secret' | 'file' | 'repos' | 'channel'
 
 export interface Question {
   id: string
@@ -261,6 +261,8 @@ export interface Question {
    *  the question id meant a v2 approval was silently dropped and the command refused for
    *  ever. Carrying it here cannot drift from how the question was built. */
   approves?: string
+  /** Pick any number of options (checkboxes) instead of one. Absent: the chat's single pick. */
+  multi?: boolean
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
@@ -282,7 +284,7 @@ export function decodeQuestionsFence(content: string): { questions: Question[] }
   for (let i = 0; i < raw.length; i++) {
     const rq = raw[i]
     if (!rq || typeof rq !== 'object') return null
-    const { text: rawText, id: rawId, options: rawOptions } = rq as Record<string, unknown>
+    const { text: rawText, id: rawId, options: rawOptions, multi } = rq as Record<string, unknown>
     const text = str(rawText)
     if (!text) return null
     const id = str(rawId) || `q${i + 1}`
@@ -314,19 +316,10 @@ export function decodeQuestionsFence(content: string): { questions: Question[] }
     // Two evidenced recommendations mean the model contradicted itself about what it
     // recommends: both flags drop, the question stays answerable.
     if (options.filter(o => o.recommended).length > 1) options.forEach(o => { o.recommended = false })
-    questions.push({ id, text, options })
+    questions.push({ id, text, options, ...(typeof multi === 'boolean' && { multi }) })
   }
   return { questions }
 }
-
-// `stripQuestionsFence` USED TO LIVE HERE and is deliberately gone. `transcriptBody` strips
-// every tag, so the per-tag questions stripper had no callers left — and an unused exported
-// function is worse than dead weight here: re-gating it changed no behaviour and broke no
-// test, so it read like a covered rule while being nothing at all. The rule it encoded (a
-// block naming OUR tag is stripped whether or not its payload decodes) now lives in exactly
-// one place, `transcriptBody`, and is pinned per-tag by
-// `apps/frontend/test/transcript_body.test.mjs`. `stripReviewFence` went the same way.
-// (PR #451 review 5, self-review)
 
 // One of `option` / `other` / `skip` means something. SKIP IS DERIVED, never trusted, and
 // `other` beats `option` — the same resolution the server does, so the fold-back shows what
@@ -334,6 +327,10 @@ export function decodeQuestionsFence(content: string): { questions: Question[] }
 export interface Answer {
   id: string
   option: string
+  /** Every option chosen, when several could be. */
+  options?: string[]
+  /** A picker's answer as it travelled, read by `foldBackRows`; `skip` knows nothing of it. */
+  picks?: object
   other: string
   skip: boolean
 }
@@ -356,8 +353,9 @@ export function decodeAnswersFence(content: string): { answers: Answer[] } | nul
     if (!id || seen.has(id)) return null
     seen.add(id)
     const other = str(rawOther)
-    const option = other ? '' : str(rawOption)
-    answers.push({ id, option, other, skip: !option && !other })
+    const options = !other && Array.isArray(rawOption) ? rawOption.map(str).filter(Boolean) : []
+    const option = other ? '' : options[0] ?? str(rawOption)
+    answers.push({ id, option, other, skip: !option && !other, ...(options.length && { options }), ...(('repos' in ra || 'channel' in ra) && { picks: ra }) })
   }
   return { answers }
 }
@@ -489,9 +487,12 @@ export function summaryText(content: string | null | undefined): string {
 
 // What the client sends back: exactly one block, nothing else. The send is an ORDINARY
 // message — there is no answers endpoint, and that is the whole point of §4.
-export function composeAnswersFence(answers: { id: string; option?: string; other?: string }[]): string {
+type Sent = Partial<Record<'option' | 'other', string>> & Partial<Record<'options' | 'repos', string[]>> & { id: string; channel?: { id: string; name: string } }
+export function composeAnswersFence(answers: Sent[]): string {
   const payload = answers.map(a => (
     a.other ? { id: a.id, other: a.other }
+      : a.repos?.length ? { id: a.id, repos: a.repos } : a.channel ? { id: a.id, channel: a.channel }
+      : a.options?.length ? { id: a.id, option: a.options }
       : a.option ? { id: a.id, option: a.option }
         : { id: a.id, skip: true }
   ))

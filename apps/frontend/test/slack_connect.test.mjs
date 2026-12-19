@@ -240,6 +240,10 @@ test('the desktop dialog: which one do I need, both kinds, and no who-does-this 
   assert.doesNotMatch(done, /Who does this\?/)
 })
 
+test('the dialog always shows its own close', () => {
+  assert.match(dialog(dialogProps()), /<button[^>]*aria-label="Close"/)
+})
+
 // ── your own app ────────────────────────────────────────────────────────────────────
 
 test('your own app opens on step 1 with the manifest; a Reconnect opens on the bot token', () => {

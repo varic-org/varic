@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import replace
+from functools import partial
 
 from django.db.models import Q
 from django.utils import timezone
@@ -12,6 +14,7 @@ from agents_core import triggers as shared
 from . import agents_inbox as inbox
 from . import (
     agents_router,
+    agents_slack_apps,
     agents_slack_out,
     agents_slack_read,
     agents_slack_text,
@@ -159,7 +162,12 @@ def resolve(event) -> inbox.Addressed:
     if conn is None or not this_computer.may_run(conn):
         raise inbox.Drop('No Slack connection here takes it.', then)
     with this_computer.acting_for(conn):
-        to = (on_mention if event.payload.get('kind') == 'mention' else on_message)(conn, body)
+        if body.get('app'):
+            agents_slack_apps.check(conn, body['app'])
+            named = agents_slack_apps.names_bot(conn, body)
+            to = (named and on_mention(conn, body)) or on_message(conn, body)
+        else:
+            to = (on_mention if event.payload.get('kind') == 'mention' else on_message)(conn, body)
     if to is None:
         raise inbox.Drop('No agent takes this message.', then)
     return to
@@ -174,6 +182,7 @@ def on_mention(conn, event) -> inbox.Addressed | None:
     if not found:
         return None
     t = winner(found)
+    agents_slack_apps.allow(conn, t, event)
     return (_route if t.kind == 'router' else _address)(conn, t, event)
 
 
@@ -183,7 +192,12 @@ def on_message(conn, event) -> inbox.Addressed | None:
     event = {**event, 'text': plain(event.get('text'))}
     bot = (conn.public_config or {}).get('bot_user_id')
     text = event.get('text') or ''
-    if bot and f'<@{bot}' in text and f'<@{bot}' not in event.get('edited_from', ''):
+    if (
+        not event.get('app')
+        and bot
+        and f'<@{bot}' in text
+        and f'<@{bot}' not in event.get('edited_from', '')
+    ):
         raise inbox.Drop('The mention of the same message is handled instead.')
     if 'edited_from' in event:
         return _to_thread_agent(conn, event, [])
@@ -198,7 +212,11 @@ def on_message(conn, event) -> inbox.Addressed | None:
     if event.get('thread_ts') in (None, '', event.get('ts')):
         hit += [t for t in _triggers(conn, channel, ['watch'])
                 if (says(t) or not t.config.get('only_words')) and _worth(t, text)]  # fmt: skip
-    return _address(conn, winner(hit), event) if hit else None
+    if not hit:
+        return None
+    allow = partial(agents_slack_apps.allow, conn, winner(hit), event)
+    allow()
+    return replace(_address(conn, winner(hit), event), check=allow)
 
 
 def _worth(t, text) -> bool:
@@ -217,6 +235,8 @@ def _worth(t, text) -> bool:
 
 
 def _to_thread_agent(conn, event, found) -> inbox.Addressed | None:
+    if event.get('app'):
+        return None
     target = _thread(conn, event)
     last = (AgentTurn.objects.filter(_agents(conn), reply_to=target)
             .select_related('agent__project', 'trigger').order_by('-id').first())  # fmt: skip
@@ -232,6 +252,12 @@ def _to_thread_agent(conn, event, found) -> inbox.Addressed | None:
     t = mine or (found[0] if found else None)
     if t and t.config.get('skip_others') and _for_someone_else(conn, event.get('text') or ''):
         raise inbox.Drop('It is for someone else in the thread.')
+    if (
+        not agents_slack_apps.asked(conn, event)
+        and (by := mine or agents_slack_read.starter(last.agent, target))
+        and by.quiet
+    ):
+        raise inbox.Drop('The agent works quietly here: mention it to talk to it.')
     return _address(conn, t, event, agent=last.agent)
 
 
@@ -259,7 +285,7 @@ def _thread(conn, event) -> dict:
 
 def _earlier(agent, target, t, dm=False):
     earlier = AgentTurn.objects.filter(agent=agent, reply_to=target).order_by('id').first()
-    if earlier is None and t and t.kind == 'watch':
+    if earlier is None and t and t.one_chat:
         earlier = AgentTurn.objects.filter(trigger=t, agent=agent).order_by('-id').first()
     if earlier is None and dm:
         earlier = (AgentTurn.objects.filter(agent=agent, reply_to__channel=target['channel'])
@@ -274,11 +300,17 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     agent = agent or t.agent
     target = _thread(conn, event)
     names = {}
-    prompt = people(conn, event.get('text'), names) or 'Hello'
+    app = event.get('app')
+    prompt = '' if app else people(conn, event.get('text'), names) or 'Hello'
     sender = _who(conn, event.get('user'), names)
     tz = names.get(f'tz:{event.get("user")}') or ''
-    not_yours = False
-    if t and t.kind == 'watch':
+    not_yours, asks = False, agents_slack_apps.asked(conn, event)
+    one_chat = bool(t and t.one_chat and not asks)  # asked by name is no channel talk
+    if app:
+        prompt = agents_slack_apps.quoted(conn, event)
+        if one_chat:
+            prompt += f'\n\n({WATCH_REMINDER})'
+    elif one_chat:
         prompt = f'New message in the channel from {sender}:\n{prompt}\n\n({WATCH_REMINDER})'
     elif event.get('user'):
         prompt = f'{sender}{f" (time zone {tz})" if tz else ""}: {prompt}'
@@ -289,7 +321,7 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     if edit:
         was = people(conn, plain(event['edited_from']), names)
         prompt += f'\n\n(This edits their earlier message, which said: "{was}". {EDITED})'
-    if not (t and t.kind == 'watch') or target['thread_ts'] != event.get('ts'):
+    if not one_chat or target['thread_ts'] != event.get('ts'):
         prompt = agents_slack_read.thread_prefix(conn, event, target, names) + prompt
     named = t and t.config.get('channel_id') != ANY and t.config.get('channel_name')
     if info is None:
@@ -300,8 +332,8 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     origin = 'Slack DM' if dm else f'Slack #{channel}'
     bot = (conn.public_config or {}).get('bot_user_id')
     text = event.get('text') or ''
-    unmarked = edit or (t and t.kind == 'watch')
-    tagged = not unmarked and (event.get('dm') or not bot or f'<@{bot}' in text)
+    unmarked = edit or one_chat
+    tagged = not unmarked and (event.get('dm') or not (bot or app) or f'<@{bot}' in text)
     if t:
         AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:
@@ -312,7 +344,8 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
         run={'origin': origin[: shared.MAX_ORIGIN], 'reply_to': target,
              'approvals': t.config.get('approvals', '') if t else ''},
         payload={'tagged': tagged, 'not_yours': not_yours, 'where': where, 'tz': tz,
-                 'thread_ts': target['thread_ts']},
+                 'thread_ts': target['thread_ts'],
+                 **({'quiet': True} if t and t.quiet and not asks else {})},
     )  # fmt: skip
 
 
@@ -340,7 +373,8 @@ def _route(conn, t, event) -> inbox.Addressed:
         return _address(conn, t, event, agent=taken.agent)
     info = agents_slack_read.channel_info(conn, event.get('channel') or '')
     try:
-        pick = agents_router.classify(t.agent, t.config, people(conn, event.get('text')),
+        said = (agents_slack_apps.bare if event.get('app') else people)(conn, event.get('text'))
+        pick = agents_router.classify(t.agent, t.config, said,
                                       agents_slack_read.router_context(conn, t, event, info))  # fmt: skip
     except Exception as exc:
         _say(conn, event.get('channel'), target['thread_ts'], f'I could not pick an agent: {exc}')
@@ -362,7 +396,7 @@ def reply(turn: AgentTurn) -> None:
     conn = for_agent(turn.agent)
     if conn is None or not target.get('channel'):
         return
-    if (turn.settings.get('job') or {}).get('quiet'):
+    if turn.quiet:
         return
     done = turn.status == AgentTurn.Status.DONE
     said = [e.payload for e in turn.events.filter(source=AgentEvent.Source.SLACK)] or [{}]
@@ -378,7 +412,7 @@ def reply(turn: AgentTurn) -> None:
     silent = routing.found_nothing(turn.final_text) or (
         turn.status == AgentTurn.Status.DONE and not (turn.final_text or '').strip()
     )
-    watch = turn.trigger_id and turn.trigger.kind == 'watch'
+    watch = turn.trigger_id and turn.trigger.one_chat
     if silent and said[-1].get('tagged') and not said[-1].get('not_yours'):
         _say(conn, target['channel'], target['thread_ts'], SILENT)
         return
@@ -388,7 +422,7 @@ def reply(turn: AgentTurn) -> None:
             _say(conn, target['channel'], target['thread_ts'],
                  f'Job {ran["id"]} ({ran.get("what", "")}) has stopped.')  # fmt: skip
         return
-    if watch and not done:
+    if watch and not done and not any(p.get('tagged') for p in said):
         return
     text = turn.final_text or f'I could not finish: {turn.error or turn.status}'
     if not done and turn.settings.get('job'):
@@ -408,16 +442,15 @@ def waiting(turn: AgentTurn, card: dict) -> None:
 
     target, project = turn.reply_to or {}, turn.agent.project
     conn = for_agent(turn.agent)
-    if conn is None or not target.get('channel'):
+    if conn is None or not target.get('channel') or turn.quiet:
         return
     here = local_box.runs_here(project) if project else local_box.on_this_computer()
     base = '' if here else (settings.PUBLIC_APP_URL or '').rstrip('/')
     room = f'project_id={project.pk}&' if project else ''
     where = (f'<{base}/devtools?{room}tab=agents|answer it in varic>' if base
              else 'answer it in the varic app')  # fmt: skip
-    asked = str(card.get('text') or '')[:300]
     _say(conn, target['channel'], target['thread_ts'],
-         f'Waiting for your OK to run `{asked}`: {where}.')  # fmt: skip
+         f'Waiting for your OK ({where}) to run {agents_slack_text.code(card.get("text")).rstrip()}')  # fmt: skip
 
 
 HINTS = {'not_in_channel': ': invite the bot to that channel first',

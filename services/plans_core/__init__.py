@@ -226,7 +226,8 @@ def parse_questions_fence(text: str) -> tuple[dict | None, str]:
     """Extract the ```varic-questions block from an assistant message.
 
     Returns `({'questions': [...]}, '')` or `(None, reason)`. Every question comes back
-    NORMALIZED — `{'id', 'text', 'options': [{'id', 'label', 'recommended', 'evidence'}]}`
+    NORMALIZED — `{'id', 'text', 'multi', 'options': [{'id', 'label', 'recommended',
+    'evidence'}]}`, `multi` true when several options may be chosen together,
     with ids filled in positionally when the model omitted them — so the client and the fold
     read one shape and never a half-populated one.
 
@@ -284,7 +285,8 @@ def parse_questions_fence(text: str) -> tuple[dict | None, str]:
         if sum(1 for o in options if o['recommended']) > 1:
             for o in options:
                 o['recommended'] = False
-        questions.append({'id': q_id, 'text': q_text, 'options': options})
+        questions.append({'id': q_id, 'text': q_text, 'multi': raw_q.get('multi') is True,
+                          'options': options})  # fmt: skip
     return {'questions': questions}, ''
 
 
@@ -292,7 +294,9 @@ def parse_answers_fence(text: str) -> tuple[dict | None, str]:
     """Extract the ```varic-answers block the client composed onto an ordinary send.
 
     Returns `({'answers': [...]}, '')` or `(None, reason)`. Every answer comes back as
-    `{'id', 'option', 'other', 'skip'}` with exactly one of the three meaning something.
+    `{'id', 'option', 'options', 'other', 'skip'}` with exactly one of option/other/skip
+    meaning something. `option` may be a list (a multi question's choices): `options` holds
+    every chosen id, `option` the first.
 
     SKIP IS DERIVED, never trusted: an answer with neither a chosen option nor free text IS a
     skip, and an explicit `"skip": true` alongside a real choice does not un-choose it.
@@ -323,10 +327,14 @@ def parse_answers_fence(text: str) -> tuple[dict | None, str]:
             return None, 'duplicate_answer_id'
         seen.add(a_id)
         other = str(raw_a.get('other') or '').strip()
-        option = '' if other else str(raw_a.get('option') or '').strip()
-        answers.append(
-            {'id': a_id, 'option': option, 'other': other, 'skip': not option and not other}
-        )
+        option = raw_a.get('option')
+        chosen = option if isinstance(option, list) else [option]
+        if len(chosen) > MAX_OPTIONS:
+            return None, 'bad_answer'
+        picked = (str(o or '').strip() for o in chosen)
+        options = [] if other else list(dict.fromkeys(o for o in picked if o))
+        answers.append({'id': a_id, 'option': options[0] if options else '', 'options': options,
+                        'other': other, 'skip': not options and not other})  # fmt: skip
     return {'answers': answers}, ''
 
 

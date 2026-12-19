@@ -8,7 +8,7 @@ export const CATEGORIES: { key: TemplateCategory; title: string; blurb: string }
 ]
 
 export const NEED_LABEL: Record<TemplateNeed, string> = {
-  provider: 'AI provider', slack: 'Slack', github: 'GitHub',
+  provider: 'AI provider', slack: 'Slack', github: 'GitHub', source: 'A source', tracker: 'An issue tracker',
 }
 
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {

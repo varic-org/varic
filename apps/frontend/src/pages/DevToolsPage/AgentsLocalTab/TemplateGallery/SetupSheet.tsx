@@ -22,13 +22,12 @@ interface SetupSheetProps {
   workspace: string
   onBack: () => void
   onRecheck: () => void
-  onConnections: () => void
   onCreated: (made: TemplateCreated) => void
 }
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
-export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck, onConnections, onCreated }: SetupSheetProps) {
+export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck, onCreated }: SetupSheetProps) {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(template.inputs.map(i => [i.key, i.default])))
   const [slack, setSlack] = useState<SlackConnection | null>(null)
   const [busy, setBusy] = useState(false)
@@ -97,7 +96,7 @@ export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck
         {template.inputs.map(i => <Field key={i.key} label={i.label}>{control(i)}</Field>)}
         {wantsSlack && !slackMissing && <Text fontSize="12.5px" color="fg.muted">Not listed? Invite @{bot} to the channel in Slack.</Text>}
       </Flex>}
-      <Needs needs={template.needs} missing={missing} gap={template.provider_gap} scope={scope} runs={runs} onConnections={onConnections} onRecheck={onRecheck}
+      <Needs needs={template.needs} missing={missing} gap={template.provider_gap} scope={scope} runs={runs} onRecheck={onRecheck}
         repoPicker={github ? <AgentRepos scope={scope} value={repos} onChange={setRepos} disabled={busy} /> : undefined}
         picker={choosing && <ModelPicker {...picker} />} />
       {slackError && <Flex gap="12px" align="center"><Text role="alert" fontSize="13px" color="danger.solid">{slackError}</Text>

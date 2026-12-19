@@ -60,6 +60,9 @@ class Addressed:
     trigger: AgentTrigger | None = None
     run: dict = field(default_factory=dict)
     payload: dict = field(default_factory=dict)
+    #: Raises Drop when it may no longer start: asked with the agent's row locked, so of events
+    #: handled at once each sees the ones before it.
+    check: Callable[[], None] | None = None
 
 
 def _resolvers() -> dict:
@@ -259,6 +262,8 @@ def _move(event, status, **fields) -> int:
 def _address(event: AgentEvent, to: Addressed) -> int:
     with this_computer.acting_for(to.agent), transaction.atomic():
         agent = Agent.objects.select_for_update().get(pk=to.agent.pk)
+        if to.check is not None:
+            to.check()
         session = to.session
         if session is None and to.continues is not None:
             session = to.continues(agent)
@@ -313,7 +318,7 @@ def _turn(agent: Agent, session: int, batch: list[AgentEvent]) -> AgentTurn:
     r = last.run
     settings = {**(r.get('settings') or {}),
                 **{k: r[k] for k in ('approvals', 'job', 'review') if r.get(k)},
-                **{k: last.payload[k] for k in ('where', 'tz') if k in last.payload}}  # fmt: skip
+                **{k: last.payload[k] for k in ('where', 'tz', 'quiet') if k in last.payload}}  # fmt: skip
     reply_to = r.get('reply_to') or {}
     if not reply_to:
         began = agent.turns.filter(session=session, reply_to__has_key='channel').order_by('-id')
@@ -331,7 +336,7 @@ def _alike(e: AgentEvent):
     r = e.run
     if r.get('job') or r.get('review') or e.payload.get('files') or e.source in ALONE:
         return None
-    return (e.source, bool(r.get('reply_to')), r.get('approvals', ''),
+    return (e.source, bool(r.get('reply_to')), bool(e.payload.get('quiet')), r.get('approvals', ''),
             json.dumps(r.get('settings'), sort_keys=True))  # fmt: skip
 
 

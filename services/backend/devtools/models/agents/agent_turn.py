@@ -69,3 +69,20 @@ class AgentTurn(models.Model):
 
     def __str__(self) -> str:
         return f'turn {self.pk} of agent {self.agent_id} ({self.status})'
+
+    @property
+    def quiet(self) -> bool:
+        """It posts nothing in its Slack thread: its trigger, or the job it runs, works quietly."""
+        job = self.settings.get('job') or {}
+        return bool(self.settings.get('quiet') or job.get('quiet'))
+
+    @property
+    def waiting(self) -> bool:
+        """Running, and paused on an approval nobody has answered."""
+        if self.status != self.Status.RUNNING:
+            return False
+        rows = self.steps.filter(kind__in=['approval', 'approval_result'])
+        ids = {'approval': set(), 'approval_result': set()}
+        for kind, payload in rows.values_list('kind', 'payload'):
+            ids[kind].add(payload.get('id'))
+        return bool(ids['approval'] - ids['approval_result'])

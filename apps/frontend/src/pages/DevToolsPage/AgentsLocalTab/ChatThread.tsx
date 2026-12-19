@@ -5,7 +5,8 @@ import { Box, Button, Flex, Text } from '@varic/ui'
 import { ChevronDown, ChevronRight, Folder, Plus, X } from '@varic/ui/icons'
 import type { AgentMessage, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
 import { StepRow } from './StepRow'
-import { elapsed, pairSteps, stepCount } from './turnPresentation'
+import { NEEDS_APPROVAL } from './runRows'
+import { elapsed, pairSteps, pendingApprovals, stepCount } from './turnPresentation'
 import { isActive } from './turnPolling'
 import { useTurnSteps } from './useTurnSteps'
 import { CopyButton } from './CopyButton'
@@ -47,6 +48,7 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onCan
   const current = settled ?? turn
   const active = isActive(current.status)
   const failed = current.status === 'failed'
+  const asks = active && pendingApprovals(steps).length > 0
   const [open, setOpen] = useState(active)
   const [earlier, setEarlier] = useState(false)
   useEffect(() => { setOpen(active) }, [active])
@@ -67,7 +69,7 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onCan
     <UserMessage turn={current} onTrigger={onTrigger} />
     <Reply failed={failed}>
       <Flex align="center" gap="10px" fontSize="12.5px" color="fg.muted">
-        <StatusChip tone={failed ? 'failed' : active ? 'working' : 'done'}>{active ? 'working' : current.status}</StatusChip>
+        <StatusChip tone={failed ? 'failed' : asks ? 'waiting' : active ? 'working' : 'done'}>{asks ? NEEDS_APPROVAL : active ? 'working' : current.status}</StatusChip>
         <Text>{meta}</Text>
         {current.settings && <Text fontFamily="mono" fontSize="12px" color="fg.subtle" title="What this reply ran with">
           {[ranModel && modelIdLabel(ranModel, ranOn), current.settings.effort && EFFORTS.find(e => e.value === current.settings!.effort)?.label].filter(Boolean).join(' · ')}</Text>}

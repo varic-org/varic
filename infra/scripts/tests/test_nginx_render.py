@@ -44,19 +44,10 @@ ACME = ('/.well-known/acme-challenge/', '/')
 
 
 def app_locations():
-    return (
-        (
-            '/assets/',
-            '/',
-            '~* ^/api/devtools/(.*stream|setup/capture/)',
-            '^~ /api/devtools/runner/',
-            '/api/',
-            '/admin/',
-        )
-        + BOX_CHANNEL
-        + OTA
-        + ('= /box/install.sh', '~ ^/box/(status|restart|uninstall)\\.sh$', '/box/', '/static/')
-    )
+    django = ('~* ^/api/devtools/(.*stream|setup/capture/)', '^~ /api/devtools/runner/')
+    django += ('= /api/agents/draft/turn/', '/api/', '/admin/')
+    box = ('= /box/install.sh', '~ ^/box/(status|restart|uninstall)\\.sh$', '/box/')
+    return ('/assets/', '/') + django + BOX_CHANNEL + OTA + box + ('/static/',)
 
 
 def app_vhost(domain):

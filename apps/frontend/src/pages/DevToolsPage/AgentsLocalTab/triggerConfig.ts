@@ -19,8 +19,8 @@ function kindConfig({ kind, config: c, when }: Draft): TriggerConfig {
   if (kind === 'github') return { prompt: c.prompt, github: c.github }
   const slack = { channel_id: c.channel_id, channel_name: c.channel_name, skip_others: !!c.skip_others }
   if (kind === 'router') return { ...slack, routes: c.routes, ...(c.model ? { model: c.model } : {}) }
-  return { ...slack, ...(kind === 'match' || kind === 'watch' ? { words: c.words?.map(w => w.trim()).filter(Boolean) } : {}),
-    ...(kind === 'watch' ? { prompt: c.prompt, only_words: !!c.only_words } : {}) }
+  return { ...slack, ...(kind === 'match' || kind === 'watch' ? { words: c.words?.map(w => w.trim()).filter(Boolean), quiet: !!c.quiet } : {}),
+    ...(kind === 'watch' ? { prompt: c.prompt, only_words: !!c.only_words, own_chats: !!c.own_chats } : {}) }
 }
 
 /** The body to save. A router belongs to its first route's agent. */

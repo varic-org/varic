@@ -70,7 +70,7 @@ export function Home({ agents, triggers, health, scope, own, workspace, team, mi
       flag: flagOf(a, setup, !!steps && waitsOnYou(steps)), usage: data.usage[a.id] ?? null }
   })
   const teamRows: (HomeRowData & { id: number })[] = team?.kind === 'ready' ? team.rows.map(t => {
-    const a = { working: t.working ?? 0, last_turn: t.last_turn ?? null }
+    const a = { working: t.working ?? 0, waiting: t.waiting, last_turn: t.last_turn ?? null }
     return { id: t.id, name: t.name, outcome: outcomeLine(a), working: a.working, last: a.last_turn, flag: flagOf(a, null, false) }
   }) : []
   const every = [...mine, ...teamRows]

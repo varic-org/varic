@@ -108,6 +108,9 @@ class Verdict(NamedTuple):
     #: what it always did. The Anthropic key check and the GitHub token check set it, for a
     #: transport failure.
     unreached: bool = False
+    #: GitHub knows the token, and the token may not push to the repo it was asked about. Any
+    #: other failure there (a rate limit, GitHub's own error) says nothing of its access.
+    denied: bool = False
 
 
 def validate(kind, secret, *, github_repo=''):
@@ -263,11 +266,14 @@ def _github_repo_access(secret, github_repo, scopes):
         return Verdict(False, scopes, _unreachable(exc), unreached=True)
     if resp.status_code != 200:
         return Verdict(
-            False, scopes, f'Token cannot access {github_repo} (HTTP {resp.status_code}).'
+            False,
+            scopes,
+            f'Token cannot access {github_repo} (HTTP {resp.status_code}).',
+            denied=resp.status_code == 404,
         )
     permissions = (resp.json() or {}).get('permissions', {})
     if not permissions.get('push'):
-        return Verdict(False, scopes, f'Token lacks push access to {github_repo}.')
+        return Verdict(False, scopes, f'Token lacks push access to {github_repo}.', denied=True)
     return Verdict(True, scopes, '')
 
 

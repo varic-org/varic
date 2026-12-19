@@ -151,6 +151,10 @@ def tool(turn, name, args) -> str | dict:
             raise ValueError('Say what to post.')
         channel = _channel(conn, args.get('channel'), here)
         if channel == here:
+            if turn.settings.get('quiet'):
+                raise ValueError(
+                    'Not posted: this trigger works quietly, with no reply in its thread.'
+                )
             if turn.reply_to and not (turn.settings.get('job') or {}).get('quiet'):
                 raise ValueError(
                     'Not posted: your answer is posted in this thread when you finish, so put '
@@ -207,7 +211,10 @@ def _watch(turn, conn, channel, name, args) -> str:
         'prompt': str(args.get('job') or '').strip(),
     }
     agents_triggers.validate({'agent_id': turn.agent_id, 'kind': 'watch', 'config': config})
-    if watches.update(config=config, enabled=True):
+    if found := list(watches):  # how it answers there stays as it was set
+        for t in found:
+            t.config, t.enabled = {**t.config, **config}, True
+            t.save(update_fields=['config', 'enabled'])
         return f'Now watching {label} for: {config["prompt"]}.'
     AgentTrigger.objects.create(agent=turn.agent, kind='watch', config=config)
     return f'Watching {label} for: {config["prompt"]}. New messages there come to you.'

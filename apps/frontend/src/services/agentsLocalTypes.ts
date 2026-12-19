@@ -77,11 +77,13 @@ export interface LocalAgent extends AgentInput {
   last_turn: AgentTurn | null
   /** Chats running a turn right now. */
   working: number
+  /** Those of them paused until a person answers an approval. */
+  waiting?: number
   template: string
   template_version: number | null
 }
 
-export type TemplateNeed = 'provider' | 'slack' | 'github'
+export type TemplateNeed = 'provider' | 'slack' | 'github' | 'source' | 'tracker'
 /** Why a template's agent has no AI to run on: none here, several and none chosen, or a server
  *  none of whose models has passed Test server. */
 export type ProviderGap = '' | 'none' | 'choose' | 'untested'
@@ -120,7 +122,9 @@ export interface TemplateCreateBody {
 }
 
 /** What an agent's GitHub reaches: the team's in the cloud, the person's own on this computer. */
-export interface AgentGithubRepos { connected: boolean; repos: { full_name: string; private: boolean }[] }
+export interface AgentGithubRepos { connected: boolean; repos: GithubRepo[] }
+/** `clones` false: the agent has GitHub's API for it, but no copy to run its code in. */
+export interface GithubRepo { full_name: string; private: boolean; clones?: boolean }
 export interface TemplateCreated { agent: LocalAgent; triggers: AgentTrigger[] }
 
 /** What filled the model's context at a turn's last call, in tokens (`agents_core.turn.parts`). */
@@ -133,12 +137,15 @@ export interface AgentTurn {
   source: 'ui' | 'cli' | 'trigger'
   prompt: string
   status: TurnStatus
+  /** Running, and paused until a person answers an approval. */
+  waiting?: boolean
   final_text: string
   error: string
   trigger_id: number | null
   reply_to?: string | Record<string, unknown> | null
   origin: string
-  settings?: TurnSettings
+  /** `quiet`: it posts nothing in its Slack thread. */
+  settings?: TurnSettings & { quiet?: boolean }
   /** The messages this run answers, when it answers several (they waited together); else `prompt`. */
   messages?: AgentMessage[]
   /** Tokens the turn used; `input` includes `cached`; `model` is the one that ran; `context` what the
@@ -229,6 +236,7 @@ export interface AgentSession {
   trigger_id: number | null
   /** The latest turn's: what the chat is doing now. */
   status: TurnStatus
+  waiting?: boolean
   steps: number
   answer: string
   error: string | null

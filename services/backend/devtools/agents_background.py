@@ -84,6 +84,7 @@ def _follow_up(work, job, said) -> None:
     try:
         agents_inbox.post(agents_inbox.Source.COMMAND, key=agents_inbox_keys.of(work.pk),
                           agent=turn.agent, session=turn.session, text=prompt,
-                          origin='Background command', reply_to=turn.reply_to or None)  # fmt: skip
+                          origin='Background command', reply_to=turn.reply_to or None,
+                          payload={'quiet': True} if turn.quiet else None)  # fmt: skip
     except ValueError as exc:
         log.warning('background command %s: no follow-up: %s', work.id, exc)

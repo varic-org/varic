@@ -16,6 +16,7 @@ def ingest_event(payload: dict, workflow: bool = True, socket: bool = False) -> 
     or mention. `socket`: it came over an own app's socket, not Varic's signed webhook."""
     from devtools import agents_inbox
     from devtools import agents_inbox_keys as keys
+    from devtools.agents_slack_apps import from_app
     from devtools.agents_slack_in import inbound
 
     event = payload.get('event') or {}
@@ -33,19 +34,18 @@ def ingest_event(payload: dict, workflow: bool = True, socket: bool = False) -> 
             n = _mark_grant_expired(team, payload.get('api_app_id') or '', own=socket)
             print(f'[slack] {kind} for team {team} — {n} connection(s) now expired', flush=True)
         return {'ok': True}
-    if kind == 'message' or (kind == 'app_mention' and not workflow):
+    if kind == 'message' or (kind == 'app_mention' and (not workflow or from_app(event))):
         # A message, a direct message or an edit: only agents listen (needs the app's
-        # message.channels / message.groups / message.im subscriptions).
-        if got := inbound(event, team):
-            what, body, key = got  # a resend is the same key: the inbox dedupes it
-            agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**body, 'kind': what})
+        # message.channels / message.groups / message.im subscriptions). Another app's post too,
+        # when it mentions the bot: it never starts a workflow.
+        got = inbound(event, team, payload.get('api_app_id') or '')
+        if got is None:
+            return {'ok': True, **({'ignored': 'bot message'} if from_app(event) else {})}
+        what, body, key = got  # a resend is the same key: the inbox dedupes it
+        agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**body, 'kind': what})
         return {'ok': True}
     if kind != 'app_mention':
         return {'ok': True, 'ignored': f'event {kind}'}
-    # Self-loop guard: never react to a bot's own message (our replies land in the
-    # same thread we listen to).
-    if event.get('bot_id') or event.get('subtype') == 'bot_message':
-        return {'ok': True, 'ignored': 'bot message'}
     channel, ts = event.get('channel') or '', event.get('ts') or ''
     # An agent takes the mention when its trigger names the channel or it answers the thread
     # (devtools/agents_slack.py); any other goes on to the workflow. A resend is the same key.

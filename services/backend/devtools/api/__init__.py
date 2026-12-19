@@ -366,6 +366,7 @@ from . import ticket_stop as api_ticket_stop  # noqa: E402, F401
 from . import chat_stop as api_chat_stop  # noqa: E402, F401
 from . import agent_usage as api_agent_usage  # noqa: E402, F401
 from . import agents_templates as api_agents_templates  # noqa: E402, F401
+from . import agents_draft as api_agents_draft  # noqa: E402, F401
 from . import agents_slack as api_agents_slack  # noqa: E402, F401
 from . import endpoint_checks as api_endpoint_checks  # noqa: E402, F401
 from . import workspace_keys as api_workspace_keys  # noqa: E402, F401

@@ -20,9 +20,13 @@ const { Needs } = await load(`${DIR}TemplateGallery/Needs.tsx`, {
   '../../../../components/ConnectProvider': { useConnectProvider: () => connect },
   '../../../../utils/cloudProjects': await load(`${SRC}utils/cloudProjects.ts`),
   '../agentScope': await load(`${DIR}agentScope.ts`),
+  '../ConnectDialog': { ConnectDialog: function ConnectDialog() { return null } },
+  '../../../../hooks/useActiveWorkspaceId': { useActiveWorkspaceId: () => 4 },
 })
+/** Where the open connect dialog shows, over the page: no navigation. */
+const placed = m => all(m.flush(), 'ConnectDialog')[0].props.place
 const WS = { workspace_id: 4, box_id: null }
-const base = { needs: ['provider', 'github'], scope: WS, runs: 'computer', onConnections() {}, onRecheck() {} }
+const base = { needs: ['provider', 'github'], scope: WS, runs: 'computer', onRecheck() {} }
 const noProject = tree => {
   assert.equal([...walk(tree)].find(n => n.props?.['aria-label'] === 'Project'), undefined)
   assert.doesNotMatch(text(tree), /project/i)
@@ -73,13 +77,14 @@ test('GitHub for a project-less agent on this computer: my GitHub, pasted here, 
   noProject(github)
 })
 
-test('GitHub for a cloud agent: Connect GitHub opens the team’s Integrations, never a project', () => {
+test('GitHub for a cloud agent: Connect GitHub opens the team’s Integrations over the page, never a project', () => {
   navigated.length = 0
-  const tree = mount(Needs, { ...base, runs: 'cloud', missing: ['github'], gap: '' }).tree
-  const github = row(tree, 'github')
+  const m = mount(Needs, { ...base, runs: 'cloud', missing: ['github'], gap: '' })
+  const github = row(m.tree, 'github')
   assert.match(text(github), /Cloud agents use your team’s GitHub/)
   all(github, 'Button', /^Connect GitHub$/)[0].props.onClick()
-  assert.deepEqual(navigated, ['/devtools?tab=integrations&section=github'])
+  assert.deepEqual(placed(m), { title: 'Connect GitHub', section: 'github', projectId: null })
+  assert.deepEqual(navigated, [])
   assert.equal(all(github, 'MyGitHub').length, 0)
   noProject(github)
 })
@@ -96,9 +101,27 @@ test('GitHub connected: the repo picker is the fix, inline', () => {
 
 test('an agent made inside a project may still connect GitHub to that project', () => {
   navigated.length = 0
-  const tree = mount(Needs, { ...base, scope: { project_id: 7 }, missing: ['github'], gap: '' }).tree
-  all(row(tree, 'github'), 'Button', /^Connect GitHub$/)[0].props.onClick()
-  assert.deepEqual(navigated, ['/devtools?project_id=7&tab=integrations&section=github'])
+  const rechecked = []
+  const m = mount(Needs, { ...base, scope: { project_id: 7 }, missing: ['github'], gap: '', onRecheck: () => rechecked.push(1) })
+  all(row(m.tree, 'github'), 'Button', /^Connect GitHub$/)[0].props.onClick()
+  assert.deepEqual(placed(m), { title: 'Connect GitHub', section: 'github', projectId: 7 })
+  assert.deepEqual(navigated, [])
+  all(m.tree, 'ConnectDialog')[0].props.onClose()
+  assert.equal(placed(m), null, 'closed')
+  assert.equal(rechecked.length, 1, 'closing it checks again')
+})
+
+test('Slack, a source and a tracker connect over the page too', () => {
+  navigated.length = 0
+  const m = mount(Needs, { ...base, needs: ['slack', 'source', 'tracker'], missing: ['slack', 'source', 'tracker'], gap: '' })
+  const want = { slack: [/^Set up Slack$/, undefined], source: [/^Connect a source$/, 'sources'], tracker: [/^Connect a tracker$/, 'sources'] }
+  for (const [need, [label, section]] of Object.entries(want)) {
+    all(row(m.tree, need), 'Button', label)[0].props.onClick()
+    assert.equal(placed(m).section, section, need)
+    assert.equal(placed(m).slack, need === 'slack' ? 'computer' : undefined, need)
+  }
+  assert.equal(placed(m).tracker, '', 'every tracker, none named')
+  assert.deepEqual(navigated, [])
 })
 
 test('Works on offers the projects of where the agent runs', async () => {

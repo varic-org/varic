@@ -58,7 +58,8 @@ class AgentEvent(TimestampedModel):
     #: How its run is shaped (`agents_inbox.RUN_KEYS`), copied to the turn when a run takes it.
     run = models.JSONField(default=dict, blank=True)
     #: What the source said, parsed: Slack {team_id, channel, ts, thread_ts, user, text, dm, files,
-    #: tagged, not_yours, where, tz}; approval {id, decision, always}; check {job, script, ok, output}.
+    #: tagged, not_yours, where, tz, app {name, app_id, bot_id, user, heard_by} when another app
+    #: posted it}; approval {id, decision, always}; check {job, script, ok, output}.
     payload = models.JSONField(default=dict, blank=True)
     error = models.TextField(blank=True, default='')
     #: The lease of whoever works out whom a RECEIVED event is for (network, no transaction).

@@ -35,6 +35,7 @@ import {
 } from './credentialState'
 import type { CheckDoor } from './credentialState'
 import { WriteRefused, failureText, writeByAddress, writeConnection } from './install'
+import { listRows } from './rows'
 import { useSignInConnect, useSignInLanding } from './useSignIn'
 import { AddDialog } from './AddDialog'
 import type { Door } from './AddDialog'
@@ -56,9 +57,13 @@ interface IntegrationsTabProps {
   /** `?section=` deep link. `credentials` is the retired Settings section: it lands here,
    *  focused on GitHub, rather than 404ing on a screen that no longer exists. */
   initialSection?: string
+  /** Opens on the issue trackers, at the one these words name (an agent's tracker need). */
+  tracker?: string
+  /** What the workspace's page calls its scope; the workspace's name when absent. */
+  scopeName?: string
 }
 
-export default function IntegrationsTab({ projectId: project, isLocal, initialSection }: IntegrationsTabProps) {
+export default function IntegrationsTab({ projectId: project, isLocal, initialSection, tracker, scopeName }: IntegrationsTabProps) {
   const workspaceId = useActiveWorkspaceId()
   const scope = useMemo<ConnectionScope | null>(
     () => (project !== null ? project : workspaceId != null ? { workspaceId } : null),
@@ -78,11 +83,9 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   // The Sources and Data doors, and a row's Replace: what the add dialog is open for. A
   // slot's own door is `openSlot` above, whose write is `save` rather than `install`.
   const [door, setDoor] = useState<Door | null>(null)
-  // The Sources group's second door: its own dialog (a list, then the same form), never
-  // open at the same time as `door`.
-  const [browse, setBrowse] = useState(false)
-  // The preset whose token form Browse opens on when the vendor refused this server's address.
-  const [browseAt, setBrowseAt] = useState<string | null>(null)
+  // Sources' second door, never open with `door`. `at`: the preset whose token form it opens on.
+  const [browse, setBrowse] = useState<{ at?: string; tracker?: string } | null>(null)
+  useEffect(() => { if (tracker !== undefined) setBrowse({ tracker }) }, [tracker])
   const [doorBusy, setDoorBusy] = useState(false)
   const [doorError, setDoorError] = useState('')
   const [doorNote, setDoorNote] = useState('') // a long save's one line (MongoDB's one-time download)
@@ -116,19 +119,17 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
     return () => { live = false }
   }, [scope])
   const now = Date.now()
-
   const focus = focusedSlot(initialSection)
 
   const load = useCallback(() => {
     if (!scope) return
-    connectionService.list(scope)
-      .then(cs => { setConns(cs); setLoadError(false); setLoaded(true) })
+    listRows(scope, workspaceId, cs => { setConns(cs); setLoadError(false); setLoaded(true) })
       .catch(() => { setConns([]); setLoadError(true); setLoaded(true) })
     if (projectId === undefined) {
       // The workspace's page: no project credentials, and its rows are dialled from this backend.
-      const id = (scope as { workspaceId: number }).workspaceId
-      devtoolsService.listWorkspaces()
-        .then(ws => setProjectName(ws.find(w => w.id === id)?.name || 'this workspace'))
+      if (scopeName) setProjectName(scopeName)
+      else devtoolsService.listWorkspaces()
+        .then(ws => setProjectName(ws.find(w => w.id === workspaceId)?.name || 'this workspace'))
         .catch(() => setProjectName('this workspace'))
       setExecutionMode(isAppBackendHost() ? 'local' : 'cloud')
       return
@@ -145,7 +146,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
       // An unreadable project is not licence to invent an identity: null means "we do not
       // know", and the caveat stays off rather than being asserted on a guess.
       .catch(() => setReviewIdentity(null))
-  }, [scope, projectId])
+  }, [scope, projectId, workspaceId, scopeName])
   useEffect(() => { load() }, [load])
 
   const conflict = useMemo(() => findConflict(conns), [conns])
@@ -355,7 +356,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
     setDoorBusy(true); setDoorError('');
     try {
       const saved = await writeByAddress(scope!, name, url, headers, preset)
-      setDoor(null); setBrowse(false)
+      setDoor(null); setBrowse(null)
       // The form closes on save, so the server's plain-http note (R797 §5) rides the notice.
       notify([`${saved.name} saved. ${savedNote(recordState(saved))}`, saved.note].filter(Boolean).join(' '))
     } catch (e) {
@@ -367,7 +368,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   }
 
   const { startedId, connect: connectSignIn } = useSignInConnect(scope, {
-    setBusy: setDoorBusy, setError: setDoorError, load, close: () => { setDoor(null); setBrowse(false) },
+    setBusy: setDoorBusy, setError: setDoorError, load, close: () => { setDoor(null); setBrowse(null) },
   })
   useSignInLanding(conns, loaded, catalog?.presets ?? null)
 
@@ -457,13 +458,13 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
             onChanged: load,
             onUseToken: (c) => {
               const preset = c.public_config.preset
-              if (typeof preset === 'string' && preset) { setBrowseAt(preset); setDoorError(''); setBrowse(true) }
+              if (typeof preset === 'string' && preset) { setDoorError(''); setBrowse({ at: preset }) }
               else openDoor({ kind: 'form', entry: cardOf(c.integration, c.public_config, engines)!, row: c })
             },
           }}
           executionMode={executionMode}
           onAddSource={() => openDoor({ kind: 'address' })}
-          onBrowseSources={() => { setDoorError(''); setBrowse(true) }}
+          onBrowseSources={() => { setDoorError(''); setBrowse({}) }}
           onAddDatabase={() => openDoor({ kind: 'form', entry: DATABASE_DOOR, row: null })}
         />
       </Box>
@@ -483,16 +484,16 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
         runsOnThisMachine={executionMode === 'local'}
       />
       <BrowseDialog
-        open={browse}
+        open={!!browse}
         scope={scope}
         rows={conns}
         busy={doorBusy}
         error={doorError}
         runsOnThisMachine={executionMode === 'local'}
-        onClose={() => { setBrowse(false); setBrowseAt(null) }}
+        onClose={() => setBrowse(null)}
         onInstallByAddress={(name, url, headers, preset) => { void installByAddress(name, url, headers, preset) }}
         onConnect={(p) => { void connectSignIn({ preset_id: p.id }) }}
-        startAt={browseAt}
+        startAt={browse?.at} tracker={browse?.tracker}
       />
     </Box>
   )

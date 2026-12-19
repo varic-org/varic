@@ -34,11 +34,19 @@ class InboundTests(SimpleTestCase):
         kind, body, _ = agents_slack_in.inbound({**MSG, 'channel_type': 'im'}, 'T1')
         self.assertEqual((kind, body['dm']), ('mention', True))
 
-    def test_a_broadcast_and_a_shared_file_are_kept_and_joins_and_bots_are_not(self):
+    def test_a_broadcast_and_a_shared_file_are_kept_and_joins_are_not(self):
         for sub in ('thread_broadcast', 'file_share'):
             self.assertTrue(agents_slack_in.inbound({**MSG, 'subtype': sub}, 'T1'), sub)
-        for drop in ({'subtype': 'channel_join'}, {'bot_id': 'B1'}):
-            self.assertIsNone(agents_slack_in.inbound({**MSG, **drop}, 'T1'), drop)
+        self.assertIsNone(agents_slack_in.inbound({**MSG, 'subtype': 'channel_join'}, 'T1'))
+
+    def test_another_app_s_post_has_one_key_and_no_person(self):
+        post = {**MSG, 'bot_id': 'B1', 'app_id': 'A1'}
+        kind, body, key = agents_slack_in.inbound(post, 'T1', 'AVARIC')
+        self.assertEqual((kind, body['user'], body['app']['user'], key),
+                         ('message', None, 'U1', 'app:T1:C9:1.0:'))  # fmt: skip
+        named = agents_slack_in.inbound({**post, 'type': 'app_mention'}, 'T1', 'AVARIC')
+        self.assertEqual(named[2], key)
+        self.assertIsNone(agents_slack_in.inbound(post, 'T1', 'A1'))
 
     def test_an_edit_by_a_person_is_a_message_with_the_old_text_and_the_original_ts(self):
         got = agents_slack_in.inbound(edit('hi', 'hi there', files=[{'url_private': 'u'}]), 'T1')

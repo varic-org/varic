@@ -115,6 +115,16 @@ class WebhookTests(TestCase):
         self.assertEqual(resp.json().get('ignored'), 'bot message')
         task.delay.assert_not_called()
 
+    def test_another_app_s_post_reaches_the_inbox_and_varic_s_own_does_not(self):
+        from devtools.tests.slack_app_posts import SENTRY
+
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
+            for app in (SENTRY['app_id'], 'AVARIC'):
+                self._post({'team_id': 'T1', 'api_app_id': app, 'event': SENTRY})
+        [e] = _events()
+        self.assertEqual((e.payload['kind'], e.payload['app']['name']), ('message', 'Sentry'))
+        self.assertNotIn('otherwise', e.payload)
+
     def test_non_app_mention_ignored(self):
         # The workflow answers mentions only; a plain message goes to cloud agents' `match`
         # triggers (devtools/agents_slack.py), and anything else is ignored outright.

@@ -69,6 +69,9 @@ export const agentsLocalService = {
     api.patch(`/api/agents/${id}/`, input).then(r => r.data),
   deleteAgent: (id: number): Promise<KeptWork[]> =>
     api.delete(`/api/agents/${id}/`).then(r => r.data?.kept ?? []),
+  /** Deletes a new agent nobody worked on, judged by the server as it deletes. False: it stays. */
+  deleteUntouched: (id: number, asMade: LocalAgent): Promise<boolean> =>
+    api.post(`/api/agents/${id}/take-back/`, { as_made: asMade }).then(r => r.data?.deleted === true),
   /** No `session` starts a new chat. `settings` apply to this turn only. */
   startTurn: (id: number, prompt: string, session?: number, settings?: TurnSettings): Promise<SentMessage> =>
     api.post(`/api/agents/${id}/turns/`, {

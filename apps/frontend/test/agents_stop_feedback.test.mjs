@@ -47,6 +47,7 @@ const stop = tree => all(tree, 'StopButton')[0]
 
 test('the run detail, the Now card and the chat pass the server’s stopping to Stop', async () => {
   const { RunDetail } = await load(`${DIR}Activity/RunDetail.tsx`, {
+    '../runRows': { NEEDS_APPROVAL: 'Needs approval' },
     '../useTurnSteps': steps, '../turnPolling': await polling(), '../threadParts': await parts(),
     '../turnPresentation': { elapsed: () => '', pairSteps: () => [] }, '../triggerPresentation': { stamp: () => '' },
     '../UsageView/format': { compact: String, cost: String }, '../../../../components/ModelPicker/gateway': { modelIdLabel: m => m },
@@ -55,11 +56,17 @@ test('the run detail, the Now card and the chat pass the server’s stopping to 
   const detail = t => stop(mount(RunDetail, { agent, turn: t, row, onBack() {}, onChat() {}, onSettled() {}, onCancel() {}, onRetry() {}, onRetryWith() {} }).tree)
   assert.equal(detail(turn({ stopping: true })).props.stopping, true)
   assert.equal(detail(turn()).props.stopping, false)
+  const asks = { ...row, outcome: 'Needs approval' }
+  const chip = tree => all(tree, 'StatusChip')[0]
+  assert.equal(chip(mount(RunDetail, { agent, turn: turn(), row: asks, onBack() {}, onChat() {}, onSettled() {}, onCancel() {}, onRetry() {}, onRetryWith() {} }).tree).props.tone, 'waiting')
 
   const { NowCard } = await load(`${DIR}Activity/NowCard.tsx`, {
+    '../runRows': { NEEDS_APPROVAL: 'Needs approval' },
     '../useTurnSteps': steps, '../turnPresentation': { elapsed: () => '', pairSteps: () => [] }, '../homeRows': { nowLine: () => '' },
     '../threadParts': await parts(),
   })
+  const now = outcome => chip(mount(NowCard, { run: { ...row, outcome }, onOpen() {}, onStop() {}, onSettled() {} }).tree).props.tone
+  assert.deepEqual([now('go'), now('Needs approval')], ['working', 'waiting'])
   const stopped = []
   const card = stop(mount(NowCard, { run: { ...row, stopping: true }, onOpen() {}, onStop: () => stopped.push(7), onSettled() {} }).tree)
   assert.equal(card.props.stopping, true)

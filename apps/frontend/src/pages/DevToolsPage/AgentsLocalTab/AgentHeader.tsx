@@ -8,6 +8,7 @@ import { Box, Button, Flex, Menu, MenuContent, MenuItem, MenuTrigger, SegmentedC
 import { ChevronLeft, MessageSquare, MoreHorizontal, PanelRight } from '@varic/ui/icons'
 import type { LocalAgent } from '../../../services/agentsLocalTypes'
 import { StatusChip } from './threadParts'
+import { NEEDS_APPROVAL } from './runRows'
 
 export type AgentView = 'activity' | 'chats' | 'usage' | 'memory' | 'instructions'
 export const TABS = [['activity', 'Activity'], ['chats', 'Chats'], ['usage', 'Usage']] as const
@@ -34,6 +35,7 @@ interface AgentHeaderProps {
 }
 
 function stateOf(agent: LocalAgent) {
+  if (agent.waiting) return { tone: 'waiting', label: NEEDS_APPROVAL } as const
   if (agent.working) return { tone: 'working', label: agent.working > 1 ? `${agent.working} working` : 'Working' } as const
   const s = agent.last_turn?.status
   return s === 'failed' ? { tone: 'failed', label: 'Last run failed' } as const : s === 'queued' ? { tone: 'queued', label: 'Queued' } as const : null

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Checkbox, Flex, Input, MultiSelect, OptionSelect, Text, Textarea } from '@varic/ui'
-import { RefreshCw, X } from '@varic/ui/icons'
+import { X } from '@varic/ui/icons'
 import type { AgentScope, LocalAgent } from '../../../../services/agentsLocalTypes'
 import type { TriggerConfig, TriggerKind } from '../../../../services/agentsTriggerTypes'
 import { TriggerSlackUse } from '../../../../components/SlackConnect/TriggerSlackUse'
@@ -12,7 +12,7 @@ import { RouterFields } from '../RouterFields'
 import { WebhookFields } from '../WebhookFields'
 import type { CardKind, ScheduleWhen } from '../triggerConfig'
 import { cronRuns, nextRuns } from '../triggerPresentation'
-import { ChannelSelect, useTriggerSlack } from '../triggerSlack'
+import { ChannelSelect, RefreshChannels, useTriggerSlack } from '../triggerSlack'
 import { GitHubFields } from './GitHubFields'
 import { SMALL } from './parts'
 
@@ -30,8 +30,8 @@ export const FIELD = { size: 'sm', h: '28px', fontSize: '13px', bg: 'bg.canvas' 
 const LINE = { align: 'center', wrap: 'wrap', gap: '6px', fontSize: '13.5px', color: 'fg.muted' } as const
 const HINT: Partial<Record<TriggerKind, string>> = {
   mention: 'Anyone in the channel can start it. Each thread becomes its own chat.',
-  match: 'Match: any word · Ignores messages from bots · At most one run per thread.',
-  watch: 'Every new message goes to the agent, all in one chat, so it remembers the earlier ones. It replies in a thread only when a message needs attention. With a decision model set, messages that plainly need nothing are skipped first, for a fraction of a cent.',
+  match: 'Match: any word · Hears alerts other apps post there, too · At most one run per thread.',
+  watch: 'Every new message goes to the agent, alerts from other apps too, all in one chat, so it remembers the earlier ones.{replies} With a decision model set, messages that plainly need nothing are skipped first, for a fraction of a cent.',
 }
 
 /** How often a saved schedule runs, as the card's "Every …" blank says it. */
@@ -101,7 +101,7 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
   const channel = <Box minW="170px" flex="1"><ChannelSelect connection={slack.connection} ready={slack.ready} bot={bot} id={config.channel_id}
     name={config.channel_name} onChange={(channel_id, channel_name) => set({ channel_id, channel_name })} /></Box>
   const words = <Words words={config.words ?? []} onChange={w => set({ words: w })} />
-  const check = (key: 'skip_others' | 'only_words', label: ReactNode) => <Checkbox checked={!!config[key]} onChange={on => set({ [key]: on })}>
+  const check = (key: 'skip_others' | 'only_words' | 'own_chats' | 'quiet', label: ReactNode) => <Checkbox checked={!!config[key]} onChange={on => set({ [key]: on })}>
     <Text fontSize="12.5px" color="fg.muted">{label}</Text></Checkbox>
   const team = slack.connection?.team ? ` · ${slack.connection.team}` : ''
   if (kind === 'schedule') return <ScheduleFields config={config} set={set} often={often} onOften={onOften} />
@@ -118,14 +118,16 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
     {kind === 'watch' && <><Textarea aria-label="What to watch for" rows={2} resize="vertical" fontSize="13px" bg="bg.canvas"
       placeholder="Errors in checkout and failed deploys: say what broke." value={config.prompt ?? ''} onChange={e => set({ prompt: e.target.value })} />
       {check('only_words', 'Only send messages with these words — off: every message goes to the agent, and it decides')}
+      {check('own_chats', 'A new chat for each message, answered in its thread — for support requests. Off: one chat for the whole channel')}
       {config.only_words && <Flex align="center" wrap="wrap" gap="6px">{words}</Flex>}</>}
     {kind === 'router' && <RouterFields config={config} agents={agents} onChange={set} />}
+    {(kind === 'match' || kind === 'watch') && check('quiet', `Work quietly — post nothing in the thread. Mention @${bot} there to talk to it`)}
     {check('skip_others', 'Skip thread replies addressed to someone else — off: the agent reads them and stays quiet unless asked')}
-    {HINT[kind] && <Text {...SMALL}>{HINT[kind]}</Text>}
+    {HINT[kind] && !(kind === 'watch' && config.own_chats) && <Text {...SMALL}>{HINT[kind]?.replace('{replies}', config.quiet ? '' : ' It replies in a thread only when a message needs attention.')}</Text>}
     <TriggerSlackUse kind={cloud ? 'cloud' : 'computer'} status={slack.connection} />
     <Flex align="center" gap="6px" wrap="wrap" {...SMALL}>
       {slack.ready ? <><Text>Not listed? Invite @{bot} to the channel, then refresh.</Text><CopyButton text={`/invite @${bot}`} label="Copy /invite" />
-        <Button size="sm" variant="ghost" onClick={() => void slack.reload(true)}><RefreshCw size={13} />Refresh</Button></>
+        <RefreshChannels slack={slack} /></>
         : onConnections && <Button size="sm" variant="outline" onClick={onConnections}>Set up Slack</Button>}
       <Button size="sm" variant="ghost" disabled title="Coming soon">Add a source</Button>
     </Flex>

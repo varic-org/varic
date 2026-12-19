@@ -83,10 +83,32 @@ test('the workspace rail’s Integrations is the Integrations page, scoped to th
   assert.doesNotMatch(panels, /WorkspacePending title="Integrations"/)
   const tab = read('pages/DevToolsPage/IntegrationsTab/index.tsx')
   assert.match(tab, /project !== null \? project : workspaceId != null \? \{ workspaceId \} : null/)
-  assert.match(tab, /connectionService\.list\(scope\)/)
+  assert.match(tab, /listRows\(scope, workspaceId,/)
+  assert.match(read('pages/DevToolsPage/IntegrationsTab/rows.ts'), /connectionService\.list\(scope\)/)
   // A workspace has no repo of its own: the App connect + repo pick stays a project's.
   assert.match(read('pages/DevToolsPage/IntegrationsTab/IdentitySection.tsx'),
     /s\.def\.key === 'github' && projectId !== undefined/)
   assert.match(read('pages/DevToolsPage/IntegrationsTab/install.ts'),
     /\.\.\.scopeParams\(scope\), integration, name, public_config, secrets/)
+})
+
+test('the Integrations page calls its scope by the workspace’s name, and only a connect dialog of Create via AI says this computer', async () => {
+  const { load, mount, all } = await import('../test-support/hook_runtime.mjs')
+  const { loadTs } = await import('../test-support/ts_bundle.mjs')
+  const registry = await loadTs('../src/providers/registry.ts')
+  globalThis.window ??= globalThis
+  globalThis.location ??= { search: '', href: 'http://localhost/' }
+  const { default: Tab } = await load(fileURLToPath(new URL('../src/pages/DevToolsPage/IntegrationsTab/index.tsx', import.meta.url)), {
+    '../../../hooks/useActiveWorkspaceId': { useActiveWorkspaceId: () => 4 }, '../../../utils/runnerStatus': { isAppBackendHost: () => true },
+    '../../../services/connectionService': { connectionService: { list: async () => [] } },
+    '../../../services/integrationsCatalog': { fetchIntegrationsCatalog: async () => ({ engines: [], presets: [], trackers: [] }) },
+    '../../../providers/registry': registry, '../../../../providers/registry': registry,
+    '../../../services': { devtoolsService: { listWorkspaces: async () => [{ id: 4, name: 'Acme' }] } } })
+  const names = async props => {
+    const h = mount(Tab, { projectId: null, isLocal: true, ...props })
+    await h.settle()
+    return new Set([...all(h.tree, 'ConnectionGroups'), ...all(h.tree, 'BrowseDialog'), ...all(h.tree, 'AddDialog')].flatMap(n => n.props.projectName ?? []))
+  }
+  assert.deepEqual([...await names({})], ['Acme'])
+  assert.deepEqual([...await names({ scopeName: 'this computer' })], ['this computer'])
 })

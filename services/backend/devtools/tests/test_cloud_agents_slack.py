@@ -280,7 +280,8 @@ class SlackAgentTests(SlackCase):
             self.beat(work, 1, [card])
         channel, text, thread = self.posts[-1]
         self.assertEqual((channel, thread), ('C9', '1.0'))
-        self.assertTrue(text.startswith('Waiting for your OK to run `git push origin main`: <'))
+        self.assertTrue(text.startswith('Waiting for your OK (<'), text)
+        self.assertTrue(text.endswith(') to run `git push origin main`'), text)
         self.assertIn(
             f'https://varic.example/devtools?project_id={self.project.id}&tab=agents', text
         )

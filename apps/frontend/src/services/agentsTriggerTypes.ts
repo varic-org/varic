@@ -9,6 +9,10 @@ export interface TriggerConfig {
   approvals?: 'ask' | 'auto' | 'all'
   /** A watch: only messages with `words` reach the agent (off: every message does). */
   only_words?: boolean
+  /** A watch: each new message starts a chat of its own (off: the channel is one chat). */
+  own_chats?: boolean
+  /** A match or a watch: it posts nothing in the thread, unless someone there @mentions it. */
+  quiet?: boolean
   /** Slack: a thread reply that opens by @mentioning someone else never reaches the agent. */
   skip_others?: boolean
   /** A schedule's runs go on in one chat, each seeing the last. */

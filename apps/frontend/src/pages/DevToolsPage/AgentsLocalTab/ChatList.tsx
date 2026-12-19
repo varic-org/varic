@@ -13,7 +13,7 @@ import { ChatMenu, DeleteConfirm, RenameField, useChatEdit } from './ChatActions
 import { StatusDot } from './AgentRailRow'
 import { TurnComposer } from './TurnComposer'
 import { SourceChip, chatTitle, sourceLabel } from './threadParts'
-import { firstLine, slackOrigin } from './runRows'
+import { NEEDS_APPROVAL, firstLine, slackOrigin } from './runRows'
 import { when } from './turnPresentation'
 import { fresh, peek } from './agentsCache'
 import { agentKey } from './agentScope'
@@ -33,6 +33,7 @@ function Marked({ text, q }: { text: string; q: string }) {
 }
 
 function summary(c: AgentSession): { text: string; color?: string } {
+  if (c.waiting) return { text: NEEDS_APPROVAL, color: 'fg.default' }
   if (c.status === 'running') return { text: 'Working', color: 'accent.solid' }
   if (c.status === 'queued') return { text: 'Queued, waiting to start', color: 'fg.default' }
   if (c.status === 'failed') return { text: `Failed · ${firstLine(c.error || 'the task stopped')} — open to retry`, color: 'danger.solid' }
@@ -108,10 +109,10 @@ export function ChatList({ agent, triggers, blocked, onOpen, onStarted, onCount 
     rows.push(<Flex key={c.session} align="center" role="group" aria-label={name} borderRadius="10px" borderWidth="1px" borderColor="transparent" _hover={{ borderColor: 'border.default' }}>
       <Button variant="ghost" flex="1" minW="0" h="auto" display="grid" gridTemplateColumns="14px minmax(0, 1fr) auto" gap="14px"
         alignItems="center" px="12px" py="10px" borderRadius="10px" textAlign="left" fontWeight="normal" _hover={{ bg: 'transparent' }} onClick={() => onOpen(c.session)}>
-        <StatusDot status={c.status === 'done' || c.status === 'cancelled' ? undefined : c.status} done={c.status === 'done'} />
+        <StatusDot status={c.status === 'done' || c.status === 'cancelled' ? undefined : c.status} done={c.status === 'done'} waiting={c.waiting} />
         <Flex direction="column" minW="0">
           <Text fontSize="14px" fontWeight={500} truncate><Marked text={name} q={q} /></Text>
-          <Text fontSize="12.5px" truncate color={s.color ?? 'fg.muted'}><Marked text={q && c.match && c.match !== c.title ? firstLine(c.match) : s.text} q={q} /></Text>
+          <Text fontSize="12.5px" truncate color={s.color ?? 'fg.muted'}><Marked text={q && c.match && c.match !== c.title ? c.match : s.text} q={q} /></Text>
         </Flex>
         <Flex align="center" gap="12px" fontSize="12px" color="fg.muted">
           <SourceChip>{sourceLabel(c.source, c.origin)}</SourceChip>

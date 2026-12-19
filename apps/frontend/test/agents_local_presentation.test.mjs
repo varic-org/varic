@@ -64,10 +64,15 @@ test('a schedule has one wording on the chip, the list and the form preview', ()
   const weekdays = { days: ['mon', 'tue', 'wed', 'thu', 'fri'], time: '09:17' }
   assert.equal(triggerLabel({ kind: 'schedule', config: weekdays }), 'Every weekday at 09:17')
   assert.equal(scheduleLabel(weekdays), 'Every weekday at 09:17')
+  for (const [cron, want] of [['0 9 * * *', 'Every day at 09:00'], ['30 8 * * 1-5', 'Every weekday at 08:30'], ['0 7 * * 0,6', 'Every Sat, Sun at 07:00'],
+    ['0 * * * *', 'Every hour'], ['*/10 * * * *', 'Every 10 min'], ['0 */4 * * *', 'Every 4 h'], ['*/45 * * * *', 'Cron */45 * * * *'], ['0 9 1 * *', 'Cron 0 9 1 * *']])
+    assert.equal(scheduleLabel({ cron }), want)
   assert.equal(triggerLabel({ kind: 'schedule', config: { days: ['mon', 'fri'], time: '09:00' } }), 'Every Mon, Fri at 09:00')
   assert.equal(triggerLabel({ kind: 'schedule', config: { every: 120 } }), 'Every 2 h')
   assert.equal(triggerLabel({ kind: 'mention', config: { channel_name: 'eng' } }), '@varic in #eng')
   assert.equal(triggerLabel({ kind: 'mention', config: { channel_name: 'eng' } }, 'varic-local'), '@varic-local in #eng')
+  assert.equal(triggerLabel({ kind: 'watch', config: { channel_id: 'C1', channel_name: 'alerts' } }), 'Watching #alerts')
+  assert.equal(triggerLabel({ kind: 'watch', config: { prompt: 'x' } }), 'Watching a channel not chosen yet')
 })
 
 test('triggers alike are named apart by number, then prompt', () => {

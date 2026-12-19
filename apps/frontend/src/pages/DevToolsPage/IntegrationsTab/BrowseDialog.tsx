@@ -25,7 +25,7 @@ import { connectionService, type ConnectionScope } from '../../../services/conne
 import { fetchIntegrationsCatalog } from '../../../services/integrationsCatalog'
 import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
 import { ByAddressForm } from './ByAddressForm'
-import { connectedPresetIds, filterPresets, searchPlaceholder } from './browse'
+import { connectedPresetIds, filterPresets, searchPlaceholder, trackerPresets } from './browse'
 import { GROUP_COPY } from './groups'
 import { SignInPane } from './SignInPane'
 import { offersSignIn } from './signIn'
@@ -56,10 +56,12 @@ export interface BrowseDialogProps {
   onConnect: (preset: CatalogPreset) => void
   /** Open straight on this preset's token form ("Use a token" on a refused row). */
   startAt?: string | null
+  /** Only the issue trackers, opening on the one these words name; undefined: every server. */
+  tracker?: string
 }
 
 export function BrowseDialog({
-  open, scope, rows, busy, error, runsOnThisMachine, onClose, onInstallByAddress, onConnect, startAt = null,
+  open, scope, rows, busy, error, runsOnThisMachine, onClose, onInstallByAddress, onConnect, startAt = null, tracker,
 }: BrowseDialogProps) {
   const [pane, setPane] = useState<Pane>({ kind: 'browse' })
   const [query, setQuery] = useState('')
@@ -76,13 +78,15 @@ export function BrowseDialog({
     fetchIntegrationsCatalog(scope)
       .then(c => {
         if (!live) return
-        setCatalog({ state: 'ready', presets: c.presets })
+        const named = tracker === undefined ? [] : trackerPresets(c, tracker)
+        setCatalog({ state: 'ready', presets: tracker === undefined ? c.presets : trackerPresets(c, '') })
+        if (named.length === 1) setPane({ kind: 'form', preset: named[0] })
         const at = c.presets.find(p => p.id === startAt)
         if (at) setPane({ kind: 'form', preset: at, tokenOpen: true })
       })
       .catch(() => { if (live) setCatalog({ state: 'failed' }) })
     return () => { live = false }
-  }, [open, scope, startAt])
+  }, [open, scope, startAt, tracker])
 
   const presets = catalog.state === 'ready' ? catalog.presets : null
   const hits = filterPresets(presets ?? [], query)
@@ -128,9 +132,10 @@ export function BrowseDialog({
           />
         ) : (
           <Box>
-            <Text textStyle="h2" color="fg.default" mb="4px">{GROUP_COPY.sources.browse}</Text>
+            <Text textStyle="h2" color="fg.default" mb="4px">{tracker === undefined ? GROUP_COPY.sources.browse : 'Connect a tracker'}</Text>
             <Text textStyle="bodySmall" color="fg.muted" mb="16px" lineHeight="1.5">
-              Servers a step can ask, ready to connect. More appear here as they are proven to work.
+              {tracker === undefined ? 'Servers a step can ask, ready to connect. More appear here as they are proven to work.'
+                : 'Pick where its tickets go, then sign in.'}
             </Text>
 
             <Box position="relative">

@@ -22,6 +22,9 @@ import { sizeText } from './turnFiles'
 
 export type { ComposedAnswer }
 
+/** What answers a question of a picker's kind, in place of its options. */
+export type Picker = (q: Question, choice: Choice, onChoice: (c: Choice) => void) => React.ReactNode
+
 // Past this the hash is not computed and NOT claimed: reading a multi-gigabyte file into
 // one ArrayBuffer to print eight characters is a bad trade, and a fabricated digest is a
 // worse one. The row then shows name · size, which is still the check the user is making.
@@ -47,22 +50,38 @@ const CAPS = {
   textTransform: 'uppercase',
 } as const
 
-function OptionRow({
+// A question that says `multi` draws a checkbox (any number) or a radio (exactly one) mark.
+function Mark({ multi, on }: { multi: boolean; on: boolean }) {
+  return (
+    <Box as="span" aria-hidden="true" display="inline-flex" alignItems="center" justifyContent="center" flexShrink={0}
+      w="14px" h="14px" borderRadius={multi ? '4px' : 'full'} borderWidth={on && !multi ? '4px' : '1.5px'}
+      borderColor={on ? 'accent.solid' : 'border.emphasis'} bg={on && multi ? 'accent.solid' : 'transparent'} color="fg.onAccent">
+      {on && multi && <Check size={10} strokeWidth={3} />}
+    </Box>
+  )
+}
+
+export function OptionRow({
   option,
   pressed,
   dimmed,
+  multi,
   onPress,
 }: {
   option: Question['options'][number]
   pressed: boolean
   dimmed: boolean
+  multi?: boolean
   onPress: () => void
 }) {
+  const marked = typeof multi === 'boolean'
   return (
     <Flex
       as="button"
       onClick={onPress}
-      aria-pressed={pressed}
+      role={marked ? (multi ? 'checkbox' : 'radio') : undefined}
+      aria-checked={marked ? pressed : undefined}
+      aria-pressed={marked ? undefined : pressed}
       direction="column"
       align="flex-start"
       gap="2px"
@@ -81,6 +100,7 @@ function OptionRow({
       _focusVisible={{ outline: '2px solid', outlineColor: 'focusRing', outlineOffset: '2px' }}
     >
       <Flex align="center" gap="8px" wrap="wrap">
+        {marked && <Mark multi={!!multi} on={pressed} />}
         <Text fontFamily="body" fontSize="13px" fontWeight={650} color="fg.default" lineHeight="1.45">
           {/* Rendered as the question renders it: `old` is code, never raw backticks. */}
           <CardText text={option.label} />
@@ -248,6 +268,8 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
   disabled,
   otherViaComposer,
   closed,
+  pickers,
+  start,
   onSubmit,
 }: {
   questions: Question[]
@@ -261,9 +283,12 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
   /** Withdrawn unanswered (the run finished first): folded to this muted sentence, no bar —
    *  nothing is waiting on the person any more. */
   closed?: string
+  pickers?: Partial<Record<NonNullable<Question['kind']>, Picker>>
+  /** Choices already made when the block opens, by question id. */
+  start?: Record<string, Choice>
   onSubmit: (answers: ComposedAnswer[]) => void
 }) {
-  const [choices, setChoices] = useState<Record<string, Choice>>({})
+  const [choices, setChoices] = useState<Record<string, Choice>>(start ?? {})
   const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>({})
   const [inlineOther, setInlineOther] = useState<Record<string, string>>({})
 
@@ -272,9 +297,13 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
 
   // Exactly one of option / other / skip can mean something per question — the same
   // resolution the server does, decided here so the fold-back cannot disagree with it.
-  const pressOption = (qid: string, oid: string) => {
+  const pressOption = (qid: string, oid: string, multi?: boolean) => {
     const cur = choiceOf(qid)
-    set(qid, cur.kind === 'option' && cur.id === oid ? { kind: 'none' } : { kind: 'option', id: oid })
+    if (multi) {
+      const ids = cur.kind === 'options' ? cur.ids : []
+      const next = ids.includes(oid) ? ids.filter(i => i !== oid) : [...ids, oid]
+      set(qid, next.length ? { kind: 'options', ids: next } : { kind: 'none' })
+    } else set(qid, cur.kind === 'option' && cur.id === oid ? { kind: 'none' } : { kind: 'option', id: oid })
     setOtherOpen(prev => ({ ...prev, [qid]: false }))
   }
 
@@ -286,7 +315,7 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
   }
 
   const toggleSkip = (qid: string) => {
-    set(qid, choiceOf(qid).kind === 'skip' ? { kind: 'none' } : { kind: 'skip' })
+    set(qid, choiceOf(qid).kind === 'skip' ? start?.[qid] ?? { kind: 'none' } : { kind: 'skip' })
     setOtherOpen(prev => ({ ...prev, [qid]: false }))
   }
 
@@ -335,12 +364,16 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
           const c = choiceOf(q.id)
           const skipped = c.kind === 'skip'
           const textId = `q-${q.id}-text`
+          const picker = q.kind && pickers?.[q.kind]
           return (
             <Box key={q.id} role="group" aria-labelledby={textId} mb={qi === questions.length - 1 ? '0' : '16px'}>
               <Text id={textId} fontFamily="body" fontSize="14px" fontWeight={650} lineHeight="1.45" color="fg.default" mb="8px">
                 <Text as="span" color="fg.muted" fontWeight={400} mr="4px">{qi + 1}.</Text>
                 <CardText text={q.text} />
               </Text>
+              {typeof q.multi === 'boolean' && (
+                <Text fontFamily="body" fontSize="12px" color="fg.muted" mt="-4px" mb="8px">{q.multi ? 'Pick all that apply' : 'Pick one'}</Text>
+              )}
               {q.hit && <HitLine hit={q.hit} />}
               {q.kind === 'secret' ? (
                 <SecretField
@@ -357,15 +390,17 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
                     fileFacts(f).then(facts => set(q.id, { kind: 'file', file: f, facts }))
                   }}
                 />
-              ) : (
-                <Flex direction="column" gap="6px">
+              ) : picker ? picker(q, c, next => set(q.id, next)) : (
+                <Flex direction="column" gap="6px" role={typeof q.multi === 'boolean' && !q.multi ? 'radiogroup' : undefined}
+                  aria-labelledby={typeof q.multi === 'boolean' && !q.multi ? textId : undefined}>
                   {q.options.map(o => (
                     <OptionRow
                       key={o.id}
                       option={o}
-                      pressed={c.kind === 'option' && c.id === o.id}
+                      pressed={c.kind === 'option' ? c.id === o.id : c.kind === 'options' && c.ids.includes(o.id)}
                       dimmed={skipped}
-                      onPress={() => pressOption(q.id, o.id)}
+                      multi={q.multi}
+                      onPress={() => pressOption(q.id, o.id, q.multi)}
                     />
                   ))}
                 </Flex>
@@ -392,7 +427,7 @@ export const QuestionsBlock = React.memo(function QuestionsBlock({
               <Flex align="center" gap="10px" mt="6px">
                 {/* 'Other…' is meaningless against a secret box or a file picker — there
                     is no other answer, only the value or none. */}
-                {q.kind !== 'secret' && q.kind !== 'file' && !otherViaComposer && (
+                {q.kind !== 'secret' && q.kind !== 'file' && !picker && !otherViaComposer && (
                   <GhostAction onClick={() => toggleOther(q.id)} pressed={!!otherOpen[q.id]}>Other…</GhostAction>
                 )}
                 <GhostAction onClick={() => toggleSkip(q.id)} pressed={skipped}>

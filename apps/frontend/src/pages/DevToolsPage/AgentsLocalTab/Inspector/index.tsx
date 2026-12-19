@@ -2,9 +2,9 @@
 // at once (a partial PATCH) and shows while it saves; a refused one goes back and says why. Saves go
 // out one after another, so the server ends on the last click, and a setting shows its newest value
 // until its newest save settles.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Box, Button, Text } from '@varic/ui'
+import { Badge, Box, Button, Flex, Text } from '@varic/ui'
 import { Brain, ChevronRight } from '@varic/ui/icons'
 import { agentsLocalService as service, onBox } from '../../../../services/agentsLocalService'
 import type { AgentInput, AgentProvider, AgentsHealth, LocalAgent } from '../../../../services/agentsLocalTypes'
@@ -12,6 +12,7 @@ import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
 import { extractError } from '../../../../utils/apiError'
 import { pageHandle } from '../../../../components/SlackConnect/useSlack'
 import { modelIdLabel } from '../../../../components/ModelPicker/gateway'
+import { hasSaved, prefilled, writeSaved } from '../AiCreate/saved'
 import type { Setup } from '../AgentSetup'
 import { AgentSources } from '../AgentSources'
 import { sourcesHref } from '../sourceAccess'
@@ -51,9 +52,17 @@ interface InspectorProps {
   onDelete: () => void
   /** In its setup: the center edits its instructions, and its model starts on the first one ready here. */
   isNew?: boolean
+  /** Create via AI filled these sections in; `n` changes each time. */
+  filled?: { sections: string[]; n: number } | null
 }
 
-export function Inspector({ agent: saved, triggers, agents, failed, onTriggersChanged, onRun, providers, health, setup, checked, workspace, onCheck, onSaved, onInstructions, onTriggers, onMemory, onDelete, isNew }: InspectorProps) {
+/** A filled section's brief mark: a background that fades back, at once where motion is reduced. */
+const flashing = (sections: string[]) => ({
+  '& > section': { transition: 'background-color 1.2s ease-out', '@media (prefers-reduced-motion: reduce)': { transition: 'none' } },
+  ...Object.fromEntries(sections.map(t => [`& > section[aria-label="${t}"]`, { bg: 'accent.subtle', transition: 'none' }])),
+})
+
+export function Inspector({ agent: saved, triggers, agents, failed, onTriggersChanged, onRun, providers, health, setup, checked, workspace, onCheck, onSaved, onInstructions, onTriggers, onMemory, onDelete, isNew, filled }: InspectorProps) {
   const navigate = useNavigate()
   const [pending, setPending] = useState<Partial<AgentInput>>({})
   const [error, setError] = useState('')
@@ -61,7 +70,8 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const newest = useRef<Record<string, number>>({})
   const count = useRef(0)
-  const save = (patch: Partial<AgentInput>): Promise<boolean> => {
+  const save = (patch: Partial<AgentInput>, byHand = true): Promise<boolean> => {
+    if (byHand && hasSaved(saved.id)) writeSaved(saved.id, { changed: true })
     const n = ++count.current, keys = Object.keys(patch)
     keys.forEach(k => { newest.current[k] = n })
     setError('')
@@ -84,9 +94,17 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
   const general = agent.name === 'General'
   const model = agent.model ? modelIdLabel(agent.model, agent.provider) : ''
   const ready = onBox() || (health ? !!(health.sandbox?.image && health.sandbox.ready) : null)
-  return <Box as="aside" aria-label="Capabilities" px="20px" pb="24px">
+  const [flash, setFlash] = useState<string[]>([])
+  useEffect(() => {
+    if (!filled) return
+    setFlash(filled.sections)
+    const t = window.setTimeout(() => setFlash([]), 1600)
+    return () => window.clearTimeout(t)
+  }, [filled?.n])
+  return <Box as="aside" aria-label="Capabilities" px="20px" pb="24px" css={flashing(flash)}>
     <Box py="14px">
-      <Text {...LABEL} mb="4px">What it does</Text>
+      <Flex align="center" gap="8px" mb="4px"><Text {...LABEL}>What it does</Text>
+        {filled && <Badge tone="accent" ml="auto">Filled by AI</Badge>}</Flex>
       <Text fontSize="15px" lineHeight="1.5">{startsLine(agent, mine, bot)} {canLine(agent)} {model ? `Uses ${model}.` : 'No model chosen yet.'}</Text>
     </Box>
     {error && <Text role="alert" fontSize="12.5px" color="danger.solid" pb="10px">{error}</Text>}
@@ -103,7 +121,7 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
       <Box mx="-16px"><AgentSources scope={agentScope(agent)} value={agent.sources} disabled={false} onChange={sources => void save({ sources })} /></Box>
       <Button alignSelf="flex-start" variant="link" size="sm" fontSize="12.5px" ml="8px" onClick={() => navigate(sourcesHref())}>Manage sources ›</Button>
     </Section>
-    <ModelSection prefill={isNew || moved} agent={agent} providers={providers} health={health} setup={setup} checked={checked} onCheck={onCheck} onSave={save} />
+    <ModelSection prefill={isNew || moved} onPrefill={p => { prefilled(saved.id, p); void save(p, false) }} agent={agent} providers={providers} health={health} setup={setup} checked={checked} onCheck={onCheck} onSave={save} />
     <RunsOn agent={agent} workspace={workspace} onSave={save} />
     <Section title="Memory">
       <Button {...ROW} onClick={onMemory}><Brain size={14} /><Text flex="1" fontSize="13.5px">Notes, people and skills it keeps</Text><ChevronRight size={14} /></Button>

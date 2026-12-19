@@ -5,6 +5,7 @@ import { Box, Button, Flex, Text } from '@varic/ui'
 import type { ReactNode } from 'react'
 import { ChevronLeft, MessageSquare } from '@varic/ui/icons'
 import type { AgentTurn, LocalAgent } from '../../../../services/agentsLocalTypes'
+import { NEEDS_APPROVAL } from '../runRows'
 import type { RunRow } from '../runRows'
 import { elapsed, pairSteps } from '../turnPresentation'
 import { isActive } from '../turnPolling'
@@ -61,7 +62,7 @@ export function RunDetail({ agent, turn, row, onBack, onChat, onSettled, onCance
         _hover={{ bg: 'transparent', color: 'fg.default' }} onClick={onBack}><ChevronLeft size={16} />All runs</Button>
       <Flex align="center" gap="10px" mt="10px">
         <Text as="h2" ref={heading} tabIndex={-1} outline="none" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" flex="1" minW="0" truncate title={row.outcome}>{row.outcome}</Text>
-        <StatusChip tone={tone}>{tone === 'working' ? 'Working' : tone.charAt(0).toUpperCase() + tone.slice(1)}</StatusChip>
+        <StatusChip tone={row.outcome === NEEDS_APPROVAL ? 'waiting' : tone}>{row.outcome === NEEDS_APPROVAL ? NEEDS_APPROVAL : tone === 'working' ? 'Working' : tone.charAt(0).toUpperCase() + tone.slice(1)}</StatusChip>
         {active && <StopButton stopping={!!(current.stopping || turn.stopping)} onStop={() => onCancel(current.id)} />}
         <Button size="sm" variant="outline" onClick={() => onChat(turn.session)}><MessageSquare size={14} />Open chat</Button>
       </Flex>

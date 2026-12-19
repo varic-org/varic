@@ -25,10 +25,25 @@ export function everyPhrase(days: string[], time?: string) {
   return time ? `${when} at ${time}` : when
 }
 
+/** When a cron runs, in words; the cron itself when there is no short way to say it. */
+function cronLabel(cron: string): string {
+  const expr = cron.trim().split(/\s+/).join(' ')
+  const at = expr.match(/^([0-5]?\d) ([01]?\d|2[0-3]) \* \* (\*|[0-7](?:[-,][0-7])*)$/)
+  if (at) {
+    const days = at[3] === '*' ? [] : cronField(at[3], 0, 7)?.map(d => WEEK[(d + 6) % 7])
+    if (days) return `Every ${everyPhrase(days, `${at[2].padStart(2, '0')}:${at[1].padStart(2, '0')}`)}`
+  }
+  // A step that does not divide the hour or the day starts over there, so "every" would be wrong.
+  const minutes = expr.match(/^\*\/([1-9]\d?) \* \* \* \*$/), hours = expr.match(/^[0-5]?\d \*\/([1-9]\d?) \* \* \*$/)
+  if (minutes && 60 % Number(minutes[1]) === 0) return `Every ${minutes[1]} min`
+  if (hours && 24 % Number(hours[1]) === 0) return `Every ${hours[1]} h`
+  return /^[0-5]?\d \* \* \* \*$/.test(expr) ? 'Every hour' : `Cron ${cron}`
+}
+
 export function scheduleLabel(c: { at?: string; every?: number; cron?: string; days?: string[]; time?: string }): string {
   if (c.at) return `Once at ${new Date(c.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
   if (c.every) return c.every % 60 === 0 ? `Every ${c.every / 60} h` : `Every ${c.every} min`
-  if (c.cron) return `Cron ${c.cron}`
+  if (c.cron) return cronLabel(c.cron)
   return `Every ${everyPhrase(c.days ?? [], c.time || '09:00')}`
 }
 
@@ -82,8 +97,15 @@ export function triggerLabel(t: AgentTrigger, bot = 'varic'): string {
   if (t.kind === 'schedule') return scheduleLabel(t.config)
   if (t.kind === 'router') return 'Router'
   if (t.kind === 'webhook') return t.config.github ? githubLabel(t.config.github) : 'Webhook'
-  if (t.kind === 'watch') return `Watching #${t.config.channel_name || 'channel'}`
-  return `${t.kind === 'mention' ? `@${bot}` : 'Message match'} in ${t.config.channel_id === '*' ? 'any channel' : `#${t.config.channel_name || 'channel'}`}`
+  const where = !t.config.channel_id && !t.config.channel_name ? 'a channel not chosen yet' : t.config.channel_id === '*' ? 'any channel' : `#${t.config.channel_name || 'channel'}`
+  return t.kind === 'watch' ? `Watching ${where}` : `${t.kind === 'mention' ? `@${bot}` : 'Message match'} in ${where}`
+}
+
+/** How a Slack trigger's runs answer, when not the usual way; '' otherwise. */
+export function slackManner(t: Pick<AgentTrigger, 'kind' | 'config'>): string {
+  const own = t.kind === 'watch' && t.config.own_chats, quiet = (t.kind === 'watch' || t.kind === 'match') && t.config.quiet
+  if (quiet) return `${own ? 'A chat per message; works' : 'Works'} quietly, no reply in the thread`
+  return own ? 'A chat per message, answered in its thread' : ''
 }
 
 export const triggerName = (t: AgentTrigger, bot = 'varic') => {

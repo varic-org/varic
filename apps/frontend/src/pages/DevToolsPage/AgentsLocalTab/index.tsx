@@ -26,9 +26,14 @@ import { RunsChoice } from './runsWhere'
 import { PageSkeleton } from '../PageSkeleton'
 import { RUN_NOW } from './runRows'
 import type { Runs } from './runsWhere'
+import { clearSaved, hasSaved, hasWork, readSaved, readSetup, workedOn, writeSaved, writeSetup } from './AiCreate/saved'
+import { DiscardDialog } from './AiCreate/DiscardDialog'
 
 // `projectId` 0: every agent of the workspace the person is in.
 interface AgentsLocalTabProps { projectId: number }
+
+// With Create via AI open, the form and the panel take the room the agent list had on a narrow window.
+const NARROW_HIDES = { '@media (max-width: 1399px)': { display: 'none' } }
 
 /** What the center shows: Home (no agent open), an agent's page, or a step of making one. */
 type Page = 'home' | 'agent' | 'ask' | 'gallery' | 'triggers' | 'connections'
@@ -43,14 +48,17 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   // The app's own page runs its agents here; a hosted page's run on the workspace's boxes.
   const runs: Runs = groups.mine ? 'computer' : 'cloud'
   const team = useTeamRows<TeamAgent>('agents', groups.teamFromShell && !projectId)
-  const [search] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
   const ask = useMemo(() => hostedAsk(`?${search.toString()}`), [search])
   const [teamError, setTeamError] = useState('')
   const slackScope = useMemo((): SlackScope | null => (projectId ? { project_id: projectId } : workspaceId != null ? { workspace_id: workspaceId } : workspaceId === null ? {} : null),
     [projectId, workspaceId])
   const here = useMemo<AgentScope>(() => (projectId ? { project_id: projectId } : { workspace_id: workspaceId ?? null, box_id: null }),
     [projectId, workspaceId])
-  const [page, setPage] = useState<Page>(ask.newTeam ? 'gallery' : ask.agent ? 'agent' : 'home')
+  // A setup left open by a reload or another tab: back on that agent, unless the address names another.
+  const [left] = useState(readSetup)
+  const [first] = useState(ask.agent ?? (ask.newTeam ? null : left))
+  const [page, setPage] = useState<Page>(first !== null ? 'agent' : ask.newTeam ? 'gallery' : 'home')
   const [template, setTemplate] = useState<string | null>(ask.template)
   const [triggerAgent, setTriggerAgent] = useState<LocalAgent | null>(null)
   const [triggerRows, setTriggerRows] = useState<AgentTrigger[] | null>(null)
@@ -63,25 +71,66 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   const [triggerId, setTriggerId] = useState<number | 'new' | null>(null)
   const [focusTurn, setFocusTurn] = useState<number>()
   const [agents, setAgents] = useState<LocalAgent[]>([])
-  const [selectedId, setSelectedId] = useState<number | null>(ask.agent)
+  const [selectedId, setSelectedId] = useState<number | null>(first)
   // The agent just made by Start blank or Use, open on its setup.
-  const [setupId, setSetupId] = useState<number | null>(null)
+  const [setupId, setSetupId] = useState<number | null>(first !== null && (first === left || hasSaved(first)) ? first : null)
+  // The setup open last, until leaving it is settled.
+  const lastSetup = useRef(left)
+  // Counts setups come back to: each opens from what was saved, not from the page it replaces.
+  const [visit, setVisit] = useState(0)
+  const [discarding, setDiscarding] = useState<LocalAgent | null>(null)
+  // The address names the agent being set up, so a reload comes back to it and not to an older link's.
+  // The server's page inside the app keeps the name: without one that page closes.
+  const named = useRef(false)
+  useEffect(() => {
+    writeSetup(setupId)
+    if (setupId === null && (!named.current || groups.mineLink)) return
+    named.current = setupId !== null
+    setSearch(q => {
+      const next = new URLSearchParams(q)
+      if (setupId === null) ['agent', 'new', 'template'].forEach(k => next.delete(k))
+      else next.set('agent', String(setupId))
+      return next
+    }, { replace: true })
+  }, [setupId])
+  // The app sends this page to a new team agent by its address alone, with no reload: a setup left open
+  // is left as by any other way out. With an agent in it, the address is that agent's setup.
+  const askedNew = ask.newTeam && ask.agent === null ? search.toString() : ''
+  useEffect(() => {
+    if (askedNew) { setTemplate(ask.template); setSelectedId(null); setPage('gallery') }
+  }, [askedNew])
+  // Its chat and typing go only when it is saved, cancelled or deleted.
+  const endSetup = (id: number) => { clearSaved(id); setSetupId(null) }
+  const [aiOpen, setAiOpen] = useState(false)
   const [health, setHealth] = useState<AgentsHealth | null>(null)
   const [healthError, setHealthError] = useState('')
   const [error, setError] = useState('')
   const [kept, setKept] = useState<KeptWork[]>([])
   const [loading, setLoading] = useState(true)
-  // Bumped when this page adds or takes back an agent: a list read before that is dropped.
+  // The place `agents` was last listed for: only a list of the place shown now says an agent is gone.
+  const [listed, setListed] = useState<string | null>(null)
+  const listing = `${projectId}:${workspaceId}`
+  const place = useRef(listing)
+  place.current = listing
+  // A list counts when nothing asked for later was shown yet, so one slower than the poll still does;
+  // never one of another place, nor one asked for before this page added or took back an agent.
   const loads = useRef(0)
+  const shown = useRef(0)
+  const changedHere = () => { shown.current = loads.current }
   const load = useCallback(async () => {
     const mine = ++loads.current
+    const counts = () => place.current === listing && mine > shown.current && !!(shown.current = mine)
     try {
       const rows = await service.listAgents()
-      if (mine !== loads.current) return
+      if (!counts()) return
+      setListed(listing)
       setAgents(rows.filter(a => projectId ? a.project_id === projectId : workspaceId == null || a.workspace_id === workspaceId))
       setError('')
-    } catch (e) { setError(extractError(e, 'Could not load agents.')) }
-    finally { setLoading(false) }
+    } catch (e) {
+      if (!counts()) return
+      setError(extractError(e, 'Could not load agents.'))
+    }
+    setLoading(false)
   }, [projectId, workspaceId])
   const loadHealth = useCallback(async () => {
     try { setHealth(await service.health()); setHealthError('') }
@@ -95,17 +144,23 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   const projectTriggers = (triggerRows ?? []).filter(t => mine.has(t.agent_id))
   const triggerCount = projectTriggers.filter(t => t.enabled).length
   const triggerFailed = projectTriggers.some(t => failedTriggers.has(t.id))
-  // Another agent or Home leaves a setup by the effect below; its own run means it ran, so it stays.
+  // A run opens in the agent's chats; the agent itself, on the setup it was left in, if any.
   const open = (id: number, turn?: number) => {
-    if (id === setupId && turn !== undefined) setSetupId(null)
+    if (turn !== undefined) { if (id === setupId) { writeSaved(id, { changed: true }); setSetupId(null) } }
+    else if (id !== setupId && hasSaved(id)) { setSetupId(id); setVisit(n => n + 1) }
     setSelectedId(id); setFocusTurn(turn); setPage('agent')
   }
   const home = () => { setSelectedId(null); setPage('home') }
   const back = () => setPage(selected ? 'agent' : 'home')
   // Made at once, where it was asked for, and opened on its setup with the inspector beside it.
   const setUp = (agent: LocalAgent) => {
-    loads.current++
-    setAgents(rows => [agent, ...rows.filter(a => a.id !== agent.id)]); open(agent.id); setSetupId(agent.id)
+    changedHere()
+    writeSaved(agent.id, { asMade: agent })
+    setAgents(rows => [agent, ...rows.filter(a => a.id !== agent.id)]); open(agent.id)
+  }
+  const drop = (id: number) => {
+    changedHere()
+    setAgents(rows => rows.filter(a => a.id !== id))
   }
   const blank = async () => {
     setTeamError('')
@@ -121,34 +176,63 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   const finishSetup = async (id: number, patch: { name: string; instructions: string }, run: boolean) => {
     const saved = await service.updateAgent(id, patch)
     setAgents(rows => rows.map(a => a.id === saved.id ? saved : a))
+    // The triggers Create via AI added wait, off, for this.
+    const waiting = new Set(readSaved(id).waiting ?? [])
+    if (run && waiting.size) {
+      try {
+        const off = (await agentsTriggerService.list()).filter(t => waiting.has(t.id) && !t.enabled)
+        await Promise.all(off.map(t => agentsTriggerService.update(t.id, { enabled: true })))
+      } catch (e) { setTeamError(`Saved, but its triggers are not all on: ${extractError(e, 'use the switches under Starts when.')}`) }
+      void refreshTriggers()
+    }
     const ran = run ? await service.startTurn(id, RUN_NOW).then(() => true, e => { setTeamError(`Saved, but its first run did not start: ${extractError(e, 'try Run it now.')}`); return false }) : false
-    setSetupId(null)
+    endSetup(id)
     if (toApp()) return
     if (ran) void load()
   }
-  // Cancel, or leaving its setup any other way, takes back an agent nothing was given yet (no
-  // instructions, nothing starts it); one that has some just leaves its setup. True: taken back.
-  const takeBack = async (agent: LocalAgent) => {
-    const starts = (await agentsTriggerService.list()).some(t => t.agent_id === agent.id || t.config.routes?.some(r => r.agent_id === agent.id))
-    if (agent.instructions.trim() || agent.proactive || starts) return false
-    await service.deleteAgent(agent.id)
-    loads.current++
-    setAgents(rows => rows.filter(a => a.id !== agent.id))
-    return true
+  // An agent nobody worked on is deleted by the server, which judges it as it does. Work in any
+  // window, a refusal or no answer keeps it.
+  const takeBack = async (agentId: number) => {
+    const { asMade } = readSaved(agentId)
+    return !!asMade && !asMade.template && !workedOn(agentId) && await service.deleteUntouched(agentId, asMade).catch(() => false)
+  }
+  // A setup left by going elsewhere takes back an agent nobody worked on. Any other stays, and
+  // opening it comes back to its setup.
+  const leave = async (agentId: number) => {
+    if (!await takeBack(agentId)) return
+    clearSaved(agentId)
+    drop(agentId)
+  }
+  const cancelled = (agentId: number) => {
+    endSetup(agentId)
+    drop(agentId)
+    if (toApp()) return
+    setSelectedId(null); setTemplate(null); setPage('gallery')
+  }
+  const discard = async (agent: LocalAgent) => {
+    setDiscarding(null)
+    if (agent.template) { endSetup(agent.id); toApp(); return }
+    try { setKept(await service.deleteAgent(agent.id)) } catch (e) { setTeamError(extractError(e, 'Could not cancel the new agent.')); return }
+    cancelled(agent.id)
   }
   const cancelSetup = async (agent: LocalAgent) => {
-    try {
-      if (!await takeBack(agent)) { setSetupId(null); toApp(); return }
-      if (toApp()) return
-      setSelectedId(null); setSetupId(null); setTemplate(null); setPage('gallery')
-    } catch (e) { setTeamError(extractError(e, 'Could not cancel the new agent.')) }
+    if (!agent.template && await takeBack(agent.id)) cancelled(agent.id)
+    else if (!agent.template || hasWork(readSaved(agent.id))) setDiscarding(agent)
+    else await discard(agent)
   }
+  // A setup is left for Home, a new agent or another agent, or when its agent is no longer in this
+  // place: judged only once this place is listed. Its triggers' pages are still the setup's.
   useEffect(() => {
-    if (setupId === null || (page === 'agent' && selectedId === setupId)) return
-    const left = agents.find(a => a.id === setupId)
-    setSetupId(null)
-    if (left) takeBack(left).catch(e => setTeamError(extractError(e, 'Could not take back the new agent.')))
-  }, [page, selectedId, setupId])
+    if ((!projectId && workspaceId === undefined) || listed !== listing) return
+    const on = setupId !== null && ['agent', 'triggers', 'connections'].includes(page) && selectedId === setupId && agents.some(a => a.id === setupId)
+    const was = lastSetup.current ?? setupId
+    lastSetup.current = on ? setupId : null
+    if (setupId !== null && !on) {
+      if (selectedId === setupId && page === 'agent') home()
+      setSetupId(null)
+    }
+    if (was !== null && was !== lastSetup.current) void leave(was)
+  }, [page, selectedId, setupId, agents, listed, listing])
   const start = (key: string | null) => { setTemplate(key); setPage(askFirst ? 'ask' : 'gallery') }
   // A cloud agent is made on the Varic server; one here, from this page's gallery.
   const pickRuns = (where: Runs) => {
@@ -167,11 +251,12 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
     : page === 'triggers' ? <TriggersView contextAgent={triggerAgent} backTo={selected?.name} onBack={back} onChanged={refreshTriggers} agents={agents} initialId={triggerId}
       onRun={(agentId, turnId) => open(agentId, turnId)} onConnections={() => setPage('connections')} />
     : page === 'gallery' ? <TemplateGallery key={`${projectId}:${template}`} scope={here} runs={runs} workspace={wsName} initial={template}
-      onClose={home} onBlank={() => void blank()} onConnections={() => setPage('connections')}
-      onMade={agent => { setAgents(rows => [agent, ...rows.filter(a => a.id !== agent.id)]); void refreshTriggers() }}
+      onClose={home} onBlank={() => void blank()}
+      onMade={agent => { changedHere(); setAgents(rows => [agent, ...rows.filter(a => a.id !== agent.id)]); void refreshTriggers() }}
       onOpen={setUp} />
-    : agentPage ? <AgentDetail key={selected.id} agent={selected} workspace={wsName} health={health} onCheck={loadHealth}
-      setup={setupId === selected.id ? { onSave: (patch, run) => finishSetup(selected.id, patch, run), onCancel: () => void cancelSetup(selected) } : undefined}
+    : agentPage ? <AgentDetail key={`${selected.id}:${visit}`} agent={selected} workspace={wsName} health={health} onCheck={loadHealth}
+      setup={setupId === selected.id ? { onSave: (patch, run) => finishSetup(selected.id, patch, run), onCancel: () => void cancelSetup(selected),
+        runs, onAi: setAiOpen } : undefined}
       onResetFocus={() => setFocusTurn(undefined)} focusTurn={focusTurn}
       agents={agents} failed={failedTriggers} onTriggersChanged={refreshTriggers}
       onRun={(agentId, turnId) => open(agentId, turnId)}
@@ -180,6 +265,8 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
       onSaved={saved => setAgents(rows => rows.map(a => a.id === saved.id ? saved : a))} onRefresh={load}
       onDelete={async () => {
         setKept(await service.deleteAgent(selected.id))
+        clearSaved(selected.id)
+        drop(selected.id)
         home()
         await load()
       }} />
@@ -197,15 +284,16 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
     {kept.length > 0 && <Flex p="12px" gap="12px" align="center" bg="info.subtle" role="status">
       <Text flex="1">The deleted agent’s work is still in your repo: {kept.map(k => k.path ? `${k.path} (branch ${k.branch})` : `branch ${k.branch}`).join(', ')}.</Text>
       <Button variant="ghost" onClick={() => setKept([])}>Dismiss</Button></Flex>}
+    <DiscardDialog agent={discarding} onKeep={() => setDiscarding(null)} onDiscard={a => void discard(a)} />
     {teamError && <Text role="alert" p="12px 16px" color="danger.solid">{teamError}</Text>}
     <Flex flex="1" minH="0" overflow="auto" direction={{ base: 'column', md: 'row' }}>
-      {rail && <AgentList agents={agents} agentTriggers={triggerRows} selectedId={agentPage ? selectedId : null} loading={loading}
+      {rail && <Box display="contents" css={aiOpen && agentPage && setupId === selected?.id ? NARROW_HIDES : undefined}><AgentList agents={agents} agentTriggers={triggerRows} selectedId={agentPage ? selectedId : null} loading={loading}
         connections={page === 'connections'} onConnections={() => setPage('connections')} triggerCount={triggerCount} triggerTotal={loading || !triggerRows ? null : projectTriggers.length} failed={triggerFailed}
         triggers={page === 'triggers'} onTriggers={toTriggers}
         team={team} onTeam={id => void openTeam(teamAgentPath(id)).then(setTeamError)}
         own={runs}
         mineLink={groups.mineLink && !projectId ? MINE_PATH.agents : undefined}
-        onHome={home} onNew={() => start(null)} onSelect={id => open(id)} />}
+        onHome={home} onNew={() => start(null)} onSelect={id => open(id)} /></Box>}
       <Box flex="1" minW="0" p={0} overflowY="auto">{center}</Box>
     </Flex>
   </Flex>

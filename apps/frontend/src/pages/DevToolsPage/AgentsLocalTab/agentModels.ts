@@ -46,6 +46,8 @@ interface AgentModelsArgs {
   /** With no model yet, pick the first connected model whose provider this says is ready (a blank
    *  new agent starts on a named model, R740). */
   prefill?: (provider: string) => boolean
+  /** Told instead of `onChange` when the model was picked by `prefill`, not by a person. */
+  onPrefill?: (pick: AgentPick) => void
 }
 
 /** Pi's thinking levels, for a model on the user's own server that Test server saw think
@@ -69,7 +71,7 @@ export async function agentChoices(projectId: number | null, workspaceId: number
 }
 
 export function useAgentModelPicker({ scope, projectId, workspaceId, value, onChange, lockProvider, disabled, size = 'sm',
-  reload = 0, connect, enabled = true, prefill }: AgentModelsArgs): ModelPickerProps {
+  reload = 0, connect, enabled = true, prefill, onPrefill = onChange }: AgentModelsArgs): ModelPickerProps {
   // Read fresh on every mount, and again when the hosted workspace changes (the local id does
   // not): a Claude connected elsewhere shows, another workspace's team keys do not (R622).
   const epoch = useCloudEpoch()
@@ -103,7 +105,7 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
     ? all.find(m => (value.provider ? m.provider === value.provider : !!list.connected?.includes(m.provider))
       && prefill(m.provider) && !m.capabilities.includes(UNTESTED)) : undefined
   useEffect(() => {
-    if (enabled && ready && !disabled) onChange({ provider: ready.provider, model: own(ready), effort: '' })
+    if (enabled && ready && !disabled) onPrefill({ provider: ready.provider, model: own(ready), effort: '' })
   }, [ready?.id, disabled, enabled])
   return { size, models: all, ariaLabel: 'Model', disabled: disabled || (!all.length && !gateway), connect,
     onlyProvider: lockProvider ? value.provider : undefined,

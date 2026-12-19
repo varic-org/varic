@@ -74,6 +74,7 @@ INTERNAL = (
     'check_state',
     'after_job',
     'notes',
+    'from_quiet',
 )
 
 
@@ -223,7 +224,8 @@ def job(t: AgentTrigger, text: str) -> inbox.Addressed:
         return made
 
     what = shared.describe(t.kind, t.config)
-    return inbox.Addressed(agent=t.agent, text=text, trigger=t, continues=chat, run={
+    quiet = {'quiet': True} if t.config.get('from_quiet') else {}
+    return inbox.Addressed(agent=t.agent, text=text, trigger=t, continues=chat, payload=quiet, run={
         'origin': f'Job {t.id} · {what}'[: shared.MAX_ORIGIN],
         'reply_to': t.config.get('reply_to') or {}, 'approvals': t.config.get('approvals', ''),
         'job': {'id': t.id, 'report_to': t.config['session'], 'quiet': bool(t.config.get('quiet')),

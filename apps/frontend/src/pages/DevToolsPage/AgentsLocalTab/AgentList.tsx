@@ -10,7 +10,7 @@ import { RUNS } from './runsWhere'
 import type { Runs } from './runsWhere'
 
 /** A team agent as the Varic server lists it, read through the shell: its last run gives its outcome. */
-export interface TeamAgent { id: number; name: string; working?: number; last_turn?: AgentTurn | null }
+export interface TeamAgent { id: number; name: string; working?: number; waiting?: number; last_turn?: AgentTurn | null }
 
 interface AgentListProps {
   agents: LocalAgent[]

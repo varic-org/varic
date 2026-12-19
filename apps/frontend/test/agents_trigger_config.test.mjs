@@ -23,9 +23,11 @@ test('a schedule saves its zone, prompt and one way of saying when', () => {
 test('Slack kinds save their channel; words only where they count; a watch its prompt', () => {
   const slack = { channel_id: 'C1', channel_name: 'ops', skip_others: true }
   assert.deepEqual(triggerBody({ kind: 'mention', agentId: 3, config, when: 'time' }).config, slack)
-  assert.deepEqual(triggerBody({ kind: 'match', agentId: 3, config, when: 'time' }).config, { ...slack, words: ['down'] })
+  assert.deepEqual(triggerBody({ kind: 'match', agentId: 3, config, when: 'time' }).config, { ...slack, words: ['down'], quiet: false })
   assert.deepEqual(triggerBody({ kind: 'watch', agentId: 3, config, when: 'time' }).config,
-    { ...slack, words: ['down'], prompt: 'Check in', only_words: true })
+    { ...slack, words: ['down'], quiet: false, prompt: 'Check in', only_words: true, own_chats: false })
+  assert.deepEqual(triggerBody({ kind: 'watch', agentId: 3, config: { ...config, quiet: true, own_chats: true }, when: 'time' }).config,
+    { ...slack, words: ['down'], quiet: true, prompt: 'Check in', only_words: true, own_chats: true })
   assert.deepEqual(triggerBody({ kind: 'webhook', agentId: 3, config, when: 'time' }).config, { prompt: 'Check in' })
 })
 
