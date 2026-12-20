@@ -80,7 +80,7 @@ VARIC_AI_443 = (
     ('443', 'ssl', 'default_server'),
     ('varic.ai', 'www.varic.ai'),
     ('/etc/letsencrypt/live/varic.ai/fullchain.pem', '/etc/letsencrypt/live/varic.ai/privkey.pem'),
-    BOX_CHANNEL + OTA + ('= /download',),
+    BOX_CHANNEL + OTA + ('= /desktop/versions.html', '= /download'),
 )
 APP_VARIC_AI_80 = (('80',), ('app.varic.ai',), (), ACME)  # :443 in test_release_feeds.py
 VARIC_PROD = app_vhost('uat.varic.ai') | {CONTROL_80, CONTROL_443, VARIC_AI_80, VARIC_AI_443}
