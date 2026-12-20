@@ -95,6 +95,7 @@ def run_facts(tickets) -> dict:
         'error_kind',
         'error_message',
         'pr_url',
+        'pr_note',
         'run__harness_config',
         'delivery_failure_kind',
         'delivery_server_text',
@@ -138,7 +139,7 @@ def run_facts(tickets) -> dict:
                     'pending_name': pending,
                 }
         elif job['status'] == RunJob.Status.DONE and job['pr_url']:
-            state = 'delivered'
+            state, note = 'delivered', job['pr_note']
         # A plan is per vendor: Claude's subscription (`model_access`) and a ChatGPT sign-in
         # on this computer. A run on any other vendor's model was billed to its key, per use.
         model = (job['run__harness_config'] or {}).get('worker_model') or ''
@@ -168,6 +169,16 @@ def undelivered(stream) -> list:
     tickets = list(done.select_related('project').order_by('created_at', 'id'))
     facts = run_facts(tickets)
     return [t for t in tickets if facts.get(t.id, Facts()).state == 'failed']
+
+
+def named_tickets(stream) -> list:
+    """The tickets whose requesters the pull request about to open names: the undelivered ones
+    on a retry, every ticket of a workstream that ships its own branch, none on a sync."""
+    if stream.merge_state == RunSession.MergeState.DELIVERING:
+        return undelivered(stream)
+    if stream.merge_state != RunSession.MergeState.SHIPPING or not stream.user_owned_branch:
+        return []
+    return list(stream.tickets.select_related('requested_by').order_by('created_at', 'id'))
 
 
 def failed_delivery(request, ticket_id: str, project_id: int):
@@ -324,10 +335,16 @@ def settle(stream, data) -> None:
 
 def _deliver_jobs(stream, data) -> None:
     """The jobs that failed on delivery are done, with the pull request."""
+    from .runner_jobs import _redact_error_secrets
+
     jobs = RunJob.objects.filter(ticket__in=undelivered(stream), error_kind=DELIVERY)
     run_ids = list(jobs.values_list('run_id', flat=True))
     jobs.update(
-        status=RunJob.Status.DONE, error_kind='', error_message='', pr_url=data.pr_url or ''
+        status=RunJob.Status.DONE,
+        error_kind='',
+        error_message='',
+        pr_url=data.pr_url or '',
+        pr_note=_redact_error_secrets(data.pr_note, stream.project)[:_NOTE_MAX],
     )
     for run in Run.objects.filter(id__in=run_ids, error_kind=DELIVERY):
         if not run.jobs.filter(status=RunJob.Status.FAILED).exists():

@@ -137,12 +137,15 @@ from .lessons import (
     RunnerLessonsOut,
 )
 from .projects import (
+    GitHubIdentityOut,
+    InstallPageOut,
     IssueTrackerFillIn,
     NamingPreviewIn,
     ProjectCreate,
     ProjectOut,
     ProjectPatch,
     StreamIssueIn,
+    VaricOnGitHubOut,
     WorkspaceNamingIn,
 )
 from .rulebook import (
@@ -156,6 +159,8 @@ from .rulebook import (
 from .runner import (
     CompleteJobRequest,
     JobLogRequest,
+    PullRequestTokenIn,
+    PullRequestTokenOut,
     RunJobOut,
     RunnerInstanceOut,
     RunnerTicketPatch,
@@ -339,6 +344,9 @@ __all__ = [
     'NextScanOut',
     'PlanOut',
     'PlanUpdateRequest',
+    'GitHubIdentityOut',
+    'InstallPageOut',
+    'VaricOnGitHubOut',
     'ProjectCreate',
     'ProjectOut',
     'ProjectPatch',
@@ -350,6 +358,8 @@ __all__ = [
     'ResolveConflictRequest',
     'RulebookOut',
     'RulebookUserPatch',
+    'PullRequestTokenIn',
+    'PullRequestTokenOut',
     'RunJobOut',
     'RunStatusOut',
     'StopRequestsOut',

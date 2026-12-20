@@ -167,6 +167,7 @@ class NextJobOut(Schema):
     # the subject alone). Additive, no bump: a key-required batch needs `commit-prefix` caps.
     issue_lines: list[dict] = []
     commit_prefix: dict[str, str] = {}
+    requested_by: str = ''  # who pressed Run, for the PR description; '' = not known. Additive
     contract_version: int = (
         CONTRACT_VERSION  # runner↔control-plane contract version (skew detection, M4)
     )
@@ -320,6 +321,7 @@ from . import workspaces as api_workspaces  # noqa: E402, F401
 from . import runner_claim as api_runner_claim  # noqa: E402, F401
 from . import runner_merge as api_runner_merge  # noqa: E402, F401
 from . import runner_jobs as api_runner_jobs  # noqa: E402, F401
+from . import varic_github as api_varic_github  # noqa: E402, F401
 from . import attachments as api_attachments  # noqa: E402, F401
 from . import chat_stream as api_chat_stream  # noqa: E402, F401
 from . import chat_projects as api_chat_projects  # noqa: E402, F401

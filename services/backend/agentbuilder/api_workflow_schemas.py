@@ -86,8 +86,8 @@ class ConnectionRow(Schema):
     # credential had reimplemented `credentials_core.preference_key` in TypeScript to work
     # it out — a second precedence in a second language, which is the defect this whole
     # phase exists to delete. False for every other row. It answers "which ROW acts", which is
-    # the question a list of rows can act on — a project posting as varic-bot spends an
-    # identity that has no row at all, and "which identity acted" stays `Resolved.source_label`.
+    # the question a list of rows can act on; "which identity
+    # acted" stays `Resolved.source_label`.
     acts: bool = False
     # WHAT THIS ROW'S STAMPS MEAN, classified by `credentials_core.state` — 'valid',
     # 'invalid', 'unchecked' or 'stored'. Served for the same reason `acts` is: the screen

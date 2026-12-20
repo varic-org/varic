@@ -54,13 +54,6 @@ class TheRegistryIsTheOnlyMap(unittest.TestCase):
             registry.INTEGRATIONS, {registry.GITHUB, registry.ANTHROPIC, registry.ENDPOINT}
         )
 
-    def test_only_github_has_a_shared_identity(self):
-        # The set `resolve` scopes the identity choice with. Anthropic joining it would mean
-        # somebody had built a shared Claude account — a decision, so make them read this
-        # line. Its absence is what keeps a GitHub byline setting from nulling a model
-        # credential, which is how that defect reached production.
-        self.assertEqual(registry.SHARED_IDENTITY_INTEGRATIONS, {registry.GITHUB})
-
     def test_the_two_planes_are_named_here_and_are_different(self):
         # `CLOUD` exists so a host that KNOWS its plane can say so instead of forwarding
         # `execution_mode`, which answers where a project RUNS and not where its credential

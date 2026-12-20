@@ -58,6 +58,8 @@ class RunJob(TimestampedModel):
     # Structural PR link reported by the runner on completion (CompleteJobRequest.pr_url).
     # Blank for branch delivery-mode, failures, and old runners that don't send it.
     pr_url = models.CharField(max_length=500, blank=True, default='')
+    # Why the connected account opened `pr_url` when Varic was chosen to; '' otherwise.
+    pr_note = models.CharField(max_length=300, blank=True, default='', db_default='')
     # Structured failure reason reported by the runner on completion (honest workflow
     # status). kind ∈ infra|agent|delivery|timeout; blank on success / old runners.
     error_kind = models.CharField(max_length=20, blank=True, default='')

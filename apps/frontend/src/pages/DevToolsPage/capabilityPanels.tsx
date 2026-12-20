@@ -74,7 +74,7 @@ function renderCapabilityPanel(a: PanelArgs) {
           )}
           {tab === 'workflows' && <WorkflowsTab projectId={projectId} isLocal={a.isLocal} initialRunId={a.runParam} />}
           {tab === 'settings' && (
-            <SettingsTab projectId={projectId} isLocal={a.isLocal} initialSection={section}
+            <SettingsTab key={projectId} projectId={projectId} isLocal={a.isLocal} initialSection={section}
               open={a.searchParams.get('open') ?? undefined} />
           )}
         </>

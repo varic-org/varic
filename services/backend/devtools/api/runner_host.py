@@ -14,10 +14,8 @@ from ninja.errors import HttpError
 from .. import agents_chatgpt, api, branch_truth, runner_endpoint
 from ..api import RunnerTokenAuth
 from ..credresolve import (
-    POST_REVIEW,
     PROJECT,
     github_token_for,
-    resolved_github,
     resolved_keys,
     subscription_token_for,
 )
@@ -34,13 +32,8 @@ def runner_credentials(request, response: HttpResponse):
     runner token can never read another project's secrets. Never logged."""
     rt = request.auth  # RunnerToken (select_related project__owner)
     project = rt.project
-    # NO `purpose` HERE, EVER — this is the one endpoint that copies a secret off the box, to
-    # whoever holds a runner token, and the resolver's default is the project's own credential.
-    # The shared varic-bot PAT was reachable from this line: `review_identity` is an
-    # owner-settable enum, a project create in local mode makes its own personal workspace, the
-    # owner mints their own runner token, and so any tenant could name any repository the bot
-    # can see and read the platform's PAT out of this response. The gate is the default rather
-    # than a check bolted on here, so the next endpoint that forgets to ask is safe too.
+    # The one endpoint that copies a secret off the server, to whoever holds a runner token: the
+    # project's own credential, and never one Varic holds for every customer.
     github_token = github_token_for(project)
     work = _box_unit(project)
     # Hosted with no box unit to scope a job token: the workspace's keys are the TEAM's, and a
@@ -142,21 +135,4 @@ def _through_the_proxy(work, provider_keys: dict, server: bool) -> tuple[dict, d
 
 
 def _no_credentials_detail(project) -> str:
-    """WHICH refusal the runner is handed. One extra sentence for the case that is otherwise
-    unexplainable: the project has GitHub set up — it posts reviews as varic-bot — and is told
-    it has no credentials, because a coding run pushes branches and the shared bot is a byline
-    the platform lends, never a token it hands out. Without this the owner sees "no
-    credentials configured" about a project whose GitHub screen says connected.
-
-    The wording is the whole message, not a code: `_fetch_credentials` currently prints its own
-    fixed line and discards this body, so today the sentence lands in the API response and the
-    server log rather than in the runner's console. Making the runner echo it is a
-    `services/runner/main.py` change and belongs with whoever owns that file."""
-    chose_bot = (getattr(project, 'review_identity', '') or 'account') == 'bot'
-    if chose_bot and resolved_github(project, purpose=POST_REVIEW) is not None:
-        return (
-            'This project posts reviews as varic-bot, but a coding run pushes branches and '
-            "opens PRs as the project itself. Connect this project's own GitHub credential "
-            'in Integrations.'
-        )
     return 'No credentials configured for this project'

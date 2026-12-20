@@ -23,6 +23,7 @@ from .api_workflow_schemas import GateDecision, RunDefinitionIn
 from .graphs import approve_pr_review, run_pr_review
 from .integrations.github import GitHubClient
 from .models import NodeRun, WorkflowRun
+from .rb_github import _github_connector
 from .schemas import WorkflowRunDetail
 
 router = aw.router
@@ -133,6 +134,7 @@ def approve_gate_endpoint(request, run_id: int, data: GateDecision):
                 approved_indices=data.approved_indices,
                 verdict=verdict,
                 github_client=GitHubClient(aw._github_token(run.project)),
+                connector=_github_connector(run.project, posts_a_review=True),
                 reviewer=aw._reviewer(run.project),
                 user=request.user,
             )

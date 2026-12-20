@@ -58,13 +58,12 @@ from .registry import (
     INTEGRATIONS,
     LOCAL,
     REGISTRY,
-    SHARED_IDENTITY_INTEGRATIONS,
     SUBSCRIPTION,
     CredentialKind,
     kind_for,
     row_for,
 )
-from .resolve import ACCOUNT, BOT, OWN_ONLY, POST_REVIEW, resolve
+from .resolve import resolve
 from .spec import ConnectionView, CredentialStore, Resolved
 from .state import (
     EXPIRED,
@@ -80,14 +79,12 @@ from .state import (
 from .validate import NO_SECRET, Verdict, checkable, not_reached, stamps, unasked, validate
 
 __all__ = [
-    'ACCOUNT',
     'ADOPTED_FROM',
     'ADOPTED_ON',
     'ANTHROPIC',
     'ANTHROPIC_API_KEY',
     'ANTHROPIC_SUBSCRIPTION',
     'API_KEY',
-    'BOT',
     'CLOUD',
     'CONFLICT',
     'CONFLICT_WINNER_ID',
@@ -107,13 +104,10 @@ __all__ = [
     'INVALID',
     'LOCAL',
     'NO_SECRET',
-    'OWN_ONLY',
-    'POST_REVIEW',
     'ADDRESS_KEYS',
     'PUBLIC_CONFIG_KEYS',
     'REGISTRY',
     'REPO',
-    'SHARED_IDENTITY_INTEGRATIONS',
     'STORED',
     'SUBSCRIPTION',
     'TOKEN_SCOPES',

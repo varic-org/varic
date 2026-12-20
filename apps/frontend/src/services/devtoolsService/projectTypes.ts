@@ -48,8 +48,6 @@ export interface Project {
   reasoningbank_mode?: string
   // 'pr' (open a PR after pushing) | 'branch' (push the branch only). Cloud backend may omit.
   delivery_mode?: string
-  // 'account' (post reviews under the project's own GitHub user) | 'bot' (post as varic-bot).
-  review_identity?: string
   // UX preview (web backend only — older/desktop backends omit it): optional route
   // hints ('name=/route' / bare '/route', comma/newline separated). Extraction itself
   // boots the connected repo (cage-only — no URL setting anymore).

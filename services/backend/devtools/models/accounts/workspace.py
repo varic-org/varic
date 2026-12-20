@@ -32,6 +32,10 @@ class Workspace(TimestampedModel):
         #: one difference is that a box check-in never flips it.
         HELD = 'held', 'The shared fleet, held there by an operator'
 
+    class GitHubIdentity(models.TextChoices):
+        VARIC = 'varic', 'Varic'
+        ACCOUNT = 'account', 'Connected account'
+
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=40, unique=True)
     created_by = models.ForeignKey(
@@ -98,6 +102,16 @@ class Workspace(TimestampedModel):
     # Workflows and agents may create and comment on issues in that tracker without a
     # per-run approval (the one ACT-tier capability, `agentbuilder.integrations.tracker`).
     agents_create_issues = models.BooleanField(default=True)
+
+    # Who opens pull requests and posts comments, replies and reviews in every project here:
+    # Varic's GitHub App (`devtools/varic_github.py`), so the person who connected GitHub can
+    # review its work, or the connected account.
+    github_identity = models.CharField(
+        max_length=10,
+        choices=GitHubIdentity.choices,
+        default=GitHubIdentity.VARIC,
+        db_default=GitHubIdentity.VARIC,
+    )
 
     class Meta:
         ordering = ['name', 'id']

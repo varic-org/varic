@@ -62,22 +62,3 @@ export function confirmSentence(loserName: string, keptName: string): string {
   return `${keptName} keeps acting. The secret on ${loserName} is deleted — you would have `
     + 'to paste it again.'
 }
-
-/**
- * What `acts` does NOT cover, said where the product claims a row is acting.
- *
- * `ConnectionRow.acts` answers "which ROW acts, among rows". The shared varic-bot has no
- * row at all, so a project whose `review_identity` is `bot` posts its reviews with the
- * bot's token while a GitHub row here still answers true. Rendering "this one is acting"
- * unqualified in that state is a smaller version of exactly the defect this phase deletes:
- * a surface confidently naming a credential that is not the one being spent.
- *
- * Deliberately narrow. `review_identity` governs REVIEW posting; the runner still opens
- * pull requests with the project's own credential, so this says what is true and stops.
- * Empty for every other combination — a caveat on a state it does not apply to is noise
- * that teaches people to skip the one that matters.
- */
-export function actsCaveat(integration: string, reviewIdentity: string | null): string {
-  if (integration !== 'github' || reviewIdentity !== 'bot') return ''
-  return 'Reviews are posted as varic-bot, which has no record here.'
-}

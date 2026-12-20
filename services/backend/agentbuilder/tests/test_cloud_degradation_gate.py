@@ -16,8 +16,8 @@ good, and must never be quoted as if it did.
 This sibling: the review GATE — the human-facing half. Approving without GitHub access must
 fail and leave the gate re-approvable rather than settling DONE having posted nothing; a
 missing PR target must fail before a human is ever asked; and WHICH credential acted is
-answered honestly, including a project with no credential REFUSING rather than borrowing the
-varic-bot identity (R91/F9).
+answered honestly, including a project with no credential REFUSING rather than borrowing an
+identity that is not its own.
 """
 
 from unittest.mock import patch
@@ -99,10 +99,7 @@ class ProjectCredentialFallbackTests(_Base):
 
 
 class PostedAsIdentityTests(_Base):
-    """R91/F9: `_github_connector`'s fallback to `_github_token` means a project with NO credential
-    REFUSES rather than borrowing the varic-bot identity. A review carries a name; posting
-    under one the user did not choose is worse than an error, because the wrong name is public
-    before anyone notices."""
+    """R91: a posted review says who posted it, and no credential posts nothing."""
 
     def test_a_project_with_its_own_credential_posts_as_itself(self):
         self._credential()
@@ -120,12 +117,10 @@ class PostedAsIdentityTests(_Base):
             run.node_runs.get(node_id='gate').outputs['posted_as'], IDENTITY_CONNECTION
         )
 
-    def test_a_project_with_no_credential_refuses_instead_of_borrowing_the_bot(self):
-        """'account' (the default) must never silently become varic-bot."""
+    def test_a_project_with_no_credential_refuses(self):
         self._conn('anthropic', api_key='x')
         run = self._paused()
         with (
-            self.settings(VARIC_GITHUB_BOT_TOKEN='ghp_bot'),
             patch(
                 'agentbuilder.integrations.github.GitHubClient.create_review',
                 return_value={'id': 1},
@@ -137,18 +132,3 @@ class PostedAsIdentityTests(_Base):
         run.refresh_from_db()
         # the gate stays approvable so the fix is connect-then-approve, not re-run
         self.assertEqual(run.node_runs.get(node_id='gate').status, NodeRun.Status.AWAITING_APPROVAL)
-
-
-class BotChoiceRefusalNamesTheSettingTests(_Base):
-    """A project set to post as varic-bot with no bot signed in is refused; the sentence must
-    send the person to Settings → Reviews, not to "Connect GitHub" (R92)."""
-
-    def test_the_refusal_names_the_reviews_setting(self):
-        self._conn('anthropic', api_key='x')
-        run = self._paused()
-        self.project.review_identity = 'bot'
-        self.project.save(update_fields=['review_identity'])
-        with self.assertRaises(Exception) as ctx:
-            approve_definition_gate(run, 'gate', approved_indices=[0], project=self.project)
-        self.assertIn('Settings → Reviews', str(ctx.exception))
-        self.assertNotIn('no GitHub access', str(ctx.exception))

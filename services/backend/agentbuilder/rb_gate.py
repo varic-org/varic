@@ -11,6 +11,7 @@ is what test_slack_interactions pins, so run_builder must stay the address.
 """
 
 from .findings import _findings_from
+from .github_voice import byline
 from .models import NodeRun, WorkflowRun
 from .rb_github import no_github_access
 from .rb_ns import rb
@@ -115,11 +116,10 @@ def _approve_review_gate(run, gate_run, proposals, approved_indices, project, ve
             kind='infra',
         )
     if approved_findings:
-        # The shared varic-bot may sign a review, and this is the review.
         connector = rb._github_connector(project, posts_a_review=True)
         if connector is None:
             raise NodeFailure(
-                no_github_access(project, 'the review was approved but cannot be posted')
+                no_github_access('the review was approved but cannot be posted')
                 + ' Then approve again.',
                 kind='infra',
             )
@@ -136,10 +136,7 @@ def _approve_review_gate(run, gate_run, proposals, approved_indices, project, ve
     ]
     gate_run.outputs = {'proposals': proposals, 'results': results, 'review': review_result}
     if review_result is not None:
-        # WHO it posted as. _github_connector's varic-bot fallback means a project with no
-        # credential of its own now posts under a shared identity where it used to post
-        # nothing — surface the byline rather than let an owner discover it on the PR (R91).
-        gate_run.outputs['posted_as'] = rb._posting_identity(project, posts_a_review=True)
+        gate_run.outputs.update(byline(connector))
     if review_result is None and not approved_findings:
         gate_run.outputs['note'] = 'No findings were approved — nothing was posted to the PR.'
     gate_run.status = NodeRun.Status.DONE

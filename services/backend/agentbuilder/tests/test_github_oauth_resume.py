@@ -20,6 +20,7 @@ at most once; a state that does not verify earns no detour; and the web flow doe
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from django.core import signing
 from django.test import TestCase, override_settings
 
 from devtools.models import GitHubAccount
@@ -176,3 +177,11 @@ class ResumeAfterSignInTests(_CallbackHarness, TestCase):
         self.assertEqual(
             resp['Location'], f'{ORIGIN}/devtools/projects?github=error&reason=github_denied'
         )
+
+    def test_putting_varic_on_a_repository_asks_nobody_to_sign_in_and_connects_nobody(self):
+        self.client.logout()
+        state = signing.dumps({'install_only': True}, salt='github-oauth')
+        resp, exchange = self._hit(f'code=c&installation_id=77&setup_action=install&state={state}')
+        self.assertEqual(resp['Location'], f'{ORIGIN}/open')
+        exchange.assert_not_called()
+        self.assertFalse(GitHubAccount.objects.exists())

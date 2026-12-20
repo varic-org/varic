@@ -1,4 +1,4 @@
-// Project settings panes that store one choice: ReasoningBank, Delivery, Reviews, Naming.
+// Project settings panes that store one choice: ReasoningBank, Delivery, Naming.
 // Each test puts the project back the way the boot left it, so no other spec sees its choice.
 import type { Page } from '@playwright/test'
 import { test, expect } from 'e2e-engine'
@@ -34,15 +34,14 @@ test.describe('ProjectSettings', () => {
     await expect(section(page, 'ReasoningBank')).toHaveAccessibleName('ReasoningBank On')
   })
 
-  test('Delivery and Reviews are saved', {
+  test('Delivery is saved', {
     tag: ['@regression'],
     annotation: { type: 'case', description: 'SETTINGS-DELIVERY-AND-REVIEWS-001' },
   }, async ({ page, goto }) => {
-    // Delivery → Branch only and Reviews → varic-bot each show "Saved ✓" after Save, and their
-    // section captions read "Branch only" and "varic-bot"; Delivery explains that a local
-    // project with no GitHub credentials opens no PR either way.
+    // Delivery → Branch only shows "Saved ✓" after Save and its caption reads "Branch only";
+    // Delivery explains that a local project with no GitHub credentials opens no PR either way.
+    // Who Varic acts as on GitHub is a workspace setting now: no Reviews pane is left here.
     pickLater(later, page, goto, 'Delivery', 'Delivery mode', 'Pull request')
-    pickLater(later, page, goto, 'Reviews', 'Review identity', 'My GitHub account')
 
     await openSection(page, goto, 'Delivery')
     await expect(
@@ -55,12 +54,7 @@ test.describe('ProjectSettings', () => {
     await save(page)
     await expect(section(page, 'Delivery')).toHaveAccessibleName('Delivery Branch only')
 
-    await section(page, 'Reviews').click()
-    await expect(page.getByRole('heading', { level: 2, name: 'Reviews' })).toBeVisible()
-    await pick(page, 'Review identity', 'varic-bot')
-    await save(page)
-    await expect(section(page, 'Reviews')).toHaveAccessibleName('Reviews varic-bot')
-    await expect(section(page, 'Delivery')).toHaveAccessibleName('Delivery Branch only')
+    await expect(section(page, 'Reviews')).toHaveCount(0)
   })
 
   test('Naming templates are checked and saved', {

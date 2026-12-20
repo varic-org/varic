@@ -74,6 +74,9 @@ def report_jobs(
             payload['recalled_lesson_ids'] = lesson_ids
         if pr_url:
             payload['pr_url'] = pr_url
+        pr_note = main._delivery_mod._pr_author.note_in(delivery_notes)
+        if pr_note:
+            payload['pr_note'] = pr_note
         if mark_results:
             payload['mark_results'] = mark_results
         ok = main._post_with_retry(

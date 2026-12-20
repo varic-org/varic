@@ -12,8 +12,6 @@ resolver would not pick reports success and changes nothing. Precedence itself l
 package may import it back.
 """
 
-from credentials_core import OWN_ONLY, POST_REVIEW
-
 from .facade import (
     anthropic_key_for,
     github_token_for,
@@ -49,7 +47,7 @@ from .keys import (
     servers_for,
     use_own_keys,
 )
-from .store import BOT_LABEL, DjangoCredentialStore, preferred_rows, scope_q
+from .store import DjangoCredentialStore, preferred_rows, scope_q
 from .write import (
     SUBSCRIPTION_FIELD,
     WRITABLE,
@@ -62,7 +60,6 @@ from .write import (
 #: the half behind the facade and is exported for tests only — a read site reaching past the
 #: facade is re-implementing precedence, which is the defect this package deletes.
 __all__ = [
-    'BOT_LABEL',
     'PROJECT',
     'key_sources',
     'ai_source',
@@ -88,8 +85,6 @@ __all__ = [
     'use_own_keys',
     'scope_q',
     'workspace_of',
-    'OWN_ONLY',
-    'POST_REVIEW',
     'SUBSCRIPTION_FIELD',
     'WRITABLE',
     'DjangoCredentialStore',

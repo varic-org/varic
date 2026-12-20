@@ -7,7 +7,7 @@
 // 500-line wall. The shell still owns the state, the handlers and the arbitration; this draws
 // what it is handed — including the ONE choice of which component draws a slot, which lives
 // here because this is where a slot becomes a rendered row.
-import { Box, Flex, Text } from '@varic/ui'
+import { Box, Flex } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CheckDoor, SolidButton, ValidationState } from './credentialState'
 import { isEnabled, quietRuns, recordState, slotPolicy } from './credentialState'
@@ -67,9 +67,6 @@ export interface IdentitySectionProps {
   section?: string
   /** The project's connections changed under `GitHubSlot` — the shell should reload them. */
   onChanged: () => void
-  /** Said under the slots, not inside one: it is a fact about which IDENTITY is spent, and
-   *  the row badges cannot carry it. Empty string when there is nothing to say. */
-  caveat: string
   now: number
   /** Present where the project chooses how it pays for Claude: the Claude row then opens
    *  that choice (`onOpenClaude`) instead of a sign-in or a key form. */
@@ -85,7 +82,7 @@ export interface IdentitySectionProps {
 
 export function IdentitySection({
   slots, rows, list, solid, focused, checkingKey, busyKey, errors, unavailable, isLocal,
-  projectId, slackScope, section, onChanged, caveat, now, claude, onOpenClaude, onSignIn, onOpenForm, onCloseForm,
+  projectId, slackScope, section, onChanged, now, claude, onOpenClaude, onSignIn, onOpenForm, onCloseForm,
   onSave, onCheck, onRemove,
 }: IdentitySectionProps) {
   // GitHub gets its OWN row on BOTH PLANES, and the same `IdentityCard` as Claude for
@@ -172,11 +169,6 @@ export function IdentitySection({
           <Box key={run.key}>{run.items.map(l => <Box key={l.key}>{draw(l)}</Box>)}</Box>
         )))}
       </Flex>
-      {caveat && (
-        <Text textStyle="caption" color="fg.muted" mt="12px" lineHeight="1.5">
-          {caveat}
-        </Text>
-      )}
     </>
   )
 }

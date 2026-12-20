@@ -21,6 +21,7 @@ from .. import (
     commit_naming,
     issue_keys,
     local_box,
+    requester,
     ticket_claimability,
 )
 from ..api import NextJobOut, RunnerTokenAuth
@@ -168,6 +169,7 @@ def next_job(request, caps: str | None = None):
         pr_title=api._claimed_pr_title(request.auth.project, tickets, job_ids),
         issue_lines=issue_keys.pr_lines(issue_keys.batch_session(tickets)),
         commit_prefix=commit_naming.claim_prefixes(request.auth.project, tickets),
+        requested_by=requester.names(tickets),
         contract_version=api.CONTRACT_VERSION,
     )
 
@@ -367,5 +369,6 @@ def next_job_v2(request, caps: str | None = None):
         pr_title=api._claimed_pr_title(request.auth.project, tickets, job_ids),
         issue_lines=issue_keys.pr_lines(issue_keys.batch_session(tickets)),
         commit_prefix=commit_naming.claim_prefixes(request.auth.project, tickets),
+        requested_by=requester.names(tickets),
         contract_version=api.CONTRACT_VERSION,
     )

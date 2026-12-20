@@ -15,6 +15,7 @@ from .agent_tools import (
 
 # Not `rb.NodeSpec`: a class body runs at import, where `rb` is a cycle.
 from .contracts import NodeSpec
+from .github_voice import byline
 from .helpers import (
     _text_of,
 )
@@ -101,7 +102,7 @@ class ActionExec:
         connector = self.github(cid, posts_a_review=True)
         if connector is None:
             raise rb.NodeFailure(
-                no_github_access(self.project, 'cannot post the review') + ' Then run this again.',
+                no_github_access('cannot post the review') + ' Then run this again.',
                 kind='infra',
             )
         findings = rb._findings_from(inp.get('findings') or [])
@@ -144,7 +145,7 @@ class ActionExec:
             'url': url,
             'repo': repo,
             'number': int(number),
-            'posted_as': rb._posting_identity(self.project, posts_a_review=True),
+            **byline(connector),
         }
 
     def _github_comment(self, ctx):
@@ -186,7 +187,7 @@ class ActionExec:
         connector = self.github(cid, posts_a_review=True)
         if connector is None:
             raise rb.NodeFailure(
-                no_github_access(self.project, 'cannot post the comment') + ' Then run this again.',
+                no_github_access('cannot post the comment') + ' Then run this again.',
                 kind='infra',
             )
         result = connector.execute_action(
@@ -201,8 +202,16 @@ class ActionExec:
             'url': url,
             'repo': repo,
             'number': int(number),
-            'posted_as': rb._posting_identity(self.project, cid, posts_a_review=True),
+            **byline(connector),
         }
+
+    def _reply_connector(self, ctx):
+        connector = self.github(ctx.config.get('connection'), posts_a_review=True)
+        if connector is None:
+            raise rb.NodeFailure(
+                no_github_access('cannot post the replies') + ' Then run this again.', kind='infra'
+            )
+        return connector
 
     def _conn_id(self, need):
         # `enabled=True`: this reads the row directly rather than through
@@ -307,8 +316,7 @@ class ActionExec:
         pr_number = int(inp.get('pr_number') or fetch['pr_number'])
         link = fetch.get('pr_url') or f'https://github.com/{repo}/pull/{pr_number}'
         body = (ctx.config.get('body') or '').strip() or f'{ADDRESSED} — {link}'
-        cid = ctx.config.get('connection') or self._conn_id('reply_comment')
-        connector = self.github(cid, posts_a_review=True)
+        connector = self._reply_connector(ctx)
         replied, errors = 0, []
         for c in comments:
             comment_id = c.get('id')
@@ -340,7 +348,7 @@ class ActionExec:
             'landed': True,
             'repo': repo,
             'pr_number': pr_number,
-            'posted_as': rb._posting_identity(self.project, cid, posts_a_review=True),
+            **byline(connector),
         }
 
     def _reply_approved(self, ctx):
@@ -372,8 +380,7 @@ class ActionExec:
                 'errors': [],
                 'note': 'no replies approved — nothing posted',
             }
-        cid = ctx.config.get('connection') or self._conn_id('reply_comment')
-        connector = self.github(cid, posts_a_review=True)
+        connector = self._reply_connector(ctx)
         replied, errors = 0, []
         for p in to_post:
             params = p.get('params') or {}
@@ -410,7 +417,7 @@ class ActionExec:
             'replied': replied,
             'failed': len(errors),
             'errors': errors,
-            'posted_as': rb._posting_identity(self.project, cid, posts_a_review=True),
+            **byline(connector),
         }
 
 

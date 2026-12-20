@@ -24,6 +24,7 @@ import sys
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
 _push_failure = main._seam_module('push_failure')
+_pr_author = main._seam_module('pr_author')
 
 #: Goes before the subcommand of every git call that authenticates with the project's
 #: connected token. git asks each configured credential helper BEFORE `GIT_ASKPASS`, so in
@@ -73,6 +74,7 @@ def deliver_to_github(
     review_notes: dict | None = None,
     nothing_to_deliver: bool = False,
     remote_branch: str = '',
+    server: tuple | None = None,
 ) -> tuple[str, list[str], tuple | None, str]:
     """Push the branch and open a PR, returning (status, notes, error, pr_url).
 
@@ -240,45 +242,30 @@ def deliver_to_github(
                     data.get('pr_title'),
                     review_notes=review_notes,
                     issue_lines=data.get('issue_lines'),
+                    requested_by=data.get('requested_by'),
                 )
-                gh_env = {**os.environ, 'GH_TOKEN': cred_github_token}
-                gh_repo_args = ['--repo', cred_github_repo]
                 # Guard: check if a PR already exists for this branch before creating one.
-                existing_pr = subprocess.run(
-                    ['gh', 'pr', 'view', head, *gh_repo_args, '--json', 'url', '--jq', '.url'],
-                    capture_output=True,
-                    text=True,
-                    env=gh_env,
-                )
-                if existing_pr.returncode == 0 and existing_pr.stdout.strip():
-                    pr_url = existing_pr.stdout.strip()
+                pr_url = _pr_author.find(head, cred_github_repo, cred_github_token)
+                if pr_url:
                     print(f'[varic-runner] PR already exists: {pr_url}')
                 else:
-                    pr = subprocess.run(
-                        [
-                            'gh',
-                            'pr',
-                            'create',
-                            *gh_repo_args,
-                            '--title',
-                            pr_title,
-                            '--body',
-                            pr_body,
-                            '--head',
-                            head,
-                            '--base',
-                            pr_base,
-                        ],
-                        capture_output=True,
-                        text=True,
-                        env=gh_env,
+                    pr_url, pr_note, stderr = _pr_author.create(
+                        repo=cred_github_repo,
+                        title=pr_title,
+                        body=pr_body,
+                        head=head,
+                        base=pr_base,
+                        token=cred_github_token,
+                        server=server,
+                        data=data,
                     )
-                    if pr.returncode == 0:
-                        pr_url = pr.stdout.strip()
+                    if pr_url:
                         print(f'[varic-runner] PR created: {pr_url}')
+                        if pr_note:
+                            delivery_notes.append(pr_note)
                     else:
-                        delivery_notes.append(f'gh pr create failed: {pr.stderr.strip()}')
-                        pr_said = _push_failure.trim_server_text(pr.stderr, remote_only=False)
+                        delivery_notes.append(f'gh pr create failed: {stderr.strip()}')
+                        pr_said = _push_failure.trim_server_text(stderr, remote_only=False)
                         print(f'[varic-runner] Warning: {delivery_notes[-1]}')
 
         # Artifact check: PR delivery-mode promised a PR — no pr_url (gh create failed,

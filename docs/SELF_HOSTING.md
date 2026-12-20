@@ -235,6 +235,7 @@ Setup writes these from `.env.prod.example`; change them by editing `.env.prod`,
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | empty, `587`, empty, empty, `1`, empty (on for port 465) | Optional email via any SMTP provider (with `DEFAULT_FROM_EMAIL`). Both this and Resend set = Resend. Cloud hosts often block mail ports: try 2525 or Resend. |
 | `VARIC_GITHUB_WEBHOOK_SECRET`, `VARIC_SLACK_SIGNING_SECRET` | empty | Webhooks answer 503 until set. |
 | `GITHUB_CLIENT_ID`/`SECRET`, `SLACK_CLIENT_ID`/`SECRET` | empty | OAuth "Connect" flows stay off until set. |
+| `GITHUB_APP_PRIVATE_KEY` | empty | The GitHub App's key (PEM, `\n` for newlines). Empty = pull requests, comments and reviews come from the connected account, with a note. |
 
 ---
 

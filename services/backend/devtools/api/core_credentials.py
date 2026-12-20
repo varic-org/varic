@@ -329,15 +329,11 @@ def _validation_state(project, resolved) -> tuple:
     answer, and the surface is SERVED it (`ConnectionRow.state`) rather than deriving a
     second one. The answer itself is unchanged — silence is still not a refusal, for the
     reason `state.py` records — so nothing that ran before refuses now.
-
-    The shared varic-bot has no per-project record at all, and never had one to validate: a
-    project that chose it is vouched for by the server operator who provisioned it.
     """
     if resolved is None:
         return False, None, [], ''
     if resolved.connection_id is None:
-        # The shared bot acted — `resolve` hands out the shared identity for 'bot' and for
-        # nothing else, and it already returned None above if the bot is unprovisioned.
+        # No record, so nothing was ever stamped about it: usable, as an unchecked one is.
         return True, None, [], ''
     from .. import local_box
 
@@ -359,7 +355,7 @@ def _stamp(project, integration, resolved, ok, scopes, error) -> None:
     could not overwrite a fresh result with a stale one. Both reasons died with the columns
     (Step 6b): there is nothing to revert to and nothing that mirrors.
 
-    A resolution with no row is the shared bot, which has no per-project record to stamp.
+    A resolution with no row has no record to stamp.
 
     `ok is None`: the vendor could not be reached, so there is no outcome. The record goes
     back to not checked -- usable, as a key nobody has asked about is -- rather than to

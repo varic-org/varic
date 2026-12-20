@@ -96,12 +96,6 @@ VARIC_BOX_EXECUTION = config('VARIC_BOX_EXECUTION', default=False, cast=bool)
 # runner are served the project's key again.
 VARIC_BOX_LLM_PROXY = config('VARIC_BOX_LLM_PROXY', default=True, cast=bool)
 
-# Fallback GitHub identity for posting workflow reviews/comments. Preference is
-# always the project's OWN GitHub credential (the review then posts under that
-# user's GitHub username); this varic-bot token is used ONLY when a project has
-# no GitHub credential. Leave empty to require a per-project credential instead.
-VARIC_GITHUB_BOT_TOKEN = config('VARIC_GITHUB_BOT_TOKEN', default='')
-
 # Slack "Add to Slack" OAuth (client_id/secret from the Slack app's Basic Information;
 # empty = OAuth disabled, the manual token-paste form still works). Scopes are
 # env-tunable for staged rollout. The redirect URI must EXACTLY match the one
@@ -146,10 +140,6 @@ SLACK_OAUTH_SUCCESS_URL = config('SLACK_OAUTH_SUCCESS_URL', default='')
 # peer, never a fallback. One App is registered PER
 # ENVIRONMENT, so these differ between local, uat and prod; the redirect URI must match
 # the App's registered Callback URL exactly.
-#
-# There is deliberately NO private key here: installation (bot) tokens are out of scope
-# for v1, because the runner fetches credentials once per run and a 1-hour installation
-# token would die mid-run.
 GITHUB_APP_ID = config('GITHUB_APP_ID', default='')
 GITHUB_APP_SLUG = config('GITHUB_APP_SLUG', default='')  # the /apps/<slug> in the install URL
 GITHUB_CLIENT_ID = config('GITHUB_CLIENT_ID', default='')
@@ -157,6 +147,11 @@ GITHUB_CLIENT_SECRET = config('GITHUB_CLIENT_SECRET', default='')
 GITHUB_OAUTH_REDIRECT_URI = config('GITHUB_OAUTH_REDIRECT_URI', default='')
 # Where the callback returns the browser; the page reads ?github=connected|pending|error.
 GITHUB_OAUTH_SUCCESS_URL = config('GITHUB_OAUTH_SUCCESS_URL', default='')
+# The same App's private key (PEM; `\n` may stand for a newline), which lets Varic open and
+# comment on pull requests as itself (`devtools/varic_github.py`). Empty = the connected account
+# does. Its tokens last an hour, shorter than a run can, so one is minted right before it is
+# used and never at claim. The key stays in this process: no runner, log or response gets it.
+GITHUB_APP_PRIVATE_KEY = config('GITHUB_APP_PRIVATE_KEY', default='')
 
 # Days a soft-deleted project is recoverable before it is hard-deleted. Credentials and
 # runner tokens are destroyed much earlier — once no box unit runs for it — so this

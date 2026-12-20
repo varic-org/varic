@@ -10,7 +10,7 @@ modules and their suites import them from there.
 THERE IS NO CHECKOUT ON THIS PLANE. Both tools are served by the project's GitHub
 connector, through the same `read_source(...)` seam and the same connection resolution
 (`_github_conn_id` + the registry's connector factory) that `ReadExec`'s `repo` capability
-uses — so a project with a Connection, a ProjectCredential or the shared bot reads the
+uses — so a project with a GitHub connection reads the
 same way whichever of them does it.
 
 WHY `list_files` EXISTS. `read_file` was the only tool in the catalog, so a step asked

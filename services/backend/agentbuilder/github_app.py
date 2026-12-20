@@ -4,11 +4,8 @@ token?", and "what did this installation grant?".
 The twin of `slack.py`'s OAuth half, and deliberately just as small. A LEAF: it reads
 settings and calls github.com, and knows nothing about our models or routes.
 
-Scope note — this is the App's **user-token** half, which is plain OAuth: no JWT, no
-PEM, no PyJWT. Installation (bot) tokens are a separate mechanism and are out of scope
-for v1; nothing here should grow one without that
-decision being reopened, because a 1-hour token cannot survive a runner that fetches
-credentials once per run.
+Scope note — this is the App's **user-token** half, which is plain OAuth: no JWT, no PEM.
+The App acting as itself is `github_app_token.py`.
 
 `requests` because `integrations/github.py` already uses it — one HTTP client for the
 one vendor.
@@ -146,6 +143,16 @@ def install_url(state: str) -> str:
     q = urlencode({'state': state})
     slug = settings.GITHUB_APP_SLUG
     return f'https://github.com/apps/{slug}/installations/select_target?{q}'
+
+
+def install_on_url(state: str, owner_id: int, repo_id: int) -> str:
+    """The install page for ONE account, with one repository already picked."""
+    from urllib.parse import urlencode
+
+    from django.conf import settings
+
+    q = urlencode({'suggested_target_id': owner_id, 'repository_ids[]': repo_id, 'state': state})
+    return f'https://github.com/apps/{settings.GITHUB_APP_SLUG}/installations/new/permissions?{q}'
 
 
 def oauth_exchange(code: str) -> dict:

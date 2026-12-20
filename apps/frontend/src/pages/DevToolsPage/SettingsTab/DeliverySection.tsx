@@ -1,11 +1,11 @@
 // Settings › Delivery — what varic does with a finished run (open a PR, or
 // push the branch only).
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Box, Flex, Text, Button } from '@varic/ui'
 import { devtoolsService } from '../../../services'
 import { DELIVERY_MODES } from './options'
-import { RadioCard } from './RadioCard'
+import { RadioGroup } from './RadioGroup'
 
 interface DeliverySectionProps {
   projectId: number
@@ -14,13 +14,11 @@ interface DeliverySectionProps {
 }
 
 function DeliverySection({ projectId, savedMode, onSaved }: DeliverySectionProps) {
-  const saved = savedMode
   const [selected, setSelected] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showSaved, setShowSaved] = useState(false)
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const cardRefs = useRef<(HTMLDivElement | null)[]>([])
 
   const loading = savedMode === null && selected === null
 
@@ -31,9 +29,9 @@ function DeliverySection({ projectId, savedMode, onSaved }: DeliverySectionProps
 
   useEffect(() => () => { if (savedTimer.current) clearTimeout(savedTimer.current) }, [])
 
-  const dirty = selected !== null && selected !== saved
+  const dirty = selected !== null && selected !== savedMode
 
-  const handleSave = useCallback(() => {
+  const handleSave = () => {
     if (!dirty || selected === null) return
     setSaving(true)
     setError(null)
@@ -48,30 +46,7 @@ function DeliverySection({ projectId, savedMode, onSaved }: DeliverySectionProps
       })
       .catch(() => setError('Could not save. Please try again.'))
       .finally(() => setSaving(false))
-  }, [dirty, selected, projectId, onSaved])
-
-  const selectedIndex = DELIVERY_MODES.findIndex(m => m.value === selected)
-
-  const handleKeyDown = (index: number) => (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      e.preventDefault()
-      const next = (index + 1) % DELIVERY_MODES.length
-      const mode = DELIVERY_MODES[next]
-      if (mode) { setSelected(mode.value); cardRefs.current[next]?.focus() }
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      e.preventDefault()
-      const prev = (index - 1 + DELIVERY_MODES.length) % DELIVERY_MODES.length
-      const mode = DELIVERY_MODES[prev]
-      if (mode) { setSelected(mode.value); cardRefs.current[prev]?.focus() }
-    } else if (e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault()
-      const mode = DELIVERY_MODES[index]
-      if (mode) setSelected(mode.value)
-    }
   }
-
-  // Roving tabindex: the selected card (or the first when none) is the single tab stop.
-  const focusIndex = selectedIndex >= 0 ? selectedIndex : 0
 
   return (
     <Box maxW="640px">
@@ -82,26 +57,13 @@ function DeliverySection({ projectId, savedMode, onSaved }: DeliverySectionProps
         What varic does with a finished run — open a pull request, or just push the branch.
       </Text>
 
-      <Box
-        role="radiogroup"
-        aria-label="Delivery mode"
-        display="flex"
-        flexDirection="column"
-        gap="10px"
-      >
-        {DELIVERY_MODES.map((mode, i) => (
-          <RadioCard
-            key={mode.value}
-            tier={mode}
-            selected={selected === mode.value}
-            loading={loading}
-            focusable={i === focusIndex}
-            cardRef={el => { cardRefs.current[i] = el }}
-            onSelect={() => setSelected(mode.value)}
-            onKeyDown={handleKeyDown(i)}
-          />
-        ))}
-      </Box>
+      <RadioGroup
+        label="Delivery mode"
+        options={DELIVERY_MODES}
+        value={selected}
+        loading={loading}
+        onChange={setSelected}
+      />
 
       <Text textStyle="caption" fontSize="12px" color="fg.muted" mt="12px" lineHeight="1.5">
         Applies to runs varic pushes to GitHub. A project on this computer with no GitHub credentials keeps its branch here and opens no PR either way.

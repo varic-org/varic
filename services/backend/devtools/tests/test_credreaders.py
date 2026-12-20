@@ -32,16 +32,14 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
-from ninja.errors import HttpError
 
-from agentbuilder.github_identity import _github_token_and_identity
+from agentbuilder.github_identity import _github_token
 from agentbuilder.models import Connection
-from agentbuilder.rb_github import _posting_identity
 from agentbuilder.run_builder import _anthropic_key, _github_connector
 
 from ..api import _credential_status_out, _credentials_valid, _resolve_anthropic_key
-from ..credresolve import POST_REVIEW, github_token_for, has_github, model_keys
-from ..factories import connection_rung, mkproject, project_connections
+from ..credresolve import github_token_for, has_github, model_keys
+from ..factories import connection_rung, mkproject
 from ..harness import resolve as harness_resolve
 from ..models import ProjectCredential, RunnerToken
 
@@ -164,7 +162,7 @@ class EveryGithubReaderNamesTheSameWinner(_Base):
         self._connection('github', {'token': CONN_TOKEN})
 
     def test_the_webhook_and_stream_path_takes_the_connection(self):
-        self.assertEqual(_github_token_and_identity(self.project)[0], CONN_TOKEN)
+        self.assertEqual(_github_token(self.project), CONN_TOKEN)
 
     def test_the_builder_path_takes_the_connection(self):
         self.assertEqual(_github_connector(self.project).client.token, CONN_TOKEN)
@@ -207,82 +205,6 @@ class EveryAnthropicReaderNamesTheSameWinner(_Base):
             self.assertEqual(_anthropic_key(self.project), CONN_KEY)
 
 
-class R92HoldsOnEveryPath(_Base):
-    """The ruling: there is never a fallback — if the user selects this and it cannot
-    work, it fails. Both directions, because both fallbacks that
-    used to exist posted under a name the user had not chosen — and a review carries a
-    public name, so the wrong one is already published by the time anyone notices."""
-
-    def setUp(self):
-        super().setUp()
-        self._connection('github', {'token': CONN_TOKEN})
-
-    def _as_bot(self):
-        self.project.review_identity = 'bot'
-        self.project.save(update_fields=['review_identity'])
-
-    def test_bot_with_no_bot_token_refuses_on_the_webhook_path(self):
-        self._as_bot()
-        with self.assertRaises(HttpError) as caught:
-            _github_token_and_identity(self.project)
-        self.assertEqual(caught.exception.status_code, 409)
-
-    def test_bot_with_no_bot_token_refuses_on_the_review_path(self):
-        """Was the LAST path still borrowing: it fell through to the project's own
-        connection, so one project posted under two identities depending on which surface
-        started the run.
-
-        UNCHANGED CLAIM, NEWLY SCOPED CALL. `_github_connector` also pushes branches and runs
-        action nodes, and those act as the project now, so the refusal is asserted where the
-        review actually happens — with the purpose `rb_gate._approve_review_gate` passes."""
-        self._as_bot()
-        self.assertIsNone(_github_connector(self.project, posts_a_review=True))
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_bot_that_is_provisioned_signs_the_review_and_only_the_review(self):
-        """MOVED from `test_bot_that_is_provisioned_beats_the_projects_own_connection`,
-        which pinned the disclosure defect: `github_token_for(project)` — the bare, purposeless
-        call every consumer made — handed out the platform's shared PAT because the tenant had
-        set one enum. It beats the project's own connection where a byline is at stake, and
-        nowhere else."""
-        self._as_bot()
-        self.assertEqual(github_token_for(self.project, purpose=POST_REVIEW), 'ghp_the_shared_bot')
-        self.assertEqual(github_token_for(self.project), CONN_TOKEN)
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_the_gate_reads_the_credential_a_coding_run_will_spend(self):
-        """MOVED from `test_the_gate_reads_the_bots_health_not_the_columns`.
-
-        That test pinned the bot's health as the project's health, on the reasoning that the
-        bot was what acted. It is not what acts any more except on a review: a coding run
-        pushes branches as the project, so the claim gate and the eight health chips must
-        report the credential that will do the pushing. Reporting the bot's health here would
-        pass a project straight into a run it cannot finish — the same class of lie the
-        original test was written to stop, now pointing the other way."""
-        own = project_connections(self.project).get(integration='github', name='own')
-        own.public_config = {'validated_at': None, 'validation_error': 'HTTP 401'}
-        own.save()
-        self._as_bot()
-        status = _credential_status_out(self.project)
-        # Set, because the project HAS a GitHub credential — and not valid, because the one it
-        # has is the one that failed. The bot's blanket "vouched for by the operator" used to
-        # cover this up.
-        self.assertTrue(status.github_set)
-        self.assertFalse(status.github_valid)
-        self.assertIn('HTTP 401', status.last_validation_error)
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_account_never_borrows_the_bot(self):
-        self.assertEqual(github_token_for(self.project), CONN_TOKEN)
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_account_with_nothing_of_its_own_refuses_rather_than_borrowing(self):
-        project_connections(self.project).delete()
-        with self.assertRaises(HttpError) as caught:
-            _github_token_and_identity(self.project)
-        self.assertEqual(caught.exception.status_code, 409)
-
-
 class AnUnreadableSecretIsAbsentNotAnException(_Base):
     """R127's hazard, one layer down. The resolver is now on the CLAIM-GATE path, so a
     secret that outlived its encryption key has to arrive as "no credential" and let the
@@ -304,83 +226,6 @@ class AnUnreadableSecretIsAbsentNotAnException(_Base):
 
     def test_the_provider_map_answers_rather_than_raising(self):
         self.assertEqual(model_keys(self.project), {})
-
-
-class TheSharedBotIsAReviewBylineAndNothingElse(_Base):
-    """R302, and the reason it exists.
-
-    `review_identity` is an owner-settable enum beside a free-text repo name, and it used to
-    be the ONLY gate on the platform's shared varic-bot PAT. A user in no workspace could
-    create a local-mode project (which mints them a personal workspace), name any repository
-    the bot can see, PATCH `review_identity` to 'bot', mint their own runner token and read
-    the shared PAT out of `GET /runner/credentials/` — verified by execution against this
-    branch's parent. The same rung was reachable from repo clones, branch listings, ticket
-    file sets, rulebook scans, the cage and extension builds.
-
-    So the test is not "the endpoint filters the bot out". It is that the RESOLVER's default
-    is the project's own credential, which is what makes the consumer nobody has written yet
-    safe as well.
-    """
-
-    def setUp(self):
-        super().setUp()
-        self._connection('github', {'token': CONN_TOKEN})
-        self.project.review_identity = 'bot'
-        self.project.save(update_fields=['review_identity'])
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_the_runner_is_never_handed_the_shared_token(self):
-        """THE DISCLOSURE ITSELF. This endpoint serializes what it resolves off the box to
-        whoever holds a runner token, so it is the one call site where the difference between
-        the two identities is a leak rather than a byline."""
-        resp = self._runner_credentials()
-        self.assertEqual(resp.json()['github_token'], CONN_TOKEN)
-        # The whole payload, not just the field: the leak was one string arriving somewhere
-        # a runner token can read, and asserting on the field alone would miss it moving.
-        self.assertNotIn('ghp_the_shared_bot', resp.content.decode())
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_a_bot_only_project_is_refused_a_run_and_told_why(self):
-        """No own credential at all. The shared PAT must not stand in for one, and the
-        refusal has to say something the owner can act on: their GitHub screen says connected,
-        because reviews ARE connected."""
-        project_connections(self.project).delete()
-        resp = self._runner_credentials()
-        self.assertEqual(resp.status_code, 404)
-        detail = resp.json()['detail']
-        self.assertIn('varic-bot', detail)
-        self.assertIn("project's own GitHub credential", detail)
-        self.assertNotIn('ghp_the_shared_bot', resp.content.decode())
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_no_non_review_consumer_can_reach_the_shared_rung(self):
-        """The seven other consumers all go through the facade with no purpose, so proving
-        the facade's default answer proves each of them at once — and keeps proving it for
-        the eighth. `has_github` is the presence half of the same question."""
-        project_connections(self.project).delete()
-        self.assertIsNone(github_token_for(self.project))
-        self.assertFalse(has_github(self.project))
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_a_review_posting_consumer_still_can(self):
-        """The other direction, and it must not be lost: the whole point of the setting is
-        that a review posts under the shared name."""
-        token, label = _github_token_and_identity(self.project)
-        self.assertEqual(token, 'ghp_the_shared_bot')
-        self.assertEqual(_posting_identity(self.project, posts_a_review=True), label)
-        # …and the byline for anything else names the project, because that is who acts.
-        self.assertNotEqual(_posting_identity(self.project), label)
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN='ghp_the_shared_bot')
-    def test_the_anthropic_rung_ignores_the_github_review_identity(self):
-        """The second, independent defect. `review_identity` was forwarded for EVERY
-        integration and short-circuited before any row was read, and no plane offers a shared
-        Anthropic view — so choosing the bot on the GitHub screen nulled the model credential
-        on every step while the key sat in the store."""
-        self._connection('anthropic', {'api_key': CONN_KEY})
-        self.assertEqual(_resolve_anthropic_key(self.project), CONN_KEY)
-        self.assertEqual(model_keys(self.project)['anthropic'], CONN_KEY)
-        self.assertTrue(_credential_status_out(self.project).anthropic_set)
 
 
 class ALocalModeProjectsOwnKeyIsServedHere(_Base):

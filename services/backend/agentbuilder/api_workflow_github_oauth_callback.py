@@ -206,6 +206,10 @@ def github_oauth_callback(
     # Signed by `start`, never read off this request: this endpoint is auth=None and arrives
     # by redirect, so its own query is whatever the last hop wrote.
     desktop = bool(data.get('desktop'))
+    if data.get('install_only'):
+        # Varic was put on a repository (`devtools.varic_github.install_page`). That connects
+        # nobody: no code is spent and nothing is written, so no session is asked for either.
+        return HttpResponseRedirect(_open_in_app_url())
     connect_id = data.get('connect_id') or ''
     # THE TERMINATION GUARD for the install chain at the bottom of this module, and the reason it
     # is a signed field rather than an inference. The install page can HONESTLY end with nothing

@@ -226,13 +226,6 @@ def acting_row_id(public_configs):
     one here would name it as the acting credential on a screen that has just greyed it out.
     The filter is the caller's because this function is handed `{row_id: public_config}` and
     `enabled` is a COLUMN, not a `public_config` key — which is the whole of D2.
-
-    ROWS ONLY, AND THAT IS A LIMIT WORTH STATING RATHER THAN HIDING. The legacy identity and
-    the shared varic-bot have no row, so they cannot appear here — but `resolve` ranks them
-    alongside the rows, and a project whose `review_identity` is `bot` spends the bot's token
-    while a row here still answers True. The field means "the row that acts AMONG ROWS", which
-    is the question a surface listing rows can actually act on; "which identity acted" is
-    `Resolved.source_label`, and a surface that must say THAT reads the resolver, not this.
     """
     if not public_configs:
         return None

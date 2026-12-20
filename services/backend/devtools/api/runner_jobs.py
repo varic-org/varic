@@ -267,6 +267,8 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
         job.pr_url = data.pr_url
         update_fields.append('pr_url')
         trackers.after_pr(job.ticket.stream_id if job.ticket else None, data.pr_url)
+        job.pr_note = _redact_error_secrets(data.pr_note, job.run.project)[:300]
+        update_fields.append('pr_note')
 
     # Structured failure reason (additive; old runners omit it). Stored per-job,
     # denormalized onto the Run at the terminal transition below. Defensively scrub

@@ -26,7 +26,6 @@ class ProjectOut(Schema):
     setup_enabled: bool = True
     reasoningbank_mode: str = 'shadow'
     delivery_mode: str = 'pr'
-    review_identity: str = 'account'
     # Its WORKSPACE's naming, read-only here: a project inherits it and overrides nothing.
     # '' = the built-in default; see Workspace.branch_template.
     branch_template: str = ''
@@ -122,7 +121,6 @@ class ProjectPatch(Schema):
     rulebook_enabled: bool | None = None
     setup_enabled: bool | None = None
     delivery_mode: str | None = None
-    review_identity: str | None = None
     # None = not being updated; '' = explicit clear back to inference.
     provider_pin: str | None = None
     # '' = automatic (devtools/decide.py); None = not being updated.
@@ -170,3 +168,22 @@ class IssueTrackerFillIn(Schema):
 
 class StreamIssueIn(Schema):
     issue_key: str
+
+
+class GitHubIdentityOut(Schema):
+    """Who Varic acts as on GitHub for every project in a workspace."""
+
+    identity: str  # varic | account
+
+
+class InstallPageOut(Schema):
+    url: str
+
+
+class VaricOnGitHubOut(Schema):
+    """Whether Varic can act on this project's repository now (`devtools/varic_github.py`)."""
+
+    state: str  # ready | not_configured | not_connected | no_push | not_installed | no_permission | unknown
+    reason: str = ''  # `state` in words, '' when ready
+    repo: str = ''
+    account_login: str = ''  # the connected account's GitHub login, '' when not known

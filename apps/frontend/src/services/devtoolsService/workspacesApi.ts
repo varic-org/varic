@@ -1,3 +1,4 @@
+import type { GitHubIdentity } from './githubIdentityTypes'
 import api from '../axios'
 import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
 import type { CredentialCheck } from './credentialTypes'
@@ -78,6 +79,10 @@ export const workspacesApi = {
   // ── Workspace settings › Naming: set once, every project inherits it ─────────
   // Every field in one PUT; '' clears one back to the built-in default. A refused field comes
   // back 422 as {detail, field}, rendered verbatim under that input.
+  getGitHubIdentity: (id: number): Promise<GitHubIdentity> =>
+    api.get(`/api/devtools/workspaces/${id}/github-identity/`).then(r => r.data.identity as GitHubIdentity),
+  saveGitHubIdentity: (id: number, identity: GitHubIdentity): Promise<GitHubIdentity> =>
+    api.put(`/api/devtools/workspaces/${id}/github-identity/`, { identity }).then(r => r.data.identity as GitHubIdentity),
   getNaming: (id: number): Promise<NamingTemplates> =>
     api.get(`/api/devtools/workspaces/${id}/naming/`).then(r => r.data as NamingTemplates),
   saveNaming: (id: number, naming: NamingTemplates): Promise<NamingTemplates> =>

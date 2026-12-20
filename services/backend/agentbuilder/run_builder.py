@@ -100,11 +100,9 @@ from .rb_gate import (  # noqa: F401
 )
 from .rb_github import (  # noqa: F401
     IDENTITY_CONNECTION,
-    _bot_identity_token,
     _github_connector,
     _github_resolver,
     _posting_identity,
-    _purpose,
 )
 from .rb_loop import LoopExec, _compute_loop_bodies, _run_body  # noqa: F401
 from .rb_nodes import (  # noqa: F401

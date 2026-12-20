@@ -64,24 +64,3 @@ test('the confirm says what is destroyed and that it cannot come back', () => {
   assert.match(out, /paste it again/,
     'the losing secret is unrecoverable — a confirm that does not say so is ceremony')
 })
-
-// ── what `acts` does not cover ────────────────────────────────────────────────────
-
-test('a bot-review project is told that neither row acts for reviews', () => {
-  // `ConnectionRow.acts` answers "which ROW acts". varic-bot is a shared identity with no
-  // row at all, so under `review_identity: 'bot'` the badge is true and misleading at the
-  // same time — a surface confidently naming a credential that is not the one being spent,
-  // which is a smaller copy of the defect this whole phase deletes.
-  const out = C.actsCaveat('github', 'bot')
-  assert.match(out, /varic-bot/)
-  assert.match(out, /Reviews/)
-})
-
-test('the caveat is silent everywhere it does not apply', () => {
-  // A caveat on a state it does not describe is noise, and noise is how people learn to
-  // skip the one that matters.
-  assert.equal(C.actsCaveat('github', 'account'), '')
-  assert.equal(C.actsCaveat('github', null), '', 'a project we could not read is not a bot project')
-  assert.equal(C.actsCaveat('anthropic', 'bot'), '',
-    'review_identity governs GitHub review posting — it says nothing about who pays for tokens')
-})

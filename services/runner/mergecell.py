@@ -22,9 +22,12 @@ import requests
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
 _redeliver = main._seam_module('redeliver')
+_pr_author = main._seam_module('pr_author')
 
 
-def _ship_pull_request(clone_dir: str, stream_branch: str, target: str, creds: dict | None) -> dict:
+def _ship_pull_request(
+    clone_dir: str, stream_branch: str, target: str, creds: dict | None, server=None, data=None
+) -> dict:
     """FB-27/FB-30: ship a USER-OWNED branch by opening a pull request into `target`.
 
     This is the whole reason attach mode does not reuse `_git_ship_branch`. That function
@@ -36,6 +39,8 @@ def _ship_pull_request(clone_dir: str, stream_branch: str, target: str, creds: d
     Non-force push of the user's own branch to origin, then `gh pr create` (or the existing PR).
     Reports `shipped` only when a PR URL actually exists — never "shipped" with nothing to show.
     """
+
+    data = data or {}
 
     def g(*args, env=None):
         return subprocess.run(
@@ -80,53 +85,37 @@ def _ship_pull_request(clone_dir: str, stream_branch: str, target: str, creds: d
                     f'pushed to it: {main._sanitize(push.stderr)}'[:300]
                 ),
             }
-        gh_env = {**os.environ, 'GH_TOKEN': github_token}
-        repo_args = ['--repo', github_repo]
-        existing = subprocess.run(
-            ['gh', 'pr', 'view', stream_branch, *repo_args, '--json', 'url', '--jq', '.url'],
-            capture_output=True,
-            text=True,
-            env=gh_env,
-        )
-        if existing.returncode == 0 and existing.stdout.strip():
-            url = existing.stdout.strip()
+        url = _pr_author.find(stream_branch, github_repo, github_token)
+        if url:
             return {
                 'outcome': 'shipped',
                 'note': f'Pull request already open — updated with this work: {url}',
             }
-        pr = subprocess.run(
-            [
-                'gh',
-                'pr',
-                'create',
-                *repo_args,
-                '--title',
-                f'{stream_branch} → {target}',
-                '--body',
-                (
-                    'Opened by varic for a stream working on this branch.\n\n'
-                    f'Merging this brings the work into `{target}`.'
-                ),
-                '--head',
-                stream_branch,
-                '--base',
-                target,
-            ],
-            capture_output=True,
-            text=True,
-            env=gh_env,
+        asked = main._pr_naming_mod.requested_line(data.get('requested_by'))
+        url, pr_note, stderr = _pr_author.create(
+            repo=github_repo,
+            title=f'{stream_branch} → {target}',
+            body=(f'{asked}\n\n' if asked else '')
+            + 'Opened by varic for a stream working on this branch.\n\n'
+            f'Merging this brings the work into `{target}`.',
+            head=stream_branch,
+            base=target,
+            token=github_token,
+            server=server,
+            data=data,
         )
-        if pr.returncode != 0 or not pr.stdout.strip():
+        if not url:
             return {
                 'outcome': 'failed',
-                'note': f'gh pr create failed: {main._sanitize(pr.stderr)[:300]}',
+                'note': f'gh pr create failed: {main._sanitize(stderr)[:300]}',
             }
         return {
             'outcome': 'shipped',
             'note': (
-                f'Pull request opened into {target}: {pr.stdout.strip()} — nothing is in '
+                f'Pull request opened into {target}: {url} — nothing is in '
                 f'{target} until you merge it.'
-            ),
+            )
+            + (f' {pr_note}' if pr_note else ''),
         }
     finally:
         try:
@@ -221,6 +210,7 @@ def _post_merge_op_result(
             'conflict_options': result.get('conflict_options', []),
             'note': result.get('note', ''),
             'pr_url': result.get('pr_url', ''),
+            'pr_note': result.get('pr_note', ''),
             # `deliver` only (additive): why GitHub refused, its words, and the name the
             # work went out under when it was pushed under a different one.
             'failure_kind': result.get('failure_kind', ''),
@@ -268,7 +258,7 @@ def _run_merge_op_cell(data: dict, token: str, base_url: str, headers: dict) -> 
     try:
         if op == 'deliver':
             result = {
-                **_redeliver.deliver_again(data, clone_dir, creds),
+                **_redeliver.deliver_again(data, clone_dir, creds, (base_url, headers)),
                 'deliver_as': data.get('deliver_as') or '',
             }
             print(
@@ -284,7 +274,9 @@ def _run_merge_op_cell(data: dict, token: str, base_url: str, headers: dict) -> 
             # Cloud ship needs the project token to push the shipped ref to origin/<target>.
             # Local ship (LOCAL_REPO set) ignores creds and keeps the ff-only worktree flow.
             ship = (
-                _ship_pull_request(clone_dir, stream_branch, default_branch, creds)
+                _ship_pull_request(
+                    clone_dir, stream_branch, default_branch, creds, (base_url, headers), data
+                )
                 if user_owned
                 else main._git_ship_branch(clone_dir, stream_branch, default_branch, creds)
             )

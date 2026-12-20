@@ -69,6 +69,7 @@ class CompleteJobRequest(Schema):
     mark_results: list[MarkResult] = []
     recalled_lesson_ids: list[int] = []  # ReasoningBank provenance (additive; back-compat)
     pr_url: str = ''  # structural PR link (additive; back-compat — old runners omit it)
+    pr_note: str = ''  # why the connected account opened it and not Varic (additive)
     # Structured failure reason (additive; back-compat — old runners omit them).
     # error_kind ∈ 'infra' | 'agent' | 'delivery' | 'timeout' | ''.
     error_kind: str = ''
@@ -80,6 +81,18 @@ class CompleteJobRequest(Schema):
     # reports the result here. Computed, non-authoritative, stamped onto the ticket.
     # Additive/defaulted — old runners omit it and the ticket keeps its previous tag.
     domain_tag: str = ''
+
+
+class PullRequestTokenIn(Schema):
+    """What is about to be delivered: a running job, or a claimed merge operation."""
+
+    job_id: int | None = None
+    stream_id: int | None = None
+
+
+class PullRequestTokenOut(Schema):
+    token: str = ''  # '' = open it from the connected account
+    note: str = ''  # why, when the project chose Varic
 
 
 class JobLogRequest(Schema):

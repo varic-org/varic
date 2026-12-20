@@ -2,9 +2,9 @@
 // option sets. It imports nothing from the family, so every sibling can reach it
 // without a cycle (CODEBASE_RULEBOOK.md, "File size & structure").
 
-type Section = 'providers' | 'harness' | 'knowledge' | 'rulebook' | 'reasoningbank' | 'delivery' | 'naming' | 'reviews' | 'environment' | 'box' | 'runner' | 'workers' | 'siteorigins'
+type Section = 'providers' | 'harness' | 'knowledge' | 'rulebook' | 'reasoningbank' | 'delivery' | 'naming' | 'environment' | 'box' | 'runner' | 'workers' | 'siteorigins'
 
-const SECTIONS: Section[] = ['providers', 'harness', 'knowledge', 'rulebook', 'reasoningbank', 'delivery', 'naming', 'reviews', 'environment', 'box', 'runner', 'workers', 'siteorigins']
+const SECTIONS: Section[] = ['providers', 'harness', 'knowledge', 'rulebook', 'reasoningbank', 'delivery', 'naming', 'environment', 'box', 'runner', 'workers', 'siteorigins']
 
 /**
  * The section a `?section=` deep link asked for, or the default when it named nothing this
@@ -96,25 +96,6 @@ const DELIVERY_MODES: TierOption[] = [
 
 const DELIVERY_LABEL: Record<string, string> = Object.fromEntries(DELIVERY_MODES.map(m => [m.value, m.label]))
 
-const REVIEW_IDENTITIES: TierOption[] = [
-  {
-    value: 'account',
-    label: 'My GitHub account',
-    description:
-      "Default. Review comments post under this project's own GitHub credential — so they show up as you (or whoever's token is connected). Requires a GitHub token in Integrations.",
-    soon: false,
-  },
-  {
-    value: 'bot',
-    label: 'varic-bot',
-    description:
-      'Review comments post as the shared varic-bot identity instead of a person. Needs a varic-bot token configured. On varic.ai, if none is set it falls back to this project’s own token; in the desktop app the step fails instead of posting under your name.',
-    soon: false,
-  },
-]
-
-const REVIEW_IDENTITY_LABEL: Record<string, string> = Object.fromEntries(REVIEW_IDENTITIES.map(m => [m.value, m.label]))
-
 export type { Section, TierOption }
 export {
   SECTIONS,
@@ -124,6 +105,4 @@ export {
   REASONINGBANK_LABEL,
   DELIVERY_MODES,
   DELIVERY_LABEL,
-  REVIEW_IDENTITIES,
-  REVIEW_IDENTITY_LABEL,
 }

@@ -74,11 +74,6 @@ export interface Connection {
    * `Connection.Meta.ordering` = `['integration', 'name']`, so between two rows a user
    * made it ranked them ALPHABETICALLY and a rename silently changed which credential
    * this screen said was acting.
-   *
-   * IT MEANS "WHICH ROW ACTS", NOT "WHICH IDENTITY ACTS". The shared varic-bot and the
-   * legacy identity have no row at all, so a project whose `review_identity` is `bot`
-   * spends the bot's token while a row here still answers true. Any surface saying "this
-   * one is acting" owes that caveat — see `conflictCopy.actsCaveat`.
    */
   acts: boolean
   /**

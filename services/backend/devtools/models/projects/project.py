@@ -29,10 +29,6 @@ class Project(TimestampedModel):
         PR = 'pr', 'Pull request'
         BRANCH = 'branch', 'Branch only'
 
-    class ReviewIdentity(models.TextChoices):
-        ACCOUNT = 'account', 'My GitHub account'
-        BOT = 'bot', 'varic-bot'
-
     @staticmethod
     def access_q(user, prefix: str = '') -> Q:
         """The ONE definition of "this user may reach this project".
@@ -195,15 +191,6 @@ class Project(TimestampedModel):
         max_length=10,
         choices=DeliveryMode.choices,
         default=DeliveryMode.PR,
-    )
-    # Whose GitHub identity posts review comments/reviews for this project:
-    #   account → the project's own GitHub credential (comment shows under that user).
-    #   bot     → the shared varic-bot token (settings.VARIC_GITHUB_BOT_TOKEN).
-    # Default account (with a bot fallback in _github_token when no project token exists).
-    review_identity = models.CharField(
-        max_length=10,
-        choices=ReviewIdentity.choices,
-        default=ReviewIdentity.ACCOUNT,
     )
     # Route hints, `name=route` / bare route, comma/newline separated — the same format
     # the desktop orchestrator reads. Capped at 4 extra screens per extraction (D3).

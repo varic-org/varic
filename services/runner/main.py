@@ -3663,8 +3663,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     #   has_github_creds → push + PR. This covers cloud (always has creds) AND a local
     #     project that opted into github creds (local + PR — the user's "control both
     #     ways"; the local branch already exists, so this ADDS a remote PR on top).
-    #     Its branch is based on LOCAL refs (the user's local state) — intended for this
-    #     advanced opt-in.
+    #     Its branch is based on LOCAL refs (the user's local state), as intended.
     #   no creds + cloud → M2 hard-FAIL: never silently lose work on the shared box.
     #   no creds + local → do nothing: the local branch already exists = success.
     has_github_creds = bool(cred_github_token and cred_github_repo)
@@ -3688,6 +3687,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
         cred_default_branch=cred_default_branch,
         review_notes=batch_result.review_notes if ORCHESTRATOR == 'python' else None,
         nothing_to_deliver=ORCHESTRATOR == 'python' and status == 'done' and not commit_count,
+        server=(base_url, headers),
     )
 
     # Stamp branch name on all tickets in the batch. Option B: fire in BOTH cloud and

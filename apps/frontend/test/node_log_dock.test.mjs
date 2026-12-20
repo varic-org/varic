@@ -234,8 +234,8 @@ describe('NodeLogEmpty', () => {
     assert.equal(E(row({ node_type: 'gate', metrics: null })), 'A gate records one thing: who decided, and when.')
     assert.equal(E(row({ node_type: 'gate', metrics: null, status: 'awaiting_approval' })), 'Waiting for a decision — approve or reject it in the run panel.')
     assert.equal(
-      E(row({ node_type: 'gate', metrics: null, outputs: { proposals: [{}, {}, {}], results: [{ decision: 'approved' }, { decision: 'approved' }, { decision: 'rejected' }], posted_as: 'varic-bot' } })),
-      'A gate records one thing: who decided, and when. Decided as varic-bot — 2 approved, 1 rejected.',
+      E(row({ node_type: 'gate', metrics: null, outputs: { proposals: [{}, {}, {}], results: [{ decision: 'approved' }, { decision: 'approved' }, { decision: 'rejected' }], posted_as: 'Varic' } })),
+      'A gate records one thing: who decided, and when. Decided as Varic — 2 approved, 1 rejected.',
     )
     assert.equal(
       E(row({ node_type: 'launch_run', metrics: null, outputs: { ticket_id: 'WF-31-1' } })),

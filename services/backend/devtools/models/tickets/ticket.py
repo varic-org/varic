@@ -64,6 +64,11 @@ class DevToolsTicket(TimestampedModel):
         on_delete=models.CASCADE,
         related_name='owned_tickets',
     )
+    # Who pressed Run, for the pull request's description (`devtools/requester.py`). NULL =
+    # nobody did (a workflow queued it). `owner` is the project's, not the person's.
+    requested_by = models.ForeignKey(
+        'auth.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
     project = models.ForeignKey(
         'Project',
         on_delete=models.CASCADE,

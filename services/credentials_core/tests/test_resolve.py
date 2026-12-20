@@ -20,7 +20,7 @@ from ..registry import (
     LOCAL,
     SUBSCRIPTION,
 )
-from ..resolve import ACCOUNT, BOT, OWN_ONLY, POST_REVIEW, resolve
+from ..resolve import resolve
 from ..spec import ConnectionView
 
 CLOUD = 'cloud'
@@ -47,15 +47,12 @@ class FakeStore:
 
 
 def _github_store(overrides=None):
-    """A project with a shared bot identity, its own connection, and a second connection a
-    step may name explicitly — the full ladder in one fixture."""
+    """A project's own connection, and a second one a step may name explicitly."""
     views = [
-        ConnectionView(id=None, integration=GITHUB, name='varic-bot (shared)', shared=True),
         ConnectionView(id='7', integration=GITHUB, name='acme GitHub'),
         ConnectionView(id='9', integration=GITHUB, name='deploy bot'),
     ]
     held = {
-        (None, GITHUB_PAT): 'bot-token',
         ('7', GITHUB_PAT): 'own-token',
         ('9', GITHUB_PAT): 'named-token',
     }
@@ -65,9 +62,7 @@ def _github_store(overrides=None):
 
 class PrecedenceLadder(unittest.TestCase):
     def test_an_explicitly_named_connection_wins_over_everything(self):
-        got = resolve(
-            _github_store(), PROJECT, GITHUB, CLOUD, connection_id='9', review_identity=BOT
-        )
+        got = resolve(_github_store(), PROJECT, GITHUB, CLOUD, connection_id='9')
         self.assertEqual(got.value, 'named-token')
         self.assertEqual(got.connection_id, '9')
         self.assertEqual(got.source_label, 'deploy bot')
@@ -78,26 +73,10 @@ class PrecedenceLadder(unittest.TestCase):
         got = resolve(_github_store(), PROJECT, GITHUB, CLOUD, connection_id=9)
         self.assertEqual(got.value, 'named-token')
 
-    def test_the_bot_identity_acts_when_the_project_chose_it(self):
-        got = resolve(
-            _github_store(), PROJECT, GITHUB, CLOUD, review_identity=BOT, purpose=POST_REVIEW
-        )
-        self.assertEqual(got.value, 'bot-token')
-        # A shared identity owns no row, and callers show the label rather than an id.
-        self.assertIsNone(got.connection_id)
-        self.assertEqual(got.source_label, 'varic-bot (shared)')
-
     def test_the_default_identity_takes_the_projects_own_connection(self):
         got = resolve(_github_store(), PROJECT, GITHUB, CLOUD)
         self.assertEqual(got.value, 'own-token')
         self.assertEqual(got.connection_id, '7')
-
-    def test_the_default_identity_never_borrows_the_shared_one(self):
-        store = FakeStore(
-            [ConnectionView(id=None, integration=GITHUB, name='varic-bot (shared)', shared=True)],
-            {(None, GITHUB_PAT): 'bot-token'},
-        )
-        self.assertIsNone(resolve(store, PROJECT, GITHUB, CLOUD, review_identity=ACCOUNT))
 
     def test_the_first_own_connection_wins_when_there_are_several(self):
         # Order is the store's contract; the resolver must not re-sort or it would pick a
@@ -132,19 +111,6 @@ class RefusalIsNeverAFallback(unittest.TestCase):
         del store.secrets[('9', GITHUB_PAT)]
         self.assertIsNone(resolve(store, PROJECT, GITHUB, CLOUD, connection_id='9'))
 
-    def test_a_named_connection_cannot_be_the_shared_identity(self):
-        # A shared identity has no row, so no id can address it — you get it by choosing it.
-        self.assertIsNone(resolve(_github_store(), PROJECT, GITHUB, CLOUD, connection_id='None'))
-
-    def test_choosing_the_bot_with_no_bot_configured_refuses(self):
-        store = FakeStore(
-            [ConnectionView(id='7', integration=GITHUB, name='acme GitHub')],
-            {('7', GITHUB_PAT): 'own-token'},
-        )
-        self.assertIsNone(
-            resolve(store, PROJECT, GITHUB, CLOUD, review_identity=BOT, purpose=POST_REVIEW)
-        )
-
     def test_a_project_with_no_connection_refuses(self):
         self.assertIsNone(resolve(FakeStore(), PROJECT, GITHUB, CLOUD))
 
@@ -155,74 +121,6 @@ class RefusalIsNeverAFallback(unittest.TestCase):
     def test_an_integration_with_no_registry_row_refuses(self):
         store = FakeStore([ConnectionView(id='1', integration='slack', name='slack')])
         self.assertIsNone(resolve(store, PROJECT, 'slack', CLOUD))
-
-
-class ARowlessIdentityIsNotAutomaticallyShared(unittest.TestCase):
-    """The regression behind `ConnectionView.shared`.
-
-    While `ProjectCredential` is being retired the cloud store surfaces the project's OWN
-    legacy secret as a view with no connection row — the same `id is None` the varic-bot
-    identity has. Under the original `id is None` convention the resolver could not tell
-    them apart, so a project that had never chosen the bot would have acted as it (and a
-    project that HAD chosen it would have posted under the human's token). Either way a
-    review carries a public name, and by the time anyone reads it the post has happened.
-    """
-
-    def _store(self, *views):
-        # Keyed by (id, shared) rather than id: both row-less identities have id None, and
-        # a fixture that cannot tell them apart cannot test that the resolver can.
-        class ByIdentity(FakeStore):
-            def secret(self, view, kind):
-                return self.secrets.get(((view.id, view.shared), kind))
-
-        return ByIdentity(
-            views,
-            {
-                ((None, False), GITHUB_PAT): 'legacy-token',
-                ((None, True), GITHUB_PAT): 'bot-token',
-            },
-        )
-
-    LEGACY = ConnectionView(id=None, integration=GITHUB, name="this project's GitHub account")
-    BOT_VIEW = ConnectionView(id=None, integration=GITHUB, name='varic-bot (shared)', shared=True)
-
-    def test_the_legacy_secret_acts_for_the_default_identity(self):
-        got = resolve(self._store(self.BOT_VIEW, self.LEGACY), PROJECT, GITHUB, CLOUD)
-        self.assertEqual(got.value, 'legacy-token')
-        self.assertEqual(got.source_label, "this project's GitHub account")
-
-    def test_choosing_the_bot_does_not_get_the_legacy_secret(self):
-        got = resolve(
-            self._store(self.BOT_VIEW, self.LEGACY),
-            PROJECT,
-            GITHUB,
-            CLOUD,
-            review_identity=BOT,
-            purpose=POST_REVIEW,
-        )
-        self.assertEqual(got.value, 'bot-token')
-        self.assertEqual(got.source_label, 'varic-bot (shared)')
-
-    def test_a_legacy_only_project_refuses_the_bot_rather_than_borrowing_it(self):
-        # No bot configured on the server. The legacy secret is right there, row-less and
-        # ready, and it must NOT answer: the user asked to post as varic-bot.
-        self.assertIsNone(
-            resolve(
-                self._store(self.LEGACY),
-                PROJECT,
-                GITHUB,
-                CLOUD,
-                review_identity=BOT,
-                purpose=POST_REVIEW,
-            )
-        )
-
-    def test_a_bot_only_project_refuses_the_default_identity(self):
-        self.assertIsNone(resolve(self._store(self.BOT_VIEW), PROJECT, GITHUB, CLOUD))
-
-    def test_neither_row_less_identity_can_be_named_by_id(self):
-        store = self._store(self.BOT_VIEW, self.LEGACY)
-        self.assertIsNone(resolve(store, PROJECT, GITHUB, CLOUD, connection_id='None'))
 
 
 class TheKindFollowsThePlane(unittest.TestCase):
@@ -302,99 +200,6 @@ class TheStoreIsTheOnlyIO(unittest.TestCase):
         self.assertEqual(asked, [('7', GITHUB_PAT)])
 
 
-class OnlyAReviewCanSpendTheSharedIdentity(unittest.TestCase):
-    """The disclosure defect, at the rung it lived on.
-
-    `review_identity` is an owner-settable enum sitting next to a free-text repo name, and it
-    used to be the WHOLE gate on the platform's shared varic-bot PAT. So every consumer that
-    reached this resolver — the runner credential endpoint above all, which serializes what it
-    gets off the box — could be talked into the shared secret by a tenant editing their own
-    project. The identity buys a byline on a review; `purpose` is what says so.
-    """
-
-    def _store(self):
-        return _github_store()
-
-    def test_a_caller_that_names_no_purpose_cannot_reach_the_shared_identity(self):
-        # THE ONE THAT MATTERS. Default arguments are the gate: a consumer added next year
-        # that forgets this rule exists still gets the project's own credential.
-        got = resolve(self._store(), PROJECT, GITHUB, CLOUD, review_identity=BOT)
-        self.assertEqual(got.value, 'own-token')
-        self.assertEqual(got.connection_id, '7')
-
-    def test_own_only_is_explicit_as_well_as_default(self):
-        got = resolve(self._store(), PROJECT, GITHUB, CLOUD, review_identity=BOT, purpose=OWN_ONLY)
-        self.assertEqual(got.value, 'own-token')
-
-    def test_a_review_posting_caller_still_gets_it(self):
-        got = resolve(
-            self._store(), PROJECT, GITHUB, CLOUD, review_identity=BOT, purpose=POST_REVIEW
-        )
-        self.assertEqual(got.value, 'bot-token')
-
-    def test_a_review_purpose_does_not_by_itself_reach_the_shared_identity(self):
-        # Both halves are required. A project that never chose varic-bot posts as itself even
-        # from the review gate — R92 in the direction it has always run.
-        got = resolve(
-            self._store(), PROJECT, GITHUB, CLOUD, review_identity=ACCOUNT, purpose=POST_REVIEW
-        )
-        self.assertEqual(got.value, 'own-token')
-
-    def test_a_bot_project_with_no_credential_of_its_own_refuses_a_non_review_caller(self):
-        # NOT a fallback the other way either. The runner asks with the default purpose, and a
-        # project holding only the shared identity must arrive as "no credential" rather than
-        # as the shared one — a refusal the caller can report, never a secret it can leak.
-        store = FakeStore(
-            [ConnectionView(id=None, integration=GITHUB, name='varic-bot (shared)', shared=True)],
-            {(None, GITHUB_PAT): 'bot-token'},
-        )
-        self.assertIsNone(resolve(store, PROJECT, GITHUB, CLOUD, review_identity=BOT))
-
-
-class TheIdentityChoiceIsAGithubChoice(unittest.TestCase):
-    """The second, independent defect on the same line.
-
-    `resolve` read `review_identity` for EVERY integration and short-circuited on it before it
-    looked at any row. No plane offers a shared Anthropic view, so a project that set its
-    GitHub reviews to varic-bot resolved a null Anthropic credential on every model step —
-    one enum on the GitHub screen silently switching the model off, with the key sitting right
-    there in the store.
-    """
-
-    def _anthropic_store(self):
-        return FakeStore(
-            [ConnectionView(id='3', integration=ANTHROPIC, name='acme Anthropic')],
-            {('3', ANTHROPIC_API_KEY): 'sk-ant-api'},
-        )
-
-    def test_a_bot_project_still_resolves_its_own_anthropic_key(self):
-        got = resolve(self._anthropic_store(), PROJECT, ANTHROPIC, CLOUD, review_identity=BOT)
-        self.assertEqual(got.value, 'sk-ant-api')
-
-    def test_even_a_review_purpose_cannot_invent_a_shared_anthropic_identity(self):
-        # Belt to the braces: the purpose is a GitHub concept, so passing it against another
-        # integration must not become a way to skip that integration's rows.
-        got = resolve(
-            self._anthropic_store(),
-            PROJECT,
-            ANTHROPIC,
-            CLOUD,
-            review_identity=BOT,
-            purpose=POST_REVIEW,
-        )
-        self.assertEqual(got.value, 'sk-ant-api')
-
-    def test_the_local_subscription_survives_the_bot_setting_too(self):
-        # The local plane's kind, same claim: the Claude subscription is the credential a
-        # desktop coding run spends, and the GitHub byline has no vote on it.
-        store = FakeStore(
-            [ConnectionView(id=None, integration=ANTHROPIC, name="this project's Claude")],
-            {(None, ANTHROPIC_SUBSCRIPTION): 'sk-ant-oat'},
-        )
-        got = resolve(store, PROJECT, ANTHROPIC, LOCAL, review_identity=BOT)
-        self.assertEqual(got.value, 'sk-ant-oat')
-
-
 class ATurnedOffConnectionIsNeverSpentTest(unittest.TestCase):
     """`enabled` is a SECOND AXIS, and this is where the promise is kept.
 
@@ -406,7 +211,7 @@ class ATurnedOffConnectionIsNeverSpentTest(unittest.TestCase):
 
     def test_a_disabled_row_is_not_spent(self):
         store = _github_store()
-        store.views[1] = ConnectionView(
+        store.views[0] = ConnectionView(
             id='7', integration=GITHUB, name='acme GitHub', enabled=False
         )
         got = resolve(store, PROJECT, GITHUB, CLOUD)
@@ -434,7 +239,7 @@ class ATurnedOffConnectionIsNeverSpentTest(unittest.TestCase):
         `resolve`'s own docstring forbids — the graph asked for THIS identity.
         """
         store = _github_store()
-        store.views[2] = ConnectionView(
+        store.views[1] = ConnectionView(
             id='9', integration=GITHUB, name='deploy bot', enabled=False
         )
         self.assertIsNone(
@@ -443,13 +248,12 @@ class ATurnedOffConnectionIsNeverSpentTest(unittest.TestCase):
             'credential silently stood in for the one the step asked for',
         )
 
-    def test_disabling_a_row_does_not_promote_the_shared_bot(self):
-        """Turning your own connection off is not a way to reach the platform's token."""
+    def test_every_row_disabled_refuses(self):
         store = _github_store()
-        store.views[1] = ConnectionView(
+        store.views[0] = ConnectionView(
             id='7', integration=GITHUB, name='acme GitHub', enabled=False
         )
-        store.views[2] = ConnectionView(
+        store.views[1] = ConnectionView(
             id='9', integration=GITHUB, name='deploy bot', enabled=False
         )
         self.assertIsNone(resolve(store, PROJECT, GITHUB, CLOUD))

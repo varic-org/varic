@@ -453,7 +453,7 @@ const load = async ({ list }) => {
     listRows: (scope, workspace, show) => (list ? Promise.resolve([{ id: 1 }]).then(show) : Promise.reject(new Error('502'))),
     devtoolsService: {
       getCredentialStatus: () => Promise.resolve({}),
-      getProject: () => Promise.resolve({ review_identity: 'account' }),
+      getProject: () => Promise.resolve({}),
     },
   }
   run(LOAD, seed, calls)

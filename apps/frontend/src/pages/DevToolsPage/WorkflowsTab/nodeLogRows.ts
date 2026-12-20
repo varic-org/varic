@@ -149,13 +149,14 @@ export function emptyState(nr: Row | undefined, events: TraceEvent[], waits: str
   if (nr.node_type === 'trigger') return 'A trigger records the payload it received, in the run panel.'
   if (nr.node_type === 'gate') {
     if (nr.status === 'awaiting_approval') return 'Waiting for a decision — approve or reject it in the run panel.'
-    const out = nr.outputs as { results?: { decision?: string }[]; posted_as?: string } | undefined
+    const out = nr.outputs as { results?: { decision?: string }[]; posted_as?: string; posted_as_note?: string } | undefined
     let s = 'A gate records one thing: who decided, and when.'
     if (out?.posted_as) s += ` Decided as ${out.posted_as}`
     if (Array.isArray(out?.results)) {
       const ok = out.results.filter(r => r.decision === 'approved').length
       s += `${out.posted_as ? ' —' : ''} ${ok} approved, ${out.results.length - ok} rejected.`
     }
+    if (out?.posted_as_note) s += ` ${out.posted_as_note}`
     return s
   }
   if (nr.node_type === 'launch_run') {

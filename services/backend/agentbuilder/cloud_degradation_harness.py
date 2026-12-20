@@ -68,7 +68,7 @@ class _Base(TestCase):
     def _credential(self, token='ghp_cred'):
         """The project's OWN credential — a connection row since Step 6b, where both
         secrets live. The helper keeps its name because what it means here is unchanged:
-        this project acting as itself rather than as the shared bot."""
+        this project acting as itself."""
         return give_github(self.project, token, name='GitHub')
 
     def _read_wf(self, cfg):

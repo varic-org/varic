@@ -17,10 +17,8 @@ from ninja import Router
 from ninja.security import SessionAuth
 
 from .github_identity import (  # noqa: F401  (re-exported: run_builder, devtools.api, tests)
-    IDENTITY_BOT,
     _github_error_reason,
     _github_token,
-    _github_token_and_identity,
 )
 
 router = Router(auth=SessionAuth())  # CSRF on — see devtools/api/__init__.py devtools_auth

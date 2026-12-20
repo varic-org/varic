@@ -7,6 +7,7 @@ are testable and reviewable on their own. `main` re-exports all four names, so
 """
 
 import re
+import unicodedata
 
 # Everything below _AUDIT_CAP is dropped. The body is composed by the control plane
 # from a CUSTOMER'S PAGE (URLs, DOM text, selectors, the designer's own notes) and is
@@ -51,6 +52,17 @@ def sanitize_audit_body(text) -> str:
             out[:_AUDIT_CAP].rstrip() + f'\n\n_(audit body truncated at {_AUDIT_CAP} characters.)_'
         )
     return out
+
+
+def requested_line(names) -> str:
+    """`Requested by <names> in Varic`, or '' when nobody is named. A person types their own
+    name, so only letters, digits and the punctuation names use survive: no markup, link,
+    email address, ping or issue reference (`GH-12`) can be made from one."""
+    kept = re.sub(r'@\S*', '', str(names or ''))
+    kept = ''.join(c if c in " ,.'’-" or unicodedata.category(c)[0] in 'LMN' else ' ' for c in kept)
+    kept = ' '.join(kept.split())[:120].strip(' ,')
+    kept = re.sub(r'(\.(?=\S)|-(?=\d))', r'\1' + _ZWSP, kept)
+    return f'Requested by {kept} in Varic' if kept else ''
 
 
 def _naming_type(title: str) -> str:
@@ -132,6 +144,7 @@ def _pr_naming(
     pr_title=None,
     review_notes=None,
     issue_lines=None,
+    requested_by=None,
 ) -> tuple:
     """(pr_title, pr_body) from the claim's ticket_titles (parallel to ticket_ids,
     MAY be shorter/absent on an older control plane — every ticket id still gets
@@ -167,6 +180,9 @@ def _pr_naming(
     `issue_lines` is the workstream's issue links off the claim (`[{key, url, role}]`), each
     a line after the `Branch:` line. Absent — an older control plane, or no issue — and the
     body is byte-identical.
+
+    `requested_by` names who asked for the work, as the body's first line. Not known, and the
+    body is byte-identical.
     """
     titles = ticket_titles or []
     first_title = titles[0].strip() if titles else ''
@@ -190,6 +206,9 @@ def _pr_naming(
         if (review_notes or {}).get(tid):
             bullets.append(f'  - ⚠ Not reviewed: {review_notes[tid]}')
     pr_body = '\n'.join(bullets) + f'\n\nBranch: `{branch}`'
+    asked = requested_line(requested_by)
+    if asked:
+        pr_body = f'{asked}\n\n{pr_body}'
     issues = issue_body_lines(issue_lines)
     if issues:
         pr_body += '\n\n' + '\n'.join(issues)

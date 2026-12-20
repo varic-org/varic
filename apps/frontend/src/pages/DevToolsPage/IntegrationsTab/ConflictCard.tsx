@@ -32,9 +32,6 @@ export interface ConflictCardProps {
   /** Who is asked whether a secret works — "GitHub", "Anthropic". Never hardcoded per
    *  vendor inside the copy; the card renders whatever the slot is. */
   vendor: string
-  /** What `acts` does not cover on this project — empty when there is nothing to add.
-   *  Generated in the leaf, so this component never decides what is true. */
-  actsCaveat?: string
   busy: boolean
   error: string
   /** `winnerId` is the row the user chose to KEEP. */
@@ -42,7 +39,7 @@ export interface ConflictCardProps {
 }
 
 export function ConflictCard(
-  { winner, loser, vendor, actsCaveat, busy, error, onResolve }: ConflictCardProps,
+  { winner, loser, vendor, busy, error, onResolve }: ConflictCardProps,
 ) {
   // Which choice is awaiting its confirm, if any. The losing secret is unrecoverable, so
   // neither button acts on the first press.
@@ -70,18 +67,13 @@ export function ConflictCard(
       <Text textStyle="caption" color="fg.default" mt="4px" lineHeight="1.5">
         {nowSentence(winner.name)} Keeping one deletes the other.
       </Text>
-      {/* `acts` answers "which ROW acts". Where that is not the whole truth, say so
-          HERE rather than letting the badge below imply otherwise. */}
-      {actsCaveat && (
-        <Text textStyle="caption" color="fg.default" mt="8px" lineHeight="1.5">{actsCaveat}</Text>
-      )}
 
       <Box mt="16px" border="1px solid" borderColor="warning.solid" borderRadius="6px" bg="bg.surface">
         {parties.map((p, i) => (
           <Flex key={p.id} align="baseline" justify="space-between" gap="12px" wrap="wrap"
             px="12px" py="10px" borderTop={i ? '1px solid' : undefined} borderTopColor="border.subtle">
             <Text textStyle="bodySmall" fontWeight={600} color="fg.default">
-              {p.name}{p.id === winner.id ? (actsCaveat ? ' — acts, except for reviews' : ' — acts now') : ''}
+              {p.name}{p.id === winner.id ? ' — acts now' : ''}
             </Text>
             <Text textStyle="caption"
               color={p.state === 'invalid' ? 'danger.solid' : p.state === 'valid' ? 'success.solid' : 'fg.muted'}>

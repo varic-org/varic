@@ -1,18 +1,7 @@
-"""The cloud credential provider: connection rows, and the one identity with no row.
+"""The cloud credential provider: which of a project's connections acts.
 
 Run via preflight's backend gate:
     infra/scripts/backend_tests.sh devtools.tests.test_credresolve
-
-There used to be THREE sources, and this file existed mostly for the distinction between the
-two of them with no id: a `Connection` row is the project's own and has an id, the legacy
-`ProjectCredential` secret was ALSO the project's own and had none, and the varic-bot token
-is ambient and has none either. `ConnectionView.shared` is what kept the last two apart, and
-collapsing them puts a review under a name the user did not choose (R92).
-
-The legacy secret is gone (Step 6b), so `id is None` and `shared` now coincide — and the flag
-stays anyway, gated by `TheBotIsNotAFallback` below. It is not redundant: `id is None` is a
-fact about storage and `shared` is a fact about WHOSE identity it is, and every future
-row-less identity (a GitHub App installation token, Phase 3) is the project's own again.
 """
 
 from django.contrib.auth.models import User
@@ -24,16 +13,13 @@ from credentials_core import (
     ANTHROPIC,
     ANTHROPIC_API_KEY,
     ANTHROPIC_SUBSCRIPTION,
-    BOT,
     CONFLICT_WINNER_ID,
     FROM_PROJECT_CREDENTIAL,
     GITHUB,
-    OWN_ONLY,
-    POST_REVIEW,
     resolve,
 )
 
-from ..credresolve import BOT_LABEL, DjangoCredentialStore, github_token_for, resolved_github
+from ..credresolve import DjangoCredentialStore, github_token_for
 from ..factories import mkproject
 
 CLOUD = 'cloud'
@@ -70,21 +56,6 @@ class TheTwoSources(_Base):
         self.assertIsNone(resolve(self.store, self.project, GITHUB, CLOUD))
         self.assertEqual(self.store.connections(self.project, GITHUB), [])
 
-    @override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN)
-    def test_the_bot_acts_only_when_the_project_chose_it(self):
-        self._connection(secrets={'token': 'ghp_row'})
-        as_bot = resolve(
-            self.store, self.project, GITHUB, CLOUD, review_identity=BOT, purpose=POST_REVIEW
-        )
-        self.assertEqual((as_bot.value, as_bot.source_label), (BOT_TOKEN, BOT_LABEL))
-        self.assertEqual(resolve(self.store, self.project, GITHUB, CLOUD).value, 'ghp_row')
-
-    def test_no_bot_token_configured_means_no_shared_identity_at_all(self):
-        # VARIC_GITHUB_BOT_TOKEN is not provisioned on any server today.
-        self._connection(secrets={'token': 'ghp_row'})
-        views = self.store.connections(self.project, GITHUB)
-        self.assertEqual([v.shared for v in views], [False])
-
     def test_rows_come_back_in_creation_order_not_alphabetical_order(self):
         # This used to assert `Connection.Meta.ordering` (['integration', 'name']) — i.e. the
         # resolver preferred connections ALPHABETICALLY. The resolver takes the FIRST own
@@ -97,80 +68,11 @@ class TheTwoSources(_Base):
         self.assertEqual([v.name for v in views], ['zeta', 'alpha', 'mid'])
 
 
-class TheBotIsNotAFallback(_Base):
-    """R92, in both directions, and the reason `shared` is a flag rather than `id is None`.
-
-    A project gets varic-bot by CHOOSING it and never by running out of its own credentials;
-    a project that chose it and cannot have it is REFUSED rather than quietly signed with the
-    human's own token. Both failures are discovered by reading a public PR, which is why they
-    are gated rather than merely coded.
-    """
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN)
-    def test_the_default_identity_takes_the_projects_own_row_not_the_bot(self):
-        self._connection(secrets={'token': 'ghp_row'})
-        got = resolve(self.store, self.project, GITHUB, CLOUD)
-        self.assertEqual(got.value, 'ghp_row')
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN)
-    def test_a_project_with_no_row_still_does_not_get_the_bot(self):
-        self.assertIsNone(resolve(self.store, self.project, GITHUB, CLOUD))
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN)
-    def test_choosing_the_bot_takes_the_bot_not_the_projects_own_row(self):
-        self._connection(secrets={'token': 'ghp_row'})
-        got = resolve(
-            self.store, self.project, GITHUB, CLOUD, review_identity=BOT, purpose=POST_REVIEW
-        )
-        self.assertEqual((got.value, got.source_label), (BOT_TOKEN, BOT_LABEL))
-
-    def test_choosing_the_bot_with_none_configured_refuses_the_projects_own_token(self):
-        # No fallback, in the direction that matters: the user asked to post as varic-bot,
-        # and their own token answering instead is a public identity swap.
-        self._connection(secrets={'token': 'ghp_row'})
-        self.assertIsNone(
-            resolve(
-                self.store, self.project, GITHUB, CLOUD, review_identity=BOT, purpose=POST_REVIEW
-            )
-        )
-
-    def test_the_shared_identity_cannot_be_named_by_id(self):
-        self._connection(secrets={'token': 'ghp_row'})
-        with override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN):
-            for named in ('None', '', '0'):
-                self.assertIsNone(
-                    resolve(self.store, self.project, GITHUB, CLOUD, connection_id=named), named
-                )
-
-
 class AnthropicOnCloud(_Base):
     def test_a_rows_api_key_comes_out_of_its_secret_config(self):
         self._connection(integration=ANTHROPIC, name='Claude', secrets={'api_key': 'sk-ant-row'})
         got = resolve(self.store, self.project, ANTHROPIC, CLOUD)
         self.assertEqual((got.value, got.kind), ('sk-ant-row', ANTHROPIC_API_KEY))
-
-    def test_there_is_no_shared_anthropic_identity(self):
-        # The bot is GitHub-only: there is no shared Anthropic account to fall back to, and
-        # inventing one would bill somebody else's key.
-        with override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN):
-            self.assertIsNone(resolve(self.store, self.project, ANTHROPIC, CLOUD))
-
-    def test_the_github_review_identity_does_not_reach_across_to_anthropic(self):
-        # R302's second defect, at the store. Asking for Anthropic as the bot used to
-        # short-circuit before any row was read and answer None — so a project that chose
-        # varic-bot for its GitHub reviews had no model credential at all.
-        self._connection(integration=ANTHROPIC, name='Claude', secrets={'api_key': 'sk-ant-row'})
-        with override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN):
-            for purpose in (OWN_ONLY, POST_REVIEW):
-                got = resolve(
-                    self.store,
-                    self.project,
-                    ANTHROPIC,
-                    CLOUD,
-                    review_identity=BOT,
-                    purpose=purpose,
-                )
-                self.assertEqual(got.value, 'sk-ant-row')
 
     @override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=False)
     def test_there_is_no_subscription_token_on_this_plane(self):
@@ -307,7 +209,7 @@ class TheLoserMustNotWin(_Base):
 
 class GitHubIsTheWorkspaces(_Base):
     """Integrations are workspace-only: a project's own GitHub row is never a rung, so the
-    workspace's acts -- and a project that chose varic-bot still gets the bot."""
+    workspace's acts."""
 
     def setUp(self):
         super().setUp()
@@ -318,23 +220,6 @@ class GitHubIsTheWorkspaces(_Base):
 
     def test_the_workspaces_row_acts_not_the_projects(self):
         self.assertEqual(github_token_for(self.project), 'ghp_workspace_row')
-
-    @override_settings(VARIC_GITHUB_BOT_TOKEN=BOT_TOKEN)
-    def test_a_project_that_chose_the_bot_still_gets_it(self):
-        self.project.review_identity = BOT
-        got = resolved_github(self.project, purpose=POST_REVIEW)
-        self.assertEqual((got.value, got.source_label), (BOT_TOKEN, BOT_LABEL))
-
-
-class TheLabelsMatchWhatUsersAlreadySee(_Base):
-    """`credresolve` keeps its own copy rather than importing `agentbuilder` at module level,
-    which would close the app-loading loop. A copy that drifts renames an identity the user
-    recognises, so it is pinned instead of trusted."""
-
-    def test_the_bot_label_is_the_webhook_paths_label(self):
-        from agentbuilder import github_identity
-
-        self.assertEqual(BOT_LABEL, github_identity.IDENTITY_BOT)
 
 
 class TheModuleLevelImportGraphStaysAcyclic(TestCase):

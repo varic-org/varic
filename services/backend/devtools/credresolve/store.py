@@ -1,17 +1,5 @@
-"""Every GitHub/Anthropic identity a cloud project can act as, as plain views.
-
-Two sources, in the order the resolver takes them:
-
-  1. `agentbuilder.Connection` rows — THE record for both secrets, on both planes.
-  2. the shared varic-bot token from settings, GitHub only.
-
-There used to be a third, between them: the `ProjectCredential.github_token_enc` /
-`.anthropic_key_enc` columns. They are gone (Step 6b), and with them the reason
-`ConnectionView.shared` had to distinguish a project's OWN row-less identity from the bot.
-The distinction stays because it carries its own meaning — the bot is an identity a project
-OPTS INTO, never one it falls through to — and blurring it would publish a review under a
-name the user did not choose, which is what R92 is about.
-"""
+"""Every GitHub/Anthropic identity a cloud project can act as, as plain views over
+`agentbuilder.Connection` rows, THE record for both secrets."""
 
 from django.conf import settings
 
@@ -20,19 +8,12 @@ from django.conf import settings
 from credentials_core import (
     ANTHROPIC_API_KEY,
     ANTHROPIC_SUBSCRIPTION,
-    GITHUB,
     GITHUB_PAT,
     ConnectionView,
     preference_key,
     recorded_winner_ids,
     row_for,
 )
-
-#: What the user is shown for the shared identity. Byte-identical to
-#: `agentbuilder.github_identity.IDENTITY_BOT`, which is what the webhook path prints —
-#: pinned by a test rather than by an import, because `devtools` importing `agentbuilder` at
-#: module level closes the dependency loop.
-BOT_LABEL = 'varic-bot (shared)'
 
 #: The kinds this store serves on every deployment.
 _SERVED = frozenset({GITHUB_PAT, ANTHROPIC_API_KEY})
@@ -112,8 +93,7 @@ class DjangoCredentialStore:
     project's store first, then the workspace's -- that order is the whole of D3.
 
     Bound at construction rather than per call because `secret(view, kind)` receives only a
-    view. The shared bot has no row to read its secret back from, so the project has to live
-    on the store or that rung cannot be served. `connections`' `project_ref` is therefore the
+    view, and the scope has to come from somewhere it cannot name. `connections`' `project_ref` is therefore the
     Protocol's argument and not this store's input: both methods read `self.project`, so the
     halves cannot disagree. One project, one store.
     """
@@ -126,11 +106,7 @@ class DjangoCredentialStore:
 
     def connections(self, project_ref, integration):
         rows = preferred_rows(self.project, integration, self.workspace)
-        views = [self._row_view(row) for row in rows]
-        bot = self._bot_view(integration)
-        if bot is not None:
-            views.append(bot)
-        return views
+        return [self._row_view(row) for row in rows]
 
     def _row_view(self, row):
         return ConnectionView(
@@ -144,21 +120,11 @@ class DjangoCredentialStore:
             enabled=row.enabled,
         )
 
-    def _bot_view(self, integration):
-        """The shared varic-bot identity. GitHub only — there is no shared Anthropic
-        account, and there is deliberately no fallback TO it: a project gets the bot by
-        choosing `review_identity = 'bot'`, never by running out of its own credentials."""
-        if integration != GITHUB or not _bot_token():
-            return None
-        return ConnectionView(id=None, integration=GITHUB, name=BOT_LABEL, shared=True)
-
     # ── the secrets ───────────────────────────────────────────────────────────
 
     def secret(self, view, kind):
         if not _serves(kind):
             return None
-        if view.shared:
-            return _bot_token() if kind == GITHUB_PAT else None
         if view.id is None:
             return None
         return self._row_secret(view, kind)
@@ -186,7 +152,3 @@ class DjangoCredentialStore:
             return None
         spec = row_for(view.integration, kind)
         return (row.secret_config or {}).get(spec.secret_key) if spec else None
-
-
-def _bot_token():
-    return (getattr(settings, 'VARIC_GITHUB_BOT_TOKEN', '') or '').strip()

@@ -1,3 +1,4 @@
+import { WORKSPACE_NAMING_HREF } from '../SettingsTab/NamingInherited'
 import { useState, useEffect } from 'react'
 import { Box, Flex, Text, colors } from '../../../design-system'
 import { Button, Link } from '@varic/ui'
@@ -256,6 +257,14 @@ export function SidePanel({
               <Link href={ticket.pr_url} target="_blank" rel="noreferrer" fontFamily="mono" fontSize="12px" fontWeight={600} color={colors.accent}>
                 {prLabel(ticket.pr_url)} ↗
               </Link>
+              {ticket.delivery_state === 'delivered' && ticket.delivery_note && (
+                <Text textStyle="bodySmall" color="fg.default" mt="8px">
+                  {ticket.delivery_note}{' '}
+                  <Link href={WORKSPACE_NAMING_HREF} color="accent.solid">
+                    Open workspace settings
+                  </Link>
+                </Text>
+              )}
             </Box>
           )}
 

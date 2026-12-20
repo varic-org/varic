@@ -199,6 +199,7 @@ def patch_ticket_status(request, ticket_id: str, data: TicketStatusPatch, projec
         raise HttpError(409, f'Illegal transition: {ticket.status} → {data.new_status}')
     if data.new_status == 'queued':
         api._assert_run_allowed(project)  # D2 run gate (covers 'run all')
+        ticket.requested_by = request.user
     ticket.status = data.new_status
     if data.new_status == 'in_progress':
         ticket.started_at = timezone.now()
@@ -236,6 +237,7 @@ def update_ticket_content(request, ticket_id: str, data: TicketContentUpdate, pr
             raise HttpError(409, f'Illegal transition: {ticket.status} → {data.status}')
         if data.status == 'queued':
             api._assert_run_allowed(project)  # D2 run gate (third run-creation path — edit modal)
+            ticket.requested_by = request.user
         ticket.status = data.status
         if data.status == 'in_progress':
             ticket.started_at = timezone.now()
@@ -307,7 +309,8 @@ def run_ticket(request, ticket_id: str, project_id: int):
         raise HttpError(409, f'Ticket is already {ticket.status}')
     api._assert_run_allowed(project)  # D2 run gate
     ticket.status = 'queued'
-    ticket.save(update_fields=['status'])
+    ticket.requested_by = request.user
+    ticket.save(update_fields=['status', 'requested_by'])
     return api._ticket_to_row(ticket)
 
 

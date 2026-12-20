@@ -196,6 +196,8 @@ class MergeOpOut(Schema):
     # op == 'deliver' only (additive): push `base_branch` to GitHub under this name instead
     # ('' = the same name). Only ever sent to a claimant advertising `deliver-as`.
     deliver_as: str = ''
+    # Who asked for the work, for the pull request's description (additive; '' = not known).
+    requested_by: str = ''
 
 
 class MergeOpResult(Schema):
@@ -208,6 +210,7 @@ class MergeOpResult(Schema):
     conflict_options: list[str] = []  # plain-language choices for the user
     note: str = ''
     pr_url: str = ''  # outcome=delivered: the pull request, '' in branch mode
+    pr_note: str = ''  # why the connected account opened it and not Varic (additive)
     # op == 'deliver' (additive): why GitHub refused and its words (outcome=failed), and the
     # name the work went out under (outcome=delivered, only when pushed as `deliver_as`).
     failure_kind: str = ''

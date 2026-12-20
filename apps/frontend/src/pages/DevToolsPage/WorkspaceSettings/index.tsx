@@ -12,6 +12,7 @@ import { hostWhere } from '../../../hooks/useTeamRows'
 import HarnessSection from '../Harness/HarnessSection'
 import { SectionNav } from '../SettingsTab/SectionNav'
 import { ThisComputerStatus } from '../WorkspaceBoxes'
+import { GitHubIdentity } from './GitHubIdentity'
 import { GeneralSection } from './GeneralSection'
 import { MyGitHub } from './MyGitHub'
 import { WorkspaceProviders } from './WorkspaceProviders'
@@ -95,6 +96,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
         <Heading level={2} mb="20px">{TITLES[section]}</Heading>
         {section === 'general' && (!workspace ? loading : <GeneralSection key={workspace.id} workspace={workspace} />)}
         {section === 'about' && sections.includes('about') && <AboutApp app={groups.mine} workspaceId={workspace?.id ?? null} />}
+        {section === 'naming' && workspace && !groups.mine && <GitHubIdentity key={workspace.id} workspaceId={workspace.id} readOnly={!admin} />}
         {section === 'naming' && (!workspace ? loading : namingError
           ? <Text textStyle="bodySmall" color="danger.solid">Couldn’t load this workspace’s naming. Refresh to try again.</Text>
           : <NamingSection source={namingSource} saved={naming} readOnly={!admin}

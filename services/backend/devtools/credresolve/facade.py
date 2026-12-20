@@ -23,20 +23,12 @@ its workspace's (`rungs`) -- never a sibling project's. Past that, if the user s
 and it cannot work, it fails. A caller that needs to explain the refusal to a user should ask
 `resolved_github` and read `source_label`, not re-derive it.
 
-THE SHARED BOT IS A REVIEW BYLINE AND NOTHING ELSE. `purpose` defaults to `OWN_ONLY` here as
-well as in the resolver, so a caller that says nothing cannot reach the platform's shared PAT
-however the tenant has set `review_identity` — see `credentials_core.resolve`'s docstring for
-what that field could reach before. The two callers that pass `POST_REVIEW` are
-`agentbuilder.github_identity` (the webhook/stream review path) and `agentbuilder.rb_gate`
-(the approval gate that posts one), plus the byline reader that must name whoever those two
-used.
-
 THE PLANE IS CLOUD, whatever the workspace kind. `kind_for` asks where a credential is HELD,
 and everything this store can serve is held here, where the only Anthropic credential that
 exists is a metered API key. The subscription/api_key split is `runner_host`'s `auth_mode`.
 """
 
-from credentials_core import ANTHROPIC, CLOUD, GITHUB, OWN_ONLY, SUBSCRIPTION, resolve
+from credentials_core import ANTHROPIC, CLOUD, GITHUB, SUBSCRIPTION, resolve
 
 from .store import DjangoCredentialStore
 
@@ -63,9 +55,7 @@ def rungs(project, workspace=None, integration=None):
         yield DjangoCredentialStore(None, workspace)
 
 
-def _resolve(
-    project, integration, connection_id=None, purpose=OWN_ONLY, model_access=None, workspace=None
-):
+def _resolve(project, integration, connection_id=None, model_access=None, workspace=None):
     """CONTRACT.md D3: the project's own credential, else its workspace's, else None. Per
     rung, `credentials_core.resolve` decides which row acts and refuses a disabled one; a rung
     that refuses hands over to the next, so a project holding only a subscription token still
@@ -77,8 +67,6 @@ def _resolve(
             integration,
             CLOUD,
             connection_id=connection_id,
-            review_identity=(getattr(project, 'review_identity', '') or 'account'),
-            purpose=purpose,
             model_access=model_access,
         )
         if found is not None:
@@ -86,22 +74,19 @@ def _resolve(
     return None
 
 
-def resolved_github(project, *, connection_id=None, purpose=OWN_ONLY, workspace=None):
+def resolved_github(project, *, connection_id=None, workspace=None):
     """The acting GitHub identity, with provenance — or None to refuse.
 
     Callers that must SAY who acted (R92's `posted_as` / `read_as`) want this, not the bare
     token: `source_label` is the sentence the user reads, and deriving it a second time at
-    the call site is how two surfaces come to disagree about the same run. A byline reader
-    must pass the SAME `purpose` the poster did, or it names an identity that did not act.
+    the call site is how two surfaces come to disagree about the same run.
     """
-    return _resolve(project, GITHUB, connection_id, purpose, workspace=workspace)
+    return _resolve(project, GITHUB, connection_id, workspace=workspace)
 
 
-def github_token_for(project, *, connection_id=None, purpose=OWN_ONLY, workspace=None):
+def github_token_for(project, *, connection_id=None, workspace=None):
     """The acting GitHub token, or None to refuse. `project` None: `workspace`'s."""
-    resolved = resolved_github(
-        project, connection_id=connection_id, purpose=purpose, workspace=workspace
-    )
+    resolved = resolved_github(project, connection_id=connection_id, workspace=workspace)
     return resolved.value if resolved else None
 
 

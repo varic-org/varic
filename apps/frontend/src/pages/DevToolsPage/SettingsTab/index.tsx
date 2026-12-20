@@ -14,12 +14,10 @@ import {
   navLists,
   REASONINGBANK_LABEL,
   DELIVERY_LABEL,
-  REVIEW_IDENTITY_LABEL,
 } from './options'
 import { ReasoningBankSection } from './ReasoningBankSection'
 import { DeliverySection } from './DeliverySection'
 import { NamingInherited } from './NamingInherited'
-import { ReviewIdentitySection } from './ReviewIdentitySection'
 import { EnvironmentSection } from './EnvironmentSection'
 import { RunnerSection } from './RunnerSection'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
@@ -52,7 +50,6 @@ export default function SettingsTab({
   const [currentDelivery, setCurrentDelivery] = useState<string | null>(null)
   // The workspace's naming, which this project inherits (read-only here). null = not loaded.
   const [naming, setNaming] = useState<{ branch: string; prTitle: string; commit: string } | null>(null)
-  const [currentReviewIdentity, setCurrentReviewIdentity] = useState<string | null>(null)
   const [currentEnvCount, setCurrentEnvCount] = useState<number | null>(null)
   const [loadError, setLoadError] = useState(false)
   // A box project's box connects itself: its token is the box's, so it never reaches a screen.
@@ -74,7 +71,6 @@ export default function SettingsTab({
         setCurrentMode(p.reasoningbank_mode ?? 'shadow')
         setCurrentDelivery(p.delivery_mode ?? 'pr')
         setNaming({ branch: p.branch_template ?? '', prTitle: p.pr_title_template ?? '', commit: p.commit_template ?? '' })
-        setCurrentReviewIdentity(p.review_identity ?? 'account')
         setOnBox(p.runs_on === 'box')
         setWorkspaceId(p.workspace_id ?? null)
         setHarnessId(p.harness_id ?? '')
@@ -99,11 +95,8 @@ export default function SettingsTab({
     { id: 'rulebook', label: 'Rulebook' },
     { id: 'reasoningbank', label: 'ReasoningBank', caption: currentMode ? REASONINGBANK_LABEL[currentMode] ?? currentMode : undefined },
     { id: 'delivery', label: 'Delivery', caption: currentDelivery ? DELIVERY_LABEL[currentDelivery] ?? currentDelivery : undefined },
-    // Between Delivery and Reviews on purpose: Delivery decides WHETHER a pull request
-    // is opened, Naming what it is called, Reviews who signs it.
     // Inherited from the workspace, never set here.
     { id: 'naming', label: 'Branches & PRs', caption: 'From workspace' },
-    { id: 'reviews', label: 'Reviews', caption: currentReviewIdentity ? REVIEW_IDENTITY_LABEL[currentReviewIdentity] ?? currentReviewIdentity : undefined },
     { id: 'environment', label: 'Environment', caption: currentEnvCount ? `${currentEnvCount} set` : undefined },
     { id: 'runner', label: 'Machine token' },
     // DEPLOYMENT scope, not this project's: what decides whether it exists is whether a
@@ -136,7 +129,6 @@ export default function SettingsTab({
     : section === 'reasoningbank' ? 'ReasoningBank'
     : section === 'delivery' ? 'Delivery'
     : section === 'naming' ? 'Branches & PRs'
-    : section === 'reviews' ? 'Reviews'
     : section === 'environment' ? 'Environment variables'
     : section === 'workers' ? 'All workers'
     : section === 'box' ? 'Worker'
@@ -189,12 +181,6 @@ export default function SettingsTab({
               : naming === null
               ? <Text color="fg.muted" fontSize="13px">Loading…</Text>
               : <NamingInherited branch={naming.branch} prTitle={naming.prTitle} commit={naming.commit} />)
-          : section === 'reviews'
-          ? (loadError
-              ? <Text textStyle="bodySmall" color="danger.solid">
-                  Couldn't load this project's settings. Refresh to try again.
-                </Text>
-              : <ReviewIdentitySection projectId={projectId} savedIdentity={currentReviewIdentity} onSaved={setCurrentReviewIdentity} />)
           : section === 'environment'
           ? <EnvironmentSection projectId={projectId} isLocal={isLocal} onCount={setCurrentEnvCount} />
           : section === 'box'

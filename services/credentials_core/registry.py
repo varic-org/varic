@@ -78,16 +78,6 @@ LOCAL = 'local'
 #: readers refuse to serve a local-mode project the key it had just been given.
 CLOUD = 'cloud'
 
-#: Integrations that have a SHARED identity — one secret the platform holds on behalf of many
-#: tenants. GitHub has one (varic-bot); Anthropic has none on either plane.
-#:
-#: Declared here rather than branched on in `resolve` because this package's rule is that an
-#: integration name appears in this module and nowhere else. It carries a real behaviour: the
-#: identity choice is a GITHUB choice, and a project that picked varic-bot for its reviews
-#: must not thereby lose the Claude credential sitting in its own keychain — which is exactly
-#: what happened while `resolve` short-circuited on the identity before it looked at any row.
-SHARED_IDENTITY_INTEGRATIONS = frozenset({GITHUB})
-
 
 class CredentialKind(NamedTuple):
     """One row. `secret_key` is the key inside a connection's secret_config that holds the

@@ -13,6 +13,7 @@ wires the host-bound dependencies (a GitHub client, a Reviewer) and executes it.
 
 from typing import Any
 
+from .github_voice import byline
 from .integrations.database import DatabaseConnector
 from .integrations.github import GitHubConnector
 from .models import WorkflowRun
@@ -107,7 +108,9 @@ def run_pr_review(*, owner, project, repo, pr_number, profile='normal', github_c
     )
 
 
-def approve_pr_review(*, run, approved_indices, github_client, reviewer, user=None, verdict=None):
+def approve_pr_review(
+    *, run, approved_indices, github_client, reviewer, user=None, verdict=None, connector=None
+):
     """Approve a subset of a paused PR-review gate and post ONE GitHub review.
 
     Unlike the generic gate (which executes each approved proposal independently),
@@ -116,6 +119,9 @@ def approve_pr_review(*, run, approved_indices, github_client, reviewer, user=No
     (APPROVE / COMMENT / REQUEST_CHANGES). `verdict` overrides the auto-suggestion
     (critical → request changes, else comment). Rejecting everything settles the
     run REJECTED and posts nothing.
+
+    `connector` posts it (`github_voice.VoiceConnector`: as whoever the workspace chose); without
+    one, `github_client`'s account does.
 
     Idempotent by construction: the review posts here, THEN the gate is marked DONE
     and the run resumes — a resume never re-enters the gate, so it can't double-post.
@@ -147,7 +153,7 @@ def approve_pr_review(*, run, approved_indices, github_client, reviewer, user=No
             verdict=verdict,
             header=(review_out.get('summary') or '').strip(),
         )
-        connector = GitHubConnector(github_client)
+        connector = connector or GitHubConnector(github_client)
         review_result = connector.execute_action(
             'post_review', {'repo': repo, 'number': number, **payload}
         )
@@ -157,6 +163,8 @@ def approve_pr_review(*, run, approved_indices, github_client, reviewer, user=No
         for i in range(len(proposals))
     ]
     gate_run.outputs = {'proposals': proposals, 'results': results, 'review': review_result}
+    if review_result is not None:
+        gate_run.outputs.update(byline(connector))
     gate_run.status = NodeRun.Status.DONE
     gate_run.completed_at = timezone.now()
     gate_run.save(update_fields=['outputs', 'status', 'completed_at'])

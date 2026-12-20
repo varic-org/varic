@@ -1,5 +1,6 @@
 import api from '../axios'
 import type { ModelAccessOptions } from './credentialTypes'
+import type { VaricOnGitHub } from './githubIdentityTypes'
 import type { Harness, HarnessInput } from './harnessTypes'
 import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, Project, ReasoningBankStats, RulebookOut, SiteOrigin } from './projectTypes'
 
@@ -111,8 +112,10 @@ export const projectsApi = {
     api.patch(`/api/devtools/projects/${projectId}/`, { harness_id: harnessId }).then(r => r.data as Project),
   updateDeliveryMode: (id: number, mode: string): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/`, { delivery_mode: mode }).then(r => r.data as Project),
-  updateReviewIdentity: (id: number, identity: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${id}/`, { review_identity: identity }).then(r => r.data as Project),
+  varicInstallPage: (id: number): Promise<string> =>
+    api.get(`/api/devtools/projects/${id}/varic-on-github/install/`).then(r => r.data.url as string),
+  checkVaricOnGitHub: (id: number): Promise<VaricOnGitHub> =>
+    api.get(`/api/devtools/projects/${id}/varic-on-github/`).then(r => r.data as VaricOnGitHub),
   // UX preview: the per-project route hints (extraction boots the repo — cage-only).
   updateReasoningBankMode: (id: number, mode: string): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/reasoningbank-mode/`, { mode }).then(r => r.data as Project),

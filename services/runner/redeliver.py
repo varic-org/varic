@@ -34,7 +34,7 @@ def _rename_local(clone_dir: str, old: str, new: str) -> tuple[bool, str]:
     return moved.returncode == 0, moved.stderr.strip()
 
 
-def deliver_again(data: dict, clone_dir: str, creds: dict | None) -> dict:
+def deliver_again(data: dict, clone_dir: str, creds: dict | None, server=None) -> dict:
     """The `deliver` op: a run finished its work but its push or pull request was refused,
     and the person asked for the delivery again. Exactly the delivery a finished run makes
     (`deliver_to_github`), on the branch as it stands — nothing is checked out, no model runs.
@@ -80,10 +80,14 @@ def deliver_again(data: dict, clone_dir: str, creds: dict | None) -> dict:
             cred_default_branch=main._creds.default_branch(creds, clone_dir),
             cwd=clone_dir,
             remote_branch=remote_branch,
+            server=server,
         )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     out = {'outcome': 'delivered', 'pr_url': pr_url}
+    note = main._delivery_mod._pr_author.note_in(notes)
+    if note:
+        out['pr_note'] = note
     if status != 'done':
         out = {'outcome': 'failed', 'note': main._sanitize(error[1] if error else notes[-1])}
         if error and len(error) > 2:

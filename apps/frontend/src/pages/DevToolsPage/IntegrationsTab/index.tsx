@@ -28,7 +28,6 @@ import { fetchIntegrationsCatalog } from '../../../services/integrationsCatalog'
 import type { IntegrationsCatalog } from '../../../services/integrationsCatalogTypes'
 import { CATALOG_BY_ID, DATABASE_DOOR, IDENTITY_SLOTS, cardOf, engineList, focusedSlot } from './catalog'
 import type { CatalogEntry, IdentitySlotDef } from './catalog'
-import { actsCaveat } from './conflictCopy'
 import {
   CLEARABLE, checkPath, findConflict, legacyFor, orphanKeyNote, projectKeySlot, recordState,
   savedNote, soleSolidButton, stampsOf, statusLabel,
@@ -94,10 +93,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   const [loadError, setLoadError] = useState(false)
   // The list has answered at least once. Until then no group may say "None yet".
   const [loaded, setLoaded] = useState(false)
-  // Only for the `acts` caveat. `acts` names the acting ROW, and a project posting as
-  // varic-bot spends an identity that has no row — so the screen has to know which of the
-  // two states it is in before it claims anything is acting.
-  const [reviewIdentity, setReviewIdentity] = useState<string | null>(null)
   // Only for the scope line at the top of the list. Falls back to "this project" rather than
   // to an empty string: a sentence reading "Everything here belongs to ." is worse than a
   // generic one, and an unreadable project is not licence to name it wrongly.
@@ -138,12 +133,9 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
       .catch(() => setStatus(null))
     devtoolsService.getProject(projectId)
       .then(pr => {
-        setReviewIdentity(pr.review_identity ?? 'account')
         setProjectName(pr.name || 'this project')
       })
-      // An unreadable project is not licence to invent an identity: null means "we do not
-      // know", and the caveat stays off rather than being asserted on a guess.
-      .catch(() => setReviewIdentity(null))
+      .catch(() => {})
   }, [scope, projectId, workspaceId, scopeName])
   useEffect(() => { load() }, [load])
 
@@ -405,7 +397,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
             winner={conflict.winner}
             loser={conflict.loser}
             vendor={conflictVendor}
-            actsCaveat={actsCaveat(conflict.integration, reviewIdentity)}
             busy={conflictBusy}
             error={conflictError}
             onResolve={resolve}
@@ -430,7 +421,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
             slackScope: project !== null ? { project_id: project } : { workspace_id: workspaceId! },
             section: initialSection,
             onChanged: load,
-            caveat: actsCaveat('github', reviewIdentity),
             now,
             onOpenForm: (key) => { setOpenSlot(key); setError(key, '') },
             onCloseForm: () => setOpenSlot(null),

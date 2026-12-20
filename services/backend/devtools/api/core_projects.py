@@ -135,7 +135,6 @@ def _project_out(project, user, admin_ws=None) -> ProjectOut:
         setup_enabled=project.setup_enabled,
         reasoningbank_mode=project.reasoningbank_mode,
         delivery_mode=project.delivery_mode,
-        review_identity=project.review_identity,
         branch_template=naming.branch_template,
         pr_title_template=naming.pr_title_template,
         commit_template=naming.commit_template,

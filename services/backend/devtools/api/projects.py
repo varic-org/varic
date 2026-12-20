@@ -335,10 +335,6 @@ def patch_project(request, project_id: int, data: ProjectPatch):
         if data.delivery_mode not in Project.DeliveryMode.values:
             raise HttpError(400, f'Invalid delivery_mode: {data.delivery_mode}')
         project.delivery_mode = data.delivery_mode
-    if data.review_identity is not None:
-        if data.review_identity not in Project.ReviewIdentity.values:
-            raise HttpError(400, f'Invalid review_identity: {data.review_identity}')
-        project.review_identity = data.review_identity
     if data.provider_pin is not None:
         # '' = explicit clear back to credential inference (desktop contract).
         project.provider_pin = _check_provider_pin(data.provider_pin)

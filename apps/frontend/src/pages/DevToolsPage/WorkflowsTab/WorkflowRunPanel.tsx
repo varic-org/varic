@@ -379,13 +379,14 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
               )}
               {/* WHICH GitHub credential acted. Emitted as `posted_as` on every write and
                   `read_as` on every read — a failed GitHub step is otherwise a guessing
-                  game between the project's connection, the shared sign-in and varic-bot. */}
+                  game between the project's connection and Varic. */}
               {(() => {
                 const out = nr.outputs as Record<string, unknown>
                 const who = typeof out?.posted_as === 'string' ? out.posted_as
                   : typeof out?.read_as === 'string' ? out.read_as : ''
                 if (!who) return null
-                return <Text fontSize="11px" color={pal.muted2}>via {who}</Text>
+                const why = typeof out?.posted_as_note === 'string' ? ` · ${out.posted_as_note}` : ''
+                return <Text fontSize="11px" color={pal.muted2}>via {who}{why}</Text>
               })()}
               {(() => {
                 const out = nr.outputs as Record<string, unknown>

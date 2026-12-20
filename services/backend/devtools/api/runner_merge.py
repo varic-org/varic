@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from core.dblock import xact_lock
 
-from .. import api
+from .. import api, requester
 from ..api import RunnerTokenAuth
 from ..models import RunSession
 from ..schemas import MergeOpOut, MergeOpResult
@@ -123,6 +123,7 @@ def next_merge_op(request, caps: str | None = None):
         # ships, so a merge on a GPT/Gemini project resolves its conflict model per
         # project on every plane (A4 follow-through).
         harness=api._harness_config(project, override=chosen.harness),
+        requested_by=requester.names(delivery.named_tickets(chosen)),
     )
 
 

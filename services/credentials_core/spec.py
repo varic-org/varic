@@ -19,23 +19,13 @@ from typing import Protocol
 class ConnectionView:
     """One credential-bearing identity a project may act as, stripped of its host row.
 
-    `shared` marks an identity the plane OFFERS but the project does not own — today only
-    the varic-bot GitHub token that lives in server settings rather than in any table.
-
-    It is an explicit flag and NOT `id is None`, which is what this originally said. A
-    row-less view is not the same thing as a shared one: while `ProjectCredential` is being
-    retired the cloud store also surfaces the project's OWN legacy secret, which has no
-    connection row either. Under the old convention the resolver could not tell those two
-    apart, and mistaking the legacy identity for the bot is precisely the "posted under a
-    name the user did not choose" failure R92 exists to prevent. `id` still answers a
-    different question — whether a step can name this identity explicitly.
+    `id` answers whether a step can name this identity explicitly; a credential with no row
+    behind it (a keychain subscription) has none.
     """
 
     id: str | None
     integration: str
     name: str = ''
-    #: Ambient rather than the project's own. Only rung 2 of `resolve` ever selects one.
-    shared: bool = False
     #: Non-secret connection metadata (`repo`, host, …). Never a secret — those come back
     #: only from `CredentialStore.secret`, so a view is safe to log or return over the wire.
     public_config: dict = field(default_factory=dict)
@@ -48,7 +38,7 @@ class ConnectionView:
     #: turned-off connection were that the UI does not offer it, turn-off would be a lie.
     #:
     #: DEFAULTS TRUE, matching the column default on both planes, so a row-less identity (the
-    #: shared bot, the keychain subscription) is spendable without every construction site
+    #: keychain subscription) is spendable without every construction site
     #: saying so. There is nothing to turn off on an identity with no row.
     enabled: bool = True
 
@@ -59,8 +49,7 @@ class Resolved:
 
     `source_label` exists because a review carries a name — R92's ruling is that the user
     must be able to see which identity posted, not infer it. `connection_id` is None for any
-    identity with no row behind it — a shared one, or a legacy secret still living in the
-    store this consolidation is retiring.
+    identity with no row behind it.
     """
 
     value: str

@@ -117,9 +117,8 @@ class PostReviewActionDegradesHonestlyTests(_Base):
         self.assertIn('nothing was posted', node.outputs['note'].lower())
 
     def test_a_successful_post_reports_who_it_posted_as(self):
-        """R91/F9: the varic-bot fallback means a project with no credential of its own
-        can post under a SHARED identity. Surface the byline rather than let the owner
-        discover it on the PR."""
+        """Varic or the connected account: the step says which, so nobody has to open the
+        pull request to find out."""
         self._credential()
         run, _ = self._post()
         self.assertIn('posted_as', run.node_runs.get(node_id='post').outputs)

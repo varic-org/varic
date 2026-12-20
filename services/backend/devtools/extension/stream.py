@@ -167,6 +167,7 @@ def mint_envelope(build, what_to_do: str, branch: str = '') -> DevToolsTicket:
             ],
             notes='',
             owner=build.created_by or build.project.owner,
+            requested_by=build.created_by,
             project=build.project,
             stream=stream,
         )
@@ -219,6 +220,7 @@ def queue_amend(build, entry, ref: str, chosen: dict, amends: str = '') -> DevTo
                     ],
                     notes='',
                     owner=build.created_by or build.project.owner,
+                    requested_by=build.created_by,
                     project=build.project,
                     stream=stream,
                 )
