@@ -15,11 +15,23 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
-**2.0.0. Before you update a server:** count and delete its projects marked to run on a
+## 2.0.0 — 2026-12-20
+
+Local or Cloud chosen once per workspace, and agents created by chatting with AI
+
+**Before you update a server:** count and delete its projects marked to run on a
 computer (`docs/RUNNER_SETUP.md`, "Before a server takes 2.0.0"). After the update they can
 no longer be told from team projects, and their agents would spend the team's key. `varic
 update` lists them and stops, changing nothing, until they are deleted. Update the
 server before the desktop app: a 1.x app cannot open a 2.0.0 server.
+
+### Added
+- Create an agent by chatting with AI. The chat fills in the agent's setup form, and triggers it
+  adds stay off until you choose Save and start.
+- Slack triggers can start on posts from other apps, such as Sentry or PagerDuty. Each trigger
+  starts at most 20 runs an hour from them.
+- A Slack agent can work quietly, or start a new chat for each message. It can also ask in the
+  thread and go on from the reply.
 
 ### Changed
 - Where work runs is chosen once, per workspace. A local workspace lives on this computer
@@ -41,6 +53,13 @@ server before the desktop app: a 1.x app cannot open a 2.0.0 server.
   cloud workspace ends them.
 - Lists show the open workspace's projects, agents and triggers only, on both kinds.
 - Every personal workspace starts with a General agent.
+- Work always lands on the workstream's own branch. The `VARIC_BASE_BRANCH` setting is gone.
+- Stop on an agent says "Stopping…" until the run ends.
+
+### Fixed
+- A Slack connection that drops is replaced within about a minute.
+- Naming Varic in a channel an agent only watches now gets an answer.
+- Repo setup can start services that lock memory, such as Elasticsearch, on a Linux worker.
 
 ### Removed
 - The per-project local/cloud choice and its chips, and the team pass (desktop runs on a
