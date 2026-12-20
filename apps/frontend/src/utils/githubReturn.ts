@@ -1,8 +1,8 @@
 // The way BACK from GitHub when the consent screen ran in a browser that is not the app.
 //
-// The hosted pages inside the desktop app send GitHub to the SYSTEM browser. Two pages there
-// finish the trip — `/github/finish` (sign in, then take the same callback again) and
-// `/github/return` (read why it was refused) — and this is the part of both that can be run
+// The hosted pages inside the desktop app send GitHub to the SYSTEM browser. Three pages there
+// finish the trip — `/github/app` (hand GitHub's answer to the app), `/github/finish` (sign in, then take the same callback again) and
+// `/github/return` (read why it was refused) — and this is the part of them that can be run
 // without a browser: which keys may ride the resume, and what each refusal says.
 //
 // A leaf: no react, no router, no service layer (apps/frontend/test/github_return.test.mjs).

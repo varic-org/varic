@@ -52,6 +52,7 @@ const hostedIpc = require('./lib/ipc-hosted');
 const deeplink = require('./lib/deeplink');
 const linuxdesktop = require('./lib/linuxdesktop');
 const externalurl = require('./lib/externalurl');
+const githubfinish = require('./lib/githubfinish');
 const cloudview = require('./lib/cloudview');
 const front = require('./lib/front');
 const workspaces = require('./lib/workspaces');
@@ -141,6 +142,8 @@ const deepLinks = deeplink.installDeepLinks({
   },
   // `varic://connect`: asked natively at once (lib/serverchoose.js).
   connect: (raw, workspace) => { servers.link(raw, workspace).catch((e) => forwardLog({ stream: 'stderr', line: `server: connect link failed (${e && e.message})` })); },
+  // `varic://github`: GitHub's answer, finished on this app's own sign-in (lib/githubfinish.js).
+  github: (answer) => { finishGithub(answer).catch((e) => forwardLog({ stream: 'stderr', line: `github connect: ${e && e.message}` })); },
   showWindow: () => showWindow(),
 });
 if (!deepLinks.isPrimary) app.quit();
@@ -288,6 +291,10 @@ const menu = workspacemenu.install(ctx, ipcMain, { home: () => cloud.doorHome(),
 ctx.menuContents = menu.contents;
 const cloud = cloudview.install(ctx, ipcMain, { onGate: (up, cloud) => servers.gate(up, cloud), strip, menu });
 const teams = workspaces.install(ctx, ipcMain, { cloud });
+const finishGithub = githubfinish.install({
+  server: cloud.server, contents: () => cloud.contents(), openExternal: shell.openExternal, showWindow, log: forwardLog,
+  warn: (message, detail) => dialog.showMessageBox(win, { type: 'warning', message, detail }),
+});
 const showLocal = () => { backend.loadUi(ctx, { path: server.takeResume(BASE_DIR) }); cloud.warm(); };
 // What View → Back / Reload / Toggle DevTools act on: whichever page is in front.
 ctx.visibleContents = () => cloud.contents() || (win && !win.isDestroyed() ? win.webContents : null);

@@ -53,6 +53,12 @@ export function connectUrl(origin: string, config: Config = runtimeConfig(), wor
   return `${appScheme(config)}://connect?${query}`
 }
 
+/** GitHub's answer handed to the app, which finishes the connection on its own sign-in
+ *  (apps/desktop/lib/deeplink.js `parseGithub`). `query` is `resumeQuery`'s. */
+export function githubUrl(query: string, config: Config = runtimeConfig()): string {
+  return `${appScheme(config)}://github?${query}`
+}
+
 // IDENTICAL to `isOrigin` in apps/desktop/lib/deeplink.js: scheme + lowercase DNS-shaped
 // host (labels of 1–63 [a-z0-9-], no leading/trailing hyphen, no empty label) + optional
 // port, ≤200 chars, and a present port must be 1..65535. Change one, change both.

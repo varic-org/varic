@@ -89,12 +89,12 @@ function hosted(ses, origin) {
 
   // A change, sent as the hosted page itself sends one: the CSRF cookie's value in a header.
   // Null when the server handed out no token to send; throws when it cannot be reached.
-  async function send(method, pathname, body) {
+  async function send(method, pathname, body, timeoutMs = TIMEOUT_MS) {
     await get('/api/devtools/csrf/');
     const [csrf] = await ses().cookies.get({ url: origin, name: 'csrftoken' });
     if (!csrf) return null;
     return ses().fetch(`${origin}${pathname}`, {
-      method, credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
+      method, credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf.value, Origin: origin, Referer: `${origin}/` },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });

@@ -17,6 +17,7 @@ import ExtensionConnectPage from './pages/ExtensionConnectPage'
 import GetVaricPage from './pages/GetVaricPage'
 import OpenInAppPage from './pages/OpenInAppPage'
 import ServerDownloadPage from './pages/ServerDownloadPage'
+import GitHubAppPage from './pages/GitHubAppPage'
 import GitHubFinishPage from './pages/GitHubFinishPage'
 import GitHubReturnPage from './pages/GitHubReturnPage'
 import SignInFinishPage from './pages/SignInFinishPage'
@@ -102,6 +103,8 @@ export default function App() {
               /open is: the reader may be signed out, or signed in as the wrong account, and
               any gate in front of this is a redirect that drops the reason. */}
           <Route path="/github/return" element={<GitHubReturnPage />} />
+          {/* GitHub's answer on its way to the app, which is signed in: no gate, no sign-in. */}
+          <Route path="/github/app" element={<GitHubAppPage />} />
           {/* The invite link's own join page, outside every gate: it reaches people with no
               session and often no account, and signs them in itself (R77 exception). */}
           <Route path="/invite/:token" element={<InvitePage />} />

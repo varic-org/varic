@@ -247,3 +247,24 @@ test('argv carries the app\'s own scheme only', () => {
   assert.equal(deepLinkFromArgv(argv, 'varic-uat'), 'VARIC-UAT://open?project_id=2');
   assert.equal(deepLinkFromArgv(['/path/varic', 'varic-uat://open'], 'varic'), null);
 });
+
+// ── varic://github: GitHub's answer, in its exact shape or not at all ─────────
+
+const { parseGithub } = require('../lib/deeplink');
+const GH_STATE = 'eyJ1c2VyX2lkIjo3fQ:1abcDE:sig-nature_0123456789';
+
+test('a github link yields its four keys and drops every other', () => {
+  const q = new URLSearchParams({ state: GH_STATE, code: 'c0de', installation_id: '77', setup_action: 'install', next: '//evil' });
+  assert.deepEqual(parseGithub(`varic://github?${q}`), { state: GH_STATE, code: 'c0de', installation_id: '77', setup_action: 'install' });
+  assert.deepEqual(parseGithub(`varic-uat://github?state=${GH_STATE}`, 'varic-uat'), { state: GH_STATE });
+});
+
+test('a github link with no state, a key out of shape or a key twice is refused whole', () => {
+  for (const q of ['', 'code=c', 'state=short', `state=${GH_STATE}&code=a%20b`, `state=${GH_STATE}&code=a&code=b`,
+    `state=${GH_STATE}&installation_id=x`, `state=${GH_STATE}&setup_action=delete`, `state=${GH_STATE}${'a'.repeat(2000)}`]) {
+    assert.equal(parseGithub(`varic://github?${q}`), null, q.slice(0, 80));
+  }
+  for (const raw of [`varic://open?state=${GH_STATE}`, `varic://github/x?state=${GH_STATE}`, `https://github?state=${GH_STATE}`, `varic-uat://github?state=${GH_STATE}`]) {
+    assert.equal(parseGithub(raw), null, raw.slice(0, 40));
+  }
+});

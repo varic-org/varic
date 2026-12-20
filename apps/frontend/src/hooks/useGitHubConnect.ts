@@ -435,9 +435,10 @@ export function useGitHubConnect(opts: UseGitHubConnectOptions = {}): GitHubConn
   const focusAsk = useRef({ busy: false, at: 0 })
   useEffect(() => {
     if (phase === 'idle') return
-    const onFocus = () => {
+    const onFocus = (e: Event) => {
       const ask = focusAsk.current
-      if (!connectRef.current || ask.busy || Date.now() - ask.at < 3000) return
+      // The app saying it finished is an answer, not a glance: it is not held to the interval.
+      if (!connectRef.current || ask.busy || (e.type === 'focus' && Date.now() - ask.at < 3000)) return
       ask.busy = true
       ask.at = Date.now()
       const mine = gen.current
@@ -458,8 +459,9 @@ export function useGitHubConnect(opts: UseGitHubConnectOptions = {}): GitHubConn
         })
         .catch(() => { /* the poll, or the next focus, asks again */ })
     }
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    const signals = ['focus', 'varic-github-finished']
+    signals.forEach(s => window.addEventListener(s, onFocus))
+    return () => signals.forEach(s => window.removeEventListener(s, onFocus))
   }, [phase, projectId, read, stop])
 
   // Wrapped rather than passed as `begin` directly: these are bound to `onClick`, which would

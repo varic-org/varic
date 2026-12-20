@@ -32,7 +32,9 @@ _SALT = 'github-oauth'
 
 
 @router.get('/github/oauth/start/')
-def github_oauth_start(request, project_id: int = None, desktop: bool = False):
+def github_oauth_start(
+    request, project_id: int = None, desktop: bool = False, handoff: bool = False
+):
     """Begin the GitHub App install. Session-authed; the CALLER is signed into `state`,
     because the identity being connected is theirs and the callback binds to it.
 
@@ -49,6 +51,12 @@ def github_oauth_start(request, project_id: int = None, desktop: bool = False):
     that is all it needs to be: it only chooses where the caller's OWN browser is returned
     to — `/open` and, signed out, the sign-in detour — and never who may complete the flow,
     which stays bound to the `user_id` signed beside it.
+
+    `handoff` says the desktop app that started this can FINISH it: the callback then hands the
+    browser's answer to the app, which is signed in already, instead of asking that browser to
+    sign in (`api_workflow_github_oauth_finish.py`). An app that does not say so keeps the
+    sign-in. Signed and self-declared like `desktop`, and as harmless: it picks the road, never
+    who may complete.
 
     `connect_id` IS THE ANSWER TO "WHICH GRANT DID *I* JUST MAKE". It is minted here,
     signed into the state, and stamped on the row by the callback, so the surface that
@@ -96,6 +104,7 @@ def github_oauth_start(request, project_id: int = None, desktop: bool = False):
             'user_id': request.user.id,
             'project_id': project_id,
             'desktop': bool(desktop),
+            'handoff': bool(desktop and handoff),
             'connect_id': connect_id,
             # FALSE HERE, ALWAYS. `chained` is written True by the callback and by nothing else —
             # see the chain at the bottom of `api_workflow_github_oauth_callback.py`. A state

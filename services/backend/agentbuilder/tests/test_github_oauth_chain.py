@@ -79,6 +79,7 @@ class InstallChainTests(_CallbackHarness, TestCase):
                 'user_id': self.user.id,
                 'project_id': 7,
                 'desktop': True,
+                'handoff': False,
                 'connect_id': 'c9',
                 'chained': True,
             },

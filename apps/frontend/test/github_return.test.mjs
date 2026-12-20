@@ -35,7 +35,7 @@ const R = await load('../src/utils/githubReturn.ts', 'githubReturn.mjs')
 const { safeNext } = await load('../src/utils/signupHref.ts', 'signupHref.mjs')
 // The real service over a stand-in for `./axios` — only its base is read here. The API is NOT
 // always on the page's origin (dev: :5173 and :8000), which is the reason the builder asks.
-const { githubService } = await load('../src/services/githubService.ts', 'githubService.mjs', (s) => s
+const { githubService, appFinishesGitHub } = await load('../src/services/githubService.ts', 'githubService.mjs', (s) => s
   .replace("import api from './axios'", "const api = { defaults: { baseURL: 'https://api.example' } }")
   .replace(/^export \* from '\.\/githubTypes'$/m, '')
   .replace(/^import type \{[\s\S]*?\} from '\.\/githubTypes'$/m, ''))
@@ -153,6 +153,29 @@ test('/github/finish needs a session and does NOT need the desktop app', () => {
   assert.match(FINISH, /reason=missing_state/)
 })
 
+test('/github/app is outside every gate, and hands over only the resume keys', () => {
+  // Its whole point is that this browser needs no Varic account.
+  assert.ok(APP.indexOf('path="/github/app"') > APP.lastIndexOf('</Route>'), '/github/app sits inside a gate')
+  const page = read('../src/pages/GitHubAppPage.tsx')
+  assert.match(page, /resumeQuery\(useLocation\(\)\.search\)/)
+  assert.match(page, /githubUrl\(query\)/)
+  assert.match(page, /\/github\/finish\?\$\{query\}/, 'no way on for a browser that cannot open the app')
+})
+
+test('only an app that says it can finish a connection is asked to', () => {
+  const was = globalThis.window
+  try {
+    for (const [doors, want] of [[undefined, false], [['personal', 'menu'], false], [['personal', 'menu', 'github'], true]]) {
+      globalThis.window = { varicCloudHandsBack: doors }
+      assert.equal(appFinishesGitHub(), want)
+    }
+  } finally {
+    if (was === undefined) delete globalThis.window
+    else globalThis.window = was
+  }
+  assert.match(SERVICE, /desktop && appFinishesGitHub\(\) \? \{ handoff: 1 \} : \{\}/)
+})
+
 test('/github/return is outside every gate', () => {
   // It is where a refusal is READ, in a browser that may be signed out, signed in as somebody
   // else, or not the app. Any gate in front of it is a redirect that drops the reason.
@@ -177,8 +200,10 @@ test('coming back to the window asks at once, and can revive a trip that timed o
   // Sign in to Varic, then GitHub, then pick repositories: that outlasts the three-minute
   // poll honestly. The person returning to the app is the best signal there is that the trip
   // may be over, and it costs one read.
-  assert.match(HOOK, /addEventListener\('focus'/)
-  assert.match(HOOK, /removeEventListener\('focus'/)
+  // The app's own "finished" is the other signal (apps/desktop/lib/githubfinish.js).
+  assert.match(HOOK, /\['focus', 'varic-github-finished'\]/)
+  assert.match(HOOK, /window\.addEventListener\(s, onFocus\)/)
+  assert.match(HOOK, /window\.removeEventListener\(s, onFocus\)/)
 })
 
 test('the hand-off page closes itself only inside the cloud view', () => {

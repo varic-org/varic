@@ -11,5 +11,6 @@ const { contextBridge } = require('electron');
 
 contextBridge.exposeInMainWorld('varicCloudWindow', true);
 // The doors this shell takes from the team page: 'personal' is "This computer" (lib/cloudroutes.js
-// PERSONAL_PATH), 'menu' the workspace menu, which the shell draws. Doors, never a list: the team page is not told this computer's workspaces.
-contextBridge.exposeInMainWorld('varicCloudHandsBack', Object.freeze(['personal', 'menu']));
+// PERSONAL_PATH), 'menu' the workspace menu, which the shell draws, 'github' a Connect GitHub finished
+// by the app instead of a sign-in in the browser (lib/githubfinish.js). Doors, never a list: the team page is not told this computer's workspaces.
+contextBridge.exposeInMainWorld('varicCloudHandsBack', Object.freeze(['personal', 'menu', 'github']));

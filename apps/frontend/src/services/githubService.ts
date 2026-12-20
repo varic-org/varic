@@ -24,6 +24,11 @@ const scoped = (s: GitHubScope) => ({
 // exists nowhere. Every neighbour here stops at a real route or at the mount point.
 const BASE = '/api/agent/workflow'
 
+/** Whether the desktop app around this page can finish a connection itself, on its own sign-in
+ *  (apps/desktop/lib/cloud-preload.js). An app that does not say so gets the browser sign-in. */
+export const appFinishesGitHub = (): boolean =>
+  typeof window !== 'undefined' && !!window.varicCloudHandsBack?.includes('github')
+
 export const githubService = {
   /**
    * The consent URL to open, and the `connect_id` naming the grant it will produce.
@@ -38,10 +43,12 @@ export const githubService = {
    * `desktop` is said by ONE caller — the hosted page inside the desktop app, whose consent
    * screen opens in the system browser — and is sent only when true, so every other start is
    * the request it always was. It chooses where that browser is returned to, nothing more.
+   * `handoff` goes with it when that app can finish the connection itself.
    */
   oauthStart: (projectId?: number, desktop = false): Promise<GitHubStart> =>
     api.get(`${BASE}/github/oauth/start/`, {
-      params: { ...(projectId ? { project_id: projectId } : {}), ...(desktop ? { desktop: 1 } : {}) },
+      params: { ...(projectId ? { project_id: projectId } : {}), ...(desktop ? { desktop: 1 } : {}),
+        ...(desktop && appFinishesGitHub() ? { handoff: 1 } : {}) },
     }).then(r => r.data as GitHubStart),
 
   /**

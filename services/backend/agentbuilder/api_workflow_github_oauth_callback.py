@@ -250,17 +250,26 @@ def github_oauth_callback(
     # anonymous arrival is refused instead of detoured, which is what stops a loop when the
     # sign-in did not hold. Forging it buys a refusal; stripping it buys one more trip
     # through a sign-in page.
-    if not request.user.is_authenticated:
-        if desktop and not resumed:
+    #
+    # WHEN THE APP CAN FINISH IT (`handoff`), NOBODY SIGNS IN: the same four keys go to
+    # `/github/app`, which hands them to the app on this computer, and the app posts them on its
+    # own session. That holds for a browser signed in as somebody else too. A stranger's browser
+    # gains nothing: it opens the stranger's app, whose account meets the same guard.
+    initiator = request.user.is_authenticated and request.user.id == data.get('user_id')
+    if desktop and not resumed and not initiator:
+        handoff = bool(data.get('handoff'))
+        if handoff or not request.user.is_authenticated:
             forward = {
                 'code': code,
                 'installation_id': installation_id,
                 'setup_action': setup_action,
                 'state': state,
             }
+            page = '/github/app' if handoff else '/github/finish'
             return HttpResponseRedirect(
-                _spa_url('/github/finish', urlencode({k: v for k, v in forward.items() if v}))
+                _spa_url(page, urlencode({k: v for k, v in forward.items() if v}))
             )
+    if not request.user.is_authenticated:
         return _back('error', 'not_the_initiator', project_id, desktop)
     if request.user.id != data.get('user_id'):
         return _back('error', 'not_the_initiator', project_id, desktop)
@@ -419,6 +428,7 @@ def github_oauth_callback(
                 'user_id': data.get('user_id'),
                 'project_id': project_id,
                 'desktop': desktop,
+                'handoff': bool(data.get('handoff')),
                 'connect_id': connect_id,
                 'chained': True,
             },

@@ -43,7 +43,14 @@ class _CallbackHarness:
         self.client.force_login(self.user)
 
     def _state(
-        self, user_id=None, project_id=None, age=0, desktop=False, connect_id='c1', chained=False
+        self,
+        user_id=None,
+        project_id=None,
+        age=0,
+        desktop=False,
+        connect_id='c1',
+        chained=False,
+        handoff=False,
     ):
         """`chained` DEFAULTS TO FALSE, because `start` mints nothing else. The callback is the
         only writer of `True`, so a shared fixture handing out a state production cannot produce
@@ -65,6 +72,7 @@ class _CallbackHarness:
             'user_id': user_id or self.user.id,
             'project_id': project_id,
             'desktop': desktop,
+            'handoff': handoff,
             'connect_id': connect_id,
             'chained': chained,
         }

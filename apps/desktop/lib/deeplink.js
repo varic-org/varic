@@ -19,15 +19,21 @@
 // `connectTo`, whose validOrigin is the boundary and whose NATIVE confirm (Cancel the default)
 // is the only way it takes effect — no page can draw or click that dialog. It is read BEFORE
 // the sign-in gate (a signed-out app must accept it) and needs no window to wait for.
+//
+// AND `github` CARRIES GITHUB'S ANSWER: what github.com sent the browser after Connect GitHub,
+// from the server's /github/app page. It navigates nothing either: lib/githubfinish.js posts it
+// to this app's own server on the session the app holds, and the server completes it only for the
+// account that started it. Four keys, each held to its shape; none of them is ever logged.
 
-// The registered URL scheme, and the verbs it accepts: `varic://open?...` and
-// `varic://connect?server=...`, each with its OWN allowlist — a third verb is added here on
-// purpose, never inherited. The scheme is the LANE's (lib/environments.js `identityFor`:
+// The registered URL scheme, and the verbs it accepts: `varic://open?...`,
+// `varic://connect?server=...` and `varic://github?...`, each with its OWN allowlist — another
+// verb is added here on purpose, never inherited. The scheme is the LANE's (lib/environments.js `identityFor`:
 // `varic`, or `varic-uat` for Varic UAT, which installs beside Varic): main.js passes it in,
 // and electron-builder's `protocols` come from the same row. `varic` is a source run's.
 const SCHEME = 'varic';
 const VERB = 'open';
 const CONNECT = 'connect';
+const GITHUB = 'github';
 
 // The site the extension was on when it asked. A bare scheme + lowercase DNS-shaped host
 // (labels of 1–63 [a-z0-9-], no leading/trailing hyphen, no empty label) + an optional REAL
@@ -61,6 +67,14 @@ const PARAMS = {
   run: (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v),
   section: (v) => /^[a-z][a-z0-9-]{0,40}$/.test(v),
   origin: isOrigin,
+};
+
+// What GitHub puts on its redirect. `state` is the server's signed token, and is required.
+const GITHUB_PARAMS = {
+  state: (v) => /^[A-Za-z0-9_:.=-]{20,2000}$/.test(v),
+  code: (v) => /^[A-Za-z0-9_-]{1,200}$/.test(v),
+  installation_id: (v) => /^\d{1,20}$/.test(v),
+  setup_action: (v) => ['install', 'update', 'request'].includes(v),
 };
 
 // The tabs above that the WORKSPACE has: with no project named they open the workspace shell.
@@ -105,6 +119,21 @@ function connectWorkspace(raw, scheme = SCHEME) {
   const url = linkFor(raw, CONNECT, scheme);
   const named = url ? url.searchParams.getAll('workspace') : [];
   return named.length === 1 && /^[1-9]\d{0,11}$/.test(named[0]) ? Number(named[0]) : null;
+}
+
+/** GitHub's answer in a `varic://github` link, or null when it is not one or any key is not in
+ *  its exact shape: half an answer cannot finish a connection, so nothing is dropped quietly. */
+function parseGithub(raw, scheme = SCHEME) {
+  const url = linkFor(raw, GITHUB, scheme);
+  if (!url) return null;
+  const out = {};
+  for (const [key, check] of Object.entries(GITHUB_PARAMS)) {
+    const named = url.searchParams.getAll(key);
+    if (named.length === 0) continue;
+    if (named.length > 1 || !check(named[0])) return null;
+    out[key] = named[0];
+  }
+  return out.state ? out : null;
 }
 
 /**
@@ -158,9 +187,9 @@ function deepLinkFromArgv(argv, scheme = SCHEME) {
  * `navigate(dest)` must return false when there is no page yet — that is the signal to park
  * the link rather than drop it, and it is the whole reason a cold start works at all.
  */
-function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv = [], execPath = '', defaultApp = false, resolve = (p) => p, scheme = SCHEME }) {
+function installDeepLinks({ app, navigate, showWindow, connect = () => {}, github = () => {}, argv = [], execPath = '', defaultApp = false, resolve = (p) => p, scheme = SCHEME }) {
   let pending = null;
-  let held = null; // a connect link that came before `ready`: there is no dialog to show yet
+  let held = null; // a connect or github link that came before `ready`, as the call to make then
 
   // In DEV the executable is electron itself, so the OS must be given the argv that
   // re-launches THIS project — registering bare execPath would hand every varic:// link
@@ -171,15 +200,21 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
     app.setAsDefaultProtocolClient(scheme);
   }
 
+  const whenReady = (call) => { if (app.isReady()) call(); else held = call; };
+  // A github link brings the window forward itself, once there is something to see: a first
+  // connect goes on to GitHub's install page, and the app jumping in front of it would hide it.
+  const surface = (raw) => { if (!parseGithub(raw, scheme)) showWindow(); };
+
   // `connect` first, and never through `navigate`: that waits for the sign-in, this must not.
   function route(raw) {
     const server = parseConnect(raw, scheme);
     if (server !== null) {
       const workspace = connectWorkspace(raw, scheme);
-      if (app.isReady()) connect(server, workspace);
-      else held = { server, workspace };
+      whenReady(() => connect(server, workspace));
       return;
     }
+    const answer = parseGithub(raw, scheme);
+    if (answer) return void whenReady(() => github(answer));
     const dest = parseDeepLink(raw, scheme);
     if (!dest) return; // not ours, or nothing safe to do — dropped, never guessed at
     if (!navigate(dest)) pending = dest;
@@ -192,14 +227,17 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
   const isPrimary = app.requestSingleInstanceLock();
   if (isPrimary) {
     app.on('second-instance', (_event, nextArgv) => {
-      showWindow();
-      route(deepLinkFromArgv(nextArgv, scheme));
+      const link = deepLinkFromArgv(nextArgv, scheme);
+      surface(link);
+      route(link);
     });
     // Cold start on Windows/Linux: the url is in OUR OWN argv, and there is no event for it.
     // Parked either way: nothing can be navigated or asked before `ready`.
     const first = deepLinkFromArgv(argv, scheme);
     const server = parseConnect(first, scheme);
-    held = server === null ? null : { server, workspace: connectWorkspace(first, scheme) };
+    const answer = parseGithub(first, scheme);
+    if (server !== null) held = () => connect(server, connectWorkspace(first, scheme));
+    else if (answer) held = () => github(answer);
     pending = parseDeepLink(first, scheme);
   }
 
@@ -210,18 +248,18 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
     event.preventDefault();
     // Before `ready` there is no window to surface and BrowserWindow would throw; the
     // parked link is delivered by the caller's did-finish-load instead.
-    if (app.isReady()) showWindow();
+    if (app.isReady()) surface(url);
     route(url);
   });
 
   return {
     isPrimary,
     route,
-    // Once `ready` and the window are up: the connect link that came before them.
+    // Once `ready` and the window are up: the connect or github link that came before them.
     ready() {
-      const link = held;
+      const call = held;
       held = null;
-      if (link) connect(link.server, link.workspace);
+      if (call) call();
     },
     // A switch of server was confirmed: no link meant for this one is delivered.
     dropHeld() {
@@ -243,4 +281,4 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
   };
 }
 
-module.exports = { parseDeepLink, parseConnect, connectWorkspace, deepLinkFromArgv, installDeepLinks, isOrigin, VERB, CONNECT, PARAMS };
+module.exports = { parseDeepLink, parseConnect, parseGithub, connectWorkspace, deepLinkFromArgv, installDeepLinks, isOrigin, VERB, CONNECT, PARAMS };

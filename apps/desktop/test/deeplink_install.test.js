@@ -27,6 +27,7 @@ function harness(opts = {}) {
   const navigated = [];
   const shown = [];
   const connected = [];
+  const answered = [];
   let hasPage = opts.hasPage !== false;
   const links = installDeepLinks({
     app,
@@ -37,9 +38,10 @@ function harness(opts = {}) {
     resolve: (p) => `/resolved${p}`,
     navigate: (dest) => { if (!hasPage) return false; navigated.push(dest); return true; },
     showWindow: () => shown.push(true),
+    github: (answer) => answered.push(answer),
     connect: (server, workspace) => connected.push(workspace ? [server, workspace] : server),
   });
-  return { app, links, navigated, shown, connected, setPage: (v) => { hasPage = v; } };
+  return { app, links, navigated, shown, connected, answered, setPage: (v) => { hasPage = v; } };
 }
 
 // ── registration ─────────────────────────────────────────────────────────────
@@ -192,4 +194,30 @@ test('a confirmed switch drops every held link', () => {
   h.links.ready();
   assert.equal(h.links.drain(), false);
   assert.deepEqual([h.navigated, h.connected], [[], []]);
+});
+
+// ── varic://github ───────────────────────────────────────────────────────────
+
+const STATE = 'eyJ1c2VyX2lkIjo3fQ:1abcDE:sig-nature_0123456789';
+const GITHUB_LINK = `varic://github?code=abc123&state=${encodeURIComponent(STATE)}`;
+
+test('GitHub\u2019s answer is handed over, navigates nothing and does not raise the window', () => {
+  const h = harness();
+  h.app.fire('open-url', { preventDefault() {} }, GITHUB_LINK);
+  h.app.fire('second-instance', {}, ['/path/varic', GITHUB_LINK]);
+  assert.deepEqual(h.answered, [{ state: STATE, code: 'abc123' }, { state: STATE, code: 'abc123' }]);
+  assert.deepEqual(h.navigated, []);
+  assert.equal(h.shown.length, 0, 'the finish decides when there is something to see');
+});
+
+test('one that came before ready, or in a cold start\u2019s argv, waits for ready()', () => {
+  const early = harness({ ready: false });
+  early.app.fire('open-url', { preventDefault() {} }, GITHUB_LINK);
+  const cold = harness({ argv: ['/path/varic', GITHUB_LINK] });
+  for (const h of [early, cold]) {
+    assert.deepEqual(h.answered, []);
+    h.links.ready();
+    h.links.ready();
+    assert.equal(h.answered.length, 1);
+  }
 });

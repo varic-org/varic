@@ -116,6 +116,7 @@ class OAuthStartTests(TestCase):
                 'user_id': self.user.id,
                 'project_id': None,
                 'desktop': False,
+                'handoff': False,
                 'connect_id': body['connect_id'],
                 # The first leg, always. Only the callback mints a chained state.
                 'chained': False,
@@ -216,6 +217,7 @@ class OAuthStartTests(TestCase):
                 'user_id': self.user.id,
                 'project_id': 9,
                 'desktop': True,
+                'handoff': False,
                 'connect_id': body['connect_id'],
                 'chained': False,
             },
