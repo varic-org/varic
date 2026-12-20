@@ -6,7 +6,6 @@
 // run the one list of pairs, services/backend/devtools/shared_rules/same_server.json.
 import { useEffect, useState } from 'react'
 import { endpointService } from '../../../services/endpointService'
-import { hasTeamBridge, teamService } from '../../../services/teamService'
 
 export function serverOf(url: string): string {
   try {
@@ -36,19 +35,14 @@ export function useReplacedServer(workspaceId: number | null | undefined, url: s
 }
 
 /** The server a new project on the workspace's AI would use when it connects none of its own:
- *  the workspace's (`{workspaceId}`: this computer's in the app, the team's on the web), else --
- *  in the app -- the team's, read through the shell. Its host, 'Team server' when the shell keeps
- *  no address, or '' for none. */
+ *  the workspace's. Its host, or '' for none. */
 export function useWorkspaceServer(workspaceId: number | null | undefined): string {
   const [found, setFound] = useState('')
   useEffect(() => {
     if (!workspaceId) { setFound(''); return }
     let live = true
-    const team = () => (hasTeamBridge()
-      ? teamService.server().then(s => (s.data?.connected ? s.data.host || 'Team server' : ''), () => '')
-      : Promise.resolve(''))
     endpointService.get({ workspaceId })
-      .then(s => (s.connected ? s.host || 'connected' : team()), team)
+      .then(s => (s.connected ? s.host || 'connected' : ''), () => '')
       .then(h => { if (live) setFound(h) })
     return () => { live = false }
   }, [workspaceId])

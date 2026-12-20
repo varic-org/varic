@@ -67,10 +67,9 @@ threads = 16
 graceful_timeout = 2
 # No worker timeout. gunicorn's default kills a worker that has not checked in for 30 s, and
 # a laptop asleep for longer than that wakes to exactly that: the master replaces the one
-# worker, and with it go the scheduler, every chat and workflow in flight and the team passes
-# it held in memory (`devtools/team_link.py`). The watchdog buys nothing here: requests run
-# on the threads, so a request that hangs never trips it -- only the whole process standing
-# still does, which on a desktop is sleep.
+# worker, and with it go the scheduler and every chat and workflow in flight. The watchdog
+# buys nothing here: requests run on the threads, so a request that hangs never trips it --
+# only the whole process standing still does, which on a desktop is sleep.
 timeout = 0
 
 # How long a start waits for a server that is already dead to let go of the folder.

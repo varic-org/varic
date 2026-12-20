@@ -116,7 +116,7 @@ export const COPY = {
   } as Record<Access, string>,
   checkFailed: 'Couldn’t ask Anthropic just now — try again.',
   unavailableFallback: 'This project can’t use a Claude subscription.',
-  cloudKeyOnly: 'A cloud project can only use an API key.',
+  cloudKeyOnly: 'A team project can only use an API key.',
   onSubscription: 'This project is set to a Claude subscription.',
   addKeyToSwitch: 'Add an API key to switch.',
   menuLabel: (opt: Access) => `More options for ${COPY.title[opt]}`,

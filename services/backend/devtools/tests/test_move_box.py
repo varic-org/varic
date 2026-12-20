@@ -33,9 +33,7 @@ HEAD = 'a' * 40
 class MoveBoxTestCase(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='owner')
-        self.project = mkproject(
-            owner=self.user, name='acme', github_repo='o/acme', execution_mode='cloud'
-        )
+        self.project = mkproject(owner=self.user, name='acme', github_repo='o/acme')
         give_anthropic(self.project)
         self.old = attach_box(self.project, name='old', disk_free_gb=60, observed_at=timezone.now())
         # The old box has run this project's work, so a copy of its code is there: a purge is

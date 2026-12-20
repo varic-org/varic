@@ -66,7 +66,7 @@ const create = async (h, submitted) => {
   h.tree.handleSubmit(); await h.settle()
   assert.equal(submitted.length, 1, 'Create reached onSubmit')
   const args = submitted[0]
-  return { providerKeys: args[10], aiScope: args[15], workspaceId: args[16] }
+  return { providerKeys: args[9], aiScope: args[14], workspaceId: args[15] }
 }
 
 test('a pasted key and the default answer: the workspace the wizard named', async () => {

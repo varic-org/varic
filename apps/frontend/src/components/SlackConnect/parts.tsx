@@ -1,7 +1,7 @@
 // The small pieces the Slack dialog, the Agents card and the trigger form share.
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, StatusBadge, Text, toaster } from '@varic/ui'
-import { CircleAlert, Cloud, Info, Laptop } from '@varic/ui/icons'
+import { CircleAlert, Info, Laptop, Users } from '@varic/ui/icons'
 import { agentsTriggerService as service } from '../../services/agentsTriggerService'
 import type { SlackScope } from '../../services/agentsTriggerService'
 import { connectionService } from '../../services/connectionService'
@@ -9,7 +9,7 @@ import type { ConnectionScope } from '../../services/connectionService'
 import type { SlackConnection, SlackKind, SlackRefusal } from '../../services/agentsTriggerTypes'
 import { badge } from './model'
 
-export const KindIcon = ({ kind }: { kind: SlackKind }) => (kind === 'cloud' ? <Cloud size={16} /> : <Laptop size={16} />)
+export const KindIcon = ({ kind }: { kind: SlackKind }) => (kind === 'cloud' ? <Users size={16} /> : <Laptop size={16} />)
 
 export function SlackBadge({ status }: { status: SlackConnection | null }) {
   const b = badge(status)

@@ -26,14 +26,14 @@ def slack(request, project_id: int | None = None, workspace_id: int | None = Non
 @router.put('/slack/')
 def connect_slack(request, project_id: int | None = None, workspace_id: int | None = None,
                   data: dict = Body(...)):  # fmt: skip
-    """Connect the workspace's own Slack app: {bot, app, approvers?, cloud_app_id?}, both
+    """Connect the workspace's own Slack app: {bot, app, approvers?}, both
     tokens blank to disconnect. This backend's kind: a server's is the Cloud connection, the
     desktop app's This computer's. A refusal names the part to fix: {detail, code, slack,
     missing}."""
     project, workspace = _scope(request, project_id, workspace_id)
     bot, app = (str(data.get(k) or '').strip() for k in ('bot', 'app'))
     return call(agents_socket.save, project, request.user, bot, app, workspace,
-                data.get('approvers'), str(data.get('cloud_app_id') or ''))  # fmt: skip
+                data.get('approvers'))  # fmt: skip
 
 
 @router.put('/slack/approvers/')

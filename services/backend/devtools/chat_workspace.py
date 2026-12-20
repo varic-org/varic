@@ -12,7 +12,6 @@ from credentials_core import ANTHROPIC
 
 from . import local_box, model_catalog_gen, subscription_llm
 from .credresolve import (
-    TEAM,
     anthropic_key_for,
     holds_any_ai,
     project_holding_ai,
@@ -52,13 +51,12 @@ def resolve_model(model_id, workspace) -> str:
 def holds_subscription(workspace, model) -> bool:
     """On this computer, whether a Claude model's turn spends the workspace's Claude
     subscription (decisions #2: a subscription is the workspace's, as keys are): it holds
-    one and no just-me Anthropic key. Just me before the team, as `model_access_of`: the
-    team's key never outranks a sign-in here; with neither just-me, `claude_key` spends it."""
+    one and no Anthropic key of the workspace's; with a key, `claude_key` spends it."""
     return bool(
         local_box.on_this_computer()
         and model_catalog_gen.dialect_for(model) == 'claude'
         and subscription_token_for(None, workspace=workspace)
-        and resolved_keys(None, workspace=workspace).get(ANTHROPIC, ('', TEAM))[1] == TEAM
+        and ANTHROPIC not in resolved_keys(None, workspace=workspace)
     )
 
 

@@ -74,12 +74,9 @@ function useServerProfile(app, dir) {
   return dir;
 }
 
-// Is `dir` a server's own profile, as `serverDir` names one?
-const isServerDir = (dir) => /-backend-s-(?:[0-9a-f]{12}|none)$/.test(String(dir));
+// This computer's own data, whichever server is chosen: the local backend's database, its sealed
+// install secret, config and downloads. A server switch never moves or reopens it.
+const personalDir = (base) => path.join(base, 'personal');
+const isPersonalDir = (dir) => /-backend[\\/]personal$/.test(String(dir));
 
-// The base dir still holding an app's data from before per-server profiles (its database or its
-// browser profile). Never opened or moved — an upgrade starts fresh — only named in the log, so
-// it can be found.
-const hasOldProfile = (base) => ['backend', 'session'].some((name) => fs.existsSync(path.join(base, name)));
-
-module.exports = { DEFAULT_DEV_DATA_SUFFIX, BACKEND_SUFFIX, devDataSuffix, devDataDir, applyDevProfile, serverDir, useServerProfile, isServerDir, hasOldProfile };
+module.exports = { DEFAULT_DEV_DATA_SUFFIX, BACKEND_SUFFIX, devDataSuffix, devDataDir, applyDevProfile, serverDir, useServerProfile, personalDir, isPersonalDir };

@@ -74,12 +74,12 @@ function fakeSupervisor() {
 
 function makeCtx(overrides = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-django-'));
-  const appDir = path.join(root, 'varic-desktop-dev-backend-s-000000000000');
-  fs.mkdirSync(appDir);
+  const dataDir = path.join(root, 'varic-desktop-dev-backend', 'personal');
+  fs.mkdirSync(dataDir, { recursive: true });
   const ctx = {
     appRoot: path.join(__dirname, '..'),
-    appDir,
-    uiCacheDir: path.join(appDir, 'ui'),
+    dataDir,
+    uiCacheDir: path.join(dataDir, 'ui'),
     apiUrl: 'https://hosted.example.test',
     appVersion: '9.8.7',
     voiceToken: 'voice-BAKED-token',
@@ -92,7 +92,6 @@ function makeCtx(overrides = {}) {
     supervisor: null,
     runtime: { port: null, token: null, baseUrl: null },
     hostToken: HOST_TOKEN,
-    holdingWorkspace: () => 7,
     ...overrides,
   };
   return ctx;

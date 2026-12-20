@@ -90,5 +90,5 @@ export function canTest(url: string): boolean {
  *  or the team's on the Varic server. */
 export function keyHome(scope: EndpointScope, onApp: boolean): string {
   if (typeof scope === 'number') return 'for this project'
-  return onApp && !('team' in scope) ? 'on this computer, for your work here' : 'on the Varic server for the team'
+  return onApp ? 'on this computer, for your work here' : 'on the Varic server for the team'
 }

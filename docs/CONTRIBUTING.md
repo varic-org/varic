@@ -27,7 +27,7 @@ npm ci --prefix apps/extension      # so is the Chrome extension
 npm ci --prefix apps/docs           # and the docs site (only needed to work on the docs)
 pip install -r requirements-dev.txt # ruff, pinned — the pre-commit hook needs it
 
-docker compose up --build           # web stack (browser app, cloud projects); migrations run on boot
+docker compose up --build           # web stack (browser app, team workspaces); migrations run on boot
 docker compose exec backend python manage.py createsuperuser
 # optional: seed .claude/tickets/*.md into a project you already created
 docker compose exec backend python manage.py seed_devtools --project-id <id>
@@ -45,8 +45,9 @@ Two things that catch everyone:
   directory is not equivalent.
 - **The desktop app starts its own backend.** It runs `services/backend` on its desktop
   profile (one SQLite file, no Docker, no Redis). The compose stack is the hosted profile: the
-  browser app, and the server the app signs in to and lists cloud projects from on the `local`
-  lane. The app opens on that sign-in — use the account you made with `createsuperuser` above.
+  browser app, and the server the app signs in to for team workspaces on the `local` lane — use
+  the account you made with `createsuperuser` above. The app itself opens on a personal
+  workspace, no sign-in.
   `dev.sh` runs `docker compose up -d` when that server is not answering
   (`VARIC_DEV_NO_STACK=1` skips it).
 

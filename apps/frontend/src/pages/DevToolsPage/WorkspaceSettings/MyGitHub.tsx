@@ -7,7 +7,6 @@ import { devtoolsService } from '../../../services'
 import type { MyGithub } from '../../../services/devtoolsService/workspacesApi'
 import { PasteLane } from '../../../components/ProviderConnections/Lane'
 import { extractError } from '../../../utils/apiError'
-import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
 import { CARD, Row } from './SettingRow'
 
 export const MY_GITHUB = 'My GitHub on this computer'
@@ -26,12 +25,11 @@ export function MyGitHub({ workspaceId, inline, onChange }: { workspaceId: numbe
   const [error, setError] = useState('')
   /** It could not be read: nothing is known of the token, so nothing is said of it. */
   const [unread, setUnread] = useState('')
-  const epoch = useCloudEpoch()
   const read = () => {
     setUnread('')
     devtoolsService.getMyGithub(workspaceId).then(show).catch(e => setUnread(extractError(e, 'Could not read whether your GitHub is connected.')))
   }
-  useEffect(read, [workspaceId, epoch])
+  useEffect(read, [workspaceId])
   function show(r: MyGithub) { setConnected(r.connected); setUnchecked(r.state === 'unchecked'); setWhy(r.error) }
   const refused = unchecked ? '' : why
   const run = async (call: () => Promise<MyGithub>) => {

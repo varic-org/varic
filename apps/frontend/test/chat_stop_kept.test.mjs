@@ -39,5 +39,4 @@ test('a stored stopped question reopens with the reply that reads Stopped', () =
     /m\.stopped \? \[msg, \{ role: 'assistant', content: '', trace: \{ events: \[\], stopped: true \} \}\] : \[msg\]/)
   const open = read('conversationActions.ts')
   assert.match(open, /loaded\.push\(\.\.\.toClientMessages\(m\)\)/)
-  assert.match(open, /read\.flatMap\(toClientMessages\)/)
 })

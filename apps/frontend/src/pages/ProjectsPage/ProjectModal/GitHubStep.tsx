@@ -74,7 +74,7 @@ export function GitHubStep({
       </Flex>
 
       <Text textStyle="caption" color="fg.muted" mt="8px" lineHeight="1.5">
-        Required: cloud runs work in the repository you choose. Encrypted at rest and used only by your runs.
+        Required: your team’s runs work in the repository you choose. Encrypted at rest and used only by your runs.
       </Text>
       {status.lane && (
         <Text textStyle="caption" color="fg.muted" mt="6px" lineHeight="1.5">{status.lane}</Text>

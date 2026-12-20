@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { Box } from '@varic/ui'
 import { RailButton, RailItem } from './RailButton'
 import { BackIcon } from './tabIcons'
-import { RAIL_FOOTER, railFor } from './tabs'
+import { RAIL_FOOTER, TEAM_ONLY_TABS, railFor } from './tabs'
+import { isAppBackendHost } from '../../utils/runnerStatus'
 import type { Tab } from './tabs'
 
 // The icon rail. Which rail is chosen by whether a project is open: the workspace's (Projects,
@@ -20,7 +21,7 @@ export function Rail({ projectId, active, onSelect, onLeaveProject, onboardingRa
   onboardingRail: ReactNode
   boxDot: { color: string; description: string } | undefined
 }) {
-  const tabs = railFor(projectId)
+  const tabs = railFor(projectId).filter(t => !(isAppBackendHost() && TEAM_ONLY_TABS.includes(t)))
   return (
     <Box
       as="nav"

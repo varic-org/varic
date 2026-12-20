@@ -100,18 +100,6 @@ class TestAutoMint(BoxesTestCase):
         self.assertEqual(WorkerHost.objects.filter(workspace=self.ws).count(), 1)
         self.assertEqual(second.box_id, first.box_id)
 
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # a local project is created on the desktop
-    def test_a_local_project_mints_no_box(self):
-        self.client.force_login(self.owner)
-        r = self.client.post(
-            '/api/devtools/projects/',
-            data={'name': 'loc', 'execution_mode': 'local', 'workspace_id': self.ws.id},
-            content_type='application/json',
-        )
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertFalse(WorkerHost.objects.filter(workspace=self.ws).exists())
-        self.assertIsNone(Project.objects.get(pk=r.json()['id']).box_id)
-
     def test_enqueue_falls_back_to_the_workspace_default_box(self):
         box = boxes.ensure_workspace_box(self.ws)
         boxes.rotate(box)  # a server connected it

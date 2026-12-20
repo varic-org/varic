@@ -212,78 +212,24 @@ def _inferred_providers(project) -> list:
     return [p for p in _catalog.providers() if p in held]
 
 
-# ── The workspace's default on THIS plane ─────────────────────────────────────
-# Work with no harness of its own (a project's, a run's) runs on the workspace's default. On this
-# computer that is, first, MY harness for the hosted workspace the work is for (just me, kept
-# here, never sent), while it can run; else the team's default the pass carries; else the
-# workspace's own row. Hosted: the workspace's own row. ONE place every caller reads it from.
+# ── The workspace's default ───────────────────────────────────────────────────
+# Work with no harness of its own (a project's, a run's) runs on the workspace's default. ONE
+# place every caller reads it from.
 
 
-def _slots(row: dict) -> list:
-    return [
-        m
-        for m in (
-            row.get('worker_model'),
-            row.get('review_model'),
-            *(row.get('agent_models') or {}).values(),
-        )
-        if m
-    ]
-
-
-def runnable(row: dict, project=None, workspace=None) -> bool:
-    """Whether every model `row` names can run here now: its vendor held (a key, a sign-in, the
-    team's), and a model on a server passed Test server on the server that serves it."""
-    from credentials_core.checks import readiness
-
-    from ..credresolve import held_providers, server_for
-
-    slots = _slots(row)
-    held = held_providers(project, workspace=workspace)
-    for model in slots:
-        provider = _catalog.provider_for(model)
-        if provider not in held:
-            return False
-        if provider == _catalog.ENDPOINT_PROVIDER and not readiness.selectable(
-            server_for(project, workspace=workspace, model=model), model
-        ):
-            return False
-    return bool(slots)
-
-
-def mine(workspace, project=None) -> dict:
-    """MY harness for the hosted workspace the work is for, on this computer; {} for none (and
-    always on hosted)."""
-    from .. import this_computer
-    from ..models import WorkspaceCredential
-    from ..team_pass import harness_row
-
-    if workspace is None or not this_computer.desktop():
-        return {}
-    tag = (
-        getattr(project, 'cloud_workspace_id', None) if project is not None else this_computer.tag()
-    )
-    row = (
-        WorkspaceCredential.objects.filter(workspace=workspace, cloud_workspace_id=tag)
-        .select_related('harness')
-        .first()
-    )
-    return harness_row(row.harness) if row is not None and row.harness_id else {}
+def harness_row(h) -> dict:
+    """A harness as the resolver takes it: its id, name, models and switches."""
+    return {
+        'id': h.id, 'name': h.name, 'worker_model': h.worker_model, 'review_model': h.review_model,
+        'worker_effort': h.worker_effort or None, 'review_effort': h.review_effort or None,
+        'premap_enabled': h.premap_enabled, 'arch_review_enabled': h.arch_review_enabled,
+        'agent_models': dict(h.agent_models or {}),
+    }  # fmt: skip
 
 
 def workspace_default(project=None, workspace=None) -> dict | None:
-    """The harness row work with none of its own runs on here (see above), or None."""
-    from ..credresolve.team import team_harness
-    from ..team_pass import harness_row
-
+    """The harness row work with none of its own runs on, or None."""
     workspace = workspace if workspace is not None else getattr(project, 'workspace', None)
-    own = mine(workspace, project)
-    if own and runnable(own, project, workspace):
-        return own
-    team = team_harness(project)
-    if team:
-        return team
     if workspace is not None and workspace.harness_id:
         return harness_row(workspace.harness)
-    # Mine cannot run and nothing else is chosen: still mine, so the refusal names its models.
-    return own or None
+    return None

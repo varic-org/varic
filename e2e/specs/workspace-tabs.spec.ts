@@ -6,7 +6,7 @@ test.describe('WorkspaceTabs', () => {
     tag: ['@regression'],
     annotation: { type: 'case', description: 'WORKSPACE-TABS-NO-BLANK-001' },
   }, async ({ page, goto }) => {
-    // Through Agents, Skills, Integrations, Workers, Projects and Skills again, every look shows
+    // Through Agents, Skills, Integrations, Settings, Projects and Skills again, every look shows
     // the top bar and the workspace rail, and the page left, the new one or a loading skeleton
     // — never an empty content area; the second Skills open shows its list at once.
     const marks: Record<string, ReturnType<typeof page.getByRole>> = {
@@ -14,19 +14,20 @@ test.describe('WorkspaceTabs', () => {
       Agents: page.getByRole('button', { name: 'New agent' }),
       Skills: page.getByRole('button', { name: '+ New' }),
       Integrations: page.getByRole('region', { name: 'Sources' }),
-      Workers: page.getByRole('heading', { level: 2, name: 'Workers' }),
+      Settings: page.getByRole('heading', { level: 2, name: 'AI providers' }),
     }
     const loading = page.getByRole('status', { name: 'Loading', exact: true })
     const chromeDrawn = async () =>
       (await page.getByRole('button', { name: 'Workspace home' }).isVisible()) &&
-      (await page.getByRole('navigation', { name: 'Workspace' }).isVisible())
+      (await page.getByRole('navigation', { name: 'Workspace', exact: true }).isVisible())
 
     await goto('/devtools?tab=chat')
     await page.getByRole('button', { name: 'Workspace home' }).click()
+    const rail = page.getByRole('navigation', { name: 'Workspace', exact: true })
+    await rail.getByRole('button', { name: 'Projects', exact: true }).click()
     await expect(marks.Projects).toBeVisible({ timeout: 15_000 })
-    const rail = page.getByRole('navigation', { name: 'Workspace' })
     let here = 'Projects'
-    for (const to of ['Agents', 'Skills', 'Integrations', 'Workers', 'Projects', 'Skills']) {
+    for (const to of ['Agents', 'Skills', 'Integrations', 'Settings', 'Projects', 'Skills']) {
       const seenSkills = to === 'Skills' && here !== 'Agents'
       await rail.getByRole('button', { name: to, exact: true }).click()
       const deadline = Date.now() + 1_500

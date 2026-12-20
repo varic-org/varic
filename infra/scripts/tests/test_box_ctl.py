@@ -87,7 +87,7 @@ NOT_OURS = (
 CONTAINERS = (
     'aaa varic-setup-12-1759000000\n'
     'bbb varic-agent-4-9\n'
-    'ccc varic-relay\n'
+    'ccc varic-relay-0123456789\n'
     'ddd varic-backend-1\n'
     'eee varic-db-1\n'
     'fff postgres\n'
@@ -398,10 +398,11 @@ class InStepWithTheInstaller(unittest.TestCase):
     def test_the_container_rule_is_the_agents_own(self):
         work = (ROOT / 'services/host_agent/work.py').read_text()
         self.assertIn(
-            r"r'^varic-(setup-\d+-\d+|setup-p[a-z0-9-]+-w\d+|agent-.+|relay|relay-net)$'", work
+            r"r'^varic-(setup-\d+-\d+|setup-p[a-z0-9-]+-w\d+|agent-.+|relay(-net)?(-[0-9a-f]{10})?)$'",
+            work,
         )
         self.assertIn(
-            "BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|setup-p[a-z0-9-]+-w[0-9]+|agent-.+|relay|relay-net)$'",
+            "BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|setup-p[a-z0-9-]+-w[0-9]+|agent-.+|relay(-net)?(-[0-9a-f]{10})?)$'",
             SCRIPT.read_text(),
         )
 

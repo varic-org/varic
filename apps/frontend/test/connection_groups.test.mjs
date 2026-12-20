@@ -117,24 +117,14 @@ test('the word between the door and Browse is copy, not markup, and only Sources
   }
 })
 
-// ── a door renders only where the executing plane can use what it adds ────────────
+// ── a door renders only where the workspace can use what it adds ──────────────────
 
-test('a CLOUD project gets both doors', () => {
-  assert.deepEqual(G.doorsFor('cloud'), { varic: 'none', sources: 'door', data: 'door' })
-})
-
-test('a LOCAL project gets both doors too — the database executor runs on both planes', () => {
-  // `integrations.database` drives Postgres under the cloud's run_builder AND the local orchestrator
-  // (workflow_nodes_database.py), so a row saved here is a row a step can run.
-  assert.deepEqual(G.doorsFor('local'), { varic: 'none', sources: 'door', data: 'door' })
+test('both kinds of workspace get both doors — the database executor runs on both', () => {
+  assert.deepEqual(G.DOORS, { varic: 'none', sources: 'door', data: 'door' })
 })
 
 test('no group has a sentence saying its door is on another plane — there is no such plane', () => {
   for (const g of G.GROUP_ORDER) assert.ok(!('elsewhere' in G.GROUP_COPY[g]), g)
-})
-
-test('until the project has answered, nothing is promised', () => {
-  assert.deepEqual(G.doorsFor(''), { varic: 'none', sources: 'none', data: 'none' })
 })
 
 // ── rule 1: an address makes a source, whatever the card ──────────────────────────

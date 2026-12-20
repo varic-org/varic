@@ -26,7 +26,7 @@ What this file drives, against the real stack and the built SPA:
     preset composed is proven ON THE WIRE — the request body is captured with Playwright,
     because the secret is never readable back through the API;
   - `Start blank instead` on a preset form is today's blank form: headers box, no token;
-  - on a LOCAL project — which the harness project is — `Add database` opens a form titled
+  - in a personal workspace — which the harness is — `Add database` opens a form titled
     after the door, saying what a database is, with an Engine dropdown above the fields —
     the design system's, never a native `<select>` — a database can be any of Postgres,
     MySQL and many more — that offers exactly the engines this plane's registry serves
@@ -309,10 +309,7 @@ class IntegrationsTest(IntegrationsCase):
         self.expect(self.section('sources').get_by_text('No MCP servers yet.')).to_have_count(0)
 
     def test_a_local_project_adds_a_database_and_the_row_lands_under_data(self):
-        project = harness.api_get(S['port'], f'/api/devtools/projects/{S["pid"]}/')
-        self.assertEqual(project.get('execution_mode'), 'local', project)
         data = self.section('data')
-        self.expect(data.get_by_text('Query nodes run on cloud projects only.')).to_have_count(0)
         self.expect(data.get_by_text('No databases yet.')).to_be_visible()
         data.get_by_role('button', name='Add database').click()
         dialog = self.page.get_by_role('dialog')

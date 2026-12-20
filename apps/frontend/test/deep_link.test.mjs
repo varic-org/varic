@@ -26,7 +26,7 @@ const load = async (src, name) => {
   return import(file)
 }
 
-const { projectsRedirectUrl, openProjectUrl, projectsListWithoutTwin, hasTwinAsk } =
+const { projectsRedirectUrl, openProjectUrl } =
   await load('../src/utils/deepLink.ts', 'deepLink.mjs')
 const { resolveSection, navLists } =
   await load('../src/pages/DevToolsPage/SettingsTab/options.ts', 'options.mjs')
@@ -97,45 +97,25 @@ test('an origin with no tab is not an ask for anything and is dropped', () => {
   assert.equal(openProjectUrl(3, '?section=siteorigins&origin=https%3A%2F%2Fa.b'), '/devtools?project_id=3')
 })
 
-// ─── a `twin` ask carries its run to the projects list, which says so and drops both ───
+// ─── a `run` is never carried: it names a run in a project nobody picked ───
 
-test('a twin ask carries its run to the projects list', () => {
-  // Emitted in CARRIED order, not the link's.
-  assert.equal(
-    projectsRedirectUrl('?tab=workflows&run=42&twin=33'),
-    '/devtools/projects?tab=workflows&twin=33&run=42',
-  )
-})
-
-test('a run with no twin is still dropped — it names a run in a project nobody picked', () => {
+test('a run is dropped — it names a run in a project nobody picked', () => {
   assert.equal(projectsRedirectUrl('?tab=workflows&run=42'), '/devtools/projects?tab=workflows')
   assert.equal(openProjectUrl(3, '?tab=workflows&run=42'), '/devtools?project_id=3&tab=workflows')
 })
 
-test('a hand-picked project never inherits the twin or its cloud run from the list', () => {
-  // The list carries both only to say so; a card click is a different project by
-  // definition, and DevToolsPage does read `run` — so the pick drops them and keeps the rest.
+test('a hand-picked project never inherits a run from the list', () => {
+  // A card click is a different project by definition, and DevToolsPage does read `run` —
+  // so the pick drops it and keeps the rest.
   assert.equal(
-    openProjectUrl(3, '?tab=workflows&run=42&twin=33'),
-    '/devtools?project_id=3&tab=workflows',
-  )
-  assert.equal(
-    openProjectUrl(3, '?tab=settings&section=siteorigins&twin=33&run=42'),
+    openProjectUrl(3, '?tab=settings&section=siteorigins&run=42'),
     '/devtools?project_id=3&tab=settings&section=siteorigins',
   )
 })
 
-test('the list url after the notice keeps the ask minus the twin and its run', () => {
-  assert.equal(
-    projectsListWithoutTwin('?tab=workflows&run=42&twin=33'),
-    '/devtools/projects?tab=workflows',
-  )
-  assert.equal(projectsListWithoutTwin('?twin=33&run=42'), '/devtools/projects')
-})
-
-test('a twin with no tab is not an ask for anything and is dropped, run with it', () => {
-  assert.equal(projectsRedirectUrl('?twin=33&run=42'), '/devtools/projects')
-  assert.equal(openProjectUrl(3, '?twin=33&run=42'), '/devtools?project_id=3')
+test('a run with no tab is not an ask for anything and is dropped', () => {
+  assert.equal(projectsRedirectUrl('?run=42'), '/devtools/projects')
+  assert.equal(openProjectUrl(3, '?run=42'), '/devtools?project_id=3')
 })
 
 // ─── the section the link asked for is resolved honestly ────────────────────────
@@ -186,14 +166,4 @@ test('All boxes is the deployment-wide staff view: listed only when the deployme
   assert.equal(navLists('workers', { ...ctx, fleet: false }), false)
   assert.equal(navLists('workers', { ...ctx, fleet: true }), true)
   assert.equal(navLists('workers', { ...ctx, hasDeployment: false, fleet: true }), false)
-})
-
-test('hasTwinAsk: a positive-int twin beside a tab, and nothing else', () => {
-  assert.equal(hasTwinAsk('?twin=33&tab=workflows&run=42'), true)
-  assert.equal(hasTwinAsk('?twin=33&tab=integrations&section=github'), true)
-  assert.equal(hasTwinAsk('?twin=33'), false, 'no destination, no ask')
-  assert.equal(hasTwinAsk('?tab=workflows'), false)
-  for (const bad of ['0', '-1', 'abc', '03', '1.5', '']) {
-    assert.equal(hasTwinAsk(`?twin=${bad}&tab=workflows`), false, bad)
-  }
 })

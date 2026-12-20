@@ -5,8 +5,6 @@ closed (`devtools.agents_triggers.tick`, beat row 0141), and Slack — a channel
 
 from celery import shared_task
 
-from .. import this_computer
-
 
 @shared_task(name='devtools.tasks.fire_agent_schedules')
 def fire_agent_schedules():
@@ -22,9 +20,8 @@ def post_agent_reply(turn_id):
     from ..models import AgentTurn
 
     turn = AgentTurn.objects.select_related('agent__project').filter(pk=turn_id).first()
-    if turn is not None and this_computer.may_run(turn.agent):
-        with this_computer.acting_for(turn.agent):  # its workspace's Slack, not the viewed one's
-            reply(turn)
+    if turn is not None:
+        reply(turn)
 
 
 @shared_task(name='devtools.tasks.drain_agent_events')

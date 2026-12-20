@@ -3,8 +3,6 @@ from django.db import models
 
 from core.models import TimestampedModel
 
-from ... import this_computer
-
 
 class WorkspaceModelUse(TimestampedModel):
     """A model the workspace ran work on, of a provider whose models are typed and looked up
@@ -12,13 +10,9 @@ class WorkspaceModelUse(TimestampedModel):
     succeeded, never on a pick (`model_use.record_use`), so a typo never enters.
 
     `model` is the provider's own id (`anthropic/claude-sonnet-4.5`), its namespace prefix
-    off. On this computer the rows are the hosted workspace's that was active when the work
-    ran (`this_computer`), like its just-me keys."""
+    off."""
 
     workspace = models.ForeignKey('Workspace', on_delete=models.CASCADE, related_name='+')
-    cloud_workspace_id = models.PositiveBigIntegerField(
-        null=True, blank=True, db_index=True, default=this_computer.tag
-    )
     provider = models.CharField(max_length=60)
     model = models.CharField(max_length=200)
     last_used_at = models.DateTimeField()
@@ -30,14 +24,7 @@ class WorkspaceModelUse(TimestampedModel):
         ordering = ['-last_used_at', '-id']
         constraints = [
             models.UniqueConstraint(
-                fields=['workspace', 'provider', 'model'],
-                condition=models.Q(cloud_workspace_id__isnull=True),
-                name='one_model_use_per_workspace',
-            ),
-            models.UniqueConstraint(
-                fields=['workspace', 'cloud_workspace_id', 'provider', 'model'],
-                condition=models.Q(cloud_workspace_id__isnull=False),
-                name='one_model_use_per_cloud_workspace',
+                fields=['workspace', 'provider', 'model'], name='one_model_use_per_workspace'
             ),
         ]
 

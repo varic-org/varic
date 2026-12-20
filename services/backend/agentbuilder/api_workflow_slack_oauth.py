@@ -14,14 +14,12 @@ reaches the real call site.
 
 import logging
 
-from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from credentials_core import Verdict, row_state, stamps, usable
-from devtools import this_computer
-from devtools.connection_scope import mode_of
 from devtools.credresolve.store import scope_q
+from devtools.local_box import plane
 from devtools.models import Project, Workspace, WorkspaceMembership
 
 from .api_workflow_ns import aw
@@ -161,13 +159,13 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
     # slot is an AUTHORIZATION, and a grant Slack has already ended authorizes nothing.
     # `_resolve_slack_connection` skips those rows too, so one cannot make the live one
     # look ambiguous either.
-    mode = mode_of(None)
+    mode = plane()
     if team_id and any(
         usable(row_state(c.public_config, 'slack', mode))
-        # Every other workspace's row: on the desktop, another hosted workspace's too.
+        # Every other workspace's row.
         for c in Connection.objects.filter(
             integration='slack', public_config__team_id=team_id
-        ).exclude(Q(workspace=workspace) & this_computer.scope_q())
+        ).exclude(workspace=workspace)
     ):
         return _back('error', 'team_bound_elsewhere')
 

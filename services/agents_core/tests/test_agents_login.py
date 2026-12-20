@@ -8,7 +8,7 @@ openai SDK, which appends only `/chat/completions`. Proved live against pi 1.0.2
 stub on 2026-10-18: before this, pi dialled `host/chat/completions` and the listing
 `host/models`, both 404 on Ollama, vLLM and LM Studio.
 
-A login can also be pointed at another address than its vendor's (`FromKey`): a team pass is
+A login can also be pointed at another address than its vendor's (`FromKey`): a job token is
 spent at Varic's model proxy, never at the vendor, sandboxed or not.
 """
 
@@ -99,14 +99,14 @@ class FromKey(unittest.TestCase):
         )
 
     def test_claude_is_pointed_at_the_proxy(self):
-        got = login.from_key('anthropic', 'vmp_x', f'{PROXY}/anthropic')
+        got = login.from_key('anthropic', 'vjt_x', f'{PROXY}/anthropic')
         self.assertEqual(got.env['ANTHROPIC_BASE_URL'], f'{PROXY}/anthropic')
         self.assertEqual(got.base_url, f'{PROXY}/anthropic')
 
     def test_pi_vendors_are_pointed_at_the_proxy_through_models_json(self):
         for provider in ('google', 'openrouter'):
             with self.subTest(provider=provider):
-                got = login.from_key(provider, 'vmp_x', f'{PROXY}/{provider}')
+                got = login.from_key(provider, 'vjt_x', f'{PROXY}/{provider}')
                 entry = json.loads(got.files['models.json'])['providers'][provider]
                 self.assertEqual(entry, {'baseUrl': f'{PROXY}/{provider}'})
 
@@ -114,7 +114,7 @@ class FromKey(unittest.TestCase):
         for provider in ('anthropic', 'openai', 'google', 'openrouter'):
             with self.subTest(provider=provider):
                 upstream, _, _ = sandbox._plan(
-                    login.from_key(provider, 'vmp_x', f'{PROXY}/{provider}')
+                    login.from_key(provider, 'vjt_x', f'{PROXY}/{provider}')
                 )
                 self.assertEqual(upstream, f'{PROXY}/{provider}')
         upstream, _, _ = sandbox._plan(login.from_key('anthropic', 'sk-ant'))
@@ -124,11 +124,11 @@ class FromKey(unittest.TestCase):
         agent = {'model': '', 'instructions': '', 'tools': ['read']}
         with tempfile.TemporaryDirectory() as home:
             args, env = Codex(['codex']).spawn_args(
-                agent, login.from_key('openai', 'vmp_x', f'{PROXY}/openai/v1'), home
+                agent, login.from_key('openai', 'vjt_x', f'{PROXY}/openai/v1'), home
             )
             plain, _ = Codex(['codex']).spawn_args(agent, login.from_key('openai', 'sk-oai'), home)
         self.assertIn(f'model_providers.varic.base_url="{PROXY}/openai/v1"', args)
-        self.assertEqual(env['VARIC_TURN_TOKEN'], 'vmp_x')
+        self.assertEqual(env['VARIC_TURN_TOKEN'], 'vjt_x')
         self.assertFalse(any('model_providers.varic' in a for a in plain))
 
 

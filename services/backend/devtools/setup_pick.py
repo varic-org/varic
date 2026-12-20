@@ -52,23 +52,20 @@ def runnable(project) -> list:
 
 def options(request, project) -> tuple[list, list]:
     """`(rows this plane can run, providers whose credential is there)`."""
-    from . import this_computer
-
     can = runnable(project)
     offered, ok = [], {}
-    with this_computer.acting_for(project):
-        for p in can:
-            if not setup_models.is_server(p):
-                ok[p] = not setup_models.runs_on(project, p, '')
-        for row in _rows(request, project):
-            provider = row['provider']
-            if provider not in can:
+    for p in can:
+        if not setup_models.is_server(p):
+            ok[p] = not setup_models.runs_on(project, p, '')
+    for row in _rows(request, project):
+        provider = row['provider']
+        if provider not in can:
+            continue
+        if setup_models.is_server(provider):
+            if setup_models.runs_on(project, provider, row['id']):
                 continue
-            if setup_models.is_server(provider):
-                if setup_models.runs_on(project, provider, row['id']):
-                    continue
-                ok[provider] = True
-            offered.append(row)
+            ok[provider] = True
+        offered.append(row)
     return offered, sorted(p for p, yes in ok.items() if yes)
 
 
@@ -86,12 +83,9 @@ def _takes(project, value: str, rows: list) -> bool:
 def block(request, project) -> dict:
     """The `setup_model` half of `/setup/status/`: `picked` is the model setup runs on, the
     default included; '' only when the project names no AI and nothing was picked."""
-    from . import this_computer
-
     models, connected = options(request, project)
     chosen = setup_models.models_for(project)
-    with this_computer.acting_for(project):
-        lacks = setup_models.runs_on(project, chosen['provider'], chosen['model'])
+    lacks = setup_models.runs_on(project, chosen['provider'], chosen['model'])
     return {
         'picked': chosen['model'],
         'models': models,
@@ -104,13 +98,10 @@ def block(request, project) -> dict:
 def missing(project) -> str:
     """What the stored pick lacks here, '' with none or nothing missing: the checklist's word.
     An unstored default is judged by the checks it always was."""
-    from . import this_computer
-
     pick = setup_models.picked(project)
     if not pick:
         return ''
-    with this_computer.acting_for(project):
-        return setup_models.runs_on(project, setup_models.provider_of(project), pick)
+    return setup_models.runs_on(project, setup_models.provider_of(project), pick)
 
 
 def live(project) -> bool:

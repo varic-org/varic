@@ -1,5 +1,6 @@
 // App-level config (`<appDir>/config.json`). Projects, credentials and everything else live
-// in the backend's database; what is left here is the debug toggle.
+// in the backend's database; what is left here is the debug toggle and what this computer
+// remembers of the invitations to bring a team (`teamNudge`).
 const fs = require('fs');
 const path = require('path');
 
@@ -16,10 +17,9 @@ function loadConfig(dir) {
   return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(p, 'utf8')) };
 }
 
-// Persist the debug flag, preserving every other field. Works with no prior config.
-// Takes effect on the NEXT (re)start: the runners are spawned with VARIC_DEBUG=1.
-function setDebug(dir, enabled) {
-  const merged = { ...(loadConfig(dir) || DEFAULTS), debug: !!enabled };
+// Persist `fields`, preserving every other one. Works with no prior config.
+function save(dir, fields) {
+  const merged = { ...(loadConfig(dir) || DEFAULTS), ...fields };
   fs.mkdirSync(dir, { recursive: true });
   const p = configPath(dir);
   const tmp = p + '.tmp';
@@ -28,4 +28,15 @@ function setDebug(dir, enabled) {
   return merged;
 }
 
-module.exports = { configPath, loadConfig, setDebug, DEFAULTS };
+// Takes effect on the NEXT (re)start: the runners are spawned with VARIC_DEBUG=1.
+const setDebug = (dir, enabled) => save(dir, { debug: !!enabled });
+
+// The page's own record (components/TeamNudge/schedule.ts): its known fields, of their types.
+const NUDGE = { first: 'number', shown: 'number', closed: 'number', later: 'number', never: 'boolean', joined: 'boolean' };
+function setTeamNudge(dir, state) {
+  const given = state && typeof state === 'object' ? state : {};
+  const teamNudge = Object.fromEntries(Object.entries(NUDGE).filter(([k, type]) => typeof given[k] === type).map(([k]) => [k, given[k]]));
+  return save(dir, { teamNudge });
+}
+
+module.exports = { configPath, loadConfig, setDebug, setTeamNudge, DEFAULTS };

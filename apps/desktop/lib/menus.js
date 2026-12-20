@@ -55,7 +55,7 @@ function buildTrayMenu(ctx) {
 // Apply a colour theme: persist it (lib/theme.js), push it to every open window,
 // and rebuild the app menu so the radio ticks move to the new choice.
 function setTheme(ctx, palette) {
-  const res = theme.writeTheme(ctx.appDir, palette);
+  const res = theme.writeTheme(ctx.dataDir, palette);
   // A theme that fails to persist still applies for this session — worth a log
   // line, never worth failing the click.
   if (!res.ok) ctx.log({ stream: 'stderr', line: `theme: could not persist choice (${res.error})` });
@@ -112,7 +112,7 @@ function buildAppMenu(ctx) {
           submenu: theme.THEMES.map((t) => ({
             label: t.label,
             type: 'radio',
-            checked: theme.readTheme(ctx.appDir) === t.id,
+            checked: theme.readTheme(ctx.dataDir) === t.id,
             click: () => setTheme(ctx, t.id),
           })),
         },

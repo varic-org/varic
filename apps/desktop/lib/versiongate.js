@@ -86,7 +86,7 @@ function blockUrl(o) {
   const esc = escapeHtml;
   const btn = (id, label, primary) => `<button type="button" id="${id}"${primary ? ' class="go" autofocus' : ''} onclick="ask('${id}')">${esc(label)}</button>`;
   const row = btn(t.primary[0], t.primary[1], true) + (t.secondary ? btn(t.secondary[0], t.secondary[1], false) : '')
-    + (o.locked ? '' : btn('open', 'Change server…', false));
+    + (o.locked ? '' : btn('open', 'Change server…', false)) + btn('personal', 'Use this computer', false);
   const html = `<!doctype html><html lang="en"><meta charset="utf-8">${CSP}<title>Varic</title><style>
 html,body{margin:0;height:100%}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;font:15px/1.5 -apple-system,system-ui,sans-serif;background:${c.bg};color:${c.fg};-webkit-app-region:drag}

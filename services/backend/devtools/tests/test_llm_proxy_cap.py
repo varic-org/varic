@@ -7,8 +7,8 @@
   * an OpenAI Responses stream that ends `incomplete` or `failed` has its usage read;
   * a free count call stays free;
   * a stream the job left early counts its output at no less than its bytes;
-  * a member's live passes share one open-stream count, and an open a crashed boxlink never
-    closed is forgotten at its own expiry, however busy the slot stays since.
+  * an open a crashed boxlink never closed is forgotten at its own expiry, however busy the
+    slot stays since.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_llm_proxy_cap
@@ -25,12 +25,12 @@ from devtools import llm_tokens
 from devtools.models import LlmProxyUsage
 
 from .test_llm_proxy import json_reply
-from .test_llm_proxy_member import VENDORS, MemberPassTestCase
+from .test_llm_proxy_vendors import WorkspaceJobTestCase
 
 STREAMED = '/llm/google/v1beta/models/gemini-2.5-flash:streamGenerateContent'
 
 
-class TheCapCountsEveryCall(MemberPassTestCase):
+class TheCapCountsEveryCall(WorkspaceJobTestCase):
     def google(self, path=STREAMED, body=b'{"contents": []}'):
         got = self.http.post(path, headers={'x-goog-api-key': self.token}, content=body)
         self.assertEqual(got.status_code, 200, got.content)
@@ -58,22 +58,16 @@ class TheCapCountsEveryCall(MemberPassTestCase):
         row = self.google(path=STREAMED.replace('streamGenerateContent', 'countTokens'))
         self.assertEqual(llm_proxy._spent(row.token), 0)
 
-    def test_a_members_passes_share_one_open_stream_count(self):
-        second = llm_tokens.mint_member(self.user, self.ws, VENDORS)
-        key = llm_limits.STREAMS.format(llm_tokens.bucket_key(llm_tokens.resolve(second)))
-        self.redis.fill(key, llm_limits.STREAMS_PER_MEMBER)
-        self.assertEqual(self.messages().status_code, 429)
-
     def test_a_leaked_open_expires_on_its_own_however_busy_the_slot_stays(self):
         import time
 
-        key = llm_limits.STREAMS.format(llm_tokens.bucket_key(llm_tokens.resolve(self.token)))
-        self.redis.fill(key, llm_limits.STREAMS_PER_MEMBER, expires=time.time() - 1)  # leaked
+        key = llm_limits.STREAMS.format(llm_tokens.resolve(self.token).id)
+        self.redis.fill(key, llm_limits.STREAMS_PER_TOKEN, expires=time.time() - 1)  # leaked
         self.assertEqual(self.messages().status_code, 200)
         self.assertEqual(self.redis.open(key), 0, 'the finished call gave its own slot back')
 
 
-class ACutStreamCountsItsBytes(MemberPassTestCase):
+class ACutStreamCountsItsBytes(WorkspaceJobTestCase):
     def test_output_is_at_least_the_bytes_sent(self):
         u = {'model': 'claude-haiku-5-5', 'input_tokens': 10, 'output_tokens': 1,
              'cache_read_tokens': 0, 'cache_write_tokens': 0}  # fmt: skip

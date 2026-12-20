@@ -316,18 +316,6 @@ describe('the way back to the build', () => {
     // looks like it worked.
     expect(linkFor('http://localhost:5175', session())).toBeNull()
   })
-
-  it('keys a LOCAL-plane build by its cloud twin — never project_id', () => {
-    // The poll's project_id is the CLOUD twin's id. Desktop ids and cloud ids both count
-    // from 1, so `project_id=33` would open whichever desktop project happens to be #33;
-    // `twin=33` is what the desktop resolves to the local project.
-    expect(linkFor('http://localhost:5175', session({ project_id: 33, run_id: 42, local: true }))).toBe(
-      'http://localhost:5175/open?twin=33&tab=workflows&run=42',
-    )
-    expect(linkFor('http://localhost:5175', session({ project_id: 33, local: true }))).toBe(
-      'http://localhost:5175/open?twin=33&tab=workflows',
-    )
-  })
 })
 
 describe('the list itself', () => {

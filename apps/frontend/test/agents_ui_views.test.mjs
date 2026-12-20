@@ -82,7 +82,7 @@ test('many agents scroll inside the rail instead of squeezing', async () => {
   const { AgentList } = await load(`${DIR}AgentList.tsx`, shared())
   const agents = Array.from({ length: 12 }, (_, i) => agent({ id: i + 1, name: `Agent ${i + 1}` }))
   const tree = mount(AgentList, { agents, agentTriggers: [], selectedId: null, loading: false, connections: false, onConnections() {}, triggerCount: 0,
-    triggerTotal: 0, failed: false, triggers: false, onTriggers() {}, onSelect() {}, onNew() {}, own: 'computer' }).tree
+    triggerTotal: 0, failed: false, triggers: false, onTriggers() {}, onSelect() {}, onNew() {} }).tree
   const list = [...walk(tree)].find(n => n.props.overflowY === 'auto')
   assert.equal(all(list, 'AgentRailRow').length, 12)
   assert.notEqual(list.props.minH, '0', 'a list with no floor gets no height when the rail is short')
@@ -341,11 +341,11 @@ test('a Pi agent gets a model to start with and no Provider default', async () =
   assert.equal(h.tree.inherit, undefined)
 })
 
-test('the built-in General agent sits in the "Runs on this computer" group, first', async () => {
+test('the built-in General agent sits first in the list', async () => {
   const { AgentList } = await load(`${DIR}AgentList.tsx`, shared())
   const agents = [agent({ id: 2, name: 'Notes' }), agent({ id: 1, name: 'General' })]
   const tree = mount(AgentList, { agents, selectedId: null, loading: false, connections: false, onConnections() {}, triggerCount: 0,
-    triggerTotal: 0, failed: false, triggers: false, onTriggers() {}, onSelect() {}, onNew() {}, own: 'computer' }).tree
+    triggerTotal: 0, failed: false, triggers: false, onTriggers() {}, onSelect() {}, onNew() {} }).tree
   const list = [...walk(tree)].find(n => n.props.overflowY === 'auto')
   assert.deepEqual(all(list, 'AgentRailRow').map(r => r.props.agent.name), ['General', 'Notes'])
 })

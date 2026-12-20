@@ -44,6 +44,6 @@ export const listMismatches = (workers: NetworkWorker[]) =>
 
 export const exceptText = (except: string[]) => (except.length ? `except ${except.join(', ')}` : '')
 
-export const NONE_SET = 'None set. Cloud projects reach public addresses only.'
+export const NONE_SET = 'None set. Projects reach public addresses only.'
 export const SET_HERE = "Set in the server's config. Change it there and restart both servers."
 export const NO_WORKER = 'No worker connected yet.'

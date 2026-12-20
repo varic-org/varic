@@ -160,7 +160,7 @@ process.resourcesPath = process.resourcesPath || '/Resources'; // a packaged ctx
 function ipcCall(ctx, args, env = {}) {
   const calls = [];
   const install = async (opts) => { calls.push(opts); return { ok: true, dir: 'x', reason: 'installed' }; };
-  return ipcHosted.installHosted({ appRoot: __dirname, appDir: '/data/app', server: { releasesBase: 'https://feed.example/' }, ...ctx }, args, env, install)
+  return ipcHosted.installHosted({ appRoot: __dirname, dataDir: '/data/app', server: { releasesBase: 'https://feed.example/' }, ...ctx }, args, env, install)
     .then((res) => ({ res, calls }));
 }
 

@@ -32,11 +32,16 @@ const TITLE_BAR_CSS = `
           -webkit-app-region: no-drag;
         }
         /* A drag region belongs to the WINDOW: the root above would swallow real clicks on the
-           "Change server" strip laid over the sign-in's bottom edge (lib/serverchoose.js STRIP,
-           its own view, unreachable from here). A hole the strip's size, plus a margin. */
+           shell's own views over the sign-in, unreachable from here (lib/serverchoose.js): the
+           "Change server" strip on the bottom edge (STRIP) and Back, top left (BACK). Two holes
+           their size, plus a margin. */
         #root:not(:has(nav))::after {
           content: ''; position: fixed; left: 50%; bottom: 0; width: 400px; height: 48px;
           transform: translateX(-50%); pointer-events: none; -webkit-app-region: no-drag;
+        }
+        #root:not(:has(nav))::before {
+          content: ''; position: fixed; left: 12px; top: 40px; width: 96px; height: 44px;
+          pointer-events: none; -webkit-app-region: no-drag;
         }
       `;
 

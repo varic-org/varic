@@ -99,7 +99,7 @@ class FakeRedis:
 class LlmProxyTestCase(TransactionTestCase):
     def setUp(self):
         user = User.objects.create(username='dev')
-        self.project = mkproject(owner=user, name='acme', execution_mode='cloud')
+        self.project = mkproject(owner=user, name='acme')
         give_anthropic(self.project, key='sk-ant-real')
         cred = ProjectCredential.objects.create(project=self.project)
         cred.extra_provider_keys = {'openai': 'sk-openai-real'}

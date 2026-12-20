@@ -10,32 +10,27 @@ export const KINDS: Record<SlackKind, {
   /** The Agents card's line when this is the only kind shown. */
   usedBy: string
 }> = {
-  cloud: { name: 'Cloud', forLine: 'For your team · always on · used by Cloud agents',
-    lives: 'On cloud Varic · always on', serves: 'Cloud agents', handle: 'varic',
-    ownButton: 'Use your own Slack app', usedBy: 'Cloud agents use this connection.' },
+  cloud: { name: 'Team', forLine: 'For your team · always on · used by Team agents',
+    lives: 'On the Varic server · always on', serves: 'Team agents', handle: 'varic',
+    ownButton: 'Use your own Slack app', usedBy: 'Your team’s agents use this connection.' },
   computer: { name: 'This computer', forLine: 'Only you · used by This computer agents',
     lives: 'In the Varic app on this computer', serves: 'This computer agents', handle: 'varic-local',
     ownButton: 'Set up your own Slack app', usedBy: 'Agents that run on this computer use this connection.' },
 }
 export const OPEN_NOTE = 'Works only while this app is open on this computer.'
+export const OWN_APP_NOTE = 'Make a new Slack app for this computer. If your team’s Varic already uses the app, each would miss some messages.'
 export const WEB_NOTE = 'Slack for just your computer is set up in the Varic desktop app.'
-export const UPDATE_NOTE = 'Update the Varic app to set up Slack for just this computer.'
 export const SUB = 'Mention the Varic bot in Slack to start an agent.'
 export const SLACK_APPS = 'https://api.slack.com/apps'
 
-/** Where the page is drawn decides which kinds it manages. A server's page (the web, or the
- *  desktop's view of the server) manages Cloud; the desktop app's own page, This computer. The
- *  other kind, where the app has one, is shown with a door to the page that manages it. */
+/** Where the page is drawn decides the one kind it manages: a server's page (the web, or the
+ *  desktop's team page) manages Team; the desktop app's own page, This computer. Each workspace
+ *  is one place, so the other kind is never shown. */
 export type Place = 'web' | 'cloudWindow' | 'desktop'
 export type Shown = { kind: SlackKind; manage: boolean }
-/** `handsBack`: the desktop shell opens This computer's page from its hosted view (an older
- *  shell does not, and its hosted page then offers no door it would not open). */
-export function kindsFor(place: Place, signedIn = false, handsBack = true): { shown: Shown[]; note: string } {
-  const cloud: Shown = { kind: 'cloud', manage: place !== 'desktop' }
-  if (place === 'web') return { shown: [cloud], note: WEB_NOTE }
-  if (place === 'cloudWindow') return handsBack
-    ? { shown: [cloud, { kind: 'computer', manage: false }], note: '' } : { shown: [cloud], note: UPDATE_NOTE }
-  return { shown: [...(signedIn ? [cloud] : []), { kind: 'computer', manage: true }], note: '' }
+export function kindsFor(place: Place): { shown: Shown[]; note: string } {
+  if (place === 'desktop') return { shown: [{ kind: 'computer', manage: true }], note: '' }
+  return { shown: [{ kind: 'cloud', manage: true }], note: place === 'web' ? WEB_NOTE : '' }
 }
 
 // ── token checks, while pasting ───────────────────────────────────────────────────
@@ -123,14 +118,14 @@ export type TriggerUse = { tone: 'ok' | 'warn' | 'bad'; title: string; sub: stri
 export function triggerUse(kind: SlackKind, s: SlackConnection | null): TriggerUse {
   if (!s?.connected) return {
     tone: 'warn',
-    title: `No Slack connection for ${kind === 'computer' ? 'this computer' : 'the cloud'} yet`,
-    sub: kind === 'computer' ? 'This agent runs on this computer, so it needs the This computer connection.' : 'Cloud agents use the Cloud connection.',
-    link: kind === 'computer' ? 'Connect Slack for this computer in Integrations' : 'Connect Slack for the cloud in Integrations',
+    title: `No Slack connection for ${kind === 'computer' ? 'this computer' : 'your team'} yet`,
+    sub: kind === 'computer' ? 'This agent runs on this computer, so it needs the This computer connection.' : 'Team agents use the Team connection.',
+    link: kind === 'computer' ? 'Connect Slack for this computer in Integrations' : 'Connect Slack for your team in Integrations',
   }
   if (!s.listening) return { tone: 'bad', title: `Uses Slack · ${KINDS[kind].name} connection — not listening`, sub: s.reason, link: 'Fix in Integrations' }
   return {
     tone: 'ok',
-    title: kind === 'cloud' ? 'Uses Slack · Cloud connection (always on)' : 'Uses Slack · This computer connection — works while this app is open',
+    title: kind === 'cloud' ? 'Uses Slack · Team connection (always on)' : 'Uses Slack · This computer connection — works while this app is open',
     sub: [s.team, appLabel(s), 'Listening'].filter(Boolean).join(' · '),
   }
 }

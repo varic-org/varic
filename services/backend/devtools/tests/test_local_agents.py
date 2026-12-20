@@ -26,7 +26,7 @@ class LocalAgentTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw', is_staff=True)
         self.client.force_login(self.user)
-        self.project = mkproject(owner=self.user, name='Mine', execution_mode='local')
+        self.project = mkproject(owner=self.user, name='Mine')
         self.here = local_box.attach(self.project, FOLDER)
         self.bearer = local_box.mint_local_token(self.here)
         WorkerHost.objects.filter(pk=self.here.pk).update(
@@ -60,7 +60,6 @@ class LocalAgentTests(TestCase):
         self.assertEqual(spec['login'], {'provider': 'anthropic', 'oauth': TOKEN})
 
     def test_each_provider_says_whose_login_it_is_never_workspace(self):
-        from ..credresolve import TEAM
         from ..models import ProjectCredential, WorkspaceCredential
 
         def labels(ctx):
@@ -83,13 +82,6 @@ class LocalAgentTests(TestCase):
             labels(execution.of_project(Project.objects.get(pk=self.project.pk)))['openai'],
             'OpenAI · This project',
         )
-        with (
-            mock.patch.object(agents_login, 'resolved_keys', return_value={'google': ('p', TEAM)}),
-            mock.patch.object(
-                agents_login, 'team_workspace', return_value={'id': 7, 'name': 'Acme'}
-            ),
-        ):
-            self.assertEqual(labels(execution.of_workspace(ws))['google'], 'Gemini · Acme team')
 
     def test_slack_pasted_in_a_project_connects_its_workspace(self):
         from agentbuilder.models import Connection
@@ -114,7 +106,7 @@ class LocalAgentTests(TestCase):
             self.assertEqual(r.json()['team'], 'Acme')
             row = Connection.objects.get(integration='slack')
             self.assertEqual((row.project_id, row.workspace_id), (None, self.project.workspace_id))
-            other = mkproject(owner=self.user, name='Other', execution_mode='local')
+            other = mkproject(owner=self.user, name='Other')
             local_box.attach(other, FOLDER + '-2')
             self.assertEqual(put(other, 'xoxb-2', 'xapp-2').status_code, 200)  # the same row
             self.assertEqual(
@@ -163,7 +155,7 @@ class DeleteKeepsWorkTests(TestCase):
             subprocess.run(
                 ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=repo, check=True
             )
-        project = mkproject(owner=user, name='Mine', execution_mode='local')
+        project = mkproject(owner=user, name='Mine')
         local_box.attach(project, str(repo))
         agent = self.client.post('/api/agents/', data={'name': 'A', 'project_id': project.id, 'sandbox': False},
                                  content_type='application/json').json()  # fmt: skip

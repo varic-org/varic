@@ -7,7 +7,7 @@ import { OptionRow } from '../../ChatTab/QuestionsBlock'
 import type { Question } from '../../ChatTab/helpers'
 import type { Choice } from '../../ChatTab/questionChoices'
 import { AgentRepos } from '../AgentRepos'
-import type { Runs } from '../runsWhere'
+import type { Runs } from '../agentScope'
 import { useNeedFix } from '../TemplateGallery/Needs'
 
 interface RepoPickProps {

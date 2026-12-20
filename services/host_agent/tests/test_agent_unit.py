@@ -414,7 +414,7 @@ class SweepTests(unittest.TestCase):
     def test_the_startup_sweep_removes_only_the_boxs_own_containers(self):
         from host_agent import work
 
-        names = ['a1 varic-setup-3-12', 'a2 varic-agent-w9', 'a3 varic-relay-net',
+        names = ['a1 varic-setup-3-12', 'a2 varic-agent-w9', 'a3 varic-relay-net-0123456789',
                  'a4 varic-setup-p1-w5', 'b1 varic-backend-1', 'b2 varic-db-1', 'b3 hestia',
                  'b4 varic-tpl-p1-w3']  # fmt: skip
         listed = '\n'.join(names)
@@ -480,13 +480,13 @@ class RelayLoginTests(unittest.TestCase):
         self.assertEqual(login.env, {'OPENAI_API_KEY': 'vjt_job'})
 
 
-class TeamPassLoginTests(unittest.TestCase):
+class ProxiedLoginTests(unittest.TestCase):
     def test_a_login_with_a_base_url_is_spent_there(self):
         spec = {
             'agent': {'model': ''},
             'login': {
                 'provider': 'anthropic',
-                'key': 'vmp_x',
+                'key': 'vjt_x',
                 'base_url': 'https://v.test/llm/anthropic',
             },
         }

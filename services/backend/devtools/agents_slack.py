@@ -18,7 +18,6 @@ from . import (
     agents_slack_out,
     agents_slack_read,
     agents_slack_text,
-    this_computer,
 )
 from .models import Agent, AgentEvent, AgentTrigger, AgentTurn
 
@@ -55,13 +54,14 @@ def connection(project=None, workspace=None):
     (`connection_scope`: integrations have no project rung). Never another workspace's
     (CONTRACT.md D3). A workspace holds ONE Slack team (R617), so this is THE row, when it is
     usable."""
-    from .connection_scope import mode_of, workspace_of
+    from .connection_scope import workspace_of
     from .credresolve.store import scope_q
+    from .local_box import plane
 
     ws = workspace_of(project, workspace)
     if ws is None:
         return None
-    return _usable(_rows().filter(scope_q(None, ws)), mode_of(project))
+    return _usable(_rows().filter(scope_q(None, ws)), plane())
 
 
 def for_agent(agent):
@@ -73,19 +73,17 @@ def project_for(conn):
     None when it has several, or none: a mention names no repo."""
     from .models import Project
 
-    live = list(Project.objects.filter(workspace_id=conn.workspace_id, deleted_at__isnull=True,
-                                       cloud_workspace_id=conn.cloud_workspace_id)[:2])  # fmt: skip
+    live = list(Project.objects.filter(workspace_id=conn.workspace_id, deleted_at__isnull=True)[:2])
     return live[0] if len(live) == 1 else None
 
 
 def _agents(conn, prefix='agent__') -> Q:
     """The agents a connection answers for: its workspace's live projects' and the workspace's
-    agents with no project -- on this computer, its hosted workspace's alone."""
+    agents with no project."""
     ws = conn.workspace_id
-    return (
-        Q(**{f'{prefix}project__workspace_id': ws, f'{prefix}project__deleted_at__isnull': True})
-        | Q(**{f'{prefix}project__isnull': True, f'{prefix}workspace_id': ws})
-    ) & Q(**{f'{prefix}cloud_workspace_id': conn.cloud_workspace_id})
+    return Q(
+        **{f'{prefix}project__workspace_id': ws, f'{prefix}project__deleted_at__isnull': True}
+    ) | Q(**{f'{prefix}project__isnull': True, f'{prefix}workspace_id': ws})
 
 
 def _client(conn):
@@ -159,15 +157,14 @@ def resolve(event) -> inbox.Addressed:
 
         then = lambda: process_slack_mention(body)  # noqa: E731
     conn = _resolve_slack_connection(body.get('team_id'), body.get('channel'))
-    if conn is None or not this_computer.may_run(conn):
+    if conn is None:
         raise inbox.Drop('No Slack connection here takes it.', then)
-    with this_computer.acting_for(conn):
-        if body.get('app'):
-            agents_slack_apps.check(conn, body['app'])
-            named = agents_slack_apps.names_bot(conn, body)
-            to = (named and on_mention(conn, body)) or on_message(conn, body)
-        else:
-            to = (on_mention if event.payload.get('kind') == 'mention' else on_message)(conn, body)
+    if body.get('app'):
+        agents_slack_apps.check(conn, body['app'])
+        named = agents_slack_apps.names_bot(conn, body)
+        to = (named and on_mention(conn, body)) or on_message(conn, body)
+    else:
+        to = (on_mention if event.payload.get('kind') == 'mention' else on_message)(conn, body)
     if to is None:
         raise inbox.Drop('No agent takes this message.', then)
     return to

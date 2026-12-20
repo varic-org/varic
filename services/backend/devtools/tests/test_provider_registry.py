@@ -87,9 +87,9 @@ class ScopeTest(TestCase):
 
     @override_settings(**DESKTOP)
     def test_a_local_project_may_hold_a_plan_a_cloud_one_may_not(self):
-        local = mkproject(name='L', owner=self.user, execution_mode='local')
+        local = mkproject(name='L', owner=self.user)
         attach_box(local, this_computer=True)
-        cloud = mkproject(name='C', owner=self.user, execution_mode='cloud')
+        cloud = mkproject(name='C', owner=self.user)
         self.assertEqual(
             _methods(self._get(project_id=local.id).json())['openai'], ['api_key', 'chatgpt']
         )

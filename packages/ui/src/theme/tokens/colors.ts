@@ -310,6 +310,10 @@ const quad = (key: keyof Palette) => ({
   },
 })
 
+const sameInDark = (key: keyof Palette) => ({
+  value: { _light: CLASSIC_LIGHT[key], _dark: CLASSIC_LIGHT[key], _irisLight: IRIS_LIGHT[key], _irisDark: IRIS_LIGHT[key] },
+})
+
 const fixed = (light: string, dark: string) => ({ value: { _light: light, _dark: dark } })
 
 export const colors = defineSemanticTokens.colors({
@@ -364,6 +368,12 @@ export const colors = defineSemanticTokens.colors({
   // same two values (infra/scripts/gen_brand_rasters.py).
   brand: {
     solid: fixed('#5E5CE6', '#7D7AFF'),
+  },
+  // Where a workspace lives, the header's Local / Cloud label: a filled pill, its text in
+  // `bg.canvas` (4.5:1 or better in both modes). Not on the palette axis: the pair is learned.
+  place: {
+    local: fixed('#0A8748', '#3DD68C'),
+    cloud: fixed('#1A6FE8', '#5AA9FF'),
   },
   // Domain Badge tones
   status: {
@@ -425,6 +435,22 @@ export const colors = defineSemanticTokens.colors({
       5: fixed('#DE729B', '#D55181'),
       6: fixed('#008300', '#008300'),
     },
+  },
+  // SAMPLE FACES — the teammates drawn in the invitations to bring a team. White initials on
+  // all four, in both modes.
+  face: {
+    1: fixed('#B4326E', '#B4326E'),
+    2: fixed('#0E7490', '#0E7490'),
+    3: fixed('#B45309', '#B45309'),
+    4: fixed('#5E5CE6', '#5E5CE6'),
+    fg: fixed('#FFFFFF', '#FFFFFF'),
+  },
+  // FILLED BUTTONS — light text in both modes, so each is filled with its light-mode colour:
+  // dark's own accent and danger are tuned to be read as text, too light to carry white.
+  button: {
+    solid: sameInDark('accent'),
+    danger: sameInDark('riskOff'),
+    fg: sameInDark('onAccent'),
   },
   // Interaction
   focusRing: quad('accent'),

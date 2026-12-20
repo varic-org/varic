@@ -58,7 +58,7 @@ def _fleet_project(owner, name, **kw):
 class CutoverTestCase(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='dev')
-        self.project = _fleet_project(self.user, 'acme', execution_mode='cloud')
+        self.project = _fleet_project(self.user, 'acme')
         self.host = attach_box(self.project, name='box-a', work_kinds=['setup', 'tickets'])
         self.old_token = RunnerToken.objects.get(project=self.project).token
 
@@ -104,7 +104,7 @@ class TestHealthyCheckIn(CutoverTestCase):
         self.assertEqual(self._token(), rotated)
 
     def test_a_project_from_before_boxes_gets_the_default_box(self):
-        old = _fleet_project(self.user, 'legacy', execution_mode='cloud')
+        old = _fleet_project(self.user, 'legacy')
         Workspace.objects.filter(pk=self.project.workspace_id).update(default_box=self.host)
         self._check_in()
         old.refresh_from_db()
@@ -140,23 +140,9 @@ class TestUnhealthyCheckIns(CutoverTestCase):
 
 
 class TestBlastRadius(CutoverTestCase):
-    def test_a_local_project_keeps_its_token(self):
-        local = mkproject(
-            owner=self.user,
-            name='laptop',
-            github_repo='o/laptop',
-            execution_mode='local',
-            workspace=self.project.workspace,
-        )
-        token = RunnerToken.objects.create(project=local).token
-
-        self._check_in()
-
-        self.assertEqual(self._token(local), token)
-
     def test_an_unrelated_workspace_is_untouched(self):
         other = User.objects.create(username='otherteam')
-        theirs = _fleet_project(other, 'otherteam', execution_mode='cloud')
+        theirs = _fleet_project(other, 'otherteam')
         token = self._token(theirs)
 
         self._check_in()
@@ -297,25 +283,12 @@ class TestNoOpControls(CutoverTestCase):
         resp = self.client.post(f'/api/devtools/projects/{self.project.id}/runner/stop/')
         self.assertEqual(resp.status_code, 404)
 
-    def test_a_local_project_says_so(self):
-        local = mkproject(
-            owner=self.user,
-            name='laptop',
-            github_repo='o/laptop',
-            execution_mode='local',
-            workspace=self.project.workspace,
-        )
-        self.client.force_login(self.user)
-        body = self.client.get(f'/api/devtools/projects/{local.id}/runner/').json()
-        self.assertEqual((body['up'], body['desired']), (False, 'absent'))
-        self.assertIn('Local execution', body['status_label'])
-
 
 @override_settings(VARIC_BOX_EXECUTION=True)
 class TestConcurrentCheckIns(TransactionTestCase):
     def test_exactly_one_of_two_concurrent_cutovers_wins(self):
         user = User.objects.create(username='race')
-        project = _fleet_project(user, 'race', execution_mode='cloud')
+        project = _fleet_project(user, 'race')
         barrier = threading.Barrier(2)
         results = []
 

@@ -1,87 +1,36 @@
-// The Projects tab never flashes empty while the hosted list loads (R699).
-//
-// `listPending` (utils/cloudProjects.ts) is the one gate the page draws its loading state
-// from: skeleton while nothing real can be drawn and a source is still answering; cards
-// always win over skeletons; a settled empty answer wins over nothing; an error is never a
-// skeleton. The leaf is import-free and is EXECUTED here. The wiring claims are source
-// assertions — this app has no component test runner.
+// The Projects tab never flashes empty while its list loads (R699): skeleton on the first read,
+// cards or the empty state once it settles, an error never a skeleton. Source assertions —
+// this app has no component test runner.
 //
 // Run: npm test -w apps/frontend
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (rel) => readFileSync(join(here, rel), 'utf8')
-const { transformSync } = createRequire(import.meta.url)('esbuild')
-const file = join(mkdtempSync(join(tmpdir(), 'projects-skeleton-test-')), 'cloudProjects.mjs')
-writeFileSync(file, transformSync(read('../src/utils/cloudProjects.ts'), { loader: 'ts', format: 'esm' }).code)
-const { listPending } = await import(file)
 
 const PAGE = read('../src/pages/ProjectsPage.tsx')
 const CARD = read('../src/pages/ProjectsPage/SkeletonCard.tsx')
 const UI_SKELETON = read('../../../packages/ui/src/components/Skeleton.tsx')
 
-const loading = { kind: 'loading' }
-const settled = [{ kind: 'none' }, { kind: 'unreachable', text: 'x' }, { kind: 'ready', projects: [] }]
-
-// ── the gate ───────────────────────────────────────────────────────────────────
-
-test('skeleton while the local list is on its first read, whatever the cloud says', () => {
-  for (const cloud of [loading, ...settled]) {
-    assert.equal(listPending(true, cloud, 0, null), true, cloud.kind)
-    assert.equal(listPending(true, cloud, 3, null), true, `${cloud.kind}: a stale count never pre-empts the first read`)
-  }
-})
-
-test('local settled, cloud still answering, nothing drawable: skeleton, not "No projects yet"', () => {
-  assert.equal(listPending(false, loading, 0, null), true)
-})
-
-test('cards always win over skeletons: hosted cards append to local ones', () => {
-  assert.equal(listPending(false, loading, 1, null), false)
-})
-
-test('a settled empty answer from both sources is the empty state, not a skeleton', () => {
-  for (const cloud of settled) assert.equal(listPending(false, cloud, 0, null), false, cloud.kind)
-})
-
-test('an error is never a skeleton', () => {
-  assert.equal(listPending(true, loading, 0, 'Failed to load projects'), false)
-  assert.equal(listPending(false, loading, 0, 'Failed to load projects'), false)
-})
-
-test('web without the desktop bridge collapses to `loading` alone', () => {
-  // useCloudProjects starts at `none` when there is no bridge, so the gate is the local read.
-  assert.match(read('../src/pages/ProjectsPage/useCloudProjects.ts'),
-    /bridge\?\.cloudProjects \? \{ kind: 'loading' \} : \{ kind: 'none' \}/)
-  assert.equal(listPending(true, { kind: 'none' }, 0, null), true)
-  assert.equal(listPending(false, { kind: 'none' }, 0, null), false)
-})
-
 // ── the wiring ─────────────────────────────────────────────────────────────────
 
-test('the page draws every list state from the one gate', () => {
-  assert.match(PAGE, /const pending = listPending\(loading, cloud, cards\.length, error\)/)
-  assert.match(PAGE, /\{pending && \(\s*<Grid role="status" aria-busy="true" aria-label="Loading projects"/,
+test('the page draws every list state from the one read', () => {
+  assert.match(PAGE, /\{loading && !error && \(\s*<Grid role="status" aria-busy="true" aria-label="Loading projects"/,
     'the skeleton grid is not a busy status region')
-  assert.match(PAGE, /\{!cloudCreate && !pending && !error && cards\.length === 0 && \(\s*<EmptyState/)
-  assert.match(PAGE, /\{!pending && !error && cards\.length > 0 && \(/)
-  assert.match(PAGE, /\{!pending && \(\s*<CloudListRow/)
-  const jsx = PAGE.slice(PAGE.indexOf('return (\n    <Frame>'))
-  assert.ok(!/\{!?loading &&/.test(jsx), 'a list state is still gated on the local read alone')
+  assert.match(PAGE, /\{!loading && !error && projects\.length === 0 && \(\s*<EmptyState/)
+  assert.match(PAGE, /\{!loading && !error && projects\.length > 0 && \(/)
 })
 
 test('a refetch after create, delete or rename keeps the cards on screen', () => {
   const fetchBody = PAGE.slice(PAGE.indexOf('const fetchProjects = useCallback('), PAGE.indexOf('}, [])', PAGE.indexOf('const fetchProjects')))
   assert.ok(!fetchBody.includes('setLoading(true)'),
     '`fetchProjects` resets `loading`, so every refetch blanks the list into the skeleton')
-  assert.match(PAGE, /useState\(!cloudCreate\)/, '`loading` must still start true for the first read')
+  assert.match(PAGE, /const \[loading, setLoading\] = useState\(true\)/, '`loading` must still start true for the first read')
   assert.match(fetchBody, /setLoading\(false\)/, 'the first read must still settle `loading`')
 })
 
@@ -103,4 +52,16 @@ test('SkeletonCard is built from @varic/ui and semantic tokens only', () => {
 
 test('@varic/ui Skeleton holds still under prefers-reduced-motion', () => {
   assert.match(UI_SKELETON, /'@media \(prefers-reduced-motion: reduce\)': \{ animation: 'none' \}/)
+})
+
+test('one primary New project: the header has it only beside cards, the empty state otherwise', () => {
+  assert.match(PAGE, /\{projects\.length > 0 && <Button onClick=\{handleOpenCreateModal\}>\+ New project<\/Button>\}/)
+  assert.doesNotMatch(PAGE, /New Project/)
+})
+
+test('a long folder path ellipses inside the card: its column may shrink, the full path is the title', () => {
+  const card = read('../src/pages/ProjectsPage/ProjectCard.tsx')
+  assert.match(card, /<Box flex="1" minW="0">/, 'without minW=0 the flex column grows to the path and pushes the menu out')
+  assert.match(card, /<FolderLine path=\{project\.folder\} \/>/)
+  assert.match(card, /minW="0" title=\{path\}/, 'the full path is the title')
 })

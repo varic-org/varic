@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from agentbuilder.slack_team import BOT_REFUSED, Refused  # noqa: F401 -- the refusal's owner
 
-from . import this_computer
+from . import local_box
 
 CLOUD, COMPUTER = 'cloud', 'computer'
 #: The bot's handle per kind: `/invite @varic` for the team's, `@varic-local` for this computer's.
@@ -51,14 +51,12 @@ STOPPED = 'Varic’s Slack listener isn’t running.'
 NO_SECRET = 'Slack events can’t reach this server: its Slack signing secret is not set.'
 APP_TAKEN = ('This Slack app is already connected to another Varic workspace — create a separate '
              'Slack app for this one.')  # fmt: skip
-APP_TAKEN_CLOUD = ('This Slack app is already connected to cloud Varic — create a separate Slack '
-                   'app for this computer.')  # fmt: skip
 BOT_ONLY = ('Only a bot token is saved, so nothing hears Slack. Connect again with both tokens, '
             'or with Add to Slack.')  # fmt: skip
 
 
 def kind() -> str:
-    return COMPUTER if this_computer.desktop() else CLOUD
+    return COMPUTER if local_box.on_this_computer() else CLOUD
 
 
 def manifest(k: str | None = None) -> dict:
@@ -124,15 +122,13 @@ def app_id_of(bot: str, bot_id: str) -> str:
     return str((said.get('bot') or {}).get('app_id') or '') if said.get('ok') else ''
 
 
-def check_app_unique(app_id: str, conn, cloud_app_id: str = '') -> None:
-    """One Slack app, one listener: refused when another row here holds `app_id`, or (this
-    computer) when the cloud connection is the same app (`cloud_app_id`, read by the page)."""
+def check_app_unique(app_id: str, conn) -> None:
+    """One Slack app, one listener: refused when another row here holds `app_id`. A team's server
+    is never asked from this computer; the page says to make a separate app."""
     from agentbuilder.models import Connection
 
     if not app_id:
         return
-    if cloud_app_id and cloud_app_id == app_id:
-        raise Refused('app_taken', APP_TAKEN_CLOUD, 'app_already_connected')
     others = Connection.objects.filter(integration='slack', public_config__app_id=app_id)
     if conn is not None and conn.pk:
         others = others.exclude(pk=conn.pk)
@@ -175,10 +171,10 @@ def listening(conn, now=None) -> tuple[bool, str]:
 
     from credentials_core import VALIDATION_ERROR, row_state, usable
 
-    from .connection_scope import mode_of
+    from .local_box import plane
 
     pub = conn.public_config or {}
-    if not usable(row_state(pub, 'slack', mode_of(None))):
+    if not usable(row_state(pub, 'slack', plane())):
         return False, pub.get(VALIDATION_ERROR) or 'Slack ended Varic’s access.'
     # A row with no app-level token is heard over the signed webhook on a server however its
     # bot token came: Add to Slack, a pasted bot token of Varic's app (a server without OAuth),

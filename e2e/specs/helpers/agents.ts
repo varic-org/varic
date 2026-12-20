@@ -23,7 +23,7 @@ export const test = base.extend<{ later: (fn: () => Promise<unknown>) => void }>
 export const railAgent = (page: Page, name: string) =>
   page.getByRole('button', { name: new RegExp('^' + escape(name) + ' ') })
 
-/** Agents (Home) → New agent → Run on this computer → Start blank, which makes "Untitled agent"
+/** Agents (Home) → New agent → Start blank, which makes "Untitled agent"
  * and opens its setup (the inspector on the right) → Works on "Project · E2E" → name, "What
  * should it do?" → Skip for now,
  * or with `start` Save and start, which also runs it once (no wait for the agent: a refused name
@@ -38,10 +38,6 @@ export async function openNewAgentForm(
 ) {
   await goto('/devtools?tab=agents')
   await page.getByRole('button', { name: 'New agent' }).click()
-  await page
-    .getByRole('group', { name: 'Where does this agent run?' })
-    .getByRole('button', { name: 'Run on this computer' })
-    .click()
   await page.getByRole('button', { name: 'Start blank' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Set up' })).toBeVisible({ timeout: 15_000 })
   const details = page.getByRole('complementary', { name: 'Capabilities' })

@@ -386,7 +386,7 @@ const { NamingSection } = await load(`${SRC}WorkspaceSettings/NamingSection.tsx`
   'react-router-dom': { useSearchParams: () => [new URLSearchParams('')] },
 })
 const pending = () => new Promise(() => {})
-const source = (readOnly = false) => ({ saved: null, hosted: readOnly ? 9 : null, readOnly, save: pending, preview: pending })
+const source = () => ({ saved: null, key: '1', save: pending, preview: pending })
 const savedNaming = { branch_template: '', pr_title_template: '', commit_template: '',
   require_issue_key: false, issue_key_pattern: '', issue_key_required_in: [], issue_tracker: '', issue_tracker_scope: '',
   agents_create_issues: false, trackers: [] }
@@ -402,13 +402,12 @@ test('Branches & PRs: two columns on a wide screen, the preview and tracker stic
   assert.deepEqual([all(see, 'NamingPreviewCard').length, all(see, 'IssueTracker').length], [1, 1])
 })
 
-test('Branches & PRs for a non-admin of the hosted workspace: every input locked, no Save, and why', () => {
-  const tree = mount(NamingSection, { source: source(true), saved: savedNaming, draft: savedNaming, setDraft() {}, onSaved() {} }).tree
-  const [edit, see] = tree.props.children
-  assert.equal(all(edit, 'Button', /Save/).length, 0)
-  assert.match(text(all(edit, 'Text', /Only an admin/)[0]), /Only an admin of this workspace can change/)
-  assert.ok(all(edit, 'TemplateField').every(f => f.props.disabled))
-  assert.equal(all(edit, 'TemplateField').length, 3)
-  assert.equal(all(edit, 'IssueKeyRule')[0].props.disabled, true)
-  assert.equal(all(see, 'IssueTracker')[0].props.disabled, true)
+test('Branches & PRs: someone who is not an admin reads it, with no Save', () => {
+  const saved = savedNaming
+  const props = { source: source(), saved, draft: { ...saved, branch_template: 'x/{slug}' }, setDraft() {}, onSaved() {} }
+  const admin = mount(NamingSection, props).tree
+  const member = mount(NamingSection, { ...props, readOnly: true }).tree
+  assert.equal(all(admin, 'Button', /Save/).length, 1)
+  assert.equal(all(member, 'Button', /Save/).length, 0)
+  assert.equal(all(member, 'IssueKeyRule')[0].props.disabled, true)
 })

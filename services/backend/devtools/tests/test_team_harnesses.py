@@ -1,18 +1,16 @@
 """A TEAM harness: made by any member of a workspace, held by the workspace (no owner), seen and
 changed by every member, and the only harness besides a built-in that may be the team's default.
-It lives on the Varic server alone; the pass carries the default's roles to every desktop.
+It lives on the Varic server alone.
 
     infra/scripts/backend_tests.sh devtools.tests.test_team_harnesses
 """
 
 from types import SimpleNamespace
-from unittest import mock
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings, tag
 
-from .. import team_pass, this_computer, workspace_keys
 from ..factories import builtin_harness, workspace_for
 from ..harness import autopick
 from ..models import DevToolsHarness, WorkspaceMembership
@@ -180,30 +178,23 @@ class TeamDefault(_Team):
         self.assertTrue(DevToolsHarness.objects.filter(pk=mine.pk, owner=self.owner).exists())
 
 
-class ThePass(_Team):
-    def setUp(self):
-        super().setUp()
-        with mock.patch.object(workspace_keys.agent_models, 'fetch', return_value=[]):
-            workspace_keys.save(self.owner, self.ws, 'openai', 'sk-team')
+class TheDefault(_Team):
+    def test_work_with_none_of_its_own_runs_the_default_and_an_edit_reaches_it(self):
+        from ..harness.resolve import workspace_default
 
-    def rev(self):
-        rows = self.client.get('/api/devtools/workspaces/').json()
-        return next(w['harness_rev'] for w in rows if w['id'] == self.ws.id)
-
-    def test_it_carries_the_team_harness_and_its_revision_moves_on_an_edit(self):
-        self.assertEqual(self.rev(), '')
         made = self.create(agent_models={'bughunter': GATEWAY}).json()['id']
         self.default(made)
-        minted = self.client.post(f'/api/devtools/workspaces/{self.ws.id}/team-pass/').json()
-        self.assertEqual(minted['harness']['worker_model'], GATEWAY)
-        self.assertEqual(minted['harness']['agent_models'], {'bughunter': GATEWAY})
-        first = self.rev()
-        self.assertTrue(first)
-        self.assertEqual(minted['harness_rev'], first)
+        self.ws.refresh_from_db()
+        row = workspace_default(None, self.ws)
+        self.assertEqual(
+            (row['worker_model'], row['agent_models']), (GATEWAY, {'bughunter': GATEWAY})
+        )
         self.client.put(f'{URL}{made}/', {'review_model': 'openrouter/qwen/qwen3-coder'},
                         content_type='application/json')  # fmt: skip
-        self.assertNotEqual(self.rev(), first, 'same id, other models: the desktop mints again')
-        self.assertEqual(self.rev(), team_pass.harness_rev(DevToolsHarness.objects.get(pk=made)))
+        self.ws.refresh_from_db()
+        self.assertEqual(
+            workspace_default(None, self.ws)['review_model'], 'openrouter/qwen/qwen3-coder'
+        )
 
 
 class FirstConnect(_Team):
@@ -211,9 +202,8 @@ class FirstConnect(_Team):
 
     def test_a_members_server_makes_a_team_harness_on_it(self):
         request = SimpleNamespace(user=self.member)
-        with mock.patch.object(this_computer, 'desktop', return_value=False):
-            autopick.after_connect(request, 'endpoint', workspace=self.ws,
-                                   endpoint=self.SERVER, tested='q')  # fmt: skip
+        autopick.after_connect(request, 'endpoint', workspace=self.ws,
+                               endpoint=self.SERVER, tested='q')  # fmt: skip
         self.ws.refresh_from_db()
         chosen = self.ws.harness
         self.assertEqual((chosen.workspace_id, chosen.owner_id), (self.ws.id, None))
@@ -222,13 +212,12 @@ class FirstConnect(_Team):
 
     def test_one_already_on_that_model_is_found_not_made_twice(self):
         request = SimpleNamespace(user=self.member)
-        with mock.patch.object(this_computer, 'desktop', return_value=False):
-            autopick.after_connect(request, 'endpoint', workspace=self.ws,
-                                   endpoint=self.SERVER, tested='q')  # fmt: skip
-            self.ws.harness = None
-            self.ws.save(update_fields=['harness'])
-            autopick.after_connect(SimpleNamespace(user=self.owner), 'endpoint',
-                                   workspace=self.ws, endpoint=self.SERVER, tested='q')  # fmt: skip
+        autopick.after_connect(request, 'endpoint', workspace=self.ws,
+                               endpoint=self.SERVER, tested='q')  # fmt: skip
+        self.ws.harness = None
+        self.ws.save(update_fields=['harness'])
+        autopick.after_connect(SimpleNamespace(user=self.owner), 'endpoint',
+                               workspace=self.ws, endpoint=self.SERVER, tested='q')  # fmt: skip
         self.assertEqual(DevToolsHarness.objects.filter(workspace=self.ws).count(), 1)
 
 

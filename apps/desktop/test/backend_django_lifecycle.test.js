@@ -10,7 +10,7 @@ const path = require('path');
 
 const django = require('../lib/backend/django');
 const { Supervisor } = require('../lib/supervisor');
-const { SHELL, UI, fakeMigrate, fakeWin, makeCtx, prepared, shown, started } = require('./backend_django_kit');
+const { SHELL, UI, fakeMigrate, fakeWin, makeCtx, prepared, shown, signInOk, started } = require('./backend_django_kit');
 
 // The REAL Supervisor over children that are only event emitters.
 function realSupervisor() {
@@ -235,4 +235,14 @@ test('a project whose folder is gone has no cleaner run in it', async () => {
     assert.deepEqual(await django.ipc.projectDeleted(ctx, { projectId: 3 }, { spawnFn: cleaner.spawnFn }), { ok: true });
     assert.equal(cleaner.calls.length, 0);
   } finally { await supervisor.stop(); await server.close(); }
+});
+
+test('the UI opens at the page it is given, and at its home without one', async () => {
+  const { ctx, server } = await started({ 'GET /': () => [200, UI], 'POST /api/devtools/auth/local-session/': signInOk });
+  try {
+    for (const [path, want] of [['/workspaces/new?kind=team&name=Acme', '/workspaces/new?kind=team&name=Acme'], [null, '/']]) {
+      await django.loadUi(ctx, { path });
+      assert.equal(ctx.win.loads.at(-1), `${server.baseUrl}${want}`);
+    }
+  } finally { await server.close(); }
 });

@@ -43,11 +43,13 @@ def connection(project, model: str, workspace=None) -> dict:
     `model` names the model about to run, so the answer carries ITS window — the served
     context the connect measured for that model, the catalog's for a hosted row, or None.
     """
+    from . import local_box
+
     stored = served(project, workspace, model=model)
     return {
         'base_url': str(stored.get('base_url') or ''),
         'token': str(stored.get('auth_token') or ''),
-        'execution_mode': _plane(project),
+        'execution_mode': local_box.plane(),
         'tool_support': str(stored.get('tool_support') or ''),
         **budget.facts_for(model, stored.get('compat')),
     }
@@ -64,19 +66,6 @@ def untested(project, model, workspace=None) -> str:
     if not name.startswith(_catalog.ENDPOINT_PREFIX) or not stored.get('base_url'):
         return ''
     return readiness.refusal(stored, name[len(_catalog.ENDPOINT_PREFIX) :])
-
-
-def _plane(project) -> str:
-    """The plane a server is dialled from: the project's; with no project (a workspace's
-    chat or agent), this backend's -- the desktop app reaches a server on the person's own
-    network exactly as a project on this computer does."""
-    from credentials_core import LOCAL
-
-    from . import local_box
-
-    if project is not None:
-        return local_box.dial_plane(project)
-    return LOCAL if local_box.on_this_computer() else ''
 
 
 def vendor_key(project, provider, workspace=None) -> str:
@@ -105,12 +94,7 @@ def target(project, provider, *, needs_tools=False, model='', workspace=None, ga
 
     `model` is the model about to run, and THIS is the one gate (G3, D2) every backend call
     that dials a project's own server passes through: a model there that has not passed Test
-    server is refused with its sentence, whichever surface asked.
-
-    On the desktop a key that is the team pass is spent at the hosted proxy, never at the
-    vendor (`credresolve.team`)."""
-    from .credresolve import route_for
-
+    server is refused with its sentence, whichever surface asked."""
     # `gated` False: the caller already holds the run to D2 (a runner's credential gate) and
     # names `model` only so the server that serves it is the one dialled.
     if gated and (refusal := untested(project, model, workspace)):
@@ -124,8 +108,7 @@ def target(project, provider, *, needs_tools=False, model='', workspace=None, ga
         # was always empty, so no switch the connect found ever reached the wire.
         **connection(project, model, workspace),
     )
-    # The team pass is spent at the hosted proxy, never at the vendor (`credresolve.team`).
-    return (base_url or route_for(provider, key, root=True) or None), key
+    return base_url or None, key
 
 
 def needs_a_key(provider) -> bool:

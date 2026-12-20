@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActingKey, LiveModels, UsedModel } from '../../providers/types'
 import { pickActiveWorkspace } from '../../utils/activeWorkspace'
+import { isAppBackendHost } from '../../utils/runnerStatus'
 import { gatewayKey, gatewayPick, gatewayProviders, gatewayState, rowText } from './gateway'
 import { providersFor } from './gatewayReads'
 import type { GatewayState } from './gateway'
@@ -35,17 +36,16 @@ export interface GatewayData {
   /** null: this picker has no workspace to remember for. */
   used?: UsedModel[] | null
   key?: ActingKey | null
-  /** The workspace whose key is named: the team's when its key pays, '' until known. */
+  /** The workspace whose key is named, '' until known. */
   workspace: string
-  /** The desktop app: the team's workspace, where "used before" is this computer's own list. */
-  here?: string
+  /** The desktop app: "used before" is this computer's own list. */
+  here?: boolean
 }
 
 const providersApi = () => import('../../services/providersService').then(m => m.providersService)
 const workspaceName = () => import('../../services/devtoolsService')
   .then(m => m.devtoolsService.listWorkspaces()).then(all => pickActiveWorkspace(all)?.name ?? '')
 
-const TEAM_KEY: ActingKey = { whose: 'team', tail: null, refused: false }
 const UNAVAILABLE: LiveModels = { models: [], source: 'unavailable', fetched_at: null }
 
 export function useGateway({ value, scope, open, query, usable, runnableRuntimes, only }: {
@@ -62,7 +62,7 @@ export function useGateway({ value, scope, open, query, usable, runnableRuntimes
   const providers = useMemo(() => gatewayProviders().filter(p => !only || p === only), [only])
   const pick = useMemo(() => gatewayPick(value), [value.model, value.provider])
   // What was read, with the scope it was read for: another scope's is never shown as this one's.
-  const [keysRead, setKeys] = useState<{ scope: string; keys: Record<string, ActingKey | null | undefined>; team: string }>({ scope: '', keys: {}, team: '' })
+  const [keysRead, setKeys] = useState<{ scope: string; keys: Record<string, ActingKey | null | undefined> }>({ scope: '', keys: {} })
   const [usedRead, setUsed] = useState<{ scope: string; used: Record<string, UsedModel[]> }>({ scope: '', used: {} })
   const [listings, setListings] = useState<Record<string, LiveModels>>({})
   const [workspace, setWorkspace] = useState('')
@@ -71,19 +71,17 @@ export function useGateway({ value, scope, open, query, usable, runnableRuntimes
   const asked = useRef<Record<string, boolean>>({})
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  // For the team: its key pays (spent through Varic, so no tail), and it is named as the team.
-  const team = scope && 'team' in scope ? scope.team : undefined
-  const scopeId = !scope ? '' : 'projectId' in scope ? `p${scope.projectId}` : `${team ? 't' : 'w'}${scope.workspaceId}`
-  const keys = team ? Object.fromEntries(providers.map(p => [p, TEAM_KEY])) : keysRead.scope === scopeId ? keysRead.keys : {}
+  const scopeId = !scope ? '' : 'projectId' in scope ? `p${scope.projectId}` : `w${scope.workspaceId}`
+  const keys = keysRead.scope === scopeId ? keysRead.keys : {}
   const used = usedRead.scope === scopeId ? usedRead.used : {}
 
   // Whose key, and whether it was refused: wanted while closed only by a value on a gateway.
-  const wantsKey = providers.length > 0 && !!scope && !team && (open || !!pick)
+  const wantsKey = providers.length > 0 && !!scope && (open || !!pick)
   useEffect(() => {
     if (!wantsKey) return
     let live = true
     providersFor(scopeId, scope!)
-      .then(v => { if (live) setKeys({ scope: scopeId, keys: Object.fromEntries(v.providers.map(p => [p.id, p.key])), team: v.team_workspace?.name ?? '' }) })
+      .then(v => { if (live) setKeys({ scope: scopeId, keys: Object.fromEntries(v.providers.map(p => [p.id, p.key])) }) })
       .catch(() => {})
     return () => { live = false }
   }, [wantsKey, scopeId, open])
@@ -123,11 +121,8 @@ export function useGateway({ value, scope, open, query, usable, runnableRuntimes
   })
   const stateOf = (provider: string): GatewayState =>
     gatewayState(provider, { ...usable(provider), runnableRuntimes, key: keys[provider] }).state
-  // In the desktop app the team is the HOSTED workspace (`team_workspace`), never this computer's
-  // own record of it; what was used before is this computer's list.
-  const hosted = !team && keysRead.scope === scopeId ? keysRead.team : ''
   const data = (provider: string): GatewayData => ({
-    listing: listings[provider], key: keys[provider], workspace: team ?? (hosted || workspace), here: hosted,
+    listing: listings[provider], key: keys[provider], workspace, here: isAppBackendHost(),
     used: scope ? used[provider] : null,
   })
   return { pick, rows, data, stateOf, load, text, setText, alone: !!only && providers.includes(only) }

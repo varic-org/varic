@@ -467,12 +467,6 @@ class ReadinessTest(TestCase):
         self.client.force_login(stranger)
         self.assertEqual(self._get().status_code, 404)
 
-    def test_a_local_project_has_no_checklist(self):
-        Project.objects.filter(pk=self.project.pk).update(execution_mode='local')
-        res = self._get()
-        self.assertEqual(res.status_code, 409)
-        self.assertEqual(res.json()['code'], 'local_project')
-
     # -- cancelling a queued setup -----------------------------------------------------
 
     def test_cancel_removes_the_queued_setup(self):

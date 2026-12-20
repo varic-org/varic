@@ -83,7 +83,7 @@ def runner_credentials(request, response: HttpResponse):
     response['Cache-Control'] = 'no-store'
     provider_keys, llm_base_urls, token = _through_the_proxy(work, provider_keys, bool(server))
     if auth_mode == Project.ModelAccess.SUBSCRIPTION and llm_base_urls.pop('anthropic', None):
-        # A Claude sign-in is spent at Anthropic: the team pass and its proxy address beside it
+        # A Claude sign-in is spent at Anthropic: the job token and its proxy address beside it
         # would point the CLI at the proxy with a token the proxy cannot read (401).
         provider_keys.pop('anthropic')
     if server and token:
@@ -133,12 +133,9 @@ def _through_the_proxy(work, provider_keys: dict, server: bool) -> tuple[dict, d
     box must not hold its key, and a stage on it refuses by name. A runner not under a box
     (the fleet) is served exactly as before, with no token."""
     from .. import llm_tokens
-    from ..credresolve import route_for
 
     if work is None:
-        # On the desktop a team-sourced vendor is the team pass, spent at the hosted proxy.
-        routed = {v: route_for(v, key) for v, key in provider_keys.items()}
-        return provider_keys, {v: url for v, url in routed.items() if url}, ''
+        return provider_keys, {}, ''
     vendors = [v for v in llm_tokens.PROXIED if provider_keys.get(v)]
     token = llm_tokens.mint(work, vendors + (['endpoint'] if server else []))
     return {v: token for v in vendors}, llm_tokens.base_urls(), token

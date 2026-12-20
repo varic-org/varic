@@ -28,7 +28,7 @@ function layout(resources) {
   if (fs.existsSync(bin) && fs.readdirSync(bin).length) {
     return { error: `smoke: ${bin} holds real CLIs. Assemble with --skip claude-cli/bin.` };
   }
-  return { python, bin, appDirName: 'varic-desktop-backend-s-000000000000' };
+  return { python, bin, baseName: 'varic-desktop-backend' };
 }
 
 const PROBE = [
@@ -69,12 +69,12 @@ function checkPackaged({ check, spawned, resources, repoRoot }) {
 const NEWER = 'Varic cannot start because its data was last used by a newer version of the app; install the newest Varic to open it (nothing was changed).';
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-async function failNewer({ makeApp, check, spawned, python, appDir, shown }) {
+async function failNewer({ makeApp, check, spawned, python, dataDir: personal, shown }) {
   const first = makeApp();
   check('the app starts on a new data folder', (await first.startServices()).ok === true);
   await first.backend.loadUi(first.ctx);
   await first.stop();
-  const dataDir = path.join(appDir, 'backend');
+  const dataDir = path.join(personal, 'backend');
   const db = path.join(dataDir, 'varic.sqlite3');
   // What a newer app leaves: one applied migration this code has no file for.
   execFileSync(python, ['-c', [

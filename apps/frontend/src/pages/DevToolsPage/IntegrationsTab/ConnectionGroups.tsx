@@ -13,7 +13,7 @@
 import { useEffect, useRef } from 'react'
 import { Box, Button, Flex, Heading, Text } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
-import { GROUP_COPY, GROUP_ORDER, doorsFor } from './groups'
+import { DOORS, GROUP_COPY, GROUP_ORDER } from './groups'
 import type { Group } from './groups'
 import { ConnectionsList } from './ConnectionsList'
 import type { RowHandlers } from './ConnectionsList'
@@ -32,9 +32,6 @@ export interface ConnectionGroupsProps {
   unavailable: boolean
   identity: Omit<IdentitySectionProps, 'rows' | 'list'>
   list: RowHandlers
-  /** The PROJECT's `execution_mode` (`''` until it is read) — which doors render, see
-   *  `doorsFor`. */
-  executionMode: string
   /** The doors: Sources' two, Databases' one. */
   onAddSource: () => void
   onBrowseSources: () => void
@@ -42,10 +39,10 @@ export interface ConnectionGroupsProps {
 }
 
 export function ConnectionGroups({
-  projectName, rows, loaded, unavailable, identity, list, executionMode, onAddSource,
+  projectName, rows, loaded, unavailable, identity, list, onAddSource,
   onBrowseSources, onAddDatabase,
 }: ConnectionGroupsProps) {
-  const doors = doorsFor(executionMode)
+  const doors = DOORS
   // `?section=<group>` (an agent's "Manage sources" names `sources`): the page opens on that group.
   const groups = useRef<Partial<Record<Group, HTMLElement | null>>>({})
   const to = loaded ? identity.section : undefined

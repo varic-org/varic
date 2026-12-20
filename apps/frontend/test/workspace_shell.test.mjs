@@ -8,8 +8,8 @@
 //      (`workspaceTabRedirect`), carrying its section and nothing of the project's;
 //   3. a no-project address asking for a project's page still goes to the list to be picked
 //      (`needsProject`), and everything else is the workspace's own page;
-//   4. the landing (`/`, `*`) is the workspace: AI Chat while it has no project, Projects
-//      once it has one (R556) — and only an address naming nothing is a landing.
+//   4. the landing (`/`, `*`) is the workspace's AI Chat, with or without projects — and an
+//      address naming a tab, a project or a chat still wins.
 //
 // tabs.ts and deepLink.ts are react-free leaves, transpiled and RUN. The redirect is lifted
 // out of navigation.ts (which imports the router) and RUN, like chat_landing.test.mjs does.
@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { load as loadHook, mount } from '../test-support/hook_runtime.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const { transformSync } = createRequire(import.meta.url)('esbuild')
@@ -56,6 +57,25 @@ const redirect = (qs) => {
   const next = workspaceTabRedirect(new URLSearchParams(qs))
   return next === null ? null : Object.fromEntries(next)
 }
+
+const personalTabRedirect = (qs, personal = true) => {
+  const run = new Function('TEAM_ONLY_TABS',
+    `${lift('function personalTabRedirect', 'function personalTabRedirect')}; return personalTabRedirect`)(tabs.TEAM_ONLY_TABS)
+  const next = run(new URLSearchParams(qs), personal)
+  return next === null ? null : Object.fromEntries(next)
+}
+
+test('a personal workspace opens its Settings from a team-only address, never an empty page', () => {
+  assert.deepEqual(personalTabRedirect('tab=team&section=members'), { tab: 'settings', section: 'general' })
+  assert.deepEqual(personalTabRedirect('tab=runner'), { tab: 'settings', section: 'computer' })
+  assert.equal(personalTabRedirect('tab=agents'), null)
+  assert.equal(personalTabRedirect('tab=team', false), null, 'a team workspace keeps its own pages')
+  assert.match(NAV, /\?\? personalTabRedirect\(searchParams, isAppBackendHost\(\)\)/)
+})
+
+test('General and About are the workspace\'s Settings, not a project\'s', () => {
+  for (const section of ['general', 'about']) assert.equal(needsProject(`?tab=settings&section=${section}`), false, section)
+})
 
 // ── 1. the two rails ─────────────────────────────────────────────────────────────
 
@@ -95,10 +115,8 @@ test('a workspace tab’s address; the project list keeps its own route', () => 
   assert.equal(tabs.workspaceHref('projects'), '/devtools/projects')
 })
 
-test('‹ Workspace: the project list here, the CLOUD workspace\'s home in the desktop app\'s cloud view', () => {
-  assert.equal(tabs.leaveProjectHref(false), '/devtools/projects')
-  assert.equal(tabs.leaveProjectHref(true), '/devtools')
-  assert.match(NAV, /const leaveProject = \(\) => navigate\(leaveProjectHref\(isCloudWindowHost\(\)\)\)/)
+test('‹ Workspace: the project list, on every host', () => {
+  assert.match(NAV, /const leaveProject = \(\) => navigate\(workspaceHref\('projects'\)\)/)
 })
 
 test('switching project keeps a project tab and drops a workspace one', () => {
@@ -175,7 +193,7 @@ test('both Naming links land on Workspace settings › Naming, the issue-key rul
 test('an address only a project can answer is picked first, carrying the ask', () => {
   for (const qs of ['?tab=streams', '?tab=workflows&run=4', '?tab=setup', '?stream=3',
     '?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.b', '?tab=settings&section=knowledge',
-    '?tab=workflows&twin=33&run=42']) {
+    '?tab=workflows&run=42']) {
     assert.equal(needsProject(qs), true, qs)
   }
   assert.equal(projectsRedirectUrl('?tab=settings&section=siteorigins'), '/devtools/projects?tab=settings&section=siteorigins')
@@ -196,34 +214,28 @@ test('/ and every unknown address land on the workspace', () => {
   const app = src('App.tsx')
   assert.match(app, /<Route path="\/" element={<Navigate to="\/devtools" replace \/>} \/>/)
   assert.match(app, /<Route path="\*" element={<Navigate to="\/devtools" replace \/>} \/>/)
-  assert.match(app, /<Route path="\/devtools\/projects" element={<ProjectListRoute \/>} \/>/)
+  assert.match(app, /<Route path="\/devtools\/projects" element={<DevToolsPage \/>} \/>/)
 })
 
-test('no project lands on AI Chat; one project or more lands on Projects', () => {
-  assert.equal(tabs.landingTab(0), 'chat')
-  assert.equal(tabs.landingTab(1), 'projects')
-  assert.equal(tabs.landingTab(12), 'projects')
-  assert.equal(tabs.workspaceHref(tabs.landingTab(0)), '/devtools?tab=chat')
-  assert.equal(tabs.workspaceHref(tabs.landingTab(3)), '/devtools/projects')
+// The hook itself, run at an address.
+const nav = async (pathname, query) => {
+  const { useDevToolsNav } = await loadHook(join(here, '../src/pages/DevToolsPage/navigation.ts'), {
+    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname }),
+      useSearchParams: () => [new URLSearchParams(query), () => {}] },
+    '../../utils/runnerStatus': { isAppBackendHost: () => false },
+  })
+  return mount(useDevToolsNav).tree
+}
+
+test('an address naming nothing is AI Chat at once, whatever the workspace holds', async () => {
+  const at = await nav('/devtools', '')
+  assert.deepEqual([at.capabilityTab, at.inCapability, at.projectId], ['chat', true, null])
+  assert.equal((await nav('/devtools', 'project_id=3')).capabilityTab, 'chat')
 })
 
-test('until the projects are counted the landing is undecided — no tab flashes', () => {
-  assert.equal(tabs.landingTab(null), null)
-  const shell = src('pages/DevToolsPage/shell.tsx')
-  assert.match(shell, /active=\{inCapability && !atLanding \? capabilityTab : null\}/)
-  assert.match(shell, /\{atLanding \? \(/)
-})
-
-test('an explicit address wins: only an empty workspace address is a landing', () => {
-  assert.match(NAV, /const atLanding = projectId === null && !onProjectList && searchParams\.toString\(\) === ''/)
-})
-
-test('the landing counts the local projects AND the cloud workspace\'s, then rewrites the address', () => {
-  const hook = src('pages/DevToolsPage/useWorkspaceLanding.ts')
-  assert.match(hook, /if \(!atLanding\) return/)
-  assert.match(hook, /devtoolsService\.listProjects\(\)/)
-  assert.match(hook, /window\.varic\?\.cloudProjects/)
-  assert.match(hook, /landingTab\(local \+ remote\)/)
-  assert.match(hook, /navigate\(workspaceHref\(tab\), \{ replace: true \}\)/)
-  assert.match(src('pages/DevToolsPage/index.tsx'), /useWorkspaceLanding\(atLanding, navigate\)/)
+test('an explicit tab, project list or room still wins over the landing', async () => {
+  assert.equal((await nav('/devtools', 'tab=agents')).capabilityTab, 'agents')
+  assert.equal((await nav('/devtools/projects', '')).capabilityTab, 'projects')
+  const room = await nav('/devtools', 'project_id=3&stream=7')
+  assert.deepEqual([room.inRoom, room.selectedStream], [true, 7])
 })

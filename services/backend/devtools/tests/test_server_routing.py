@@ -36,7 +36,7 @@ class HostedNoBoxUnit(TestCase):
             'checks': READY,
         }
         row.save()
-        self.project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        self.project = mkproject(name='P', owner=self.user)
         cred, _ = ProjectCredential.objects.get_or_create(project=self.project)
         # Its own server lists the model too, untested: the workspace's is where it passed.
         cred.endpoint = {

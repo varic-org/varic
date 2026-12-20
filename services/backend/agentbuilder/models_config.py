@@ -14,7 +14,6 @@ import json
 from django.db import models
 
 from core.models import TimestampedModel
-from devtools import this_computer
 from devtools.crypto import decrypt, encrypt
 
 
@@ -77,34 +76,16 @@ class Connection(TimestampedModel):
     #: listener's heartbeat never races a form save of the row.
     listened_at = models.DateTimeField(null=True, blank=True)
     listen_error = models.CharField(max_length=300, blank=True, default='')
-    #: Desktop only: the hosted workspace it belongs to (`this_computer`); NULL on hosted.
-    cloud_workspace_id = models.PositiveBigIntegerField(
-        null=True, blank=True, db_index=True, default=this_computer.tag
-    )
 
     class Meta:
         ordering = ['integration', 'name']
         verbose_name_plural = 'connections'
         constraints = [
-            # A workspace holds ONE GitHub connection and ONE Slack team (R617); on this
-            # computer, each hosted workspace does (`this_computer`).
+            # A workspace holds ONE GitHub connection and ONE Slack team (R617).
             models.UniqueConstraint(
                 fields=['workspace', 'integration'],
-                condition=models.Q(
-                    project__isnull=True,
-                    integration__in=['github', 'slack'],
-                    cloud_workspace_id__isnull=True,
-                ),
+                condition=models.Q(project__isnull=True, integration__in=['github', 'slack']),
                 name='one_github_or_slack_per_workspace',
-            ),
-            models.UniqueConstraint(
-                fields=['workspace', 'cloud_workspace_id', 'integration'],
-                condition=models.Q(
-                    project__isnull=True,
-                    integration__in=['github', 'slack'],
-                    cloud_workspace_id__isnull=False,
-                ),
-                name='one_github_or_slack_per_cloud_workspace',
             ),
         ]
 
@@ -198,10 +179,6 @@ class Skill(TimestampedModel):
     # anything read it, and the comment here claimed a fork that had already closed —
     # so it now says what is true rather than what was true when it was written.
     returns = models.JSONField(default=list, blank=True)
-    #: Desktop only: the hosted workspace it belongs to (`this_computer`); NULL on hosted.
-    cloud_workspace_id = models.PositiveBigIntegerField(
-        null=True, blank=True, db_index=True, default=this_computer.tag
-    )
 
     class Meta:
         ordering = ['-created_at']
@@ -221,4 +198,4 @@ def skills_for(project):
     that predates workspaces, its own)."""
     if project.workspace_id is None:
         return Skill.objects.filter(project=project)
-    return Skill.objects.filter(this_computer.scope_q(), workspace_id=project.workspace_id)
+    return Skill.objects.filter(workspace_id=project.workspace_id)

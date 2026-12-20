@@ -66,17 +66,14 @@ def _connection_model():
 def scope_q(project, workspace=None):
     """The rows ONE rung owns: the project's own, or -- `project` None -- the workspace's
     (`project` NULL). Never a sibling project's: a key another project holds is not this
-    workspace's key, and spending it is the defect CONTRACT.md D3 forbids. On this computer the
-    workspace's rows are the active hosted workspace's (`this_computer`)."""
+    workspace's key, and spending it is the defect CONTRACT.md D3 forbids."""
     from django.db.models import Q
-
-    from .. import this_computer
 
     if project is not None:
         return Q(project=project)
     if workspace is None:
         return Q(pk__in=[])
-    return Q(project__isnull=True, workspace=workspace) & this_computer.scope_q()
+    return Q(project__isnull=True, workspace=workspace)
 
 
 def preferred_rows(project, integration, workspace=None):

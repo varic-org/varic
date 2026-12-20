@@ -181,3 +181,18 @@ test('serial: a second caller is refused as busy at once, never handed the open 
   assert.equal(run.busy(), false);
   assert.deepEqual(await run(async () => ({ ok: true })), { ok: true });
 });
+
+test('the page to reopen: its name encoded or none, and never one that is old or not a name', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-resume-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const at = new Date('2026-01-01T00:00:00Z');
+  const soon = new Date(at.getTime() + 60 * 1000);
+  const kept = (resume, now = soon) => { server.remember(dir, ACME, 'chooser', at, resume); return server.takeResume(dir, now); };
+  assert.equal(kept('a&kind=personal#/../x'), '/workspaces/new?kind=team&name=a%26kind%3Dpersonal%23%2F..%2Fx');
+  assert.equal(server.readStore(dir).origin, ACME, 'the choice itself stays');
+  assert.equal(kept(''), '/workspaces/new?kind=team');
+  assert.equal(kept(undefined), null);
+  assert.equal(kept(7), null);
+  assert.equal(kept('Acme', new Date(at.getTime() + 11 * 60 * 1000)), null, 'the relaunch never came');
+  assert.equal(server.takeResume(dir, soon), null, 'and it is gone');
+});

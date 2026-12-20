@@ -26,7 +26,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from ...api.workspaces import ensure_personal_workspace
+from ...api.workspaces import ensure_first_workspace
 from ...models import EmailVerification, Workspace
 
 NAME_MAX = Workspace._meta.get_field('name').max_length
@@ -102,7 +102,7 @@ class Command(BaseCommand):
                 ev.email = user.email
                 ev.verified_at = timezone.now()
                 ev.save(update_fields=['email', 'verified_at', 'updated_at'])
-            ensure_personal_workspace(user, name=workspace_name or None)
+            ensure_first_workspace(user, name=workspace_name or None)
 
         if matches:
             changed = 'password reset' if password is not None else 'password unchanged'

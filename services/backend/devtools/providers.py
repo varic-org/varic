@@ -178,13 +178,12 @@ def acting_keys(project=None, workspace=None) -> dict[str, dict]:
     whose = {
         credresolve.PROJECT: PROJECT,
         credresolve.WORKSPACE: MINE if settings.PERSONAL_LOGINS_STORE else TEAM,
-        credresolve.TEAM: TEAM,
     }
     out = {}
     for provider in keyed():
         source = sources.get(provider)
         key, of = held.get(provider, ('', None))
-        stored = of == source and source in checks  # a key kept here, not a pass or a sign-in
+        stored = of == source and source in checks  # a key kept here, not a sign-in
         out[provider] = {
             'whose': whose.get(source),
             'tail': vendor_keys.tail(key) if stored else None,
@@ -196,12 +195,10 @@ def acting_keys(project=None, workspace=None) -> dict[str, dict]:
 def view(*, project=None, workspace=None, local: bool | None = None) -> dict:
     """The registry as one scope sees it: each visible provider, the methods it may connect
     with there, and -- for a project or a workspace -- whether any login of it acts there and
-    (`key`) whose API key work there would spend. `team_workspace`: the hosted workspace whose
-    team key this computer spends ({id, name}), None anywhere else -- the name a 'team' key is
-    said with, which is not this computer's own record of the workspace."""
+    (`key`) whose API key work there would spend."""
     from django.conf import settings
 
-    from .credresolve import held_providers, team_workspace
+    from .credresolve import held_providers
 
     scoped = project is not None or workspace is not None or local is not None
     personal = personal_here(project, local) if scoped else True
@@ -222,8 +219,4 @@ def view(*, project=None, workspace=None, local: bool | None = None) -> dict:
         scope = JUST_ME if settings.PERSONAL_LOGINS_STORE else TEAM
     else:
         scope = ''
-    return {
-        'scope': scope,
-        'providers': out,
-        'team_workspace': team_workspace() if scoped else None,
-    }
+    return {'scope': scope, 'providers': out}

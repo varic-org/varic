@@ -81,7 +81,8 @@ function shell(t, { app = '0.2.47', answers, managed = false, download = true, h
     showWindow: () => {},
     log: (entry) => s.logged.push(entry.line),
   };
-  s.servers = serverchoose.install(s.ctx, { baseDir: dir, row, relaunch: () => {}, fetchFn });
+  s.servers = serverchoose.install(s.ctx, { baseDir: dir, row, relaunch: () => {}, fetchFn, personal: () => { s.home = true; s.servers.gate(false, false); } });
+  s.servers.gate(false, true); // a team page is in front
   return s;
 }
 const page = (view) => decodeURIComponent(view.webContents.loaded.at(-1).split(',')[1]);
@@ -117,7 +118,7 @@ test('the block stays on top as the gate puts the strip back, and follows a resi
   await s.servers.check();
   const block = s.win.children.at(-1);
   s.win.contentView.addChildView({ id: 'rebuilt cloud view' });
-  s.servers.gate(true);
+  s.servers.gate(true, true);
   assert.equal(s.win.children.at(-1), block);
   s.win.getContentSize = () => [800, 500];
   s.win.emit('resize');
@@ -145,8 +146,26 @@ test('signed in, a cloud view shown over the window puts the block back on top (
   await s.servers.check();
   const block = s.win.children.at(-1);
   s.win.contentView.addChildView({ id: 'cloud view, rebuilt' });
-  s.servers.gate(false);
+  s.servers.gate(false, true);
   assert.equal(s.win.children.at(-1), block);
+});
+
+test('this computer\'s page is never blocked, and the block has a way back to it, managed or not', async (t) => {
+  for (const managed of [false, true]) {
+    const s = shell(t, { app: '0.1.9', answers: [{ version: '0.2.47', min_app_version: '0.2.0' }], managed });
+    s.servers.gate(false, false);
+    assert.equal(await s.servers.check(), 'older');
+    assert.deepEqual(s.win.children, [], 'the local page is in front');
+    s.servers.gate(false, true);
+    const block = s.win.children.at(-1);
+    assert.match(page(block), /Use this computer/);
+    await ask(block, 'personal');
+    assert.equal(s.home, true);
+    assert.ok(!s.win.children.includes(block));
+    assert.equal(s.win.webContents.ran.at(-1), 'document.documentElement.inert = false');
+    s.servers.gate(false, true);
+    assert.equal(s.win.children.length, 1, 'and it is back with the team page');
+  }
 });
 
 test('a server whose facts disagree blocks no one, and says so in the log', async (t) => {
@@ -184,7 +203,7 @@ test('app too new: Check again asks afresh; still behind says so, caught up lift
   assert.equal(await s.servers.check(), 'newer');
   const block = s.win.children.at(-1);
   assert.match(page(block), /This app is newer than your server/);
-  assert.deepEqual([...page(block).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Download Varic 0.2', 'Check again', 'Change server…']);
+  assert.deepEqual([...page(block).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Download Varic 0.2', 'Check again', 'Change server…', 'Use this computer']);
   assert.doesNotMatch(page(block), /Varic Cloud/);
   await ask(block, 'recheck');
   assert.equal(s.asked, 2);
@@ -194,7 +213,7 @@ test('app too new: Check again asks afresh; still behind says so, caught up lift
   assert.equal(s.asked, 3);
   assert.ok(!s.win.children.includes(block), 'lifted');
   assert.ok(block.webContents.closed);
-  s.servers.gate(true);
+  s.servers.gate(true, true);
   assert.ok(!s.win.children.includes(block), 'and not put back');
 });
 
@@ -220,7 +239,7 @@ test('a new window is blocked too, without asking the server again', async (t) =
 
 test('main.js: each window asks; Forget is the app page\'s only', () => {
   const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
-  assert.match(main, /cloud\.enter\(\);\n\s+servers\.check\(\)/);
+  assert.match(main, /\}\);\n\s+servers\.check\(\)\.catch/);
   assert.match(main, /ipcMain\.handle\('forget-server', \(e, args\) => \(fromAppWindow\(e\) \? server\.forget\(BASE_DIR, SERVER, args && args\.origin\) : \{ ok: false, error: 'Not allowed\.' \}\)\);/);
 });
 
@@ -229,6 +248,7 @@ test('the block says when it goes up and comes down', async (t) => {
   const s = shell(t, { app: '0.1.9', answers: [{ version: '0.2.47', min_app_version: '0.2.0' }, { version: '0.2.47', min_app_version: '0.1.0' }] });
   const told = [];
   const servers = serverchoose.install(s.ctx, { baseDir: s.dir, row: s.row, relaunch: () => {}, fetchFn: async () => new Response(JSON.stringify({ version: '0.2.47', min_app_version: told.length ? '0.1.0' : '0.2.0' })), onBlock: (up) => told.push(up) });
+  servers.gate(false, true);
   assert.equal(await servers.check(), 'older');
   assert.deepEqual(told, [true]);
   const block = s.win.children.at(-1);

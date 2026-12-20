@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Box, Button, Code, Field, Flex, Input, Link, Logo, Span, Text } from '@varic/ui'
+import { KindBadge } from '../components/WorkspaceKind'
 import { colors } from '../design-system'
 import { devtoolsService } from '../services/devtoolsService'
 import { extractError } from '../utils/apiError'
-import { safeNext } from './LoginPage'
+import { loginHref, safeNext } from '../utils/signupHref'
 
 const RESEND_COOLDOWN_S = 60
 
@@ -18,7 +19,11 @@ export default function VerifyEmailPage() {
 
   // Signup hands the dev-bypass code over in router state so the field is already filled
   // on arrival — in dev this is the only place the code is visible.
-  const handedCode = (location.state as { devCode?: string } | null)?.devCode ?? null
+  // The address and the workspace's name come the same way; a reload has neither.
+  const handed = location.state as { devCode?: string; email?: string; workspace?: string } | null
+  const handedCode = handed?.devCode ?? null
+  const sentTo = handed?.email ?? ''
+  const workspace = handed?.workspace ?? ''
 
   const [code, setCode] = useState(handedCode ?? '')
   const [devCode, setDevCode] = useState<string | null>(handedCode)
@@ -145,9 +150,21 @@ export default function VerifyEmailPage() {
                 </Text>
               </Box>
             ) : (
-              <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="-8px" mb="24px">
-                Enter the 6-digit code we sent to your email address.
-              </Text>
+              <Box mt="-8px" mb="24px" textAlign="center">
+                {sentTo && workspace && <>
+                  <Flex justify="center" align="center" gap="8px" mb="16px">
+                    <KindBadge kind="cloud" />
+                    <Text textStyle="caption" color="fg.muted" truncate>{window.location.host}</Text>
+                  </Flex>
+                  <Text as="h1" textStyle="h3" mb="4px">Check your email</Text>
+                </>}
+                <Text fontSize="13px" lineHeight="1.5" color="fg.muted" overflowWrap="anywhere">
+                  {sentTo && workspace ? (
+                    <>Enter the 6-digit code we sent to {sentTo}. Then{' '}
+                      <Span color="fg.default" fontWeight={600}>{workspace}</Span> is ready.</>
+                  ) : 'Enter the 6-digit code we sent to your email address.'}
+                </Text>
+              </Box>
             )}
 
             {devCode && (
@@ -210,7 +227,7 @@ export default function VerifyEmailPage() {
                 fullWidth
                 fontWeight={600}
               >
-                Verify email
+                {workspace ? <Text as="span" color="inherit" truncate>Open {workspace}</Text> : 'Verify email'}
               </Button>
             </form>
 
@@ -228,7 +245,7 @@ export default function VerifyEmailPage() {
             </Flex>
 
             <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="12px" mb={0}>
-              <Link onClick={() => navigate('/login')} fontWeight={600}>
+              <Link onClick={() => navigate(loginHref({ next: safeNext(nextParam, window.location.origin) }))} fontWeight={600}>
                 Back to sign in
               </Link>
             </Text>

@@ -28,13 +28,13 @@ function renderChat({
   handleMessagesScroll, displayMessages, loadError, loadConversation, messagesLoading,
   conversationsLoading,
   modeChips, mode, setMode, isGeneral, chatEmpty, onOpenIntegrations, boxOffline,
-  chatSources, selectedSources, setSelectedSources, sourcesUnreached, retrySources,
+  chatSources, selectedSources, setSelectedSources,
   renderedMessages, scrollRef, shouldAutoScroll, rePin, scrollToBottom,
   loading, councilLoading,
   extracting, toolStatus, composerLocked, micError, setMicError, selectedModel,
   setSelectedModel, selectedEffort, setSelectedEffort, selectedThinking,
   setSelectedThinking, catalog, chatDefaultModel, connectedProviders, connectProvider,
-  chatRunnableRuntimes, chatEffortRuntimes, noAI, teamKeyNote, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
+  chatRunnableRuntimes, chatEffortRuntimes, noAI, aiState, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
   isRecording, isTranscribing, committedTextRef, handleSend, handleToggleRecording,
   micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets, hasExchange,
   alreadyExtracted, opensPlan, stopReady,
@@ -43,6 +43,8 @@ function renderChat({
   setDropActive,
   renameError, deleteError, setDeleteError,
 }: ChatShellArgs) {
+  // The workspace's own chat with nothing said yet: its blank screen is the start page.
+  const start = isGeneral && isWorkspaceScope(scope) && conversationId === null && chatEmpty && !readOnly
   return (
     <Flex h="100%">
       {/* Adaptive chat panel — hides when a right pane (or the board) owns the width; the
@@ -88,7 +90,8 @@ function renderChat({
           onScroll={handleMessagesScroll}
           tabIndex={-1}
         >
-          <Box padding="2rem" mx="auto" minH="100%">
+          {/* The start page fills the pane, so it sits in the middle of it. */}
+          <Box padding="2rem" mx="auto" minH="100%" {...(start ? { display: 'grid', gridTemplateRows: '1fr auto' } : {})}>
             {displayMessages.length === 0 && (
               <>
               {loadError ? (
@@ -141,7 +144,8 @@ function renderChat({
                   modeChips={modeChips}
                   mode={mode}
                   setMode={setMode}
-                  onWorkspace={isWorkspaceScope(scope)}
+                  ai={start ? aiState : 'unknown'}
+                  onConnect={() => { void connectProvider.connectAny() }}
                 />
               )}
               </>
@@ -217,11 +221,11 @@ function renderChat({
           catalog={catalog}
           chatDefaultModel={chatDefaultModel}
           noAI={noAI}
+          startPage={start && aiState === 'none'}
           connectedProviders={connectedProviders}
           connect={connectProvider}
           runnableRuntimes={chatRunnableRuntimes}
           effortRuntimes={chatEffortRuntimes}
-          teamKeyNote={teamKeyNote}
           providerSources={providerSources}
           isLocal={isLocal}
           loading={loading}
@@ -268,8 +272,6 @@ function renderChat({
           chatSources={chatSources}
           selectedSources={selectedSources}
           setSelectedSources={setSelectedSources}
-          sourcesUnreached={sourcesUnreached}
-          retrySources={retrySources}
           mode={mode}
           setMode={setMode}
           modeChips={modeChips}

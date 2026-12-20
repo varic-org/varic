@@ -15,7 +15,6 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from ninja.errors import HttpError
 
-from . import this_computer
 from .models import DevToolsConversation
 
 SHARED = DevToolsConversation.Visibility.SHARED
@@ -31,15 +30,6 @@ def readable_q(user, prefix=''):
     return Q(**{f'{prefix}owner': user}) | Q(**{f'{prefix}visibility': SHARED})
 
 
-def _here() -> Q:
-    """On this computer, the active hosted workspace's chats alone: a project's by its
-    project, a landing chat by its own tag (`this_computer`)."""
-    return (
-        Q(project__isnull=False) & this_computer.scope_q('project__')
-        | Q(project__isnull=True) & this_computer.scope_q()
-    )
-
-
 def _scope(project, workspace) -> dict:
     if project is not None:
         return {'project': project}
@@ -48,7 +38,7 @@ def _scope(project, workspace) -> dict:
 
 def listed(user, *, project=None, workspace=None):
     """The chats a list shows: a project's, or the workspace's with no project."""
-    qs = DevToolsConversation.objects.filter(_here(), readable_q(user), is_deleted=False)
+    qs = DevToolsConversation.objects.filter(readable_q(user), is_deleted=False)
     if project is not None:
         return qs.filter(project=project)
     return qs.filter(workspace=workspace, project__isnull=True)
@@ -59,9 +49,7 @@ def conversation_or_404(
 ):
     """The chat, if `user` may read it -- and with `write`, continue or change it. `landing`
     keeps a workspace lookup to the workspace's own chats, never a project's."""
-    qs = DevToolsConversation.objects.filter(
-        _here(), **_scope(project, workspace), is_deleted=False
-    )
+    qs = DevToolsConversation.objects.filter(**_scope(project, workspace), is_deleted=False)
     if landing:
         qs = qs.filter(project__isnull=True)
     qs = qs.filter(Q(project__isnull=True) | Q(project__deleted_at__isnull=True))

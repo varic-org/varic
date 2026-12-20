@@ -58,21 +58,3 @@ body {
 #root {
   padding-bottom: var(--debug-drawer-h, 0);
 }
-
-/* The desktop app's cloud window showing ONLY the create wizard (`?new=1`): nothing is drawn
-   behind the modal's scrim, so the app's own projects list shows through. Set before first
-   paint by index.html and held by ProjectsPage while that state lasts; `!important` because
-   the theme's `body` background is injected later than this sheet. */
-html.varic-wizard-only,
-html.varic-wizard-only body,
-html.varic-wizard-only #root {
-  background: transparent !important;
-}
-
-/* The local wizard is still on screen when this one appears over it: an entrance animation
-   here would fade a second scrim in over the first (seen as a brief darker backdrop). */
-html.varic-wizard-only [data-scope='dialog'][data-part='backdrop'],
-html.varic-wizard-only [data-scope='dialog'][data-part='positioner'],
-html.varic-wizard-only [data-scope='dialog'][data-part='content'] {
-  animation: none !important;
-}

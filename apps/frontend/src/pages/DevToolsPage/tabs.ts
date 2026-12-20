@@ -42,6 +42,8 @@ const tabsFor = (projectId: number | null): Tab[] => (projectId === null ? WORKS
 // TWO hand-written predicates that had to stay each other's exact complement: a capability
 // added to neither vanished from the rail entirely, in silence.
 const RAIL_FOOTER: Tab[] = ['runner', 'team', 'settings']
+// A team's people and machines: a workspace on this computer has neither.
+const TEAM_ONLY_TABS: Tab[] = ['runner', 'team']
 
 
 // Every tab a URL may name. NOT the same list as CAPABILITIES, and the difference is the
@@ -98,25 +100,8 @@ function settingsRedirect(search: string): string {
   return `/devtools?${new URLSearchParams([['tab', 'team'], ...q])}`
 }
 
-/** The workspace's landing (an address naming nothing): AI Chat while the workspace has no
- *  project, Projects once it has one (R556). Null while the count is still being read, so the
- *  page waits rather than flashing one tab and jumping to the other. */
-function landingTab(projectCount: number | null): Tab | null {
-  if (projectCount === null) return null
-  return projectCount > 0 ? 'projects' : 'chat'
-}
-
-/** "‹ Workspace" from a project: the workspace's project list — except in the desktop app's
- *  cloud view, where the list is the app's own (local) page and the workspace this project
- *  belongs to is the CLOUD one. There it is the cloud workspace's home, so a cloud project
- *  never drops its user into the local workspace — and that home is itself the landing, which
- *  with a project in the workspace is the list, handed back to the app's own combined page. */
-function leaveProjectHref(cloudWindow: boolean): string {
-  return cloudWindow ? '/devtools' : '/devtools/projects'
-}
-
 export {
-  CAPABILITIES, PROJECT_RAIL, PROJECT_TABS, RAIL_FOOTER, REACHABLE_TABS, TAB_LABELS, WORKSPACE_ONLY_TABS, WORKSPACE_RAIL,
-  landingTab, leaveProjectHref, projectHref, railFor, settingsRedirect, tabsFor, workspaceHref,
+  CAPABILITIES, PROJECT_RAIL, PROJECT_TABS, RAIL_FOOTER, REACHABLE_TABS, TAB_LABELS, TEAM_ONLY_TABS, WORKSPACE_ONLY_TABS, WORKSPACE_RAIL,
+  projectHref, railFor, settingsRedirect, tabsFor, workspaceHref,
 }
 export type { Tab }

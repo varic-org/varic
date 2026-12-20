@@ -73,7 +73,7 @@ export function useAiCreate({ agent, triggers, form, onSaved, onTriggersChanged,
   useEffect(() => { if (kept) writeSaved(agent.id, { messages, model, applied, channels, made, waiting, typing }) }, [agent.id, kept, messages, model, applied, channels, made, waiting, typing])
 
   /** Its triggers as the server has them now: one just changed by hand is never taken for the AI's. */
-  const triggersNow = async () => (await triggerService.list()).filter(t => t.agent_id === agent.id || t.config.routes?.some(r => r.agent_id === agent.id))
+  const triggersNow = async () => (await triggerService.list(agent.workspace_id)).filter(t => t.agent_id === agent.id || t.config.routes?.some(r => r.agent_id === agent.id))
 
   const current = () => (triggers ?? []).map(t => ({ id: t.id, kind: t.kind, config: t.config }))
 

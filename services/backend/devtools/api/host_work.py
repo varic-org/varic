@@ -20,9 +20,8 @@ from ninja import Body
 
 from agents_core.rules import varic_name
 from agents_core.varic_tools import read_input
-from llm_core.providers.base import is_pass
 
-from .. import api, execution, host_demand, host_work, host_work_kinds, setup_inbox, this_computer
+from .. import api, execution, host_demand, host_work, host_work_kinds, setup_inbox
 from ..models import HostWork, ProjectSetupRecipe, RunnerToken
 from ..schemas import (
     HostCredentialOut,
@@ -52,7 +51,7 @@ def _held_or_409(request, work_id: int) -> HostWork:
         # back must not overwrite the answer that replaced it, and it needs to be able to
         # tell that from "no such id" in its own log.
         raise HttpError(409, 'This unit of work is no longer yours.')
-    if not _act_for_owner(work):
+    if not _owned(work):
         raise HttpError(409, ORPHANED)
     return work
 
@@ -61,10 +60,8 @@ def _held_or_409(request, work_id: int) -> HostWork:
 ORPHANED = 'What this work was for no longer exists.'
 
 
-def _act_for_owner(work) -> bool:
-    """Read and spend as its owner's workspace, whichever one the page shows. A unit with no
-    owner ends (False): acting for nobody would read the signed-out rows for a tagged
-    workspace's work."""
+def _owned(work) -> bool:
+    """Whether the unit's owner still exists; a unit with none ends (False)."""
     from ..agents_browser import PARAM
 
     if work.kind == HostWork.Kind.AGENTS and (work.params or {}).get(PARAM):
@@ -73,7 +70,6 @@ def _act_for_owner(work) -> bool:
     if owner is None:
         host_work.finish(work, state=HostWork.State.FAILED, reason=ORPHANED, error_kind='orphaned')
         return False
-    this_computer.act_for(owner)
     return True
 
 
@@ -86,7 +82,7 @@ def next_work(request, kinds: str = 'setup', protocol: int = 1, caps: str = ''):
     wanted = [k.strip() for k in kinds.split(',') if k.strip()]
     said = [c.strip() for c in caps.split(',') if c.strip()]
     work = host_work.claim(request.auth, wanted, protocol=protocol, caps=said)
-    if work is None or not _act_for_owner(work):
+    if work is None or not _owned(work):
         return 204, None
     project = work.project
     return 200, NextWorkOut(
@@ -176,13 +172,6 @@ def _here(host, project, *, secret: bool) -> dict:
             # The project's own key for the provider that writes its code, and no other:
             # a Claude credential that happens to be stored is not sent along.
             out['provider_keys'] = setup_models.key_for(project, chosen['provider'])
-        key = out.get('anthropic_key') or next(iter(out.get('provider_keys', {}).values()), '')
-        if is_pass(key):
-            # The team pass works only at Varic's proxy: the CLI is pointed there.
-            from ..credresolve import route_for
-
-            out['llm_token'] = key
-            out['llm_base_urls'] = {chosen['provider']: route_for(chosen['provider'], key)}
     return out
 
 

@@ -88,7 +88,7 @@ class ProjectlessAgentTests(Case):
         )
 
     def test_an_agent_can_still_work_on_a_project(self):
-        project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user)
         r = self.create(project_id=project.id, worktree=True)
         self.assertEqual(
             (r.json()['project_id'], r.json()['workspace_id']), (project.id, self.ws.id)
@@ -100,7 +100,7 @@ class ProjectlessAgentTests(Case):
 class UniqueNameTests(Case):
     def test_the_same_name_in_any_case_is_refused_in_one_workspace(self):
         self.create(name='Helper')
-        project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user)
         for body in ({'name': 'helper'}, {'name': ' HELPER ', 'project_id': project.id}):
             r = self.create(**body)
             self.assertEqual(r.status_code, 400, r.content)
@@ -145,7 +145,7 @@ class RunsOnTests(Case):
         self.assertEqual(r.json()['box_id'], self.b.id)
 
     def test_an_agent_in_a_project_runs_on_the_projects_box(self):
-        project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user)
         self.assertEqual(self.create(project_id=project.id, box_id=self.b.id).status_code, 400)
 
     def test_changing_runs_on_moves_its_queued_work(self):
@@ -177,7 +177,7 @@ class RunsOnTests(Case):
 class DeleteProjectTests(Case):
     def setUp(self):
         super().setUp()
-        self.project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        self.project = mkproject(name='P', owner=self.user)
         self.agent = self.create(name='Kept', project_id=self.project.id).json()
         self.url = f'/api/devtools/projects/{self.project.id}/'
 

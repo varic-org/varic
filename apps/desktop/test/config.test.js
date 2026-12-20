@@ -35,3 +35,12 @@ test('setDebug works with no prior config (writes from defaults)', () => {
   cfg.setDebug(dir, true);
   assert.equal(cfg.loadConfig(dir).debug, true);
 });
+
+test('setTeamNudge keeps the fields it knows, of their types, and every other setting', () => {
+  const dir = tmp();
+  cfg.setDebug(dir, true);
+  cfg.setTeamNudge(dir, { first: 5, shown: 2, never: 'yes', extra: 'x' });
+  assert.deepEqual(cfg.loadConfig(dir), { debug: true, teamNudge: { first: 5, shown: 2 } });
+  cfg.setTeamNudge(dir, null);
+  assert.deepEqual(cfg.loadConfig(dir).teamNudge, {});
+});

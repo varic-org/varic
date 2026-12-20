@@ -1,29 +1,14 @@
-import { Box, Flex, Text, Button } from '@varic/ui'
-import { FolderPlus } from '@varic/ui/icons'
+import { Button, Flex, Text } from '@varic/ui'
+import { isAppBackendHost } from '../../utils/runnerStatus'
 
-interface EmptyStateProps {
-  onNewProject: () => void
-}
-
-export function EmptyState({ onNewProject }: EmptyStateProps) {
+export function EmptyState({ onNewProject }: { onNewProject: () => void }) {
   return (
-    <Flex
-      direction="column"
-      align="center"
-      justify="center"
-      minH="400px"
-      gap="16px"
-    >
-      <Box color="fg.muted" lineHeight="0">
-        <FolderPlus size={48} strokeWidth={1.5} />
-      </Box>
+    <Flex direction="column" align="center" justify="center" minH="400px" gap="16px">
       <Text textStyle="h2">No projects yet</Text>
       <Text textStyle="bodySmall" color="fg.muted">
-        Create your first project to get started
+        {isAppBackendHost() ? 'Add a folder from this computer to start.' : 'Add a repository your team works on.'}
       </Text>
-      <Button onClick={onNewProject} mt="8px">
-        + New Project
-      </Button>
+      <Button onClick={onNewProject} mt="8px">+ New project</Button>
     </Flex>
   )
 }

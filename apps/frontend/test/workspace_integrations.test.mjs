@@ -65,8 +65,7 @@ test('the agent forms ask for the workspace’s Slack, never project 0', async (
   assert.deepEqual(last(), { method: 'get', url: '/api/agents/slack/', params: { workspace_id: 4 }, body: undefined })
   await agentsTriggerService.connectSlack({ workspace_id: 4 }, 'xoxb-1', 'xapp-1')
   assert.deepEqual(last().params, { workspace_id: 4 })
-  await agentsTriggerService.connectSlack({ workspace_id: 4 }, 'xoxb-1', 'xapp-1', undefined, 'A1')
-  assert.deepEqual(last().body, { bot: 'xoxb-1', app: 'xapp-1', cloud_app_id: 'A1' })  // one Slack app, one listener
+  assert.deepEqual(last().body, { bot: 'xoxb-1', app: 'xapp-1' })
   await agentsTriggerService.slack({ workspace_id: 4 }, { channels: true, fresh: true })
   assert.deepEqual(last().params, { workspace_id: 4, channels: true, fresh: true })  // the poll asks Slack nothing
   const tab = read('pages/DevToolsPage/AgentsLocalTab/index.tsx')

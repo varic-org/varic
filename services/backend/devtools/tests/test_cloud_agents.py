@@ -36,9 +36,7 @@ def _bearer(host):
 class AgentCase(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('agents-u', 'a@t.com', 'pw')
-        self.project = mkproject(
-            name='P', owner=self.user, github_repo='o/r', execution_mode='cloud'
-        )
+        self.project = mkproject(name='P', owner=self.user, github_repo='o/r')
         cred = ProjectCredential(project=self.project)
         cred.extra_provider_keys = {'openrouter': 'sk-or-test'}
         cred.save()
@@ -363,7 +361,7 @@ class WorkspaceKeyTests(AgentCase):
         from devtools import agents_login, execution
         from devtools.models import WorkspaceMembership
 
-        bare = mkproject(name='Bare', owner=self.user, github_repo='o/b', execution_mode='cloud',
+        bare = mkproject(name='Bare', owner=self.user, github_repo='o/b',
                          workspace=self.project.workspace)  # fmt: skip
         url = f'/api/agents/workspace-keys/?project_id={bare.id}'
         with mock.patch.object(agents_login.agent_models, 'fetch', return_value=[]):

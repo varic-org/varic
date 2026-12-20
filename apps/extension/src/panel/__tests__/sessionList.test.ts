@@ -332,32 +332,18 @@ describe('the archive after a renew', () => {
   })
 })
 
-/**
- * A LOCAL-PLANE BUILD (desktop project) gets the same ↗ as a cloud one. The web hand-off
- * fires `varic://` at the desktop app, so the link is a right door on either plane — keyed
- * `twin` (the cloud twin's id) so the desktop resolves it to the local project, never
- * `project_id` (desktop ids and cloud ids both count from 1).
- */
-describe('a local-plane build gets its ↗, keyed by the cloud twin', () => {
-  it('offers the per-row ↗ for a sent local session, keyed twin', () => {
-    const html = renderSession(
-      session({ sent_at: 'x', status: 'accepted', project_id: 1, local: true }),
-      opts,
-    )
+describe('a sent build gets its ↗', () => {
+  it('offers the per-row ↗, keyed project_id', () => {
+    const html = renderSession(session({ sent_at: 'x', status: 'accepted', project_id: 1 }), opts)
     expect(html).toContain('Open this build in Varic')
-    expect(html).toContain('data-open="http://localhost:5175/open?twin=1&amp;tab=workflows"')
+    expect(html).toContain('data-open="http://localhost:5175/open?project_id=1&amp;tab=workflows"')
   })
 
-  it('keeps the PR ↗ on a local session', () => {
+  it('offers the PR ↗ once there is one', () => {
     const html = renderSession(
-      session({ sent_at: 'x', status: 'done', local: true, pr_url: 'https://github.com/o/r/pull/5' }),
+      session({ sent_at: 'x', status: 'done', pr_url: 'https://github.com/o/r/pull/5' }),
       opts,
     )
     expect(html).toContain('Open the pull request')
-  })
-
-  it('a cloud session keeps the run ↗ exactly as before', () => {
-    const html = renderSession(session({ sent_at: 'x', status: 'accepted', project_id: 1 }), opts)
-    expect(html).toContain('Open this build in Varic')
   })
 })

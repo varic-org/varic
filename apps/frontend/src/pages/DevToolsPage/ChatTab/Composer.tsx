@@ -35,11 +35,11 @@ export function Composer({
   catalog,
   chatDefaultModel,
   noAI = false,
+  startPage = false,
   connectedProviders,
   connect,
   runnableRuntimes,
   effortRuntimes,
-  teamKeyNote,
   providerSources,
   isLocal = false,
   loading,
@@ -81,8 +81,6 @@ export function Composer({
   chatSources,
   selectedSources,
   setSelectedSources,
-  sourcesUnreached,
-  retrySources,
   isGeneral,
   chatEmpty,
   onOpenIntegrations,
@@ -199,7 +197,6 @@ export function Composer({
         connect,
         runnableRuntimes,
         effortRuntimes,
-        teamKeyNote,
         providerSources,
         pickerScope,
         isLocal,
@@ -219,7 +216,7 @@ export function Composer({
         contextRing: <ContextRing view={ctxView} streaming={loading} />,
       })}
       <ContextNote note={ctxView.note} />
-      {renderSendBlock({ blocked, connect, chooseAI: openHarness })}
+      {!startPage && renderSendBlock({ blocked, connect, chooseAI: openHarness })}
       {renderAttachStrip({
         showAttach,
         attachPolicy,
@@ -260,8 +257,6 @@ export function Composer({
         chatSources,
         selectedSources,
         setSelectedSources,
-        sourcesUnreached,
-        retrySources,
         isGeneral,
         chatEmpty,
         onOpenIntegrations,

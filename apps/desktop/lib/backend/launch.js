@@ -34,7 +34,7 @@ function servicesRoot(ctx) {
 
 function paths(ctx) {
   const servicesDir = servicesRoot(ctx);
-  const dataDir = path.join(ctx.appDir, 'backend');
+  const dataDir = path.join(ctx.dataDir, 'backend');
   return {
     servicesDir,
     backendDir: path.join(servicesDir, 'backend'),
@@ -44,7 +44,7 @@ function paths(ctx) {
       ? path.join(servicesDir, 'frontend', 'dist')
       : path.resolve(ctx.appRoot, '..', 'frontend', 'dist'),
     browsersPath: hostenv.browsersPath(ctx.packaged),
-    pycacheDir: hostenv.pycacheDir(ctx.appDir),
+    pycacheDir: hostenv.pycacheDir(ctx.dataDir),
   };
 }
 

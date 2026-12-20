@@ -24,7 +24,6 @@ from .models import WorkflowDefinition
 # `_on_failure` in tasks_launch's OWN globals, so patch `agentbuilder.tasks_launch._on_failure`.
 from .tasks_cron import _DOW, _cron_cfg, _is_due, _parse_time  # noqa: F401
 from .tasks_launch import (  # noqa: F401
-    _defers_to_extension_reaper,
     _failure_of,
     _on_failure,
     expire_launch_callback,
@@ -452,11 +451,7 @@ def reap_stale_launch_callbacks():
     runner or a wedged run would otherwise park the workflow for good. Claims each
     callback with the same atomic pending→expired CAS the resume task uses
     (`expire_launch_callback`), so a completion racing the reaper settles exactly
-    one way: whoever claims first wins, the loser no-ops. ONE case defers: a
-    still-queued EXT envelope on a local-execution project is waiting on the
-    customer's own runner, which may legitimately be off for hours — the 24h
-    extension reaper (devtools.tasks.extension) owns that wait and expires the
-    callback itself when it fires.
+    one way: whoever claims first wins, the loser no-ops.
     """
     from .models import WorkflowRunCallback
 
@@ -465,8 +460,6 @@ def reap_stale_launch_callbacks():
     for cb in WorkflowRunCallback.objects.filter(
         state=WorkflowRunCallback.State.PENDING, created_at__lt=cutoff
     ).select_related('ticket__project'):
-        if _defers_to_extension_reaper(cb):
-            continue
         # A CLAIMED ticket runs on the claim's clock, not the callback's. The TTL is
         # measured from created_at, which nothing refreshes — so a claim landing after
         # hour 2 (runner off overnight, claim at hour 3) left the callback already

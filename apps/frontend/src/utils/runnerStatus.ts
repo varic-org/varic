@@ -9,20 +9,13 @@ import type { RunnerInstanceOut } from '../services/devtoolsService'
 
 export const STALE_SECONDS = 180
 
-// PROJECT-fact: where this project executes. Pure — no host sniffing. A local project
-// viewed on the hosted web is still local (the web placeholder branches on exactly
-// isLocalProject && !isAppBackendHost).
-export function isLocalProject(executionMode?: string): boolean {
-  return executionMode === 'local'
-}
-
 // HOST-fact: can this host only HAND OUT varic rather than run it — i.e. is it the hosted
 // web build? Named for the one place it is asked (RequireDesktopApp) so the router reads
 // as a statement rather than a negation.
 //
 // A self-hosted server runs with VARIC_WEB_OPERATOR=1 (R445): it has no desktop app
 // in front of it, so the browser IS the operator. That lifts this gate ONLY — it does not
-// make the web build the desktop app, so a local project still gets the web placeholder.
+// make the web build the desktop app.
 export function isDistributionOnlyHost(): boolean {
   if (isWebOperatorHost()) return false
   return !isAppBackendHost()
@@ -73,11 +66,11 @@ export function isAppBackendHost(): boolean {
   return typeof window !== 'undefined' && (window.varic?.backend === 'django' || isFixedUserHost())
 }
 
-// A LOCAL project whose runner is supervised by the desktop shell: the narrow one — it means
-// "the supervisor IPC bridge is reachable", which an ordinary browser on the app's backend
-// does not have. Everything else goes through the HTTP path.
-export function isLocalDesktopRunner(executionMode?: string): boolean {
-  return isLocalProject(executionMode) && typeof window !== 'undefined' && !!window.varic
+// A personal workspace's page inside the desktop app, whose runner the shell supervises: the
+// narrow one — it means "the supervisor IPC bridge is reachable", which an ordinary browser on
+// the app's backend does not have. Everything else goes through the HTTP path.
+export function isLocalDesktopRunner(): boolean {
+  return isAppBackendHost() && !!window.varic
 }
 
 // Map a supervisor child ({status, exitCode}) → the unified RunnerInstanceOut.

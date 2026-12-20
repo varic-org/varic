@@ -17,7 +17,7 @@ from django.test import Client, TestCase
 from ..factories import mkproject
 from ..harness.lessons import _mk_lesson
 from ..lessons import compute_content_hash
-from ..models import Project, ProjectLesson, Run, RunnerToken
+from ..models import ProjectLesson, Run, RunnerToken
 
 
 # ───────────── shadow never reinforces (cloud parity with the orchestrator) ──────────
@@ -361,25 +361,6 @@ class ShadowNeverReinforcesTest(TestCase):
             confidence=0.5,
         )
         resp = self._recapture(seed, source_run_id=foreign_run.id)
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self._assert_untouched(seed)
-
-    def test_local_execution_project_is_forced_off(self):
-        # effective_reasoningbank_mode() forces local projects off; the fallback path must
-        # read the EFFECTIVE mode, not the raw field.
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        self.project.reasoningbank_mode = 'on'
-        self.project.save(update_fields=['execution_mode', 'reasoningbank_mode'])
-        seed = self._seed_hashed(
-            self.project,
-            agent='bughunter',
-            kind='avoid',
-            title='localproj',
-            body='b',
-            tags=['t'],
-            confidence=0.5,
-        )
-        resp = self._recapture(seed)
         self.assertEqual(resp.status_code, 200, resp.content)
         self._assert_untouched(seed)
 

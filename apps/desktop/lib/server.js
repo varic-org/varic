@@ -1,6 +1,6 @@
 // Which Varic server this app talks to. The ONLY module that decides it; everything else reads
-// the row it produces off ctx (`ctx.apiUrl` is its canonical origin, and cloudview, cloudwrite,
-// teampass, cloudgate and cloudread all lock to `hostedOrigin(ctx.apiUrl)`).
+// the row it produces off ctx (`ctx.apiUrl` is its canonical origin, and the team page —
+// cloudview, cloudgate, workspaces — locks to `hostedOrigin(ctx.apiUrl)`).
 //
 // One server at a time, picked once per launch, before `ready`, because it picks the profile dir
 // (lib/devdata.js `serverDir`): every server has its own cookies, sign-in, config, install
@@ -20,13 +20,15 @@
 // Electron-free: `dialog`, the relaunch and `fetch` arrive as arguments.
 const fs = require('fs');
 const path = require('path');
-const { hostedOrigin, parse } = require('./cloudroutes');
+const { hostedOrigin, parse, NEW_WORKSPACE_PATH } = require('./cloudroutes');
 const { withOtaUrls } = require('./environments');
 const { isOrigin } = require('./deeplink');
 
 const FILE = 'server.json';
 const VERSION_TIMEOUT_MS = 5000;
 const VERSION_MAX_BYTES = 16 * 1024;
+const NAME_MAX = 120; // Workspace.name's on the server
+const RESUME_MS = 10 * 60 * 1000;
 const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 
 // `*.localhost` is this machine too (Chromium resolves it to loopback).
@@ -88,12 +90,35 @@ function writeStore(baseDir, data) {
 const entry = ({ origin, at, hidden }) => (hidden ? { origin, at, hidden } : { origin, at });
 
 /** Record `origin` as the chosen server: the next launch opens on it. `servers` is every one
- *  ever used, with when; a `hidden` one (Forget) is shown again once it is chosen again. */
-function remember(baseDir, origin, via, now = new Date()) {
+ *  ever used, with when; a `hidden` one (Forget) is shown again once it is chosen again.
+ *  `resume`: the name of the workspace being made when the change was asked (`takeResume`). */
+function remember(baseDir, origin, via, now = new Date(), resume = undefined) {
   const store = readStore(baseDir);
   const at = now.toISOString();
   const servers = history(store).filter((s) => s.origin !== origin).map(entry);
-  writeStore(baseDir, { origin, via, at, servers: [{ origin, at }, ...servers] });
+  writeStore(baseDir, { origin, via, at, servers: [{ origin, at }, ...servers], resume });
+}
+
+/** A workspace name a page sent: trimmed ('' when blank), or null when it is not one. */
+function workspaceName(raw) {
+  if (typeof raw !== 'string') return null;
+  const name = raw.trim();
+  return [...name].length > NAME_MAX || /[\p{Cc}\p{Cs}]/u.test(name) ? null : name;
+}
+
+/** Is a `takeResume` waiting? This computer's page is what that launch is for. */
+const hasResume = (baseDir) => readStore(baseDir).resume !== undefined;
+
+/** This computer's page the confirmed server change was asked from, or null. Once: it is off
+ *  the disk before it is answered, and one whose relaunch never came is too old to use. */
+function takeResume(baseDir, now = new Date()) {
+  const { resume, ...store } = readStore(baseDir);
+  if (resume === undefined) return null;
+  try { writeStore(baseDir, store); } catch { return null; }
+  const name = workspaceName(resume);
+  const age = now - Date.parse(store.at);
+  if (name === null || !(age >= 0 && age < RESUME_MS)) return null;
+  return `${NEW_WORKSPACE_PATH}?kind=team${name ? `&name=${encodeURIComponent(name)}` : ''}`;
 }
 
 /** Put a server in the history without choosing it: an MDM server, so it stays listed (and can
@@ -113,7 +138,7 @@ function recordUsed(baseDir, origin, now = new Date()) {
  * serves its own signed manifests. A server is named by its host, whichever lane built the app.
  *
  * No server (no MDM, nothing stored, no default): `origin` null, `via` 'none', unlocked and no
- * error — the app asks for one. `local` (not `packaged`) is whether a loopback server is allowed.
+ * error — the app asks for one, and takes the build's own app updates. `local` (not `packaged`) is whether a loopback server is allowed.
  */
 function resolve({ baseDir, fallback, managed = '', packaged = true, log = () => {} }) {
   const defaultOrigin = fallback.apiUrl ? hostedOrigin(fallback.apiUrl) : null;
@@ -143,8 +168,11 @@ function resolve({ baseDir, fallback, managed = '', packaged = true, log = () =>
 
 function row(origin, fallback, facts) {
   const isDefault = !!origin && origin === facts.defaultOrigin;
+  // On no server the app updates itself whole, from the build's own feed: a newer page alone
+  // could ask this app's own backend for what it does not have.
   const lane = isDefault ? fallback
-    : withOtaUrls('server', origin ? { apiUrl: origin, otaBase: `${origin}/desktop`, label: hostOf(origin) } : { apiUrl: null, otaBase: null, label: '' });
+    : origin ? withOtaUrls('server', { apiUrl: origin, otaBase: `${origin}/desktop`, label: hostOf(origin) })
+      : { ...fallback, uiManifestUrl: null };
   return {
     ...lane,
     // Any other server's own download page (`/download`): the app of ITS version, for each platform.
@@ -161,12 +189,12 @@ function row(origin, fallback, facts) {
  *  A broken managed value is no server too, but locked: it shows the policy's sentence. */
 const needsServer = (server) => !server.origin && !server.locked;
 
-/** The signed shell manifest a launch on `server` asks for a newer app. The build's default keeps
- *  its own feed; any other server hosts no app, so its feed is Varic's release of exactly that
+/** The signed shell manifest a launch on `server` asks for a newer app. The build's default, and
+ *  an app on no server, keep the build's own feed; any other server hosts no app, so its feed is Varic's release of exactly that
  *  server's version (`<releasesBase>/v/<version>/shell-manifest.json`, infra/scripts/release.sh):
  *  the app updates to what its server runs, never past it. Null while that version is unknown. */
 function shellFeed(server, serverVersion) {
-  if (server.isDefault) return server.shellManifestUrl;
+  if (server.isDefault || needsServer(server)) return server.shellManifestUrl;
   if (!/^https:\/\//i.test(server.releasesBase || '') || !/^\d+\.\d+\.\d+[\w.+-]*$/.test(serverVersion || '')) return null;
   return `${server.releasesBase.replace(/\/+$/, '')}/v/${serverVersion}/shell-manifest.json`;
 }
@@ -274,9 +302,9 @@ function relaunchArgs(argv) {
  * Switch to a server this computer has used before (the list above): a NATIVE confirm, Cancel
  * the default, then write the choice and relaunch. Native so no page — the server's included —
  * can draw it or click it. A new server goes through the chooser or a `connect` link instead.
- * `deps`: { baseDir, server, dialog, win, relaunch }.
+ * `deps`: { baseDir, server, dialog, win, relaunch, resume? } (`resume`: see `remember`).
  */
-async function switchTo(raw, { baseDir, server, dialog, win, relaunch }) {
+async function switchTo(raw, { baseDir, server, dialog, win, relaunch, resume }) {
   if (server.locked) return { ok: false, error: 'Your organisation manages which server this app uses.' };
   const origin = validOrigin(raw, { local: server.local });
   if (!origin || !list(baseDir, server).some((s) => s.origin === origin)) return { ok: false, error: 'That is not a server this app has used.' };
@@ -290,7 +318,7 @@ async function switchTo(raw, { baseDir, server, dialog, win, relaunch }) {
     detail: `${origin}\n\nYou've used this server before. Your projects there are kept.\n${server.origin ? `Your ${nameOf(server.origin)} data stays on this computer.\n` : ''}\nVaric restarts to switch.`,
   };
   if (!(await confirmed(dialog, win, opts))) return { ok: false, canceled: true };
-  remember(baseDir, origin, 'switch');
+  remember(baseDir, origin, 'switch', new Date(), resume);
   relaunch();
   return { ok: true };
 }
@@ -317,11 +345,11 @@ const NOT_A_SERVER = 'That is not a Varic server address. Varic connects only to
  * Answers `{ ok }`, `{ ok, current }`, `{ ok: false, canceled }` or `{ ok: false, error }`.
  */
 async function connectTo(raw, deps) {
-  const { baseDir, server, dialog, win, relaunch, via = 'connect', fetchFn, askFirst = false, wanted = () => true } = deps;
-  if (server.locked) return { ok: false, error: LOCKED };
+  const { baseDir, server, dialog, win, relaunch, via = 'connect', fetchFn, askFirst = false, wanted = () => true, resume } = deps;
   const origin = validOrigin(raw, { local: server.local });
+  if (origin && origin === server.origin) return { ok: true, current: true };
+  if (server.locked) return { ok: false, error: LOCKED };
   if (!origin) return { ok: false, error: NOT_A_SERVER };
-  if (origin === server.origin) return { ok: true, current: true };
   if (list(baseDir, server).some((s) => s.origin === origin)) return switchTo(origin, deps);
   // Null when it is a Varic server, up; else why not: no answer, or an answer that is not Varic's.
   const notReady = async () => {
@@ -343,7 +371,7 @@ async function connectTo(raw, deps) {
   if (!(await confirmed(dialog, win, opts))) return { ok: false, canceled: true };
   const late = askFirst ? await notReady() : null;
   if (late) return late;
-  remember(baseDir, origin, via);
+  remember(baseDir, origin, via, new Date(), resume);
   relaunch();
   return { ok: true };
 }
@@ -368,6 +396,6 @@ function switcher(deps, run = serial()) {
 }
 
 module.exports = {
-  FILE, LOCKED, BUSY, NOT_VARIC, VERSION_MAX_BYTES, validOrigin, canonical, readStore, remember, recordUsed, resolve, needsServer, shellFeed, describe, list, forget, nameOf, version, relaunchArgs,
+  FILE, LOCKED, BUSY, NOT_VARIC, VERSION_MAX_BYTES, validOrigin, canonical, readStore, remember, workspaceName, takeResume, hasResume, recordUsed, resolve, needsServer, shellFeed, describe, list, forget, nameOf, version, relaunchArgs,
   switchTo, connectTo, serial, switcher,
 };

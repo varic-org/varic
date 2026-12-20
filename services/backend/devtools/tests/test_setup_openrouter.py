@@ -72,7 +72,7 @@ class EachPlaceGetsTheOpenRouterCredential(_OnOpenRouter):
     _repo = matrix.EachPlaceGetsOneCredential._repo
 
     def test_this_computer_gets_the_key_and_no_other(self):
-        project = self.project(execution_mode=Project.ExecutionMode.LOCAL)
+        project = self.project()
         host = local_box.attach(project, self._repo())
         out = host_work_api._here(host, Project.objects.get(pk=project.pk), secret=True)
         self.assertEqual(out['setup_model'], GATEWAY)
@@ -114,7 +114,7 @@ class ABoxAsksForTheCredential(_OnOpenRouter):
 
     def test_it_is_answered_with_the_model_and_a_job_token_and_never_the_key(self):
         with self.settings(VARIC_BOX_LLM_PROXY=True):
-            got = self.ask(self.project(execution_mode='cloud'))
+            got = self.ask(self.project())
         body = got.json()
         self.assertEqual(body['setup_model'], GATEWAY)
         self.assertTrue(body['llm_token'].startswith('vjt_'), body)
@@ -124,5 +124,5 @@ class ABoxAsksForTheCredential(_OnOpenRouter):
         self.assertNotIn(KEY, got.content.decode())
 
     def test_with_no_key_the_unit_is_held_back_saying_what_is_missing(self):
-        self.assertIsNone(self.ask(self.project(key='', execution_mode='cloud')))
+        self.assertIsNone(self.ask(self.project(key='')))
         self.assertIn('OpenRouter is not connected', HostWork.objects.get().reason)

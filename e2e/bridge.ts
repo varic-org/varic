@@ -31,7 +31,10 @@ export const VARIC_BRIDGE = `
     getShellUpdate: nothing, onShellUpdate: () => {}, openDownloadPage: async () => {},
     getUiUpdate: nothing, onUiUpdate: off,
     projectDeleted: ok,
+    workspaceCreated: ok,
     openCloudWindow: ok,
+    teamWorkspaces: async () => ({ origin: null, host: '', state: 'none', ever: false, email: '', workspaces: [] }),
+    onCloudChanged: off,
   }
 })()
 `

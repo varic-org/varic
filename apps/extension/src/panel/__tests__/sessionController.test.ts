@@ -285,13 +285,13 @@ describe('viewing a sent session from the list', () => {
     expect(w.ctrl.current()?.id).toBe('bld_2')
   })
 
-  it('the footer of a viewed LOCAL session is See the build, keyed twin', async () => {
-    const w = await wire([row(), built({ id: 'bld_2', local: true, pr_url: '', ledger: LEDGER })])
+  it('the footer of a viewed session is See the build', async () => {
+    const w = await wire([row(), built({ id: 'bld_2', pr_url: '', ledger: LEDGER })])
     await w.ctrl.sync(draft(), 2, 'test.co/', 1)
     w.ctrl.view('bld_2')
     expect(footerFor(w.ctrl.current(), true, 0)).toEqual({
       kind: 'see-build',
-      url: expect.stringContaining('/open?twin=7&tab=workflows&run=41'),
+      url: expect.stringContaining('/open?project_id=7&tab=workflows&run=41'),
     })
   })
 })
@@ -371,27 +371,15 @@ describe('the ledger fetched on demand (a built row whose poll never carried one
   })
 })
 
-/**
- * THE FOOTER AND THE LOCAL PLANE. A sent LOCAL build gets the same go-button as a cloud
- * one, keyed `twin` — the web hand-off fires `varic://` at the desktop app, so the door is
- * right on either plane. (It used to be a static caption, from the days the web app was
- * the wrong door.) The pull request still outranks everything: it is what Build was
- * pressed for.
- */
-describe('footerFor on the local plane', () => {
+/** The pull request outranks the build link: it is what Build was pressed for. */
+describe('footerFor on a sent session', () => {
   const base: PanelSession = {
     id: 'bld_1', name: 'Pricing', named: false, created_at: 'x', sent_at: 'y',
     marks: 1, pages: ['/'], status: 'done', failure_reason: '', project_id: 1,
   }
 
-  it('a sent local session gets the go-button, keyed twin', () => {
-    expect(footerFor({ ...base, local: true }, true, 0)).toEqual({
-      kind: 'see-build', url: expect.stringContaining('/open?twin=1&tab=workflows'),
-    })
-  })
-
-  it('the pull request still outranks the build link', () => {
-    expect(footerFor({ ...base, local: true, pr_url: 'u' }, true, 0)).toEqual({
+  it('the pull request outranks the build link', () => {
+    expect(footerFor({ ...base, pr_url: 'u' }, true, 0)).toEqual({
       kind: 'see-pr', url: 'u',
     })
   })

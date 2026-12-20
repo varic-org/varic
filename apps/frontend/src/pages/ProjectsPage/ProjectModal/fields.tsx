@@ -2,9 +2,7 @@
 // the returned trees exactly as it did when they were closures in the component. The
 // state object is destructured back into the same local names so every body below is
 // byte-identical to the single-file original.
-import type { ReactNode } from 'react'
 import { Badge, Box, Button, Code, Field, Flex, Input, Text, Textarea } from '@varic/ui'
-import type { ExecutionMode } from './types'
 import { GitHubRepoPicker } from '../../../components/GitHubRepoPicker'
 import { RepoCheckNotes, RepoCheckRow, RepoHatch } from './RepoCheck'
 import { NO_REPOS } from './recheck'
@@ -16,7 +14,7 @@ function buildFields(s: ProjectModalState) {
     githubRepo, setGithubRepo, setRepoBlurred, repoError, github, githubStatus, editRepoControl,
     gitInitState, gitInitError, folderPath, folderIsGit, folderBasename,
     handlePickFolder, handleInitGit,
-    appEnvText, setAppEnvText, envParsed, executionMode, setExecutionMode,
+    appEnvText, setAppEnvText, envParsed,
   } = s
 
   // ── Field builders ────────────────────────────────────────────────────────
@@ -266,25 +264,7 @@ function buildFields(s: ProjectModalState) {
     </Field>
   )
 
-  const modeTile = (mode: ExecutionMode, icon: ReactNode, title: string, desc: string) => {
-    const active = executionMode === mode
-    return (
-      <Box as="button" onClick={() => setExecutionMode(mode)} aria-pressed={active}
-        textAlign="left" cursor="pointer" borderRadius="11px" p="14px"
-        border="1px solid" borderColor={active ? 'accent.solid' : 'border.default'}
-        bg={active ? 'accent.subtle' : 'bg.canvas'}
-        _hover={{ bg: active ? 'accent.subtle' : 'bg.hover' }}
-        display="flex" flexDirection="column" gap="6px">
-        <Flex align="center" gap="8px">
-          <Flex as="span" color="accent.solid" align="center">{icon}</Flex>
-          <Text fontSize="14px" fontWeight="600" color="fg.default">{title}</Text>
-        </Flex>
-        <Text textStyle="caption" color="fg.muted">{desc}</Text>
-      </Box>
-    )
-  }
-
-  return { nameField, repoField, editRepoField, folderField, envField, modeTile }
+  return { nameField, repoField, editRepoField, folderField, envField }
 }
 
 type ProjectFields = ReturnType<typeof buildFields>

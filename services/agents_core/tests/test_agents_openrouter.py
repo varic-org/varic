@@ -64,10 +64,10 @@ class EveryModelIsOnChatCompletions(unittest.TestCase):
     def test_off_this_computer_it_dials_the_relay_on_a_job_token(self):
         for model in IDS:
             with self.subTest(model=model):
-                _, env, entry, _ = spawn(from_key('openrouter', 'vmp_job', RELAY), model)
+                _, env, entry, _ = spawn(from_key('openrouter', 'vjt_job', RELAY), model)
                 self.assertEqual(entry, {'baseUrl': RELAY,
                                          'models': [{'id': model, 'api': 'openai-completions'}]})  # fmt: skip
-                self.assertEqual(env['OPENROUTER_API_KEY'], 'vmp_job')
+                self.assertEqual(env['OPENROUTER_API_KEY'], 'vjt_job')
 
     def test_an_effort_does_not_mark_the_model_as_one_that_thinks(self):
         # pi would send `reasoning` to a model it was told thinks; nothing here knows which do.
@@ -95,7 +95,7 @@ class InTheSandbox(unittest.TestCase):
         with patch.object(sandbox, 'runtime', return_value=Rt()), \
                 patch.object(sandbox, 'has_image', return_value=True), \
                 patch.object(sandbox, 'ON_BOX', on_box), \
-                patch.object(sandbox, 'relay', side_effect=lambda rt, tag, on: sandbox.RELAYS[on][0]):  # fmt: skip
+                patch.object(sandbox, 'relay', side_effect=lambda rt, tag, on: sandbox.relay_names(on)[0]):  # fmt: skip
             box = sandbox.open_box(login, internet, required=True)
         self.addCleanup(box.close)
         return box
@@ -114,16 +114,16 @@ class InTheSandbox(unittest.TestCase):
                          'https://openrouter.ai/api/v1/chat/completions')  # fmt: skip
 
     def test_on_a_worker_the_proxy_forwards_to_the_relay_and_never_to_openrouter(self):
-        box = self.open(from_key('openrouter', 'vmp_job', RELAY), on_box=True)
+        box = self.open(from_key('openrouter', 'vjt_job', RELAY), on_box=True)
         upstream, auth = proxy.TOKENS[box.token]
-        self.assertEqual(auth, {'Authorization': 'Bearer vmp_job'})
+        self.assertEqual(auth, {'Authorization': 'Bearer vjt_job'})
         self.assertEqual(proxy._join(upstream, 'chat/completions'), f'{RELAY}/chat/completions')
         self.assertNotIn('openrouter.ai', json.dumps([upstream, box.login.files, box.login.env]))
 
     def test_with_the_network_off_the_box_has_no_way_out_but_the_proxy(self):
         box = self.open(from_key('openrouter', KEY), internet=False)
         self.assertEqual(box.egress(), [])
-        self.assertEqual(box.network, sandbox.RELAYS[False][0])
+        self.assertEqual(box.network, sandbox.relay_names(False)[0])
         self.assertIn('EGRESS=0', sandbox.RELAY_JS % ('1', 0, sandbox.RELAY_PORT))
 
 
@@ -210,11 +210,11 @@ class ThePinnedPiOnARecordingStub(unittest.TestCase):
         for model in IDS:
             with self.subTest(model=model):
                 _Stub.seen = []
-                login = from_key('openrouter', 'vmp_job', f'{self.stub}/llm/openrouter/v1')
+                login = from_key('openrouter', 'vjt_job', f'{self.stub}/llm/openrouter/v1')
                 (status, final, error, usage), steps = self.one_turn(login, model)
                 self.assertEqual((status, final, error), ('done', 'pong', None), steps)
                 self.assertEqual(_Stub.seen, [('/llm/openrouter/v1/chat/completions',
-                                               'Bearer vmp_job', model)])  # fmt: skip
+                                               'Bearer vjt_job', model)])  # fmt: skip
                 self.assertEqual((usage['input'], usage['output'], usage['model']), (7, 1, model))
                 # pi states no price; the stub's answer does, tallied by the pass-through.
                 self.assertEqual((usage['cost'], usage['cost_source']), (0.00001, 'vendor'))

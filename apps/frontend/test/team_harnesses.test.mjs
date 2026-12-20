@@ -1,7 +1,7 @@
 // TEAM harnesses: a team whose providers have no built-in harness (a gateway, its own model
 // server) makes one, and it is shared -- every member sees it, changes it, and may make it the
-// team's default. One picker (`HarnessSection`) on both planes: the hosted page writes to its own
-// server with the workspace's id, the desktop app's team line through the shell.
+// team's default. One picker (`HarnessSection`): the team page writes to its own server with the
+// workspace's id.
 //
 // Run: node --test apps/frontend/test/team_harnesses.test.mjs
 import { test } from 'node:test'
@@ -33,22 +33,24 @@ const library = async props => {
     error: null, onPick() {}, onSave() {}, onNew() {}, onOpen() {}, onDuplicate() {}, onDelete() {}, ...props })
 }
 
-/** The one picker, mounted over a store that records what it is asked. */
-async function section(props, rows = [BUILTIN, MINE, OURS]) {
+/** The one picker, mounted over a server that records what it is asked; `held` is what the
+ *  workspace holds. */
+async function section(props, rows = [BUILTIN, MINE, OURS], held = []) {
   const calls = []
-  const store = {
-    list: async () => ({ harnesses: rows, models: MODELS, key_sources: {} }),
-    create: async data => { calls.push(['create', data]); return row('new', { ...data, team: true }) },
-    update: async (id, data) => { calls.push(['update', id, data]); return row(id, data) },
-    remove: async id => { calls.push(['remove', id]) },
+  const devtoolsService = {
+    listHarnesses: async () => ({ harnesses: rows, models: MODELS, key_sources: {} }),
+    createHarness: async (_, data) => { calls.push(['create', data]); return row('new', { ...data, team: true }) },
+    updateHarness: async (_, id, data) => { calls.push(['update', id, data]); return row(id, data) },
+    deleteHarness: async (_, id) => { calls.push(['remove', id]) },
   }
   const { default: HarnessSection } = await load(`${HARNESS}HarnessSection.tsx`, {
-    '../../../services': { devtoolsService: {} },
-    '../../../components/ConnectProvider/held': { heldProviders: async () => [], teamServerHeld: async () => false },
+    './harnessStore': await load(`${HARNESS}harnessStore.ts`, { '../../../services': { devtoolsService } }),
+    '../../../services': { devtoolsService },
+    '../../../components/ConnectProvider/held': { heldProviders: async () => held },
     '../../../components/ConnectProvider': { useConnectProvider: () => ({ dialog: 'LOCAL CONNECT DIALOG' }) },
     '../../../providers/registry': R, '../../../components/ModelPicker/shortName': SHORT,
   })
-  const h = mount(HarnessSection, { projectId: null, workspaceId: 4, savedHarnessId: null, onAssigned() {}, store, ...props })
+  const h = mount(HarnessSection, { projectId: null, workspaceId: 4, savedHarnessId: null, onAssigned() {}, ...props })
   await h.settle()
   return { h, calls, view: name => ofKind(h.tree, name)[0] }
 }
@@ -66,7 +68,7 @@ test('the team’s chooser lists the built-ins and "Your team’s", and offers N
 })
 
 test('the team’s chooser holds the built-ins and the team’s own; a person’s holds no team harness', async () => {
-  const team = await section({ team: { workspace: 'Acme', providers: [LISTED] } })
+  const team = await section({ team: { workspace: 'Acme' } }, undefined, [LISTED])
   assert.deepEqual(team.view('LibraryView').props.harnesses.map(h => h.id), ['builtin', 'ours'])
   assert.equal(team.view('LibraryView').props.team, true)
   const mine = await section({})
@@ -75,7 +77,7 @@ test('the team’s chooser holds the built-ins and the team’s own; a person’
 })
 
 test('a team holding only what no built-in runs on is led to New harness, the built-ins folded beneath', async () => {
-  const s = await section({ team: { workspace: 'Acme', providers: [GATEWAY] } }, [BUILTIN])
+  const s = await section({ team: { workspace: 'Acme' } }, [BUILTIN], [GATEWAY])
   const props = s.view('LibraryView').props
   assert.equal(props.leadWithNew, true)
   const lib = await library(props)
@@ -89,13 +91,13 @@ test('a team holding only what no built-in runs on is led to New harness, the bu
   await s.h.settle()
   assert.match(text((await library(s.view('LibraryView').props)).tree), /Built In/)
   // A built-in that runs on what is held, or a team harness already made: the plain list.
-  assert.equal((await section({ team: { workspace: 'Acme', providers: [LISTED] } }, [BUILTIN])).view('LibraryView').props.leadWithNew, false)
-  assert.equal((await section({ team: { workspace: 'Acme', providers: [GATEWAY] } })).view('LibraryView').props.leadWithNew, false)
+  assert.equal((await section({ team: { workspace: 'Acme' } }, [BUILTIN], [LISTED])).view('LibraryView').props.leadWithNew, false)
+  assert.equal((await section({ team: { workspace: 'Acme' } }, undefined, [GATEWAY])).view('LibraryView').props.leadWithNew, false)
   assert.equal((await section({}, [BUILTIN])).view('LibraryView').props.leadWithNew, false, 'never on a person’s own library')
 })
 
 test('a new harness starts on what is held; with only a gateway held its roles are the person’s to pick', async () => {
-  const gateway = await section({ team: { workspace: 'Acme', providers: [GATEWAY] } }, [BUILTIN])
+  const gateway = await section({ team: { workspace: 'Acme' } }, [BUILTIN], [GATEWAY])
   gateway.view('LibraryView').props.onNew()
   await gateway.h.settle()
   const draft = gateway.view('EditorView').props.draft
@@ -105,7 +107,7 @@ test('a new harness starts on what is held; with only a gateway held its roles a
   const save = tree => all(tree, 'Button', /^Save harness$/)[0]
   assert.equal(save(editor({ ...draft, name: 'Ours' })).props.disabled, true, 'not saved until each role has a model')
   assert.equal(save(editor({ ...draft, name: 'Ours', worker_model: GW_MODEL, review_model: GW_MODEL })).props.disabled, false)
-  const listed = await section({ team: { workspace: 'Acme', providers: [LISTED] } }, [BUILTIN])
+  const listed = await section({ team: { workspace: 'Acme' } }, [BUILTIN], [LISTED])
   listed.view('LibraryView').props.onNew()
   await listed.h.settle()
   assert.equal(listed.view('EditorView').props.draft.worker_model, 'm1')
@@ -120,16 +122,13 @@ test('the first held model skips what cannot take a role, and is the catalog’s
   assert.equal(firstHeldModel(models, undefined), 'a')
 })
 
-test('in the app, the team’s editor saves through the store, pays on the team’s key, and connects for everyone', async () => {
-  let went = 0
-  const s = await section({ team: { workspace: 'Acme', providers: [GATEWAY] }, onOpenProviders: () => { went += 1 } })
+test('the team’s editor saves to the server, and a team harness is deleted only once asked', async () => {
+  const s = await section({ team: { workspace: 'Acme' } })
   s.view('LibraryView').props.onOpen(OURS)
   await s.h.settle()
   const editor = s.view('EditorView').props
-  assert.deepEqual(editor.scope, { workspaceId: 4, team: 'Acme' })
-  assert.equal(await editor.connect.connect(GATEWAY), false)
-  assert.equal(went, 1, 'AI providers, for everyone: never a connect on this computer')
-  assert.doesNotMatch(JSON.stringify(s.h.tree, (k, v) => (typeof v === 'function' ? undefined : v)), /LOCAL CONNECT DIALOG/)
+  assert.deepEqual(editor.scope, { workspaceId: 4 })
+  assert.match(JSON.stringify(s.h.tree, (k, v) => (typeof v === 'function' ? undefined : v)), /LOCAL CONNECT DIALOG/)
   editor.onSave()
   await s.h.settle()
   assert.deepEqual(s.calls.at(-1).slice(0, 2), ['update', 'ours'])
@@ -154,32 +153,6 @@ test('in the app, the team’s editor saves through the store, pays on the team�
   own.view('LibraryView').props.onDelete(MINE)
   await own.h.settle()
   assert.deepEqual(own.calls.at(-1), ['remove', 'mine'])
-  // On the hosted page the workspace's own connect IS for everyone: its dialog stays.
-  const hosted = await section({ team: { workspace: 'Acme' } })
-  hosted.view('LibraryView').props.onOpen(OURS)
-  await hosted.h.settle()
-  assert.deepEqual(hosted.view('EditorView').props.scope, { workspaceId: 4 })
-  assert.match(JSON.stringify(hosted.h.tree, (k, v) => (typeof v === 'function' ? undefined : v)), /LOCAL CONNECT DIALOG/)
-})
-
-test('the picker names the team’s key for a team pick, reading nothing of this computer’s', async () => {
-  const asked = []
-  const { useGateway } = await load(`${SRC}components/ModelPicker/useGateway.ts`, {
-    '../../providers/registry': R,
-    './gatewayReads': { providersFor: async id => { asked.push(id); return { providers: [{ id: GATEWAY, key: { whose: 'mine', tail: 'abcd', refused: false } }] } } },
-    '../../services/providersService': { providersService: { used: async () => [], models: async () => ({ models: [] }) } },
-    '../../services/devtoolsService': { devtoolsService: { listWorkspaces: async () => [{ name: 'My Mac', is_active: true }] } },
-    '../../utils/activeWorkspace': { pickActiveWorkspace: all => all[0] },
-  })
-  const args = { value: { model: GW_MODEL }, open: true, query: '', usable: () => ({ connected: true }) }
-  const team = mount(p => useGateway(p), { ...args, scope: { workspaceId: 4, team: 'Acme' } })
-  await team.settle()
-  assert.deepEqual(team.tree.data(GATEWAY).key, { whose: 'team', tail: null, refused: false })
-  assert.equal(team.tree.data(GATEWAY).workspace, 'Acme')
-  assert.deepEqual(asked, [])
-  const mine = mount(p => useGateway(p), { ...args, scope: { workspaceId: 4 } })
-  await mine.settle()
-  assert.equal(mine.tree.data(GATEWAY).key.whose, 'mine')
 })
 
 test('the hosted page’s store makes a TEAM harness with the workspace’s id; a person’s own names none', async () => {
@@ -193,51 +166,5 @@ test('the hosted page’s store makes a TEAM harness with the workspace’s id; 
   await harnessStore(7, 4, true).list()
   assert.deepEqual(calls.at(-1), [7, 4])
   const settings = readFileSync(`${SRC}pages/DevToolsPage/WorkspaceSettings/index.tsx`, 'utf8')
-  assert.match(settings, /<HarnessSection\s+projectId=\{null\}\s+workspaceId=\{workspace\.id\}\s+team=\{\{ workspace: 'this workspace' \}\}/)
-})
-
-test('in the app the team’s harnesses go through the shell: read as the server holds them, each write one action on the drawn workspace', async () => {
-  const sent = []
-  globalThis.window.varic = {
-    cloudRead: async kind => { sent.push(['read', kind]); return { signedIn: true, data: { harnesses: [OURS] }, workspace: { id: 9, name: 'Acme' } } },
-    cloudProjectWrite: async change => { sent.push(change); return { ok: true, data: OURS } },
-  }
-  const { teamService } = await load(`${SRC}services/teamService.ts`, { '../utils/harnessNote': { harnessSetNote() {} } })
-  assert.deepEqual(await teamService.harnesses(), [OURS])
-  assert.deepEqual(sent.at(-1), ['read', 'teamHarnesses'])
-  const input = { name: 'Ours', description: '', worker_model: GW_MODEL, review_model: GW_MODEL, worker_effort: '', review_effort: '',
-    premap_enabled: true, arch_review_enabled: true, agent_models: { bughunter: GW_MODEL }, workspace_id: 4 }
-  const { workspace_id, ...fields } = input
-  await teamService.createHarness(9, input)
-  assert.deepEqual(sent.at(-1), { action: 'team-harness-create', ...fields, workspace_id: 9 }, 'the hosted workspace the rows were read for, never a local id')
-  await teamService.updateHarness(9, 'ours', input)
-  assert.deepEqual(sent.at(-1), { action: 'team-harness-update', harness_id: 'ours', ...fields, workspace_id: 9 })
-  await teamService.deleteHarness(9, 'ours')
-  assert.deepEqual(sent.at(-1), { action: 'team-harness-delete', harness_id: 'ours', workspace_id: 9 })
-  window.varic.cloudRead = async () => ({ signedIn: false, error: 'Varic can’t reach your server right now.' })
-  await assert.rejects(teamService.harnesses(), /can’t reach/)
-  delete globalThis.window.varic
-})
-
-test('the app’s team line lists this computer’s built-ins and models with the team’s own harnesses from the server', async () => {
-  const service = { devtoolsService: { getMyHarness: async () => ({ mine: null, team: null, in_use: null }),
-    listHarnesses: async () => ({ harnesses: [BUILTIN, MINE], models: MODELS, key_sources: {} }) } }
-  const made = []
-  const teamService = {
-    keys: async () => ({ data: { keys: [{ provider: GATEWAY }] }, error: '', at: '', workspace: 77 }),
-    server: async () => ({ data: { connected: false }, error: '', at: '', workspace: 77 }),
-    harnesses: async () => [OURS],
-    createHarness: async (ws, data) => { made.push([ws, data.name]); return OURS },
-  }
-  const { HarnessHolders } = await load(`${SRC}pages/DevToolsPage/WorkspaceSettings/HarnessHolders.tsx`,
-    { '../../../services': service, '../../../services/teamService': { teamService } })
-  const h = mount(HarnessHolders, { workspaceId: 4, workspace: 'Acme' })
-  await h.settle()
-  all(h.tree, 'Button', /^Choose$/)[0].props.onClick()
-  await h.settle()
-  const picker = [...walk(h.tree)].find(n => n.props.team)
-  assert.deepEqual(picker.props.team, { providers: [GATEWAY], workspace: 'Acme' })
-  assert.deepEqual((await picker.props.store.list()).harnesses.map(x => x.id), ['builtin', 'ours'], 'nothing of mine: it lives on this computer')
-  await picker.props.store.create({ name: 'Second' })
-  assert.deepEqual(made, [[77, 'Second']], 'made on the hosted workspace the team was read for')
+  assert.match(settings, /<HarnessSection\s+key=\{workspace\.id\}\s+projectId=\{null\}\s+workspaceId=\{workspace\.id\}\s+team=\{groups\.mine \? undefined : \{ workspace: 'this workspace' \}\}/, 'a team workspace’s page makes TEAM harnesses; a personal one, its own')
 })

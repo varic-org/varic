@@ -4,8 +4,6 @@ import type { CredentialCheck } from './credentialTypes'
 import { seedCsrf } from './authApi'
 import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
-/** One holder's harness here: its name, and whether everything it names can run now. */
-export interface HeldHarness { id: string; name: string; runnable: boolean }
 /** The person's own GitHub on this computer; `state` '' when not connected. */
 export interface MyGithub {
   connected: boolean
@@ -13,7 +11,6 @@ export interface MyGithub {
   /** Why GitHub refused it or, while 'unchecked', what it answered instead of a check; else ''. */
   error: string
 }
-export interface MyHarness { mine: HeldHarness | null; team: HeldHarness | null; in_use: 'mine' | 'team' | null }
 
 /** Settings › About's network groups (R797). Admin only; anyone else gets 404. */
 export const serverNetworkPath = (workspaceId: number) => `/api/devtools/workspaces/${workspaceId}/server-network/`
@@ -93,14 +90,6 @@ export const workspacesApi = {
       .then(r => r.data as NamingPreview),
   setDefaultHarness: (id: number, harnessId: string): Promise<Workspace> =>
     api.patch(`/api/devtools/workspaces/${id}/`, { harness_id: harnessId }).then(r => r.data as Workspace),
-  // On the desktop app: MY harness for this workspace (just me, kept on this computer), and which
-  // of mine and the team's default runs here (`api/my_harness.py`).
-  getMyHarness: (id: number): Promise<MyHarness> =>
-    api.get(`/api/devtools/workspaces/${id}/my-harness/`).then(r => r.data as MyHarness),
-  setMyHarness: (id: number, harnessId: string): Promise<MyHarness & { harness_name: string }> =>
-    api.put(`/api/devtools/workspaces/${id}/my-harness/`, { harness_id: harnessId }).then(r => r.data),
-  clearMyHarness: (id: number): Promise<MyHarness> =>
-    api.delete(`/api/devtools/workspaces/${id}/my-harness/`).then(r => r.data as MyHarness),
   // The workspace's ChatGPT sign-in, by device code: a link and a one-time code to approve.
   workspaceChatgptLogin: (id: number): Promise<ChatGptLogin> =>
     api.post(`/api/devtools/workspaces/${id}/chatgpt/login/`).then(r => r.data as ChatGptLogin),
@@ -174,18 +163,4 @@ export const workspacesApi = {
   // worth alarming about; refetch and re-render.
   restoreMember: (id: number, userId: number): Promise<Workspace> =>
     api.post(`/api/devtools/workspaces/${id}/members/${userId}/restore/`).then(r => r.data as Workspace),
-  // The desktop app's own backend: the active hosted workspace and whether its team key can be
-  // spent from here (the team pass). Never the pass. 404 on hosted.
-  thisComputer: (): Promise<ThisComputer> => api.get('/api/devtools/this-computer/').then(r => r.data as ThisComputer),
-}
-
-export interface ThisComputer {
-  workspace: { id: number; name: string } | null
-  team: {
-    online: boolean; vendors: string[]; reason: string; expires_at: string | null
-    // The team's GitHub chat may read here through its Varic server; null or absent for none.
-    github?: { id: string; name: string; usable: boolean } | null
-    // The team's databases chat may query here through its Varic server; absent from an older backend.
-    databases?: { id: string; name: string; engine: string }[]
-  }
 }

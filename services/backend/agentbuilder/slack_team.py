@@ -11,8 +11,7 @@ from ninja.errors import HttpError
 from .slack import SlackClient, SlackError
 
 BOT_REFUSED = 'Slack didn’t accept the bot token.'
-#: R617's words (`team_bound_elsewhere`): one Slack team, one Varic workspace -- on this
-#: computer too, across the hosted workspaces it holds.
+#: R617's words (`team_bound_elsewhere`): one Slack team, one Varic workspace.
 BOUND_ELSEWHERE = ('This Slack workspace is already connected to another Varic workspace. '
                    'Disconnect it there first, then try again.')  # fmt: skip
 
@@ -32,21 +31,17 @@ class Refused(ValueError):
 
 
 def bound_elsewhere(team_id, workspace) -> bool:
-    """Whether a live row of ANOTHER workspace -- another hosted workspace on this computer
-    too -- holds Slack team `team_id`. An expired row binds nothing (`api_workflow_slack_oauth`
+    """Whether a live row of ANOTHER workspace holds Slack team `team_id`. An expired row binds nothing (`api_workflow_slack_oauth`
     asks the same). Only this backend's rows: the Cloud and This computer connections are two
     Slack apps, so one Slack workspace may be connected on both."""
-    from django.db.models import Q
-
     from credentials_core import row_state, usable
-    from devtools import this_computer
-    from devtools.connection_scope import mode_of
+    from devtools.local_box import plane
 
     from .models import Connection
 
     rows = Connection.objects.filter(integration='slack', public_config__team_id=team_id)
-    others = rows.exclude(Q(workspace=workspace) & this_computer.scope_q())
-    return any(usable(row_state(c.public_config, 'slack', mode_of(None))) for c in others)
+    others = rows.exclude(workspace=workspace)
+    return any(usable(row_state(c.public_config, 'slack', plane())) for c in others)
 
 
 def team_for(token: str, workspace, held_team: str | None) -> dict:

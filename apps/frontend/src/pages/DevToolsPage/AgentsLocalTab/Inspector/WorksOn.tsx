@@ -7,7 +7,6 @@ import { onBox } from '../../../../services/agentsLocalService'
 import type { AgentInput, LocalAgent } from '../../../../services/agentsLocalTypes'
 import { devtoolsService } from '../../../../services/devtoolsService'
 import type { Project } from '../../../../services/devtoolsService'
-import { placeable } from '../agentScope'
 
 const FOLDER = 'folder'
 const tail = (dir: string) => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir
@@ -27,8 +26,10 @@ export function WorksOn({ agent, untouched, onSave }: WorksOnProps) {
   const [projects, setProjects] = useState<Project[]>([])
   useEffect(() => {
     if (!untouched) return
-    devtoolsService.listProjects().then(ps => setProjects(placeable(ps, wsId, cloud, agent.project_id ?? undefined))).catch(() => setProjects([]))
-  }, [untouched, wsId, cloud, agent.project_id])
+    devtoolsService.listProjects()
+      .then(ps => setProjects(ps.filter(p => wsId === null || !p.workspace_id || p.workspace_id === wsId)))
+      .catch(() => setProjects([]))
+  }, [untouched, wsId])
   const pickFolder = () => void window.varic?.pickFolder().then(r => {
     const dir = (r as { dir?: string } | null)?.dir
     if (dir) onSave(noProject ? { workdir: dir } : { project_id: null, workdir: dir })

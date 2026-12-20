@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const { freePort } = require('./lib/ports');
 const devdata = require('./lib/devdata');
 const cfg = require('./lib/config');
+const cloudgate = require('./lib/cloudgate');
 const { Supervisor, quitOnSignals } = require('./lib/supervisor');
 const logfile = require('./lib/logfile');
 const { resolveLlmSource } = require('./lib/llmsource');
@@ -52,9 +53,9 @@ const deeplink = require('./lib/deeplink');
 const linuxdesktop = require('./lib/linuxdesktop');
 const externalurl = require('./lib/externalurl');
 const cloudview = require('./lib/cloudview');
-const cloudwrite = require('./lib/cloudwrite');
-const teampass = require('./lib/teampass');
-const cloudpaint = require('./lib/cloudview-paint');
+const front = require('./lib/front');
+const workspaces = require('./lib/workspaces');
+const workspacemenu = require('./lib/workspacemenu');
 const serverchoose = require('./lib/serverchoose');
 const updatestrip = require('./lib/updatestrip');
 
@@ -66,7 +67,7 @@ const updatestrip = require('./lib/updatestrip');
 // whose UI an older shell must not load, together with infra/scripts/release-ui.mjs.
 // (infra/scripts/release.sh and release-ui.mjs both GREP this line out of this
 // file — keep the declaration here, and keep it a plain `const … = <int>;`.)
-const SHELL_CONTRACT_VERSION = 23;
+const SHELL_CONTRACT_VERSION = 24;
 
 // The UI version shipped inside this shell (the bundled frontend/dist baseline).
 // OTA only installs bundles strictly newer than this (or the active cached one).
@@ -131,30 +132,28 @@ const deepLinks = deeplink.installDeepLinks({
   defaultApp: process.defaultApp,
   resolve: path.resolve,
   scheme: IDENTITY.scheme,
-  // A link naming a hosted project opens it in the cloud view; the rest is the local page's.
-  // Not signed in to Varic yet: no link is honoured, it is held for the page that follows.
+  // A link naming a hosted project opens it on the team page; the rest is this computer's.
   navigate: (dest) => {
-    if (!cloud.admitted()) return false;
-    const to = cloudview.withoutTwin(dest);
-    if (cloud.route(to)) return true;
-    if (to !== '/' && cloud.contents()) cloud.dismiss(); // the local page is what the link is for
-    return webui.navigateInApp(ctx, to);
+    const team = cloud.route(dest);
+    if (team !== null) return team;
+    if (dest !== '/' && cloud.contents()) cloud.dismiss(); // the local page is what the link is for
+    return webui.navigateInApp(ctx, dest);
   },
-  // `varic://connect`: asked natively at once, signed in or not (lib/serverchoose.js).
-  connect: (raw) => { servers.link(raw).catch((e) => forwardLog({ stream: 'stderr', line: `server: connect link failed (${e && e.message})` })); },
+  // `varic://connect`: asked natively at once (lib/serverchoose.js).
+  connect: (raw, workspace) => { servers.link(raw, workspace).catch((e) => forwardLog({ stream: 'stderr', line: `server: connect link failed (${e && e.message})` })); },
   showWindow: () => showWindow(),
 });
 if (!deepLinks.isPrimary) app.quit();
 
-// Durable app data (config, the sealed install secret, the backend's database and files): the
-// chosen server's own profile.
+// The chosen server's own profile (its cookies, sign-in note, UI cache, logs), and this
+// computer's own data (the local backend's database, sealed install secret, config), which
+// belongs to no server.
 const APP_DIR = devdata.useServerProfile(app, devdata.serverDir(BASE_DIR, SERVER.origin));
+const PERSONAL_DIR = devdata.personalDir(BASE_DIR);
 // OTA web-UI bundle cache (active.json + ui/<version>/). Separate from app data.
 const UI_CACHE_DIR = path.join(APP_DIR, 'ui');
 
 let win = null;
-// The local server's start, for the page that waits on it (the sign-in gate decides beside it).
-let booted = Promise.resolve();
 let isQuitting = false;
 let lastSnapshot = { orchestrator: { status: 'down' }, runners: {} };
 let supervisor = null;
@@ -169,13 +168,11 @@ let hostToken = null;
 function createWindow() {
   win = windowLifecycle.createWindow(ctx, {
     isQuitting: () => isQuitting,
-    onReady: () => { if (!server.needsServer(SERVER)) booted = startServices(); },
+    // This computer's page always loads; the server's goes over it when it was in front last.
+    onReady: () => { startServices().then((res) => { if (res.ok) showLocal(); }); },
   });
-  // No server yet (first launch): the window asks for one, nothing runs. Else SIGN IN FIRST: the
-  // gate decides what it shows (lib/cloudview.js) while the local server starts (`showLocal`).
-  if (server.needsServer(SERVER)) return void servers.welcome();
-  cloud.enter();
   servers.check().catch((e) => forwardLog({ stream: 'stderr', line: `server: version check failed (${e && e.message})` }));
+  if (!server.hasResume(BASE_DIR)) Promise.resolve(teams.reopen()).catch((e) => forwardLog({ stream: 'stderr', line: `team page: not reopened (${e && e.message})` }));
   // The parked deep link's ONLY delivery point: a link can arrive before there is any page
   // to send anywhere.
   // Attached HERE rather than inside lib/window.js: that module builds a window and knows
@@ -219,6 +216,7 @@ const forwardLog = (entry) => logfile.forwardLog(entry, { resolveLlmSource, send
 const ctx = hostctx.makeHostContext({
   appRoot: __dirname,
   appDir: APP_DIR,
+  dataDir: PERSONAL_DIR,
   uiCacheDir: UI_CACHE_DIR,
   shellCacheDir: path.join(APP_DIR, 'shell-update'),
   shellContractVersion: SHELL_CONTRACT_VERSION,
@@ -250,9 +248,9 @@ ctx.installShellUpdate = () => updates.installShellUpdate(ctx);
 // ===========================================================================
 // IPC SURFACE — every channel the renderer can reach, in one block.
 //
-// 39 channels: 38 `handle` (five of them — 'cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out' — inside
-// lib/cloudview.js and lib/cloudread.js, and 'cloud-project-write' inside lib/cloudwrite.js) + 1
-// `on`. The page reaches the backend over HTTP for everything else, and no project secret is
+// 41 channels: 40 `handle` (two inside lib/cloudview.js — 'open-cloud', 'cloud-sign-out' — and two
+// inside lib/workspaces.js — 'team-workspaces', 'open-team-workspace') + 1 `on`. The page reaches
+// the backend over HTTP for everything else, and no project secret is
 // stored in this process. The bodies live in lib/; what is load-bearing HERE is the channel
 // NAME (test/main_surface.test.js holds this list and preload.js together). Nothing checks these strings — not the linter (apps/desktop is
 // outside ESLint's scope), not a type, not a test — so a registration that quietly disappears
@@ -264,7 +262,7 @@ ctx.installShellUpdate = () => updates.installShellUpdate(ctx);
 // BEFORE the page's scripts run so the first paint is already the right palette.
 // An async read would land a frame or two later and show as a flash of the other
 // theme on every launch.
-ipcMain.on('get-palette-sync', (e) => { e.returnValue = theme.readTheme(APP_DIR); });
+ipcMain.on('get-palette-sync', (e) => { e.returnValue = theme.readTheme(PERSONAL_DIR); });
 
 ipcMain.handle('pick-folder', () => projectsIpc.pickFolder(ctx));
 ipcMain.handle('set-project-token', (_e, args) => backend.ipc.setProjectToken(ctx, args));
@@ -283,27 +281,19 @@ ipcMain.handle('open-external', (_e, { url } = {}) => externalurl.openExternalUr
 // Reveal an agent's working folder. Directories only: openPath on a file would run it.
 ipcMain.handle('open-folder', (_e, { path: dir } = {}) => projectsIpc.openFolder(dir, shell.openPath));
 
-// The hosted server, in a view over this window: the sign-in gate, and cloud projects
-// ('cloud-projects', 'cloud-read', 'open-cloud', 'cloud-account', 'cloud-sign-out').
-const strip = updatestrip.install(ctx); // the update notice docked under a cloud project
-const cloud = cloudview.install(ctx, ipcMain, {
-  showLocal: () => booted.then(() => backend.loadUi(ctx)),
-  showSentence: (text) => booted.then(() => { if (win && !win.isDestroyed()) win.loadURL(backend.pageUrl(text, { dark: cloudpaint.isDark(ctx), palette: cloudpaint.palette(ctx) })); }),
-  onChange: () => team.refresh(),
-  beforeSignOut: () => team.signedOut(),
-  onGate: (up) => servers.gate(up), // the "Change server" strip under the sign-in
-  strip,
-});
-// The active hosted workspace's team pass, handed to the local server in memory (lib/teampass.js).
-const team = teampass.install(ctx, cloud);
-// The workspace a one-click Claude sign-in started in (lib/backend/django.js).
-ctx.holdingWorkspace = () => team.holding();
-// Rename and Delete on a cloud project's card, and the switcher's activate ('cloud-project-write').
-cloudwrite.install(ctx, ipcMain, cloud);
+// A team workspace is the hosted server's own page, in a view over this window ('open-cloud',
+// 'cloud-sign-out'); the switcher's team workspaces ('team-workspaces', 'open-team-workspace').
+const strip = updatestrip.install(ctx); // the update notice docked under a team page
+const menu = workspacemenu.install(ctx, ipcMain, { home: () => cloud.doorHome(), dismiss: () => cloud.dismiss(), focus: () => cloud.focus() });
+ctx.menuContents = menu.contents;
+const cloud = cloudview.install(ctx, ipcMain, { onGate: (up, cloud) => servers.gate(up, cloud), strip, menu });
+const teams = workspaces.install(ctx, ipcMain, { cloud });
+const showLocal = () => { backend.loadUi(ctx, { path: server.takeResume(BASE_DIR) }); cloud.warm(); };
 // What View → Back / Reload / Toggle DevTools act on: whichever page is in front.
 ctx.visibleContents = () => cloud.contents() || (win && !win.isDestroyed() ? win.webContents : null);
 
-ipcMain.handle('get-config', async () => cfg.loadConfig(APP_DIR));
+// `hadTeam`: signed in to this server before, known without asking it.
+ipcMain.handle('get-config', async () => ({ ...cfg.loadConfig(PERSONAL_DIR), hadTeam: cloudgate.everSignedIn(APP_DIR) }));
 
 // The installed shell version (the bundled server+runner+UI all ship at this one
 // version — see shell-update.js). Surfaced in the UI so the user can see what they're on.
@@ -318,12 +308,14 @@ ipcMain.handle('server', () => server.describe(SERVER));
 ipcMain.handle('servers', () => server.list(BASE_DIR, SERVER));
 ipcMain.handle('server-version', () => server.version(SERVER.origin));
 const servers = serverchoose.install(ctx, {
-  baseDir: BASE_DIR, row: SERVER, onBlock: (up) => strip.block(up), relaunch: () => { deepLinks.dropHeld(); app.relaunch({ args: server.relaunchArgs(process.argv) }); quitApp(); },
+  baseDir: BASE_DIR, row: SERVER, onBlock: (up) => strip.block(up), personal: () => cloud.dismiss(), land: teams.land,
+  landNext: (origin, workspace) => front.write(devdata.serverDir(BASE_DIR, origin), { cloud: true, workspace }),
+  relaunch: () => { deepLinks.dropHeld(); app.relaunch({ args: server.relaunchArgs(process.argv) }); quitApp(); },
 });
 ctx.chooseServer = () => servers.choose();
 const fromAppWindow = fromAppPage(ctx);
 ipcMain.handle('switch-server', (e, args) => (fromAppWindow(e) ? servers.switchTo(args && args.origin) : { ok: false, error: 'Not allowed.' }));
-ipcMain.handle('choose-server', (e) => (fromAppWindow(e) ? servers.choose() : { ok: false, error: 'Not allowed.' }));
+ipcMain.handle('choose-server', (e, args) => (fromAppWindow(e) ? servers.choose(args) : { ok: false, error: 'Not allowed.' }));
 ipcMain.handle('forget-server', (e, args) => (fromAppWindow(e) ? server.forget(BASE_DIR, SERVER, args && args.origin) : { ok: false, error: 'Not allowed.' }));
 // Download a server Varic runs for a connection (MongoDB's), on its first save (lib/ipc-hosted.js).
 ipcMain.handle('install-hosted', (e, args) => (fromAppWindow(e) ? hostedIpc.installHosted(ctx, args) : { ok: false, reason: 'Not allowed.' }));
@@ -346,7 +338,7 @@ ipcMain.handle('get-ui-update', () => updates.uiUpdateStaged());
 // `lastSnapshot`, and that state must travel with the code that mutates it.
 ipcMain.handle('start', async () => {
   const res = await startServices();
-  if (res.ok) cloud.enter();
+  if (res.ok) showLocal();
   return res;
 });
 
@@ -372,7 +364,7 @@ ipcMain.handle('restart', async () => {
     runtime = { port: null, token: null, baseUrl: null };
   }
   const res = await startServices();
-  if (res.ok) cloud.enter();
+  if (res.ok) showLocal();
   return { ok: true };
 });
 
@@ -391,10 +383,11 @@ ipcMain.handle('recent-logs', () =>
 // Persist the debug toggle. Takes effect on the NEXT (re)start — startServices/restart
 // re-reads config and threads it into the runners' spawn specs (VARIC_DEBUG=1). Returns { ok } regardless so the UI can show "restart to apply".
 ipcMain.handle('set-debug', (_e, enabled) => {
-  cfg.setDebug(APP_DIR, !!enabled);
+  cfg.setDebug(PERSONAL_DIR, !!enabled);
   return { ok: true };
 });
 
+ipcMain.handle('save-team-nudge', (_e, state) => { cfg.setTeamNudge(PERSONAL_DIR, state); return { ok: true }; });
 ipcMain.handle('reveal-log-file', () => logsIpc.revealLogFile(ctx));
 ipcMain.handle('get-log-bundle', () => logsIpc.getLogBundle());
 
@@ -417,6 +410,8 @@ ipcMain.handle('init-git-repo', (_e, folderPath) => projectsIpc.initGitRepo(ctx,
 ipcMain.handle('add-project', (_e, args) => backend.ipc.addProject(ctx, args));
 // The page deleted a project over HTTP, and its runner is still this app's child.
 ipcMain.handle('project-deleted', (_e, args) => backend.ipc.projectDeleted(ctx, args));
+// The page created a personal workspace over HTTP: start its box agent.
+ipcMain.handle('workspace-created', () => backend.ipc.workspaceCreated(ctx));
 
 // --- supervision -----------------------------------------------------------
 // Spawn the server under the supervisor (its runners follow in afterStart). Idempotent: a
@@ -437,10 +432,9 @@ async function startServices() {
   const { serverSpec, runnerSpecs } = backend.buildSpecs(ctx, { port });
 
   supervisor = new Supervisor({ serverSpec, runnerSpecs, spawnFn: spawn });
-  supervisor.on('log', (e) => { forwardLog(e); team.serverLog(e); }); // a new worker forgot the pass
+  supervisor.on('log', forwardLog);
   supervisor.on('status', (snap) => {
     lastSnapshot = snap;
-    team.serverStatus(snap.orchestrator.status); // a server that started again forgot the pass
     menus.refreshTray(ctx);
     send('status', snap);
   });
@@ -477,8 +471,7 @@ app.whenReady().then(() => {
   // process goes, and opening a window here would flash a duplicate app at the user.
   if (!deepLinks.isPrimary) return;
   logfile.init(APP_DIR); // open the on-disk log before anything starts emitting
-  forwardLog({ stream: 'stdout', line: `server: ${SERVER.origin || 'none'} (${server.needsServer(SERVER) ? 'asks on first launch' : SERVER.via}${SERVER.locked ? ', managed' : ''}), data in ${APP_DIR}` });
-  if (devdata.hasOldProfile(BASE_DIR)) forwardLog({ stream: 'stderr', line: `server: data from before per-server profiles is in ${BASE_DIR}; it is not opened (each server now keeps its own folder)` });
+  forwardLog({ stream: 'stdout', line: `server: ${SERVER.origin || 'none'} (${server.needsServer(SERVER) ? 'no team server yet' : SERVER.via}${SERVER.locked ? ', managed' : ''}), data in ${PERSONAL_DIR}` });
   menus.installAppMenu(ctx); // View → Toggle DevTools works when packaged
   menus.createTray(ctx);
   createWindow();

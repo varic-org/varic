@@ -2,8 +2,7 @@
 // every project in the workspace names its work with (a project only inherits them), the
 // ticket link pattern, the "Require a ticket key" rule, the ticket tracker, and the
 // server-rendered dry-run. Two columns when there is room: what you edit on the left, what
-// you get on the right, kept in view while you type. Read and saved where `source` says (the
-// hosted workspace's on the desktop app signed in to a Varic server); read-only for a non-admin.
+// you get on the right, kept in view while you type. Read and saved where `source` says.
 //
 // NOTHING about the template language is written here: the placeholders are the
 // server's own defaults, the chips and their meanings are its `variables[]`, and every
@@ -148,9 +147,11 @@ interface NamingSectionProps {
   setDraft: (next: NamingTemplates) => void
   /** `from`: the source it was saved to, so a save that lands after a switch is not shown as the new one's. */
   onSaved: (saved: NamingTemplates, from: NamingSource) => void
+  /** Not an admin of the workspace: shown, never changed. */
+  readOnly?: boolean
 }
 
-function NamingSection({ source, saved, draft, setDraft, onSaved }: NamingSectionProps) {
+function NamingSection({ source, saved, draft, setDraft, onSaved, readOnly = false }: NamingSectionProps) {
   const [preview, setPreview] = useState<NamingPreview | null>(null)
   const [previewDown, setPreviewDown] = useState(false)
   const [previewing, setPreviewing] = useState(false)
@@ -230,7 +231,6 @@ function NamingSection({ source, saved, draft, setDraft, onSaved }: NamingSectio
   }, [source, branch, prTitle, commit])
 
   const loading = current === null
-  const readOnly = !!source?.readOnly
   const locked = loading || saving || readOnly
   const dirty = !loading && namingDirty(saved, current)
 

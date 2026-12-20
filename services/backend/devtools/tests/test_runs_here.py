@@ -1,13 +1,10 @@
-"""A local project is answered where its folder is, and refused everywhere else.
+"""A personal project is answered where its folder is.
 
 `local_box.runs_here(project)` is the one question: is this project assigned to the box
-marked "this computer". The desktop profile makes that box when a local project is created
-from a folder; hosted never does.
+marked "this computer". The desktop profile makes that box when a project is created from a
+folder; a team server never does.
 
-  * HostedTwin -- a LOCAL project with no such box (every hosted one, and a desktop one
-    created without a folder) keeps each answer it has today, to the byte: the checklist is
-    a 409, the scan claim a 204, the rulebook says the cloud cannot scan it, the runner pane
-    says local execution, lessons are off, and GitHub alone is its credential gate.
+  * NotHere -- a project with no such box does not run here, and its scan gate is its run gate.
   * OnThisComputer -- the same routes read this computer: a four-step checklist with the
     folder where a cloud project has its box, a runner pane that follows the runner's own
     polling, and a rulebook scan that needs the scan's model and no GitHub at all.
@@ -42,10 +39,13 @@ from ..models import Project, ProjectRulebook, RunnerToken
 from .test_box_inproc import _git
 
 TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
-LOCAL = Project.ExecutionMode.LOCAL
 
 
-@override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY, MODEL_ACCESS_SUBSCRIPTION_STORE=True)
+@override_settings(
+    CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY,
+    MODEL_ACCESS_SUBSCRIPTION_STORE=True,
+    BOX_RPC_TRANSPORT='inproc',
+)
 class _Base(TestCase):
     def setUp(self):
         for name, verdict in (
@@ -60,7 +60,7 @@ class _Base(TestCase):
 
     def local_project(self, access=Project.ModelAccess.SUBSCRIPTION, **fields):
         fields.setdefault('name', 'Mine')
-        return mkproject(owner=self.user, execution_mode=LOCAL, model_access=access, **fields)
+        return mkproject(owner=self.user, model_access=access, **fields)
 
     def get(self, project, path):
         return self.client.get(f'/api/devtools/projects/{project.id}/{path}')
@@ -84,94 +84,18 @@ class _Base(TestCase):
 
 
 @tag('desktop')
-class HostedTwin(_Base):
-    """No "this computer" box: every answer is the one a LOCAL project gets today."""
+class NotHere(_Base):
+    """No "this computer" box."""
 
     def setUp(self):
         super().setUp()
-        self.project = self.local_project(github_repo='acme/web', reasoningbank_mode='on')
-        give_github(self.project, validated=True)
-        give_anthropic(self.project, validated=True)
-        self.rb = ProjectRulebook.objects.create(project=self.project, scan_state='pending')
+        self.project = self.local_project(github_repo='acme/web')
 
     def test_it_does_not_run_here(self):
         self.assertFalse(local_box.runs_here(self.project))
         # Nor does a project on an ordinary box, cloud or local.
         attach_box(self.project)
         self.assertFalse(local_box.runs_here(self.project))
-
-    def test_the_checklist_is_still_refused(self):
-        res = self.get(self.project, 'readiness/')
-        self.assertEqual(res.status_code, 409)
-        self.assertEqual(
-            res.content,
-            b'{"code": "local_project", "detail": "This project runs on this computer, '
-            b'so it does not use a worker."}',
-        )
-
-    def test_its_scan_is_never_handed_to_a_runner(self):
-        res = self.next_scan(self.project)
-        self.assertEqual((res.status_code, res.content), (204, b''))
-        self.rb.refresh_from_db()
-        self.assertEqual((self.rb.scan_state, self.rb.scan_attempts), ('pending', 0))
-
-    def test_the_rulebook_still_says_the_cloud_cannot_scan_it(self):
-        RunnerToken.objects.create(project=self.project, last_seen_at=timezone.now())
-        self.assertEqual(core_rulebook._rulebook_runner_liveness(self.project), 'local')
-        body = self.get(self.project, 'rulebook/').json()
-        self.assertEqual(
-            (body['scan_status'], body['pending_stale']),
-            ('This project runs on your own machine — the cloud cannot scan it', True),
-        )
-
-    def test_the_runner_pane_still_says_local_execution(self):
-        RunnerToken.objects.create(project=self.project, last_seen_at=timezone.now())
-        self.assertEqual(
-            self.get(self.project, 'runner/').json(),
-            {
-                'state': 'pending',
-                'up': False,
-                'desired': 'absent',
-                'desired_generation': 0,
-                'observed_generation': 0,
-                'systemd_active': False,
-                'healthy': False,
-                'last_status_at': None,
-                'last_error': '',
-                'host': '',
-                'slug': '',
-                'attempt': 0,
-                'max_attempts': 0,
-                'next_retry_at': None,
-                'status_label': 'Local execution — no cloud runner',
-                'serving': False,
-                'can_retry': False,
-                'override': '',
-                'override_by': '',
-                'override_at': None,
-                'activity': '',
-            },
-        )
-
-    def test_lessons_stay_off(self):
-        self.assertEqual(self.project.effective_reasoningbank_mode(), 'off')
-
-    def test_github_alone_is_still_its_scan_gate(self):
-        # GitHub is the workspace's: a project with none lives in a workspace with none.
-        from ..api.workspaces import create_workspace_with_owner
-
-        other, _ = create_workspace_with_owner(self.user, 'No GitHub', 'no-github')
-        bare = self.local_project(
-            name='No GitHub', access=Project.ModelAccess.API_KEY, workspace=other
-        )
-        ProjectRulebook.objects.create(project=bare, scan_state='ready')
-        self.assertTrue(api.scan_claimable(self.project))
-        self.assertFalse(api.scan_claimable(bare))
-        res = self.post(bare, 'rulebook/rescan/')
-        self.assertEqual(res.status_code, 409)
-        self.assertEqual(
-            res.json()['detail'], 'Valid GitHub access is required to regenerate the rulebook.'
-        )
 
     def test_a_scan_gate_is_the_run_gate_for_every_project_not_here(self):
         cloud = mkproject(owner=self.user, name='Cloud', github_repo='acme/api')

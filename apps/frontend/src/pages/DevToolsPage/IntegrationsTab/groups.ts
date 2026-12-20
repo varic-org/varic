@@ -76,24 +76,13 @@ export const GROUP_COPY: Record<Group, GroupCopy> = {
 export type DoorState = 'door' | 'none'
 
 /**
- * A DOOR RENDERS ONLY WHERE THE EXECUTING PLANE CAN USE WHAT IT ADDS. Keyed on the
- * PROJECT's `execution_mode`, never on the plane the page is served from — the desktop
- * proxies cloud projects, and a cloud project opened there runs its queries in the cloud.
- *
- * Both doors are on both planes: a source is read through the one owned MCP client, and a
- * database through the one executor (`services/integrations/database`, wired by `run_builder.py` in the
- * cloud and `workflow_nodes_database.py` on the desktop — 2026-09-18). The mode still gates
- * the doors because a door that opens before the project has answered would promise a row
- * to a plane the page does not know yet: nothing is offered while the mode is `''`. A plane
- * that loses an executor gets its `'none'` here, by mode, never by hiding the group.
+ * A DOOR RENDERS ONLY WHERE THE WORKSPACE CAN USE WHAT IT ADDS. Both doors are in both kinds of
+ * workspace: a source is read through the one owned MCP client, and a database through the one
+ * executor (`services/integrations/database`, wired by `run_builder.py` on a server and
+ * `workflow_nodes_database.py` on this computer). A kind that loses an executor gets its
+ * `'none'` here, never by hiding the group.
  */
-export function doorsFor(mode: string): Record<Group, DoorState> {
-  return {
-    varic: 'none',
-    sources: mode ? 'door' : 'none',
-    data: mode ? 'door' : 'none',
-  }
-}
+export const DOORS: Record<Group, DoorState> = { varic: 'none', sources: 'door', data: 'door' }
 
 /**
  * 1. An ADDRESS makes a source, whatever card the row came from — `hasAddress`, the address

@@ -1,6 +1,6 @@
-// One kind in the Slack dialog — Cloud or This computer. Managed here: connect (Add to Slack,
+// One kind in the Slack dialog — Team or This computer. Managed here: connect (Add to Slack,
 // or your own app), or what is connected — its facts, the /invite line, Advanced › Approvers,
-// Reconnect and Disconnect. Not managed here (the other page owns it): its status and the door.
+// Reconnect and Disconnect.
 import { useState } from 'react'
 import { Box, Button, Field, Flex, Input, Text } from '@varic/ui'
 import { ChevronDown, Copy } from '@varic/ui/icons'
@@ -9,15 +9,13 @@ import type { SlackScope } from '../../services/agentsTriggerService'
 import type { SlackConnection, SlackKind } from '../../services/agentsTriggerTypes'
 import { extractError } from '../../utils/apiError'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
-import { KINDS, OPEN_NOTE, appLabel, errorCopy, handle, readOnlyLine } from './model'
+import { KINDS, OPEN_NOTE, appLabel, errorCopy, handle } from './model'
 import { Alert, KindIcon, LinkButton, Note, SlackBadge, UI, copyText } from './parts'
 
 export interface KindSectionProps {
   /** Not the panel's first row: draw the line above it. */
   divided?: boolean
   kind: SlackKind
-  /** This page's backend holds this kind. Otherwise its page is elsewhere: `onElsewhere`. */
-  manage: boolean
   status: SlackConnection | null | 'unread'
   scope: SlackScope
   oauthAvailable: boolean
@@ -28,7 +26,6 @@ export interface KindSectionProps {
   onCancelOAuth: () => void
   onOwn: (reconnect: boolean) => void
   onChanged: (s: SlackConnection) => void
-  onElsewhere: () => void
 }
 
 function Connected({ kind, s, scope, onOwn, onAddToSlack, onChanged }: {
@@ -55,7 +52,7 @@ function Connected({ kind, s, scope, onOwn, onAddToSlack, onChanged }: {
   return <Flex direction="column" gap="12px">
     {s.connecting && !s.listening && <Flex align="center" gap="6px" fontSize="13px" color="fg.muted"><Spinner />{s.reason}</Flex>}
     {!s.listening && !s.connecting && <Alert what={`Not listening — ${s.reason}`}
-      fix={kind === 'computer' ? 'Agents on this computer can’t hear Slack until you reconnect.' : 'Cloud agents can’t hear Slack until you reconnect.'}>
+      fix={kind === 'computer' ? 'Agents on this computer can’t hear Slack until you reconnect.' : 'Your team’s agents can’t hear Slack until you reconnect.'}>
       <Button size="sm" onClick={reconnect}>Reconnect</Button></Alert>}
     <Box as="dl" display="grid" gridTemplateColumns="130px 1fr" rowGap="4px" m="0" fontSize="13px">
       {facts.map(([t, d]) => <Box key={t} display="contents"><Text as="dt" color="fg.muted">{t}</Text><Text as="dd" m="0">{d || '—'}</Text></Box>)}
@@ -107,14 +104,7 @@ export function KindSection(p: KindSectionProps) {
     <Text fontSize="12.5px" color="fg.muted" pl="24px">{k.forLine}</Text>
   </Box>
   let body
-  if (!p.manage) {
-    body = <Flex direction="column" gap="8px">
-      {p.status === 'unread' ? p.kind === 'cloud' && <Text fontSize="13px" color="fg.muted">Couldn’t read it from here.</Text>
-        : s && <Text fontSize="13px" color="fg.muted">{readOnlyLine(p.kind, s)}{s.connected && !s.listening ? ` — ${s.reason}` : ''}</Text>}
-      <Box><Button size="sm" variant="outline" onClick={p.onElsewhere}>
-        {p.kind !== 'computer' ? 'Manage Cloud' : p.status === 'unread' ? 'Open in this app' : s?.connected ? 'Manage in this app' : 'Set up in this app'}</Button></Box>
-    </Flex>
-  } else if (p.oauthWait && p.kind === 'cloud') {
+  if (p.oauthWait && p.kind === 'cloud') {
     body = <Flex direction="column" gap="8px">
       <Text fontSize="13px" color="fg.muted">Finish in your browser: pick your workspace, then <UI>Allow</UI>. If apps need approval, Slack asks your admin.</Text>
       <Box><Button size="sm" variant="ghost" onClick={p.onCancelOAuth}>Cancel</Button></Box></Flex>

@@ -17,6 +17,8 @@ const api = {
   // After the page's DELETE of a project is confirmed: main stops that project's runner, once
   // the server no longer lists the project.
   projectDeleted: (projectId) => ipcRenderer.invoke('project-deleted', { projectId }),
+  // After the page creates a personal workspace: main starts the process its agents run in.
+  workspaceCreated: () => ipcRenderer.invoke('workspace-created'),
   setProjectToken: (projectId, oauth_token) =>
     ipcRenderer.invoke('set-project-token', { projectId, oauth_token }),
   // One-click generate — runs `claude setup-token` (browser OAuth) and stores the result.
@@ -39,33 +41,34 @@ const api = {
   cancelPendingToken: () => ipcRenderer.invoke('cancel-pending-token'),
   openExternal: (url) => ipcRenderer.invoke('open-external', { url }),
   openFolder: (path) => ipcRenderer.invoke('open-folder', { path }),
-  // Cloud projects (lib/cloudview.js). The hosted server's project rows, fetched by MAIN with
-  // the hosted sign-in: { signedIn, projects, error? }. No cookie or token crosses.
-  cloudProjects: () => ipcRenderer.invoke('cloud-projects'),
-  // One hosted read by KIND ('projects' | 'agents' | 'aiKeys' | 'endpoint' | 'workspace' |
-  // 'conversations' | 'messages' with a chat `id` | 'endpointRun' with a run `id` and `after`,
-  // lib/cloudread.js): MAIN builds the GET from its own table. Resolves { signedIn, rows? |
-  // data?, error?, at? } — `at`: offline, the team's last answer and when it was given.
-  cloudRead: (kind, id, after) => ipcRenderer.invoke('cloud-read', { kind, id, after }),
-  // Show the hosted server's own UI at `path` (a path on that server, never an address) over
-  // this page, in this window. It goes away by itself when the hosted page reaches its
-  // project list. Resolves { ok, error? }.
+  // The team server's workspaces (lib/workspaces.js): { origin, host, locked, state, ever,
+  // email, workspaces: [{ id, name, slug, active, invited }] }. This computer's the page reads itself.
+  teamWorkspaces: () => ipcRenderer.invoke('team-workspaces'),
+  // Make a team workspace active on its server and show its page over this one. Resolves { ok, error? }.
+  openTeamWorkspace: (id) => ipcRenderer.invoke('open-team-workspace', { id }),
+  // Show the team server's own page at `path` (a path on that server, never an address) over
+  // this page, in this window. Resolves { ok, error? }.
   openCloud: (path) => ipcRenderer.invoke('open-cloud', { path }),
-  // Change a cloud project where it lives (lib/cloudwrite.js): { action: 'rename', id, name }
-  // or { action: 'delete', id }; the team's keys and model server (lib/cloudkeys.js). MAIN
-  // builds and sends the request. Resolves { ok, error?, data? }.
-  cloudProjectWrite: (change) => ipcRenderer.invoke('cloud-project-write', change),
-  // Who is signed in to the hosted server: { email, name, workspace } or null. No token.
-  cloudAccount: () => ipcRenderer.invoke('cloud-account'),
-  // Log out of the hosted server. The window goes back to its sign-in page.
+  // Sign out of the team server. This computer's page stays.
   cloudSignOut: () => ipcRenderer.invoke('cloud-sign-out'),
-  // The cloud view went away, or its sign-in may have changed: ask `cloudProjects` again.
+  // The team page went away, or its sign-in may have changed: ask `teamWorkspaces` again.
   onCloudChanged: (cb) => {
     const handler = () => cb();
     ipcRenderer.on('cloud-changed', handler);
     return () => ipcRenderer.removeListener('cloud-changed', handler);
   },
+  // The workspace menu over a team page (lib/workspacemenu.js), which is this page in a view of its
+  // own: opened under the button at `{ x, y, w, h }`, and done, with the page of this computer's to
+  // put in front when one was chosen.
+  onWorkspaceMenu: (cb) => {
+    const handler = (_e, at) => cb(at);
+    ipcRenderer.on('workspace-menu', handler);
+    return () => ipcRenderer.removeListener('workspace-menu', handler);
+  },
+  workspaceMenuDone: (path) => ipcRenderer.invoke('workspace-menu-done', { path }),
   getConfig: () => ipcRenderer.invoke('get-config'),
+  // What this computer remembers of the invitations to bring a team; read back with getConfig.
+  saveTeamNudge: (state) => ipcRenderer.invoke('save-team-nudge', state),
   appVersion: () => ipcRenderer.invoke('app-version'),
   // The Varic server this app talks to (lib/server.js): { origin, host, locked } — origin null until one is connected.
   server: () => ipcRenderer.invoke('server'),
@@ -82,7 +85,9 @@ const api = {
   // Switch to one of `servers()`: MAIN asks natively, then relaunches. Resolves { ok, canceled?, error? }.
   switchServer: (origin) => ipcRenderer.invoke('switch-server', { origin }),
   // Open the chooser ("Where is your Varic?") for any other server: a window of MAIN's own.
-  chooseServer: () => ipcRenderer.invoke('choose-server'),
+  // `workspaceName` (from the New workspace page, '' before one is typed): once the change is
+  // confirmed and the app is back, that page opens again with it. Resolves { ok, error? }.
+  chooseServer: ({ workspaceName } = {}) => ipcRenderer.invoke('choose-server', { workspaceName }),
   // Hide one of `servers()` from the list; its data stays on this computer. Resolves { ok, error? }.
   forgetServer: (origin) => ipcRenderer.invoke('forget-server', { origin }),
   // Download the server Varic runs for a connection ('mongodb'), once. Resolves { ok, reason }.

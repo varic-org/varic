@@ -26,7 +26,7 @@ const compile = (src, name, edit = (s) => s) => {
 // The leaf's one runtime specifier is the address predicate it shares with Integrations and
 // the node's picker, pointed at that util compiled here (source_picker.test.mjs does the same).
 const IS_SOURCE = compile('../src/utils/isSource.ts', 'isSource.mjs')
-const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, OFFLINE_LINE, teamGithubLine, teamDatabaseLine } = await import(compile(
+const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, OFFLINE_LINE } = await import(compile(
   '../src/pages/DevToolsPage/ChatTab/chatSources.ts', 'chatSources.mjs',
   s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`),
 ))
@@ -116,69 +116,22 @@ test('nobody having narrowed stays "nobody has narrowed"', () => {
   assert.equal(listedOnly(null, null), null)
 })
 
-// In the desktop app the TEAM'S GitHub (connected on its Varic server, read through it) is a
-// row too: its own id, and a line saying whose it is. This computer's own GitHub wins.
-const team = { id: 'team-12', name: 'GitHub', usable: true }
-
-test('the team’s GitHub is a row when this computer has none of its own, labelled as the team’s', () => {
-  assert.deepEqual(chatSources([slack, logs], team, 'Acme'), [
-    { id: '1', name: 'logs', host: 'logs.example.test', mark: 'http' },
-    { id: 'team-12', name: 'GitHub', host: 'Acme’s GitHub · the repositories it can read', github: true, mark: 'github' },
-  ])
-  assert.equal(teamGithubLine('Acme'), 'Acme’s GitHub · the repositories it can read')
-  assert.deepEqual(defaultSelection([logs], team), ['1'])
-  // A stored tick on it survives while it is listed, and is dropped once it is not.
-  assert.deepEqual(listedOnly(['team-12', '9'], chatSources([logs], team, 'Acme')), ['team-12'])
-  assert.deepEqual(listedOnly(['team-12'], chatSources([logs], null)), [])
-})
-
-test('this computer’s own GitHub wins: one GitHub row, never two', () => {
-  assert.deepEqual(chatSources([github], team, 'Acme'), [{ id: '4', name: 'GitHub', host: GITHUB_SOURCE_LINE, mark: 'github', github: true }])
-  // Its own, refused by GitHub, is still the one the turn names: the team's is not offered beside it.
-  assert.deepEqual(chatSources([{ ...github, state: 'invalid' }], team, 'Acme'), [])
-  // Switched off, it acts for nothing, so the team's is the source.
-  assert.deepEqual(chatSources([{ ...github, enabled: false }], team, 'Acme').map(s => s.id), ['team-12'])
-})
-
-test('a team GitHub that cannot be read, or none, is no row', () => {
-  assert.deepEqual(chatSources([logs], { ...team, usable: false }, 'Acme').map(s => s.id), ['1'])
-  assert.deepEqual(chatSources([logs], null, 'Acme').map(s => s.id), ['1'])
-  assert.deepEqual(chatSources([logs]).map(s => s.id), ['1'])
-})
-
-// The TEAM'S databases (`devtools/team_databases.py`): queried on the Varic server, one row each,
-// ticked by default like every database, and a connection of this computer by the same name wins.
-const billing = { id: 'team-31', name: 'billing', engine: 'Postgres' }
-
-test('the team’s databases are rows, on by default, and a local connection of the same name wins', () => {
-  assert.deepEqual(chatSources([logs], null, 'Acme', [billing]), [
-    { id: 'team-31', name: 'billing', host: 'Acme’s database · queried on your Varic server', mark: 'postgres' },
-    { id: '1', name: 'logs', host: 'logs.example.test', mark: 'http' },
-  ])
-  assert.equal(teamDatabaseLine('Acme'), 'Acme’s database · queried on your Varic server')
-  assert.deepEqual(defaultSelection([logs], null, [], [billing]), ['team-31', '1'])
-  assert.deepEqual(chatSources([{ ...warehouse, name: 'Billing' }], null, 'Acme', [billing]).map(s => s.id), ['2'])
-  // Unticked, it stays unticked; gone from the team, its stored tick is dropped.
-  assert.deepEqual(listedOnly(['1'], chatSources([logs], null, 'Acme', [billing])), ['1'])
-  assert.deepEqual(listedOnly(['team-31'], chatSources([logs])), [])
-})
-
 // Projects (`devtools/chat_projects.py`): code chat reads directly. Their rows come FIRST, carry
-// the repo and the Projects page's Cloud/Local pill, are ticked by default unless their box is
+// the repo, are ticked by default unless their box is
 // offline, and a stored tick on one survives a projects read that has not answered (or failed).
-test('a project row carries its repo and pill, is flagged, and is on by default', () => {
-  const rows = projectSources([{ id: 'project-9', name: 'backend', repo: 'o/backend', mode: 'local', online: true }])
-  assert.deepEqual(rows, [{ id: 'project-9', name: 'backend', host: projectLine('o/backend'), project: true, mode: 'local' }])
+test('a project row carries its repo, is flagged, and is on by default', () => {
+  const rows = projectSources([{ id: 'project-9', name: 'backend', repo: 'o/backend', online: true }])
+  assert.deepEqual(rows, [{ id: 'project-9', name: 'backend', host: projectLine('o/backend'), project: true }])
   assert.match(projectLine('o/backend'), /no GitHub/)
-  const team = { id: 'project-team-3', name: 'api', repo: 'acme/api', mode: 'cloud', online: true }
-  assert.deepEqual(defaultSelection([logs, github], null, [team]), ['project-team-3', '1'])
+  const api = { id: 'project-3', name: 'api', repo: 'acme/api', online: true }
+  assert.deepEqual(defaultSelection([logs, github], [api]), ['project-3', '1'])
 })
 
 test('a project whose box is offline is listed, says so, and is never ticked by default', () => {
-  const [off] = projectSources([{ id: 'project-5', name: 'web', repo: 'acme/web', mode: 'cloud', online: false }])
+  const [off] = projectSources([{ id: 'project-5', name: 'web', repo: 'acme/web', online: false }])
   assert.equal(off.offline, true)
   assert.equal(off.host, OFFLINE_LINE)
-  assert.deepEqual(defaultSelection([], null, [{ id: 'project-5', name: 'web', repo: '', online: false }]), [])
+  assert.deepEqual(defaultSelection([], [{ id: 'project-5', name: 'web', repo: '', online: false }]), [])
 })
 
 test('the picker reads projects, then integrations, then GitHub', () => {
@@ -188,6 +141,6 @@ test('the picker reads projects, then integrations, then GitHub', () => {
 })
 
 test('a ticked project survives an unknown project list, and goes once the list says so', () => {
-  assert.deepEqual(listedOnly(['project-9'], [], true, false), ['project-9'])
-  assert.deepEqual(listedOnly(['project-9'], [], true, true), [])
+  assert.deepEqual(listedOnly(['project-9'], [], false), ['project-9'])
+  assert.deepEqual(listedOnly(['project-9'], [], true), [])
 })

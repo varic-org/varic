@@ -33,7 +33,7 @@ from llm_core import sources as sources_mod
 from llm_core.sources import catalog
 from llm_core.sources.runtime import read_only
 
-from . import agents_sources, chat_sources, local_box, this_computer
+from . import agents_sources, chat_sources, local_box
 from .agents_sources_guard import Answer, Call, admit, settle, tools_of, with_tools
 from .models import AgentTurn
 
@@ -60,7 +60,7 @@ NO_DATABASES = 'You have no databases to query: a person ticks them on your page
 
 def run(turn, name, args) -> str:
     agent = turn.agent
-    rows = agents_sources.source_rows(agent.project, agent.workspace, agent)
+    rows = agents_sources.source_rows(agent.project, agent.workspace)
     if name == chat_db.NAME:
         return _query(turn, agents_sources.databases(agent, rows), args)
     found = _named(agent, rows, str(args.get('source') or ''))
@@ -213,7 +213,7 @@ def _admit(turn, call) -> None:
         row = AgentTurn.objects.select_for_update().only('source_guard').get(pk=turn.pk)
         state, refused = admit(row.source_guard, call, now)
         busy = AgentTurn.objects.filter(source_busy_at__gte=now - STALE)
-        if not refused and not this_computer.desktop() and busy.exists():
+        if not refused and not local_box.on_this_computer() and busy.exists():
             refused = SERVER_BUSY
         if refused:
             raise ValueError(refused)

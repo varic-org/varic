@@ -104,8 +104,6 @@ export interface ModelPickerProps {
       lists no models -- the picker is that one row and its pane. */
   onlyProvider?: string
   /** Where this picker is: a gateway's "Used before" is this scope's workspace's, and whose key
-      pays is read for it. Without one a gateway still takes a typed model, with neither.
-      `team` (the team's name, in the desktop app): the pick is for the TEAM, so its key pays
-      whatever this computer holds -- nothing of mine is read or named. */
-  scope?: { projectId: number } | { workspaceId: number; team?: string }
+      pays is read for it. Without one a gateway still takes a typed model, with neither. */
+  scope?: { projectId: number } | { workspaceId: number }
 }

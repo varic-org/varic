@@ -150,5 +150,5 @@ def open_session(request, user, workspace_id: int | None = None) -> None:
     # create_user does not go through authenticate(), so there may be no backend to infer.
     auth_login(request, user, backend=getattr(user, 'backend', BACKEND))
     if workspace_id is not None:
-        request.session['active_workspace_id'] = workspace_id
+        api.open_workspace(request, workspace_id)
     get_token(request)

@@ -4,8 +4,6 @@ from django.db.models.functions import Lower
 
 from core.models import TimestampedModel
 
-from ... import this_computer
-
 DEFAULT_TOOLS = ['read', 'ls', 'grep', 'find']
 
 
@@ -80,31 +78,16 @@ class Agent(TimestampedModel):
     #: Desktop only, no project: the folder on this computer it works in; '' = its scratch folder.
     workdir = models.CharField(max_length=1024, blank=True, default='')
     template = models.CharField(max_length=60, blank=True, default='')
-    #: `template` of the ready-to-chat agent the app makes itself (`agents_here.ensure_general`):
+    #: `template` of the ready-to-chat agent each personal workspace starts with (`api.workspaces`):
     #: the project card leaves it off its agents line, since nobody chose it.
     GENERAL = 'general'
     template_version = models.PositiveSmallIntegerField(null=True, blank=True)
-    #: Desktop only: the hosted workspace it belongs to (`this_computer`).
-    cloud_workspace_id = models.PositiveBigIntegerField(
-        null=True, blank=True, db_index=True, default=this_computer.tag
-    )
 
     class Meta:
         ordering = ['-id']
         constraints = [
-            # Per hosted workspace on this computer (`this_computer`); NULL on hosted.
             models.UniqueConstraint(
-                Lower('name'),
-                'workspace',
-                condition=models.Q(cloud_workspace_id__isnull=True),
-                name='agent_name_unique_in_workspace',
-            ),
-            models.UniqueConstraint(
-                Lower('name'),
-                'workspace',
-                'cloud_workspace_id',
-                condition=models.Q(cloud_workspace_id__isnull=False),
-                name='agent_name_unique_in_cloud_workspace',
+                Lower('name'), 'workspace', name='agent_name_unique_in_workspace'
             ),
         ]
 

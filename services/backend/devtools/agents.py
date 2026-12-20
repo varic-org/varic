@@ -21,7 +21,6 @@ from . import (
     execution,
     host_work,
     local_box,
-    this_computer,
 )
 from .models import (
     Agent,
@@ -29,7 +28,6 @@ from .models import (
     AgentStep,
     AgentTurn,
     HostWork,
-    Project,
     WorkerHost,
     WorkspaceMembership,
 )
@@ -146,9 +144,7 @@ def visible(user):
     member = WorkspaceMembership.objects.filter(
         user=user, status=WorkspaceMembership.Status.ACTIVE
     ).values('workspace_id')
-    return Agent.objects.filter(
-        this_computer.scope_q(), workspace_id__in=member, project__deleted_at__isnull=True
-    )
+    return Agent.objects.filter(workspace_id__in=member, project__deleted_at__isnull=True)
 
 
 def _taken(name) -> ValueError:
@@ -159,7 +155,7 @@ def _taken(name) -> ValueError:
 
 def _unique_name(workspace, name, agent_id=None) -> None:
     taken = Agent.objects.filter(workspace=workspace, name__iexact=name.strip())
-    if this_computer.visible(taken).exclude(pk=agent_id).exists():
+    if taken.exclude(pk=agent_id).exists():
         raise _taken(name)
 
 
@@ -231,9 +227,6 @@ def update(agent: Agent, data) -> Agent:
 def move_untouched(agent: Agent, project) -> Agent:
     """Another project (or none) for an agent nothing has used yet: no turn, no trigger. Its
     worker, model and sources belonged to the old place, so they start over there."""
-    local = project is not None and project.execution_mode == Project.ExecutionMode.LOCAL
-    if project is not None and local != local_box.on_this_computer():
-        raise ValueError('An agent made here can only work on a project that runs here.')
     if agent.turns.exists() or agent.triggers.exists():
         raise ValueError(FIXED_PROJECT)
     fresh = {'project': project, 'box': None, 'provider': '', 'model': '', 'effort': '',

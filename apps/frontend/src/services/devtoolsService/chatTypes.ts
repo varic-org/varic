@@ -30,12 +30,6 @@ export interface ConversationSummary {
   project_id?: number | null
   visibility?: 'private' | 'shared'
   mine?: boolean
-  /** Desktop landing chat: its hosted copy's id, whether some of it has not reached that copy
-      yet, and a hosted chat with no copy here (`cloud:<id>`). Addendum W. */
-  cloud_id?: string | null
-  unsynced?: boolean
-  hosted_only?: boolean
-  sync_note?: string
   author?: string
 }
 
@@ -45,11 +39,11 @@ export type ChatScope = number | { workspaceId: number }
 
 /** Another project a chat may read (`GET …/chat/projects/`). `id` is what a tick sends:
  *  `project-<id>`, never a connection id. */
-/** One project the Sources picker offers (`devtools/chat_projects.py`). `mode` is the Projects
- *  page's pill; `online` false is listed, greyed, and never ticked. */
-export interface ChatProjectRow { id: string; name: string; repo: string; mode?: 'cloud' | 'local'; online?: boolean }
-/** The picker's Projects rows, and the team server's name when it did not answer. */
-export interface ChatProjectsOut { projects: ChatProjectRow[]; unreached: string }
+/** One project the Sources picker offers (`devtools/chat_projects.py`). `online` false is
+ *  listed, greyed, and never ticked. */
+export interface ChatProjectRow { id: string; name: string; repo: string; online?: boolean }
+/** The picker's Projects rows. */
+export interface ChatProjectsOut { projects: ChatProjectRow[] }
 
 export const isWorkspaceScope = (scope: ChatScope): scope is { workspaceId: number } =>
   typeof scope !== 'number'

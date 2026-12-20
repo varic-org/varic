@@ -211,9 +211,9 @@ class NothingPaysThatWasNotChosen(_Calls):
 
     def test_nothing_chosen_is_refused_by_name_on_every_call_and_nothing_is_sent(self):
         """No AI chosen and no credential of its own, with every vendor key in the env."""
-        for mode in ('cloud', 'local'):
-            with self.subTest(mode=mode):
-                project = vm.make(self.user, None, mode=mode, name=f'none-{mode}')
+        for transport in ('redis', 'inproc'):
+            with self.subTest(transport=transport), self.settings(BOX_RPC_TRANSPORT=transport):
+                project = vm.make(self.user, None, name=f'none-{transport}')
                 self.assertIsNone(api._harness_config(project))
                 res = self.extract(project)
                 self.assertEqual((res.status_code, res.json()['detail']), (400, utility_llm.NO_AI))

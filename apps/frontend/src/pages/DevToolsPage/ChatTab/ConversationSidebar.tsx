@@ -4,10 +4,9 @@ import { Box, Flex, Text, Input, Button, Modal } from '@varic/ui'
 import { TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import { devtoolsService } from '../../../services'
 import type { ChatScope, ConversationSummary } from '../../../services/devtoolsService'
+import { isAppBackendHost } from '../../../utils/runnerStatus'
 import { summaryText } from './helpers'
 import { relativeTime } from './messages'
-import { SHARE_FILES_NOTE } from './cloudSync'
-import { shareChat } from './useCloudSync'
 import { ConversationListSkeleton } from './ChatSkeletons'
 
 function ConversationItem({
@@ -40,17 +39,16 @@ function ConversationItem({
   // summaryText, not the raw bytes: both of these are message content, and a plan or
   // questions turn's metadata fence is plumbing that has no business in a list row.
   const displayTitle = conv.title?.trim() || summaryText(conv.preview)
-  const displayPreview = conv.sync_note || summaryText(conv.last_agent_snippet) || summaryText(conv.preview)
+  const displayPreview = summaryText(conv.last_agent_snippet) || summaryText(conv.preview)
   const showPreview = displayPreview && displayPreview !== displayTitle
   // R560: a teammate's shared chat is read-only here — no rename, delete, pin or share.
-  // A hosted chat with no copy here is opened (taken in) before it can be changed.
-  const theirs = conv.mine === false || !!conv.hosted_only
+  const theirs = conv.mine === false
   const shared = conv.visibility === 'shared'
 
   const toggleShare = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (workspaceId === null) return
-    shareChat(conv, workspaceId, !shared)
+    ;(shared ? devtoolsService.unshareConversation : devtoolsService.shareConversation)(conv.id, workspaceId)
       .then(updated => onRenamed(conv.id, updated))
       .catch(() => onRenameError('Couldn’t change who can see this chat. Please try again.'))
   }
@@ -151,10 +149,11 @@ function ConversationItem({
                 </Text>
                 {(hovered || isActive) && !theirs && (
                   <Flex align="center" gap="2px" flexShrink={0}>
-                    {workspaceId !== null && (
+                    {/* A workspace on this computer has nobody to share with. */}
+                    {workspaceId !== null && !isAppBackendHost() && (
                       <Button
                         variant="plain"
-                        title={shared ? 'Shared with the workspace — make private' : `Only you — share with the workspace${conv.cloud_id ? `. ${SHARE_FILES_NOTE}` : ''}`}
+                        title={shared ? 'Shared with the workspace — make private' : 'Only you — share with the workspace'}
                         aria-label={shared ? 'Make conversation private' : 'Share conversation with workspace'}
                         aria-pressed={shared}
                         onClick={toggleShare}

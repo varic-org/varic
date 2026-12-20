@@ -25,7 +25,7 @@ class StreamTargetBranchTest(TestCase):
     def setUp(self):
 
         self.user = User.objects.create_superuser('fb3_user', 'fb3@test.com', 'pw')
-        # default execution_mode is 'cloud'; default_branch 'main'
+        # default_branch 'main'
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
         self.token = RunnerToken.objects.create(project=self.project).token
         self.RunSession = RunSession
@@ -393,10 +393,6 @@ class StreamTargetBranchTest(TestCase):
         self.assertEqual(s.merge_state, self.RunSession.MergeState.SHIPPING)
 
     def test_local_ship_of_branch_target_allowed(self):
-        from ..models import Project as _P
-
-        self.project.execution_mode = _P.ExecutionMode.LOCAL
-        self.project.save(update_fields=['execution_mode'])
         s = self._stream('A', target='epic/x')
         self._done_ticket('fb3-l1', s)
         r = self._post(f'/api/devtools/streams/{s.id}/ship/', {})

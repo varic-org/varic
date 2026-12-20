@@ -260,7 +260,6 @@ class InviteLinkTest(TestCase):
             self.assertTrue(self._roster(self.admin)['email_enabled'])
 
 
-@override_settings(BOX_RPC_TRANSPORT='inproc')  # a local project is created on the desktop
 class ImplicitCreateLandsInTheInvitingWorkspaceTest(TestCase):
     """Decision 3: a create that names no workspace lands in the one you were INVITED
     into, not the oldest one you happen to belong to.
@@ -291,7 +290,7 @@ class ImplicitCreateLandsInTheInvitingWorkspaceTest(TestCase):
         self.client.force_login(self.dev)
         return self.client.post(
             '/api/devtools/projects/',
-            data={'name': 'Twin', 'github_repo': '', 'execution_mode': 'local', **extra},
+            data={'name': 'Twin', 'github_repo': 'octo/twin', **extra},
             content_type='application/json',
         )
 
@@ -331,7 +330,7 @@ class ImplicitCreateLandsInTheInvitingWorkspaceTest(TestCase):
         self.client.force_login(loner)
         r = self.client.post(
             '/api/devtools/projects/',
-            data={'name': 'X', 'github_repo': '', 'execution_mode': 'local'},
+            data={'name': 'X', 'github_repo': 'octo/x'},
             content_type='application/json',
         )
         self.assertEqual(r.status_code, 200, r.content)

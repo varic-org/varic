@@ -8,7 +8,7 @@ const credentialStatus = (r: { data: unknown }) => r.data as CredentialStatus
 export const projectsApi = {
   listProjects: (): Promise<Project[]> =>
     api.get('/api/devtools/projects/').then(r => r.data as Project[]),
-  createProject: (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, executionMode?: string, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, harnessId?: string, setupEnabled?: boolean, modelAccess?: string): Promise<Project> => {
+  createProject: (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, harnessId?: string, setupEnabled?: boolean, modelAccess?: string): Promise<Project> => {
     const body: any = { name, github_repo: githubRepo }
     // The project's own Anthropic connection (R291). GitHub is never sent: it is the
     // workspace's (R617), saved through the workspace's connection route.
@@ -19,11 +19,9 @@ export const projectsApi = {
     // it is an identity and has its own field above — one credential, one place.
     if (providerKeys && Object.keys(providerKeys).length > 0) body.provider_keys = providerKeys
     if (rulebookEnabled !== undefined) body.rulebook_enabled = rulebookEnabled
-    // Sent beside rulebook_enabled, and read by whichever plane knows the field. A plane
-    // that does not simply ignores it — it is a create-time preference, never a gate.
+    // A create-time preference, never a gate.
     if (setupEnabled !== undefined) body.setup_enabled = setupEnabled
-    if (executionMode) body.execution_mode = executionMode
-    // How it pays for Claude. Unsent, the server keeps what the plane always implied.
+    // How it pays for Claude. Unsent, the server keeps its default for this workspace.
     if (modelAccess) body.model_access = modelAccess
     if (appEnv && Object.keys(appEnv).length > 0) body.app_env = appEnv
     return api.post('/api/devtools/projects/', body).then(r => r.data as Project)
@@ -34,9 +32,8 @@ export const projectsApi = {
   setModelAccess: (id: number, value: 'api_key' | 'subscription'): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/`, { model_access: value }).then(r => r.data as Project),
   // Whether a subscription may be chosen, asked before a project exists (the create form).
-  getModelAccessOptions: (executionMode: string): Promise<ModelAccessOptions> =>
-    api.get('/api/devtools/model-access/options/', { params: { execution_mode: executionMode } })
-      .then(r => r.data as ModelAccessOptions),
+  getModelAccessOptions: (): Promise<ModelAccessOptions> =>
+    api.get('/api/devtools/model-access/options/').then(r => r.data as ModelAccessOptions),
   // The decision model the router and auto-approvals ask: '' (automatic), 'jev', 'gpt-6-luna' or
   // 'llm:<provider>/<model>'. A 400 carries the sentence saying what is wrong.
   setDecisionModel: (id: number, value: string): Promise<Project> =>

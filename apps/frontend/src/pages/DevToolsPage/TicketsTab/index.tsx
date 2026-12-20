@@ -14,6 +14,7 @@ import { RunAllButton, RunSelectedButton, DeselectAllButton } from './RunButtons
 import { isRunEligible, columnOf, deliveryFailed, unreviewedCount, BOARD_COLUMNS } from './utils'
 import { costBasis } from '../../../components/ClaudeAccess/claudeAccess'
 import { extractError } from '../../../utils/apiError'
+import { RunsWhere } from '../../../components/WorkspaceKind'
 import { useOpenHarness } from '../navigation'
 import { queueRefusal } from './utils'
 import type { CostBasis } from '../../../components/ClaudeAccess/claudeAccess'
@@ -272,6 +273,7 @@ export default function TicketsTab({ projectId, tickets: allTickets, onRefresh, 
             )}
           </Flex>
           <Flex align="center" gap="7px" flexShrink={0}>
+            <RunsWhere />
             {runSelected.size === 0 ? (
               <RunAllButton count={readyCount} onRun={() => runBatch(readyIds)} hasActiveRuns={hasActiveRuns} />
             ) : (

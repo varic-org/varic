@@ -15,23 +15,21 @@ import { useGitHubConnect } from '../../../hooks/useGitHubConnect'
 import { githubService } from '../../../services/githubService'
 import { extractError } from '../../../utils/apiError'
 import { GITHUB_REPO_REGEX, hasDesktopBridge } from './types'
-import type { ExecutionMode, ProjectModalProps } from './types'
+import type { ProjectModalProps } from './types'
 import { useConnTransport } from './transport'
 import { useCreateClaudeAccess } from './claudeChoice'
 import { editRepoField, githubStepStatus } from './githubStatus'
-import { canLeaveProjectStep, canSubmit, createSteps } from './stepGate'
+import { CREATE_STEPS, canLeaveProjectStep, canSubmit } from './stepGate'
 import { MY_MODEL, accessNotice, aiItems, chosenModel, connectedVendors, followed, laneKinds, missingLanes, modelOn, picksModel } from './aiLane'
 import { AI_SCOPE_DEFAULT, draftHoldsAi } from './aiScope'
 import type { AiScope } from './aiScope'
 import { useDraftTarget } from './draft'
-import { useTeamTarget } from '../../../components/ConnectProvider/teamTarget'
-import { hasTeamBridge } from '../../../services/teamService'
 import { useMyModel } from './myModel'
 import { useReplacedServer, useWorkspaceServer } from './replacedServer'
 import { missingProviders, myModelHarness, ownHarnessOn } from '../../DevToolsPage/Harness/harnessDefs'
 import { oauthUnconfigured } from '../../DevToolsPage/IntegrationsTab/githubConnect'
 
-function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValues }: ProjectModalProps) {
+function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalProps) {
   const [name, setName] = useState('')
   const [githubRepo, setGithubRepo] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
@@ -41,9 +39,6 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   // half-typed token survives a Back/Next — the step body is rebuilt on every render.
   const [githubTokenLane, setGithubTokenLane] = useState(false)
   const [rulebookEnabled, setRulebookEnabled] = useState(true)
-  // Chosen on the "How it runs" step in the desktop app; on the web there is no choice and
-  // every project is a cloud one.
-  const [executionMode, setExecutionMode] = useState<ExecutionMode>(hasDesktopBridge ? 'local' : 'cloud')
   // The harness IS the vendor choice, named for who does the work. `touched`
   // exists because the picker auto-follows the first provider you connect — but
   // must stop the moment you make the choice yourself, or connecting a second
@@ -84,11 +79,9 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   const initReqRef = useRef(0)
 
   const isEditMode = !!initialValues
-  // Desktop: the native folder picker supplies the repo; no GitHub fields. A Cloud pick
-  // there never reaches these steps — it leaves for the hosted wizard (`chooseCloud`).
-  // (Edit mode has its own single panel.)
+  // A personal workspace in the app: the native folder picker supplies the repo; no GitHub
+  // fields. A team workspace picks a repository instead. (Edit mode has its own single panel.)
   const isDesktopLocal = !isEditMode && hasDesktopBridge
-  // Web app is cloud-only.
   const isCloudFlow = !isDesktopLocal
 
   const connTransport = useConnTransport(isCloudFlow)
@@ -122,10 +115,7 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   const showMyModel = harnessId === MY_MODEL || myModel.url.trim() !== ''
   // Every provider, connected in the one list, held here until Create.
   const workspaceServer = useWorkspaceServer(claude.workspace?.id)
-  // In the app, a local create: the team's own line beside the draft's, once its rows are known.
-  const team = useTeamTarget(!isCloudFlow && hasTeamBridge() ? claude.workspace?.id ?? null : null)
-  const teamLine = team?.ready && team.known ? team : null
-  const draft = useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled: submitting, workspaceServer, teamShown: !!teamLine })
+  const draft = useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled: submitting, workspaceServer })
 
   // The GitHub grant this modal is looking at. `enabled` is not an optimisation: this modal
   // stays MOUNTED across close and reopen, so an unconditional read would ask GitHub for a
@@ -142,7 +132,7 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   // "Not connected" until a connect completes IN THIS wizard session, however many accounts
   // the user has already connected elsewhere. `github.connectId` is what that connect leaves
   // behind, and it rides out through `handleSubmit` to the post-create link.
-  const githubEnabled = isOpen && isCloudFlow && !initialValues?.hosted
+  const githubEnabled = isOpen && isCloudFlow
   const github = useGitHubConnect({ enabled: githubEnabled, projectId: initialValues?.id })
   // `login` is served by `GET /github/repos/`, so the connected row names the account. `org`
   // is not passed because it does not exist: GitHub's `setup_action=request` redirect names
@@ -254,7 +244,7 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
   }
   const isValid = canSubmit(gate)
 
-  const steps = createSteps(Boolean(onCloud))
+  const steps = CREATE_STEPS
   const currentStep = steps[stepIdx]
   const isLastStep = stepIdx === steps.length - 1
 
@@ -276,7 +266,6 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
     setGithubToken('')
     setGithubTokenLane(false)
     setRulebookEnabled(true)
-    setExecutionMode(hasDesktopBridge ? 'local' : 'cloud')
     setHarnessId('')
     setHarnessTouched(false)
     setAiModel('')
@@ -428,7 +417,6 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
       claude.payload.anthropicKey,
       // Cloud asks neither question (R426): a cloud project always gets both.
       isCloudFlow ? true : rulebookEnabled,
-      executionMode,
       aiId,
       claude.payload.oauthToken,
       folderPath || undefined,
@@ -451,15 +439,6 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
       .finally(() => setSubmitting(false))
   }
 
-  // Cloud, picked on the mode step: the hosted side's own wizard takes over, in this window.
-  const chooseCloud = () => {
-    if (!onCloud) return
-    setSubmitting(true); setSubmitError(null)
-    onCloud()
-      .then(sentence => { if (sentence) setSubmitError(sentence); else onClose() })
-      .finally(() => setSubmitting(false))
-  }
-
   const openExternal = (url: string) =>
     window.varic ? window.varic.openExternal(url) : window.open(url, '_blank')
 
@@ -467,11 +446,11 @@ function useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValue
     name, setName, githubRepo, setGithubRepo, setNameTouched, setRepoBlurred,
     githubToken, setGithubToken, githubTokenLane, setGithubTokenLane,
     github, githubStatus, editRepoControl, rulebookEnabled, setRulebookEnabled,
-    executionMode, setExecutionMode, chooseCloud, harnessId, setHarnessId, setHarnessTouched,
+    harnessId, setHarnessId, setHarnessTouched,
     folderPath, folderIsGit, folderBasename, gitInitState, gitInitError,
     submitError, submitting, appEnvText, setAppEnvText, envParsed,
     stepIdx, setStepIdx, steps, currentStep, isLastStep, canAdvance,
-    nextButtonRef, nameInputRef, isEditMode, isCloudFlow, conn, conns, draft, teamLine,
+    nextButtonRef, nameInputRef, isEditMode, isCloudFlow, conn, conns, draft,
     nameError, repoError, harnessItems, unfinished, isValid, claude, aiLanes, aiNotice, myModel, showMyModel,
     aiScope, setAiScope, holdsAi, replacesServer, aiModel: pickedModel, setAiModel, aiModelFor,
     handlePickFolder, handleInitGit, handleSubmit, openExternal,

@@ -1,7 +1,7 @@
 """What the hosted server refuses because it belongs on the person's own computer.
 
-  * a project with `execution_mode='local'`: a local project lives on the desktop app, and
-    a create is the one way its record could reach hosted;
+  * a project with no repository: a folder project lives in a personal workspace on the
+    desktop app, and a team project is cloned from its repository;
   * a ChatGPT sign-in, at workspace or project scope: like the Claude subscription it is
     "just me, on this computer" (`PERSONAL_LOGINS_STORE`).
 
@@ -17,11 +17,10 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
 from .. import agents_chatgpt
-from ..api.workspaces import ensure_personal_workspace
+from ..api.workspaces import ensure_first_workspace
 from ..factories import mkproject
 from ..models import ChatGptLogin, Project
 
-LOCAL_SENTENCE = 'A local project lives on your computer: create it in the Varic desktop app.'
 CHATGPT_SENTENCE = (
     'ChatGPT sign-in is kept on your own computer: add it in the Varic desktop app '
     'under "Just me, on this computer".'
@@ -33,16 +32,16 @@ class HostedRefuses(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw')
         self.client.force_login(self.user)
-        self.workspace = ensure_personal_workspace(self.user)
+        self.workspace = ensure_first_workspace(self.user)
 
     def test_a_local_project_create_is_a_400_and_leaves_nothing(self):
         r = self.client.post(
             '/api/devtools/projects/',
-            {'name': 'Mine', 'execution_mode': 'local', 'rulebook_enabled': False},
+            {'name': 'Mine', 'rulebook_enabled': False},
             content_type='application/json',
         )
-        self.assertEqual(r.status_code, 400, r.content)
-        self.assertEqual(r.json()['detail'], LOCAL_SENTENCE)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn('github_repo is required for team projects', r.content.decode())
         self.assertFalse(Project.objects.exists())
 
     def test_a_workspace_chatgpt_sign_in_is_a_400(self):
@@ -58,7 +57,7 @@ class HostedRefuses(TestCase):
         from ..credresolve import chatgpt_auth_for, held_providers
         from ..models import ProjectCredential, WorkspaceCredential
 
-        project = mkproject(owner=self.user, name='P', execution_mode='cloud')
+        project = mkproject(owner=self.user, name='P')
         for row in (
             ProjectCredential.objects.create(project=project),
             WorkspaceCredential.objects.get_or_create(workspace=self.workspace)[0],
@@ -73,7 +72,7 @@ class HostedRefuses(TestCase):
         self.assertIsNone(agents_login.for_box(ctx, 'openai', renew=False))
 
     def test_a_project_chatgpt_sign_in_is_a_400(self):
-        project = mkproject(owner=self.user, name='P', execution_mode='cloud')
+        project = mkproject(owner=self.user, name='P')
         with mock.patch('subprocess.Popen') as popen:
             r = self.client.post(f'/api/agents/chatgpt/login/?project_id={project.id}')
         self.assertEqual(r.status_code, 400, r.content)
@@ -87,16 +86,8 @@ class DesktopUnchanged(TestCase):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw')
         self.client.force_login(self.user)
 
-    def test_a_local_project_create_is_not_refused_as_hosted(self):
-        r = self.client.post(
-            '/api/devtools/projects/',
-            {'name': 'Mine', 'execution_mode': 'local', 'rulebook_enabled': False},
-            content_type='application/json',
-        )
-        self.assertNotEqual(r.json().get('detail'), LOCAL_SENTENCE, r.content)
-
     def test_a_chatgpt_sign_in_reaches_the_cli(self):
-        project = mkproject(owner=self.user, name='P', execution_mode='cloud')
+        project = mkproject(owner=self.user, name='P')
         with mock.patch('agents_core.harnesses.command', side_effect=OSError('no codex')):
             with self.assertRaisesMessage(ValueError, 'needs the codex CLI'):
                 agents_chatgpt.start(project)

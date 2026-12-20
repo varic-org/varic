@@ -57,9 +57,8 @@ class _Base(TestCase):
         )
         return CompletionResult(_TICKET, model, 10, 5)
 
-    def project(self, harness, *, openai='', anthropic='', mode='cloud'):
-        project = mkproject(owner=self.user, name='P', github_repo='o/r', execution_mode=mode,
-                            harness=harness)  # fmt: skip
+    def project(self, harness, *, openai='', anthropic=''):
+        project = mkproject(owner=self.user, name='P', github_repo='o/r', harness=harness)
         if openai:
             cred, _ = ProjectCredential.objects.get_or_create(project=project)
             cred.extra_provider_keys = {'openai': openai}

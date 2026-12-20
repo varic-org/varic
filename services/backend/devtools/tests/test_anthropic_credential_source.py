@@ -29,9 +29,7 @@ from devtools.models import Project
 class AnthropicCredentialSourceTest(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='cred-source-user')
-        self.project = Project.objects.create(
-            owner=self.user, name='cred-source', execution_mode='cloud'
-        )
+        self.project = Project.objects.create(owner=self.user, name='cred-source')
 
     def test_a_project_s_OWN_credential_is_named_as_the_project_s(self):
         with mock.patch.object(credential_source, 'anthropic_key_for', return_value='sk-ant-p'):

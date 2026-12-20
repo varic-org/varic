@@ -38,7 +38,7 @@ export interface AddDialogProps {
   onInstallByAddress: (name: string, url: string, headers: string) => void
   /** The address asked for a sign-in: connect it that way instead. */
   onConnectByAddress: (name: string, url: string) => void
-  /** `Project.execution_mode === 'local'` — whether this project's RUNS happen on this
+  /** A personal workspace (`isAppBackendHost()`) — whether this project's RUNS happen on this
    *  machine. See `addressWarning` for why this is not the tab's `isLocal`. */
   runsOnThisMachine: boolean
 }

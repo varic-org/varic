@@ -9,7 +9,7 @@ import requests
 from llm_core.providers.base import is_pass
 
 from . import providers
-from .credresolve import model_keys, route_for
+from .credresolve import model_keys
 
 #: The Decisions APIs a project can use, in Automatic's order, from the registry
 #: (`providers.deciders`). Served on the project, so the settings card renders from it.
@@ -52,7 +52,7 @@ def which(project, workspace=None) -> tuple[str, str, str]:
 
 
 def _decides(key) -> bool:
-    """A key the Decisions APIs take: a team pass is good only at Varic's proxy, which does not
+    """A key the Decisions APIs take: a job token is good only at Varic's proxy, which does not
     open them."""
     return bool(key) and not is_pass(key)
 
@@ -158,8 +158,9 @@ def _llm(model, key, prompt) -> dict:
     # The whole `<provider>/<id>`: the vendor takes its own prefix off, once, so a gateway's
     # `anthropic/claude-x` reaches it intact (`vendor_complete.wire_model`).
     provider = model.split('/', 1)[0]
-    text = vendor_complete.complete(provider, model, key, prompt, max_tokens=300, timeout=TIMEOUT,
-                                    base_url=route_for(provider, key, root=True) or None).text  # fmt: skip
+    text = vendor_complete.complete(
+        provider, model, key, prompt, max_tokens=300, timeout=TIMEOUT
+    ).text
     found = re.search(r'\{[^{}]*\}', text or '')
     try:
         return json.loads(found.group(0)) if found else {}

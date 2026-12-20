@@ -1,30 +1,26 @@
 // CHANGING SERVER, the shell's half: the chooser ("Where is your Varic?"), the way to it on the
-// sign-in screen, the `varic://connect` link, and the first launch's welcome. What a change MEANS — what may be connected to,
+// team sign-in screen, and the `varic://connect` link. What a change MEANS — what may be connected to,
 // the native confirm, server.json, the relaunch — is lib/server.js's; this is only how it is asked.
 //
-// SHELL-DRAWN, NOT THE APP'S PAGE. The chooser must work signed out, and signed out the app's own
-// page is not loaded at all (lib/cloudview.js, sign in first) — so it is a `data:` page of the
-// shell's own in a small window of its own, like lib/cloudview-paint.js's failure page. It has NO
+// SHELL-DRAWN, NOT THE APP'S PAGE. The chooser must work over the hosted sign-in, which is a
+// remote site — so it is a `data:` page of the shell's own in a small window of its own, like
+// lib/cloudview-paint.js's failure page. It has NO
 // bridge: no preload, no IPC channel. It asks by navigating to `ASK`, which the shell catches in
 // will-navigate and never loads, and is answered with `executeJavaScript`.
 //
-// THE LINK ON THE SIGN-IN SCREEN is a strip the shell lays over the bottom of the window while
-// the gate is up (`gate`), in a view of its own above the cloud view. The hosted sign-in page is a
-// remote site and gets no way to open the chooser: it cannot reach the strip, and the strip's
-// own navigation is the only one that opens it.
+// BACK AND THE STRIP, ON THE SIGN-IN SCREEN: while the team page is at the hosted sign-in (`gate`)
+// the shell lays two views of its own above the cloud view: Back, top left, to the page underneath,
+// and the strip along the bottom, which server and the way to another. A managed server has no
+// strip, always Back. The hosted page cannot reach either.
 //
 // THE LINK FROM THE WEB: any page can fire `varic://connect`, so a dialog it caused and that was
 // answered without a switch (Cancel, or a refusal) silences every link for LINK_COOLDOWN_MS and
 // that server for QUIET_MS. Every server dialog — link, chooser, the page's switch — is one at a time (`serial`).
 //
-// THE WELCOME (`welcome`): a build with no default server (the public app), on no server yet,
-// opens straight on a shell page over the whole window that asks for one — the chooser's
-// field and protocol, the version block's place. No sign-in, no strip, no version check behind
-// it; "Change server…" brings it forward rather than open a chooser over it.
-//
 // THE VERSION BLOCK (`check`, at each window): an app and server that cannot work together
-// (lib/versiongate.js) get a shell page over the whole window, signed in or not, in a view of
-// its own above everything else — the server's own page is the thing it cannot vouch for.
+// (lib/versiongate.js) get a shell page over the team page, signed in or not, in a view of
+// its own above everything else — the server's own page is the thing it cannot vouch for. This
+// computer's page needs no server and is never blocked: the block has a way back to it.
 //
 // Electron-free: `BrowserWindow`, `WebContentsView`, `dialog` and `shell` arrive on ctx.
 const server = require('./server');
@@ -34,7 +30,6 @@ const versiongate = require('./versiongate');
 const { openExternalUrl } = require('./externalurl');
 const { platformKey } = require('./releases');
 const { accent, colours, escapeHtml } = require('./backend/page');
-const { stillMark } = require('./backend/mark');
 
 const ASK = 'https://chooser.varic.invalid/';
 const QUIET_MS = 60 * 1000;
@@ -42,9 +37,9 @@ const LINK_COOLDOWN_MS = 10 * 1000;
 const QUIET_MAX = 64;
 const PARTITION = 'varic-shell'; // in memory: the shell's own pages keep nothing
 const STRIP = { width: 360, height: 28, bottom: 10 };
+const BACK = { left: 16, top: 44, width: 88, height: 36 }; // under macOS's window buttons
 const CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">";
 const FONT = 'font:14px/1.45 -apple-system,system-ui,sans-serif';
-const SETUP_URL = 'https://docs.varic.ai/install/server'; // apps/docs/install/server.md
 const PLACEHOLDER = 'https://varic.yourcompany.com';
 const FIELD = `type="text" aria-describedby="msg" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${PLACEHOLDER}"`;
 
@@ -104,7 +99,7 @@ window.answer = (text) => { go.disabled = false; go.textContent = 'Continue'; ms
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
-/** The strip under the sign-in: which server, and the way to another. See-through. */
+/** The strip under the team sign-in: which server, and the way to another. See-through. */
 function stripUrl({ dark, palette = null, host }) {
   const c = colours(dark, palette);
   const html = `<!doctype html><meta charset="utf-8">${CSP}<style>
@@ -115,48 +110,15 @@ a{color:${c.fg};text-decoration:underline;text-underline-offset:2px}
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
-/** The first launch's page: the person's server address, checked by the shell (ASK, like the
- *  chooser), and the way to set one up. No Cancel: there is nothing to go back to. */
-function welcomeUrl({ dark, palette = null, appVersion }) {
+/** Back, over the team sign-in. See-through around the button. */
+function backUrl({ dark, palette = null }) {
   const c = colours(dark, palette);
-  const a = accent(dark, palette);
-  const html = `<!doctype html><html lang="en"><meta charset="utf-8">${CSP}<title>Varic</title><style>
-html,body{margin:0;height:100%}
-body{display:flex;flex-direction:column;align-items:center;justify-content:center;font:15px/1.5 -apple-system,system-ui,sans-serif;background:${c.bg};color:${c.fg};-webkit-app-region:drag}
-main{display:flex;flex-direction:column;align-items:center;gap:18px;width:100%;max-width:360px;padding:0 32px;box-sizing:content-box;text-align:center}
-h1{font-size:20px;line-height:1.3;font-weight:600;margin:0}
-p{margin:0}
-form{width:100%;margin-top:6px;text-align:left}
-label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-input,button,a{-webkit-app-region:no-drag}
-input{box-sizing:border-box;width:100%;padding:8px 10px;font:inherit;font-size:14px;color:${c.fg};background:${c.bg};border:1px solid ${c.muted};border-radius:6px}
-input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid ${a.bg};outline-offset:2px}
-#msg{min-height:1.45em;margin:6px 0 8px;font-size:13px;line-height:1.45;color:${c.danger}}
-button{width:100%;font:inherit;font-size:14px;padding:8px;border:0;border-radius:6px;background:${a.bg};color:${a.fg}}
-button:disabled{opacity:.6}
-#setup{display:inline-block;margin-top:16px;font-size:13px;color:${c.muted};text-decoration:underline;text-underline-offset:2px}
-footer{position:fixed;left:0;right:0;bottom:24px;text-align:center;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:${c.muted}}
-</style><body><main>${stillMark()}
-<h1>Connect to your Varic server</h1>
-<p>Enter your Varic server's address to sign in.</p>
-<form id="f"><label for="url">Server address</label>
-<input id="url" autofocus aria-describedby="msg" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${PLACEHOLDER}" type="text">
-<p id="msg" role="alert"></p>
-<button type="submit" id="go">Connect</button>
-<a id="setup" href="${ASK}?setup=1">No server yet? Set one up ↗</a></form></main>
-<footer>Varic ${escapeHtml(appVersion)}</footer>
-<script>
-const f = document.getElementById('f'), url = document.getElementById('url'), go = document.getElementById('go'), msg = document.getElementById('msg');
-f.addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (go.disabled) return;
-  go.disabled = true; go.setAttribute('aria-busy', 'true'); url.readOnly = true; msg.textContent = '';
-  location.href = ${JSON.stringify(ASK)} + '?' + new URLSearchParams({ server: url.value });
-});
-window.checking = (text) => { go.textContent = text; };
-window.answer = (text) => { go.disabled = false; go.removeAttribute('aria-busy'); url.readOnly = false; go.textContent = 'Connect'; msg.textContent = text; url.focus(); };
-url.focus();
-</script>`;
+  const html = `<!doctype html><meta charset="utf-8">${CSP}<style>
+html,body{margin:0;height:100%;background:transparent}
+body{display:flex;align-items:center;-webkit-user-select:none}
+a{display:flex;align-items:center;gap:6px;padding:7px 12px 7px 9px;border-radius:8px;font:600 13px/1.2 -apple-system,system-ui,sans-serif;color:${c.fg};background:${c.fill};text-decoration:none;cursor:pointer}
+a:focus-visible{outline:2px solid ${accent(dark, palette).bg};outline-offset:-2px}
+</style><body><a href="${ASK}?personal=1" role="button"><span aria-hidden="true">←</span>Back</a></body>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
@@ -164,13 +126,13 @@ url.focus();
  * What a shell page asked (`url`, under ASK), answered. `c`: `row`, `run` (lib/server.js
  * `serial`), `say(fn, text)` into the chooser's page, `choose()`, `close()` the chooser,
  * `showWindow()`, `connect(origin)` (lib/server.js `connectTo`, the chooser's way), the
- * block's `download()` and `recheck()`, and the welcome's `setup()`.
+ * block's `download()` and `recheck()`, and Back's `personal()`.
  */
 async function answer(url, c) {
   const q = new URL(url).searchParams;
   if (q.has('cancel')) return void c.close();
   if (q.has('open')) return void c.choose();
-  if (q.has('setup')) return void (await c.setup());
+  if (q.has('personal')) return void c.personal();
   if (q.has('download')) return void (await c.download());
   if (q.has('recheck')) return void (await c.recheck());
   const pick = q.get('where') === 'default' ? { origin: c.row.defaultOrigin } : typed(q.get('server'), c.row.local);
@@ -186,17 +148,23 @@ async function answer(url, c) {
 }
 
 /**
- * Returns `{ switchTo, link, choose, gate, check, welcome }`:
+ * Returns `{ switchTo, link, choose, gate, check }`:
  *   switchTo(origin)  the page's switch to a server used before (the 'switch-server' channel);
- *   link(raw)         a `varic://connect` link's server, as it came;
- *   choose()          open the chooser (menu, sign-in strip, 'choose-server');
- *   gate(up)          lib/cloudview.js `onGate`: the strip shows while the sign-in gate is up;
- *   check()           at each window: the version block, if this app and its server disagree;
- *   welcome()         at each window while there is no server (lib/server.js `needsServer`).
+ *   link(raw, ws)     a `varic://connect` link's server, as it came, and the workspace it names:
+ *                     that server's side comes to the front, now or (`landNext`) after the restart;
+ *   choose(args)      open the chooser (menu, sign-in strip, 'choose-server'). `workspaceName`: asked
+ *                     from the New workspace page, which the app reopens with it after the change;
+ *   gate(up, cloud)   lib/cloudview.js `onGate`: true at the team sign-in, Back and the strip;
+ *                     'back' at a signed-in page with no exit of its own, Back alone. `cloud`: a
+ *                     team page is in front, which is when the version block shows;
+ *   check()           at each window: whether this app and its server disagree.
  * `row` is this launch's server (lib/server.js `resolve`); `relaunch()` restarts the app.
  * `onBlock(up)`: the version block went up or came down (lib/updatestrip.js hides under it).
+ * `land(ws)`: the current server's side in front (lib/workspaces.js). `landNext(origin, ws)`: the
+ * same, noted for the launch on `origin`.
+ * `personal()`: Back (lib/cloudview.js `dismiss`).
  */
-function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, now = Date.now, onBlock = () => {} }) {
+function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, now = Date.now, onBlock = () => {}, personal = () => {}, land = () => {}, landNext = () => {} }) {
   const deps = (win, via, more) => ({ baseDir, server: row, dialog: ctx.dialog, win, relaunch, via, fetchFn, ...more });
   const live = (w) => (w && !w.isDestroyed() ? w : null);
   const tell = (text, win = live(ctx.win)) => {
@@ -218,13 +186,18 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
     quiet.set(key, now() + QUIET_MS);
     while (quiet.size > QUIET_MAX) quiet.delete(quiet.keys().next().value);
   }
-  async function link(raw) {
+  async function link(raw, workspace = null) {
     const key = keyOf(raw);
     if (run.busy() || calmUntil > now() || (quiet.get(key) || 0) > now()) return null;
     // Ask first: nothing is sent to a server a web page named until the person says Connect.
     return run(async () => {
-      const res = await server.connectTo(raw, deps(live(ctx.win), 'connect', { askFirst: true }));
-      if (res.current) ctx.showWindow();
+      const next = () => { landNext(server.validOrigin(raw, { local: row.local }), workspace); relaunch(); };
+      const res = await server.connectTo(raw, deps(live(ctx.win), 'connect', { askFirst: true, relaunch: next }));
+      if (res.current) {
+        ctx.showWindow();
+        await land(workspace);
+        calmUntil = now() + LINK_COOLDOWN_MS; // no dialog was asked: a page cannot keep doing it
+      }
       if (res.ok) return res;
       if (res.error) await tell(res.error);
       hush(key);
@@ -233,46 +206,41 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
   }
 
   let chooser = null;
-  let hello = null; // the welcome: a `cover` while there is no server
-  // `from`: the page that asked — the welcome, or the chooser (the strip and the block ask
-  // nothing that is answered in words).
-  const asked = (url, from) => {
-    const welcomed = from === 'welcome';
-    const mine = welcomed ? hello : chooser;
-    const page = () => (welcomed ? hello && hello.view : live(chooser));
+  let resume; // the open chooser's `workspaceName`
+  // The chooser is the one page answered in words (the strip and the block ask nothing that is).
+  const asked = (url) => {
+    const mine = chooser;
+    const page = () => live(chooser);
     return answer(url, {
       row, run, choose,
       say: (fn, text) => { const p = page(); if (p) p.webContents.executeJavaScript(`${fn}(${JSON.stringify(text)})`, true).catch(() => {}); },
       showWindow: () => ctx.showWindow(),
       download: () => { const url = blocked && blockDownload(blocked.facts); return url ? openExternalUrl(url, ctx.shell.openExternal) : null; },
       recheck,
-      setup: () => openExternalUrl(SETUP_URL, ctx.shell.openExternal),
-      close: () => { if (!welcomed && live(chooser)) chooser.close(); },
+      close: () => { if (live(chooser)) chooser.close(); },
+      personal,
       // Closed (Cancel, Escape, the window) while checking: the connect ends there, no dialog.
-      // The welcome's confirm is over the window it covers.
-      connect: (origin) => server.connectTo(origin, welcomed
-        ? deps(live(ctx.win), 'chooser', { wanted: () => hello === mine })
-        : deps(mine, 'chooser', { wanted: () => !!live(mine) && chooser === mine })),
+      connect: (origin) => server.connectTo(origin, deps(mine, 'chooser', { resume, wanted: () => !!live(mine) && chooser === mine })),
     });
   };
   // A shell page asking (ASK) is answered; anything else it tries to load is not.
-  const own = (wc, from = 'chooser') => {
-    const ask = (url) => asked(url, from).catch((e) => ctx.log({ stream: 'stderr', line: `server chooser: ${e && e.message}` }));
+  const own = (wc) => {
+    const ask = (url) => asked(url).catch((e) => ctx.log({ stream: 'stderr', line: `server chooser: ${e && e.message}` }));
     wc.on('will-navigate', (event, url) => {
       event.preventDefault();
       if (url.startsWith(ASK)) ask(url);
     });
     // Cmd- or middle-click on a link asks for a new window: the same as a click.
     wc.setWindowOpenHandler(({ url }) => {
-      if (String(url).startsWith(`${ASK}?open=`) || String(url).startsWith(`${ASK}?setup=`)) ask(String(url));
+      if (/^\?(open|personal)=/.test(String(url).startsWith(ASK) ? String(url).slice(ASK.length) : '')) ask(String(url));
       return { action: 'deny' };
     });
   };
   const webPreferences = { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false };
 
-  // A shell page over the whole window that holds its focus: the version block, the welcome.
+  // A shell page over the whole window that holds its focus: the version block.
   // `gone(c)` when the window closes under it; `off()` when it is taken down first.
-  function cover(win, url, from, gone) {
+  function cover(win, url, gone) {
     const view = new ctx.WebContentsView({ webPreferences });
     const c = {
       view, win,
@@ -281,7 +249,7 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
       off: () => { win.removeListener('resize', c.fit); win.removeListener('focus', c.focus); },
       show: () => { win.contentView.addChildView(view); c.fit(); view.setVisible(true); c.focus(); },
     };
-    own(view.webContents, from);
+    own(view.webContents);
     win.on('resize', c.fit);
     win.on('focus', c.focus);
     win.once('closed', () => {
@@ -292,27 +260,15 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
     return c;
   }
 
-  function welcome() {
-    const win = live(ctx.win);
-    if (!win) return;
-    if (!hello || hello.win !== win) {
-      hello = cover(win, welcomeUrl({ dark: paint.isDark(ctx), palette: paint.palette(ctx), appVersion: ctx.appVersion }), 'welcome', (c) => { if (hello === c) hello = null; });
-    }
-    hello.show();
-  }
-
-  function choose() {
+  function choose({ workspaceName } = {}) {
     if (row.locked) return tell(server.LOCKED).then(() => ({ ok: false, error: server.LOCKED }));
-    // No server yet: the welcome is the chooser, and nothing opens over it.
-    if (server.needsServer(row)) {
-      ctx.showWindow();
-      welcome();
-      return { ok: true };
-    }
+    const name = workspaceName === undefined ? undefined : server.workspaceName(workspaceName);
+    if (name === null) return { ok: false, error: 'That is not a workspace name.' };
     if (live(chooser)) { chooser.focus(); return { ok: true }; }
     ctx.showWindow();
     const parent = live(ctx.win);
     const dark = paint.isDark(ctx);
+    resume = name;
     chooser = new ctx.BrowserWindow({
       ...(parent ? { parent, modal: true } : {}),
       width: 440, height: 330, useContentSize: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
@@ -329,45 +285,52 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
     return { ok: true };
   }
 
-  let bar = null; // the strip's view, on `barOn`
-  let barOn = null;
-  const fitBar = () => {
-    const win = live(barOn);
-    if (!bar || !win) return;
-    const [width, height] = win.getContentSize();
+  // A small see-through page of the shell's own laid over the window at `place(width, height)`.
+  function dock(pageUrl, place) {
+    let view = null;
+    let on = null;
+    const fit = () => { const win = live(on); if (view && win) view.setBounds(place(...win.getContentSize())); };
+    return {
+      hide: () => { if (view) view.setVisible(false); },
+      show(win) {
+        if (!view || on !== win) {
+          const v = new ctx.WebContentsView({ webPreferences });
+          view = v;
+          on = win;
+          v.setBackgroundColor(paint.TRANSPARENT);
+          own(v.webContents);
+          win.on('resize', fit);
+          win.once('closed', () => {
+            try { v.webContents.close(); } catch { /* already gone */ }
+            if (view === v) { view = null; on = null; }
+          });
+          v.webContents.loadURL(pageUrl({ dark: paint.isDark(ctx), palette: paint.palette(ctx), host: row.host })).catch(() => {});
+        }
+        win.contentView.addChildView(view); // again: on top of whatever was added since (the cloud view)
+        fit();
+        view.setVisible(true);
+      },
+    };
+  }
+  const back = dock(backUrl, () => ({ x: BACK.left, y: BACK.top, width: BACK.width, height: BACK.height }));
+  const strip = dock(stripUrl, (width, height) => {
     const w = Math.min(STRIP.width, width);
-    bar.setBounds({ x: Math.round((width - w) / 2), y: height - STRIP.height - STRIP.bottom, width: w, height: STRIP.height });
-  };
+    return { x: Math.round((width - w) / 2), y: height - STRIP.height - STRIP.bottom, width: w, height: STRIP.height };
+  });
   // Every page lib/cloudview.js shows says so here, up or down: the block goes back on top.
-  function gate(up) {
+  function gate(up, cloud = false) {
     const win = live(ctx.win);
-    if (!up || row.locked || !win) {
-      if (bar) bar.setVisible(false);
-      return raise();
-    }
-    if (!bar || barOn !== win) {
-      const v = new ctx.WebContentsView({ webPreferences });
-      bar = v;
-      barOn = win;
-      v.setBackgroundColor(paint.TRANSPARENT);
-      own(v.webContents);
-      win.on('resize', fitBar);
-      win.once('closed', () => {
-        try { v.webContents.close(); } catch { /* already gone */ }
-        if (bar === v) { bar = null; barOn = null; }
-      });
-      v.webContents.loadURL(stripUrl({ dark: paint.isDark(ctx), palette: paint.palette(ctx), host: row.host })).catch(() => {});
-    }
-    win.contentView.addChildView(bar); // again: on top of whatever was added since (the cloud view)
-    fitBar();
-    bar.setVisible(true);
-    raise();
+    inFront = cloud;
+    if (up && win) back.show(win); else back.hide();
+    if (up === true && win && !row.locked) strip.show(win); else strip.hide();
+    if (cloud) raise(); else lower();
   }
 
   // The version block: `blocked` is this launch's verdict and facts while they disagree; `wall`
   // its `cover`. Above the strip and the cloud view, every time either comes back; it holds the
   // focus, and the window's own page under it is inert (lib/cloudview-paint.js).
   const blockDownload = (facts) => versiongate.downloadUrl(row.releasesBase, facts.version, platformKey());
+  let inFront = false; // a team page is
   let blocked = null;
   let wall = null;
   let checks = 0; // only the latest check's answer counts
@@ -379,9 +342,9 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
   });
   function raise() {
     const win = live(ctx.win);
-    if (!blocked || !win) return;
+    if (!blocked || !win || !inFront) return;
     if (!wall || wall.win !== win) {
-      wall = cover(win, wallUrl(), 'chooser', (c) => { if (wall === c) wall = null; });
+      wall = cover(win, wallUrl(), (c) => { if (wall === c) wall = null; });
       under.still(win.webContents); // once per wall: each call inserts its no-drag sheet again
     }
     wall.show();
@@ -389,6 +352,9 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
   function lift() {
     blocked = null;
     onBlock(false);
+    lower();
+  }
+  function lower() {
     const c = wall;
     wall = null;
     under.again();
@@ -419,7 +385,7 @@ function install(ctx, { baseDir, row, relaunch, run = server.serial(), fetchFn, 
     if ((await check(true)) !== 'ok' && wall) wall.view.webContents.executeJavaScript(`still(${JSON.stringify(`Still on ${blocked.facts.version}.`)})`, true).catch(() => {});
   }
 
-  return { switchTo, link, choose, gate, check: () => check(), welcome };
+  return { switchTo, link, choose, gate, check: () => check() };
 }
 
-module.exports = { install, answer, typed, chooserUrl, stripUrl, welcomeUrl, ASK, SETUP_URL, STRIP, QUIET_MS, LINK_COOLDOWN_MS, QUIET_MAX };
+module.exports = { install, answer, typed, chooserUrl, stripUrl, backUrl, ASK, STRIP, BACK, QUIET_MS, LINK_COOLDOWN_MS, QUIET_MAX };

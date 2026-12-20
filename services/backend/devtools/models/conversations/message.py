@@ -54,24 +54,10 @@ class DevToolsMessage(models.Model):
     #: On a user message: the person pressed Stop on the reply to it, so no reply was
     #: written. Kept so a reopened chat still reads "Stopped" under the question.
     stopped = models.BooleanField(default=False)
-    # A landing chat's message synced to hosted (`chat_sync`): the id its computer gave it at
-    # birth, and, for one imported from hosted, its hosted id. `synced`: hosted holds it.
-    client_id = models.UUIDField(null=True, blank=True, default=uuid.uuid4)
-    cloud_message_id = models.UUIDField(null=True, blank=True)
-    synced = models.BooleanField(default=False)
-    #: Over what one sync carries: it stays on this computer and never holds its chat behind.
-    too_big = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['timestamp']
         verbose_name_plural = 'messages'
-        constraints = [
-            models.UniqueConstraint(
-                fields=['conversation', 'client_id'],
-                condition=models.Q(client_id__isnull=False),
-                name='msg_conversation_client_id',
-            )
-        ]
 
     def __str__(self):
         return f'{self.role}: {str(self.id)}'

@@ -7,6 +7,7 @@
 
 import type { ReactNode } from 'react'
 import type { ProviderConnect } from '../../../components/ConnectProvider'
+import type { AiState } from './aiState'
 import type { AttachPolicy } from './attachments'
 import type { ChatSource } from './chatSources'
 import type { ChatState } from './chatState'
@@ -77,8 +78,6 @@ interface ChatShellArgs {
   chatSources: ChatSource[] | null
   selectedSources: string[]
   setSelectedSources: (ids: string[]) => void
-  sourcesUnreached: string
-  retrySources: () => void
   renderedMessages: ReactNode
   scrollRef: ChatState['scrollRef']
   shouldAutoScroll: boolean
@@ -104,7 +103,7 @@ interface ChatShellArgs {
   chatRunnableRuntimes: string[]
   chatEffortRuntimes: string[] | undefined
   noAI: boolean
-  teamKeyNote: string
+  aiState: AiState
   providerSources: Record<string, { label: string; blocked?: string }>
   isLocal: boolean
   convStats: ChatState['convStats']

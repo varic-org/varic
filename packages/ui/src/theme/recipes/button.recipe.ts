@@ -31,8 +31,8 @@ export const buttonRecipe = defineRecipe({
   variants: {
     variant: {
       solid: {
-        bg: 'accent.solid',
-        color: 'fg.onAccent',
+        bg: 'button.solid',
+        color: 'button.fg',
         border: '1px solid transparent',
         _hover: { opacity: 0.9 },
       },
@@ -50,8 +50,8 @@ export const buttonRecipe = defineRecipe({
         _hover: { bg: 'bg.hover' },
       },
       danger: {
-        bg: 'danger.solid',
-        color: 'fg.onAccent',
+        bg: 'button.danger',
+        color: 'button.fg',
         border: '1px solid transparent',
         _hover: { opacity: 0.9 },
       },

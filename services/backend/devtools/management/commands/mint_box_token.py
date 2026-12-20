@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from ... import boxes
-from ...api.workspaces import ensure_personal_workspace
+from ...api.workspaces import ensure_first_workspace
 from ...models import WorkerHost
 
 
@@ -34,7 +34,7 @@ class Command(BaseCommand):
             raise CommandError(
                 f'no active admin {email}' if email else 'no admin yet: run bootstrap_admin first'
             )
-        workspace = ensure_personal_workspace(user)
+        workspace = ensure_first_workspace(user)
         host = boxes.servers(workspace).filter(name=name).first()
         if host is None:
             host = boxes.create_box(workspace)

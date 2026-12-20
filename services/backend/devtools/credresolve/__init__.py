@@ -50,7 +50,6 @@ from .keys import (
     use_own_keys,
 )
 from .store import BOT_LABEL, DjangoCredentialStore, preferred_rows, scope_q
-from .team import TEAM, anthropic_client, route_for, team_unreachable, team_workspace
 from .write import (
     SUBSCRIPTION_FIELD,
     WRITABLE,
@@ -65,12 +64,7 @@ from .write import (
 __all__ = [
     'BOT_LABEL',
     'PROJECT',
-    'TEAM',
-    'anthropic_client',
     'key_sources',
-    'route_for',
-    'team_unreachable',
-    'team_workspace',
     'ai_source',
     'held_providers',
     'holds_any_ai',

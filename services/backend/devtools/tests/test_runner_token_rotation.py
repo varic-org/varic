@@ -75,7 +75,7 @@ class RotationTest(_Seated):
 
     def test_a_plain_members_removal_rotates_only_what_they_own(self):
         dave = self._seat('dave', WorkspaceMembership.Role.MEMBER)
-        theirs = mkproject(name='D', owner=dave, workspace=self.ws, execution_mode='cloud')
+        theirs = mkproject(name='D', owner=dave, workspace=self.ws)
         mine = RunnerToken.objects.create(project=theirs).token
         self._as_owner('delete', dave)
         self.assertEqual(RunnerToken.objects.get(project=self.project).token, self.copied)

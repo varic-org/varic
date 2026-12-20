@@ -31,13 +31,9 @@ what that field could reach before. The two callers that pass `POST_REVIEW` are
 (the approval gate that posts one), plus the byline reader that must name whoever those two
 used.
 
-THE PLANE IS CLOUD, NOT `project.execution_mode`. `execution_mode` says where a project RUNS.
-`kind_for` asks where its credential is HELD, and everything this store can serve is held
-here, where the only Anthropic credential that exists is a metered API key. Passing the
-project field made a local-mode project's stored key unreadable to every cloud reader — the
-status chip said "not set", the claim gate refused, and `_resolve_anthropic_key` raised 400,
-about a key the user had just typed into that project's settings. The subscription/api_key
-split that IS real on this plane is `runner_host`'s `auth_mode`, which stays where it is.
+THE PLANE IS CLOUD, whatever the workspace kind. `kind_for` asks where a credential is HELD,
+and everything this store can serve is held here, where the only Anthropic credential that
+exists is a metered API key. The subscription/api_key split is `runner_host`'s `auth_mode`.
 """
 
 from credentials_core import ANTHROPIC, CLOUD, GITHUB, OWN_ONLY, SUBSCRIPTION, resolve
@@ -59,14 +55,11 @@ def spends_own(project) -> bool:
 def rungs(project, workspace=None, integration=None):
     """The stores a read asks, in order: the project's own rows, then its workspace's. With no
     project, an integration (workspace-only), or a model credential on a project that spends its
-    workspace's AI, the workspace's alone. Never a third: no sibling project, no other workspace
-    -- on this computer, a project of another hosted workspace reads none (`this_computer`)."""
-    from .. import this_computer
-
+    workspace's AI, the workspace's alone. Never a third: no sibling project, no other workspace."""
     if project is not None and integration != GITHUB and spends_own(project):
         yield DjangoCredentialStore(project)
     workspace = workspace_of(project, workspace)
-    if workspace is not None and this_computer.belongs(project):
+    if workspace is not None:
         yield DjangoCredentialStore(None, workspace)
 
 
@@ -130,7 +123,7 @@ def anthropic_key_for(project=None, *, workspace=None):
     the model picker and the provider map spend, and a subscription token is not billable
     API access and must never be poured into any of them. The token has its own question
     below, asked only by the runner's credential fetch and the gates that vouch for it.
-    One chain with every other provider's (`keys.model_key`): project, workspace, team.
+    One chain with every other provider's (`keys.model_key`): project, then workspace.
     """
     from .keys import model_key
 

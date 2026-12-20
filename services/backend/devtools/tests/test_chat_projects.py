@@ -95,11 +95,9 @@ class ThePickersList(_Projects):
                         'id': f'project-{self.other.id}',
                         'name': 'backend',
                         'repo': 'o/backend',
-                        'mode': 'cloud',
                         'online': True,
                     }
                 ],
-                'unreached': '',
             },
         )
 

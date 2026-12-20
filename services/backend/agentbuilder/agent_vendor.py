@@ -48,7 +48,7 @@ def run_agent(
     out = _run(
         project, provider, model, instructions, skill_bodies, data, system_extra, user_extra, tools
     )
-    provider_models.record_stored(getattr(project, 'workspace', None), model, owner=project)
+    provider_models.record_stored(getattr(project, 'workspace', None), model)
     return out
 
 

@@ -20,7 +20,7 @@ import time
 
 from agentbuilder.slack_team import BOUND_ELSEWHERE, bound_elsewhere  # noqa: F401 -- their owner
 
-from . import slack_own_app, this_computer
+from . import slack_own_app
 from .models import Project
 
 log = logging.getLogger('varic.devtools')
@@ -40,11 +40,10 @@ WORKFLOW = False
 
 
 def _rows():
-    """The Slack apps that listen here: every signed-in workspace's (`this_computer.runs_q`),
-    not only the viewed one's -- each its own team."""
+    """The Slack apps that listen here."""
     from agentbuilder.models import Connection
 
-    return Connection.objects.filter(this_computer.runs_q(), integration='slack', enabled=True)
+    return Connection.objects.filter(integration='slack', enabled=True)
 
 
 def _row(workspace):
@@ -56,14 +55,13 @@ def _row(workspace):
 
 
 def save(project: Project | None, user, bot: str, app: str, workspace=None,
-         approvers=None, cloud_app_id: str = '') -> dict:  # fmt: skip
+         approvers=None) -> dict:  # fmt: skip
     """Connect the workspace's own Slack app (both tokens), or disconnect its Slack (both
     blank). Opened from a project, it is that project's workspace's: integrations have no
     project rung. A workspace holds ONE Slack team (R617): a reconnect of it updates its row in
     place, keeping its approvers; another team is refused. Tokens Slack refuses, an app token
     that cannot open a socket, a bot missing the manifest's scopes, or a Slack app another
-    listener holds (`cloud_app_id`: the cloud connection's, as this computer's page read it)
-    change nothing (`slack_own_app.Refused`). A turned-off row is turned back on."""
+    listener here holds change nothing (`slack_own_app.Refused`). A turned-off row is turned back on."""
     from agentbuilder import slack_team
     from agentbuilder.models import Connection
 
@@ -81,7 +79,7 @@ def save(project: Project | None, user, bot: str, app: str, workspace=None,
         slack_own_app.check_scopes(granted)
         stamp['slack_scopes'] = granted
         stamp['app_id'] = slack_own_app.app_id_of(bot, stamp.pop('bot_id', ''))
-        slack_own_app.check_app_unique(stamp['app_id'], conn, cloud_app_id)
+        slack_own_app.check_app_unique(stamp['app_id'], conn)
         if conn is None:
             conn = Connection(owner=user, workspace=workspace, integration='slack', name='Slack')
         conn.public_config = {**(conn.public_config or {}), **stamp}

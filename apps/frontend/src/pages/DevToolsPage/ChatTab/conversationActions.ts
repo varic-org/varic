@@ -10,15 +10,13 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import { devtoolsService } from '../../../services'
+import { scopeKey } from '../../../services/devtoolsService'
 import type { CompactionPoint } from '../../../services/devtoolsService'
 import { toClientMessages } from './messages'
 import { PROJECT_DEFAULT_MODEL } from './modes'
 import type { ChatState } from './chatState'
 import type { Message, MicProps } from './types'
 import type { ChatScope } from '../../../services/devtoolsService'
-import { isWorkspaceScope } from '../../../services/devtoolsService'
-import { hostedId } from './cloudSync'
-import { importHosted, readHosted } from './useCloudSync'
 
 interface ConversationActionsArgs {
   scope: ChatScope
@@ -62,7 +60,19 @@ function useConversationActions({
   setSelectedThinking, setMode, setConvStats, setDeleteError, stopReadyRef,
   setStopReady, refreshConversations,
 }: ConversationActionsArgs) {
+  // The chat whose messages are wanted: a read that lands after New chat, or after another chat was
+  // opened, is dropped instead of filling the one on screen.
+  const wanted = useRef<string | null>(null)
+  // Another workstream or scope wants none yet. By its key, as StrictMode runs an effect twice.
+  const at = `${scopeKey(scope)}|${streamId ?? ''}`
+  const wantedAt = useRef(at)
+  useEffect(() => {
+    if (wantedAt.current === at) return
+    wantedAt.current = at
+    wanted.current = null
+  }, [at])
   const loadConversation = useCallback((id: string) => {
+    wanted.current = id
     setConversationId(id)
     // The ring and Compress now must never show or act on the chat left behind.
     setConvStats(s => ({ ...s, context: null }))
@@ -77,6 +87,7 @@ function useConversationActions({
     setLoadError(null)
     devtoolsService.getConversationMessages(id, scope)
       .then(({ compaction_log, messages, total_input_tokens, total_output_tokens, total_tokens_used, total_cost_usd, context }) => {
+        if (wanted.current !== id) return
         const dividerMap = new Map<string, string>(
           (compaction_log as CompactionPoint[]).map(c => [c.through_id, c.summary])
         )
@@ -94,8 +105,8 @@ function useConversationActions({
         const done = getBuffer(id)
         if (done && !done.loading && !done.extracting) { done.messages = []; done.ticketDraft = null; done.extractError = null }
       })
-      .catch(() => { setLoadError('Couldn’t load this conversation. Please try again.') })
-      .finally(() => setMessagesLoading(false))
+      .catch(() => { if (wanted.current === id) setLoadError('Couldn’t load this conversation. Please try again.') })
+      .finally(() => { if (wanted.current === id) setMessagesLoading(false) })
   }, [scope, getBuffer])
 
   // Opened before its row was read (a link, the app's start): its model is shown when the row
@@ -120,33 +131,7 @@ function useConversationActions({
     // '' is the default, which the conversation follows turn by turn.
     if (conv) setSelectedModel(conv.model)
     owedModel.current = conv ? null : id
-    // The desktop's landing chat (Addendum W): a hosted chat of one's own with no copy here is
-    // taken in, then opened; a synced one opens at once and takes in what the hosted copy has
-    // that this one lacks (by id, never by time). A teammate's shared chat is read where it is,
-    // read-only (R560): never taken in, so never continued or synced.
-    const cloudId = hostedId(id)
-    if (isWorkspaceScope(scope) && cloudId && conv?.mine === false) {
-      setConversationId(id)
-      provisionalKeyRef.current = null
-      setMessages([])
-      setMessagesLoading(true)
-      setLoadError(null)
-      void readHosted(cloudId)
-        .then(read => { if (!read) throw new Error(); setMessages(read.flatMap(toClientMessages)) })
-        .catch(() => setLoadError('Couldn’t load this conversation. Please try again.'))
-        .finally(() => setMessagesLoading(false))
-      return
-    }
-    if (isWorkspaceScope(scope) && cloudId) {
-      void importHosted(scope.workspaceId, { ...conv, id: cloudId })
-        .then(local => { if (local) { refreshConversations(); loadConversation(local) } }, () => {})
-      return
-    }
     loadConversation(id)
-    if (isWorkspaceScope(scope) && conv?.cloud_id) {
-      void importHosted(scope.workspaceId, { ...conv, id: conv.cloud_id })
-        .then(took => { if (took) loadConversation(id) }, () => {})
-    }
   }
 
   const handleNewChat = () => {
@@ -156,6 +141,7 @@ function useConversationActions({
     // re-open the conversation the user just left (a genuinely-live stream is left adoptable).
     dismissBuffer(streamId ?? null)
     rePin()
+    wanted.current = null
     setConversationId(null)
     provisionalKeyRef.current = null
     setMessages([])
@@ -184,6 +170,7 @@ function useConversationActions({
           if (remaining.length > 0) {
             loadConversation(remaining[0].id)
           } else {
+            wanted.current = null
             setConversationId(null)
             provisionalKeyRef.current = null
             setMessages([])

@@ -6,8 +6,8 @@
 
 import { useEffect } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { WORKSPACE_ONLY_TABS, leaveProjectHref, tabsFor, workspaceHref } from './tabs'
-import { isCloudWindowHost } from '../../utils/runnerStatus'
+import { WORKSPACE_ONLY_TABS, TEAM_ONLY_TABS, tabsFor, workspaceHref } from './tabs'
+import { isAppBackendHost } from '../../utils/runnerStatus'
 import type { Tab } from './tabs'
 
 /**
@@ -138,6 +138,14 @@ function workspaceTabRedirect(params: URLSearchParams): URLSearchParams | null {
   return next
 }
 
+/** A personal workspace has no Workers or Teams & account page: their addresses open the Settings
+ *  section that answers the same question. */
+function personalTabRedirect(params: URLSearchParams, personal: boolean): URLSearchParams | null {
+  const tab = params.get('tab')
+  if (!personal || !(TEAM_ONLY_TABS as (string | null)[]).includes(tab)) return null
+  return new URLSearchParams({ tab: 'settings', section: tab === 'runner' ? 'computer' : 'general' })
+}
+
 /**
  * A URL param naming a ROW BY ID — the id, or null. One rule for every such param on this
  * page, because there was one and it was applied to `run` only.
@@ -167,14 +175,9 @@ function useDevToolsNav() {
   // the workspace shell's Projects tab whatever its query says.
   const onProjectList = useLocation().pathname.replace(/\/+$/, '') === '/devtools/projects'
 
-  // The workspace's landing: an address that names nothing. Which tab it opens depends on
-  // whether the workspace has a project (R556), so the page reads that and rewrites the
-  // address (useWorkspaceLanding). Anything in the query — a tab, a conv — is an ask, and wins.
-  const atLanding = projectId === null && !onProjectList && searchParams.toString() === ''
-  // Navigation: ?stream=<id> → a ROOM; anything else → a capability. Inside a project NO
-  // PARAMS is the Chat capability. Streams is a capability
-  // like any other. Existing ?stream deep links keep working (?stream=general redirects
-  // above); ?conv=<id> additionally opens that conversation (consumed once).
+  // Navigation: ?stream=<id> → a ROOM; anything else → a capability. NO PARAMS is AI Chat, in a
+  // project and in a workspace alike, so a landing never has to read anything first. Existing
+  // ?stream deep links keep working (?stream=general redirects above); ?conv=<id> additionally opens that conversation (consumed once).
   // Inside a room, ?sview = chat|board.
   const streamParam = searchParams.get('stream')                       // 'general' | '<id>' | null
   const rawTab = searchParams.get('tab')
@@ -207,6 +210,7 @@ function useDevToolsNav() {
       ?? memoryTabRedirect(searchParams)
       ?? generalStreamRedirect(searchParams)
       ?? workspaceTabRedirect(searchParams)
+      ?? personalTabRedirect(searchParams, isAppBackendHost())
     if (redirect) setSearchParams(redirect, { replace: true })
   }, [searchParams, setSearchParams])
   // The one redirect that carries a param someone downstream CONSUMES, so the one that
@@ -246,7 +250,7 @@ function useDevToolsNav() {
   // Leave the room for the STREAMS page. Kept under the old name for its callers' sake —
   // "home" was the stream-cards landing, and that landing is now the Streams capability.
   const goHome = () => setSearchParams(p => { const n = new URLSearchParams(p); n.set('tab', 'streams'); n.delete('stream'); n.delete('sview'); n.delete('conv'); return n }, { replace: true })
-  const leaveProject = () => navigate(leaveProjectHref(isCloudWindowHost()))
+  const leaveProject = () => navigate(workspaceHref('projects'))
   // Open a room AT a specific conversation (Home cards / pinned chips / "All chats").
   const openRoomConversation = (streamKey: 'general' | number, convId?: string) =>
     setSearchParams(p => {
@@ -257,7 +261,7 @@ function useDevToolsNav() {
     }, { replace: true })
 
   return {
-    navigate, searchParams, setSearchParams, projectId, streamParam, capabilityTab, atLanding,
+    navigate, searchParams, setSearchParams, projectId, streamParam, capabilityTab,
     inRoom, inCapability, selectedStream, sview, runParam, redirectPending,
     selectGeneral, selectStream, selectCapability, setSview, goHome, openRoomConversation, leaveProject,
   }
@@ -280,5 +284,5 @@ function useOpenHarness(): () => void {
 
 export {
   useDevToolsNav, useOpenHarness, claudeAccountRedirect, generalStreamRedirect, legacyCredentialsRedirect,
-  modelsTabRedirect, memoryTabRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
+  modelsTabRedirect, memoryTabRedirect, personalTabRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
 }

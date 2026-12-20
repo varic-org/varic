@@ -37,7 +37,7 @@ def jwt(exp):
 class BoxTests(unittest.TestCase):
     def open(self, login, internet=True, **kw):
         def net(rt, tag, on):
-            return sandbox.RELAYS[on][0]
+            return sandbox.relay_names(on)[0]
 
         with patch.object(sandbox, 'runtime', return_value=Rt()), \
                 patch.object(sandbox, 'has_image', return_value=True), \
@@ -142,7 +142,7 @@ class BoxTests(unittest.TestCase):
         def nets(argv):
             return [argv[i + 1] for i, a in enumerate(argv) if a == '--network']
 
-        for internet, network in ((False, 'varic-agents'), (True, 'varic-agents-net')):
+        for internet, network in ((on, sandbox.relay_names(on)[0]) for on in (False, True)):
             box = self.open(login, internet)
             try:
                 argv, _ = self.wrap(box, {**AGENT, 'network': internet}, Pi)
@@ -400,6 +400,29 @@ class RelayTests(unittest.TestCase):
                 t.join()
         self.assertEqual((errors, len(started)), ([], 1))
         self.assertTrue(state['relay'].endswith(' true'))
+
+    def test_two_agents_on_one_computer_never_touch_each_others_relay(self):
+        up, removed = {}, []
+
+        def run(argv, **kw):
+            if argv[1] == 'inspect':
+                return SimpleNamespace(stdout=up.get(argv[-1], ''), returncode=0)
+            if argv[1] == 'rm':
+                removed.extend([argv[-1]] if up.pop(argv[-1], '') else [])
+            if argv[1] == 'run':
+                label = argv[argv.index('--label') + 1].split('=', 1)[1]
+                up[argv[argv.index('--name') + 1]] = f'{label} true'
+            return SimpleNamespace(returncode=0, stdout='')
+
+        networks = []
+        with patch.object(sandbox, '_run', side_effect=run), \
+                patch.object(sandbox.proxy, 'unix_socket'):  # fmt: skip
+            for port, root in ((5555, '/d/box/1'), (6666, '/d/box/2'), (5555, '/d/box/1')):
+                with patch.object(sandbox.proxy, 'port', return_value=port), \
+                        patch.object(sandbox, 'RUN_DIR', sandbox.Path(root)):  # fmt: skip
+                    networks.append(sandbox.relay(Rt(), 'img', True))
+        self.assertEqual((removed, len(up), networks[0] == networks[2]), ([], 2, True))
+        self.assertNotEqual(networks[0], networks[1])
 
 
 class DetectTests(unittest.TestCase):

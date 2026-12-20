@@ -12,10 +12,9 @@ the key it stored, so the box never learns either. It is judged as the cloud pla
 address (public https only, `urlguard`), and dialled at the IP that judgement resolved, so a
 DNS answer that changes between the check and the call cannot point it inside.
 
-Anything else under /llm/ is 404: no files, batches or admin surfaces. The token -- a job's
-`vjt_…`, or a member's `vmp_…` team pass -- is resolved, the real key swapped in, and the
-vendor's bytes streamed back unchanged
-while a tap reads the usage out of them for one `LlmProxyUsage` row per call. Bodies are never
+Anything else under /llm/ is 404: no files, batches or admin surfaces. The job token is
+resolved, the real key swapped in, and the vendor's bytes streamed back unchanged while a tap
+reads the usage out of them for one `LlmProxyUsage` row per call. Bodies are never
 logged. On boxlink rather than gunicorn because a stream lasts minutes and three sync workers
 would be three jobs.
 """
@@ -144,15 +143,11 @@ def _spent(token) -> Decimal:
     writes at the cache rates."""
     from django.db.models import Sum
 
-    unpriced = (
-        llm_tokens.counted(token)
-        .filter(cost_usd__isnull=True)
-        .aggregate(
-            i=Sum('input_tokens'),
-            o=Sum('output_tokens'),
-            r=Sum('cache_read_tokens'),
-            w=Sum('cache_write_tokens'),
-        )
+    unpriced = token.usage.filter(cost_usd__isnull=True).aggregate(
+        i=Sum('input_tokens'),
+        o=Sum('output_tokens'),
+        r=Sum('cache_read_tokens'),
+        w=Sum('cache_write_tokens'),
     )
     return llm_tokens.spent(token) + ceiling(*(unpriced[k] or 0 for k in 'iorw'))
 
@@ -170,8 +165,6 @@ def _admit(plain: str, vendor: str, found, model: str = ''):
         token = llm_tokens.resolve(plain)
         if token is None:
             return _refuse(401, 'authentication_error', 'This job token is not valid any more.')
-        if token.kind == token.Kind.MEMBER and not _still_member(token):
-            return _refuse(401, 'authentication_error', 'You are no longer in this workspace.')
         if vendor not in token.vendors:
             return _refuse(403, 'permission_error', f'This job token does not open {vendor}.')
         if _spent(token) >= token.spend_cap_usd:
@@ -181,8 +174,8 @@ def _admit(plain: str, vendor: str, found, model: str = ''):
             return _refuse(
                 403,
                 refusal.SPEND_CAP,
-                f'This {"pass reached your daily" if token.kind == token.Kind.MEMBER else "job reached its"}'
-                f' Varic spend cap ({cap}), so it stopped. Nothing is wrong with your key.'
+                f'This job reached its Varic spend cap ({cap}), so it stopped. Nothing is wrong'
+                ' with your key.'
                 f' ({refusal.SPEND_CAP})',
             )
         where = {} if token.project_id is not None else {'workspace': token.workspace}
@@ -219,21 +212,8 @@ def _admit(plain: str, vendor: str, found, model: str = ''):
 
 
 def _who(token) -> str:
-    """What a refusal names: a member's pass, a job's project, else its workspace."""
-    if token.kind == token.Kind.MEMBER:
-        return 'pass'
+    """What a refusal names: a job's project, else its workspace."""
     return 'project' if token.project_id is not None else 'workspace'
-
-
-def _still_member(token) -> bool:
-    """Checked per call, never cached: leaving a workspace stops its team keys at once."""
-    from devtools.models import WorkspaceMembership
-
-    return WorkspaceMembership.objects.filter(
-        workspace_id=token.workspace_id,
-        user_id=token.user_id,
-        status=WorkspaceMembership.Status.ACTIVE,
-    ).exists()
 
 
 def _record(token, **fields):
@@ -264,12 +244,7 @@ async def proxy(request):
             f'Too many model calls for this {_who(token)}.',
             {'retry-after': str(wait)},
         )
-    member = token.kind == token.Kind.MEMBER
-    cap = llm_limits.STREAMS_PER_MEMBER if member else llm_limits.STREAMS_PER_TOKEN
-    # A member's live passes share one count: the cap is checked at admission, so every open
-    # stream is spend the cap has not seen yet.
-    slot = llm_tokens.bucket_key(token) if member else token.id
-    lease = await llm_limits.open_stream(slot, cap)
+    lease = await llm_limits.open_stream(token.id, llm_limits.STREAMS_PER_TOKEN)
     if lease is None:
         return _refuse(
             429, 'rate_limit_error', 'Too many open model calls for this job.', {'retry-after': '5'}
@@ -299,14 +274,14 @@ async def proxy(request):
             stream=True,
         )
     except httpx.HTTPError as exc:
-        await llm_limits.close_stream(slot, lease)
+        await llm_limits.close_stream(token.id, lease)
         log.warning('llm proxy: %s unreachable for project=%s: %r', vendor, token.project_id, exc)
         return _refuse(502, 'api_error', f'Varic could not reach {vendor}.')
 
     if own and 300 <= upstream.status_code < 400:
         # Never followed, never passed on: the box would learn where the server points.
         await upstream.aclose()
-        await llm_limits.close_stream(slot, lease)
+        await llm_limits.close_stream(token.id, lease)
         return _refuse(502, 'api_error', 'Your server answered with a redirect.')
 
     tap = Tap(upstream.headers.get('content-type', ''))
@@ -327,7 +302,7 @@ async def proxy(request):
         finally:
             with anyio.CancelScope(shield=True):
                 await upstream.aclose()
-                await llm_limits.close_stream(slot, lease)
+                await llm_limits.close_stream(token.id, lease)
                 ms = int((time.monotonic() - started) * 1000)
                 usage = tap.usage()
                 await sync_to_async(_record)(
@@ -342,10 +317,9 @@ async def proxy(request):
                     **usage,
                 )
                 log.info(
-                    'llm proxy: project=%s work=%s member=%s %s/%s %s model=%s in=%s out=%s %sms',
+                    'llm proxy: project=%s work=%s %s/%s %s model=%s in=%s out=%s %sms',
                     token.project_id,
                     token.host_work_id,
-                    token.user_id if member else None,
                     vendor,
                     path,
                     upstream.status_code,

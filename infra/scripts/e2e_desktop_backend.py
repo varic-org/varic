@@ -10,7 +10,7 @@ will start it:
                                               (SQLite file, no Postgres/Redis/celery)
       -> the interface: `/` carries the globals the UI reads, an asset is served, an unknown
          `/api/` path is a JSON 404
-      -> WEB API: login -> create a LOCAL project from a folder (`repo_path`)
+      -> WEB API: login -> create a personal project from a folder (`repo_path`)
       -> the app's own question, "what runs here?": the project, its folder, its runner token
       -> store a (fake) Claude subscription token for it
       -> the folder is on a feature branch with uncommitted work: the real runner claims the
@@ -278,7 +278,6 @@ def main():
             '/projects/',
             {
                 'name': 'e2e-desktop',
-                'execution_mode': 'local',
                 'repo_path': repo,
                 'rulebook_enabled': True,
                 # The AI is chosen, as the create wizard always does: Claude on the
@@ -289,8 +288,8 @@ def main():
         )
         created = s == 200 and isinstance(proj, dict)
         base.check(
-            'POST /projects/ {local, repo_path} -> a local project on the subscription',
-            created and (proj['execution_mode'], proj['model_access']) == ('local', 'subscription'),
+            'POST /projects/ {repo_path} -> a project on the subscription',
+            created and proj['model_access'] == 'subscription',
             f'{s} {proj}',
         )
         if not created:

@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  hostedOrigin, decide, cloudDestination, allowPermission, withoutTwin,
+  hostedOrigin, decide, cloudDestination, allowPermission,
 } = require('../lib/cloudview');
 const { HOSTED, PAGE, rig, event } = require('./cloudview_kit');
 
@@ -200,15 +200,14 @@ test('the partition\'s permission handlers are the function above, wired', async
 
 // ── deep links ───────────────────────────────────────────────────────────────
 
-test('deep links: which destinations are a hosted project, and so the cloud view\'s', async () => {
+test('deep links: which destinations are a hosted project, and so the team page\'s', async () => {
   const table = [
     ['/devtools?project_id=3&tab=workflows&run=9', '/devtools?project_id=3&tab=workflows&run=9'],
     ['/devtools?project_id=3', '/devtools?project_id=3'],
-    // There are no twins: the key the extension still sends is dropped.
-    ['/devtools?project_id=3&tab=chat&twin=7', '/devtools?project_id=3&tab=chat'],
-    // No project named: that is the project list, and the list is the local page's.
-    ['/devtools/projects?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.com', null],
-    ['/devtools/projects?tab=integrations&section=github&twin=7', null],
+    // The extension's Connect (it works with team workspaces alone): the team page's settings.
+    ['/devtools/projects?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.com', '/devtools/projects?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.com'],
+    // No project named: this computer's page.
+    ['/devtools/projects?tab=settings', null],
     ['/devtools?tab=chat', null],
     // A bare varic://open means "bring the app up".
     ['/', null],
@@ -219,15 +218,6 @@ test('deep links: which destinations are a hosted project, and so the cloud view
     ['/settings?project_id=3', null],
   ];
   for (const [dest, want] of table) assert.equal(cloudDestination(dest), want, String(dest));
-});
-
-test('twin is dropped from every link, wherever it then goes', async () => {
-  assert.equal(withoutTwin('/devtools/projects?tab=integrations&section=github&twin=7'), '/devtools/projects?tab=integrations&section=github');
-  assert.equal(withoutTwin('/devtools/projects?tab=workflows&run=42&twin=33'), '/devtools/projects?tab=workflows&run=42');
-  assert.equal(withoutTwin('/devtools?project_id=3&twin=7'), '/devtools?project_id=3');
-  assert.equal(withoutTwin('/devtools?project_id=3'), '/devtools?project_id=3');
-  assert.equal(withoutTwin('/'), '/');
-  assert.equal(withoutTwin(null), null);
 });
 
 test('a hosted deep link opens that project in the main window\'s cloud view', async () => {
@@ -245,7 +235,7 @@ test('a bare open leaves an open cloud view exactly as it is', async () => {
   const { ctx, cloud, views, sent } = await rig();
   cloud.open(PAGE);
   sent.length = 0;
-  assert.equal(cloud.route('/'), false);
+  assert.equal(cloud.route('/'), null);
   assert.deepEqual(views[0].webContents.loaded, [`${HOSTED}${PAGE}`], 'not reloaded');
   assert.deepEqual(ctx.win.children, [views[0]], 'not taken away');
   assert.equal(cloud.contents(), views[0].webContents);
@@ -254,9 +244,9 @@ test('a bare open leaves an open cloud view exactly as it is', async () => {
 
 test('a link that is not a hosted project is left for the main page', async () => {
   const { cloud, views } = await rig();
-  assert.equal(cloud.route('/'), false);
-  assert.equal(cloud.route('/devtools/projects?tab=integrations'), false);
-  assert.equal(cloud.route('/settings?project_id=3'), false);
+  assert.equal(cloud.route('/'), null);
+  assert.equal(cloud.route('/devtools/projects?tab=integrations'), null);
+  assert.equal(cloud.route('/settings?project_id=3'), null);
   assert.equal(views.length, 0);
 });
 
@@ -268,8 +258,15 @@ test('before the app has a window a link is not taken: the caller parks it', asy
   }
 });
 
-test('a hosted link with a server that is not https opens nothing', async () => {
-  const { cloud, views } = await rig({ apiUrl: 'http://uat.varic.ai' });
-  assert.equal(cloud.route('/devtools?project_id=3'), false);
-  assert.equal(views.length, 0);
+test('a server project link the team page cannot open is taken and said, never opened on this computer\'s page', async () => {
+  for (const apiUrl of ['http://uat.varic.ai', '']) {
+    const asked = [];
+    const { ctx, cloud, views } = await rig({ apiUrl, dialog: { showMessageBox: (win, opts) => { asked.push(opts); return Promise.resolve({}); } } });
+    assert.equal(cloud.route('/devtools?project_id=3'), true, 'taken: the caller never routes it to the local page');
+    assert.equal(views.length, 0);
+    assert.deepEqual(ctx.win.webContents.loaded, []);
+    assert.equal(asked.length, 1);
+    assert.match(asked[0].message, /couldn’t open that team project/);
+    assert.match(asked[0].detail, /https/);
+  }
 });

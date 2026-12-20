@@ -22,6 +22,7 @@ class ListingIsNotNPlusOne(TestCase):
         self.client.force_login(self.user)
 
     def count(self):
+        self.client.get('/api/devtools/projects/')  # the session learns its active workspace once
         with CaptureQueriesContext(connection) as ctx:
             r = self.client.get('/api/devtools/projects/')
         self.assertEqual(r.status_code, 200, r.content)
@@ -49,6 +50,7 @@ class ListingIsNotNPlusOne(TestCase):
                 defaults={'role': WorkspaceMembership.Role.MEMBER,
                           'status': WorkspaceMembership.Status.ACTIVE},
             )  # fmt: skip
+        self.client.post(f'/api/devtools/workspaces/{mine.id}/activate/')
         mkproject(owner=other, name='t0', workspace=mine)
         mkproject(owner=other, name='u0', workspace=theirs)
         one, _ = self.count()
@@ -57,6 +59,10 @@ class ListingIsNotNPlusOne(TestCase):
             mkproject(owner=other, name=f'u{i}', workspace=theirs)
         many, body = self.count()
         self.assertEqual(many, one)
-        owner = {p['name']: p['is_owner'] for p in body}
-        self.assertTrue(owner['t3'], "an admin of the workspace manages a teammate's project")
-        self.assertFalse(owner['u3'], 'a plain member does not')
+        self.assertTrue(
+            {p['name']: p['is_owner'] for p in body}['t3'],
+            "an admin of the workspace manages a teammate's project",
+        )
+        self.client.post(f'/api/devtools/workspaces/{theirs.id}/activate/')
+        _, body = self.count()
+        self.assertFalse({p['name']: p['is_owner'] for p in body}['u3'], 'a plain member does not')

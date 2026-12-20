@@ -23,22 +23,19 @@ _rulebook_drift_cache: dict = {}
 
 
 def _rulebook_runner_liveness(project) -> str:
-    """'local' | 'never' | 'stale' | 'idle' | 'live' — can anything actually claim this
+    """'never' | 'stale' | 'idle' | 'live' — can anything actually claim this
     project's scan?
 
     `/runner/next-scan/` is RunnerTokenAuth, so the RunnerToken row IS the claimant. No row
     (or a NULL last_seen_at) means no runner has ever authenticated for this project, which
     is a different sentence from one that checked in and went away — projects 45 and 47 on
     prod are the first case, and calling it "offline" would have been a lie about a runner
-    that never existed. The freshness window is `_runner_offline_warning`'s, read from its
+    that never existed. The freshness window is `RUNNER_OFFLINE_AFTER`, read from its
     one address; the import is deferred because `extension_builds` registers routes and
     must keep its place in api/__init__.py's import order.
 
-    'local' is the third face of the same wedge: `next_scan` refuses a LOCAL project's hosted
-    twin outright (204), so one whose owner toggles the rulebook on from the web app gets a
-    row nothing will ever claim — with a perfectly live token. Reading that as 'Queued' would
-    be the same lie in a different place. A project whose folder is on this computer
-    (`local_box.runs_here`) is claimed by the runner beside it, so its token is the answer.
+    A project whose folder is on this computer (`local_box.runs_here`) is claimed by the
+    runner beside it, so its token is the answer.
 
     'idle' is the fourth: the project's box has connected and is handed no scans
     (`host_demand.boxes_run_units`, the claim's own rule), and no runner holds the token. It
@@ -49,8 +46,6 @@ def _rulebook_runner_liveness(project) -> str:
     from .extension_builds import RUNNER_OFFLINE_AFTER
 
     here = local_box.runs_here(project)
-    if project.execution_mode == project.ExecutionMode.LOCAL and not here:
-        return 'local'
     box = None if here else readiness.box_view(project)
     if not here and host_demand.boxes_run_units(project.workspace_id):
         # Boxes that are handed scans claim them, not a token-polling runner.
@@ -106,8 +101,6 @@ def _rulebook_scan_status_label(rb) -> str:
         if refused := api._scan_refusal(rb.project):
             return refused
         liveness = _rulebook_runner_liveness(rb.project)
-        if liveness == 'local':
-            return 'This project runs on your own machine — the cloud cannot scan it'
         if liveness == 'idle':
             return readiness.NOT_RUNNING_SCANS
         box = api._runs_on_box(rb.project)

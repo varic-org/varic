@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Flex, Logo, Text } from '@varic/ui'
+import { nextParam } from '../utils/signupHref'
 import { clearCloudSessionBreadcrumb, hadCloudSession, lastProbeWasAuthoritative, useCloudSession } from './CloudSessionContext'
 
 const SLOW_MS = 600
@@ -45,7 +46,7 @@ export default function RequireCloudSession() {
   if (!connected) {
     const path = location.pathname + location.search
     const params: string[] = []
-    if (path !== LOGIN_FALLBACK) params.push(`next=${encodeURIComponent(path)}`)
+    if (path !== LOGIN_FALLBACK) params.push(`next=${nextParam(path)}`)
     if (expired) params.push('reason=expired')
     return <Navigate to={params.length ? `/login?${params.join('&')}` : '/login'} replace />
   }

@@ -19,6 +19,7 @@ const devtoolsService = {
   createProject: async () => ({ id: 7, workspace_id: 4 }),
 }
 let shellAnswer
+let desktop = false
 globalThis.window = {
   varic: { addProject: async () => shellAnswer },
   location: { search: '', href: 'http://x/' },
@@ -34,7 +35,7 @@ const { default: ProjectsPage } = await load(fileURLToPath(new URL('../src/pages
   'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search: '' }) },
   '../services/devtoolsService': service,
   '../../services/devtoolsService': service,
-  '../utils/runnerStatus': { isLocalDesktopRunner: m => m === 'local', isAppBackendHost: () => false, isCloudWindowHost: () => false, isLocalProject: () => false },
+  '../utils/runnerStatus': { isLocalDesktopRunner: () => desktop, isAppBackendHost: () => desktop },
   '../utils/cloudProjects': cloudProjects,
   '../utils/routeCaveat': routeCaveat,
   '../../utils/routeCaveat': routeCaveat,
@@ -51,12 +52,12 @@ async function create(...args) {
   h.unmount()
   return res
 }
-// name, repo, githubToken, anthropicKey, rulebook, executionMode, harnessId, oauthToken, folder,
+// name, repo, githubToken, anthropicKey, rulebook, harnessId, oauthToken, folder,
 // appEnv, providerKeys, githubConnectId, setup, modelAccess, myModel, aiScope, workspaceId
-const desktopClaude = () => create('demo', '', undefined, undefined, false, 'local', 'claude', 'sk-ant-oat-tok', '/x',
-  undefined, undefined, undefined, false, 'subscription', undefined, 'workspace', 9)
+const desktopClaude = () => { desktop = true; return create('demo', '', undefined, undefined, false, 'claude', 'sk-ant-oat-tok', '/x',
+  undefined, undefined, undefined, false, 'subscription', undefined, 'workspace', 9) }
 
-beforeEach(() => { calls.length = 0 })
+beforeEach(() => { calls.length = 0; desktop = false })
 
 test('desktop: a Claude sign-in the shell could not keep for the workspace chooses no workspace AI', async () => {
   shellAnswer = { ok: true, project: { id: 7 }, warning: 'not kept', warning_kind: 'credential' }
@@ -71,7 +72,7 @@ test('desktop: a sign-in the workspace holds makes Claude the workspace AI, ther
 })
 
 test('web: the keys go to the workspace the project was created in, not the one the wizard named', async () => {
-  await create('demo', 'acme/demo', undefined, undefined, false, 'cloud', 'codex', undefined, undefined,
+  await create('demo', 'acme/demo', undefined, undefined, false, 'codex', undefined, undefined,
     undefined, { openai: 'sk-o' }, undefined, false, '', undefined, 'workspace', 9)
   assert.deepEqual(calls.filter(c => c[0] !== 'putCredentials'), [
     ['saveWorkspaceKeys', 4, { openai: 'sk-o' }], ['setDefaultHarness', 4, 'codex'],

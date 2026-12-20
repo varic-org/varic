@@ -30,9 +30,7 @@ ENV = {name: f'sk-server-{name}' for name in settings_common.VENDOR_KEY_ENV}
 class TheServersKeyIsNeverSpent(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('nk', 'nk@t.com', 'pw')
-        self.project = mkproject(
-            owner=self.user, name='P', github_repo='o/r', execution_mode='cloud'
-        )
+        self.project = mkproject(owner=self.user, name='P', github_repo='o/r')
         env = mock.patch.dict(os.environ, ENV)
         env.start()
         self.addCleanup(env.stop)

@@ -6,7 +6,6 @@ from django.test import TestCase
 from ..factories import mkproject
 from ..models import (
     DevToolsTicket,
-    Project,
     Run,
     RunnerToken,
 )
@@ -48,20 +47,11 @@ class ReasoningBankModeTest(TestCase):
         self.assertEqual(self.project.reasoningbank_mode, 'shadow')
 
     def test_effective_cloud_passes_field_through(self):
-        # execution_mode defaults to 'cloud'; effective == the field for all three values.
+        # effective == the field for all three values.
         for mode in ('off', 'shadow', 'on'):
             self.project.reasoningbank_mode = mode
             self.project.save(update_fields=['reasoningbank_mode'])
             self.assertEqual(self.project.effective_reasoningbank_mode(), mode)
-
-    def test_effective_local_forces_off_regardless_of_field(self):
-        # Local-execution project: lessons persist to the CLOUD backend; data-residency
-        # unresolved → FORCED off even when the field says shadow/on.
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        for mode in ('off', 'shadow', 'on'):
-            self.project.reasoningbank_mode = mode
-            self.project.save(update_fields=['execution_mode', 'reasoningbank_mode'])
-            self.assertEqual(self.project.effective_reasoningbank_mode(), 'off')
 
     # ── claim stamping (next_job + next_job_v2) ───────────────────────────────
     def _claim(self, path, tid):
@@ -86,27 +76,6 @@ class ReasoningBankModeTest(TestCase):
         self.assertEqual(resp.json()['reasoningbank_mode'], 'shadow')
         run = Run.objects.get(id=resp.json()['run_id'])
         self.assertEqual(run.reasoningbank_mode, 'shadow')
-
-    def test_v1_local_project_claim_stamps_off(self):
-        # Local project with field=on must be stamped EFFECTIVE off (the gate is at claim).
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        self.project.reasoningbank_mode = 'on'
-        self.project.save(update_fields=['execution_mode', 'reasoningbank_mode'])
-        resp = self._claim('/api/devtools/runner/next-job/', 'GE-RB3')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['reasoningbank_mode'], 'off')
-        run = Run.objects.get(id=resp.json()['run_id'])
-        self.assertEqual(run.reasoningbank_mode, 'off')
-
-    def test_v2_local_project_claim_stamps_off(self):
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        self.project.reasoningbank_mode = 'shadow'
-        self.project.save(update_fields=['execution_mode', 'reasoningbank_mode'])
-        resp = self._claim('/api/devtools/runner/next-job-v2/', 'GE-RB4')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['reasoningbank_mode'], 'off')
-        run = Run.objects.get(id=resp.json()['run_id'])
-        self.assertEqual(run.reasoningbank_mode, 'off')
 
     def test_run_default_snapshot_is_off(self):
         # A Run created without a stamp (older payloads / direct create) defaults safe.

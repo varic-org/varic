@@ -1,7 +1,7 @@
 // A template's NEEDS card never dead-ends. The AI need says why it is missing in the words of
 // where the agent runs (no "this project" for an agent with none) and offers the one fix: connect
 // an AI, test your own server, or pick among the ones connected. GitHub never needs a project:
-// a cloud agent uses the team's GitHub (Integrations), one on this computer the person's own kept
+// a team workspace's agent uses the team's GitHub (Integrations), a personal one the person's own kept
 // here; once connected the agent picks its own repos.
 //
 // Run: node --test apps/frontend/test/template_needs.test.mjs
@@ -14,19 +14,21 @@ import { agentModels } from '../test-support/agent_picker.mjs'
 const SRC = fileURLToPath(new URL('../src/', import.meta.url))
 const DIR = `${SRC}pages/DevToolsPage/AgentsLocalTab/`
 const navigated = []
+let team = false
 const connect = { connectAny: async () => true, test: async () => {}, tested: 0, dialog: null }
 const { Needs } = await load(`${DIR}TemplateGallery/Needs.tsx`, {
   'react-router-dom': { useNavigate: () => to => navigated.push(to) },
   '../../../../components/ConnectProvider': { useConnectProvider: () => connect },
   '../../../../utils/cloudProjects': await load(`${SRC}utils/cloudProjects.ts`),
   '../agentScope': await load(`${DIR}agentScope.ts`),
+  '../../../../services/agentsLocalService': { onBox: () => team },
   '../ConnectDialog': { ConnectDialog: function ConnectDialog() { return null } },
   '../../../../hooks/useActiveWorkspaceId': { useActiveWorkspaceId: () => 4 },
 })
 /** Where the open connect dialog shows, over the page: no navigation. */
 const placed = m => all(m.flush(), 'ConnectDialog')[0].props.place
 const WS = { workspace_id: 4, box_id: null }
-const base = { needs: ['provider', 'github'], scope: WS, runs: 'computer', onRecheck() {} }
+const base = { needs: ['provider', 'github'], scope: WS, onRecheck() {} }
 const noProject = tree => {
   assert.equal([...walk(tree)].find(n => n.props?.['aria-label'] === 'Project'), undefined)
   assert.doesNotMatch(text(tree), /project/i)
@@ -77,16 +79,18 @@ test('GitHub for a project-less agent on this computer: my GitHub, pasted here, 
   noProject(github)
 })
 
-test('GitHub for a cloud agent: Connect GitHub opens the team’s Integrations over the page, never a project', () => {
+test('GitHub for a team workspace’s agent: Connect GitHub opens the team’s Integrations over the page, never a project', () => {
   navigated.length = 0
-  const m = mount(Needs, { ...base, runs: 'cloud', missing: ['github'], gap: '' })
+  team = true
+  const m = mount(Needs, { ...base, missing: ['github'], gap: '' })
   const github = row(m.tree, 'github')
-  assert.match(text(github), /Cloud agents use your team’s GitHub/)
+  assert.match(text(github), /Your team’s agents use its GitHub/)
   all(github, 'Button', /^Connect GitHub$/)[0].props.onClick()
   assert.deepEqual(placed(m), { title: 'Connect GitHub', section: 'github', projectId: null })
   assert.deepEqual(navigated, [])
   assert.equal(all(github, 'MyGitHub').length, 0)
   noProject(github)
+  team = false
 })
 
 test('GitHub connected: the repo picker is the fix, inline', () => {
@@ -124,13 +128,8 @@ test('Slack, a source and a tracker connect over the page too', () => {
   assert.deepEqual(navigated, [])
 })
 
-test('Works on offers the projects of where the agent runs', async () => {
-  const { placeable } = await load(`${DIR}agentScope.ts`)
-  const ps = [{ id: 1, workspace_id: 4, execution_mode: 'local' }, { id: 2, workspace_id: 4, execution_mode: 'cloud' },
-    { id: 3, workspace_id: 5, execution_mode: 'local' }]
-  assert.deepEqual(placeable(ps, 4, false).map(p => p.id), [1])
-  assert.deepEqual(placeable(ps, 4, true).map(p => p.id), [2])
-  assert.deepEqual(placeable(ps, 4, true, 1).map(p => p.id), [1, 2], 'an agent keeps the project it has')
+test('agentScope has no plane filter: a workspace\'s projects all run where it does', async () => {
+  assert.equal('placeable' in await load(`${DIR}agentScope.ts`), false)
 })
 
 const TEMPLATE = { key: 'release-notes', title: 'Release notes', blurb: '', category: 'schedule', needs: ['provider', 'github'],
@@ -144,11 +143,11 @@ test('a GitHub template on a project-less agent: connect, pick repos, and it is 
     '../../../../services/devtoolsService': { devtoolsService: { listProjects: async () => { listed++; return [] } } },
   })
   const connected = { ...TEMPLATE, missing: [], provider_gap: '' }
-  const h = mount(SetupSheet, { template: connected, scope: WS, runs: 'computer', workspace: 'Acme',
+  const h = mount(SetupSheet, { template: connected, scope: WS,
     onBack() {}, onRecheck() {}, onConnections() {}, onCreated() {} })
   await h.settle()
   let needs = all(h.tree, 'Needs')[0]
-  assert.equal(needs.props.runs, 'computer')
+  assert.equal('runs' in needs.props, false)
   assert.deepEqual(needs.props.missing, ['github'], 'connected, but no repo chosen yet')
   assert.equal(needs.props.repoPicker.type.name, 'AgentRepos')
   assert.equal('projects' in needs.props, false)
@@ -169,7 +168,7 @@ test('GitHub not connected: the sheet hands the card no repo picker, so it offer
   const { SetupSheet } = await load(`${DIR}TemplateGallery/SetupSheet.tsx`, {
     '../../../../services/agentsLocalService': { agentsLocalService: {} },
   })
-  const h = mount(SetupSheet, { template: { ...TEMPLATE, missing: ['github'], provider_gap: '' }, scope: WS, runs: 'cloud', workspace: 'Acme',
+  const h = mount(SetupSheet, { template: { ...TEMPLATE, missing: ['github'], provider_gap: '' }, scope: WS,
     onBack() {}, onRecheck() {}, onConnections() {}, onCreated() {} })
   await h.settle()
   const needs = all(h.tree, 'Needs')[0]
@@ -183,7 +182,7 @@ test('several AIs and none chosen: the sheet’s pick is sent with the agent', a
     '../../../../services/agentsLocalService': { agentsLocalService: { createFromTemplate: async body => { made.push(body); return {} } } },
     '../agentModels': await agentModels(),
   })
-  const h = mount(SetupSheet, { template: TEMPLATE, scope: WS, runs: 'computer', workspace: 'Acme',
+  const h = mount(SetupSheet, { template: TEMPLATE, scope: WS,
     onBack() {}, onRecheck() {}, onConnections() {}, onCreated() {} })
   await h.settle()
   const needs = all(h.tree, 'Needs')[0]
@@ -200,8 +199,8 @@ test('the reasoning effort picked on the sheet is the agent’s', async () => {
     '../../../../services/agentsLocalService': { agentsLocalService: { createFromTemplate: async body => { made.push(body); return {} } } },
     '../agentModels': await agentModels(),
   })
-  const h = mount(SetupSheet, { template: { ...TEMPLATE, needs: ['provider'], missing: ['provider'] }, scope: WS, runs: 'computer',
-    workspace: 'Acme', onBack() {}, onRecheck() {}, onConnections() {}, onCreated() {} })
+  const h = mount(SetupSheet, { template: { ...TEMPLATE, needs: ['provider'], missing: ['provider'] }, scope: WS,
+    onBack() {}, onRecheck() {}, onConnections() {}, onCreated() {} })
   await h.settle()
   all(h.tree, 'Needs')[0].props.picker.props.onChange({ provider: 'openai', model: 'openai/gpt-x', effort: 'high' })
   h.flush()

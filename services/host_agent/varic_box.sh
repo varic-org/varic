@@ -33,7 +33,7 @@ CONTACT_STALE_S=120
 WORKSPACE_ROOT_DEFAULT="/var/lib/varic-host/workspaces"
 # The containers a box makes (work.BOX_CONTAINER): a setup cage, a setup box with Docker,
 # an agent sandbox, a relay.
-BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|setup-p[a-z0-9-]+-w[0-9]+|agent-.+|relay|relay-net)$'
+BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|setup-p[a-z0-9-]+-w[0-9]+|agent-.+|relay(-net)?(-[0-9a-f]{10})?)$'
 
 # The software and its config. Gone on every uninstall.
 PROGRAM_PATHS="

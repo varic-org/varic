@@ -2,6 +2,7 @@ import { Box, Flex, Text, Button } from '@varic/ui'
 import { X } from '@varic/ui/icons'
 import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import { ModelPicker } from '../../../components/ModelPicker'
+import { RunsWhere } from '../../../components/WorkspaceKind'
 import { convCost } from './messages'
 import { MODE_TONE, PROJECT_DEFAULT_MODEL } from './modes'
 import type { ModeRowArgs } from './composerArgs'
@@ -23,7 +24,6 @@ function renderModeRow({
   connect,
   runnableRuntimes,
   effortRuntimes,
-  teamKeyNote,
   providerSources,
   pickerScope,
   isLocal,
@@ -191,8 +191,8 @@ function renderModeRow({
             })}
           </Flex>
         )}
+        <RunsWhere />
         <Flex align="center" gap="8px" wrap="wrap" justify="flex-end" ml="auto">
-          {teamKeyNote && <Text fontSize="12px" color="fg.muted">{teamKeyNote}</Text>}
           {/* The shared picker (provider rail → models → thinking). `catalog` is
               the live model catalog; until it loads the picker waits, offering only
               the default row. */}

@@ -25,27 +25,15 @@
 // extension's Connect started sending the page it was on — safe to carry because it is a
 // PREFILL for the Site origins input and nothing more: the desktop parser validated it on
 // the way in, and the pane never acts on it until the human presses Claim.
-//
-// `twin` is a HOSTED project id the extension keyed a build link by, for a project that runs
-// on some computer's app. Ids here and there both count from 1, so it can never be read as a
-// project_id, and nothing on this side can say which project it stands for: the projects
-// list says so and drops it (`hasTwinAsk`). `run` is carried ONLY beside a `twin`; alone it
-// names a run in nowhere. Nothing else is carried; a `conv` or `stream` from the old URL
-// would still be a deep link into an unpicked project.
-const CARRIED = ['tab', 'section', 'origin', 'twin', 'run'] as const
+// Nothing else is carried; a `conv` or `stream` from the old URL would still be a deep link
+// into an unpicked project.
+const CARRIED = ['tab', 'section', 'origin'] as const
 
-// The two keys that ride the LIST url only. A project a human picked by hand is, by
-// definition, not the project the link named — so neither the twin nor its run may follow
-// the pick.
-const LIST_ONLY: ReadonlySet<string> = new Set(['twin', 'run'])
-
-function carried(search: string, forPick = false): URLSearchParams {
+function carried(search: string): URLSearchParams {
   const asked = new URLSearchParams(search)
   const out = new URLSearchParams()
   if (!asked.get('tab')) return out
   for (const key of CARRIED) {
-    if (forPick && LIST_ONLY.has(key)) continue
-    if (key === 'run' && !asked.get('twin')) continue
     const value = asked.get(key)
     if (value) out.set(key, value)
   }
@@ -55,7 +43,7 @@ function carried(search: string, forPick = false): URLSearchParams {
 // The settings sections the WORKSPACE has. Any other `section` is a project's. `server` is the
 // retired My model address: navigation.ts sends it on to `providers` (`modelsTabRedirect`).
 // `naming` is the workspace's too: a project's Settings › Naming only shows what it inherits.
-const WORKSPACE_SECTIONS: readonly string[] = ['providers', 'intelligence', 'computer', 'server', 'naming']
+const WORKSPACE_SECTIONS: readonly string[] = ['general', 'providers', 'intelligence', 'computer', 'server', 'naming', 'about']
 // Tabs only a project has.
 const PROJECT_ONLY_TABS: readonly string[] = ['streams', 'workflows', 'setup', 'changes']
 
@@ -64,7 +52,7 @@ const PROJECT_ONLY_TABS: readonly string[] = ['streams', 'workflows', 'setup', '
  *  (`projectsRedirectUrl`). Everything else is the workspace's own page. */
 export function needsProject(search: string): boolean {
   const asked = new URLSearchParams(search)
-  if (asked.get('stream') || asked.get('twin') || asked.get('origin')) return true
+  if (asked.get('stream') || asked.get('origin')) return true
   const tab = asked.get('tab') ?? ''
   if (PROJECT_ONLY_TABS.includes(tab)) return true
   const section = asked.get('section')
@@ -84,26 +72,10 @@ export function openProjectUrl(projectId: number, search: string): string {
   const params = new URLSearchParams({ project_id: String(projectId) })
   // forEach, not for-of: the app targets ES2020 without DOM.Iterable, so URLSearchParams
   // has no iterator here.
-  carried(search, true).forEach((value, key) => params.set(key, value))
+  carried(search).forEach((value, key) => params.set(key, value))
   return `/devtools?${params}`
 }
 
-const POSITIVE_INT = /^[1-9]\d*$/
-
-/** Does this projects-list URL name a hosted project by `twin`? `tab` is required for the
- *  same reason `carried` requires it: without a destination there is no ask. */
-export function hasTwinAsk(search: string): boolean {
-  const params = new URLSearchParams(search)
-  return POSITIVE_INT.test(params.get('twin') ?? '') && Boolean(params.get('tab'))
-}
-
-/** The list url with the twin ask REMOVED, so the human keeps the rest of the ask
- *  (tab/section/origin) and a later pick cannot pick up a run the link meant for another
- *  project. */
-export function projectsListWithoutTwin(search: string): string {
-  const rest = new URLSearchParams(search)
-  rest.delete('twin')
-  rest.delete('run')
-  const pending = rest.toString()
-  return pending ? `/devtools/projects?${pending}` : '/devtools/projects'
-}
+/** Router state that opens the project list with its create window up. State, not a query: a
+ *  reload must not open it again. */
+export const NEW_PROJECT = { newProject: true }

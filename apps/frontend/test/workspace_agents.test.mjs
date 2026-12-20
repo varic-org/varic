@@ -18,9 +18,9 @@ test('a project’s agent has no worker to pick; one with no project picks it, a
   const { RunsOn } = await load(`${AGENTS}Inspector/RunsOn.tsx`, {
     '../../../../services/agentsLocalService': { onBox: () => true },
     '../../../../services/devtoolsService/boxesApi': { boxesApi: { listBoxes: async () => BOXES } },
-    '../runsWhere': await load(`${AGENTS}runsWhere.tsx`),
+    '../NoWorker': { NoWorker: () => null },
   })
-  const runsOn = async agent => { const h = mount(RunsOn, { agent, workspace: 'Acme', onSave: async p => { saved.push(p); return true } }); await h.settle(); return h.tree }
+  const runsOn = async agent => { const h = mount(RunsOn, { agent, onSave: async p => { saved.push(p); return true } }); await h.settle(); return h.tree }
   const base = { id: 3, name: 'Fixer', workspace_id: 4, box_id: null, provider: 'openrouter', model: 'x' }
   assert.equal(select(await runsOn({ ...base, project_id: 1 }), 'Worker'), undefined)
   const worker = select(await runsOn({ ...base, project_id: null }), 'Worker')

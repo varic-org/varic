@@ -6,8 +6,6 @@ from django.http import JsonResponse, StreamingHttpResponse
 from ninja import Body, Router
 from ninja.errors import HttpError
 
-from agents_core import triggers as shared_triggers
-
 from .. import (
     agents,
     agents_browser,
@@ -16,9 +14,7 @@ from .. import (
     agents_inbox_keys,
     agents_login,
     agents_memory,
-    agents_router,
     agents_sources,
-    agents_triggers,
     execution,
 )
 from .. import workspace_keys as ws_keys
@@ -111,6 +107,15 @@ def _workspace(request, workspace_id=None):
     return _active_workspace_or_403(request, workspace_id)
 
 
+def _listed(request, rows, workspace_id=None, field='workspace'):
+    """`rows` of a list's workspace: the one named (a member's alone), else the active one;
+    none when the caller is in no workspace."""
+    from .. import api
+
+    ws = workspace_id if workspace_id is not None else api.active_workspace(request)
+    return rows.none() if ws is None else rows.filter(**{field: ws})
+
+
 def place(request, project_id, workspace_id):
     """(workspace, project) of an agent being made: the project's, else `workspace_id`, else
     the active workspace with no project."""
@@ -172,75 +177,6 @@ def answer_approval(request, approval_id: str, data: dict = Body(...)):
     return {'answered': True}
 
 
-@router.get('/triggers/')
-def triggers(request):
-    return [agents_triggers.out(t) for t in agents_triggers.visible(request.user)]
-
-
-@router.get('/triggers/fires/')
-def trigger_fires(request, limit: int = 20):
-    return agents_triggers.fires(request.user, min(max(limit, 1), 200))
-
-
-@router.post('/triggers/')
-def create_trigger(request, data: dict = Body(...)):
-    return call(agents_triggers.create, request.user, data)
-
-
-def _trigger(request, trigger_id):
-    found = agents_triggers.visible(request.user).filter(pk=trigger_id).first()
-    if found is None:
-        raise HttpError(404, 'That trigger does not exist.')
-    return found
-
-
-@router.patch('/triggers/{trigger_id}/')
-def update_trigger(request, trigger_id: int, data: dict = Body(...)):
-    return call(agents_triggers.update, _trigger(request, trigger_id), data, request.user)
-
-
-@router.delete('/triggers/{trigger_id}/', response={204: None})
-def delete_trigger(request, trigger_id: int):
-    from .. import agents_jobs
-
-    t = _trigger(request, trigger_id)
-    agents_jobs.cancel(t, 'from the Triggers page') if agents_jobs.is_job(t) else t.delete()
-    return 204, None
-
-
-@router.post('/triggers/{trigger_id}/url/')
-def webhook_url(request, trigger_id: int):
-    return call(agents_triggers.new_url, _trigger(request, trigger_id))
-
-
-@router.post('/triggers/{trigger_id}/test/')
-def test_trigger(request, trigger_id: int, data: dict = Body(default={})):
-    """Fire it now; a webhook sends its template filled from `payload` (a sample body)."""
-    t = _trigger(request, trigger_id)
-    prompt = ''
-    if t.kind == 'webhook':
-        payload, template = (data or {}).get('payload') or {}, t.config.get('prompt', '')
-        if not template.strip() and t.config.get('github'):
-            template = shared_triggers.github_run(t.config['github'], payload)[1]
-        prompt = shared_triggers.render(template, payload)
-    turn = call(agents_triggers.fire, t, prompt, 'test')
-    return {'turn_id': turn and turn.id}
-
-
-@router.post('/hooks/{trigger_id}/{token}/', auth=None)
-def webhook(request, trigger_id: int, token: str, wait: int = 0):
-    """A webhook trigger's public URL: the JSON body fills its prompt and the agent starts a new
-    chat on the project's box. `?wait=1` holds the call for the answer (up to two minutes)."""
-    if len(request.body) > shared_triggers.MAX_BODY:
-        return JsonResponse({'error': 'That body is too large.'}, status=413)
-    status, answer = agents_triggers.receive(
-        trigger_id, token, request.body.decode('utf-8', 'replace'), wait=bool(wait),
-        delivery=agents_triggers.delivery(request.headers),
-        event=request.headers.get(agents_triggers.EVENT_HEADER) or '',
-    )  # fmt: skip
-    return JsonResponse(answer, status=status)
-
-
 @router.post('/chatgpt/login/')
 def chatgpt_login(request, project_id: int):
     """Start a ChatGPT sign-in for this project's agents: {login_id, url, code}."""
@@ -268,17 +204,6 @@ def chatgpt_sign_out(request, project_id: int):
 
     agents_chatgpt.sign_out(api.get_owned_project_or_404(request, project_id))
     return {'signed_out': True}
-
-
-@router.post('/triggers/router/try/')
-def try_router(request, data: dict = Body(...)):
-    """Classify a sample message with a router config, without running anything."""
-    if type(data.get('agent_id')) is not int:
-        raise HttpError(400, 'Choose an agent.')
-    agent = _agent(request, data['agent_id'])
-    config = data.get('config') or {}
-    call(shared_triggers.check_routes, config)
-    return call(agents_router.classify, agent, config, str(data.get('message') or ''))
 
 
 @router.get('/turns/{turn_id}/')
@@ -343,11 +268,7 @@ def steer_turn(request, turn_id: int, data: dict = Body(...)):
 
 @router.get('/')
 def list_agents(request, workspace_id: int | None = None):
-    if here := _here():
-        here.ensure_general(request.user)
-    found = agents.visible(request.user)
-    if workspace_id is not None:
-        found = found.filter(workspace_id=workspace_id)
+    found = _listed(request, agents.visible(request.user), workspace_id)
     return [agents.agent_out(a) for a in found]
 
 

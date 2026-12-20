@@ -62,7 +62,7 @@ def check(conn, app: dict) -> None:
     from agentbuilder.models import Connection
 
     from . import agents_slack
-    from .connection_scope import mode_of
+    from .local_box import plane
 
     same = Q()
     for key, value in (('app_id', app['app_id']), ('bot_user_id', app['user'])):
@@ -76,7 +76,7 @@ def check(conn, app: dict) -> None:
         heard_by = app.get('heard_by') if c.pk == conn.pk else ''
         if app['app_id'] and (held.get('app_id') or heard_by):
             continue
-        if app['user'] and held.get('bot_user_id') or not agents_slack._usable([c], mode_of(None)):
+        if app['user'] and held.get('bot_user_id') or not agents_slack._usable([c], plane()):
             continue
         me = _me(c)
         if not any(me[k] and app[k] for k in me):

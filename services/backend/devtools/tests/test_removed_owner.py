@@ -33,9 +33,7 @@ class _Removed(TestCase):
             role=WorkspaceMembership.Role.MEMBER,
             status=WorkspaceMembership.Status.ACTIVE,
         )
-        self.project = mkproject(
-            name='P', owner=self.alice, workspace=self.ws, execution_mode='cloud'
-        )
+        self.project = mkproject(name='P', owner=self.alice, workspace=self.ws)
         WorkspaceCredential.objects.create(
             workspace=self.ws, extra_provider_keys={'openai': 'sk-proj-teamkey-a3f9'}
         )

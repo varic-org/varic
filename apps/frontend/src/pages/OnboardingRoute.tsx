@@ -1,6 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import OnboardingPage from './OnboardingPage'
-import { safeNext } from './LoginPage'
+import { safeNext, workspaceNameFrom } from '../utils/signupHref'
 
 /**
  * Route wrapper for OnboardingPage, which deliberately owns no routes of its own —
@@ -26,9 +26,12 @@ export default function OnboardingRoute() {
   const step = params.get('step')
   return (
     <OnboardingPage
+      // Its step and name are read as it opens: an address asking for others opens it anew.
+      key={`${add}|${step}|${params.get('name')}`}
       onComplete={leave}
       mode={add ? 'add' : 'required'}
       initialStep={step === 'create' || step === 'join' ? step : undefined}
+      initialName={workspaceNameFrom(params.get('name'))}
       // Only in add mode — the mandatory gate has nowhere to cancel TO. Same exit as
       // completion: in the desktop app's cloud view `next` is what hands back to the app.
       onCancel={add ? leave : undefined}

@@ -24,7 +24,7 @@ export function SlackSlot({ scope, section, solid }: { scope: SlackScope; sectio
       sentenceColor={k.error ? 'danger.solid' : COLOR[row.tone]} focused={deep}
       actions={<Button size="sm" variant={row.action === 'Fix' || (solid && row.action === 'Connect Slack') ? 'solid' : 'outline'} onClick={() => setOpen(true)}>{row.action}</Button>} />
     <SlackDialog open={open} onClose={() => setOpen(false)} scope={scope} shown={k.shown} note={k.note}
-      status={k.status} other={k.other} onChanged={s => { k.setStatus(s); void k.load() }}
+      status={k.status} onChanged={s => { k.setStatus(s); void k.load() }}
       start={section === 'slack-computer' ? 'computer' : section === 'slack' ? 'cloud' : null} />
   </>
 }

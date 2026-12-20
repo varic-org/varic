@@ -37,7 +37,7 @@ function harness(opts = {}) {
     resolve: (p) => `/resolved${p}`,
     navigate: (dest) => { if (!hasPage) return false; navigated.push(dest); return true; },
     showWindow: () => shown.push(true),
-    connect: (server) => connected.push(server),
+    connect: (server, workspace) => connected.push(workspace ? [server, workspace] : server),
   });
   return { app, links, navigated, shown, connected, setPage: (v) => { hasPage = v; } };
 }
@@ -174,6 +174,14 @@ test('a connect link before ready, or in a cold start\'s argv, waits for ready()
   assert.deepEqual(cold.connected, []);
   cold.links.ready();
   assert.deepEqual(cold.connected, ['https://c.example']);
+});
+
+test('the workspace a connect link names goes with it, at once or held', () => {
+  const h = harness();
+  h.app.fire('open-url', { preventDefault() {} }, 'varic://connect?server=https://a.example&workspace=12');
+  const cold = harness({ ready: false, argv: ['/path/varic', 'varic://connect?server=https://a.example&workspace=12'] });
+  cold.links.ready();
+  assert.deepEqual([h.connected, cold.connected], [[['https://a.example', 12]], [['https://a.example', 12]]]);
 });
 
 test('a confirmed switch drops every held link', () => {

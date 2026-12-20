@@ -44,7 +44,7 @@ test('an old /settings link lands on the tab, keeping its section and query, nev
 })
 
 test('it opens inside the shell: no page frame, no way back, no top-bar icon', () => {
-  assert.match(src('pages/DevToolsPage/capabilityPanels.tsx'), /\{tab === 'team' && <TeamTab \/>\}/)
+  assert.match(src('pages/DevToolsPage/capabilityPanels.tsx'), /\{tab === 'team' && team && <TeamTab \/>\}/)
   const page = src('pages/DevToolsPage/TeamTab/index.tsx')
   assert.doesNotMatch(page, /PageShellSimple|Back to workspace|useNavigate/)
   assert.doesNotMatch(src('design-system/components/Nav.tsx'), /Workspace and account settings|navigate\('\/settings'\)/)

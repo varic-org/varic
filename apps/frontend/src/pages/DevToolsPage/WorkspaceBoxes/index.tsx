@@ -22,7 +22,7 @@ import {
 } from '../Onboarding/onboardingState'
 
 function rowLine(b: BoxRow, now: number): string {
-  if (b.this_computer) return 'Projects on this computer, and agents with no other worker, run here'
+  if (b.this_computer) return 'Your projects and agents run here'
   if (!b.enrolled) return 'Not connected yet'
   const version = versionLabel(b)
   return version ? `${boxLine(b, now)} · ${version}` : boxLine(b, now)

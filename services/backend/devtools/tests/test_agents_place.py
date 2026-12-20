@@ -52,7 +52,7 @@ class NoBoxAtAll(TestCase):
         self.assertFalse(HostWork.objects.exists())
 
     def test_an_offline_box_points_at_boxes(self):
-        attach = mkproject(owner=self.user, name='P', github_repo='o/r', execution_mode='cloud')
+        attach = mkproject(owner=self.user, name='P', github_repo='o/r')
         attach_box(attach, work_kinds=['agents'], last_seen_at=None)
         with self.assertRaisesMessage(agents.Conflict, 'Workers'):
             agents_inbox.post(Source.APP, agent=self.agent, text='hi')
@@ -62,7 +62,7 @@ class NoBoxAtAll(TestCase):
 class TheBoxGetsNoKey(TestCase):
     def setUp(self):
         user = User.objects.create_user('pk', 'pk@t.com', 'pw')
-        self.project = mkproject(name='P', owner=user, github_repo='o/r', execution_mode='cloud')
+        self.project = mkproject(name='P', owner=user, github_repo='o/r')
         cred = ProjectCredential(project=self.project)
         cred.extra_provider_keys = {'openrouter': 'sk-or-real'}
         cred.save()

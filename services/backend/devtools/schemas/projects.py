@@ -45,9 +45,6 @@ class ProjectOut(Schema):
     decision_options: list[DecisionOption] = []
     # A project on this computer: the folder it works in ('' anywhere else).
     folder: str = ''
-    # Which plane executes this project's runs ('cloud' | 'local'). The desktop
-    # list-merge and the web app both read this as the plane discriminator.
-    execution_mode: str = 'cloud'
     # How the project pays for Claude: 'api_key' | 'subscription'.
     model_access: str = 'api_key'
     # Whose AI accounts it spends: 'workspace' | 'own' (`credresolve.ai_source`).
@@ -93,16 +90,11 @@ class ProjectCreate(Schema):
     # this for cloud projects (web_schemas.ProjectCreateIn) — a field the API
     # accepts must round-trip, never be silently dropped.
     provider_pin: str = ''
-    # Which plane executes this project's runs. Create-only: flipping a live project's
-    # plane is a state migration (runner provisioning, claim routing, credentials
-    # semantics), not a field write — so it is deliberately NOT on ProjectPatch.
-    # Default 'cloud' = byte-compatible for every existing client.
-    execution_mode: str = 'cloud'
-    # 'api_key' | 'subscription'. None = what the plane used to imply (local: subscription,
-    # cloud: api_key), so a client that predates the field creates the project it always did.
+    # 'api_key' | 'subscription'. None = the subscription where allowed (a personal project
+    # with a folder), else api_key.
     model_access: str | None = None
-    # Desktop profile, LOCAL project: the absolute folder on this computer to read code from
-    # (`devtools/local_box.py`). Hosted ignores it: it never stores or opens a client's path.
+    # Personal workspace: the absolute folder on this computer to read code from
+    # (`devtools/local_box.py`). A team workspace ignores it: it never opens a client's path.
     repo_path: str = ''
     # With `repo_path` only: the branch new work starts from, when the client knows better
     # than the folder. Absent, the folder is asked (`local_box.attach`). `ProjectPatch`
@@ -110,9 +102,14 @@ class ProjectCreate(Schema):
     default_branch: str | None = None
 
     @model_validator(mode='after')
-    def _cloud_requires_repo(self):
-        if not (self.github_repo or '').strip() and self.execution_mode != 'local':
-            raise ValueError('github_repo is required for cloud projects')
+    def _source_for_kind(self):
+        from ..local_box import on_this_computer
+
+        if on_this_computer():
+            if not (self.repo_path or '').strip():
+                raise ValueError('repo_path is required for a project on this computer')
+        elif not (self.github_repo or '').strip():
+            raise ValueError('github_repo is required for team projects')
         return self
 
 

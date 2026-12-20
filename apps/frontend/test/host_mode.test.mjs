@@ -1,6 +1,6 @@
 // The two hosts this SPA is served on: the hosted web (incl. the desktop app's cloud window)
-// and the desktop app on its own backend. `isAppBackendHost` is THE desktop check;
-// `isLocalProject` is the project fact; the web placeholder is `local && !desktop`.
+// and the desktop app on its own backend. `isAppBackendHost` is THE desktop check, and with it
+// the workspace's kind: the app's own backend serves a personal workspace, a server a team one.
 //
 // Run: npm test -w apps/frontend
 
@@ -25,7 +25,7 @@ const load = async (src, name, webOperator) => {
   return import(file)
 }
 
-const { isLocalProject, isLocalDesktopRunner, isDistributionOnlyHost, isWebOperatorHost,
+const { isLocalDesktopRunner, isDistributionOnlyHost, isWebOperatorHost,
   isCloudWindowHost, isAppBackendHost, isFixedUserHost } =
   await load('../src/utils/runnerStatus.ts', 'runnerStatus.mjs')
 
@@ -45,12 +45,6 @@ const withWindow = (props, fn) => {
   try { return fn() } finally { if (had) globalThis.window = prev; else delete globalThis.window }
 }
 
-test('isLocalProject is a pure project-fact', () => {
-  assert.equal(isLocalProject('local'), true)
-  assert.equal(isLocalProject('cloud'), false)
-  assert.equal(isLocalProject(undefined), false)
-})
-
 test('isAppBackendHost: the desktop app, with or without the Electron bridge', () => {
   assert.equal(isAppBackendHost(), false, 'no window at all')
   withWindow(HOSTED, () => assert.equal(isAppBackendHost(), false))
@@ -60,23 +54,19 @@ test('isAppBackendHost: the desktop app, with or without the Electron bridge', (
   withWindow(DESKTOP_BROWSER, () => assert.equal(isAppBackendHost(), true))
 })
 
-test('the web placeholder fires for a local project on the hosted web, and only there', () => {
-  const placeholder = () => isLocalProject('local') && !isAppBackendHost()
-  withWindow(HOSTED, () => assert.equal(placeholder(), true))
-  withWindow(CLOUD_WINDOW, () => assert.equal(placeholder(), true))
-  withWindow(DESKTOP, () => assert.equal(placeholder(), false))
-  withWindow(DESKTOP_BROWSER, () => assert.equal(placeholder(), false, 'placeholder must NOT fire'))
+test('the project fact is gone: where a project runs is the workspace\'s, asked of the host', () => {
+  const src = readFileSync(join(here, '../src/utils/runnerStatus.ts'), 'utf8')
+  assert.equal(src.includes('isLocalProject'), false)
+  assert.equal(src.includes('executionMode'), false)
 })
 
-test('isLocalDesktopRunner needs the real Electron bridge', () => {
-  assert.equal(isLocalDesktopRunner('local'), false, 'no window at all')
-  withWindow(HOSTED, () => assert.equal(isLocalDesktopRunner('local'), false))
-  withWindow(DESKTOP_BROWSER, () => assert.equal(isLocalDesktopRunner('local'), false))
-  withWindow(DESKTOP, () => {
-    assert.equal(isLocalDesktopRunner('local'), true)
-    assert.equal(isLocalDesktopRunner('cloud'), false)
-    assert.equal(isLocalDesktopRunner(undefined), false)
-  })
+test('isLocalDesktopRunner needs the app\'s backend AND the real Electron bridge', () => {
+  assert.equal(isLocalDesktopRunner(), false, 'no window at all')
+  withWindow(HOSTED, () => assert.equal(isLocalDesktopRunner(), false))
+  withWindow(CLOUD_WINDOW, () => assert.equal(isLocalDesktopRunner(), false))
+  withWindow(DESKTOP_BROWSER, () => assert.equal(isLocalDesktopRunner(), false))
+  withWindow({ varic: { backend: 'other' } }, () => assert.equal(isLocalDesktopRunner(), false))
+  withWindow(DESKTOP, () => assert.equal(isLocalDesktopRunner(), true))
 })
 
 // ─── the desktop-only pivot: who gets sent to the download page ─────────────────
@@ -106,7 +96,7 @@ test('a plain browser on the desktop app\'s backend is NOT distribution-only', (
 // ─── R445: the web-operator build flag ──────────────────────────────────────────
 // A self-hosted server has no desktop app in front of it, so the browser IS the operator.
 // VITE_VARIC_WEB_OPERATOR=1 at build time lifts the distribution-only gate — and nothing
-// else: it is not the desktop app, so a LOCAL project still gets the web placeholder.
+// else: it is not the desktop app.
 
 const operator = await load('../src/utils/runnerStatus.ts', 'runnerStatus.operator.mjs', '1')
 const blankArg = await load('../src/utils/runnerStatus.ts', 'runnerStatus.blank.mjs', '')
@@ -120,8 +110,7 @@ test('R445: a web-operator build is not distribution-only', () => {
 test('R445: the flag does not make the web build the desktop app', () => {
   withWindow({}, () => {
     assert.equal(operator.isAppBackendHost(), false)
-    assert.equal(operator.isLocalProject('local') && !operator.isAppBackendHost(), true, 'local placeholder still fires')
-    assert.equal(operator.isLocalDesktopRunner('local'), false)
+    assert.equal(operator.isLocalDesktopRunner(), false)
   })
 })
 
@@ -211,8 +200,7 @@ test('cloud window: the marker does NOT make the hosted page the desktop app', (
   withWindow(CLOUD_WINDOW, () => {
     assert.equal(isAppBackendHost(), false)
     assert.equal(isFixedUserHost(), false, 'sign-out stays a real act')
-    assert.equal(isLocalDesktopRunner('local'), false, 'no bridge: nothing may call window.varic')
-    assert.equal(isLocalProject('local') && !isAppBackendHost(), true, 'a project on someone\'s computer keeps the web placeholder')
+    assert.equal(isLocalDesktopRunner(), false, 'no bridge: nothing may call window.varic')
   })
 })
 

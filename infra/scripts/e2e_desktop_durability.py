@@ -94,9 +94,10 @@ def main():
         return 1
 
     tmp = os.path.realpath(tempfile.mkdtemp(prefix='varic-e2e-durability-'))
-    home, data, scratch = (os.path.join(tmp, n) for n in ('home', 'data', 'tmp'))
-    for path in (home, data, scratch):
+    home, data, scratch, repo = (os.path.join(tmp, n) for n in ('home', 'data', 'tmp', 'repo'))
+    for path in (home, data, scratch, repo):
         os.makedirs(path)
+    subprocess.run(['git', 'init', '-q', '-b', 'main', repo], check=True)
     port = base.free_port()
     origin = f'http://127.0.0.1:{port}'
     env = {
@@ -172,9 +173,7 @@ def main():
         api = desk.Api(origin)
         first, _ = boot(api)
         desk.sign_in(api, py, env)
-        s, project = api.call(
-            'POST', '/projects/', {'name': 'durable', 'github_repo': '', 'execution_mode': 'local'}
-        )
+        s, project = api.call('POST', '/projects/', {'name': 'durable', 'repo_path': repo})
         base.check('POST /projects/ -> 200', s == 200, f'{s} {project}')
         if s != 200:
             return 1

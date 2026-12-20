@@ -8,6 +8,7 @@ address per helper, and never a by-value import, so a test that patches it on
 """
 
 import secrets
+import unicodedata
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
@@ -18,7 +19,7 @@ from django.middleware.csrf import get_token
 from ninja.errors import HttpError
 
 from .. import api, setup_flag
-from ..models import EmailVerification, WorkspaceInvite
+from ..models import EmailVerification, Workspace, WorkspaceInvite
 from ..schemas import (
     CloudSessionOut,
     LoginRequest,
@@ -127,13 +128,14 @@ def cloud_session(request):
 # set — on hosted there is no such path: a real 404, and nothing in the OpenAPI schema.
 
 LOCAL_USER_EMAIL = 'local@desktop.invalid'  # `.invalid` can never be a real address
+FIRST_WORKSPACE = 'My workspace'
 
 
 def ensure_local_user():
-    """The install's one user, created on first call with a proved address and a personal
-    workspace. Idempotent; once the user exists this is one read and no write. The account
+    """The install's one user, created on first call with a proved address and its first
+    workspace, "My workspace". Idempotent; once the user exists this is one read and no write. The account
     has no usable password, so `/login/` can never open it."""
-    from .workspaces import ensure_personal_workspace
+    from .workspaces import ensure_first_workspace
 
     User = get_user_model()
     user = User.objects.filter(username=LOCAL_USER_EMAIL).first()
@@ -152,7 +154,7 @@ def ensure_local_user():
                 token=secrets.token_urlsafe(32),
                 verified_at=timezone.now(),
             )
-            ensure_personal_workspace(user)
+            ensure_first_workspace(user, name=FIRST_WORKSPACE)
     return user
 
 
@@ -216,13 +218,26 @@ def _email_bypass() -> bool:
     return bool(getattr(s, 'VARIC_DEV_EMAIL_CODE', '')) and s.DEBUG
 
 
+def _new_workspace_name(raw: str | None) -> str | None:
+    """The name sign-up gives the workspace it creates; blank is none given. Control
+    characters are refused as `bootstrap_admin` does: the name goes into mail subjects, and
+    Postgres cannot store a NUL."""
+    name = (raw or '').strip()
+    longest = Workspace._meta.get_field('name').max_length
+    if len(name) > longest:
+        raise HttpError(400, f'A workspace name is at most {longest} characters.')
+    if any(unicodedata.category(c) == 'Cc' for c in name):
+        raise HttpError(400, 'A workspace name cannot contain control characters.')
+    return name or None
+
+
 @router.post('/signup/', response={200: SignupOut, 400: None, 403: dict}, auth=None)
 def signup(request, data: SignupRequest):
     require_csrf(request)
     # Late-bound for the same reason projects.py does it: workspaces.py is a route
     # module, and api/__init__.py's tail IS the route-registration order — this module
     # is imported before it, so a top-level import would drag its routes forward.
-    from .workspaces import ensure_personal_workspace
+    from .workspaces import ensure_first_workspace
 
     email = (data.email or '').strip().lower()
     if not email or '@' not in email:
@@ -257,6 +272,7 @@ def signup(request, data: SignupRequest):
             'code': 'invite_required',
             'detail': 'This server is invite-only. Ask an admin for an invite link.',
         }
+    workspace_name = None if invite is not None else _new_workspace_name(data.workspace_name)
     User = get_user_model()
     # Email is the identity, full stop. Case-insensitive so Octocat@ and octocat@
     # are one person. A case-insensitive unique index (migration 0089) backs this up
@@ -287,7 +303,11 @@ def signup(request, data: SignupRequest):
         # before they can do anything. NOT for a redeemed invite: the invitee's home is
         # the team that invited them, and a second personal workspace would put a chooser
         # in front of the one person whose destination was never in doubt.
-        ws = None if invite is not None else ensure_personal_workspace(user)
+        ws = (
+            None
+            if invite is not None
+            else ensure_first_workspace(user, name=workspace_name, slug_from_name=True)
+        )
     # Sign them in, OUTSIDE the transaction — it writes a session, not account rows.
     # Without it the very next call — verifying the address we just mailed them about —
     # 401s, and the mandatory-session gate bounces a user who has been an account holder

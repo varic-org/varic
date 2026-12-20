@@ -14,8 +14,6 @@ reaches the real call site.
 
 from ninja.errors import HttpError
 
-from devtools import this_computer
-
 from .api_workflow_ns import aw
 from .api_workflow_schemas import SkillIn, SkillRow, TemplateRow
 from .default_skills import ensure_default_skills
@@ -96,7 +94,7 @@ def _member_skills(user):
     member = WorkspaceMembership.objects.filter(
         user=user, status=WorkspaceMembership.Status.ACTIVE
     ).values('workspace_id')
-    return Skill.objects.filter(this_computer.scope_q(), workspace_id__in=member)
+    return Skill.objects.filter(workspace_id__in=member)
 
 
 def _owned_skill(request, skill_id: int) -> Skill:
@@ -126,9 +124,7 @@ def list_skills(request, workspace_id: int | None = None, project_id: int | None
     # ensure_default_workflows on the list view) — the seed command is manual, so
     # without this a new workspace shows "No skills yet" until someone remembers it.
     ensure_default_skills(workspace, request.user)
-    return [
-        aw._skill_row(s) for s in Skill.objects.filter(this_computer.scope_q(), workspace=workspace)
-    ]
+    return [aw._skill_row(s) for s in Skill.objects.filter(workspace=workspace)]
 
 
 @router.post('/skills/', response=SkillRow)

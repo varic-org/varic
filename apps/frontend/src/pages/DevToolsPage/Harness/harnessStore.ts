@@ -1,7 +1,6 @@
 // Where the one harness picker (`HarnessSection`) reads and writes its harnesses. The default is
 // this server's own (`harnessStore`): a person's harnesses, or -- with `team` -- the workspace's
-// TEAM harnesses, made with its `workspace_id`. The desktop app's team line hands in one that
-// goes through the shell to the Varic server instead (`WorkspaceSettings/HarnessHolders`).
+// TEAM harnesses, made with its `workspace_id`.
 import { devtoolsService } from '../../../services'
 import type { Harness, HarnessInput, HarnessList } from '../../../services/devtoolsService'
 

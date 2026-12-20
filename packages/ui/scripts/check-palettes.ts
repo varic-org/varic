@@ -117,6 +117,12 @@ const cases: { label: string; token: string; palette: string; mode: string; expe
   { label: 'iris dark paints INK on accent (white would fail contrast)', token: 'fg-on-accent', palette: 'iris', mode: 'dark', expected: '#101040' },
   { label: 'iris light paints white on accent', token: 'fg-on-accent', palette: 'iris', mode: 'light', expected: '#FFFFFF' },
   { label: 'classic keeps its off-white on accent', token: 'fg-on-accent', palette: 'classic', mode: 'light', expected: '#F4F5F6' },
+  // Every filled button carries light text, dark mode included.
+  { label: 'iris dark button is the deeper indigo', token: 'button-solid', palette: 'iris', mode: 'dark', expected: '#5E5CE6' },
+  { label: 'iris dark button text is white', token: 'button-fg', palette: 'iris', mode: 'dark', expected: '#FFFFFF' },
+  { label: 'iris dark danger button is the deeper red', token: 'button-danger', palette: 'iris', mode: 'dark', expected: '#D33338' },
+  { label: 'classic dark button is the deeper green', token: 'button-solid', palette: 'classic', mode: 'dark', expected: '#3D7A58' },
+  { label: 'classic dark button text stays off-white', token: 'button-fg', palette: 'classic', mode: 'dark', expected: '#F4F5F6' },
   // The focus ring was a hard-coded green rgba; under iris it must follow the palette.
   { label: 'focus ring follows iris, not the old hard-coded green', token: 'focus-ring-alpha', palette: 'iris', mode: 'light', expected: 'rgba(94,92,230,0.32)' },
   { label: 'focus ring stays green on classic', token: 'focus-ring-alpha', palette: 'classic', mode: 'light', expected: 'rgba(78,139,110,0.35)' },
@@ -196,7 +202,7 @@ function copyOf(where: string, field: string, actual: string | undefined, token:
 // page, the server chooser, the version block, "can't reach".
 const SHELL: Record<string, string> = {
   bg: 'bg-canvas', fg: 'fg-default', muted: 'fg-muted', fill: 'bg-hover', soft: 'border-default',
-  accent: 'accent-solid', onAccent: 'fg-on-accent', danger: 'danger-solid', brand: 'brand-solid',
+  button: 'button-solid', onButton: 'button-fg', danger: 'danger-solid', brand: 'brand-solid',
 }
 for (const palette of ['iris', 'classic']) {
   for (const mode of ['light', 'dark']) {

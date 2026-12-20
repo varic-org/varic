@@ -163,31 +163,6 @@ test('the header project switcher keeps a reachable tab and drops the rest', asy
   assert.deepEqual(went, ['/devtools?project_id=2&tab=workflows', '/devtools?project_id=2', '/devtools?project_id=2'])
 })
 
-test('the app page lists the team’s agents apart from this computer’s; the cloud window links back', async () => {
-  const { AgentList } = await load(`${DIR}AgentList.tsx`)
-  const base = { agents: [], selectedId: null, loading: false, connections: false, triggers: false, triggerCount: 0,
-    triggerTotal: 0, failed: false, onConnections() {}, onTriggers() {}, onSelect() {}, onNew() {} }
-  const group = (tree, title) => [...walk(tree)].find(n => kind(n) === 'Group' && n.props.title === title)
-  const opened = []
-  const app = mount(AgentList, { ...base, own: 'computer',
-    team: { kind: 'ready', rows: [{ id: 9, name: 'Triage' }], data: null }, onTeam: id => opened.push(id) }).tree
-  assert.ok(group(app, 'Runs on this computer'), 'this computer’s group')
-  const cloud = group(app, 'Runs in the cloud')
-  assert.ok(cloud, 'a cloud group for the team’s agents')
-  const triage = [...walk(cloud)].find(n => kind(n) === 'TeamRailRow' && n.props.agent.name === 'Triage')
-  triage.props.onOpen()
-  assert.deepEqual(opened, [9])
-  const offline = mount(AgentList, { ...base, own: 'computer',
-    team: { kind: 'unavailable', text: 'Team agents appear when you’re back online.', reason: '' } }).tree
-  assert.equal(group(offline, 'Runs in the cloud').props.state.kind, 'unavailable')
-  const web = mount(AgentList, { ...base, own: 'cloud' }).tree
-  assert.equal([...walk(web)].filter(n => kind(n) === 'Group').length, 1, 'the web has only its cloud agents')
-  assert.ok(group(web, 'Runs in the cloud'))
-  assert.equal(all(web, 'MineLink').length, 0)
-  const cloudWindow = mount(AgentList, { ...base, own: 'cloud', mineLink: '/devtools?tab=agents' }).tree
-  assert.equal(all(group(cloudWindow, 'Runs on this computer'), 'MineLink')[0].props.path, '/devtools?tab=agents')
-})
-
 test('a turn’s thinking is one folded step, opened on a click', async () => {
   const { StepRow } = await load(`${DIR}StepRow.tsx`)
   const step = { id: 1, seq: 1, kind: 'thinking', name: 'assistant', payload: { text: 'Compare 9.11 and 9.9.' }, created_at: '2026-11-15T10:00:00Z' }

@@ -172,9 +172,9 @@ def _harness_config(project, override=None) -> dict | None:
     stored ones: re-pointing a slot onto Gemini, which has no reasoning ladder, must
     drop the effort rather than ship a flag the runner silently degrades."""
     providers = harness_resolve.connected_providers_for(project)
-    # The project's own, else the workspace's default on this plane (on this computer: mine,
-    # then the team's -- `harness_resolve.workspace_default`), else the vendor built-in below.
-    from ..team_pass import harness_row
+    # The project's own, else the workspace's default (`harness_resolve.workspace_default`),
+    # else the vendor built-in below.
+    from ..harness.resolve import harness_row
 
     h = override or project.harness
     base = harness_row(h) if h is not None else harness_resolve.workspace_default(project)

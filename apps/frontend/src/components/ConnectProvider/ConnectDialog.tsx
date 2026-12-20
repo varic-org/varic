@@ -7,7 +7,7 @@ import { useRef, useState } from 'react'
 import { Box, Button, ChoiceCards, Field, Flex, Modal, PasswordInput, Text } from '@varic/ui'
 import { KeyRound, Server, UserRound } from '@varic/ui/icons'
 import type { MethodKind, ProviderDef } from '../../providers/types'
-import { SIGN_IN_HELP, providerMethod } from '../../providers/registry'
+import { providerMethod } from '../../providers/registry'
 import { isAppBackendHost } from '../../utils/runnerStatus'
 import { ChatGptSignIn } from './ChatGptSignIn'
 import { ConnectForm } from './server/ConnectForm'
@@ -60,13 +60,15 @@ export function ConnectDialog({ def, lines, workspace, start, onClose, onDone }:
   const plan = def.methods.find(m => m.personal)
   const noun = server ? 'server' : 'key'
   const holder = step.who ? of(step.who).h : null
+  // Who the card says uses it, which for a new project's form is not yet where it is saved.
+  const shown = holder?.shown ?? step.who
   const asked = { who: start.who === null, how: start.how === null }
   const back = step.how && asked.how ? () => setStep({ ...step, how: null })
     : step.who && asked.who ? () => setStep({ ...step, who: null, how: null }) : null
   const title = step.replace ? (server ? `Change the ${def.label} server` : `Replace the ${def.label} key`) : `Connect ${def.label}`
   // What the holder means, said once, at reading size.
-  const whose = (who: Who) => (who === 'team' ? `Teammates and cloud agents use it. Billed to ${workspace}. Kept encrypted on the Varic server.`
-    : who === 'project' ? 'Only this project uses it.' : 'Stays on this computer. Teammates never see it.')
+  const whose = (who: Who) => (who === 'team' ? `Teammates and their agents use it. Billed to ${workspace}. Kept encrypted on the Varic server.`
+    : who === 'project' ? 'Only this project uses it.' : 'Stays on this computer.')
   const pick = (patch: Partial<ConnectStep>) => { setError(''); setValue(''); setStep({ ...step, ...patch }) }
 
   const save = async () => {
@@ -103,8 +105,7 @@ export function ConnectDialog({ def, lines, workspace, start, onClose, onDone }:
       const d = def.methods.find(x => x.kind === m)!
       const Icon = ICON[m]
       return { value: m, title: <><Icon size={16} />{d.action ?? 'Paste an API key'}</>,
-        description: d.personal ? <>Uses your plan. Only on this computer, never for the team.
-          <Text as="span" display="block" fontSize="12px" color="warning.solid">{SIGN_IN_HELP}</Text></> : 'Billed to your own account.' }
+        description: d.personal ? 'Uses the plan you already pay for. The sign-in stays on this computer.' : 'Billed to your own account.' }
     })} />
   const oneClick = step.how === 'subscription' && !pasteOnly && !!holder?.target.transport?.('subscription').start
   const keyField = (step.how === 'api_key' || (step.how === 'subscription' && !oneClick)) && holder && <Field
@@ -133,11 +134,11 @@ export function ConnectDialog({ def, lines, workspace, start, onClose, onDone }:
       onOpenChange={o => { if (!o && !busy && !saving) close() }}>
       <Modal.Header>
         <Flex align="center" gap="10px" wrap="wrap"><MarkTile id={def.id} /><Modal.Title>{title}</Modal.Title>
-          {step.who && <HolderBadge who={step.who} workspace={workspace} />}</Flex>
+          {shown && <HolderBadge who={shown} workspace={workspace} />}</Flex>
       </Modal.Header>
       <Modal.Body>
         <Box display="flex" flexDirection="column" gap="12px">
-          {step.who && step.how !== 'server' && <Text fontSize="14px">{whose(step.who)}</Text>}
+          {shown && step.how !== 'server' && <Text fontSize="14px">{whose(shown)}</Text>}
           {/* What a key of this provider is, in the registry's one line -- every provider's. */}
           {step.who && step.how === 'api_key' && <Text fontSize="12.5px" color="fg.muted">{providerMethod(def.id, 'api_key')?.blurb}</Text>}
           {team}

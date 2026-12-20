@@ -17,18 +17,14 @@ class ChatProjectRow(Schema):
     id: str
     name: str
     repo: str
-    # The Projects page's pill: 'cloud' | 'local' (`ExecutionModeBadge`).
-    mode: str = 'cloud'
     # Its box answers now; an offline one is listed, greyed, and never ticked by default.
     online: bool = True
 
 
 class ChatProjectsOut(Schema):
-    """The picker's Projects rows, and the team server's name when it did not answer ('' when
-    it did, or off the desktop) -- its cloud projects are missing from `projects` then."""
+    """The picker's Projects rows."""
 
     projects: list[ChatProjectRow]
-    unreached: str = ''
 
 
 class ConversationSummary(Schema):
@@ -54,9 +50,6 @@ class ConversationSummary(Schema):
     visibility: str = 'private'
     mine: bool = True
     author: str = ''
-    # Desktop landing chats (`chat_sync`): the hosted copy, and whether hosted is behind.
-    cloud_id: str | None = None
-    unsynced: bool = False
 
 
 class ConversationTitlePatch(Schema):
@@ -108,8 +101,6 @@ class MessageOut(Schema):
     shape_miss: dict | None = None
     # A user message whose reply the person stopped: nothing was written for it.
     stopped: bool = False
-    # The id the author's computer gave a synced landing-chat message (`chat_sync`).
-    client_id: str | None = None
 
 
 class MessageHighlightOut(Schema):

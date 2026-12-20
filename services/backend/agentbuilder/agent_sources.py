@@ -93,12 +93,12 @@ def project_sources(project, selected=None):
     """`(sources, not_reached)` — the shared resolver over this plane's rows, restricted
     to `selected` ids when the node named some. Nothing is dialled here; reachability is
     the runtime's fact and joins the list afterwards."""
-    from devtools.local_box import on_this_computer
+    from devtools.local_box import on_this_computer, plane
 
     from .mcp_oauth.refresh import fresh
 
     rows = fresh(_rows(project), selected)
-    sources, unreached = resolve_sources(rows, project.execution_mode, selected)
+    sources, unreached = resolve_sources(rows, plane(), selected)
     sources, refused = guard(sources, private_ok=on_this_computer())
     return sources, [*unreached, *refused]
 

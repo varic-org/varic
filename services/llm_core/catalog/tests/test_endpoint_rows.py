@@ -70,11 +70,8 @@ class TheRowShape(unittest.TestCase):
                 'default_reasoning_level',
                 'aliases',
                 'tier',
-                'source',
             },
         )
-        self.assertEqual(rows_from(['m'])[0]['source'], '', 'this computer’s own, unless told')
-        self.assertEqual(rows_from(['m'], source='team')[0]['source'], 'team')
 
     def test_every_unasked_field_is_empty_rather_than_guessed(self):
         """A guessed capability is a promise the box never made — the picker paints

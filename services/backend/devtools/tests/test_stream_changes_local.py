@@ -256,7 +256,7 @@ class ChangesFromTheFolder(_Folder):
 class NotHereKeepsHostedsAnswer(TestCase):
     def test_a_local_project_with_no_folder_here_is_still_told_to_connect_github(self):
         user = User.objects.create_user('twin@example.com', password='x')
-        project = mkproject(owner=user, name='Twin', execution_mode='local', github_repo='')
+        project = mkproject(owner=user, name='Twin', github_repo='')
         stream = RunSession.objects.create(
             owner=user, project=project, name='S', auto_close=False, base_branch='runner/stream-1'
         )

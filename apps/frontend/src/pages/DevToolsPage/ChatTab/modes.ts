@@ -115,7 +115,7 @@ export const GENERAL_HINT_POOL = [
   // DATA, its CONNECTED services. A draw that happened to be three code questions would
   // teach the same narrow thing the fixed three did, so the picker takes one from each.
   // the code
-  'Which roles can edit settings?',
+  'Where are the settings saved?',
   'How does authentication work here?',
   'Where is rate limiting handled?',
   'What happens when a payment fails?',

@@ -1,5 +1,4 @@
 import api from './axios'
-import { teamService } from './teamService'
 
 export * from './endpointTypes'
 import type {
@@ -7,21 +6,11 @@ import type {
 } from './endpointTypes'
 
 /** Whose server: a project's id (its own override), or a workspace's (what every project with
- *  none of its own, and work with no project, dials). `{ team }`: hosted workspace `team`'s, from
- *  the desktop app's own page, through the shell (`teamService`) -- the workspace the card drew. */
-export type TeamScope = { team: number }
-export type EndpointScope = number | { workspaceId: number } | TeamScope
-export const isTeamScope = (s: EndpointScope | null): s is TeamScope => !!s && typeof s === 'object' && 'team' in s
-
-// A team run lives on the Varic server: its id carries that and its workspace, so a poll or a
-// Stop goes there too -- `team:<workspace>:<run>`.
-const teamRun = (runId: string): { ws: number; id: string } | null => {
-  const m = /^team:(\d+):(.+)$/.exec(runId)
-  return m ? { ws: Number(m[1]), id: m[2] } : null
-}
+ *  none of its own, and work with no project, dials). */
+export type EndpointScope = number | { workspaceId: number }
 
 // `services/backend/devtools/api/endpoint.py` serves all four for every project and workspace.
-const base = (scope: Exclude<EndpointScope, TeamScope>) => (typeof scope === 'number'
+const base = (scope: EndpointScope) => (typeof scope === 'number'
   ? `/api/devtools/projects/${scope}/endpoint/`
   : `/api/devtools/workspaces/${scope.workspaceId}/endpoint/`)
 
@@ -87,45 +76,31 @@ export const runOf = (res: Partial<CheckRun>): CheckRun => ({
 
 const CHECKS = '/api/devtools/endpoint/checks/'
 
-const teamRunOf = (ws: number) => (res: Partial<CheckRun>): CheckRun => {
-  const run = runOf(res)
-  return { ...run, run_id: run.run_id && `team:${ws}:${run.run_id}` }
-}
-
 export const endpointService = {
   /** Whether this project has a server, which one, and what it serves. Never the key. */
-  get: (scope: EndpointScope): Promise<EndpointStatus> => (isTeamScope(scope) ? teamService.serverNow().then(statusOf)
-    : api.get(base(scope), { timeout: PROBE_TIMEOUT_MS }).then(r => statusOf(r.data ?? {}))),
+  get: (scope: EndpointScope): Promise<EndpointStatus> =>
+    api.get(base(scope), { timeout: PROBE_TIMEOUT_MS }).then(r => statusOf(r.data ?? {})),
 
   /** Store it. A refusal rejects with the server's own reason. */
-  save: (scope: EndpointScope, payload: EndpointIn): Promise<EndpointStatus> => (isTeamScope(scope)
-    ? teamService.saveServer(scope.team, { ...payload,
-      check_run_id: payload.check_run_id && (teamRun(payload.check_run_id)?.id ?? payload.check_run_id) }).then(statusOf)
-    : api.put(base(scope), payload, { timeout: PROBE_TIMEOUT_MS }).then(r => statusOf(r.data ?? {}))),
+  save: (scope: EndpointScope, payload: EndpointIn): Promise<EndpointStatus> =>
+    api.put(base(scope), payload, { timeout: PROBE_TIMEOUT_MS }).then(r => statusOf(r.data ?? {})),
 
   /** Take it off — address, key and discovered models together. */
-  disconnect: (scope: EndpointScope): Promise<EndpointStatus> => (isTeamScope(scope) ? teamService.removeServer(scope.team).then(statusOf)
-    : api.delete(base(scope), { timeout: PROBE_TIMEOUT_MS }).then(r => statusOf(r.data ?? {}))),
+  disconnect: (scope: EndpointScope): Promise<EndpointStatus> =>
+    api.delete(base(scope), { timeout: PROBE_TIMEOUT_MS }).then(r => statusOf(r.data ?? {})),
 
   /** Start a Test server run — for a project's or a workspace's server, or for the create
    *  wizard (`scope` null). Returns at once with the run's id; the checks run in the background. */
-  startChecks: (scope: EndpointScope | null, payload: EndpointIn, stored = false): Promise<string> => (isTeamScope(scope)
-    ? teamService.startChecks(scope.team, payload, stored).then(id => (id ? `team:${scope.team}:${id}` : ''))
-    : api.post(scope === null ? CHECKS : `${base(scope)}checks/`, { ...payload, stored })
-      .then(r => String(r.data?.run_id ?? ''))),
+  startChecks: (scope: EndpointScope | null, payload: EndpointIn, stored = false): Promise<string> =>
+    api.post(scope === null ? CHECKS : `${base(scope)}checks/`, { ...payload, stored })
+      .then(r => String(r.data?.run_id ?? '')),
 
   /** The rows that arrived after `after`, and the roll-up once the run has ended. */
-  checks: (runId: string, after: number): Promise<CheckRun> => {
-    const team = teamRun(runId)
-    return team !== null ? teamService.run(team.id, after).then(teamRunOf(team.ws))
-      : api.get(`/api/devtools/endpoint/checks/${runId}/`, { params: { after } }).then(r => runOf(r.data ?? {}))
-  },
+  checks: (runId: string, after: number): Promise<CheckRun> =>
+    api.get(`/api/devtools/endpoint/checks/${runId}/`, { params: { after } }).then(r => runOf(r.data ?? {})),
 
-  cancelChecks: (runId: string): Promise<CheckRun> => {
-    const team = teamRun(runId)
-    return team !== null ? teamService.stop(team.ws, team.id).then(teamRunOf(team.ws))
-      : api.post(`/api/devtools/endpoint/checks/${runId}/cancel/`).then(r => runOf(r.data ?? {}))
-  },
+  cancelChecks: (runId: string): Promise<CheckRun> =>
+    api.post(`/api/devtools/endpoint/checks/${runId}/cancel/`).then(r => runOf(r.data ?? {})),
 
   checksCatalog: (): Promise<CheckInfo[]> =>
     api.get('/api/devtools/endpoint/checks/catalog/').then(r => r.data?.checks ?? []),

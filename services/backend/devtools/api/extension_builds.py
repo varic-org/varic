@@ -26,7 +26,7 @@ from ..extension import ingest as extension_ingest
 from ..extension import tasks as extension_tasks
 from ..extension.auth import ExtensionTokenAuth, resolve_origin
 from ..extension.trace import trace
-from ..models import ExtensionBuild, Project, RunnerToken
+from ..models import ExtensionBuild, Project
 from ..schemas import ExtensionBuildAcceptedOut, ExtensionBuildStatusOut
 
 router = api.router
@@ -45,8 +45,7 @@ logger = logging.getLogger('varic.devtools')
 # a worker that died, and is reclaimed rather than parking the build forever.
 ENQUEUE_LEASE = timedelta(minutes=5)
 
-# How stale a local project's runner check-in may be before the 202 carries a
-# runner_offline warning. Liveness is RunnerToken.last_seen_at, stamped by
+# How stale a project's runner check-in may be before it reads as gone. Liveness is RunnerToken.last_seen_at, stamped by
 # RunnerTokenAuth with 5-minute coarsening — so 10 minutes means "missed two polls",
 # not "one coarsened write behind".
 RUNNER_OFFLINE_AFTER = timedelta(minutes=10)
@@ -96,30 +95,6 @@ def _assert_extension_run_allowed(project) -> None:
             'as a pull request. Add an `origin` remote to the project folder — the '
             'desktop app connects it automatically — then press Build again.',
         )
-
-
-def _runner_offline_warning(project) -> dict | None:
-    """A WARNING, never a reject: a local project whose runner has not checked in
-    recently still gets its 202 — the build is queued and starts whenever varic-runner
-    comes back (the 24h reaper is the backstop) — but the designer deserves to know NOW
-    rather than after a day of silence. Cloud projects never warn here: their box's
-    liveness is the box's business, not this token stamp's."""
-    if project.execution_mode != Project.ExecutionMode.LOCAL:
-        return None
-    token = RunnerToken.objects.filter(project=project).first()
-    if (
-        token is not None
-        and token.last_seen_at is not None
-        and token.last_seen_at >= timezone.now() - RUNNER_OFFLINE_AFTER
-    ):
-        return None
-    return {
-        'code': 'runner_offline',
-        'detail': (
-            'This project runs on your own machine and its runner has not checked in '
-            'recently. The build is queued and will start when varic-runner is running.'
-        ),
-    }
 
 
 def _accepted(build) -> tuple[int, ExtensionBuildAcceptedOut]:
@@ -183,7 +158,6 @@ def submit_extension_build(request):
         'ingest.resolved',
         build=packet.get('build_id'),
         project=project.id,
-        plane=project.execution_mode,
         repo=project.github_repo or '(none)',
     )
 
@@ -214,14 +188,6 @@ def submit_extension_build(request):
         return _accepted(existing)
 
     _assert_extension_run_allowed(project)
-
-    offline = _runner_offline_warning(project)
-    if offline is not None:
-        # FIRST, before the row is created: persisted with the rest (so "why did my
-        # build warn?" stays answerable), and at index 0 because the panel renders
-        # only warnings[0]'s detail in full — "your runner is off" must outrank a
-        # project_hint mismatch without an extension release.
-        warnings.insert(0, offline)
 
     routes = extension_ingest.split_routes(packet)
     if len(routes) > extension_ingest.MAX_ROUTES:
@@ -366,7 +332,6 @@ def get_extension_build(request, build_id: str):
         skipped=did['skipped'],
         pr_url=did['pr_url'],
         marks=extension_verdicts.marks_for_status(build),
-        local=build.project.execution_mode == 'local',
     )
 
 

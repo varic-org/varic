@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from ninja.errors import HttpError
 
-from .. import api, runner_tokens, team_databases, team_github
+from .. import api, local_box, runner_tokens
 from ..harness import scope
 from ..models import (
     RunnerToken,
@@ -93,7 +93,7 @@ PUBLIC_EMAIL_DOMAINS = frozenset(
 
 
 WORKSPACE_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$')
-# The auto-create NAMESPACE, exactly: `ws-{user.id}` (ensure_personal_workspace, below)
+# The auto-create NAMESPACE, exactly: `ws-{user.id}` (ensure_first_workspace, below)
 # and user ids are integers. The guard used to be `startswith('ws-')`, which is far wider
 # than the thing it protects — "ws-team" can never collide with "ws-42" — and that width
 # was the bug: a NAME like "WS Team" slugifies into the prefix, so the slugifier had to
@@ -101,7 +101,7 @@ WORKSPACE_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$')
 # -> "co") or land the uniquifier back inside it ("ws" -> "ws-2"). Matching the real shape
 # instead means nothing has to be stripped and those names simply create.
 #
-# The real shape is THREE slugs, not one: ensure_personal_workspace uniquifies past a
+# The real shape is THREE slugs, not one: ensure_first_workspace uniquifies past a
 # squat with `secrets.token_hex(2)` and `token_hex(3)`, so `ws-42-1a2b` and `ws-42-1a2b3c`
 # are just as much ours as `ws-42` — and until this alternation they were mintable by a
 # stranger through POST /workspaces/, protected only by hex unguessability. The suffix
@@ -149,15 +149,17 @@ def is_public_domain(domain: str) -> bool:
     return not domain or domain in PUBLIC_EMAIL_DOMAINS
 
 
+def _slug_base(name: str) -> str:
+    """The address `name` asks for, or '' when it holds no letter or digit an address can.
+    Padded to the 3-character floor; not checked for reserved or taken."""
+    base = re.sub(r'[^a-z0-9]+', '-', (name or '').lower()).strip('-')[:32].rstrip('-')
+    return f'{base}-workspace' if 0 < len(base) < 3 else base
+
+
 def _slugify_workspace(name: str) -> str:
-    base = ''.join(c if c.isalnum() else '-' for c in (name or '').lower())
-    base = '-'.join(filter(None, base.split('-')))[:32] or 'workspace'
     # A slug this function GENERATED must never be refused downstream — the user typed a
-    # name, not a slug, so a 400 about slug rules names something they never chose. Two
-    # ways that could happen, both closed here: a base under the regex's 3-char floor, and
-    # a candidate inside the `ws-<id>` namespace.
-    if len(base) < 3:
-        base = f'{base}-workspace'
+    # name, not a slug, so a 400 about slug rules names something they never chose.
+    base = _slug_base(name) or 'workspace'
     slug, n = base, 2
     while (
         _WS_NAMESPACE_RE.match(slug)
@@ -199,9 +201,7 @@ def list_workspaces(request):
     ):
         implicit = api._implicit_membership(request.user)
         active_id = implicit.workspace_id if implicit else None
-    ids = [m.workspace_id for m in rows]
-    revs, db_revs = team_github.revs(ids), team_databases.revs(ids)
-    return [api._membership_out(m, active_id, revs, db_revs) for m in rows]
+    return [api._membership_out(m, active_id) for m in rows]
 
 
 def create_workspace_with_owner(
@@ -219,7 +219,7 @@ def create_workspace_with_owner(
     twins-always auto-create in create_project. Raises IntegrityError on a slug
     collision — the CALLER decides what that means (409 for an explicit create,
     retry-fetch for the auto-create, which must never 409 out of POST /projects/).
-    `claim_domain=False` is the auto-create default: a surprise personal workspace
+    `claim_domain=False` is the auto-create default: a surprise first workspace
     must never squat the company domain.
     """
     with transaction.atomic():
@@ -246,21 +246,34 @@ def create_workspace_with_owner(
                     domain=domain,
                     defaults={'verification_token': secrets.token_hex(16)},
                 )
+        if local_box.on_this_computer():
+            _add_general(user, ws)
     return ws, m
 
 
-def ensure_personal_workspace(user, *, name: str | None = None):
+def _add_general(user, ws):
+    """The ready-to-chat agent every personal workspace starts with; deleting it is respected."""
+    from .. import agents
+    from ..models import Agent
+
+    agents.create(user, ws, template=Agent.GENERAL, data={'name': 'General', 'instructions':
+                  'You are a helpful assistant. Answer questions, and read files when that helps.'})  # fmt: skip
+
+
+def ensure_first_workspace(user, *, name: str | None = None, slug_from_name: bool = False):
     """The workspace every account owns from its first request. Idempotent.
 
     `name` names it only when this call creates it (the self-host installer's first
     workspace, bootstrap_admin); an existing one is never renamed.
 
     Signup mints one (unless an invitation was redeemed — the invitee's home is the
-    team they joined), and a project create with no workspace falls back to it, so
-    nobody is ever asked to create-or-join before they can do anything.
+    workspace they joined), the desktop's one user gets "My workspace", and a project
+    create with no workspace falls back to it, so nobody is ever asked to create-or-join
+    before they can do anything.
 
     Slug `ws-{user.id}`: always satisfies WORKSPACE_SLUG_RE, which an email
-    local-part often does not. Name from the local-part (migration-0079 precedent).
+    local-part often does not. `slug_from_name` tries the name's own address first; taken,
+    reserved or empty falls back. Name from the local-part (migration-0079 precedent).
     Invite-only, undiscoverable and NO domain claim — a workspace the user never
     asked for must never squat the company domain.
 
@@ -277,7 +290,7 @@ def ensure_personal_workspace(user, *, name: str | None = None):
     # or the two disagree about what the namespace is. A bare startswith(f'{base}-')
     # accepts `ws-42-team` — a slug _WS_NAMESPACE_RE does NOT reserve, so a stranger
     # can mint it through POST /workspaces/. Make user 42 an ACTIVE member of it and
-    # this function would hand back the stranger's workspace as their personal one.
+    # this function would hand back the stranger's workspace as their first one.
     # The DB does the cheap prefix narrowing; the regex decides.
     candidates = mine.filter(Q(workspace__slug=base) | Q(workspace__slug__startswith=f'{base}-'))
     m = next(
@@ -289,10 +302,20 @@ def ensure_personal_workspace(user, *, name: str | None = None):
         ),
         None,
     )
+    # A first workspace addressed by its name is known by who made it and owns it.
+    m = m or (
+        mine.filter(role=WorkspaceMembership.Role.OWNER, workspace__created_by=user)
+        .order_by('created_at', 'workspace_id')
+        .first()
+    )
     if m is not None:
         return m.workspace
+    slugs = [base, f'{base}-{secrets.token_hex(2)}', f'{base}-{secrets.token_hex(3)}']
+    named = _slug_base(name) if slug_from_name else ''
+    if named and named not in RESERVED_SLUGS and not _WS_NAMESPACE_RE.match(named):
+        slugs.insert(0, named)
     local_part = (user.email or '').split('@')[0].strip() or user.username
-    for slug in (base, f'{base}-{secrets.token_hex(2)}', f'{base}-{secrets.token_hex(3)}'):
+    for slug in slugs:
         try:
             ws, _ = create_workspace_with_owner(
                 user, name or f"{local_part}'s workspace", slug, claim_domain=False
@@ -302,7 +325,7 @@ def ensure_personal_workspace(user, *, name: str | None = None):
             m = mine.first()
             if m is not None:
                 return m.workspace  # our own race's winner — adopt it
-            # Foreign squat on this slug — uniquify on the next pass.
+            # Someone else's slug — the next one.
     raise HttpError(403, 'You are not in a workspace yet.')
 
 
@@ -319,11 +342,11 @@ def create_workspace(request, data: WorkspaceCreate):
     if _WS_NAMESPACE_RE.match(slug):
         # The auto-create NAMESPACE (ws-{user.id}, twins-always D3). Exact-match
         # RESERVED_SLUGS cannot guard a family, and a squatted slug used to silently
-        # block that user's personal workspace forever. Scoped to `ws-<digits>` — the
+        # block that user's first workspace forever. Scoped to `ws-<digits>` — the
         # shape the auto-create actually mints — so an ordinary name like "WS Team"
         # is not collateral.
         raise HttpError(
-            400, 'Slugs like "ws-42" are reserved for personal workspaces. Try another.'
+            400, 'Slugs like "ws-42" are reserved for workspaces Varic makes. Try another.'
         )
     domain = email_domain(request.user.email)
     # Discoverability on a public domain would let anyone with a gmail address find
@@ -342,7 +365,7 @@ def create_workspace(request, data: WorkspaceCreate):
         )
     except IntegrityError:
         raise HttpError(409, f'"{slug}" is taken. Try another.')
-    request.session['active_workspace_id'] = ws.id
+    api.open_workspace(request, ws.id)
     m.workspace = ws
     return api._membership_out(m, ws.id)
 
@@ -363,7 +386,7 @@ def activate_workspace(request, workspace_id: int):
     )
     if m is None:
         raise HttpError(403, 'You are not a member of that workspace.')
-    request.session['active_workspace_id'] = workspace_id
+    api.open_workspace(request, workspace_id)
     return api._membership_out(m, workspace_id)
 
 

@@ -55,8 +55,9 @@ const RUN = fs.realpathSync(fs.mkdtempSync(path.join(smokeRoot, 'run-')));
 const dirs = Object.fromEntries(['home', 'tmp', 'bin', 'repo'].map((n) => [n, path.join(RUN, n)]));
 if (RESOURCES) dirs.bin = packagedLayout.bin; // where a packaged app looks for `claude`
 for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
-const APP_DIR = path.join(RUN, packagedLayout.appDirName || 'varic-desktop-dev-backend-s-000000000000');
-fs.mkdirSync(APP_DIR);
+const BASE_DIR = path.join(RUN, packagedLayout.baseName || 'varic-desktop-dev-backend');
+const [APP_DIR, DATA_DIR] = [`${BASE_DIR}-s-000000000000`, require('../lib/devdata').personalDir(BASE_DIR)];
+for (const d of [APP_DIR, DATA_DIR]) fs.mkdirSync(d, { recursive: true });
 const TAG = `-smoke-${process.pid}`;
 const SAW = path.join(RUN, 'worker_saw.txt');
 
@@ -135,7 +136,7 @@ function recordingSpawn(command, args, opts) {
 function makeApp({ signInToken = null, holdPort = false } = {}) {
   const app = { win: kit.fakeWin(), supervisor: null, runtime: { port: null, token: null, baseUrl: null }, hostToken: null, logs: [], held: null };
   const ctx = {
-    appRoot: DESKTOP, appDir: APP_DIR, uiCacheDir: path.join(APP_DIR, 'ui'), packaged: !!RESOURCES,
+    appRoot: DESKTOP, appDir: APP_DIR, dataDir: DATA_DIR, uiCacheDir: path.join(APP_DIR, 'ui'), packaged: !!RESOURCES,
     apiUrl: 'https://hosted.example.test', appVersion: '0.0.0-smoke', voiceToken: VOICE, voiceTokenOrigin: 'https://hosted.example.test',
     safeStorage,
     log: (entry) => app.logs.push(String(entry.line)),
@@ -238,7 +239,7 @@ function checkBox(app, label) {
   check(`${label}: its env is exactly the allowlist, with a token that is not the app's`,
     JSON.stringify(Object.keys(agent.env).sort()) === JSON.stringify(BOX_ENV) && !!agent.env.VARIC_HOST_TOKEN
     && agent.env.VARIC_HOST_TOKEN !== app.hostToken && !JSON.stringify(agent.env).includes(CANARY)
-    && agent.env.VARIC_URL === app.runtime.baseUrl && agent.env.VARIC_WORKSPACE_ROOT === path.join(APP_DIR, 'box'),
+    && agent.env.VARIC_URL === app.runtime.baseUrl && agent.env.VARIC_WORKSPACE_ROOT === path.join(DATA_DIR, 'box', keys[0].slice('box:'.length)),
     Object.keys(agent.env).sort().join(' '));
   const said = app.logs.filter((l) => l.startsWith(`[${keys[0]}]`)).join('\n');
   check(`${label}: it was not refused, and its token is in no log line`, !/refused|Traceback/.test(said) && !app.logs.join('\n').includes(agent.env.VARIC_HOST_TOKEN), said);
@@ -319,8 +320,8 @@ async function journey() {
   check('env: no canary from this process reached the server or migrate',
     spawned.filter((s) => !s.args.includes('runner.main')).every((s) => !JSON.stringify(s.env).includes(CANARY)));
   check('secret: backend-install.enc is 0600 and does not contain the secret',
-    (fs.statSync(secretPath(APP_DIR)).mode & 0o777) === 0o600 && !fs.readFileSync(secretPath(APP_DIR), 'utf8').includes(server.env.VARIC_INSTALL_SECRET));
-  check('data: the database is under <appDir>/backend', fs.existsSync(path.join(APP_DIR, 'backend', 'varic.sqlite3')));
+    (fs.statSync(secretPath(DATA_DIR)).mode & 0o777) === 0o600 && !fs.readFileSync(secretPath(DATA_DIR), 'utf8').includes(server.env.VARIC_INSTALL_SECRET));
+  check('data: the database is under <personal dir>/backend', fs.existsSync(path.join(DATA_DIR, 'backend', 'varic.sqlite3')));
 
   console.log('\n== add-project (the IPC body), then a ticket the way the UI queues it ==');
   await app.afterStart;
@@ -340,7 +341,7 @@ async function journey() {
   const boxToken = checkBox(app, '4. the first project');
   const creds = await call('GET', `/projects/${pid}/credentials/`);
   check('4. the token was stored by the server (subscription_set), and nothing was sealed per project',
-    creds.status === 200 && creds.data.subscription_set === true && fs.readdirSync(APP_DIR).filter((n) => /\.\d+\.enc$/.test(n)).length === 0);
+    creds.status === 200 && creds.data.subscription_set === true && fs.readdirSync(DATA_DIR).filter((n) => /\.\d+\.enc$/.test(n)).length === 0);
 
   const made = await call('POST', `/tickets/?project_id=${pid}`, {
     type: 'feature', prerequisites: [], what_to_do: 'add a hello file', acceptance_criteria: ['HELLO_E2E.txt exists'], notes: '',
@@ -375,7 +376,7 @@ async function journey() {
 
   console.log('\n== start again on the same data: same secret, runner from the server\'s list ==');
   const firstSecret = server.env.VARIC_INSTALL_SECRET;
-  const sealedBefore = fs.readFileSync(secretPath(APP_DIR), 'utf8');
+  const sealedBefore = fs.readFileSync(secretPath(DATA_DIR), 'utf8');
   spawned.length = 0;
   const again = makeApp();
   const restarted = await again.startServices();
@@ -385,7 +386,7 @@ async function journey() {
   await again.afterStart;
   const server2 = spawned.find((s) => s.args.includes('gunicorn'));
   check('7. the install secret is the same one, and its file was not rewritten',
-    server2.env.VARIC_INSTALL_SECRET === firstSecret && fs.readFileSync(secretPath(APP_DIR), 'utf8') === sealedBefore);
+    server2.env.VARIC_INSTALL_SECRET === firstSecret && fs.readFileSync(secretPath(DATA_DIR), 'utf8') === sealedBefore);
   check('7. a new host token and a new port', again.hostToken !== app.hostToken && again.win.loads[again.win.loads.length - 1] === `${again.runtime.baseUrl}/`);
   const runner2 = again.supervisor.snapshot().runners[pid];
   check('7. the project\'s runner was started from the host route', !!runner2 && runner2.status === 'up', JSON.stringify(again.supervisor.snapshot()));
@@ -459,7 +460,7 @@ async function failPort() {
 
 async function main() {
   console.log(`smoke: run dir ${RUN}${FAIL_MODE ? `   (--fail=${FAIL_MODE})` : ''}`);
-  check('isolation: HOME and the app dir are inside the run dir', os.homedir() === dirs.home && APP_DIR.startsWith(RUN + path.sep));
+  check('isolation: HOME and the app dir are inside the run dir', os.homedir() === dirs.home && APP_DIR.startsWith(RUN + path.sep) && DATA_DIR.startsWith(RUN + path.sep));
   // Node exits quietly when nothing is pending but a promise; the teardown below must run.
   const keepAlive = setInterval(() => {}, 1000);
   try {
@@ -468,7 +469,7 @@ async function main() {
     else if (FAIL_MODE === 'token') await failToken();
     else if (FAIL_MODE === 'second') await failSecond();
     else if (FAIL_MODE === 'port') await failPort();
-    else if (FAIL_MODE === 'newer') await install.failNewer({ makeApp, check, spawned, python, appDir: APP_DIR, shown });
+    else if (FAIL_MODE === 'newer') await install.failNewer({ makeApp, check, spawned, python, dataDir: DATA_DIR, shown });
     else await journey();
   } catch (e) {
     check('the smoke ran to the end', false, e && e.stack);

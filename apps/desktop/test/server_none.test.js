@@ -39,15 +39,14 @@ function deps(t, { dir = base(t), response = 1 } = {}) {
   };
 }
 
-test('nothing stored and no default: no server, not locked, no error, no feed', (t) => {
+test('nothing stored and no default: no server, not locked, no error, its own app updates', (t) => {
   const row = server.resolve({ baseDir: base(t), fallback: PROD });
   assert.deepEqual([row.origin, row.apiUrl, row.host, row.locked, row.via, row.isDefault, row.defaultOrigin], [null, null, '', false, 'none', false, null]);
   assert.equal(row.error, undefined);
   assert.equal(row.uiManifestUrl, null);
-  assert.equal(row.shellManifestUrl, null);
   assert.equal(row.releasesBase, 'https://varic.example/desktop', 'the build feed, for the version block');
   assert.equal(server.needsServer(row), true);
-  assert.equal(server.shellFeed(row, null), null, 'no server: no self-update');
+  assert.equal(server.shellFeed(row, null), 'https://varic.example/desktop/shell-manifest.json', 'Local alone still updates');
   assert.deepEqual(server.describe(row), { origin: null, host: '', locked: false });
   for (const key of ['isCloud', 'cloudOrigin']) assert.ok(!(key in row), key);
 });

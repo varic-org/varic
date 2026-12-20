@@ -173,7 +173,7 @@ test('the chat keeps its pick per project and re-checks it against what this pro
   assert.match(state, /const selectedModel = pick\.scope === scope \? pickFor\(pick, projectId\) : readPick\(scope\)/)
   assert.match(state, /setPick\(\{ projectId, scope, model, dropped: '' \}\)/)
   const models = read('../src/pages/DevToolsPage/ChatTab/modelState.ts')
-  assert.match(models, /validPick\(selectedModel, catalog, \{ connectedProviders: sendable, runnableRuntimes: servedRuntimes \}\)/)
+  assert.match(models, /validPick\(selectedModel, catalog, \{ connectedProviders, runnableRuntimes: servedRuntimes \}\)/)
 })
 
 test('the picker disables Project default on the same answer, with the Connect in its pane', () => {

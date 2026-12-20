@@ -28,7 +28,7 @@ from django.utils import timezone
 from core.dblock import xact_lock
 from setup_core import transcript
 
-from . import host_work_gate, local_box, this_computer
+from . import host_work_gate, local_box
 from .execution import PROJECTLESS
 from .host_work_words import (  # noqa: F401 -- re-exported: call sites name `host_work`
     BOX_REMOVED,
@@ -283,8 +283,6 @@ def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
             candidates = candidates.exclude(project__isnull=True)
         for work in candidates:
             if work.kind in HOUSEKEEPING and _housekeeping_running(work):
-                continue
-            if not this_computer.may_run_work(work):  # a workspace left here waits, unclaimed
                 continue
             quick = work.kind in HOUSEKEEPING or work.kind == HostWork.Kind.CHECK
             missing = '' if quick else host_work_gate.credential_missing(work)

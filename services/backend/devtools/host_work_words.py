@@ -30,14 +30,6 @@ NO_CREDENTIAL = (
 )
 
 
-def team_offline(workspace: str) -> str:
-    """Desktop work that would spend the hosted workspace's team key while it is out of reach."""
-    return (
-        f"Needs {workspace}'s team key — Varic can't reach your server right now. It starts on "
-        "its own when you're back online."
-    )
-
-
 BOX_REMOVED = 'The worker this was for was removed, so it was not done.'
 
 

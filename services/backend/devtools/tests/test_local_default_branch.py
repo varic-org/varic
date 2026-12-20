@@ -58,7 +58,6 @@ class _Folder(TestCase):
     def create(self, path, **fields):
         body = {
             'name': 'Mine',
-            'execution_mode': 'local',
             'rulebook_enabled': False,
             'repo_path': str(path),
             'harness_id': 'claude',
@@ -148,8 +147,8 @@ class TheFoldersDefaultBranchIsRecorded(_Folder):
 
 class HostedNeverAsksAFolder(_Folder):
     def test_a_local_project_is_refused_and_the_path_is_not_opened(self):
-        body = {'name': 'Mine', 'execution_mode': 'local', 'repo_path': str(self.repo('master'))}
+        body = {'name': 'Mine', 'repo_path': str(self.repo('master'))}
         with patch('devtools.box_rpc.call', side_effect=AssertionError('hosted asked a folder')):
             res = self.client.post('/api/devtools/projects/', body, content_type='application/json')
-        self.assertEqual(res.status_code, 400, res.content)
+        self.assertEqual(res.status_code, 422, res.content)
         self.assertFalse(Project.objects.exists())

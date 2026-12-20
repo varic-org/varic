@@ -69,7 +69,7 @@ def _scan_pending(project) -> bool:
     """`/runner/next-scan/`'s refusals, in its order."""
     from . import api
 
-    if project.execution_mode == project.ExecutionMode.LOCAL or not project.rulebook_enabled:
+    if not project.rulebook_enabled:
         return False
     rulebook = ProjectRulebook.objects.filter(project=project).first()
     if rulebook is None or rulebook.scan_state != 'pending':

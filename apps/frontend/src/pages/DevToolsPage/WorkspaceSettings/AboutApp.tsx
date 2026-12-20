@@ -10,7 +10,7 @@ import { useAppVersion } from '../../../hooks/useAppVersion'
 import { useServerVersion } from '../../../hooks/useServerVersion'
 import { InfoRow } from '../TeamTab/InfoRow'
 import { forgettable, lastUsed, serverLabel, type ServerVersion, type ShellServer, type ShellServerRow } from '../../../utils/serverLabel'
-import { devtoolsService, type ServerNetwork } from '../../../services/devtoolsService'
+import { devtoolsService } from '../../../services/devtoolsService'
 import { versionService } from '../../../services/versionService'
 import { extractError } from '../../../utils/apiError'
 import { failedState, type NetworkState } from './networkState'
@@ -27,21 +27,12 @@ function versionValue(v: ServerVersion | null): ReactNode {
 
 const READ_FAILED = "Couldn't read this server's network settings."
 
-/** The app page asks the shell (a non-admin's or an older shell's answer has no data: hidden);
- *  the web asks this server. */
+/** A server's network settings, for its admins. This computer has none. */
 function useServerNetwork(app: boolean, workspaceId: number | null): [NetworkState, () => void] {
   const [state, setState] = useState<NetworkState>({ kind: 'loading' })
   const load = useCallback(() => {
     setState({ kind: 'loading' })
-    const read = window.varic?.cloudRead
-    if (app) {
-      if (!read) { setState({ kind: 'hidden' }); return }
-      read('serverNetwork').then(
-        a => setState(a.data ? { kind: 'ready', data: a.data as ServerNetwork } : { kind: 'hidden' }),
-        () => setState({ kind: 'hidden' }))
-      return
-    }
-    if (workspaceId === null) { setState({ kind: 'hidden' }); return }
+    if (app || workspaceId === null) { setState({ kind: 'hidden' }); return }
     devtoolsService.serverNetwork(workspaceId)
       .then(data => setState({ kind: 'ready', data }))
       .catch(e => setState(failedState((e as { response?: { status?: number } })?.response?.status, extractError(e, READ_FAILED))))

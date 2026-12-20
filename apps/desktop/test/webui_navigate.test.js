@@ -48,8 +48,8 @@ test('a deep link is a full page LOAD, which is what makes the surface refetch',
 
 test('the destination is joined to the WINDOW\'s origin, so a link cannot redirect the app', () => {
   const { ctx, loaded } = ctxWith('http://127.0.0.1:8765/devtools');
-  navigateInApp(ctx, '/devtools/projects?tab=integrations&section=github&twin=7');
-  assert.equal(loaded[0], 'http://127.0.0.1:8765/devtools/projects?tab=integrations&section=github&twin=7');
+  navigateInApp(ctx, '/devtools/projects?tab=integrations&section=github');
+  assert.equal(loaded[0], 'http://127.0.0.1:8765/devtools/projects?tab=integrations&section=github');
 });
 
 test('nothing loaded yet answers false — the caller parks the link instead of losing it', () => {
@@ -85,9 +85,9 @@ test('a bare open with nothing loaded yet still parks, exactly as any other link
 test('a destination is a real load even when the window is already sitting on it', () => {
   // The guard is for "bring the app up", NOT for "we are already there". An arrival is what
   // makes the Integrations row re-read its grant, and it has to happen on the second press too.
-  const here = 'http://127.0.0.1:8765/devtools/projects?tab=integrations&section=github&twin=7';
+  const here = 'http://127.0.0.1:8765/devtools/projects?tab=integrations&section=github';
   const { ctx, loaded } = ctxWith(here);
-  assert.equal(navigateInApp(ctx, '/devtools/projects?tab=integrations&section=github&twin=7'), true);
+  assert.equal(navigateInApp(ctx, '/devtools/projects?tab=integrations&section=github'), true);
   assert.deepEqual(loaded, [here]);
 });
 

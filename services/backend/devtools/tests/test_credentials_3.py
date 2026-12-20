@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase, tag
+from django.test import TestCase, override_settings, tag
 
 from credentials_core import VALIDATED_AT, VALIDATION_ERROR
 
@@ -12,6 +12,7 @@ from ..models import Project, ProjectCredential
 
 
 @tag('desktop')
+@override_settings(BOX_RPC_TRANSPORT='redis')
 class CreateProjectCredentialTest(TestCase):
     """M0: create_project validates stored credentials AFTER commit, reusing
     _revalidate_credential. Contract: validation only FLAGS status — it must

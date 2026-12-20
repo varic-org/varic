@@ -1,14 +1,14 @@
-"""Creating a local project on the desktop profile tells Varic which folder to read.
+"""Creating a project in a personal workspace tells Varic which folder to read.
 
-`POST /projects/` with `execution_mode='local'` and a `repo_path`:
+`POST /projects/` with a `repo_path`:
 
   * desktop (`BOX_RPC_TRANSPORT='inproc'`): the project is pointed at "This computer" and chat
-    reads that folder; a path that is relative, missing or not a git repository is a 422 and
-    no project is left behind;
+    reads that folder; a path that is relative, missing or not a git repository, or none at
+    all, is a 422 and no project is left behind;
   * "This computer" is marked by a column and is never a workspace's default box, never
     handed an install command, and never a move's source or target;
-  * hosted: a local project is refused (it lives on the desktop app) and the path is never
-    opened, so the answer is the same whether or not that folder exists on the server.
+  * a team server: a create with no repository is refused and the path is never opened, so
+    the answer is the same whether or not that folder exists on the server.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_local_box
@@ -24,6 +24,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
 from .. import box_code, boxes, local_box
+from ..factories import mkproject
 from ..models import BoxInstallToken, HostWork, Project, WorkerHost, WorkerHostProject, Workspace
 from .test_box_inproc import _git
 
@@ -49,7 +50,6 @@ class _Create(TestCase):
     def create(self, **fields):
         body = {
             'name': 'Mine',
-            'execution_mode': 'local',
             'rulebook_enabled': False,
             'harness_id': 'claude',
             **fields,
@@ -74,7 +74,6 @@ class OnTheDesktop(_Create):
         self.assertFalse(HostWork.objects.filter(project=project).exists())
         ws = Workspace.objects.get(pk=project.workspace_id)
         self.assertEqual((ws.runs_on, ws.default_box_id), (Workspace.RunsOn.FLEET, None))
-        self.assertEqual(res_mode(project), 'local')
 
     def test_a_path_that_cannot_be_read_is_refused_and_nothing_is_created(self):
         plain = Path(self.tmp, 'plain')
@@ -83,7 +82,9 @@ class OnTheDesktop(_Create):
             res = self.create(repo_path=path)
             self.assertEqual(res.status_code, 422, (path, res.content))
         self.assertFalse(Project.objects.exists())
-        self.assertFalse(WorkerHost.objects.exists())
+        # The workspace's own "This computer" comes with the workspace (its General agent).
+        self.assertFalse(WorkerHostProject.objects.exists())
+        self.assertFalse(WorkerHost.objects.exclude(this_computer=True).exists())
 
     def test_a_folder_the_runner_would_not_start_on_is_refused_with_what_to_pick(self):
         # The runner starts only where `.git` is a folder holding a repository. A linked
@@ -102,17 +103,10 @@ class OnTheDesktop(_Create):
         self.assertIn('Pick the repository’s main folder instead', res_detail(self, linked))
         self.assertFalse(Project.objects.exists())
 
-    def test_no_path_is_a_project_with_no_box(self):
-        project = Project.objects.get(pk=self.create().json()['id'])
-        self.assertIsNone(project.box_id)
-        self.assertIsInstance(box_code.reader_for(project), box_code.NoBoxCodeReader)
-
-    def test_a_cloud_project_is_never_pointed_at_a_folder(self):
-        res = self.create(
-            execution_mode='cloud', github_repo='https://github.com/o/r', repo_path=str(self.repo)
-        )
-        self.assertEqual(res.status_code, 200, res.content)
-        self.assertFalse(WorkerHostProject.objects.exclude(repo_path='').exists())
+    def test_no_path_is_refused(self):
+        res = self.create()
+        self.assertEqual(res.status_code, 422, res.content)
+        self.assertFalse(Project.objects.exists())
 
 
 @tag('desktop')
@@ -135,20 +129,6 @@ class ThisComputerIsNotAServer(_Create):
         )
         self.assertEqual(again.box_id, self.here.id)
         self.assertEqual(WorkerHost.objects.filter(this_computer=True).count(), 1)
-
-    def test_a_cloud_project_gets_a_server_box_never_this_computer(self):
-        res = self.create(
-            name='Cloud', execution_mode='cloud', github_repo='https://github.com/o/r'
-        )
-        self.assertEqual(res.status_code, 200, res.content)
-        cloud = Project.objects.get(pk=res.json()['id'])
-        self.assertNotEqual(cloud.box_id, self.here.id)
-        self.assertFalse(cloud.box.this_computer)
-        self.ws.refresh_from_db()
-        self.assertIsNone(
-            self.ws.default_box_id, 'its box is no default until a server connects it'
-        )
-        self.assertFalse(HostWork.objects.filter(pinned_to=self.here).exists())
 
     def test_it_is_not_picked_when_the_default_goes_away(self):
         server = boxes.create_box(self.ws)
@@ -173,11 +153,8 @@ class ThisComputerIsNotAServer(_Create):
 
     def test_a_local_project_cannot_move_to_a_box_and_nothing_moves_onto_this_computer(self):
         server = boxes.create_box(self.ws)
-        cloud = Project.objects.get(
-            pk=self.create(
-                name='Cloud', execution_mode='cloud', github_repo='https://github.com/o/r'
-            ).json()['id']
-        )
+        cloud = mkproject(name='Cloud', owner=self.local.owner, workspace=self.ws)
+        boxes.set_project_box(cloud, server)
         before = HostWork.objects.count()
         for project, target in ((self.local, server), (cloud, self.here)):
             for method, path in (('post', 'move-box'), ('patch', 'box')):
@@ -191,18 +168,13 @@ class ThisComputerIsNotAServer(_Create):
         self.assertEqual(HostWork.objects.count(), before)
 
 
-def res_mode(project):
-    project.refresh_from_db()
-    return project.execution_mode
-
-
 @override_settings(BOX_RPC_TRANSPORT='redis')
 class OnHosted(_Create):
     def test_a_local_create_is_refused_the_same_whether_or_not_the_path_exists(self):
         answers = {self.create(repo_path=path).content
                    for path in (str(self.repo), str(Path(self.tmp, 'gone')), 'relative')}  # fmt: skip
         self.assertEqual(len(answers), 1, answers)
-        self.assertIn(b'create it in the Varic desktop app', answers.pop())
+        self.assertIn(b'github_repo is required for team projects', answers.pop())
         self.assertFalse(Project.objects.exists())
         self.assertFalse(WorkerHost.objects.exists())
         self.assertFalse(WorkerHostProject.objects.exists())

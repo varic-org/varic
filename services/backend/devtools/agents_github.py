@@ -24,11 +24,8 @@ MAX_REPOS = 20
 
 
 def token(ctx) -> str:
-    """The GitHub token work in `ctx` acts with: its project's, else its workspace's -- the
-    team's on the Varic server, the person's own ("just me") on this computer's, for the
-    hosted workspace the work is for. Nothing else: a workspace with no GitHub connected has
-    none (no `gh` login stands in). A team GitHub never reaches this computer: the team pass
-    carries model keys only."""
+    """The GitHub token work in `ctx` acts with: its project's, else its workspace's. Nothing
+    else: a workspace with no GitHub connected has none (no `gh` login stands in)."""
     from .credresolve import github_token_for
 
     return github_token_for(ctx.project, workspace=ctx.workspace) or ''

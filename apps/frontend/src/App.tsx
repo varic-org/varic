@@ -1,7 +1,6 @@
 import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
 import DevToolsPage from './pages/DevToolsPage'
 import LoginPage from './pages/LoginPage'
-import ProjectsPage from './pages/ProjectsPage'
 import DebugDrawer from './pages/DebugPage/DebugDrawer'
 import FeedbackWidget from './FeedbackWidget'
 import { TrialBanner } from './components/TrialBanner'
@@ -9,6 +8,9 @@ import { DebugDrawerProvider } from './design-system/components/DebugDrawerConte
 import SignupPage from './pages/SignupPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
 import OnboardingRoute from './pages/OnboardingRoute'
+import NewWorkspacePage from './pages/NewWorkspacePage'
+import MenuPage, { MENU_PAGE_PATH } from './components/WorkspaceSwitcher/MenuPage'
+import TeamNudge from './components/TeamNudge'
 import { settingsRedirect } from './pages/DevToolsPage/tabs'
 import InvitePage from './pages/InvitePage'
 import ExtensionConnectPage from './pages/ExtensionConnectPage'
@@ -23,16 +25,8 @@ import { CloudSessionProvider } from './auth/CloudSessionContext'
 import RequireCloudSession from './auth/RequireCloudSession'
 import RequireWorkspace from './auth/RequireWorkspace'
 import RequireDesktopApp from './auth/RequireDesktopApp'
-import { isCloudWindowHost, isWebOperatorHost } from './utils/runnerStatus'
-import { isCloudCreateAsk } from './utils/cloudProjects'
+import { isWebOperatorHost } from './utils/runnerStatus'
 import plugin from '@plugin'
-
-// The project list is the workspace shell's Projects tab. The one exception is the desktop
-// app's cloud window asking for the create wizard alone (`?new=1`): no shell behind it.
-function ProjectListRoute() {
-  const { search } = useLocation()
-  return isCloudCreateAsk(search, isCloudWindowHost()) ? <ProjectsPage /> : <DevToolsPage />
-}
 
 // Teams & account is a tab of the shell now; an old /settings link lands on it.
 function SettingsRedirect() {
@@ -40,11 +34,13 @@ function SettingsRedirect() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  if (pathname === MENU_PAGE_PATH && window.varic?.workspaceMenuDone) return <MenuPage />
   return (
     <CloudSessionProvider>
       <DebugDrawerProvider>
         <Routes>
-          {/* The landing is the workspace: /devtools, which opens AI Chat or Projects (R556). */}
+          {/* The landing is the workspace: /devtools, which opens AI Chat. */}
           <Route path="/" element={<Navigate to="/devtools" replace />} />
           {/* Three gates, nested, asking narrower questions inward. The session gate
               answers "is anyone signed in"; the desktop gate answers "can this host
@@ -79,9 +75,12 @@ export default function App() {
             <Route element={<RequireDesktopApp />}>
               <Route path="/onboarding" element={<OnboardingRoute />} />
               <Route element={<RequireWorkspace />}>
-                <Route path="/devtools/projects" element={<ProjectListRoute />} />
-                <Route path="/devtools" element={<DevToolsPage />} />
+                <Route element={<TeamNudge />}>
+                  <Route path="/devtools/projects" element={<DevToolsPage />} />
+                  <Route path="/devtools" element={<DevToolsPage />} />
+                </Route>
                 <Route path="/settings" element={<SettingsRedirect />} />
+                <Route path="/workspaces/new" element={<NewWorkspacePage />} />
                 {/* A plugin's routes (src/plugin/types.ts). None without a plugin:
                     `@plugin` is the stub and this renders nothing. */}
                 {plugin.routes.map((r) => (

@@ -27,9 +27,7 @@ RunsOn = Workspace.RunsOn
 
 
 def _cloud_projects(workspace_id):
-    return Project.objects.filter(workspace_id=workspace_id, deleted_at__isnull=True).exclude(
-        execution_mode=Project.ExecutionMode.LOCAL
-    )
+    return Project.objects.filter(workspace_id=workspace_id, deleted_at__isnull=True)
 
 
 def cutover(workspace_id) -> bool:

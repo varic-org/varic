@@ -95,7 +95,7 @@ def next_job(request, caps: str | None = None):
             status=Run.Status.RUNNING,
             intelligence_level=request.auth.project.intelligence_level,
             harness_config=api._harness_config(request.auth.project),
-            execution_mode=request.auth.project.execution_mode,
+            execution_mode=local_box.plane(),
             reasoningbank_mode=request.auth.project.effective_reasoningbank_mode(),
             # v1 next_job is sessionless/legacy — no per-session delivery override applies here.
             delivery_mode=request.auth.project.delivery_mode,
@@ -295,7 +295,7 @@ def next_job_v2(request, caps: str | None = None):
             # harness on its dedicated session; else the project default resolves. The runner
             # only ever sees the resolved dict — the override changes which harness resolves.
             harness_config=api._harness_config(request.auth.project, override=session.harness),
-            execution_mode=request.auth.project.execution_mode,
+            execution_mode=local_box.plane(),
             reasoningbank_mode=request.auth.project.effective_reasoningbank_mode(),
             # R11: a workflow launch_run node can override delivery on its throwaway session;
             # prefer that, else the project default. Inert ('') for every non-workflow session.

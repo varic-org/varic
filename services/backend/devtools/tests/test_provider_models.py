@@ -12,10 +12,10 @@ from unittest import mock
 import httpx
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import TestCase, override_settings, tag
+from django.test import TestCase, tag
 from django.utils import timezone
 
-from .. import provider_models, team_link
+from .. import provider_models
 from ..factories import mkproject, workspace_for
 from ..models import DevToolsTicket, Run, RunJob, RunnerToken, WorkspaceModelUse
 
@@ -148,7 +148,7 @@ class UsedBeforeTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('o', 'o@t.com', 'pw')
         self.ws = workspace_for(self.user)
-        self.project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        self.project = mkproject(name='P', owner=self.user)
         self.client.force_login(self.user)
 
     def _used(self, **query):
@@ -213,19 +213,6 @@ class UsedBeforeTest(TestCase):
         # The caller's transaction is still usable.
         self.assertEqual(WorkspaceModelUse.objects.count(), 0)  # fmt: skip
 
-    @override_settings(VARIC_HOST_TOKEN='h' * 64)
-    def test_on_this_computer_each_hosted_workspace_keeps_its_own(self):
-        team_link.forget()
-        self.addCleanup(team_link.forget)
-        team_link.push({'id': 7, 'name': 'Acme'}, None, 'offline')
-        provider_models.record_use(self.ws, LIVE, 'acme/a')
-        provider_models.record_use(self.ws, LIVE, 'acme/a')
-        self.assertEqual(self._ids(), ['acme/a'])
-        team_link.push({'id': 8, 'name': 'Beta'}, None, 'offline')
-        self.assertEqual(self._ids(), [])
-        provider_models.record_use(self.ws, LIVE, 'acme/a')
-        self.assertEqual(WorkspaceModelUse.objects.count(), 2)
-
     def test_another_workspaces_list_reads_as_not_found(self):
         stranger = User.objects.create_user('x', 'x@t.com', 'pw')
         provider_models.record_use(self.ws, LIVE, 'a/b')
@@ -268,37 +255,26 @@ class RunWritesUsedBeforeTest(TestCase):
         self.assertEqual(self._used(), [('anthropic/claude-sonnet-4.5', self.user)])
         self.assertEqual(WorkspaceModelUse.objects.get().workspace, self.project.workspace)
 
-    @override_settings(VARIC_HOST_TOKEN='h' * 64)
-    def test_on_this_computer_it_lands_in_the_runs_own_workspace_whichever_is_active(self):
-        """The runner's request has no page behind it: Acme's run ending while Beta is the
-        active workspace is Acme's, and so is an agent's turn and a workflow step."""
+    def test_a_ticket_a_workflow_step_and_an_agent_turn_each_record_in_their_workspace(self):
         from agentbuilder import agent_vendor
 
         from .. import agents_box
         from ..models import Agent, AgentTurn
 
-        team_link.forget()
-        self.addCleanup(team_link.forget)
-        type(self.project).objects.filter(pk=self.project.pk).update(cloud_workspace_id=7)
-        self.project.refresh_from_db()
-        team_link.push({'id': 8, 'name': 'Beta'}, None, 'offline')
-        tags = lambda: list(  # noqa: E731
-            WorkspaceModelUse.objects.order_by('id').values_list('model', 'cloud_workspace_id')
+        rows = lambda: list(  # noqa: E731
+            WorkspaceModelUse.objects.order_by('id').values_list('model', 'workspace_id')
         )
+        ws = self.project.workspace_id
 
         self._finish('done', f'{LIVE}/acme/ticket')
-        self.assertEqual(tags(), [('acme/ticket', 7)])
-
         with mock.patch.object(agent_vendor, '_run', return_value='ok'):
             agent_vendor.run_agent(self.project, LIVE, f'{LIVE}/acme/step', '', [], {})
-        self.assertEqual(tags()[1:], [('acme/step', 7)])
-
         agent = Agent.objects.create(
-            created_by=self.user, workspace=self.project.workspace, name='A', cloud_workspace_id=7,
+            created_by=self.user, workspace=self.project.workspace, name='A',
             provider=LIVE, model='acme/agent',
         )  # fmt: skip
         agents_box.remember_model(AgentTurn(agent=agent, settings={}, sent_by=self.user))
-        self.assertEqual(tags()[2:], [('acme/agent', 7)])
+        self.assertEqual(rows(), [('acme/ticket', ws), ('acme/step', ws), ('acme/agent', ws)])
 
     def test_a_run_that_failed_records_nothing(self):
         self._finish('failed', f'{LIVE}/anthropic/claude-sonnet-4.5')

@@ -1,12 +1,11 @@
-// The one place Slack is managed (Integrations › Slack). Home: "Which one do I need?", a section
-// per kind, "Who does this?". Own: `OwnApp`'s guided steps for one kind.
+// The one place Slack is managed (Integrations › Slack). Home: this page's kind and "Who does
+// this?". Own: `OwnApp`'s guided steps.
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Box, Button, Flex, Modal, ModalBody, ModalCloseButton, Text, toaster } from '@varic/ui'
-import { ChevronDown, Copy, Laptop } from '@varic/ui/icons'
+import { Copy, Laptop } from '@varic/ui/icons'
 import type { SlackScope } from '../../services/agentsTriggerService'
 import type { SlackConnection, SlackKind } from '../../services/agentsTriggerTypes'
-import { KINDS, SUB, adminSteps, integrationsPath } from './model'
+import { KINDS, SUB, adminSteps } from './model'
 import type { Shown } from './model'
 import { KindSection } from './KindSection'
 import { OwnApp } from './OwnApp'
@@ -17,45 +16,24 @@ export interface SlackDialogProps {
   onClose: () => void
   scope: SlackScope
   shown: Shown[]
-  /** One line under the kinds: where the other kind lives, or that this app is too old for it. */
+  /** One line under the kind: where the other kind lives. */
   note: string
-  /** This backend's connection (the managed kind's). */
+  /** This backend's connection. */
   status: SlackConnection | null
-  /** The kind this page does not manage, as read from where it lives (desktop: the server's). */
-  other: SlackConnection | null | 'unread'
   onChanged: (s: SlackConnection) => void
   /** Opened by a deep link to one kind: its setup, when it is not connected. */
   start?: SlackKind | null
 }
 
-function Which({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const rows: [string, string, string][] = [['Who', 'Your team', 'Only you'], ['When', 'Always on', 'While this app is open'],
-    ['Used by', 'Cloud agents', 'This computer agents']]
-  return <Box>
-    <Button variant="ghost" size="sm" aria-expanded={open} aria-controls="slack-which" onClick={onToggle}>Which one do I need?<ChevronDown size={14} /></Button>
-    {open && <Box id="slack-which" mt="8px">
-      <Box as="table" w="100%" fontSize="13px" css={{ borderCollapse: 'collapse', '& th, & td': { textAlign: 'left', padding: '6px 8px', borderTop: '1px solid var(--chakra-colors-border-subtle)' } }}>
-        <Box as="caption" srOnly>Cloud compared with This computer</Box>
-        <thead><tr><td /><th scope="col">Cloud</th><th scope="col">This computer</th></tr></thead>
-        <tbody>{rows.map(([h, c, m]) => <tr key={h}><th scope="row">{h}</th><td>{c}</td><td>{m}</td></tr>)}</tbody>
-      </Box>
-      <Text fontSize="12px" color="fg.muted" mt="8px">An agent uses the connection of the kind it runs on. You can have both.</Text>
-    </Box>}
-  </Box>
-}
-
-export function SlackDialog({ open, onClose, scope, shown, note, status, other, onChanged, start }: SlackDialogProps) {
-  const navigate = useNavigate()
+export function SlackDialog({ open, onClose, scope, shown, note, status, onChanged, start }: SlackDialogProps) {
   const managed = shown.find(x => x.manage)!.kind
   const [own, setOwn] = useState<{ kind: SlackKind; reconnect: boolean } | null>(null)
-  const [helper, setHelper] = useState<boolean | null>(null)
   const [oauthWait, setOauthWait] = useState(false)
   const [oauthError, setOauthError] = useState('')
-  const statusOf = (k: SlackKind) => (k === managed ? status : other)
-  const connected = (k: SlackKind) => { const s = statusOf(k); return !!s && s !== 'unread' && s.connected }
+  const connected = (k: SlackKind) => k === managed && !!status?.connected
 
   useEffect(() => {
-    if (!open) { setOwn(null); setOauthWait(false); setOauthError(''); setHelper(null); return }
+    if (!open) { setOwn(null); setOauthWait(false); setOauthError(''); return }
     // Seeded once per opening: a deep link to This computer, not yet connected, is its setup.
     if (start === 'computer' && managed === 'computer' && !status?.connected) setOwn({ kind: start, reconnect: false })
   }, [open])
@@ -74,15 +52,13 @@ export function SlackDialog({ open, onClose, scope, shown, note, status, other, 
     else toaster.create({ description: `${KINDS[managed].name} Slack connection removed` })
   }
   const setup = shown.find(x => x.manage && !connected(x.kind))
-  const helperOpen = helper ?? !shown.every(x => connected(x.kind))
   const title = own ? 'Your own Slack app' : 'Slack'
 
   return <Modal open={open} onOpenChange={o => { if (!o) onClose() }} size="lg" aria-label={title}>
     <ModalBody>
       <Flex direction="column" gap="16px">
         <Flex align="center" justify="space-between"><Text as="h2" textStyle="h2">{title}</Text><ModalCloseButton /></Flex>
-        {own ? <OwnApp kind={own.kind} scope={scope} reconnect={own.reconnect} onBack={() => setOwn(null)} onConnected={done}
-          cloudAppId={own.kind === 'computer' && other !== 'unread' ? other?.app_id ?? '' : ''} />
+        {own ? <OwnApp kind={own.kind} scope={scope} reconnect={own.reconnect} onBack={() => setOwn(null)} onConnected={done} />
           : <>
             <Text fontSize="13.5px" color="fg.muted">{SUB}</Text>
             <Text fontSize="12px" color="fg.muted">
@@ -97,14 +73,12 @@ export function SlackDialog({ open, onClose, scope, shown, note, status, other, 
               <Text>Slack refused some reads recently:</Text>
               {status.read_errors.map(e => <Text key={e} color="fg.muted">{e}</Text>)}
             </Box>}
-            {shown.length > 1 && <Which open={helperOpen} onToggle={() => setHelper(!helperOpen)} />}
             {/* One Slack, its connections as rows of one panel: never cards that read as peers. */}
             <Box borderWidth="1px" borderColor="border.default" borderRadius="10px" overflow="hidden">
-            {shown.map((x, i) => <KindSection key={x.kind} divided={i > 0} kind={x.kind} manage={x.manage} status={statusOf(x.kind)} scope={scope}
+            {shown.map((x, i) => <KindSection key={x.kind} divided={i > 0} kind={x.kind} status={status} scope={scope}
               oauthAvailable={!!status?.oauth_available} oauthWait={oauthWait} oauthError={oauthError}
               onAddToSlack={() => void addToSlack()} onCancelOAuth={() => setOauthWait(false)}
-              onOwn={reconnect => setOwn({ kind: x.kind, reconnect })} onChanged={done}
-              onElsewhere={() => { onClose(); navigate(integrationsPath(x.kind)) }} />)}
+              onOwn={reconnect => setOwn({ kind: x.kind, reconnect })} onChanged={done} />)}
             </Box>
             {note && <Flex gap="8px" align="center" fontSize="13px" color="fg.muted"><Laptop size={14} /><Text as="span">{note}</Text></Flex>}
             {setup && <Flex gap="12px" align="center" wrap="wrap" p="12px 14px" borderRadius="8px" bg="bg.subtle">

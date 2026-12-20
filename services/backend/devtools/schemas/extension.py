@@ -100,11 +100,6 @@ class ExtensionBuildStatusOut(Schema):
     # THE LEDGER, one entry per mark. Additive: an old client that never reads it is
     # unaffected; the panel renders it as the per-mark outcome list.
     marks: list[ExtensionMarkOut] = []
-    # WHICH PLANE THIS BUILD RUNS ON (project.execution_mode == 'local'). The panel's
-    # "See the build ↗" opens the WEB app's Workflows tab, which is the wrong door for a
-    # desktop-local project — its run lives in the desktop app. Additive and defaulted:
-    # an older backend never sends it and the panel keeps its current behavior.
-    local: bool = False
 
 
 class ExtensionQuestionOut(Schema):

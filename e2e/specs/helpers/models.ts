@@ -10,7 +10,7 @@ export { expect }
 export const TEST_SERVER_MS = 8 * 60_000
 export const VERDICT = /^(Not ready|Ready)[.,]/
 export const ON_FAKE = /^in \d+ · out \d+ · .*endpoint\/fake-model$/
-export const NOTHING_CONNECTED = 'Nothing is connected yet.'
+export const NOTHING_CONNECTED = 'Connect an AI to start chatting'
 
 type Scope = 'project' | 'workspace'
 
@@ -139,7 +139,10 @@ export class Models extends Chat {
     if (!settled)
       throw new Error('the workspace chat list never loaded (no row opened, no empty notice)')
     await pg.getByRole('button', { name: 'New chat' }).click()
-    await expect(this.transcript.getByText('Ask anything', { exact: true })).toBeVisible()
+    // Nothing connected opens on the start page instead.
+    await expect(
+      this.transcript.getByText(/^(Ask anything|Connect an AI to start chatting)$/),
+    ).toBeVisible()
   }
 
   trigger(label: string) {

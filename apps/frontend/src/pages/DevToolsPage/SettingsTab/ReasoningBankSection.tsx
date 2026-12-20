@@ -7,7 +7,6 @@ import { devtoolsService } from '../../../services'
 import { REASONINGBANK_MODES } from './options'
 import { RadioCard } from './RadioCard'
 import { MemoryHealthPanel } from './MemoryHealthPanel'
-import { isAppBackendHost } from '../../../utils/runnerStatus'
 
 interface ReasoningBankSectionProps {
   projectId: number
@@ -105,13 +104,6 @@ function ReasoningBankSection({ projectId, savedMode, onSaved }: ReasoningBankSe
         ))}
       </Box>
 
-      {/* Not on the desktop app's own backend: lessons are stored beside the project there,
-          and a project on this computer runs in the mode it is set to. */}
-      {!isAppBackendHost() && (
-        <Text textStyle="caption" fontSize="12px" color="fg.muted" mt="12px" lineHeight="1.5">
-          Local-execution projects always run as Off (lessons are stored server-side).
-        </Text>
-      )}
 
       <Separator mt="24px" mb="0" />
       <MemoryHealthPanel projectId={projectId} />

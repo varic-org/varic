@@ -56,7 +56,7 @@ test('the hidden field is replaced by copy that says what unblocks Create', () =
   assert.equal(s.text, 'Waiting for approval from acme-corp')
   assert.equal(s.lane,
     'An admin has to approve Varic for acme-corp. Once they do, pick the repository here: '
-    + 'a cloud project needs one.')
+    + 'a team project needs one.')
   assert.doesNotMatch(s.lane, /create the project now/)
 })
 

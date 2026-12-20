@@ -1,7 +1,6 @@
 import api from '../axios'
 import type { ChatContext, ChatProjectsOut, ChatScope, CompactionPoint, ContextAction, ConversationSummary, CreatedMessage, ExtractedTicket, MessageOut, PlanDetail } from './chatTypes'
 import { isWorkspaceScope } from './chatTypes'
-import type { UnsyncedChat } from '../../pages/DevToolsPage/ChatTab/cloudSync'
 
 type Transcript = { compaction_log: CompactionPoint[]; messages: MessageOut[]; total_input_tokens: number; total_output_tokens: number; total_tokens_used: number; total_cost_usd: number | null; context?: ChatContext | null }
 
@@ -78,14 +77,6 @@ export const chatApi = {
     api.post(`/api/devtools/workspaces/${workspaceId}/conversations/${id}/share/`).then(r => r.data as ConversationSummary),
   unshareConversation: (id: string, workspaceId: number): Promise<ConversationSummary> =>
     api.post(`/api/devtools/workspaces/${workspaceId}/conversations/${id}/unshare/`).then(r => r.data as ConversationSummary),
-  // The landing chat's outbox on this computer (desktop only, Addendum W): what has not reached
-  // the hosted copy, noting what has, and taking a hosted chat in.
-  listUnsyncedChats: (workspaceId: number): Promise<UnsyncedChat[]> =>
-    api.get(`/api/devtools/workspaces/${workspaceId}/conversations/unsynced/`).then(r => r.data as UnsyncedChat[]),
-  markChatSynced: (workspaceId: number, id: string, body: { cloud_id?: string; client_ids?: string[]; deleted?: boolean; title?: string; pinned?: boolean }): Promise<void> =>
-    api.post(`/api/devtools/workspaces/${workspaceId}/conversations/${id}/synced/`, body).then(() => undefined),
-  importChat: (workspaceId: number, body: unknown): Promise<{ id: string }> =>
-    api.post(`/api/devtools/workspaces/${workspaceId}/conversations/import/`, body).then(r => r.data as { id: string }),
   // A teammate's shared chat, copied into a new private chat of the caller's own.
   copyConversation: (id: string, workspaceId: number): Promise<ConversationSummary> =>
     api.post(`/api/devtools/workspaces/${workspaceId}/conversations/${id}/copy/`).then(r => r.data as ConversationSummary),

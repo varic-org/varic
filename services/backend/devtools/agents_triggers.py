@@ -10,7 +10,7 @@ from django.utils import timezone
 from agents_core import routing
 from agents_core import triggers as shared
 
-from . import agents, this_computer
+from . import agents
 from . import agents_inbox as inbox
 from . import agents_inbox_keys as keys
 from .models import AgentEvent, AgentTrigger, AgentTurn
@@ -186,8 +186,8 @@ def resolve(event: AgentEvent) -> inbox.Addressed:
     if event.payload.get('origin') != 'test':  # Test fires a trigger that is off, too
         found = found.filter(enabled=True)
     t = found.first()
-    if t is None or not this_computer.may_run(t.agent):
-        raise inbox.Drop('The trigger is off or gone, or its agent does not run here.')
+    if t is None:
+        raise inbox.Drop('The trigger is off or gone.')
     AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if agents_jobs.is_job(t):
         text = agents_jobs.run_prompt(t)
@@ -232,9 +232,10 @@ def job(t: AgentTrigger, text: str) -> inbox.Addressed:
                 'once': 'at' in t.config, 'what': what}})  # fmt: skip
 
 
-def fires(user, limit: int = 20) -> list[dict]:
-    """Trigger turns, newest first; one whose trigger was deleted stays, with no kind."""
-    turns = (AgentTurn.objects.filter(agent__in=agents.visible(user), source='trigger')
+def fires(listed, limit: int = 20) -> list[dict]:
+    """Trigger turns of the `listed` agents, newest first; one whose trigger was deleted
+    stays, with no kind."""
+    turns = (AgentTurn.objects.filter(agent__in=listed, source='trigger')
              .exclude(origin='proactive').select_related('agent', 'trigger')
              .order_by('-id')[:limit])  # fmt: skip
     return [{'turn_id': t.id, 'trigger_id': t.trigger_id, 'agent_id': t.agent_id,
@@ -248,7 +249,6 @@ def tick() -> int:
     transaction. A schedule missed while beat was down fires once, not once per missed slot.
     Then the inbox drains (the net for a lost wake). Returns the runs started."""
     due = AgentTrigger.objects.filter(
-        this_computer.runs_q('agent__'),  # every signed-in workspace's, not the viewed one's alone
         kind='schedule',
         enabled=True,
         next_fire_at__lte=timezone.now(),
@@ -278,7 +278,7 @@ def proactive() -> int:
 
     started, now = 0, timezone.now()
     for agent in (
-        Agent.objects.filter(this_computer.runs_q(), project__deleted_at__isnull=True)
+        Agent.objects.filter(project__deleted_at__isnull=True)
         .exclude(proactive='')
         .select_related('project')
     ):

@@ -106,7 +106,7 @@ test('no worker yet says so', () => {
 test('empty: None set, the config line and the docs page', () => {
   const html = ready({ allowlist: { set: false, entries: [], config_key: 'VARIC_PRIVATE_ALLOW' } })
   const t = text(html)
-  assert.match(t, /None set\. Cloud projects reach public addresses only\./)
+  assert.match(t, /None set\. Projects reach public addresses only\./)
   assert.match(t, /VARIC_PRIVATE_ALLOW=/)
   assert.match(html, /href="https:\/\/docs\.varic\.ai\/self-host\/reach-private-tools"/)
   assert.doesNotMatch(t, /Set in the server's config/)
@@ -130,9 +130,8 @@ test('a non-admin (404) or a refusal (403) sees nothing; any other failure is an
 test('About is offered on the web to workspace admins only, and the desktop page keeps it', () => {
   const settings = readFileSync(join(SETTINGS, 'index.tsx'), 'utf8')
   assert.match(settings, /const admin = workspace\?\.status === 'active' && \(workspace\.role === 'owner' \|\| workspace\.role === 'admin'\)/)
-  assert.match(settings, /groups\.mine\s*\? \['providers', 'intelligence', 'computer', 'naming', 'about'\] : \['providers', 'intelligence', 'naming', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
+  assert.match(settings, /groups\.mine\s*\? \['general', 'providers', 'intelligence', 'computer', 'naming', 'about'\] : \['providers', 'intelligence', 'naming', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
   const about = readFileSync(join(SETTINGS, 'AboutApp.tsx'), 'utf8')
-  assert.match(about, /read\('serverNetwork'\)/)
   assert.match(about, /devtoolsService\.serverNetwork\(workspaceId\)/)
 })
 

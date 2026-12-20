@@ -16,7 +16,6 @@ Run:
 
 import json
 import os
-from datetime import timedelta
 
 import django
 
@@ -35,7 +34,6 @@ from devtools.models import (
     ExtensionToken,
     Project,
     ProjectSiteOrigin,
-    RunnerToken,
     Workspace,
     WorkspaceMembership,
 )
@@ -205,20 +203,6 @@ class ExtensionIngestTests(TestCase):
         self.assertEqual(ExtensionBuild.objects.get().project_id, self.project.id)
 
     # ── early rejects ─────────────────────────────────────────────────────────
-    def test_local_execution_project_with_creds_is_accepted(self):
-        """FLIPS the old cloud-only reject (D-A1's pre-authorized reversal, 2026-08-29).
-
-        The 400 existed because a build accepted for a local project would sit
-        ACCEPTED forever with nothing to move it. The 24h extension reaper
-        (devtools.tasks.extension) now owns that case, so a local project with a
-        GitHub credential gets the same 202 a cloud one does — its own varic-runner
-        claims the envelope through the ordinary claim endpoints."""
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        self.project.save(update_fields=['execution_mode'])
-        resp = self._post()
-        self.assertEqual(resp.status_code, 202, resp.content)
-        self.assertEqual(ExtensionBuild.objects.filter(project=self.project).count(), 1)
-
     def test_missing_github_credential_is_rejected_at_accept(self):
         # "No credential" is now the absence of a CONNECTION: `ProjectCredential`
         # survives the consolidation holding app-env and vendor keys, so deleting it
@@ -227,57 +211,6 @@ class ExtensionIngestTests(TestCase):
         resp = self._post()
         self.assertEqual(resp.status_code, 403, resp.content)
         self.assertEqual(ExtensionBuild.objects.count(), 0)
-
-    def test_local_project_without_creds_is_still_rejected(self):
-        """A creds-less local run never pushes (runner/main.py hard-fails it), so a 202
-        here would promise a pull request that cannot exist. The un-gate removed the
-        execution-mode reject, never the credential one."""
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        self.project.save(update_fields=['execution_mode'])
-        # "No credential" is now the absence of a CONNECTION: `ProjectCredential`
-        # survives the consolidation holding app-env and vendor keys, so deleting it
-        # would leave the GitHub token exactly where it is (Step 6b).
-        project_connections(self.project).delete()
-        resp = self._post()
-        self.assertEqual(resp.status_code, 403, resp.content)
-        self.assertEqual(ExtensionBuild.objects.count(), 0)
-
-    # ── the runner_offline warning (local projects only, never a reject) ──────
-    def _warning_codes(self, resp):
-        self.assertEqual(resp.status_code, 202, resp.content)
-        return {w['code'] for w in resp.json()['warnings']}
-
-    def _go_local(self, last_seen_at=None, token=False):
-        self.project.execution_mode = Project.ExecutionMode.LOCAL
-        self.project.save(update_fields=['execution_mode'])
-        if token or last_seen_at is not None:
-            RunnerToken.objects.create(project=self.project, last_seen_at=last_seen_at)
-
-    def test_local_project_with_no_runner_token_warns_runner_offline_first(self):
-        """FIRST, not just present: the panel renders only warnings[0]'s detail in
-        full, so runner_offline must outrank e.g. a project_hint mismatch — "your
-        runner is off" is the sentence the designer needs, server-side only."""
-        self._go_local()
-        resp = self._post(packet(site={'origin': ORIGIN, 'project_hint': 99999}))
-        codes = [w['code'] for w in resp.json()['warnings']]
-        self.assertIn('project_hint_mismatch', codes)
-        self.assertEqual(codes[0], 'runner_offline', f'runner_offline buried: {codes}')
-
-    def test_local_project_whose_runner_never_checked_in_warns(self):
-        self._go_local(token=True)  # token exists, last_seen_at never stamped
-        self.assertIn('runner_offline', self._warning_codes(self._post()))
-
-    def test_local_project_with_a_stale_checkin_warns(self):
-        self._go_local(last_seen_at=timezone.now() - timedelta(minutes=11))
-        self.assertIn('runner_offline', self._warning_codes(self._post()))
-
-    def test_local_project_with_a_recent_checkin_does_not_warn(self):
-        self._go_local(last_seen_at=timezone.now() - timedelta(minutes=2))
-        self.assertNotIn('runner_offline', self._warning_codes(self._post()))
-
-    def test_cloud_project_never_warns_runner_offline(self):
-        # No RunnerToken at all — the fleet's liveness is not this warning's business.
-        self.assertNotIn('runner_offline', self._warning_codes(self._post()))
 
     def test_there_is_no_daily_ceiling_any_more(self):
         """REPLACES `test_daily_ceiling_is_enforced`.

@@ -50,10 +50,14 @@ This is the decision the repository is shaped around.
 The desktop app starts the same Django code on its **desktop profile**
 (`config.settings_desktop`): one SQLite file, no Postgres, Redis, celery or Docker. Background
 work runs on threads (`core/background.py`) with a scheduler thread (`core/scheduler.py`), and
-a local project's folder is read in-process through `host_agent`
-(`devtools/box_transport/inproc.py`). Cloud projects are listed beside the local ones and
-open as the hosted server's own web UI in a view inside the same window
-(`apps/desktop/lib/cloudview.js`).
+a project's folder is read in-process through `host_agent`
+(`devtools/box_transport/inproc.py`).
+
+**Workspace kind.** Where work runs is a fact of the workspace, derived from which backend
+serves it (`local_box.plane()`), never stored per project: a **personal** workspace lives on
+the desktop profile (this computer, no account), a **team** workspace on a hosted server. The
+desktop app lists both; a team workspace opens as the hosted server's own web UI in a view
+inside the same window (`apps/desktop/lib/cloudview.js`). Nothing crosses between the two.
 
 **The non-negotiable invariant, quoted from [CONTRACT.md](CONTRACT.md):** the runner never
 branches on cloud-vs-local internally. It knows only a base URL and the `execution_mode`

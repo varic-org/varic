@@ -104,7 +104,7 @@ function DeliverySection({ projectId, savedMode, onSaved }: DeliverySectionProps
       </Box>
 
       <Text textStyle="caption" fontSize="12px" color="fg.muted" mt="12px" lineHeight="1.5">
-        Applies to runs varic pushes to GitHub. A local project with no GitHub credentials keeps its branch on your machine and opens no PR either way.
+        Applies to runs varic pushes to GitHub. A project on this computer with no GitHub credentials keeps its branch here and opens no PR either way.
       </Text>
 
       {error && (

@@ -100,7 +100,7 @@ class NothingSelected(_Project):
     def test_a_create_with_no_ai_is_not_put_on_the_claude_subscription(self):
         res = self.client.post(
             '/api/devtools/projects/',
-            data=json.dumps({'name': 'N', 'github_repo': '', 'execution_mode': 'local'}),
+            data=json.dumps({'name': 'N', 'repo_path': str(self.repo)}),
             content_type='application/json',
         )
         self.assertEqual(res.status_code, 200, res.content)
@@ -172,16 +172,17 @@ class TheOperatorsKeyNeverPays(_Project):
         self.addCleanup(env.stop)
 
     def test_a_project_with_no_key_of_its_own_is_refused_on_every_plane(self):
-        for mode in (Project.ExecutionMode.CLOUD, Project.ExecutionMode.LOCAL):
-            project = mkproject(owner=self.user, name=f'K-{mode}', execution_mode=mode)
-            with self.assertRaises(HttpError) as caught:
-                api._resolve_anthropic_key(project)
-            self.assertEqual(caught.exception.status_code, 400)
-            self.assertIsNone(run_builder._anthropic_key(project))
-            self.assertEqual(api._anthropic_source(project), '')
+        for transport in ('redis', 'inproc'):
+            project = mkproject(owner=self.user, name=f'K-{transport}')
+            with override_settings(BOX_RPC_TRANSPORT=transport):
+                with self.assertRaises(HttpError) as caught:
+                    api._resolve_anthropic_key(project)
+                self.assertEqual(caught.exception.status_code, 400)
+                self.assertIsNone(run_builder._anthropic_key(project))
+                self.assertEqual(api._anthropic_source(project), '')
 
     def test_the_projects_own_key_is_the_one_spent(self):
-        project = mkproject(owner=self.user, name='Owned', execution_mode='cloud')
+        project = mkproject(owner=self.user, name='Owned')
         give_anthropic(project, 'sk-ant-api03-PROJECT-own')
         self.assertEqual(api._resolve_anthropic_key(project), 'sk-ant-api03-PROJECT-own')
 

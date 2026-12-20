@@ -90,7 +90,7 @@ class LimitTests(SourcesCase):
         other = self.elsewhere('Other')
         AgentTurn.objects.create(agent_id=other['id'], session=1, prompt='p', status='running',
                                  source_busy_at=self.now)  # fmt: skip
-        p = mock.patch.object(call_mod.this_computer, 'desktop', return_value=desktop)
+        p = mock.patch.object(call_mod.local_box, 'on_this_computer', return_value=desktop)
         p.start()
         self.addCleanup(p.stop)
 

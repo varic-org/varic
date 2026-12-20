@@ -106,24 +106,3 @@ test('a project sign-in and a workspace sign-in with the same number never share
     await Promise.all([ws, pj]);
   } finally { restore(); await server.close(); }
 });
-
-// The sign-in is the workspace's it started in (R613): a switch while the browser is open lands
-// nothing in the workspace switched to.
-test('workspace sign-in: a workspace switched while signing in saves nothing and says so', async () => {
-  let done;
-  const restore = fakeCapture(() => new Promise((resolve) => { done = resolve; }));
-  const { ctx, server } = await started({
-    'POST /api/devtools/auth/local-session/': signInOk,
-    'PUT /api/devtools/workspaces/3/ai-keys/': () => [200, { keys: [{ provider: 'subscription', label: 'Claude subscription' }] }],
-  });
-  let holding = 7;
-  ctx.holdingWorkspace = () => holding;
-  try {
-    const open = django.ipc.generateWorkspaceSubscriptionToken(ctx, { workspaceId: 3 });
-    await new Promise((r) => setImmediate(r));
-    holding = 9;
-    done({ ok: true, token: TOK });
-    assert.deepEqual(await open, { ok: false, error: signin.SWITCHED });
-    assert.equal(server.seen.filter((r) => r.method === 'PUT').length, 0);
-  } finally { restore(); await server.close(); }
-});

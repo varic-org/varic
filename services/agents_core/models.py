@@ -42,7 +42,7 @@ CODEX_CLIENT = '0.177.3'
 def fetch(login):
     """[{id, name}] the login's provider serves; NotImplementedError for a subscription."""
     env, p = login.env, login.provider
-    if login.base_url:  # a team pass lists from the catalog: it is never sent to the vendor
+    if login.base_url:  # a proxied token lists from the catalog: it is never sent to the vendor
         raise NotImplementedError
     if p == 'openai' and 'auth.json' in login.files:
         tokens = json.loads(login.files['auth.json']).get('tokens') or {}

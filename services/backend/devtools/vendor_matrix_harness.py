@@ -139,7 +139,6 @@ def make(
     owner,
     vendor: Vendor | None,
     *,
-    mode=Project.ExecutionMode.CLOUD,
     paid=True,
     github=True,
     name='',
@@ -151,9 +150,8 @@ def make(
     fields.setdefault('model_access', Project.ModelAccess.API_KEY)
     project = mkproject(
         owner=owner,
-        name=name or f'P-{vendor.key if vendor else "none"}-{mode}',
+        name=name or f'P-{vendor.key if vendor else "none"}',
         github_repo=fields.pop('github_repo', 'acme/web'),
-        execution_mode=mode,
         harness=harness,
         **fields,
     )

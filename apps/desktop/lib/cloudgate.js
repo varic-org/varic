@@ -1,24 +1,15 @@
-// SIGN IN TO VARIC FIRST. Only a user signed in to the hosted server uses the app; this file
-// is what the shell knows about that sign-in, and lib/cloudview.js is what it does about it
-// (the hosted /login over the whole window, and no local page behind it).
+// The team server's sign-in, as the shell knows it. Team workspaces only: this computer's own
+// workspaces need no account (lib/cloudview.js is the team page; lib/workspaces.js the list).
 //
 // The sign-in itself is the hosted server's session cookie, in the cloud view's partition. It
-// is asked about HERE, in the main process, and what leaves this file is a verdict or three
+// is asked about HERE, in the main process, and what leaves this file is a state or a few
 // strings (`account`) — never a cookie, never a token.
 //
-// THE OFFLINE RULE needs one fact the cookie jar cannot give: "this profile was signed in the
-// last time the server answered". A cookie is the wrong witness — Chromium drops it when it
-// expires (so two weeks offline would lock the owner out of the projects on their own disk),
-// its name is the hosted server's setting, and a jar that still holds one says nothing about
-// whether the server last accepted or refused it. So the shell keeps its OWN fact, in the app
-// data dir: written when the server answers 200, removed when it answers 401 and on Log out.
-// It is one boolean, plus the id and name of the hosted workspace last active and of the others
-// the person is in (offline, the team pass push and the page's header still name them). The
-// team's rows noted for offline are lib/teamnote.js's, forgotten with this. Forging it lets someone at this keyboard past the gate while the server
-// is unreachable — to local projects their login already reads off the disk.
+// One fact the cookie jar cannot give is kept in the server's own profile dir: "this profile has
+// signed in to this server before". The switcher uses it to offer "Sign in to see your team
+// workspaces" rather than nothing (a person who never joined a team sees no Teams group).
 const fs = require('fs');
 const path = require('path');
-const { forgetTeam } = require('./teamnote');
 
 const FLAG_FILE = 'cloud-signed-in.json';
 const TIMEOUT_MS = 8000;
@@ -42,50 +33,22 @@ function everSignedIn(appDir) {
   return readFlag(appDir).signedIn === true;
 }
 
-const ref = (ws) => (ws && Number.isSafeInteger(ws.id) && ws.id > 0 ? { id: ws.id, name: text(ws.name) } : null);
-
-/** The hosted workspace that was active when the server last answered: `{ id, name }` or null.
- *  Offline, the team pass push still names it (lib/teampass.js). */
-function lastWorkspace(appDir) {
-  return ref(readFlag(appDir).workspace);
+/** Signed in to this server at least once. A sign-out keeps it: the person still has a team. */
+function remember(appDir) {
+  note(appDir, { signedIn: true });
 }
 
-/** The other hosted workspaces the person was signed in to then: `[{ id, name }]`. Offline,
- *  their agents keep running here, so the push still names them. */
-function lastOthers(appDir) {
-  const others = readFlag(appDir).others;
-  return Array.isArray(others) ? others.map(ref).filter(Boolean) : [];
-}
+/** An invitation's link opened this app: whoever accepted it has an account and a workspace
+ *  there, signed in here yet or not. */
+const wasInvited = (appDir) => readFlag(appDir).invited === true;
+const rememberInvited = (appDir) => note(appDir, { signedIn: true, invited: true });
 
-/** Signed in (and, when given, which workspace is active and which others the person is in),
- *  or not. A plain "signed in" keeps what is already noted; signed out forgets it all. */
-function remember(appDir, signedIn, workspace, others) {
-  if (!signedIn) {
-    forgetTeam(appDir);
-    return void fs.rmSync(flagPath(appDir), { force: true });
-  }
-  const ws = workspace ? ref(workspace) : lastWorkspace(appDir);
-  const rest = others ? others.map(ref).filter(Boolean) : lastOthers(appDir);
+function note(appDir, facts) {
+  const was = readFlag(appDir);
+  if (Object.keys(facts).every((k) => was[k] === facts[k])) return;
   fs.mkdirSync(appDir, { recursive: true });
-  fs.writeFileSync(flagPath(appDir), `${JSON.stringify(ws ? { signedIn: true, workspace: ws, others: rest } : { signedIn: true })}\n`);
+  fs.writeFileSync(flagPath(appDir), `${JSON.stringify({ ...was, ...facts })}\n`);
 }
-
-/**
- * What the window shows first. `state` is what the hosted server said about this profile's
- * sign-in ('in' | 'out' | 'unreachable'), `ever` is the flag above.
- *
- *   'refused'      the configured server is not one the app may show (not https)
- *   'enter'        the app: signed in, or signed in last time and the server is not answering
- *   'sign-in'      the hosted /login, and nothing else
- *   'unreachable'  "Can't reach your Varic server" with Retry, and nothing else
- */
-function atLaunch({ origin, state, ever }) {
-  if (!origin) return 'refused';
-  if (state === 'in') return 'enter';
-  if (state === 'out') return 'sign-in';
-  return ever ? 'enter' : 'unreachable';
-}
-
 
 /** The hosted server, asked with the partition's cookies. `ses` is that partition's session. */
 function hosted(ses, origin) {
@@ -107,26 +70,21 @@ function hosted(ses, origin) {
     return body && typeof body === 'object' ? { state: 'in', me: body } : { state: 'unreachable' };
   }
 
-  // Who is signed in, for the page to print: three strings, or null. Offline, `last` (the
-  // workspace last active) still names the header and the landing chat.
-  async function account(last = null) {
+  // Who is signed in and the team workspaces they joined: `{ state, email, workspaces }`.
+  // `state` is me()'s; the rest is empty unless 'in'. `unread`: the workspaces could not be read,
+  // which is not having none.
+  async function account() {
     const who = await me();
-    if (who.state === 'unreachable' && last) {
-      return { email: '', name: '', workspace: last.name, workspaces: [{ id: last.id, name: last.name, slug: '', active: true }] };
-    }
-    if (who.state !== 'in') return null;
-    let workspace = '';
+    if (who.state !== 'in') return { state: who.state, email: '', workspaces: [] };
     let workspaces = [];
+    let unread = true;
     try {
       const res = await get('/api/devtools/workspaces/');
-      const joined = (res.ok ? await res.json() : []).filter((w) => w && w.status === 'active');
-      const current = joined.find((w) => w.is_active) || {};
-      workspace = text(current.name);
-      // The header switcher lists them by name: id, name, slug and which is active, nothing else.
-      workspaces = joined.filter((w) => Number.isSafeInteger(w.id) && w.id > 0)
-        .map((w) => ({ id: w.id, name: text(w.name), slug: text(w.slug), active: w === current }));
+      const rows = (res.ok ? await res.json() : null).filter((w) => w && Number.isSafeInteger(w.id) && w.id > 0 && (w.status === 'active' || w.status === 'invited'));
+      workspaces = rows.map((w) => ({ id: w.id, name: text(w.name), slug: text(w.slug), active: w.is_active === true, invited: w.status === 'invited' }));
+      unread = false;
     } catch { /* the names are labels; the account stands without them */ }
-    return { email: text(who.me.email) || text(who.me.username), name: text(who.me.name), workspace, workspaces };
+    return { state: 'in', email: text(who.me.email) || text(who.me.username), workspaces, ...(unread ? { unread } : {}) };
   }
 
   // A change, sent as the hosted page itself sends one: the CSRF cookie's value in a header.
@@ -154,4 +112,4 @@ function hosted(ses, origin) {
   return { me, account, signOut, send };
 }
 
-module.exports = { atLaunch, everSignedIn, lastWorkspace, lastOthers, remember, hosted, FLAG_FILE, UNREACHABLE };
+module.exports = { everSignedIn, remember, wasInvited, rememberInvited, hosted, FLAG_FILE, UNREACHABLE };

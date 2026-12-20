@@ -8,6 +8,7 @@ import type { InvitePreview } from '../services/devtoolsService'
 import { extractError, statusOf } from '../utils/apiError'
 import { useCloudSession, useCloudSessionControls } from '../auth/CloudSessionContext'
 import { isDistributionOnlyHost } from '../utils/runnerStatus'
+import { KindBadge } from '../components/WorkspaceKind'
 import { PasswordRules } from '../components/PasswordRules'
 
 // The invite link's own front door, outside every gate: the link reaches people with no
@@ -256,7 +257,11 @@ export default function InvitePage() {
   const inviter = invite.inviter_name
   return card(
     <>
-      <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mt="-8px" mb="8px">
+      <Flex justify="center" align="center" gap="8px" mt="-8px" mb="16px">
+        <KindBadge kind="cloud" />
+        <Text textStyle="caption" color="fg.muted" truncate>{window.location.host}</Text>
+      </Flex>
+      <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mb="8px">
         Join {name}
       </Text>
       <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mb="24px">

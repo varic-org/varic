@@ -1,4 +1,4 @@
-"""A sent LOCAL-plane session, seeded into the panel's own store and then OPENED from the
+"""A sent session, seeded into the panel's own store and then OPENED from the
 list — in a real Chromium.
 
 WHY THIS EXISTS. The extension handoff (R246) has two halves the unit
@@ -6,20 +6,16 @@ suite cannot reach. `linkFor`, `footerFor` and the controller's `view()` are pin
 vitest, but the press that joins them lives in panel.ts — which touches `document` at module
 scope and so is loaded by no test — and whether a real Chrome lets a press on a row's BODY
 fall through `sessions.click` to `view()` and the marking screen, with the ledger open, the
-footer saying `See the build ↗` and the Build button spent, is a browser question. So is the
-other half: that a LOCAL row draws a ↗ at all (round 1 hid it) and that the caption it
-replaced is gone from the rendered panel, not merely from a string table.
+footer saying `See the build ↗` and the Build button spent, is a browser question.
 
 WHY THE SESSION IS SEEDED, NOT BUILT. sessions_e2e.py drives a real Build and follows the
-poll — which needs an origin the account can build to AND a project on the LOCAL plane so
-the poll answers `local: true`; the e2e account has neither. The list is
+poll — which needs an origin the account can build to; the e2e account has none. The list is
 `chrome.storage.session['varic_sessions_<tabId>']` (tabSessionStore.ts), keyed by the tab
 that was ACTIVE when the panel refreshed (tabAction.ts), holding what `sync()` and
 `applyStatus` write and `reviveSessions` reads back. The seed is that shape, field for field,
 written through the worker; `id` IS the draft's `build_id`. `sent_at` sits twenty minutes back
 so `isSettled` holds and the 5s poll never asks the API about a build that does not exist. A
-CLOUD row rides along so the two link keys — `twin` for local, `project_id` for cloud — are
-proven side by side in one rendered list.
+second row rides along so each row is proven to carry its own project's link.
 
 NO TAB IS OPENED. The row's ↗ and the footer both call `chrome.tabs.create` from the panel
 document; that one function is replaced with a recorder before the presses, so the URL each
@@ -52,13 +48,12 @@ EXT = str(pathlib.Path('apps/extension/dist').resolve())
 PROFILE = '/tmp/varic-session-open-e2e'
 SITE = 'http://localhost:8899/'
 APP = os.environ.get('VARIC_E2E_APP', 'http://localhost:5175')
-LOCAL_ID = 'bld_local_seed'
-CLOUD_ID = 'bld_cloud_seed'
-LOCAL_LINK = f'{APP}/open?twin=33&tab=workflows&run=42'
-CLOUD_LINK = f'{APP}/open?project_id=7&tab=workflows&run=9'
+SEED_ID = 'bld_seed'
+OTHER_ID = 'bld_other_seed'
+SEED_LINK = f'{APP}/open?project_id=33&tab=workflows&run=42'
+OTHER_LINK = f'{APP}/open?project_id=7&tab=workflows&run=9'
 NAME = 'Pricing — Test Co'
 MARK_LABEL = 'Make the Team CTA green'
-OLD_CAPTION = 'Watch it in the desktop app'
 
 ok, fail = [], []
 errors: list[str] = []
@@ -75,7 +70,7 @@ def minutes_ago(minutes):
 
 
 def seeded_rows():
-    """Two sent rows, the way the poll leaves them. `local: true` is the whole difference."""
+    """Two sent rows, the way the poll leaves them."""
     mark = {
         'key': 'e1',
         'mode': 'pick',
@@ -84,8 +79,8 @@ def seeded_rows():
         'reason': '',
         'commit': 'abc1234def5678',
     }
-    local = {
-        'id': LOCAL_ID,
+    seed = {
+        'id': SEED_ID,
         'name': NAME,
         'named': False,
         'created_at': minutes_ago(25),
@@ -98,11 +93,10 @@ def seeded_rows():
         'run_id': 42,
         'changed': 1,
         'ledger': [mark],
-        'local': True,
     }
-    cloud = {
-        **local,
-        'id': CLOUD_ID,
+    other = {
+        **seed,
+        'id': OTHER_ID,
         'name': 'Demo — Test Co',
         'created_at': minutes_ago(45),
         'sent_at': minutes_ago(40),
@@ -110,8 +104,7 @@ def seeded_rows():
         'project_id': 7,
         'run_id': 9,
     }
-    del cloud['local']
-    return [local, cloud]
+    return [seed, other]
 
 
 def text(loc):
@@ -198,7 +191,7 @@ with sync_playwright() as pw:
             'async (k) => ((await chrome.storage.session.get(k))[k] ?? []).map(r => r.id)', key
         )
         check(
-            "the seed landed in the panel's own store", stored == [LOCAL_ID, CLOUD_ID], str(stored)
+            "the seed landed in the panel's own store", stored == [SEED_ID, OTHER_ID], str(stored)
         )
 
         site.bring_to_front()
@@ -216,9 +209,9 @@ with sync_playwright() as pw:
             panel.locator('#listScreen').is_visible()
             and not panel.locator('#workScreen').is_visible(),
         )
-        row = panel.locator(f'#sessions .item.ses[data-session="{LOCAL_ID}"]')
+        row = panel.locator(f'#sessions .item.ses[data-session="{SEED_ID}"]')
         check(
-            'the seeded LOCAL session is on the list under its name',
+            'the seeded session is on the list under its name',
             row.count() == 1 and text(row.locator('.sname')) == NAME,
             f'rows={panel.locator("#sessions .item.ses").count()} '
             f'name={text(row.locator(".sname"))!r}',
@@ -226,20 +219,16 @@ with sync_playwright() as pw:
         print(f'   list row: {text(row)!r}')
         link = attr(row.locator('button.seebuild:not(.pr)'), 'data-open')
         check(
-            'a LOCAL row draws its ↗, keyed by the cloud twin',
-            link == LOCAL_LINK,
+            'a sent row draws its ↗, keyed by its project',
+            link == SEED_LINK,
             f'data-open={link!r}',
         )
-        cloud = panel.locator(f'#sessions .item.ses[data-session="{CLOUD_ID}"]')
-        cloud_link = attr(cloud.locator('button.seebuild:not(.pr)'), 'data-open')
+        other = panel.locator(f'#sessions .item.ses[data-session="{OTHER_ID}"]')
+        other_link = attr(other.locator('button.seebuild:not(.pr)'), 'data-open')
         check(
-            'and a CLOUD row beside it still keys project_id',
-            cloud_link == CLOUD_LINK,
-            f'data-open={cloud_link!r}',
-        )
-        body = panel.inner_text('body')
-        check(
-            f'"{OLD_CAPTION}" is gone from the rendered panel', OLD_CAPTION not in body, body[:300]
+            'and the row beside it keys its own project',
+            other_link == OTHER_LINK,
+            f'data-open={other_link!r}',
         )
         check(
             'the ledger is closed on the list until asked',
@@ -291,7 +280,7 @@ with sync_playwright() as pw:
             panel.locator(selector).first.click()
             panel.wait_for_timeout(settle)
 
-        ledger_btn = f'#sessions .item.ses[data-session="{LOCAL_ID}"] button[data-ledger]'
+        ledger_btn = f'#sessions .item.ses[data-session="{SEED_ID}"] button[data-ledger]'
         press(ledger_btn)
         active = sw.evaluate(
             'async () => (await chrome.tabs.query({active: true, lastFocusedWindow: true}))[0]?.id ?? null'
@@ -316,7 +305,7 @@ with sync_playwright() as pw:
             attr(row.locator('button[data-ledger]'), 'aria-expanded') == 'false'
             and panel.locator('#listScreen').is_visible(),
         )
-        press(f'#sessions .item.ses[data-session="{LOCAL_ID}"] button[data-rename]', 300)
+        press(f'#sessions .item.ses[data-session="{SEED_ID}"] button[data-rename]', 300)
         check(
             'the name opens a rename input, still on the list',
             panel.locator('#sessions input[data-rename-input]').count() == 1
@@ -330,11 +319,11 @@ with sync_playwright() as pw:
             text(row.locator('.sname')),
         )
         before_pages = len(ctx.pages)
-        press(f'#sessions .item.ses[data-session="{LOCAL_ID}"] button.seebuild:not(.pr)')
+        press(f'#sessions .item.ses[data-session="{SEED_ID}"] button.seebuild:not(.pr)')
         went = opened()
         check(
-            'the ↗ on the list asks Chrome for the twin link and changes no screen',
-            went == [LOCAL_LINK] and panel.locator('#listScreen').is_visible(),
+            'the ↗ on the list asks Chrome for the build link and changes no screen',
+            went == [SEED_LINK] and panel.locator('#listScreen').is_visible(),
             f'opened={went}',
         )
         check(
@@ -344,8 +333,8 @@ with sync_playwright() as pw:
         )
 
         # ---- 3. THE ROW BODY OPENS THE SESSION ---------------------------------------------
-        press(f'#sessions .item.ses[data-session="{LOCAL_ID}"] .t2', 700)
-        work_row = panel.locator(f'#listwrap .item.ses[data-session="{LOCAL_ID}"]')
+        press(f'#sessions .item.ses[data-session="{SEED_ID}"] .t2', 700)
+        work_row = panel.locator(f'#listwrap .item.ses[data-session="{SEED_ID}"]')
         listwrap = text(panel.locator('#listwrap'))
         check(
             'pressing the row body lands on the marking screen',
@@ -387,15 +376,15 @@ with sync_playwright() as pw:
         )
         footer = panel.locator('#resetBtn')
         check(
-            'the footer offers See the build ↗, enabled, pointing at the twin link',
+            'the footer offers See the build ↗, enabled, pointing at the build link',
             text(footer) == 'See the build ↗'
             and not footer.is_disabled()
-            and attr(footer, 'title') == LOCAL_LINK,
+            and attr(footer, 'title') == SEED_LINK,
             f'text={text(footer)!r} disabled={footer.is_disabled()} title={attr(footer, "title")!r}',
         )
         check(
             'the row keeps its ↗ on the marking screen',
-            attr(work_row.locator('button.seebuild:not(.pr)'), 'data-open') == LOCAL_LINK,
+            attr(work_row.locator('button.seebuild:not(.pr)'), 'data-open') == SEED_LINK,
         )
         check('the back arrow is on screen', panel.locator('#screenBtn').is_visible())
 
@@ -403,15 +392,15 @@ with sync_playwright() as pw:
         press('#resetBtn')
         went = opened()
         check(
-            'pressing See the build ↗ asks Chrome for the twin link',
-            went == [LOCAL_LINK],
+            'pressing See the build ↗ asks Chrome for the build link',
+            went == [SEED_LINK],
             f'opened={went}',
         )
-        press(f'#listwrap .item.ses[data-session="{LOCAL_ID}"] button.seebuild:not(.pr)')
+        press(f'#listwrap .item.ses[data-session="{SEED_ID}"] button.seebuild:not(.pr)')
         went = opened()
         check(
             "the marking screen's row ↗ asks for the same link",
-            went == [LOCAL_LINK],
+            went == [SEED_LINK],
             f'opened={went}',
         )
         check(

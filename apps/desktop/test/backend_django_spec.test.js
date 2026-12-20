@@ -27,7 +27,7 @@ test('migrate and the server are started with exactly the contract\'s argv, from
   assert.deepEqual(migrate.calls[0].args, ['manage.py', 'desktop_migrate']);
   assert.equal(migrate.calls[0].opts.cwd, backendDir);
   // migrate opens the database, so its folder must exist by then — owner-only.
-  assert.equal(fs.statSync(path.join(ctx.appDir, 'backend')).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(path.join(ctx.dataDir, 'backend')).mode & 0o777, 0o700);
 
   const { serverSpec, runnerSpecs } = django.buildSpecs(ctx, { port: 54321 });
   assert.equal(serverSpec.command, '/venv/bin/python');
@@ -55,12 +55,12 @@ test('the voice token reaches the server and migrate only, is never logged, and 
   await prepared(none);
   assert.equal('VOICE_TOKEN' in django.buildSpecs(none, { port: 54321 }).serverSpec.env, false);
   assert.equal('VOICE_TOKEN_ORIGIN' in django.buildSpecs(none, { port: 54321 }).serverSpec.env, false);
-  // Nor on another server than the build's default (a company's own): not handed it at all.
-  for (const apiUrl of ['https://varic.acme.com', 'https://hosted.example.test:8443', null]) {
+  // The personal backend talks to the build's default origin whichever team server is chosen.
+  for (const apiUrl of ['https://varic.acme.com', null]) {
     const other = makeCtx({ apiUrl });
     await prepared(other);
     const { env } = django.buildSpecs(other, { port: 54321 }).serverSpec;
-    assert.deepEqual(['VOICE_TOKEN' in env, 'VOICE_TOKEN_ORIGIN' in env], [false, false], String(apiUrl));
+    assert.deepEqual([env.VOICE_TOKEN_ORIGIN, env.VARIC_URL], ['https://hosted.example.test', 'https://hosted.example.test'], String(apiUrl));
   }
 });
 
@@ -73,11 +73,11 @@ test('the server env is an allowlist: nothing else from the shell reaches migrat
   assert.equal(env.HOME, SHELL.HOME);
   assert.equal(env.DJANGO_SETTINGS_MODULE, 'config.settings_desktop');
   assert.equal(env.PYTHONPATH, path.resolve(__dirname, '..', '..', '..', 'services'));
-  assert.equal(env.VARIC_DATA_DIR, path.join(ctx.appDir, 'backend'));
+  assert.equal(env.VARIC_DATA_DIR, path.join(ctx.dataDir, 'backend'));
   assert.equal(env.VARIC_FRONTEND_DIST, path.resolve(__dirname, '..', '..', 'frontend', 'dist'));
   assert.equal(env.VARIC_UI_CACHE_DIR, ctx.uiCacheDir);
   assert.deepEqual(['VARIC_HOSTED_NODE', 'VARIC_HOSTED_NODE_IS_ELECTRON', 'VARIC_HOSTED_MONGODB_DIR'].map((k) => env[k]),
-    [process.execPath, '1', path.join(ctx.appDir, 'backend', 'hosted', `mongodb-${require('../lib/hosted').MONGODB.version}`)]);
+    [process.execPath, '1', path.join(ctx.dataDir, 'backend', 'hosted', `mongodb-${require('../lib/hosted').MONGODB.version}`)]);
   // What the server is told about the shell: the hosted origin (feedback is forwarded
   // there), and the version and contract a cached UI bundle must match to be served.
   assert.equal(env.VARIC_URL, 'https://hosted.example.test');
@@ -149,7 +149,7 @@ test('the install secret and the host token are in the env only: never argv, a l
     assert.ok(!JSON.stringify(process.env).includes(value), 'the runners inherit process.env');
     assert.ok(!ctx.win.loads.join('\n').includes(value));
   }
-  assert.ok(!fs.readFileSync(secretPath(ctx.appDir), 'utf8').includes(secret));
+  assert.ok(!fs.readFileSync(secretPath(ctx.dataDir), 'utf8').includes(secret));
 });
 
 // ── a start that must not happen ────────────────────────────────────────────
@@ -202,24 +202,24 @@ test('no VARIC_BACKEND_PYTHON: refused before anything is spawned or written', a
   const { VARIC_BACKEND_PYTHON: _drop, ...env } = SHELL;
   const migrate = await refused(ctx, /VARIC_BACKEND_PYTHON is not set/, { env });
   assert.equal(migrate.calls.length, 0);
-  assert.deepEqual(fs.readdirSync(ctx.appDir), []);
+  assert.deepEqual(fs.readdirSync(ctx.dataDir), []);
 });
 
 test('a data folder that is not this backend\'s own is refused', async () => {
-  // An older app's: a source run's, and the installed app's.
-  for (const name of ['varic-desktop-dev', 'varic-desktop', 'varic-desktop-backend', 'varic-desktop-dev-backend']) {
-    const migrate = await refused(makeCtx({ appDir: path.join(os.tmpdir(), name) }), /keeps its data in its server's own folder/);
+  // An older app's, and a server's folder from before personal data had its own.
+  for (const name of ['varic-desktop-dev', 'varic-desktop', 'varic-desktop-backend', 'varic-desktop-dev-backend/s-000000000000']) {
+    const migrate = await refused(makeCtx({ dataDir: path.join(os.tmpdir(), name) }), /keeps its data in this computer's own folder/);
     assert.equal(migrate.calls.length, 0);
   }
 });
 
 test('an existing database with no install secret: refused, no migrate, no new secret', async () => {
   const ctx = makeCtx();
-  fs.mkdirSync(path.join(ctx.appDir, 'backend'));
-  fs.writeFileSync(path.join(ctx.appDir, 'backend', 'varic.sqlite3'), 'db');
+  fs.mkdirSync(path.join(ctx.dataDir, 'backend'));
+  fs.writeFileSync(path.join(ctx.dataDir, 'backend', 'varic.sqlite3'), 'db');
   const migrate = await refused(ctx, /is missing, and the data in/);
   assert.equal(migrate.calls.length, 0);
-  assert.ok(!fs.existsSync(secretPath(ctx.appDir)));
+  assert.ok(!fs.existsSync(secretPath(ctx.dataDir)));
 });
 
 test('no OS encryption: refused, no migrate', async () => {
@@ -374,7 +374,7 @@ test('add-project: create as the signed-in user, store the captured token, start
     const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', rulebook_enabled: false, oauth_token: 'tok-PASTED' });
     assert.deepEqual(res, { ok: true, project: { id: 7, name: 'p' }, warning: undefined, warning_kind: undefined });
     const create = server.seen.find((r) => r.method === 'POST' && r.url === '/api/devtools/projects/');
-    assert.deepEqual(JSON.parse(create.body), { name: 'p', execution_mode: 'local', repo_path: repo, harness_id: 'claude', rulebook_enabled: false });
+    assert.deepEqual(JSON.parse(create.body), { name: 'p', repo_path: repo, harness_id: 'claude', rulebook_enabled: false });
     assert.equal(create.headers.cookie, 'sessionid=SESS1; csrftoken=CSRF1');
     assert.equal(create.headers['x-csrftoken'], 'CSRF1');
     assert.equal(create.headers.origin, server.baseUrl);
@@ -382,7 +382,7 @@ test('add-project: create as the signed-in user, store the captured token, start
     assert.deepEqual(JSON.parse(put.body), { claude_oauth_token: 'tok-CAPTURED' }, 'the captured token wins over the pasted one');
     assert.deepEqual(ctx.supervisor.added.map((a) => a.id), [7]);
     assert.equal(pendingToken.has(), false);
-    assert.deepEqual(fs.readdirSync(ctx.appDir).sort(), ['backend', 'backend-install.enc'], 'nothing is sealed per project');
+    assert.deepEqual(fs.readdirSync(ctx.dataDir).sort(), ['backend', 'backend-install.enc'], 'nothing is sealed per project');
     assert.ok(!ctx.logs.join('\n').includes('tok-'));
   } finally { pendingToken.clear(); await server.close(); }
 });

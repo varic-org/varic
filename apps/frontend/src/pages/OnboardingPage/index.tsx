@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { Plus, Users } from '@varic/ui/icons'
-import { Badge, Box, Button, Checkbox, Code, Field, Flex, Input, Logo, Span, Text } from '@varic/ui'
+import { Badge, Box, Button, Code, Field, Flex, Input, Logo, Span, Text } from '@varic/ui'
 import { devtoolsService } from '../../services'
 import { SLUG_RE, slugify } from './helpers'
 import { extractError, statusOf } from '../../utils/apiError'
+import { isCloudWindowHost } from '../../utils/runnerStatus'
 import type { WorkspaceHit } from './helpers'
 import { Ring, Stepper } from './chrome'
 import { ChoiceTile, SuggestionCard } from './tiles'
@@ -42,6 +43,8 @@ export interface OnboardingPageProps {
   mode?: 'required' | 'add'
   /** Which side of the fork to open on, when the host already knows. */
   initialStep?: 'create' | 'join'
+  /** A name already given, for the create step's field. */
+  initialName?: string
   /**
    * Leave without doing anything. Required in 'add' mode and absent in 'required':
    * someone adding a second workspace arrived voluntarily and must be able to change
@@ -52,7 +55,7 @@ export interface OnboardingPageProps {
 }
 
 export default function OnboardingPage({
-  onComplete, onCancelRequest, mode = 'required', initialStep, onCancel,
+  onComplete, onCancelRequest, mode = 'required', initialStep, initialName = '', onCancel,
 }: OnboardingPageProps) {
   const [step, setStep] = useState<Step>(initialStep ?? 'fork')
   const [booting, setBooting] = useState(true)
@@ -61,13 +64,9 @@ export default function OnboardingPage({
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const [name, setName] = useState('')
+  const [name, setName] = useState(initialName)
   const [slug, setSlug] = useState('')
   const [slugEdited, setSlugEdited] = useState(false)
-  // Off by default, matching the server's own safe default. Discoverability is also refused
-  // outright on a public email domain, so an eager default would look like a setting that
-  // silently did nothing.
-  const [discoverable, setDiscoverable] = useState(false)
   const [creating, setCreating] = useState(false)
   const [slugError, setSlugError] = useState<string | null>(null)
 
@@ -140,7 +139,7 @@ export default function OnboardingPage({
     }
     setCreating(true)
     try {
-      completeRef.current(await devtoolsService.createWorkspace(trimmed, discoverable, effectiveSlug))
+      completeRef.current(await devtoolsService.createWorkspace(trimmed, false, effectiveSlug))
     } catch (err) {
       const message = extractError(err, "Couldn't create that workspace. Try again.")
       // A 409 is unambiguously the address, so it belongs on that field. Everything else goes
@@ -216,7 +215,7 @@ export default function OnboardingPage({
   } else if (step === 'create') {
     content = (
       <>
-        <Text textStyle="h3" mb="4px">Create a workspace</Text>
+        <Text textStyle="h3" mb="4px">{isCloudWindowHost() ? 'Create a cloud workspace' : 'Create a workspace'}</Text>
         <Text textStyle="bodySmall" color="fg.muted" mb="18px">
           You'll be the owner. Inviting your team comes next.
         </Text>
@@ -254,18 +253,6 @@ export default function OnboardingPage({
             />
           </Flex>
         </Field>
-
-        <Checkbox checked={discoverable} onChange={setDiscoverable} mb="20px">
-          <Span display="block">
-            <Span display="block" textStyle="bodySmall" color="fg.default">
-              Let people with an email on my domain find this workspace and request to join
-            </Span>
-            <Span display="block" textStyle="caption" color="fg.muted" mt="2px">
-              Your domain has to be verified first. Until it is, nobody outside the workspace is shown it and it stays
-              invite-only.
-            </Span>
-          </Span>
-        </Checkbox>
 
         <Flex gap="14px" align="center" wrap="wrap">
           <Button

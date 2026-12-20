@@ -156,9 +156,7 @@ def remember_model(turn) -> None:
     fields = _fields(turn)
     agent = turn.agent
     provider = fields['provider'] or agents_login.pick(execution.of_agent(agent), '')
-    provider_models.record_use(
-        agent.workspace, provider, fields.get('model') or '', turn.sent_by, agent
-    )
+    provider_models.record_use(agent.workspace, provider, fields.get('model') or '', turn.sent_by)
 
 
 def spec(work: HostWork) -> dict:

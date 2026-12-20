@@ -1,6 +1,6 @@
 """`GET` the projects a chat may read besides its own — the Sources picker's Projects rows.
 
-ONE RULE, `rule.listed`: what this lists is exactly what a send may tick, so a row the picker
+ONE RULE, `rule.readable`: what this lists is exactly what a send may tick, so a row the picker
 shows is never refused on the send and a project the send would refuse is never shown. On the
 desktop that includes the team's cloud projects, read through its Varic server.
 """
@@ -14,19 +14,17 @@ router = api.router
 
 
 def _out(user, workspace, exclude=None) -> ChatProjectsOut:
-    rows, unreached = rule.listed(user, workspace, exclude)
+    rows = rule.readable(user, workspace, exclude)
     return ChatProjectsOut(
         projects=[
             ChatProjectRow(
                 id=rule.row_id(p),
                 name=p.name,
                 repo=p.github_repo or '',
-                mode='local' if p.execution_mode == 'local' else 'cloud',
                 online=rule.online(p),
             )
             for p in rows
-        ],
-        unreached=unreached,
+        ]
     )
 
 

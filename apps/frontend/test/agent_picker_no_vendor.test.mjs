@@ -27,14 +27,14 @@ const mountPicker = async (opts, props) => {
 
 test('the agent picker offers exactly what AI Chat offers for the same scope', async () => {
   const asked = []
-  const sources = { anthropic: 'workspace', openai: 'team' }
+  const sources = { anthropic: 'workspace', openai: 'project' }
   const { h } = await mountPicker({ rows: ROWS, held: ['anthropic'], sources, asked })
   const { toCatalogModels } = await loadTs('../src/components/modelCatalog.ts')
-  const { withTeam, sourceLabels } = await loadTs('../src/utils/keyLookup.ts')
+  const { sourceLabels } = await loadTs('../src/utils/keyLookup.ts')
   const plain = rows => JSON.parse(JSON.stringify(rows))
   assert.deepEqual(plain(h.tree.models), plain(toCatalogModels(ROWS)), 'the chat catalog, Claude included')
-  assert.deepEqual(h.tree.connectedProviders, withTeam(['anthropic'], sources))
-  assert.deepEqual(h.tree.providerSources, sourceLabels(sources, 'Acme', true, { hosted: false, held: ['anthropic'] }))
+  assert.deepEqual(h.tree.connectedProviders, ['anthropic'])
+  assert.deepEqual(h.tree.providerSources, sourceLabels(sources, { hosted: false, held: ['anthropic'] }))
   assert.deepEqual(asked, [[null, 1, true]], 'held providers asked as chat asks them, sign-ins counted here')
 })
 

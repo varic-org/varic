@@ -50,24 +50,20 @@ class RunnerOnOwnServerTest(base.TokenServingTestCase):
                 'token': 'zz-server-key',
                 'wire': 'messages',
                 'windows': {'qwen3:8b': 16384},
-                'execution_mode': self.project.execution_mode,
+                'execution_mode': 'cloud',
             },
         )
 
     def test_a_server_never_hands_a_runner_the_local_plane(self):
-        """A row saying `local` on a server (not the user's machine) is judged as cloud, so
-        the runner refuses private addresses there instead of dialling them."""
-        type(self.project).objects.filter(pk=self.project.pk).update(execution_mode='local')
+        """A team server judges a private address as cloud, so the runner refuses it."""
         body = self.runner_creds().json()
         self.assertEqual(body['endpoint']['execution_mode'], 'cloud')
 
     @override_settings(BOX_RPC_TRANSPORT='inproc')
     def test_on_the_users_own_machine_a_local_project_stays_local(self):
-        type(self.project).objects.filter(pk=self.project.pk).update(execution_mode='local')
         from devtools import local_box
 
-        self.project.refresh_from_db()
-        self.assertEqual(local_box.dial_plane(self.project), 'local')
+        self.assertEqual(local_box.plane(), 'local')
 
     def test_the_chat_wire_gets_the_openai_base(self):
         cred = ProjectCredential.objects.get(project=self.project)

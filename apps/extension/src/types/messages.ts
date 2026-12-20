@@ -453,13 +453,6 @@ export type BuildStatusResult =
        * renders exactly what it rendered before the ledger existed.
        */
       marks?: BuildMarkStatus[]
-      /**
-       * The project runs on the LOCAL plane (a desktop project): its run lives in the
-       * desktop app, so the web-app run link is the wrong door — the panel suppresses
-       * the per-row ↗ and swaps the footer go-button for a desktop caption. Absent
-       * (an older backend) means "not known" and the panel behaves exactly as before.
-       */
-      local?: boolean
     }
   | { ok: false; error: string; detail: string }
 

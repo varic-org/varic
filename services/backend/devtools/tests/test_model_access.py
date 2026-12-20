@@ -1,10 +1,10 @@
-"""How a project pays for Claude is a stored choice (`Project.model_access`), on either plane.
+"""How a project pays for Claude is a stored choice (`Project.model_access`).
 
 What this file pins:
 
   * a create that names no choice gets an API key unless it is made from a folder on this
     computer (`test_subscription_only_here.py`); a named one is stored; garbage is a 400;
-  * a cloud project is never on the subscription: the switch, the create and a token save
+  * a project not on this computer is never on the subscription: the switch, the create and a token save
     are refused, and a row that already says so spends nothing;
   * the Claude subscription token is stored encrypted on the Anthropic connection beside the
     API key, each revocable without the other, and no read response ever carries it;
@@ -13,10 +13,9 @@ What this file pins:
     nothing at all resolves;
   * a project whose calls go through the box LLM proxy is never handed a token, whatever is stored;
   * the run gate lets a project that runs here with a subscription token run without GitHub;
-  * with `MODEL_ACCESS_SUBSCRIPTION_STORE` off (hosted) no token is accepted or served and
-    a cloud project cannot choose the subscription, while a local one answers as it always
-    did (`test_model_access_store.py`); every class here runs with it on, as the desktop
-    profile does, and a `local` project here runs on this computer.
+  * with `MODEL_ACCESS_SUBSCRIPTION_STORE` off (a team server) no token is accepted or served
+    (`test_model_access_store.py`); every class here runs on the desktop profile with it on,
+    and a `local` project here runs on this computer.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_model_access
@@ -54,7 +53,11 @@ SUBSCRIPTION = Project.ModelAccess.SUBSCRIPTION
 API_KEY = Project.ModelAccess.API_KEY
 
 
-@override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY, MODEL_ACCESS_SUBSCRIPTION_STORE=True)
+@override_settings(
+    CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY,
+    MODEL_ACCESS_SUBSCRIPTION_STORE=True,
+    BOX_RPC_TRANSPORT='inproc',
+)
 class _Base(TestCase):
     #: Whether a `local` project runs on this computer. Off for the hosted setting, where
     #: none does.
@@ -79,7 +82,6 @@ class _Base(TestCase):
             owner=self.user,
             name=f'{mode}-{access}',
             github_repo=repo,
-            execution_mode=mode,
             model_access=access,
         )
         if mode == 'local' and self.HERE:
@@ -122,28 +124,18 @@ class TheChoiceIsStoredAtCreate(_Base):
     def create(self, **extra):
         return self.json('post', '/api/devtools/projects/', {'name': 'p', **extra})
 
-    def test_a_new_cloud_project_is_on_an_api_key(self):
+    @override_settings(BOX_RPC_TRANSPORT='redis')
+    def test_a_new_team_project_is_on_an_api_key_and_can_name_nothing_else(self):
         resp = self.create(github_repo='octo/hello')
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()['model_access'], 'api_key')
         self.assertEqual(Project.objects.get(pk=resp.json()['id']).model_access, API_KEY)
+        named = self.create(github_repo='octo/two', model_access='subscription')
+        self.assertEqual(named.status_code, 409, named.content)
 
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # only the desktop creates a local project
-    def test_a_new_local_project_with_no_folder_here_is_on_an_api_key(self):
-        resp = self.create(execution_mode='local')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['model_access'], 'api_key')
-        self.assertEqual(Project.objects.get(pk=resp.json()['id']).model_access, API_KEY)
-
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # only the desktop creates a local project
-    def test_a_local_project_can_name_an_api_key_and_a_cloud_one_nothing_else(self):
-        local = self.create(execution_mode='local', model_access='api_key')
-        cloud = self.create(github_repo='octo/hello', model_access='subscription')
-        self.assertEqual(local.json()['model_access'], 'api_key')
-        self.assertEqual(cloud.status_code, 409, cloud.content)
-
+    @override_settings(BOX_RPC_TRANSPORT='redis')
     def test_an_unknown_choice_is_a_400_and_creates_nothing(self):
-        resp = self.create(execution_mode='local', model_access='barter')
+        resp = self.create(github_repo='octo/hello', model_access='barter')
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertEqual(Project.objects.count(), 0)
 
@@ -330,9 +322,9 @@ class TheRunnerIsServedTheStoredChoice(_Base):
         self.assertEqual(body['anthropic_key'], KEY)
 
 
-@override_settings(PUBLIC_APP_URL='https://varic.test')
+@override_settings(PUBLIC_APP_URL='https://varic.test', BOX_RPC_TRANSPORT='redis')
 class TheProxyNeverCarriesASubscription(_Base):
-    MESSAGE = 'A cloud project uses an Anthropic API key.'
+    MESSAGE = 'A team project uses an Anthropic API key.'
 
     def test_a_box_project_cannot_switch_to_the_subscription(self):
         project = self.project('cloud', API_KEY, repo='octo/hello')
@@ -363,15 +355,7 @@ class TheProxyNeverCarriesASubscription(_Base):
         self.assertEqual(resp.status_code, 409, resp.content)
         self.assertEqual(Project.objects.count(), 0)
 
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # only the desktop creates a local project
-    def test_a_local_project_in_a_box_workspace_is_not_on_the_proxy(self):
-        Workspace.objects.filter(pk=self.workspace.pk).update(runs_on='box')
-        resp = self.json(
-            'post', '/api/devtools/projects/', {'name': 'p', 'execution_mode': 'local'}
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertFalse(api._on_llm_proxy(Project.objects.get(pk=resp.json()['id'])))
-
+    @override_settings(BOX_RPC_TRANSPORT='inproc')
     def test_a_box_in_a_workspace_that_does_not_run_on_boxes_is_not_the_proxy(self):
         # The desktop profile's shape: the project points at "This computer", and the
         # workspace never cut over.
@@ -456,14 +440,7 @@ class TheRunGate(_Base):
         self.put_credentials(project, claude_oauth_token=TOKEN)
         self.assertFalse(api._credentials_valid(Project.objects.get(pk=project.pk)))
 
-    @override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=False)
-    def test_a_hosted_local_record_with_github_is_valid_as_before(self):
-        project = mkproject(
-            owner=self.user, name='twin', execution_mode='local', model_access=SUBSCRIPTION
-        )
-        give_github(project, 'ghp_x')
-        self.assertTrue(api._credentials_valid(project))
-
+    @override_settings(BOX_RPC_TRANSPORT='redis')
     def test_a_cloud_row_on_the_subscription_needs_an_api_key_not_its_token(self):
         project = self.stuffed(self.project('cloud', SUBSCRIPTION, repo='octo/hello'))
         give_github(project, 'ghp_x')
@@ -471,6 +448,7 @@ class TheRunGate(_Base):
         self.put_credentials(project, anthropic_key=KEY)
         self.assertTrue(api._credentials_valid(Project.objects.get(pk=project.pk)))
 
+    @override_settings(BOX_RPC_TRANSPORT='redis')
     def test_a_cloud_project_on_an_api_key_is_not_satisfied_by_a_token(self):
         project = self.stuffed(self.project('cloud', API_KEY, repo='octo/hello'))
         give_github(project, 'ghp_x')

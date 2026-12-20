@@ -46,9 +46,11 @@ export function schemeUrl(query: string, config: Config = runtimeConfig()): stri
 }
 
 /** "Open in Varic app" on a server's own page: asks the app to connect to `origin` (the
- *  app judges it and confirms natively; apps/desktop/lib/deeplink.js `parseConnect`). */
-export function connectUrl(origin: string, config: Config = runtimeConfig()): string {
-  return `${appScheme(config)}://connect?${new URLSearchParams({ server: origin })}`
+ *  app judges it and confirms natively; apps/desktop/lib/deeplink.js `parseConnect`) and to
+ *  open that server's side, on `workspace` when one is named. */
+export function connectUrl(origin: string, config: Config = runtimeConfig(), workspace?: number): string {
+  const query = new URLSearchParams({ server: origin, ...(workspace ? { workspace: String(workspace) } : {}) })
+  return `${appScheme(config)}://connect?${query}`
 }
 
 // IDENTICAL to `isOrigin` in apps/desktop/lib/deeplink.js: scheme + lowercase DNS-shaped

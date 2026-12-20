@@ -50,13 +50,6 @@ export interface PanelSession {
   /** The pull request, once the runner has opened it. */
   pr_url?: string
   /**
-   * The project runs on the LOCAL plane (a desktop project). Its run lives in the
-   * desktop app, and `project_id` above is the CLOUD twin's id — so its link is keyed
-   * `twin`, which the desktop resolves to the local project (see `linkFor`). Absent (an
-   * older backend never sends it) keeps the cloud link.
-   */
-  local?: boolean
-  /**
    * The per-mark ledger the poll carries (EVIDENCE_THROUGH_PLAN §4) — WHICH marks changed
    * and why the others did not, not just the tallies above. Absent until a poll that
    * carries it answers; a backend that predates the ledger never sends one, and the row
@@ -336,7 +329,6 @@ export function applyStatus(
     ...(answer.marks !== undefined
       ? { ledger: sameLedger ? before.ledger : answer.marks }
       : {}),
-    ...(answer.local !== undefined ? { local: answer.local } : {}),
   }
   if (unchanged(before, after)) return sessions
   const next = [...sessions]
@@ -393,20 +385,14 @@ export function linkFor(appBase: string, session: PanelSession): string | null {
   // `/open`, NOT `/devtools`. Since the desktop-only pivot the browser app no longer has a
   // DevTools page to land on — that route folds into the download page — so this points at
   // the hand-off interstitial, which fires `varic://open?…` at the installed app and offers
-  // the download when nothing answers. ONE VOCABULARY (project_id or twin / tab / run)
+  // the download when nothing answers. ONE VOCABULARY (project_id / tab / run)
   // spans this link, the interstitial and the desktop's lib/deeplink.js parser, so there
   // is no translation step to drift.
-  //
-  // A LOCAL-plane build is keyed `twin`, NEVER `project_id`. The poll's `project_id` is
-  // the CLOUD twin's id, and desktop ids and cloud ids both count from 1 — `project_id=3`
-  // would open whichever desktop project happens to be third. `twin=3` is what the
-  // desktop resolves to the local project. A cloud build keeps `project_id`.
   //
   // Note the caller prefers `pr_url` when the build has opened one (panel.ts), so this is
   // reached mainly for a run still in flight — the case where the app is the only place
   // with anything to show.
-  const key = session.local === true ? 'twin' : 'project_id'
-  const base = `${appBase}/open?${key}=${session.project_id}&tab=workflows`
+  const base = `${appBase}/open?project_id=${session.project_id}&tab=workflows`
   return session.run_id === undefined ? base : `${base}&run=${session.run_id}`
 }
 
@@ -440,7 +426,6 @@ export function reviveSessions(value: unknown[]): PanelSession[] {
       ...(typeof r.skipped === 'number' ? { skipped: r.skipped } : {}),
       ...(typeof r.pr_url === 'string' && r.pr_url !== '' ? { pr_url: r.pr_url } : {}),
       ...(Array.isArray(r.ledger) ? { ledger: reviveLedger(r.ledger) } : {}),
-      ...(typeof r.local === 'boolean' ? { local: r.local } : {}),
     })
   }
   return out

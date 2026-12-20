@@ -10,12 +10,11 @@ export async function agentModels({ rows = [], held = [], sources = {}, cloud = 
   return load(`${DIR}agentModels.ts`, {
     '../../../components/modelCatalog': await loadTs('../src/components/modelCatalog.ts'),
     '../../../components/ModelPicker/catalog': { UNTESTED: 'untested' },
-    '../../../components/ConnectProvider/held': { heldProviders: async (...a) => { asked.push(a); return held }, teamServerHeld: async () => false },
+    '../../../components/ConnectProvider/held': { heldProviders: async (...a) => { asked.push(a); return held } },
     '../../../providers/registry': await loadTs('../src/providers/registry.ts'),
     '../../../utils/keyLookup': await loadTs('../src/utils/keyLookup.ts'),
     '../../../services': { devtoolsService: {
-      listHarnesses: async projectId => ({ models: typeof rows === 'function' ? await rows(projectId) : rows, key_sources: sources, team_workspace: { id: 1, name: 'Acme' } }),
-      thisComputer: async () => ({ team: { online: true } }),
+      listHarnesses: async projectId => ({ models: typeof rows === 'function' ? await rows(projectId) : rows, key_sources: sources }),
     } },
     '../../../services/agentsLocalService': { onBox: () => cloud },
   })

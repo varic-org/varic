@@ -54,9 +54,7 @@ def _credential(project) -> str:
 class HostWorkTestCase(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='dev')
-        self.project = mkproject(
-            owner=self.user, name='acme', github_repo='o/acme', execution_mode='cloud'
-        )
+        self.project = mkproject(owner=self.user, name='acme', github_repo='o/acme')
         give_anthropic(self.project)
         self.host = attach_box(
             self.project, name='ci-box-1', disk_free_gb=60, observed_at=timezone.now()

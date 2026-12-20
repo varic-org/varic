@@ -1,5 +1,5 @@
-// The desktop shell TELLS the page when the workspace the local backend holds changes
-// (cloud-changed, apps/desktop/lib/teampass.js) instead of reloading it: a reload is the whole
+// The desktop shell TELLS the page when the team page closes or signs out (cloud-changed,
+// apps/desktop/lib/cloudview.js) instead of reloading it: a reload is the whole
 // window going blank and drawing again. So every list read for the active workspace reads
 // again IN PLACE on that event — what is on screen stays until the new answer lands.
 //
@@ -16,10 +16,11 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (rel) => readFileSync(join(here, rel), 'utf8')
 
-test('the active workspace is read again when the shell says it changed, keeping what is shown', () => {
+test('the active workspace is read again after a rename here or when the shell says it changed, keeping what is shown', () => {
   const src = read('../src/hooks/useActiveWorkspaceId.ts')
   assert.match(src, /onCloudChanged\?\.\(read\)/)
-  assert.match(src, /return \(\) => \{ live = false; off\?\.\(\) \}/, 'unsubscribed on unmount')
+  assert.match(src, /addEventListener\(WORKSPACES_CHANGED, read\)/)
+  assert.match(src, /return \(\) => \{ live = false; window\.removeEventListener\(WORKSPACES_CHANGED, read\); off\?\.\(\) \}/, 'unsubscribed on unmount')
   assert.doesNotMatch(src, /setWs\(undefined\)/, 'a re-read never goes back to "loading"')
 })
 
@@ -44,7 +45,7 @@ test('nothing on the page reloads it for a data change', () => {
 })
 
 test('the switcher reads its workspaces again after a rename here or a shell change', () => {
-  const src = read('../src/design-system/components/WorkspaceSwitcher.tsx')
+  const src = read('../src/components/WorkspaceSwitcher/index.tsx')
   assert.match(src, /window\.addEventListener\(WORKSPACES_CHANGED, read\)/)
   assert.match(src, /const off = window\.varic\?\.onCloudChanged\?\.\(read\)/)
   assert.match(src, /window\.removeEventListener\(WORKSPACES_CHANGED, read\); off\?\.\(\)/, 'unsubscribed on unmount')

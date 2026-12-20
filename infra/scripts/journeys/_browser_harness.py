@@ -92,6 +92,8 @@ VARIC_BRIDGE = """
     getUiUpdate: nothing, onUiUpdate: off,
     projectDeleted: ok,
     openCloudWindow: ok,
+    teamWorkspaces: async () => ({ origin: null, host: '', state: 'none', ever: false, email: '', workspaces: [] }),
+    onCloudChanged: off,
   }
 })()
 """

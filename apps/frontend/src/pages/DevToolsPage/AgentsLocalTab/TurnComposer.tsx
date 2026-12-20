@@ -6,6 +6,7 @@ import type { AgentInput, LocalAgent } from '../../../services/agentsLocalTypes'
 import { PermissionsChip } from './ComposerSettings'
 import { ContextRing } from './ContextRing'
 import type { lastContext } from './ContextRing'
+import { RunsWhere } from '../../../components/WorkspaceKind'
 import { ModelPicker } from '../../../components/ModelPicker'
 import { useAgentModelPicker } from './agentModels'
 import { agentScope } from './agentScope'
@@ -74,7 +75,8 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
     {note && <Flex pl="4px" align="center" gap="6px" fontSize="12px" fontWeight={500} color={queued ? 'info.solid' : 'accent.solid'}>
       {queued ? <Clock size={13} /> : <Check size={13} />}{note}</Flex>}
     {error && <Text pl="4px" role="alert" fontSize="12px" color="danger.solid">{error}</Text>}
-    {!blocked && <Flex justify="flex-end" align="center" gap="8px">
+    {!blocked && <Flex justify="flex-end" align="center" gap="8px" wrap="wrap">
+      <Flex mr="auto"><RunsWhere /></Flex>
       <ContextRing used={context?.used ?? 0} parts={context?.parts}
         window={context?.window || (picker.models.find(m => m.id === picker.value.model)?.context_window ?? 0)} />
       <ModelPicker {...picker} /></Flex>}

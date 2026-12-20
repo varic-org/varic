@@ -36,7 +36,7 @@ const inspectorModules = async (given = {}) => { const service = { ...NO_ISSUES,
   '../agentOptions': await load(`${DIR}agentOptions.ts`),
   '../proactiveSchedule': await load(`${DIR}proactiveSchedule.ts`),
   '../RulesCard': await load(`${DIR}RulesCard.tsx`, shared()),
-  '../runsWhere': await load(`${DIR}runsWhere.tsx`, shared()),
+  '../NoWorker': await load(`${DIR}NoWorker.tsx`, shared()),
   '../agentScope': await load(`${DIR}agentScope.ts`),
   '../threadParts': { SCHEDULED_CHECK: 'Scheduled check' },
   '../../../../services/agentsLocalService': { agentsLocalService: service, onBox: () => box },
@@ -327,18 +327,19 @@ test('a command rule is added at Ask, its action changes and it is removed, each
   assert.deepEqual(saved.slice(1), [[{ pattern: 'git push*', action: 'block' }], []])
 })
 
-test('the inspector: Edit opens the instructions; where it runs is a locked row with its reason', async () => {
+test('the inspector: Edit opens the instructions; where it runs follows the workspace, never a per-agent fact', async () => {
   const opened = []
   const { tree } = await inspector(agent({ network: false, instructions: 'Review every PR.' }), { onInstructions: () => opened.push(1) })
   assert.match(text(tree), /Starts only when you message it\. Can edit files and run commands, no internet, in a sandbox\./)
   byText(tree, 'Button', /^Edit$/).props.onClick()
   assert.deepEqual(opened, [1])
-  const runs = await section('RunsOn', 'RunsOn', { agent: agent(), workspace: 'Acme', onSave: async () => true })
-  assert.match(text(runs.tree), /Runs on this computer · can’t be changed/)
-  const help = all(runs.tree, 'HelpPopover')[0]
-  assert.equal(help.props.label, 'Where it runs')
-  assert.match(text(help), /set when it’s made and can’t be changed/)
-  assert.equal(all(runs.tree, 'RunsDetail')[0].props.runs, 'computer')
+  const props = { agent: agent(), onSave: async () => true }
+  assert.equal(text((await section('RunsOn', 'RunsOn', props)).tree), '', 'a personal project’s agent runs here: nothing to say')
+  const loose = { agent: agent({ project_id: null, workspace_id: 1 }), onSave: async () => true }
+  assert.equal(text((await section('RunsOn', 'RunsOn', loose)).tree), '', 'a personal agent with no project runs here too: nothing to pick')
+  const team = await onBox(() => section('RunsOn', 'RunsOn', props))
+  assert.equal(text(team.tree), 'On its project’s worker.')
+  assert.equal(all(team.tree, 'HelpPopover').length, 0)
 })
 
 test('the model picks in the shared picker and saves at once; a missing login names its fix', async () => {
@@ -381,15 +382,15 @@ test('in a new agent’s setup the inspector has no Instructions (the center edi
   assert.equal(asked[1], undefined)
 })
 
-test('Works on moves an untouched agent to a project of where it runs, or off one; a used one shows it read only', async () => {
+test('Works on moves an untouched agent to a project of its workspace, or off one; a used one shows it read only', async () => {
   const saved = []
-  const projects = [{ id: 2, name: 'Shop', workspace_id: 4, execution_mode: 'local' }, { id: 5, name: 'Site', workspace_id: 4, execution_mode: 'cloud' },
-    { id: 6, name: 'Other', workspace_id: 9, execution_mode: 'local' }]
+  const projects = [{ id: 2, name: 'Shop', workspace_id: 4 }, { id: 5, name: 'Site', workspace_id: 4 },
+    { id: 6, name: 'Other', workspace_id: 9 }]
   const { WorksOn } = await load(`${DIR}Inspector/WorksOn.tsx`, { ...(await inspectorModules()),
     '../../../../services/devtoolsService': { devtoolsService: { listProjects: async () => projects } } })
   const draw = async props => { const h = mount(WorksOn, { onSave: p => saved.push(p), ...props }); await h.settle(); return h.tree }
   const free = all(await draw({ agent: agent({ project_id: null, workspace_id: 4, workdir: '' }), untouched: true }), 'OptionSelect')[0]
-  assert.deepEqual(free.props.items.map(i => i.label), ['Its own folder', 'Project · Shop'], 'only this workspace’s projects that run here')
+  assert.deepEqual(free.props.items.map(i => i.label), ['Its own folder', 'Project · Shop', 'Project · Site'], 'only this workspace’s projects')
   free.props.onValueChange('project:2')
   const inShop = all(await draw({ agent: agent({ project_id: 2, workspace_id: 4, workdir: '' }), untouched: true }), 'OptionSelect')[0]
   assert.equal(inShop.props.value, 'project:2')

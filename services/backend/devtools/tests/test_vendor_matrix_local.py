@@ -18,8 +18,6 @@ from ..api.core_harness import NO_MODEL
 from ..models import DevToolsTicket, Project, ProjectRulebook, RunnerToken
 from . import test_runs_here as base
 
-LOCAL = Project.ExecutionMode.LOCAL
-
 
 @tag('desktop')
 @override_settings(SETUP_CAGE_ENABLED=True)
@@ -29,7 +27,7 @@ class _OnThisComputer(base._Here):
         vm.environ(self, vm.OPERATOR_ENV)
 
     def mine(self, vendor, paid=True):
-        project = vm.make(self.user, vendor, mode=LOCAL, paid=paid, github=False,
+        project = vm.make(self.user, vendor, paid=paid, github=False,
                           name=f'L-{vendor.key if vendor else "none"}-{paid}')  # fmt: skip
         local_box.attach(project, str(self.repo))
         ProjectRulebook.objects.create(project=project, scan_state='pending')

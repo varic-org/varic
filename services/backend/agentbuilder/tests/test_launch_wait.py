@@ -212,24 +212,12 @@ class ReaperScopeTests(_Base):
         self.assertNotEqual(wf.status, WorkflowRun.Status.FAILED)
 
 
-class LocalExtensionDeferTests(_Base):
-    """A queued EXT envelope on a local-execution project waits on the CUSTOMER'S
-    runner, which may legitimately be off for hours — the 24h extension reaper owns
-    that case (devtools.tasks.extension), so the 2h reaper must defer to it rather
-    than fail the workflow while the build is still honestly waiting."""
+class ExtensionCallbackReaperTests(_Base):
+    """A queued EXT envelope gets no special wait: 2h queued IS the failure."""
 
-    def _parked_ext(
-        self,
-        *,
-        execution_mode,
-        ticket_status='queued',
-        ticket_id='EXT-bld_01',
-        build=True,
-        started_at=None,
-    ):
-        Project.objects.filter(pk=self.project.pk).update(execution_mode=execution_mode)
+    def _parked_ext(self, *, ticket_status='queued', started_at=None):
         ticket = DevToolsTicket.objects.create(
-            id=ticket_id,
+            id='EXT-bld_01',
             project=self.project,
             owner=self.user,
             status=ticket_status,
@@ -237,13 +225,12 @@ class LocalExtensionDeferTests(_Base):
             acceptance_criteria=['ac'],
             started_at=started_at,
         )
-        if build and ticket_id.startswith('EXT-'):
-            ExtensionBuild.objects.create(
-                project=self.project,
-                build_id=ticket_id[len('EXT-') :],
-                idempotency_key=ticket_id,
-                origin='https://app.example.com',
-            )
+        ExtensionBuild.objects.create(
+            project=self.project,
+            build_id='bld_01',
+            idempotency_key=ticket.id,
+            origin='https://app.example.com',
+        )
         wf = WorkflowRun.objects.create(
             owner=self.user, project=self.project, status=WorkflowRun.Status.AWAITING_APPROVAL
         )
@@ -251,64 +238,25 @@ class LocalExtensionDeferTests(_Base):
         self._age(cb)
         return wf, cb
 
-    def test_a_queued_local_ext_ticket_survives_the_two_hour_reaper(self):
-        wf, cb = self._parked_ext(execution_mode=Project.ExecutionMode.LOCAL)
-
-        self.assertIn('expired 0', reap_stale_launch_callbacks())
-
-        cb.refresh_from_db()
-        wf.refresh_from_db()
-        self.assertEqual(cb.state, WorkflowRunCallback.State.PENDING)
-        self.assertEqual(wf.status, WorkflowRun.Status.AWAITING_APPROVAL)
-
-    def test_the_same_ticket_on_a_cloud_project_is_still_reaped(self):
-        """Cloud fleets claim within minutes; 2h queued on cloud IS the failure."""
-        _wf, cb = self._parked_ext(execution_mode=Project.ExecutionMode.CLOUD)
+    def test_a_queued_ext_ticket_is_reaped(self):
+        _wf, cb = self._parked_ext()
         self.assertIn('expired 1', reap_stale_launch_callbacks())
         cb.refresh_from_db()
         self.assertEqual(cb.state, WorkflowRunCallback.State.EXPIRED)
 
-    def test_a_freshly_claimed_local_ext_ticket_survives_the_reaper(self):
-        """The flagship scenario: runner off overnight, claim at hour 3 — the callback
-        is already past its 2h the moment the run STARTS. Expiry now keys on the
-        CLAIM's clock (ticket.started_at, stamped by both claim endpoints) once the
-        ticket has left 'queued', so the reaper cannot kill a run seconds in."""
-        _wf, cb = self._parked_ext(
-            execution_mode=Project.ExecutionMode.LOCAL,
-            ticket_status='in_progress',
-            started_at=timezone_now(),
-        )
+    def test_a_freshly_claimed_ext_ticket_survives_the_reaper(self):
+        """Runner off overnight, claim at hour 3: expiry keys on the CLAIM's clock
+        (ticket.started_at) once the ticket has left 'queued'."""
+        _wf, cb = self._parked_ext(ticket_status='in_progress', started_at=timezone_now())
         self.assertIn('expired 0', reap_stale_launch_callbacks())
         cb.refresh_from_db()
         self.assertEqual(cb.state, WorkflowRunCallback.State.PENDING, 'a healthy late claim died')
 
     def test_a_claim_silent_past_the_ttl_is_reaped(self):
-        """Do not weaken the reaper: once a runner claimed it the wait is on the RUN,
-        and a claim that has itself been silent past the TTL is the exact wedge this
-        reaper exists for."""
         _wf, cb = self._parked_ext(
-            execution_mode=Project.ExecutionMode.LOCAL,
             ticket_status='in_progress',
             started_at=timezone_now() - timedelta(hours=LAUNCH_CALLBACK_TTL_HOURS + 1),
         )
-        self.assertIn('expired 1', reap_stale_launch_callbacks())
-        cb.refresh_from_db()
-        self.assertEqual(cb.state, WorkflowRunCallback.State.EXPIRED)
-
-    def test_a_queued_non_ext_local_ticket_is_still_reaped(self):
-        """The defer is scoped to EXT envelopes because only they have the 24h reaper
-        as a backstop — deferring anything else would orphan its callback forever."""
-        _wf, cb = self._parked_ext(execution_mode=Project.ExecutionMode.LOCAL, ticket_id='WF-9-1')
-        self.assertIn('expired 1', reap_stale_launch_callbacks())
-        cb.refresh_from_db()
-        self.assertEqual(cb.state, WorkflowRunCallback.State.EXPIRED)
-
-    def test_an_ext_ticket_with_no_build_row_is_still_reaped(self):
-        """The same only-with-a-backstop rule, one level deeper: the 24h reaper finds
-        a build by its ExtensionBuild row, so a ticket whose row was deleted (admin
-        cleanup) is invisible to it — deferring on the id prefix alone would leave
-        this callback pending forever."""
-        _wf, cb = self._parked_ext(execution_mode=Project.ExecutionMode.LOCAL, build=False)
         self.assertIn('expired 1', reap_stale_launch_callbacks())
         cb.refresh_from_db()
         self.assertEqual(cb.state, WorkflowRunCallback.State.EXPIRED)

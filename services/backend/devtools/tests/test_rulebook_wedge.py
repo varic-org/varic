@@ -139,16 +139,6 @@ class TestRulebookWedge(TestCase):
         self.assertEqual(body['scan_status'], 'Queued')
         self.assertFalse(body['pending_stale'])
 
-    def test_a_local_project_is_never_queued_however_live_its_runner_is(self):
-        """`next_scan` refuses a LOCAL project outright, so a live token means nothing here."""
-        self.project.execution_mode = self.project.ExecutionMode.LOCAL
-        self.project.save(update_fields=['execution_mode'])
-        RunnerToken.objects.create(project=self.project, last_seen_at=timezone.now())
-        body = self._get()
-        self.assertTrue(body['pending_stale'])
-        self.assertNotIn('queued', body['scan_status'].lower())
-        self.assertIn('your own machine', body['scan_status'])
-
     def test_rescan_is_offered_on_an_unreachable_pending(self):
         """The wedge's only escape. A pending row nothing can claim used to 409 ('not ready to
         regenerate yet'), which left the user with no action at all."""

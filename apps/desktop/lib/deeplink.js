@@ -9,13 +9,9 @@
 // app to any route, including ones that act on a project.
 //
 // The vocabulary is deliberately the SAME query the extension already builds for the web
-// app (`sessions.linkFor`): project_id / tab / run, plus section / origin / twin. One
+// app (`sessions.linkFor`): project_id / tab / run, plus section / origin. One
 // spelling across the extension, the web interstitial and this parser means there is no
 // translation table to drift.
-//
-// `twin` was the CLOUD project id of a project with a local copy. There are no twins any
-// more; the extension still sends the key, so the parser still carries it (validated) and
-// main.js drops it (lib/cloudview.js `withoutTwin`) before the link goes anywhere.
 //
 // THE ONE EXCEPTION: `connect` DOES carry a host — on purpose, it is the verb's whole job.
 // `varic://connect?server=https://varic.acme.com` is a self-hosted server's "Open in Varic
@@ -59,16 +55,12 @@ function isOrigin(v) {
 const PARAMS = {
   project_id: (v) => /^\d{1,12}$/.test(v),
   // The tab names the SPA routes to. An allowlist rather than a pattern, because this is
-  // the one field that chooses what the app DISPLAYS on arrival. `integrations` is on it
-  // from when the GitHub callback named the project it returned to
-  // (`/open?twin=…&tab=integrations&section=github`). It no longer does: the grant comes home
-  // on a BARE `/open`, which only brings the window forward. Every entry here is a screen
+  // the one field that chooses what the app DISPLAYS on arrival. Every entry here is a screen
   // that only DISPLAYS on arrival — none of them acts on a project by being routed to.
   tab: (v) => ['workflows', 'chat', 'settings', 'changes', 'integrations'].includes(v),
   run: (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v),
   section: (v) => /^[a-z][a-z0-9-]{0,40}$/.test(v),
   origin: isOrigin,
-  twin: (v) => /^\d{1,12}$/.test(v),
 };
 
 // The tabs above that the WORKSPACE has: with no project named they open the workspace shell.
@@ -107,6 +99,14 @@ function parseConnect(raw, scheme = SCHEME) {
   return named.length === 1 ? named[0] : '';
 }
 
+/** The server's workspace a connect link asks to land on (`workspace=<id>`), or null. The app
+ *  opens it only if the account signed in there is a member (lib/workspaces.js `land`). */
+function connectWorkspace(raw, scheme = SCHEME) {
+  const url = linkFor(raw, CONNECT, scheme);
+  const named = url ? url.searchParams.getAll('workspace') : [];
+  return named.length === 1 && /^[1-9]\d{0,11}$/.test(named[0]) ? Number(named[0]) : null;
+}
+
 /**
  * The in-app destination for a `varic://` url, or null if there is nothing safe to do.
  *
@@ -129,7 +129,7 @@ function parseDeepLink(raw, scheme = SCHEME) {
   // the app's own home (`/`, the workspace landing) rather than a stale route.
   if (!out.has('project_id')) {
     if (!out.has('tab')) return '/';
-    const workspace = WORKSPACE_TABS.includes(out.get('tab')) && !out.has('twin') && !out.has('origin');
+    const workspace = WORKSPACE_TABS.includes(out.get('tab')) && !out.has('origin');
     return `${workspace ? '/devtools' : '/devtools/projects'}?${out.toString()}`;
   }
   return `/devtools?${out.toString()}`;
@@ -175,8 +175,9 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
   function route(raw) {
     const server = parseConnect(raw, scheme);
     if (server !== null) {
-      if (app.isReady()) connect(server);
-      else held = server;
+      const workspace = connectWorkspace(raw, scheme);
+      if (app.isReady()) connect(server, workspace);
+      else held = { server, workspace };
       return;
     }
     const dest = parseDeepLink(raw, scheme);
@@ -197,7 +198,8 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
     // Cold start on Windows/Linux: the url is in OUR OWN argv, and there is no event for it.
     // Parked either way: nothing can be navigated or asked before `ready`.
     const first = deepLinkFromArgv(argv, scheme);
-    held = parseConnect(first, scheme);
+    const server = parseConnect(first, scheme);
+    held = server === null ? null : { server, workspace: connectWorkspace(first, scheme) };
     pending = parseDeepLink(first, scheme);
   }
 
@@ -217,9 +219,9 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
     route,
     // Once `ready` and the window are up: the connect link that came before them.
     ready() {
-      const server = held;
+      const link = held;
       held = null;
-      if (server !== null) connect(server);
+      if (link) connect(link.server, link.workspace);
     },
     // A switch of server was confirmed: no link meant for this one is delivered.
     dropHeld() {
@@ -241,4 +243,4 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, argv 
   };
 }
 
-module.exports = { parseDeepLink, parseConnect, deepLinkFromArgv, installDeepLinks, isOrigin, VERB, CONNECT, PARAMS };
+module.exports = { parseDeepLink, parseConnect, connectWorkspace, deepLinkFromArgv, installDeepLinks, isOrigin, VERB, CONNECT, PARAMS };

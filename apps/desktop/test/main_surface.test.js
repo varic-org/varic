@@ -30,10 +30,10 @@ test('main.js registers these channels, in this order', () => {
   assert.deepEqual(main.handle, [
     'pick-folder', 'set-project-token', 'generate-subscription-token-pending', 'cancel-pending-token',
     'generate-subscription-token', 'cancel-subscription-token',
-    'generate-workspace-subscription-token', 'cancel-workspace-subscription-token', 'open-external', 'open-folder', 'cloud-projects', 'cloud-read', 'cloud-account', 'open-cloud', 'cloud-sign-out', 'cloud-project-write',
+    'generate-workspace-subscription-token', 'cancel-workspace-subscription-token', 'open-external', 'open-folder', 'workspace-menu-done', 'open-cloud', 'cloud-sign-out', 'team-workspaces', 'open-team-workspace',
     'get-config', 'app-version', 'server', 'servers', 'server-version', 'switch-server', 'choose-server', 'forget-server', 'install-hosted', 'get-shell-update', 'open-download-page', 'install-shell-update', 'get-ui-update',
-    'start', 'stop', 'restart', 'status', 'recent-logs', 'set-debug', 'reveal-log-file', 'get-log-bundle',
-    'runner-control', 'pick-project-folder', 'init-git-repo', 'add-project', 'project-deleted',
+    'start', 'stop', 'restart', 'status', 'recent-logs', 'set-debug', 'save-team-nudge', 'reveal-log-file', 'get-log-bundle',
+    'runner-control', 'pick-project-folder', 'init-git-repo', 'add-project', 'project-deleted', 'workspace-created',
   ]);
   assert.deepEqual(main.on, ['get-palette-sync']);
   assert.deepEqual(main.webPreferences, ['preload', 'contextIsolation']);

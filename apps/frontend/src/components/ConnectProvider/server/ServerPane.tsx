@@ -3,7 +3,7 @@
 // model, and the connect form when none is connected. Settings › AI providers draws the same
 // parts (`ConnectedServer`, `ConnectForm`) inside each provider card instead.
 //
-// THE ONE FACT THREADED IN is `projectIsLocal`, and it decides the TITLE AND THE COPY only: where
+// THE ONE FACT THREADED IN is `onThisComputer`, and it decides the TITLE AND THE COPY only: where
 // the server may be differs per prober (this computer dials a private address; varic.ai refuses
 // one), so the form is handed the finished sentence, never the fact.
 
@@ -25,11 +25,9 @@ type ServerPaneWhere = { projectId: number; workspaceId?: never } | { projectId:
 
 interface ServerPaneProps {
   /** THE TITLE AND THE COPY, and nothing else: where the SERVER would be, which follows the
-   *  project rather than the host — a local project read in an ordinary browser keeps "on
-   *  this Mac", because the server really would be on it, and the same is true of the address
-   *  it is told to use. Derived from `execution_mode`, which has an unresolved state: being
-   *  wrong for 200ms costs a re-rendered sentence. */
-  projectIsLocal: boolean
+   *  workspace — a personal one read in an ordinary browser keeps "on this Mac", because the
+   *  server really would be on it, and the same is true of the address it is told to use. */
+  onThisComputer: boolean
 }
 
 // TWO SENTENCES, AND NO PROGRAM NAMES. Three wordings have been rejected here, each for the
@@ -99,10 +97,10 @@ function PageHead({ title, view }: { title: string; view: EndpointView }) {
   )
 }
 
-export default function ServerPane({ projectId, workspaceId, projectIsLocal }: ServerPaneProps & ServerPaneWhere) {
+export default function ServerPane({ projectId, workspaceId, onThisComputer }: ServerPaneProps & ServerPaneWhere) {
   const scope = useMemo<EndpointScope>(() => projectId !== null ? projectId : { workspaceId }, [projectId, workspaceId])
   // A workspace's pane is local exactly when it is the desktop app's own: its key is just me.
-  const keyNote = keyHome(scope, projectIsLocal)
+  const keyNote = keyHome(scope, onThisComputer)
   const workspace = projectId === null
   const [view, setView] = useState<EndpointView>({ kind: 'loading' })
   const [formOpen, setFormOpen] = useState(false)
@@ -129,7 +127,7 @@ export default function ServerPane({ projectId, workspaceId, projectIsLocal }: S
     <Box flex="1" overflowY="auto" px="28px" py="20px">
       <Box maxW="760px">
         <PageHead
-          title={workspace ? 'My model' : projectIsLocal ? 'My model on this computer' : 'My model for this project'}
+          title={workspace ? 'My model' : onThisComputer ? 'My model on this computer' : 'My model for this project'}
           view={view}
         />
 
@@ -156,7 +154,7 @@ export default function ServerPane({ projectId, workspaceId, projectIsLocal }: S
         {view.kind === 'disconnected' && (
           <Box>
             <FactsBox badge={<Badge tone="neutral" variant="subtle" size="sm" shape="pill">Not connected</Badge>}>
-              <FactsLine>{projectIsLocal ? EMPTY_STATE_LOCAL : EMPTY_STATE_CLOUD}</FactsLine>
+              <FactsLine>{onThisComputer ? EMPTY_STATE_LOCAL : EMPTY_STATE_CLOUD}</FactsLine>
             </FactsBox>
             <Group label="My model">
               <ListCard>
@@ -164,7 +162,7 @@ export default function ServerPane({ projectId, workspaceId, projectIsLocal }: S
                   ? (
                     <ConnectForm
                       scope={scope}
-                      urlPlaceholder={projectIsLocal ? URL_PLACEHOLDER_LOCAL : URL_PLACEHOLDER_CLOUD}
+                      urlPlaceholder={onThisComputer ? URL_PLACEHOLDER_LOCAL : URL_PLACEHOLDER_CLOUD}
                       keyNote={keyNote}
                       onConnected={adopt}
                       onCancel={() => setFormOpen(false)}

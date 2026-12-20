@@ -47,7 +47,6 @@ class CreatingItStartsTheScan(_Create):
         case names it, so the default is the server's own."""
         body = {
             'name': 'Mine',
-            'execution_mode': 'local',
             'repo_path': str(self.repo),
             'harness_id': 'claude',
             'model_access': 'api_key',

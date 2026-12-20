@@ -10,7 +10,7 @@ import type { SlackScope } from '../../services/agentsTriggerService'
 import type { SlackConnection, SlackKind, SlackRefusal } from '../../services/agentsTriggerTypes'
 import { extractError } from '../../utils/apiError'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
-import { KINDS, OPEN_NOTE, SLACK_APPS, adminSteps, appCheck, botCheck, errorCase, errorCopy, forcedHelp, saveHint } from './model'
+import { KINDS, OPEN_NOTE, OWN_APP_NOTE, SLACK_APPS, adminSteps, appCheck, botCheck, errorCase, errorCopy, forcedHelp, saveHint } from './model'
 import type { Check as TokenCheck, ErrorCase } from './model'
 import { Alert, KindIcon, LinkButton, Note, Path, UI, copyText, manifestText, refusalOf } from './parts'
 
@@ -21,8 +21,6 @@ export interface OwnAppProps {
   reconnect?: boolean
   onBack: () => void
   onConnected: (s: SlackConnection) => void
-  /** This computer: the cloud connection's Slack app, which this one must not be. */
-  cloudAppId?: string
 }
 
 function Step({ n, title, summary, state, open, onToggle, disabled, children }: {
@@ -57,7 +55,7 @@ function Token({ label, value, onChange, check, forced, disabled }: {
   </Field>
 }
 
-export function OwnApp({ kind, scope, reconnect, onBack, onConnected, cloudAppId = '' }: OwnAppProps) {
+export function OwnApp({ kind, scope, reconnect, onBack, onConnected }: OwnAppProps) {
   const k = KINDS[kind]
   const [step, setStep] = useState(reconnect ? 3 : 1)
   const [done, setDone] = useState<number[]>(reconnect ? [1, 2] : [])
@@ -80,7 +78,7 @@ export function OwnApp({ kind, scope, reconnect, onBack, onConnected, cloudAppId
   const save = async () => {
     setConnecting(true); setErr(null); setRefusal(null); setFailed('')
     try {
-      onConnected(await service.connectSlack(scope, bot.trim(), app.trim(), undefined, cloudAppId))
+      onConnected(await service.connectSlack(scope, bot.trim(), app.trim()))
     } catch (e) {
       const r = refusalOf(e)
       if (!r) { setFailed(extractError(e, 'Slack didn’t connect. Check both tokens and try again.')); return }
@@ -107,7 +105,7 @@ export function OwnApp({ kind, scope, reconnect, onBack, onConnected, cloudAppId
     <Flex align="center" gap="8px"><KindIcon kind={kind} /><Text as="h3" fontWeight={600} fontSize="15px">{k.name} connection</Text>
       {connecting && <Flex align="center" gap="6px" fontSize="12px" color="fg.muted"><Spinner />Connecting</Flex>}</Flex>
     <Text fontSize="13px" color="fg.muted">{k.forLine} · about 3 minutes</Text>
-    {kind === 'computer' && <Note>{OPEN_NOTE}</Note>}
+    {kind === 'computer' && <><Note>{OPEN_NOTE}</Note><Note>{OWN_APP_NOTE}</Note></>}
     <Flex gap="8px" align="flex-start" fontSize="13px" color="fg.muted"><Box mt="2px"><Users size={14} /></Box>
       <Text as="span">You need to be able to create apps in your Slack workspace.{' '}
         <LinkButton onClick={() => void copyAdmin()}>Send these steps to your Slack admin</LinkButton></Text></Flex>

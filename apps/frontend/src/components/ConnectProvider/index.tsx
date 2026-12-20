@@ -137,7 +137,7 @@ export function useConnectProvider(
         <Modal.CloseButton aria-label="Close test your server" />
       </Modal.Header>
       <Modal.Body>
-        <ServerPane {...server} projectIsLocal={isAppBackendHost()} />
+        <ServerPane {...server} onThisComputer={isAppBackendHost()} />
       </Modal.Body>
       <Modal.Footer>
         <Button variant="outline" onClick={endTest}>Close</Button>

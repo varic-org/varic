@@ -28,7 +28,6 @@ from credentials_core import (
 
 from .. import agents_chatgpt, api
 from ..credresolve import (
-    TEAM,
     model_access_of,
     own_keys,
     resolved_anthropic,
@@ -65,7 +64,7 @@ def _credentials_valid(project, harness_override=None) -> bool:
     configuration that could never run.
 
     `status` reads `credresolve`, so this answers for whichever credential acts: an
-    Integrations GitHub connection, a workspace key, the team pass."""
+    Integrations GitHub connection or a workspace key."""
     from .. import local_box
 
     status = _credential_status_out(project)
@@ -80,12 +79,6 @@ def _credentials_valid(project, harness_override=None) -> bool:
         return bool(providers) and all(
             _provider_credential_ok(project, status, p, harness_override) for p in providers
         )
-    if project.execution_mode == project.ExecutionMode.LOCAL:
-        # Local execution: GitHub is all delivery needs, and a local run with none still
-        # leaves a branch on the machine — so a project that chose its Claude subscription
-        # and stored the token can run without GitHub. A local project on an API key keeps
-        # the old answer: the backend vouches for the GitHub credential only.
-        return status.github_valid or (on_subscription and status.subscription_set)
     if not status.github_valid:
         return False
     providers = api._harness_providers(project, override=harness_override)
@@ -152,29 +145,25 @@ def _on_llm_proxy(project) -> bool:
 
 #: The one sentence a Claude subscription is refused with.
 SUBSCRIPTION_ONLY_HERE = (
-    'A cloud project uses an Anthropic API key. A Claude subscription can only be used by '
+    'A team project uses an Anthropic API key. A Claude subscription can only be used by '
     'a project that runs on your computer.'
 )
 
 
-def _subscription_allowed(execution_mode, here) -> bool:
+def _subscription_allowed(here) -> bool:
     """THE rule for who may use a Claude subscription, asked by every route that offers,
-    accepts, stores or spends one: never a cloud project, and where this backend stores
-    subscription tokens (the desktop profile) only a project that runs on this computer
-    (`here`: `local_box.runs_here`, or at a create a folder to attach).
+    accepts, stores or spends one: never a team workspace, and in a personal one only a
+    project that runs on this computer (`here`: `local_box.runs_here`, or at a create a
+    folder to attach)."""
+    from .. import local_box
 
-    Where no token is stored (hosted) nothing runs here, and a LOCAL record's `subscription`
-    is the Claude login of the machine that runs it: no token is accepted or served, and
-    the record keeps the answer it has always had."""
-    if execution_mode == Project.ExecutionMode.CLOUD:
-        return False
-    return here or not settings.MODEL_ACCESS_SUBSCRIPTION_STORE
+    return local_box.on_this_computer() and here
 
 
 def _may_use_subscription(project) -> bool:
     from .. import local_box
 
-    return _subscription_allowed(project.execution_mode, local_box.runs_here(project))
+    return _subscription_allowed(local_box.runs_here(project))
 
 
 def _spends_subscription(project) -> bool:
@@ -200,9 +189,9 @@ def _refuse_subscription_on_proxy(project) -> None:
         )
 
 
-def _refuse_subscription_elsewhere(execution_mode, here) -> None:
+def _refuse_subscription_elsewhere(here) -> None:
     """Before a project is put on the subscription, at a create or a switch."""
-    if not _subscription_allowed(execution_mode, here):
+    if not _subscription_allowed(here):
         raise HttpError(409, SUBSCRIPTION_ONLY_HERE)
 
 
@@ -217,16 +206,16 @@ def _refuse_storing_subscription(project) -> None:
             'This server does not store Claude subscription tokens. Use an API key here, or '
             "run the project on your own computer, where it uses that computer's Claude login.",
         )
-    _refuse_subscription_elsewhere(project.execution_mode, local_box.runs_here(project))
+    _refuse_subscription_elsewhere(local_box.runs_here(project))
     _refuse_subscription_on_proxy(project)
 
 
-def _subscription_unavailable(execution_mode, here, project=None) -> str:
+def _subscription_unavailable(here, project=None) -> str:
     """'' when switching to the Claude subscription would be accepted, else the sentence
     the switch is refused with -- the SAME refusals `_set_model_access` and a create raise,
     asked up front so a screen can say so before anyone presses."""
     try:
-        _refuse_subscription_elsewhere(execution_mode, here)
+        _refuse_subscription_elsewhere(here)
         if project is not None:
             _refuse_subscription_on_proxy(project)
     except HttpError as refusal:
@@ -234,15 +223,13 @@ def _subscription_unavailable(execution_mode, here, project=None) -> str:
     return ''
 
 
-def _model_access_for(value, execution_mode, here=False, claude=True) -> str:
-    """The `model_access` a create stores. Unnamed, it is what the plane used to imply --
-    a local project on the subscription -- wherever that is allowed, so a client that
-    predates the field gets the project it always got and is never refused for a choice
-    it did not make. `claude` is whether the project's AI runs any Claude model: one that
-    runs none has no Claude subscription to be on, and is never defaulted onto it."""
+def _model_access_for(value, here=False, claude=True) -> str:
+    """The `model_access` a create stores. Unnamed, it is the subscription wherever that is
+    allowed, so a create is never refused for a choice it did not make. `claude` is whether
+    the project's AI runs any Claude model: one that runs none has no Claude subscription to
+    be on, and is never defaulted onto it."""
     if value is None:
-        local = execution_mode == Project.ExecutionMode.LOCAL
-        if local and claude and _subscription_allowed(execution_mode, here):
+        if claude and _subscription_allowed(here):
             return Project.ModelAccess.SUBSCRIPTION
         return Project.ModelAccess.API_KEY
     if value not in Project.ModelAccess.values:
@@ -254,11 +241,11 @@ def _set_model_access(project, value) -> None:
     """PATCH: switch how the project pays for Claude. The caller saves."""
     from .. import local_box
 
-    value = _model_access_for(value, project.execution_mode)
+    value = _model_access_for(value)
     if value == project.model_access:
         return
     if value == Project.ModelAccess.SUBSCRIPTION:
-        _refuse_subscription_elsewhere(project.execution_mode, local_box.runs_here(project))
+        _refuse_subscription_elsewhere(local_box.runs_here(project))
         _refuse_subscription_on_proxy(project)
     project.model_access = value
 
@@ -352,10 +339,12 @@ def _validation_state(project, resolved) -> tuple:
         # The shared bot acted — `resolve` hands out the shared identity for 'bot' and for
         # nothing else, and it already returned None above if the bot is unprovisioned.
         return True, None, [], ''
+    from .. import local_box
+
     row = _connection_row(project, resolved.connection_id)
     config = getattr(row, 'public_config', None) or {}
     return (
-        usable(row_state(config, getattr(row, 'integration', ''), project.execution_mode)),
+        usable(row_state(config, getattr(row, 'integration', ''), local_box.plane())),
         config.get(VALIDATED_AT),
         list(config.get(TOKEN_SCOPES) or []),
         config.get(VALIDATION_ERROR) or '',
@@ -447,9 +436,8 @@ def _credential_status_out(project) -> CredentialStatusOut:
     read this one projection, and every one of them used to say "Not set" about a token the
     workflow nodes were already spending.
 
-    `provider_keys_set` names every other vendor whose key acts -- project, workspace or team
-    pass (`resolved_keys`, R635); `key_tails` only the project's own. A team pass is a Claude key
-    the hosted side vouches for.
+    `provider_keys_set` names every other vendor whose key acts -- project or workspace
+    (`resolved_keys`, R635); `key_tails` only the project's own.
     """
     from .. import local_box
     from . import core_token_run as token_run
@@ -459,22 +447,19 @@ def _credential_status_out(project) -> CredentialStatusOut:
     gh_valid, gh_at, gh_scopes, gh_error = _validation_state(project, github)
     an_valid, an_at, _scopes, an_error = _validation_state(project, anthropic)
     keys = resolved_keys(project)
-    team_claude = anthropic is None and keys.get(ANTHROPIC, ('', ''))[1] == TEAM
     if anthropic is None:
         # No API key to speak of: what the last run said about the subscription token.
         token_config = getattr(token_run._token_record(project)[1], 'public_config', None) or {}
         an_at = token_config.get(VALIDATED_AT)
         an_error = token_config.get(VALIDATION_ERROR) or ''
     cred = getattr(project, 'credential', None)
-    unavailable = _subscription_unavailable(
-        project.execution_mode, local_box.runs_here(project), project
-    )
+    unavailable = _subscription_unavailable(local_box.runs_here(project), project)
     token_at, token_error = token_run._token_verdict(project)
     return CredentialStatusOut(
         github_set=github is not None,
-        anthropic_set=anthropic is not None or team_claude,
+        anthropic_set=anthropic is not None,
         github_valid=github is not None and gh_valid,
-        anthropic_valid=(anthropic is not None and an_valid) or team_claude,
+        anthropic_valid=anthropic is not None and an_valid,
         github_validated_at=gh_at,
         github_token_scopes=gh_scopes,
         anthropic_validated_at=an_at,

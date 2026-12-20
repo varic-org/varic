@@ -73,21 +73,6 @@ class PointerRunLookupTests(PointerWorkflowTestCase):
         self.assertEqual(body['project_id'], self.project.id)
         self.assertEqual(body['run_id'], run.id)
 
-    def test_the_poll_says_which_plane_the_project_runs_on(self):
-        # The panel suppresses its per-row run link and swaps the footer go-button for a
-        # "watch it in the desktop app" caption for LOCAL-plane builds — it can only do
-        # that if the poll says which plane this is. Additive and defaulted: an older
-        # backend that never sends it leaves the panel exactly as it behaves today.
-        build = self.make_build()
-        _row, token = ExtensionToken.mint(self.user, 'Work Chrome')
-        auth = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
-        body = self.client.get(f'{BUILDS_URL}{build.build_id}/', **auth).json()
-        self.assertIs(body['local'], False)
-        self.project.execution_mode = 'local'
-        self.project.save(update_fields=['execution_mode'])
-        body = self.client.get(f'{BUILDS_URL}{build.build_id}/', **auth).json()
-        self.assertIs(body['local'], True)
-
     def test_a_workflow_layer_that_cannot_answer_never_takes_the_status_with_it(self):
         # The poll is what tells a designer their build FAILED. A lookup that raised would
         # replace that sentence with a 500.

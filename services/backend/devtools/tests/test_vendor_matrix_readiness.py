@@ -31,7 +31,6 @@ from . import test_runs_here as base
 FIXTURE = (
     Path(__file__).resolve().parents[4] / 'apps/frontend/test/fixtures/vendor_matrix_readiness.json'
 )
-CLOUD, LOCAL = Project.ExecutionMode.CLOUD, Project.ExecutionMode.LOCAL
 #: A vendor's own word must never be one of these unless the project runs on Claude.
 CLAUDE_WORDS = ('Claude', 'Anthropic')
 
@@ -48,16 +47,18 @@ class _Checklist(base._Here):
         vm.resolve_dns(self)
 
     def cloud(self, vendor, paid=True):
-        project = vm.make(self.user, vendor, mode=CLOUD, paid=paid)
+        """A team server's project: the same rows judged off this computer."""
+        project = vm.make(self.user, vendor, paid=paid)
         ProjectRulebook.objects.create(project=project, scan_state='pending')
-        steps = {
-            'credentials': readiness._credentials(project),
-            'rulebook': readiness._rulebook(project, None),
-        }
+        with self.settings(BOX_RPC_TRANSPORT='redis'):
+            steps = {
+                'credentials': readiness._credentials(project),
+                'rulebook': readiness._rulebook(project, None),
+            }
         return project, steps
 
     def local(self, vendor, paid=True):
-        project = vm.make(self.user, vendor, mode=LOCAL, paid=paid, github=False)
+        project = vm.make(self.user, vendor, paid=paid, github=False)
         local_box.attach(project, str(self.repo))
         ProjectRulebook.objects.create(project=project, scan_state='pending')
         project = Project.objects.get(pk=project.pk)
@@ -72,7 +73,8 @@ class _Checklist(base._Here):
             for v in (*vm.VENDORS, None):
                 for paid in (True, False) if v else (False,):
                     project, steps = read(v, paid)
-                    status = api._credential_status_out(project)
+                    with self.settings(BOX_RPC_TRANSPORT='redis' if plane == 'cloud' else 'inproc'):
+                        status = api._credential_status_out(project)
                     rows[f'{v.key if v else "none"}:{"paid" if paid else "unpaid"}'] = {
                         'steps': [
                             _keep(

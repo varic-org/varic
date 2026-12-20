@@ -7,7 +7,7 @@ address per helper, and never a by-value import, so a test that patches it on
 `devtools.api` reaches the real call site.
 """
 
-from django.db.models import Count, Exists, Max, OuterRef, Subquery
+from django.db.models import Count, Max, OuterRef, Subquery
 from django.db.models.functions import Coalesce, Substr
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -18,7 +18,6 @@ from .. import (
     branch_naming,
     chat_context,
     chat_output,
-    chat_sync,
     conversation_access,
     issue_keys,
 )
@@ -141,7 +140,6 @@ def _listed(qs):
         first_user=head('user', 'timestamp', 81),
         # Room for the snippet's leading whitespace, which is stripped before it is cut.
         last_agent=head('assistant', '-timestamp', 400),
-        owes=Exists(msgs.filter(chat_sync.OWED)),
     )
 
 
@@ -167,10 +165,6 @@ def summary(conv, user) -> ConversationSummary:
         visibility=conv.visibility,
         mine=conv.owner_id == user.id,
         author=conversation_access.author_name(conv.owner),
-        cloud_id=str(conv.cloud_id) if conv.cloud_id else None,
-        unsynced=conv.project_id is None
-        and conv.cloud_workspace_id is not None
-        and (not conv.synced or conv.owes),
     )
 
 
@@ -198,9 +192,8 @@ def patch_one(user, conv, data: ConversationTitlePatch) -> ConversationSummary:
         raise HttpError(400, 'title must not be null')
     fields = ['updated_at']
     if 'title' in sent:
-        # A landing chat's hosted copy is behind on its title now (`chat_sync`).
-        conv.title, conv.synced = data.title, False
-        fields += ['title', 'synced']
+        conv.title = data.title
+        fields.append('title')
     if 'sources' in sent:
         # NULL = never narrowed (every connection); a list = exactly those ids.
         conv.sources = data.sources
@@ -210,17 +203,15 @@ def patch_one(user, conv, data: ConversationTitlePatch) -> ConversationSummary:
 
 
 def pin_one(user, conv) -> ConversationSummary:
-    conv.pinned, conv.synced = not conv.pinned, False
-    conv.save(update_fields=['pinned', 'synced', 'updated_at'])
+    conv.pinned = not conv.pinned
+    conv.save(update_fields=['pinned', 'updated_at'])
     return summary(conv, user)
 
 
 def delete_one(conv):
     conv.is_deleted = True
     conv.deleted_at = timezone.now()
-    # A landing chat hosted holds a copy of is kept until hosted is told (`chat_sync`).
-    conv.pending_delete = conv.cloud_id is not None
-    conv.save(update_fields=['is_deleted', 'deleted_at', 'pending_delete', 'updated_at'])
+    conv.save(update_fields=['is_deleted', 'deleted_at', 'updated_at'])
     return 204, None
 
 
@@ -278,7 +269,6 @@ def messages_of(conversation) -> ConversationMessagesResponse:
             sources=m.sources,
             shape_miss=m.shape_miss,
             stopped=m.stopped,
-            client_id=str(m.client_id) if m.client_id else None,
             # Metadata only — the bytes are fetched per-attachment from `url`: the
             # same PATH the orchestrator emits, so one frontend drives both planes.
             # We add `?project_id=` because the serve route is project-scoped and the

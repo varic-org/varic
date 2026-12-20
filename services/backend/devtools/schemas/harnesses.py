@@ -38,9 +38,6 @@ class ModelCatalogEntryOut(Schema):
     # the "({Provider} default)" Reasoning-card marker ('' = no marker).
     context_window: int = 0
     default_reasoning_level: str = ''
-    # Additive (2026-10-23) — a My model row's server: 'team' for the team's (through Varic),
-    # '' for this computer's or the project's own. The picker labels the row by it.
-    source: str = ''
 
 
 class HarnessOut(Schema):
@@ -87,11 +84,8 @@ class HarnessListOut(Schema):
     # False when the project chose no AI (R577): its "Project default" is refused with
     # NO_AI, while a model picked by name still runs. False before a project exists.
     ai_chosen: bool = False
-    # Which step each provider's acting key comes from: 'project', 'workspace' (on the desktop,
-    # "just me, on this computer") or 'team' (the hosted workspace's, through its pass).
+    # Which step each provider's acting key comes from: 'project' or 'workspace'.
     key_sources: dict[str, str] = {}
-    # The hosted workspace whose team pass this computer holds; null off the desktop.
-    team_workspace: dict | None = None
 
 
 class HarnessCreate(Schema):

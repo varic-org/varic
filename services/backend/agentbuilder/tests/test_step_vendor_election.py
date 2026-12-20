@@ -57,7 +57,7 @@ class _Base(TestCase):
         return CompletionResult(self.reply, model, 10, 5)
 
     def project(self, harness, openai=''):
-        project = mkproject(owner=self.user, name='P', execution_mode='cloud', harness=harness)
+        project = mkproject(owner=self.user, name='P', harness=harness)
         if openai:
             cred, _ = ProjectCredential.objects.get_or_create(project=project)
             cred.extra_provider_keys = {'openai': openai}

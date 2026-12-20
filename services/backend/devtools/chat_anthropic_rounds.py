@@ -8,11 +8,10 @@ test that patches it there reaches this call site.
 import json
 import time
 
-from llm_core import budget
+from llm_core import budget, vendor_http
 from llm_core.providers.base import refuse_sdk
 
 from . import api, chat_budget, chat_detach, chat_usage
-from .credresolve import anthropic_client
 
 
 def failure_text(exc, anthropic_source) -> str:
@@ -50,7 +49,7 @@ def run_rounds(
 ):
     """`measured` counts the answered rounds and keeps the first one's prompt (`budget.measure`)."""
     chunks = []
-    client = anthropic_client(anthropic_key)
+    client = vendor_http.anthropic_client(anthropic_key)
     count = chat_budget.CallCount()
     spent = chat_usage.TurnUsage()
     _turn_started = time.monotonic()

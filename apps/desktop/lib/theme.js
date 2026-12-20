@@ -8,11 +8,8 @@
 // The renderer is not involved either: preload stamps the attribute on <html>
 // before the page's own scripts run, which is why switching cannot flash.
 //
-// Split out of main.js (docs/CONTRIBUTING.md §3b). The store path is derived from
-// an `appDir` ARGUMENT rather than a module constant on purpose: main.js redirects
-// userData to a '-dev' sibling in dev builds, and it does that AFTER its requires
-// run — a module-scope `path.join(app.getPath('userData'), …)` here would freeze
-// the pre-redirect path and quietly write dev themes into the real app's dir.
+// The store is this computer's own folder (lib/devdata.js `personalDir`), passed in as `dir`:
+// a choice of look is the person's, kept whichever server is chosen.
 const path = require('path');
 const fs = require('fs');
 
@@ -22,13 +19,13 @@ const THEMES = [
 ];
 const DEFAULT_THEME = 'iris';   // the founder's call (2026-10-15): Iris is the default look
 
-function themeStore(appDir) {
-  return path.join(appDir, 'theme.json');
+function themeStore(dir) {
+  return path.join(dir, 'theme.json');
 }
 
-function readTheme(appDir) {
+function readTheme(dir) {
   try {
-    const raw = JSON.parse(fs.readFileSync(themeStore(appDir), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(themeStore(dir), 'utf8'));
     if (THEMES.some((t) => t.id === raw.palette)) return raw.palette;
   } catch {
     // No file yet, or it was hand-edited into nonsense. Either way: the default.
@@ -39,9 +36,10 @@ function readTheme(appDir) {
 // Returns { ok } | { ok:false, error } — the CALLER decides what a failed persist
 // costs. In main.js it costs a log line and nothing else: a theme that fails to
 // persist still applies for this session, and never fails the click.
-function writeTheme(appDir, palette) {
+function writeTheme(dir, palette) {
   try {
-    fs.writeFileSync(themeStore(appDir), JSON.stringify({ palette }, null, 2));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(themeStore(dir), JSON.stringify({ palette }, null, 2));
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e.message };

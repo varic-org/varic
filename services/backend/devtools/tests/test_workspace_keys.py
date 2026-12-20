@@ -20,8 +20,8 @@ class _Keys(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('owner', 'o@t.com', 'pw')
         self.ws = workspace_for(self.user)
-        self.project = mkproject(name='A', owner=self.user, execution_mode='cloud')
-        self.sibling = mkproject(name='B', owner=self.user, execution_mode='cloud')
+        self.project = mkproject(name='A', owner=self.user)
+        self.sibling = mkproject(name='B', owner=self.user)
 
     def _workspace_keys(self, **keys):
         with _vendor_says_yes():

@@ -21,12 +21,10 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/.*$/, '
 const hold = (lane: ProviderConnectionsState, id: string, row: Partial<ConnRow>) =>
   lane.setRows(rs => [...rs.filter(r => r.kind !== id), { kind: id, status: 'staged', warning: null, ...row } as ConnRow])
 
-export function useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled, workspaceServer = '', teamShown = false }: {
+export function useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled, workspaceServer = '' }: {
   isCloudFlow: boolean
   /** The server the workspace already has (`useWorkspaceServer`): shown as connected from it. */
   workspaceServer?: string
-  /** The team's own line is drawn beside this one: what the team holds is said there, not here. */
-  teamShown?: boolean
   conn: ProviderConnectionsState
   claude: CreateClaudeAccess
   myModel: MyModelState
@@ -46,21 +44,20 @@ export function useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled, w
         return res
       } : undefined,
     })
-    const teams = (id: string) => teamShown && claude.teamProviders.includes(id)
     const held = (id: ProviderId) => {
       if (id === 'endpoint') {
         if (myModel.payload) return { ...NOTHING, server: host(myModel.payload.base_url) }
         return { ...NOTHING, server: workspaceServer ? host(workspaceServer) : '', inherited: !!workspaceServer }
       }
       if (id === 'anthropic') {
-        const here = claude.held.filter(a => !(a === 'api_key' && teams(id)))
+        const here = claude.held
         const ws = here.length > 0 && !claude.own.api_key && !claude.own.subscription
         return { ...NOTHING, key: claude.own.api_key || here.includes('api_key'),
           plan: claude.own.subscription || here.includes('subscription'), inherited: ws }
       }
       const row = conn.rows.find(r => r.kind === id)
       const own = !!row && rowDelivers(row, true)
-      const ws = claude.heldProviders.includes(id) && !teams(id)
+      const ws = claude.heldProviders.includes(id)
       return { ...NOTHING, key: own || ws, inherited: ws && !own }
     }
     return {
@@ -76,5 +73,5 @@ export function useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled, w
       signOut: id => Promise.resolve(claude.lanes.subscription.remove(id)),
       serverFields: <MyModelFields state={myModel} disabled={disabled} cloud={isCloudFlow} />,
     }
-  }, [isCloudFlow, conn, claude, myModel, disabled, workspaceServer, parked, teamShown])
+  }, [isCloudFlow, conn, claude, myModel, disabled, workspaceServer, parked])
 }

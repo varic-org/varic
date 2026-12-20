@@ -12,7 +12,7 @@ import json
 from django.test import tag
 
 from ..models import DevToolsTicket, Project, ProjectCredential
-from .test_runs_here import LOCAL, _Here
+from .test_runs_here import _Here
 
 
 @tag('desktop')
@@ -62,9 +62,7 @@ class AChatGptProjectOnThisComputer(_Here):
     def create(self, **body):
         res = self.client.post(
             '/api/devtools/projects/',
-            data=json.dumps(
-                {'name': 'new', 'execution_mode': LOCAL, 'repo_path': str(self.repo), **body}
-            ),
+            data=json.dumps({'name': 'new', 'repo_path': str(self.repo), **body}),
             content_type='application/json',
         )
         self.assertEqual(res.status_code, 200, res.content)

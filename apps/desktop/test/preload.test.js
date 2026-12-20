@@ -257,35 +257,25 @@ test('nothing that sealed a project secret in the shell, or proxied the hosted s
   for (const name of GONE) assert.equal(name in api, false, `${name} is offered again`);
 });
 
-// Cloud projects (lib/cloudview.js). The page asks main for the hosted rows and for the hosted
-// UI at a PATH; main holds the hosted address and the hosted sign-in.
-test('cloudProjects passes nothing; openCloud passes the path and nothing else', async () => {
+// The team page (lib/cloudview.js, lib/workspaces.js). The page asks for a PATH or a workspace
+// id; main holds the team server's address and its sign-in.
+test('openCloud passes the path, openTeamWorkspace the id, and nothing else', async () => {
   const api = loadPreload();
-  assert.deepEqual(await api.cloudProjects('https://evil.com'), { channel: 'cloud-projects', payload: undefined });
   assert.deepEqual(await api.openCloud('/devtools?project_id=3', 'https://evil.com'), { channel: 'open-cloud', payload: { path: '/devtools?project_id=3' } });
+  assert.deepEqual(await api.openTeamWorkspace(5, 'https://evil.com'), { channel: 'open-team-workspace', payload: { id: 5 } });
 });
 
-// The page names a KIND of hosted read; main holds the table of paths (test/cloudread.test.js).
-test('cloudRead passes the kind, an id and a cursor, and nothing else', async () => {
+test('chooseServer passes the workspace name, and nothing else', async () => {
   const api = loadPreload();
-  assert.deepEqual(await api.cloudRead('agents'), { channel: 'cloud-read', payload: { kind: 'agents', id: undefined, after: undefined } });
-  assert.deepEqual(await api.cloudRead('messages', 'c1'), { channel: 'cloud-read', payload: { kind: 'messages', id: 'c1', after: undefined } });
-  assert.deepEqual(await api.cloudRead('endpointRun', 'r1', 4, '/api/devtools/members/'), { channel: 'cloud-read', payload: { kind: 'endpointRun', id: 'r1', after: 4 } });
+  assert.deepEqual(await api.chooseServer({ workspaceName: 'Acme', origin: 'https://evil.com' }), { channel: 'choose-server', payload: { workspaceName: 'Acme' } });
+  assert.deepEqual(await api.chooseServer(), { channel: 'choose-server', payload: { workspaceName: undefined } });
 });
 
-// A change to a cloud project is handed to main as it was asked; main decides what it may be
-// (test/cloudwrite.test.js). The bridge adds nothing and passes no second argument.
-test('cloudProjectWrite passes the change and nothing else', async () => {
+// The team sign-in is main's. The page may list the team's workspaces and may end the sign-in;
+// it passes nothing, so it cannot name a server, a user or a cookie.
+test('teamWorkspaces and cloudSignOut pass nothing', async () => {
   const api = loadPreload();
-  assert.deepEqual(await api.cloudProjectWrite({ action: 'delete', id: 3 }, 'https://evil.com'),
-    { channel: 'cloud-project-write', payload: { action: 'delete', id: 3 } });
-});
-
-// The hosted sign-in is main's. The page may ask who it is and may end it; it passes nothing,
-// so it cannot name a server, a user or a cookie.
-test('cloudAccount and cloudSignOut pass nothing', async () => {
-  const api = loadPreload();
-  assert.deepEqual(await api.cloudAccount('https://evil.com'), { channel: 'cloud-account', payload: undefined });
+  assert.deepEqual(await api.teamWorkspaces('https://evil.com'), { channel: 'team-workspaces', payload: undefined });
   assert.deepEqual(await api.cloudSignOut({ all: true }), { channel: 'cloud-sign-out', payload: undefined });
 });
 

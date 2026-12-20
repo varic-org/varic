@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Run a REAL runner against the local Django stack, so a cloud project created in the
-# desktop app actually executes instead of sitting there.
+# Run a REAL runner against the local Django stack, so a team project created on it
+# actually executes instead of sitting there.
 #
 #   bash infra/scripts/local_runner.sh            # mint what is missing, then run
 #   bash infra/scripts/local_runner.sh --check    # say what is missing, start nothing
 #
-# WHY THIS EXISTS. The desktop app can create a `cloud` project against the local backend,
-# and until now nothing ever claimed its work: the row was written and the job waited
-# forever. So "cloud project" locally meant something
-# different from "cloud project" on uat — which is the divergence this script closes.
+# WHY THIS EXISTS. A team project on the local stack has no box claiming its work: the row
+# was written and the job waited forever. So a team project locally meant something
+# different from a team project on uat — which is the divergence this script closes.
 #
 # WHY A PROCESS AND NOT A COMPOSE SERVICE. Production runs the runner as a systemd unit on a
 # box, not as a container beside the backend, and `services/runner` "deploys standalone and
@@ -101,9 +100,9 @@ from devtools.models import Project, ProjectCredential, RunnerToken
 from devtools.credresolve import write_secret
 from devtools import api
 
-project = Project.objects.filter(execution_mode='cloud', deleted_at__isnull=True).order_by('-id').first()
+project = Project.objects.filter(deleted_at__isnull=True).order_by('-id').first()
 if project is None:
-    print('NO_CLOUD_PROJECT')
+    print('NO_PROJECT')
     sys.exit(0)
 
 status = api._credential_status_out(project)
@@ -147,7 +146,7 @@ out=$(compose exec -T \
   -e VARIC_LOCAL_GEMINI_KEY="${VARIC_LOCAL_GEMINI_KEY:-}" \
   backend python manage.py shell -c "$MINT" 2>/dev/null | tr -d '\r')
 
-printf '%s' "$out" | grep -q NO_CLOUD_PROJECT && die "no cloud project in the local backend yet -- create one in the desktop app first."
+printf '%s' "$out" | grep -q NO_PROJECT && die "no project on the local stack yet -- create one in a team workspace first."
 printf '%s' "$out" | grep -q NO_AI && die "the project has no AI chosen -- choose one in Settings → AI first."
 
 printf '%s\n' "$out" | awk -F'\t' '$1=="KEPT"{printf "  kept the project'"'"'s existing %s credential\n", $2}'

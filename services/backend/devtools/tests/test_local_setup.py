@@ -35,16 +35,14 @@ FOLDER = '/Users/me/code/mine'
 CAGE_OFF = patch.dict(os.environ, {'VARIC_SETUP_CAGE_ENABLED': '0'})
 
 
-@override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=True)
+@override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=True, BOX_RPC_TRANSPORT='inproc')
 class _Here(TestCase):
     access = 'subscription'
 
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw')
         self.client.force_login(self.user)
-        self.local = mkproject(
-            owner=self.user, name='Mine', execution_mode='local', model_access=self.access
-        )
+        self.local = mkproject(owner=self.user, name='Mine', model_access=self.access)
         self.here = local_box.attach(self.local, FOLDER)
         self.bearer = local_box.mint_local_token(self.here)
         self.seen()
@@ -108,7 +106,7 @@ class TheCredentialIsHandedToThisComputerOnly(_Here):
 
     def test_a_server_box_asking_for_the_same_unit_gets_nothing(self):
         self.store_token()
-        cloud = mkproject(owner=self.user, name='C', github_repo='o/c', execution_mode='cloud')
+        cloud = mkproject(owner=self.user, name='C', github_repo='o/c')
         server = attach_box(cloud, name='web-01')
         work = host_work.enqueue(self.local)
         self.claim()
@@ -124,7 +122,6 @@ class TheCredentialIsHandedToThisComputerOnly(_Here):
             owner=self.user,
             name='C',
             github_repo='o/c',
-            execution_mode='cloud',
             model_access='subscription',
         )
         give_anthropic(cloud, KEY)
@@ -276,7 +273,7 @@ class TheFiveRoutes(_Here):
 class TheHostedTwinKeepsItsAnswers(_Here):
     def setUp(self):
         super().setUp()
-        self.twin = mkproject(owner=self.user, name='Twin', execution_mode='local')
+        self.twin = mkproject(owner=self.user, name='Twin')
 
     def test_capture_still_asks_for_its_repo_and_the_cage_flag_still_rules(self):
         res = self.setup('capture', project=self.twin)
@@ -290,7 +287,7 @@ class TheHostedTwinKeepsItsAnswers(_Here):
         self.assertIn('sandbox switched off', pressed.json()['detail'])
 
     def test_a_queued_press_still_names_a_box_and_forget_still_names_the_sandbox(self):
-        cloud = mkproject(owner=self.user, name='C', github_repo='o/c', execution_mode='cloud')
+        cloud = mkproject(owner=self.user, name='C', github_repo='o/c')
         give_github(cloud, validated=True)
         attach_box(cloud, name='web-01')
         res = self.setup('capture', project=cloud)

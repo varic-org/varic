@@ -83,7 +83,6 @@ def a_master_folder_is_recorded_as_master(api, new_api, folder, git_env):
         subprocess.run(['git', *args], cwd=folder, env=git_env, check=True, capture_output=True)
     body = {
         'name': 'e2e-master',
-        'execution_mode': 'local',
         'repo_path': folder,
         'harness_id': 'claude',
         'model_access': 'subscription',
@@ -136,7 +135,6 @@ def worker_survives_an_outbound_request(api, data_dir, log_path):
         '/projects/',
         {
             'name': 'e2e-outbound',
-            'execution_mode': 'local',
             'harness_id': 'claude',
             'model_access': 'api_key',
         },

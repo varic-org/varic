@@ -20,7 +20,7 @@ class MoveUntouchedTests(TestCase):
         self.user = User.objects.create_user('mover', 'm@t.com', 'pw')
         self.ws = workspace_for(self.user)
         self.client.force_login(self.user)
-        self.here = mkproject(name='Here', owner=self.user, execution_mode='local')
+        self.here = mkproject(name='Here', owner=self.user)
         r = self.client.post('/api/agents/', data={'name': 'Helper', 'model': 'm1', 'provider': 'anthropic',
                              'sources': {'ids': [], 'change': []}}, content_type='application/json')  # fmt: skip
         self.assertEqual(r.status_code, 200, r.content)
@@ -53,15 +53,9 @@ class MoveUntouchedTests(TestCase):
         self.assertEqual(self.move(self.here.id).status_code, 400)
         self.assertIsNone(Agent.objects.get().project_id)
 
-    def test_the_project_must_be_its_workspaces_and_run_where_it_runs(self):
-        cloud = mkproject(name='Cloud', owner=self.user, execution_mode='cloud')
-        r = self.move(cloud.id)
-        self.assertEqual(r.status_code, 400, r.content)
-        self.assertIn('runs here', r.json()['detail'])
+    def test_the_project_must_be_its_workspaces(self):
         stranger = User.objects.create_user('s', 's@t.com', 'pw')
-        theirs = mkproject(
-            name='Theirs', owner=stranger, workspace=workspace_for(stranger), execution_mode='local'
-        )
+        theirs = mkproject(name='Theirs', owner=stranger, workspace=workspace_for(stranger))
         self.assertEqual(self.move(theirs.id).status_code, 404)
         self.assertEqual(self.move('1').status_code, 400)
         self.assertIsNone(Agent.objects.get().project_id)

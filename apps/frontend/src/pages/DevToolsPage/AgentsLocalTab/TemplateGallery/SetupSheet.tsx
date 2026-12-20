@@ -11,15 +11,12 @@ import { ModelPicker } from '../../../../components/ModelPicker'
 import { useAgentModelPicker } from '../agentModels'
 import type { AgentPick } from '../agentModels'
 import { AgentRepos } from '../AgentRepos'
-import { RunsBadge, RunsDetail } from '../runsWhere'
-import type { Runs } from '../runsWhere'
+import { NoWorker } from '../NoWorker'
 import { Needs } from './Needs'
 
 interface SetupSheetProps {
   template: AgentTemplate
   scope: AgentScope
-  runs: Runs
-  workspace: string
   onBack: () => void
   onRecheck: () => void
   onCreated: (made: TemplateCreated) => void
@@ -27,7 +24,7 @@ interface SetupSheetProps {
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
-export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck, onCreated }: SetupSheetProps) {
+export function SetupSheet({ template, scope, onBack, onRecheck, onCreated }: SetupSheetProps) {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(template.inputs.map(i => [i.key, i.default])))
   const [slack, setSlack] = useState<SlackConnection | null>(null)
   const [busy, setBusy] = useState(false)
@@ -83,9 +80,8 @@ export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck
     <Flex align="center" gap="14px" px="32px" py="14px" bg="bg.subtle" borderBottomWidth="1px" borderColor="border.default">
       <Button variant="ghost" size="sm" aria-label="Back to templates" onClick={onBack}><ArrowLeft size={16} /></Button>
       <Box minW="0">
-        <Flex align="center" gap="10px" wrap="wrap"><Text as="h1" fontSize="18px" fontWeight={600}>{template.title}</Text>
-          <RunsBadge runs={runs} /></Flex>
-        <RunsDetail runs={runs} workspace={workspace} workspaceId={'workspace_id' in scope ? scope.workspace_id : null} />
+        <Text as="h1" fontSize="18px" fontWeight={600}>{template.title}</Text>
+        <NoWorker workspaceId={'workspace_id' in scope ? scope.workspace_id : null} />
       </Box>
       <Button ml="auto" disabled={busy || missing.length > 0 || incomplete} onClick={() => void create()}>
         {busy ? 'Creating…' : 'Create agent'}</Button>
@@ -96,7 +92,7 @@ export function SetupSheet({ template, scope, runs, workspace, onBack, onRecheck
         {template.inputs.map(i => <Field key={i.key} label={i.label}>{control(i)}</Field>)}
         {wantsSlack && !slackMissing && <Text fontSize="12.5px" color="fg.muted">Not listed? Invite @{bot} to the channel in Slack.</Text>}
       </Flex>}
-      <Needs needs={template.needs} missing={missing} gap={template.provider_gap} scope={scope} runs={runs} onRecheck={onRecheck}
+      <Needs needs={template.needs} missing={missing} gap={template.provider_gap} scope={scope} onRecheck={onRecheck}
         repoPicker={github ? <AgentRepos scope={scope} value={repos} onChange={setRepos} disabled={busy} /> : undefined}
         picker={choosing && <ModelPicker {...picker} />} />
       {slackError && <Flex gap="12px" align="center"><Text role="alert" fontSize="13px" color="danger.solid">{slackError}</Text>

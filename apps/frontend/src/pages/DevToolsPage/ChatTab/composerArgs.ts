@@ -45,6 +45,8 @@ interface ComposerProps {
   chatDefaultModel?: string
   /** The project chose no AI: "Project default" is refused with NO_AI and a Choose AI. */
   noAI?: boolean
+  /** The start page is up and offers the connect itself: no second one here. */
+  startPage?: boolean
   /** Providers with credentials. Others render disabled with a reason — every one of them
       when the list is empty. null = not answered yet (the picker waits). */
   connectedProviders?: string[] | null
@@ -57,8 +59,6 @@ interface ComposerProps {
   /** Runtimes whose chat turn applies the armed effort (`chat_effort_runtimes`). A row
       outside the list draws no dial — a control that changes nothing must not render. */
   effortRuntimes?: string[]
-  /** "Using Acme's team key through Varic" when the sending model's key is the team's. */
-  teamKeyNote?: string
   /** The picker's key groups (keyLookup.sourceLabels). */
   providerSources?: Record<string, { label: string; blocked?: string }>
   /** Local surface (gates the local-only seams). '' selectedModel = the default row on both
@@ -120,10 +120,6 @@ interface ComposerProps {
   /** The ticked ids — every source until someone unticks one. */
   selectedSources: string[]
   setSelectedSources: (ids: string[]) => void
-  /** The team server's name when its projects could not be listed ('' when they were). */
-  sourcesUnreached: string
-  /** Ask for the projects list again. */
-  retrySources: () => void
   /** The armed chat mode (sticky for the conversation). null = unarmed. */
   mode: ChatMode | null
   setMode: (mode: ChatMode | null) => void
@@ -148,7 +144,7 @@ interface ComposerProps {
 export interface ModeRowArgs extends Pick<ComposerProps,
   'selectedModel' | 'setSelectedModel' | 'selectedEffort' | 'setSelectedEffort' |
   'selectedThinking' | 'setSelectedThinking' | 'connectedProviders' | 'connect' |
-  'runnableRuntimes' | 'effortRuntimes' | 'teamKeyNote' | 'providerSources' | 'pickerScope' | 'loading' | 'convStats' | 'mode' | 'setMode' | 'modeChips'> {
+  'runnableRuntimes' | 'effortRuntimes' | 'providerSources' | 'pickerScope' | 'loading' | 'convStats' | 'mode' | 'setMode' | 'modeChips'> {
   isLocal: boolean
   onWorkspace: boolean
   catalogModels: CatalogModel[]
@@ -173,7 +169,7 @@ export interface ComposerCardArgs extends Pick<ComposerProps,
   'handleStop' | 'sendHovered' | 'setSendHovered' | 'sendActive' | 'setSendActive' |
   'showAttach' | 'attachPolicy' | 'onAddFiles' | 'dropActive' | 'setDropActive' | 'micError' |
   'handleToggleRecording' | 'micHovered' | 'setMicHovered' | 'chatSources' |
-  'selectedSources' | 'setSelectedSources' | 'sourcesUnreached' | 'retrySources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations' |
+  'selectedSources' | 'setSelectedSources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations' |
   'onWorkspace'> {
   canSend: boolean
   armedChip: ModeChip | undefined

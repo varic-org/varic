@@ -34,7 +34,6 @@ from ..model_catalog_gen import provider_for
 from ..models import Project
 from .test_box_inproc import _git
 
-LOCAL = Project.ExecutionMode.LOCAL
 #: How a box asks for a unit's credential: it is never told anything a key could be.
 SECRETS = (vm.SERVER_KEY, *vm.PROJECT_KEY.values(), *vm.OPERATOR_ENV.values())
 
@@ -152,7 +151,7 @@ class EachPlaceGetsOneCredential(_Setup):
         repo = self._repo()
         for v in vm.VENDORS:
             with self.subTest(vendor=v.key):
-                project = vm.make(self.user, v, mode=LOCAL, github=False)
+                project = vm.make(self.user, v, github=False)
                 for other in vm.VENDORS:
                     if other.provider != v.provider:
                         vm.give_key(project, other)

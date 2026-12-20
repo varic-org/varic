@@ -6,25 +6,10 @@ is about keys, not about queues, and it is the one place a box claim consults th
 
 from __future__ import annotations
 
-from .host_work_words import team_offline
 from .models import HostWork
 
 
 def credential_missing(work) -> str:
-    """'' when the credential this unit will spend resolves, else the sentence. On the desktop,
-    work that would spend the team key while the hosted server is out of reach says that."""
-    from . import execution, this_computer
-    from .credresolve import team_unreachable
-
-    # Whose workspace's keys: the project's, else (no project) its agent's, whichever is viewed.
-    owner = work.project or execution.of_work(work).agent
-    with this_computer.acting_for(owner):
-        missing = _missing(work)
-    name = team_unreachable(owner) if missing else ''
-    return team_offline(name) if name else missing
-
-
-def _missing(work) -> str:
     """'' when the credential this unit will spend resolves, else the sentence.
 
     D3: the project's own key, else its workspace's (`credresolve`), else the unit stays

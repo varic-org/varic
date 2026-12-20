@@ -35,7 +35,8 @@ from credentials_core import (
     unasked,
     validate,
 )
-from devtools.connection_scope import manageable_q, mode_of, visible
+from devtools.connection_scope import manageable_q, visible
+from devtools.local_box import plane
 
 from . import hosted_save, slack_team
 from .api_workflow_ns import aw
@@ -110,11 +111,9 @@ def _conn_row(c: Connection, acting_id=_UNSET) -> dict:
     if acting_id is _UNSET:
         rows = _same_scope(c).filter(integration=c.integration)
         acting_id = _acting_ids(rows.order_by('pk')).get(c.integration)
-    # `project.execution_mode` and not `CLOUD`: a project that RUNS on someone's Mac keeps
-    # its records here, and its Anthropic credential is the subscription — the same
-    # expression `validate_connection` refuses on, so the two cannot drift apart. A
-    # workspace's row is dialled wherever this backend runs (`mode_of`).
-    can_check = checkable(c.integration, mode_of(c.project))
+    # The workspace kind, the same expression `validate_connection` refuses on, so the two
+    # cannot drift apart.
+    can_check = checkable(c.integration, plane())
     return {
         'id': c.id,
         'integration': c.integration,
@@ -133,7 +132,7 @@ def _conn_row(c: Connection, acting_id=_UNSET) -> dict:
 
 def _same_scope(c: Connection):
     """The rows that compete with `c` for `acts`: its project's own, or its workspace's."""
-    keys = ('project_id', 'workspace_id', 'cloud_workspace_id')
+    keys = ('project_id', 'workspace_id')
     return Connection.objects.filter(**{key: getattr(c, key) for key in keys})
 
 
@@ -166,9 +165,7 @@ def list_connections(
 ):
     """A project's connections -- its workspace's and any of its own -- or the workspace's."""
     project, workspace = _scope(request, project_id, workspace_id)
-    # `select_related`: `_conn_row` reads `project.execution_mode` for `can_check`, and
-    # without it that is one query per row.
-    qs = visible(project, workspace).select_related('project')
+    qs = visible(project, workspace)
     if integration:
         qs = qs.filter(integration=integration)
     rows = list(qs)
@@ -348,7 +345,7 @@ def validate_connection(request, conn_id: int):
     stamped, a missing stamp stops being evidence of nothing.
     """
     connection = _writable_connection(request, conn_id)
-    kind = kind_for(connection.integration, mode_of(connection.project))
+    kind = kind_for(connection.integration, plane())
     spec = row_for(connection.integration, kind) if kind else None
     if spec is None:
         raise HttpError(400, f'{connection.integration} connections hold no credential to check.')

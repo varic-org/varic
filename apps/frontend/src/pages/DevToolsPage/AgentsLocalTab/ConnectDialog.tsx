@@ -30,7 +30,7 @@ const ACTIVE_WORKSPACE: SlackScope = {}
 function SlackPlace({ projectId, start, onClose }: { projectId: number | null; start: SlackKind; onClose: () => void }) {
   const scope = useMemo(() => projectId === null ? ACTIVE_WORKSPACE : { project_id: projectId }, [projectId])
   const k = useSlackKinds(scope)
-  return <SlackDialog open onClose={onClose} scope={scope} shown={k.shown.filter(x => x.manage)} note="" status={k.status} other={k.other}
+  return <SlackDialog open onClose={onClose} scope={scope} shown={k.shown.filter(x => x.manage)} note="" status={k.status}
     onChanged={s => { k.setStatus(s); void k.load() }} start={start} />
 }
 

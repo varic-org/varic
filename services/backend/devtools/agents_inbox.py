@@ -21,7 +21,7 @@ from django.utils import timezone
 from agents_core.login import harness_for
 from core import background
 
-from . import agents, agents_login, execution, this_computer
+from . import agents, agents_login, execution
 from .models import Agent, AgentEvent, AgentStep, AgentTrigger, AgentTurn, HostWork
 
 log = logging.getLogger('varic.devtools')
@@ -101,20 +101,19 @@ def post(source, *, key: str = '', agent: Agent | None = None, session: int | No
             event = _create(Status.RECEIVED, fields)
             transaction.on_commit(_wake)
         return event
-    with this_computer.running(agent):
-        if source != Source.APPROVAL:
-            text = _message(agent, session, text)
-            run['settings'] = _settings(agent, session, run.get('settings'))
-            if source == Source.APP and (why := agents.refusal(agent, run['settings'])):
-                raise why
-        with transaction.atomic():
-            locked = Agent.objects.select_for_update().get(pk=agent.pk)
-            session = agents.new_chat(locked) if session is None else session
-            event = _create(Status.PENDING, {**fields, 'agent': locked, 'session': session,
-                                             'text': text, 'run': run})  # fmt: skip
-            if not event.duplicate:
-                _start(locked.pk, session)
-                event.refresh_from_db()
+    if source != Source.APPROVAL:
+        text = _message(agent, session, text)
+        run['settings'] = _settings(agent, session, run.get('settings'))
+        if source == Source.APP and (why := agents.refusal(agent, run['settings'])):
+            raise why
+    with transaction.atomic():
+        locked = Agent.objects.select_for_update().get(pk=agent.pk)
+        session = agents.new_chat(locked) if session is None else session
+        event = _create(Status.PENDING, {**fields, 'agent': locked, 'session': session,
+                                         'text': text, 'run': run})  # fmt: skip
+        if not event.duplicate:
+            _start(locked.pk, session)
+            event.refresh_from_db()
     return event
 
 
@@ -123,7 +122,7 @@ def drain() -> int:
     RECEIVED event is for, then start every chat that has PENDING events and no run. Returns the
     runs started."""
     received = AgentEvent.objects.filter(status=Status.RECEIVED).order_by('id')
-    chats = (AgentEvent.objects.filter(this_computer.runs_q('agent__'), status=Status.PENDING)
+    chats = (AgentEvent.objects.filter(status=Status.PENDING)
              .order_by().values_list('agent_id', 'session').distinct())  # fmt: skip
     started = sum(resolve(e) for e in received)
     for agent_id, session in list(chats):
@@ -260,7 +259,7 @@ def _move(event, status, **fields) -> int:
 
 
 def _address(event: AgentEvent, to: Addressed) -> int:
-    with this_computer.acting_for(to.agent), transaction.atomic():
+    with transaction.atomic():
         agent = Agent.objects.select_for_update().get(pk=to.agent.pk)
         if to.check is not None:
             to.check()
@@ -287,8 +286,7 @@ def _start(agent_id: int, session: int) -> int:
                  .filter(pk=agent_id).first())  # fmt: skip
         if agent is None:
             return 0
-        with this_computer.acting_for(agent):
-            return _step(agent, session)
+        return _step(agent, session)
 
 
 def _step(agent: Agent, session: int) -> int:

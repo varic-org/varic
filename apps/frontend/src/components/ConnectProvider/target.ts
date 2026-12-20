@@ -14,7 +14,6 @@ import { OAUTH_TOKEN_RE, REGISTRY, keyRejection } from '../../providers/registry
 import type { ActingKey, ProviderId, ProviderScope } from '../../providers/types'
 import { providersService } from '../../services/providersService'
 import { extractError } from '../../utils/apiError'
-import { useCloudEpoch } from '../../hooks/useCloudEpoch'
 import { projectConnected } from '../ModelPicker/catalog'
 
 export interface Held {
@@ -153,9 +152,7 @@ export function useSavedTarget(
     } finally { setReady(true) }
   }, [projectId, workspaceId])
 
-  // Read again when the hosted workspace changes: same local id, another workspace's rows (R622).
-  const epoch = useCloudEpoch()
-  useEffect(() => { if (enabled) void reload() }, [enabled, reload, epoch])
+  useEffect(() => { if (enabled) void reload() }, [enabled, reload])
 
   return useMemo(() => {
     if (projectId === null && workspaceId === null) return null

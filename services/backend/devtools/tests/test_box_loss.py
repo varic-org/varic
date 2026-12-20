@@ -37,9 +37,7 @@ _ids = count(1)
 class BoxLossTestCase(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='dev')
-        self.project = mkproject(
-            owner=self.user, name='acme', github_repo='o/acme', execution_mode='cloud'
-        )
+        self.project = mkproject(owner=self.user, name='acme', github_repo='o/acme')
         self.host = attach_box(
             self.project, name='box-a', work_kinds=['tickets'], last_seen_at=timezone.now()
         )

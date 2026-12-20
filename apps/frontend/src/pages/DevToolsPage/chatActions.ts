@@ -12,6 +12,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { devtoolsService } from '../../services'
 import { isWorkspaceScope, scopeKey } from '../../services/devtoolsService'
 import type { ChatScope, ExtractSource } from '../../services/devtoolsService'
+import { answerEnded, answerStarted } from '../../components/TeamNudge/store'
 import { isAppBackendHost } from '../../utils/runnerStatus'
 import { attachTrace, isLivenessStatus, weaveNarration, weaveStatus } from './ChatTab/trace'
 import { toShapeMiss } from './ChatTab/shapeMiss'
@@ -113,6 +114,8 @@ function useChatActions({
       setLastRekey({ from: cur, to: convId })
       cur = convId
     }
+    const turn = buf
+    answerStarted(turn)
     buf.abortController = devtoolsService.streamChatMessage(
       provisional ? null : key,
       args.message,
@@ -150,6 +153,7 @@ function useChatActions({
         bumpBuffers()
       },
       (convId, _msgId, compacted, tokenData, plan, review, shapeMiss, sources, context) => {
+        answerEnded(turn)
         const b = chatBuffersRef.current.get(cur)
         if (!b) return
         b.loading = false
@@ -242,6 +246,7 @@ function useChatActions({
         bumpBuffers()
       },
       (error) => {
+        answerEnded(turn)
         const b = chatBuffersRef.current.get(cur)
         if (!b) return
         b.loading = false
@@ -358,6 +363,7 @@ function useChatActions({
   const stopChatStream = useCallback((convKey: string) => {
     const b = bufferAt(chatBuffersRef.current, convKey)
     if (!b) return
+    answerEnded(b)
     // Told to stop BEFORE the stream is dropped: on this computer a dropped stream alone
     // means "still finish and save it" to the server.
     if (b.abortController && chatScope !== null) devtoolsService.stopChatTurn(b.abortController, chatScope)

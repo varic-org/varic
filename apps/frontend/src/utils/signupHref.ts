@@ -15,6 +15,27 @@ export function safeNext(raw: string | null, origin: string): string {
   return url.pathname + url.search + url.hash
 }
 
+/** `path` as the value of a `next=`. `safeNext` decodes once more than the query string does, so
+ *  a `%` in the path is escaped first: without it a name holding `&` or `%` is cut. */
+export const nextParam = (path: string): string => encodeURIComponent(path.replace(/%/g, '%25'))
+
+/** A workspace name from an address: trimmed, and no longer than the server keeps. */
+export const workspaceNameFrom = (raw: string | null): string => [...(raw ?? '').trim()].slice(0, 120).join('')
+
+/** The server's create step, with the name filled in. */
+export function createWorkspacePath(name = '', next = ''): string {
+  return '/onboarding?mode=add&step=create'
+    + (name ? `&name=${encodeURIComponent(name)}` : '') + (next ? `&next=${nextParam(next)}` : '')
+}
+
+/** "Already have an account? Sign in", from sign-up: the same destination. An invitation is
+ *  redeemed on its own page; a named workspace is made on the create step. */
+export function loginHref({ next = '', invite = '', workspace = '' }: { next?: string; invite?: string; workspace?: string }): string {
+  const on = next === FALLBACK ? '' : next
+  const to = invite ? `/invite/${encodeURIComponent(invite)}` : workspace ? createWorkspacePath(workspace, on) : on
+  return to ? `/login?next=${nextParam(to)}` : '/login'
+}
+
 const INVITE = /^\/invite\/([^/?#]+)$/
 
 // The login page's "Create an account" link. A signed-out invite link bounces to
@@ -28,7 +49,10 @@ export function signupHref(rawNext: string | null, origin: string): string {
   const next = safeNext(rawNext, origin)
   if (next === FALLBACK) return '/signup'
   const params = new URLSearchParams()
-  const invite = INVITE.exec(new URL(next, origin).pathname)
+  const url = new URL(next, origin)
+  const invite = INVITE.exec(url.pathname)
+  // Sign-up makes the workspace itself, so the create step would make a second one.
+  const workspace = url.pathname === '/onboarding' ? workspaceNameFrom(url.searchParams.get('name')) : ''
   if (invite) {
     // safeNext already decoded once; a crafted `%25` leaves a stray `%` that would throw here,
     // and this runs in LoginPage's render.
@@ -37,6 +61,15 @@ export function signupHref(rawNext: string | null, origin: string): string {
     } catch {
       return '/signup'
     }
-  } else params.set('next', next)
+  } else if (workspace) {
+    params.set('workspace', workspace)
+    const after = safeNext(url.searchParams.get('next'), origin)
+    if (after !== FALLBACK) params.set('next', after.replace(/%/g, '%25'))
+  } else {
+    // Sign-up makes a workspace, so plain onboarding would finish at once: a new account still
+    // has to be asked whether it came to join a team.
+    const on = next === '/onboarding' ? '/onboarding?mode=add' : next
+    params.set('next', on.replace(/%/g, '%25'))
+  }
   return `/signup?${params.toString()}`
 }

@@ -47,7 +47,7 @@ class LocalProjects(_Create):
     def test_only_projects_that_run_here_are_listed(self):
         here = self.create(repo_path=str(self.repo)).json()['id']
         self.create(name='No folder')
-        self.create(name='Cloud', execution_mode='cloud', github_repo='https://github.com/o/r')
+        self.create(name='Cloud', github_repo='https://github.com/o/r')
         gone = self.create(name='Deleted', repo_path=str(self.repo)).json()['id']
         Project.objects.filter(pk=gone).update(deleted_at='2026-01-01T00:00:00Z')
         self.assertEqual([row['id'] for row in self.ask().json()], [here])

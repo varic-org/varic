@@ -75,7 +75,7 @@ class ProjectlessWorkTests(TestCase):
         self.assertIsNotNone(host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS))
 
     def test_slots_are_counted_per_box_across_project_and_projectless_work(self):
-        project = mkproject(name='P', owner=self.user, workspace=self.ws, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user, workspace=self.ws)
         attach_box(project, name='p-box')  # its own box: none of this is on it
         for _ in range(host_work.AGENT_SLOTS - 1):
             HostWork.objects.create(project=project, workspace=self.ws, kind='agents',
@@ -116,7 +116,7 @@ class ProjectlessWorkTests(TestCase):
         )
 
     def test_a_projects_key_is_never_spent_by_projectless_work(self):
-        project = mkproject(name='P', owner=self.user, workspace=self.ws, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user, workspace=self.ws)
         ProjectCredential.objects.create(project=project, extra_provider_keys={'openai': 'sk-p'})
         agent = Agent.objects.create(
             workspace=self.ws, name='O', provider='openai', box=self.runs_on
@@ -147,8 +147,7 @@ class ProjectlessWorkTests(TestCase):
         self.assertEqual((token.project_id, token.workspace_id), (None, self.ws.id))
 
     def test_project_work_still_runs_on_the_projects_box_in_its_repo(self):
-        project = mkproject(name='P', owner=self.user, workspace=self.ws, github_repo='o/r',
-                            execution_mode='cloud')  # fmt: skip
+        project = mkproject(name='P', owner=self.user, workspace=self.ws, github_repo='o/r')  # fmt: skip
         box = attach_box(project, work_kinds=['agents'], last_seen_at=timezone.now())
         ctx = execution.of_project(project)
         self.assertEqual((ctx.workspace, ctx.box, ctx.project), (self.ws, box, project))

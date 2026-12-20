@@ -2,37 +2,41 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Badge, Box, Flex, Text, Button, Menu, MenuContent, MenuItem, MenuTrigger } from '@varic/ui'
 import { MoreVertical } from '@varic/ui/icons'
 import type { Project } from '../../services/devtoolsService'
-import { ExecutionModeBadge } from '../../design-system/components/ExecutionModeBadge'
-import { isAppBackendHost, isLocalProject } from '../../utils/runnerStatus'
 import { openProjectUrl } from '../../utils/deepLink'
-import { agentsLine, cloudCredentialsPath, cloudProjectPath, projectMenu } from '../../utils/cloudProjects'
+import { agentsLine, credentialsPath, projectMenu } from '../../utils/cloudProjects'
 import type { CardAction } from '../../utils/cloudProjects'
 
-const LABEL: Record<CardAction, string> = { open: 'Open', edit: 'Edit', credentials: 'Credentials', delete: 'Delete' }
+// A folder on this computer, its home directory written `~`.
+const homeAsTilde = (path: string) => path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=$|[/\\])/, '~')
+const folderSplit = (path: string) => { const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'), 0); return [path.slice(0, i), path.slice(i)] }
+
+/** The folder, home as ~, cut in the middle when long so the folder's own name stays in view. */
+function FolderLine({ path }: { path: string }) {
+  const [head, tail] = folderSplit(homeAsTilde(path))
+  return (
+    <Flex textStyle="codeSmall" color="fg.muted" mb="8px" minW="0" title={path}>
+      <Text as="span" truncate flexShrink={1}>{head}</Text>
+      <Text as="span" flexShrink={0} whiteSpace="nowrap">{tail}</Text>
+    </Flex>
+  )
+}
+
+const LABEL: Record<CardAction, string> = { edit: 'Edit', credentials: 'Credentials', delete: 'Delete' }
 
 interface ProjectCardProps {
   project: Project
   onEdit?: (project: Project) => void
   onDelete?: (project: Project) => void
-  /** A cloud project in the desktop app's list: show the hosted side at this path. It opens
-   *  there and its credentials are kept there; `onEdit` and `onDelete` change it there too. */
-  onOpenCloud?: (path: string) => void
 }
 
-export function ProjectCard({ project, onEdit, onDelete, onOpenCloud }: ProjectCardProps) {
+export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   const navigate = useNavigate()
   // This list is also where /devtools sends someone who deep-linked without a project
   // (utils/deepLink.ts). If it is carrying that ask, opening a project resumes it;
   // on a list nobody was redirected to there is nothing to carry.
   const { search } = useLocation()
-  // A project that runs on someone's computer, seen on the WEB. Nothing here can
-  // operate it — the card goes static (dashed border, no navigation, Delete only).
-  const webLocal = isLocalProject(project.execution_mode) && !isAppBackendHost()
 
-  const handleNavigate = () => {
-    if (onOpenCloud) onOpenCloud(cloudProjectPath(project.id))
-    else navigate(openProjectUrl(project.id, search))
-  }
+  const handleNavigate = () => navigate(openProjectUrl(project.id, search))
 
   // Format the date (updated_at or created_at)
   const formatDate = (dateString: string) => {
@@ -51,14 +55,10 @@ export function ProjectCard({ project, onEdit, onDelete, onOpenCloud }: ProjectC
   // to open a modal of its own with a second GitHub token field in it — the projects-list
   // half of the two-store defect. It navigates instead; nothing about a credential is
   // editable outside Integrations.
-  const handleCredentialsClick = () => {
-    if (onOpenCloud) onOpenCloud(cloudCredentialsPath(project.id))
-    else navigate(`/devtools?project_id=${project.id}&tab=integrations&section=github`)
-  }
+  const handleCredentialsClick = () => navigate(credentialsPath(project.id))
 
-  const menu = projectMenu({ cloud: !!onOpenCloud, owner: project.is_owner !== false, webLocal, canWrite: !!onEdit })
+  const menu = projectMenu(project.is_owner !== false)
   const act: Record<CardAction, () => void> = {
-    open: handleNavigate,
     edit: () => onEdit?.(project),
     credentials: handleCredentialsClick,
     delete: () => onDelete?.(project),
@@ -69,54 +69,44 @@ export function ProjectCard({ project, onEdit, onDelete, onOpenCloud }: ProjectC
       position="relative"
       px="20px"
       py="16px"
-      bg={webLocal ? undefined : 'bg.surface'}
-      border={webLocal ? '1px dashed' : '1px solid'}
+      bg="bg.surface"
+      border="1px solid"
       borderColor="border.default"
       borderRadius="10px"
-      borderLeft={webLocal ? undefined : '4px solid'}
-      borderLeftColor={webLocal ? undefined : 'accent.solid'}
-      transition={webLocal ? undefined : 'background 0.15s ease, box-shadow 0.15s ease'}
-      _hover={webLocal ? undefined : { bg: 'bg.hover', boxShadow: 'md' }}
+      borderLeft="4px solid"
+      borderLeftColor="accent.solid"
+      transition="background 0.15s ease, box-shadow 0.15s ease"
+      _hover={{ bg: 'bg.hover', boxShadow: 'md' }}
       display="flex"
       flexDirection="column"
     >
       {/* Top bar: Title and menu button */}
       <Flex justify="space-between" align="flex-start" mb="8px" pr="4px">
-        <Box flex="1">
+        <Box flex="1" minW="0">
           <Flex align="center" gap="8px" mb="4px">
             {/* The whole card opens the project — through this one named button, whose
-                ::after stretches over the card — except web+local: a browser cannot operate a
-                desktop-local project, so static IS the affordance. */}
-            {webLocal ? (
-              <Text textStyle="h3">{project.name}</Text>
-            ) : (
-              <Button
-                variant="plain"
-                onClick={handleNavigate}
-                aria-label={`Open project ${project.name}`}
-                textStyle="h3"
-                color="fg.default"
-                p={0}
-                h="auto"
-                minH="auto"
-                _after={{ content: '""', position: 'absolute', inset: 0, borderRadius: '10px' }}
-              >
-                {project.name}
-              </Button>
-            )}
-            {/* Local/Cloud badge, in both hosts. The desktop list mixes the two; on the web
-                a LOCAL badge marks the card that renders static below. */}
-            <ExecutionModeBadge executionMode={project.execution_mode} />
+                ::after stretches over the card. */}
+            <Button
+              variant="plain"
+              onClick={handleNavigate}
+              aria-label={`Open project ${project.name}`}
+              textStyle="h3"
+              color="fg.default"
+              p={0}
+              h="auto"
+              minH="auto"
+              _after={{ content: '""', position: 'absolute', inset: 0, borderRadius: '10px' }}
+            >
+              {project.name}
+            </Button>
             {project.is_owner === false && <Badge tone="neutral">Shared</Badge>}
           </Flex>
-          {webLocal ? (
-            <Text textStyle="caption" color="fg.muted" mb="8px">
-              Runs locally on the desktop app
-            </Text>
-          ) : project.github_repo && (
-            <Text textStyle="caption" color="fg.muted" mb="8px">
+          {project.github_repo ? (
+            <Text textStyle="caption" color="fg.muted" mb="8px" truncate title={project.github_repo}>
               {project.github_repo}
             </Text>
+          ) : project.folder && (
+            <FolderLine path={project.folder} />
           )}
           {agents && (
             <Text textStyle="caption" color="fg.muted" mb="8px">
@@ -126,9 +116,7 @@ export function ProjectCard({ project, onEdit, onDelete, onOpenCloud }: ProjectC
         </Box>
 
         {/* The 3-dot menu, on the design system's Menu: it carries the menu roles, the
-            arrow keys and Escape. What it offers is `projectMenu`'s answer: a cloud card is a
-            local one with Open in front; web+local reduces to Delete alone, because Edit and
-            Credentials both act on state only the desktop can serve. */}
+            arrow keys and Escape. What it offers is `projectMenu`'s answer. */}
         {menu.length > 0 && (
           <Menu positioning={{ placement: 'bottom-end' }}>
             <MenuTrigger asChild>

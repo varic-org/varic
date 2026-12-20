@@ -160,29 +160,20 @@ test('create asks nothing about setup on either plane — it starts from How to 
   assert.doesNotMatch(state, /setSetupEnabled/)
 })
 
-// ── "How it runs": the desktop app asks first, and Cloud leaves for the hosted wizard ──
+// ── Two steps in both kinds of workspace: no "How it runs" question ──────────────────
 
-test('a host with a door to the hosted side asks how it runs first; the web does not', () => {
-  assert.deepEqual(G.createSteps(true), ['How it runs', 'Project', 'Configure'])
-  assert.deepEqual(G.createSteps(false), ['Project', 'Configure'])
-  assert.equal(G.MODE_STEP, 'How it runs')
-})
-
-test('Next on the mode step: Local advances, Cloud hands the create to the hosted side', () => {
-  assert.equal(G.nextAction('How it runs', 'local'), 'advance')
-  assert.equal(G.nextAction('How it runs', 'cloud'), 'cloud')
-  // Past the mode step nothing leaves: the web's own cloud wizard is every step after it.
-  assert.equal(G.nextAction('Project', 'cloud'), 'advance')
-  assert.equal(G.nextAction('Project', 'local'), 'advance')
-})
-
-test('the wizard is wired to that routing, and the door is the caller\'s', () => {
+test('create is Project then Configure, in a personal and a team workspace alike', () => {
+  assert.deepEqual(G.CREATE_STEPS, ['Project', 'Configure'])
+  for (const gone of ['MODE_STEP', 'createSteps', 'nextAction']) assert.equal(gone in G, false, gone)
   const dir = '../src/pages/ProjectsPage/ProjectModal/'
-  const index = readFileSync(join(here, dir + 'index.tsx'), 'utf8')
-  assert.match(index, /nextAction\(currentStep, executionMode\) === 'cloud'\s*\? chooseCloud\(\)/)
   const state = readFileSync(join(here, dir + 'state.tsx'), 'utf8')
-  assert.match(state, /const steps = createSteps\(Boolean\(onCloud\)\)/)
-  assert.match(state, /if \(sentence\) setSubmitError\(sentence\); else onClose\(\)/)
+  assert.match(state, /const steps = CREATE_STEPS/)
+  assert.doesNotMatch(state, /chooseCloud|onCloud|executionMode/)
+  const index = readFileSync(join(here, dir + 'index.tsx'), 'utf8')
+  assert.match(index, /onClick=\{\(\) => setStepIdx\(\(i\) => Math\.min\(steps\.length - 1, i \+ 1\)\)\}/)
+  const steps = readFileSync(join(here, dir + 'steps.tsx'), 'utf8')
+  assert.doesNotMatch(steps, /How it runs|modeStep|Runs on varic\.ai|Runs on this machine/)
+  assert.match(steps, /Name the project and pick its folder on this computer\./)
 })
 
 // ── Configure: the AI is chosen first, then every provider in the one connect list ───────
@@ -209,9 +200,10 @@ test('the picker, then the one connect list for a project not yet created, in bo
   const section = STEPS.slice(STEPS.indexOf('const aiAccess'), STEPS.indexOf('const configureStep'))
   assert.ok(section.indexOf('{harnessField}') > 0)
   assert.ok(section.indexOf('{harnessField}') < section.indexOf('<ProviderList'))
-  // The draft's own line, and in the app the team's beside it (as Settings › AI providers draws them).
-  assert.match(section, /<ProviderList scope=\{\{ local: !isCloudFlow \}\} holders=\{\{ workspace: teamLine\?\.workspace \|\| \(claude\.workspace\?\.name \?\? ''\), list: aiHolders \}\}/)
-  assert.match(STEPS, /const aiHolders = \[\.\.\.\(teamLine \? \[teamHolder\(teamLine, TEAM_KEYS_ELSEWHERE\)\] : \[\]\), draftHolder\(draft, !isCloudFlow, aiScope === 'workspace'\)\]/)
+  // The draft's own line alone: a workspace spends its own keys, never another's.
+  assert.match(section, /<ProviderList scope=\{\{ local: !isCloudFlow \}\} holders=\{\{ workspace: claude\.workspace\?\.name \?\? '', list: aiHolders \}\}/)
+  assert.match(STEPS, /const aiHolders = \[draftHolder\(draft, !isCloudFlow, aiScope === 'workspace'\)\]/)
+  assert.doesNotMatch(STEPS, /teamLine|teamHolder|TEAM_KEYS_ELSEWHERE/)
   assert.equal(STEPS.slice(STEPS.indexOf('const configureStep')).split('{aiAccess}').length, 3)
 })
 
@@ -252,7 +244,7 @@ test('a list that failed to load says so instead of asking for an impossible cho
     'the list is asked again on every open, or a failed read holds Create for good')
 })
 
-test('a cloud create pays for Claude with an API key only; a local one follows the server', () => {
+test('a team create pays for Claude with an API key only; a personal one follows the server', () => {
   const src = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/claudeChoice.ts'), 'utf8')
   assert.match(src, /subscriptionUnavailable\(options\) \?\? \(isCloudFlow \? 'cloud' : ''\)/)
   // Ruled out, the option is looked at never and sent never.

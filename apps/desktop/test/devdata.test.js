@@ -7,22 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const fs = require('fs');
-const { DEFAULT_DEV_DATA_SUFFIX, BACKEND_SUFFIX, devDataSuffix, devDataDir, applyDevProfile, serverDir, useServerProfile, isServerDir, hasOldProfile } = require('../lib/devdata');
-
-// An upgrade starts fresh: data an older app left in the base dir is never opened, only logged.
-test('data left in the base dir by an older app is found, and only named in the log', () => {
-  const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'varic-old-'));
-  try {
-    fs.writeFileSync(path.join(base, 'server.json'), '{}');
-    assert.equal(hasOldProfile(base), false, 'server.json and the lock are the base dir\'s own');
-    fs.mkdirSync(path.join(base, 'backend'));
-    assert.equal(hasOldProfile(base), true);
-  } finally {
-    fs.rmSync(base, { recursive: true, force: true });
-  }
-  const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
-  assert.match(main, /if \(devdata\.hasOldProfile\(BASE_DIR\)\) forwardLog\(\{ stream: 'stderr', line: `server: data from before per-server profiles is in \$\{BASE_DIR\}; it is not opened/);
-});
+const { DEFAULT_DEV_DATA_SUFFIX, BACKEND_SUFFIX, devDataSuffix, devDataDir, applyDevProfile, serverDir, useServerProfile, personalDir, isPersonalDir } = require('../lib/devdata');
 
 const REAL = path.join('/Users/someone/Library/Application Support', 'varic-desktop');
 
@@ -74,7 +59,7 @@ test('the base follows the suffix, and the server profile and its session follow
 
 // ── one profile per server ──────────────────────────────────────────────────
 
-test('each server has its own profile, the same one every time, beside the base and never in it', () => {
+test('each server has its own profile beside the base; this computer\'s data has one of its own in it', () => {
   const base = `${REAL}-backend`;
   const cloud = serverDir(base, 'https://varic.ai');
   const acme = serverDir(base, 'https://varic.acme.com');
@@ -84,9 +69,11 @@ test('each server has its own profile, the same one every time, beside the base 
     assert.equal(path.dirname(dir), path.dirname(base));
     assert.ok(dir.startsWith(`${base}-s-`), dir);
   }
-  // What the backend opens (lib/backend/django.js): a server profile, never the base or an older dir.
-  assert.ok(isServerDir(cloud) && isServerDir(acme));
-  for (const old of [base, `${REAL}-dev-backend`, REAL, `${REAL}-dev`]) assert.equal(isServerDir(old), false, old);
+  // What the backend opens (lib/backend/django.js): this computer's own folder, whatever the
+  // server; never the base, a server's profile or an older dir.
+  assert.equal(personalDir(base), path.join(base, 'personal'));
+  assert.ok(isPersonalDir(personalDir(base)) && isPersonalDir(personalDir(`${REAL}-dev-alpha-backend`)));
+  for (const old of [base, cloud, acme, `${REAL}-dev-backend`, REAL, `${REAL}-dev`, path.join(REAL, 'personal')]) assert.equal(isPersonalDir(old), false, old);
   // No address shapes a path: a hostile origin is a hash like any other.
   assert.match(serverDir(base, 'https://../../etc'), /-s-[0-9a-f]{12}$/);
 });

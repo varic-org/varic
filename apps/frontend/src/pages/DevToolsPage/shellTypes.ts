@@ -105,9 +105,6 @@ interface ShellArgs {
   inRoom: boolean
   inCapability: boolean
   capabilityTab: Tab
-  /** The workspace address names nothing yet: no tab is lit and no panel drawn until the
-   *  landing is decided (useWorkspaceLanding). */
-  atLanding: boolean
   /** "‹ Workspace" on the project rail: back to the workspace's project list. */
   leaveProject: () => void
   goHome: () => void

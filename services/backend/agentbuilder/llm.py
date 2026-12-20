@@ -15,7 +15,6 @@ import re
 
 from devtools import model_catalog_gen as _catalog
 from devtools import utility_llm
-from devtools.credresolve import anthropic_client
 from llm_core import vendor_http
 from llm_core.providers.vendor_complete import VendorRefused
 
@@ -167,7 +166,7 @@ def _run_agent(
                 }
             )
         return call.complete(model, system, text, max_tokens=1500, tools=tools)[0].strip()
-    client = anthropic_client(call.key)
+    client = vendor_http.anthropic_client(call.key)
     if images:
         content = [
             {

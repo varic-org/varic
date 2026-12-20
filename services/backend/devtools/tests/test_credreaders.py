@@ -386,20 +386,14 @@ class TheSharedBotIsAReviewBylineAndNothingElse(_Base):
 class ALocalModeProjectsOwnKeyIsServedHere(_Base):
     """The third defect: the READER was wrong, not the writer.
 
-    A local-mode project can store an Anthropic key on this plane — the screen accepts it and
-    the connection validates. Every cloud reader then refused to serve it, because the facade
-    passed `project.execution_mode` as the plane and `kind_for` derived 'local ⟹ subscription'
-    — a kind this store has no source for. The user was told to add a key in project settings,
-    on the screen where they had just added one.
-
-    `execution_mode` says where a project RUNS. The kind asks where its credential is HELD,
-    and a key in these tables is held here, so it is an API key whichever box runs the jobs.
+    A personal project's Anthropic key is stored here, so every reader serves it: the store
+    asks where a credential is HELD, never where a project RUNS, so it is an API key whichever
+    box runs the jobs.
     """
 
     def setUp(self):
         super().setUp()
-        self.project.execution_mode = 'local'
-        self.project.save(update_fields=['execution_mode'])
+        self.enterContext(override_settings(BOX_RPC_TRANSPORT='inproc'))
         self._connection('anthropic', {'api_key': CONN_KEY})
 
     def test_the_chat_and_preview_fan_out_is_served(self):
@@ -413,18 +407,15 @@ class ALocalModeProjectsOwnKeyIsServedHere(_Base):
 
     def test_a_cloud_mode_project_is_unchanged(self):
         # The control: this always worked, and the fix must not have moved it.
-        self.project.execution_mode = 'cloud'
-        self.project.save(update_fields=['execution_mode'])
-        self.assertEqual(_resolve_anthropic_key(self.project), CONN_KEY)
+        with override_settings(BOX_RPC_TRANSPORT='redis'):
+            self.assertEqual(_resolve_anthropic_key(self.project), CONN_KEY)
 
-    def test_auth_mode_is_the_stored_choice_and_the_key_is_still_served(self):
-        # The subscription/api_key split that IS real on this plane stays where it was: the
-        # runner payload's `auth_mode`, now read off `Project.model_access` — which is
-        # 'subscription' for every local row the migration backfilled. Serving the key must
-        # not have collapsed it.
+    def test_a_subscription_row_not_on_this_computer_is_served_its_key(self):
+        # A subscription spends only where the project runs here; elsewhere the runner is
+        # told `api_key` and handed the key the project holds.
         self.project.model_access = 'subscription'
         self.project.save(update_fields=['model_access'])
         body = self._runner_credentials().json()
-        self.assertEqual(body['auth_mode'], 'subscription')
+        self.assertEqual(body['auth_mode'], 'api_key')
         self.assertIsNone(body['oauth_token'])
         self.assertEqual(body['anthropic_key'], CONN_KEY)

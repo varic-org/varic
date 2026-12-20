@@ -28,13 +28,11 @@ django.setup()
 from django.utils import timezone
 
 from agentbuilder.models import NodeRun, WorkflowRun, WorkflowRunCallback
-from devtools.models import DevToolsTicket, ExtensionBuild, ExtensionVerdict, Project, Run, RunJob
+from devtools.models import DevToolsTicket, ExtensionBuild, ExtensionVerdict, Run, RunJob
 from devtools.tasks.extension import (
     EXTENSION_UNCLAIMED_TTL,
-    REASON_CLOUD_ABANDONED,
-    REASON_CLOUD_UNCLAIMED,
-    REASON_LOCAL_ABANDONED,
-    REASON_LOCAL_UNCLAIMED,
+    REASON_ABANDONED,
+    REASON_UNCLAIMED,
     _reap_one,
     reap_stale_extension_builds,
 )
@@ -57,11 +55,6 @@ class ReaperTestCase(ArcTestCase):
             for r in ExtensionVerdict.objects.filter(build=build)
         }
 
-    def _go_local(self):
-        Project.objects.filter(pk=self.project.pk).update(
-            execution_mode=Project.ExecutionMode.LOCAL
-        )
-
     def _claim_once(self, ticket):
         """The trace an expired claim leaves behind: one RunJob row for the ticket."""
         run = Run.objects.create(owner=self.user, project=self.project, status=Run.Status.QUEUED)
@@ -82,8 +75,8 @@ class ExtensionReaperTests(ReaperTestCase):
         self.assertEqual(
             self._decisions(build),
             {
-                'e_1': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_CLOUD_UNCLAIMED),
-                'e_2': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_CLOUD_UNCLAIMED),
+                'e_1': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_UNCLAIMED),
+                'e_2': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_UNCLAIMED),
             },
             'a mark stayed invisibly pending after the TTL',
         )
@@ -142,7 +135,7 @@ class ExtensionReaperTests(ReaperTestCase):
             cb.state, WorkflowRunCallback.State.EXPIRED, 'an orphaned pending callback'
         )
         self.assertEqual(wf.status, WorkflowRun.Status.FAILED)
-        self.assertEqual(wf.error, REASON_CLOUD_UNCLAIMED)
+        self.assertEqual(wf.error, REASON_UNCLAIMED)
 
 
 class ReaperRaceTests(ReaperTestCase):
@@ -171,7 +164,6 @@ class ReaperRaceTests(ReaperTestCase):
         can land mid-sweep (run_ticket is a live path), and settling off the sweep's
         stale snapshot stamped a LIVE run's pending marks NO_OUTCOME. One CAS over
         both statuses guards both branches now."""
-        self._go_local()
         build = self._stale_build()
         ticket = self.envelope_of(build)
         self._claim_once(ticket)
@@ -189,7 +181,6 @@ class ReaperRaceTests(ReaperTestCase):
         """HIGH-3.3: the retry cap parks a wedged EXT ticket at 'ready' — a queued-only
         predicate would then skip it FOREVER, pending marks and all. The pending-rows
         predicate picks it up; the ticket stays 'ready' (no flip)."""
-        self._go_local()
         build = self._stale_build()
         ticket = self.envelope_of(build)
         self._claim_once(ticket)
@@ -200,8 +191,8 @@ class ReaperRaceTests(ReaperTestCase):
         self.assertEqual(
             self._decisions(build),
             {
-                'e_1': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_LOCAL_ABANDONED),
-                'e_2': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_LOCAL_ABANDONED),
+                'e_1': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_ABANDONED),
+                'e_2': (ExtensionVerdict.Decision.NO_OUTCOME, REASON_ABANDONED),
             },
             'a capped build stayed invisibly pending',
         )
@@ -230,33 +221,23 @@ class ReaperRaceTests(ReaperTestCase):
 
 
 class ReasonCopyTests(ReaperTestCase):
-    """MEDIUM-5: the sentence is chosen per (ever-claimed × execution-mode). A cloud
-    customer must never be told to check varic-runner; a build a runner STARTED must
-    never be called unclaimed."""
+    """The sentence is chosen by whether a runner ever claimed it: a build a runner STARTED
+    must never be called unclaimed, and nobody is told to check varic-runner."""
 
     def _reason_of(self, build):
         reasons = {r for _, r in self._decisions(build).values()}
         self.assertEqual(len(reasons), 1, f'mixed reasons on one build: {reasons}')
         return reasons.pop()
 
-    def test_local_and_never_claimed_names_the_offline_runner(self):
-        self._go_local()
+    def test_never_claimed_says_it_did_not_start(self):
         build = self._stale_build()
         reap_stale_extension_builds()
-        self.assertEqual(self._reason_of(build), REASON_LOCAL_UNCLAIMED)
-        self.assertIn('varic-runner', REASON_LOCAL_UNCLAIMED)
+        self.assertEqual(self._reason_of(build), REASON_UNCLAIMED)
 
-    def test_local_and_claimed_says_started_but_unfinished(self):
-        self._go_local()
+    def test_claimed_says_started_but_unfinished(self):
         build = self._stale_build()
         self._claim_once(self.envelope_of(build))
         reap_stale_extension_builds()
-        self.assertEqual(self._reason_of(build), REASON_LOCAL_ABANDONED)
-
-    def test_cloud_copy_never_mentions_varic_runner(self):
-        build = self._stale_build()
-        self._claim_once(self.envelope_of(build))
-        reap_stale_extension_builds()
-        self.assertEqual(self._reason_of(build), REASON_CLOUD_ABANDONED)
-        self.assertNotIn('varic-runner', REASON_CLOUD_ABANDONED)
-        self.assertNotIn('varic-runner', REASON_CLOUD_UNCLAIMED)
+        self.assertEqual(self._reason_of(build), REASON_ABANDONED)
+        self.assertNotIn('varic-runner', REASON_ABANDONED)
+        self.assertNotIn('varic-runner', REASON_UNCLAIMED)

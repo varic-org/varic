@@ -169,7 +169,7 @@ const DB_FIELDS: Field[] = [
         'Point this at a READ REPLICA if you have one. A query step is a query somebody wrote '
           + 'from a description, and a replica is the difference between a slow query and a '
           + 'slow production database.',
-        'The host has to be reachable from wherever this project runs — a cloud project '
+        'The host has to be reachable from wherever this project runs — a team project '
           + 'cannot reach a database on your laptop, whatever the address says.',
         'Check whether your provider requires the connection to come from an allow-listed '
           + 'address before you save.',
@@ -320,7 +320,7 @@ const MONGODB_FIELDS: Field[] = [
     help: {
       steps: [
         'Make a database user for Varic with the read role only.',
-        'A cloud project connects from Varic’s servers — add their address to your Atlas IP '
+        'A team project connects from Varic’s servers — add their address to your Atlas IP '
           + 'access list.',
       ],
       docsUrl: 'https://www.mongodb.com/docs/manual/reference/connection-string/',

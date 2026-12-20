@@ -372,7 +372,7 @@ def journey(api, pid, repo, token, stub_dir, vendor_port, home):
         s, keyed = api.call(
             'POST',
             '/projects/',
-            {'name': 'e2e-keyed', 'execution_mode': 'local', 'repo_path': repo,
+            {'name': 'e2e-keyed', 'repo_path': repo,
              'harness_id': 'claude', 'model_access': 'api_key', 'rulebook_enabled': False},
         )  # fmt: skip
         api.call(

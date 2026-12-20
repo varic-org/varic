@@ -31,7 +31,7 @@ class SlackRouterScopeTests(SlackCase):
         WorkspaceCredential.objects.create(workspace=ws, extra_provider_keys={'openrouter': 'k'})
         solo = self.post('/api/agents/', {'name': 'Solo', 'workspace_id': ws.id,
                                           'provider': 'openrouter', 'model': 'acme/m:free'}).json()  # fmt: skip
-        other = mkproject(name='Q', owner=self.user, github_repo='o/q', execution_mode='cloud')
+        other = mkproject(name='Q', owner=self.user, github_repo='o/q')
         cred = ProjectCredential(project=other)
         cred.extra_provider_keys = {'openrouter': 'k'}
         cred.save()

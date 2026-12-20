@@ -72,9 +72,9 @@ def proxy_env(creds: dict | None) -> dict:
 
 def under_proxy(creds: dict | None, vendor: str) -> bool:
     """Whether `vendor`'s "key" here is a token good only at Varic's proxy (a box's job
-    token, the desktop's team pass): then a CLI that cannot be pointed there is refused.
-    Asked per stage, for the ONE vendor it spends — another vendor's routing (the team's
-    Anthropic pass beside the project's own Google key) never refuses a Gemini stage."""
+    token): then a CLI that cannot be pointed there is refused.
+    Asked per stage, for the ONE vendor it spends — another vendor's routing (a proxied
+    Anthropic token beside the project's own Google key) never refuses a Gemini stage."""
     return bool(((creds or {}).get('llm_base_urls') or {}).get(vendor))
 
 

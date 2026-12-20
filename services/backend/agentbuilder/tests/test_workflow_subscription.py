@@ -154,7 +154,7 @@ class StepsThatMove(_Steps):
         got = _reviewer(self.project).review(_DIFF, 'look')
         self.assertEqual(got.summary, 'one real bug')
         self.assertEqual(len(FakeSession.made), 1)
-        twin = mkproject(owner=self.project.owner, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.project.owner, name='Twin')
         with self.assertRaises(HttpError) as refused:
             _reviewer(twin)
         self.assertEqual(
@@ -457,7 +457,7 @@ class WhoIsNotOnTheSubscription(_Steps):
         self.assertEqual(FakeSession.made, [])
 
     def test_complete_with_no_key_and_no_subscription_never_reaches_the_cli(self):
-        twin = mkproject(owner=self.project.owner, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.project.owner, name='Twin')
         with (
             patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}),
             patch('devtools.subscription_llm.complete') as cli,
@@ -476,7 +476,7 @@ class WhoIsNotOnTheSubscription(_Steps):
     def test_a_hosted_twin_and_a_key_in_the_environment(self):
         # A local-mode project with no box on this computer is hosted's: no subscription
         # call, and its no-key answers are the ones it had.
-        twin = mkproject(owner=self.project.owner, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.project.owner, name='Twin')
         with patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}):
             self.assertEqual(ModelCall(twin).kind, model_access.NONE)
             ctx = _ctx(options=['a', 'b'], input='x')

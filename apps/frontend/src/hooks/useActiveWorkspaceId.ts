@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { devtoolsService } from '../services'
 import type { Workspace } from '../services/devtoolsService'
-import { pickActiveWorkspace } from '../utils/activeWorkspace'
+import { WORKSPACES_CHANGED, pickActiveWorkspace } from '../utils/activeWorkspace'
 
 /** The workspace the person is in now: undefined while it is first read, null when there is
- *  none. Read again in place when the desktop shell says the workspace changed. */
+ *  none. Read again in place when it is renamed here or the desktop shell says it changed. */
 export function useActiveWorkspace(): Workspace | null | undefined {
   const [ws, setWs] = useState<Workspace | null>()
   useEffect(() => {
@@ -15,8 +15,9 @@ export function useActiveWorkspace(): Workspace | null | undefined {
         .catch(() => { if (live) setWs(null) })
     }
     read()
+    window.addEventListener(WORKSPACES_CHANGED, read)
     const off = window.varic?.onCloudChanged?.(read)
-    return () => { live = false; off?.() }
+    return () => { live = false; window.removeEventListener(WORKSPACES_CHANGED, read); off?.() }
   }, [])
   return ws
 }

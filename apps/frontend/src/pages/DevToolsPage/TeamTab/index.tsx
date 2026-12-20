@@ -5,8 +5,6 @@ import TeamsPane, { fetchRoster } from './TeamsPane'
 import { extractError } from '../../../utils/apiError'
 import type { WorkspaceRoster } from './TeamsPane'
 import { AccountPane } from './AccountPane'
-import { hasCloudAccount, useCloudAccount } from '../../../auth/useCloudAccount'
-import { shownEmail } from '../../../utils/cloudAccount'
 import { WorkspacePane } from './WorkspacePane'
 import { PaneSkeleton } from './PaneSkeleton'
 import { devtoolsService } from '../../../services'
@@ -31,8 +29,7 @@ const SECTIONS: Section[] = ['account', 'teams', 'workspace']
  * then call back here to refetch, which is what keeps the tab counts, the requests card and
  * the rail subtitle telling the same story.
  *
- * In the desktop app with a cloud account this is not mounted: the people in a workspace are
- * the hosted workspace's, so the tab opens the hosted page instead (hostedTabs.ts).
+ * A workspace on this computer has no team: this is never mounted there.
  */
 export default function TeamTab() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -42,8 +39,7 @@ export default function TeamTab() {
     : 'teams'
 
   const [me, setMe] = useState<MeOut | null>(null)
-  // In the desktop app the address is the Varic server account's, not the app's local user's.
-  const email = shownEmail(hasCloudAccount(), useCloudAccount(), me?.email ?? '')
+  const email = me?.email ?? ''
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [roster, setRoster] = useState<WorkspaceRoster | null>(null)
   const [loading, setLoading] = useState(true)

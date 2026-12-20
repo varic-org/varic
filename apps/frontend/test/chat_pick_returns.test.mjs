@@ -1,11 +1,10 @@
 // Run: node --test apps/frontend/test/chat_pick_returns.test.mjs
 // Found by a desktop end-to-end test 2026-12-06: after an app restart the chat could read
-// "Choose a model" instead of its conversation's model. The page had read what is connected
-// before the app handed the team's pass to its backend, dropped the pick as not runnable, and
-// nothing brought it back when the same read then said connected.
+// "Choose a model" instead of its conversation's model. The page dropped the pick as not
+// runnable, and nothing brought it back when the same read then said connected.
 //
 // A pick the chat drops by itself is set aside and comes back when it can run again; nothing is
-// dropped while the team's keys are not known yet; any choice made since wins.
+// dropped while whose keys pay is not known yet; any choice made since wins.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -18,28 +17,25 @@ globalThis.window = { localStorage: {
 } }
 const CHAT = fileURLToPath(new URL('../src/pages/DevToolsPage/ChatTab/', import.meta.url))
 const CATALOG = await loadTs('../src/components/ModelPicker/catalog.ts')
-const TEAMS = { id: 'gw/m', name: 'M', provider: 'gw', runtime: 'r', capabilities: [] }
+const GW = { id: 'gw/m', name: 'M', provider: 'gw', runtime: 'r', capabilities: [] }
 const MINE = { id: 'own/m', name: 'O', provider: 'own', runtime: 'r', capabilities: [] }
-const TEAM = { id: 1, name: 'test' }
 
 /** The chat's own pick state (`useChatState`) under its model re-check (`useChatModels`), with
- *  the server's answers in `env`: change them and call `again()` (a cloud-changed re-read). */
-async function chat({ projectId = null, app = false, sources = {}, team = TEAM, held = [], defaultModel = '' } = {}) {
+ *  the server's answers in `env`: change them and call `again()` (a connect landed: a re-read). */
+async function chat({ projectId = null, sources = {}, held = [], defaultModel = '' } = {}) {
   mem.clear()
-  const env = { app, sources, team, held, epoch: 0, projectId, gate: null }
+  const env = { sources, held, projectId, gate: null, onChanged: null }
   const of = (answer, pid) => (typeof answer === 'function' ? answer(pid) : answer)
   const { useChatState } = await load(`${CHAT}chatState.ts`, { '../../../components/ModelPicker': CATALOG })
   const { useChatModels } = await load(`${CHAT}modelState.ts`, {
-    '../../../services': { devtoolsService: { thisComputer: async () => ({ team: { online: true } }),
-      listHarnesses: async pid => ({ models: [TEAMS, MINE], key_sources: of(env.sources, pid), chat_runtimes: ['r'], team_workspace: env.team,
+    '../../../services': { devtoolsService: {
+      listHarnesses: async pid => ({ models: [GW, MINE], key_sources: of(env.sources, pid), chat_runtimes: ['r'],
         chat_default_model: defaultModel }) } },
-    '../../../services/teamService': { hasTeamBridge: () => env.app },
-    '../../../components/ConnectProvider/held': { heldProviders: async pid => { await env.gate; return of(env.held, pid) }, teamServerHeld: async () => false },
-    '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
+    '../../../components/ConnectProvider/held': { heldProviders: async pid => { await env.gate; return of(env.held, pid) } },
+    '../../../components/ConnectProvider': { useConnectProvider: o => { env.onChanged = o.onChanged; return {} } },
     '../../../components/ModelPicker': CATALOG,
     '../../../components/modelCatalog': { toCatalogModels: rows => rows },
     '../../../utils/keyLookup': await loadTs('../src/utils/keyLookup.ts'),
-    '../../../hooks/useCloudEpoch': { useCloudEpoch: () => env.epoch },
   })
   const Probe = () => {
     const s = useChatState({ projectId: env.projectId, workspaceId: 4, seedConversationId: null, chatSetInputRef: { current: null } })
@@ -49,28 +45,16 @@ async function chat({ projectId = null, app = false, sources = {}, team = TEAM, 
   const h = mount(Probe)
   await h.settle()
   return { env, get s() { return h.tree }, settle: () => h.settle(),
-    again: async () => { env.epoch += 1; h.tree.forceRender(n => n + 1); await h.settle() },
+    again: async () => { env.onChanged(); await h.settle() },
     /** The pane shows another scope without remounting (project -> the workspace's chat). */
     go: async pid => { env.projectId = pid; h.tree.forceRender(n => n + 1); await h.settle() } }
 }
 
-test('the app has not handed the team’s pass over yet: the conversation’s model is not dropped, and stands when it arrives', async () => {
-  const c = await chat({ app: true, sources: {}, team: null })
-  c.s.startOnModel('gw/m') // the conversation opened at start
+test('with whose keys pay known, a model whose provider nobody holds is dropped', async () => {
+  const c = await chat({ projectId: 3, sources: { own: 'workspace' }, held: ['own'] })
+  c.s.startOnModel('gw/m')
   await c.settle()
-  assert.equal(c.s.selectedModel, 'gw/m', 'the team’s keys are not known yet: nothing is judged')
-  Object.assign(c.env, { sources: { gw: 'team' }, team: TEAM })
-  await c.again()
-  assert.equal(c.s.selectedModel, 'gw/m')
-})
-
-test('with the team known, a model whose provider nobody holds is dropped -- in the app and on the web', async () => {
-  for (const app of [true, false]) {
-    const c = await chat({ app, projectId: 3, sources: { own: 'workspace' }, held: ['own'] })
-    c.s.startOnModel('gw/m')
-    await c.settle()
-    assert.equal(c.s.selectedModel, '', `app: ${app}`)
-  }
+  assert.equal(c.s.selectedModel, '')
 })
 
 test('a pick dropped because its provider was not connected comes back when it is, in the same chat', async () => {
@@ -81,13 +65,6 @@ test('a pick dropped because its provider was not connected comes back when it i
   c.env.held = ['gw']
   await c.again()
   assert.equal(c.s.selectedModel, 'gw/m', 'connected again: the pick is back')
-  // The team's key connecting it counts the same.
-  const t = await chat({ projectId: 3 })
-  t.s.startOnModel('gw/m')
-  await t.settle()
-  t.env.sources = { gw: 'team' }
-  await t.again()
-  assert.equal(t.s.selectedModel, 'gw/m')
 })
 
 test('a choice made after the drop wins: the default the person chose, or another chat’s model', async () => {
@@ -125,8 +102,7 @@ test('a conversation opened before its row was read shows its model once the row
   const noop = () => {}
   const { useConversationActions } = await load(`${CHAT}conversationActions.ts`, {
     '../../../services': { devtoolsService: { getConversationMessages: () => new Promise(() => {}) }, isWorkspaceScope: () => false },
-    '../../../services/devtoolsService': { isWorkspaceScope: () => false },
-    './cloudSync': { hostedId: () => null }, './useCloudSync': {},
+    '../../../services/devtoolsService': { isWorkspaceScope: () => false, scopeKey: s => `p${s.projectId}` },
   })
   const props = { scope: { projectId: 3 }, streamId: null, readOnly: false, conversations: [], conversationId: null,
     openConversationId: 'c1', onOpenConversationConsumed: noop, getBuffer: noop, rePin: noop, provisionalKeyRef: { current: null },

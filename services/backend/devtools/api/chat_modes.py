@@ -185,7 +185,7 @@ def _default_candidates(project, provider, workspace=None) -> list:
         ]  # fmt: skip
     from ..credresolve import servers_for
 
-    # Every server the work may pick from: this one's own, then the team's (`servers_for`).
+    # Every server the work may pick from: this one's own, then its workspace's (`servers_for`).
     rows = [
         row
         for stored, _ in servers_for(project, workspace=workspace)

@@ -90,7 +90,7 @@ class StoredOverHttp(_Here):
         self.assertEqual((cred['auth_mode'], cred['anthropic_key']), ('subscription', None))
 
     def test_a_model_server_on_this_computer_is_accepted_and_is_what_a_call_dials(self):
-        twin = mkproject(owner=self.user, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.user, name='Twin')
         # The save stands on a finished Test server run (R553).
         finished_run(
             self.user,
@@ -125,7 +125,7 @@ class StoredOverHttp(_Here):
     def test_the_real_guard_lets_this_computers_project_name_loopback_over_http(self):
         from credentials_core import private_reach
 
-        twin = mkproject(owner=self.user, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.user, name='Twin')
         for project in (self.local, twin):
             finished_run(self.user, project, base_url=OLLAMA)
         here = self.put('endpoint', {'base_url': OLLAMA, 'token': ''})

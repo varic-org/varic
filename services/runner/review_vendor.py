@@ -251,7 +251,7 @@ def run_readonly_stage(
     from llm_core.providers import base
 
     api_key, base_url, window = _stage_key(provider, creds), None, budget.window_for(model)
-    # A job token or team pass is good only at Varic's proxy: `llm_core` sends it nowhere else.
+    # A job token is good only at Varic's proxy: `llm_core` sends it nowhere else.
     urls = (creds or {}).get('llm_base_urls') or {}
     base.allow_relays({v: re.sub(r'/v1(beta)?$', '', u) for v, u in urls.items()})
     if provider_target.is_per_project(provider):

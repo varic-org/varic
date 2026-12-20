@@ -14,13 +14,13 @@
 
 export interface ProjectFormGate {
   isNameEmpty: boolean
-  /** Desktop + Local: the folder picker supplies the repo, and it IS drawn on the Project step. */
+  /** A personal workspace in the app: the folder picker supplies the repo, drawn on the Project step. */
   isDesktopLocal: boolean
   /** A git folder is picked and usable. Only consulted when `isDesktopLocal`. */
   folderReady: boolean
   /** A typed `owner/repository` parses. Empty is valid FORMAT; whether it may be empty is below. */
   isRepoValid: boolean
-  /** Creating a cloud project with no repository: the server refuses it (runs work in the repo). */
+  /** A team project with no repository: the server refuses it (runs work in the repo). */
   isRepoMissing: boolean
   /** The KEY=VALUE app-env paste failed to parse. */
   envInvalid: boolean
@@ -35,20 +35,10 @@ export interface ProjectFormGate {
   modelMissing?: boolean
 }
 
+/** Create-mode steps, the same in both kinds of workspace. */
+export const CREATE_STEPS = ['Project', 'Configure']
+
 /** Can Next leave the "Project" step? Name, plus the folder on the flow that shows one. */
-/** Create-mode steps. A host with a door to the hosted side (the desktop app) asks where the
- *  project runs first; anywhere else there is no choice to present. */
-export const MODE_STEP = 'How it runs'
-export function createSteps(hasCloudDoor: boolean): string[] {
-  return hasCloudDoor ? [MODE_STEP, 'Project', 'Configure'] : ['Project', 'Configure']
-}
-
-/** What Next does: on the mode step with Cloud picked it hands the create to the hosted
- *  side; everywhere else it advances. */
-export function nextAction(step: string, mode: 'local' | 'cloud'): 'cloud' | 'advance' {
-  return step === MODE_STEP && mode === 'cloud' ? 'cloud' : 'advance'
-}
-
 export function canLeaveProjectStep(g: ProjectFormGate): boolean {
   if (g.isNameEmpty) return false
   return g.isDesktopLocal ? g.folderReady : true

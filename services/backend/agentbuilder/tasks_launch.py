@@ -35,30 +35,6 @@ def _failure_of(run, cb, ticket):
     return False, '', ''
 
 
-def _defers_to_extension_reaper(cb) -> bool:
-    """A still-queued `EXT-` envelope on a local-execution project is waiting on the
-    CUSTOMER'S runner, which may legitimately be off for hours — the 24h extension
-    reaper (devtools.tasks.extension.reap_stale_extension_builds) owns that wait and
-    expires this callback itself when it fires. ONLY where that backstop actually
-    exists may this reaper defer: an EXT envelope, on a local project, whose
-    ExtensionBuild row is still there — the 24h reaper finds builds BY that row, so a
-    ticket whose row was deleted (admin cleanup) is invisible to it, and deferring on
-    the id prefix alone would leave the callback pending forever."""
-    if not str(cb.ticket_id).startswith('EXT-'):
-        return False
-    ticket = cb.ticket
-    if (
-        ticket.status != 'queued'
-        or ticket.project.execution_mode != ticket.project.ExecutionMode.LOCAL
-    ):
-        return False
-    from devtools.models import ExtensionBuild
-
-    return ExtensionBuild.objects.filter(
-        project_id=ticket.project_id, build_id=str(cb.ticket_id)[len('EXT-') :]
-    ).exists()
-
-
 def expire_launch_callback(cb, msg: str) -> bool:
     """Claim one PENDING callback (the atomic pending→expired CAS the resume task also
     uses) and route the parked workflow's failure; False when a resume claimed it

@@ -10,7 +10,8 @@ import { MyGitHub } from '../../WorkspaceSettings/MyGitHub'
 import { providersHref } from '../agentScope'
 import { ConnectDialog } from '../ConnectDialog'
 import type { Place } from '../ConnectDialog'
-import type { Runs } from '../runsWhere'
+import type { Runs } from '../agentScope'
+import { onBox } from '../../../../services/agentsLocalService'
 import { NEED_LABEL } from './labels'
 
 interface NeedsProps {
@@ -19,7 +20,6 @@ interface NeedsProps {
   /** Why there is no AI to run on (the catalog's `provider_gap`). */
   gap: ProviderGap
   scope: AgentScope
-  runs: Runs
   /** THE model picker, when several AIs are connected and none is chosen. */
   picker?: ReactNode
   /** The repo picker, once GitHub is connected where the agent runs. */
@@ -28,7 +28,7 @@ interface NeedsProps {
 }
 
 export const GITHUB_DETAIL = {
-  cloud: 'Cloud agents use your team’s GitHub. Connect it once for the workspace in Integrations.',
+  cloud: 'Your team’s agents use its GitHub. Connect it once for the workspace in Integrations.',
   computer: 'Connect your GitHub on this computer. Only you use it; it never leaves this computer.',
   project: 'The agent reads this project’s repo through GitHub. Connect GitHub to it.',
   repos: 'Choose the repos this agent works on.',
@@ -44,7 +44,7 @@ const AI: Record<Exclude<ProviderGap, ''>, [string, string]> = {
 
 /** What connects each need where this agent runs, in a dialog over the page; the AI panel's needs
  *  card uses the same. `onConnected`: its dialog closed, connected or not. */
-export function useNeedFix({ scope, runs, onRecheck, onConnected }: Pick<NeedsProps, 'scope' | 'runs' | 'onRecheck'> & { onConnected: () => void }) {
+export function useNeedFix({ scope, runs, onRecheck, onConnected }: Pick<NeedsProps, 'scope' | 'onRecheck'> & { runs: Runs; onConnected: () => void }) {
   const navigate = useNavigate()
   const projectId = 'project_id' in scope ? scope.project_id : null
   const workspaceId = 'workspace_id' in scope ? scope.workspace_id : null
@@ -74,8 +74,8 @@ export function useNeedFix({ scope, runs, onRecheck, onConnected }: Pick<NeedsPr
   return { navigate, projectId, workspaceId, connect, whose, run, dialog }
 }
 
-export function Needs({ needs, missing, gap, scope, runs, picker, repoPicker, onRecheck }: NeedsProps) {
-  const { navigate, projectId, workspaceId, connect, whose, run, dialog } = useNeedFix({ scope, runs, onRecheck, onConnected: onRecheck })
+export function Needs({ needs, missing, gap, scope, picker, repoPicker, onRecheck }: NeedsProps) {
+  const { navigate, projectId, workspaceId, connect, whose, run, dialog } = useNeedFix({ scope, runs: onBox() ? 'cloud' : 'computer', onRecheck, onConnected: onRecheck })
   const action = (label: string, run: () => void) => <Button size="sm" onClick={() => run()}>{label}</Button>
   const ai = gap === 'untested' ? action('Test your server', () => void connect.test().then(onRecheck))
     : gap === 'choose' ? (projectId === null ? picker : action('Choose the AI', () => navigate(providersHref(scope))))

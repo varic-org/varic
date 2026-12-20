@@ -209,8 +209,6 @@ MIDDLEWARE = [
     # actually writes the cookie this marks as needed.
     'config.middleware.SeedCsrfCookieMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
-    # The desktop's viewed-vs-running workspace is per request (`devtools.this_computer`).
-    'devtools.this_computer.Middleware',
     # Names on the response the harness a first connect chose (`devtools.harness.autopick`).
     'devtools.harness.autopick.Announce',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -341,8 +339,7 @@ CHAT_ATTACHMENTS_ROOT = config('CHAT_ATTACHMENTS_ROOT', default='/opt/chat-attac
 VARIC_RENDERER_SOCKET = config('VARIC_RENDERER_SOCKET', default='')
 
 # The SearXNG sidecar (compose `searxng`, internal network only): where chat and agents on this
-# plane search the web (`devtools/web_tools.py`). Empty means no web search here; a desktop
-# then searches through its Varic server, on the team pass (`devtools/team_web.py`).
+# plane search the web (`devtools/web_tools.py`). Empty means no web search here.
 VARIC_SEARXNG_URL = config('VARIC_SEARXNG_URL', default='').rstrip('/')
 
 STATIC_URL = '/static/'

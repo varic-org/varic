@@ -123,15 +123,14 @@ test('taken away before its page rendered: it never comes up, and a later page i
   assert.equal(views[0].visible, true);
 });
 
-test('the gate comes up the same way: over the starting page, only once the sign-in page has rendered', async () => {
-  const { views, cloud, jar } = await rig({ admitted: false });
+test('the team sign-in comes up the same way: only once the sign-in page has rendered', async () => {
+  const { views, cloud, jar } = await rig();
   jar.answer = async () => json(401, {});
-  await cloud.enter();
+  cloud.open('/login');
   const view = views[0];
   assert.deepEqual(view.webContents.loaded, [`${HOSTED}/login`]);
   await tick();
   assert.deepEqual(view.seen, [false, true]);
-  assert.equal(cloud.admitted(), false);
 });
 
 // ── the page underneath ──────────────────────────────────────────────────────
@@ -167,52 +166,53 @@ test('a path may carry the look, and only a look on the list', async () => {
 });
 
 test('what the shell opens itself carries the look: the system\'s until the local page has been seen', async () => {
-  const { views, cloud, jar, ctx } = await rig({ admitted: false, nativeTheme: dark });
-  jar.answer = async () => json(401, {});
-  await cloud.enter();
+  const { views, cloud, ctx } = await rig({ nativeTheme: dark });
+  cloud.open('/login');
   assert.deepEqual(views[0].webContents.loaded, [`${HOSTED}/login?vt=dark&vp=iris`]);
   // The local page's own look, once known, wins over the system's — at the next launch too.
   paint.learn(ctx, { vt: 'light', vp: 'iris' });
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ctx.appDir, paint.LOOK_FILE), 'utf8')), { vt: 'light', vp: 'iris' });
-  views[0].webContents.handlers['will-navigate']({ preventDefault() {} }, `${HOSTED}/devtools/projects`);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ctx.dataDir, paint.LOOK_FILE), 'utf8')), { vt: 'light', vp: 'iris' });
+  cloud.open('/login');
   await tick();
   assert.equal(views[0].webContents.loaded.at(-1), `${HOSTED}/login?vt=light&vp=iris`);
 });
 
 test('the hosted sign-in is asked for the palette the shell pages are in, whatever was last seen', async () => {
-  // Classic picked at the gate, before any local page was seen: the sign-in is Classic too.
-  const first = await rig({ admitted: false, nativeTheme: dark });
-  theme.writeTheme(first.ctx.appDir, 'classic');
-  first.jar.answer = async () => json(401, {});
-  await first.cloud.enter();
+  // Classic picked before any local page was seen: the sign-in is Classic too.
+  const first = await rig({ nativeTheme: dark });
+  theme.writeTheme(first.ctx.dataDir, 'classic');
+  first.cloud.open('/login');
   assert.deepEqual(first.views[0].webContents.loaded, [`${HOSTED}/login?vt=dark&vp=classic`]);
   // The local page was last seen in Iris, and Classic was picked since.
-  const later = await rig({ admitted: false, nativeTheme: dark });
+  const later = await rig({ nativeTheme: dark });
   paint.learn(later.ctx, { vt: 'light', vp: 'iris' });
-  theme.writeTheme(later.ctx.appDir, 'classic');
-  later.jar.answer = async () => json(401, {});
-  await later.cloud.enter();
+  theme.writeTheme(later.ctx.dataDir, 'classic');
+  later.cloud.open('/login');
   assert.deepEqual(later.views[0].webContents.loaded, [`${HOSTED}/login?vt=light&vp=classic`]);
 });
 
-test('the unreachable gate: its colours and its Retry carry the look', async () => {
-  const { views, cloud, jar } = await rig({ admitted: false, nativeTheme: dark });
-  jar.answer = async () => { throw new Error('offline'); };
-  await cloud.enter();
-  const page = html(views[0].webContents.loaded[0]);
+const unreachable = (views) => {
+  const wc = views[0].webContents;
+  wc.handlers['did-fail-load']({}, -102, 'ERR_CONNECTION_REFUSED', wc.loaded[0], true);
+  return html(wc.loaded.at(-1));
+};
+
+test('the unreachable team page: its colours and its Retry carry the look', async () => {
+  const { views, cloud } = await rig({ nativeTheme: dark });
+  cloud.open('/login');
+  const page = unreachable(views);
   assert.match(page, /background:#0F1017;color:#EDEEF5/);
   assert.match(page, /id="retry" href="https:\/\/uat\.varic\.ai\/login\?vt=dark&amp;vp=iris"/);
   assert.match(html(errorPageUrl(HOSTED, `${HOSTED}/x`)), /background:#FDFDFE;color:#171A2C/);
 });
 
-test('the unreachable gate is drawn in Classic for someone who picked Classic', async () => {
-  const { views, cloud, jar, ctx } = await rig({ admitted: false, nativeTheme: dark });
-  theme.writeTheme(ctx.appDir, 'classic');
-  jar.answer = async () => { throw new Error('offline'); };
-  await cloud.enter();
-  const page = html(views[0].webContents.loaded[0]);
+test('the unreachable team page is drawn in Classic for someone who picked Classic', async () => {
+  const { views, cloud, ctx } = await rig({ nativeTheme: dark });
+  theme.writeTheme(ctx.dataDir, 'classic');
+  cloud.open('/login');
+  const page = unreachable(views);
   assert.match(page, /background:#0F1113;color:#E4E6E9/);
-  assert.match(page, /id="retry"[^>]*background:#4A9470;color:#F4F5F6/);
+  assert.match(page, /id="retry"[^>]*background:#3D7A58;color:#F4F5F6/);
   assert.match(html(errorPageUrl(HOSTED, `${HOSTED}/x`, { vp: 'classic' })), /background:#FFFFFF;color:#151310/);
 });
 
@@ -228,20 +228,20 @@ test('a deep link and a page the local page asks for: the path\'s own look is ke
   assert.deepEqual(paint.look(ctx), { vt: 'dark', vp: null });
 });
 
-test('the local page is asked for its look when it lists the projects; a shell page is not', async () => {
-  const { ctx, channels, page } = await rig({ nativeTheme: light });
+test('the local page is asked for its look before the team page is warmed; a shell page is not', async () => {
+  const { ctx } = await rig({ nativeTheme: light });
   const local = ctx.win.webContents;
   local.answer = () => ({ dark: true, palette: 'iris' });
-  await channels['cloud-projects'](page);
+  await paint.ask(ctx);
   await tick();
   assert.deepEqual(paint.look(ctx), { vt: 'dark', vp: 'iris' });
   local.answer = () => ({ dark: false, palette: '"><script>' });
-  await channels['cloud-projects'](page);
+  await paint.ask(ctx);
   await tick();
   assert.deepEqual(paint.look(ctx), { vt: 'light', vp: null }, 'only a listed palette is kept');
   local.url = 'data:text/html,starting';
   local.answer = () => ({ dark: true, palette: null });
-  await channels['cloud-projects'](page);
+  await paint.ask(ctx);
   await tick();
   assert.equal(paint.look(ctx).vt, 'light');
   assert.ok(LOCAL.startsWith('http://127.0.0.1'));
@@ -251,7 +251,7 @@ test('a look nobody knows adds nothing; a kept file that is not a look is not on
   const { ctx } = await rig();
   assert.equal(paint.look(ctx), null);
   assert.equal(paint.withLook(ctx, `${HOSTED}/login`), `${HOSTED}/login`);
-  fs.writeFileSync(path.join(ctx.appDir, paint.LOOK_FILE), '{"vt":"javascript:alert(1)"}');
+  fs.writeFileSync(path.join(ctx.dataDir, paint.LOOK_FILE), '{"vt":"javascript:alert(1)"}');
   assert.equal(paint.look({ ...ctx, nativeTheme: light }).vt, 'light');
   assert.equal(paint.withLook({ ...ctx, nativeTheme: dark }, 'data:text/html,x'), 'data:text/html,x');
 });
@@ -259,7 +259,7 @@ test('a look nobody knows adds nothing; a kept file that is not a look is not on
 test('the app\'s own pages and the window before them are drawn in the same look', async () => {
   assert.match(html(pageUrl('', { starting: true })), /background:#0F1017;color:#EDEEF5/);
   assert.match(html(pageUrl('', { starting: true, dark: false })), /background:#FDFDFE;color:#171A2C/);
-  const ctx = { appRoot: '/app', appDir: fs.mkdtempSync(path.join(require('os').tmpdir(), 'look-')) };
+  const ctx = { appRoot: '/app', dataDir: fs.mkdtempSync(path.join(require('os').tmpdir(), 'look-')) };
   assert.equal(windowOptions({ ...ctx, nativeTheme: light }).backgroundColor, '#FDFDFE');
   assert.equal(windowOptions({ ...ctx, nativeTheme: dark }).backgroundColor, '#0F1017');
 });
@@ -267,9 +267,9 @@ test('the app\'s own pages and the window before them are drawn in the same look
 test('someone who picked Classic gets Classic from the first frame: the window, then its pages', async () => {
   assert.match(html(pageUrl('', { starting: true, palette: 'classic' })), /background:#0F1113;color:#E4E6E9/);
   assert.match(html(pageUrl('', { starting: true, dark: false, palette: 'classic' })), /background:#FFFFFF;color:#151310/);
-  const ctx = { appRoot: '/app', appDir: fs.mkdtempSync(path.join(require('os').tmpdir(), 'look-')) };
+  const ctx = { appRoot: '/app', dataDir: fs.mkdtempSync(path.join(require('os').tmpdir(), 'look-')) };
   assert.equal(paint.palette(ctx), 'iris', 'nothing picked yet: the default');
-  theme.writeTheme(ctx.appDir, 'classic');
+  theme.writeTheme(ctx.dataDir, 'classic');
   assert.equal(paint.palette(ctx), 'classic');
   assert.equal(windowOptions({ ...ctx, nativeTheme: light }).backgroundColor, '#FFFFFF');
   assert.equal(windowOptions({ ...ctx, nativeTheme: dark }).backgroundColor, '#0F1113');
@@ -306,12 +306,12 @@ test('Electron-free', async () => {
 // The update strip under a cloud project (lib/updatestrip.js) is drawn in the local page's look:
 // a look learned that differs from the one kept draws it again; the same look does not.
 test('a new look learned tells the shell\'s own pages (ctx.onTheme)', () => {
-  const appDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'paint-theme-'));
+  const dataDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'paint-theme-'));
   let told = 0;
-  const ctx = { appDir, onTheme: () => { told += 1; } };
+  const ctx = { dataDir, onTheme: () => { told += 1; } };
   paint.learn(ctx, { vt: 'dark', vp: 'iris' });
   paint.learn(ctx, { vt: 'dark', vp: 'iris' });
   paint.learn(ctx, { vt: 'light', vp: 'iris' });
   assert.equal(told, 2);
-  fs.rmSync(appDir, { recursive: true, force: true });
+  fs.rmSync(dataDir, { recursive: true, force: true });
 });

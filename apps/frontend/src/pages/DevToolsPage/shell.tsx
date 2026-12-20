@@ -21,7 +21,6 @@ import { CircleCheck, RefreshCw, Rocket, TriangleAlert } from '@varic/ui/icons'
 import { formatShipDate } from './pageHelpers'
 import { shipsWhileBehind } from './Stream/streamStatus'
 import { Rail } from './Rail'
-import { Spinner } from '../../design-system/components/Spinner'
 import { renderCapabilityPanel } from './capabilityPanels'
 import { TAB_LABELS } from './tabs'
 import type { ShellArgs } from './shellTypes'
@@ -37,7 +36,7 @@ function shipButton(id: number, projectId: number, busy: boolean, act: ShellArgs
 }
 
 function renderShell({
-  loadError, inRoom, inCapability, capabilityTab, atLanding, leaveProject, goHome,
+  loadError, inRoom, inCapability, capabilityTab, leaveProject, goHome,
   selectCapability, shipToast, actionError, setActionError, contentRef, projectId,
   credentialCaveat, dismissCredentialCaveat,
   visibleStreams, openRoomConversation, setPendingFreshChat,
@@ -64,7 +63,7 @@ function renderShell({
       {/* Body: ONE icon rail (the workspace's or the project's — Rail.tsx) + content (a
           capability, or a room). */}
       <Flex direction="row" flex="1" minHeight="0" position="relative">
-        <Rail projectId={projectId} active={inCapability && !atLanding ? capabilityTab : null} onSelect={selectCapability}
+        <Rail projectId={projectId} active={inCapability ? capabilityTab : null} onSelect={selectCapability}
           onLeaveProject={leaveProject} onboardingRail={onboardingRail} boxDot={boxDot} />
 
         {onboardingPanel}
@@ -123,11 +122,8 @@ function renderShell({
 
         {/* Content area */}
         <Box ref={contentRef} flex="1" overflow="clip" minWidth="0" display="flex" flexDirection="column">
-          {/* A room is a project's: with none open there is no room to draw. The landing draws
-              nothing until it knows which tab it is (useWorkspaceLanding). */}
-          {atLanding ? (
-            <Flex flex="1" align="center" justify="center"><Spinner size={20} /></Flex>
-          ) : !inRoom || projectId === null ? renderCapabilityPanel({
+          {/* A room is a project's: with none open there is no room to draw. */}
+          {!inRoom || projectId === null ? renderCapabilityPanel({
             capabilityTab, projectId, chatTabEl, planPaneEl, visibleStreams, openRoomConversation,
             setPendingFreshChat, fetchStreams, setActionError, isLocal, needsModel, selectCapability,
             runParam, searchParams,

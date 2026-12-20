@@ -1,5 +1,5 @@
 """The owned read-only loop spends a proxy token at Varic's proxy, never at the vendor: a box's
-job token, or the desktop's team pass (`llm_core.providers.base.pass_route`).
+job token (`llm_core.providers.base.pass_route`).
 
 Split from test_review_vendor.py (the 500-line ceiling).
 """
@@ -23,7 +23,7 @@ class ProxyTokenTest(unittest.TestCase):
             f.write('the real content\n')
 
     def test_a_proxy_token_is_spent_at_the_proxy_never_the_vendor(self):
-        # A box's job token, or the desktop's team pass: good only at Varic's proxy.
+        # A box's job token: good only at Varic's proxy.
         from llm_core.providers import base
 
         seen = []

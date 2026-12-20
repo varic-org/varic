@@ -57,9 +57,10 @@ def main():
         return 1
 
     tmp = os.path.realpath(tempfile.mkdtemp(prefix='varic-e2e-upgrade-'))
-    home, data, scratch = (os.path.join(tmp, n) for n in ('home', 'data', 'tmp'))
-    for path in (home, data, scratch):
+    home, data, scratch, repo = (os.path.join(tmp, n) for n in ('home', 'data', 'tmp', 'repo'))
+    for path in (home, data, scratch, repo):
         os.makedirs(path)
+    subprocess.run(['git', 'init', '-q', '-b', 'main', repo], check=True)
     db_path = os.path.join(data, 'varic.sqlite3')
     port = base.free_port()
     env = {
@@ -161,7 +162,7 @@ def main():
         s, project = api.call(
             'POST',
             '/projects/',
-            {'name': 'kept across the upgrade', 'github_repo': '', 'execution_mode': 'local'},
+            {'name': 'kept across the upgrade', 'repo_path': repo},
         )
         base.check('POST /projects/ -> 200', s == 200, f'{s} {project}')
         if s != 200:

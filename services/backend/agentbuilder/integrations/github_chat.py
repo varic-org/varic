@@ -409,10 +409,8 @@ def _resets(headers):
     return ''
 
 
-def server(client, name, reads=None):
-    """The `llm_core.sources.Server` a chat turn's runtime is built with. `reads`: another
-    session with `GithubReads`' two methods, in place of one made from `client`
-    (`devtools/team_github.py`: the team's account, read through its Varic server)."""
+def server(client, name):
+    """The `llm_core.sources.Server` a chat turn's runtime is built with."""
     from llm_core.sources import Server
 
-    return Server(name, reads or GithubReads(client), TOOLS, description=DESCRIPTION)
+    return Server(name, GithubReads(client), TOOLS, description=DESCRIPTION)

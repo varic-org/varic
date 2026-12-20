@@ -63,8 +63,9 @@ interface VaricBridge {
   // …pushed whenever the shell's re-check finds it moved (a server deployed while the app is open).
   onServerVersion?: (cb: (v: import('./utils/serverLabel').ServerVersion) => void) => () => void
   switchServer?: (origin: string) => Promise<{ ok: boolean; canceled?: boolean; current?: boolean; error?: string }>
-  // Open the shell's server chooser (any server, not only ones used before).
-  chooseServer?: () => Promise<{ ok: boolean; error?: string }>
+  // Open the shell's server chooser (any server, not only ones used before). With `workspaceName`,
+  // the New workspace page opens again with it once the app is back on the new server.
+  chooseServer?: (opts?: { workspaceName?: string }) => Promise<{ ok: boolean; error?: string }>
   // Hide a server used before from `servers()`; its data stays on this computer.
   forgetServer?: (origin: string) => Promise<{ ok: boolean; error?: string }>
   // Download a server Varic runs for a connection ('mongodb'), once (desktop lib/hosted.js).
@@ -92,47 +93,20 @@ interface VaricBridge {
     Promise<CredentialPushResult>
   // After a confirmed DELETE, the shell stops the runner it started for that project.
   projectDeleted: (projectId: number) => Promise<unknown>
-  // Cloud projects, in the same window (utils/cloudProjects.ts). The shell reads the hosted
-  // server's project list with the sign-in it holds — rows are that server's own, ids
-  // included, so they are never mixed into the local id space.
-  cloudProjects: () => Promise<{
-    signedIn: boolean
-    projects: import('./services/devtoolsService').Project[]
-    error?: string
-  }>
-  // One hosted read by kind (apps/desktop/lib/cloudread.js): the shell builds the GET on the
-  // active hosted workspace. `id` names a chat ('messages') or a Test server run
-  // ('endpointRun', with `after`, the rows after it). Rows for a list, data for one record; no
-  // cookie or token. `at`: offline, the team's last answer and when. Absent on a shell older
-  // than contract 20; 'endpoint' and 'endpointRun' need 21, 'teamHarnesses' 22. 'slack' (the
-  // Cloud Slack connection's status) answers an error on an older shell: the page says so.
-  // 'serverNetwork' (Settings › About, admins): an error on an older shell or for a non-admin.
-  // 'naming' (Settings › Branches & PRs) needs 23; `workspace.role` is the person's there.
-  cloudRead?: (kind: 'projects' | 'agents' | 'aiKeys' | 'endpoint' | 'endpointRun' | 'teamHarnesses' | 'workspace' | 'conversations' | 'messages' | 'slack' | 'serverNetwork' | 'naming',
-    id?: string, after?: number) => Promise<{
-    signedIn: boolean
-    rows?: unknown[]
-    data?: unknown
-    error?: string
-    at?: string
-    /** The hosted workspace the team's rows are of (aiKeys, endpoint). */
-    workspace?: { id: number; name: string; role?: string }
-  }>
-  // Who the app is signed in to the Varic server as (utils/cloudAccount.ts), or null when the
-  // server cannot be asked. Three strings; the sign-in itself never leaves the shell.
-  cloudAccount: () => Promise<import('./utils/cloudAccount').CloudAccount | null>
-  // Log out of the Varic server. The shell puts its sign-in page over the whole window.
+  // After a personal workspace is created, the shell starts the process its agents run in.
+  workspaceCreated: () => Promise<unknown>
+  // The team server's workspaces, asked by the shell with the team page's sign-in
+  // (apps/desktop/lib/workspaces.js). Absent on a shell older than contract 24.
+  teamWorkspaces?: () => Promise<import('./components/WorkspaceSwitcher/teamGroup').TeamList>
+  // Make a team workspace active on its server and show its page over this one.
+  openTeamWorkspace?: (id: number) => Promise<{ ok: boolean; error?: string }>
+  // The workspace menu over a team page, when this page is it (components/WorkspaceSwitcher/MenuPage).
+  onWorkspaceMenu?: (cb: (at: { x: number; y: number; w: number; h: number }) => void) => () => void
+  workspaceMenuDone?: (path?: string) => Promise<void>
+  // Sign out of the team server. This computer's page stays.
   cloudSignOut: () => Promise<{ ok: boolean; error?: string }>
-  // Swap this window's content to the hosted site at `path`. The shell holds the address.
+  // Show the team server's own page at `path` over this one. The shell holds the address.
   openCloud: (path: string) => Promise<{ ok: boolean; error?: string }>
-  // A change on the Varic server, named by action: a cloud project renamed or deleted, a landing
-  // chat synced, shared or copied, and THE TEAM'S AI -- its keys (`team-key-*`, the key itself
-  // rides here), its model server (`team-server-*`, with its token) and its default harness
-  // (`team-harness-*`). The shell builds each request from a fixed table (apps/desktop/lib/
-  // cloudkeys.js, cloudchat.js); `error` is the server's own refusal, or the shell's sentence;
-  // `harness_set`: the harness a first team connect chose; `field`: the naming input a refused
-  // save is about. Absent on a shell older than this page.
-  cloudProjectWrite?: (change: import('./utils/cloudProjects').CloudChange) => Promise<{ ok: boolean; error?: string; status?: number; agents?: boolean; harness_set?: string; field?: string; data?: { id: string; synced?: string[]; title?: string } }>
   // Fires when the user comes back from the hosted side, or signs in or out there.
   // Returns an unsubscribe fn.
   onCloudChanged: (cb: () => void) => () => void
@@ -171,7 +145,9 @@ interface VaricBridge {
   start: () => Promise<{ ok: boolean }>
   stop: () => Promise<{ ok: boolean }>
   restart: () => Promise<{ ok: boolean }>
-  getConfig: () => Promise<{ debug?: boolean; intelligence_level?: string } | null>
+  getConfig: () => Promise<{ debug?: boolean; intelligence_level?: string; teamNudge?: import('./components/TeamNudge/schedule').NudgeState; hadTeam?: boolean } | null>
+  // What this computer remembers of the invitations to bring a team (read back with getConfig).
+  saveTeamNudge?: (state: import('./components/TeamNudge/schedule').NudgeState) => Promise<{ ok: boolean }>
   // Debug observability.
   recentLogs: () => Promise<LogEntry[]>
   setDebug: (enabled: boolean) => Promise<{ ok: boolean }>
@@ -189,7 +165,7 @@ interface Window {
   __VARIC_FIXED_USER__?: boolean
   // Set by the desktop app's cloud window on the HOSTED page (see runnerStatus.isCloudWindowHost).
   varicCloudWindow?: boolean
-  /** The local pages the desktop shell hands back from its hosted view (cloud-preload.js). */
+  /** The doors the desktop shell takes from the team page: 'personal' and 'menu' (cloud-preload.js). */
   varicCloudHandsBack?: readonly string[]
   // /config.js (public/config.js; the web image rewrites it at start). See runnerStatus.isWebOperatorHost
   // and runnerStatus.isTrialServer; `desktopReleases`: utils/serverDownload.releasesBase; `desktopScheme`:

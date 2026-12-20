@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run a worker box on THIS machine against THIS checkout's stack — the customer's server step,
-# locally, so a cloud project's setup / tickets / rulebook scan run the way they do on uat.
+# locally, so a team project's setup / tickets / rulebook scan run the way they do on uat.
 #
 #   bash infra/scripts/local_box.sh '<install command copied from the app>'   # enroll, then run
 #   bash infra/scripts/local_box.sh                                           # run the last box again

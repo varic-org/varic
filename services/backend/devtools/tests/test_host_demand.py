@@ -52,9 +52,7 @@ _ids = count(1)
 class DemandTestCase(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='dev')
-        self.project = mkproject(
-            owner=self.user, name='acme', github_repo='o/acme', execution_mode='cloud'
-        )
+        self.project = mkproject(owner=self.user, name='acme', github_repo='o/acme')
         give_anthropic(self.project, validated=True)
         give_github(self.project, validated=True)
         Workspace.objects.filter(pk=self.project.workspace_id).update(runs_on='box')
@@ -236,10 +234,6 @@ class TestScanDemand(DemandTestCase):
 
     def test_rulebook_off_is_not_derived(self):
         Project.objects.filter(pk=self.project.pk).update(rulebook_enabled=False)
-        self.assertEqual(self._scan().status_code, 204)
-
-    def test_a_local_project_is_not_derived(self):
-        Project.objects.filter(pk=self.project.pk).update(execution_mode='local')
         self.assertEqual(self._scan().status_code, 204)
 
     def test_no_rulebook_is_not_derived(self):

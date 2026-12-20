@@ -124,7 +124,7 @@ def start(project=None, workspace=None) -> dict:
         shutil.rmtree(home, ignore_errors=True)
         raise ValueError(f'ChatGPT sign-in needs the codex CLI here: {exc}') from None
     login = ChatGptLogin.objects.create(workspace=workspace, project=project)
-    # The row is picked now: a switch of hosted workspace before approval must not move it.
+    # The row is picked now: a switch of workspace before approval must not move it.
     holder = _row(project, workspace, create=True)
     seen, ready = {}, threading.Event()
 

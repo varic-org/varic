@@ -1,87 +1,51 @@
-// The header's Create/Join a workspace in the desktop app (utils/cloudAccount.ts). Signed in to a
-// Varic server, the switcher lists that account's workspaces, so Create/Join must act on that
-// server — its onboarding in the cloud view — and hand back to the app's Projects, never make a
-// workspace on the app's own one-user backend.
+// The header's workspace menu: where a new workspace is made, and where joining one goes.
+// In the desktop app "New workspace…" opens /workspaces/new, which makes a local one on this
+// computer's backend (many allowed) or hands a cloud one to the Varic server; "Join a team…" opens
+// the server's own join step, once signed in there. The web keeps its server's own Create/Join.
+// The page itself is test/new_workspace_page.test.mjs.
 //
-// The leaf is EXECUTED; the wiring claims are source assertions (no component test runner).
+// Source assertions: this app has no component test runner.
 //
 // Run: node --test test/add_workspace_target.test.mjs
-
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (rel) => readFileSync(join(here, rel), 'utf8')
-const { transformSync } = createRequire(import.meta.url)('esbuild')
-const dir = mkdtempSync(join(tmpdir(), 'add-workspace-target-'))
-const load = async (rel, name) => {
-  writeFileSync(join(dir, name), transformSync(read(rel), { loader: 'ts', format: 'esm' }).code)
-  return import(join(dir, name))
-}
-const { addWorkspaceTarget } = await load('../src/utils/cloudAccount.ts', 'cloudAccount.mjs')
-const { safeNext } = await load('../src/utils/signupHref.ts', 'signupHref.mjs')
+const SWITCHER = read('../src/components/WorkspaceSwitcher/index.tsx')
+const PAGE = read('../src/pages/NewWorkspacePage.tsx')
 
-test('a web page creates and joins on its own server', () => {
-  for (const shell of [false, true]) {
-    assert.deepEqual(addWorkspaceTarget('create', { shell, fixedUser: false }),
-      { cloud: false, path: '/onboarding?mode=add&step=create' })
-  }
-  assert.deepEqual(addWorkspaceTarget('join', { shell: false, fixedUser: false }),
-    { cloud: false, path: '/onboarding?mode=add&step=join' })
+test('the desktop menu offers New workspace and Join a team; the web its server’s Create and Join', () => {
+  assert.match(SWITCHER, /export const NEW_WORKSPACE_PATH = '\/workspaces\/new'/)
+  const [desktop, web] = SWITCHER.slice(SWITCHER.indexOf('{desktop ? (')).split(') : (')
+  assert.match(desktop, /value="new-workspace" onSelect=\{\(\) => goLocal\(over \? NEW_WORKSPACE_FROM_CLOUD_PATH : NEW_WORKSPACE_PATH\)\}>New workspace…/)
+  assert.match(desktop, /\{signedIn && \(\s*<Menu\.Item value="join-team" onSelect=\{run\(\(\) => openTeamPage\('\/onboarding\?mode=add&step=join'\)\)\}>Join a team…/)
+  assert.match(SWITCHER, /const signedIn = team\.list\?\.state === 'in'/)
+  assert.match(web, /value="create-workspace" onSelect=\{run\(onCreateWorkspace\)\}>Create a workspace/)
+  assert.match(web, /value="join-workspace" onSelect=\{run\(onJoinWorkspace\)\}>Join a workspace/)
 })
 
-test('the app\'s one-user backend with no server account offers neither', () => {
-  assert.equal(addWorkspaceTarget('create', { shell: false, fixedUser: true }), null)
-  assert.equal(addWorkspaceTarget('join', { shell: false, fixedUser: true }), null)
+test('the team page draws no menu of its own: the app draws this computer’s over it', () => {
+  assert.match(SWITCHER, /\{place === 'teamPage' \? trigger : \(/)
+  assert.doesNotMatch(SWITCHER, /Your workspaces on this computer/)
 })
 
-test('the app signed in to a server opens that server\'s onboarding, handing back to Projects', () => {
-  for (const step of ['create', 'join']) {
-    const target = addWorkspaceTarget(step, { shell: true, fixedUser: true })
-    assert.equal(target.cloud, true)
-    const url = new URL(target.path, 'https://varic.example')
-    assert.equal(url.pathname, '/onboarding')
-    assert.equal(url.searchParams.get('mode'), 'add')
-    assert.equal(url.searchParams.get('step'), step)
-    // /devtools/projects is handed back to the app by the cloud view; plain /devtools is not.
-    assert.equal(url.searchParams.get('next'), '/devtools/projects')
-    assert.equal(safeNext(url.searchParams.get('next'), url.origin), '/devtools/projects')
-  }
+test('Cancel on New workspace, opened from a team page, goes back to that page', () => {
+  assert.match(SWITCHER, /NEW_WORKSPACE_FROM_CLOUD_PATH = `\$\{NEW_WORKSPACE_PATH\}\?from=cloud`/)
+  assert.match(PAGE, /if \(params\.get\('from'\) !== 'cloud'\) \{[^}]*\}[^}]*\}\s*void openTeam\('\/devtools'\)/)
 })
 
-test('the switcher shows Create/Join exactly when there is a target, and shows the error back', () => {
-  const src = read('../src/design-system/components/WorkspaceSwitcher.tsx')
-  assert.match(src, /canAdd = addWorkspaceTarget\('create', \{ shell, fixedUser: isFixedUserHost\(\) \}\) !== null/)
-  assert.match(src, /\{canAdd && \(/)
-  assert.doesNotMatch(src, /\{!isFixedUserHost\(\) && \(/)
-  assert.match(src, /onSelect=\{add\(onCreateWorkspace\)\}/)
-  assert.match(src, /onSelect=\{add\(onJoinWorkspace\)\}/)
-  assert.match(src, /if \(e\) setError\(e\)/)
+test('the team choice reads the sign-in again when the team page comes and goes: never a stale "Continue to sign in"', () => {
+  assert.match(PAGE, /const team = useTeamList\(\)\.list/)
+  assert.doesNotMatch(PAGE, /function useTeam\(/)
 })
 
-test('the header routes a cloud target through openTeam and returns its sentence', () => {
-  const src = read('../src/design-system/components/Nav.tsx')
-  assert.match(src, /if \(target\?\.cloud\) return openTeam\(target\.path\)/)
-  assert.match(src, /onCreateWorkspace=\{\(\) => addWorkspace\('create'\)\}/)
-  assert.match(src, /onJoinWorkspace=\{\(\) => addWorkspace\('join'\)\}/)
-})
-
-test('Cancel leaves the way completion does: by the checked `next`', () => {
-  const src = read('../src/pages/OnboardingRoute.tsx')
-  assert.match(src, /const leave = \(\) => \{\s*(\/\/.*\s*)*navigate\(safeNext\(params\.get\('next'\), window\.location\.origin\)/)
-  assert.match(src, /onComplete=\{leave\}/)
-  assert.match(src, /onCancel=\{add \? leave : undefined\}/)
-  assert.doesNotMatch(src, /navigate\('\/devtools'/)
-})
-
-test('a waiting join request still has a way out: "Done", by the same exit as Cancel', () => {
-  const src = read('../src/pages/OnboardingPage/index.tsx')
-  assert.doesNotMatch(src, /step !== 'pending' && \(/)
-  assert.match(src, /mode === 'add' && onCancel && \(/)
-  assert.match(src, /\{step === 'pending' \? 'Done' : 'Cancel'\}/)
+test('signing out on the team page lands on this computer’s page, never the server’s sign-in', () => {
+  const nav = read('../src/design-system/components/Nav.tsx')
+  const logout = nav.slice(nav.indexOf('const handleLogout'), nav.indexOf('devtoolsService.logout()'))
+  assert.match(logout, /if \(isCloudWindowHost\(\)\) \{[^}]*window\.location\.assign\('\/this-computer'\)/)
+  assert.doesNotMatch(logout, /assign\('\/login'\)/)
 })

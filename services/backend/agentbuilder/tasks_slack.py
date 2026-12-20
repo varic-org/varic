@@ -131,7 +131,7 @@ def _resolve_slack_connection(team_id, channel):
     rung (agentbuilder 0023).
     """
     from credentials_core import row_state, usable
-    from devtools.connection_scope import mode_of
+    from devtools.local_box import plane
 
     from .models import Connection
 
@@ -155,7 +155,7 @@ def _resolve_slack_connection(team_id, channel):
     conns = [
         c
         for c in Connection.objects.filter(integration='slack', enabled=True, project__isnull=True)
-        if usable(row_state(c.public_config, 'slack', mode_of(None)))
+        if usable(row_state(c.public_config, 'slack', plane()))
         and (c.public_config or {}).get('team_id')
     ]
     if team_id:

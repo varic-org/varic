@@ -4,8 +4,6 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
-import devtools.this_computer
-
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -32,9 +30,7 @@ class Migration(migrations.Migration):
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 (
                     'cloud_workspace_id',
-                    models.PositiveBigIntegerField(
-                        blank=True, db_index=True, default=devtools.this_computer.tag, null=True
-                    ),
+                    models.PositiveBigIntegerField(blank=True, db_index=True, null=True),
                 ),
                 ('provider', models.CharField(max_length=60)),
                 ('model', models.CharField(max_length=200)),

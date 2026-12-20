@@ -391,10 +391,10 @@ def learn(agent: Agent, what: str, by=None):
 
 def tidy_due() -> int:
     """Agents with skills to tidy, idle, and not tidied this week: start each one's tidy."""
-    from . import agents, agents_review, this_computer
+    from . import agents, agents_review
 
     since = timezone.now() - TIDY_EVERY
-    due = Agent.objects.filter(this_computer.runs_q(), project__deleted_at__isnull=True).filter(
+    due = Agent.objects.filter(project__deleted_at__isnull=True).filter(
         Q(curated_at__isnull=True) | Q(curated_at__lt=since)
     )
     started = 0

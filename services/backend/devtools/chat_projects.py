@@ -12,9 +12,6 @@ picker lists the workspace's other projects as `project-<id>` rows above the con
 send that says nothing (`sources` absent) reads every one whose box is online. Each ticked
 project is a line in the prompt and a name the model may route a call to.
 
-ON THE DESKTOP the team's cloud projects are rows too, `project-team-<id>`, read on their box
-through the Varic server (`team_projects`). This computer never holds their code.
-
 WHO MAY READ WHAT is `Project.access_q` — the rule every project route reads. A ticked id
 the person cannot reach is a 400 naming it, before a conversation is minted, exactly like
 a foreign connection id (`chat_sources.selection`).
@@ -63,27 +60,14 @@ def split(requested):
 
 
 def row_id(p) -> str:
-    """The picker's id for a project: `project-<id>`, a team one's `project-team-<id>`."""
+    """The picker's id for a project: `project-<id>`."""
     return f'{PREFIX}{p.id}'
 
 
-def listed(user, workspace, exclude=None):
-    """`(projects, unreached)`: this workspace's readable projects, then -- on the desktop --
-    the team's cloud ones (`team_projects.rows`), and the team server's name when it did not
-    answer."""
-    from . import team_projects
-
-    own = list(readable(user, workspace, exclude))
-    team, unreached = team_projects.rows(exclude)
-    return [*own, *team], unreached
-
-
 def online(p) -> bool:
-    """Can this project's code be read now: its box answers (a team one, as its server said).
-    Every turn asks it of every project by default, so a check that cannot be made reads as
-    offline -- that project is left out -- and never fails the turn."""
-    if hasattr(p, 'online'):
-        return bool(p.online)
+    """Can this project's code be read now: its box answers. Every turn asks it of every
+    project by default, so a check that cannot be made reads as offline -- that project is
+    left out -- and never fails the turn."""
     try:
         return box_code.online(p.box)
     except Exception as exc:  # noqa: BLE001 -- the channel's failure is not the turn's
@@ -105,16 +89,14 @@ def readable(user, workspace, exclude=None):
 
 def resolve(user, workspace, wanted, exclude=None):
     """The ticked projects, in order -- or a 400 naming every id that is not readable.
-    `None` is every listed project that is online. A team project ticked while its server
-    did not answer is left out (the turn still runs on the rest), never a 400."""
+    `None` is every listed project that is online."""
     if wanted is not None and not wanted:
         return []
-    rows, unreached = listed(user, workspace, exclude)
+    rows = list(readable(user, workspace, exclude))
     if wanted is None:
         return [p for p in rows if online(p)]
     have = {row_id(p): p for p in rows}
-    team = f'{PREFIX}team-'
-    missing = [w for w in wanted if w not in have and not (unreached and w.startswith(team))]
+    missing = [w for w in wanted if w not in have]
     if missing:
         raise HttpError(400, UNKNOWN_PROJECT.format(ids=', '.join(missing)))
     return [have[w] for w in dict.fromkeys(wanted) if w in have]
@@ -155,21 +137,12 @@ def labels(projects, taken=()):
     return out
 
 
-def _reader_for(p):
-    """A project's code reader: its box's, or a team project's through its server."""
-    from . import team_projects
-
-    if isinstance(p, team_projects.TeamProject):
-        return team_projects.TeamProjectReader(p)
-    return box_code.reader_for(p)
-
-
 class ChatCode:
     """The turn's code reader across the open project and the ticked ones."""
 
     def __init__(self, home, others):
         self.home = home
-        self.others = {label: _reader_for(p) for label, p in others.items()}
+        self.others = {label: box_code.reader_for(p) for label, p in others.items()}
         self.projects = dict(others)
         self.read_from: set[str] = set()
 

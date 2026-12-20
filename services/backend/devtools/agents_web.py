@@ -64,8 +64,6 @@ def tool(turn, name, args) -> str:
     if not agent.network:
         raise ValueError(NO_INTERNET)
     _count(turn, name)
-    web = web_tools.make(
-        agent.project, agent=agent, window=budget.window_for(agent.model), limits=False
-    )
+    web = web_tools.make(window=budget.window_for(agent.model), limits=False)
     text, _ = web.run(name, args)
     return text

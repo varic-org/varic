@@ -186,35 +186,3 @@ class NextScanAgentModelsTest(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         got = resp.json()['agent_models'].get('auditor')
         self.assertTrue(got and got.startswith('gpt-'), f'GPT harness scan resolved to {got}')
-
-
-@tag('desktop')
-class LocalProjectScanGateTest(TestCase):
-    """The bridge/local scan lane is NAMED DEBT:
-    the twin's checkout lives on the registrant's machine and its rulebook is
-    deliberately disabled at registration — but the owner can toggle rulebook on
-    from the web app, and the widened LOCAL credential gate (github-only) would
-    then hand the bridge runner a scan nobody designed for this plane. next-scan
-    must refuse LOCAL projects outright until that lane is designed."""
-
-    def setUp(self):
-        from ..models import Project
-
-        self.user = User.objects.create_user('scan_local_u', 'sl@t.com', 'pw')
-        self.project = mkproject(
-            name='L',
-            github_repo='o/l',
-            owner=self.user,
-            execution_mode=Project.ExecutionMode.LOCAL,
-        )
-        _make_creds_valid(self.project)
-        ProjectRulebook.objects.create(project=self.project, scan_state='pending')
-        self.token = RunnerToken.objects.create(project=self.project).token
-
-    def test_local_project_scan_claim_is_refused(self):
-        resp = self.client.get(
-            '/api/devtools/runner/next-scan/', HTTP_AUTHORIZATION=f'Bearer {self.token}'
-        )
-        self.assertEqual(resp.status_code, 204)
-        rb = ProjectRulebook.objects.get(project=self.project)
-        self.assertEqual(rb.scan_state, 'pending')  # untouched — never leased

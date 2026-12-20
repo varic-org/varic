@@ -39,7 +39,7 @@ class DetachMovesTheQueuedWorkTests(Case):
         self.box = _box(self.ws, 'default')
         self.ws.default_box = self.box
         self.ws.save(update_fields=['default_box'])
-        self.project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        self.project = mkproject(name='P', owner=self.user)
         self.agent = Agent.objects.get(pk=self.create(project_id=self.project.id).json()['id'])
         self.url = f'/api/devtools/projects/{self.project.id}/'
 

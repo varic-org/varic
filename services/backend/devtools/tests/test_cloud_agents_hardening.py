@@ -298,10 +298,7 @@ class ScheduleContinuityTests(AgentCase):
             409,  # its turns are still queued: a running chat is not deleted
         )
 
-    def test_test_runs_a_trigger_that_is_off_and_says_why_when_nothing_runs(self):
-        from unittest import mock
-
-        from devtools import this_computer
+    def test_test_runs_a_trigger_that_is_off(self):
         from devtools.models import AgentTrigger
 
         t = self.schedule()
@@ -309,10 +306,6 @@ class ScheduleContinuityTests(AgentCase):
         r = self.post(f'/api/agents/triggers/{t.pk}/test/', {})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIsNotNone(r.json()['turn_id'])
-        with mock.patch.object(this_computer, 'may_run', return_value=False):
-            r = self.post(f'/api/agents/triggers/{t.pk}/test/', {})
-        self.assertEqual(r.status_code, 400, r.content)
-        self.assertIn('does not run here', r.json()['detail'])
 
     def test_without_it_each_run_is_a_new_chat_and_a_bad_value_is_refused(self):
         from devtools import agents_triggers

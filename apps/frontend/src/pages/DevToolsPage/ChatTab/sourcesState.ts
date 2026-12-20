@@ -21,9 +21,6 @@ import { connectionService } from '../../../services/connectionService'
 import { devtoolsService } from '../../../services'
 import type { Connection } from '../../../services/connectionTypes'
 import { chatSources, defaultSelection, listedOnly, projectSources } from './chatSources'
-import type { TeamDatabase, TeamGithub } from './chatSources'
-import { isAppBackendHost } from '../../../utils/runnerStatus'
-import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
 import type { MicProps } from './types'
 import type { ChatProjectRow, ChatScope } from '../../../services/devtoolsService'
 
@@ -50,48 +47,26 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
   }, [scope])
   useEffect(() => { setConnections(null); load() }, [load])
 
-  // The team's GitHub, in the desktop app alone: connected on the Varic server, read through
-  // it. A failed read offers no row; the hosted workspace changing reads again. `known` is
-  // false until the team has answered (a read in flight, or failed): no row is not "none".
-  // The team's databases ride the same read (`team.databases`).
-  const [team, setTeam] = useState<{ github: TeamGithub | null; databases: TeamDatabase[]; workspace: string; known: boolean }>(
-    { github: null, databases: [], workspace: '', known: !isAppBackendHost() })
-  const epoch = useCloudEpoch()
-  useEffect(() => {
-    if (!isAppBackendHost()) return
-    let live = true
-    devtoolsService.thisComputer().then(
-      s => { if (live) setTeam({ github: s.team.github ?? null, databases: s.team.databases ?? [], workspace: s.workspace?.name ?? '', known: true }) },
-      () => { if (live) setTeam({ github: null, databases: [], workspace: '', known: false }) },
-    )
-    return () => { live = false }
-  }, [scope, epoch])
-
   // The workspace's other projects (`chat_projects`): code chat reads directly. `null` until
   // known; a failed read offers none and keeps any ticked project id (`listedOnly`).
-  // On the desktop the list carries the team's cloud projects too, and the team server's name
-  // when it did not answer (`unreached`): the picker says so, with a retry.
   const [projects, setProjects] = useState<ChatProjectRow[] | null>(null)
-  const [unreached, setUnreached] = useState('')
-  const [projectsEpoch, setProjectsEpoch] = useState(0)
   useEffect(() => {
     let live = true
     setProjects(null)
     devtoolsService.chatProjects(scope).then(
-      out => { if (live) { setProjects(out.projects); setUnreached(out.unreached || '') } },
+      out => { if (live) setProjects(out.projects) },
       () => {},
     )
     return () => { live = false }
-  }, [scope, projectsEpoch])
-  const retryProjects = useCallback(() => setProjectsEpoch(n => n + 1), [])
+  }, [scope])
 
   // Projects first, then the integrations, GitHub last (`chatSources` sorts it there).
   const sources = useMemo(
     () => connections && [
       ...projectSources(projects ?? []),
-      ...chatSources(connections, team.github, team.workspace, team.databases),
+      ...chatSources(connections),
     ],
-    [connections, team, projects],
+    [connections, projects],
   )
 
   // Read through refs: hydration keys on the CONVERSATION CHANGING, never on the list
@@ -120,17 +95,17 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
   }, [conversationId, scope])
 
   const kept = useMemo(
-    () => listedOnly(narrowed, sources, team.known, projects !== null),
-    [narrowed, sources, team.known, projects],
+    () => listedOnly(narrowed, sources, projects !== null),
+    [narrowed, sources, projects],
   )
-  const selected = kept ?? defaultSelection(connections ?? [], team.github, projects ?? [], team.databases)
+  const selected = kept ?? defaultSelection(connections ?? [], projects ?? [])
 
   const setSelected = useCallback((ids: string[]) => {
     setNarrowed(ids)
     if (conversationId) devtoolsService.setConversationSources(conversationId, ids, scope).catch(() => {})
   }, [conversationId, scope])
 
-  return { sources, selected, setSelected, sentSources: kept ?? undefined, unreached, retryProjects }
+  return { sources, selected, setSelected, sentSources: kept ?? undefined }
 }
 
 export { useChatSources }

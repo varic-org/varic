@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { nextParam } from '../utils/signupHref'
 import { HARNESS_SET_HEADER, noteFromHeader } from '../utils/harnessNote'
 
 // Opt-out flag for the global 401 → /login redirect below. Non-critical calls (e.g.
@@ -50,7 +51,7 @@ api.interceptors.response.use(
     // growing it on every fire.
     const onLogin = window.location.pathname === '/login'
     if (!isLoginEndpoint && !skipRedirect && !onLogin && error.response?.status === 401) {
-      const next = encodeURIComponent(window.location.pathname + window.location.search)
+      const next = nextParam(window.location.pathname + window.location.search)
       window.location.href = `/login?next=${next}&reason=expired`
     }
     return Promise.reject(error)

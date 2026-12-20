@@ -214,7 +214,7 @@ function statusFor(
       live: false,
       repoField: 'hidden',
       manageRepos: '',
-      lane: `An admin has to approve Varic${org ? ` for ${org}` : ''}. Once they do, pick the repository here: a cloud project needs one.`,
+      lane: `An admin has to approve Varic${org ? ` for ${org}` : ''}. Once they do, pick the repository here: a team project needs one.`,
     }
   }
   if (grant === 'incomplete') {

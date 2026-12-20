@@ -91,10 +91,10 @@ class OnThisComputer(unittest.TestCase):
         )
 
     def test_an_answer_with_no_price_leaves_the_turn_unpriced(self):
-        usage = self.one_turn(from_key('openrouter', 'vmp_pass', self.base), [0.002, None])[3]
+        usage = self.one_turn(from_key('openrouter', 'vjt_pass', self.base), [0.002, None])[3]
         self.assertIsNone(usage['cost'])
         self.assertNotIn('cost_source', usage)
-        self.assertEqual({a for _, a in _OpenRouter.seen}, {'Bearer vmp_pass'})
+        self.assertEqual({a for _, a in _OpenRouter.seen}, {'Bearer vjt_pass'})
 
     def test_another_provider_is_never_tapped(self):
         before = set(proxy.TOKENS)

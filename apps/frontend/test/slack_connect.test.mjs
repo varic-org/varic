@@ -1,6 +1,6 @@
 // Slack in one place: the rules (`components/SlackConnect/model.ts`) run as they are, and every
 // branch of the dialog, the Agents card and the trigger form's line RENDERED through the real
-// @varic/ui — Cloud and This computer, Add to Slack on and off, web and desktop, connected,
+// @varic/ui — Team and This computer, Add to Slack on and off, web and desktop, connected,
 // not listening, refused.
 //
 // Run: npm test -w apps/frontend
@@ -75,21 +75,16 @@ const conn = (kind, extra = {}) => ({
 const text = html => html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, '\'').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 const noop = () => {}
 const sectionProps = (o = {}) => ({
-  kind: 'cloud', manage: true, status: null, scope: { workspace_id: 1 }, oauthAvailable: true, oauthWait: false, oauthError: '',
-  onAddToSlack: noop, onCancelOAuth: noop, onOwn: noop, onChanged: noop, onElsewhere: noop, ...o,
+  kind: 'cloud', status: null, scope: { workspace_id: 1 }, oauthAvailable: true, oauthWait: false, oauthError: '',
+  onAddToSlack: noop, onCancelOAuth: noop, onOwn: noop, onChanged: noop, ...o,
 })
 
 // ── the rules ─────────────────────────────────────────────────────────────────────
 
-test('the web manages Cloud only, the desktop This computer, each with a door to the other', () => {
+test('one kind per workspace: a team’s page manages Team, a personal one This computer', () => {
   assert.deepEqual(model.kindsFor('web'), { shown: [{ kind: 'cloud', manage: true }], note: model.WEB_NOTE })
-  assert.deepEqual(model.kindsFor('cloudWindow').shown, [{ kind: 'cloud', manage: true }, { kind: 'computer', manage: false }])
-  assert.deepEqual(model.kindsFor('desktop').shown, [{ kind: 'computer', manage: true }])
-  assert.deepEqual(model.kindsFor('desktop', true).shown, [{ kind: 'cloud', manage: false }, { kind: 'computer', manage: true }])
-})
-
-test('an older desktop shell, which cannot open This computer’s page, is offered no door to it', () => {
-  assert.deepEqual(model.kindsFor('cloudWindow', false, false), { shown: [{ kind: 'cloud', manage: true }], note: model.UPDATE_NOTE })
+  assert.deepEqual(model.kindsFor('cloudWindow'), { shown: [{ kind: 'cloud', manage: true }], note: '' })
+  assert.deepEqual(model.kindsFor('desktop'), { shown: [{ kind: 'computer', manage: true }], note: '' })
 })
 
 test('token checks name the exact fix while pasting', () => {
@@ -124,17 +119,17 @@ test('Connected means listening: the badge, the row and the read-only line say w
   assert.deepEqual(model.badge(conn('cloud', { listening: false, reason: 'x' })), { label: 'Not listening', tone: 'danger' })
   assert.deepEqual(model.rowSummary([{ kind: 'cloud', status: null }]), { sentence: 'Not connected', tone: 'muted', action: 'Connect Slack' })
   assert.deepEqual(model.rowSummary([{ kind: 'cloud', status: conn('cloud') }, { kind: 'computer', status: conn('computer') }]),
-    { sentence: 'Cloud and This computer · Acme · Listening', tone: 'ok', action: 'Manage' })
+    { sentence: 'Team and This computer · Acme · Listening', tone: 'ok', action: 'Manage' })
   const broken = model.rowSummary([{ kind: 'cloud', status: conn('cloud') }, { kind: 'computer', status: conn('computer', { listening: false, reason: 'Slack revoked the app-level token.' }) }])
   assert.deepEqual(broken, { sentence: 'This computer · Not listening — Slack revoked the app-level token.', tone: 'bad', action: 'Fix' })
-  assert.equal(model.readOnlyLine('cloud', conn('cloud', { via: 'varic' })), 'Acme · Varic’s app · serves Cloud agents')
+  assert.equal(model.readOnlyLine('cloud', conn('cloud', { via: 'varic' })), 'Acme · Varic’s app · serves Team agents')
   assert.equal(model.appLabel(conn('cloud', { via: 'bot_only' })), 'A bot token only')
   assert.equal(model.handle(null, 'computer'), 'varic-local')
   assert.equal(model.handle(conn('cloud', { bot_user: 'acme-bot' }), 'cloud'), 'acme-bot')
 })
 
 test('the trigger form names the connection its kind uses, or the way to Integrations', () => {
-  assert.equal(model.triggerUse('cloud', conn('cloud')).title, 'Uses Slack · Cloud connection (always on)')
+  assert.equal(model.triggerUse('cloud', conn('cloud')).title, 'Uses Slack · Team connection (always on)')
   assert.equal(model.triggerUse('computer', conn('computer')).title, 'Uses Slack · This computer connection — works while this app is open')
   const none = model.triggerUse('computer', null)
   assert.equal(none.tone, 'warn')
@@ -148,7 +143,7 @@ test('the admin steps use Slack’s own labels, carry the manifest and never ask
   const s = model.adminSteps('computer', '{"x":1}')
   assert.match(s, /Create New App → Paste a manifest/)
   assert.match(s, /This computer › Set up your own Slack app\./)  // the button's own words
-  assert.match(model.adminSteps('cloud', ''), /Cloud › Use your own Slack app\./)
+  assert.match(model.adminSteps('cloud', ''), /Team › Use your own Slack app\./)
   assert.match(s, /This computer connection/)
   assert.match(s, /connections:write/)
   assert.match(s, /Don’t send tokens in chat/)
@@ -157,7 +152,7 @@ test('the admin steps use Slack’s own labels, carry the manifest and never ask
 
 // ── the dialog's sections ──────────────────────────────────────────────────────────
 
-test('Cloud, not connected: Add to Slack when the server has it, else your own app with the reason', () => {
+test('Team, not connected: Add to Slack when the server has it, else your own app with the reason', () => {
   const on = text(section(sectionProps()))
   assert.match(on, /Add to Slack/)
   assert.match(on, /Use your own Slack app/)
@@ -167,7 +162,7 @@ test('Cloud, not connected: Add to Slack when the server has it, else your own a
   assert.match(off, /Not connected/)
 })
 
-test('Cloud, waiting for Add to Slack, and a workspace taken elsewhere', () => {
+test('Team, waiting for Add to Slack, and a workspace taken elsewhere', () => {
   assert.match(text(section(sectionProps({ oauthWait: true }))), /Waiting for Slack .*Finish in your browser/)
   const taken = section(sectionProps({ oauthError: 'This Slack workspace is already connected to another Varic workspace.' }))
   assert.match(taken, /role="alert"/)
@@ -204,40 +199,19 @@ test('not listening says why and puts Reconnect first; a shared connection canno
   assert.doesNotMatch(shared, /Disconnect|Advanced/)
 })
 
-test('a kind this page does not manage is a door: the desktop’s Cloud, the server’s This computer', () => {
-  assert.match(text(section(sectionProps({ manage: false, status: conn('cloud', { via: 'varic' }) }))), /Acme · Varic’s app · serves Cloud agents .*Manage Cloud/)
-  assert.match(text(section(sectionProps({ manage: false, status: 'unread' }))), /Couldn’t read it from here/)
-  const door = text(section(sectionProps({ kind: 'computer', manage: false, status: 'unread' })))
-  // The server cannot see the laptop's connection: it never claims there is none to set up.
-  assert.match(door, /Open in this app/)
-  assert.doesNotMatch(door, /Couldn’t read|Set up/)
-  assert.match(text(section(sectionProps({ kind: 'computer', manage: false, status: null }))), /Set up in this app/)
-  assert.match(text(section(sectionProps({ kind: 'computer', manage: false, status: conn('computer') }))), /Manage in this app/)
-})
-
 // ── the dialog ─────────────────────────────────────────────────────────────────────
 
 const dialogProps = (o = {}) => ({
   open: true, onClose: noop, scope: { workspace_id: 1 }, shown: model.kindsFor('web').shown, note: model.WEB_NOTE,
-  status: null, other: 'unread', onChanged: noop, start: null, ...o,
+  status: null, onChanged: noop, start: null, ...o,
 })
 
-test('the web dialog: Cloud only, one line saying where This computer lives, who does this', () => {
+test('the web dialog: Team only, one line saying where This computer lives, who does this', () => {
   const t = text(dialog(dialogProps()))
   assert.match(t, /Mention the Varic bot in Slack to start an agent\./)
   assert.match(t, /Slack for just your computer is set up in the Varic desktop app\./)
   assert.doesNotMatch(t, /Which one do I need\?/)
   assert.match(t, /Who does this\?.*Send these steps to your Slack admin/)
-})
-
-test('the desktop dialog: which one do I need, both kinds, and no who-does-this once connected', () => {
-  const both = dialogProps({ shown: model.kindsFor('desktop', true).shown, note: '', status: null, other: conn('cloud', { via: 'varic' }) })
-  const t = text(dialog(both))
-  assert.match(t, /Which one do I need\?.*Your team.*Only you.*Always on.*While this app is open/)
-  assert.match(t, /Cloud .*This computer/)
-  assert.doesNotMatch(t, /desktop app\./)
-  const done = text(dialog({ ...both, status: conn('computer') }))
-  assert.doesNotMatch(done, /Who does this\?/)
 })
 
 test('the dialog always shows its own close', () => {
@@ -262,22 +236,22 @@ test('your own app opens on step 1 with the manifest; a Reconnect opens on the b
 // ── the trigger form's line and the Agents card ─────────────────────────────────────
 
 test('the trigger line: uses the kind’s connection, or links to Integrations', () => {
-  assert.match(text(uses({ kind: 'cloud', status: conn('cloud') })), /Uses Slack · Cloud connection \(always on\) Acme · Your own app · Listening/)
+  assert.match(text(uses({ kind: 'cloud', status: conn('cloud') })), /Uses Slack · Team connection \(always on\) Acme · Your own app · Listening/)
   assert.match(text(uses({ kind: 'computer', status: null })), /No Slack connection for this computer yet .*Connect Slack for this computer in Integrations/)
 })
 
-test('Agents › Connections is read-only: both kinds’ status and Manage in Integrations, no form', () => {
-  globalThis.__slack = { shown: model.kindsFor('desktop', true).shown, statusOf: k => (k === 'cloud' ? conn('cloud', { via: 'varic' }) : null), error: '' }
+test('Agents › Connections is read-only: its kind’s status and Manage in Integrations, no form', () => {
+  globalThis.__slack = { shown: model.kindsFor('desktop').shown, statusOf: () => null, error: '' }
   const html = card()
   const t = text(html)
   assert.match(t, /Manage in Integrations/)
-  assert.match(t, /Cloud Acme · Varic’s app · serves Cloud agents Listening/)
+  assert.doesNotMatch(t, /Team|Cloud/)
   assert.match(t, /This computer Not connected Works only while this app is open on this computer\. Connect in Integrations/)
   assert.doesNotMatch(html, /<input/)
   assert.doesNotMatch(t, /Microsoft Teams|Save and connect|Allowed channels/)
   globalThis.__slack = { shown: model.kindsFor('web').shown, statusOf: () => conn('cloud', { listening: false, reason: 'Slack revoked Varic’s access.' }), error: '' }
   const web = text(card())
-  assert.match(web, /Cloud agents use this connection\./)
+  assert.match(web, /Your team’s agents use this connection\./)
   assert.doesNotMatch(web, /each use their own/)
   assert.match(web, /Not listening/)
   assert.doesNotMatch(web, /This computer/)

@@ -35,8 +35,9 @@ export const agentsLocalService = {
     api.get(`/api/agents/${id}/events/`, { params: { session } }).then(r => r.data),
   takeBack: (eventId: number): Promise<void> =>
     api.delete(`/api/agents/events/${eventId}/`).then(() => undefined),
-  listAgents: (): Promise<LocalAgent[]> =>
-    api.get(`/api/agents/`).then(r => r.data),
+  /** Of `workspaceId`, else the session's active one, which every browser tab shares. */
+  listAgents: (workspaceId?: number | null): Promise<LocalAgent[]> =>
+    api.get(`/api/agents/`, { params: { workspace_id: workspaceId ?? undefined } }).then(r => r.data),
   usage: (id: number, days: number, tz: string): Promise<AgentUsageReport> =>
     api.get(`/api/agents/${id}/usage/`, { params: { days, tz } }).then(r => r.data),
   memory: (id: number): Promise<AgentMemory> =>

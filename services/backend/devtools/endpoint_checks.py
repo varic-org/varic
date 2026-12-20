@@ -73,9 +73,8 @@ UNCONFIRMED = (
 
 def kind_for(project):
     """The guard kind for a probe THIS process makes — a fact about the prober, never the
-    project. `execution_mode` is client-set, so deriving the kind from it let any signed-in
-    user aim varic's backend at an internal address (an SSRF hole found in review): the cloud
-    kind, unless the project runs on the machine this backend runs on (`local_box`), which
+    project, so no client can aim varic's backend at an internal address: the cloud kind,
+    unless the project runs on the machine this backend runs on (`local_box`), which
     only the desktop profile ever creates. With no project yet it is the profile's answer."""
     here = local_box.runs_here(project) if project is not None else local_box.on_this_computer()
     return ENDPOINT_SERVER_LOCAL if here else ENDPOINT_SERVER_CLOUD

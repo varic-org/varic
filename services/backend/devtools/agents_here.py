@@ -39,26 +39,6 @@ def decline() -> dict:
     return status()
 
 
-def ensure_general(user) -> None:
-    """One ready-to-chat agent on the first project on this computer, once per install: deleting
-    it is respected."""
-    if _flags().get('general_seeded'):
-        return
-    from . import agents, local_box
-    from .models import Agent, Project
-
-    project = next((p for p in Project.objects.filter(Project.access_q(user)).order_by('id')
-                    if local_box.runs_here(p)), None)  # fmt: skip
-    if project is None:
-        return
-    try:
-        agents.create(user, project.workspace, project=project, template=Agent.GENERAL, data={'name': 'General', 'instructions':
-                      'You are a helpful assistant for this project. Answer questions, and read its files when that helps.'})  # fmt: skip
-    except ValueError:
-        pass
-    _flags_path().write_text(json.dumps({**_flags(), 'general_seeded': True}))
-
-
 def health() -> dict:
     found = harnesses.health()
     missing = [h['message'] for h in found.values() if not h['installed']]

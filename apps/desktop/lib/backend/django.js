@@ -9,12 +9,12 @@
 //   buildSpecs(ctx, { port })    -> { serverSpec, runnerSpecs } for the Supervisor.
 //   cancelStart()                a stop or quit while `prepare` is still at work.
 //   afterStart(ctx)              fire-and-forget once the server is spawned.
-//   loadUi(ctx)                  put the web UI (or one sentence saying why not) in the window.
+//   loadUi(ctx, { path })        put the web UI at `path`, else its home (or one sentence saying why not) in the window.
 //   ipc.*                        the bodies of 'add-project', 'set-project-token',
 //                                'generate-subscription-token', 'cancel-subscription-token',
 //                                'generate-workspace-subscription-token',
 //                                'cancel-workspace-subscription-token',
-//                                'project-deleted'.
+//                                'project-deleted', 'workspace-created'.
 //
 // What is here rather than in main.js, and why:
 //
@@ -38,7 +38,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const { isServerDir } = require('../devdata');
+const { isPersonalDir } = require('../devdata');
 const gitcheck = require('../gitcheck');
 // The CREATE-time capture slot, the same instance 'generate-subscription-token-pending'
 // fills (lib/ipc-connect.js) — that handler is shared and unchanged.
@@ -97,18 +97,17 @@ function cancelStart() {
 
 async function prepareOnce(ctx, { env = process.env, spawnFn, timeoutMs, updates = require('../updates') } = {}) {
   Object.assign(state, { secret: null, python: null, failure: null, failureOpts: undefined, session: null, ready: null });
-  // A server's own profile (lib/devdata.js `serverDir`). Anything else is some other install's
-  // folder — an app from before this backend keeps its data without the suffix, one from before
-  // per-server profiles in the bare `-backend` base — and is never opened.
-  if (!isServerDir(ctx.appDir)) {
-    return fail(ctx, 'Varic cannot start: the local backend keeps its data in its server\'s own folder, and was not given it.');
+  // This computer's own folder (lib/devdata.js `personalDir`). Anything else is some other
+  // install's folder and is never opened.
+  if (!isPersonalDir(ctx.dataDir)) {
+    return fail(ctx, 'Varic cannot start: the local backend keeps its data in this computer\'s own folder, and was not given it.');
   }
   const { python, error } = findPython(ctx, env);
   if (error) return fail(ctx, error);
   const p = paths(ctx);
   let secret;
   try {
-    secret = loadInstallSecret({ appDir: ctx.appDir, dbPath: p.dbPath, safeStorage: ctx.safeStorage });
+    secret = loadInstallSecret({ appDir: ctx.dataDir, dbPath: p.dbPath, safeStorage: ctx.safeStorage });
   } catch (e) {
     return fail(ctx, e.message);
   }
@@ -155,9 +154,10 @@ async function prepareOnce(ctx, { env = process.env, spawnFn, timeoutMs, updates
   return { ok: true };
 }
 
-// What the server is told about the shell that started it (./launch.js `serverEnv`).
+// What the server is told about the shell that started it (./launch.js `serverEnv`). `apiUrl`:
+// the build's default server, never the team server — this computer's workspaces belong to none.
 const shellFacts = (ctx) => ({
-  uiCacheDir: ctx.uiCacheDir, apiUrl: ctx.apiUrl, shellVersion: ctx.appVersion, voiceToken: ctx.voiceToken, voiceTokenOrigin: ctx.voiceTokenOrigin,
+  uiCacheDir: ctx.uiCacheDir, apiUrl: ctx.voiceTokenOrigin, shellVersion: ctx.appVersion, voiceToken: ctx.voiceToken, voiceTokenOrigin: ctx.voiceTokenOrigin,
 });
 
 function buildSpecs(ctx, { port }) {
@@ -238,10 +238,9 @@ async function loadUi(ctx, opts) {
   } catch (e) {
     return void fail(ctx, `Varic could not start: the window could not be signed in (${e && e.message}).`);
   }
-  Promise.resolve(ctx.win.loadURL(`${baseUrl}/`)).catch(() => {});
-  // The sign-in is what makes a fresh install's workspace, and with it "This computer": at
-  // afterStart there was no workspace, so no box agent, and an agent with no project sat on
-  // "Varic's helper on this computer is not running" until a restart. A live agent is left be.
+  Promise.resolve(ctx.win.loadURL(`${baseUrl}${(opts && opts.path) || '/'}`)).catch(() => {});
+  // The sign-in is what makes a fresh install's workspace: at afterStart there was none to
+  // start a box agent for.
   children.ensureBox(ctx, state.python);
 }
 
@@ -386,7 +385,6 @@ async function addProject(ctx, { name, harness_id, oauth_token, model_access, an
   try {
     created = await api(ctx, 'POST', '/projects/', {
       name: name || path.basename(dir),
-      execution_mode: 'local',
       repo_path: dir,
       harness_id: harness_id || undefined,
       // How the project pays for Claude. Unnamed, the server keeps its own default.
@@ -426,7 +424,6 @@ async function addProject(ctx, { name, harness_id, oauth_token, model_access, an
       warning_kind = 'runner';
     }
   }
-  // The first project on this computer is what makes its box: the agent starts now.
   await children.ensureBox(ctx, state.python);
   // `warning_kind` is which door fixes it on the page: 'credential' has one, 'runner' has none.
   return { ok: true, project, warning, warning_kind };
@@ -465,8 +462,7 @@ const cancelWorkspaceSubscriptionToken = async (_ctx, { workspaceId: wid } = {})
 // project, so a wrong id stops nothing. The id is never reused and was listed before any
 // runner was started for it, so "not listed" can only mean deleted — no start can race this.
 // The runner ends what it started (services/runner/proctree.py) inside the Supervisor's grace.
-// The box agent stays up: the box outlives its projects, and asking for a new token would end
-// whatever it holds. Last, the worktrees the stopped runner left in the user's repository are
+// The box agent stays up: the box outlives its projects. Last, the worktrees the stopped runner left in the user's repository are
 // removed (./children.js `clearWorktrees`); `opts` is the tests' and never the page's.
 async function projectDeleted(ctx, { projectId: raw } = {}, opts) {
   const pid = projectId(raw);
@@ -494,6 +490,8 @@ module.exports = {
   ipc: {
     addProject, setProjectToken, generateSubscriptionToken, cancelSubscriptionToken,
     generateWorkspaceSubscriptionToken, cancelWorkspaceSubscriptionToken, projectDeleted,
+    // Its agents run on a box agent of their own.
+    workspaceCreated: async (ctx) => ({ ok: await children.ensureBox(ctx, state.python) }),
   },
   // For the tests and the smoke; main.js uses only the members above.
   MIGRATE_ARGS, SERVER_ARGS, INHERITED, paths, serverEnv, runMigrate, pageUrl, state,

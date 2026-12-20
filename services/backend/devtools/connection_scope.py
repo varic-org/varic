@@ -20,12 +20,7 @@ def _model():
 
 
 def workspace_of(project=None, workspace=None):
-    """The workspace whose rows serve; None for a project of another hosted workspace on this
-    computer (`this_computer`): its work spends none of the active one's."""
-    from . import this_computer
-
-    if not this_computer.belongs(project):
-        return None
+    """The workspace whose rows serve."""
     return workspace if workspace is not None else getattr(project, 'workspace', None)
 
 
@@ -50,27 +45,16 @@ def first(project, integration, workspace=None, **filters):
 def manageable_q(user) -> Q:
     """Rows a person may change: a workspace's, for any active member of it; a project's own AI
     account, for its owner while still an active member of its workspace."""
-    from . import this_computer
     from .models import WorkspaceMembership
 
     member = WorkspaceMembership.objects.filter(
         user=user, status=WorkspaceMembership.Status.ACTIVE
     ).values('workspace_id')
-    return Q(project__isnull=True, workspace_id__in=member) & this_computer.scope_q() | Q(
+    return Q(project__isnull=True, workspace_id__in=member) | Q(
         project__owner=user,
         project__deleted_at__isnull=True,
         project__workspace_id__in=member,
-    ) & this_computer.scope_q('project__')
-
-
-def mode_of(project) -> str:
-    """Where a connection is dialled from: the project's mode; with no project, wherever this
-    backend runs."""
-    from . import local_box
-
-    if project is not None:
-        return project.execution_mode
-    return 'local' if local_box.on_this_computer() else 'cloud'
+    )
 
 
 def judged_address(public_config) -> tuple[str | None, str]:

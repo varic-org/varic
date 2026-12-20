@@ -10,14 +10,13 @@ from . import chat_vendor_rounds, web_tools
 
 
 def for_turn(project, model, vendor, workspace=None):
-    """This turn's `llm_core.web.Web`. Project chat searches as its project; workspace chat as
-    the workspace this computer works for."""
+    """This turn's `llm_core.web.Web`, pages cut to the turn's window."""
     window = (
         chat_vendor_rounds.vendor_window(project, model, workspace)
         if vendor
         else budget.window_for(model)
     )
-    return web_tools.make(project, window=window)
+    return web_tools.make(window=window)
 
 
 def offer(turn_tools, web) -> list:

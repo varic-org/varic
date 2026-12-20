@@ -17,8 +17,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <!-- The desktop app's cloud window, decided BEFORE first paint (the preload has set the
          marker by now): the look the local page was in, handed over as `vt` / `vp` and kept in
-         this origin's storage, and a transparent document under the create wizard so the app's
-         own list shows through. Tested as-is: test/cloud_window_look.test.mjs. -->
+         this origin's storage. Tested as-is: test/cloud_window_look.test.mjs. -->
     <script>
       (function () {
         if (window.varicCloudWindow !== true) return
@@ -40,7 +39,6 @@
           q.delete('vt'); q.delete('vp')
           history.replaceState(history.state, '', url.pathname + url.search + url.hash)
         }
-        if (url.pathname === '/devtools/projects' && q.get('new') === '1') root.classList.add('varic-wizard-only')
       })()
     </script>
     <!-- Run-time config: the web image rewrites it at start (infra/nginx/entrypoint.d/40-varic-site.sh). -->

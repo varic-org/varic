@@ -25,8 +25,8 @@ class Run(TimestampedModel):
     # premap_enabled/arch_review_enabled/agent_models). Same rationale: a mid-flight
     # harness edit or reassignment must not alter an in-progress run. null = pre-harness run.
     harness_config = models.JSONField(null=True, blank=True)
-    # Snapshot of the project's execution_mode at claim time (same rationale: a mid-flight
-    # cloud↔local toggle must not change the delivery host of an in-flight run).
+    # Snapshot of the workspace kind at claim time as a plane (`local_box.plane`): the
+    # delivery host the runner was told.
     execution_mode = models.CharField(max_length=10, default='cloud')
     # Snapshot of the project's rulebook export at claim time (per-run provenance: the exact
     # rules this run conformed to). Edits apply to the NEXT run only — never retroactively.

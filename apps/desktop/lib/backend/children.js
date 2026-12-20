@@ -1,6 +1,6 @@
 // The children the app starts BESIDE the server: one runner per project on this computer
-// (its spawn spec is lib/spawnargs.js `runnerSpawn`), and the one box agent that runs setup
-// for all of them.
+// (its spawn spec is lib/spawnargs.js `runnerSpawn`), and one box agent per personal workspace,
+// which runs its agents and setup.
 //
 // Both are spawned through the Supervisor's `addRunner`, so a stop, a quit and the server
 // dying (django.js `serverGone`) reach them exactly as they reach a runner.
@@ -61,9 +61,9 @@ function startRunner(ctx, row, python, reread) {
     token: row.runner_token,
     repoRoot: row.repo_path,
     sourceRoot: servicesRoot(ctx),
-    pycacheDir: hostenv.pycacheDir(ctx.appDir),
+    pycacheDir: hostenv.pycacheDir(ctx.dataDir),
     claudeBinDir: hostenv.claudeBinDir(ctx.packaged),
-    debug: !!(cfg.loadConfig(ctx.appDir) || {}).debug,
+    debug: !!(cfg.loadConfig(ctx.dataDir) || {}).debug,
     userPathDeps: hostenv.userPathDeps(ctx.packaged),
   }));
   if (fresh && reread) {
@@ -108,7 +108,7 @@ function clearWorktrees(ctx, pid, python, { spawnFn = spawn, timeoutMs = CLEAR_T
   const env = {
     PATH: childPath({ existingPath: process.env.PATH, userPathDeps: hostenv.userPathDeps(ctx.packaged) }),
     PYTHONPATH: servicesRoot(ctx),
-    PYTHONPYCACHEPREFIX: hostenv.pycacheDir(ctx.appDir),
+    PYTHONPYCACHEPREFIX: hostenv.pycacheDir(ctx.dataDir),
   };
   for (const name of CLEAR_INHERITED) if (process.env[name]) env[name] = process.env[name];
   return new Promise((resolve) => {
@@ -152,7 +152,7 @@ const miseBin = (packaged, platform = process.platform) => path.join(
   'mise', platform === 'win32' ? 'mise.exe' : 'mise',
 );
 
-function boxSpec({ env, python, servicesDir, appDir, port, boxToken, hostToken, claudeBinDir, userPathDeps, mise }) {
+function boxSpec({ env, python, servicesDir, appDir, boxId, port, boxToken, hostToken, claudeBinDir, userPathDeps, mise }) {
   if (!boxToken || boxToken === hostToken) throw new Error('the worker agent was not given a token of its own');
   return {
     command: python,
@@ -167,17 +167,20 @@ function boxSpec({ env, python, servicesDir, appDir, port, boxToken, hostToken, 
       VARIC_URL: `http://127.0.0.1:${port}`,
       VARIC_HOST_TOKEN: boxToken,
       VARIC_HOST_WORK_KINDS: 'setup,agents',
-      VARIC_WORKSPACE_ROOT: path.join(appDir, 'box'),
+      // One folder per agent: at start an agent clears what it finds there.
+      VARIC_WORKSPACE_ROOT: path.join(appDir, 'box', String(boxId)),
       VARIC_MISE_BIN: mise || miseBin(false),
       VARIC_RUNTIME_STORE: runtimeStore(env),
     },
   };
 }
 
-async function mintBoxTokens(ctx) {
+// `live`: the boxes whose agent is running. The server leaves those tokens alone.
+async function mintBoxTokens(ctx, live) {
   const res = await fetch(`${ctx.runtime.baseUrl}/api/devtools/host/local-box/`, {
     method: 'POST',
-    headers: { 'X-Varic-Host-Token': ctx.hostToken },
+    headers: { 'X-Varic-Host-Token': ctx.hostToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ live }),
     signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -186,42 +189,43 @@ async function mintBoxTokens(ctx) {
   return rows;
 }
 
-let starting = null; // { sup, promise }: one mint per supervisor at a time
+const boxIdOf = (key) => Number(key.slice('box:'.length));
+const liveBoxes = (sup) => [...sup.runners].filter(([key, child]) => isBoxKey(key) && child.proc).map(([key]) => boxIdOf(key));
 
-// The box agent is up, or is started now. Asking the server for a token ENDS the previous
-// agent's token and whatever it held, so the server is asked only when no agent is alive:
-// at start, after the first project is created (before that there is no box), and — the
-// Supervisor restarts nothing — the next time either happens after an agent has exited.
-// That is the whole restart policy: an agent that dies is replaced, with a new token, at the
-// next start or the next project, and never in a loop. Never throws.
+let queue = { sup: null, tail: Promise.resolve() }; // one ask at a time per supervisor
+
+// Every personal workspace on this computer has its agent running, or gets it started now.
+// Asking the server for a token ENDS that box's previous token and whatever it held, so the ask
+// names the boxes whose agent is alive. Asks queue, so a workspace made during one is seen by
+// the next. Resolves whether any agent is up; never throws.
 function ensureBox(ctx, python) {
   const sup = ctx.supervisor;
   if (!sup || !ctx.runtime.baseUrl) return Promise.resolve(false);
-  if (starting && starting.sup === sup) return starting.promise;
-  const promise = startBox(ctx, sup, python).catch((e) => {
+  if (queue.sup !== sup) queue = { sup, tail: Promise.resolve() };
+  queue.tail = queue.tail.then(() => startBoxes(ctx, sup, python)).catch((e) => {
     // Never the token: only the reason.
     ctx.log({ stream: 'stderr', line: `[varic] setup on this computer is not available: its agent was not started (${e && e.message}).` });
     return false;
-  }).finally(() => { if (starting && starting.promise === promise) starting = null; });
-  starting = { sup, promise };
-  return promise;
+  });
+  return queue.tail;
 }
 
-async function startBox(ctx, sup, python) {
-  for (const [key, child] of sup.runners) if (isBoxKey(key) && child.proc) return true;
+async function startBoxes(ctx, sup, python) {
   const baseUrl = ctx.runtime.baseUrl;
-  const rows = await mintBoxTokens(ctx);
-  let up = false;
+  // A stop or a restart meanwhile: that supervisor is not ours to add to.
+  const gone = () => ctx.supervisor !== sup || sup.stopping || !baseUrl || ctx.runtime.baseUrl !== baseUrl;
+  if (gone()) return false;
+  const rows = await mintBoxTokens(ctx, liveBoxes(sup));
   for (const row of rows) {
-    // A stop or a restart while the server was answering: that supervisor is not ours to add to.
-    if (ctx.supervisor !== sup || ctx.runtime.baseUrl !== baseUrl) return false;
+    if (gone()) return false;
     const spec = boxSpec({
       env: process.env,
       python,
       servicesDir: servicesRoot(ctx),
-      appDir: ctx.appDir,
+      appDir: ctx.dataDir,
+      boxId: row.box_id,
       port: ctx.runtime.port,
-      boxToken: row && row.token,
+      boxToken: row.token,
       hostToken: ctx.hostToken,
       claudeBinDir: hostenv.claudeBinDir(ctx.packaged),
       userPathDeps: hostenv.userPathDeps(ctx.packaged),
@@ -229,11 +233,35 @@ async function startBox(ctx, sup, python) {
     });
     const key = boxKey(row.box_id);
     if (sup.runners.has(key)) await sup.removeRunner(key); // the one that exited
-    if (ctx.supervisor !== sup || ctx.runtime.baseUrl !== baseUrl) return false;
-    sup.addRunner(key, spec);
-    up = true;
+    if (gone()) return false;
+    restartWhenDead(ctx, sup, python, key, sup.addRunner(key, spec));
   }
-  return up;
+  return liveBoxes(sup).length > 0;
+}
+
+const RESTART_MS = 1000;
+const RESTART_MAX_MS = 60000;
+const restarts = new WeakMap(); // supervisor -> key -> { wait, timer }
+
+// An agent that exits by itself is replaced, under a new token: after a second, then twice as
+// long each time up to a minute, and after a second again once one has stayed up that minute.
+function restartWhenDead(ctx, sup, python, key, child) {
+  if (!restarts.has(sup)) restarts.set(sup, new Map());
+  const all = restarts.get(sup);
+  const born = Date.now();
+  const again = () => {
+    const was = all.get(key) || { wait: RESTART_MS };
+    if (was.timer || child.proc || child._stopping || ctx.supervisor !== sup || sup.runners.get(key) !== child) return;
+    const wait = Date.now() - born >= RESTART_MAX_MS ? RESTART_MS : was.wait;
+    const timer = setTimeout(async () => {
+      all.set(key, { wait: Math.min(wait * 2, RESTART_MAX_MS) });
+      await ensureBox(ctx, python);
+      again(); // the server did not answer: this child is still the dead one
+    }, wait);
+    timer.unref();
+    all.set(key, { wait, timer });
+  };
+  child.on('status', (status) => { if (status === 'exited') again(); });
 }
 
 module.exports = { BOX_ARGS, BOX_INHERITED, CLEAR_ARGS, boxKey, isBoxKey, boxSpec, clearWorktrees, ensureBox, miseBin, runtimeStore, startRunner };

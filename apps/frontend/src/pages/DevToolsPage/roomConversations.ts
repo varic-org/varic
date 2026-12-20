@@ -9,8 +9,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { devtoolsService } from '../../services'
 import type { ChatScope, ConversationSummary } from '../../services/devtoolsService'
-import { isWorkspaceScope, scopeKey } from '../../services/devtoolsService'
-import { syncedList, useCloudSync } from './ChatTab/useCloudSync'
+import { scopeKey } from '../../services/devtoolsService'
 
 function useRoomConversations(
   /** The project's chats, or the workspace's with no project; null until known. */
@@ -41,10 +40,7 @@ function useRoomConversations(
   // for that (it still holds the previous room's list until this resolves).
   const refreshConversations = useCallback(() => {
     if (scope === null || !chatMounted) return Promise.resolve<ConversationSummary[] | null>(null)
-    // The desktop's landing chat: what waited goes out first, and the hosted chats with no copy
-    // here are listed beside this computer's (mergeRows, ChatTab/cloudSync.ts).
-    const list = () => devtoolsService.listConversations(scope, roomStreamId)
-    return (isWorkspaceScope(scope) ? syncedList(scope.workspaceId, list) : list())
+    return devtoolsService.listConversations(scope, roomStreamId)
       .then(list => {
         const sorted = sortConversations(list)
         setConversations(sorted)
@@ -54,7 +50,6 @@ function useRoomConversations(
       .catch((): ConversationSummary[] | null => null)
       .finally(() => setSettledKey(`${scopeKey(scope)}:${roomStreamId ?? ''}`))
   }, [scope, roomStreamId, chatMounted])
-  useCloudSync(scope !== null && isWorkspaceScope(scope) && chatMounted, refreshConversations)
 
   const handlePinConversation = useCallback((id: string) => {
     if (scope === null) return

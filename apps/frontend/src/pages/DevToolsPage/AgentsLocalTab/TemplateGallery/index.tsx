@@ -4,8 +4,7 @@ import { X } from '@varic/ui/icons'
 import { agentsLocalService as service } from '../../../../services/agentsLocalService'
 import type { AgentScope, AgentTemplate, LocalAgent, TemplateCreated } from '../../../../services/agentsLocalTypes'
 import { extractError } from '../../../../utils/apiError'
-import { RunsBadge, RunsDetail } from '../runsWhere'
-import type { Runs } from '../runsWhere'
+import { NoWorker } from '../NoWorker'
 import { BlankCard, TemplateCard } from './Card'
 import { CreatedNotice } from './Created'
 import { CATEGORIES } from './labels'
@@ -14,9 +13,6 @@ import { SetupSheet } from './SetupSheet'
 interface TemplateGalleryProps {
   /** Where the agent will run: a project, else the workspace (as New agent places one). */
   scope: AgentScope
-  runs: Runs
-  /** The workspace's name, for where it runs. */
-  workspace: string
   onClose?: () => void
   onBlank: () => void
   onMade: (agent: LocalAgent) => void
@@ -26,7 +22,7 @@ interface TemplateGalleryProps {
   initial?: string | null
 }
 
-export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onMade, onOpen, initial = null }: TemplateGalleryProps) {
+export function TemplateGallery({ scope, onClose, onBlank, onMade, onOpen, initial = null }: TemplateGalleryProps) {
   const [templates, setTemplates] = useState<AgentTemplate[] | null>(null)
   const [error, setError] = useState('')
   const [picked, setPicked] = useState<string | null>(initial)
@@ -39,7 +35,7 @@ export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onMa
 
   const template = templates?.find(t => t.key === picked)
   if (made) return <CreatedNotice made={made} setup={template?.setup ?? ''} onOpen={() => onOpen(made.agent)} />
-  if (template) return <SetupSheet key={template.key} template={template} scope={scope} runs={runs} workspace={workspace}
+  if (template) return <SetupSheet key={template.key} template={template} scope={scope}
     onBack={() => setPicked(null)}
     onRecheck={() => void load()}
     onCreated={result => {
@@ -50,10 +46,8 @@ export function TemplateGallery({ scope, runs, workspace, onClose, onBlank, onMa
 
   return <Flex direction="column" gap="28px" maxW="960px" w="100%" mx="auto" p="28px 32px 40px">
     <Flex align="flex-start" gap="12px">
-      <Box flex="1"><Flex align="center" gap="12px" wrap="wrap"><Text as="h1" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">New agent</Text>
-        <RunsBadge runs={runs} /></Flex>
-        <RunsDetail runs={runs} workspace={workspace} workspaceId={workspaceId} />
-        </Box>
+      <Box flex="1"><Text as="h1" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">New agent</Text>
+        <NoWorker workspaceId={workspaceId} /></Box>
       {onClose && <Button variant="ghost" aria-label="Close" onClick={onClose}><X size={16} /></Button>}
     </Flex>
     <BlankCard onPick={onBlank} />

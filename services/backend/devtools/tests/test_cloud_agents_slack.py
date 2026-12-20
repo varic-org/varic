@@ -241,7 +241,7 @@ class SlackAgentTests(SlackCase):
         from devtools.factories import attach_box, mkproject
         from devtools.models import ProjectCredential
 
-        other = mkproject(name='Q', owner=self.user, github_repo='o/q', execution_mode='cloud')
+        other = mkproject(name='Q', owner=self.user, github_repo='o/q')
         cred = ProjectCredential(project=other)
         cred.extra_provider_keys = {'openrouter': 'sk-or-test'}
         cred.save()

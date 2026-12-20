@@ -36,7 +36,6 @@ freezes those projects on an old rubric.
 from django.db import transaction
 
 from core.dblock import xact_lock
-from devtools import this_computer
 
 from .models import Skill
 
@@ -375,7 +374,7 @@ SKILL_SEED_LOCK_KEY = 6_000_001
 
 def _held(workspace, project):
     if workspace is not None:
-        return Skill.objects.filter(this_computer.scope_q(), workspace=workspace)
+        return Skill.objects.filter(workspace=workspace)
     # What `skills_for` reads for it -- its own, wherever 0022 filed them.
     return Skill.objects.filter(project=project)
 

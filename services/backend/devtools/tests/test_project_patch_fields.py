@@ -33,9 +33,7 @@ class APatchSavesOnlyWhatItChanged(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('pf', 'pf@test.com', 'pw')
         self.client.force_login(self.user)
-        self.project = mkproject(
-            owner=self.user, name='before', execution_mode='local', model_access='subscription'
-        )
+        self.project = mkproject(owner=self.user, name='before', model_access='subscription')
 
     def patch_while(self, body, meanwhile):
         """PATCH `body`, with `meanwhile()` committed by somebody else after this request

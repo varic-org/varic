@@ -67,7 +67,7 @@ def accept_workspace_invite(request, workspace_id: int):
         raise HttpError(404, 'No pending invitation.')
     m.status = WorkspaceMembership.Status.ACTIVE
     m.save(update_fields=['status', 'updated_at'])
-    request.session['active_workspace_id'] = m.workspace_id
+    api.open_workspace(request, m.workspace_id)
     return api._membership_out(m, m.workspace_id)
 
 
@@ -337,7 +337,7 @@ def accept_invitation(request, token: str):
         raise HttpError(404, 'That invitation is no longer valid.')  # lost a double submit
     except WorkspaceInvite.Refused as e:
         raise HttpError(409, str(e))
-    request.session['active_workspace_id'] = invite.workspace_id
+    api.open_workspace(request, invite.workspace_id)
     m.workspace = invite.workspace
     return api._membership_out(m, invite.workspace_id)
 

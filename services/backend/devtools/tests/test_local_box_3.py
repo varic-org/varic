@@ -116,7 +116,7 @@ class AfterARelaunch(_Create):
         self.assertEqual(running.completed_at, self.now)
 
     def test_a_project_that_does_not_run_here_keeps_its_lease(self):
-        hosted = mkproject(owner=self.local.owner, name='Hosted twin', execution_mode='local')
+        hosted = mkproject(owner=self.local.owner, name='Hosted twin')
         ticket, _run, job = self.held_job(hosted, 'S9-001')
         self.assertEqual(
             local_box.release_abandoned_work(self.now), {'jobs': 0, 'scans': 0, 'setups': 0}
@@ -146,7 +146,7 @@ class WhatIsNotBuiltHereYetSaysSo(_Create):
     def setUp(self):
         super().setUp()
         self.local = Project.objects.get(pk=self.create(repo_path=str(self.repo)).json()['id'])
-        self.twin = mkproject(owner=self.local.owner, name='Twin', execution_mode='local')
+        self.twin = mkproject(owner=self.local.owner, name='Twin')
 
     def test_what_needs_an_api_key_says_so_and_a_key_in_the_environment_pays_for_nothing(self):
         from ninja.errors import HttpError

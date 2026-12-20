@@ -95,9 +95,9 @@ test('the empty state fits the chat it is in: workspace or project, server or th
 test('the Done button is gone — ticks apply live, so a confirm button was decoration', () => {
   const src = read(PICKER)
   assert.doesNotMatch(src, />\s*Done\s*</, 'the popover still offers a Done button')
-  assert.equal((src.match(/onClick/g) ?? []).length, 3,
-    'the popover has grown a click target — it has exactly three: the Integrations door, '
-    + 'the select-all toggle, and Try again when the team server did not answer')
+  assert.equal((src.match(/onClick/g) ?? []).length, 2,
+    'the popover has grown a click target — it has exactly two: the Integrations door and '
+    + 'the select-all toggle')
 })
 
 test('a row stacks name over host, so it reads at a glance and the row has height', () => {

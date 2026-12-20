@@ -99,7 +99,5 @@ export interface UsedModel { id: string; last_used_at: string }
 
 export interface ProvidersView {
   scope: 'team' | 'just_me' | 'project' | ''
-  /** The desktop app: the hosted workspace whose team key this computer spends; null elsewhere. */
-  team_workspace?: { id: number; name: string } | null
   providers: ScopedProvider[]
 }

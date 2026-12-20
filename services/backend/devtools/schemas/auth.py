@@ -68,6 +68,8 @@ class SignupRequest(Schema):
     email: str
     password: str
     invite_token: str | None = None
+    # Names the workspace sign-up creates; ignored when an invite is redeemed.
+    workspace_name: str | None = None
 
 
 class SignupOut(Schema):

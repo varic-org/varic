@@ -102,8 +102,6 @@ export interface SessionListOptions {
 }
 
 export function renderSession(session: PanelSession, opts: SessionListOptions): string {
-  // Every sent row gets its ↗ — a LOCAL-plane build's too, since the web hand-off fires
-  // `varic://` at the desktop app and `linkFor` keys it by the cloud twin. PR ↗ likewise.
   const link = session.sent_at === '' ? null : linkFor(opts.appBase, session)
   const outcome = outcomeOf(session)
   const said = explain(session)

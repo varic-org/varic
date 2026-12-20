@@ -8,7 +8,6 @@ import { Box, Flex, Radio, Text } from '@varic/ui'
 import { devtoolsService } from '../../../services'
 import { extractError } from '../../../utils/apiError'
 import AIProviders from '../AIProviders'
-import { hasCloudAccount, useCloudAccount } from '../../../auth/useCloudAccount'
 import { lookupSteps } from '../../../utils/keyLookup'
 import { WorkspaceFallback } from '../../../components/ConnectProvider/WorkspaceFallback'
 import { useWorkspaceHolders } from '../../../components/ConnectProvider/holders'
@@ -21,7 +20,7 @@ type Source = 'workspace' | 'own'
 function choices(isLocal: boolean, ws: string): { value: Source; label: string; hint: string }[] {
   const team = ws ? `${ws}’s team keys` : 'the team’s keys'
   return [
-    { value: 'workspace', label: 'Use workspace AI', hint: isLocal ? `Your keys on this computer first, then ${team}.` : `${team[0].toUpperCase()}${team.slice(1)}.` },
+    { value: 'workspace', label: 'Use workspace AI', hint: isLocal ? 'Your keys on this computer.' : `${team[0].toUpperCase()}${team.slice(1)}.` },
     { value: 'own', label: 'Use different keys for this project', hint: isLocal
       ? 'Stored on this computer only. Only this project uses it. Never sent to the Varic server.'
       : 'Stored on the Varic server. Only this project uses it.' },
@@ -29,11 +28,8 @@ function choices(isLocal: boolean, ws: string): { value: Source; label: string; 
 }
 
 export function ProjectAISection({ projectId, isLocal, open }: { projectId: number; isLocal: boolean; open?: string }) {
-  const account = useCloudAccount()
-  const [projectWs, setProjectWs] = useState('')
-  // The team this project's work falls back to: in the app, the signed-in workspace (a local
-  // project's own row names the hidden local one); elsewhere, the project's own workspace.
-  const ws = hasCloudAccount() ? account?.workspace ?? '' : projectWs
+  // The workspace this project's work falls back to.
+  const [ws, setProjectWs] = useState('')
   const [source, setSource] = useState<Source | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

@@ -45,6 +45,9 @@ class WorkspaceMembership(TimestampedModel):
         blank=True,
         related_name='workspace_invites_sent',
     )
+    # When this person last opened the workspace: a new session (the app restarting, signing in
+    # again) opens the one opened last (`api._implicit_membership`).
+    last_active_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['workspace_id', 'created_at']

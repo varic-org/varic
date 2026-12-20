@@ -224,9 +224,7 @@ class OpenPullRequest(IssueToolsCase):
             agents_issues.tool(turn, 'open_pull_request', {'title': 'Fix', 'step': 'plan'})
 
     def test_with_a_project_its_repo(self):
-        project = mkproject(
-            name='P', owner=self.user, github_repo='acme/app', execution_mode='cloud'
-        )
+        project = mkproject(name='P', owner=self.user, github_repo='acme/app')
         plan = self.plan(_turn(self.agent(project_id=project.id)), {'title': 'x'})
         self.assertEqual(plan['repo'], 'acme/app')
 

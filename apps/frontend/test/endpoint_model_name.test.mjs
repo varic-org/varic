@@ -54,7 +54,6 @@ const { endpointService, sent } = await load(
   'endpointService.mjs',
   (src) => 'export const sent = []\n' + src
     .replace("import api from './axios'", HARNESS)
-    .replace("import { teamService } from './teamService'", 'const teamService = {}')
     .replace("from '../utils/runnerStatus'", "from './runnerStatus.mjs'")
     .replace(/^export \* from '\.\/endpointTypes'$/m, '')
     .replace(/^import type \{[\s\S]*?\} from '\.\/endpointTypes'$/m, ''),

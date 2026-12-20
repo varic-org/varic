@@ -47,16 +47,14 @@ class _Here(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw', is_staff=True)
         self.client.force_login(self.user)
-        self.local = mkproject(owner=self.user, name='Mine', execution_mode='local')
+        self.local = mkproject(owner=self.user, name='Mine')
         give_anthropic(self.local, validated=True)
         Project.objects.filter(pk=self.local.pk).update(model_access='api_key')
         self.local.refresh_from_db()
         self.here = local_box.attach(self.local, '/Users/me/code/mine')
         self.bearer = local_box.mint_local_token(self.here)
         self.here.refresh_from_db()
-        self.cloud = mkproject(
-            owner=self.user, name='Cloud', github_repo='o/cloud', execution_mode='cloud'
-        )
+        self.cloud = mkproject(owner=self.user, name='Cloud', github_repo='o/cloud')
         give_anthropic(self.cloud, validated=True)
         give_github(self.cloud, validated=True)
         self.server = attach_box(self.cloud, name='web-01', work_kinds=list(boxes.AUTO_KINDS))
@@ -76,9 +74,11 @@ class _Here(TestCase):
 @tag('desktop')
 @skipUnless(APP_TOKEN, 'desktop profile only: hosted has no VARIC_HOST_TOKEN')
 class TheAppMintsItsToken(_Here):
-    def mint(self, client=None, **headers):
+    def mint(self, client=None, live=(), **headers):
         headers = headers or {'HTTP_X_VARIC_HOST_TOKEN': APP_TOKEN}
-        return (client or self.client_class()).post(URL, **headers)
+        return (client or self.client_class()).post(
+            URL, {'live': list(live)}, 'application/json', **headers
+        )
 
     def test_one_row_per_box_with_a_token_that_opens_the_box_routes(self):
         res = self.mint()
@@ -105,6 +105,20 @@ class TheAppMintsItsToken(_Here):
         )
         self.assertEqual(late.status_code, 401)
         self.assertEqual(self.claim(second).status_code, 204)
+
+    def test_a_box_named_live_keeps_its_token_and_its_work_while_a_new_workspace_gets_one(self):
+        first = self.mint().json()[0]['token']
+        work = host_work.enqueue(self.local)
+        self.assertEqual(self.claim(first).json()['work_id'], work.id)
+        second = Workspace.objects.create(name='Second', slug='second')
+        (row,) = self.mint(live=[self.here.id]).json()
+        self.assertEqual(
+            row['box_id'], WorkerHost.objects.get(workspace=second, this_computer=True).id
+        )
+        work.refresh_from_db()
+        self.assertEqual(work.state, 'running')
+        self.assertEqual(self.claim(first).status_code, 204)
+        self.assertEqual(self.claim(row['token']).status_code, 204)
 
     def test_only_the_apps_own_token_opens_it_and_a_server_box_gets_no_row(self):
         for headers in (
@@ -227,7 +241,7 @@ class ACheckInChangesNothing(_Here):
 class ItTakesOnlyItsOwnSetup(_Here):
     def test_setup_for_its_own_project_and_nothing_of_anyone_elses(self):
         other = User.objects.create_user('other', 'other@example.com', 'pw')
-        foreign = mkproject(owner=other, name='Theirs', github_repo='o/t', execution_mode='cloud')
+        foreign = mkproject(owner=other, name='Theirs', github_repo='o/t')
         give_anthropic(foreign)
         attach_box(foreign, name='their-box')
         for project in (self.cloud, foreign):

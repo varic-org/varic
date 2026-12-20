@@ -12,7 +12,7 @@ from credentials_core.checks import readiness
 
 from . import local_box, providers
 from . import model_catalog_gen as catalog
-from .credresolve import PROJECT, TEAM, model_keys, resolved_keys, route_for, team_workspace
+from .credresolve import PROJECT, model_keys, resolved_keys
 
 LABELS = {p['id']: p['label'] for p in providers.REGISTRY}
 MODELS_TTL_S = 15 * 60
@@ -23,13 +23,13 @@ def _server(ctx, model: str) -> dict:
     `ANY_MODEL`, the first connected."""
     from .credresolve import server_for
 
-    return server_for(ctx.project, workspace=ctx.workspace, agent=ctx.agent, model=model or '')
+    return server_for(ctx.project, workspace=ctx.workspace, model=model or '')
 
 
 def _servers(ctx) -> list[dict]:
     from .credresolve import servers_for
 
-    return [s for s, _ in servers_for(ctx.project, workspace=ctx.workspace, agent=ctx.agent)]
+    return [s for s, _ in servers_for(ctx.project, workspace=ctx.workspace)]
 
 
 def _subscription(ctx) -> str:
@@ -54,8 +54,6 @@ def _whose(ctx, source: str) -> str:
     the workspace's key is its team's; on this computer it is just me."""
     if source == PROJECT:
         return 'This project'
-    if source == TEAM:
-        return f'{(team_workspace() or {}).get("name") or "The"} team'
     if local_box.on_this_computer():
         return 'Just me'
     return f'{ctx.workspace.name} team'
@@ -67,7 +65,7 @@ SIGN_IN = 'this computer’s sign-in'
 
 
 def available(ctx) -> list[dict]:
-    keys = resolved_keys(ctx.project, workspace=ctx.workspace, agent=ctx.agent)
+    keys = resolved_keys(ctx.project, workspace=ctx.workspace)
     signed_in = [
         p for p, login in (('anthropic', _subscription(ctx)), ('openai', _chatgpt(ctx))) if login
     ]
@@ -164,14 +162,8 @@ def for_box(ctx, provider: str, renew: bool = True, work=None, model: str = '') 
         return {'provider': provider, 'oauth': token}
     elif here and provider == 'openai' and (auth := _chatgpt(ctx, renew)):
         return {'provider': provider, 'codex_auth': auth}
-    elif (
-        key := model_keys(ctx.project, workspace=ctx.workspace, agent=ctx.agent).get(provider)
-        if provider
-        else ''
-    ):
-        # On the desktop the team pass is spent at the hosted proxy, never at the vendor.
-        base_url = route_for(provider, key)
-        given = {'provider': provider, 'key': key, **({'base_url': base_url} if base_url else {})}
+    elif key := model_keys(ctx.project, workspace=ctx.workspace).get(provider) if provider else '':
+        given = {'provider': provider, 'key': key}
     elif not here and (name := _sign_in(ctx, provider)):
         raise ValueError(SIGN_IN_HERE_ONLY.format(name=name))
     else:

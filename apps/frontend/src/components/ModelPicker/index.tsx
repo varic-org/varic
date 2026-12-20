@@ -32,11 +32,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Flex, Popover, PopoverContent, PopoverTrigger, Tooltip } from '@varic/ui'
 import type { CatalogModel } from './../modelCatalog'
-import { sourceKey } from '../../utils/keyLookup'
 import {
   INHERIT_KEY, armedEffort, blockedBy, connectionsLoading, contextLabel,
   defaultModel, effortLabel, hasThinkingToggle, ladderFor, modelKey, neutralOrder, nothingConnected, providerConnected, presetKey,
-  pickedEffort, providerLabel, rowFor, sendBlock, shadowed, OTHER_SERVER_RUNS,
+  pickedEffort, providerLabel, rowFor, sendBlock,
 } from './catalog'
 import type { Effort } from './catalog'
 import type { ModelPickerProps, PickerPreset } from './types'
@@ -142,11 +141,10 @@ export function ModelPicker({
   // the catalog leaf, where a test can run them.
   const isConnected = (p: string) =>
     p === 'endpoint' || !connectedProviders || connectedProviders.includes(p)
-  // Whose key or server pays for a row: per server for My model (the team's or mine), else per provider.
-  const sourceOf = (m: CatalogModel) => providerSources?.[sourceKey(m)] ?? providerSources?.[m.provider]
+  // Whose key pays for a row.
+  const sourceOf = (m: CatalogModel) => providerSources?.[m.provider]
   const blockedReason = (m: CatalogModel): string | null =>
     sourceOf(m)?.blocked ?? blockedBy(m, { connectedProviders, runnableRuntimes })
-    ?? (shadowed(models, m) ? OTHER_SERVER_RUNS : null)
   const ladderOf = (m: CatalogModel | undefined) => ladderFor(m, { hideThinking, effortRuntimes })
   // Asked, not answered yet: the list waits rather than flash rows it may have to disable.
   // A picker locked to a gateway has no rows to wait for: its one row is the whole list.
@@ -181,11 +179,11 @@ export function ModelPicker({
     q ? presets.filter(p => p.label.toLowerCase().includes(q)) : presets
   ), [presets, q])
   const groups = useMemo(() => {
-    // One group per provider -- and per server for My model, so the team's and mine each say whose.
+    // One group per provider.
     const out: { provider: string; key: string; label?: string; connected: boolean; rows: CatalogModel[] }[] = []
     for (const m of visibleModels) {
       const last = out[out.length - 1]
-      const key = sourceKey(m) ?? m.provider
+      const key = m.provider
       if (last && last.key === key) last.rows.push(m)
       else out.push({ provider: m.provider, key, label: sourceOf(m)?.label, connected: providerConnected(m.provider, connectedProviders), rows: [m] })
     }

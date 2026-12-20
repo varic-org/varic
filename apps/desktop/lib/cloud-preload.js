@@ -10,6 +10,6 @@
 const { contextBridge } = require('electron');
 
 contextBridge.exposeInMainWorld('varicCloudWindow', true);
-// The local pages this shell hands back from the hosted view (lib/cloudroutes.js `mixedList`):
-// an older shell has none, so the hosted page never offers a door it would not open.
-contextBridge.exposeInMainWorld('varicCloudHandsBack', Object.freeze(['slack-computer']));
+// The doors this shell takes from the team page: 'personal' is "This computer" (lib/cloudroutes.js
+// PERSONAL_PATH), 'menu' the workspace menu, which the shell draws. Doors, never a list: the team page is not told this computer's workspaces.
+contextBridge.exposeInMainWorld('varicCloudHandsBack', Object.freeze(['personal', 'menu']));

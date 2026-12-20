@@ -21,7 +21,6 @@ IMAGE_FILE = Path(__file__).with_name('agent.Dockerfile')
 LABEL = 'varic.agent'
 HOST = 'host.docker.internal'
 RELAY_HOST, RELAY_PORT = 'varic-proxy', 8080
-RELAYS = {True: ('varic-agents-net', 'varic-relay-net'), False: ('varic-agents', 'varic-relay')}
 HOME, WORK = '/agent/home', '/work/app'
 # A real host path: the container runtime resolves bind mounts on the host, so never a private /tmp.
 RUN_DIR = Path.home() / '.varic' / 'agents-run'
@@ -40,6 +39,14 @@ CLI_ENV = ('PATH', 'SYSTEMROOT', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA
 
 class Unavailable(RuntimeError):
     pass
+
+
+def relay_names(internet):
+    """(network, relay container) of this agent: one computer runs an agent per Local workspace,
+    each with its own `RUN_DIR`, and a relay reaches only the agent that started it."""
+    own = hashlib.sha256(str(RUN_DIR).encode()).hexdigest()[:10]
+    kind = '-net' if internet else ''
+    return f'varic-agents{kind}-{own}', f'varic-relay{kind}-{own}'
 
 
 def _run(argv, **kw):
@@ -237,7 +244,7 @@ def relay(rt, image_tag, internet):
 
 
 def _relay(rt, image_tag, internet):
-    network, name = RELAYS[internet]
+    network, name = relay_names(internet)
     if sys.platform == 'linux':
         proxy.unix_socket(str(RUN_DIR))
         up, generation = "'/run/varic/proxy.sock'", f'unix-{os.getpid()}'
@@ -452,14 +459,3 @@ def _host_or_raise(login, off, required, note):
         raise Unavailable(f'The ChatGPT sign-in is about to expire, and the sandbox cannot renew '
                           f'it: sign in again in AI providers, {off}.')  # fmt: skip
     note('Ran on this computer: the ChatGPT sign-in is about to expire, and codex renews it here.')
-
-
-def sweep():
-    rt = runtime()
-    if not rt:
-        return
-    ids = _run([rt.bin, 'ps', '-aq', '--filter', f'label={LABEL}'], capture_output=True, text=True)
-    for cid in (ids.stdout or '').split():
-        _run([rt.bin, 'rm', '-f', cid], capture_output=True, timeout=30)
-    for _, name in RELAYS.values():
-        _run([rt.bin, 'rm', '-f', name], capture_output=True, timeout=30)

@@ -220,8 +220,8 @@ test('Create makes the person’s harness on the model, every role on it, and cr
   assert.deepEqual([body.worker_model, body.review_model], [MODEL, MODEL])
   assert.deepEqual(body.agent_models, { sherlock: MODEL, bughunter: MODEL, architect: MODEL, auditor: MODEL })
   assert.equal(submitted.length, 1)
-  assert.equal(submitted[0][6], 'made', 'the create names the harness just made')
-  assert.equal(submitted[0][14], undefined, 'no server is stored: this is not My model')
+  assert.equal(submitted[0][5], 'made', 'the create names the harness just made')
+  assert.equal(submitted[0][13], undefined, 'no server is stored: this is not My model')
 })
 
 test('a retry finds the harness already made on that model, and makes no second one', async () => {
@@ -230,7 +230,7 @@ test('a retry finds the harness already made on that model, and makes no second 
   h.tree.setAiModel(MODEL); h.flush()
   h.tree.handleSubmit(); await h.settle()
   assert.deepEqual(calls.filter(c => c[0] === 'createHarness'), [])
-  assert.equal(submitted[0][6], 'kept')
+  assert.equal(submitted[0][5], 'kept')
 })
 
 test('the model chosen is an AI the draft holds: "Use this AI for" is asked, the workspace by default', async () => {
@@ -240,14 +240,14 @@ test('the model chosen is an AI the draft holds: "Use this AI for" is asked, the
   h.tree.setAiModel(MODEL); h.flush()
   assert.equal(h.tree.holdsAi, true)
   h.tree.handleSubmit(); await h.settle()
-  assert.deepEqual([submitted[0][15], submitted[0][16]], ['workspace', 9])
+  assert.deepEqual([submitted[0][14], submitted[0][15]], ['workspace', 9])
 })
 
 test('"This project only" keeps it on the project', async () => {
   const { h, submitted } = await wizard()
   h.tree.setAiModel(MODEL); h.tree.setAiScope('project'); h.flush()
   h.tree.handleSubmit(); await h.settle()
-  assert.deepEqual([submitted[0][15], submitted[0][16]], ['project', undefined])
+  assert.deepEqual([submitted[0][14], submitted[0][15]], ['project', undefined])
 })
 
 // ── 5. the whole workspace ────────────────────────────────────────────────────

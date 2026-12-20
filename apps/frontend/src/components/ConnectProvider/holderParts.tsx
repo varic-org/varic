@@ -93,7 +93,7 @@ export function removeAsk(def: ProviderDef, holder: Holder, what: Removing, ws: 
     return { title: `${act} this project’s ${thing}?`, then: 'The project then uses the workspace’s.', act }
   }
   if (holder.who === 'team') {
-    return { title: `${act} the ${thing} for everyone in ${ws}?`, then: 'Teammates and cloud agents stop using it.', act }
+    return { title: `${act} the ${thing} for everyone in ${ws}?`, then: 'Teammates and their agents stop using it.', act }
   }
   return { title: server ? 'Disconnect your model server?' : `Remove your ${thing} from this computer?`,
     then: teamHolds ? `Runs here will use the team ${server ? 'server' : 'key'} instead.` : 'Runs here stop using it.', act }

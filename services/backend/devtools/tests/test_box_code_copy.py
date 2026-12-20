@@ -48,9 +48,7 @@ class CopyTestCase(TestCase):
         self.client.force_login(self.user)
 
     def _project(self, **kw):
-        project = mkproject(
-            owner=self.user, name='acme', github_repo='o/acme', execution_mode='cloud', **kw
-        )
+        project = mkproject(owner=self.user, name='acme', github_repo='o/acme', **kw)
         give_anthropic(project)
         return project
 
@@ -80,7 +78,7 @@ class TestEveryWayAProjectGainsABoxCopiesTheCode(CopyTestCase):
     def test_a_new_cloud_project_s_box_is_sent_its_code(self):
         r = self.client.post(
             '/api/devtools/projects/',
-            data={'name': 'acme', 'github_repo': 'o/acme', 'execution_mode': 'cloud'},
+            data={'name': 'acme', 'github_repo': 'o/acme'},
             content_type='application/json',
         )
         self.assertEqual(r.status_code, 200, r.content)
@@ -132,7 +130,7 @@ class TestEveryWayAProjectGainsABoxCopiesTheCode(CopyTestCase):
         return theirs
 
     def test_a_project_with_no_repo_has_nothing_to_copy(self):
-        project = mkproject(owner=self.user, name='blank', github_repo='', execution_mode='cloud')
+        project = mkproject(owner=self.user, name='blank', github_repo='')
         attach_box(project, name='a')
         self.assertIsNone(box_move.ensure_code(project))
 

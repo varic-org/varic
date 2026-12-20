@@ -1,16 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Button, Flex, Text } from '@varic/ui'
+import { Text } from '@varic/ui'
 import { connectedProvidersFrom } from '../../../components/ModelPicker'
 import { useConnectProvider } from '../../../components/ConnectProvider'
-import type { ProviderConnect } from '../../../components/ConnectProvider'
-import { heldProviders, teamServerHeld } from '../../../components/ConnectProvider/held'
-import { withTeam, withTeamServer } from '../../../utils/keyLookup'
+import { heldProviders } from '../../../components/ConnectProvider/held'
 import { devtoolsService } from '../../../services'
 import type { Harness, HarnessInput, HarnessList, HarnessAgentKey } from '../../../services/devtoolsService'
 import type { Draft } from './harnessDefs'
 import { AGENTS, draftFromHarness, firstHeldModel, leadsWithNew, modelName, myModelHarness, offersMyModel, ownHarnessOn, testedServerModel } from './harnessDefs'
 import { harnessStore } from './harnessStore'
-import type { HarnessStore } from './harnessStore'
 import { LibraryView } from './HarnessLibrary'
 import { EditorView } from './HarnessEditor'
 import { extractError } from '../../../utils/apiError'
@@ -28,19 +25,13 @@ interface HarnessSectionProps {
   savedHarnessId: string | null
   onAssigned: (id: string, name: string) => void
   /** The TEAM's default: the built-ins and the workspace's team harnesses, and a new one is the
-   *  team's. `providers` (the desktop app, where the team's rows are the Varic server's): what
-   *  the team holds -- harnesses are judged against it, a connect inside the editor goes to
-   *  `onOpenProviders` (for everyone), and with nothing held the section says so instead of
-   *  listing. Absent (the hosted page): what this workspace holds is the team's. */
-  team?: { workspace: string; providers?: string[] }
-  /** Where the harnesses are read and written; this server's own by default (`harnessStore`). */
-  store?: HarnessStore
+   *  team's. */
+  team?: { workspace: string }
 }
 
-export default function HarnessSection({ projectId, workspaceId = null, assign, savedHarnessId, onAssigned, onOpenProviders, team, store: given }: HarnessSectionProps) {
+export default function HarnessSection({ projectId, workspaceId = null, assign, savedHarnessId, onAssigned, onOpenProviders, team }: HarnessSectionProps) {
   const teamMode = !!team
-  const viaShell = !!team?.providers
-  const store = useMemo(() => given ?? harnessStore(projectId, workspaceId, teamMode), [given, projectId, workspaceId, teamMode])
+  const store = useMemo(() => harnessStore(projectId, workspaceId, teamMode), [projectId, workspaceId, teamMode])
   const [view, setView] = useState<'library' | 'editor'>('library')
   const [data, setData] = useState<HarnessList | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -64,11 +55,7 @@ export default function HarnessSection({ projectId, workspaceId = null, assign, 
   // RUNNABLE_RUNTIMES + credential checks still backstop a wrong pick.
   const [connectedProviders, setConnectedProviders] = useState<string[] | undefined>(undefined)
 
-  // In the app the team runs on the TEAM's server alone: a model only this computer serves is no
-  // row of its harness.
-  const read = useCallback(() => store.list().then((d): HarnessList => (
-    viaShell ? { ...d, models: d.models.filter(m => m.provider !== 'endpoint' || m.source === 'team') } : d)), [store, viaShell])
-  const teamHeld = team?.providers ? team.providers.join(',') : null
+  const read = useCallback(() => store.list(), [store])
   useEffect(() => {
     let active = true
     setLoadError(false)
@@ -76,18 +63,14 @@ export default function HarnessSection({ projectId, workspaceId = null, assign, 
     // only when the list is asked for THIS workspace.
     const list = read()
     list.then(d => { if (active) setData(d) }).catch(() => { if (active) setLoadError(true) })
-    // What the scope holds, My model included (`heldProviders`), and what the team's keys and
-    // server cover here (its key sources): keys alone left those models greyed out.
-    const providers = teamHeld !== null ? Promise.resolve(teamHeld ? teamHeld.split(',') : []) : projectId !== null
+    // What the scope holds, My model included (`heldProviders`).
+    const providers = projectId !== null
       ? devtoolsService.getCredentialStatus(projectId).then(connectedProvidersFrom)
-      : workspaceId !== null
-        ? Promise.all([heldProviders(null, workspaceId), list, teamServerHeld(null)])
-          .then(([held, d, team]) => withTeam(held, withTeamServer(d.key_sources ?? {}, team)) ?? undefined)
-        : null
+      : workspaceId !== null ? heldProviders(null, workspaceId) : null
     providers?.then(p => { if (active) setConnectedProviders(p) })
       .catch(() => { /* stay undefined → unfiltered */ })
     return () => { active = false }
-  }, [projectId, workspaceId, teamHeld, read])
+  }, [projectId, workspaceId, read])
 
   // ONE connect flow for all five pickers in the editor. Its onConnected feeds the
   // refreshed status straight back into connectedProviders, so a provider connected
@@ -248,14 +231,6 @@ export default function HarnessSection({ projectId, workspaceId = null, assign, 
       .finally(() => setBusy(false))
   }, [served, data, harnesses, store, refresh, handlePick])
 
-  // In the app, a connect from the team's editor is a connect for EVERYONE (AI providers), never
-  // one on this computer: the editor closes onto it.
-  const forEveryone = useMemo<ProviderConnect | undefined>(() => {
-    if (!onOpenProviders) return undefined
-    const go = async () => { onOpenProviders(); return false }
-    return { canConnect: () => null, connect: go, connectAny: go, test: async () => {} }
-  }, [onOpenProviders])
-
   const handleCancelDraft = useCallback(() => {
     setDraft(null)
     setError(null)
@@ -269,14 +244,6 @@ export default function HarnessSection({ projectId, workspaceId = null, assign, 
       </Text>
     )
   }
-  if (team?.providers && team.providers.length === 0) {
-    return (
-      <Flex direction="column" align="flex-start" gap="12px">
-        <Text textStyle="bodySmall">Your team has no AI provider yet. Connect one for everyone first.</Text>
-        {onOpenProviders && <Button variant="solid" size="sm" onClick={onOpenProviders}>Connect a provider for everyone</Button>}
-      </Flex>
-    )
-  }
   if (data === null) return <Text textStyle="bodySmall" color="fg.muted">Loading…</Text>
 
   if (view === 'editor' && draft) {
@@ -286,8 +253,8 @@ export default function HarnessSection({ projectId, workspaceId = null, assign, 
           draft={draft}
           models={data.models}
           connectedProviders={connectedProviders}
-          connect={viaShell ? forEveryone : connect}
-          scope={projectId !== null ? { projectId } : workspaceId !== null ? { workspaceId, ...(viaShell && { team: team!.workspace }) } : undefined}
+          connect={connect}
+          scope={projectId !== null ? { projectId } : workspaceId !== null ? { workspaceId } : undefined}
           busy={busy}
           error={error}
           onChange={setDraft}
@@ -299,7 +266,7 @@ export default function HarnessSection({ projectId, workspaceId = null, assign, 
           onCancel={handleCancelDraft}
         />
         {/* Mounted alongside the editor — the only view with pickers in it. */}
-        {!viaShell && connect.dialog}
+        {connect.dialog}
       </>
     )
   }

@@ -31,8 +31,7 @@ from integrations.database import chat_tool as chat_db
 from integrations.hosted import hosted_for
 from llm_core.sources.facts import SPLIT
 
-from . import chat_sources, local_box, team_databases
-from .connection_scope import mode_of
+from . import chat_sources, local_box
 
 UNKNOWN = 'These are not sources of this agent’s {place}: {ids}. Pick from its connected sources.'
 SHAPE = 'Sources are {ids: null or a list of connection ids, change: a list of connection ids}.'
@@ -41,11 +40,9 @@ OFF = 'turned off in Integrations'
 HONEST = 'When a source can’t be asked, say which one and why, in its reason’s words.'
 
 
-def source_rows(project, workspace, agent=None) -> list[dict]:
-    """Its place's rows; on the desktop, the team's databases too, queried through its Varic
-    server (`team_databases`), Read only like every database. A local name wins a shared one."""
-    local = chat_sources.rows_of(project, workspace, consult_only=True)
-    return [*local, *team_databases.rows(local, project, agent)]
+def source_rows(project, workspace) -> list[dict]:
+    """Its place's rows."""
+    return chat_sources.rows_of(project, workspace, consult_only=True)
 
 
 def _database_ids(rows) -> set[str]:
@@ -56,7 +53,7 @@ def _database_ids(rows) -> set[str]:
 def rows(project, workspace) -> list[dict]:
     """The sources an agent there may tick: `{id, name, host, mark, problem, database}`, `problem`
     the reason the resolver gives for not offering it ('' when it would), `mark` its logo's id."""
-    mode, private_ok = mode_of(project), local_box.on_this_computer()
+    mode, private_ok = local_box.plane(), local_box.on_this_computer()
     marked = chat_sources.departed(source_rows(project, workspace))
     databases = _database_ids(marked)
     return [
@@ -105,18 +102,13 @@ def _stored(ids, change, have) -> dict:
     return {'ids': None if ids is None else sorted(ids & have), 'change': sorted(change & have)}
 
 
-def _there(agent, loaded) -> set[str]:
-    """The ids it may keep: `loaded`'s, and a team database it ticked while the team's list
-    can't be read (no live pass) -- unknown is not gone."""
-    ids = _setting(agent)[0] or set()
-    return {str(r['id']) for r in loaded} | team_databases.unknown(ids, agent.project, agent)
+def _there(loaded) -> set[str]:
+    return {str(r['id']) for r in loaded}
 
 
 def kept(agent) -> dict:
     """Its setting with every id that is not a source of its place (now) dropped."""
-    return _stored(
-        *_setting(agent), _there(agent, source_rows(agent.project, agent.workspace, agent))
-    )
+    return _stored(*_setting(agent), _there(source_rows(agent.project, agent.workspace)))
 
 
 def _ids(value) -> set[str]:
@@ -133,8 +125,8 @@ def validate(agent, value) -> dict:
         raise ValueError(SHAPE)
     ids, change = None if ids is None else _ids(ids), _ids(change)
     had, had_change = _setting(agent)
-    loaded = source_rows(agent.project, agent.workspace, agent)
-    there = _there(agent, loaded)
+    loaded = source_rows(agent.project, agent.workspace)
+    there = _there(loaded)
     new = {*(ids or ()), *change} - there - (had or set()) - had_change
     if new:
         place = 'project' if agent.project_id else 'workspace'
@@ -152,7 +144,7 @@ def listed(agent, rows=None) -> tuple[list, list]:
 def databases(agent, rows=None) -> list[dict]:
     """The databases it may query: every one when `ids` is None, else those ticked."""
     ids = _setting(agent)[0]
-    rows = source_rows(agent.project, agent.workspace, agent) if rows is None else rows
+    rows = source_rows(agent.project, agent.workspace) if rows is None else rows
     return [r for r in chat_db.databases(rows) if ids is None or str(r['id']) in ids]
 
 
@@ -180,7 +172,7 @@ def _access(agent, source) -> str:
 def brief(turn) -> str:
     """What the instructions say about its sources: '' with none ticked."""
     agent = turn.agent
-    rows = source_rows(agent.project, agent.workspace, agent)
+    rows = source_rows(agent.project, agent.workspace)
     sources, unreached = listed(agent, rows)
     unreached += _off(agent, rows)
     dbs = databases(agent, rows)
@@ -207,7 +199,7 @@ def brief(turn) -> str:
 def tool(turn, name, args) -> str:
     """`sources`: its sources and their access, nothing dialled or renewed."""
     agent = turn.agent
-    rows = source_rows(agent.project, agent.workspace, agent)
+    rows = source_rows(agent.project, agent.workspace)
     sources, unreached = listed(agent, rows)
     unreached += _off(agent, rows)
     dbs = databases(agent, rows)

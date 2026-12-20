@@ -65,17 +65,17 @@ test('the block is drawn in the chosen palette, Iris when none was picked', () =
   assert.match(page({ kind: 'older', palette: 'classic' }), /background:#FFFFFF;color:#151310/);
   const classicDark = page({ kind: 'older', dark: true, palette: 'classic' });
   assert.match(classicDark, /background:#0F1113;color:#E4E6E9/);
-  assert.match(classicDark, /button\.go\{background:#4A9470;color:#F4F5F6\}/);
+  assert.match(classicDark, /button\.go\{background:#3D7A58;color:#F4F5F6\}/);
 });
 
 test('the block, app too old: update and download, or change server', () => {
   const html = page({ kind: 'older' });
   assert.match(words(html), /Update Varic to use this server/);
   assert.match(words(html), /varic\.acme\.com needs Varic 0\.3\.0 or later\. This app is 0\.2\.47\. Download the new version, install it, then open Varic again\./);
-  assert.deepEqual(buttons(html), ['Download Varic', 'Change server…']);
+  assert.deepEqual(buttons(html), ['Download Varic', 'Change server…', 'Use this computer']);
   assert.match(words(html), /App 0\.2\.47 · Server 0\.3\.1 · https:\/\/varic\.acme\.com/);
   const none = page({ kind: 'older', canDownload: false });
-  assert.deepEqual(buttons(none), ['Check again', 'Change server…'], 'never a page with no way on');
+  assert.deepEqual(buttons(none), ['Check again', 'Change server…', 'Use this computer'], 'never a page with no way on');
   assert.match(words(none), /Ask whoever runs varic\.acme\.com where to get it\./);
 });
 
@@ -83,14 +83,14 @@ test('the block, app too new: download the app for the server\'s version, check 
   const html = page({ kind: 'newer', serverVersion: '0.2.47', appVersion: '0.3.0' });
   assert.match(words(html), /This app is newer than your server/);
   assert.match(words(html), /This app is Varic 0\.3\.0\. varic\.acme\.com is on 0\.2\.47\. Download the app for that version, or ask whoever runs varic\.acme\.com to update it\./);
-  assert.deepEqual(buttons(html), ['Download Varic 0.2', 'Check again', 'Change server…']);
+  assert.deepEqual(buttons(html), ['Download Varic 0.2', 'Check again', 'Change server…', 'Use this computer']);
   assert.match(html, /<button[^>]*autofocus[^>]*>Download Varic 0\.2/);
-  assert.deepEqual(buttons(page({ kind: 'newer', locked: true })), ['Download Varic 0.3', 'Check again']);
+  assert.deepEqual(buttons(page({ kind: 'newer', locked: true })), ['Download Varic 0.3', 'Check again', 'Use this computer']);
   // No feed to download from: the server is behind, and that is all the app can say.
   const none = page({ kind: 'newer', canDownload: false, serverVersion: '0.2.47', appVersion: '0.3.0' });
   assert.match(words(none), /Your server needs an update/);
   assert.match(words(none), /This app is Varic 0\.3\.0\. varic\.acme\.com is on 0\.2\.47, which is older\. Ask whoever runs varic\.acme\.com to update it, or use another server\./);
-  assert.deepEqual(buttons(none), ['Check again', 'Change server…']);
+  assert.deepEqual(buttons(none), ['Check again', 'Change server…', 'Use this computer']);
 });
 
 test('the block never names a kind of server: a server is its host', () => {
@@ -115,7 +115,7 @@ test('the block page: text only, a CSP, no bridge, asks only by ASK, primary fir
   assert.match(html, /<main>/);
   assert.ok(!html.includes('window.varic'));
   const targets = [...html.matchAll(/ask\('([a-z]+)'\)/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(targets)].sort(), ['download', 'open']);
+  assert.deepEqual([...new Set(targets)].sort(), ['download', 'open', 'personal']);
   assert.ok(html.includes(JSON.stringify(ASK)));
   assert.match(page({ kind: 'newer', canDownload: false }), /ask\('recheck'\)/);
   assert.match(page({ kind: 'newer', canDownload: false }), /b\.focus\(\)/, 'Check again keeps the focus once it answers');

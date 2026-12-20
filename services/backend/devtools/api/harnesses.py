@@ -29,7 +29,7 @@ from llm_core import endpoint_rows
 # module is only the tier/re-pointing logic, mirrored from the orchestrator and
 # pinned against it by test_harness_resolution_2.py.
 from .. import api
-from ..credresolve import TEAM, key_sources, servers_for, team_workspace
+from ..credresolve import key_sources, servers_for
 from ..harness import resolve as harness_resolve
 from ..harness import scope
 from ..model_catalog_gen import ENDPOINT_PREFIX
@@ -228,9 +228,8 @@ def _endpoint_models(request, project_id, workspace_id=None) -> list[ModelCatalo
     list the whole picker depends on. So the refusal degrades to "no server rows" — which
     cannot leak (a non-owner gets nothing) and breaks no existing caller.
     """
-    # The servers whose models it may pick, in the order they are tried (its own, its
-    # workspace's, the team's: `credresolve.servers_for`) -- a model only the team's serves
-    # runs there. With no project, a workspace's own (its AI Chat and agents), for its members.
+    # The servers whose models it may pick, in the order they are tried (its own, then its
+    # workspace's: `credresolve.servers_for`). With no project, a workspace's own (its AI Chat and agents), for its members.
     try:
         if project_id is not None:
             servers = servers_for(api.get_owned_project_or_404(request, project_id))
@@ -242,20 +241,15 @@ def _endpoint_models(request, project_id, workspace_id=None) -> list[ModelCatalo
             return []
     except HttpError:
         return []
-    # Each server's own rows, its own statuses: a model both list is a row under each (the
-    # team's tagged), so one that passed on the team's only is pickable there.
+    # Each server's own rows, its own statuses; the first server listing a model wins it.
     rows = []
-    for stored, whose in servers:
-        seen = {(r.id, r.source) for r in rows}
-        rows += [
-            r
-            for r in _server_rows(stored, 'team' if whose == TEAM else '')
-            if (r.id, r.source) not in seen
-        ]
+    for stored, _ in servers:
+        seen = {r.id for r in rows}
+        rows += [r for r in _server_rows(stored) if r.id not in seen]
     return rows
 
 
-def _server_rows(stored, source='') -> list[ModelCatalogEntryOut]:
+def _server_rows(stored) -> list[ModelCatalogEntryOut]:
     """One server's rows, its untested models blocked (D2)."""
     # FAIL CLOSED ON A SHAPE, not just on a failed decrypt. `ProjectCredential.endpoint`
     # guarantees `{}` when the blob cannot be decrypted or parsed, and it does that
@@ -276,9 +270,8 @@ def _server_rows(stored, source='') -> list[ModelCatalogEntryOut]:
             stored.get('models'),
             stored.get('embedding_models'),
             readiness.blocked(stored, stored.get('models')),
-            source,
-            readiness.thinking(stored),
-            readiness.windows(stored),
+            thinking_ids=readiness.thinking(stored),
+            windows=readiness.windows(stored),
         )
     ]
 
@@ -342,7 +335,6 @@ def list_harnesses(
             else harness_resolve.workspace_default(None, workspace) is not None
         ),
         key_sources=key_sources(project, workspace),
-        team_workspace=team_workspace(),
     )
 
 

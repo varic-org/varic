@@ -5,13 +5,13 @@ names are read as `api.<name>` - one address per helper, and never a by-value
 import, so a test that patches it on `devtools.api` reaches the real call site.
 """
 
+from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import branch_truth, decide, issue_keys, local_box, team_databases, team_github
+from .. import branch_truth, decide, issue_keys, local_box
 from ..credresolve import ai_source
 from ..models import Agent, WorkspaceMembership
 from ..schemas import ProjectOut, WorkspaceOut
-from ..team_pass import harness_rev
 
 
 def _email_verified(user) -> bool:
@@ -22,8 +22,33 @@ def _email_verified(user) -> bool:
     return True if ev is None else ev.is_verified
 
 
+def open_workspace(request, workspace_id: int) -> None:
+    """Make `workspace_id` the session's active workspace, and remember it for the next session."""
+    request.session['active_workspace_id'] = workspace_id
+    WorkspaceMembership.objects.filter(user=request.user, workspace_id=workspace_id).update(
+        last_active_at=timezone.now()
+    )
+
+
+def active_workspace(request):
+    """The workspace the caller has open, or None when they are in none. Every list of a
+    workspace's rows shows this one's alone, whichever kind it is."""
+    qs = WorkspaceMembership.objects.filter(
+        user=request.user, status=WorkspaceMembership.Status.ACTIVE
+    ).select_related('workspace')
+    active_id = request.session.get('active_workspace_id')
+    m = (qs.filter(workspace_id=active_id).first() if active_id else None) or _implicit_membership(
+        request.user
+    )
+    if m is None:
+        return None
+    request.session['active_workspace_id'] = m.workspace_id
+    return m.workspace
+
+
 def _implicit_membership(user):
-    """The ACTIVE membership a session with no active workspace stands in: the workspace you
+    """The ACTIVE membership a session with no active workspace stands in: the one last opened
+    (`open_workspace`); never opened, the workspace you
     were INVITED into, most recent first, else the first one joined -- never the oldest one
     you happen to be in (Decision 3). `invited_by` is written only by an accepted invite, so it
     is an exact discriminator. Both orderings carry workspace_id as a tiebreaker: order_by()
@@ -34,15 +59,15 @@ def _implicit_membership(user):
         user=user, status=WorkspaceMembership.Status.ACTIVE
     ).select_related('workspace')
     return (
-        qs.filter(invited_by__isnull=False).order_by('-created_at', '-workspace_id').first()
+        qs.filter(last_active_at__isnull=False).order_by('-last_active_at', '-workspace_id').first()
+        or qs.filter(invited_by__isnull=False).order_by('-created_at', '-workspace_id').first()
         or qs.order_by('created_at', 'workspace_id').first()
     )
 
 
-def _membership_out(m, active_id=None, github_revs=None, database_revs=None) -> 'WorkspaceOut':
-    """A list reads `active_members` as an annotation, and `github_revs` (`team_github.revs`)
-    and `database_revs` (`team_databases.revs`) for all its rows at once (`list_workspaces`);
-    one row counts and asks for itself."""
+def _membership_out(m, active_id=None) -> 'WorkspaceOut':
+    """A list reads `active_members` as an annotation (`list_workspaces`); one row counts
+    for itself."""
     count = getattr(m, 'active_members', None)
     if count is None:
         count = m.workspace.memberships.filter(status=WorkspaceMembership.Status.ACTIVE).count()
@@ -57,17 +82,6 @@ def _membership_out(m, active_id=None, github_revs=None, database_revs=None) -> 
         is_active=(m.workspace_id == active_id),
         harness_id=m.workspace.harness_id,
         harness_name=(m.workspace.harness.name if m.workspace.harness_id else None),
-        harness_rev=harness_rev(m.workspace.harness) if m.workspace.harness_id else '',
-        github_rev=(
-            team_github.rev(m.workspace)
-            if github_revs is None
-            else github_revs.get(m.workspace_id, '')
-        ),
-        databases_rev=(
-            team_databases.rev(m.workspace)
-            if database_revs is None
-            else database_revs.get(m.workspace_id, '')
-        ),
     )
 
 
@@ -134,7 +148,6 @@ def _project_out(project, user, admin_ws=None) -> ProjectOut:
         decision_options=decide.OPTIONS,
         ai_source=ai_source(project),
         folder=local_box.repo_path(project) if local_box.runs_here(project) else '',
-        execution_mode=project.execution_mode,
         model_access=project.model_access,
         agents=[a.name for a in sorted(project.agents.all(), key=lambda a: a.id)],
         card_agents=[

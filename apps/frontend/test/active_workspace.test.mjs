@@ -48,7 +48,7 @@ test('every workspace page asks the one resolver, not `is_active` alone', () => 
     '../src/pages/DevToolsPage/WorkspaceBoxes/index.tsx',
     '../src/pages/DevToolsPage/index.tsx',
     '../src/pages/DevToolsPage/TeamTab/index.tsx',
-    '../src/design-system/components/WorkspaceSwitcher.tsx',
+    '../src/components/WorkspaceSwitcher/index.tsx',
   ]) {
     const src = read(rel)
     assert.match(src, /pickActiveWorkspace\(/, rel)

@@ -5,7 +5,6 @@ only when asked (the trigger form's picker), and are kept JOINED_S.
 
 from __future__ import annotations
 
-from . import this_computer
 from .agents_slack import ANY, _client, _rows, problems_key
 from .models import AgentTrigger
 
@@ -42,7 +41,7 @@ def status(project=None, workspace=None, channels: bool = False, fresh: bool = F
     named = {}
     mine = {'agent__project': project} if project else {'agent__workspace': workspace}
     kinds = ['mention', 'match', 'router', 'watch']
-    for t in AgentTrigger.objects.filter(this_computer.scope_q('agent__'), **mine, kind__in=kinds):
+    for t in AgentTrigger.objects.filter(**mine, kind__in=kinds):
         if t.config.get('channel_id') and t.config['channel_id'] != ANY:
             named[t.config['channel_id']] = t.config.get('channel_name') or t.config['channel_id']
     joined = _joined(conn, fresh) if channels else {}

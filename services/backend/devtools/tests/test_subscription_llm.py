@@ -342,7 +342,7 @@ class Summaries(_OnTheSubscription):
 
 class WhoIsNotOnTheSubscription(_OnTheSubscription):
     def test_only_a_claude_model_of_a_subscription_project_that_runs_here(self):
-        twin = mkproject(owner=self.project.owner, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.project.owner, name='Twin')
         keyed = Project.objects.get(
             pk=self.create(name='Keyed', repo_path=str(self.repo), model_access='api_key').json()[
                 'id'
@@ -389,5 +389,5 @@ class WhoIsNotOnTheSubscription(_OnTheSubscription):
             step.startswith('This workflow step calls Claude with an Anthropic API key')
         )
         # Everywhere else each surface keeps its own sentence.
-        twin = mkproject(owner=self.project.owner, name='Twin', execution_mode='local')
+        twin = mkproject(owner=self.project.owner, name='Twin')
         self.assertEqual(local_box.needs_api_key(twin, 'This workflow step', 'old'), 'old')

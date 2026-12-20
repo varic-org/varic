@@ -1,11 +1,10 @@
 """The first connect chooses the harness: a provider or a server connected where that holder has
 no harness yet sets one, every role on what was just connected (owner ask 2026-10-23).
 
-Whose: a project's own connect sets the project's harness; a workspace's sets, on the desktop,
-MY harness for the hosted workspace this computer is on (`WorkspaceCredential.harness`), and on
-the Varic server the team's (`Workspace.harness`, which the team pass carries to every desktop)
--- a TEAM harness of that workspace, whichever member connected (`harness/scope.py`: a private
-one never runs every member's work). A harness someone set is never replaced, and removing what
+Whose: a project's own connect sets the project's harness; a workspace's sets the workspace's
+(`Workspace.harness`) -- a TEAM harness of that workspace, whichever member connected
+(`harness/scope.py`: a private one never runs every member's work); on this computer, which holds
+no team harness, the person's own. A harness someone set is never replaced, and removing what
 it runs on leaves it as is.
 
 What: a key or sign-in -> the provider's first model in the catalog's order (no vendor first);
@@ -25,8 +24,8 @@ import uuid
 from pathlib import Path
 from urllib.parse import quote
 
+from .. import local_box, providers
 from .. import model_catalog_gen as catalog
-from .. import providers
 from .resolve import AGENT_MODEL_PERSONAS
 
 HEADER = 'X-Varic-Harness-Set'
@@ -102,14 +101,8 @@ def _harness_on(model: str, name: str, **holder):
 
 def _holder(project, workspace):
     """The row whose harness this connect may set and its field, or (None, '') when it is set."""
-    from .. import this_computer
-    from ..models import WorkspaceCredential
-
     if project is not None:
         return (project, 'harness') if project.harness_id is None else (None, '')
-    if this_computer.desktop():
-        row = WorkspaceCredential.of(workspace, create=True)
-        return (row, 'harness') if row.harness_id is None else (None, '')
     return (workspace, 'harness') if workspace.harness_id is None else (None, '')
 
 
@@ -123,7 +116,8 @@ def after_connect(
     model, name = model_for(provider, endpoint, tested)
     if not model:
         return
-    holder = {'workspace': workspace} if row is workspace else {'owner': request.user}
+    team = row is workspace and not local_box.on_this_computer()
+    holder = {'workspace': workspace} if team else {'owner': request.user}
     harness = _harness_on(model, name, **holder)
     setattr(row, field, harness)
     row.save(update_fields=[field])

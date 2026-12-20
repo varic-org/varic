@@ -170,7 +170,6 @@ test('the server form words where its key is kept by scope', async () => {
   assert.equal(keyHome(7, true), 'for this project')
   assert.equal(keyHome({ workspaceId: 4 }, true), 'on this computer, for your work here')
   assert.equal(keyHome({ workspaceId: 4 }, false), 'on the Varic server for the team')
-  assert.equal(keyHome({ team: 9 }, true), 'on the Varic server for the team', 'the team’s server, typed in the app, is the team’s')
   // The dialog hands the form the sentence for ITS line's scope.
   const form = (await serverDialog({ who: 'project', server: 7, target: { scope: { projectId: 7 } } })).find(n => n.type?.name === 'ConnectForm')
   assert.equal(form.props.keyNote, 'for this project')

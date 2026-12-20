@@ -10,7 +10,7 @@ interface ProjectModalProps {
   // the not-a-git-repo error leaking to the background page). `void`/ok closes.
   onSubmit: (
     name: string, githubRepo: string, githubToken?: string, anthropicKey?: string,
-    rulebookEnabled?: boolean, executionMode?: string, harnessId?: string,
+    rulebookEnabled?: boolean, harnessId?: string,
     oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>,
     providerKeys?: Record<string, string>,
     // The GitHub grant THIS wizard session authorized, carried out to the post-create
@@ -37,24 +37,14 @@ interface ProjectModalProps {
   // is resolved server-side FROM THE PROJECT (`project_id`), and `link-repo` needs it too.
   // Its presence is still what says "this is an edit" — the field is required, not optional,
   // so a caller cannot open the edit panel without naming the project it edits.
-  //
-  // `hosted`: a cloud project edited from the desktop app's list. Its id is the HOSTED
-  // server's, so nothing here may ask this page's own backend about it — the panel is the
-  // name alone, and its repository is changed in the project's Integrations on that server.
-  initialValues?: { id: number; name: string; github_repo: string; hosted?: boolean }
-  /** The desktop app: a CLOUD project is created on the hosted side, so the wizard asks "How
-   *  it runs" first and Cloud leaves through this. Resolves '' when the hosted wizard took
-   *  over, else the sentence to show. Absent on the web, where every create is a cloud one. */
-  onCloud?: () => Promise<string>
+  initialValues?: { id: number; name: string; github_repo: string }
 }
-
-type ExecutionMode = 'local' | 'cloud'
 
 const GITHUB_REPO_REGEX = /^[\w.-]+\/[\w.-]+$/
 // HOST capability only: is the Electron preload bridge here (native folder picker,
-// pending-credential slots)? There a new project runs on this computer; anywhere else it
-// is a cloud project.
+// pending-credential slots)? There the workspace is personal and a new project is a folder on
+// this computer; anywhere else it is a team project with a repository.
 const hasDesktopBridge = typeof window !== 'undefined' && !!window.varic
 
-export type { ProjectModalProps, ExecutionMode }
+export type { ProjectModalProps }
 export { GITHUB_REPO_REGEX, hasDesktopBridge }

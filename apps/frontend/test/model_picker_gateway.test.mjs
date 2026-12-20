@@ -103,11 +103,9 @@ const row = (id, provider) => ({ id, name: id, provider, runtime: 'codex', capab
 const MODELS = [row('gpt-6-luna', 'openai')]
 const calls = []
 let KEY = { whose: 'team', tail: 'sk-or-…k4Tz', refused: false }
-// The desktop app: the hosted workspace whose team key this computer spends (null on the web).
-let TEAM_WS = null
 let LISTING = { models: LIST, source: 'live', fetched_at: 'now' }
 const api = { providersService: {
-  list: async scope => { calls.push(['list', scope]); return { scope: 'team', team_workspace: TEAM_WS, providers: [{ id: GW.id, label: NAME, methods: ['api_key'], connected: true, key: KEY }] } },
+  list: async scope => { calls.push(['list', scope]); return { scope: 'team', providers: [{ id: GW.id, label: NAME, methods: ['api_key'], connected: true, key: KEY }] } },
   used: async (p, scope) => { calls.push(['used', p, scope]); return [{ id: 'anthropic/claude-sonnet-4.5', last_used_at: 'now' }] },
   models: async p => { calls.push(['models', p]); return LISTING },
 } }
@@ -115,7 +113,8 @@ const workspaces = { devtoolsService: { listWorkspaces: async () => [{ id: 3, na
 // Whose key pays is read once per scope and kept a few seconds: each test here is its own moment.
 const reads = await load(`${PICKER}gatewayReads.ts`, { '../../services/providersService': api })
 beforeEach(() => reads.forgetProviders())
-const MODS = { './gatewayReads': reads, '../../services/providersService': api, '../../services/devtoolsService': workspaces,
+const HOST = { app: false }
+const MODS = { './gatewayReads': reads, '../../utils/runnerStatus': { isAppBackendHost: () => HOST.app }, '../../services/providersService': api, '../../services/devtoolsService': workspaces,
   '../../utils/activeWorkspace': await loadTs('../src/utils/activeWorkspace.ts') }
 const { ModelPicker } = await load(`${PICKER}index.tsx`, { '../../providers/registry': shown, ...MODS })
 const { ModelPicker: HiddenPicker } = await load(`${PICKER}index.tsx`, { '../../providers/registry': hidden, ...MODS })
@@ -203,32 +202,17 @@ test('the pane: who bills it and on whose key, then what the workspace used befo
   assert.equal(input.props['aria-activedescendant'], used[0].props.id)
 })
 
-test('in the desktop app the pane names the TEAM’s workspace for its key, and says the used list is this computer’s', async () => {
-  // This computer's own record of the workspace is "Acme" (`listWorkspaces`); the team is "test".
-  TEAM_WS = { id: 1, name: 'test' }
-  const was = KEY
-  KEY = { whose: 'team', tail: null, refused: false }
-  const h = picker()
-  await open(h)
-  gwRow(h.tree).props.onHover()
-  await h.settle()
-  const words = text(drawn(h.tree).tree)
-  assert.match(words, new RegExp(`Billed by ${NAME}, on test’s key`))
-  assert.match(words, /Models used on this computer in test\./)
-  assert.doesNotMatch(words, /Acme/)
-  // My own key there: "your own key", and the list is still this computer's, in the team's workspace.
-  KEY = { whose: 'mine', tail: 'sk-or-…k4Tz', refused: false }
-  reads.forgetProviders()
-  const mine = picker()
-  await open(mine)
-  gwRow(mine.tree).props.onHover()
-  await mine.settle()
-  assert.match(text(drawn(mine.tree).tree), new RegExp(`Billed by ${NAME}, on your own key ··k4Tz`))
-  assert.match(text(drawn(mine.tree).tree), /Models used on this computer in test\./)
-  const none = text(drawn(mine.tree, { data: { ...paneOf(mine.tree).props.data, used: [] } }).tree)
-  assert.match(none, /Models used on this computer in test are remembered here, so next time you just pick\./)
-  KEY = was
-  TEAM_WS = null
+test('in the desktop app the used list is this computer’s', async () => {
+  HOST.app = true
+  try {
+    const h = picker()
+    await open(h)
+    gwRow(h.tree).props.onHover()
+    await h.settle()
+    assert.match(text(drawn(h.tree).tree), /Models used on this computer in Acme\./)
+    const none = text(drawn(h.tree, { data: { ...paneOf(h.tree).props.data, used: [] } }).tree)
+    assert.match(none, /Models used on this computer in Acme are remembered here, so next time you just pick\./)
+  } finally { HOST.app = false }
 })
 
 test('typing lists up to six matches with context and price, says how many more, and Enter takes the first', async () => {

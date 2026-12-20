@@ -29,9 +29,6 @@ export interface HarnessModel {
       is made of by reading the catalog, instead of a second copy of the tier
       table here that rots the moment a model is added. */
   tier?: string
-  /** A My model row's server: 'team' for the team's (through Varic), '' for this computer's or
-      the project's own. */
-  source?: string
 }
 
 export interface Harness {

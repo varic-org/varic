@@ -393,7 +393,7 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
         from .. import provider_models
 
         worker = (job.run.harness_config or {}).get('worker_model')
-        provider_models.record_stored(job.project.workspace, worker, job.run.owner, job.project)
+        provider_models.record_stored(job.project.workspace, worker, job.run.owner)
 
     # Close the run-session once the drain's queue is empty (the last ticket finished).
     # Primary close point; next_job_v2 has a polling safety net.

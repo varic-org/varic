@@ -39,11 +39,10 @@ test('the chip: name and the server\'s version, offline, or the name alone', () 
   }
 })
 
-test('the chip is mounted in the title bar on desktop only, first in the right group', () => {
+test('the chip is mounted in the title bar on a team page in the app only, first in the right group', () => {
   const nav = readFileSync(join(here, '../src/design-system/components/Nav.tsx'), 'utf8')
-  // The app's own screens AND the ones it shows from the server (its cloud view: Settings,
-  // Skills), where the chip went missing.
-  assert.match(nav, /\{\(isDesktop \|\| isCloudWindowHost\(\)\) && <ServerChip \/>\}/)
+  // A personal workspace is on no server: the chip names the team page's.
+  assert.match(nav, /\{isCloudWindowHost\(\) && <ServerChip \/>\}/)
   assert.ok(nav.indexOf('<ServerChip />') < nav.indexOf('toggleDebug}'), 'left of the log toggle')
   const chip = readFileSync(join(here, '../src/components/ServerChip.tsx'), 'utf8')
   assert.match(chip, /<Tooltip label=\{server\.origin\}>/, 'the full origin on hover')

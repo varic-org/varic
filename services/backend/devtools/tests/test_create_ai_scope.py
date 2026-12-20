@@ -181,9 +181,8 @@ class AProviderWithNoBuiltInBuildsTheProject(_Scope):
         return res.json()
 
     def test_the_project_runs_on_the_typed_model_with_only_that_key(self):
-        from ..harness import resolve
+        from ..credresolve import held_providers
         from ..models import Project
-        from ..team_pass import harness_row
 
         made = self.harness()
         out = self.project_on(made['id'])
@@ -193,20 +192,18 @@ class AProviderWithNoBuiltInBuildsTheProject(_Scope):
             workspace_keys.out(self.user, self.ws)['keys'][0]['provider'], self.GATEWAY
         )
         self.assertEqual(len(workspace_keys.out(self.user, self.ws)['keys']), 1)
-        self.assertTrue(resolve.runnable(harness_row(project.harness), project))
+        self.assertIn(self.GATEWAY, held_providers(project))
 
     def test_without_the_key_the_same_harness_does_not_run(self):
-        from ..harness import resolve
+        from ..credresolve import held_providers
         from ..models import Project
-        from ..team_pass import harness_row
 
         project = Project.objects.get(pk=self.project_on(self.harness()['id'])['id'])
         workspace_keys.remove(self.user, self.ws, self.GATEWAY)
-        self.assertFalse(resolve.runnable(harness_row(project.harness), project))
+        self.assertNotIn(self.GATEWAY, held_providers(project))
 
     def test_for_the_whole_workspace_on_the_varic_server_it_is_a_team_harness(self):
-        from ..harness import resolve
-        from ..team_pass import harness_row
+        from ..credresolve import held_providers
 
         mine = self.harness()
         patch_ws = lambda hid: self.client.patch(  # noqa: E731
@@ -223,7 +220,7 @@ class AProviderWithNoBuiltInBuildsTheProject(_Scope):
         self.assertEqual(
             (self.ws.harness.workspace_id, self.ws.harness.owner_id), (self.ws.id, None)
         )
-        self.assertTrue(resolve.runnable(harness_row(self.ws.harness), None, self.ws))
+        self.assertIn(self.GATEWAY, held_providers(None, workspace=self.ws))
         # The project itself is on the person's own, on the same model.
         self.project_on(mine['id'])
 

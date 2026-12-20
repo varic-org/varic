@@ -117,8 +117,7 @@ export function useStreamActions({
             </Text>
             <Flex justify="flex-end" gap="8px">
               <Button variant="ghost" onClick={() => setDiscardOpen(false)} disabled={discardBusy}>Cancel</Button>
-              <Button onClick={confirmDiscard} disabled={discardBusy}
-                bg="danger.solid" color="fg.onAccent" _hover={{ bg: 'danger.solid', opacity: 0.9 }}>
+              <Button variant="danger" onClick={confirmDiscard} disabled={discardBusy}>
                 {discardBusy ? 'Discarding…' : 'Discard workstream'}
               </Button>
             </Flex>

@@ -252,7 +252,7 @@ test('choosing MongoDB opens its own card: Name, Connection string, Read only �
   assert.equal(cs.placeholder, 'mongodb+srv://user:password@cluster0.example.mongodb.net/')
   assert.deepEqual(cs.help.steps, [
     'Make a database user for Varic with the read role only.',
-    'A cloud project connects from Varic’s servers — add their address to your Atlas IP access list.',
+    'A team project connects from Varic’s servers — add their address to your Atlas IP access list.',
   ])
   assert.equal(cs.help.docsUrl, 'https://www.mongodb.com/docs/manual/reference/connection-string/')
   assert.equal(cs.help.docsLabel, 'MongoDB: connection strings')

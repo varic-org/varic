@@ -21,13 +21,13 @@ test('the page says the one rule the backend reads, and both run its vectors', (
   for (const [ids, shown] of RULE.collisions) assert.deepEqual(ids.map(i => S.shortNames(ids)[i]), shown)
 })
 
-test('two that shorten alike on one server show their full ids; another server’s do not count', () => {
+test('two server models that shorten alike show their full ids; a catalog name is its own', () => {
   const rows = S.withShortNames([
     { id: 'endpoint/a/Qwen3-8B-4bit', name: 'a/Qwen3-8B-4bit' },
-    { id: 'endpoint/b/Qwen3-8B-8bit', name: 'b/Qwen3-8B-8bit', source: 'team' },
+    { id: 'endpoint/b/Qwen3-8B-8bit', name: 'b/Qwen3-8B-8bit' },
     { id: 'gpt-x', name: 'GPT X' },
   ])
-  assert.deepEqual(rows.map(r => r.name), ['Qwen3-8B', 'Qwen3-8B', 'GPT X'], 'a catalog name is its own')
+  assert.deepEqual(rows.map(r => r.name), ['a/Qwen3-8B-4bit', 'b/Qwen3-8B-8bit', 'GPT X'])
   assert.deepEqual(rows.map(r => r.id), ['endpoint/a/Qwen3-8B-4bit', 'endpoint/b/Qwen3-8B-8bit', 'gpt-x'], 'ids untouched')
 })
 

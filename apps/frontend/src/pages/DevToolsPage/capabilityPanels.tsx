@@ -14,9 +14,7 @@ import Home from './Home'
 import WorkspaceBoxes from './WorkspaceBoxes'
 import WorkspaceSettings from './WorkspaceSettings'
 import TeamTab from './TeamTab'
-import HostedTab from './HostedTab'
-import { hostedTabPath } from './hostedTabs'
-import { hasCloudAccount } from '../../auth/useCloudAccount'
+import { isAppBackendHost } from '../../utils/runnerStatus'
 import type { ShellArgs } from './shellTypes'
 
 type PanelArgs = Pick<ShellArgs,
@@ -27,8 +25,8 @@ type PanelArgs = Pick<ShellArgs,
 function renderCapabilityPanel(a: PanelArgs) {
   const { capabilityTab: tab, projectId } = a
   const section = a.searchParams.get('section') ?? undefined
-  // In the desktop app the team's own pages are the Varic server's (hostedTabs.ts).
-  const hosted = hasCloudAccount() ? hostedTabPath(tab, section) : null
+  // A workspace on this computer has no team: no people, no workers to manage.
+  const team = !isAppBackendHost()
   return (
     <>
       {/* AI Chat, on both rails: the SAME chat element a room renders, with `streamId` null
@@ -45,15 +43,15 @@ function renderCapabilityPanel(a: PanelArgs) {
           </Flex>
         </Box>
       )}
-      {projectId === null && hosted ? <HostedTab key={hosted} path={hosted} /> : projectId === null ? (
+      {projectId === null ? (
         <>
           {/* Every agent the person can see: the list is not filtered by a project here. */}
           {tab === 'agents' && <AgentsLocalTab key={0} projectId={0} />}
           {tab === 'projects' && <ProjectsPage embedded />}
           {tab === 'skills' && <SkillsTab />}
           {tab === 'integrations' && <IntegrationsTab projectId={null} isLocal={a.isLocal} initialSection={section} />}
-          {tab === 'runner' && <WorkspaceBoxes />}
-          {tab === 'team' && <TeamTab />}
+          {tab === 'runner' && team && <WorkspaceBoxes />}
+          {tab === 'team' && team && <TeamTab />}
           {tab === 'settings' && (
             <WorkspaceSettings initialSection={section} />
           )}

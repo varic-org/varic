@@ -90,7 +90,6 @@ def _box_status(project) -> RunnerInstanceOut:
     )
 
 
-LOCAL_LABEL = 'Local execution — no cloud runner'
 NO_CONTROLS_LABEL = (
     "Your worker runs this project's tickets on its own, so there is nothing to retry, stop, "
     'start or restart here.'
@@ -128,22 +127,6 @@ def _here_status(project) -> RunnerInstanceOut:
 def _status(project) -> RunnerInstanceOut:
     if local_box.runs_here(project):
         return _here_status(project)
-    if project.execution_mode == project.ExecutionMode.LOCAL:
-        return RunnerInstanceOut(
-            state='pending',
-            up=False,
-            desired='absent',
-            desired_generation=0,
-            observed_generation=0,
-            systemd_active=False,
-            healthy=False,
-            last_status_at=None,
-            last_error='',
-            host='',
-            slug='',
-            max_attempts=0,
-            status_label=LOCAL_LABEL,
-        )
     return _box_status(project)
 
 

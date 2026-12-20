@@ -3,7 +3,6 @@ from django.db.models import Q
 
 from core.models import TimestampedModel
 
-from ... import this_computer
 from ..accounts.workspace_membership import WorkspaceMembership
 
 
@@ -12,10 +11,6 @@ class Project(TimestampedModel):
         LOW = 'low', 'Low'
         MEDIUM = 'medium', 'Medium'
         HIGH = 'high', 'High'
-
-    class ExecutionMode(models.TextChoices):
-        CLOUD = 'cloud', 'Cloud'
-        LOCAL = 'local', 'Local'
 
     class ModelAccess(models.TextChoices):
         API_KEY = 'api_key', 'API key'
@@ -55,8 +50,7 @@ class Project(TimestampedModel):
 
         `prefix` walks in from a related model, e.g. `access_q(user, 'project__')`
         for a row that points at a Project. Callers must `.distinct()` — the
-        membership join is multi-valued. On this computer a project of another hosted
-        workspace is out of reach, as if it did not exist (`this_computer`).
+        membership join is multi-valued.
         """
         return Q(
             **{
@@ -73,7 +67,7 @@ class Project(TimestampedModel):
                 # explicit guard; see next_job_v2 and runner_desired_state.
                 f'{prefix}deleted_at__isnull': True,
             }
-        ) & this_computer.scope_q(prefix)  # on this computer, the active workspace's alone
+        )
 
     # Provenance, not power. Kept because ~50 sites stamp child rows (tickets,
     # conversations, streams) with `owner=project.owner`;
@@ -129,20 +123,8 @@ class Project(TimestampedModel):
     box = models.ForeignKey(
         'WorkerHost', null=True, blank=True, on_delete=models.SET_NULL, related_name='projects'
     )
-    # Per-project control-plane / delivery host: cloud = poll backend + PR; local = on-device runner + local branch.
-    execution_mode = models.CharField(
-        max_length=10,
-        choices=ExecutionMode.choices,
-        default=ExecutionMode.CLOUD,
-    )
-    # Desktop only: the hosted workspace it belongs to (`this_computer`). NULL on hosted.
-    cloud_workspace_id = models.PositiveBigIntegerField(
-        null=True, blank=True, db_index=True, default=this_computer.tag
-    )
-    # How this project pays for Claude, on either plane: a metered API key or the owner's
-    # Claude subscription token. It IS `auth_mode` on the runner's credential fetch (C4).
-    # Rows that predate the column were backfilled with what the old derivation gave them
-    # (local -> subscription), and a create that names no choice still gets that.
+    # How this project pays for Claude: a metered API key or the owner's Claude subscription
+    # token (personal workspaces only). It IS `auth_mode` on the runner's credential fetch (C4).
     # `db_default`: the deploy migrates before the new code is up, and the code still
     # running then inserts rows without naming this column.
     model_access = models.CharField(
@@ -227,17 +209,7 @@ class Project(TimestampedModel):
     # the desktop orchestrator reads. Capped at 4 extra screens per extraction (D3).
 
     def effective_reasoningbank_mode(self) -> str:
-        """Single source of truth for the per-run ReasoningBank mode, mirrored by the runner.
-        A local-execution project's hosted twin is FORCED off: its lessons would persist to
-        the CLOUD backend, and local/sealed data-residency is unresolved. Where the project's
-        folder is on the machine this backend runs on (`local_box.runs_here`) they stay on
-        that machine, so the stored mode stands."""
-        from ... import local_box
-
-        local = self.execution_mode == self.ExecutionMode.LOCAL
-        if local and not local_box.runs_here(self):
-            # TODO(reasoningbank): local-resident lesson storage
-            return self.ReasoningBankMode.OFF
+        """Single source of truth for the per-run ReasoningBank mode, mirrored by the runner."""
         return self.reasoningbank_mode
 
     def __str__(self):

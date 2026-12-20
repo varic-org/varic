@@ -31,7 +31,6 @@ const api = { get: hit('get'), put: hit('put'), post: hit('post'), delete: hit('
 `
 const withRecorder = (src) => 'export const sent = []\n' + src
   .replace("import api from './axios'", HARNESS)
-  .replace("import { teamService } from './teamService'", 'const teamService = {}')
   .replace("from '../utils/runnerStatus'", "from './runnerStatus.mjs'")
   .replace(/^export \* from '\.\/\w+Types'$/m, '')
   .replace(/^import type \{[\s\S]*?\} from '\.\/\w+Types'$/m, '')
@@ -96,8 +95,8 @@ test('Settings › Site origins says one sentence there and mounts no bridge pan
   const tab = source('../src/pages/DevToolsPage/SettingsTab/index.tsx')
   const branch = tab.slice(tab.indexOf("section === 'siteorigins'\n"))
   assert.ok(branch.startsWith("section === 'siteorigins'\n          ? (isLocal\n"),
-    'a local project is decided first, before the origins pane is chosen')
-  const sentence = branch.indexOf('The browser extension works on cloud projects.')
+    'a personal workspace is decided first, before the origins pane is chosen')
+  const sentence = branch.indexOf('The browser extension works in cloud workspaces.')
   assert.ok(sentence !== -1 && sentence < branch.indexOf('<SiteOriginsSection'),
     'the sentence must be what that case renders, ahead of the pane with the controls')
   assert.equal(tab.includes('ExtensionBridgeSection'), false)

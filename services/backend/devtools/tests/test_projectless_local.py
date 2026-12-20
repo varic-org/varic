@@ -31,7 +31,12 @@ class ProjectlessHereTests(TestCase):
         self.agent = Agent.objects.create(workspace=self.ws, name='Solo', provider='anthropic')
 
     def mint(self):
-        r = self.client.post('/api/devtools/host/local-box/', HTTP_X_VARIC_HOST_TOKEN=APP_TOKEN)
+        r = self.client.post(
+            '/api/devtools/host/local-box/',
+            {},
+            'application/json',
+            HTTP_X_VARIC_HOST_TOKEN=APP_TOKEN,
+        )
         self.assertEqual(r.status_code, 200, r.content)
         return {row['box_id']: row['token'] for row in r.json()}
 

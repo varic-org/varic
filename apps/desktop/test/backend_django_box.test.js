@@ -1,5 +1,5 @@
-// The backend: the box agent the app starts beside the server (it runs setup for
-// the projects on this computer), and what add-project hands the server about how a project
+// The backend: the box agents the app starts beside the server (one per personal workspace:
+// its agents and setup), and what add-project hands the server about how a project
 // pays for Claude. The server is test/backend_django_kit.js's HTTP stand-in; where a child's
 // life matters, the REAL Supervisor runs over children that are only event emitters.
 const { test } = require('node:test');
@@ -23,6 +23,7 @@ const SERVICES = path.resolve(__dirname, '..', '..', '..', 'services');
 const BOX = 'POST /api/devtools/host/local-box/';
 const PROJECTS = 'GET /api/devtools/host/local-projects/';
 const ticks = () => new Promise((r) => setTimeout(r, 20));
+const until = async (met) => { while (!met()) await new Promise((r) => setImmediate(r)); };
 
 // The app's own environment at its worst: every secret a shell could export, and the app's
 // host token under the very name the box agent reads its own from.
@@ -40,12 +41,15 @@ async function withEnv(planted, fn) {
   }
 }
 
-function minting() {
+// The server's side of the ask: a new token for every box the app does not name as live.
+function minting(boxes = [9]) {
   const minted = [];
-  const route = (req) => {
+  const route = (req, { live }) => {
     if (req.headers['x-varic-host-token'] !== HOST_TOKEN) return [403, { detail: 'Forbidden' }];
-    minted.push(`vbh_BOX${minted.length + 1}`);
-    return [200, [{ box_id: 9, token: minted[minted.length - 1] }]];
+    return [200, boxes.filter((id) => !live.includes(id)).map((id) => {
+      minted.push(`vbh_BOX${minted.length + 1}`);
+      return { box_id: id, token: minted[minted.length - 1] };
+    })];
   };
   return { minted, route };
 }
@@ -80,12 +84,12 @@ test('afterStart starts the box agent with exactly the contract\'s argv and an e
     assert.deepEqual(Object.keys(spec.env).sort(), BOX_ALLOWED);
     assert.equal(spec.env.VARIC_URL, server.baseUrl);
     assert.equal(spec.env.VARIC_HOST_WORK_KINDS, 'setup,agents');
-    assert.equal(spec.env.VARIC_WORKSPACE_ROOT, path.join(ctx.appDir, 'box'));
+    assert.equal(spec.env.VARIC_WORKSPACE_ROOT, path.join(ctx.dataDir, 'box', '9'));
     assert.equal(spec.env.PYTHONPATH, SERVICES);
     // R743: one runtime store for every profile, never under APP_DIR; mise beside claude-cli,
     // and not on PATH.
     assert.equal(spec.env.VARIC_RUNTIME_STORE, children.runtimeStore({ HOME: '/home/someone' }));
-    assert.ok(!spec.env.VARIC_RUNTIME_STORE.startsWith(ctx.appDir));
+    assert.ok(!spec.env.VARIC_RUNTIME_STORE.startsWith(ctx.dataDir));
     assert.match(spec.env.VARIC_MISE_BIN, /[/\\]mise[/\\]mise(\.exe)?$/);
     assert.ok(!spec.env.PATH.split(path.delimiter).includes(path.dirname(spec.env.VARIC_MISE_BIN)));
     // The BOX token, under the name the server's env uses for the app's: never the app's.
@@ -133,7 +137,8 @@ test('no box route, or no box yet: the app starts, with no agent and one line in
   } finally { await none.server.close(); await old.server.close(); }
 });
 
-test('a live agent is never asked a second token; one that exited is replaced at the next start or project, with a new token, and never in a loop', async () => {
+test('a live agent is never given a second token; one that exits is replaced on its own, with a new token', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const { minted, route } = minting();
   const { ctx, server } = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: route });
   const { supervisor, agents } = realSupervisor();
@@ -146,21 +151,56 @@ test('a live agent is never asked a second token; one that exited is replaced at
     assert.equal(minted.length, 1, 'asking again would end the live agent\'s token');
     assert.equal(agents().length, 1);
 
-    // It dies by itself. Nothing restarts it: no second spawn, no second token.
     agents()[0].emit('exit', 1, null);
-    await ticks();
+    t.mock.timers.tick(999);
     assert.equal(supervisor.snapshot().runners['box:9'].status, 'exited');
-    assert.equal(agents().length, 1);
-    assert.equal(minted.length, 1);
-
-    // The next start (or the next project) replaces it, once, under a token of its own.
-    assert.equal(await children.ensureBox(ctx, 'python'), true);
-    assert.equal(agents().length, 2);
+    t.mock.timers.tick(1);
+    await until(() => agents().length === 2);
     assert.deepEqual(minted, ['vbh_BOX1', 'vbh_BOX2']);
     assert.equal(agents()[1].env.VARIC_HOST_TOKEN, 'vbh_BOX2');
     assert.equal(supervisor.snapshot().runners['box:9'].status, 'up');
     assert.deepEqual(Object.keys(supervisor.snapshot().runners), ['box:9'], 'one entry, not one per restart');
+
+    // Dying again at once waits twice as long.
+    agents()[1].emit('exit', 1, null);
+    t.mock.timers.tick(1999);
+    assert.equal(supervisor.snapshot().runners['box:9'].status, 'exited');
+    t.mock.timers.tick(1);
+    await until(() => agents().length === 3);
   } finally { await supervisor.stop(); await server.close(); }
+});
+
+test('a workspace created while the app is open gets its own agent, and the first keeps its own', async () => {
+  const boxes = [9];
+  const { minted, route } = minting(boxes);
+  const { ctx, server } = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: route });
+  const { supervisor, agents } = realSupervisor();
+  ctx.supervisor = supervisor;
+  try {
+    assert.deepEqual(await django.afterStart(ctx), { ok: true });
+    boxes.push(10);
+    assert.deepEqual(await Promise.all([django.ipc.workspaceCreated(ctx), django.ipc.workspaceCreated(ctx)]), [{ ok: true }, { ok: true }]);
+    assert.deepEqual(Object.keys(supervisor.snapshot().runners), ['box:9', 'box:10']);
+    assert.deepEqual(agents().map((a) => a.env.VARIC_HOST_TOKEN), minted);
+    assert.equal(agents().length, 2, 'one agent each');
+    assert.equal(agents()[0].killedWith, undefined);
+    assert.notEqual(agents()[0].env.VARIC_WORKSPACE_ROOT, agents()[1].env.VARIC_WORKSPACE_ROOT);
+    await supervisor.stop();
+    assert.deepEqual(agents().map((a) => a.killedWith), ['SIGTERM', 'SIGTERM']);
+    await ticks();
+    assert.equal(agents().length, 2, 'a stop is not a death');
+  } finally { await supervisor.stop(); await server.close(); }
+});
+
+test('a stop while the server is handing out tokens: no agent is started behind it', async () => {
+  const { supervisor, agents } = realSupervisor();
+  const { route } = minting();
+  const { ctx, server } = await started({ [BOX]: (...asked) => { supervisor.stop(); return route(...asked); } });
+  ctx.supervisor = supervisor;
+  try {
+    assert.equal(await children.ensureBox(ctx, 'python'), false);
+    assert.equal(agents().length, 0);
+  } finally { await server.close(); }
 });
 
 test('two starts at once ask for one token and start one agent', async () => {
@@ -221,7 +261,7 @@ test('add-project: how the project pays for Claude goes to the server, its key i
     const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, model_access: 'api_key', anthropic_key: ' sk-ant-PROJECT ' });
     assert.deepEqual(res, { ok: true, project: { id: 7, name: 'p' }, warning: undefined, warning_kind: undefined });
     const create = server.seen.find((r) => r.method === 'POST' && r.url === '/api/devtools/projects/');
-    assert.deepEqual(JSON.parse(create.body), { name: 'p', execution_mode: 'local', repo_path: repo, model_access: 'api_key' });
+    assert.deepEqual(JSON.parse(create.body), { name: 'p', repo_path: repo, model_access: 'api_key' });
     assert.deepEqual(JSON.parse(server.seen.find((r) => r.method === 'PUT').body), { anthropic_key: 'sk-ant-PROJECT' });
     assert.deepEqual(ctx.supervisor.added.map((a) => a.id), [7, 'box:9']);
     assert.equal(minted.length, 1);

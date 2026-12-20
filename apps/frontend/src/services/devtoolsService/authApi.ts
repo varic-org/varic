@@ -28,12 +28,13 @@ export const authApi = {
       .then(() => undefined),
   // Unauthenticated but still CSRF-gated, and a browser landing straight on /signup
   // has no token yet — seed one first, exactly like login.
-  signup: (email: string, password: string, inviteToken?: string): Promise<SignupResult> =>
+  signup: (email: string, password: string, inviteToken?: string, workspaceName?: string): Promise<SignupResult> =>
     seedCsrf()
       .then(() => api.post('/api/devtools/signup/', {
         email,
         password,
         ...(inviteToken ? { invite_token: inviteToken } : {}),
+        ...(workspaceName ? { workspace_name: workspaceName } : {}),
       }))
       .then(r => r.data as SignupResult),
   // Either half verifies: the code the user types or the token from the emailed

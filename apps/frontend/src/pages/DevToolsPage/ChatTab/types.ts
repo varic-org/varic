@@ -129,7 +129,7 @@ export interface MicProps {
   // composer swaps for a read-only strip, sends/extracts no-op, New Chat is disabled.
   // Defaults to false (General shares this element and must never lock).
   readOnly?: boolean
-  isLocal: boolean           // F12: attachments are local-only in v1 — hide the control for cloud projects (strict boolean from isLocalDesktopRunner)
+  isLocal: boolean           // F12: attachments are local-only in v1 — hide the control in a team workspace
   isRecording: boolean
   micError: string | null
   setMicError: (err: string | null) => void

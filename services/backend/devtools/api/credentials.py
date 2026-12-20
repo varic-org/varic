@@ -7,7 +7,6 @@ address per helper, and never a by-value import, so a test that patches it on
 `devtools.api` reaches the real call site.
 """
 
-from django.conf import settings
 from django.http import HttpResponse
 from ninja.errors import HttpError
 
@@ -22,7 +21,6 @@ from credentials_core import (
 from .. import api, app_env, box_move, providers, workspace_keys
 from ..credresolve import (
     SUBSCRIPTION_FIELD,
-    TEAM,
     WRITABLE,
     anthropic_key_for,
     clear_one_secret,
@@ -31,7 +29,6 @@ from ..credresolve import (
     own_keys,
     resolved_keys,
     subscription_token_for,
-    team_workspace,
     use_own_keys,
     write_secret,
 )
@@ -104,18 +101,11 @@ def get_credential_status(request, project_id: int):
 
 
 @router.get('/model-access/options/', response=ModelAccessOptionsOut)
-def model_access_options(request, execution_mode: str):
-    """Whether a NEW project of this kind could run on a Claude subscription, for the
+def model_access_options(request):
+    """Whether a NEW project in this workspace could run on a Claude subscription, for the
     create dialog: `GET credentials/`'s two capability fields before there is a project.
-    Says nothing else about this server.
-
-    `execution_mode` is the whole question. `cloud` is never; `local` is a project made
-    from a folder on this computer, which is what a local create is where this backend
-    reads folders (the in-process box transport)."""
-    if execution_mode not in Project.ExecutionMode.values:
-        raise HttpError(400, f'Invalid execution_mode: {execution_mode}')
-    here = execution_mode == Project.ExecutionMode.LOCAL and settings.BOX_RPC_TRANSPORT == 'inproc'
-    reason = core_credentials._subscription_unavailable(execution_mode, here)
+    A personal create attaches a folder on this computer; a team one never can."""
+    reason = core_credentials._subscription_unavailable(True)
     return ModelAccessOptionsOut(
         subscription_available=not reason, subscription_unavailable_reason=reason
     )
@@ -244,10 +234,6 @@ def check_credential(request, project_id: int, data: CredentialCheckIn):
     key, whose = resolved_keys(project).get(vendor, ('', ''))
     if not key:
         raise HttpError(404, f'This project holds no {vendor} key.')
-    if whose == TEAM:
-        # The pass is not a key, and a vendor must never see it: the team checks its own key.
-        team = (team_workspace() or {}).get('name', 'the')
-        raise HttpError(409, f"This project uses {team}'s team key through Varic.")
     # The instance the status below reads (the reverse one-to-one is cached on `project`),
     # not a second copy of the row — a fresh `get_or_create` here answered with the old stamp.
     cred = getattr(project, 'credential', None) or ProjectCredential.objects.create(project=project)

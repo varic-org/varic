@@ -93,7 +93,7 @@ test.describe('Models server', () => {
       const mine = providers.getByRole('region', { name: 'My model' })
       await chat.finishConnect('workspace', await chat.openConnect(mine))
       await expect(providers).toHaveCount(0, { timeout: 15_000 })
-      await expect(pg.getByRole('status').filter({ hasText: NOTHING_CONNECTED })).toHaveCount(0)
+      await expect(chat.transcript.getByText(NOTHING_CONNECTED)).toHaveCount(0)
       await expect(chat.trigger('fake-model from My model')).toBeVisible()
       await chat.send(`reply with pong [[stub:pong]] ${u}`)
       await chat.answers(1)

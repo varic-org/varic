@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import logging
 import re
-from contextlib import nullcontext
 
 import httpx
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from . import providers, this_computer
+from . import providers
 from .model_catalog_gen import NAMESPACE_ID, typed
 from .models import WorkspaceModelUse
 
@@ -127,27 +126,20 @@ def context(model_id: str) -> int | None:
 
 
 def _uses(workspace, provider: str):
-    return WorkspaceModelUse.objects.filter(
-        this_computer.scope_q(), workspace=workspace, provider=provider
-    )
+    return WorkspaceModelUse.objects.filter(workspace=workspace, provider=provider)
 
 
-def record_use(workspace, provider: str, model: str, user=None, owner=None) -> None:
+def record_use(workspace, provider: str, model: str, user=None) -> None:
     """Work on `model` (the provider's own id) SUCCEEDED in `workspace`: remember it, newest
     `USED_KEPT` a provider. Work with nobody's name (an agent step) keeps the person who used
     it last. Nothing for a provider the catalog lists or an id that cannot be stored, and never
-    an error: the run it follows has already succeeded.
-
-    `owner` is the project or agent the work ran for: on this computer the row is its hosted
-    workspace's, whichever one the page shows. None for work the page itself sent (chat)."""
+    an error: the run it follows has already succeeded."""
     try:
         if workspace is None or not live(provider) or not valid(provider, model):
             return
-        acting = this_computer.acting_for(owner) if owner is not None else nullcontext()
-        with acting, transaction.atomic():
+        with transaction.atomic():
             WorkspaceModelUse.objects.update_or_create(
                 workspace=workspace,
-                cloud_workspace_id=this_computer.tag(),
                 provider=provider,
                 model=model,
                 defaults={
@@ -162,11 +154,11 @@ def record_use(workspace, provider: str, model: str, user=None, owner=None) -> N
         log.exception('could not record a used model for workspace %s', getattr(workspace, 'pk', None))  # fmt: skip
 
 
-def record_stored(workspace, model_id: str, user=None, owner=None) -> None:
+def record_stored(workspace, model_id: str, user=None) -> None:
     """`record_use` for a STORED id (`<provider>/<vendor>/<model>`), as a run carries it."""
     found = typed(model_id) if isinstance(model_id, str) else None
     if found:
-        record_use(workspace, *found, user, owner)
+        record_use(workspace, *found, user)
 
 
 def used(workspace, provider: str) -> list[dict]:

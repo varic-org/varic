@@ -8,9 +8,7 @@ import { pageHandle } from '../../../components/SlackConnect/useSlack'
 import { triggerLabel } from './triggerPresentation'
 import { proactiveLabel } from './proactiveSchedule'
 import { SCHEDULED_CHECK } from './threadParts'
-import { outcomeLine } from './homeRows'
 import { NEEDS_APPROVAL } from './runRows'
-import type { TeamAgent } from './AgentList'
 
 const MINUTE = 60_000
 
@@ -71,11 +69,4 @@ function RailRow({ agent, selected, line, onClick }: { agent: Lived; selected: b
 
 export function AgentRailRow({ agent, triggers, selected, onSelect }: AgentRailRowProps) {
   return <RailRow agent={agent} selected={selected} line={startsWhen(agent, triggers, pageHandle())} onClick={() => onSelect(agent.id)} />
-}
-
-/** A team agent on the app's rail (read through the shell): its state and how its last run went;
- *  it opens on the Varic server. */
-export function TeamRailRow({ agent, onOpen }: { agent: TeamAgent; onOpen: () => void }) {
-  const lived = { name: agent.name, working: agent.working ?? 0, waiting: agent.waiting, last_turn: agent.last_turn ?? null }
-  return <RailRow agent={lived} selected={false} line={outcomeLine(lived)} onClick={onOpen} />
 }

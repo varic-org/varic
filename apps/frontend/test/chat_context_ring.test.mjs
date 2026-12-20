@@ -231,8 +231,7 @@ test('opening another chat clears the last one’s context at once', async () =>
   const noop = () => {}
   const { useConversationActions } = await load(`${CHAT}conversationActions.ts`, {
     '../../../services': { devtoolsService: { getConversationMessages: () => new Promise(() => {}) }, isWorkspaceScope: () => false },
-    '../../../services/devtoolsService': { isWorkspaceScope: () => false },
-    './cloudSync': { hostedId: () => null }, './useCloudSync': {},
+    '../../../services/devtoolsService': { isWorkspaceScope: () => false, scopeKey: s => `p${s.projectId}` },
   })
   let stats = { tokens: 5, input: 3, output: 2, cost: 0, context: ctx() }
   const props = { scope: { projectId: 3 }, streamId: null, readOnly: false, conversations: [], conversationId: 'c1',
@@ -242,25 +241,6 @@ test('opening another chat clears the last one’s context at once', async () =>
   const h = mount(useConversationActions, props)
   h.tree.loadConversation('c2')
   assert.equal(stats.context, null)
-})
-
-test('a teammate’s hosted chat, or one being taken in, also clears the last one’s context', async () => {
-  const noop = () => {}
-  const { useConversationActions } = await load(`${CHAT}conversationActions.ts`, {
-    '../../../services': { devtoolsService: { getConversationMessages: () => new Promise(() => {}) } },
-    '../../../services/devtoolsService': { isWorkspaceScope: () => true },
-    './cloudSync': { hostedId: id => (id.startsWith('h') ? id : null) },
-    './useCloudSync': { readHosted: () => new Promise(() => {}), importHosted: () => new Promise(() => {}) },
-  })
-  for (const mine of [false, true]) {
-    let stats = { tokens: 5, input: 3, output: 2, cost: 0, context: ctx() }
-    const props = { scope: { workspaceId: 9 }, streamId: null, readOnly: false, conversations: [{ id: 'h1', model: 'm', mine }],
-      conversationId: 'c1', getBuffer: noop, rePin: noop, provisionalKeyRef: { current: null }, setConversationId: noop,
-      setMessages: noop, setMessagesLoading: noop, setLoadError: noop, setSelectedModel: noop, newChatToken: 0,
-      openFreshChat: false, refreshConversations: noop, setConvStats: up => { stats = typeof up === 'function' ? up(stats) : up } }
-    mount(useConversationActions, props).tree.handleSelectConversation('h1')
-    assert.equal(stats.context, null, mine ? 'taken in' : 'read where it is')
-  }
 })
 
 test('the reload after Compress now keeps its result on the ring until the transcript’s own lands', async () => {

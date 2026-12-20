@@ -18,7 +18,7 @@ export function TriggerConnections({ scope }: { scope: SlackScope }) {
       <Flex align="center" gap="12px" px="16px" py="14px">
         <VendorMark id="slack" tone="brand" />
         <Box flex="1" minW="0"><Text as="h2" id="agents-slack" textStyle="h4">Slack</Text>
-          <Text textStyle="caption" color="fg.muted">{k.shown.length > 1 ? 'Cloud agents and This computer agents each use their own connection.' : KINDS[k.shown[0].kind].usedBy}</Text></Box>
+          <Text textStyle="caption" color="fg.muted">{k.shown.length > 1 ? 'Your team’s agents and this computer’s agents each use their own connection.' : KINDS[k.shown[0].kind].usedBy}</Text></Box>
         <Button size="sm" variant={any ? 'outline' : 'solid'} onClick={() => navigate(integrationsPath(k.shown.find(x => x.manage)!.kind))}>
           Manage in Integrations</Button>
       </Flex>

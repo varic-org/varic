@@ -440,7 +440,7 @@ class DraftTurnTests(DraftCase):
 
     def test_another_tenants_agent_project_or_workspace_is_a_404(self):
         stranger = User.objects.create_user('stranger', 's@t.com', 'pw')
-        theirs = mkproject(name='Q', owner=stranger, github_repo='x/y', execution_mode='cloud')
+        theirs = mkproject(name='Q', owner=stranger, github_repo='x/y')
         r, _ = self.ask('', {'project_id': theirs.id})
         self.assertEqual(r.status_code, 404)
         r, _ = self.ask('', {'workspace_id': theirs.workspace_id})

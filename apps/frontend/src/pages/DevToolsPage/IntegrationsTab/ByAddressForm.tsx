@@ -23,7 +23,7 @@ import { addressProblem, addressWarning, probesBeforeSave } from './byAddress'
 import { presetHeaders, reachProblem, takesToken, tokenHelp, tokenProblem } from './browse'
 
 export interface ByAddressFormProps {
-  /** `Project.execution_mode === 'local'` — whether this project's RUNS happen on this
+  /** A personal workspace (`isAppBackendHost()`) — whether this project's RUNS happen on this
    *  machine. Not the tab's `isLocal`, which also demands the Electron bridge; see
    *  `addressWarning`. On this machine a `localhost` address is the normal case; in the cloud
    *  it is unreachable. */

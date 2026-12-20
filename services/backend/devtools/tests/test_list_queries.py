@@ -66,7 +66,6 @@ class ConversationListTest(TestCase):
         self.assertEqual(row['preview'], 'q' * 80 + '…')
         self.assertEqual(row['last_agent_snippet'], 'a' * 120 + '…')
         self.assertEqual(row['message_count'], 4)
-        self.assertFalse(row['unsynced'])
 
     def test_an_empty_chat_reads_as_one(self):
         self.chat(0)

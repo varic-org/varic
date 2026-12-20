@@ -53,7 +53,6 @@ class AFolderIsAskedAboutWhatIsCheckedOut(TestCase):
         self.project = mkproject(
             owner=self.user,
             name='Mine',
-            execution_mode='local',
             model_access='subscription',
             branch_from='',
             branch_confirmed_at=None,

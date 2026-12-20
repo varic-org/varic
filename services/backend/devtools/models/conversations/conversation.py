@@ -4,8 +4,6 @@ from django.db import models
 
 from core.models import TimestampedModel
 
-from ... import this_computer
-
 
 class DevToolsConversation(TimestampedModel):
     class Visibility(models.TextChoices):
@@ -68,31 +66,11 @@ class DevToolsConversation(TimestampedModel):
     # exactly those connection ids. A `default=list` could not tell "all" from "none".
     sources = models.JSONField(null=True, blank=True, default=None)
 
-    # The desktop's landing chats synced to hosted (`chat_sync`). `client_id`: the id the
-    # author's computer gave it at birth, unique per author. `cloud_id`: its hosted copy,
-    # desktop only. `synced`: hosted holds its title and pin; a rename or pin here clears it.
-    client_id = models.UUIDField(null=True, blank=True, db_index=True, default=uuid.uuid4)
-    cloud_id = models.UUIDField(null=True, blank=True)
-    synced = models.BooleanField(default=False)
-    # Desktop only: the hosted workspace it belongs to and is synced under (`this_computer`).
-    cloud_workspace_id = models.PositiveBigIntegerField(
-        null=True, blank=True, db_index=True, default=this_computer.tag
-    )
-    # Deleted here, and hosted not told yet: kept until it is.
-    pending_delete = models.BooleanField(default=False)
-
     class Meta:
         ordering = ['-created_at']
         verbose_name_plural = 'conversations'
         indexes = [
             models.Index(fields=['workspace', 'owner', '-created_at'], name='conv_ws_owner_created')
-        ]
-        constraints = [
-            models.UniqueConstraint(
-                fields=['owner', 'client_id'],
-                condition=models.Q(client_id__isnull=False),
-                name='conv_owner_client_id',
-            )
         ]
 
     def __str__(self):

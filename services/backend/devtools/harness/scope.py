@@ -3,8 +3,7 @@ private one is its owner's alone; a TEAM harness is its workspace's -- every act
 it, changes it and may make it the team's default (the rule the team's AI keys follow); a
 private one is never the team's default, whoever asks.
 
-Team harnesses live on the Varic server alone: the desktop profile makes none (`team_home`), so
-there is never a second home; its work reads the team's default off the pass.
+Team harnesses live on the Varic server alone: the desktop profile makes none (`team_home`).
 """
 
 from django.db.models import Q
@@ -59,8 +58,7 @@ def changeable(user, harness_id: str, workspace_id=None) -> DevToolsHarness:
 
 def team_default(workspace, harness_id: str, user) -> DevToolsHarness:
     """The harness `workspace` may run everyone's work on: a built-in or one of its own team's.
-    On the desktop profile the workspace row is this computer's alone -- the team's default is
-    the Varic server's, read off the pass -- so the one person here may name their own."""
+    On the desktop profile a workspace is one person's, so that person may name their own."""
     allowed = Q(is_builtin=True) | Q(workspace=workspace)
     if local_box.on_this_computer():
         allowed |= Q(owner=user)

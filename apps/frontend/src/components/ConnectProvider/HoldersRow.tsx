@@ -96,7 +96,7 @@ export function HoldersRow({ def, methods, holders, workspace, open: openAsked, 
       .catch(e => setError(extractError(e, 'That didn’t change. Try again.'))).finally(() => setBusy(false))
   }
 
-  const how = [server ? def.methods[0]?.blurb : def.methods.map(m => m.label).join(' or '), any && usedBy && `Used by ${usedBy}`, note]
+  const how = [server ? def.methods[0]?.blurb : def.methods.filter(m => methods.includes(m.kind)).map(m => m.label).join(' or '), any && usedBy && `Used by ${usedBy}`, note]
     .filter(Boolean).join(' · ')
   const why = (h: Holder) => h.locked || (h.target.canEdit ? '' : h.who === 'team'
     ? `Only active members of ${workspace} can change team keys.`

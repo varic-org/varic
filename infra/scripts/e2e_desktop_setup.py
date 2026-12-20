@@ -142,8 +142,8 @@ def mint(origin, host_token):
     """What the app asks before it starts its box agent."""
     req = urllib.request.Request(
         origin + '/api/devtools/host/local-box/',
-        data=b'',
-        headers={'X-Varic-Host-Token': host_token},
+        data=b'{}',
+        headers={'X-Varic-Host-Token': host_token, 'Content-Type': 'application/json'},
         method='POST',
     )
     try:

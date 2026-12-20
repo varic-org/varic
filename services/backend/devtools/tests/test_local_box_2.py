@@ -17,6 +17,7 @@ from django.test import override_settings, tag
 from django.utils import timezone
 
 from .. import box_move, boxes, host_work, local_box
+from ..factories import mkproject
 from ..models import HostWork, Project, RunnerToken, WorkerHost
 from ..tasks import purge_deleted_projects
 from .test_box_inproc import _git
@@ -94,12 +95,13 @@ class DeletingALocalProject(_Create):
 
     def test_a_server_in_the_same_workspace_still_gets_its_purge_and_this_computer_none(self):
         server = boxes.create_box(self.local.workspace)
-        cloud = Project.objects.get(
-            pk=self.create(
-                name='Cloud', execution_mode='cloud', github_repo='https://github.com/o/r'
-            ).json()['id']
+        cloud = mkproject(
+            name='Cloud',
+            owner=self.local.owner,
+            workspace=self.local.workspace,
+            github_repo='https://github.com/o/r',
         )
-        self.assertEqual(cloud.box_id, server.id)
+        boxes.set_project_box(cloud, server)
         HostWork.objects.filter(project=cloud).delete()
         self.ran_on(cloud, server)
         self.ran_on(cloud, self.here, kind=Kind.SETUP)

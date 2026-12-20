@@ -325,7 +325,7 @@ def _execute_tool(
     if tool_name in llm_web.NAMES:
         from .. import web_tools
 
-        reads = web if web is not None else web_tools.make(project)
+        reads = web if web is not None else web_tools.make()
         result, is_error = reads.run(tool_name, tool_input)
         # The host, never the URL (a path or query can carry what is being looked up); a
         # search by fingerprint, as a grep pattern is.

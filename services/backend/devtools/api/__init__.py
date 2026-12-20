@@ -77,7 +77,7 @@ _RUNNER_SEEN_GRANULARITY = timedelta(minutes=5)
 
 class RunnerTokenAuth(HttpBearer):
     def authenticate(self, request, token):
-        from .. import local_box, this_computer
+        from .. import local_box
 
         try:
             # The project's, so the team's: it lives with the project, never with whoever made it.
@@ -96,7 +96,6 @@ class RunnerTokenAuth(HttpBearer):
         every = local_box.RUNNER_SEEN_EVERY if here else _RUNNER_SEEN_GRANULARITY
         if rt.last_seen_at is None or rt.last_seen_at < now - every:
             RunnerToken.objects.filter(pk=rt.pk).update(last_seen_at=now)
-        this_computer.act_for(rt.project)  # its project's workspace's keys, whichever is viewed
         return rt
 
 
@@ -118,9 +117,7 @@ class NextJobOut(Schema):
     # None ⇒ older control plane / unseeded builtins → runner falls back to
     # intelligence_level. Additive/defaulted — no CONTRACT_VERSION bump.
     harness: dict | None = None
-    execution_mode: str = (
-        'cloud'  # snapshot of project's delivery host (cloud|local); drives runner local-delivery
-    )
+    execution_mode: str = 'cloud'  # snapshot of the workspace kind (local = personal, cloud = team); drives runner local-delivery
     reasoningbank_mode: str = 'off'  # snapshot of EFFECTIVE ReasoningBank mode (off|shadow|on); drives recall/capture/inject. Default off = back-compat-safe
     delivery_mode: str = 'pr'  # snapshot of the project's delivery_mode (pr|branch); drives whether the runner opens a PR after pushing. Default pr = back-compat-safe
     delivery_base_branch: str = ''  # R11: the branch a coding-agent node forks off / opens its PR into. '' ⇒ the repo default. Additive/defaulted — no CONTRACT_VERSION bump.
@@ -360,7 +357,6 @@ from . import host_work as api_host_work  # noqa: E402, F401
 from . import server_network as api_server_network  # noqa: E402, F401
 from . import readiness as api_readiness  # noqa: E402, F401
 from . import box_move as api_box_move  # noqa: E402, F401
-from . import this_computer as api_this_computer  # noqa: E402, F401
 from . import local_host as api_local_host  # noqa: E402, F401
 from . import ticket_stop as api_ticket_stop  # noqa: E402, F401
 from . import chat_stop as api_chat_stop  # noqa: E402, F401
@@ -368,13 +364,11 @@ from . import agent_usage as api_agent_usage  # noqa: E402, F401
 from . import agents_templates as api_agents_templates  # noqa: E402, F401
 from . import agents_draft as api_agents_draft  # noqa: E402, F401
 from . import agents_slack as api_agents_slack  # noqa: E402, F401
+from . import agents_triggers as api_agents_triggers  # noqa: E402, F401
 from . import endpoint_checks as api_endpoint_checks  # noqa: E402, F401
 from . import workspace_keys as api_workspace_keys  # noqa: E402, F401
 from . import providers as api_providers  # noqa: E402, F401
-from . import team_pass as api_team_pass  # noqa: E402, F401
-from . import conversations_sync as api_conversations_sync  # noqa: E402, F401
 from . import conversations_workspace as api_conversations_workspace  # noqa: E402, F401
-from . import my_harness as api_my_harness  # noqa: E402, F401
 from . import provider_models as api_provider_models  # noqa: E402, F401
 from . import change_password as api_change_password  # noqa: E402, F401
 from . import invite_join as api_invite_join  # noqa: E402, F401
@@ -437,7 +431,7 @@ from .core_harness import _clean_effort, _harness_config, _ticket_refusal  # noq
 from .core_harness import _harness_providers, _scan_agent_models  # noqa: E402, F401
 from .core_harness import _scan_refusal  # noqa: E402, F401
 from .core_projects import _email_verified, _membership_out, _project_out  # noqa: E402, F401
-from .core_projects import _implicit_membership  # noqa: E402, F401
+from .core_projects import _implicit_membership, active_workspace, open_workspace  # noqa: E402, F401
 from .core_projects import ADMIN_ROLES, _workspace_admin_or_403, admin_of, manages  # noqa: E402, F401
 from .core_rulebook import _rulebook_drift_cache  # noqa: E402, F401
 from .core_rulebook import _rulebook_pending_stale  # noqa: E402, F401

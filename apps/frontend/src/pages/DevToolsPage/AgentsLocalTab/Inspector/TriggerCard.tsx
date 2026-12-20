@@ -61,7 +61,8 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [every, setEvery] = useState<AgentTrigger[]>([])
-  useEffect(() => { service.list().then(setEvery).catch(() => setEvery([])) }, [])
+  const workspaceId = agents[0]?.workspace_id
+  useEffect(() => { service.list(workspaceId).then(setEvery).catch(() => setEvery([])) }, [workspaceId])
   // Opened from a row or the Add trigger menu, which it replaces: focus its first field.
   const card = useRef<HTMLDivElement>(null)
   const keep = useRef<HTMLButtonElement>(null)

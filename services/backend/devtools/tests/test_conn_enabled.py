@@ -64,7 +64,7 @@ class _Enabled(_Base):
             DjangoCredentialStore(None, self.project.workspace),
             self.project,
             GITHUB,
-            self.project.execution_mode,
+            'cloud',
             **kw,
         )
         return got.value if got else None

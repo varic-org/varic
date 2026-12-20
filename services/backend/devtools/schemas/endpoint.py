@@ -38,9 +38,6 @@ class EndpointWriteIn(Schema):
 
 
 class EndpointStatusOut(Schema):
-    # The listing's fingerprint (`team_pass.fingerprint`): the team pass carries the same one,
-    # so the desktop tells whether its pass still matches the server by one comparison.
-    listing: str = ''
     # WHAT A READ MAY SAY ABOUT A SERVER CONNECTION. `CredentialStatusOut`'s discipline, one
     # credential over: presence, never the secret — and here not the full address either,
     # because a pasted `https://user:tok@box` puts a secret inside the non-secret half.

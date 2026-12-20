@@ -72,7 +72,6 @@ const homeModules = async service => ({
   '../AgentSetup': await load(`${DIR}AgentSetup.tsx`, { '../../../services/agentsLocalService': { onBox: () => false }, '../../../providers/registry': R }),
   '../AgentRailRow': await load(`${DIR}AgentRailRow.tsx`, { '../../../components/SlackConnect/useSlack': { pageHandle: () => 'varic' },
     './triggerPresentation': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/triggerPresentation.ts') }),
-  '../runsWhere': await load(`${DIR}runsWhere.tsx`),
   '../TemplateGallery/labels': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/TemplateGallery/labels.ts'),
   '../../../../services/agentsLocalService': { agentsLocalService: service, onBox: () => false },
   '../../../../components/SlackConnect/useSlack': { pageHandle: () => 'varic' },
@@ -82,7 +81,7 @@ const homeModules = async service => ({
 const local = (id, name, more = {}) => ({ id, name, project_id: 2, workspace_id: 1, box_id: null, provider: 'anthropic', model: 'm', instructions: '',
   tools: [], working: 0, last_turn: null, proactive: '', proactive_tz: '', ...more })
 
-test('Home: rows grouped by where they run, flags for what needs you, bars from usage, ready-made agents with Use', async () => {
+test('Home: rows, flags for what needs you, bars from usage, ready-made agents with Use', async () => {
   const usage = { totals: { runs: 4, failed: 1 }, daily: [{ date: '2026-12-14', runs: 4, failed: 1 }] }
   const steps = { 77: { steps: [step(1, 'approval', '', { id: 'x', text: 'git push' })] } }
   const service = {
@@ -99,19 +98,16 @@ test('Home: rows grouped by where they run, flags for what needs you, bars from 
   const used = [], opened = []
   const agents = [local(1, 'Notes', { last_turn: turn('failed', { error: 'boom' }) }), local(2, 'General', { instructions: 'Answer anything.' }),
     local(3, 'Fixer', { working: 1, last_turn: turn('running', { id: 77 }) }), local(4, 'Lost', { provider: 'openai' })]
-  const team = { kind: 'ready', rows: [{ id: 9, name: 'Triage', working: 0, last_turn: turn('done', { final_text: 'Labelled 4 issues' }) }], data: null }
-  const h = mount(Home, { agents, triggers: [], health: { harnesses: { claude: { installed: true } } }, scope: { workspace_id: 1, box_id: null }, own: 'computer',
-    workspace: 'Acme', team, triggerCount: 0, triggerFailed: false, onOpen: id => opened.push(id), onTeam() {}, onNew() {}, onTriggers() {}, onUse: k => used.push(k) })
+  const h = mount(Home, { agents, triggers: [], health: { harnesses: { claude: { installed: true } } }, scope: { workspace_id: 1, box_id: null },
+    triggerCount: 0, triggerFailed: false, onOpen: id => opened.push(id), onNew() {}, onTriggers() {}, onUse: k => used.push(k) })
   await h.settle()
   await h.settle()
   const said = text(h.tree)
-  assert.match(said, /5 agents · 1 working · 3 need you/)
-  assert.deepEqual(all(h.tree, 'Section').map(s => s.props.runs), ['cloud', 'computer'], 'in the cloud first, then this computer')
+  assert.match(said, /4 agents · 1 working · 3 need you/)
+  assert.doesNotMatch(said, /cloud|on this computer/i, 'where it runs is the workspace’s, never said per group')
   const rows = all(h.tree, 'HomeRow').map(r => r.props.row)
-  assert.deepEqual(rows.map(r => r.name), ['Triage', 'General', 'Notes', 'Fixer', 'Lost'], 'team first; General first among yours')
+  assert.deepEqual(rows.map(r => r.name), ['General', 'Notes', 'Fixer', 'Lost'], 'General first')
   const by = Object.fromEntries(rows.map(r => [r.name, r]))
-  assert.equal(by.Triage.outcome, 'Last: Labelled 4 issues')
-  assert.equal(by.Triage.usage, undefined, 'a team row read through the shell has no bars')
   assert.equal(by.General.builtIn, true)
   assert.equal(by.General.does, 'answer anything')
   assert.equal(by.Fixer.does, 'no instructions yet')
@@ -127,12 +123,13 @@ test('Home: rows grouped by where they run, flags for what needs you, bars from 
   h.unmount()
 })
 
-test('Home with nothing yet: each group is empty (it says so in one line), and ready-made agents still show', async () => {
+test('Home with nothing yet says so in one line, and ready-made agents still show', async () => {
   const { Home } = await load(`${DIR}Home/index.tsx`, await homeModules({ templates: never }))
-  const h = mount(Home, { agents: [], triggers: [], health: null, scope: { workspace_id: 1, box_id: null }, own: 'computer', workspace: 'Acme',
-    team: { kind: 'ready', rows: [], data: null }, triggerCount: 0, triggerFailed: false, onOpen() {}, onTeam() {}, onNew() {}, onTriggers() {}, onUse() {} })
-  assert.deepEqual(all(h.tree, 'Section').map(s => [s.props.runs, s.props.empty]), [['cloud', true], ['computer', true]])
+  const h = mount(Home, { agents: [], triggers: [], health: null, scope: { workspace_id: 1, box_id: null },
+    triggerCount: 0, triggerFailed: false, onOpen() {}, onNew() {}, onTriggers() {}, onUse() {} })
   assert.match(text(h.tree), /0 agents · 0 working/)
+  assert.match(text(h.tree), /No agents yet\./)
+  assert.equal(all(h.tree, 'ReadyMade').length, 1)
 })
 
 test('a blank new agent starts on the first model ready where it runs, shown and changeable (R740)', async () => {

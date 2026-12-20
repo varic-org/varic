@@ -450,9 +450,6 @@ export function footerFor(
   marks: number,
 ): FooterAction {
   if (sent && current !== null && current.pr_url) return { kind: 'see-pr', url: current.pr_url }
-  // A LOCAL-plane build gets the same go-button: `linkFor` keys it by the cloud twin and
-  // the web hand-off fires `varic://` at the desktop app. (It was a static caption while
-  // the web app was the wrong door.)
   if (sent && current !== null) return { kind: 'see-build', url: linkFor(panelServer().appBase, current) }
   return { kind: 'clear', enabled: marks > 0 }
 }

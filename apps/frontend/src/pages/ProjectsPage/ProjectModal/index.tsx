@@ -3,7 +3,6 @@ import { Stepper } from './Stepper'
 import type { ProjectModalProps } from './types'
 import { useProjectModalState } from './state'
 import { buildFields } from './fields'
-import { MODE_STEP, nextAction } from './stepGate'
 import { MY_MODEL_CAPTION } from './MyModelFields'
 import { buildSteps } from './steps'
 
@@ -11,15 +10,14 @@ export function ProjectModal({
   isOpen,
   onClose,
   onSubmit,
-  onCloud,
   initialValues,
 }: ProjectModalProps) {
-  const s = useProjectModalState({ isOpen, onClose, onSubmit, onCloud, initialValues })
+  const s = useProjectModalState({ isOpen, onClose, onSubmit, initialValues })
   const f = buildFields(s)
-  const { modeStep, projectStep, configureStep, connBanner, submitBanner } = buildSteps(s, f)
+  const { projectStep, configureStep, connBanner, submitBanner } = buildSteps(s, f)
   const {
     isEditMode, isValid, submitting, handleSubmit, steps, stepIdx, setStepIdx, currentStep,
-    isLastStep, canAdvance, nextButtonRef, executionMode, chooseCloud,
+    isLastStep, canAdvance, nextButtonRef,
   } = s
   const { nameField, editRepoField } = f
 
@@ -36,7 +34,7 @@ export function ProjectModal({
             {/* The picker when this project's grant can list repositories, today's free-text
                 box otherwise — `fields.tsx`. It used to be an inline `<Input>` here, which is
                 why none of Connect GitHub ever reached editing. */}
-            {!initialValues?.hosted && editRepoField}
+            {editRepoField}
             {submitBanner}
           </Flex>
         </Modal.Body>
@@ -51,7 +49,7 @@ export function ProjectModal({
   }
 
   // ── Create mode: stepped wizard ───────────────────────────────────────────
-  const stepBody = currentStep === MODE_STEP ? modeStep : currentStep === 'Project' ? projectStep : configureStep
+  const stepBody = currentStep === 'Project' ? projectStep : configureStep
 
   return (
     <Modal open={isOpen} onOpenChange={(open) => { if (!open) onClose() }} size="3xl" aria-label="Create New Project">
@@ -72,7 +70,7 @@ export function ProjectModal({
       <Modal.Body>
         {stepBody}
         {isLastStep && connBanner}
-        {(isLastStep || currentStep === MODE_STEP) && submitBanner}
+        {isLastStep && submitBanner}
       </Modal.Body>
 
       <Modal.Footer>
@@ -90,12 +88,8 @@ export function ProjectModal({
               {submitting ? 'Creating…' : 'Create project'}
             </Button>
           ) : (
-            // Cloud → Next: the hosted wizard is not on screen until `onCloud` resolves, so
-            // this one stays up, busy, until then.
-            <Button ref={nextButtonRef} disabled={!canAdvance || submitting} loading={submitting}
-              onClick={() => (nextAction(currentStep, executionMode) === 'cloud'
-                ? chooseCloud()
-                : setStepIdx((i) => Math.min(steps.length - 1, i + 1)))}>
+            <Button ref={nextButtonRef} disabled={!canAdvance || submitting}
+              onClick={() => setStepIdx((i) => Math.min(steps.length - 1, i + 1))}>
               Next →
             </Button>
           )}

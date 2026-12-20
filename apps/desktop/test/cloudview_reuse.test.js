@@ -10,13 +10,13 @@ const assert = require('node:assert/strict');
 
 const paint = require('../lib/cloudview-paint');
 const { WARM_PATH, WARM_DELAY_MS } = require('../lib/cloudview');
-const { HOSTED, fakeWin, rig, tick, inSight } = require('./cloudview_kit');
+const { HOSTED, fakeWin, json, rig, tick, inSight } = require('./cloudview_kit');
 
 const LOOK = 'vt=dark&vp=iris';
 const SKILLS = `/devtools?tab=skills&${LOOK}`;
 const routed = (wc) => wc.ran.map((code) => (code.match(/history\.pushState\(null, '', (".*?")\)/) || [])[1]).filter(Boolean).map((j) => JSON.parse(j));
-// The hosted page took the user back to an app page (its Agents link): the view is taken away.
-const handBack = async (view) => { view.webContents.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools?tab=agents`, true); await tick(); await tick(); };
+// The team page took the user back to this computer (the switcher): the view is taken away.
+const handBack = async (view) => { view.webContents.handlers["did-navigate-in-page"]({}, `${HOSTED}/this-computer`, true); await tick(); await tick(); };
 
 async function opened(over) {
   const r = await rig(over);
@@ -122,7 +122,8 @@ test('the see-through create wizard never reuses a kept view: it gets its own, t
 
 test('signed in, ONE view is warmed hidden on the window, and the first open routes in it', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { ctx, channels, page, views } = await rig({ nativeTheme: { shouldUseDarkColors: true } });
+  const { ctx, channels, page, views, cloud } = await rig({ nativeTheme: { shouldUseDarkColors: true } });
+  cloud.warm();
   await tick();
   assert.equal(views.length, 0, 'not while the local page is starting');
   t.mock.timers.tick(WARM_DELAY_MS);
@@ -145,9 +146,8 @@ test('signed in, ONE view is warmed hidden on the window, and the first open rou
 test('another workspace: the kept view loads again, it is never routed with the old one\'s data', async () => {
   const { cloud, channels, page, views } = await opened();
   await handBack(views[0]);
-  const changing = cloud.changed();
+  cloud.stale();
   await channels['open-cloud'](page, { path: SKILLS });
-  await changing;
   assert.equal(views.length, 1);
   assert.deepEqual(routed(views[0].webContents), []);
   assert.deepEqual(views[0].webContents.loaded, [`${HOSTED}${SKILLS}`, `${HOSTED}${SKILLS}`]);
@@ -184,4 +184,16 @@ test('taken away from the wizard, the kept view is warmed again; one that is rea
   t.mock.timers.tick(WARM_DELAY_MS);
   await tick(); await tick();
   assert.equal(views[0].webContents.loaded.length, 2, 'routed, and not loaded again');
+});
+
+test('signed out, or no team server answering, nothing is warmed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const answer of [async () => json(401, {}), async () => { throw new Error('down'); }]) {
+    const { views, cloud, jar } = await rig();
+    jar.answer = answer;
+    cloud.warm();
+    t.mock.timers.tick(WARM_DELAY_MS);
+    await tick(); await tick();
+    assert.equal(views.length, 0);
+  }
 });

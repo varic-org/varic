@@ -1,5 +1,5 @@
 // Stand-ins for the Electron surface lib/cloudview.js is handed, shared by its three suites
-// (cloudview.test.js, cloudview_lock.test.js, cloudgate.test.js). Nothing here is Electron.
+// (cloudview*.test.js, cloudgate.test.js, sender.test.js). Nothing here is Electron.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -48,21 +48,16 @@ function fakeWin(url = `${LOCAL}/devtools/projects`) {
 const json = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 
 /**
- * One app: a window, the hosted partition (`jar`), the four channels, and what main.js is
- * asked for (`local`: every `showLocal()`; `sentences`: every `showSentence(text)`).
- *
- * `jar.answer(url, opts)` is the hosted server. By default it says yes to everything, and the
- * rig is returned ALREADY SIGNED IN with its records emptied — a suite about the view starts
- * where the app does once the gate is behind it. `admitted: false` returns it before
- * `enter()`, for the suite about the gate.
+ * One app: a window, the hosted partition (`jar`), the channels, and what main.js is told
+ * (`gates`: every `onGate(up)`). `jar.answer(url, opts)` is the hosted server: by default it
+ * says yes to everything, so the rig is signed in.
  */
-async function rig({ admitted = true, hooks = {}, ...over } = {}) {
+async function rig({ hooks = {}, ...over } = {}) {
   const views = [];
   const opened = [];
   const sent = [];
   const fetched = [];
-  const local = [];
-  const sentences = [];
+  const gates = [];
   // ONE session for the partition, as in Electron: it outlives every view built on it.
   const jar = {
     secured: 0, partitions: [], cleared: 0, cookies: [{ name: 'csrftoken', value: 'CSRF' }],
@@ -99,8 +94,10 @@ async function rig({ admitted = true, hooks = {}, ...over } = {}) {
   const ipcMain = { handle: (channel, fn) => { channels[channel] = fn; } };
   const ctx = {
     apiUrl: HOSTED,
+    server: { locked: false },
     runtime: { baseUrl: LOCAL },
     appDir: fs.mkdtempSync(path.join(os.tmpdir(), 'cloudview-test-')),
+    dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'cloudview-personal-')),
     WebContentsView: FakeView,
     session: { fromPartition: (name) => { jar.partitions.push(name); return partition; } },
     shell: { openExternal: async (url) => { opened.push(url); } },
@@ -109,18 +106,10 @@ async function rig({ admitted = true, hooks = {}, ...over } = {}) {
     win: fakeWin(),
     ...over,
   };
-  const cloud = install(ctx, ipcMain, {
-    showLocal: () => { local.push(ctx.win && ctx.win.webContents ? ctx.win.webContents.getURL() : null); },
-    showSentence: (text) => { sentences.push(text); },
-    ...hooks,
-  });
-  if (admitted) {
-    await cloud.enter();
-    for (const list of [sent, fetched, local, jar.partitions]) list.length = 0;
-  }
+  const cloud = install(ctx, ipcMain, { onGate: (up) => { gates.push(up); }, ...hooks });
   // The channels as the main window's own page calls them: its webContents, its main frame.
   const page = ctx.win && ctx.win.webContents ? asPage(ctx.win.webContents) : {};
-  return { ctx, ipcMain, channels, views, opened, sent, fetched, local, sentences, jar, cloud, page };
+  return { ctx, ipcMain, channels, views, opened, sent, fetched, gates, jar, cloud, page };
 }
 
 /** An IPC event from `wc`'s main frame, as Electron hands one to a handler. */

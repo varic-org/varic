@@ -30,7 +30,7 @@ function loadCloudPreload() {
 
 test('the page is given exactly two inert keys: the marker and the pages handed back', () => {
   const { exposed } = loadCloudPreload();
-  assert.deepEqual(exposed, [['varicCloudWindow', true], ['varicCloudHandsBack', ['slack-computer']]]);
+  assert.deepEqual(exposed, [['varicCloudWindow', true], ['varicCloudHandsBack', ['personal', 'menu']]]);
 });
 
 test('it reaches for contextBridge and nothing else: no ipcRenderer, so no channel into main', () => {

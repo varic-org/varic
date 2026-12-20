@@ -103,14 +103,14 @@ export function parseHeaders(text: string): Record<string, string> {
 /**
  * An address this project's runs will not be able to reach — or ''.
  *
- * `runsOnThisMachine` is `Project.execution_mode === 'local'`, and it is DELIBERATELY NOT the
- * tab's `isLocal` prop. That prop is `isLocalDesktopRunner(mode)` — it also
- * requires the Electron bridge — because the credential it governs is a subscription sign-in
- * that only the shell can perform. This question is different: it asks WHERE THE RUN HAPPENS.
- * A local project opened in an ordinary browser against the app's backend is a supported case
- * (it is what the browser E2E harness drives), and there `isLocal` is false while the runs are on this very machine — so keying
+ * `runsOnThisMachine` is `isAppBackendHost()` (a personal workspace), and it is DELIBERATELY NOT
+ * the tab's `isLocal` prop. That prop is `isLocalDesktopRunner()` — it also requires the
+ * Electron bridge — because the credential it governs is a subscription sign-in that only the
+ * shell can perform. This question is different: it asks WHERE THE RUN HAPPENS. An ordinary
+ * browser against the app's backend is a supported case (it is what the browser E2E harness
+ * drives), and there `isLocal` is false while the runs are on this very machine — so keying
  * the warning on it would tell a user that `localhost` is unreachable from the one place it
- * certainly is. Found by driving it, not by reading it.
+ * certainly is.
  */
 export function addressWarning(url: string, runsOnThisMachine: boolean): string {
   const value = String(url || '').trim()

@@ -7,6 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { all, kind, load, mount, text, walk } from '../test-support/hook_runtime.mjs'
 
 globalThis.window ??= globalThis
@@ -46,14 +47,14 @@ test('nothing held: no card status; both lines read "Not set up", each with its 
   assert.match(text(how.props.items[1].title), /Sign in with Claude/)
   assert.deepEqual(buttons(d.tree), ['Cancel'])
   assert.deepEqual(ofKind(d.tree, 'HolderBadge').map(b => b.props.who), ['mine'])
-  assert.ok(all(d.tree, 'Text', /^Stays on this computer\. Teammates never see it\.$/).some(t => t.props.fontSize === '14px'))
+  assert.ok(all(d.tree, 'Text', /^Stays on this computer\.$/).some(t => t.props.fontSize === '14px'))
   // The dialog can still ask who, when it is opened with nobody chosen: then Back returns there.
   const el = ofKind(h.tree, 'ConnectDialog')[0]
   const ask = mount(el.type, { ...el.props, start: { who: null, how: null, replace: false } })
   const who = ofKind(ask.tree, 'ChoiceCards')[0]
   assert.deepEqual(who.props.items.map(i => [kind(i.title), i.title.props.who, i.description]), [
-    ['HolderBadge', 'team', 'Teammates and cloud agents use it. Billed to Acme. Kept encrypted on the Varic server.'],
-    ['HolderBadge', 'mine', 'Stays on this computer. Teammates never see it.']])
+    ['HolderBadge', 'team', 'Teammates and their agents use it. Billed to Acme. Kept encrypted on the Varic server.'],
+    ['HolderBadge', 'mine', 'Stays on this computer.']])
   who.props.onChange('mine')
   ask.flush()
   assert.deepEqual(buttons(ask.tree), ['Back', 'Cancel'])
@@ -112,7 +113,7 @@ test('Remove asks in a centered dialog: the question, what happens next, Cancel 
   const tree = click(h, all(lines(h.tree)[0], 'Button', /^Remove$/)[0])
   const ask = ofKind(tree, 'ConfirmDialog')[0]
   assert.deepEqual([ask.props.title, ask.props.consequence, ask.props.action],
-    ['Remove the OpenAI key for everyone in Acme?', 'Teammates and cloud agents stop using it.', 'Remove'])
+    ['Remove the OpenAI key for everyone in Acme?', 'Teammates and their agents stop using it.', 'Remove'])
   assert.equal(ask.props.badge.props.who, 'team', 'the confirm says whose, with the same badge')
   const { ConfirmDialog } = await load(`${SRC}components/ConfirmDialog.tsx`, {})
   const shown = mount(ConfirmDialog, ask.props).tree
@@ -176,14 +177,11 @@ test('a team server is connected through the team’s scope, in the dialog with 
 
 // ── the page ──────────────────────────────────────────────────────────────────
 
-async function page(app, { teamHeld = {}, mineHeld = {}, team = {}, account = null, localName = 'Acme' } = {}) {
-  const local = target(mineHeld)
+async function page(app, { held = {}, localName = 'Acme' } = {}) {
+  const local = target(held)
   const isHeld = h => h.key || h.plan || !!h.server
   const holders = await load(`${SRC}components/ConnectProvider/holders.ts`, {
     './target': { useSavedTarget: () => local, isHeld },
-    './teamTarget': { useTeamTarget: id => (id === null ? null
-      : { ...target(teamHeld), workspace: 'Acme', offline: '', at: '', known: true, hosted: 9, ...team }) },
-    '../../auth/useCloudAccount': { useCloudAccount: () => account },
   })
   const { WorkspaceProviders } = await load(`${SRC}pages/DevToolsPage/WorkspaceSettings/WorkspaceProviders.tsx`, {
     '../../../providers/registry': R,
@@ -194,32 +192,24 @@ async function page(app, { teamHeld = {}, mineHeld = {}, team = {}, account = nu
   return mount(WorkspaceProviders, { workspaceId: 4, workspaceName: localName, app }).tree
 }
 
-test('the app’s page: both holders, the explainer, and "nothing connected" when nothing is', async () => {
+test('a personal workspace: one line, "Only me", its sentence, and "nothing connected" when nothing is', async () => {
   const tree = await page(true)
   const list = ofKind(tree, 'ProviderList')[0]
-  assert.deepEqual(list.props.holders.list.map(h => h.who), ['team', 'mine'])
-  assert.match(text(tree), /Everyone in Acme/)
-  assert.deepEqual(list.props.holders.list[0].server, { team: 9 }, 'the team’s server goes through the shell, named by the workspace drawn')
-  assert.match(text(tree), /one key the whole team and its cloud agents use, billed to Acme\./)
-  assert.match(text(tree), /When both exist, yours is used on this computer\./)
+  assert.deepEqual(list.props.holders.list.map(h => [h.who, h.personal]), [['mine', true]])
+  assert.match(text(tree), /Keys connected here stay on this computer\./)
+  assert.doesNotMatch(text(tree), /Everyone in|billed to/)
   assert.match(text(tree), /Nothing connected yet\. AI Chat and agents can’t run until you connect one provider\./)
-  const held = await page(true, { teamHeld: { openai: { key: true } } })
+  const held = await page(true, { held: { openai: { key: true } } })
   assert.doesNotMatch(text(held), /Nothing connected yet/)
 })
 
-test('offline: a banner says the team’s keys are as last seen, never a blank list', async () => {
-  const tree = await page(true, { teamHeld: { openai: { key: true } }, team: { offline: 'Your Varic server could not be reached.', at: '2026-10-23T14:02:00Z' } })
-  assert.match(text(tree), /You’re offline\. Team keys show as last seen at .+ and can’t be changed until you’re back\./)
-  const team = ofKind(tree, 'ProviderList')[0].props.holders.list[0]
-  assert.equal(team.locked, 'Back online to change team keys.')
-  assert.match(team.stale, /^last seen /)
-  assert.equal(team.unknown, false)
-})
-
-test('the web: the team’s line only, and where Only-me keys live', async () => {
+test('a team workspace: the team’s line only, billed to the workspace', async () => {
   const tree = await page(false)
   assert.deepEqual(ofKind(tree, 'ProviderList')[0].props.holders.list.map(h => [h.who, h.personal]), [['team', false]])
-  assert.match(text(tree), /Only-me keys and sign-ins live in the Varic desktop app\./)
+  assert.match(text(tree), /One key the whole team and its agents use, billed to Acme\./)
+  assert.doesNotMatch(text(tree), /Only-me|desktop app/)
+  const unnamed = await page(false, { localName: '' })
+  assert.equal(ofKind(unnamed, 'Skeleton').length, 1, 'no name yet: a placeholder, never "the workspace"')
 })
 
 test('Settings › AI providers is the one place: no Models tab, the cards on the first section', async () => {
@@ -268,7 +258,7 @@ test('a holder that could not be read says so on its own lines; the other keeps 
   assert.equal([...walk(list)].filter(n => n.props.role === 'alert').length, 0)
 })
 
-test('no wrong frame: before the first read nothing says "Not set up", and the name is never this computer’s', async () => {
+test('no wrong frame: before the first read nothing says "Not set up"', async () => {
   // Still reading: that line holds a placeholder and offers nothing to press.
   const pending = target({}, { ready: false })
   const h = card('anthropic', [holder('team', pending), holder('mine', target())], ['api_key', 'subscription'])
@@ -279,44 +269,6 @@ test('no wrong frame: before the first read nothing says "Not set up", and the n
   // Offline with nothing kept: "Unknown while offline", not "Not set up".
   const off = card('anthropic', [holder('team', target(), { unknown: true }), holder('mine', target())], ['api_key'])
   assert.deepEqual(buttons(lines(off.tree)[0]), [])
-  // The team's name unknown yet: a placeholder line, never "local's workspace".
-  const unnamed = await page(true, { team: { workspace: '' }, localName: 'local’s workspace' })
-  assert.doesNotMatch(text(unnamed), /local’s workspace/)
-  assert.equal(ofKind(unnamed, 'Skeleton').length, 1)
-  const named = await page(true, { team: { workspace: '' }, account: { workspace: 'Acme' }, localName: 'local’s workspace' })
-  assert.match(text(named), /billed to Acme\./)
-})
-
-test('the team’s read is kept for the session and asked again until the server is back', async () => {
-  const answers = [{ data: { workspace: 'Acme', can_edit: true, keys: [{ provider: 'openai' }] }, error: '', at: '' }]
-  const asked = []
-  const timers = []
-  globalThis.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length }
-  globalThis.clearInterval = () => {}
-  const { useTeamTarget } = await load(`${SRC}components/ConnectProvider/teamTarget.ts`, {
-    '../../services/teamService': { teamService: {
-      keys: async () => { asked.push('keys'); return answers.at(-1) },
-      server: async () => ({ data: null, error: answers.at(-1).error, at: answers.at(-1).at }),
-    } },
-    '../../services/endpointService': { statusOf: s => s },
-    '../../providers/registry': R,
-    '../../hooks/useCloudEpoch': { useCloudEpoch: () => 0 },
-  })
-  const Probe = ({ id }) => ({ type: 'probe', props: { t: useTeamTarget(id) } })
-  answers.push({ data: { workspace: 'Acme', can_edit: true, keys: [{ provider: 'openai' }] }, error: 'Your Varic server could not be reached.', at: '2026-10-23T14:02:00Z' })
-  const first = mount(Probe, { id: 4 })
-  assert.equal(first.tree.props.t.ready, false)
-  await first.settle()
-  assert.equal(first.tree.props.t.offline, 'Your Varic server could not be reached.')
-  assert.ok(timers.some(t => t.ms === 30_000), 'offline: asked again on a timer')
-  answers.push({ data: { workspace: 'Acme', can_edit: true, keys: [{ provider: 'openai' }] }, error: '', at: '' })
-  timers.find(t => t.ms === 30_000).fn()
-  await first.settle()
-  assert.equal(first.tree.props.t.offline, '', 'back by itself, no revisit')
-  // Opened again this session: drawn at once from the last read, no wrong frame.
-  const again = mount(Probe, { id: 4 })
-  assert.equal(again.tree.props.t.ready, true)
-  assert.equal(again.tree.props.t.held('openai').key, true)
 })
 
 test('a project’s own keys use the same card: one line, "This project", no ask, Check and Runs use', async () => {
@@ -353,76 +305,11 @@ test('copy: the team’s key says who uses it; Change starts from the server’s
   const h = card('openai', [holder('team', target({ openai: { key: true } })), holder('mine', target())], ['api_key'])
   const d = dialog(click(h, all(lines(h.tree)[0], 'Button', /^Replace$/)[0]))
   assert.equal(d.tree.props['aria-label'], 'Replace the OpenAI key')
-  assert.match(text(d.tree), /Teammates and cloud agents use it\. Billed to Acme\. Kept encrypted on the Varic server\./)
+  assert.match(text(d.tree), /Teammates and their agents use it\. Billed to Acme\. Kept encrypted on the Varic server\./)
   assert.deepEqual(ofKind(d.tree, 'HolderBadge').map(b => [b.props.who, b.props.workspace]), [['team', 'Acme']])
   const srv = card('endpoint', [holder('team', target({ endpoint: { server: 'https://llm.acme.com' } })), holder('mine', target())], ['server'])
   const form = ofKind(dialog(click(srv, all(lines(srv.tree)[0], 'Button', /^Change$/)[0])).tree, 'ConnectForm')[0]
   assert.equal(form.props.initialUrl, 'https://llm.acme.com')
-})
-
-test('the picker groups My model per server: the team’s rows say the team’s, mine say Just me', async () => {
-  const { loadTs } = await import('../test-support/ts_bundle.mjs')
-  const K = await loadTs('../src/utils/keyLookup.ts')
-  const { ModelPicker } = await load(`${SRC}components/ModelPicker/index.tsx`, { '../../providers/registry': R, '../../utils/keyLookup': K })
-  const row = (id, source) => ({ id: `endpoint/${id}`, name: id, provider: 'endpoint', runtime: 'endpoint', capabilities: [], ...(source ? { source } : {}) })
-  const providerSources = K.sourceLabels(K.withTeamServer({}, true), 'Acme', true, { held: ['endpoint'] })
-  const h = mount(ModelPicker, { models: [row('team-m', 'team'), row('mine-m')], value: { model: '' }, onChange() {},
-    connectedProviders: ['endpoint'], providerSources })
-  const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model/.test(n.props['aria-label'] ?? ''))
-  trigger.props.onClick?.()
-  const tree = h.flush()
-  const heads = all(tree, 'Text', /^My model · /).map(text)
-  assert.deepEqual(heads, ['My model · Just me', 'My model · Acme team (through Varic)'])
-})
-
-test('a team change names the workspace its card drew, and none before a read', async () => {
-  const sent = []
-  globalThis.varic = {
-    cloudRead: async () => ({ signedIn: true, data: { keys: [] }, workspace: { id: 9, name: 'Acme' } }),
-    cloudProjectWrite: async change => { sent.push(change); return { ok: true, ...(change.provider === 'google' ? { harness_set: 'Gemini X' } : {}) } },
-  }
-  const told = []
-  const { teamService } = await load(`${SRC}services/teamService.ts`, { '../utils/harnessNote': { harnessSetNote: n => { if (n) told.push(n) } } })
-  await assert.rejects(teamService.saveKey(null, 'openai', 'sk-1'), /not been read yet/)
-  assert.equal((await teamService.keys()).workspace, 9, 'a read says whose rows they are')
-  await teamService.saveKey(9, 'openai', 'sk-1')
-  await teamService.saveKey(4, 'openai', 'sk-2')
-  assert.deepEqual(sent.map(c => c.workspace_id), [9, 4], 'each write names its own card’s workspace, not the last read’s')
-  await teamService.saveKey(9, 'google', 'g-1')
-  assert.deepEqual(told, ['Gemini X'], 'the team’s first connect says which harness it chose')
-  delete globalThis.varic
-})
-
-test('a failed read marks the team rows drawn as last seen at once, never live and never blank', async () => {
-  const answers = [{ data: { workspace: 'Acme', can_edit: true, keys: [{ provider: 'openai' }] }, error: '', at: '' }]
-  const { useTeamTarget } = await load(`${SRC}components/ConnectProvider/teamTarget.ts`, {
-    '../../services/teamService': { teamService: { keys: async () => answers.at(-1), server: async () => ({ data: null, error: answers.at(-1).error, at: '' }) } },
-    '../../services/endpointService': { statusOf: s => s },
-    '../../providers/registry': R,
-    '../../hooks/useCloudEpoch': { useCloudEpoch: () => 0 },
-  })
-  const Probe = ({ id }) => ({ type: 'probe', props: { t: useTeamTarget(id) } })
-  const on = {}
-  globalThis.addEventListener = (kind, fn) => { on[kind] = fn }
-  globalThis.removeEventListener = () => {}
-  const net = mount(Probe, { id: 78 })
-  await net.settle()
-  on.offline()
-  const gone = net.flush().props.t
-  assert.equal(gone.offline, 'You’re offline.', 'the network gone: last seen at once, no read to wait for')
-  assert.ok(Date.parse(gone.at) > 0)
-  delete globalThis.addEventListener
-  delete globalThis.removeEventListener
-  const h = mount(Probe, { id: 77 })
-  await h.settle()
-  assert.equal(h.tree.props.t.offline, '')
-  answers.push({ data: null, error: 'Your Varic server could not be reached.', at: '' })
-  await h.tree.props.t.reload()
-  await h.settle()
-  const t = h.tree.props.t
-  assert.equal(t.held('openai').key, true, 'the rows drawn stay')
-  assert.equal(t.offline, 'Your Varic server could not be reached.')
-  assert.ok(Date.parse(t.at) > 0, 'marked from when they were read')
 })
 
 test('the wizard never replaces the workspace’s server in silence', async () => {
@@ -436,25 +323,6 @@ test('the wizard never replaces the workspace’s server in silence', async () =
   assert.match(text(field), /This replaces the server the workspace uses now, http:\/\/gpu-01:8000\. Choose “This project only” to keep it\./)
   const project = mount(AiScopeField, { value: 'project', onChange() {}, isCloudFlow: false, workspaceName: 'Acme', disabled: false, replaces: 'http://gpu-01:8000' }).tree
   assert.doesNotMatch(text(project), /replaces/)
-})
-
-test('a model both servers list is a row under each, with that server’s own status; the passing one is picked', async () => {
-  const { loadTs } = await import('../test-support/ts_bundle.mjs')
-  const K = await loadTs('../src/utils/keyLookup.ts')
-  const { ModelPicker } = await load(`${SRC}components/ModelPicker/index.tsx`, { '../../providers/registry': R, '../../utils/keyLookup': K })
-  const row = (source, untested) => ({ id: 'endpoint/shared', name: 'shared', provider: 'endpoint', runtime: 'endpoint',
-    capabilities: untested ? ['untested'] : [], ...(source ? { source } : {}) })
-  const providerSources = K.sourceLabels(K.withTeamServer({}, true), 'Acme', true, { held: ['endpoint'] })
-  const picked = []
-  const h = mount(ModelPicker, { models: [row('', true), row('team', false)], value: { model: 'endpoint/shared' },
-    onChange: v => picked.push(v), connectedProviders: ['endpoint'], providerSources })
-  const trigger = [...walk(h.tree)].find(n => n.type?.name === 'Button' && /^Model/.test(n.props['aria-label'] ?? ''))
-  trigger.props.onClick?.()
-  // A gateway is one row of its own, under the models.
-  const rows = ofKind(h.flush(), 'ModelRow').filter(r => !r.props.id.includes('-row-g:'))
-  assert.equal(rows.length, 2, 'one row per server')
-  assert.deepEqual(rows.map(r => [!!r.props.disabled, !!r.props.selected]), [[true, false], [false, true]],
-    'mine untested and not pickable; the team’s passed, and it is the one the value runs on')
 })
 
 test('the create wizard shows the workspace’s server (the team’s) as connected, from the workspace', async () => {
@@ -551,66 +419,13 @@ test('the workspace harness picker lists the workspace’s My model and counts i
   const asked = []
   const { default: HarnessSection } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessSection.tsx`, {
     '../../../services': { devtoolsService: { listHarnesses: (...a) => { asked.push(['list', ...a]); return new Promise(() => {}) } } },
-    '../../../components/ConnectProvider/held': { heldProviders: (...a) => { asked.push(['held', ...a]); return Promise.resolve(['endpoint']) }, teamServerHeld: async () => false },
+    '../../../components/ConnectProvider/held': { heldProviders: (...a) => { asked.push(['held', ...a]); return Promise.resolve(['endpoint']) } },
     '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
     '../../../providers/registry': R,
   })
   const h = mount(HarnessSection, { projectId: null, workspaceId: 4, savedHarnessId: null, onAssigned() {} })
   await h.settle()
   assert.deepEqual(asked, [['list', null, 4], ['held', null, 4]], 'the list and the held providers are THIS workspace’s, My model included')
-})
-
-test('Settings › Harness on this computer: the team’s line and mine, In use on the one that runs', async () => {
-  const calls = []
-  let state = { mine: null, team: { id: 'claude', name: 'Claude Code', runnable: true }, in_use: 'team' }
-  const service = { devtoolsService: {
-    getMyHarness: async ws => { calls.push(['get', ws]); return state },
-    setMyHarness: async (ws, id) => { calls.push(['set', ws, id]); return state },
-    clearMyHarness: async ws => { calls.push(['clear', ws]); state = { ...state, mine: null, in_use: 'team' }; return state },
-  } }
-  const { HarnessHolders } = await load(`${SRC}pages/DevToolsPage/WorkspaceSettings/HarnessHolders.tsx`, { '../../../services': service, '../../../services/teamService': { teamService: {} } })
-  const h = mount(HarnessHolders, { workspaceId: 4, workspace: 'Acme' })
-  await h.settle()
-  let [team, me] = lines(h.tree)
-  assert.deepEqual([ofKind(team, 'HolderBadge')[0].props.who, ofKind(me, 'HolderBadge')[0].props.who], ['team', 'mine'])
-  assert.deepEqual([ofKind(team, 'Value')[0].props.inUse, ofKind(me, 'Value')[0].props.held], [true, null], 'none of mine: the team’s runs')
-  assert.deepEqual([buttons(team), buttons(me)], [['Change', 'Remove'], ['Choose']], 'set: Change and Remove; not set: Choose')
-  // Choose: the one harness picker, scoped to this workspace, saving MINE.
-  all(me, 'Button', /^Choose$/)[0].props.onClick()
-  const picker = [...walk(h.flush())].find(n => n.props.assign)
-  assert.deepEqual([picker.props.projectId, picker.props.workspaceId], [null, 4])
-  await picker.props.assign('zz-mine')
-  assert.deepEqual(calls.at(-1), ['set', 4, 'zz-mine'])
-  // Mine set and runnable: in use; Remove asks first and falls back to the team.
-  state = { mine: { id: 'zz-mine', name: 'Mine', runnable: true }, team: state.team, in_use: 'mine' }
-  picker.props.onAssigned('zz-mine', 'Mine')
-  await h.settle();
-  [team, me] = lines(h.tree)
-  assert.deepEqual([ofKind(team, 'Value')[0].props.inUse, ofKind(me, 'Value')[0].props.inUse], [false, true])
-  assert.deepEqual(buttons(me), ['Change', 'Remove'])
-  all(me, 'Button', /^Remove$/)[0].props.onClick()
-  const ask = ofKind(h.flush(), 'ConfirmDialog')[0]
-  assert.deepEqual([ask.props.title, ask.props.consequence], ['Remove your harness on this computer?', 'Runs here will use the team’s default instead.'])
-  ask.props.onConfirm()
-  await h.settle()
-  assert.deepEqual(calls.at(-1), ['clear', 4])
-  assert.equal(ofKind(lines(h.tree)[0], 'Value')[0].props.inUse, true)
-})
-
-test('the harness picker counts what the team holds and my servers, scoped to the workspace', async () => {
-  const asked = []
-  const { default: HarnessSection } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessSection.tsx`, {
-    '../../../services': { devtoolsService: { listHarnesses: async (...a) => { asked.push(a); return { harnesses: [], models: [], key_sources: { openai: 'team' } } } } },
-    '../../../components/ConnectProvider/held': { heldProviders: async () => ['endpoint'], teamServerHeld: async () => true },
-    '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
-    '../../../providers/registry': R,
-    '../../../utils/keyLookup': await (await import('../test-support/ts_bundle.mjs')).loadTs('../src/utils/keyLookup.ts'),
-  })
-  const h = mount(HarnessSection, { projectId: null, workspaceId: 4, savedHarnessId: null, onAssigned() {} })
-  await h.settle()
-  assert.deepEqual(asked[0], [null, 4])
-  const lib = [...walk(h.tree)].find(n => n.props && 'connectedProviders' in n.props)
-  assert.deepEqual([...(lib?.props.connectedProviders ?? [])].sort(), ['endpoint', 'openai'], 'mine, the team’s key and the team’s server')
 })
 
 test('the model picker never moves on hover: fixed list column, fixed popover, the detail wraps inside', async () => {
@@ -632,13 +447,12 @@ test('the model picker never moves on hover: fixed list column, fixed popover, t
 test('a new workspace chat opens on this computer’s harness model as its own pick; no default row', async () => {
   const { loadTs } = await import('../test-support/ts_bundle.mjs')
   const { useChatModels } = await load(`${SRC}pages/DevToolsPage/ChatTab/modelState.ts`, {
-    '../../../services': { devtoolsService: { thisComputer: () => new Promise(() => {}),
-      listHarnesses: async () => ({ models: [], key_sources: {}, chat_runtimes: undefined, team_workspace: null }) } },
-    '../../../components/ConnectProvider/held': { heldProviders: () => new Promise(() => {}), teamServerHeld: async () => false },
+    '../../../services': { devtoolsService: {
+      listHarnesses: async () => ({ models: [], key_sources: {}, chat_runtimes: undefined }) } },
+    '../../../components/ConnectProvider/held': { heldProviders: () => new Promise(() => {}) },
     '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
     '../../../components/ModelPicker': await loadTs('../src/components/ModelPicker/catalog.ts'),
     '../../../utils/keyLookup': await loadTs('../src/utils/keyLookup.ts'),
-    '../../../hooks/useCloudEpoch': { useCloudEpoch: () => 0 },
   })
   const row = { id: 'endpoint/q', name: 'q', provider: 'endpoint', runtime: 'endpoint', capabilities: [] }
   const picks = []
@@ -674,70 +488,6 @@ test('the harness editor keeps every model picker inside the card, Cancel second
   }
   assert.equal(all(tree, 'Button', /^Cancel$/)[0].props.variant, 'outline')
   assert.doesNotMatch(text(tree), /backend|without a UI change/)
-})
-
-test('the team’s harness is chosen in the page: built-ins judged on what the team holds, saved on the drawn workspace', async () => {
-  const calls = []
-  let state = { mine: null, team: null, in_use: null }
-  let teamKeys = [{ provider: 'openai' }, { provider: 'subscription' }]
-  const service = { devtoolsService: { getMyHarness: async () => state } }
-  const teamService = {
-    keys: async () => ({ data: { keys: teamKeys }, error: '', at: '', workspace: 77 }),
-    server: async () => ({ data: { connected: true }, error: '', at: '', workspace: 77 }),
-    saveHarness: async (ws, id) => { calls.push(['save', ws, id]); state = { ...state, team: { id, name: 'Codex', runnable: true }, in_use: 'team' }; return {} },
-    clearHarness: async ws => { calls.push(['clear', ws]); state = { ...state, team: null, in_use: null } },
-  }
-  const { HarnessHolders } = await load(`${SRC}pages/DevToolsPage/WorkspaceSettings/HarnessHolders.tsx`,
-    { '../../../services': service, '../../../services/teamService': { teamService } })
-  const sent = []
-  const h = mount(HarnessHolders, { workspaceId: 4, workspace: 'Acme', onConnectTeam: () => sent.push('providers') })
-  await h.settle()
-  let [team] = lines(h.tree)
-  assert.deepEqual(buttons(team), ['Choose'], 'not set up: Choose')
-  assert.equal(all(team, 'Button', /^Choose$/)[0].props.variant, 'outline')
-  all(team, 'Button', /^Choose$/)[0].props.onClick()
-  await h.settle()
-  const picker = [...walk(h.tree)].find(n => n.props.team)
-  assert.deepEqual(picker.props.team.providers.sort(), ['endpoint', 'openai'], 'the team’s keys and server, never a sign-in')
-  await picker.props.assign('codex')
-  assert.deepEqual(calls.at(-1), ['save', 77, 'codex'], 'saved on the hosted workspace the team was read for')
-  picker.props.onAssigned('codex', 'Codex')
-  await h.settle();
-  [team] = lines(h.tree)
-  assert.deepEqual(buttons(team), ['Change', 'Remove'])
-  all(team, 'Button', /^Remove$/)[0].props.onClick()
-  await h.settle()
-  const ask = ofKind(h.tree, 'ConfirmDialog')[0]
-  assert.equal(ask.props.title, 'Remove the team’s harness?')
-  ask.props.onConfirm()
-  await h.settle()
-  assert.deepEqual(calls.at(-1), ['clear', 77])
-  assert.deepEqual(buttons(lines(h.tree)[0]), ['Choose'])
-  // The team holds nothing: the picker says so and goes to connect one for everyone.
-  teamKeys = []
-  teamService.server = async () => ({ data: { connected: false }, error: '', at: '', workspace: 77 })
-  all(lines(h.tree)[0], 'Button', /^Choose$/)[0].props.onClick()
-  await h.settle()
-  const empty = [...walk(h.tree)].find(n => n.props.team)
-  assert.deepEqual(empty.props.team.providers, [])
-  empty.props.onOpenProviders()
-  assert.deepEqual(sent, ['providers'])
-})
-
-test('with nothing the team holds, the team’s harness picker says so plainly, never an empty list', async () => {
-  const { default: HarnessSection } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessSection.tsx`, {
-    '../../../services': { devtoolsService: { listHarnesses: async () => ({ harnesses: [], models: [] }) } },
-    '../../../components/ConnectProvider/held': { heldProviders: async () => [], teamServerHeld: async () => false },
-    '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
-    '../../../providers/registry': R,
-  })
-  let went = 0
-  const h = mount(HarnessSection, { projectId: null, workspaceId: 4, savedHarnessId: null, onAssigned() {},
-    team: { providers: [], workspace: 'Acme' }, onOpenProviders: () => { went += 1 } })
-  await h.settle()
-  assert.match(text(h.tree), /Your team has no AI provider yet\. Connect one for everyone first\./)
-  all(h.tree, 'Button', /for everyone/)[0].props.onClick()
-  assert.equal(went, 1)
 })
 
 test('a person’s library never shows a team word; the team’s shows no "Yours"', async () => {
@@ -801,30 +551,23 @@ test('the create wizard connects through the same dialog: a key is held on its l
   assert.deepEqual(rows.subscription.map(r => [r.kind, r.status]), [['anthropic', 'connected']])
 })
 
-test('the Local create wizard draws the team’s line beside its own, as Settings does: the team’s key is said once, on the team’s', async () => {
+test('the create wizard\'s line says the workspace\'s own keys', async () => {
   const lane = { setRows() {}, rows: [], remove() {} }
   const { useDraftTarget } = await load(`${SRC}pages/ProjectsPage/ProjectModal/draft.tsx`, {
     './transport': { useConnTransport: () => ({}) },
     '../../../components/ProviderConnections': { credRejection: () => null, rowDelivers: () => false },
     '../../../components/ConnectProvider/target': { NOTHING: NONE },
   })
-  const claude = { held: ['api_key'], heldProviders: ['openai', 'anthropic', 'openrouter'], teamProviders: ['anthropic', 'openrouter'],
-    own: {}, lanes: { api_key: lane, subscription: lane } }
-  const draft = teamShown => mount(p => useDraftTarget(p), { isCloudFlow: false, conn: lane, disabled: false, myModel: { payload: null, reset() {} }, claude, teamShown }).tree
-  const beside = draft(true)
-  assert.deepEqual(['openrouter', 'anthropic'].map(id => beside.held(id).key), [false, false], 'the team’s line says it')
-  assert.deepEqual([beside.held('openai').key, beside.held('openai').inherited], [true, true], 'just me: still this line’s')
-  // No team line to say it (the team’s rows not read yet): this line still says a key is there.
-  assert.deepEqual(['openrouter', 'anthropic'].map(id => draft(false).held(id).inherited), [true, true])
+  const claude = { held: ['api_key'], heldProviders: ['openai'], own: {}, lanes: { api_key: lane, subscription: lane } }
+  const beside = mount(p => useDraftTarget(p), { isCloudFlow: false, conn: lane, disabled: false, myModel: { payload: null, reset() {} }, claude }).tree
+  assert.equal(beside.held('openrouter').key, false)
+  assert.deepEqual([beside.held('openai').key, beside.held('openai').inherited], [true, true])
+  assert.deepEqual([beside.held('anthropic').key, beside.held('anthropic').inherited], [true, true], 'the workspace\'s Claude key')
+  assert.doesNotMatch(readFileSync(`${SRC}pages/ProjectsPage/ProjectModal/draft.tsx`, 'utf8'), /teamShown|teamProviders/)
 
-  const { teamHolder, draftHolder } = await load(`${SRC}components/ConnectProvider/holders.ts`)
-  const team = target({ openrouter: { key: true } }, { workspace: 'Acme', hosted: 9, offline: '', at: '', known: true })
-  const h = card('openrouter', [teamHolder(team, 'Change the team’s keys in Settings › AI providers.'), draftHolder(beside, true, true)], ['api_key'])
-  assert.deepEqual(lines(h.tree).map(r => ofKind(r, 'HolderBadge')[0].props.who), ['team', 'mine'])
-  assert.deepEqual(lines(h.tree).map(r => ofKind(r, 'HeldLine')[0].props.held.key), [true, false])
-  const acts = all(lines(h.tree)[0], 'Button')
-  assert.deepEqual(acts.map(b => [text(b), !!b.props.disabled]), [['Replace', true], ['Remove', true]], 'changed in Settings, not from a create')
-  assert.equal(teamHolder(team).locked, '')
+  const { draftHolder } = await load(`${SRC}components/ConnectProvider/holders.ts`)
+  const h = card('openrouter', [draftHolder(beside, true, true)], ['api_key'])
+  assert.deepEqual(lines(h.tree).map(r => ofKind(r, 'HolderBadge')[0].props.who), ['mine'])
 })
 
 test('the wizard’s "replaces the workspace’s server" warning agrees with the backend on every shared pair', async () => {
@@ -835,4 +578,15 @@ test('the wizard’s "replaces the workspace’s server" warning agrees with the
     const host = stored.replace(/^(\w+:\/\/[^/]+).*$/, '$1')  // what a read publishes (`_host_of`)
     assert.equal(replaced({ connected: true, host }, typed) === '', same, `${stored} vs ${typed}`)
   }
+})
+
+test('a team card names only the ways the team connects: "API key", never the personal plan', () => {
+  const { tree } = card('anthropic', [holder('team', target())], ['api_key'])
+  assert.match(text(tree), /API key/)
+  assert.doesNotMatch(text(tree), /subscription/i)
+})
+
+test('no internal place words on these surfaces', () => {
+  const create = readFileSync(`${SRC}pages/ProjectsPage/ProjectModal/GitHubStep.tsx`, 'utf8')
+  assert.doesNotMatch(create, /cloud runs/)
 })

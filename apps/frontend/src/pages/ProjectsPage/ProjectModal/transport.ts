@@ -30,7 +30,7 @@ function useConnTransport(isCloudFlow: boolean) {
       : isCloudFlow
       ? () => Promise.resolve({
         ok: false, code: 'unsupported',
-        error: 'Cloud runs execute on varic.ai — there is no browser to sign into. Paste an API key instead.',
+        error: 'A cloud workspace runs on the Varic server — there is no browser to sign into. Paste an API key instead.',
       })
       // Only Claude's plan has a sign-in to capture; every other row takes a key.
       : (kind: ConnKind) => (kind === 'anthropic'

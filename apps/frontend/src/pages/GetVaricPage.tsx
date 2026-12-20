@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Box, Button, Flex, Link, Logo, Text } from '@varic/ui'
 import { colors } from '../design-system'
@@ -6,6 +6,9 @@ import { devtoolsService } from '../services/devtoolsService'
 import { useCloudSessionControls } from '../auth/CloudSessionContext'
 import { desktopDownloadUrl, extensionInstallUrl } from '../utils/webDistribution'
 import { useOpenInApp } from '../hooks/useOpenInApp'
+import { KindBadge } from '../components/WorkspaceKind'
+import { pickActiveWorkspace } from '../utils/activeWorkspace'
+import { connectUrl } from '../utils/openInApp'
 
 /**
  * Where the browser stops. Signing in is the last thing the web deployment does for a
@@ -17,9 +20,9 @@ import { useOpenInApp } from '../hooks/useOpenInApp'
  * destination to hand over". The extension's connect page then shipped with an Open button
  * that fires a bare `varic://open` (the app comes to the front on its home), and two
  * signed-in landing pages disagreeing was a consistency cost with no benefit: a user who
- * already has the app landed here with no way in but the dock (R243 v3). The bare open is
- * the same mechanism as /open (OpenInAppPage) minus a destination; a link that DOES name
- * one still lands there.
+ * already has the app landed here with no way in but the dock (R243 v3). It names this server
+ * and the workspace this session is in, so the app opens on that Cloud workspace rather than on
+ * this computer's: someone who has just accepted an invite lands in the team they joined.
  *
  * The card mirrors InvitePage's rather than DevToolsPage's placeholders: this is the last
  * screen of the sign-in flow, and it should look like the one before it.
@@ -28,7 +31,11 @@ export default function GetVaricPage() {
   const navigate = useNavigate()
   const { markConnected } = useCloudSessionControls()
   // No auto-fire: nothing asked to be opened, so the scheme fires only on the press.
-  const { fire, settled } = useOpenInApp('')
+  const [workspace, setWorkspace] = useState<{ id: number; name: string } | null>(null)
+  useEffect(() => {
+    devtoolsService.listWorkspaces().then(list => setWorkspace(pickActiveWorkspace(list))).catch(() => {}) // the server alone is enough
+  }, [])
+  const { fire, settled } = useOpenInApp('', connectUrl(window.location.origin, undefined, workspace?.id))
   const [signingOut, setSigningOut] = useState(false)
 
   const handleSignOut = async () => {
@@ -51,12 +58,15 @@ export default function GetVaricPage() {
         <Flex justify="center" mb="24px">
           <Logo height={30} />
         </Flex>
-        <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mb="8px">
-          You&rsquo;re signed in
+        <Flex justify="center" align="center" gap="8px" mt="-8px" mb="16px">
+          <KindBadge kind="cloud" />
+          <Text textStyle="caption" color="fg.muted" truncate>{window.location.host}</Text>
+        </Flex>
+        <Text fontSize="15px" fontWeight={600} color="fg.default" textAlign="center" mb="8px" overflowWrap="anywhere">
+          {workspace ? `You’re in ${workspace.name}` : 'You’re signed in'}
         </Text>
         <Text fontSize="13px" lineHeight="1.6" color="fg.muted" textAlign="center" mb="24px">
-          varic runs on your machine — your code never leaves it. Install the desktop app to
-          open your projects, and the Chrome extension to mark up a live page.
+          Open it in the Varic app and sign in with the same email and password.
         </Text>
         <Button variant="solid" fullWidth fontWeight={600} onClick={fire}>
           Open varic

@@ -19,9 +19,8 @@ export interface HarnessList {
   chat_default_model?: string
   /** False when the project chose no AI: no surface without its own pick may run. */
   ai_chosen?: boolean
-  /** Whose key acts per provider: the project's, just me (`workspace`) or the team's (`team`). */
+  /** Whose key acts per provider: the project's or the workspace's. */
   key_sources?: Record<string, import('../../utils/keyLookup').KeySource>
-  team_workspace?: { id: number; name: string } | null
   /** The `runtime` values whose chat turn APPLIES the effort level a send carries
       (`devtools/api/chat_modes.py` `chat_effort_runtimes`). A laddered row outside it draws
       no dial in chat. Absent from a server that predates it: every ladder is drawn. */
@@ -65,8 +64,6 @@ export interface Project {
   setup_enabled?: boolean
   created_at: string
   updated_at: string
-  // 'local' | 'cloud'. Cloud backend may omit it.
-  execution_mode?: string
   // How it pays for Claude.
   model_access?: 'api_key' | 'subscription'
   /** The router's and auto-approvals' decision model; '' = automatic. Older backends omit it. */

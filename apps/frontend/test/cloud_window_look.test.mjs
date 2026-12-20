@@ -1,9 +1,8 @@
 // The desktop app's cloud window, before first paint (`index.html`'s inline script).
 //
-// The hosted page is laid over the app's own window, so two things must be true before
+// The hosted page is laid over the app's own window, so one thing must be true before
 // anything is painted: it is in the look the local page was in (`vt` / `vp`, kept in the
-// hosted origin's storage and stripped from the URL), and under the create wizard
-// (`?new=1`) the document is transparent so the app's list shows through.
+// hosted origin's storage and stripped from the URL).
 //
 // THE REAL SCRIPT RUNS HERE: it is cut out of index.html and executed against a stand-in
 // window. This is not a source assertion.
@@ -99,27 +98,15 @@ test('a plain browser is Iris from the markup alone; the cloud window still gets
 })
 
 test('storage that refuses does not stop the asked look applying', () => {
-  const r = boot('/devtools/projects?new=1&vt=dark&vp=iris', { storage: false })
-  assert.deepEqual(r.classes, ['dark', 'varic-wizard-only'])
+  const r = boot('/devtools/projects?vt=dark&vp=iris', { storage: false })
+  assert.deepEqual(r.classes, ['dark'])
   assert.deepEqual(r.attrs, { 'data-palette': 'iris' })
 })
 
-test('only the create wizard is transparent; every other hosted page stays opaque', () => {
-  assert.ok(boot('/devtools/projects?new=1&vt=light').classes.includes('varic-wizard-only'))
-  assert.deepEqual(boot('/devtools/projects?new=1&vt=light').replaced, [[{ k: 1 }, '/devtools/projects?new=1']])
-  for (const path of ['/devtools/projects', '/devtools/projects?new=0', '/devtools?project_id=41&new=1', '/login?next=%2Fdevtools%2Fprojects%3Fnew%3D1']) {
+test('no hosted page is drawn transparent: the create wizard is never the page on its own', () => {
+  for (const path of ['/devtools/projects', '/devtools/projects?new=1&vt=light', '/devtools?project_id=41&new=1']) {
     assert.ok(!boot(path).classes.includes('varic-wizard-only'), path)
   }
-})
-
-test('the class is what makes the document transparent, and the page holds it only while the wizard is the page', () => {
-  const css = read('../src/styles/globals.css')
-  assert.match(css, /html\.varic-wizard-only,\s*html\.varic-wizard-only body,\s*html\.varic-wizard-only #root \{\s*background: transparent !important;/)
-  const page = read('../src/pages/ProjectsPage.tsx')
-  assert.match(page, /classList\.toggle\(WIZARD_ONLY_CLASS, cloudCreate\)\s*return \(\) => document\.documentElement\.classList\.remove\(WIZARD_ONLY_CLASS\)/)
-  // No nav and no page shell of its own behind the wizard.
-  assert.match(page, /if \(cloudCreate\) return wizard\n\n\s*const Frame = embedded \? EmbeddedFrame : PageShellSimple\n\s*return \(\s*<Frame>/)
-  // …and the route hands the wizard ask to the page alone, not to the workspace shell.
-  assert.match(read('../src/App.tsx'), /isCloudCreateAsk\(search, isCloudWindowHost\(\)\) \? <ProjectsPage \/> : <DevToolsPage \/>/)
-  assert.match(read('../src/utils/cloudProjects.ts'), /WIZARD_ONLY_CLASS = 'varic-wizard-only'/)
+  assert.doesNotMatch(read('../src/styles/globals.css'), /varic-wizard-only/)
+  assert.doesNotMatch(read('../src/App.tsx'), /isCloudCreateAsk/)
 })

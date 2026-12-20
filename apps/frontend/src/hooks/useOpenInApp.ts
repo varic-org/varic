@@ -13,7 +13,8 @@ export interface OpenInApp {
 
 // Does NOT fire on mount. The page decides: the hand-off page fires from its own effect,
 // the connect page only on a button press.
-export function useOpenInApp(query: string): OpenInApp {
+// `url`: the app url to fire when it is not the plain `open` one (`connectUrl`).
+export function useOpenInApp(query: string, url: string = schemeUrl(query)): OpenInApp {
   const [settled, setSettled] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fired = useRef(false)
@@ -28,11 +29,11 @@ export function useOpenInApp(query: string): OpenInApp {
 
   const fire = useCallback(() => {
     // Assigning location fires the scheme. A browser with no handler does nothing at all.
-    window.location.href = schemeUrl(query)
+    window.location.href = url
     fired.current = true
     setSettled(false)
     arm()
-  }, [query, arm])
+  }, [url, arm])
 
   // THE CLEANUP MUST NOT LOSE A LIVE WINDOW. React.StrictMode (development) simulates an
   // unmount/remount right after mount. The cleanup below used to clear the window the page's

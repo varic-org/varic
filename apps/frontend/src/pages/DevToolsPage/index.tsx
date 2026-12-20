@@ -3,13 +3,11 @@ import { conversationToReopen } from './reopenOnChat'
 import { devtoolsService } from '../../services'
 import { STREAMS_CHANGED, type TicketRow, type Stream } from '../../services/devtoolsService'
 import type { StreamBuffer } from './ChatTab/types'
-import { isAppBackendHost, isLocalDesktopRunner, isLocalProject } from '../../utils/runnerStatus'
+import { isLocalDesktopRunner } from '../../utils/runnerStatus'
 import { pickActiveWorkspace } from '../../utils/activeWorkspace'
 import { needsProject, projectsRedirectUrl } from '../../utils/deepLink'
-import LocalDesktopNotice from './LocalDesktopNotice'
 import { useChatSplitWidth } from './useChatSplitWidth'
 import { useDevToolsNav } from './navigation'
-import { useWorkspaceLanding } from './useWorkspaceLanding'
 import { useRouteCaveat } from './useRouteCaveat'
 import { useRoomConversations } from './roomConversations'
 import { useStreamOps } from './Stream/streamOps'
@@ -34,11 +32,10 @@ import { modelMissing } from './Onboarding/onboardingState'
 
 export default function DevToolsPage() {
   const {
-    navigate, searchParams, setSearchParams, projectId, streamParam, capabilityTab, atLanding,
+    navigate, searchParams, setSearchParams, projectId, streamParam, capabilityTab,
     inRoom, inCapability, selectedStream, sview, runParam, redirectPending,
     selectGeneral, selectStream, selectCapability, setSview, goHome, openRoomConversation, leaveProject,
   } = useDevToolsNav()
-  useWorkspaceLanding(atLanding, navigate)
 
   // A create whose credential could not be sealed hands its caveat over on the
   // navigation; read + cleared here, FIRST, so its replace cannot undo ?conv's below.
@@ -207,17 +204,10 @@ export default function DevToolsPage() {
 
   const [tickets, setTickets] = useState<TicketRow[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
-  // 5f: the active project's execution_mode — drives isLocal (the display badge moved
-  // to the global header's project switcher).
   const [projectName, setProjectName] = useState<string>('')
-  const [projectMode, setProjectMode] = useState<string | undefined>(undefined)
   // FB-3: repo slug (owner/repo) drives the "Open PR X→main" compare-URL; blank in local mode.
   const [projectRepo, setProjectRepo] = useState<string>('')
-  // Runner supervision is a project fact; capability availability is a host fact.
-  const isLocal = isLocalDesktopRunner(projectMode)
-  // Whose plane this project is on: a local project opened outside the desktop app gets the
-  // notice that it runs there (`LocalDesktopNotice`, below).
-  const projectIsLocal = isLocalProject(projectMode)
+  const isLocal = isLocalDesktopRunner()
 
   // Streams (the primary navigation axis)
   const [streams, setStreams] = useState<Stream[]>([])
@@ -321,7 +311,7 @@ export default function DevToolsPage() {
   useEffect(() => {
     if (projectId === null) {
       // Leaving a project for the workspace keeps this page mounted: drop what was its.
-      setProjectName(''); setProjectMode(undefined); setProjectRepo(''); setStreams([]); setTickets([])
+      setProjectName(''); setProjectRepo(''); setStreams([]); setTickets([])
       // The live URL: at the instant the bounce fires, window.location IS the URL asked for.
       if (pickFirst) navigate(projectsRedirectUrl(window.location.search))
       devtoolsService.listWorkspaces()
@@ -329,11 +319,8 @@ export default function DevToolsPage() {
         .catch(() => setWorkspaceId(null))
       return
     }
-    devtoolsService.listProjects()
-      .then(projects => {
-        const project = projects.find(p => p.id === projectId)
-        if (project) { setProjectName(project.name); setProjectMode(project.execution_mode); setProjectRepo(project.github_repo ?? ''); setWorkspaceId(project.workspace_id ?? null) }
-      })
+    devtoolsService.getProject(projectId)
+      .then(project => { setProjectName(project.name); setProjectRepo(project.github_repo ?? ''); setWorkspaceId(project.workspace_id ?? null) })
       .catch(console.error)
   }, [projectId, pickFirst, navigate])
 
@@ -422,16 +409,8 @@ export default function DevToolsPage() {
     boxOffline: onboarding.boxOffline,
   })
 
-  // A project that runs on someone's computer, opened on the WEB, gets the full-pane
-  // placeholder instead of the tab shell — the cloud surfaces would all lie about
-  // it. Only after the project fetch resolves (projectMode undefined until then),
-  // so the shell never flashes for cloud projects.
-  if (projectIsLocal && !isAppBackendHost()) {
-    return <LocalDesktopNotice projectName={projectName} />
-  }
-
   return renderShell({
-    loadError, inRoom, inCapability, capabilityTab, atLanding, leaveProject, goHome,
+    loadError, inRoom, inCapability, capabilityTab, leaveProject, goHome,
     selectCapability, shipToast, actionError, setActionError, contentRef, projectId,
     visibleStreams, credentialCaveat, dismissCredentialCaveat, openRoomConversation, setPendingFreshChat,
     fetchStreams, tickets, refreshBoard, isLocal,

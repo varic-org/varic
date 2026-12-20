@@ -109,12 +109,9 @@ class ClaimGateTests(TestCase):
 
 
 @tag('desktop')
-class LocalClaimGateTests(TestCase):
-    """The prod blocker (bridge plan §0(d)): a local-execution twin holds a GitHub
-    token and NO model key — the model credential lives on the registrant's machine.
-    With the gate enforced, _credentials_valid must vouch for the GitHub credential
-    alone on a LOCAL project, while a CLOUD project with the same github-only creds
-    still refuses to claim."""
+class GithubOnlyClaimGateTests(TestCase):
+    """GitHub alone is no model credential: with the gate enforced, a project holding a
+    GitHub token and NO model key never claims, in either kind of workspace."""
 
     def setUp(self):
         self.user = User.objects.create(username='u_local')
@@ -123,7 +120,6 @@ class LocalClaimGateTests(TestCase):
             owner=self.user,
             name='pl',
             github_repo='octo/hello',
-            execution_mode=Project.ExecutionMode.LOCAL,
         )
         self.token = RunnerToken.objects.create(project=self.project)
         give_github(self.project, 'ghp_x', validated=True)
@@ -131,38 +127,16 @@ class LocalClaimGateTests(TestCase):
     def _claim(self, path='/api/devtools/runner/next-job/'):
         return self.client.get(path, HTTP_AUTHORIZATION=f'Bearer {self.token.token}')
 
-    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True)
-    def test_gate_on_local_github_only_claims_v1(self):
-        _ticket(self.project, self.user)
-        resp = self._claim()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(DevToolsTicket.objects.get(id='T-1').status, 'in_progress')
-        self.assertEqual(Run.objects.count(), 1)
-
-    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True)
-    def test_gate_on_local_github_only_claims_v2(self):
-        _ticket(self.project, self.user)
-        resp = self._claim('/api/devtools/runner/next-job-v2/')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(DevToolsTicket.objects.get(id='T-1').status, 'in_progress')
-
-    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True)
+    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True, BOX_RPC_TRANSPORT='redis')
     def test_gate_on_cloud_github_only_still_refuses(self):
-        # The widening is local-scoped: the same github-only creds on a CLOUD
-        # project must keep refusing — the fleet would bill a model key that
-        # does not exist.
-        Project.objects.filter(pk=self.project.pk).update(
-            execution_mode=Project.ExecutionMode.CLOUD
-        )
+        # The fleet would bill a model key that does not exist.
         _ticket(self.project, self.user)
         resp = self._claim()
         self.assertEqual(resp.status_code, 204)
         self.assertEqual(Run.objects.count(), 0)
 
-    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True)
+    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True, BOX_RPC_TRANSPORT='inproc')
     def test_gate_on_local_without_github_still_refuses(self):
-        # Local never means "no gate at all": delivery needs the GitHub credential,
-        # and it is the one thing the backend CAN vouch for.
         # The stamp lives on the record that ACTS, so an unvalidated credential is one
         # whose connection carries `validated_at: None` — a RECORDED failure, distinct from
         # an unstamped row, which reads as valid because nobody has asked yet.

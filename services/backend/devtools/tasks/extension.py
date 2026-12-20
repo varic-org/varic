@@ -1,11 +1,9 @@
 """The extension TTL reaper: a Build nobody ran to completion fails LOUDLY.
 
-Gap A of the local-execution un-gate (2026-08-29). A local project's envelope ticket
-waits for the CUSTOMER'S varic-runner, and when that runner is off nothing else will
-ever move it — the panel showed "pending" forever. This task is what notices, and it
-is the reaper D-A1's reversal clause required before the un-gate could land.
+A build's envelope ticket waits for a runner; when none moves it, nothing else will and
+the panel would show "pending" forever. This task is what notices.
 
-Shape (hardened same day, adversarial review):
+Shape:
 
   * The predicate is PENDING LEDGER ROWS on a past-TTL build — settling them is the
     idempotency marker — over envelope tickets still 'queued' OR parked 'ready' (the
@@ -17,8 +15,7 @@ Shape (hardened same day, adversarial review):
     flip back, so the build is retried next sweep instead of stranding half-done.
   * Callback expiry runs AFTER the settle commits (it can resume a workflow — work
     that must not run inside a transaction). If this process dies in that window the
-    2h launch-callback reaper is the backstop: it defers only while the ticket is
-    'queued', and the ticket is 'ready' by then.
+    2h launch-callback reaper is the backstop.
 
 Re-exported from `tasks`; reaches back through `tasks_ns.tasks`. The task name is
 pinned to `devtools.tasks.*` like every sibling's, so the beat row (migration 0104)
@@ -39,34 +36,22 @@ from .ns import tasks
 #: that nobody watches a pending panel for days.
 EXTENSION_UNCLAIMED_TTL = timedelta(hours=24)
 
-# The reason a designer reads on every settled mark, chosen per
-# (ever-claimed × execution-mode): a cloud customer is never told to check
-# varic-runner (they don't run one), and a build a runner STARTED is never called
+# The reason a designer reads on every settled mark. A build a runner STARTED is never called
 # unclaimed. Ever-claimed = the ticket has RunJob rows (each claim mints one).
-REASON_LOCAL_UNCLAIMED = (
-    'No runner picked this build up within 24h — check that varic-runner is running '
-    'for this project, then press Build again.'
-)
-REASON_LOCAL_ABANDONED = (
-    'A runner started this build but did not finish within 24h — check varic-runner '
-    "on this project's machine, then press Build again."
-)
-REASON_CLOUD_UNCLAIMED = (
+REASON_UNCLAIMED = (
     'This build did not start within 24h — press Build again; if it happens again, contact support.'
 )
-REASON_CLOUD_ABANDONED = (
+REASON_ABANDONED = (
     'This build started but did not finish within 24h — press Build again; if it '
     'happens again, contact support.'
 )
 
 
 def _reason(ticket) -> str:
-    from devtools.models import Project, RunJob
+    from devtools.models import RunJob
 
     claimed = RunJob.objects.filter(ticket_id=ticket.id).exists()
-    if ticket.project.execution_mode == Project.ExecutionMode.LOCAL:
-        return REASON_LOCAL_ABANDONED if claimed else REASON_LOCAL_UNCLAIMED
-    return REASON_CLOUD_ABANDONED if claimed else REASON_CLOUD_UNCLAIMED
+    return REASON_ABANDONED if claimed else REASON_UNCLAIMED
 
 
 def _reap_one(ticket, build) -> bool:

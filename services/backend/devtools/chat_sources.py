@@ -45,13 +45,6 @@ def rows_of(project, workspace, consult_only=False):
     return _rows(project, workspace, consult_only)
 
 
-def _mode_of(project) -> str:
-    """Where the turn's sources are dialled from (`connection_scope.mode_of`)."""
-    from .connection_scope import mode_of
-
-    return mode_of(project)
-
-
 def selection(project, requested, workspace=None):
     """The connection ids this turn may ask — `None` for EVERY connection the project has.
 
@@ -69,10 +62,6 @@ def selection(project, requested, workspace=None):
     from .connection_scope import visible
 
     have = {str(cid) for cid in visible(project, workspace).values_list('id', flat=True)}
-    # The team's GitHub and databases, reached through its Varic server, are rows here too
-    # (`team_github`, `team_databases`).
-    have |= {team['id'] for team in [_team(project)] if team}
-    have |= {team['id'] for team in _team_databases_offered(project)}
     missing = [w for w in wanted if w not in have]
     if missing:
         raise HttpError(400, UNKNOWN_SOURCE.format(ids=', '.join(missing)))
@@ -89,10 +78,6 @@ def github_for(project, selected, workspace=None, taken=()):
     row is ticked by its connection id, like every other row of the picker. A grant the
     vendor has already refused is named in `unreached` with the remedy, never offered.
 
-    ON THE DESKTOP, WITH NO GITHUB OF THIS COMPUTER'S OWN, the team's is the source: the one
-    the workspace connected on its Varic server, read through that server on the team pass
-    (`team_github`). The token stays there. This computer's own always wins.
-
     CHAT ONLY. A workflow step resolves through `agent_sources`, which never calls this.
     """
     from agentbuilder.integrations import github_chat
@@ -102,9 +87,7 @@ def github_for(project, selected, workspace=None, taken=()):
     from .credresolve import resolved_github
 
     found = resolved_github(project, workspace=workspace)
-    if found is None:
-        return _team_github_for(project, selected, taken)
-    if found.connection_id is None:
+    if found is None or found.connection_id is None:
         return None, [], ''
     # OFF UNTIL TICKED (2026-12-09, the owner's call): a send that names no sources reads the
     # projects, not GitHub's org-wide search. `None` is that send.
@@ -116,46 +99,11 @@ def github_for(project, selected, workspace=None, taken=()):
     name = row.name or 'GitHub'
     if name in taken:
         name = f'{name}#{row.id}'
-    state = row_state(row.public_config, row.integration, _mode_of(project))
+    state = row_state(row.public_config, row.integration, local_box.plane())
     if state not in USABLE:
         reason = f'connection is {state} — {github_chat.RECONNECT}'
         return None, [{'name': name, 'reason': reason}], ''
     return github_chat.server(GitHubClient(found.value), name), [], github_chat.brief(name)
-
-
-def _team(project) -> dict:
-    from . import team_github
-
-    return team_github.offered(project)
-
-
-def _team_databases_offered(project) -> list:
-    from . import team_databases
-
-    return team_databases.offered(project)
-
-
-def _team_github_for(project, selected, taken=()):
-    """`github_for`'s answer for the team's GitHub: ticked by its own id, named so the person
-    sees whose it is, and unusable or unticked exactly as this computer's own would be."""
-    from agentbuilder.integrations import github_chat
-
-    from . import team_github
-
-    team = _team(project)
-    if not team or selected is None or team['id'] not in selected:  # off until ticked
-        return None, [], ''
-    name = team['label']
-    if name in taken:
-        name = f'{name}#{team["connection_id"]}'
-    if not team.get('usable'):
-        reason = (
-            f'connection is {team.get("state") or "not usable"} — {github_chat.RECONNECT} '
-            f'of {team["workspace"]}’s Varic server'
-        )
-        return None, [{'name': name, 'reason': reason}], ''
-    reads = team_github.TeamReads(team['url'], team['token'], team['workspace'])
-    return github_chat.server(None, name, reads), [], github_chat.brief(name)
 
 
 def has_any(project, workspace=None) -> bool:
@@ -173,13 +121,13 @@ def has_any(project, workspace=None) -> bool:
     of that box, and the key's absence would say it has nothing to consult.
     """
     rows = rows_of(project, workspace)
-    sources, _unreached = resolve_sources(rows, _mode_of(project), None)
-    if sources or chat_db.databases(rows) or _team_databases_offered(project):
+    sources, _unreached = resolve_sources(rows, local_box.plane(), None)
+    if sources or chat_db.databases(rows):
         return True
     # The connected GitHub account is one too: chat reads repositories through it.
     from .credresolve import resolved_github
 
-    return resolved_github(project, workspace=workspace) is not None or bool(_team(project))
+    return resolved_github(project, workspace=workspace) is not None
 
 
 def databases_for(project, selected, workspace=None):
@@ -191,14 +139,8 @@ def databases_for(project, selected, workspace=None):
     checkbox each, so unticking it there is what stops this turn querying it. `None` is
     every connection, including one added tomorrow; `set()` is the person saying *none*,
     and it leaves nothing to query.
-
-    On the desktop the team's databases join them, queried through its Varic server on the
-    team pass (`team_databases`); this computer's own wins a name they share.
     """
-    from . import team_databases
-
     rows = rows_of(project, workspace)
-    rows = [*rows, *team_databases.rows(rows, project)]
     if selected is not None:
         rows = [row for row in rows if str(row['id']) in selected]
     return chat_db.Databases(rows, private_ok=local_box.on_this_computer())
@@ -223,7 +165,7 @@ def resolve(project, selected, workspace=None, renew=True, rows=None):
     rows = rows_of(project, workspace) if rows is None else rows
     addressed = addressed_ids(rows, selected)
     rows = fresh(rows, addressed) if renew else departed(rows)
-    sources, unreached = resolve_sources(rows, _mode_of(project), addressed)
+    sources, unreached = resolve_sources(rows, local_box.plane(), addressed)
     sources, refused = guard(sources, private_ok=local_box.on_this_computer())
     return sources, [*unreached, *refused]
 

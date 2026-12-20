@@ -14,7 +14,6 @@ from django.utils import timezone
 
 from .. import api
 from ..factories import attach_box, mkproject
-from ..harness import resolve
 from ..models import (
     DevToolsHarness,
     HostWork,
@@ -75,17 +74,6 @@ class AHarnessRoleOnOpenRouter(TestCase):
                     self.assertEqual(self.post(**body).status_code, 400)
         self.assertFalse(DevToolsHarness.objects.filter(name='Gateway').exists())
 
-    def test_it_can_run_exactly_when_an_openrouter_key_is_held(self):
-        # The rule every provider follows: "mine" shadows the team's harness only when it runs.
-        def runs(row):  # the row as stored now, not the one this instance read earlier
-            return resolve.runnable(row, Project.objects.get(pk=self.project.pk))
-
-        hold(self.project, google='AIza-other-vendor')
-        self.assertFalse(runs(ROW))
-        hold(self.project, openrouter='sk-or-held')
-        self.assertTrue(runs(ROW))
-        self.assertFalse(runs({**ROW, 'review_model': 'gemini-4-hydrogen'}))
-
 
 @override_settings(PUBLIC_APP_URL='https://varic.test')
 class TheClaimForAnOpenRouterRun(TestCase):
@@ -94,7 +82,6 @@ class TheClaimForAnOpenRouterRun(TestCase):
             owner=User.objects.create(username='dev'),
             name='acme',
             github_repo='o/acme',
-            execution_mode='cloud',
         )
         self.project.harness = DevToolsHarness.objects.create(
             id='zz-gateway', name='Gateway', owner=self.project.owner, **ROW

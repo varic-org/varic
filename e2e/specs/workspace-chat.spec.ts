@@ -39,7 +39,8 @@ test.describe('Workspace chat', () => {
       // With My model connected, a new workspace chat preselects it ("fake-model from My
       // model"); the question is answered by that server (the turn's line names
       // endpoint/fake-model, the server got the question) and the chat is listed on the left,
-      // also after a reload.
+      // also after a reload. Its row offers Rename and no share: a personal workspace is one
+      // person's.
       const u = chat.unique('ws')
       const question = `reply with pong [[stub:pong]] ${u}`
       await chat.connectMyModel('workspace')
@@ -55,23 +56,33 @@ test.describe('Workspace chat', () => {
       await chat.page.reload()
       await expect(chat.chatRow(question)).toBeVisible({ timeout: 15_000 })
       await chat.chatRow(question).click()
+      await expect(chat.chatRow(question).getByRole('button', { name: 'Rename conversation' })).toBeVisible()
+      await expect(chat.page.getByRole('button', { name: /Share conversation/ })).toHaveCount(0)
       await expect(chat.transcript.getByText('pong', { exact: true })).toBeVisible()
     },
   )
 
   test(
-    'With nothing connected a workspace chat says so and cannot send',
+    'With nothing connected a workspace chat opens on its start page and cannot send',
     { tag: ['@smoke'], annotation: caseId('CHAT-NO-PROVIDER-CONNECTED-001') },
     async ({ chat }) => {
-      // With nothing connected a workspace chat reads "Nothing is connected yet." with a
-      // "Connect an AI provider" button; the model trigger says the same; a typed question
-      // cannot be sent and nothing reaches the transcript or the model server.
+      // With nothing connected a workspace chat reads "Connect an AI to start chatting", says the
+      // workspace is local, and offers one "Connect an AI provider"; "Add a project" opens the
+      // project list with its create window up; a typed question cannot be sent and nothing
+      // reaches the transcript or the model server.
       const pg = chat.page
       const u = chat.unique('none')
       await chat.workspaceChat()
-      const status = pg.getByRole('status').filter({ hasText: NOTHING_CONNECTED })
-      await expect(status).toBeVisible()
-      await expect(pg.getByText(/No AI chosen for this project/)).toHaveCount(0)
+      await expect(pg.getByRole('heading', { level: 1, name: NOTHING_CONNECTED })).toBeVisible()
+      await expect(chat.transcript.getByText(/This is a local workspace/)).toBeVisible()
+      await expect(
+        pg.getByRole('button', { name: 'Connect an AI provider', exact: true }),
+      ).toHaveCount(1)
+      await expect(pg.getByRole('button', { name: 'Runs on this computer' })).toBeVisible()
+      // The composer's own "connect" strip gives way to the start page.
+      await expect(
+        pg.getByRole('status').filter({ hasText: /Nothing is connected|No AI chosen/ }),
+      ).toHaveCount(0)
       const box = pg.getByRole('textbox', { name: 'Chat message' })
       await box.fill(`hello ${u}`)
       await expect(pg.getByRole('button', { name: 'Send message' })).toBeDisabled()
@@ -80,6 +91,13 @@ test.describe('Workspace chat', () => {
       await expect(chat.transcript.getByText(`hello ${u}`)).toHaveCount(0)
       await expect(chat.chatRow(`hello ${u}`)).toHaveCount(0)
       expect(await chat.askedFake(u)).toEqual([])
+
+      await chat.transcript.getByRole('button', { name: 'Add a project' }).click()
+      const create = pg.getByRole('dialog', { name: 'Create New Project' })
+      await expect(create).toBeVisible()
+      await pg.reload()
+      await expect(pg.getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible()
+      await expect(create).toHaveCount(0)
     },
   )
 

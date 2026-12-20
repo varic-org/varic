@@ -101,7 +101,7 @@ class DispatchUnderABox(unittest.TestCase):
         self.assertEqual(spy.calls, [])
 
     def test_another_vendors_routing_never_refuses_a_stage_on_its_own_key(self):
-        # A desktop whose Anthropic key is the team pass (routed) and whose Google key is the
+        # A job whose Anthropic key is a job token (routed) and whose Google key is the
         # project's own: the Gemini stage spends no proxied credential, so a runtime that
         # cannot be pointed at the relay still runs it, on the plain key, with no base URL.
         spy = runtime_seam._REGISTRY['pi']

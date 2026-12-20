@@ -1,4 +1,4 @@
-"""The rulebook-scan half of `e2e_desktop_backend.py`: a local project's rulebook is learned
+"""The rulebook-scan half of `e2e_desktop_backend.py`: a personal project's rulebook is learned
 from the folder as it is, and nothing in the folder changes.
 
 Not run on its own -- the driver boots the server and calls `scan_leaves_the_folder_alone`
@@ -132,7 +132,7 @@ def scan_leaves_the_folder_alone(api, pid, repo, git, start_runner, saw, budget_
     s, ready = api.call('GET', f'/projects/{pid}/readiness/')
     steps = {x['key']: x for x in ready['steps']} if s == 200 else {}
     base.check(
-        'GET /readiness/ -> 200, a folder step where a cloud project has its box',
+        'GET /readiness/ -> 200, a folder step where a team project has its box',
         list(steps) == ['credentials', 'repo', 'rulebook', 'setup']
         and (steps['repo']['state'], steps['repo']['detail']) == ('done', repo)
         and ready['box'] is None,

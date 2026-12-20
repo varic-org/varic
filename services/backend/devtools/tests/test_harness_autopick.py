@@ -11,16 +11,11 @@ from urllib.parse import unquote
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from .. import api, model_catalog_gen, this_computer, workspace_keys
+from .. import api, model_catalog_gen, workspace_keys
 from ..factories import builtin_harness, mkproject, workspace_for
 from ..harness import autopick
-from ..models import WorkspaceCredential
 
 FIRST_OPENAI = model_catalog_gen.models_for_provider('openai')[0]
-
-
-def _plane(desktop):
-    return mock.patch.object(this_computer, 'desktop', return_value=desktop)
 
 
 class FirstConnect(TestCase):
@@ -38,9 +33,8 @@ class FirstConnect(TestCase):
             self.keys, {'provider': provider, 'key': 'sk-x'}, content_type='application/json'
         )
 
-    def test_a_team_key_on_the_varic_server_sets_the_teams_harness_and_says_so(self):
-        with _plane(False):
-            r = self.put_key()
+    def test_a_workspace_key_sets_the_workspaces_harness_and_says_so(self):
+        r = self.put_key()
         self.assertEqual(r.status_code, 200, r.content)
         self.ws.refresh_from_db()
         self.assertEqual(self.ws.harness.worker_model, FIRST_OPENAI['id'])
@@ -51,30 +45,30 @@ class FirstConnect(TestCase):
         self.assertEqual(set(self.ws.harness.agent_models.values()), {FIRST_OPENAI['id']})
         self.assertEqual(unquote(r[autopick.HEADER]), FIRST_OPENAI['name'])
 
-    def test_only_me_on_the_desktop_sets_my_harness_never_the_teams(self):
-        with _plane(True):
-            self.put_key()
-        self.ws.refresh_from_db()
-        self.assertIsNone(self.ws.harness)
-        with _plane(True):
-            mine = WorkspaceCredential.of(self.ws)
-        self.assertEqual(mine.harness.worker_model, FIRST_OPENAI['id'])
+    def test_on_this_computer_it_is_the_persons_own_which_its_settings_list(self):
+        with mock.patch.object(autopick.local_box, 'on_this_computer', return_value=True):
+            self.assertEqual(self.put_key().status_code, 200)
+            self.ws.refresh_from_db()
+            url = f'/api/devtools/harnesses/?workspace_id={self.ws.id}'
+            listed = {h['id']: h for h in self.client.get(url).json()['harnesses']}
+        self.assertEqual(
+            (self.ws.harness.workspace_id, self.ws.harness.owner_id), (None, self.user.id)
+        )
+        self.assertFalse(listed[self.ws.harness_id]['team'])
 
     def test_a_harness_already_set_is_never_replaced_and_removing_the_key_leaves_it(self):
         self.ws.harness = builtin_harness('claude')
         self.ws.save()
-        with _plane(False):
-            r = self.put_key()
-            self.assertNotIn(autopick.HEADER, r)
-            self.client.delete(f'{self.keys}openai/')
+        r = self.put_key()
+        self.assertNotIn(autopick.HEADER, r)
+        self.client.delete(f'{self.keys}openai/')
         self.ws.refresh_from_db()
         self.assertEqual(self.ws.harness_id, 'claude')
 
     def test_a_second_connect_keeps_the_first_choice(self):
-        with _plane(False):
-            self.put_key('openai')
-            first = type(self.ws).objects.get(pk=self.ws.pk).harness_id
-            self.assertNotIn(autopick.HEADER, self.put_key('google'))
+        self.put_key('openai')
+        first = type(self.ws).objects.get(pk=self.ws.pk).harness_id
+        self.assertNotIn(autopick.HEADER, self.put_key('google'))
         self.assertEqual(type(self.ws).objects.get(pk=self.ws.pk).harness_id, first)
 
     def test_a_projects_own_key_sets_the_projects_harness_when_it_has_none(self):
@@ -114,9 +108,8 @@ class AMemberOfTheTeam(TestCase):
         self.addCleanup(vendor.stop)
 
     def test_a_members_key_sets_a_team_harness_never_a_private_one(self):
-        with _plane(False):
-            r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'provider': 'openai', 'key': 'sk-x'},
-                                content_type='application/json')  # fmt: skip
+        r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'provider': 'openai', 'key': 'sk-x'},
+                            content_type='application/json')  # fmt: skip
         self.ws.refresh_from_db()
         chosen = self.ws.harness
         self.assertEqual((chosen.workspace_id, chosen.owner_id), (self.ws.id, None))
@@ -124,7 +117,7 @@ class AMemberOfTheTeam(TestCase):
         self.assertEqual(unquote(r[autopick.HEADER]), FIRST_OPENAI['name'])
 
     def test_a_gateway_lists_no_model_so_nothing_is_picked_for_it(self):
-        with _plane(False), mock.patch.object(workspace_keys.vendor_keys, 'check', return_value={'ok': True}):  # fmt: skip
+        with mock.patch.object(workspace_keys.vendor_keys, 'check', return_value={'ok': True}):  # fmt: skip
             r = self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'provider': 'openrouter', 'key': 'sk-or-x'},
                                 content_type='application/json')  # fmt: skip
         self.ws.refresh_from_db()
@@ -142,7 +135,7 @@ class EveryConnectPath(TestCase):
         self.addCleanup(vendor.stop)
 
     def _project(self):
-        project = mkproject(name='P', owner=self.user, execution_mode='local')
+        project = mkproject(name='P', owner=self.user)
         project.harness = None
         project.save(update_fields=['harness'])
         return project
@@ -171,9 +164,8 @@ class EveryConnectPath(TestCase):
         )
 
     def test_the_wizards_several_keys_at_once_pick_from_the_first(self):
-        with _plane(False):
-            self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'keys': {'google': 'g', 'openai': 'o'}},
-                            content_type='application/json')  # fmt: skip
+        self.client.put(f'/api/devtools/workspaces/{self.ws.id}/ai-keys/', {'keys': {'google': 'g', 'openai': 'o'}},
+                        content_type='application/json')  # fmt: skip
         self.ws.refresh_from_db()
         self.assertEqual(
             self.ws.harness.worker_model, model_catalog_gen.models_for_provider('google')[0]['id']
@@ -191,10 +183,7 @@ class EveryConnectPath(TestCase):
             self.client.get(f'/api/agents/chatgpt/login/x/?project_id={project.id}')
         project.refresh_from_db()
         self.assertEqual(project.harness.worker_model, FIRST_OPENAI['id'])
-        with (
-            _plane(False),
-            mock.patch.object(agents_chatgpt, 'status', return_value={'state': 'done'}),
-        ):
+        with mock.patch.object(agents_chatgpt, 'status', return_value={'state': 'done'}):
             self.client.get(f'/api/devtools/workspaces/{self.ws.id}/chatgpt/login/x/')
         self.ws.refresh_from_db()
         self.assertEqual(self.ws.harness.worker_model, FIRST_OPENAI['id'])

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { pageHandle } from '../../../../components/SlackConnect/useSlack'
 import type { AgentScope } from '../../../../services/agentsLocalTypes'
-import type { Runs } from '../runsWhere'
+import type { Runs } from '../agentScope'
 import { useNeedFix } from '../TemplateGallery/Needs'
 import { ChannelSelect, RefreshChannels, useTriggerSlack } from '../triggerSlack'
 

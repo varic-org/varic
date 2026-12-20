@@ -88,8 +88,7 @@ export function runsUse(def: ProviderDef, held: { plan: boolean; key: boolean },
 /** A personal plan's names ("Claude subscription", "ChatGPT sign-in"): one person's sign-in,
  *  acting on this computer only — never sent to the Varic server, never used in the cloud. */
 const PLANS = PROVIDERS.flatMap(p => p.methods.filter(m => m.personal).map(m => m.label))
-export const SIGN_IN_CLOUD_NOTE = `${PLANS.join(' and ')} work only on this computer — use an API key for the cloud.`
-export const SIGN_IN_HELP = 'Signs in this computer only. Never sent to the Varic server or used in the cloud.'
+export const SIGN_IN_CLOUD_NOTE = `${PLANS.join(' and ')} work only on this computer — your team uses an API key.`
 
 /** Said on a card whose personal plan this scope does not offer, so the card explains its own
  *  absence: a plan is one person's, kept just me on this computer or by a local project. `later`:
@@ -99,5 +98,5 @@ export function awayNote(def: ProviderDef, methods: MethodKind[], later = false)
   if (!plan) return ''
   return later
     ? `${plan.action ?? plan.label} in Settings → AI providers once the project exists, or paste an API key here.`
-    : `${plan.action ?? plan.label} works only on this computer — use an API key for the cloud.`
+    : `${plan.action ?? plan.label} works only on this computer — your team uses an API key.`
 }

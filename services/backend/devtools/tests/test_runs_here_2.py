@@ -129,9 +129,7 @@ class ChecklistAndActionsAgree(base._Here):
     def test_the_hosted_twin_keeps_its_ungated_run(self):
         # No box marked this computer: the gate is the setting's alone, off here as on any
         # server that has not turned it on.
-        twin = mkproject(
-            owner=self.user, name='Twin', execution_mode=base.LOCAL, model_access='api_key'
-        )
+        twin = mkproject(owner=self.user, name='Twin', model_access='api_key')
         give_github(twin, validated=True)
         self.assertFalse(api._run_gate_enforced(twin))
         self.ticket(twin, 'T-2')

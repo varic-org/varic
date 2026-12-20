@@ -83,7 +83,8 @@ function shell(t, { managed = '', version = '1.2.3', response = 1, hold = false,
     showWindow: () => { s.shown = (s.shown || 0) + 1; },
     log: () => {},
   };
-  s.servers = serverchoose.install(s.ctx, { baseDir: dir, row, relaunch: () => s.relaunched.push(true), fetchFn, now: () => s.clock });
+  s.servers = serverchoose.install(s.ctx, { baseDir: dir, row, relaunch: () => s.relaunched.push(true), fetchFn, now: () => s.clock,
+    personal: () => { s.home = (s.home || 0) + 1; }, land: (ws) => { s.landed = [...(s.landed || []), ws]; }, landNext: (origin, ws) => { s.next = [origin, ws, s.relaunched.length]; } });
   return s;
 }
 
@@ -194,14 +195,15 @@ test('the per-server quiet is keyed by origin and holds at most QUIET_MAX server
   assert.equal(s.asked.length, hosts.length + 1);
 });
 
-test('MDM: a link and the chooser both get the short refusal, and no strip', async (t) => {
+test('MDM: a link and the chooser both get the short refusal, and Back with no strip', async (t) => {
   const s = shell(t, { managed: ACME });
   await s.servers.link(`https://${fresh()}`);
   assert.equal(s.asked[0].message, "Your organisation manages this app's server.");
   assert.deepEqual(await s.servers.choose(), { ok: false, error: "Your organisation manages this app's server." });
   assert.equal(s.windows.length, 0);
   s.servers.gate(true);
-  assert.deepEqual(s.win.children, []);
+  assert.equal(s.win.children.length, 1);
+  assert.match(decodeURIComponent(s.win.children[0].webContents.loaded[0]), /Back<\/a>/);
 });
 
 // ── one dialog at a time, each caller its own answer ────────────────────────
@@ -340,13 +342,33 @@ test('Escape while "Checking…" ends the connect: no confirm afterwards, and th
   assert.deepEqual(await s.servers.switchTo(ACME), { ok: false, canceled: true });
 });
 
+test('a link to the server in use opens its side, with no dialog, managed or not; any other notes it for the restart', async (t) => {
+  const here = shell(t);
+  assert.deepEqual(await here.servers.link('https://app.varic.example', 12), { ok: true, current: true });
+  assert.deepEqual([here.landed, here.asked, here.relaunched, here.next], [[12], [], [], undefined]);
+  assert.equal(await here.servers.link('https://app.varic.example', 13), null, 'a page cannot keep switching it');
+  here.clock += serverchoose.LINK_COOLDOWN_MS + 1;
+  await here.servers.link('https://app.varic.example', 13);
+  assert.deepEqual(here.landed, [12, 13]);
+  const managed = shell(t, { managed: ACME });
+  await managed.servers.link(ACME, 3);
+  assert.deepEqual([managed.landed, managed.asked], [[3], []]);
+
+  const other = shell(t);
+  await other.servers.link(ACME, 12);
+  assert.deepEqual([other.next, other.relaunched, other.landed], [[ACME, 12, 0], [true], undefined], 'noted before the relaunch');
+  const no = shell(t, { response: 0 });
+  await no.servers.link(ACME, 12);
+  assert.equal(no.next, undefined, 'Cancel notes nothing');
+});
+
 // ── the strip ───────────────────────────────────────────────────────────────
 
 test('the strip: above the cloud view while the gate is up, gone when it comes down; click opens the chooser', async (t) => {
   const s = shell(t);
   s.win.contentView.addChildView({ id: 'cloud' });
   s.servers.gate(true);
-  const [, strip] = s.win.children;
+  const strip = s.win.children.at(-1);
   assert.equal(strip.visible, true);
   assert.deepEqual(strip.bounds, { x: 320, y: 662, width: 360, height: 28 });
   s.win.contentView.addChildView({ id: 'rebuilt cloud view' });
@@ -359,6 +381,23 @@ test('the strip: above the cloud view while the gate is up, gone when it comes d
   assert.equal(strip.visible, false);
 });
 
+test('Back: top left over the sign-in, and it puts the page underneath in front', async (t) => {
+  const s = shell(t);
+  s.win.contentView.addChildView({ id: 'cloud' });
+  s.servers.gate(true);
+  const [, back, strip] = s.win.children;
+  assert.deepEqual([back.bounds.x, back.bounds.y, back.visible], [serverchoose.BACK.left, serverchoose.BACK.top, true]);
+  back.webContents.emit('will-navigate', { preventDefault() {} }, `${serverchoose.ASK}?personal=1`);
+  assert.deepEqual(back.webContents.openHandler({ url: `${serverchoose.ASK}?personal=1` }), { action: 'deny' });
+  await later();
+  assert.equal(s.home, 2);
+  // Signed in with no workspace yet: Back alone.
+  s.servers.gate('back');
+  assert.deepEqual([back.visible, strip.visible], [true, false]);
+  s.servers.gate(false);
+  assert.deepEqual([back.visible, strip.visible], [false, false]);
+});
+
 test('the strip: Cmd- or middle-click (a new-window request) opens the chooser too, and no window', (t) => {
   const s = shell(t);
   s.servers.gate(true);
@@ -367,6 +406,54 @@ test('the strip: Cmd- or middle-click (a new-window request) opens the chooser t
   assert.equal(s.windows.length, 1, 'the chooser');
   assert.deepEqual(strip.webContents.openHandler({ url: 'https://evil.example/' }), { action: 'deny' });
   assert.equal(s.windows.length, 1);
+});
+
+// ── the New workspace page the change was asked from ─────────────────────────
+
+const PAGE_AFTER = '/workspaces/new?kind=team&name=Acme%20%26%20Sons';
+
+test('asked with a workspace name: the confirmed change reopens that page, once', async (t) => {
+  const s = shell(t);
+  assert.deepEqual(s.servers.choose({ workspaceName: ' Acme & Sons ' }), { ok: true });
+  assert.equal(server.takeResume(s.dir), null, 'nothing is kept before the confirm');
+  for (const where of [`https://${fresh()}`, ACME]) { // a new server, and one used before
+    s.windows.at(-1).close();
+    s.servers.choose({ workspaceName: ' Acme & Sons ' });
+    await go(s, { where: 'own', server: where });
+    assert.equal(server.readStore(s.dir).origin, where);
+    assert.equal(server.takeResume(s.dir), PAGE_AFTER, where);
+    assert.equal(server.takeResume(s.dir), null, 'an ordinary later launch');
+  }
+  assert.equal(s.relaunched.length, 2);
+});
+
+test('canceled, failed or closed: no page is kept, and the next change does not bring it back', async (t) => {
+  for (const opts of [{ response: 0 }, { version: 'down' }]) {
+    const s = shell(t, opts);
+    s.servers.choose({ workspaceName: 'Acme' });
+    await go(s, { where: 'own', server: `https://${fresh()}` });
+    assert.equal(server.takeResume(s.dir), null);
+    assert.equal(s.relaunched.length, 0);
+  }
+  const s = shell(t);
+  s.servers.choose({ workspaceName: 'Acme' });
+  s.windows.at(-1).close();
+  s.servers.choose();
+  await go(s, { where: 'own', server: `https://${fresh()}` });
+  assert.equal(s.relaunched.length, 1);
+  assert.equal(server.takeResume(s.dir), null);
+});
+
+test('what is not a workspace name opens no chooser; blank and absent do', (t) => {
+  const s = shell(t);
+  for (const workspaceName of [7, null, {}, 'x'.repeat(121), 'a\nb', '\ud800']) {
+    assert.deepEqual(s.servers.choose({ workspaceName }), { ok: false, error: 'That is not a workspace name.' });
+  }
+  assert.equal(s.windows.length, 0);
+  for (const args of [undefined, {}, { workspaceName: undefined }, { workspaceName: '' }, { workspaceName: '🦊'.repeat(120) }]) {
+    assert.deepEqual(s.servers.choose(args), { ok: true });
+    s.windows.at(-1).close();
+  }
 });
 
 // ── where it is wired ───────────────────────────────────────────────────────
@@ -386,8 +473,9 @@ test('the app menu has "Change server…" on every platform', () => {
 // this pins the join, and that a rejected link is logged rather than left unhandled.
 test('main.js: a connect link goes to the shell, not through the sign-in gate; the strip follows the gate', () => {
   const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
-  assert.match(main, /connect: \(raw\) => \{ servers\.link\(raw\)\.catch\(\(e\) => forwardLog\(/);
-  assert.match(main, /onGate: \(up\) => servers\.gate\(up\),/);
+  assert.match(main, /connect: \(raw, workspace\) => \{ servers\.link\(raw, workspace\)\.catch\(\(e\) => forwardLog\(/);
+  assert.match(main, /onGate: \(up, cloud\) => servers\.gate\(up, cloud\),/);
   assert.match(main, /relaunch: \(\) => \{ deepLinks\.dropHeld\(\); app\.relaunch/);
+  assert.match(main, /backend\.loadUi\(ctx, \{ path: server\.takeResume\(BASE_DIR\) \}\)/);
   assert.match(main, /createWindow\(\);\n\s+deepLinks\.ready\(\);/);
 });

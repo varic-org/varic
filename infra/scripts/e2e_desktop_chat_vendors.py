@@ -39,7 +39,7 @@ def _project(api, repo, name, **more):
     s, made = api.call(
         'POST',
         '/projects/',
-        {'name': name, 'execution_mode': 'local', 'repo_path': repo, 'model_access': 'api_key',
+        {'name': name, 'repo_path': repo, 'model_access': 'api_key',
          'rulebook_enabled': False, **more},
     )  # fmt: skip
     base.check(f'a project on this computer for {name}', s == 200, f'{s} {made}')

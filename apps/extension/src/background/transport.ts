@@ -231,7 +231,6 @@ export async function fetchBuildStatus(
     skipped?: number
     pr_url?: string
     marks?: unknown
-    local?: unknown
   }
   // A POLL fires on a timer, so this traces only when the STATUS MOVED — a per-tick line
   // would bury the eight hops it sits between.
@@ -279,9 +278,6 @@ export async function fetchBuildStatus(
     ...(num(body.skipped) ? { skipped: body.skipped } : {}),
     ...(typeof body.pr_url === 'string' && body.pr_url !== '' ? { pr_url: body.pr_url } : {}),
     ...(markRows !== null ? { marks: markRows } : {}),
-    // Which plane the project runs on — boolean or not sent at all, so an older
-    // backend stays distinguishable from "cloud" (see the type's comment).
-    ...(typeof body.local === 'boolean' ? { local: body.local } : {}),
   }
 }
 

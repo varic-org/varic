@@ -28,9 +28,7 @@ import { useChatSources } from './sourcesState'
 import { useAttachments, useMessageActions, useSendPipeline } from './sendPipeline'
 import { renderMessages } from './transcript'
 import { renderChat } from './shell'
-import { hostedId } from './cloudSync'
-import { copyHosted } from './useCloudSync'
-import { sourceKey, sourceLabels, teamNote, withTeam } from '../../../utils/keyLookup'
+import { sourceLabels } from '../../../utils/keyLookup'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
 import type { Message, MicProps } from './types'
 
@@ -159,18 +157,15 @@ export default function ChatTab({
     setConversationId, lastRekey, refreshConversations,
   })
 
-  const { chatRunnableRuntimes, chatEffortRuntimes, noAI, connectProvider, keySources, teamOnline } = useChatModels({
+  const { chatRunnableRuntimes, chatEffortRuntimes, noAI, aiState, connectProvider, keySources } = useChatModels({
     projectId, workspaceId, setCatalog, setChatDefaultModel, setConnectedProviders,
     selectedModel, setSelectedModel, catalog, connectedProviders, chatDefaultModel,
     dropPick, droppedModel,
   })
-  // The note names what this send really spends: the team's server only for a row it serves.
-  const teamKeyNote = teamNote(sendingRow ? keySources.sources?.[sourceKey(sendingRow)] : undefined, keySources.ws, sendingRow?.source === 'team')
-  // Grouped by whose key pays; the team's spend through Varic and count as connected here.
+  // Grouped by whose key pays.
   const providerSources = useMemo(
-    () => sourceLabels(keySources.sources ?? {}, keySources.ws, teamOnline, { hosted: !isAppBackendHost(), held: connectedProviders }),
-    [keySources, teamOnline, connectedProviders])
-  const sendable = useMemo(() => withTeam(connectedProviders, keySources.sources), [connectedProviders, keySources])
+    () => sourceLabels(keySources ?? {}, { hosted: !isAppBackendHost(), held: connectedProviders }),
+    [keySources, connectedProviders])
 
   const {
     loadConversation, handleSelectConversation, handleNewChat, handleDeleteConversation,
@@ -189,7 +184,7 @@ export default function ChatTab({
   // same shape as useChatModels one hook up: a service call, local state, silent failure.
   const {
     sources: chatSourceRows, selected: selectedSources, setSelected: setSelectedSources,
-    sentSources, unreached: sourcesUnreached, retryProjects: retrySources,
+    sentSources,
   } = useChatSources({ scope, conversationId, conversations })
 
   const { addFiles, removeAttachment, attachPolicy } = useAttachments({
@@ -249,17 +244,9 @@ export default function ChatTab({
       // memo would leave a pressable Send on a surface that just went read-only.
       handleSubmitAnswers, readOnly, messagesLoading])
 
-  // Copy a teammate's shared chat into a new private one, and open it. On the desktop the shared
-  // chat is hosted's (`cloud:<id>`): hosted copies it, and the copy is taken in here.
+  // Copy a teammate's shared chat into a new private one, and open it.
   const handleCopyShared = useCallback(() => {
     if (!conversationId || workspaceId === null) return
-    const cloudId = hostedId(conversationId)
-    if (cloudId) {
-      copyHosted(workspaceId, cloudId)
-        .then(local => { refreshConversations(); loadConversation(local) })
-        .catch((e: Error) => setLoadError(e.message))
-      return
-    }
     devtoolsService.copyConversation(conversationId, workspaceId)
       .then(copy => {
         onConversationsChange([copy, ...conversations])
@@ -280,14 +267,14 @@ export default function ChatTab({
     modeChips, mode, setMode, isGeneral, onOpenIntegrations, boxOffline,
     // The typing hints belong to the empty screen alone — see composerArgs.chatEmpty.
     chatEmpty: displayMessages.length === 0,
-    chatSources: chatSourceRows, selectedSources, setSelectedSources, sourcesUnreached, retrySources,
+    chatSources: chatSourceRows, selectedSources, setSelectedSources,
     renderedMessages,
     scrollRef, shouldAutoScroll, rePin, scrollToBottom,
     loading, councilLoading,
     extracting, toolStatus, composerLocked, micError, setMicError, selectedModel,
     setSelectedModel: pickModel, selectedEffort, setSelectedEffort, selectedThinking,
-    setSelectedThinking, catalog, chatDefaultModel, connectedProviders: sendable, connectProvider,
-    chatRunnableRuntimes, chatEffortRuntimes, noAI, teamKeyNote, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
+    setSelectedThinking, catalog, chatDefaultModel, connectedProviders, connectProvider,
+    chatRunnableRuntimes, chatEffortRuntimes, noAI, aiState, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
     isRecording, isTranscribing, committedTextRef, handleSend, handleToggleRecording,
     micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets: extractOrOpenPlan,
     hasExchange, alreadyExtracted, opensPlan, stopReady,

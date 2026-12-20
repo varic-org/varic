@@ -37,8 +37,6 @@ export interface CatalogModel {
       infra/scripts/gen_model_catalog.py --check), so the dial always has a level
       to arm and never has to invent one. */
   default_reasoning_level?: string
-  /** A My model row's server: 'team' when the team's serves it (through Varic), else absent. */
-  source?: string
   /** Stamped only by toCatalogModels(). Do not write by hand. */
   readonly [CATALOG_ROW]: true
 }
@@ -54,7 +52,6 @@ export interface RawModelRow {
   reasoning_levels?: string[]
   context_window?: number
   default_reasoning_level?: string
-  source?: string
 }
 
 // The spread comes FIRST so the explicit defaults win only where the field is

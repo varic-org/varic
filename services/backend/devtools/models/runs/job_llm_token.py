@@ -9,14 +9,7 @@ class JobLlmToken(TimestampedModel):
     The box never sees the project's model key. boxlink resolves this token, swaps the real
     key in upstream, and records what was spent. Stored as sha256; revoked when the unit ends
     (result or lost), expired after `llm_tokens.TTL` regardless, and bounded by a spend cap.
-
-    A MEMBER pass (`kind='member'`) is the same thing for one person's local work on the
-    desktop: no unit and no project, just `user` in `workspace`, spending its team keys.
     """
-
-    class Kind(models.TextChoices):
-        JOB = 'job'
-        MEMBER = 'member'
 
     token_hash = models.CharField(max_length=64, unique=True)
     prefix = models.CharField(max_length=12)
@@ -27,15 +20,9 @@ class JobLlmToken(TimestampedModel):
     workspace = models.ForeignKey(
         'Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='+'
     )
-    #: None for a member pass, set for every job token.
     host_work = models.ForeignKey(
         'HostWork', null=True, blank=True, on_delete=models.CASCADE, related_name='llm_tokens'
     )
-    #: The member a pass belongs to; None for a job token.
-    user = models.ForeignKey(
-        'auth.User', null=True, blank=True, on_delete=models.CASCADE, related_name='+'
-    )
-    kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.JOB)
     #: Which `/llm/<vendor>/` paths this token opens.
     vendors = models.JSONField(default=list)
     expires_at = models.DateTimeField()
@@ -46,7 +33,7 @@ class JobLlmToken(TimestampedModel):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.prefix}… → {self.kind} {self.host_work_id or self.user_id}'
+        return f'{self.prefix}… → {self.host_work_id}'
 
 
 class LlmProxyUsage(TimestampedModel):
@@ -83,7 +70,3 @@ class LlmProxyUsage(TimestampedModel):
 
     class Meta:
         ordering = ['-created_at']
-        # A member's cap reads one day of their calls in one workspace (`llm_tokens.counted`).
-        indexes = [
-            models.Index(fields=['user', 'workspace', 'created_at'], name='llmusage_member_day')
-        ]

@@ -19,13 +19,11 @@ The clause that matters most is the negative one — the assertion that the API 
 UNCHANGED after a pick. A test that only checked the end state would pass just as
 happily against the old assign-on-click behaviour this replaces.
 
-WHERE THE PANE IS. The workspace is the hosted one, so its harness list is the Varic server's
-page; in the desktop app it opens in the cloud view (the hosted page inside the app's window).
-The pane tests below therefore load the page AS the cloud view does — no `window.varic` bridge,
-`varicCloudWindow` set, not the app's own fixed-user page — against the same real backend.
-The app's own page draws two lines, the team's and mine, each chosen in page in a dialog over the
-same library (`TestAppPageChoosesTheTeamHarness`), and that is where an old project-Settings
-bookmark lands (`TestOldProjectAddress`).
+WHERE THE PANE IS. A team workspace's harness list is the Varic server's page; in the desktop
+app it opens in the cloud view (the hosted page inside the app's window). The tests below
+therefore load the page AS the cloud view does — no `window.varic` bridge, `varicCloudWindow`
+set, not the app's own fixed-user page — against the same real backend. An old project-Settings
+bookmark lands on this pane (`TestOldProjectAddress`).
 
 Run standalone (deps: the backend's requirements + playwright + `playwright install
 chromium` + a built apps/frontend/dist):
@@ -60,6 +58,14 @@ LISTED_NAMES = [
 
 _S = {}
 
+HOLDS_CLAUDE = """
+from devtools.credresolve import write_secret
+from devtools.models import Workspace
+for ws in Workspace.objects.all():
+    write_secret(None, 'anthropic', 'sk-ant-journey', workspace=ws, owner=ws.created_by)
+out = True
+"""
+
 # The page as the desktop app's cloud view shows it (apps/desktop/lib/cloud-preload.js): that
 # preload sets ONE inert boolean and no bridge, and the hosted server marks no fixed user.
 CLOUD_VIEW = """
@@ -86,6 +92,8 @@ def setUpModule():
     from playwright.sync_api import sync_playwright
 
     _S.update(harness.boot_stack())
+    # A team that holds Claude: with nothing held the pane leads with New harness instead.
+    harness.stack.orm(_S, HOLDS_CLAUDE)
     _S['pw'] = sync_playwright().start()
     _S['browser'] = _S['pw'].chromium.launch()
 
@@ -278,197 +286,20 @@ class TestRendersForAHuman(_PaneTest):
         print(f'\nharness settings pane screenshot: {out}')
 
 
-# THE APP'S OWN PAGE. The team's harness is chosen in page, in a dialog over the same library,
-# and saved on the Varic server through the shell; the shell then mints the team pass again,
-# which carries the new default to this computer's backend. Here the shell's two hosted calls
-# are played by the page's bridge (`cloudRead` answers the team's keys, `cloudProjectWrite`
-# records the change), and the re-mint is the shell's real push to the REAL local backend
-# (`POST /api/devtools/host/team-pass/`, host token) -- so what the line shows afterwards is
-# what the backend now resolves, not what the test wrote into the page.
-TEAM_WS = {'id': 1, 'name': 'Acme'}
-
-
-def _harness_row(harness_id):
-    rows = harness.api_get(_S['port'], '/api/devtools/harnesses/')['harnesses']
-    h = next(r for r in rows if r['id'] == harness_id)
-    keys = (
-        'worker_model',
-        'review_model',
-        'worker_effort',
-        'review_effort',
-        'premap_enabled',
-        'arch_review_enabled',
-    )
-    return {
-        'id': h['id'],
-        'name': h['name'],
-        **{k: h.get(k) for k in keys},
-        'agent_models': h.get('agent_models') or {},
-    }
-
-
-def _push_team_pass(team_harness):
-    """What the shell does after a team change: hand this computer's backend the new pass."""
-    import datetime
-    import json
-    import urllib.request
-
-    body = {
-        'workspace': TEAM_WS,
-        'pass': {
-            'token': 'vmp_' + 'j' * 40, 'prefix': 'vmp_jjjjjjjj', 'vendors': ['anthropic', 'openai'],
-            'base_urls': {'anthropic': 'http://127.0.0.1:9/llm/anthropic', 'openai': 'http://127.0.0.1:9/llm/openai/v1'},
-            'expires_at': (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=12)).isoformat(),
-            'spend_cap_usd': 25, 'harness': team_harness, 'workspace': TEAM_WS,
-        },
-    }  # fmt: skip
-    req = urllib.request.Request(
-        f'http://127.0.0.1:{_S["port"]}/api/devtools/host/team-pass/',
-        data=json.dumps(body).encode(), method='POST',
-        headers={'Content-Type': 'application/json', 'X-Varic-Host-Token': _S['env']['VARIC_HOST_TOKEN']},
-    )  # fmt: skip
-    with urllib.request.urlopen(req, timeout=15) as r:
-        assert r.status == 200, r.status
-
-
-TEAM_BRIDGE = """(() => {
-  window.__writes = []
-  const team = { signedIn: true, data: { workspace: 'Acme', can_edit: true, keys: [{ provider: 'anthropic' }, { provider: 'openai' }] },
-    workspace: { id: 1, name: 'Acme' } }
-  window.varic.cloudRead = async (kind) => kind === 'aiKeys' ? team
-    : kind === 'endpoint' ? { signedIn: true, data: { connected: false }, workspace: { id: 1, name: 'Acme' } }
-    : kind === 'workspace' ? { signedIn: true, data: { id: 1, name: 'Acme', harness_name: null } }
-    : kind === 'teamHarnesses' ? { signedIn: true, data: { harnesses: [] }, workspace: { id: 1, name: 'Acme' } }
-    : { signedIn: true, rows: [] }
-  window.varic.cloudProjectWrite = async (change) => {
-    window.__writes.push(change)
-    await window.__remint(change)
-    return { ok: true }
-  }
-})()"""
-
-
-def _app_page():
-    ctx = harness.new_context(_S['browser'], _S, viewport={'width': 1600, 'height': 900})
-    ctx.add_init_script(TEAM_BRIDGE)
-    page = ctx.new_page()
-    # The shell's re-mint after a team write: the pass, carrying the harness just chosen.
-    page.expose_function(
-        '__remint',
-        lambda change: _push_team_pass(
-            _harness_row(change['harness_id'])
-            if change.get('action') == 'team-harness-save'
-            else {}
-        ),
-    )
-    page.set_default_timeout(10_000)
-    return ctx, page
-
-
-def _lines(page):
-    from playwright.sync_api import expect
-
-    lines = page.get_by_role('list', name='Harness').get_by_role('listitem')
-    expect(lines).to_have_count(2)
-    return lines.nth(0), lines.nth(1)
-
-
-class TestOldProjectAddress(unittest.TestCase):
+class TestOldProjectAddress(_PaneTest):
     """Harness left the project's Settings. A bookmark to where it used to be lands on the
-    workspace's Harness rather than on a project page with no such section: in the app, the
-    team's line names the team's harness as this computer's backend resolves it."""
+    workspace's Harness rather than on a project page with no such section."""
 
     def test_project_harness_bookmark_opens_the_workspace_pane(self):
-        from playwright.sync_api import expect
-
-        _push_team_pass(_harness_row(TO_HARNESS[0]))
-        ctx, page = _app_page()
-        try:
-            page.goto(
-                f'http://127.0.0.1:{_S["port"]}/devtools?project_id={_S["pid"]}'
-                '&tab=settings&section=intelligence'
-            )
-            expect(page.get_by_role('heading', level=2, name='Harness')).to_be_visible()
-            team, _ = _lines(page)
-            expect(team).to_contain_text('Everyone in Acme')
-            expect(team).to_contain_text(TO_HARNESS[1])
-            expect(page.get_by_role('navigation', name='Workspace', exact=True)).to_be_visible()
-            self.assertNotIn('project_id', page.url)
-        finally:
-            _push_team_pass({})
-            ctx.close()
-
-
-class TestAppPageChoosesTheTeamHarness(unittest.TestCase):
-    """The app's own page: two lines, the team's and mine. The team's Choose opens the one
-    harness library in a dialog, judged on what the team holds; a pick is a draft until Save;
-    Save sends ONE change through the shell, for the workspace the page drew, and the line then
-    names what the backend resolves. Only me is chosen the same way and kept on this computer."""
-
-    def test_both_lines_and_choosing_the_teams_harness_in_page(self):
-        from playwright.sync_api import expect
-
-        _push_team_pass({})
-        ctx, page = _app_page()
-        try:
-            page.goto(f'http://127.0.0.1:{_S["port"]}/devtools')
-            rail = page.get_by_role('navigation', name='Workspace', exact=True)
-            rail.get_by_role('button', name='Settings', exact=True).click()
-            page.get_by_role('navigation', name='Workspace settings').get_by_role(
-                'button', name='Harness'
-            ).click()
-            expect(page.get_by_role('heading', level=2, name='Harness')).to_be_visible()
-            team, mine = _lines(page)
-            expect(team).to_contain_text('Everyone in Acme')
-            expect(team).to_contain_text('Not set up')
-            expect(mine).to_contain_text('Only me · this computer')
-            expect(page.locator('input[type=radio]')).to_have_count(0)  # no list until asked
-
-            team.get_by_role('button', name='Choose', exact=True).click()
-            dialog = page.get_by_role('dialog', name='The team’s harness')
-            expect(dialog).to_be_visible()
-            for name in ('Claude', TO_HARNESS[1]):  # the built-ins the team's keys run
-                expect(dialog.get_by_label(f'Use {name} on Acme', exact=True)).to_be_visible()
-            # The team's own, never a private harness: one made here is everyone's.
-            expect(dialog.get_by_text('Yours', exact=True)).to_have_count(0)
-            expect(dialog.get_by_text('Your team’s', exact=True)).to_be_visible()
-            expect(dialog.get_by_role('button', name='＋ New harness')).to_be_visible()
-            dialog.get_by_label(f'Use {TO_HARNESS[1]} on Acme', exact=True).check()
-            self.assertEqual(
-                page.evaluate('window.__writes'), [], 'a pick is a draft: nothing sent'
-            )
-            dialog.get_by_role('button', name='Save', exact=True).click()
-
-            expect(dialog).to_have_count(0)
-            self.assertEqual(
-                page.evaluate('window.__writes'),
-                [{'action': 'team-harness-save', 'harness_id': TO_HARNESS[0], 'workspace_id': 1}],
-            )
-            expect(team).to_contain_text(TO_HARNESS[1])
-            expect(team.get_by_role('button', name='Change', exact=True)).to_be_visible()
-            expect(team.get_by_role('button', name='Remove', exact=True)).to_be_visible()
-
-            # Only me: the same library, kept on this computer (the local backend, not the shell).
-            mine.get_by_role('button', name='Choose', exact=True).click()
-            yours = page.get_by_role('dialog', name='Your harness on this computer')
-            expect(yours).to_be_visible()
-            yours.get_by_label(f'Use {FROM_HARNESS[1]} on this workspace', exact=True).check()
-            yours.get_by_role('button', name='Save', exact=True).click()
-            expect(yours).to_have_count(0)
-            expect(mine).to_contain_text(FROM_HARNESS[1])
-            self.assertEqual(
-                len(page.evaluate('window.__writes')), 1, 'mine never goes to the Varic server'
-            )
-            wid = _workspace()['id']
-            body = harness.api_get(_S['port'], f'/api/devtools/workspaces/{wid}/my-harness/')
-            self.assertEqual(
-                (body['mine']['id'], body['team']['id']), (FROM_HARNESS[0], TO_HARNESS[0])
-            )
-        finally:
-            wid = _workspace()['id']
-            harness.api_delete(_S['port'], f'/api/devtools/workspaces/{wid}/my-harness/')
-            _push_team_pass({})
-            ctx.close()
+        self.page.goto(
+            f'http://127.0.0.1:{_S["port"]}/devtools?project_id={_S["pid"]}'
+            '&tab=settings&section=intelligence'
+        )
+        self.expect(self.page.get_by_role('heading', level=2, name='Harness')).to_be_visible()
+        self.expect(
+            self.page.get_by_role('navigation', name='Workspace', exact=True)
+        ).to_be_visible()
+        self.assertNotIn('project_id', self.page.url)
 
 
 if __name__ == '__main__':

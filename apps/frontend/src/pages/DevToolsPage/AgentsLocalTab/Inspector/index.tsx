@@ -41,7 +41,6 @@ interface InspectorProps {
   health: AgentsHealth | null
   setup: Setup | null
   checked: string
-  workspace: string
   onCheck: () => void
   onSaved: (agent: LocalAgent) => void
   onInstructions: () => void
@@ -62,7 +61,7 @@ const flashing = (sections: string[]) => ({
   ...Object.fromEntries(sections.map(t => [`& > section[aria-label="${t}"]`, { bg: 'accent.subtle', transition: 'none' }])),
 })
 
-export function Inspector({ agent: saved, triggers, agents, failed, onTriggersChanged, onRun, providers, health, setup, checked, workspace, onCheck, onSaved, onInstructions, onTriggers, onMemory, onDelete, isNew, filled }: InspectorProps) {
+export function Inspector({ agent: saved, triggers, agents, failed, onTriggersChanged, onRun, providers, health, setup, checked, onCheck, onSaved, onInstructions, onTriggers, onMemory, onDelete, isNew, filled }: InspectorProps) {
   const navigate = useNavigate()
   const [pending, setPending] = useState<Partial<AgentInput>>({})
   const [error, setError] = useState('')
@@ -122,7 +121,7 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
       <Button alignSelf="flex-start" variant="link" size="sm" fontSize="12.5px" ml="8px" onClick={() => navigate(sourcesHref())}>Manage sources ›</Button>
     </Section>
     <ModelSection prefill={isNew || moved} onPrefill={p => { prefilled(saved.id, p); void save(p, false) }} agent={agent} providers={providers} health={health} setup={setup} checked={checked} onCheck={onCheck} onSave={save} />
-    <RunsOn agent={agent} workspace={workspace} onSave={save} />
+    <RunsOn agent={agent} onSave={save} />
     <Section title="Memory">
       <Button {...ROW} onClick={onMemory}><Brain size={14} /><Text flex="1" fontSize="13.5px">Notes, people and skills it keeps</Text><ChevronRight size={14} /></Button>
     </Section>

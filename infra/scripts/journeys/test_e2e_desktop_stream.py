@@ -2,7 +2,7 @@
 ship it to the default branch.
 
 Each journey boots the backend's desktop profile as the app starts it (SQLite, no Postgres,
-Redis or celery), creates a LOCAL project from a folder that is a real git repository, and
+Redis or celery), creates a personal project from a folder that is a real git repository, and
 starts the REAL runner with the environment the shell gives
 it and the stub `claude`. Nothing is asserted from a status code alone: the outcomes are the
 branches and commits in the folder.

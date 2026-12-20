@@ -48,11 +48,11 @@ def _mcp_credentials(t, project, workspace) -> dict:
     from agentbuilder.mcp_oauth.refresh import fresh
     from credentials_core.sources import resolve_sources
 
-    from .connection_scope import mode_of
+    from .local_box import plane
 
     rows = _rows(project, workspace)
     rows = [r for r in rows if (r['public_config'] or {}).get('preset') == t.preset]
-    sources, missed = resolve_sources(fresh(rows), mode_of(project))
+    sources, missed = resolve_sources(fresh(rows), plane())
     if not sources:
         why = missed[0]['reason'] if missed else 'it is not connected'
         raise TrackerError(f'{t.name} can’t be reached: {why}.')

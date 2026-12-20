@@ -24,11 +24,8 @@ const SERVER = 'endpoint/'
 /** A server row's id as its server lists it (no `endpoint/`), else null for a catalog row. */
 export const serverId = (id: string): string | null => (id.startsWith(SERVER) ? id.slice(SERVER.length) : null)
 
-/** The rows with each server model's name shortened, per server (`source`): what a picker shows. */
-export function withShortNames<T extends { id: string; name: string; source?: string }>(rows: readonly T[]): T[] {
-  const names: Record<string, Record<string, string>> = {}
-  for (const src of new Set(rows.filter(r => serverId(r.id) !== null).map(r => r.source ?? ''))) {
-    names[src] = shortNames(rows.filter(r => serverId(r.id) !== null && (r.source ?? '') === src).map(r => serverId(r.id)!))
-  }
-  return rows.map(r => { const id = serverId(r.id); return id === null ? r : { ...r, name: names[r.source ?? ''][id] } })
+/** The rows with each server model's name shortened: what a picker shows. */
+export function withShortNames<T extends { id: string; name: string }>(rows: readonly T[]): T[] {
+  const names = shortNames(rows.map(r => serverId(r.id)).filter((id): id is string => id !== null))
+  return rows.map(r => { const id = serverId(r.id); return id === null ? r : { ...r, name: names[id] } })
 }

@@ -46,7 +46,7 @@ unauthenticated call and means the proxy works; a `200` full of HTML means it do
 
 ```bash
 bash infra/scripts/local_runner.sh --check    # what is missing; starts nothing
-bash infra/scripts/local_runner.sh            # mint a token for the newest cloud project, run it
+bash infra/scripts/local_runner.sh            # mint a token for the stack's newest project, run it
 ```
 
 A **cloud** project created in the desktop app is created, credentialed and visible — and nothing
@@ -71,10 +71,10 @@ and stages the pinned `claude`/`codex` CLIs into `apps/desktop/build/claude-cli/
 unrelated to the missing setup.
 
 The app starts its own backend: `services/backend` on its **desktop profile** — one SQLite file,
-no Docker, no Postgres, no Redis. It opens on the varic sign-in, against the compose stack (the
-`local` lane, its front door on `localhost:5175`), which is also where its **cloud** projects live —
-so `dev.sh` starts the stack when it is not answering (`VARIC_DEV_NO_STACK=1` skips that). Once you
-have signed in, local projects still open with the stack down.
+no Docker, no Postgres, no Redis. It opens on your personal workspace, which needs no sign-in and
+no stack. Team workspaces live on the compose stack (the `local` lane, its front door on
+`localhost:5175`), so `dev.sh` starts the stack when it is not answering (`VARIC_DEV_NO_STACK=1`
+skips that).
 
 **You do not install the CLIs yourself.** They are the same binaries, at the same pinned versions,
 that `electron-builder` bundles into a release, staged by the same `scripts/bundle-*.sh`. A dev run
@@ -90,11 +90,12 @@ forever — you edit a component, relaunch, and see the old one with nothing say
 
 - Dev keeps its data under its own base folder, `<Electron userData>-dev-backend` (the suffix
   is `VARIC_DEV_DATA_SUFFIX`, default `-dev`), so it never touches your installed app's
-  projects, database or sealed keys. The base holds only `server.json` (which server the app
-  talks to) and the single-instance lock; each server's data is in its own sibling,
-  `…-dev-backend-s-<12 hex>` (the start of the SHA-256 of the server's address). To reset one
-  server, quit the app and delete its `-s-` folder.
-- The lane is which HOSTED server the app knows about — where cloud projects open and where
+  projects, database or sealed keys. The base holds `server.json` (which server the app talks
+  to), the single-instance lock and `personal/` — the personal workspaces' database, sealed
+  install secret, config and downloads, the same whichever server is chosen. Each server's
+  browser profile is in its own sibling, `…-dev-backend-s-<12 hex>` (the start of the SHA-256
+  of the server's address). To reset personal workspaces, quit the app and delete `personal/`.
+- The lane is which HOSTED server the app knows about — where team workspaces open and where
   in-app feedback goes. Default `local` (the compose stack); there is no fallback to a remote
   host. To use a deployed lane instead, `VARIC_ENV=<lane> bash apps/desktop/dev.sh` — you'll need
   an account there and the lane's hosts in `apps/desktop/.env`.

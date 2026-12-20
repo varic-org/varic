@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.utils import timezone
 
 from ..factories import (
@@ -294,10 +294,9 @@ class WorkspacelessResponseTest(TestCase):
         ws = Workspace.objects.get(slug=f'ws-{user.id}')
         self.assertEqual(Project.objects.get(owner=user).workspace, ws)
 
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # a local project is created on the desktop
     def test_local_create_with_no_workspace_auto_creates_one(self):
         user = User.objects.create_user('nows', 'nows@test.com', 'pw')
-        r = self._create(user, execution_mode='local', github_repo='')
+        r = self._create(user)
         self.assertEqual(r.status_code, 200, r.content)
         ws = Workspace.objects.get(slug=f'ws-{user.id}')
         self.assertEqual(ws.name, "nows's workspace")
@@ -313,7 +312,6 @@ class WorkspacelessResponseTest(TestCase):
         # The session write makes the next create land in the same workspace.
         self.assertEqual(self.client.session['active_workspace_id'], ws.id)
 
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # a local project is created on the desktop
     def test_local_autocreate_race_never_409s_out_of_create(self):
         # Two concurrent first-creates both pass the "no workspace" check; the
         # loser's slug insert IntegrityErrors. It must retry-fetch the winner's
@@ -331,11 +329,10 @@ class WorkspacelessResponseTest(TestCase):
             raise IntegrityError('duplicate key value violates unique constraint')
 
         with patch('devtools.api.workspaces.create_workspace_with_owner', side_effect=_collide):
-            r = self._create(user, execution_mode='local', github_repo='')
+            r = self._create(user)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(Workspace.objects.filter(created_by=user).count(), 1)
 
-    @override_settings(BOX_RPC_TRANSPORT='inproc')  # a local project is created on the desktop
     def test_foreign_squat_on_the_slug_never_blocks_auto_create(self):
         # L1: ws-{user.id} used to be mintable by ANYONE via the explicit route —
         # a pre-squatted slug made auto-create IntegrityError, retry-fetch find no
@@ -345,7 +342,7 @@ class WorkspacelessResponseTest(TestCase):
         user = User.objects.create_user('squatted', 'squatted@test.com', 'pw')
         squatter = User.objects.create_user('squatter', 'sq@test.com', 'pw')
         Workspace.objects.create(name='gotcha', slug=f'ws-{user.id}', created_by=squatter)
-        r = self._create(user, execution_mode='local', github_repo='')
+        r = self._create(user)
         self.assertEqual(r.status_code, 200, r.content)
         m = WorkspaceMembership.objects.get(user=user)
         self.assertEqual(m.role, WorkspaceMembership.Role.OWNER)
@@ -357,7 +354,7 @@ class WorkspacelessResponseTest(TestCase):
     def test_explicit_ws_prefixed_slug_is_refused(self):
         # The other half of L1: close the squat at the door. Exact-match
         # RESERVED_SLUGS cannot guard a per-user NAMESPACE. Both UNIQUIFIED shapes
-        # count: ensure_personal_workspace mints ws-{id}-{token_hex(2|3)} when the
+        # count: ensure_first_workspace mints ws-{id}-{token_hex(2|3)} when the
         # base is squatted, and until the regex covered them a stranger could mint
         # those too — leaving hex unguessability as the only guard.
         user = User.objects.create_user('wsplay', 'wsplay@test.com', 'pw')
@@ -419,6 +416,6 @@ class WorkspacelessResponseTest(TestCase):
         user = User.objects.create_user('outsdr', 'outsdr@test.com', 'pw')
         other = User.objects.create_user('othr', 'othr@test.com', 'pw')
         ws = workspace_for(other)
-        r = self._create(user, execution_mode='local', github_repo='', workspace_id=ws.id)
+        r = self._create(user, workspace_id=ws.id)
         self.assertEqual(r.status_code, 403)
         self.assertEqual(Workspace.objects.filter(created_by=user).count(), 0)

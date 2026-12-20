@@ -81,7 +81,7 @@ class _Laptop(TestCase):
         (self.repo / 'app' / 'draft.py').write_text('DRAFT_ONLY = True\n')
 
         self.user = User.objects.create_user('laptop', 'laptop@example.com', 'pw')
-        self.project = mkproject(name='Mine', owner=self.user, execution_mode='local')
+        self.project = mkproject(name='Mine', owner=self.user)
         self.box = local_box.attach(self.project, str(self.repo))
 
     def state(self):
@@ -248,7 +248,7 @@ class TheJailHolds(_Laptop):
         self.assertNotIn('NOT PART OF THE PROJECT', text)
 
     def test_another_project_on_this_computer_is_not_answered(self):
-        other = mkproject(name='Other', owner=self.user, execution_mode='local')
+        other = mkproject(name='Other', owner=self.user)
         reply = box_rpc.call(self.box, 'read', {'project_id': other.id, 'path': 'app/pricing.py'})
         self.assertEqual(reply['error']['code'], 'unassigned')
 
@@ -333,7 +333,7 @@ class TheLaptopBoxIsABoxInNameOnly(_Laptop):
             self.assertIsNone(host_demand.derive(self.box, kinds, 2))
 
     def test_a_second_project_shares_the_one_row(self):
-        other = mkproject(name='Other', owner=self.user, execution_mode='local')
+        other = mkproject(name='Other', owner=self.user)
         self.assertEqual(local_box.attach(other, str(self.repo)).id, self.box.id)
         self.assertEqual(WorkerHost.objects.filter(name=local_box.NAME).count(), 1)
 

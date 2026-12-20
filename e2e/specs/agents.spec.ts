@@ -3,7 +3,6 @@ import { expect } from 'e2e-engine'
 import type { Page } from '@playwright/test'
 import { deleteAgent, escape, newAgent, railAgent, test } from './helpers/agents'
 
-const WORKS_OFFLINE = 'Only you · uses this computer’s keys · works offline'
 const STUB_REPLY = /^stub answer:/
 
 /** The `n`th answer arrived: the lane model's bare word, or the stub's `stub answer: …` (the
@@ -45,12 +44,8 @@ test.describe('Agents', () => {
       const name = unique('Helper')
       await newAgent(page, goto, app, name)
       later(() => deleteAgent(page, goto, name))
-      await expect(page.getByText(WORKS_OFFLINE)).toBeVisible()
       await expect(railAgent(page, name)).toBeVisible()
       await expect(railAgent(page, name)).toContainText('Only when you message it')
-      await expect(
-        page.getByRole('heading', { level: 3, name: 'Runs on this computer' }),
-      ).toBeVisible()
       await expect(page.getByRole('tab', { name: 'Activity', selected: true })).toBeVisible()
       await expect(page.getByText('No runs yet', { exact: true })).toBeVisible()
 

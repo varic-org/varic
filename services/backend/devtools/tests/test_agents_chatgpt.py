@@ -48,7 +48,7 @@ class ChatGptTests(TransactionTestCase):
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw')
         self.client.force_login(self.user)
-        self.project = mkproject(owner=self.user, name='P', execution_mode='cloud')
+        self.project = mkproject(owner=self.user, name='P')
         attach_box(self.project, this_computer=True)  # a sign-in runs agents here only
         folder = tempfile.mkdtemp()
         fake = Path(folder, 'codex')
@@ -109,7 +109,7 @@ class ChatGptTests(TransactionTestCase):
         self.assertEqual(json.loads(text)['tokens']['refresh_token'], 'r2')
 
     def test_another_project_cannot_read_a_sign_in_in_progress(self):
-        other = mkproject(owner=self.user, name='Q', execution_mode='cloud')
+        other = mkproject(owner=self.user, name='Q')
         login_id = self.client.post(self.url('login/')).json()['login_id']
         r = self.client.get(f'/api/agents/chatgpt/login/{login_id}/?project_id={other.id}')
         self.assertEqual(r.json(), {'state': 'expired'})
@@ -120,7 +120,7 @@ class ChatGptTests(TransactionTestCase):
 class ModelListTests(TestCase):
     def test_signing_in_lists_the_plans_models_at_once(self):
         user = User.objects.create_user('m', 'm@example.com', 'pw')
-        project = mkproject(owner=user, name='P', execution_mode='cloud')
+        project = mkproject(owner=user, name='P')
         attach_box(project, this_computer=True)
         keyed = [{'id': 'gpt-5.4-nano', 'name': 'nano'}]
         plan = [{'id': 'gpt-6-luna', 'name': 'luna'}]

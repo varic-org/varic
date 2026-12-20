@@ -26,8 +26,6 @@ from ..factories import _PRIMARY_KEY, _anthropic_ok, _gh_ok, builtin_harness
 from ..model_catalog_gen import provider_for
 from ..models import DevToolsTicket, Project, Run, RunnerToken
 
-CLOUD = Project.ExecutionMode.CLOUD
-
 
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY, CREDENTIAL_RUN_GATE_ENFORCED=True)
 class _Matrix(TestCase):

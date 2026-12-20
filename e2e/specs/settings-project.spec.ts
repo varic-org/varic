@@ -47,7 +47,7 @@ test.describe('ProjectSettings', () => {
     await openSection(page, goto, 'Delivery')
     await expect(
       page.getByText(
-        'A local project with no GitHub credentials keeps its branch on your machine and ' +
+        'A project on this computer with no GitHub credentials keeps its branch here and ' +
           'opens no PR either way.',
       ),
     ).toBeVisible()

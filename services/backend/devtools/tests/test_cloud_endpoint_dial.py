@@ -185,16 +185,6 @@ class ACloudChatTurnDialsTheProjectsServer(_Base):
         self.assertIn('https', resp.json().get('detail', ''))
         round_.assert_not_called()
 
-    def test_a_row_saying_local_on_a_server_still_cannot_dial_a_private_host(self):
-        """Defence in depth: a server creates no local project, but if a row ever says
-        `local` there, the call is still judged on the server's plane."""
-        type(self.project).objects.filter(pk=self.project.pk).update(execution_mode='local')
-        self._connect(base_url='http://127.0.0.1:11434')
-        with patch('llm_core.providers.vendor_tools.tool_round') as round_:
-            resp = self._post()
-        self.assertEqual(resp.status_code, 400)
-        round_.assert_not_called()
-
 
 class ANonOwnerGetsNothing(_Base):
     """Someone else's box is someone else's box — the connection is read through the

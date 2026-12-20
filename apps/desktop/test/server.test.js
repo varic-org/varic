@@ -176,7 +176,7 @@ test('MDM: a value that is set but not a server is an error, locked, with no fal
 
 test('the window shows the MDM sentence where it would show the https refusal', () => {
   const src = fs.readFileSync(require.resolve('../lib/cloudview.js'), 'utf8');
-  assert.match(src, /if \(!origin\) return void showSentence\(ctx\.serverError \|\| NOT_HTTPS\);/);
+  assert.match(src, /if \(!origin\) return \{ res: \{ ok: false, error: ctx\.serverError \|\| NOT_HTTPS \} \};/);
   assert.match(fs.readFileSync(require.resolve('../main.js'), 'utf8'), /serverError: SERVER\.error \|\| null/);
 });
 
@@ -353,10 +353,10 @@ test('switches run one at a time: a call while one is open is refused as busy', 
   assert.equal(reads, 2);
 });
 
-test('the switch channel answers the app\'s own page only, one switch at a time, and takes no args', () => {
+test('the switch channel answers the app\'s own page only, one switch at a time', () => {
   const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
   assert.match(main, /ipcMain\.handle\('switch-server', \(e, args\) => \(fromAppWindow\(e\) \? servers\.switchTo\(args && args\.origin\) : \{ ok: false, error: 'Not allowed\.' \}\)\);/);
-  assert.match(main, /ipcMain\.handle\('choose-server', \(e\) => \(fromAppWindow\(e\) \? servers\.choose\(\) : \{ ok: false, error: 'Not allowed\.' \}\)\);/);
+  assert.match(main, /ipcMain\.handle\('choose-server', \(e, args\) => \(fromAppWindow\(e\) \? servers\.choose\(args\) : \{ ok: false, error: 'Not allowed\.' \}\)\);/);
   assert.match(main, /const servers = serverchoose\.install\(/);
   assert.match(main, /const fromAppWindow = fromAppPage\(ctx\);/);
 });
@@ -424,9 +424,8 @@ test('an unreadable managed setting is locked, on no server', (t) => {
   const row = server.resolve({ baseDir: base(t), fallback: LANE, managed: UNREADABLE });
   assert.deepEqual([row.origin, row.locked, row.via], [null, true, 'mdm']);
   assert.match(row.error, /not an https server address/);
-  const { serverDir, isServerDir } = require('../lib/devdata');
+  const { serverDir } = require('../lib/devdata');
   assert.equal(serverDir('/x/varic-desktop-backend', row.origin), '/x/varic-desktop-backend-s-none');
-  assert.equal(isServerDir('/x/varic-desktop-backend-s-none'), true);
 });
 
 test('Electron-free', () => {

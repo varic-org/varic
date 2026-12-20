@@ -44,7 +44,6 @@ const { useSavedTarget } = await load(`${SRC}components/ConnectProvider/target.t
   } },
   '../../services/providersService': { providersService: { list: async scope => { calls.push(scope); if (!VIEW) throw new Error('down'); return VIEW } } },
   '../../services/endpointService': { endpointService: { get: async () => null } },
-  '../../hooks/useCloudEpoch': { useCloudEpoch: () => 0 },
 })
 const Probe = p => ({ type: 'probe', props: { t: useSavedTarget(p.scope) } })
 
@@ -158,7 +157,6 @@ test('a project’s own key shows its last four characters too, whatever mask th
     '../../providers/registry': R,
     '../../services/devtoolsService': { devtoolsService: { getCredentialStatus: async () => ({ key_tails: { [GW.id]: 'sk-or-…84d1' }, provider_checks: {} }) } },
     '../../services/endpointService': { endpointService: { get: async () => null } },
-    '../../hooks/useCloudEpoch': { useCloudEpoch: () => 0 },
     '../ModelPicker/catalog': { projectConnected: () => [] },
   })
   const h = mount(p => ({ type: 'probe', props: { t: projectTarget(p.scope) } }), { scope: { projectId: 1 } })

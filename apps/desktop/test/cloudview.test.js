@@ -1,8 +1,8 @@
-// The cloud view: the hosted server's own web UI, laid over the main window's page. It is a
+// The team page: the hosted server's own web UI, laid over the main window's page. It is a
 // REMOTE SITE inside the app, so what is pinned here is what keeps it one — its own cookie
-// jar, no bridge — and what keeps the app ONE window with ONE project list: the hosted list
-// is never shown, and the local page can ask for a PATH only. Where the view may go is
-// cloudview_lock.test.js; the sign-in gate is cloudgate.test.js.
+// jar, no bridge — and that the local page can ask for a PATH only. Its one way back to this
+// computer's page is /this-computer. Where the view may go is cloudview_lock.test.js; the
+// team sign-in is cloudgate.test.js.
 //
 // Run: npm test --prefix apps/desktop
 const { test } = require('node:test');
@@ -17,10 +17,10 @@ const APP_ROOT = path.join(__dirname, '..');
 
 // ── one window ───────────────────────────────────────────────────────────────
 
-test('five channels, and signed in nothing is built until a page is asked for', async () => {
+test('two channels, and nothing is built until a page is asked for', async () => {
   const { channels, views } = await rig();
-  assert.deepEqual(Object.keys(channels).sort(), ['cloud-account', 'cloud-projects', 'cloud-read', 'cloud-sign-out', 'open-cloud']);
-  assert.deepEqual(CHANNELS, { projects: 'cloud-projects', read: 'cloud-read', open: 'open-cloud', account: 'cloud-account', signOut: 'cloud-sign-out' });
+  assert.deepEqual(Object.keys(channels).sort(), ['cloud-sign-out', 'open-cloud']);
+  assert.deepEqual(CHANNELS, { open: 'open-cloud', signOut: 'cloud-sign-out' });
   assert.equal(views.length, 0);
 });
 
@@ -110,7 +110,6 @@ test('only the main window\'s own page is answered: not the cloud view, not a ch
   const hosted = { sender: views[0].webContents };
   for (const who of [hosted, { sender: {} }, {}, undefined]) {
     assert.deepEqual(await channels['open-cloud'](who, { path: '/devtools?project_id=9' }), { ok: false, error: 'Not allowed.' });
-    assert.deepEqual(await channels['cloud-projects'](who), { signedIn: false, projects: [] });
   }
   assert.deepEqual(views[0].webContents.loaded, [`${HOSTED}${PAGE}`]);
   assert.deepEqual(fetched, []);
@@ -120,41 +119,47 @@ test('a server that is not https is refused: no view, no request, and a sentence
   for (const apiUrl of ['http://uat.varic.ai', 'ftp://uat.varic.ai', '', undefined, 'https://user:pw@uat.varic.ai']) {
     const { channels, views, fetched, page } = await rig({ apiUrl });
     assert.deepEqual(await channels['open-cloud'](page, { path: PAGE }), { ok: false, error: NOT_HTTPS });
-    assert.deepEqual(await channels['cloud-projects'](page), { signedIn: false, projects: [], error: NOT_HTTPS });
     assert.equal(views.length, 0);
     assert.deepEqual(fetched, []);
   }
-  assert.equal(NOT_HTTPS, 'Cloud projects need a Varic server reached over https.');
+  assert.equal(NOT_HTTPS, 'Team workspaces need a Varic server reached over https.');
 });
 
 
 
-test('a full navigation to the hosted list is stopped before it starts, and the view is taken away', async () => {
+const DOOR = `${HOSTED}/this-computer`;
+
+test('the door home is stopped before it loads, and this computer\'s page is in front', async () => {
   for (const name of ['will-navigate', 'will-redirect']) {
     const { ctx, cloud, views, sent } = await rig();
     cloud.open(PAGE);
     const e = event();
-    views[0].webContents.handlers[name](e, `${HOSTED}/devtools/projects`, false, true);
+    views[0].webContents.handlers[name](e, DOOR, false, true);
     assert.equal(e.prevented, true, name);
     assert.deepEqual(inSight(ctx.win), [], name);
     assert.equal(cloud.contents(), null);
     assert.equal(changes(sent), 1, 'the local page is told to ask again');
     assert.equal(ctx.win.webContents.focused, 1);
-    // Kept, hidden, for the next hosted page (cloudview_reuse.test.js).
+    // Kept, hidden, for the next team page (cloudview_reuse.test.js).
     await tick();
     assert.equal(views[0].visible, false);
     assert.equal(views[0].webContents.closed, 0);
     assert.deepEqual(views[0].webContents.loaded, [`${HOSTED}${PAGE}`]);
-    assert.deepEqual(ctx.win.webContents.loaded, [], 'the local page is already on its list: it is not reloaded');
+    assert.deepEqual(ctx.win.webContents.loaded, [], 'the local page is not reloaded');
   }
 });
 
-test('a navigation the hosted page makes itself (pushState) is answered the moment it is seen', async () => {
-  for (const [name, args] of [
-    ['did-start-navigation', [`${HOSTED}/devtools/projects`, true, true]],
-    ['did-navigate-in-page', [`${HOSTED}/devtools/projects`, true]],
-    ['did-navigate', [`${HOSTED}/devtools/projects?github=connected`]],
-  ]) {
+test('the door home from a team sign-in begun on New workspace lands on Home, not that stale page', async () => {
+  for (const name of ['will-navigate', 'did-navigate']) {
+    const { ctx, cloud, views } = await rig({ win: fakeWin(`${LOCAL}/workspaces/new?kind=team`) });
+    cloud.open(PAGE);
+    views[0].webContents.handlers[name](event(), DOOR, false, true);
+    assert.deepEqual(ctx.win.webContents.loaded, [`${LOCAL}/devtools`], name);
+  }
+});
+
+test('the door taken by the hosted page itself (pushState) is answered the moment it is seen', async () => {
+  for (const [name, args] of [['did-navigate-in-page', [DOOR, true]], ['did-navigate', [`${DOOR}?x=1`]]]) {
     const { ctx, cloud, views, sent } = await rig();
     cloud.open(PAGE);
     views[0].webContents.handlers[name]({}, ...args);
@@ -163,113 +168,21 @@ test('a navigation the hosted page makes itself (pushState) is answered the mome
   }
 });
 
+// Every hosted page is the team workspace's: its project list, agents, settings, the lot.
 test('anywhere else on the hosted server, the view stays', async () => {
-  const { ctx, cloud, views, sent } = await rig();
-  cloud.open(PAGE);
-  const wc = views[0].webContents;
-  wc.handlers['did-navigate']({}, `${HOSTED}/devtools?project_id=3&tab=chat`);
-  wc.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools/projects?new=1`, true);
-  wc.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools/projects`, false); // a frame's own business
-  wc.handlers['did-start-navigation']({}, `${HOSTED}/settings`, true, true);
-  assert.deepEqual(ctx.win.children, [views[0]]);
-  assert.equal(changes(sent), 0);
-});
-
-// The local page is the app: it ROUTES there in place. Loading it again is the whole window
-// going blank and drawing again (the owner's "the full app is refreshing" on Skills → Agents).
-const routedTo = (wc) => wc.ran.map((code) => (code.match(/history\.pushState\(null, '', (".*?")\)/) || [])[1]).filter(Boolean).map((j) => JSON.parse(j));
-
-test('taken away while the local page is somewhere else: the local page goes to its list, in place', async () => {
-  const { ctx, cloud, views } = await rig({ win: fakeWin(`${LOCAL}/devtools?project_id=1`) });
-  cloud.open(PAGE);
-  views[0].webContents.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools/projects`, true);
-  assert.deepEqual(ctx.win.webContents.loaded, [], 'not loaded again');
-  assert.deepEqual(routedTo(ctx.win.webContents), ['/devtools/projects']);
-});
-
-test('the view stays over the local page until the local page has drawn where it went', async () => {
-  const { ctx, cloud, views, sent } = await rig({ win: fakeWin(`${LOCAL}/devtools?tab=skills`) });
-  let drawn;
-  ctx.win.webContents.answer = () => new Promise((resolve) => { drawn = resolve; });
-  cloud.open('/devtools?tab=skills');
-  views[0].webContents.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools?tab=agents`, true);
-  assert.equal(cloud.contents(), null, 'the app menu acts on the local page at once');
-  assert.equal(changes(sent), 1);
-  await tick();
-  assert.deepEqual(ctx.win.children, [views[0]], 'still covering: the local page is still on Skills');
-  drawn();
-  await tick();
-  assert.deepEqual(inSight(ctx.win), []);
-  assert.equal(views[0].visible, false);
-  assert.equal(views[0].webContents.closed, 0, 'kept for the next hosted page');
-  assert.deepEqual(ctx.win.webContents.loaded, []);
-});
-
-test('a local page that cannot be routed in place is loaded there instead', async () => {
-  const { ctx, cloud, views } = await rig({ win: fakeWin(`${LOCAL}/devtools?tab=skills`) });
-  ctx.win.webContents.answer = () => Promise.reject(new Error('the page is gone'));
-  cloud.open('/devtools?tab=skills');
-  views[0].webContents.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools?tab=agents`, true);
-  await tick();
-  assert.deepEqual(ctx.win.webContents.loaded, [`${LOCAL}/devtools?tab=agents`]);
-  assert.deepEqual(inSight(ctx.win), []);
-});
-
-// From a cloud project, the workspace's pages are the CLOUD workspace's — its Skills,
-// Integrations, Models, Boxes, a team agent, the team harness. The local page cannot show them,
-// so the view keeps them. The project list and the mixed lists (below) are the app's own.
-test('from a cloud project, every workspace page stays in the view: it is the cloud workspace\'s', async () => {
-  const pages = [
-    '/devtools', // ‹ Workspace, the workspace home
-    '/devtools?tab=agents&agent=3', '/devtools?tab=agents&new=team', '/devtools?tab=skills',
-    '/devtools?tab=integrations&section=github', '/devtools?tab=models', '/devtools?tab=runner',
-    '/devtools?tab=settings&section=providers&add=team', '/devtools?tab=settings&section=intelligence', '/settings',
-  ];
+  const pages = ['/devtools/projects', '/devtools', '/devtools?tab=agents', '/devtools?tab=settings&section=providers', '/devtools?tab=runner', '/settings'];
   for (const page of pages) {
-    for (const name of ['did-navigate-in-page', 'did-start-navigation', 'did-navigate']) {
-      const { ctx, cloud, views, sent } = await rig({ win: fakeWin(`${LOCAL}/devtools?project_id=1`) });
-      cloud.open(PAGE);
-      views[0].webContents.handlers[name]({}, `${HOSTED}${page}`, true, true);
-      assert.deepEqual(ctx.win.children, [views[0]], `${name} ${page}`);
-      assert.deepEqual(ctx.win.webContents.loaded, [], `${name} ${page}: the local page is not touched`);
-      assert.equal(changes(sent), 0, `${name} ${page}`);
-    }
-    const { ctx, cloud, views } = await rig();
+    const { ctx, cloud, views, sent } = await rig();
     cloud.open(PAGE);
+    const wc = views[0].webContents;
     const e = event();
-    views[0].webContents.handlers['will-navigate'](e, `${HOSTED}${page}`);
+    wc.handlers['will-navigate'](e, `${HOSTED}${page}`);
+    wc.handlers['did-navigate']({}, `${HOSTED}${page}`);
+    wc.handlers['did-navigate-in-page']({}, `${HOSTED}${page}`, true);
     assert.equal(e.prevented, false, page);
     assert.deepEqual(ctx.win.children, [views[0]], page);
+    assert.equal(changes(sent), 0, page);
   }
-});
-
-test('the local page can open the cloud workspace\'s own pages in the view', async () => {
-  const { ctx, cloud, views } = await rig();
-  assert.deepEqual(cloud.open('/devtools?tab=integrations'), { ok: true });
-  assert.deepEqual(ctx.win.children, [views[0]]);
-  assert.deepEqual(views[0].webContents.loaded, [`${HOSTED}/devtools?tab=integrations`]);
-});
-
-test('the hosted Agents list and AI providers hand back to the local page, which lists both groups', async () => {
-  for (const page of ['/devtools?tab=agents', '/devtools?tab=settings&section=providers']) {
-    const { ctx, cloud, views, sent } = await rig({ win: fakeWin(`${LOCAL}/devtools?project_id=1`) });
-    cloud.open('/devtools?tab=agents&agent=3');
-    views[0].webContents.handlers['did-navigate-in-page']({}, `${HOSTED}${page}`, true);
-    await tick();
-    assert.deepEqual(inSight(ctx.win), [], page);
-    assert.deepEqual(ctx.win.webContents.loaded, [], page);
-    assert.deepEqual(routedTo(ctx.win.webContents), [page], page);
-    assert.equal(changes(sent), 1, page);
-  }
-});
-
-test('from the cloud workspace, Projects hands back to the ONE list on the local page', async () => {
-  const { ctx, cloud, views } = await rig({ win: fakeWin(`${LOCAL}/devtools?project_id=1`) });
-  cloud.open('/devtools?tab=skills');
-  views[0].webContents.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools/projects`, true);
-  await tick();
-  assert.deepEqual(inSight(ctx.win), []);
-  assert.deepEqual(routedTo(ctx.win.webContents), ['/devtools/projects']);
 });
 
 // ONE view per window, kept: the next page opens in it (in place where it can be:
@@ -277,7 +190,7 @@ test('from the cloud workspace, Projects hands back to the ONE list on the local
 test('a page opened after the view was taken away opens in the same view', async () => {
   const { ctx, cloud, views } = await rig();
   cloud.open(PAGE);
-  views[0].webContents.handlers['did-navigate-in-page']({}, `${HOSTED}/devtools/projects`, true);
+  views[0].webContents.handlers['did-navigate-in-page']({}, DOOR, true);
   cloud.open('/devtools?project_id=4');
   await tick();
   assert.equal(views.length, 1);
@@ -287,9 +200,9 @@ test('a page opened after the view was taken away opens in the same view', async
   assert.equal(cloud.contents(), views[0].webContents);
 });
 
-test('asking for the hosted list itself shows nothing', async () => {
+test('asking for the door itself shows nothing', async () => {
   const { ctx, cloud, views, sent } = await rig();
-  assert.deepEqual(cloud.open('/devtools/projects'), { ok: true });
+  assert.deepEqual(cloud.open('/this-computer'), { ok: true });
   assert.equal(views.length, 0);
   assert.deepEqual(ctx.win.children, []);
   assert.equal(changes(sent), 1);
@@ -308,7 +221,7 @@ test('a hosted page that fails to load becomes a page of the app\'s own, with tw
   assert.match(html, /Can’t reach your Varic server/);
   // The ways out are links the view's own lock already understands: no channel of its own.
   assert.match(html, /id="retry" href="https:\/\/uat\.varic\.ai\/devtools\?project_id=3"/);
-  assert.match(html, /id="back" href="https:\/\/uat\.varic\.ai\/devtools\/projects"/);
+  assert.match(html, /id="back" href="https:\/\/uat\.varic\.ai\/this-computer"/);
   assert.ok(!/<script/i.test(html));
 });
 

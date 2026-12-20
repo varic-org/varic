@@ -28,7 +28,7 @@ function setup(rows) {
   const lines = [];
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-token-'));
   const ctx = {
-    supervisor, appDir: repo, appRoot: path.resolve(__dirname, '..'), packaged: false, runtime: { port: 8123 },
+    supervisor, dataDir: repo, appRoot: path.resolve(__dirname, '..'), packaged: false, runtime: { port: 8123 },
     log: (e) => lines.push(e.line),
   };
   let reads = 0;

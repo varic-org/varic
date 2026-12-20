@@ -3,7 +3,7 @@
 // parser REFUSES rather than what it accepts.
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { parseDeepLink, parseConnect, deepLinkFromArgv } = require('../lib/deeplink');
+const { parseDeepLink, parseConnect, connectWorkspace, deepLinkFromArgv } = require('../lib/deeplink');
 
 // ── what it accepts ──────────────────────────────────────────────────────────
 
@@ -63,32 +63,14 @@ test('origin rides along with a project link like any other key', () => {
   );
 });
 
-test('a twin plus a run lands on the project list, the twin still carried', () => {
-  // The extension still sends `twin`; there are no twins, and main.js drops the key
-  // (lib/cloudview.js `withoutTwin`; test/cloudview.test.js holds that). The parser
-  // only validates and carries it. Key order is PARAMS iteration order, not the
-  // link's: URLSearchParams emits in insertion order and the loop inserts in PARAMS order.
-  assert.equal(
-    parseDeepLink('varic://open?twin=33&tab=workflows&run=42'),
-    '/devtools/projects?tab=workflows&run=42&twin=33'
-  );
-});
-
-test('a link naming both a project and a twin keeps both — the SPA decides', () => {
-  assert.equal(
-    parseDeepLink('varic://open?project_id=3&twin=33&tab=workflows'),
-    '/devtools?project_id=3&tab=workflows&twin=33'
-  );
-});
-
 test('the GitHub callback bounce lands on Integrations with the identity row focused', () => {
   // The cloud completes the App install (a laptop has no registrable redirect address) and
   // hands the browser to /open, which fires this. Without `integrations` on the tab
   // allowlist the tab is DROPPED and a no-project link lands on the app's home — the app
   // comes forward showing nothing about the connection the user just granted.
   assert.equal(
-    parseDeepLink('varic://open?twin=7&tab=integrations&section=github'),
-    '/devtools/projects?tab=integrations&section=github&twin=7'
+    parseDeepLink('varic://open?tab=integrations&section=github'),
+    '/devtools?tab=integrations&section=github'
   );
 });
 
@@ -169,21 +151,10 @@ test('origin is a bare scheme + host, never something the app could follow', () 
   }
 });
 
-test('twin is a cloud id: digits only, twelve at most, and the rest of the ask survives', () => {
-  for (const bad of ['abc', '3a', '-1', '1.5', '1'.repeat(13), '']) {
-    assert.equal(
-      parseDeepLink('varic://open?tab=workflows&run=42&twin=' + bad),
-      '/devtools/projects?tab=workflows&run=42',
-      JSON.stringify(bad)
-    );
-  }
-});
-
 test('without a tab there is nothing to carry, so a no-project link still lands on home', () => {
   assert.equal(parseDeepLink('varic://open?origin=https%3A%2F%2Fshop.example.com'), '/');
   assert.equal(parseDeepLink('varic://open?section=siteorigins'), '/');
-  assert.equal(parseDeepLink('varic://open?twin=33'), '/');
-  assert.equal(parseDeepLink('varic://open?twin=33&run=42'), '/');
+  assert.equal(parseDeepLink('varic://open?run=42'), '/');
 });
 
 test('garbage in is null out, never a throw', () => {
@@ -218,6 +189,13 @@ test('a connect link hands over its one server value as it came; nothing else is
   assert.equal(parseConnect('varic:connect?server=https://xn--vric-qoa.example'), 'https://xn--vric-qoa.example');
   // Not judged here: lib/server.js refuses what it cannot use, aloud.
   assert.equal(parseConnect('varic://connect?server=http://evil.example'), 'http://evil.example');
+});
+
+test('a connect link may name one workspace, as a plain id', () => {
+  const of = (q) => connectWorkspace(`varic://connect?server=https://a.example${q}`);
+  assert.equal(of('&workspace=12'), 12);
+  for (const q of ['', '&workspace=', '&workspace=0', '&workspace=-1', '&workspace=1e3', '&workspace=../1', '&workspace=1234567890123', '&workspace=1&workspace=2']) assert.equal(of(q), null, q);
+  assert.equal(connectWorkspace('varic://open?workspace=12'), null);
 });
 
 test('a connect link naming no server, or two, names none', () => {

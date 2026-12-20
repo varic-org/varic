@@ -46,7 +46,7 @@ interface EditorViewProps {
   /** The connect-a-provider flow, shared by all five pickers below. */
   connect?: ProviderConnect
   /** Where the harness is edited, for the pickers: whose key pays, what the workspace used before. */
-  scope?: { projectId: number } | { workspaceId: number; team?: string }
+  scope?: { projectId: number } | { workspaceId: number }
   busy: boolean
   error: string | null
   onChange: (d: Draft) => void

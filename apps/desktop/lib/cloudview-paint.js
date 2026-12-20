@@ -79,9 +79,9 @@ function lookOk(searchParams) {
   });
 }
 
-function saved(appDir) {
+function saved(dir) {
   try {
-    const { vt, vp } = JSON.parse(fs.readFileSync(path.join(appDir, LOOK_FILE), 'utf8'));
+    const { vt, vp } = JSON.parse(fs.readFileSync(path.join(dir, LOOK_FILE), 'utf8'));
     return one('vt', vt) ? { vt, vp: one('vp', vp) } : null;
   } catch {
     return null;
@@ -90,23 +90,23 @@ function saved(appDir) {
 
 /** The look to draw in: the local page's as last seen, else the system's, else none known. */
 function look(ctx) {
-  const was = saved(ctx.appDir);
+  const was = saved(ctx.dataDir);
   if (was) return was;
   return ctx.nativeTheme ? { vt: ctx.nativeTheme.shouldUseDarkColors ? 'dark' : 'light', vp: null } : null;
 }
 
 const isDark = (ctx, fallback = true) => { const now = look(ctx); return now ? now.vt === 'dark' : fallback; };
 /** The palette the shell's own pages are drawn in: the one picked in the View menu, else the default. */
-const palette = (ctx) => readTheme(ctx.appDir);
+const palette = (ctx) => readTheme(ctx.dataDir);
 
 function learn(ctx, { vt, vp }) {
   if (!one('vt', vt)) return;
   const next = { vt, vp: one('vp', vp) };
-  const was = saved(ctx.appDir);
+  const was = saved(ctx.dataDir);
   if (was && was.vt === next.vt && was.vp === next.vp) return;
   try {
-    fs.mkdirSync(ctx.appDir, { recursive: true });
-    fs.writeFileSync(path.join(ctx.appDir, LOOK_FILE), `${JSON.stringify(next)}\n`);
+    fs.mkdirSync(ctx.dataDir, { recursive: true });
+    fs.writeFileSync(path.join(ctx.dataDir, LOOK_FILE), `${JSON.stringify(next)}\n`);
   } catch { /* the next launch starts in the system's appearance */ }
   if (ctx.onTheme) ctx.onTheme(); // the shell's own update strip (lib/updatestrip.js)
 }
@@ -176,10 +176,9 @@ function underneath() {
 
 /** What the view shows when the hosted server cannot be reached. Self-contained (`data:`),
  *  and its two ways out are plain links the view's own lock already understands: Retry is the
- *  page that failed, and "Back to projects" is the hosted list — which is never shown.
- *  At the gate (`gate`) there is nothing to go back to: Retry is the one way on.
+ *  page that failed, and "Back to this computer" is the team page's door home (`backPath`).
  *  `retryOk(url)` says whether the failed page is one the view may be at. */
-function errorPageUrl(origin, failedUrl, { gate = false, dark = false, vp = null, retryOk, listPath }) {
+function errorPageUrl(origin, failedUrl, { dark = false, vp = null, retryOk, backPath }) {
   const c = colours(dark, vp);
   const a = accent(dark, vp);
   const retry = retryOk(failedUrl) ? failedUrl : `${origin}/`;
@@ -188,9 +187,9 @@ function errorPageUrl(origin, failedUrl, { gate = false, dark = false, vp = null
     + '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;'
     + `font:15px/1.5 -apple-system,system-ui,sans-serif;background:${c.bg};color:${c.fg};-webkit-app-region:drag">`
     + '<div style="max-width:34em;padding:0 2em;text-align:center"><h1 style="font-size:20px;margin:0 0 .4em">Can’t reach your Varic server</h1>'
-    + `<p style="margin:0;color:${c.muted}">${escapeHtml(origin)} did not answer. ${gate ? 'Varic needs it to sign you in.' : 'Your projects on this computer are not affected.'}</p>`
+    + `<p style="margin:0;color:${c.muted}">${escapeHtml(origin)} did not answer. Your workspaces on this computer are not affected.</p>`
     + `<a id="retry" href="${escapeHtml(retry)}" style="${button}background:${a.bg};color:${a.fg}">Retry</a>`
-    + `${gate ? '' : `<a id="back" href="${escapeHtml(`${origin}${listPath}`)}" style="${button}background:${c.fill};color:${c.fg}">Back to projects</a>`}</div></body>`;
+    + `<a id="back" href="${escapeHtml(`${origin}${backPath}`)}" style="${button}background:${c.fill};color:${c.fg}">Back to this computer</a></div></body>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 

@@ -341,10 +341,7 @@ class ReviewRound(TestCase):
             r = self.put()
         self.assertEqual((r.status_code, r.json()['code']), (400, 'app_taken'))
         with mock.patch.object(slack_own_app, 'app_id_of', return_value='A2'):
-            r = self.put(cloud_app_id='A2')
-        self.assertEqual(r.json()['detail'], slack_own_app.APP_TAKEN_CLOUD)
-        with mock.patch.object(slack_own_app, 'app_id_of', return_value='A2'):
-            r = self.put(cloud_app_id='A3')
+            r = self.put()
         self.assertEqual((r.status_code, r.json()['app_id']), (200, 'A2'))
 
     def test_saving_tokens_turns_a_turned_off_row_back_on(self):

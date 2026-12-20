@@ -75,15 +75,11 @@ def on_this_computer() -> bool:
     return settings.BOX_RPC_TRANSPORT == 'inproc'
 
 
-def dial_plane(project) -> str:
-    """The plane a model server is judged on for `project`'s calls: its own, except that
-    `local` holds only where this backend IS the user's machine. A server never dials as
-    local, whatever a row says, so a private address is judged by the server's own rules
-    (R797), never waved through."""
-    mode = getattr(project, 'execution_mode', '') or ''
-    if mode == 'local' and not on_this_computer():
-        return 'cloud'
-    return mode
+def plane() -> str:
+    """The workspace kind this backend serves, as a credential plane: `local` for a personal
+    workspace (the desktop's own backend), `cloud` for a team one (a Varic server). Never a
+    row's say, so a server judges a private address by its own rules (R797)."""
+    return 'local' if on_this_computer() else 'cloud'
 
 
 def runs_here(project) -> bool:
@@ -234,13 +230,12 @@ def folder_problem(path: str) -> str:
 
 def repo_path_for(data) -> str:
     """The folder a create asks to read from, checked -- or '' when this create has none
-    (hosted, a cloud project, or no path sent). A path that cannot be read is a 422 before
-    anything is created."""
+    (a team workspace, or no path sent). A path that cannot be read is a 422 before anything
+    is created."""
     from ninja.errors import HttpError
 
     path = (data.repo_path or '').strip()
-    local = data.execution_mode == Project.ExecutionMode.LOCAL
-    if not path or not local or settings.BOX_RPC_TRANSPORT != 'inproc':
+    if not path or not on_this_computer():
         return ''
     if not os.path.isabs(path):
         raise HttpError(422, 'repo_path must be an absolute path to the project folder.')

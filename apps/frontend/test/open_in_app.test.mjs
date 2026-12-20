@@ -61,6 +61,7 @@ test('the connect url carries the server origin, encoded, as its only key', () =
 test('the scheme is the one this server\'s config.js names, `varic` otherwise', () => {
   assert.equal(appScheme({ desktopScheme: 'varic-uat' }), 'varic-uat')
   assert.equal(schemeUrl('a=1', { desktopScheme: 'varic-uat' }), 'varic-uat://open?a=1')
+  assert.equal(connectUrl('https://a.example', undefined, 12), 'varic://connect?server=https%3A%2F%2Fa.example&workspace=12')
   assert.equal(connectUrl('https://a.example', { desktopScheme: 'varic-uat' }), 'varic-uat://connect?server=https%3A%2F%2Fa.example')
   for (const cfg of [undefined, {}, { webOperator: true }, { desktopScheme: '' }]) {
     assert.equal(appScheme(cfg), 'varic', JSON.stringify(cfg))
@@ -110,4 +111,10 @@ test('a run id is shown only in the shape the desktop parser accepts', () => {
   assert.equal(displayableRun('a'.repeat(65)), null)
   assert.equal(displayableRun(''), null)
   assert.equal(displayableRun(null), null)
+})
+
+test('after sign-in or an invite, "Open varic" names this server and the workspace, not a bare open', () => {
+  const page = readFileSync(join(here, '../src/pages/GetVaricPage.tsx'), 'utf8')
+  assert.match(page, /connectUrl\(window\.location\.origin, undefined, workspace\?\.id\)/)
+  assert.match(page, /pickActiveWorkspace/)
 })

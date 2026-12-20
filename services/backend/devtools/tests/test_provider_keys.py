@@ -5,15 +5,13 @@ key is asked of the gateway's key endpoint, since its model listing is public.
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_provider_keys
 """
 
-from datetime import timedelta
 from unittest import mock
 
 import httpx
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
-from django.utils import timezone
 
-from .. import providers, team_link, workspace_keys
+from .. import providers, workspace_keys
 from ..credresolve import resolved_keys
 from ..factories import mkproject, workspace_for
 from ..models import Project, ProjectCredential, WorkspaceCredential
@@ -21,7 +19,6 @@ from ..models import Project, ProjectCredential, WorkspaceCredential
 DESKTOP = {'PERSONAL_LOGINS_STORE': True, 'MODEL_ACCESS_SUBSCRIPTION_STORE': True}
 HOSTED = {'PERSONAL_LOGINS_STORE': False, 'MODEL_ACCESS_SUBSCRIPTION_STORE': False}
 KEY = 'sk-or-v1-0123456789abcd'
-PASS = 'vmp_' + 'p' * 40
 NONE = {'whose': None, 'tail': None, 'refused': False}
 
 
@@ -75,7 +72,7 @@ class WhoseKeyTest(_Scope):
     @override_settings(**HOSTED)
     def test_on_the_server_the_workspaces_key_is_the_teams(self):
         self._save()
-        project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user)
         want = {'whose': 'team', 'tail': 'sk-or-…abcd', 'refused': False}
         self.assertEqual(self._keys(workspace_id=self.ws.id)['openrouter'], want)
         self.assertEqual(self._keys(project_id=project.id)['openrouter'], want)
@@ -91,7 +88,7 @@ class WhoseKeyTest(_Scope):
     @override_settings(**HOSTED)
     def test_a_projects_own_key_wins_and_is_the_projects(self):
         self._save()
-        project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user)
         ProjectCredential.objects.create(
             project=project,
             extra_provider_keys={'openrouter': 'sk-or-v1-project-own-wxyz'},
@@ -104,22 +101,6 @@ class WhoseKeyTest(_Scope):
         # The workspace's own key is untouched by the project's refusal.
         self.assertFalse(self._keys(workspace_id=self.ws.id)['openrouter']['refused'])
 
-    @override_settings(**DESKTOP, VARIC_HOST_TOKEN='h' * 64)
-    def test_a_team_key_spent_through_varic_has_no_tail_here(self):
-        team_link.forget()
-        self.addCleanup(team_link.forget)
-        team_link.push(
-            {'id': 7, 'name': 'Acme'},
-            {'token': PASS, 'prefix': PASS[:12], 'vendors': ['openrouter'],
-             'base_urls': {'openrouter': 'https://varic.example/llm/openrouter/v1'},
-             'expires_at': timezone.now() + timedelta(hours=1)},
-            '',
-        )  # fmt: skip
-        project = mkproject(name='L', owner=self.user, execution_mode='local', cloud_workspace_id=7)
-        self.assertEqual(resolved_keys(project)['openrouter'], (PASS, 'team'))
-        key = self._keys(project_id=project.id)['openrouter']
-        self.assertEqual(key, {'whose': 'team', 'tail': None, 'refused': False})
-
     @override_settings(**HOSTED)
     def test_the_key_itself_is_never_in_the_answer(self):
         self._save()
@@ -130,6 +111,7 @@ class WhoseKeyTest(_Scope):
 
 
 @tag('desktop')
+@override_settings(BOX_RPC_TRANSPORT='redis')
 class ProjectKeySaveTest(_Scope):
     """A project's own gateway key is asked of the gateway before it is kept, as the
     workspace's is: one it refuses would read as connected and hide a good workspace key."""
@@ -180,7 +162,7 @@ class ProjectKeySaveTest(_Scope):
         with _vendor(status):
             return self.client.post(
                 '/api/devtools/projects/',
-                {'name': 'New', 'github_repo': 'o/new', 'execution_mode': 'cloud',
+                {'name': 'New', 'github_repo': 'o/new',
                  'provider_keys': {'openrouter': key}}, content_type='application/json',
             )  # fmt: skip
 

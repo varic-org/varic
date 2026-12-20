@@ -33,9 +33,9 @@ export default function RunnerPanel({ projectId }: RunnerPanelProps) {
   const [controlError, setControlError] = useState<string | null>(null)
   const { toggle: toggleDebug } = useDebugDrawer()
 
-  const isLocal = isLocalDesktopRunner(project?.execution_mode)
+  const isLocal = isLocalDesktopRunner()
 
-  // Resolve the project (repo / branch / execution mode) once.
+  // Resolve the project (repo / branch) once.
   useEffect(() => {
     let active = true
     devtoolsService.getProject(projectId)
@@ -44,12 +44,12 @@ export default function RunnerPanel({ projectId }: RunnerPanelProps) {
     return () => { active = false }
   }, [projectId])
 
-  // Status source — chosen once the project (hence execution mode) is known.
+  // Status source — chosen once the project is known.
   useEffect(() => {
     if (!project) return
     let cancelled = false
 
-    if (isLocalDesktopRunner(project.execution_mode)) {
+    if (isLocal) {
       const m = window.varic
       if (!m) return
       const apply = (snap: RunnerSnapshot) => {
@@ -119,7 +119,6 @@ export default function RunnerPanel({ projectId }: RunnerPanelProps) {
 
   const repo = project?.github_repo || '—'
   const branch = project?.default_branch || '—'
-  const modeLabel = isLocal ? 'Local' : 'Cloud'
 
   const age = status ? heartbeatAgeSeconds(status.last_status_at, now) : null
   const view = status ? runnerTone(status, age) : null
@@ -144,9 +143,6 @@ export default function RunnerPanel({ projectId }: RunnerPanelProps) {
         <Text textStyle="caption" fontSize="11px" color="fg.muted" textTransform="uppercase" letterSpacing="0.06em">
           Worker
         </Text>
-        <Badge tone={isLocal ? 'success' : 'info'} variant="subtle" size="sm" shape="pill">
-          {modeLabel}
-        </Badge>
       </Flex>
 
       {loading ? (

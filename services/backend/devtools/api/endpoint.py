@@ -19,12 +19,9 @@ the database. That is an SSRF surface the product has nowhere else, and the whol
 link-local, RFC1918 and CGNAT refused against every address the hostname RESOLVES to, and no
 redirect followed, because a 302 is a second address nobody judged.
 
-SO THE KIND IS THE PROBER'S, NOT THE PROJECT'S. An earlier cut derived it from
-`project.execution_mode`, reasoning that this plane also serves LOCAL-mode projects whose
-ordinary address is loopback. That was an SSRF hole: the process dialling is always THIS one,
-`execution_mode` is client-set, and any signed-in user could have aimed varic's backend at an
-internal address. `endpoint_checks.kind_for` carries the reasoning: the cloud kind, unless
-the project runs on the machine this backend runs on.
+SO THE KIND IS THE PROBER'S, NOT THE PROJECT'S: the process dialling is always THIS one.
+`endpoint_checks.kind_for` carries the reasoning: the cloud kind, unless the project runs on
+the machine this backend runs on.
 
 Testing is Test server (`api/endpoint_checks.py`). THE SAVE ADOPTS ITS RUN
 (`endpoint_checks.adopt`). A client that skipped Test — a script, a tab open across a deploy
@@ -37,7 +34,7 @@ from urllib.parse import urlparse
 from credentials_core import urlguard
 from credentials_core.checks import readiness
 
-from .. import api, endpoint_checks, endpoint_keep, team_pass
+from .. import api, endpoint_checks, endpoint_keep
 from ..credresolve import use_own_keys
 from ..harness.autopick import after_connect
 from ..models import ProjectCredential, WorkspaceCredential
@@ -93,7 +90,6 @@ def _status_out(stored: dict) -> EndpointStatusOut:
         tool_support=str(stored.get('tool_support') or ''),
         compat=dict(stored.get('compat') or {}),
         token_set=bool(stored.get('auth_token')),
-        listing=team_pass.fingerprint(stored),
         checks={**dict(stored.get('checks') or {}), 'models': readiness.tested(stored)}
         if stored.get('checks')
         else {},

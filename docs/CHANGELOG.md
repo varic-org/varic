@@ -15,6 +15,38 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+**2.0.0. Before you update a server:** count and delete its projects marked to run on a
+computer (`docs/RUNNER_SETUP.md`, "Before a server takes 2.0.0"). After the update they can
+no longer be told from team projects, and their agents would spend the team's key. Update the
+server before the desktop app: a 1.x app cannot open a 2.0.0 server.
+
+### Changed
+- Where work runs is chosen once, per workspace. A local workspace lives on this computer
+  and needs no account; a cloud workspace lives on a Varic server. Projects no longer pick
+  local or cloud.
+- The header says Local or Cloud beside the workspace's name, and so do the workspace menu and
+  Settings.
+- The desktop app reopens the workspace you used last, Local or Cloud.
+- After you accept an invite, "Open varic" opens the app on the cloud workspace you joined.
+- Signing in to a cloud workspace from the app has a Back button, and so does the step that
+  makes your first one. It returns to the page you came from.
+- The workspace menu in the desktop app is the same in a local and a cloud workspace, and lists
+  both by name. The server is never sent the names of this computer's workspaces.
+- AI Chat opens first, with or without projects. With no AI connected it starts with the one
+  step that is missing.
+- A cloud workspace is named before the account is made, and sign-up makes that one workspace.
+- A local workspace invites you to bring your team: a page at first launch, a line under the
+  header and five reminders over the next weeks. "Never show again" turns them off, and a
+  cloud workspace ends them.
+- Lists show the open workspace's projects, agents and triggers only, on both kinds.
+- Every personal workspace starts with a General agent.
+
+### Removed
+- The per-project local/cloud choice and its chips, and the team pass (desktop runs on a
+  team's keys).
+- The desktop app no longer reads its old per-server data: projects, agents and chats made
+  before 2.0.0 on this computer are not shown.
+
 ## 1.0.22 — 2026-12-18
 
 Repo setup that finishes on its own, current model lists and cleaner Slack replies

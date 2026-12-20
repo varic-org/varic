@@ -1,6 +1,4 @@
-"""A member's pass counts every call that member made in the workspace over the last day, an
-unpriced one at the ceiling, so a fresh pass is not a fresh budget (`llm_tokens.counted`).
-An unpriced call's cache reads count at the dearest cache-READ rate, not the dearest input
+"""An unpriced call's cache reads count at the dearest cache-READ rate, not the dearest input
 rate: a cache-heavy Claude CLI run on a model the catalog has no row for hit the $25 job cap on
 a sub-$1 bill (2026-12-18).
 
@@ -18,28 +16,16 @@ from llm_core.catalog import pricing
 
 from .. import llm_tokens
 from ..factories import workspace_for
-from ..models import JobLlmToken
+from ..models import HostWork, JobLlmToken
 
 
-class MemberCapTests(TestCase):
-    def test_an_unpriced_call_on_an_earlier_pass_counts_toward_today_s_cap(self):
-        user = User.objects.create_user('m', 'm@t.com', 'pw')
-        ws = workspace_for(user)
-        earlier, today = (
-            JobLlmToken.objects.get(
-                token_hash=llm_tokens.hash_token(llm_tokens.mint_member(user, ws, ['anthropic']))
-            )
-            for _ in range(2)
-        )
-        llm_tokens.record(earlier, vendor='anthropic', path='/v1/messages', status=200,
-                          input_tokens=1000, output_tokens=500, cost_usd=None)  # fmt: skip
-        self.assertEqual(_spent(today), ceiling(1000, 500))
-
+class UnpricedCacheTests(TestCase):
     def test_an_unpriced_calls_cache_reads_count_at_the_dearest_cache_rate(self):
         user = User.objects.create_user('c', 'c@t.com', 'pw')
         ws = workspace_for(user)
+        work = HostWork.objects.create(workspace=ws, kind=HostWork.Kind.AGENTS)
         token = JobLlmToken.objects.get(
-            token_hash=llm_tokens.hash_token(llm_tokens.mint_member(user, ws, ['anthropic']))
+            token_hash=llm_tokens.hash_token(llm_tokens.mint(work, ['anthropic']))
         )
         # The live run's shape: a little fresh input, a large cache, a few writes.
         llm_tokens.record(token, vendor='anthropic', path='/v1/messages', status=200,

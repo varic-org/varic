@@ -5,10 +5,9 @@ human speaks `Worker*` with a session. They are separated by auth, not by file, 
 the thing they describe — one machine and what it may do — is the same thing.
 """
 
-from datetime import datetime
 from typing import Literal
 
-from ninja import Field, Schema
+from ninja import Schema
 
 
 class HostObservedIn(Schema):
@@ -193,82 +192,15 @@ class LocalProjectRow(Schema):
     runner_token: str
 
 
+class LocalBoxAsk(Schema):
+    """The boxes whose agent the app has running."""
+
+    live: list[int] = []
+
+
 class LocalBoxRow(Schema):
     """The box agent's token for "This computer", for the app that starts the agent. Fresh
     on every answer; the only place it is ever in clear."""
 
     box_id: int
     token: str
-
-
-class CloudWorkspaceRef(Schema):
-    id: int
-    name: str
-
-
-class TeamPassIn(Schema):
-    """The hosted workspace's member pass, as hosted minted it (`TeamPassOut`)."""
-
-    token: str
-    prefix: str
-    vendors: list[str]
-    base_urls: dict[str, str] = {}
-    expires_at: datetime
-    spend_cap_usd: float
-    # The team model server's listing (`team_pass.LISTING`): its models and their Test results.
-    server: dict = {}
-    # The team's default harness (`team_pass.harness_row`), {} when it has none.
-    harness: dict = {}
-    # The team's GitHub as chat may read it (`team_github.listing`), {} when it has none.
-    github: dict = {}
-    # The team's databases as chat and agents may query them (`team_databases.listing`).
-    databases: dict = {}
-    # Where chat lists and reads the team's projects (`team_projects.listing`); {} from a
-    # server older than that route, which lists none.
-    projects: dict = {}
-    # Where chat and agents search the web (`team_web.listing`); {} when the server has none.
-    web: dict = {}
-    workspace: CloudWorkspaceRef
-
-
-class TeamLinkIn(Schema):
-    """One hosted workspace and its pass, or why there is none (`offline`, `signed_out`,
-    `not_member`)."""
-
-    workspace: CloudWorkspaceRef
-    # `pass` is a keyword in Python.
-    team_pass: TeamPassIn | None = Field(None, alias='pass')
-    reason: Literal['', 'offline', 'signed_out', 'not_member'] = ''
-
-
-class TeamPushIn(Schema):
-    """What the app pushes: the active hosted workspace and its pass, and `others` -- every
-    other workspace the person is signed in to, each with its own. No workspace means signed
-    out."""
-
-    workspace: CloudWorkspaceRef | None = None
-    team_pass: TeamPassIn | None = Field(None, alias='pass')
-    reason: Literal['', 'offline', 'signed_out', 'not_member'] = ''
-    others: list[TeamLinkIn] = []
-
-
-class TeamStatusOut(Schema):
-    online: bool
-    vendors: list[str]
-    reason: str
-    expires_at: datetime | None
-    # The team's GitHub the Sources picker offers here: {id, name, usable}; null for none.
-    github: dict | None = None
-    # The team's databases the Sources picker offers here: [{id, name, engine}].
-    databases: list[dict] = []
-
-
-class ThisComputerOut(Schema):
-    workspace: CloudWorkspaceRef | None
-    team: TeamStatusOut
-
-
-class TeamPushOut(ThisComputerOut):
-    #: The active workspace this process showed before the push; null for none -- a worker that
-    #: has just started, so the app tells its page to read again.
-    held: int | None

@@ -39,9 +39,7 @@ def _wire_capabilities():
     return registry.REGISTRY[_catalog.ENDPOINT_PROVIDER].capabilities
 
 
-def rows_from(
-    model_ids, embedding_ids=(), untested_ids=(), source='', thinking_ids=(), windows=None
-) -> list:
+def rows_from(model_ids, embedding_ids=(), untested_ids=(), thinking_ids=(), windows=None) -> list:
     """One picker row per model a project's own server said it serves.
 
     THE OVERLAY LIVES AT THE API LAYER AND NOWHERE LOWER. `model_catalog_gen.py` is
@@ -113,8 +111,6 @@ def rows_from(
             'default_reasoning_level': '',
             'aliases': [],
             'tier': '',
-            # Whose server serves it ('team': the team's, through Varic; '' this one's own).
-            'source': source,
         }
         for name in (model_ids or [])
         if str(name).strip()

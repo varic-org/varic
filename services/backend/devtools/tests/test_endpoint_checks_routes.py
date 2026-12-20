@@ -24,7 +24,7 @@ from credentials_core.checks.fake_servers_harness import KEY, FakeServer, servin
 
 from .. import endpoint_checks
 from ..factories import mkproject
-from ..models import EndpointCheckRun, Project
+from ..models import EndpointCheckRun
 
 _PRIMARY_KEY = Fernet.generate_key().decode()
 SERVER = 'https://gpu-01.acme.example/v1'
@@ -64,12 +64,8 @@ class CheckRunRoutes(TestCase):
         self.assertEqual(run.kind, ENDPOINT_SERVER_CLOUD)
 
     def test_the_kind_is_this_planes_and_never_the_projects(self):
-        """THE GUARD FOLLOWS THE PROBER. `execution_mode` is client-set, so a kind derived from
-        it let any signed-in user aim this process at loopback or the metadata endpoint — an
-        authenticated SSRF found in review. A local-mode project still gets the cloud guard."""
-        Project.objects.filter(id=self.project.id).update(
-            execution_mode=Project.ExecutionMode.LOCAL
-        )
+        """THE GUARD FOLLOWS THE PROBER: no client can aim this process at loopback or the
+        metadata endpoint."""
         for url in ('https://localhost:11434', 'https://169.254.169.254/latest/meta-data/'):
             with self.subTest(url):
                 run_id = self._start(base_url=url)

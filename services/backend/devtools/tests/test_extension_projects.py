@@ -110,6 +110,18 @@ class ListProjectsTests(_Base):
         self.assertEqual(ids, [self.project.id])
         self.assertNotIn(stranger.id, ids)
 
+    def test_every_team_workspace_of_the_caller_on_this_server_is_listed(self):
+        """The extension has no session, so no active workspace: it lists every workspace the
+        caller is a member of here, and nobody else's (R876)."""
+        second = _workspace(self.user, 'beta')
+        theirs = Project.objects.create(
+            owner=self.user, name='Beta site', github_repo='beta/site', workspace=second
+        )
+        stranger = self._stranger_project()
+        ids = {row['id'] for row in self._list().json()}
+        self.assertEqual(ids, {self.project.id, theirs.id})
+        self.assertNotIn(stranger.id, ids)
+
     def test_a_soft_deleted_project_is_absent(self):
         Project.objects.filter(pk=self.project.pk).update(deleted_at=timezone.now())
         self.assertEqual(self._list().json(), [])

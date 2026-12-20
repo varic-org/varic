@@ -1,13 +1,12 @@
-// The blank chat screen. Moved out of ChatTab whole — the body below is the
-// pre-split code, unchanged.
+// The blank chat screen. The workspace's own chat starts on StartHere until an AI is connected.
 
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { Bot, MessageSquare, X } from '@varic/ui/icons'
 import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import { MODE_TONE, type ModeChip } from './modes'
+import { ReadyLine, StartHere } from './StartHere'
+import type { AiState } from './aiState'
 import type { ChatMode } from './types'
-import { useCloudAccount } from '../../../auth/useCloudAccount'
-import { canSync } from './cloudSync'
 
 // GENERAL'S WORDS. General chat does not run agents and builds nothing — it answers
 // questions about this codebase — so its blank screen says that and offers no control at
@@ -39,21 +38,20 @@ function ChatEmptyState({
   modeChips,
   mode,
   setMode,
-  onWorkspace = false,
+  ai,
+  onConnect,
 }: {
-  onWorkspace?: boolean
   readOnly: boolean
   conversationId: string | null
   isGeneral: boolean
   modeChips: ModeChip[]
   mode: ChatMode | null
   setMode: (mode: ChatMode | null) => void
+  /** Whether the workspace's chat can answer; 'unknown' everywhere the start page does not belong. */
+  ai: AiState
+  onConnect: () => void
 }) {
-  // The desktop's landing chat runs here and saves its text to the hosted workspace (W.4):
-  // said once, where a chat starts.
-  const account = useCloudAccount()
-  const saves = onWorkspace && canSync(window.varic) && account?.workspace
-    ? `Chats save to ${account.workspace}, private to you.` : ''
+  if (ai === 'loading' || ai === 'none') return <StartHere loading={ai === 'loading'} onConnect={onConnect} />
   return (
     <Flex
       minH="100%"
@@ -84,14 +82,13 @@ function ChatEmptyState({
             </Text>
             <Text fontFamily="body" fontSize="13px" color={colors.muted} lineHeight="1.45">
               {isGeneral
-                ? (conversationId ? GENERAL_EMPTY_LINE : GENERAL_LINE)
+                ? (conversationId ? GENERAL_EMPTY_LINE : ai === 'ready' ? <ReadyLine /> : GENERAL_LINE)
                 : readOnly
                   ? 'This workstream is read-only.'
                   : conversationId
                     ? 'This chat is empty.'
                     : 'Start with a focused agent request.'}
             </Text>
-            {saves && <Text fontFamily="body" fontSize="12px" color={colors.muted} mt="2px">{saves}</Text>}
           </Box>
         </Flex>
 

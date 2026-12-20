@@ -11,19 +11,12 @@ import { connectedProvidersFrom, rowFor, validPick } from '../../../components/M
 import { toCatalogModels } from '../../../components/modelCatalog'
 import { chatRuntimes } from '../../../components/runnableRuntimes'
 import { useConnectProvider } from '../../../components/ConnectProvider'
-import { heldProviders, teamServerHeld } from '../../../components/ConnectProvider/held'
-import { hasTeamBridge } from '../../../services/teamService'
+import { aiStateOf } from './aiState'
+import { heldProviders } from '../../../components/ConnectProvider/held'
 import { chatModes, isGeneralChat } from './modes'
 import type { ChatState } from './chatState'
 import type { ChatMode, MicProps } from './types'
-import { withTeam, withTeamServer } from '../../../utils/keyLookup'
 import type { KeySource } from '../../../utils/keyLookup'
-import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
-
-// `sources` null: not answered yet, so a pick is not judged against it. `linked`: the server
-// names the team's workspace -- in the desktop app, its backend holds the team's pass.
-interface KeySources { sources: Record<string, KeySource> | null; ws: string; linked: boolean }
-const NO_SOURCES: KeySources = { sources: null, ws: '', linked: false }
 
 interface ModeRosterArgs {
   selectedModel: string
@@ -109,29 +102,17 @@ function useChatModels({
   // The project chose no AI (`ai_chosen: false`): "Project default" is refused with NO_AI,
   // while a model picked by name still runs. false until the server says so.
   const [noAI, setNoAI] = useState(false)
-  // Where each provider's key comes from (`key_sources`), for the team-key note.
-  const [keySources, setKeySources] = useState<KeySources>(NO_SOURCES)
+  // Where each provider's key comes from (`key_sources`); null: not answered yet, so a pick is
+  // not judged against it.
+  const [keySources, setKeySources] = useState<Record<string, KeySource> | null>(null)
   // The scope the roster above and `connectedProviders` were last asked for (and reset for).
   // This pane outlives a scope switch and the resets below land a render later, so for one
   // render the new scope's pick sits beside the old scope's answers: nothing is judged on those.
   const here = `${projectId}:${workspaceId}`
   const [askedFor, setAskedFor] = useState('')
   const answersHere = askedFor === here
-  // Can the team key be spent from here right now (the desktop's team pass)? Asked only when a
-  // provider's key is the team's.
-  const [teamOnline, setTeamOnline] = useState(true)
-  const spendsTeam = Object.values(keySources.sources ?? {}).includes('team')
-  // Same local workspace id, another hosted workspace's rows: read again on a change (R622).
-  const epoch = useCloudEpoch()
-  // A connect from the composer landed (any line, the team's too): everything below reads again.
+  // A connect from the composer landed: everything below reads again.
   const [connected, setConnected] = useState(0)
-  useEffect(() => {
-    if (!spendsTeam) return
-    let live = true
-    devtoolsService.thisComputer()
-      .then(s => { if (live) setTeamOnline(s.team.online) }, () => { if (live) setTeamOnline(true) })
-    return () => { live = false }
-  }, [spendsTeam, projectId, workspaceId, epoch])
   // The model catalog (provider / runtime / capabilities per row) powers the
   // picker's two panes. Rows go through the ONE shared adapter — a per-surface
   // projection here is how chat's Fable 5 lost its Reasoning ladder while the
@@ -147,21 +128,21 @@ function useChatModels({
     setServedRuntimes(undefined)
     setChatEffortRuntimes(undefined)
     setNoAI(false)
-    setKeySources(NO_SOURCES)
+    setKeySources(null)
     setAskedFor(here)
-    Promise.all([devtoolsService.listHarnesses(projectId, workspaceId), teamServerHeld(projectId)])
-      .then(([d, teamServer]) => {
+    devtoolsService.listHarnesses(projectId, workspaceId)
+      .then((d) => {
         if (!active) return
         setCatalog(toCatalogModels(d.models ?? []))
         setChatDefaultModel(d.chat_default_model)
         setServedRuntimes(d.chat_runtimes)
         setChatEffortRuntimes(d.chat_effort_runtimes)
         setNoAI(d.ai_chosen === false)
-        setKeySources({ sources: withTeamServer(d.key_sources ?? {}, teamServer), ws: d.team_workspace?.name ?? '', linked: !!d.team_workspace })
+        setKeySources(d.key_sources ?? {})
       })
-      .catch(() => { if (active) setKeySources({ sources: {}, ws: '', linked: true }) })
+      .catch(() => { if (active) setKeySources({}) })
     return () => { active = false }
-  }, [projectId, workspaceId, epoch, connected])
+  }, [projectId, workspaceId, connected])
 
   // Which providers this project holds credentials for — the composer's picker
   // disables unconnected providers' models with the reason instead of letting a
@@ -179,36 +160,32 @@ function useChatModels({
       .then(s => { if (active) setConnectedProviders(s) })
       .catch(() => { if (active) setConnectedProviders(undefined) })
     return () => { active = false }
-  }, [projectId, workspaceId, epoch, connected])
+  }, [projectId, workspaceId, connected])
 
   // A pick is re-checked against what THIS project runs whenever that is answered again —
   // a project switch, a key removed, a conversation opened whose model has since lost its
   // connection. One that cannot run falls back to the project default instead of sitting
   // selected and disabled. Judged on the server's own roster (`servedRuntimes`), which is
-  // undefined until it answers, so nothing is dropped on a read still in flight -- nor, in the
-  // desktop app, while its backend holds no team pass yet (just started: the app hands it over
-  // and the lists read again), when what the team's keys cover is not known. The dropped pick is
-  // set aside (`dropPick`), not lost.
-  const teamUnknown = hasTeamBridge() && keySources.sources !== null && !keySources.linked
+  // undefined until it answers, so nothing is dropped on a read still in flight. The dropped pick
+  // is set aside (`dropPick`), not lost.
   useEffect(() => {
-    if (teamUnknown || !answersHere) return
-    const sendable = withTeam(connectedProviders, keySources.sources) // the team's key counts here
-    const valid = validPick(selectedModel, catalog, { connectedProviders: sendable, runnableRuntimes: servedRuntimes })
+    if (!answersHere) return
+    const valid = validPick(selectedModel, catalog, { connectedProviders, runnableRuntimes: servedRuntimes })
     if (valid !== selectedModel) dropPick(selectedModel)
-  }, [selectedModel, catalog, connectedProviders, servedRuntimes, keySources, teamUnknown, answersHere])
+  }, [selectedModel, catalog, connectedProviders, servedRuntimes, answersHere])
 
   // A WORKSPACE chat has no "default" row: a new chat -- or one saved with no model -- opens on
-  // the model this computer's harness resolves to (mine, else the team's: `chat_default_model`)
+  // the model the harness resolves to (`chat_default_model`)
   // as an explicit pick, so a later Harness change leaves it alone. Only a model that can run
   // here; with none, the picker shows its own "connect an AI".
   //
   // Ahead of it, in any chat: a pick set aside because it could not run comes back once it can
-  // (its provider connected again, the team's pass arrived) -- judged only on answers that have
+  // (its provider connected again) -- judged only on answers that have
   // landed, so it is not put back to be dropped again.
   useEffect(() => {
     // Only once whose keys pay is answered: before, "can it run" cannot be told.
-    if (selectedModel || keySources.sources === null || !answersHere) return
-    const sendable = withTeam(connectedProviders, keySources.sources)
+    if (selectedModel || keySources === null || !answersHere) return
+    const sendable = connectedProviders
     const runs = (model: string) => validPick(model, catalog, { connectedProviders: sendable, runnableRuntimes: servedRuntimes }) === model
     if (droppedModel && sendable && servedRuntimes && catalog.length && runs(droppedModel)) setSelectedModel(droppedModel)
     // A pick set aside waits for what is connected to answer before the harness's model takes its place.
@@ -234,7 +211,9 @@ function useChatModels({
     onChanged: () => setConnected(n => n + 1),
   })
 
-  return { chatRunnableRuntimes, chatEffortRuntimes, noAI, connectProvider, keySources, teamOnline }
+  const aiState = aiStateOf(connectedProviders, answersHere)
+
+  return { chatRunnableRuntimes, chatEffortRuntimes, noAI, aiState, connectProvider, keySources }
 }
 
 export { useModeRoster, useChatModels }

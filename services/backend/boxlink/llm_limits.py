@@ -1,10 +1,8 @@
 """The proxy's two brakes, both in Redis so every boxlink process shares them.
 
-  * a token bucket per PROJECT (a member pass: per member in a workspace,
-    `llm_tokens.bucket_key`) -- a runaway job cannot spend a project's quota in a burst;
-  * a cap on open streams per TOKEN -- one job cannot hold every upstream connection. A member
-    gets more, shared by all their live passes in a workspace: one serves that person's chat,
-    agents and a ticket at once.
+  * a token bucket per PROJECT (`llm_tokens.bucket_key`) -- a runaway job cannot spend a
+    project's quota in a burst;
+  * a cap on open streams per TOKEN -- one job cannot hold every upstream connection.
 
 Either answers "wait this long" and the proxy says 429 with `retry-after`.
 """
@@ -25,7 +23,6 @@ STREAMS = 'llmproxy:streams:{}'
 BUCKET_SIZE = 60
 REFILL_PER_S = 2.0
 STREAMS_PER_TOKEN = 4
-STREAMS_PER_MEMBER = 8
 #: A crashed boxlink never gives its slot back; each open is forgotten this long after it
 #: began, whatever the slot does since -- one entry per open, never a shared counter a later
 #: call keeps alive.

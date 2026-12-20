@@ -60,7 +60,7 @@ class _Two(TestCase):
             role=WorkspaceMembership.Role.MEMBER,
             status=WorkspaceMembership.Status.ACTIVE,
         )
-        self.project = mkproject(name='P', owner=self.ann, execution_mode='cloud')
+        self.project = mkproject(name='P', owner=self.ann)
         self.a = Client()
         self.a.force_login(self.ann)
         self.b = Client()
@@ -177,7 +177,7 @@ class ProjectOrWorkspaceTests(_Two):
     def test_a_project_chat_is_listed_in_its_project_only(self):
         mine = self._chat(self.ann, self.project)
         loose = self._chat(self.ann)
-        other = mkproject(name='Q', owner=self.ann, execution_mode='cloud')
+        other = mkproject(name='Q', owner=self.ann)
         self.assertEqual(self._project_list(self.a), {str(mine.id)})
         self.assertEqual(self._ws_list(self.a), {str(loose.id)})
         self.assertEqual(self._ids(self.a, f'{API}/conversations/?project_id={other.id}'), set())

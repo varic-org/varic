@@ -207,11 +207,11 @@ export default function SettingsTab({
           ? <WorkersSection />
           : section === 'siteorigins'
           ? (isLocal
-              // The extension reaches cloud projects only: one sentence, and no control
+              // The extension reaches cloud workspaces only: one sentence, and no control
               // that could not work.
               ? <Text maxW="720px" textStyle="bodySmall" color="fg.muted" lineHeight="1.6">
-                  The browser extension works on cloud projects. This project runs on this
-                  computer, so the extension is not available for it yet.
+                  The browser extension works in cloud workspaces. This workspace is on this
+                  computer, so the extension is not available here.
                 </Text>
               : <SiteOriginsSection projectId={projectId} />)
           : <RunnerSection projectId={projectId} onBox={onBox} appRunner={appRunner} onOpenYourBox={() => setSection('box')} />}

@@ -30,18 +30,6 @@ const load = async (src, name, edit = (s) => s) => {
   return import(file)
 }
 
-/** The team's lane (`./teamService`, the shell): records what it is asked, run ids unprefixed. */
-const TEAM = `
-const teamService = {
-  serverNow: async () => { sent.push({ team: 'get' }); return { connected: true, host: 'https://llm.acme.com' } },
-  saveServer: async (ws, p) => { sent.push({ team: 'save', ws, p }); return { connected: true } },
-  removeServer: async (ws) => { sent.push({ team: 'remove', ws }); return {} },
-  startChecks: async (ws, p, stored) => { sent.push({ team: 'start', ws, stored }); return 'r9' },
-  run: async (id, after) => { sent.push({ team: 'run', id, after }); return { run_id: id, state: 'running' } },
-  stop: async (ws, id) => { sent.push({ team: 'stop', ws, id }); return { run_id: id, state: 'cancelled' } },
-}
-`
-
 /** The recorder standing in for `./axios`. Everything else is the real module. */
 const HARNESS = `
 const api = {
@@ -56,7 +44,6 @@ const { endpointService, sent } = await load(
   'endpointService.mjs',
   (src) => 'export const sent = []\n' + src
     .replace("import api from './axios'", HARNESS)
-    .replace("import { teamService } from './teamService'", TEAM)
     .replace(/^export \* from '\.\/endpointTypes'$/m, '')
     .replace(/^import type \{[\s\S]*?\} from '\.\/endpointTypes'$/m, ''),
 )
@@ -137,37 +124,16 @@ test('the client outlasts the server on get, save and disconnect', async (t) => 
   }
 })
 
-test('the team’s server goes through the shell, and its runs come back to it — never a project 0', async () => {
-  // Settings › AI providers, "Everyone in <workspace>" on the desktop app: the team's My model is
-  // read, saved, tested and stopped on the Varic server through the shell, not the local backend.
-  sent.length = 0
-  const TEAM = { team: 9 }
-  assert.equal((await endpointService.get(TEAM)).host, 'https://llm.acme.com')
-  const run = await endpointService.startChecks(TEAM, { base_url: 'https://llm.acme.com', token: '' }, true)
-  assert.equal(run, 'team:9:r9', 'the run id says where it lives, and whose')
-  assert.equal((await endpointService.checks(run, 3)).run_id, 'team:9:r9')
-  await endpointService.cancelChecks(run)
-  await endpointService.save(TEAM, { base_url: 'https://llm.acme.com', token: '', check_run_id: run })
-  await endpointService.disconnect(TEAM)
-  assert.deepEqual(sent.filter(c => 'ws' in c).map(c => c.ws), [9, 9, 9, 9], 'every change names the workspace the card drew')
-  assert.deepEqual(sent.map(c => c.team), ['get', 'start', 'run', 'stop', 'save', 'remove'], 'nothing went to the local backend')
-  assert.equal(sent.find(c => c.team === 'run').id, 'r9')
-  assert.equal(sent.find(c => c.team === 'save').p.check_run_id, 'r9', 'the save adopts the server’s own run id')
-  const SERVICE = read('../src/services/endpointService.ts')
-  assert.match(SERVICE, /\/api\/devtools\/workspaces\/\$\{scope\.workspaceId\}\/endpoint\//)
-  assert.doesNotMatch(read('../src/pages/DevToolsPage/capabilityPanels.tsx'), /ModelsTab|\?\? 0/)
-})
-
 // The pane, RUN: what it asks, what it says, and what it hands the form (behaviour, not source).
 const { load: loadTsx, mount, all, walk, text } = await import('../test-support/hook_runtime.mjs')
-async function pane(projectIsLocal, where) {
+async function pane(onThisComputer, where) {
   const asked = []
   const { default: ServerPane } = await loadTsx(fileURLToPath(new URL('../src/components/ConnectProvider/server/ServerPane.tsx', import.meta.url)), {
     '../../../services/endpointService': { endpointService: { get: async scope => { asked.push(scope); return { connected: false } } } },
     './endpointState': { keyHome: (scope, onApp) => (typeof scope === 'number' ? 'for this project' : onApp ? 'on this computer' : 'on the Varic server'),
       statusToView: s => (s?.connected ? { kind: 'connected' } : { kind: 'disconnected' }) },
   })
-  const h = mount(ServerPane, { ...where, projectIsLocal })
+  const h = mount(ServerPane, { ...where, onThisComputer })
   await h.settle()
   return { h, asked }
 }
@@ -188,7 +154,7 @@ test('the empty state and the address example follow the PROJECT; the form gets 
     const form = [...walk(tree)].find(n => n.type?.name === 'ConnectForm')
     assert.match(form.props.urlPlaceholder, example)
     assert.equal(form.props.keyNote, 'for this project')
-    assert.equal('projectIsLocal' in form.props, false, 'the plane fact never reaches a write lane')
+    assert.equal('onThisComputer' in form.props, false, 'the plane fact never reaches a write lane')
   }
 })
 

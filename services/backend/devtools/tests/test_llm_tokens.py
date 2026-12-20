@@ -44,7 +44,6 @@ class TokenServingTestCase(TestCase):
             owner=User.objects.create(username='dev'),
             name='acme',
             github_repo='o/acme',
-            execution_mode='cloud',
         )
         give_anthropic(self.project, key='sk-ant-real')
         self.host = attach_box(self.project, work_kinds=['setup', 'tickets'])
@@ -92,9 +91,7 @@ class TestSetupCredential(TokenServingTestCase):
         self.assertEqual((row.host_work_id, row.project_id), (work.id, self.project.id))
         self.assertEqual(row.vendors, ['anthropic'])
         self.assertEqual(llm_tokens.resolve(plain), row)
-        # A job token beside member passes: unchanged kind, no user, keyed by its project.
         self.assertTrue(plain.startswith('vjt_'))
-        self.assertEqual((row.kind, row.user_id), ('job', None))
         self.assertEqual(llm_tokens.bucket_key(row), f'p{self.project.id}')
 
     @override_settings(VARIC_BOX_LLM_PROXY=False)

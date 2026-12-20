@@ -58,40 +58,36 @@ def _active_workspace_or_403(request, explicit_id=None):
     sealed desktop session. A brand-new user with no workspace would be told their
     session expired and silently signed out of the desktop app.
     """
-    qs = WorkspaceMembership.objects.filter(
-        user=request.user,
-        status=WorkspaceMembership.Status.ACTIVE,
-    ).select_related('workspace')
     if explicit_id is not None:
-        m = qs.filter(workspace_id=explicit_id).first()
+        m = (
+            WorkspaceMembership.objects.filter(
+                user=request.user,
+                status=WorkspaceMembership.Status.ACTIVE,
+                workspace_id=explicit_id,
+            )
+            .select_related('workspace')
+            .first()
+        )
         if m is None:
             raise HttpError(403, 'You are not a member of that workspace.')
         return m.workspace
-    active_id = request.session.get('active_workspace_id')
-    if active_id:
-        m = qs.filter(workspace_id=active_id).first()
-        if m is not None:
-            return m.workspace
-    m = api._implicit_membership(request.user)
-    if m is None:
+    ws = api.active_workspace(request)
+    if ws is None:
         raise HttpError(403, 'You are not in a workspace yet.')
-    request.session['active_workspace_id'] = m.workspace_id
-    return m.workspace
+    return ws
 
 
 def _auto_create_workspace(request):
-    """Twins-always (D3): a create with no workspace mints the caller's personal one
-    instead of 403-ing — the desktop's twin registration must never be blocked on an
-    onboarding flow the desktop user never sees. The minting itself is
-    ensure_personal_workspace's; signup calls the same helper, so a project create and
-    the front door cannot drift into two different personal workspaces.
+    """A create with no workspace mints the caller's first one instead of 403-ing. The
+    minting itself is ensure_first_workspace's; signup calls the same helper, so a
+    project create and the front door cannot drift into two different first workspaces.
 
     Late-bound import: workspaces.py is a route module too, and api/__init__.py's tail
     IS the route-registration order — a top-level import here would drag it forward."""
-    from .workspaces import ensure_personal_workspace
+    from .workspaces import ensure_first_workspace
 
-    ws = ensure_personal_workspace(request.user)
-    request.session['active_workspace_id'] = ws.id
+    ws = ensure_first_workspace(request.user)
+    api.open_workspace(request, ws.id)
     return ws
 
 
@@ -120,9 +116,12 @@ def list_projects(request):
 
     from agentbuilder.models import Connection
 
+    workspace = api.active_workspace(request)
+    if workspace is None:
+        return []
     own = Connection.objects.filter(project=OuterRef('pk'), integration=ANTHROPIC)
     qs = (
-        Project.objects.filter(Project.access_q(request.user))
+        Project.objects.filter(Project.access_q(request.user), workspace=workspace)
         .select_related('harness', 'workspace', 'owner', 'credential')
         .annotate(own_anthropic=Exists(own))
         .prefetch_related('agents')
@@ -164,12 +163,6 @@ def create_project(request, data: ProjectCreate):
 
     refuse_github_token(data)
     _refuse_refused_gateway_keys(data.provider_keys)
-    if data.execution_mode not in Project.ExecutionMode.values:
-        raise HttpError(400, f'Invalid execution_mode: {data.execution_mode}')
-    if data.execution_mode == 'local' and not local_box.on_this_computer():
-        raise HttpError(
-            400, 'A local project lives on your computer: create it in the Varic desktop app.'
-        )
     repo_path = local_box.repo_path_for(data)
     # THE HARNESS THE CALLER ASKED FOR, applied at create rather than accepted and ignored.
     # `ProjectCreate` has carried `harness_id` all along and nothing ever read it, so a
@@ -201,17 +194,15 @@ def create_project(request, data: ProjectCreate):
             rulebook_enabled=data.rulebook_enabled,
             setup_enabled=data.setup_enabled,
             provider_pin=_check_provider_pin(data.provider_pin),
-            execution_mode=data.execution_mode,
             model_access=api._model_access_for(
                 data.model_access,
-                data.execution_mode,
                 bool(repo_path),
                 claude=_runs_claude(harness, data.provider_pin),
             ),
         )
         if project.model_access == Project.ModelAccess.SUBSCRIPTION:
             # `repo_path` is the folder about to be attached: the project will run here.
-            api._refuse_subscription_elsewhere(project.execution_mode, bool(repo_path))
+            api._refuse_subscription_elsewhere(bool(repo_path))
         # Codebase-rulebook M2: on → create the ProjectRulebook in 'pending'. The scan
         # is NOT fired here — it's credential-gated and fires from the post-commit
         # _maybe_enqueue_rulebook_scan once github_validated_at is set.
@@ -266,8 +257,8 @@ def create_project(request, data: ProjectCreate):
 
     _learn_branch(project, '' if repo_path else (data.default_branch or '').strip()[:200])
     api._maybe_enqueue_rulebook_scan(project)
-    if project.execution_mode == Project.ExecutionMode.CLOUD:
-        # A cloud project's work runs on its workspace's box; the first project mints it.
+    if not local_box.on_this_computer():
+        # A team project's work runs on its workspace's box; the first project mints it.
         # Guarded like the two above: a box is never a reason for create to fail.
         try:
             boxes.set_project_box(project, boxes.ensure_workspace_box(workspace))

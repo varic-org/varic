@@ -1,4 +1,4 @@
-"""A Varic pass (`vmp_…` team pass, `vjt_…` job token) is good only at Varic's model proxy.
+"""A Varic job token (`vjt_…`) is good only at Varic's model proxy.
 
 Every vendor call in `llm_core` goes through one guard: a pass with no address is sent to the
 proxy registered for its vendor, a pass at a registered proxy goes through, and anything else
@@ -41,26 +41,26 @@ class PassGuard(unittest.TestCase):
         )
 
     def test_a_pass_with_no_proxy_known_is_refused_before_any_call(self):
-        for key in ('vmp_pass', 'vjt_job'):
+        for key in ('vjt_pass', 'vjt_job'):
             with self.assertRaises(base.VendorRefused):
                 self.complete(key)
         self.assertEqual(self.seen, [])
 
     def test_a_pass_with_no_address_goes_to_its_vendors_proxy(self):
         base.allow_relays({'anthropic': PROXY})
-        self.complete('vmp_pass')
+        self.complete('vjt_pass')
         self.assertEqual(str(self.seen[0].url), PROXY + '/v1/messages')
 
     def test_a_pass_pointed_anywhere_but_the_proxy_is_refused(self):
         base.allow_relays({'anthropic': PROXY})
         with self.assertRaises(base.VendorRefused):
-            self.complete('vmp_pass', base_url='https://api.anthropic.com')
+            self.complete('vjt_pass', base_url='https://api.anthropic.com')
         self.assertEqual(self.seen, [])
 
     def test_a_pass_for_another_vendors_proxy_is_refused(self):
         base.allow_relays({'openai': 'https://varic.test/llm/openai'})
         with self.assertRaises(base.VendorRefused):
-            self.complete('vmp_pass')
+            self.complete('vjt_pass')
 
     def test_a_real_key_still_goes_to_the_vendor(self):
         self.complete('sk-ant-real')
@@ -69,7 +69,7 @@ class PassGuard(unittest.TestCase):
     def test_the_tool_loop_is_guarded_too(self):
         with self.assertRaises(base.VendorRefused):
             vendor_tools.tool_round(
-                'anthropic', 'claude-haiku-5-5', 'vmp_pass', [{'role': 'user', 'content': 'x'}],
+                'anthropic', 'claude-haiku-5-5', 'vjt_pass', [{'role': 'user', 'content': 'x'}],
                 [], transport=self.transport,
             )  # fmt: skip
         self.assertEqual(self.seen, [])

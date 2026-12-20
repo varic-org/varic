@@ -135,6 +135,7 @@ class Supervisor extends EventEmitter {
     this._wire(this.server);
     this.runners = new Map(); // projectId -> Child
     this._order = []; // projectId insertion order, for reverse teardown
+    this.stopping = false; // a child added from here on would outlive the stop
     for (const { projectId, spec } of runnerSpecs) this._addRunnerChild(projectId, spec);
   }
 
@@ -207,11 +208,13 @@ class Supervisor extends EventEmitter {
   }
 
   start() {
+    this.stopping = false;
     this.server.start();
     for (const id of this._order) this.runners.get(id).start();
   }
 
   async stop(opts) {
+    this.stopping = true;
     for (const id of [...this._order].reverse()) await this.runners.get(id).stop(opts);
     await this.server.stop(opts);
   }

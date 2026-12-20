@@ -39,6 +39,6 @@ class SystemTextTests(Case):
         self.assertNotIn(agents_box.GROUNDED, self.text())
 
     def test_an_agent_on_a_project_or_a_repo_is(self):
-        project = mkproject(name='P', owner=self.user, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user)
         self.assertIn(agents_box.GROUNDED, self.text(project_id=project.id))
         self.assertIn(agents_box.GROUNDED, self.text(name='Repo', repos=['acme/web']))

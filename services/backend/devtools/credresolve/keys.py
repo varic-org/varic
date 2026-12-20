@@ -1,7 +1,6 @@
 """Every model key a unit of work may spend, by provider: THE resolver (CONTRACT.md D3).
 
-Per provider, the project's own key, else its workspace's, else -- on the desktop -- the
-active hosted workspace's team key through its pass (`team`), else none -- and the caller leaves
+Per provider, the project's own key, else its workspace's, else none -- and the caller leaves
 the work queued with `no_credential`. Never a sibling project's key. `project` may be None:
 work with no project (an agent, a chat) spends the workspace's keys alone.
 
@@ -22,7 +21,6 @@ from credentials_core import ANTHROPIC, CLOUD, resolve
 
 from .facade import spends_own, workspace_of
 from .store import DjangoCredentialStore
-from .team import ENDPOINT, TEAM, team_layer, team_server
 
 log = logging.getLogger(__name__)
 
@@ -42,23 +40,19 @@ def _anthropic(store, project) -> str | None:
 
 
 def _layers(project, workspace):
-    """(source, extra-keys row, store), workspace first so the project's layer overwrites. On
-    this computer a project of another hosted workspace has no workspace layer (`rungs`)."""
-    from .. import this_computer
+    """(source, extra-keys row, store), workspace first so the project's layer overwrites."""
     from ..models import WorkspaceCredential
 
     workspace = workspace_of(project, workspace)
-    if workspace is not None and this_computer.belongs(project):
+    if workspace is not None:
         yield WORKSPACE, WorkspaceCredential.of(workspace), DjangoCredentialStore(None, workspace)
     if spends_own(project):
         yield PROJECT, getattr(project, 'credential', None), DjangoCredentialStore(project)
 
 
-def resolved_keys(project=None, *, workspace=None, agent=None) -> dict[str, tuple[str, str]]:
-    """{provider: (key, 'project' | 'workspace' | 'team')} -- which key acts, and whose it is.
-    The team pass is the lowest step and exists only on the desktop (`team`); `agent` is the
-    just-me agent work with no project runs for, whose tag that step needs."""
-    out = {provider: (key, TEAM) for provider, key in team_layer(project, agent).items()}
+def resolved_keys(project=None, *, workspace=None) -> dict[str, tuple[str, str]]:
+    """{provider: (key, 'project' | 'workspace')} -- which key acts, and whose it is."""
+    out = {}
     for source, row, store in _layers(project, workspace):
         layer = dict(row.extra_provider_keys) if row is not None else {}
         if anthropic := _anthropic(store, project):
@@ -68,17 +62,17 @@ def resolved_keys(project=None, *, workspace=None, agent=None) -> dict[str, tupl
 
 
 def own_keys(project) -> dict[str, str]:
-    """{provider: key} the project holds ITSELF -- never its workspace's or the team pass's, so a
-    project's own-keys list never shows another layer's key as the project's."""
+    """{provider: key} the project holds ITSELF -- never its workspace's, so a project's own-keys
+    list never shows another layer's key as the project's."""
     return {
         p: key for p, (key, whose) in resolved_keys(project).items() if key and whose == PROJECT
     }
 
 
 def key_sources(project=None, workspace=None) -> dict[str, str]:
-    """{provider: 'project' | 'workspace' | 'team'}: whose key acts; {} with neither in scope.
-    A Claude subscription or ChatGPT sign-in on this computer is just me ('workspace'), and
-    covers its vendor ahead of the team (none is read on hosted)."""
+    """{provider: 'project' | 'workspace'}: whose key acts; {} with neither in scope. A Claude
+    subscription or ChatGPT sign-in on this computer is the workspace's (none is read on
+    hosted)."""
     from .facade import subscription_token_for
 
     if project is None and workspace is None:
@@ -89,15 +83,15 @@ def key_sources(project=None, workspace=None) -> dict[str, str]:
         'openai': chatgpt_auth_for(project, workspace=workspace),
     }
     for provider, login in signed_in.items():
-        if login and out.get(provider) in (None, TEAM):
+        if login and provider not in out:
             out[provider] = WORKSPACE
     return out
 
 
-def model_keys(project=None, *, workspace=None, agent=None) -> dict[str, str]:
+def model_keys(project=None, *, workspace=None) -> dict[str, str]:
     """{provider: key} the work spends: the project's own per provider, else the workspace's.
     The shape the runner and the box consume (D7: a provider needs no schema change)."""
-    found = resolved_keys(project, workspace=workspace, agent=agent)
+    found = resolved_keys(project, workspace=workspace)
     return {p: key for p, (key, _) in found.items()}
 
 
@@ -124,19 +118,15 @@ def chatgpt_holder(project=None, *, workspace=None):
 ANY_MODEL = ''
 
 
-def servers_for(
-    project=None, *, workspace=None, agent=None, own_only=False
-) -> list[tuple[dict, str]]:
+def servers_for(project=None, *, workspace=None, own_only=False) -> list[tuple[dict, str]]:
     """EVERY connected server the work may dial, in the order it is tried, each with whose it is
-    ('project' | 'workspace' | 'team'): the project's own, its workspace's, the team's.
-    `own_only`: the project's own alone (hosted with no box unit: a team key never leaves)."""
-    out = [
+    ('project' | 'workspace'): the project's own, then its workspace's. `own_only`: the
+    project's own alone (hosted with no box unit: a team key never leaves)."""
+    return [
         (stored, source)
         for source, row, _ in reversed(list(_layers(project, workspace)))
         if (stored := _connected(row)) and (not own_only or source == PROJECT)
     ]
-    team = None if own_only else team_server(project, agent)
-    return out + ([(team, TEAM)] if team else [])
 
 
 def pick_server(servers: list[dict], model: str) -> dict:
@@ -145,7 +135,9 @@ def pick_server(servers: list[dict], model: str) -> dict:
     `ANY_MODEL`: the first. {} for none."""
     from credentials_core.checks import readiness
 
-    name = str(model or '').removeprefix(f'{ENDPOINT}/')
+    from ..model_catalog_gen import ENDPOINT_PROVIDER
+
+    name = str(model or '').removeprefix(f'{ENDPOINT_PROVIDER}/')
     if name:
         serving = [s for s in servers if name in (s.get('models') or [])]
         ready = next((s for s in serving if readiness.selectable(s, name)), None)
@@ -154,18 +146,18 @@ def pick_server(servers: list[dict], model: str) -> dict:
     return servers[0] if servers else {}
 
 
-def server_for(project=None, *, workspace=None, agent=None, model: str, own_only=False) -> dict:
+def server_for(project=None, *, workspace=None, model: str, own_only=False) -> dict:
     """The model server the work dials (`ModelSecrets.endpoint`), picked from `servers_for` by
     `pick_server`; {} when none is connected. A whole connection, never a mix: the address and
     its key live and die together. A blob of the wrong shape reads as none (fail closed).
-    `model` is REQUIRED -- a model only the team's server serves runs there, through the proxy,
-    though this computer has one of its own. `ANY_MODEL`: the first."""
-    servers = servers_for(project, workspace=workspace, agent=agent, own_only=own_only)
+    `model` is REQUIRED -- a model only the workspace's server serves runs there, though the
+    project has one of its own. `ANY_MODEL`: the first."""
+    servers = servers_for(project, workspace=workspace, own_only=own_only)
     return pick_server([s for s, _ in servers], model)
 
 
 def own_server(project) -> dict:
-    """The project's own model server alone -- never its workspace's or the team's; {}."""
+    """The project's own model server alone -- never its workspace's; {}."""
     return _connected(getattr(project, 'credential', None)) if spends_own(project) else {}
 
 
@@ -196,9 +188,8 @@ def ai_source(project) -> str:
 def model_access_of(project) -> str:
     """How the project pays for Claude: its `model_access`, except on its workspace's AI
     (`ai_source`), where the workspace's accounts decide -- the chosen kind when the workspace
-    holds it, else the other kind it holds, else the team's API key: just me before the team,
-    so a Claude sign-in here beats the team pass. Hosted stores no subscription token, so there
-    a local record's choice (the machine's own Claude login) stands."""
+    holds it, else the other kind it holds. Hosted stores no subscription token, so there the
+    project's choice stands."""
     from django.conf import settings
 
     from .facade import resolved_subscription
@@ -214,9 +205,7 @@ def model_access_of(project) -> str:
     }
     if holds.get(chose):
         return chose
-    if held := next((kind for kind, held in holds.items() if held), None):
-        return held
-    return 'api_key' if key_from == TEAM else chose
+    return next((kind for kind, held in holds.items() if held), chose)
 
 
 def use_own_keys(project) -> None:
@@ -257,13 +246,10 @@ def project_holding_ai(workspace) -> tuple | None:
     """Where an AI went when the workspace itself holds none: the first live project in
     `workspace` spending a model account of its own, with one vendor it holds, in registry
     order -- (project, provider), or None. Read-only; for the refusal that names it."""
-    from .. import this_computer
     from ..models import Project
     from ..providers import ids
 
-    rows = this_computer.visible(
-        Project.objects.filter(workspace=workspace, deleted_at__isnull=True)
-    ).order_by('pk')
+    rows = Project.objects.filter(workspace=workspace, deleted_at__isnull=True).order_by('pk')
     for project in rows:
         if not holds_own(project):
             continue

@@ -1,7 +1,7 @@
 """An OpenRouter call through the relay is tallied at the price its answer states.
 
 pi dials `llm_core.passthrough`, which forwards to the relay (boxlink, served over HTTP as it
-is live) on a member's pass; the relay swaps the team key in and streams OpenRouter's answer
+is live) on a job token; the relay swaps the workspace's key in and streams OpenRouter's answer
 back. The relay records its usage row in the stream's `finally`, AFTER the last byte has gone
 out and BEFORE the response ends -- so the end of the answer lags its `data: [DONE]` by a
 database write. pi reads to `[DONE]` and hangs up; the turn reads the tally at once. A call
@@ -26,7 +26,7 @@ from boxlink import llm_proxy
 from llm_core import passthrough
 
 from .test_llm_proxy import chunks
-from .test_llm_proxy_member import MemberPassTestCase
+from .test_llm_proxy_vendors import WorkspaceJobTestCase
 
 ANSWER = [
     b'data: {"id":"gen-1","choices":[{"index":0,"delta":{"content":"pong"}}]}\n\n',
@@ -36,7 +36,7 @@ ANSWER = [
 ]
 
 
-class ThroughTheRelay(MemberPassTestCase):
+class ThroughTheRelay(WorkspaceJobTestCase):
     def setUp(self):
         super().setUp()
         self.reply = lambda r: httpx.Response(
@@ -79,7 +79,7 @@ class ThroughTheRelay(MemberPassTestCase):
             self.like_pi()
             got = passthrough.tally(self.tap)
         self.assertAlmostEqual(got, 0.00022)
-        self.assertEqual(self.seen[0].headers['authorization'], 'Bearer or-team')
+        self.assertEqual(self.seen[0].headers['authorization'], 'Bearer or-ws')
 
     def test_the_relay_passes_the_usage_on_unchanged(self):
         self.like_pi()

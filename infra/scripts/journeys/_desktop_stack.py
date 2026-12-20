@@ -194,7 +194,7 @@ def mk_conv(title, stream_id, turns, pinned=False):
 
 
 def boot(name='Journey', frontend_dist=None, fallback=None, extra_env=None) -> dict:
-    """Server up, signed in, one LOCAL project created from the folder with a (made-up)
+    """Server up, signed in, one personal project created from the folder with a (made-up)
     Claude subscription token stored. Returns the state dict `shutdown()` takes.
     `extra_env` is laid over the server's env (e2e's real-model lane lets one vendor through)."""
     py = backend_python()
@@ -309,14 +309,13 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
         headers={'X-Varic-Host-Token': env['VARIC_HOST_TOKEN']},
     )
 
-    # 4. A LOCAL project from the folder -- what "Add project" does. Its rulebook scan and
+    # 4. A project from the folder -- what "Add project" does. Its rulebook scan and
     #    its setup are off: neither is what these journeys are about, and both start work.
     proj = web.call(
         'POST',
         '/api/devtools/projects/',
         {
             'name': name,
-            'execution_mode': 'local',
             'repo_path': repo,
             'rulebook_enabled': False,
             'setup_enabled': False,

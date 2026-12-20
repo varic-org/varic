@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from core.dblock import xact_lock
 
-from .. import api, branch_truth, local_box
+from .. import api, branch_truth
 from ..api import RunnerTokenAuth
 from ..models import ProjectRulebook
 from ..schemas import NextScanOut, RunnerRulebookOut, ScanHeartbeatIn, ScanResultIn
@@ -74,14 +74,6 @@ def next_scan(request):
         # lock namespace so claims on DIFFERENT projects never serialize on one lock.
         xact_lock(SCAN_CLAIM_LOCK_KEY, project.id)
 
-        # A LOCAL project's folder is on its owner's machine. Its hosted twin is refused
-        # outright: nothing that polls the cloud for it has the code, and the widened LOCAL
-        # credential gate (github-only) would otherwise hand that runner a scan the moment
-        # the owner toggles the rulebook on from the web app. Where the folder IS here
-        # (`local_box.runs_here`) the runner polling is the one beside it, and it claims.
-        local = project.execution_mode == project.ExecutionMode.LOCAL
-        if local and not local_box.runs_here(project):
-            return 204, None
         rb = ProjectRulebook.objects.select_for_update().filter(project=project).first()
         if rb is None or not project.rulebook_enabled:
             return 204, None

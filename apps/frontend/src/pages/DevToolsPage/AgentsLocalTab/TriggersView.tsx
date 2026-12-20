@@ -66,18 +66,19 @@ export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const agentIds = agents.map(a => a.id).join(',')
+  const workspaceId = agents[0]?.workspace_id
   const latest = useRef(0)
   const [everyTrigger, setEveryTrigger] = useState<AgentTrigger[]>([])
   const load = useCallback(async () => {
     const mine = new Set(agentIds.split(',').map(Number))
     const call = ++latest.current
     try {
-      const [ts, fs] = await Promise.all([service.list(), service.fires()])
+      const [ts, fs] = await Promise.all([service.list(workspaceId), service.fires(workspaceId)])
       if (call !== latest.current) return
       setTriggers(ts.filter(t => mine.has(t.agent_id))); setEveryTrigger(ts); setFires(fs.filter(f => mine.has(f.agent_id))); setError('')
     } catch (e) { if (call === latest.current) setError(extractError(e, 'Could not load triggers.')) }
     finally { if (call === latest.current) setLoading(false) }
-  }, [agentIds])
+  }, [agentIds, workspaceId])
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 10000); return () => window.clearInterval(timer) }, [load])
   useEffect(() => { setEdit(initialId) }, [initialId])
   useEffect(() => { setFilter(contextAgent ? 'agent' : 'all') }, [contextAgent])

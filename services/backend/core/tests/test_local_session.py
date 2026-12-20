@@ -10,6 +10,9 @@ this module runs is decided by the profile the suite booted with — not by
 """
 
 import io
+import shutil
+import subprocess
+import tempfile
 from unittest import skipIf, skipUnless
 
 from django.conf import settings
@@ -23,7 +26,6 @@ from devtools.models import WorkspaceMembership
 
 URL = '/api/devtools/auth/local-session/'
 TOKEN = getattr(settings, 'VARIC_HOST_TOKEN', '')
-PROJECT = {'name': 'here', 'github_repo': '', 'execution_mode': 'local'}
 
 
 @tag('desktop')
@@ -37,10 +39,13 @@ class LocalSession(TestCase):
         return (client or self.client).post(URL, HTTP_X_VARIC_HOST_TOKEN=TOKEN)
 
     def create_project(self):
+        folder = tempfile.mkdtemp(prefix='here-')
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', folder], check=True)
         csrf = self.client.cookies.get('csrftoken')
         return self.client.post(
             '/api/devtools/projects/',
-            PROJECT,
+            {'name': 'here', 'repo_path': folder},
             content_type='application/json',
             HTTP_X_CSRFTOKEN=csrf.value if csrf else '',
         )
@@ -79,6 +84,23 @@ class LocalSession(TestCase):
         self.assertEqual(first, second)
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(WorkspaceMembership.objects.filter(user_id=first).count(), 1)
+
+    def test_the_first_workspace_is_my_workspace_and_more_can_be_made(self):
+        self.sign_in()
+        self.client.get('/api/devtools/csrf/')
+
+        def names():
+            return sorted(w['name'] for w in self.client.get('/api/devtools/workspaces/').json())
+
+        self.assertEqual(names(), ['My workspace'])
+        response = self.client.post(
+            '/api/devtools/workspaces/',
+            {'name': 'Side project'},
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value,
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(names(), ['My workspace', 'Side project'])
 
     def test_the_user_has_no_password_so_the_login_form_cannot_open_it(self):
         user = ensure_local_user()

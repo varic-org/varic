@@ -85,9 +85,7 @@ class _Folder(TestCase):
         (repo / 'scratch.txt').write_text('untracked\n')
 
         self.user = User.objects.create_user('owner@example.com', password='x')
-        self.project = mkproject(
-            owner=self.user, name='Mine', execution_mode='local', default_branch='main'
-        )
+        self.project = mkproject(owner=self.user, name='Mine', default_branch='main')
         local_box.attach(self.project, str(repo))
         self.stream = RunSession.objects.create(
             owner=self.user,

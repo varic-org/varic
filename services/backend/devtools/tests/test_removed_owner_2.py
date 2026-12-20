@@ -34,9 +34,7 @@ class _OwnerLeft(TestCase):
                 role=WorkspaceMembership.Role.MEMBER,
                 status=WorkspaceMembership.Status.ACTIVE,
             )
-        self.project = mkproject(
-            name='P', owner=self.alice, workspace=self.ws, github_repo='o/r', execution_mode='cloud'
-        )
+        self.project = mkproject(name='P', owner=self.alice, workspace=self.ws, github_repo='o/r')
         self.alice_seat = seats[self.alice]
         self.url = f'/api/devtools/projects/{self.project.id}/'
 

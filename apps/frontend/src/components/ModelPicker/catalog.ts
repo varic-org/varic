@@ -195,19 +195,9 @@ export const NO_AI = 'No AI chosen for this project — pick one in Settings →
  *  (`chooseAI`), or none (the reason is not a missing connection). */
 export interface SendBlock { reason: string; provider: string | null; any: boolean; chooseAI: boolean }
 
-/** The row that runs `id`: of two a model both My model servers list, the one that passed Test
- *  server there, else the first in the order servers are tried (this computer's, its
- *  workspace's, the team's -- `credresolve.pick_server`). */
+/** The row that runs `id`. */
 export function rowFor(models: CatalogModel[], id: string | undefined): CatalogModel | undefined {
-  const same = models.filter(m => m.id === id)
-  return same.find(m => !m.capabilities.includes(UNTESTED)) ?? same[0]
-}
-
-/** A row another server runs instead (a model two servers list): shown with its own status, not
- *  pickable -- a pick names the model, and the server that runs it is `rowFor`'s. */
-export const OTHER_SERVER_RUNS = 'Runs on the other server that lists it: a model runs on one server.'
-export function shadowed(models: CatalogModel[], m: CatalogModel): boolean {
-  return rowFor(models, m.id) !== m
+  return models.find(m => m.id === id)
 }
 
 /**
@@ -413,10 +403,7 @@ export function defaultModel(models: CatalogModel[], connected: string[] = []): 
 // Left-list row keys: the inherit row vs a model row, flattened to strings so
 // one value drives highlight state, aria-activedescendant and DOM ids.
 const INHERIT_KEY = 'inherit'
-/** A row's key: its id -- and, for a My model row the team's server serves, that server too, so
- *  a model both servers list is two rows, each with its own status. */
-const modelKey = (m: string | { id: string; source?: string }) =>
-  typeof m === 'string' ? `m:${m}` : `m:${m.source === 'team' ? 'team:' : ''}${m.id}`
+const modelKey = (m: string | { id: string }) => `m:${typeof m === 'string' ? m : m.id}`
 const presetKey = (value: string) => `p:${value}`
 
 export {

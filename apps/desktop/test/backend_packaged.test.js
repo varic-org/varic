@@ -49,9 +49,9 @@ function resources(t, { python = true, server = true } = {}) {
 
 function packagedCtx() {
   const ctx = makeCtx({ packaged: true });
-  const appDir = path.join(path.dirname(ctx.appDir), 'varic-desktop-backend-s-000000000000');
-  fs.mkdirSync(appDir);
-  return Object.assign(ctx, { appDir, uiCacheDir: path.join(appDir, 'ui') });
+  const dataDir = path.join(path.dirname(path.dirname(ctx.dataDir)), 'varic-desktop-backend', 'personal');
+  fs.mkdirSync(dataDir, { recursive: true });
+  return Object.assign(ctx, { dataDir, uiCacheDir: path.join(dataDir, 'ui') });
 }
 
 const noUpdates = { scheduleOtaCheck() {}, scheduleShellUpdateCheck() {} };
@@ -67,14 +67,14 @@ test('packaged: Python, the code, the UI and the browser all come from the app\'
   assert.equal(call.opts.cwd, path.join(root, 'py', 'backend'));
   assert.equal(call.opts.env.PYTHONPATH, path.join(root, 'py'));
   assert.equal(call.opts.env.VARIC_FRONTEND_DIST, path.join(root, 'py', 'frontend', 'dist'));
-  assert.equal(call.opts.env.VARIC_DATA_DIR, path.join(ctx.appDir, 'backend'));
+  assert.equal(call.opts.env.VARIC_DATA_DIR, path.join(ctx.dataDir, 'backend'));
   // Bytecode never lands in the signed bundle.
-  assert.equal(call.opts.env.PYTHONPYCACHEPREFIX, path.join(ctx.appDir, 'pycache'));
+  assert.equal(call.opts.env.PYTHONPYCACHEPREFIX, path.join(ctx.dataDir, 'pycache'));
   const { serverSpec } = django.buildSpecs(ctx, { port: 54321 });
   assert.equal(serverSpec.command, path.join(root, 'py-runtime', 'bin', 'python3'));
   assert.equal(serverSpec.cwd, path.join(root, 'py', 'backend'));
   // The bundled CLIs are first on the server's PATH, and its Chromium is the bundle's.
-  assert.equal(serverSpec.env.PYTHONPYCACHEPREFIX, path.join(ctx.appDir, 'pycache'));
+  assert.equal(serverSpec.env.PYTHONPYCACHEPREFIX, path.join(ctx.dataDir, 'pycache'));
   assert.equal(serverSpec.env.PLAYWRIGHT_BROWSERS_PATH, path.join(root, 'pw-browsers'));
   assert.equal(serverSpec.env.PATH.split(':')[0], path.join(root, 'claude-cli', 'bin'));
   for (const value of [call.command, call.opts.cwd, call.opts.env.PYTHONPATH, call.opts.env.VARIC_FRONTEND_DIST]) {

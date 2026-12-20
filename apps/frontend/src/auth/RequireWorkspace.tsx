@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Flex, Logo, Text } from '@varic/ui'
+import { nextParam } from '../utils/signupHref'
 import { devtoolsService } from '../services/devtoolsService'
 
 const SLOW_MS = 600
@@ -55,7 +56,7 @@ export default function RequireWorkspace() {
 
   if (!hasWorkspace) {
     const next = location.pathname + location.search
-    return <Navigate to={`/onboarding?next=${encodeURIComponent(next)}`} replace />
+    return <Navigate to={`/onboarding?next=${nextParam(next)}`} replace />
   }
 
   return <Outlet />

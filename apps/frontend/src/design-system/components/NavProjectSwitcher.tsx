@@ -5,13 +5,11 @@ import { ChevronDown, Check } from '@varic/ui/icons'
 import { colors } from '..'
 import { devtoolsService } from '../../services'
 import type { Project } from '../../services/devtoolsService'
-import { ExecutionModeBadge } from './ExecutionModeBadge'
 import { projectHref } from '../../pages/DevToolsPage/tabs'
 
 
 // Project context in the global header: "<name> ▾" opens a Menu of the user's
-// projects (current one checked) + "← All projects"; the execution-mode chip sits
-// beside it. Rendered by Nav only when the route carries a project_id.
+// projects (current one checked) + "← All projects". Rendered by Nav only when the route carries a project_id.
 export default function NavProjectSwitcher({ projectId }: { projectId: number }) {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -74,11 +72,6 @@ export default function NavProjectSwitcher({ projectId }: { projectId: number })
           </Menu.Item>
         </Menu.Content>
       </Menu>
-      {/* One implementation, shared with the project card — the only two callers.
-          They never co-render: Nav mounts this switcher only on a route carrying
-          project_id, and the card only lives in the workspace's Projects tab, which
-          carries none. Check that before adding a third caller. */}
-      <ExecutionModeBadge executionMode={current.execution_mode} />
     </Flex>
   )
 }

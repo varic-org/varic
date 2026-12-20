@@ -164,35 +164,6 @@ with sync_playwright() as pw:
             f'Download varic buttons={buttons(page, "Download varic")}; body {body(page)[:300]!r}',
         )
 
-        # ---- 2b. /open KEYED BY A TWIN — a LOCAL-plane build (round 2) -----------------
-        # The extension links a local build as `twin=<cloud project id>`, never `project_id`
-        # (Round 2). The page forwards the query verbatim and
-        # names the run; resolving the twin is the desktop's job, so the same fallback applies.
-        page.goto(f'{APP}/open?twin=33&tab=workflows&run=42', wait_until='domcontentloaded')
-        found = until(page, 'Taking you to Workflows, run #42.', 2000)
-        check(
-            '/open keyed by twin names the run it is taking you to, and offers Open varic',
-            found and buttons(page, 'Open varic') > 0,
-            f'Open varic buttons={buttons(page, "Open varic")}; body {body(page)[:300]!r}',
-        )
-        page.wait_for_timeout(2600)
-        check(
-            'and after the settle window it admits nothing opened and offers the download',
-            'Still here?' in body(page) and buttons(page, 'Download varic') > 0,
-            f'Download varic buttons={buttons(page, "Download varic")}; body {body(page)[:300]!r}',
-        )
-        # A MALFORMED twin is the desktop parser's problem, not the page's: it forwards and
-        # the parser drops the key. The page must still render — the run line, the button,
-        # and no error thrown on the way.
-        errors.clear()
-        page.goto(f'{APP}/open?twin=abc&tab=workflows&run=42', wait_until='domcontentloaded')
-        found = until(page, 'Taking you to Workflows, run #42.', 2000)
-        check(
-            'a malformed twin does not take the page down — the run line still renders',
-            found and buttons(page, 'Open varic') > 0 and errors == [],
-            f'errors={errors}; body {body(page)[:300]!r}',
-        )
-
         # ---- 3. /open WITH THE SITE-ORIGINS ASK ---------------------------------------
         page.goto(
             f'{APP}/open?tab=settings&section=siteorigins&origin=https%3A%2F%2Fshop.example.com',

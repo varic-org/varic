@@ -1,14 +1,13 @@
 """Work with no project, continued (`test_projectless_work`): the router, a job's check, the
-proxy's rate bucket, the queue a saved agent leaves alone, and whose tag decides the team step.
+proxy's rate bucket and the queue a saved agent leaves alone.
 
     infra/scripts/backend_tests.sh devtools.tests.test_projectless_work_2
 """
 
-from types import SimpleNamespace
 from unittest import mock
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings, tag
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from .. import (
@@ -21,8 +20,6 @@ from .. import (
     llm_tokens,
 )
 from ..factories import attach_box, mint_host, mkproject, workspace_for
-from ..host_work_gate import credential_missing
-from ..host_work_words import team_offline
 from ..models import (
     Agent,
     AgentTrigger,
@@ -113,13 +110,12 @@ class ProjectlessWorkTests(TestCase):
 
     def test_project_less_jobs_of_two_workspaces_keep_their_own_rate_bucket(self):
         other = workspace_for(User.objects.create_user('two', 't@t.com', 'pw'))
-        job = JobLlmToken.Kind.JOB
-        a, b = (JobLlmToken(kind=job, project_id=None, workspace_id=w.id) for w in (self.ws, other))
+        a, b = (JobLlmToken(project_id=None, workspace_id=w.id) for w in (self.ws, other))
         self.assertNotEqual(llm_tokens.bucket_key(a), llm_tokens.bucket_key(b))
         self.assertEqual(llm_tokens.bucket_key(a), f'w{self.ws.id}')
 
     def test_saving_a_project_agent_never_pins_its_queued_work(self):
-        project = mkproject(name='P', owner=self.user, workspace=self.ws, execution_mode='cloud')
+        project = mkproject(name='P', owner=self.user, workspace=self.ws)
         attach_box(project, name='p-box', work_kinds=['agents'], last_seen_at=timezone.now())
         agent = Agent.objects.create(
             workspace=self.ws, project=project, name='InP', provider='openrouter', model='m'
@@ -152,18 +148,3 @@ class ProjectlessWorkTests(TestCase):
         offered = [p['id'] for p in agents_login.available(execution.of_agent(self.agent))]
         self.assertIn('openrouter', offered)
         self.assertNotIn('mistral', offered)
-
-    @override_settings(VARIC_HOST_TOKEN='vht_x')
-    def test_an_untagged_agent_s_missing_login_is_not_blamed_on_the_team(self):
-        link = SimpleNamespace(token=None, workspace_id=7, workspace_name='Acme')
-        turn = AgentTurn.objects.create(agent=self.agent, session=1, prompt='hi')
-        work = HostWork.objects.create(workspace=self.ws, kind='agents',
-                                       params={'turn_id': turn.pk})  # fmt: skip
-        with (
-            mock.patch('devtools.team_link.of', lambda tag: link if tag == 7 else None),
-            mock.patch('devtools.host_work_gate._missing', return_value='no login here'),
-        ):
-            self.assertEqual(credential_missing(work), 'no login here')
-            Agent.objects.filter(pk=self.agent.pk).update(cloud_workspace_id=7)
-            self.assertEqual(credential_missing(HostWork.objects.get(pk=work.pk)),
-                             team_offline('Acme'))  # fmt: skip

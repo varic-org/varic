@@ -1,6 +1,5 @@
 // What THE model picker (`components/ModelPicker`) is fed for an agent: AI Chat's list for the same
-// scope -- the same catalog (`listHarnesses`), the same held providers (`heldProviders`, plus the
-// team's key) and the same "whose key pays" groups. The agent adds its own rules on top: in the
+// scope -- the same catalog (`listHarnesses`), the same held providers (`heldProviders`) and the same "whose key pays" groups. The agent adds its own rules on top: in the
 // cloud a sign-in does not count, a model on its own server runs only once it passed Test server
 // (the catalog marks it), nothing is preselected (but a blank new agent starts on the first ready model, `prefill`), and there is no "provider default" row: every
 // choice names a model (R740). Picking a model picks its provider; a typed
@@ -12,15 +11,14 @@ import { UNTESTED } from '../../../components/ModelPicker/catalog'
 import { toCatalogModels } from '../../../components/modelCatalog'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import type { ProviderConnect } from '../../../components/ConnectProvider'
-import { heldProviders, teamServerHeld } from '../../../components/ConnectProvider/held'
+import { heldProviders } from '../../../components/ConnectProvider/held'
 import { providerDef } from '../../../providers/registry'
 import { devtoolsService } from '../../../services'
 import { onBox } from '../../../services/agentsLocalService'
 import type { AgentScope } from '../../../services/agentsLocalTypes'
-import { sourceLabels, withTeam, withTeamServer } from '../../../utils/keyLookup'
+import { sourceLabels } from '../../../utils/keyLookup'
 import type { SourceLabel } from '../../../utils/keyLookup'
 import { fresh, peek } from './agentsCache'
-import { useCloudEpoch } from '../../../hooks/useCloudEpoch'
 import { scopeKey } from './agentScope'
 
 export interface AgentPick { provider: string; model: string; effort: string }
@@ -58,24 +56,18 @@ export const withThinking = (m: CatalogModel): CatalogModel => m.capabilities.in
 
 /** AI Chat's model list for a scope, with an agent's rule on sign-ins (`signIns`). */
 export async function agentChoices(projectId: number | null, workspaceId: number | null, signIns: boolean): Promise<Listed> {
-  const [list, held, teamServer] = await Promise.all([
+  const [list, held] = await Promise.all([
     devtoolsService.listHarnesses(projectId, workspaceId),
     heldProviders(projectId, workspaceId, signIns).catch(() => undefined),
-    teamServerHeld(projectId),
   ])
-  const sources = withTeamServer(list.key_sources ?? {}, teamServer)
-  const team = Object.values(sources).includes('team')
-  const online = team ? await devtoolsService.thisComputer().then(s => s.team.online, () => true) : true
-  return { all: toCatalogModels(list.models ?? []).map(withThinking), connected: withTeam(held, sources),
-    sources: sourceLabels(sources, list.team_workspace?.name ?? '', online, { hosted: onBox(), held }) }
+  return { all: toCatalogModels(list.models ?? []).map(withThinking), connected: held,
+    sources: sourceLabels(list.key_sources ?? {}, { hosted: onBox(), held }) }
 }
 
 export function useAgentModelPicker({ scope, projectId, workspaceId, value, onChange, lockProvider, disabled, size = 'sm',
   reload = 0, connect, enabled = true, prefill, onPrefill = onChange }: AgentModelsArgs): ModelPickerProps {
-  // Read fresh on every mount, and again when the hosted workspace changes (the local id does
-  // not): a Claude connected elsewhere shows, another workspace's team keys do not (R622).
-  const epoch = useCloudEpoch()
-  const key = `choices:${scopeKey(scope)}:${projectId ?? ''}:${workspaceId ?? ''}:${epoch}`
+  // Read fresh on every mount: a Claude connected elsewhere shows.
+  const key = `choices:${scopeKey(scope)}:${projectId ?? ''}:${workspaceId ?? ''}`
   // Kept with the place it lists: moved to another project, the old list is never this one's.
   const [got, setGot] = useState<{ key: string; list: Listed } | null>(null)
   const list = got?.key === key ? got.list : peek<Listed>(key) ?? LOADING

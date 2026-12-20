@@ -69,7 +69,7 @@ class ExtractSingleTicketReadsOnlyTheReadableChatTests(_Two):
         conv = self._private()
         eve = User.objects.create_user('eve', 'e@t.com', 'pw')
         workspace_for(eve)
-        theirs = mkproject(name='E', owner=eve, execution_mode='cloud')
+        theirs = mkproject(name='E', owner=eve)
         c = Client()
         c.force_login(eve)
         system = self._system(c, theirs, str(conv.id))

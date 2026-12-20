@@ -139,8 +139,6 @@ class EndpointRouteTest(TestCase):
         body = resp.json()
         # The summary of the run the save stood on (R553), statuses only.
         self.assertEqual(body.pop('checks')['models']['qwen2.5-coder:32b']['verdict'], 'ready')
-        # The listing's fingerprint (`team_pass.fingerprint`): a hash of what is above, no secret.
-        self.assertRegex(body.pop('listing'), r'^[0-9a-f]{16}$')
         self.assertEqual(
             body,
             {
@@ -228,7 +226,6 @@ class EndpointRouteTest(TestCase):
                 'compat': {},
                 'token_set': False,
                 'checks': {},
-                'listing': '',
             },
         )
 
@@ -249,7 +246,6 @@ class EndpointRouteTest(TestCase):
                 'compat': {},
                 'token_set': False,
                 'checks': {},
-                'listing': '',
             },
         )
         self.assertEqual(self._stored(), {})

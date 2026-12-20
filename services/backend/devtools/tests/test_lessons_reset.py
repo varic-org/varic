@@ -97,15 +97,3 @@ class ResetShadowReinforcementCommandTest(TestCase):
         output = self._run()
         self.assertIn('0/1 lesson row(s) reset', output)
         self.assertIn('0 lesson row(s) reset', output)
-
-    def test_local_execution_project_is_included(self):
-        # effective mode forces local projects off → they were contaminated too.
-        local = Project.objects.create(name='LOC', owner=self.user)
-        local.execution_mode = Project.ExecutionMode.LOCAL
-        local.reasoningbank_mode = 'on'
-        local.save(update_fields=['execution_mode', 'reasoningbank_mode'])
-        row = _mk_lesson(local, title='local dirty', confidence=0.1, helped_count=2)
-        self._run()
-        row.refresh_from_db()
-        self.assertEqual(row.helped_count, 0)
-        self.assertAlmostEqual(row.confidence, DEFAULT_CONFIDENCE, places=6)

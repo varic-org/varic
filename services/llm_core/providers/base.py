@@ -128,14 +128,13 @@ def server_facts(base_url):
     return dict(_SERVER_FACTS.get(base_url or '', {}))
 
 
-#: Varic's own model proxy, per vendor: the desktop's team pass (`devtools.team_link`) or a
-#: box's job token (`runner`) names it. The one per-call address a fixed-address vendor may be
+#: Varic's own model proxy, per vendor: a box's job token (`runner`) names it. The one per-call address a fixed-address vendor may be
 #: pointed at; every other override is refused (`vendor_complete`), because nothing vets it on
 #: the way out.
 _RELAYS = {}
 
-#: A token good only at that proxy: a member's team pass, a box job's token.
-PASS_PREFIXES = ('vmp_', 'vjt_')
+#: A token good only at that proxy: a box job's token.
+PASS_PREFIXES = ('vjt_',)
 
 
 def allow_relays(urls):

@@ -4,7 +4,6 @@ import type { SlackScope } from '../../services/agentsTriggerService'
 import type { SlackConnection } from '../../services/agentsTriggerTypes'
 import { extractError } from '../../utils/apiError'
 import { isAppBackendHost, isCloudWindowHost } from '../../utils/runnerStatus'
-import { useCloudAccount } from '../../auth/useCloudAccount'
 import { KINDS, kindsFor } from './model'
 import type { Place } from './model'
 
@@ -47,33 +46,12 @@ export function useSlackStatus(scope: SlackScope | null) {
   return { status, setStatus, error, load }
 }
 
-/** In the desktop app, signed in: the server's (Cloud) Slack connection, read through the
- *  shell. null while unknown; `unread` when this shell or the server cannot say. */
-export function useCloudSlack(enabled: boolean): SlackConnection | null | 'unread' {
-  const [answer, setAnswer] = useState<SlackConnection | null | 'unread'>(null)
-  useEffect(() => {
-    const read = window.varic?.cloudRead
-    if (!enabled) return
-    if (!read) { setAnswer('unread'); return }
-    let live = true
-    const once = () => read('slack').then(
-      a => { if (live) setAnswer(a.signedIn && a.data ? a.data as SlackConnection : 'unread') },
-      () => { if (live) setAnswer('unread') })
-    void once()
-    const timer = window.setInterval(() => void once(), POLL_MS * 3)
-    return () => { live = false; window.clearInterval(timer) }
-  }, [enabled])
-  return answer
-}
-
-/** Every kind this page shows, with this backend's connection and the other kind's (read
- *  where it lives). One answer for the Integrations row, its dialog and the Agents card. */
+/** The kind this page shows, with this backend's connection. One answer for the Integrations
+ *  row, its dialog and the Agents card. */
 export function useSlackKinds(scope: SlackScope | null) {
   const place = placeHere()
-  const signedIn = useCloudAccount() !== null
-  const { shown, note } = kindsFor(place, signedIn, !!window.varicCloudHandsBack?.includes('slack-computer'))
+  const { shown, note } = kindsFor(place)
   const mine = useSlackStatus(scope)
-  const other = useCloudSlack(place === 'desktop' && signedIn)
-  const statusOf = (kind: SlackConnection['kind']) => (shown.find(x => x.kind === kind)?.manage ? mine.status : other)
-  return { place, shown, note, other: place === 'desktop' ? other : 'unread' as const, statusOf, ...mine }
+  const statusOf = (kind: SlackConnection['kind']) => (shown.find(x => x.kind === kind)?.manage ? mine.status : 'unread' as const)
+  return { place, shown, note, statusOf, ...mine }
 }

@@ -102,11 +102,11 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
   // to an empty string: a sentence reading "Everything here belongs to ." is worse than a
   // generic one, and an unreadable project is not licence to name it wrongly.
   const [projectName, setProjectName] = useState('this project')
-  // WHERE THIS PROJECT'S RUNS HAPPEN — `Project.execution_mode`, `''` until read. Not what
-  // the `isLocal` prop answers: that one also demands the Electron bridge, because the
-  // credential it governs is a subscription sign-in only the shell can perform. It decides
-  // which doors render (`doorsFor`) and whether a localhost address warns (`addressWarning`).
-  const [executionMode, setExecutionMode] = useState('')
+  // WHERE THIS WORKSPACE'S RUNS HAPPEN: on this computer for a personal one. Not what the
+  // `isLocal` prop answers: that one also demands the Electron bridge, because the credential
+  // it governs is a subscription sign-in only the shell can perform. It decides whether a
+  // localhost address warns (`addressWarning`).
+  const runsOnThisMachine = isAppBackendHost()
   // WHAT THE EXECUTING PLANE RUNS — its database engines and hosted servers (`engineList`), null
   // until it answers. ONE fetch for the tab: every database row's label, mark and "Not supported"
   // and the Engine select read it. A failure leaves it null: rows are taken at their word.
@@ -131,7 +131,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
       else devtoolsService.listWorkspaces()
         .then(ws => setProjectName(ws.find(w => w.id === workspaceId)?.name || 'this workspace'))
         .catch(() => setProjectName('this workspace'))
-      setExecutionMode(isAppBackendHost() ? 'local' : 'cloud')
       return
     }
     devtoolsService.getCredentialStatus(projectId)
@@ -141,7 +140,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
       .then(pr => {
         setReviewIdentity(pr.review_identity ?? 'account')
         setProjectName(pr.name || 'this project')
-        setExecutionMode(pr.execution_mode ?? '')
       })
       // An unreadable project is not licence to invent an identity: null means "we do not
       // know", and the caveat stays off rather than being asserted on a guess.
@@ -462,7 +460,6 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
               else openDoor({ kind: 'form', entry: cardOf(c.integration, c.public_config, engines)!, row: c })
             },
           }}
-          executionMode={executionMode}
           onAddSource={() => openDoor({ kind: 'address' })}
           onBrowseSources={() => { setDoorError(''); setBrowse({}) }}
           onAddDatabase={() => openDoor({ kind: 'form', entry: DATABASE_DOOR, row: null })}
@@ -481,7 +478,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
         }}
         onInstallByAddress={(name, url, headers) => { void installByAddress(name, url, headers) }}
         onConnectByAddress={(name, url) => { void connectSignIn({ name, url }) }}
-        runsOnThisMachine={executionMode === 'local'}
+        runsOnThisMachine={runsOnThisMachine}
       />
       <BrowseDialog
         open={!!browse}
@@ -489,7 +486,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
         rows={conns}
         busy={doorBusy}
         error={doorError}
-        runsOnThisMachine={executionMode === 'local'}
+        runsOnThisMachine={runsOnThisMachine}
         onClose={() => setBrowse(null)}
         onInstallByAddress={(name, url, headers, preset) => { void installByAddress(name, url, headers, preset) }}
         onConnect={(p) => { void connectSignIn({ preset_id: p.id }) }}

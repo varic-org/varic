@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Box, Button, Code, Field, Flex, Input, Link, Logo, Span, Text } from '@varic/ui'
+import { Box, Button, Code, Field, Flex, Input, Logo, Span, Text } from '@varic/ui'
 import { colors } from '../design-system'
 import { devtoolsService } from '../services/devtoolsService'
 import type { SignupResult } from '../services/devtoolsService'
 import { useCloudSessionControls } from '../auth/CloudSessionContext'
-import { safeNext } from './LoginPage'
+import { loginHref, nextParam, safeNext, workspaceNameFrom } from '../utils/signupHref'
+import { KindBadge } from '../components/WorkspaceKind'
 import { extractError } from '../utils/apiError'
 import { PasswordRules } from '../components/PasswordRules'
 
@@ -26,6 +27,12 @@ export default function SignupPage() {
   // Invite links land here with the token in the URL. `invite` is the shorter form a mail
   // template is likely to carry; `invite_token` matches the wire field. Accept both.
   const inviteToken = searchParams.get('invite_token') ?? searchParams.get('invite')
+  // The workspace this account is being made for. An invitation already names one.
+  const workspace = inviteToken ? '' : workspaceNameFrom(searchParams.get('workspace'))
+  const dest = safeNext(searchParams.get('next'), window.location.origin)
+
+  const toVerify = (out: SignupResult) => navigate(`/verify-email?next=${nextParam(dest)}`,
+    { replace: true, state: { email: out.email, workspace, devCode: out.dev_code } })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -33,7 +40,7 @@ export default function SignupPage() {
     setLoading(true)
     let out: SignupResult
     try {
-      out = await devtoolsService.signup(email.trim(), password, inviteToken ?? undefined)
+      out = await devtoolsService.signup(email.trim(), password, inviteToken ?? undefined, workspace || undefined)
     } catch (err) {
       const code = (err as { response?: { data?: { code?: unknown } } })?.response?.data?.code
       setError(code === 'invite_required' ? INVITE_ONLY : extractError(err))
@@ -51,11 +58,8 @@ export default function SignupPage() {
     } catch {
       // The account is real; only the session failed. Send them to the form that can fix
       // that, with the verification step preserved as the destination.
-      // Carry the caller's own destination through the detour too — hardcoding
-      // /verify-email here dropped it on the one exit a failed seal takes.
-      const after = safeNext(searchParams.get('next'), window.location.origin)
-      const back = `/verify-email?next=${encodeURIComponent(after)}`
-      navigate(`/login?next=${encodeURIComponent(back)}`, { replace: true })
+      // The caller's own destination rides along inside it.
+      navigate(`/login?next=${nextParam(`/verify-email?next=${nextParam(dest)}`)}`, { replace: true })
       return
     } finally {
       setLoading(false)
@@ -71,11 +75,8 @@ export default function SignupPage() {
     // workspace, so the create-or-join fork has nothing left to ask and the page would
     // only flash "Checking your workspaces…" before self-completing. `next` rides along
     // to /verify-email so a deep link survives the detour.
-    const dest = safeNext(searchParams.get('next'), window.location.origin)
-    navigate(
-      out.verification_required ? `/verify-email?next=${encodeURIComponent(dest)}` : dest,
-      { replace: true },
-    )
+    if (out.verification_required) toVerify(out)
+    else navigate(dest, { replace: true })
   }
 
   return (
@@ -107,21 +108,30 @@ export default function SignupPage() {
               variant="solid"
               fullWidth
               fontWeight={600}
-              onClick={() =>
-                navigate(
-                  `/verify-email?next=${encodeURIComponent(safeNext(searchParams.get('next'), window.location.origin))}`,
-                  { replace: true, state: { devCode: created.dev_code } },
-                )
-              }
+              onClick={() => toVerify(created)}
             >
               Continue
             </Button>
           </>
         ) : (
           <>
-            <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="-8px" mb="24px">
-              Create your Varic account.
-            </Text>
+            {workspace ? (
+              <Box mt="-8px" mb="24px">
+                <Flex justify="center" align="center" gap="8px" mb="16px">
+                  <KindBadge kind="cloud" />
+                  <Text textStyle="caption" color="fg.muted" truncate>{window.location.host}</Text>
+                </Flex>
+                <Text as="h1" textStyle="h3" textAlign="center">Create your account</Text>
+                <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="4px" overflowWrap="anywhere">
+                  So your team can join <Span color="fg.default" fontWeight={600}>{workspace}</Span> and work together
+                  in one space.
+                </Text>
+              </Box>
+            ) : (
+              <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="-8px" mb="24px">
+                Create your Varic account.
+              </Text>
+            )}
             {/* eslint-disable-next-line react/forbid-elements -- real submit boundary; no Form DS component */}
             <form onSubmit={handleSubmit}>
               <Field label="Email" mb="16px">
@@ -165,12 +175,10 @@ export default function SignupPage() {
                 Create account
               </Button>
             </form>
-            <Text fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign="center" mt="16px" mb={0}>
-              Already have an account?{' '}
-              <Link onClick={() => navigate('/login')} fontWeight={600}>
-                Sign in
-              </Link>
-            </Text>
+            <Button variant="outline" fullWidth mt="12px"
+              onClick={() => navigate(loginHref({ next: dest, invite: inviteToken ?? '', workspace }))}>
+              Already have an account? Sign in
+            </Button>
           </>
         )}
       </Box>

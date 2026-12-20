@@ -47,7 +47,7 @@ export interface BrowseDialogProps {
   rows: Connection[]
   busy: boolean
   error: string
-  /** `Project.execution_mode === 'local'`; see `addressWarning`. */
+  /** A personal workspace (`isAppBackendHost()`); see `addressWarning`. */
   runsOnThisMachine: boolean
   onClose: () => void
   /** The same write the other door makes, plus the preset id (or '') for the row. */

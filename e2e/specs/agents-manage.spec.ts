@@ -6,9 +6,6 @@ import { deleteAgent, escape, newAgent, openNewAgentForm, railAgent, test } from
 
 const SKILL = '---\nname: release-notes\ndescription: How to write the notes\n---\nList what shipped.'
 
-const FIXED_HELP =
-  'Where an agent runs is set when it’s made and can’t be changed. ' +
-  'To move one, make a new agent there.'
 const BRIEF = 'Answer in as few words as possible.'
 
 async function chat(page: Page, name: string, prompt: string) {
@@ -191,44 +188,6 @@ test.describe('Agents manage', () => {
       await confirm.getByRole('button', { name: /^Delete/ }).click()
       await expect(page.getByText(`No chats mention “${title}”`)).toBeVisible({ timeout: 15_000 })
       await expect(chatRow).toHaveCount(0)
-    },
-  )
-
-  // Run in the cloud opening the server's New agent page needs a cloud server — not here.
-  test(
-    'New agent asks where it runs first; a computer agent says where it runs and that it cannot change',
-    {
-      tag: ['@regression'],
-      annotation: { type: 'case', description: 'AGENTS-RUNS-WHERE-ASKED-FIRST-003' },
-    },
-    async ({ page, goto, app, unique, later }) => {
-      await goto('/devtools?tab=agents')
-      await page.getByRole('button', { name: 'New agent' }).click()
-      const ask = page.getByRole('group', { name: 'Where does this agent run?' })
-      const choices = ask.getByRole('button', { name: /^Run (in the cloud|on this computer)/ })
-      await expect(choices).toHaveCount(2, { timeout: 15_000 })
-      await expect(choices.nth(0)).toHaveAccessibleName(
-        /^Run in the cloud On .+’s worker · your team can see and use it$/,
-      )
-      await expect(choices.nth(1)).toHaveAccessibleName(
-        'Run on this computer Only you · uses this computer’s keys · works offline',
-      )
-      await expect(ask).toContainText(FIXED_HELP)
-      await expect(ask.getByRole('button', { name: 'Cancel' })).toBeVisible()
-      await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0)
-      await ask.getByRole('button', { name: 'Cancel' }).click()
-      await expect(ask).toHaveCount(0)
-
-      const name = unique('Where')
-      await newAgent(page, goto, app, name, BRIEF)
-      later(() => deleteAgent(page, goto, name))
-      await expect(page.getByText('Runs on this computer', { exact: true }).first()).toBeVisible()
-      await page.getByRole('button', { name: 'About Where it runs' }).click()
-      await expect(page.getByText(FIXED_HELP).first()).toBeVisible()
-      // Said once, by the group: no badge on each row (R612 as amended).
-      const group = page.getByRole('heading', { level: 3, name: 'Runs on this computer' })
-      await expect(group).toBeVisible()
-      await expect(railAgent(page, name)).not.toContainText('This computer')
     },
   )
 

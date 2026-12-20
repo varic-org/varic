@@ -8,7 +8,7 @@ import { FEEDBACK_SLOT_ID } from '../../FeedbackWidget'
 import { clearCloudSessionBreadcrumb, useCloudSessionControls } from '../../auth/CloudSessionContext'
 import { useDebugDrawer } from './DebugDrawerContext'
 import NavProjectSwitcher from './NavProjectSwitcher'
-import WorkspaceSwitcher from './WorkspaceSwitcher'
+import WorkspaceSwitcher from '../../components/WorkspaceSwitcher'
 // Lives under its own tab, not in this tree: it is a shrinking shim nothing new may be
 // added to (CODEBASE_RULEBOOK, Components/UI). It is only MOUNTED here, in the ambient-
 // chip slot.
@@ -17,11 +17,9 @@ import { UpdateBanner } from './UpdateBanner'
 import { useUpdateApp } from '../../hooks/useUpdateApp'
 import { WorkersBehindBanner } from '../../components/WorkersBehindBanner'
 import { AppBehindBanner } from '../../components/AppBehindBanner'
+import { TeamBanner } from '../../components/TeamNudge/Banner'
 import { ServerChip } from '../../components/ServerChip'
 import { isCloudWindowHost, isFixedUserHost } from '../../utils/runnerStatus'
-import { addWorkspaceTarget, logoutLane } from '../../utils/cloudAccount'
-import { hasCloudAccount } from '../../auth/useCloudAccount'
-import { openTeam } from '../../pages/DevToolsPage/WorkspaceSettings/teamOpen'
 import { extensionInstallUrl } from '../../utils/webDistribution'
 import { Sun, Moon, Bug, Puzzle } from '@varic/ui/icons'
 
@@ -56,12 +54,8 @@ export default function Nav() {
   const rawProjectId = searchParams.get('project_id')
   const projectId: number | null = rawProjectId ? parseInt(rawProjectId, 10) : null
 
-  // The switcher only offers these when there is a target.
-  const addWorkspace = (step: 'create' | 'join') => {
-    const target = addWorkspaceTarget(step, { shell: hasCloudAccount(), fixedUser: isFixedUserHost() })
-    if (target?.cloud) return openTeam(target.path)
-    if (target) navigate(target.path)
-  }
+  // A server's own Create/Join (the desktop's own page has its own, in the switcher).
+  const addWorkspace = (step: 'create' | 'join') => navigate(`/onboarding?mode=add&step=${step}`)
 
   // Desktop-only: ask the shell whether a newer signed version is available (pull on mount,
   // in case it was detected before React loaded) and subscribe to the push. The Update button
@@ -94,18 +88,16 @@ export default function Nav() {
   // Deliberate sign-out: invalidate the gate (SPA nav keeps the module loaded, so a
   // stale `true` would let the user walk back into a guarded route) and drop the
   // breadcrumb — "you signed out" is not "your session ended".
-  // In the desktop app the account is the Varic server's and the shell holds it: Log out is
-  // the shell's, and it puts the sign-in page back over the whole window. (The app's own
-  // local session is not the user's to end.)
-  const lane = logoutLane({ shell: !!window.varic?.cloudSignOut, fixedUser: isFixedUserHost() })
+  // This computer's workspaces have no account to log out of; a team server's sign-out is
+  // in the switcher there (Sign out of <host>).
+  const canLogOut = !isFixedUserHost()
   const handleLogout = () => {
-    if (lane === 'shell') return void window.varic?.cloudSignOut()
     const done = () => {
-      // Inside the desktop app's window: a REAL navigation to the sign-in page, which the
-      // shell reads as "signed out" — it takes the app away until someone signs in again.
+      // The team page in the desktop: back to this computer's page, which opens the personal
+      // workspace used last. A sign-out is not "your session ended".
       if (isCloudWindowHost()) {
-        clearCloudSessionBreadcrumb() // a sign-out is not "your session ended"
-        window.location.assign('/login')
+        clearCloudSessionBreadcrumb()
+        window.location.assign('/this-computer')
         return
       }
       markConnected(false)
@@ -172,13 +164,14 @@ export default function Nav() {
         {/* People, NOT a gear. The gear already means PROJECT settings in the project
             icon rail (DevToolsPage), and two gears pointing at different scopes is
             exactly the confusion worth spending a different icon to avoid. */}
-        {/* Which Varic server this app talks to, first in the group (components/ServerChip). */}
-        {(isDesktop || isCloudWindowHost()) && <ServerChip />}
+        {/* Which Varic server a team page is on (components/ServerChip). This computer's page
+            names it in the switcher. */}
+        {isCloudWindowHost() && <ServerChip />}
         {(isDesktop || isCloudWindowHost()) && (
           <Tooltip
             label={
               logUnavailable
-                ? "The live log shows services on this computer. This project runs in the cloud, so there's nothing here to show."
+                ? "The live log shows services on this computer. This project runs on your team’s server, so there's nothing here to show."
                 : 'Toggle the live service log'
             }
           >
@@ -193,7 +186,7 @@ export default function Nav() {
               // as Logout/theme/settings beside it — only the pressed state differs,
               // because this one is a toggle and they are actions.
               aria-label={
-                logUnavailable ? 'Live service log (not available for cloud projects)' : 'Toggle the live service log'
+                logUnavailable ? 'Live service log (not available in a team workspace)' : 'Toggle the live service log'
               }
               px="8px"
               py="4px"
@@ -308,7 +301,7 @@ export default function Nav() {
         )}
         {/* Icon-only, like the theme and settings buttons it sits beside. The label
             was the odd one out in that group, and the icon plus its tooltip carry it. */}
-        {lane && (
+        {canLogOut && (
           <Tooltip label="Log out">
             <Button
               variant="plain"
@@ -333,6 +326,7 @@ export default function Nav() {
       </Flex>
     </Flex>
     {isDesktop && <AppBehindBanner />}
+    <TeamBanner />
     <WorkersBehindBanner />
     </>
   )
