@@ -2910,19 +2910,15 @@ def _fix_attempt(
         **(extra_env or {}),
     }
     env = _worktree_home.env(env, cwd)
-    try:
-        run_model(
-            prompt=prompt,
-            model=model,
-            base_env=env,
-            cwd=cwd,
-            creds=creds,
-            full_tools=True,
-            timeout=_own_server_mod.call_timeout(model, 180),
-            effort=effort,
-        )
-    except subprocess.TimeoutExpired:
-        print(f'[varic-runner] Fix attempt timed out on {tid} — killed.', flush=True)
+    run_model(
+        prompt=prompt,
+        model=model,
+        base_env=env,
+        cwd=cwd,
+        creds=creds,
+        full_tools=True,
+        effort=effort,
+    )
 
 
 def _rebase_with_review_model(

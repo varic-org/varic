@@ -106,15 +106,15 @@ class OneTicketAtATimeOnYourOwnServer(unittest.TestCase):
         self.assertIn('Running 2 at a time on your own server', log)
 
 
-class AReviewOnYourOwnServerGetsTimeToThink(unittest.TestCase):
-    """A real MLX review ran past the fixed 180 s and merged UNVERIFIED (S5-004)."""
+class AReviewRunsAsLongAsItIsWorking(unittest.TestCase):
+    """Review and fix have no total limit on any model: only the no-progress watchdog."""
 
-    def _timeout(self, model):
-        seen = {}
+    def _calls(self, model):
+        calls = []
 
         def run_model(**kw):
-            seen['timeout'] = kw['timeout']
-            raise subprocess.TimeoutExpired('pi', kw['timeout'])
+            calls.append(kw)
+            return mock.Mock(text='<<<ISSUES>>>\nNONE\n<<<END>>>', lines=[])
 
         with tempfile.TemporaryDirectory() as repo:
             git = ['git', '-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t']
@@ -124,16 +124,20 @@ class AReviewOnYourOwnServerGetsTimeToThink(unittest.TestCase):
                 f.write('x\n')
             subprocess.run([*git, 'add', '.'], check=True)
             subprocess.run([*git, 'commit', '-q', '-m', 'change'], check=True)
-            with (
-                mock.patch.object(main, 'run_model', run_model),
-                mock.patch.object(main, '_BUGHUNTER_PERSONA', 'persona'),
-            ):
-                with self.assertRaises(main._seam_module('review_gate').ReviewUnavailable):
-                    main._bughunter_review({'id': 'T-1'}, repo, 'HEAD~1', model, 'http://x', 't')
-        return seen['timeout']
+            with mock.patch.object(main, 'run_model', run_model):
+                for review in (main._bughunter_review, main._architect_review):
+                    # The stub reply is not in every CLI's event shape; only the call matters.
+                    with contextlib.suppress(main._seam_module('review_gate').ReviewUnavailable):
+                        review({'id': 'T-1'}, repo, 'HEAD~1', model, 'http://x', 't')
+                main._fix_attempt({'id': 'T-1'}, ['bug'], repo, 'http://x', 't', model)
+        return calls
 
-    def test_your_own_server_gets_four_times_the_hosted_limit(self):
-        self.assertEqual(self._timeout(OWN), 4 * self._timeout('claude-sonnet-5'))
+    def test_no_stage_passes_a_total_limit(self):
+        for model in (OWN, 'claude-sonnet-5', 'gemini-3.1-pro'):
+            with self.subTest(model=model):
+                calls = self._calls(model)
+                self.assertEqual(len(calls), 3)
+                self.assertEqual([c.get('timeout') for c in calls], [None] * 3)
 
 
 def _deltas(text, size=4):

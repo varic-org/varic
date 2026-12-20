@@ -23,7 +23,7 @@ const load = async (src, name) => {
   writeFileSync(file, transformSync(read(src), { loader: 'ts', format: 'esm' }).code)
   return import(file)
 }
-const { notReviewed, unreviewedCount } = await load('../src/pages/DevToolsPage/TicketsTab/utils.ts', 'utils.mjs')
+const { notReviewed, unreviewedCount, whereTheWorkIs } = await load('../src/pages/DevToolsPage/TicketsTab/utils.ts', 'utils.mjs')
 const { reviewerModel, crewDescription } = await load('../src/pages/DevToolsPage/Harness/reviewer.ts', 'reviewer.mjs')
 
 const t = (status, extra = {}) => ({ id: 'S1-001', status, ...extra })
@@ -65,6 +65,19 @@ test('the panel shows the whole reason', () => {
   assert.match(panel, /notReviewed\(ticket\) && \(/)
   assert.match(panel, /Done — not reviewed/)
   assert.match(panel, /whiteSpace="pre-wrap"[^\n]*\n\s*\{ticket\.review_note\}/)
+})
+
+test('the panel says where the work is, and claims a pull request only when there is one', () => {
+  const pr = 'https://github.com/o/r/pull/7'
+  assert.match(whereTheWorkIs(t('done', { delivery_state: 'delivered', pr_url: pr })), /in the pull request/)
+  assert.match(whereTheWorkIs(t('done', { delivery_state: '', runner_branch: 'feat/x' })), /on the branch below\. No pull request was opened/)
+  assert.match(whereTheWorkIs(t('done')), /^No pull request was opened/)
+  // A failed or unfinished delivery outranks a pull request an earlier run opened.
+  assert.match(whereTheWorkIs(t('done', { delivery_state: 'failed', pr_url: pr })), /was not delivered/)
+  assert.match(whereTheWorkIs(t('done', { delivery_state: 'pending', pr_url: pr })), /when the whole run finishes/)
+  const panel = read('../src/pages/DevToolsPage/TicketsTab/SidePanel.tsx')
+  assert.match(panel, /\{whereTheWorkIs\(ticket\)\}/)
+  assert.doesNotMatch(panel, /delivered as it is/)
 })
 
 test('the board and the workstream header count it beside the done count', () => {

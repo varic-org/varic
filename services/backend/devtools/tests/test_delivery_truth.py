@@ -105,6 +105,15 @@ class TheTicketRowTellsTheTruthTests(_Base):
         self.assertEqual(self.row('S1-001')['delivery_state'], 'delivered')
         self.assertEqual(self.row('S1-002')['delivery_state'], '')
 
+    def test_a_done_ticket_whose_run_is_still_going_is_waiting_to_be_delivered(self):
+        ticket = self.ticket('S1-001')
+        self.job(ticket, 'failed', 'delivery', PUSH_REFUSED)
+        self.job(ticket, 'running')
+        row = self.row('S1-001')
+        self.assertEqual((row['delivery_state'], row['delivery_note']), ('pending', ''))
+        self.job(self.ticket('S1-002', status='in_progress'), 'running')
+        self.assertEqual(self.row('S1-002')['delivery_state'], '')
+
     def test_a_later_run_on_the_same_workstream_delivered_the_branch_for_both(self):
         """One workstream, one branch: the next ticket's push carried the first one's commits."""
         self.job(self.ticket('S1-001'), 'failed', 'delivery', PUSH_REFUSED)

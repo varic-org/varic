@@ -15,8 +15,8 @@ main = sys.modules['runner.main']
 
 DEFAULT = 1
 MAX_CHAINS = 4
-#: A self-hosted thinking model reads and thinks far slower than a hosted vendor: the fixed
-#: 180 s pre-map/review/fix limits cut a real MLX review mid-answer (S5-004, 2026-10-21).
+#: A self-hosted thinking model reads and thinks far slower than a hosted vendor, so the
+#: pre-map's limit is this many times longer on one.
 SLOWDOWN = 4
 
 

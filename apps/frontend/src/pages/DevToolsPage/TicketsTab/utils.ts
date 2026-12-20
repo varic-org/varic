@@ -36,7 +36,16 @@ export function deliveryFailed(ticket: TicketRow): boolean {
   return ticket.status === 'done' && ticket.delivery_state === 'failed'
 }
 
-/** Done and delivered, but no reviewer reached a verdict on it. */
+/** Where a done ticket's work is, in one sentence. Never claims a delivery the row does not show. */
+export function whereTheWorkIs(ticket: TicketRow): string {
+  if (ticket.delivery_state === 'pending') return 'The work is committed. Delivery starts when the whole run finishes.'
+  if (deliveryFailed(ticket)) return 'The work is committed but was not delivered.'
+  if (ticket.pr_url) return 'The work is in the pull request below.'
+  if (ticket.runner_branch) return 'The work is on the branch below. No pull request was opened.'
+  return 'No pull request was opened.'
+}
+
+/** Done, but no reviewer reached a verdict on it. */
 export function notReviewed(ticket: TicketRow): boolean {
   return ticket.status === 'done' && !!ticket.review_note
 }

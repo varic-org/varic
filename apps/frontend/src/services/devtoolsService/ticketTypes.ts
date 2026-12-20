@@ -38,8 +38,9 @@ export interface TicketRow {
   stream_id?: number | null
   /** Whether the latest finished run's work reached its branch/PR. 'failed' = the work is
    *  done and committed but was NOT delivered (push rejected); `delivery_note` is the
-   *  server's reason sentence. Absent on a backend that does not report delivery. */
-  delivery_state?: '' | 'delivered' | 'failed'
+   *  server's reason sentence. 'pending' = committed, and its run has not pushed yet.
+   *  Absent on a backend that does not report delivery. */
+  delivery_state?: '' | 'pending' | 'delivered' | 'failed'
   delivery_note?: string
   /** Why GitHub refused (`delivery_state === 'failed'` only; ''/absent = a legacy job). The
    *  board picks its one primary action from this and never reads `delivery_server_text`. */

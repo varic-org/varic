@@ -56,7 +56,8 @@ class TicketRow(Schema):
     built_from_revision: int | None = None
     # From the ticket's latest finished run (`devtools/api/delivery.py`); additive/defaulted.
     # 'failed' = the work is done and committed but its push or pull request was refused,
-    # with the reason in `delivery_note`; 'delivered' = it is on GitHub; '' = nothing to say
+    # with the reason in `delivery_note`; 'delivered' = it is on GitHub; 'pending' = the work
+    # is committed and its run is still going, the push comes when it ends; '' = nothing to say
     # (never ran, failed before delivery, or a project that delivers nowhere).
     delivery_state: str = ''
     delivery_note: str = ''

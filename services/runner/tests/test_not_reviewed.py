@@ -85,6 +85,14 @@ class ReviewThatCouldNotRunTest(_Chain):
         self.assertEqual(self._done()['review_note'], '')
         self.assertEqual(shared.review_notes, {})
 
+    def test_a_review_that_went_silent_says_that(self):
+        said = 'No progress for 15 minutes: the pi CLI printed nothing in that time.'
+        exc = review_gate.ReviewUnavailable('bughunter review errored')
+        exc.__cause__ = supervise.RunInterrupted(supervise.STALLED, said)
+        shared, _ = self._run(_bughunter_review=mock.Mock(side_effect=exc))
+        self.assertEqual(shared.done_ids, ['T-1'])
+        self.assertEqual(self._done()['review_note'], said)
+
     def test_a_review_that_timed_out_says_that(self):
         exc = review_gate.ReviewUnavailable('bughunter review timed out on T-1')
         exc.__cause__ = main.subprocess.TimeoutExpired('claude', 180)

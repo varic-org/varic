@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Box } from '@chakra-ui/react'
 import type { BoxProps } from '@chakra-ui/react'
 import { Decoration, Diff, Hunk, markEdits, parseDiff, tokenize } from 'react-diff-view'
+import { withFileHeader } from './filePatch'
 import { Text } from './Text'
 
 /*
@@ -122,7 +123,7 @@ export function DiffPane({
   // throws rather than returning empty, and a thrown render takes the page with it.
   const file = useMemo(() => {
     try {
-      return parseDiff(patch)[0]
+      return parseDiff(withFileHeader(patch))[0]
     } catch {
       return undefined
     }

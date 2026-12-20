@@ -7,7 +7,7 @@ import TypeBadge from '../TypeBadge'
 import StatusBadge from '../StatusBadge'
 import EditTicketModal from './EditTicketModal'
 import { prLabel } from '../WorkflowsTab/nodeLogFormat'
-import { canStop, deliveryFailed, notReviewed, stopState } from './utils'
+import { canStop, deliveryFailed, notReviewed, stopState, whereTheWorkIs } from './utils'
 import { DeliveryFailureSection } from './DeliveryFailureSection'
 import type { DeliveryContext } from './deliveryFailure'
 
@@ -213,7 +213,7 @@ export function SidePanel({
                 {ticket.review_note}
               </Text>
               <Text fontFamily="body" fontSize="11px" color={colors.muted} lineHeight="1.5" mt="6px">
-                The work was delivered as it is. Nothing checked it after it was written.
+                {whereTheWorkIs(ticket)} No agent reviewed it.
               </Text>
             </Box>
           )}

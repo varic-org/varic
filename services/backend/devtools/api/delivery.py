@@ -76,15 +76,17 @@ def _undelivered(job) -> bool:
 
 
 def run_facts(tickets) -> dict:
-    """`{ticket id: Facts}` from each ticket's latest finished job, for a whole board in four
+    """`{ticket id: Facts}` from each ticket's latest job, for a whole board in four
     queries.
 
     A delivery failure is over once a LATER job on the same workstream finished: that run
     pushed the same branch, with this ticket's commits on it."""
     by_id = {t.id: t for t in tickets}
     latest = {}
+    running = set()
     jobs = RunJob.objects.filter(
-        ticket_id__in=by_id, status__in=(RunJob.Status.DONE, RunJob.Status.FAILED)
+        ticket_id__in=by_id,
+        status__in=(RunJob.Status.RUNNING, RunJob.Status.DONE, RunJob.Status.FAILED),
     ).order_by('id')
     for job in jobs.values(
         'id',
@@ -98,7 +100,10 @@ def run_facts(tickets) -> dict:
         'delivery_server_text',
         'delivery_tried_name',
     ):
-        latest[job['ticket_id']] = job
+        if job['status'] == RunJob.Status.RUNNING:
+            running.add(job['ticket_id'])
+        else:
+            latest[job['ticket_id']] = job
     streams = {by_id[tid].stream_id for tid, job in latest.items() if _undelivered(job)}
     streams.discard(None)
     delivered_since = dict(
@@ -142,6 +147,10 @@ def run_facts(tickets) -> dict:
             on_plan[ticket.project_id, vendor] = _on_plan(ticket.project, vendor)
         plan = on_plan[ticket.project_id, vendor]
         facts[tid] = Facts(state, note, 'plan' if plan else 'spend', **failure)
+    for tid in running:
+        # Committed, and its run has not pushed yet: whatever an earlier run said is over.
+        if by_id[tid].status == 'done':
+            facts[tid] = Facts('pending', cost_basis=facts.get(tid, Facts()).cost_basis)
     return facts
 
 

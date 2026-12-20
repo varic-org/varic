@@ -335,18 +335,11 @@ def _architect_review(
             cwd=cwd,
             creds=creds,
             full_tools=True,
-            timeout=main._own_server_mod.call_timeout(model, 180),
             effort=effort,
         )
-    except subprocess.TimeoutExpired as exc:
-        # NOT `return []`: an empty list is the reviewer saying it found nothing, and a
-        # stage that never answered must not be able to spell that (review_gate's
-        # ReviewUnavailable). The caller still proceeds — advisory is advisory — but the
-        # run now knows it was UNVERIFIED, which is what the lesson credit turns on.
-        raise review_gate.ReviewUnavailable(
-            f'architect review timed out on {ticket.get("id", "?")}'
-        ) from exc
     except Exception as exc:
+        # NOT `return []`: an empty list is the reviewer saying it found nothing, and a
+        # stage that never answered must not be able to spell that.
         raise review_gate.ReviewUnavailable(f'architect review errored: {exc!r}') from exc
     return review_gate.review_issues(res, model)
 
@@ -433,17 +426,10 @@ def _bughunter_review(
             cwd=cwd,
             creds=creds,
             full_tools=True,
-            timeout=main._own_server_mod.call_timeout(model, 180),
             effort=effort,
         )
-    except subprocess.TimeoutExpired as exc:
-        # NOT `return []`: an empty list is the reviewer saying it found nothing, and a
-        # stage that never answered must not be able to spell that (review_gate's
-        # ReviewUnavailable). The caller still proceeds — advisory is advisory — but the
-        # run now knows it was UNVERIFIED, which is what the lesson credit turns on.
-        raise review_gate.ReviewUnavailable(
-            f'bughunter review timed out on {ticket.get("id", "?")}'
-        ) from exc
     except Exception as exc:
+        # NOT `return []`: an empty list is the reviewer saying it found nothing, and a
+        # stage that never answered must not be able to spell that.
         raise review_gate.ReviewUnavailable(f'bughunter review errored: {exc!r}') from exc
     return review_gate.review_issues(res, model)
