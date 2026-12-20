@@ -68,8 +68,11 @@ test.describe('Agents manage', () => {
       await expect(page.getByRole('button', { name: 'Save and start' })).toBeVisible()
       await expect(railAgent(page, name)).toHaveCount(1)
       await expect(railAgent(page, taken)).toHaveCount(0)
-      // Nothing was saved to it, so Cancel takes the new agent back.
+      // It was typed in, so Cancel asks first; Discard deletes the new agent.
       await page.getByRole('button', { name: 'Cancel' }).click()
+      const ask = page.getByRole('dialog').filter({ hasText: 'Discard this new agent?' })
+      await ask.getByRole('button', { name: 'Discard', exact: true }).click()
+      await expect(ask).toHaveCount(0)
       await expect(railAgent(page, 'Untitled agent')).toHaveCount(0, { timeout: 15_000 })
     },
   )

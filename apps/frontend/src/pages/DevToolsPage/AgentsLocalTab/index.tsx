@@ -50,10 +50,15 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   const [triggerAgent, setTriggerAgent] = useState<LocalAgent | null>(null)
   const [triggerRows, setTriggerRows] = useState<AgentTrigger[] | null>(null)
   const [failedTriggers, setFailedTriggers] = useState(new Set<number>())
+  const shownWorkspace = useRef(workspaceId)
+  shownWorkspace.current = workspaceId
   const refreshTriggers = useCallback(async () => {
-    try { const [rows, fires] = await Promise.all([agentsTriggerService.list(workspaceId), agentsTriggerService.fires(workspaceId)]); setTriggerRows(rows); setFailedTriggers(latestFailures(fires)) }
-    catch { }
-  }, [])
+    try {
+      const [rows, fires] = await Promise.all([agentsTriggerService.list(workspaceId), agentsTriggerService.fires(workspaceId)])
+      if (shownWorkspace.current !== workspaceId) return
+      setTriggerRows(rows); setFailedTriggers(latestFailures(fires))
+    } catch { }
+  }, [workspaceId])
   useEffect(() => { void refreshTriggers(); const timer = window.setInterval(() => void refreshTriggers(), 5000); return () => window.clearInterval(timer) }, [refreshTriggers])
   const [triggerId, setTriggerId] = useState<number | 'new' | null>(null)
   const [focusTurn, setFocusTurn] = useState<number>()

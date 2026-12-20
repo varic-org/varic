@@ -21,6 +21,61 @@ def jev(*sure):
         status_code=200, json=lambda: {'answers': {'yes': {'noul': next(answers)}}}))  # fmt: skip
 
 
+def workflow_on_mentions(project, active=True):
+    from agentbuilder.models import WorkflowDefinition
+
+    trigger = {'id': 't', 'type': 'trigger', 'config': {'cfg': {'trigger': 'slack.mention'}}}
+    return WorkflowDefinition.objects.create(project=project, owner=project.owner, name='Triage',
+                                             is_active=active, nodes=[trigger], edges=[])  # fmt: skip
+
+
+class NamedTests(SlackCase):
+    """A new mention in a channel where only a watch or a match listens."""
+
+    def named(self, otherwise='workflow', **event):
+        with (
+            mock.patch('agentbuilder.tasks.process_slack_mention') as workflow,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.said('mention', {'channel': 'C9', 'ts': '5.0', 'thread_ts': '5.0', 'user': 'U1',
+                                  'text': '<@UBOT> which service is down?',
+                                  'otherwise': otherwise, **event})  # fmt: skip
+        return workflow
+
+    def test_the_watching_agent_answers_in_the_thread(self):
+        from devtools import agents, agents_slack
+
+        self.trigger('watch', prompt='errors', quiet=True)
+        workflow_on_mentions(self.project, active=False)
+        self.named().assert_not_called()
+        turn = AgentTurn.objects.get()
+        self.assertIn('which service is down?', turn.prompt)
+        self.assertNotIn('NOTHING', turn.prompt)  # asked by name: it must answer
+        agents.settle(turn, AgentTurn.Status.DONE, final='Checkout.')
+        turn.refresh_from_db()
+        agents_slack.reply(turn)
+        self.assertEqual(self.posts, [('C9', 'Checkout.', '5.0')])
+
+    def test_so_does_one_listening_for_words_the_message_lacks(self):
+        self.trigger('match', words=['payments'])
+        self.named(otherwise='')  # this computer: no workflow lane
+        self.assertEqual(AgentTurn.objects.count(), 1)
+
+    def test_a_mention_trigger_and_an_active_workflow_come_first(self):
+        self.trigger('watch', prompt='errors')
+        workflow_on_mentions(self.project)
+        self.named().assert_called_once()
+        self.assertFalse(AgentTurn.objects.exists())
+        mention = self.trigger('mention')
+        self.named(ts='6.0', thread_ts='6.0').assert_not_called()
+        self.assertEqual(AgentTurn.objects.get().trigger_id, mention['id'])
+
+    def test_a_direct_message_is_not_a_channels(self):
+        self.trigger('watch', channel_id='*', prompt='errors')
+        self.named(otherwise='', channel='D1', dm=True)
+        self.assertFalse(AgentTurn.objects.exists())
+
+
 class WatchTests(SlackCase):
     def message(self, ts, text, thread_ts=None):
         from devtools.tasks import agent_slack_message
@@ -58,6 +113,7 @@ class WatchTests(SlackCase):
         from devtools.tasks import agent_slack_mention
 
         self.trigger('watch', prompt='errors')
+        workflow_on_mentions(self.project)
         with jev(0.9):
             self.message('1.0', 'payments failing')
         event = {'team_id': 'T1', 'channel': 'C9', 'ts': '2.0', 'thread_ts': '1.0', 'user': 'U1',

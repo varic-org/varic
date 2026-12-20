@@ -42,6 +42,7 @@ from .tasks_slack import (  # noqa: F401
     _say_once,
     _say_only_one_workflow_ran,
     _slack_images,
+    mention_workflows,
 )
 
 # How long a workflow may stay parked on a coding run before the reaper fails it
@@ -152,7 +153,6 @@ def process_slack_mention(event):
     Any channel the bot is in: inviting it is what grants access."""
     from devtools.agents_slack import project_for
 
-    from .api_workflow import _trigger_key
     from .models import WorkflowDefinition, WorkflowRun
     from .slack import SlackClient, SlackError
     from .slack_issue import thread_issue
@@ -253,16 +253,9 @@ def process_slack_mention(event):
     # Of the workflows a person built on slack.mention, a USER workflow wins, then lowest id
     # (stable, immune to a shared `created_at` microsecond). Never the queryset's default
     # `-created_at`: `ensure_default_workflows` ran three lines up, so newest-first would
-    # decide this on materialization order. The DEPRECATED "varic in Slack" seed (2026-12-11,
-    # superseded by the Slack helper agent) never claims.
-    from .default_workflows import is_deprecated_seed
-
+    # decide this on materialization order.
     claimants = sorted(
-        (
-            d
-            for d in WorkflowDefinition.objects.filter(is_active=True, project=project)
-            if _trigger_key(d) == 'slack.mention' and not is_deprecated_seed(d)
-        ),
+        mention_workflows(project),
         key=lambda d: (d.kind != WorkflowDefinition.Kind.USER, d.id),
     )
     if not claimants:

@@ -35,6 +35,32 @@ test('while agents and triggers load, the rail does not say there are no trigger
   tab.unmount()
 })
 
+test('the page reads the triggers of the workspace it shows, and drops another workspace\'s late answer', async () => {
+  let workspace = { id: 1 }
+  const reads = [], fires = [], late = []
+  const { default: AgentsLocalTab } = await load(`${DIR}index.tsx`, {
+    ...teamModules(),
+    '../../../hooks/useActiveWorkspaceId': { useActiveWorkspace: () => workspace },
+    '../../../services/agentsLocalService': { agentsLocalService: { listAgents: async () => [], health: never } },
+    '../../../services/agentsTriggerService': { agentsTriggerService: {
+      list: id => { reads.push(id); return new Promise(done => late.push(done)) },
+      fires: async id => { fires.push(id); return [] },
+    } },
+  })
+  const h = mount(AgentsLocalTab, { projectId: 0 })
+  try {
+    await h.settle()
+    workspace = { id: 2 }
+    h.render()
+    await h.settle()
+    assert.deepEqual([reads, fires], [[1, 2], [1, 2]])
+    const trigger = id => ({ id, agent_id: id, kind: 'webhook', enabled: true, config: {} })
+    late[1]([trigger(20)]); await h.settle()
+    late[0]([trigger(10)]); await h.settle()
+    assert.deepEqual(all(h.tree, 'Home')[0].props.triggers.map(t => t.id), [20])
+  } finally { h.unmount() }
+})
+
 test('a chat nobody typed says what started it', async () => {
   const { startedBy } = await load(`${DIR}threadParts.tsx`)
   const daily = { id: 6, kind: 'schedule', enabled: true, config: { days: [], time: '09:00' } }

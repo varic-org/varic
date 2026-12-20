@@ -164,18 +164,25 @@ def resolve(event) -> inbox.Addressed:
         named = agents_slack_apps.names_bot(conn, body)
         to = (named and on_mention(conn, body)) or on_message(conn, body)
     else:
-        to = (on_mention if event.payload.get('kind') == 'mention' else on_message)(conn, body)
+        mention = event.payload.get('kind') == 'mention'
+        to = on_mention(conn, body, bool(then)) if mention else on_message(conn, body)
     if to is None:
         raise inbox.Drop('No agent takes this message.', then)
     return to
 
 
-def on_mention(conn, event) -> inbox.Addressed | None:
-    """An @mention: the agent whose trigger owns the channel, or whose thread it is."""
+def on_mention(conn, event, workflow=False) -> inbox.Addressed | None:
+    """An @mention: the agent whose trigger owns the channel, or whose thread it is; else, unless a
+    Slack workflow takes it (`workflow`: this door has that lane), one listening to the channel."""
+    from agentbuilder.tasks_slack import mention_workflows
+
     event = {**event, 'text': plain(event.get('text'))}
     found = _triggers(conn, event.get('channel') or '', ['mention', 'router'])
     if to := _to_thread_agent(conn, event, found):
         return to
+    person = not event.get('app') and not event.get('dm')
+    if not found and person and not (workflow and mention_workflows(project_for(conn))):
+        found = _triggers(conn, event.get('channel') or '', ['watch', 'match'])
     if not found:
         return None
     t = winner(found)

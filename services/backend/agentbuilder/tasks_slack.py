@@ -176,6 +176,17 @@ def _resolve_slack_connection(team_id, channel):
     return conns[0] if len(conns) == 1 else None
 
 
+def mention_workflows(project) -> list:
+    """The active workflows of `project` (None: none) that start on a Slack mention. The
+    deprecated "varic in Slack" seed, superseded by the Slack helper agent, never does."""
+    from .api_workflow import _trigger_key
+    from .default_workflows import is_deprecated_seed
+    from .models import WorkflowDefinition
+
+    active = WorkflowDefinition.objects.filter(is_active=True, project=project) if project else []
+    return [d for d in active if _trigger_key(d) == 'slack.mention' and not is_deprecated_seed(d)]
+
+
 #: A week, not the dedup default of an hour. The unit here is the CHANNEL, not the retry
 #: window: two mentions a day apart in one channel are the same question, and being told
 #: twice reads as a bot that is not listening.
