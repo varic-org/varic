@@ -6,6 +6,7 @@ import { Button, Flex, Textarea } from '@varic/ui'
 import { SendHorizontal } from '@varic/ui/icons'
 import { ModelPicker } from '../../../../components/ModelPicker'
 import { UNTESTED } from '../../../../components/ModelPicker/catalog'
+import { splitTyped, typedModelId } from '../../../../components/ModelPicker/typedId'
 import { devtoolsService } from '../../../../services'
 import type { LocalAgent } from '../../../../services/agentsLocalTypes'
 import { useAgentModelPicker } from '../agentModels'
@@ -25,8 +26,10 @@ export function Composer({ chat, agent, placeholder, inputRef }: ComposerProps) 
   const { pick } = chat.model
   const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null,
     value: pick, disabled: chat.busy, onChange: p => chat.setModel({ pick: p, id: idOf(p.provider, p.model) }) })
+  // The id the server knows it by. A gateway's or a typed model has no row: its provider goes with it.
   const idOf = (provider: string, model: string) =>
-    picker.models.find(m => m.provider === provider && (m.id === model || m.id === `${provider}/${model}`))?.id ?? model
+    picker.models.find(m => m.provider === provider && (m.id === model || m.id === `${provider}/${model}`))?.id
+      ?? (provider && model ? typedModelId(provider, model) : model)
   useEffect(() => {
     let live = true
     devtoolsService.listHarnesses(agent.project_id, agent.workspace_id ?? null)
@@ -35,14 +38,25 @@ export function Composer({ chat, agent, placeholder, inputRef }: ComposerProps) 
   }, [agent.project_id, agent.workspace_id])
   const rows = picker.models
   useEffect(() => {
-    if (pick.model || fallback === null || !rows.length) return
+    if (!rows.length) return
+    if (pick.model) {
+      const id = idOf(pick.provider, pick.model)
+      if (id !== chat.model.id) chat.setModel({ pick, id })
+      return
+    }
+    if (fallback === null) return
     const ready = (p: string) => !picker.connectedProviders || picker.connectedProviders.includes(p)
-    const row = rows.find(m => m.id === fallback && ready(m.provider))
-      ?? rows.find(m => ready(m.provider) && !m.capabilities.includes(UNTESTED))
+    const set = rows.find(m => m.id === fallback && ready(m.provider))
+    const typed = set ? null : splitTyped(fallback)
+    if (typed && ready(typed.provider)) {
+      chat.setModel({ pick: { provider: typed.provider, model: typed.id, effort: '' }, id: fallback })
+      return
+    }
+    const row = set ?? rows.find(m => ready(m.provider) && !m.capabilities.includes(UNTESTED))
     if (!row) return
     const own = row.id.startsWith(`${row.provider}/`) ? row.id.slice(row.provider.length + 1) : row.id
     chat.setModel({ pick: { provider: row.provider, model: own, effort: '' }, id: row.id })
-  }, [pick.model, fallback, rows, picker.connectedProviders])
+  }, [pick.provider, pick.model, chat.model.id, fallback, rows, picker.connectedProviders])
   const send = () => {
     if (chat.busy || !text.trim()) return
     chat.send(text.trim())

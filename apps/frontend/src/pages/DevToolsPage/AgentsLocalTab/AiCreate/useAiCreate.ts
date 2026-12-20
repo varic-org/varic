@@ -101,10 +101,13 @@ export function useAiCreate({ agent, triggers, form, onSaved, onTriggersChanged,
     finally { setBusy(false) }
   }, [agent, triggers, model.id, form])
 
-  /** `shown`: how it reads in the chat (an answer's labels); `hidden`: not drawn at all. */
+  /** `shown`: how it reads in the chat (an answer's labels); `hidden`: not drawn at all. The last
+   *  message sent again before it got a reply is asked again, not added twice. */
   const send = useCallback((text: string, shown = text, hidden = false) => {
     if (busy || !text.trim()) return
-    const list: AiMessage[] = [...live.current, { role: 'user', text, shown, hidden }]
+    const last = live.current[live.current.length - 1]
+    const list: AiMessage[] = last?.role === 'user' && last.text === text ? live.current
+      : [...live.current, { role: 'user', text, shown, hidden }]
     live.current = list
     setMessages(list)
     void ask(list)
