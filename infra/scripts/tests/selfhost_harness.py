@@ -37,6 +37,7 @@ case "$*" in
   *ON_ERROR_STOP*) cat >"$STUB_LOG.psql" ;;
   *"-C /app -xzf -"*) cat >"$STUB_LOG.volumes" ;;
   *"manage.py migrate"*) exit "${MIGRATE_RC:-0}" ;;
+  *execution_mode*) printf '%b' "${LOCAL_PROJECTS:-}"; exit "${LOCAL_RC:-0}" ;;
   *pg_database_size*) echo "${DB_BYTES:-1048576}" ;;
   *"--entrypoint du"*) printf '1\t/app/joblogs\n%s\ttotal\n' "${VOL_KB:-1024}" ;;
   *pg_dump*) echo '-- dump' ;;

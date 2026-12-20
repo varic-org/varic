@@ -208,8 +208,30 @@ EOF
   systemctl enable --now varic-backup.timer
 }
 
+# This release has no per-project local/cloud mark: a project still marked `local` would become a
+# cloud one, its agents running on the team's worker with the team's key. Only the operator can
+# say those may go, so the update stops and lists them. to_jsonb reads a database that no longer
+# has the column as "none"; to_json escapes whatever a name holds before it reaches a terminal.
+local_projects_check() {
+  local rows
+  # shellcheck disable=SC2016  # expanded by the container's shell
+  rows="$(dc exec -T db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1"' sh \
+    "select '    #' || p.id || ' ' || to_json(p.name) || ', workspace ' || coalesce(to_json(w.name)::text, 'none') from devtools_project p left join devtools_workspace w on w.id = p.workspace_id where to_jsonb(p)->>'execution_mode' = 'local' order by p.id" </dev/null)" \
+    || die "could not check the database for projects marked local (above). Nothing was changed. Start the server (sudo varic start), then update again."
+  [ -n "$rows" ] || return 0
+  die "not updated: this server has $(printf '%s\n' "$rows" | grep -c .) project(s) marked local (made in the desktop app to run on someone's own computer):
+$rows
+  $(version_of .) would turn them into cloud projects: their agents could run on this server's workers and spend the team's AI key.
+  Nothing was changed: $(version_of "$UPD_OLD") is still running.
+  To update, delete them with their tickets, runs, chats and agents (code on computers and on GitHub is not touched):
+    sudo varic backup
+    cd $OPT/current
+    sudo docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T backend python manage.py shell -c \"from devtools.models import Project; print(Project.objects.filter(execution_mode='local').delete())\"
+  Then update again."
+}
+
 # Update to THIS release from `current` (R448's order): the images are already here (install.sh
-# pulled or loaded them) → nginx -t → stop the app → backup → migrate → up → health → workers. A failure
+# pulled or loaded them) → no local projects → nginx -t → stop the app → backup → migrate → up → health → workers. A failure
 # from the stop on rolls back to `current` and, once migrate ran, restores this update's own
 # backup. `current`/`previous` move only after the new release is healthy. `.update-backup`
 # records "<version it came from> <backup>": only a rollback to exactly that version restores it.
@@ -223,6 +245,7 @@ apply_release() {
   UPD_BACKUP="$VARIC_BACKUP_DIR/$ts.tar.gz"
   UPD_STAGE=built
   say "update $(version_of "$UPD_OLD") → $(version_of .)"
+  local_projects_check
   trap release_exit EXIT
   UPD_STEP='private allowlist'
   reach_check

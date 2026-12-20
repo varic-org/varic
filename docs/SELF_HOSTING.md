@@ -323,6 +323,9 @@ anything, stops the app (nginx, db and redis stay up) and takes a backup into
 Only then do `current` and `previous` move. On the same version it only makes sure the stack
 is up.
 
+Updating a 1.x server to 2.0.0 or later stops first, changing nothing, while the server still
+has projects marked `local`; it lists them and prints the commands that delete them.
+
 **It rolls back on its own**, from the old release directory: a failed nginx check changes
 nothing; a failure after the stop starts the old containers again, and once migrate has run it
 restores this update's own backup first. `current` never moved, so the old release is what
@@ -456,6 +459,7 @@ Run these as root from `/opt/varic/current` (or the clone). `dc` below is
 | `ports 80/443 are taken` | Another web server is running. Stop it; varic's nginx needs both ports. |
 | `DNS: <domain> does not resolve` | No A record yet. Add it, or pass `--skip-dns-check` (certbot still needs it). |
 | `not enough disk for a backup` | Free space, or delete old `backups/*.tar.gz`. `update` backs up first, so it stops too. |
+| `not updated: this server has N project(s) marked local` | Projects made in the 1.x desktop app to run on someone's own computer. 2.0.0 would run them on this server, with the team's AI key. Check the list, run the commands it prints, then update again. |
 | `an extras site would be dropped (above: WARNING skipped)` | A block in `VARIC_NGINX_EXTRAS` names a certificate that does not exist. Issue it, or `sudo VARIC_ALLOW_SKIPPED_EXTRAS=1 varic update` to serve without that site. (Unset extras: never happens.) |
 | Chat hands back an `.html` file instead of a PDF, or `the render sidecar did not pass` | The `renderer` container is down or cannot start Chromium. `dc ps renderer`, `dc logs renderer` (a `self-test failed: ...` line names the cause), then `dc up -d renderer` and `sudo bash infra/scripts/renderer_smoke.sh`. Nothing else is affected. |
 | `postgres did not become ready` | `dc logs db`. Usually disk full or a damaged volume. |

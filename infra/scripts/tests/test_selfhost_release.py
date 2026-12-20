@@ -64,6 +64,29 @@ class Release(base.Release):
         self.assertNotIn('stop backend', log)
         self.assertEqual(self.link('current'), self.old)
 
+    def test_update_stops_before_touching_anything_while_local_projects_exist(self):
+        self.installed()
+        rows = '    #7 "Shop", workspace "Acme"\\n    #9 "Blog", workspace none\\n'
+        r = self.run_in(self.new, 'apply_release', LOCAL_PROJECTS=rows)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('this server has 2 project(s) marked local', r.stderr)
+        self.assertIn('#7 "Shop", workspace "Acme"', r.stderr)
+        self.assertIn("filter(execution_mode='local').delete()", r.stderr)
+        self.assertIn('0.3.0 is still running', r.stderr)
+        self.assertNotIn('Rolling back', r.stderr)
+        log = '\n'.join(self.lines())
+        for touched in ('stop backend', 'pg_dump', 'manage.py migrate', 'up -d'):
+            self.assertNotIn(touched, log)
+        self.assertEqual(self.link('current'), self.old)
+
+    def test_update_stops_when_it_cannot_look_for_local_projects(self):
+        self.installed()
+        r = self.run_in(self.new, 'apply_release', LOCAL_RC='1')
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('could not check the database', r.stderr)
+        self.assertNotIn('stop backend', '\n'.join(self.lines()))
+        self.assertEqual(self.link('current'), self.old)
+
     def test_r679_unhealthy_update_rolls_back_in_the_old_release_with_its_backup(self):
         self.installed()
         r = self.run_in(self.new, 'apply_release', CURL_FAIL='2')

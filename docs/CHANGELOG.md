@@ -17,7 +17,8 @@ Fixed, Removed, Security.
 
 **2.0.0. Before you update a server:** count and delete its projects marked to run on a
 computer (`docs/RUNNER_SETUP.md`, "Before a server takes 2.0.0"). After the update they can
-no longer be told from team projects, and their agents would spend the team's key. Update the
+no longer be told from team projects, and their agents would spend the team's key. `varic
+update` lists them and stops, changing nothing, until they are deleted. Update the
 server before the desktop app: a 1.x app cannot open a 2.0.0 server.
 
 ### Changed
