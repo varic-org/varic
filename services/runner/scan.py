@@ -24,6 +24,7 @@ import requests
 # a flat `import main`, or `__main__`. main.py registers all three up front. Same argument
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
+_gitfetch = main._seam_module('gitfetch')
 
 
 # ─── Codebase-rulebook scan (M2) ─────────────────────────────────────────────
@@ -141,7 +142,7 @@ def _git(*args: str) -> str:
     ).stdout.strip()
 
 
-def _scan_baseline(default_branch: str) -> str:
+def _scan_baseline(default_branch: str, github_token: str = '') -> str:
     """Settle what the scan reads and return the revision to report for it.
 
     A clone the runner owns is brought to the default branch's HEAD. Under VARIC_LOCAL_REPO
@@ -159,8 +160,8 @@ def _scan_baseline(default_branch: str) -> str:
             # 58: the suffix still fits the backend's 64-char column on a sha256 repo.
             return f'{head[:58]}-dirty'
         return head
+    _gitfetch.fetch(default_branch, token=github_token, cwd=main.REPO_ROOT)
     for args in (
-        ('fetch', 'origin', default_branch),
         ('checkout', default_branch),
         ('merge', '--ff-only', f'origin/{default_branch}'),
     ):
@@ -200,8 +201,6 @@ def _run_scan_cell(scan_data: dict, token: str, base_url: str, headers: dict) ->
     )
     hb.start()
     try:
-        head_commit = _scan_baseline(default_branch)
-
         env = {
             **os.environ,
             'NO_COLOR': '1',
@@ -219,6 +218,7 @@ def _run_scan_cell(scan_data: dict, token: str, base_url: str, headers: dict) ->
             main._post_scan_result(base_url, headers, scan_id, ok=False, error=str(exc)[:500])
             return
         main.apply_claude_auth(env, creds)
+        head_commit = _scan_baseline(default_branch, (creds or {}).get('github_token') or '')
         # The scan reads the WHOLE repo, and until now it was the one stage whose
         # model nobody could choose — hardcoded SONNET, straight to the Claude
         # adapter, bypassing the catalog entirely. So a project connected only to

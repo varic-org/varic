@@ -289,7 +289,9 @@ def _run_merge_op_cell(data: dict, token: str, base_url: str, headers: dict) -> 
             main._post_merge_op_result(base_url, headers, stream_id, op, ship)
             return
         # sync: rebase onto the target branch in a dedicated worktree, resolve, build/test
-        target = main._resolve_default_target(clone_dir, default_branch)
+        target = main._resolve_default_target(
+            clone_dir, default_branch, (creds or {}).get('github_token') or ''
+        )
         # FB-3 Sync guard: never rebase onto a missing/absent target. A non-default target branch
         # (X) can be deleted or never pushed to the remote; fail loud instead of silently rebasing
         # onto nothing or a stale ref. (`default_branch` here is the stream's resolved target.)

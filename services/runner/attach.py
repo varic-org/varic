@@ -21,6 +21,7 @@ import shutil
 import sys
 
 main = sys.modules['runner.main']
+_gitfetch = main._seam_module('gitfetch')
 
 # git's two spellings (2.42 changed the wording) of "another worktree has this branch".
 _HELD = re.compile(r"'([^']+)' is already (?:used by worktree|checked out) at '([^']+)'")
@@ -155,6 +156,7 @@ def attach_worktree(
     is_local_delivery: bool,
     fork_base: str,
     cred_default_branch: str,
+    github_token: str = '',
 ) -> tuple[object, object]:
     """Return (worktree_result, attach_refusal). Every argument was a local of _run_cell."""
     # FB-27/FB-30 refusal message: set when we will not touch the user's branch. Short-circuits
@@ -164,7 +166,7 @@ def attach_worktree(
 
     if user_owned_branch:
         worktree_result, attach_refusal = main._attach_user_branch_worktree(
-            branch, worktree_path, is_local_delivery
+            branch, worktree_path, is_local_delivery, github_token=github_token
         )
     elif use_base_branch and is_local_delivery:
         # Local mode: no origin to fetch. Resolve the base from LOCAL refs BY NAME — never the
@@ -204,13 +206,13 @@ def attach_worktree(
     elif use_base_branch:
         # Reuse the accumulating base branch across dependency levels. Prefer the remote
         # copy (survives runner restarts); create off origin/{fork_base} on the first claim.
-        main._git(['fetch', 'origin', branch], check=False)
+        _gitfetch.fetch(branch, token=github_token)
         if main._git(['rev-parse', '--verify', f'origin/{branch}'], check=False).returncode == 0:
             worktree_result = main._git(
                 ['worktree', 'add', '-B', branch, worktree_path, f'origin/{branch}'], check=False
             )
         else:
-            main._git(['fetch', 'origin', fork_base], check=False)
+            _gitfetch.fetch(fork_base, token=github_token)
             base_ref = f'origin/{fork_base}'
             base_point = (
                 base_ref

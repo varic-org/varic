@@ -3407,8 +3407,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     # `prune` only DEREGISTERS worktrees whose directory vanished. It cannot remove a
     # directory git never knew about — and that is the state that wedges a job forever:
     # `git worktree add` refuses ("already exists"), the job fails `infra`, the ticket is
-    # blocked, and every retry hits the identical directory. Seen live 2026-08-16: a
-    # /tmp/varic-worktree-7 husk left on Aug 9 blocked job 7 a week later, because the
+    # blocked, and every retry hits the identical directory, because the
     # path is keyed on a job id that comes round again.
     #
     # So a path git does not list as a worktree is debris: cleared. Never a REGISTERED one
@@ -3449,6 +3448,7 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
         is_local_delivery=is_local_delivery,
         fork_base=fork_base,
         cred_default_branch=cred_default_branch,
+        github_token=cred_github_token,
     )
     if worktree_result.returncode != 0:
         print(

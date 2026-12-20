@@ -20,6 +20,7 @@ import sys
 # a flat `import main`, or `__main__`. main.py registers all three up front. Same argument
 # as `main._seam_module`: two copies would be two namespaces with two sets of state.
 main = sys.modules['runner.main']
+_gitfetch = main._seam_module('gitfetch')
 
 
 # ─── Streams merge-op lifecycle (Sprint 2) ────────────────────────────────────
@@ -60,15 +61,11 @@ def _branch_checked_out(clone_dir: str, branch: str) -> bool:
     return f'branch refs/heads/{branch}' in out
 
 
-def _resolve_default_target(clone_dir: str, default_branch: str) -> str:
+def _resolve_default_target(clone_dir: str, default_branch: str, github_token: str = '') -> str:
     """The ref a stream rebases onto / ships into. Cloud: origin/<default> (fetched fresh).
     Local: the local refs/heads/<default> (no origin)."""
     if not main.LOCAL_REPO:
-        subprocess.run(
-            ['git', '-C', clone_dir, 'fetch', 'origin', default_branch],
-            capture_output=True,
-            text=True,
-        )
+        _gitfetch.fetch(default_branch, token=github_token, cwd=clone_dir)
         if (
             subprocess.run(
                 ['git', '-C', clone_dir, 'rev-parse', '--verify', f'origin/{default_branch}'],
@@ -375,7 +372,11 @@ def _shipped_here(g, branch: str) -> dict:
 
 
 def _attach_user_branch_worktree(
-    branch: str, worktree_path: str, is_local_delivery: bool, cwd: str | None = None
+    branch: str,
+    worktree_path: str,
+    is_local_delivery: bool,
+    cwd: str | None = None,
+    github_token: str = '',
 ):
     """FB-27/FB-30: put a worktree on a branch the USER owns. Returns
     (CompletedProcess, refusal_message_or_None).
@@ -420,7 +421,7 @@ def _attach_user_branch_worktree(
 
     if not is_local_delivery:
         # Fast-forward-only refresh of the local ref. Non-ff → non-zero → deliberately ignored.
-        ff = g('fetch', 'origin', f'{branch}:{branch}')
+        ff = _gitfetch.fetch(f'{branch}:{branch}', token=github_token, cwd=cwd)
         if ff.returncode != 0:
             print(
                 f"[varic-runner] Note: could not fast-forward local '{branch}' from origin "
@@ -437,7 +438,7 @@ def _attach_user_branch_worktree(
         return g('worktree', 'add', worktree_path, branch), None
 
     if not is_local_delivery:
-        g('fetch', 'origin', branch)
+        _gitfetch.fetch(branch, token=github_token, cwd=cwd)
     if g('rev-parse', '--verify', f'origin/{branch}').returncode == 0:
         print(
             f"[varic-runner] Working on your branch '{branch}' from origin "
