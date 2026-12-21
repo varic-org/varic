@@ -17,13 +17,17 @@ export function reposOf<P extends RepoProject>(projects: P[], workspaceId: numbe
 
 export interface RepoCheck { projectId: number; repo: string; check: VaricOnGitHub | null }
 export interface RepoProblem { projectId: number; repo: string; text: string; install: boolean }
-export interface Standing { ok: boolean; summary: string; problems: RepoProblem[] }
+export interface Standing { ok: boolean; summary: string; problems: RepoProblem[]; noRepo: boolean }
+
+/** Said while no project of the workspace names a GitHub repository: the switch has nothing to act on yet. */
+export const NO_REPO = 'No project here uses GitHub yet. This applies once one does.'
 
 /** Where Varic stands across the workspace's repositories. A server without the App's key is one
  *  fact about the server, said once. `check` null = the question itself failed. */
 export function standing(checks: RepoCheck[]): Standing {
+  if (!checks.length) return { ok: false, summary: NO_REPO, problems: [], noRepo: true }
   const unset = checks.find(c => c.check?.state === 'not_configured')
-  if (unset) return { ok: false, summary: `${unset.check?.reason ?? ''} Your connected account is used.`, problems: [] }
+  if (unset) return { ok: false, summary: `${unset.check?.reason ?? ''} Your connected account is used.`, problems: [], noRepo: false }
   const problems = checks.filter(c => c.check?.state !== 'ready').map(c => ({
     projectId: c.projectId,
     repo: c.check?.repo || c.repo,
@@ -31,9 +35,9 @@ export function standing(checks: RepoCheck[]): Standing {
     install: c.check?.state === 'not_installed',
   }))
   const total = checks.length
-  if (!problems.length) return { ok: true, summary: total ? `Ready on ${total === 1 ? 'your repository' : `all ${total} repositories`}` : '', problems }
+  if (!problems.length) return { ok: true, summary: `Ready on ${total === 1 ? 'your repository' : `all ${total} repositories`}`, problems, noRepo: false }
   return {
-    ok: false, problems,
+    ok: false, problems, noRepo: false,
     summary: `${problems.length} of ${total} ${total === 1 ? 'repository' : 'repositories'} still ${problems.length === 1 ? 'uses' : 'use'} your connected account`,
   }
 }

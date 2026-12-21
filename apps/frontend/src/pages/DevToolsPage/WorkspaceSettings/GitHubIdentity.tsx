@@ -2,6 +2,7 @@
 // for every project, and the repositories where Varic cannot act yet. Saves on the switch.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Box, Button, Flex, HelpPopover, Switch, Text } from '@varic/ui'
 import { devtoolsService } from '../../../services'
 import type { GitHubIdentity as Identity } from '../../../services/devtoolsService/githubIdentityTypes'
@@ -74,6 +75,8 @@ export function GitHubIdentity({ workspaceId, readOnly }: { workspaceId: number;
   const [checking, setChecking] = useState(false)
   const latest = useRef(0)
   const on = saved === 'varic'
+  const [, setSearch] = useSearchParams()
+  const openGitHub = () => setSearch(p => { const n = new URLSearchParams(p); n.set('tab', 'integrations'); n.set('section', 'github'); return n })
 
   useEffect(() => {
     let active = true
@@ -147,9 +150,11 @@ export function GitHubIdentity({ workspaceId, readOnly }: { workspaceId: number;
         : now.summary && (
           <Box role="status" mt="12px" pt="10px" borderTop="1px solid" borderColor="border.subtle">
             <Flex align="center" gap="8px" minH="28px">
-              <Box w="8px" h="8px" borderRadius="full" flexShrink={0} bg={now.ok ? 'success.solid' : 'warning.solid'} />
+              <Box w="8px" h="8px" borderRadius="full" flexShrink={0} bg={now.ok ? 'success.solid' : now.noRepo ? 'fg.muted' : 'warning.solid'} />
               <Text textStyle="bodySmall" color="fg.default" flex="1">{now.summary}</Text>
-              {!now.ok && <Button variant="ghost" size="sm" onClick={() => ask()} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</Button>}
+              {now.noRepo
+                ? <Button variant="ghost" size="sm" onClick={openGitHub}>Connect GitHub</Button>
+                : !now.ok && <Button variant="ghost" size="sm" onClick={() => ask()} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</Button>}
             </Flex>
             <Box pl="16px">{now.problems.map(p => <ProblemRow key={p.repo} problem={p} onBack={askQuietly} />)}</Box>
           </Box>

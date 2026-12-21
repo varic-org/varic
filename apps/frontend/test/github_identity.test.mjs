@@ -46,9 +46,9 @@ test('only this workspace’s repositories are asked about, each once', () => {
 })
 
 test('everything ready is one line, and no repositories is none', () => {
-  assert.deepEqual(standing([check('ready')]), { ok: true, summary: 'Ready on your repository', problems: [] })
+  assert.deepEqual(standing([check('ready')]), { ok: true, summary: 'Ready on your repository', problems: [], noRepo: false })
   assert.equal(standing([check('ready'), check('ready', 'acme/api')]).summary, 'Ready on all 2 repositories')
-  assert.equal(standing([]).summary, '')
+  assert.deepEqual(standing([]), { ok: false, summary: 'No project here uses GitHub yet. This applies once one does.', problems: [], noRepo: true })
 })
 
 test('only the repositories in the way are listed, and only a missing install offers Install', () => {
