@@ -59,6 +59,22 @@ test('macos: the app installs in place when it can, and nothing else runs', asyn
   assert.deepEqual(r.calls, [['in-place', '/c/varic-1.0.5-arm64.dmg']]);
 });
 
+test('macos: the disk-image fallback says to drag the app to Applications before it quits, even if the message fails', async () => {
+  for (const fails of [false, true]) {
+    const r = rig();
+    const explain = async () => { r.calls.push(['explain']); if (fails) throw new Error('no window'); };
+    const out = await installStaged({ staged: staged('/c/varic-1.0.5-arm64.dmg'), platform: 'macos-arm64', ...r, inPlace: async () => ({ ok: false, reason: 'translocated' }), explain });
+    assert.deepEqual(out, { ok: true, how: 'dmg' });
+    assert.deepEqual(r.calls, [['open', '/c/varic-1.0.5-arm64.dmg'], ['explain'], ['quit']]);
+  }
+});
+
+test('macos: the message names the app and the steps', () => {
+  const m = updates.dragToApplications('Varic UAT');
+  assert.equal(m.message, 'Drag Varic UAT to Applications to finish the update');
+  assert.match(m.detail, /drag Varic UAT onto Applications and choose Replace\. Then open Varic UAT from Applications\./);
+});
+
 test('macos: when in place is not possible (or throws), the verified disk image opens and the app quits', async () => {
   for (const inPlace of [async () => ({ ok: false, reason: 'runs from a disk image' }), async () => { throw new Error('boom'); }, undefined]) {
     const r = rig();

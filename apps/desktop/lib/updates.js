@@ -247,6 +247,23 @@ function notifyInstalling(ctx, version) {
   new ctx.Notification({ title: `Installing varic v${version}`, body: 'Checking and copying it takes about a minute.' }).show();
 }
 
+/** Shown when macOS could not swap the app in place and the disk image opened instead. */
+function dragToApplications(name) {
+  return {
+    type: 'info',
+    buttons: ['OK'],
+    message: `Drag ${name} to Applications to finish the update`,
+    detail: `In the window that opened, drag ${name} onto Applications and choose Replace. Then open ${name} from Applications. ${name} closes now so the copy can go through.`,
+  };
+}
+
+function explainDragToApplications(ctx) {
+  if (!ctx.dialog) return undefined;
+  const opts = dragToApplications(ctx.productName || 'Varic');
+  const win = ctx.getWin && ctx.getWin();
+  return win ? ctx.dialog.showMessageBox(win, opts) : ctx.dialog.showMessageBox(opts);
+}
+
 async function installNow(ctx, deps, quit) {
   const staged = ctx.shellCacheDir ? shellUpdate.readStagedUpdate({ cacheDir: ctx.shellCacheDir }) : null;
   const spawn = deps.spawn || childProcess.spawn;
@@ -269,6 +286,7 @@ async function installNow(ctx, deps, quit) {
       log: (line) => ctx.log({ stream: 'stderr', line }),
       onStart: () => notifyInstalling(ctx, staged.version),
     }),
+    explain: () => explainDragToApplications(ctx),
     log: (line) => ctx.log({ stream: 'stderr', line }),
   });
   ctx.log({ stream: r.ok ? 'stdout' : 'stderr', line: `shell-update: install ${r.ok ? 'started (' + r.how + ')' : 'not possible (' + r.reason + '), opening the download page'}` });
@@ -278,6 +296,7 @@ async function installNow(ctx, deps, quit) {
 
 module.exports = {
   installShellUpdate,
+  dragToApplications,
   dropInstalled,
   shellUpdateAvailable,
   uiUpdateStaged,

@@ -237,6 +237,7 @@ const ctx = hostctx.makeHostContext({
   voiceTokenOrigin: SERVER.defaultOrigin,
   packaged: app.isPackaged,
   appVersion: app.getVersion(),
+  productName: IDENTITY.productName,
   safeStorage, dialog, shell, session, Notification, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, nativeTheme,
   log: forwardLog, send, showWindow, quitApp,
   relaunchAs: (execPath) => app.relaunch({ execPath }),

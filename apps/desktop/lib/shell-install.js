@@ -9,13 +9,14 @@
 //   macos    the signed app in the verified .dmg replaces this one in place and reopens
 //            (lib/mac-install.js, injected as `inPlace`). When it cannot (run from the disk
 //            image, a folder it cannot write, another bundle id), the .dmg opens for the user to
-//            drag Varic to Applications, and the app quits so the copy is not refused.
+//            drag Varic to Applications, `explain` tells them so, and the app quits so the copy is
+//            not refused.
 // Anything that cannot install returns { ok: false, reason } and the caller opens the download
 // page instead: a press on Update always does something.
 const fs = require('fs');
 const path = require('path');
 
-function installStaged({ staged, platform, env = process.env, spawn, openPath, relaunch, quit, inPlace, log = () => {}, fsImpl = fs }) {
+function installStaged({ staged, platform, env = process.env, spawn, openPath, relaunch, quit, inPlace, explain, log = () => {}, fsImpl = fs }) {
   if (!staged || !staged.dmgPath) return { ok: false, reason: 'nothing downloaded yet' };
   const file = staged.dmgPath;
   try {
@@ -49,6 +50,8 @@ function installStaged({ staged, platform, env = process.env, spawn, openPath, r
         // openPath answers '' on success, else the error text.
         const err = await openPath(file);
         if (err) return { ok: false, reason: `could not open the disk image: ${err}` };
+        // The app is about to vanish with a Finder window behind it: say what finishes the update.
+        if (explain) await Promise.resolve().then(explain).catch(() => {});
         quit();
         return { ok: true, how: 'dmg' };
       })().catch((e) => ({ ok: false, reason: e && e.message ? e.message : 'install failed' }));
