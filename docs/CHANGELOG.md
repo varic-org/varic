@@ -15,6 +15,34 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 2.0.1 — 2026-12-21
+
+Pull requests opened as Varic, and Connect GitHub finishing in the desktop app
+
+**Before you update a server:** set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` for its
+GitHub App, or pull requests keep opening under the connected person's name.
+
+### Added
+- Varic can open pull requests and comment as its GitHub App. Each one names who asked for
+  the work. One switch in workspace settings turns this on for every project, and shows an
+  example of both choices.
+
+### Changed
+- Connect GitHub from the desktop app finishes in the app. The browser no longer asks you to
+  sign in to Varic after GitHub. Older apps keep the sign-in step.
+- The project's Reviews setting is gone. Whose name is on pull requests is chosen once, in
+  workspace settings.
+- Every Download Varic link goes to varic.ai/download. Installed apps get this without an update.
+
+### Fixed
+- Reviews and fix attempts are no longer stopped at 3 minutes on Gemini, OpenRouter or your
+  own server. A review that goes silent for 15 minutes is still ended.
+- The Changes view shows the lines changed on Cloud projects. It said there were none.
+- A finished ticket that was not reviewed says where the work is: pull request, branch only,
+  not delivered, or waiting for the run to finish.
+- Create via AI works on OpenRouter and on typed model names.
+- Workers fetch branches with the project's GitHub token, not their own login.
+
 ## 2.0.0 — 2026-12-20
 
 Local or Cloud chosen once per workspace, and agents created by chatting with AI
