@@ -2,6 +2,7 @@
 // while the server says the run is stopping, until the run ends.
 // Run: node --test apps/frontend/test/agents_stop_feedback.test.mjs
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { all, load, mount, text } from '../test-support/hook_runtime.mjs'
@@ -77,6 +78,10 @@ test('the run detail, the Now card and the chat pass the server’s stopping to 
     './useTurnSteps': steps, '../../../services/agentsLocalService': { onBox: () => false },
     '../../../components/ModelPicker/gateway': { modelIdLabel: m => m },
   })
+  // a chat's Stop is beside Send, in the composer: the turn itself draws none
   const block = t => stop(mount(TurnBlock, { agent, turn: t, onRetryWith() {}, onSettled() {}, onCancel() {}, onRetry() {}, onTrigger() {} }).tree)
-  assert.equal(block(turn({ stopping: true })).props.stopping, true)
+  assert.equal(block(turn({ stopping: true })), undefined)
+  const src = f => readFileSync(`${DIR}${f}`, 'utf8')
+  assert.match(src('ChatView.tsx'), /<TurnComposer[^>]*stopping=\{!!running\?\.stopping\}/s)
+  assert.match(src('TurnComposer.tsx'), /working && onStop && [^\n]*<StopButton composer stopping=\{stopping\} onStop=\{onStop\}/)
 })

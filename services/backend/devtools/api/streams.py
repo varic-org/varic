@@ -23,6 +23,7 @@ from .. import (
     local_changes,
     stream_diff,
     trackers,
+    workstream_chat,
 )
 from ..models import DevToolsConversation, DevToolsTicket, RunSession
 from ..schemas import (
@@ -68,9 +69,13 @@ def create_stream(request, payload: StreamCreate, project_id: int):
     name = (payload.name or '').strip()
     if not name:
         raise HttpError(400, 'Workstream name is required')
+    if payload.chat and (why := workstream_chat.refusal(project)):
+        raise HttpError(409, why)
     target_branch = api._normalize_target_branch(project, payload.target_branch)
     work_branch = api._normalize_work_branch(project, payload.work_branch, target_branch)
     key = issue_keys.clean_key(payload.issue_key) if (payload.issue_key or '').strip() else ''
+    if payload.chat and not key and not payload.create_issue and issue_keys.naming(project).require_issue_key:  # fmt: skip
+        raise HttpError(400, 'This workspace requires a ticket. Link one or create one.')
     # The tracker first, before any row: no network call sits between creating the workstream
     # and storing its branch, and a create that fails leaves nothing behind.
     try:
@@ -108,6 +113,8 @@ def create_stream(request, payload: StreamCreate, project_id: int):
                 )
             ),
         )
+    if payload.chat:
+        workstream_chat.start(stream, request.user)
     out = api._stream_to_out(stream)
     out.notice = notice
     return out
@@ -118,10 +125,18 @@ def update_stream(request, stream_id: int, payload: StreamUpdate, project_id: in
     project = api.get_project_or_404(request, project_id)
     stream = api.get_stream_or_404(request, project, stream_id)
     name = (payload.name or '').strip()
-    if not name:
+    if not name and (payload.name is not None or payload.approvals is None):
         raise HttpError(400, 'Workstream name is required')
-    stream.name = name
-    stream.save(update_fields=['name'])
+    if payload.approvals is not None:
+        if stream.build_session is None:
+            raise HttpError(400, 'Only a workstream built by chatting has this setting.')
+        try:
+            workstream_chat.ask_as(stream, payload.approvals)
+        except ValueError as e:
+            raise HttpError(400, str(e)) from e
+    if name:
+        stream.name = name
+        stream.save(update_fields=['name'])
     return api._stream_to_out(stream)
 
 

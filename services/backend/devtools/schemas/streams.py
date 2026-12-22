@@ -59,6 +59,12 @@ class StreamOut(Schema):
     # Set on the create response only: the tracker did not answer, so the workstream was
     # created without the issue it asked for (or with the typed key unchecked). '' = none.
     notice: str = ''
+    # Built by chatting: `{agent_id, session, shipped, ships, busy, error}` of its chat.
+    # `shipped`: the last Ship's `{sha, at, pr_url}`, None before one. `ships`: what Ship does,
+    # 'pr' (push and pull request) or 'branch'. `busy`: 'revert' or 'ship' while the box does
+    # one, else None. `error`: why the last one did not happen, '' when it did.
+    # None = built from tickets.
+    build: dict | None = None
 
 
 class StreamCreate(Schema):
@@ -73,10 +79,14 @@ class StreamCreate(Schema):
     issue_key: str | None = None
     # True: create a new issue in the workspace's tracker for it (`trackers.attach`).
     create_issue: bool = False
+    # True: built by chatting (`workstream_chat`), not from tickets.
+    chat: bool = False
 
 
 class StreamUpdate(Schema):
-    name: str
+    name: str | None = None
+    # How a chat-built workstream asks before a step: ask, auto or all.
+    approvals: str | None = None
     # NOTE (FB-3): target_branch is deliberately absent — the target is chosen once at creation
     # and is immutable ("empty-stream only"). Any target_branch sent to PATCH is ignored.
     # NOTE (FB-27 Phase 4): so is work_branch / user_owned_branch. Who owns the branch decides

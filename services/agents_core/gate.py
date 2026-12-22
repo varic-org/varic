@@ -26,8 +26,10 @@ class Gate:
         self.pending = {}
         self.folder = None
         self.reads = []
+        self.near = None
         self.auto = None
         self.allow_all = False
+        self.each = False  # ask before every edit and every command that does more than look
         self.secrets = [self.token]
         self.cleared = set()
         GATES[self.token] = self
@@ -70,13 +72,17 @@ class Gate:
             elif (
                 action == 'allow'
                 and self.folder
-                and rules.outside(tool, given, self.folder, self.reads)
+                and rules.outside(tool, given, self.folder, self.reads, self.near)
             ):
                 kind, shown = rules.subject(tool, given)
                 if kind != 'shell':
                     action, why, card = 'ask', 'outside the working folder', {'once': True}
                 elif not rules.exact(self.rules, shown):
                     action, why = 'ask', 'outside the working folder'
+            if action == 'allow' and self.each and not self.allow_all and not every:
+                asked, kinds = rules.asks(self.rules, tool, given)
+                if asked:
+                    action, why, card = 'ask', asked, ({'kinds': kinds} if kinds else {})
             if action == 'allow':
                 return {'decision': 'allow'}
             if pattern in ALWAYS_ASKS or every:

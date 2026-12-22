@@ -112,6 +112,8 @@ test('an agent on the project’s own server asks for the server, on the Models 
 test('an agent with no provider and nothing connected names no vendor', () => {
   const s = M.setupNeeded({ provider: '', project_id: 1 }, [], null)
   assert.equal(M.setupBlocker(s), 'Sign in to an AI provider to message this agent')
+  assert.equal(M.setupBlocker(s, true), 'Sign in to an AI provider to keep building')
+  assert.equal(M.setupBlocker({ kind: 'choose' }, true), 'Pick a provider to keep building')
   assert.equal(M.setupBlocker(M.setupNeeded({ provider: 'openai', project_id: 1 }, [], null)),
     'Sign in to OpenAI to message this agent')
 })

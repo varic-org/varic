@@ -37,13 +37,15 @@ export function StatusChip({ tone, children }: { tone: keyof typeof TONES; child
     fontSize="12px" fontWeight={600} flexShrink={0} color="fg.default" {...look}><Flex as="span" color={color}>{icon}</Flex>{children}</Flex>
 }
 
-/** Stop for a run: Stopping… from the click until the run ends; `stopping` is the server saying a stop is on its way. */
-export function StopButton({ stopping, onStop }: { stopping?: boolean; onStop: () => Promise<unknown> | void }) {
+/** Stop for a run: Stopping… from the click until the run ends; `stopping` is the server saying a stop is on its way.
+ *  `composer`: sized to sit beside Send. */
+export function StopButton({ stopping, onStop, composer }: { stopping?: boolean; onStop: () => Promise<unknown> | void; composer?: boolean }) {
   const [asked, setAsked] = useState(false)
   const busy = asked || !!stopping
   const stop = async () => { setAsked(true); try { await onStop() } finally { setAsked(false) } }
   return <>
-    <Button size="sm" variant="outline" loading={busy} loadingText="Stopping…" disabled={busy} onClick={() => void stop()}><Square size={12} />Stop</Button>
+    <Button size="sm" variant="outline" loading={busy} loadingText="Stopping…" disabled={busy} onClick={() => void stop()}
+      aria-label="Stop the AI" title="Stop the AI" {...(composer ? { h: '34px', px: '12px', borderRadius: '10px', flexShrink: 0 } : {})}><Square size={12} />Stop</Button>
     <Text srOnly role="status">{busy ? 'Stopping' : ''}</Text>
   </>
 }

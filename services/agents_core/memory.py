@@ -167,9 +167,12 @@ def prepare(folder, home, given) -> None:
         Path(home, d).mkdir(parents=True, exist_ok=True)
 
 
-def brief(folder, home, *, fresh, boxed) -> str:
+def brief(folder, home, *, fresh, boxed, steady=False) -> str:
+    """What the agent is told of its memory. A resumed chat is told the same until its notes
+    change; a `steady` one is told the same for as long as it resumes, so a note saved mid-chat
+    never makes the model read the whole chat again at full price."""
     kept = Path(home, SNAPSHOT)
-    if kept.exists() and not fresh and not _changed_since(kept, folder):
+    if kept.exists() and not fresh and (steady or not _changed_since(kept, folder)):
         return kept.read_text(encoding='utf-8')
     where = MEM if boxed else str(folder)
     parts = [f'{HEAD}Kept across all your chats and scheduled runs, and readable in {where}: '

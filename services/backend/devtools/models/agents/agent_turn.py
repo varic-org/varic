@@ -28,6 +28,10 @@ class AgentTurn(models.Model):
     settings = models.JSONField(default=dict, blank=True)
     #: Tokens used: {input, cached, output, cost?}; `input` includes `cached`.
     usage = models.JSONField(default=dict, blank=True)
+    #: A chat-built workstream's saved step (`workstream_chat`): {before, after, files: [{path,
+    #: binary, additions, deletions, patch, cut}], additions, deletions, reverts?, reverted_by?};
+    #: {} when the turn changed no files.
+    checkpoint = models.JSONField(default=dict, blank=True)
     #: The message the model is writing, before it is a step.
     live = models.TextField(blank=True, default='')
     #: The box work running it. SET_NULL: the turn outlives the queue's row.

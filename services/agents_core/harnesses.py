@@ -175,7 +175,15 @@ class Claude:
         # Recorded once the CLI reports it, so a run that died before starting leaves no id to
         # resume that the CLI never saved.
         self.session_id = resume
-        tools = ','.join(sorted({CLAUDE_TOOLS[t] for t in agent['tools']} | {'Skill'}))
+        # A chat whose steps are saved is long: it carries less on every call and trims early.
+        lean = bool(agent.get('steps'))
+        if lean:
+            # Its git status heads the chat: each saved step would make the next message miss the cache.
+            env.update(CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS='1', CLAUDE_CODE_AUTO_COMPACT_WINDOW='100000',
+                       BASH_MAX_OUTPUT_LENGTH='10000')  # fmt: skip
+        tools = ','.join(
+            sorted({CLAUDE_TOOLS[t] for t in agent['tools']} | (set() if lean else {'Skill'}))
+        )
         args = [*(self.argv or command('claude')), '-p', '--output-format', 'stream-json',
                 '--verbose', '--include-partial-messages', '--tools', tools,
                 '--dangerously-skip-permissions',
@@ -186,7 +194,7 @@ class Claude:
         if agent['model']:
             args += ['--model', agent['model']]
         if agent['instructions']:
-            args += ['--append-system-prompt', agent['instructions']]
+            args += ['--system-prompt' if lean else '--append-system-prompt', agent['instructions']]
         if self.gate:
             script = gate_file(self, home, 'varic-gate.js', 'gate.js')
             args += ['--settings', json.dumps(gate_hooks(f'node "{script}"'))]

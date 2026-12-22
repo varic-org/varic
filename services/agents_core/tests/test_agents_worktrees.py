@@ -116,6 +116,9 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(
             sink.message, 'Kept .varic/worktrees/5-9: it has files that are not committed.'
         )
+        sink.message = ''
+        worktrees.tidy({'mount': self.repo}, tree, sink, quiet=True)
+        self.assertEqual(sink.message, '')
         git(tree, 'checkout', '-q', '-b', 'fix/x')
         worktrees.tidy({'mount': self.repo}, tree, sink)
         self.assertIn('on branch fix/x, not varic/5-9', sink.message)

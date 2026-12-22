@@ -53,7 +53,7 @@ class ShellPatchTests(unittest.TestCase):
                     'cat ${HOME}/.aws/credentials', 'ls /'):  # fmt: skip
             self.assertTrue(rules.outside('bash', {'command': cmd}, '.'), cmd)
         for cmd in ('curl https://x.com/a/b', 'echo hi 2>/dev/null', 'git log -- a/b',
-                    'npm run build --out=dist/x', 'cat ./x'):  # fmt: skip
+                    'npm run build --out=dist/x', 'cat ./x', 'ls models/*/stream*.py a?/b [ab]/c'):  # fmt: skip
             self.assertFalse(rules.outside('bash', {'command': cmd}, '.'), cmd)
 
     def test_a_read_may_be_in_a_reads_folder_but_an_edit_there_is_still_outside(self):
@@ -62,6 +62,35 @@ class ShellPatchTests(unittest.TestCase):
         self.assertFalse(rules.outside('read', inside, '.', [mem]))
         self.assertTrue(rules.outside('read', inside, '.'))
         self.assertTrue(rules.outside('write', {**inside, 'content': 'x'}, '.', [mem]))
+
+    def test_the_text_of_a_heredoc_is_not_a_path_but_what_a_command_names_is(self):
+        text = '<Box>/api/streams/</Box> // a /^x/ regex\n'
+        for cmd in (f"cat > a.tsx <<'EOF'\n{text}EOF", f"python - <<'PY'\n{text}PY\nls src"):
+            self.assertFalse(rules.outside('bash', {'command': cmd}, '.'), cmd)
+        for cmd in (f"cat > /etc/a <<'EOF'\n{text}EOF", f"cat <<'EOF' >/etc/a\n{text}EOF",
+                    f"python - <<'PY'\n{text}PY\nls /opt", 'bash <<EOF\ncat /etc/shadow\nEOF',
+                    'python -c "open(\'/etc/passwd\')"', 'echo "$(cat /etc/q)"'):  # fmt: skip
+            self.assertTrue(rules.outside('bash', {'command': cmd}, '.'), cmd)
+
+    def test_a_search_pattern_is_not_a_path_but_the_file_it_searches_is(self):
+        for cmd in ('grep -rn "/streams/" src | head', "sed -i '' 's/a=\"x\"/b/' src/a.tsx",
+                    'rg -e /api/ -e /v2/ src', "awk '/^def/ {print}' a.py"):  # fmt: skip
+            self.assertFalse(rules.outside('bash', {'command': cmd}, '.'), cmd)
+        for cmd in ('grep root /etc/passwd', 'grep -e root /etc/passwd', 'sed -n 1p /etc/hosts',
+                    'grep -f /etc/patterns src', 'cat /etc/hosts | grep /x/'):  # fmt: skip
+            self.assertTrue(rules.outside('bash', {'command': cmd}, '.'), cmd)
+
+    def test_a_worktrees_project_folder_is_inside_for_a_read_or_a_command_not_an_edit(self):
+        repo = tempfile.mkdtemp()
+        tree = f'{repo}/.varic/worktrees/5-9'
+        link = {'command': f'ln -s {repo}/node_modules node_modules'}
+        self.assertFalse(rules.outside('bash', link, tree, near=repo))
+        self.assertFalse(rules.outside('bash', {'command': 'cd ../../..'}, tree, near=repo))
+        self.assertFalse(rules.outside('read', {'path': f'{repo}/package.json'}, tree, near=repo))
+        self.assertTrue(rules.outside('bash', link, tree))
+        self.assertTrue(rules.outside('bash', {'command': 'cat /etc/passwd'}, tree, near=repo))
+        edit = {'path': f'{repo}/package.json', 'content': 'x'}
+        self.assertTrue(rules.outside('write', edit, tree, near=repo))
 
     def test_a_patch_command_with_no_file_to_read_asks(self):
         for cmd in ('applypatch < p.diff', 'cat p | apply_patch', 'apply_patch "$(cat p)"',

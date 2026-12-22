@@ -130,11 +130,28 @@ export interface TemplateCreated { agent: LocalAgent; triggers: AgentTrigger[] }
 /** What filled the model's context at a turn's last call, in tokens (`agents_core.turn.parts`). */
 export interface ContextParts { instructions: number; memory: number; message: number; turn: number; rest: number; resumed: boolean }
 
+/** `cut`: its diff is too large to send, so its patch is empty. */
+export interface CheckpointFile { path: string; binary: boolean; additions: number; deletions: number; cut?: boolean }
+
+/** What a turn changed in a chat-built workstream's files. Empty when it changed nothing. */
+export interface TurnCheckpoint {
+  before?: string
+  after?: string
+  files?: CheckpointFile[]
+  additions?: number
+  deletions?: number
+  /** The turn this one undid. */
+  reverts?: number
+  /** The turn that undid this one. */
+  reverted_by?: number
+}
+
 export interface AgentTurn {
   id: number
   agent_id: number
   session: number
-  source: 'ui' | 'cli' | 'trigger'
+  /** `revert`: it undid another turn's changes, with no model call. */
+  source: 'ui' | 'cli' | 'trigger' | 'revert'
   prompt: string
   status: TurnStatus
   /** Running, and paused until a person answers an approval. */
@@ -145,7 +162,7 @@ export interface AgentTurn {
   reply_to?: string | Record<string, unknown> | null
   origin: string
   /** `quiet`: it posts nothing in its Slack thread. */
-  settings?: TurnSettings & { quiet?: boolean }
+  settings?: TurnSettings & { quiet?: boolean; approvals?: Approvals }
   /** The messages this run answers, when it answers several (they waited together); else `prompt`. */
   messages?: AgentMessage[]
   /** Tokens the turn used; `input` includes `cached`; `model` is the one that ran; `context` what the
@@ -154,6 +171,7 @@ export interface AgentTurn {
     parts?: ContextParts }
   /** Running, and a stop was asked for: the worker ends it at its next check. */
   stopping?: boolean
+  checkpoint?: TurnCheckpoint
   started_at: string | null
   ended_at: string | null
 }

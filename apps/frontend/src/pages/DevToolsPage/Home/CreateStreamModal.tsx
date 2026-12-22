@@ -113,14 +113,15 @@ export function CreateStreamModal({
       .then(ok => ok || without())
   }
 
+  const needsTicket = required && !key && !creating
   const submit = () => {
-    if (busy || (attach && !workBranch) || sameRef || keyError) return
+    if (busy || (attach && !workBranch) || sameRef || keyError || needsTicket) return
     setBusy(true)
     setError(null)
     withAnswer()
       .then(create => devtoolsService.createStream(
         name.trim() || fallbackName, projectId, branch || undefined,
-        attach ? workBranch : undefined, key || undefined, create,
+        attach ? workBranch : undefined, key || undefined, create, true,
       ))
       .then(s => {
         if (s.notice) toaster.create({ description: s.notice, type: 'info' })
@@ -131,7 +132,7 @@ export function CreateStreamModal({
       .finally(() => setBusy(false))
   }
 
-  const help = keyError ?? (required && !key && !creating ? 'Required — work waits for a ticket.' : null)
+  const help = keyError ?? (required && !key && !creating ? 'Required: link a ticket or create one.' : null)
   const onScope = (v: string) => { setAskScope(v); setOptedOut(false) }
   const ticketRow = key ? null
     : !answer ? (slow ? <Skeleton h="12px" w="200px" borderRadius="sm" aria-hidden="true" /> : null)
@@ -296,7 +297,7 @@ export function CreateStreamModal({
 
         <Flex justify="flex-end" gap="8px" mt="18px">
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={submit} disabled={busy || (attach && !workBranch) || sameRef || !!keyError}>
+          <Button onClick={submit} disabled={busy || (attach && !workBranch) || sameRef || !!keyError || needsTicket}>
             {busy ? 'Creating…' : 'Create workstream'}
           </Button>
         </Flex>

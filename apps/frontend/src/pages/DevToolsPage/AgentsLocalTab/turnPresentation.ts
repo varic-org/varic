@@ -55,11 +55,12 @@ export function stepLabel(step: AgentStep): string {
 
 // `once`: codex asked for more access than its sandbox gives. That card asks every time, so a rule
 // could not answer it.
-export type Ask = { id: string; text: string; full?: string; why?: string; detail?: string; once?: boolean }
+/** `tool`: the tool the run wants to use, as the run names it. */
+export type Ask = { id: string; tool: string; text: string; full?: string; why?: string; detail?: string; once?: boolean; kinds?: string[] }
 
 export function pendingApprovals(steps: AgentStep[]): Ask[] {
   const answered = new Set(steps.filter(s => s.kind === 'approval_result').map(s => (s.payload as { id: string }).id))
-  return steps.filter(s => s.kind === 'approval').map(s => s.payload as Ask).filter(a => !answered.has(a.id))
+  return steps.filter(s => s.kind === 'approval').map(s => ({ ...(s.payload as Omit<Ask, 'tool'>), tool: s.name })).filter(a => !answered.has(a.id))
 }
 
 const DAY = 86400000
@@ -71,3 +72,21 @@ export function when(iso: string, now = Date.now()) {
   if (age < 7 * DAY) return d.toLocaleDateString([], { weekday: 'short' })
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
+
+type Ran = { id: number; usage?: { model?: string } | null; settings?: { model?: string; provider?: string } | null }
+/** The replies that ran on another model than the one before them: turn id -> the model it
+ *  changed to. A turn that names no model (an undo, one not started) changes nothing. */
+export function modelChanges(turns: Ran[]): Map<number, { model: string; provider?: string }> {
+  const out = new Map<number, { model: string; provider?: string }>()
+  let last = ''
+  for (const t of turns) {
+    const model = t.usage?.model || t.settings?.model || ''
+    if (!model) continue
+    if (last && model !== last) out.set(t.id, { model, provider: t.settings?.provider })
+    last = model
+  }
+  return out
+}
+
+/** The model the newest reply that names one ran on; '' with none. */
+export const lastModel = (turns: Ran[]) => turns.reduce((m, t) => t.usage?.model || t.settings?.model || m, '')

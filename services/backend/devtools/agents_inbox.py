@@ -104,6 +104,12 @@ def post(source, *, key: str = '', agent: Agent | None = None, session: int | No
     if source != Source.APPROVAL:
         text = _message(agent, session, text)
         run['settings'] = _settings(agent, session, run.get('settings'))
+        from . import workstream_chat
+
+        if why := workstream_chat.stray(agent, session, run.get('review')) or workstream_chat.unpicked(agent, run['settings']):  # fmt: skip
+            raise ValueError(why)
+        if not run.get('review') and (mode := workstream_chat.approvals(agent, session, run.get('approvals'))):  # fmt: skip
+            run['approvals'] = mode
         if source == Source.APP and (why := agents.refusal(agent, run['settings'])):
             raise why
     with transaction.atomic():
@@ -242,7 +248,12 @@ def _message(agent, session, text) -> str:
     if session is not None:
         if type(session) is not int:
             raise ValueError('A chat is a number.')
-        agents._chat(agent, session)
+        from . import workstream_chat
+
+        if not workstream_chat.is_chat(agent, session):  # its chat exists before its first turn
+            agents._chat(agent, session)
+        elif why := workstream_chat.held(agent, session):
+            raise ValueError(why)
     return text.replace('\x00', '')
 
 

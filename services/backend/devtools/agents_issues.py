@@ -12,6 +12,7 @@ not know these tools, so it is never offered them.
 
 from __future__ import annotations
 
+import logging
 import re
 
 import requests
@@ -26,6 +27,7 @@ from .models import Workspace
 #: for `open_pull_request`; an older one raises on an unknown group.
 ISSUES_SINCE = release.parse('1.0.15')
 NAME = 'issues'
+log = logging.getLogger(__name__)
 CREATE, OPEN = 'create_issue', 'open_pull_request'
 TITLE_MAX = 250
 _LABEL = {'branch': 'branch name', 'pr_title': 'pull request title'}
@@ -196,16 +198,42 @@ def _open(turn, args) -> str | dict:
         and (f'Implements {key}')
     )
     body = '\n\n'.join(filter(None, [given, line]))
-    resp = requests.post(
-        f'https://api.github.com/repos/{repo}/pulls', timeout=30, headers=agents_github._headers(token),
-        json={'title': named['pr_title'], 'head': branch, 'base': base, 'body': body},
-    )  # fmt: skip
+    resp = open_pr(repo, token, title=named['pr_title'], head=branch, base=base, body=body)
     if resp.status_code != 201:
         said = agents_github._json(resp)[:600]
         return f'Pushed {branch}; GitHub did not open the pull request ({resp.status_code}): {said}'
     pr = resp.json().get('html_url') or ''
     said = key and trackers.write_back_pr(ctx.workspace, ctx.project, repo, key, pr)
     return f'Opened {pr} from {branch}.' + (f' {said}' if said else '')
+
+
+def open_pr(repo, token, *, title, head, base, body):
+    """GitHub's answer to opening the pull request: 201 when it did."""
+    return requests.post(
+        f'https://api.github.com/repos/{repo}/pulls', timeout=30, headers=agents_github._headers(token),
+        json={'title': title, 'head': head, 'base': base, 'body': body},
+    )  # fmt: skip
+
+
+def describe_pr(pr: dict, token, body) -> None:
+    """Say again what the open pull request `pr` holds. Best effort: the push already stands."""
+    if not pr.get('url') or (pr.get('body') or '') == body:
+        return
+    try:
+        requests.patch(pr['url'], timeout=30, headers=agents_github._headers(token), json={'body': body})  # fmt: skip
+    except requests.RequestException as exc:
+        log.info('pull request %s keeps its old description: %s', pr.get('html_url'), exc)
+
+
+def open_pr_of(repo, token, head) -> dict:
+    """The open pull request from `repo`'s branch `head`, as GitHub gives it; {} when none."""
+    resp = requests.get(
+        f'https://api.github.com/repos/{repo}/pulls', timeout=30, headers=agents_github._headers(token),
+        params={'head': f'{repo.split("/")[0]}:{head}', 'state': 'open'},
+    )  # fmt: skip
+    if resp.status_code != 200:
+        raise ValueError(f'GitHub did not list the pull requests of {head} ({resp.status_code}).')
+    return next(iter(resp.json()), {})
 
 
 def _base(ctx, repo, token) -> str:

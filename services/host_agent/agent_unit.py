@@ -25,7 +25,7 @@ from agents_core.harnesses import HARNESSES, Pi
 from llm_core.runtime.scrub import sanitize_error
 from setup_engine import container
 
-from . import agent_pr, otel
+from . import agent_pr, otel, workstream_unit
 from . import work as units
 
 FILES = 'files'
@@ -95,6 +95,8 @@ def run(cfg, client, work: dict, runtime, local=False) -> dict:
             detail = {}
         elif spec.get('background'):
             detail = _background(cfg, spec, pipe, local)
+        elif spec.get('workstream'):
+            detail = _workstream(cfg, spec, local)
         else:
             if spec.get('varic_tools'):
                 ask = lambda tool, args: client.agent_tool(work_id, tool, args)  # noqa: E731
@@ -131,6 +133,13 @@ def _tool_answer(answer):
     return answer if answer.get('images') else text
 
 
+SETTING_UP = 'Setting up the sandbox on this server. This happens once and takes about a minute.'
+NO_TREE = (
+    'This workstream could not get its own copy of the project to work in, so nothing ran. '
+    'The project folder must be a git repository with at least one commit.'
+)
+
+
 def _turn(cfg, spec, pipe, runtime, local=False):
     if not (local or spec['agent'].get('sandbox', True) or cfg.allow_host_agents):
         raise RuntimeError(HOST_RUNS_OFF)
@@ -141,7 +150,8 @@ def _turn(cfg, spec, pipe, runtime, local=False):
         if local and spec.get('folder')
         else _others(cfg, spec, workdir, spec['agent'].get('sandbox', True))
     )
-    agent = {**spec['agent'], 'id': spec['agent_id'], 'workdir': workdir}
+    agent = {**spec['agent'], 'id': spec['agent_id'], 'workdir': workdir,
+             'start': spec.get('start')}  # fmt: skip
     if spec.get('github_repo') and spec.get('github_token'):
         agent['git_token'] = spec['github_token']
     login = _login(spec)
@@ -151,7 +161,13 @@ def _turn(cfg, spec, pipe, runtime, local=False):
     sandbox.ON_BOX = not local
     required = not local or _set_up(cfg)
     harness = HARNESSES[login.harness]()
+    chat = Path(workdir, worktrees.DIR, f'{spec["agent_id"]}-{spec["session"]}')
+    if spec.get('start') and spec.get('github_token') and not chat.exists():
+        _fetch(workdir, spec['start'], spec['github_token'])
     agent, tree = worktrees.use(agent, spec['session'], sink, required)
+    if spec.get('checkpoint') and not tree:
+        raise RuntimeError(NO_TREE)
+    marks = bool(tree and spec.get('checkpoint'))
     spec['workdir'], spec['repos_root'] = agent['workdir'], workdir  # open_pull_request's
     root = Path(cfg.workspace_root, 'agents', str(spec['agent_id']))
     home = root / 'chats' / str(spec['session'])
@@ -163,18 +179,21 @@ def _turn(cfg, spec, pipe, runtime, local=False):
     prompt += others + attach(home, spec.get('files'), boxed=agent.get('sandbox', True))
     mem = root / 'memory'
     memory.prepare(mem, home, spec.get('memory'))
-    told = memory.brief(mem, home, fresh=not resume, boxed=agent.get('sandbox', True))
-    agent = {**agent, 'memory': str(mem),
+    told = memory.brief(mem, home, fresh=not resume, boxed=agent.get('sandbox', True),
+                        steady=bool(spec.get('checkpoint')))  # fmt: skip
+    agent = {**agent, 'memory': str(mem), 'steps': bool(marks),
              'instructions': '\n\n'.join(filter(None, [agent.get('instructions'), told]))}  # fmt: skip
     sink.gate = Gate(agent.get('rules'), sink.step)
     sink.gate.auto = spec.get('auto')
     sink.gate.allow_all = spec['agent'].get('approvals') == 'all'
+    sink.gate.each = bool(spec.get('checkpoint')) and spec['agent'].get('approvals', 'ask') == 'ask'
     pipe.on_inbox = sink.heard
     pipe.fast = sink.waiting
     try:
         traced = trace.start(otel.tracer(), agent_id=spec['agent_id'], agent_name=agent.get('name') or '',
                              session=spec['session'], turn_id=spec['turn_id'], source=spec.get('source') or '',
                              harness=login.harness, provider=login.provider, model=agent.get('model') or None)  # fmt: skip
+        saved = {}
         status, final, error, usage = turn.run(
             agent, prompt, login, harness, str(home), sink,
             resume=resume, gate=sink.gate.token, name=f'w{spec["turn_id"]}', required=required,
@@ -185,13 +204,48 @@ def _turn(cfg, spec, pipe, runtime, local=False):
         harness.cleanup(str(home))
         if harness.session_id:
             sessions.save(home, login.harness, harness.session_id, agent['workdir'])
+        if marks:
+            saved = _checkpoint(agent, tree, spec, sink, required)
         if tree:
-            worktrees.tidy(agent, tree, sink, required)
-    out = {'status': status, 'final': final, 'error': error or '', 'usage': usage}
+            worktrees.tidy(agent, tree, sink, required, quiet=marks)
+    out = {'status': status, 'final': final, 'error': error or '', 'usage': usage,
+           'checkpoint': saved}  # fmt: skip
     given, renewed = login.files.get('auth.json'), getattr(harness, 'auth_after', '')
     if given and renewed and renewed != given and '"tokens"' in renewed:
         out['codex_auth'] = renewed
     return out
+
+
+def _checkpoint(agent, tree, spec, sink, required) -> dict:
+    """The turn's changes as one saved step; a failure to save never fails the turn."""
+    try:
+        return worktrees.step(agent['mount'], tree, spec.get('checkpoint_message') or '',
+                              boxed=agent.get('sandbox', True), required=required)  # fmt: skip
+    except Exception as exc:
+        sink.step('status', 'worktree', {'message': f'Step not saved: {sanitize_error(exc)}'})
+        return {}
+
+
+def _fetch(path, branches, token) -> None:
+    """A chat forks from its workstream's branch when GitHub has it: bring those branches into
+    the clone. One that is not there yet is skipped (the chat then forks from the next)."""
+    git = units.executor_git
+    for name in branches:
+        try:
+            ref = git.rev(name)
+            with git.credential(token) as auth:
+                git._git(path, ['fetch', '--quiet', 'origin',
+                                f'+refs/heads/{ref}:refs/remotes/origin/{ref}'], 300,
+                         protocols=git.SYNC_PROTOCOLS, auth=auth)  # fmt: skip
+        except git.GitError as exc:
+            log.info('agent checkout %s: branch %s not fetched: %s', path, name, str(exc)[:200])
+
+
+def _workstream(cfg, spec, local) -> dict:
+    if not (local or spec['agent'].get('sandbox', True) or cfg.allow_host_agents):
+        raise RuntimeError(HOST_RUNS_OFF)
+    sandbox.ON_BOX = not local
+    return workstream_unit.run(spec, _folder(cfg, spec, local), not local or _set_up(cfg))
 
 
 def _set_up(cfg) -> bool:
@@ -358,7 +412,7 @@ def _others(cfg, spec, base, boxed) -> str:
 
 def _image(runtime, sink) -> None:
     if runtime and not sandbox.has_image(runtime):
-        sink.step('status', 'sandbox', {'message': 'Setting up the agent sandbox on this worker.'})
+        sink.step('status', 'sandbox', {'message': SETTING_UP})
         sandbox.image(runtime)
 
 

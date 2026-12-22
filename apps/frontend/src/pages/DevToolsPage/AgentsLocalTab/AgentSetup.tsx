@@ -28,10 +28,13 @@ export function setupNeeded(agent: LocalAgent, providers: AgentProvider[] | null
   return health?.harnesses?.[chosen.harness]?.installed === false ? { kind: 'engine', harness: chosen.harness } : null
 }
 
-export const setupBlocker = (s: Setup | null) =>
-  !s ? '' : s.kind === 'choose' ? 'Pick a provider for this agent to message it' : s.kind === 'login'
-    ? (s.server ? 'Connect your server on the Models page to message this agent' : `Sign in to ${s.provider} to message this agent`)
-    : `Install the ${ENGINE[s.harness]} to message this agent`
+/** `building`: the composer is a workstream's chat, which shows no agent to name. */
+export const setupBlocker = (s: Setup | null, building = false) => {
+  const to = building ? 'to keep building' : 'to message this agent'
+  return !s ? '' : s.kind === 'choose' ? (building ? `Pick a provider ${to}` : 'Pick a provider for this agent to message it') : s.kind === 'login'
+    ? (s.server ? `Connect your server on the Models page ${to}` : `Sign in to ${s.provider} ${to}`)
+    : `Install the ${ENGINE[s.harness]} ${to}`
+}
 
 function Notice({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return <Flex role="note" gap="10px" mx="8px" p="10px 12px" bg="warning.subtle" borderWidth="1px" borderColor="warning.solid/30" borderRadius="10px">

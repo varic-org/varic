@@ -96,6 +96,39 @@ def held_reason(ws, ticket) -> str:
     ]
 
 
+def chat_names(stream) -> dict:
+    """What a chat-built workstream's work is named: its branch, its pull request, the head of
+    each step's commit."""
+    ws, key = issue_keys.naming(stream.project), issue_keys.key_of(stream)
+    title = stream.name or stream.base_branch
+    pr = branch_naming.render_pr_title(
+        title, f's{stream.id}', ws.pr_title_template or branch_naming.DEFAULT_PR_TITLE_TEMPLATE,
+        issue=key, branch=stream.base_branch,
+    )  # fmt: skip
+    head = commit_naming.render_head(ws.commit_template, title, key)
+    return {'key': key, 'branch': stream.base_branch, 'pr_title': pr or title, 'commits': head}
+
+
+def chat_held(stream) -> str:
+    """Why the rule holds a chat-built workstream before any model runs; '' when it does not."""
+    ws = issue_keys.naming(stream.project)
+    if not ws.require_issue_key:
+        return ''
+    rx, names = re.compile(ws.issue_key_pattern), chat_names(stream)
+    missing = [p for p in ws.issue_key_required_in if not rx.search(names[p] or '')]
+    if not missing:
+        return ''
+    where = ' and '.join(_LABEL[p] for p in missing)
+    verb = 'need' if len(missing) > 1 else 'needs'
+    if not names['key']:
+        fix = 'Link a ticket to this workstream.'
+    elif all(_carries(ws, p) for p in missing):
+        fix = 'Its branch was named before the ticket was linked: start a new workstream with this ticket.'
+    else:
+        fix = 'Change Workspace settings › Branches & PRs so they carry {ticket}.'
+    return f'This workspace requires a ticket key matching {ws.issue_key_pattern}: the {where} {verb} one. {fix}'[:300]  # fmt: skip
+
+
 def _refused(stream):
     """A ticket of this workstream whose delivery failed: the one `deliver-as` can push again."""
     from .api.delivery import run_facts

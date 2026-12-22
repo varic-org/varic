@@ -102,7 +102,7 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
         <Button size="sm" variant="ghost" onClick={() => void load()}>Try again</Button></Flex>}
       {failed && <Text mb="12px" color="danger.solid" role="alert" fontSize="13px">{failed}</Text>}
       {turns === null && !error ? <Text color="fg.muted">Loading chat…</Text>
-        : turns && <ChatThread turns={turns} agent={agent} agentName={agent.name}
+        : turns && <ChatThread turns={turns} agent={agent} agentName={agent.name} armed={{ model: turn.value.model, provider: turn.agent.provider }}
           onRetryWith={(t, model) => void act(async () => { await turn.update({ model }); await service.startTurn(agent.id, t.prompt, session, { ...turn.value, model }) }, 'Could not retry the task.')} onNew={onNew} focusTurn={focusTurn}
           onTrigger={onTrigger} onRetry={id => void act(() => service.retryTurn(id), 'Could not retry the task.')}
           onSettled={() => { void load(); onRefresh() }} onCancel={id => act(() => service.cancelTurn(id), 'Could not stop it.')}
@@ -110,6 +110,7 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
     </Box>
     <Box px="32px" pb="18px">
       <TurnComposer agent={turn.agent} onUpdate={turn.update} blocked={blocked} disabled={turns === null} working={!!running} onSend={send} context={lastContext(turns ?? [])}
+        stopping={!!running?.stopping} onStop={running ? () => act(() => service.cancelTurn(running.id), 'Could not stop it.') : undefined}
         hint={slack ? 'Continues this chat · not posted to Slack' : undefined} />
     </Box>
   </Flex>

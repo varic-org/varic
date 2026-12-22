@@ -141,14 +141,17 @@ export class Chat {
     throw new Error(`chat ${JSON.stringify(title)} is under ${now}, not ${want}`)
   }
 
-  /** Workstreams → New workstream (start fresh) → its Chat tab. */
+  /** A workstream built from tickets, open on its Chat tab. The app's own dialog makes one built
+   * by chatting, so this one is made through the API and opened by its address. */
   async newWorkstream(name: string) {
     const pg = this.page
-    await this.goto('/devtools?tab=chat')
-    await this.rail('Workstreams').click()
-    await pg.getByRole('button', { name: 'New workstream' }).click()
-    await pg.getByRole('textbox', { name: 'Workstream name' }).fill(name)
-    await pg.getByRole('button', { name: 'Create workstream' }).click()
+    const csrf = (await pg.context().cookies()).find((c) => c.name === 'csrftoken')!.value
+    const made = await pg.context().request.post(
+      `${this.app.baseURL}/api/devtools/streams/?project_id=${this.app.state.project_id}`,
+      { data: { name }, headers: { 'X-CSRFToken': csrf, Referer: this.app.baseURL } },
+    )
+    expect(made.ok(), `new workstream: ${made.status()} ${await made.text()}`).toBe(true)
+    await this.goto(`/devtools?stream=${(await made.json()).id}`)
     await expect(pg.getByRole('button', { name: 'Switch workstream' })).toContainText(name)
     await expect(pg.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true')
   }

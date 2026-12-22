@@ -14,13 +14,15 @@ export const streamsApi = {
   // instead of a minted runner/stream-<id>. Omitted keys keep the request byte-identical to
   // before for the default (start-fresh) shape.
   // createIssue: a new issue in the workspace's tracker, named after the workstream.
-  createStream: (name: string, projectId: number, targetBranch?: string, workBranch?: string, issueKey?: string, createIssue?: boolean): Promise<Stream> =>
+  // chat: built by chatting instead of from tickets.
+  createStream: (name: string, projectId: number, targetBranch?: string, workBranch?: string, issueKey?: string, createIssue?: boolean, chat?: boolean): Promise<Stream> =>
     api.post('/api/devtools/streams/', {
       name,
       ...(targetBranch ? { target_branch: targetBranch } : {}),
       ...(workBranch ? { work_branch: workBranch } : {}),
       ...(issueKey ? { issue_key: issueKey } : {}),
       ...(createIssue ? { create_issue: true } : {}),
+      ...(chat ? { chat: true } : {}),
     }, { params: { project_id: projectId } }).then(r => r.data as Stream),
   // The workspace's tracker, while connected: whether the dialog may offer "create one".
   getIssueTracker: (projectId: number): Promise<IssueTrackerAnswer> =>
@@ -57,6 +59,9 @@ export const streamsApi = {
       .then(r => r.data as { stream: Stream; seed_conversation_id: string }),
   renameStream: (streamId: number, name: string, projectId: number): Promise<Stream> =>
     api.patch(`/api/devtools/streams/${streamId}/`, { name }, { params: { project_id: projectId } }).then(r => r.data as Stream),
+  // How a chat-built workstream asks before a step; also what the next new one starts with.
+  setStreamApprovals: (streamId: number, approvals: string, projectId: number): Promise<Stream> =>
+    api.patch(`/api/devtools/streams/${streamId}/`, { approvals }, { params: { project_id: projectId } }).then(r => r.data as Stream),
   archiveStream: (streamId: number, projectId: number): Promise<Stream> =>
     api.post(`/api/devtools/streams/${streamId}/archive/`, {}, { params: { project_id: projectId } }).then(r => r.data as Stream),
   // Permanently delete a stream (irreversible). Tickets move to General; its chat is deleted.

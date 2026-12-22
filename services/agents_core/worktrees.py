@@ -63,16 +63,17 @@ def _quiet(message):
     pass
 
 
-def enter(repo, name, *, boxed, required=True, note=_quiet):
+def enter(repo, name, *, boxed, required=True, note=_quiet, start=()):
     """The chat's worktree (made when missing), or None when `repo` is not a git repo. `boxed`:
-    the agent's sandbox is on. `required`: then git never runs on the host (open_box's)."""
+    the agent's sandbox is on. `required`: then git never runs on the host (open_box's).
+    `start`: the branches a new one forks from, the first that exists (`worktree_git.enter`)."""
     repo = Path(repo)
     if not (repo / '.git').is_dir():
         return None
     tree = repo / DIR / name
     with _LOCK:
         if not worktree_git.whole(tree):
-            _run(_box(boxed, required, note), 'enter', repo, name, str(repo.resolve()))
+            _run(_box(boxed, required, note), 'enter', repo, name, str(repo.resolve()), *start)
     return tree
 
 
@@ -83,6 +84,19 @@ def leave(repo, tree, *, boxed, required=True):
         return _run(
             _box(boxed, required, _quiet), 'leave', repo, Path(tree).name, str(repo.resolve())
         )
+
+
+def step(repo, tree, message, *, boxed, required=True):
+    """Save what the chat's turn changed as one step (`worktree_git.step`)."""
+    with _LOCK:
+        return _run(_box(boxed, required, _quiet), 'step', Path(repo), Path(tree).name, message)
+
+
+def undo(repo, tree, before, after, message, *, boxed, required=True):
+    """Undo one saved step of the chat (`worktree_git.undo`)."""
+    with _LOCK:
+        return _run(_box(boxed, required, _quiet), 'undo', Path(repo), Path(tree).name,
+                    before, after, message)  # fmt: skip
 
 
 def sweep(repo, agent_id, *, boxed, required=True):
@@ -116,7 +130,8 @@ def use(agent, chat, sink, required=True):
         return agent, None
     try:
         tree = enter(agent['workdir'], f'{agent["id"]}-{chat}', boxed=agent.get('sandbox', True),
-                     required=required, note=lambda m: sink.step('status', 'sandbox', {'message': m}))  # fmt: skip
+                     required=required, start=agent.get('start') or (),
+                     note=lambda m: sink.step('status', 'sandbox', {'message': m}))  # fmt: skip
     except Exception as exc:
         _say(sink, f'No worktree ({sanitize_error(exc)}): working in the folder itself.')
         return agent, None
@@ -127,12 +142,15 @@ def use(agent, chat, sink, required=True):
     return {**agent, 'workdir': str(tree), 'mount': agent['workdir']}, tree
 
 
-def tidy(agent, tree, sink, required=True):
+def tidy(agent, tree, sink, required=True, quiet=False):
+    """`quiet`: a kept worktree is expected, so only its removal is said."""
     where = f'{DIR.as_posix()}/{tree.name}'
     try:
         why = leave(agent['mount'], tree, boxed=agent.get('sandbox', True), required=required)
     except Exception as exc:
         left = 'it is kept' if tree.exists() else 'its folder is gone'
         _say(sink, f'Could not tidy {where} ({left}): {sanitize_error(exc)}')
+        return
+    if why and quiet:
         return
     _say(sink, f'Kept {where}: {why}.' if why else 'Nothing changed: the worktree was removed.')

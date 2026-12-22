@@ -12,6 +12,7 @@ import { ErrorText } from '../../design-system/components/ErrorText'
 import { CredentialCaveatToast } from './CredentialCaveatToast'
 import { devtoolsService } from '../../services'
 import TicketsTab from './TicketsTab'
+import { WorkstreamChat } from './WorkstreamChat'
 import { StreamInfoModal } from './Stream/StreamInfoModal'
 import { ChatSplitHandle } from './ChatSplitHandle'
 import { SPLIT_MIN } from './useChatSplitWidth'
@@ -39,7 +40,7 @@ function renderShell({
   loadError, inRoom, inCapability, capabilityTab, leaveProject, goHome,
   selectCapability, shipToast, actionError, setActionError, contentRef, projectId,
   credentialCaveat, dismissCredentialCaveat,
-  visibleStreams, openRoomConversation, setPendingFreshChat,
+  visibleStreams, streamsReady, openRoomConversation, setPendingFreshChat,
   fetchStreams, tickets, refreshBoard, isLocal,
   searchParams, runParam,
   isGeneral, selectedStream, selectedStreamObj, projectRepo,
@@ -122,12 +123,16 @@ function renderShell({
 
         {/* Content area */}
         <Box ref={contentRef} flex="1" overflow="clip" minWidth="0" display="flex" flexDirection="column">
-          {/* A room is a project's: with none open there is no room to draw. */}
+          {/* A room is a project's: with none open there is no room to draw. Which room a
+              workstream opens in is known only once the workstreams are read. */}
           {!inRoom || projectId === null ? renderCapabilityPanel({
-            capabilityTab, projectId, chatTabEl, planPaneEl, visibleStreams, openRoomConversation,
+            capabilityTab, projectId, chatTabEl, planPaneEl, visibleStreams, streamsReady, openRoomConversation,
             setPendingFreshChat, fetchStreams, setActionError, isLocal, needsModel, selectCapability,
             runParam, searchParams,
-          }) : (
+          }) : typeof selectedStream === 'number' && !streamsReady ? null : selectedStreamObj?.build ? (
+            // Built by chatting: the chat is the whole room, with no tickets, board or room bar.
+            <WorkstreamChat key={selectedStreamObj.id} projectId={projectId} stream={selectedStreamObj} streams={visibleStreams} onSelect={selectStream} onError={setActionError} onBack={goHome} onRefresh={fetchStreams} />
+          ) : (
             <>
               {/* ONE contextual room bar — stream pill ▾ · [chat pill ▾ + New chat when the
                   plan pane owns the width] · Chat|Board · status slot · ⋯ menu. */}
@@ -147,7 +152,7 @@ function renderShell({
                 onStreamsChanged={fetchStreams}
                 onDismissShipped={dismissShipped}
                 onShowInfo={setInfoStream}
-                onDiscarded={goHome}
+                onDiscarded={() => void fetchStreams().then(goHome)}
                 chatControlsVisible={railHandover}
                 conversations={conversations}
                 activeConvId={activeConvKey}

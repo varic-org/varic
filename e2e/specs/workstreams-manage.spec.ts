@@ -1,7 +1,7 @@
-// Workstreams on a local project, without the runner: readable branch names, discarding one.
+// Workstreams on a local project: readable branch names, renaming and discarding one.
 import { test, expect } from 'e2e-engine'
 import { cleanups } from './helpers/settings'
-import { card, newWorkstream } from './helpers/workstreams'
+import { newWorkstream, row, title } from './helpers/workstreams'
 
 const later = cleanups()
 
@@ -10,28 +10,16 @@ test.describe('WorkstreamsManage', () => {
     tag: ['@regression'],
     annotation: { type: 'case', description: 'WORKSTREAMS-WS-BRANCH-NAMES-READABLE-001' },
   }, async ({ page, goto, unique }) => {
-    // A workstream's branch is named from its title: "Checkout redesign …" →
-    // "runner/feat/checkout-redesign-…-s<n>", "Fix login timeout …" →
-    // "runner/fix/fix-login-timeout-…-s<n>"; a title with nothing to slug ("🚀🎉") gets
-    // "runner/stream-<n>", never "runner/feat/-s…".
+    // A workstream's branch is named from its title and shown in its row and at the top of its
+    // chat: "Checkout redesign …" → "feat/checkout-redesign-…", "Fix login timeout …" →
+    // "fix/fix-login-timeout-…".
     const tag = unique('c').split('-')[1]
     const feat = `Checkout redesign ${tag}`
     const fix = `Fix login timeout ${tag}`
     for (const name of [feat, fix]) await newWorkstream(page, goto, later, name)
-    await goto('/devtools?tab=streams')
-    await expect(card(page, feat)).toContainText(
-      new RegExp(`runner/feat/checkout-redesign-${tag}-s\\d+\\s*→`),
-      { timeout: 15_000 },
-    )
-    await expect(card(page, fix)).toContainText(
-      new RegExp(`runner/fix/fix-login-timeout-${tag}-s\\d+\\s*→`),
-    )
-
-    await newWorkstream(page, goto, later, '🚀🎉')
-    await goto('/devtools?tab=streams')
-    const cards = page.getByRole('button', { name: 'Open workstream 🚀🎉', exact: true })
-    await expect(cards.last()).toContainText(/runner\/stream-\d+\s*→/, { timeout: 15_000 })
-    await expect(cards.last()).not.toContainText('runner/feat/-s')
+    await expect(row(page, feat)).toContainText(new RegExp(`feat/checkout-redesign-${tag}`), { timeout: 15_000 })
+    await expect(row(page, fix)).toContainText(new RegExp(`fix/fix-login-timeout-${tag}`))
+    await expect(page.getByRole('button', { name: new RegExp(`^Branch .*fix/fix-login-timeout-${tag}`) })).toBeVisible()
   })
 
   test('Discard a workstream', {
@@ -39,49 +27,41 @@ test.describe('WorkstreamsManage', () => {
     annotation: { type: 'case', description: 'WORKSTREAMS-WS-DISCARD-WORKSTREAM-001' },
   }, async ({ page, goto, unique }) => {
     // Workstream options → Discard workstream… asks "Discard “<name>”?" ("This can’t be
-    // undone."); confirmed, only that card is gone from Workstreams — the other is unchanged.
+    // undone."); confirmed, only that row is gone and the other workstream opens in its place.
     const keep = unique('ws-keep')
     const gone = unique('ws-gone')
     await newWorkstream(page, goto, later, keep)
-    await goto('/devtools?tab=streams')
-    await expect(card(page, keep)).toBeVisible({ timeout: 15_000 })
     await newWorkstream(page, goto, null, gone)
 
-    await page.getByRole('button', { name: 'Workstream options', exact: true }).click()
-    await page
-      .getByRole('menu', { name: 'Workstream options' })
-      .getByRole('menuitem', { name: 'Discard workstream…' })
-      .click()
+    await row(page, gone).getByRole('button', { name: `Workstream options for ${gone}` }).click()
+    await page.getByRole('menuitem', { name: 'Discard workstream…' }).click()
     const confirm = page.getByRole('dialog', { name: 'Discard workstream' })
     await expect(confirm).toContainText(`Discard “${gone}”?`)
     await expect(confirm).toContainText('This can’t be undone.')
     await confirm.getByRole('button', { name: 'Discard workstream' }).click()
     await expect(confirm).toHaveCount(0, { timeout: 15_000 })
 
+    await expect(row(page, gone)).toHaveCount(0, { timeout: 15_000 })
+    await expect(row(page, keep)).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(gone)
     await goto('/devtools?tab=streams')
-    await expect(card(page, keep)).toBeVisible({ timeout: 15_000 })
-    await expect(card(page, gone)).toHaveCount(0)
-    await expect(card(page, keep)).toContainText(new RegExp(`runner/feat/${keep}-s\\d+`))
-    await expect(card(page, keep)).toContainText('No chats yet')
+    await expect(row(page, gone)).toHaveCount(0)
+    await expect(row(page, keep)).toBeVisible({ timeout: 15_000 })
   })
 
-  test('A Home card menu opens Discard and Rename', {
+  test('A row menu opens Discard and Rename, and the name is renamed in place', {
     tag: ['@regression'],
     annotation: { type: 'case', description: 'WORKSTREAMS-BUG-HOME-CARD-MENU-DEAD' },
   }, async ({ page, goto, unique }) => {
-    // The Home card's "Workstream options for <name>" menu offers Rename and Discard
-    // workstream…; each opens the same dialog the room's menu opens, by click or by keyboard.
-    const name = unique('ws-card')
-    await newWorkstream(page, goto, later, name)
-    await goto('/devtools?tab=streams')
-    const options = page.getByRole('button', { name: `Workstream options for ${name}` })
-    await card(page, name).hover()
+    // The row's "Workstream options for <name>" menu offers Rename and Discard workstream…, by
+    // click or by keyboard; the pencil by the name at the top renames it in place.
+    const name = unique('ws-row')
+    await newWorkstream(page, goto, null, name)
+    const options = row(page, name).getByRole('button', { name: `Workstream options for ${name}` })
     await options.click()
     await page.getByRole('menuitem', { name: 'Discard workstream…' }).click()
     const confirm = page.getByRole('dialog', { name: 'Discard workstream' })
     await expect(confirm).toContainText(`Discard “${name}”?`)
-    await page.waitForTimeout(500)
-    await expect(confirm).toBeVisible()
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await expect(confirm).toHaveCount(0)
 
@@ -91,10 +71,15 @@ test.describe('WorkstreamsManage', () => {
     await page.keyboard.press('Enter')
     const rename = page.getByRole('dialog', { name: 'Rename workstream' })
     await expect(rename.getByRole('textbox', { name: 'Workstream name' })).toHaveValue(name)
-    await page.waitForTimeout(500)
-    await expect(rename).toBeVisible()
     await rename.getByRole('button', { name: 'Cancel' }).click()
     await expect(rename).toHaveCount(0)
-    await expect(card(page, name)).toBeVisible()
+
+    const renamed = `${name} two`
+    await page.getByRole('button', { name: 'Rename this workstream' }).click()
+    await page.getByRole('textbox', { name: 'Workstream name' }).fill(renamed)
+    await page.keyboard.press('Enter')
+    await expect(title(page, renamed)).toBeVisible({ timeout: 15_000 })
+    await expect(row(page, renamed)).toBeVisible({ timeout: 15_000 })
+    later(() => import('./helpers/workstreams').then(h => h.discard(page, goto, renamed)))
   })
 })

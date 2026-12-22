@@ -18,7 +18,7 @@ import { isAppBackendHost } from '../../utils/runnerStatus'
 import type { ShellArgs } from './shellTypes'
 
 type PanelArgs = Pick<ShellArgs,
-  'capabilityTab' | 'projectId' | 'chatTabEl' | 'planPaneEl' | 'visibleStreams' | 'openRoomConversation'
+  'capabilityTab' | 'projectId' | 'chatTabEl' | 'planPaneEl' | 'visibleStreams' | 'streamsReady' | 'openRoomConversation'
   | 'setPendingFreshChat' | 'fetchStreams' | 'setActionError' | 'isLocal' | 'needsModel' | 'selectCapability'
   | 'runParam' | 'searchParams'>
 
@@ -58,7 +58,8 @@ function renderCapabilityPanel(a: PanelArgs) {
         </>
       ) : (
         <>
-          {tab === 'streams' && (
+          {/* With a chat-built workstream the tab opens one: the list page is drawn only once it is known there is none. */}
+          {tab === 'streams' && a.streamsReady && !a.visibleStreams.some(s => s.build) && (
             <Home
               projectId={projectId}
               streams={a.visibleStreams}

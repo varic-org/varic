@@ -1,4 +1,26 @@
 // A Stream is a durable per-objective workspace (backed by a RunSession). See STREAMS_PLAN.md.
+/** The commit Ship last sent from a chat-built workstream, when, and its pull request ('' = none). */
+export interface StreamShipped { sha: string; at: string; pr_url: string }
+
+/** A chat-built workstream's chat and where its work stands. */
+export interface StreamBuild {
+  agent_id: number
+  session: number
+  shipped: StreamShipped | null
+  /** What Ship does: opens a pull request, or puts the work on the workstream's branch. */
+  ships: 'pr' | 'branch'
+  /** The revert or ship under way. */
+  busy: 'revert' | 'ship' | null
+  /** Why the last revert or ship failed. '' = it did not. */
+  error: string
+  /** Its chat right now: a reply is running, or one waits for the person's approval. */
+  activity?: 'working' | 'waiting' | null
+  /** Why the workspace's ticket rule holds it: nothing is sent or shipped. '' = it does not. */
+  held?: string
+  /** How its chat asks before a step. */
+  approvals?: 'ask' | 'auto' | 'all'
+}
+
 export interface Stream {
   id: number
   name: string
@@ -39,6 +61,8 @@ export interface Stream {
   issue?: StreamIssue | null
   /** Create/link responses only: the tracker failed, so the issue part did not happen. '' = fine. */
   notice?: string
+  /** Built by chatting. null/absent = built from tickets. */
+  build?: StreamBuild | null
 }
 
 /** The tracker in effect (chosen, or detected from the workspace's connections), as the

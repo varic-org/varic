@@ -16,6 +16,7 @@ from .. import (
     agents_memory,
     agents_sources,
     execution,
+    workstream_chat,
 )
 from .. import workspace_keys as ws_keys
 from ..models import AgentEvent, AgentTurn
@@ -266,10 +267,41 @@ def steer_turn(request, turn_id: int, data: dict = Body(...)):
     return call(agents.steer, _turn(request, turn_id), str(data.get('message') or ''))
 
 
+@router.get('/turns/{turn_id}/changes/')
+def turn_changes(request, turn_id: int, path: str):
+    """One file's diff in a chat-built workstream's step: {patch, cut}; a patch too large to
+    keep is '' with `cut`."""
+    return call(workstream_chat.changes, _turn(request, turn_id), path)
+
+
+@router.post('/turns/{turn_id}/revert/', response={202: dict})
+def revert_turn(request, turn_id: int):
+    """Ask the project's box to undo a step's changes. The stream's `build.busy` is 'revert'
+    until it has; the undo is then a new step, or `build.error` says why not."""
+    call(workstream_chat.revert, _turn(request, turn_id), request.user)
+    return 202, {'queued': True}
+
+
+@router.get('/{agent_id}/sessions/{session}/changes/')
+def chat_changes(request, agent_id: int, session: int, path: str = ''):
+    """All a chat-built workstream changed so far: {before, after, files, additions, deletions},
+    and with `path` that file's {patch, cut}."""
+    return call(workstream_chat.all_changes, _agent(request, agent_id), session, path)
+
+
+@router.post('/{agent_id}/sessions/{session}/ship/', response={202: dict})
+def ship_chat(request, agent_id: int, session: int):
+    """Ask the project's box to ship a chat-built workstream: push its branch and open its pull
+    request, or with no GitHub move the branch in the folder. The stream's `build.busy` is
+    'ship' until it has; then `build.shipped`, or `build.error` says why not."""
+    call(workstream_chat.ship, _agent(request, agent_id), session)
+    return 202, {'queued': True}
+
+
 @router.get('/')
 def list_agents(request, workspace_id: int | None = None):
     found = _listed(request, agents.visible(request.user), workspace_id)
-    return [agents.agent_out(a) for a in found]
+    return [agents.agent_out(a) for a in found.exclude(template=workstream_chat.TEMPLATE)]
 
 
 @router.post('/')
@@ -329,6 +361,8 @@ def update_agent(request, agent_id: int, data: dict = Body(...)):
     """A changed `project_id` moves an agent nothing has used yet (`agents.move_untouched`);
     the rest is saved as it is. Both or neither: a failing rest leaves it where it was."""
     agent = _agent(request, agent_id)
+    if why := workstream_chat.fixed(agent, data):
+        raise HttpError(400, why)
     with transaction.atomic():
         if 'project_id' in data and data['project_id'] != agent.project_id:
             _, project = place(request, data['project_id'], agent.workspace_id)
@@ -341,6 +375,8 @@ def delete_agent(request, agent_id: int):
     """-> {kept: [{path, branch}]}: on this computer, the worktrees with work in them, left in the
     person's repo. On a box an agent's folder is its own clone, so nothing is kept to point at."""
     agent = _agent(request, agent_id)
+    if why := workstream_chat.fixed(agent):
+        raise HttpError(400, why)
     project, sandbox = agent.project, agent.sandbox
     call(agents.delete, agent)
     here = _here()
@@ -389,7 +425,8 @@ def send_message(request, agent_id: int, data: dict = Body(...)):
     key = agents_inbox_keys.app(agent.pk, request.headers.get('Idempotency-Key', ''))
     return _sent(call(agents_inbox.post, AgentEvent.Source.APP, key=key, agent=agent,
                       session=data.get('session'), text=data.get('prompt'), by=request.user,
-                      settings=data.get('settings'), payload=_zone(data)))  # fmt: skip
+                      settings=data.get('settings'), payload=_zone(data),
+                      **({'approvals': data['approvals']} if data.get('approvals') else {})))  # fmt: skip
 
 
 def _zone(data) -> dict:

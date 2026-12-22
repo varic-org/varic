@@ -141,7 +141,7 @@ export function StreamCard({
       </Flex>
       <Flex align="center" gap="8px" mt="auto" pt="2px">
         <Text fontSize="12px" color="fg.muted" flex="1" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
-          {latest ? (
+          {stream.build ? 'Built by chatting' : latest ? (
             <>
               Continue · <Text as="span" color="fg.default" fontWeight={600}>{latestTitle}</Text>{' '}
               <Text as="span" opacity={0.8}>{relativeTime(latest.latest_activity)}</Text>
@@ -150,7 +150,7 @@ export function StreamCard({
             : convState === 'error' ? 'Couldn’t load chats'
             : '…'}
         </Text>
-        <Button
+        {!stream.build && <Button
           variant="plain"
           onClick={(e: React.MouseEvent) => { e.stopPropagation(); onNewChat() }}
           fontSize="12px"
@@ -168,7 +168,7 @@ export function StreamCard({
           aria-label={`New chat in ${stream.name}`}
         >
           ＋ New chat
-        </Button>
+        </Button>}
       </Flex>
     </Flex>
     {/* Siblings of the card, never children — a modal's clicks/keys must not bubble

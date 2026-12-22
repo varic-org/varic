@@ -54,7 +54,7 @@ MOST = 1000
 
 PATHS = re.compile(
     r'(?<!\w)[A-Za-z]:[\\/][^\s\'"|;&<>]*|~[\\/][^\s\'"|;&<>]*|(?:\.\.[\\/])+[^\s\'"|;&<>]*'
-    r'|\$\{?HOME\}?/[^\s\'"|;&<>]*|(?<![\w:/.$}=-])/[^\s\'"|;&<>]*'
+    r'|\$\{?HOME\}?/[^\s\'"|;&<>]*|(?<![\w:/.$}=*?\]-])/[^\s\'"|;&<>]*'
 )
 HARMLESS = ('/dev/null', '/dev/stdin', '/dev/stdout', '/dev/stderr')
 # The files a codex patch touches: `*** Add File: a.py`, `*** Move to: b.py`, ... (codex trims
@@ -193,22 +193,52 @@ def _applies(words):
     return name in APPLY or (name == 'codex' and '--codex-run-as-apply-patch' in words)
 
 
-def outside(tool, args, folder, reads=()):
+#: Programs whose first plain word is a pattern or a script, not a file.
+SEARCHES = ('grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk')
+
+
+def _named(words):
+    """A command's words without the pattern a search or `sed` is given (`grep /api/ src`,
+    `sed s/a/b/ f`): the word after each `-e`, else (with no `-f` file of patterns) the first that is not an option."""
+    bare = shell.bare(words)
+    if not bare or re.split(r'[\\/]', bare[0])[-1] not in SEARCHES:
+        return words
+    rest, out = bare[1:], [bare[0]]
+    given = '-e' in rest or '-f' in rest  # then no plain word is the pattern
+    for i, w in enumerate(rest):
+        if given and i and rest[i - 1] == '-e':
+            continue
+        if not given and w and not w.startswith('-'):
+            return out + rest[i + 1 :]
+        out.append(w)
+    return out
+
+
+def outside(tool, args, folder, reads=(), near=None):
     """Whether a file tool's path, or a path a command names, leaves `folder` (relative paths
-    are inside it; a read may also be in `reads`). A command can still reach a file without
-    naming it: only a sandbox stops that."""
+    are inside it; a read may also be in `reads`; a read or a command may also be in `near`,
+    the project folder a worktree belongs to, where its installed dependencies are). A command
+    can still reach a file without naming it: only a sandbox stops that."""
     if _unread(tool, args):
         return True
     kind, texts = subjects(tool, args)
     files = [t[5:] for t in texts if t.startswith('file:')]
     if kind == 'shell':
-        paths = [p for t in texts if not t.startswith('file:') for p in PATHS.findall(t)] + files
+        # The words of each command it runs, never the text of a heredoc it only writes or
+        # feeds to a program: an address or a tag in a file's text is not a path.
+        runs = _shell(args)[2] if isinstance(args, dict) else None
+        said = [t for t in texts if not t.startswith('file:')]
+        if runs is not None:
+            said = [' '.join(_named(c)) for p in runs for c in p]
+        paths = [p for t in said for p in PATHS.findall(t)] + files
     elif kind in ('read', 'edit'):
         paths = files
     else:
         return False
     root = Path(folder).resolve()
     roots = [root, *(Path(r).resolve() for r in reads if kind == 'read')]
+    if near and kind != 'edit':
+        roots.append(Path(near).resolve())
     for p in paths:
         if p in HARMLESS:
             continue
@@ -273,6 +303,149 @@ def _decide(layers, kind, text):
     return 'allow', '', ''
 
 
+EDITS, RUNS = 'changes a file', 'runs a command'
+#: Programs that only look. A chat that asks before every command runs these unasked.
+LOOKS = frozenset(
+    'ls cat head tail wc grep egrep fgrep rg ag pwd echo printf which type file stat du df date '
+    'whoami uname tree sort uniq cut tr diff cmp basename dirname realpath readlink true false '
+    'test [ cd jq column nl od xxd sleep find'.split()
+)
+GIT_LOOKS = frozenset(
+    'status diff log show rev-parse ls-files blame describe shortlog grep'.split()
+)
+FIND_ACTS = ('-delete', '-exec', '-execdir', '-ok', '-okdir', '-fprint', '-fprint0', '-fprintf', '-fls')  # fmt: skip
+#: Options with which a program that looks writes a file or runs another: (letters, long names).
+ACTS = {
+    'sort': ('o', ('--output', '--compress-program')),
+    'rg': ('', ('--pre',)),
+    'tree': ('o', ()),
+    'xxd': ('r', ('--revert',)),
+    'file': ('C', ('--compile',)),
+    'git': ('O', ('--output', '--ext-diff', '--open-files-in-pager')),
+}
+#: Programs a command is named by with its second word (`npm test`, `git commit`).
+TWO_WORDS = frozenset(
+    'git npm npx pnpm yarn bun cargo go docker make uv pip pip3 poetry gradle mvn bundle rails '
+    'composer dotnet deno'.split()
+)
+#: Programs one "always" never allows as a kind: only the exact command it was asked for.
+NO_KIND = frozenset(
+    'rm rmdir sudo doas dd chmod chown kill pkill killall curl wget ssh scp eval sh bash zsh '
+    'xargs source . mv cp ln tee truncate install rsync nc ncat osascript'.split()
+)
+#: Programs that run what they are handed: a kind only with the module or file they run.
+RUNNERS = frozenset('python python3 node perl ruby php'.split())
+#: Shell words before a command that change nothing about what it runs.
+KEYWORDS = frozenset('then do else elif if while until ! { } time'.split())
+#: Tools that type into a command already running.
+FEEDS = ('write_stdin',)
+QUIET = re.compile(r'\d*>&\d+|(?:\d*|&)>>?/dev/null')
+INTO = re.compile(r'(?:\d*|&)>>?')
+
+
+def _writes(words):
+    """A command that sends its output into a file. The null device and another stream are not
+    files; a `>` inside quotes counts, as the quotes are gone."""
+    for i, w in enumerate(words):
+        if '>' not in w or QUIET.fullmatch(w):
+            continue
+        if not (INTO.fullmatch(w) and i + 1 < len(words) and words[i + 1] in HARMLESS):
+            return True
+    return False
+
+
+def _acts(name, args):
+    letters, names = ACTS.get(name, ('', ()))
+    for w in args:
+        if w.startswith('--'):
+            if any(w == n or w.startswith(n + '=') for n in names):
+                return True
+        elif w.startswith('-') and any(c in w[1:] for c in letters):
+            return True
+    return False
+
+
+def _looks(words):
+    """A command that only reads: a program that looks, run as itself (no `NAME=value`, `env`
+    or `xargs` before it), with no option that writes or runs, sending output to no file."""
+    words = list(words)
+    while words and words[0] in KEYWORDS:
+        words.pop(0)
+    if not words or _writes(words) or shell.bare(words) != words:
+        return False
+    name, args = re.split(r'[\\/]', words[0])[-1], words[1:]
+    if _acts(name, args):
+        return False
+    if name == 'git':
+        while args[:1] == ['-C'] or args[:1] == ['--no-pager']:
+            args = args[2:] if args[0] == '-C' else args[1:]
+        return args[:1] != [] and (args[0] in GIT_LOOKS or args[:2] == ['worktree', 'list'])
+    if name == 'find':
+        return not any(w in FIND_ACTS for w in args)
+    if name == 'uniq':
+        return len([w for w in args if not w.startswith('-')]) < 2
+    return name in LOOKS
+
+
+def _kind_of(bare):
+    """The kind of command one "always" allows (`npm test`, `pytest`), None when only the exact
+    command may be."""
+    name = re.split(r'[\\/]', bare[0])[-1]
+    if name in NO_KIND or name in LOOKS or shell.SHELL.fullmatch(name):
+        return None  # a program that looks asked because it writes: this once
+    if name in RUNNERS:
+        if bare[1:2] == ['-m'] and len(bare) > 2:
+            return ' '.join(bare[:3])
+        return ' '.join(bare[:2]) if len(bare) > 1 and not bare[1].startswith('-') else None
+    if name == 'git' and bare[1:2] and bare[1] in GIT_LOOKS:
+        return None
+    if name in TWO_WORDS:
+        return ' '.join(bare[:2]) if len(bare) > 1 and not bare[1].startswith('-') else None
+    return bare[0]
+
+
+def asks(rules_, tool, args):
+    """For a chat that asks before every change: (why, kinds), ('', []) when the call runs unasked. An edit asks until edits are allowed; a command
+    asks unless each command in it only looks or is of a kind the person allowed. `kinds` is what
+    one "always" allows (`edit`, or each command's kind); [] when only this call may be."""
+    kind, shown, texts = _subjects(tool, args)
+    allowed = [r['pattern'] for r in rules_ or [] if r.get('action') == 'allow']
+    fits = lambda text: any(p == kind or fnmatch.fnmatchcase(text, p) for p in allowed)  # noqa: E731
+    if kind == 'edit':
+        return ('', []) if all(fits(t) for t in texts) else (EDITS, ['edit'])
+    if tool in FEEDS and 'shell' not in allowed:
+        return RUNS, []
+    if kind != 'shell' or 'shell' in allowed or exact(rules_, shown):
+        return '', []
+    runs = _shell(args)[2] if isinstance(args, dict) else None
+    if runs is None:
+        return RUNS, []
+    kinds = []
+    for words in (c for p in runs for c in p):
+        bare = shell.bare(words)
+        if not bare or shell.payload(words) is not None or _looks(words):
+            continue  # a shell handed text: the commands inside it are judged themselves
+        if fits(' '.join(bare)) and not _writes(words):
+            continue
+        kinds.append(None if _writes(words) else _kind_of(bare))
+    if not kinds:
+        return '', []
+    return RUNS, [] if None in kinds else list(dict.fromkeys(kinds))
+
+
+def allows(kinds):
+    """The rules one "always" saves for a card's `kinds`: every edit, or each kind of command
+    with whatever follows it."""
+    out = []
+    for k in kinds:
+        if k == 'edit':
+            out.append({'pattern': 'edit', 'action': 'allow'})
+        elif isinstance(k, str) and k.strip():
+            out += [{'pattern': _literal(k), 'action': 'allow'},
+                    {'pattern': f'{_literal(k)} *', 'action': 'allow'}]  # fmt: skip
+    return out
+
+
 def always(text, decision):
     """The rules an `always` answer to a card saves: one per file of a patch, else its text. Each
     matches only that subject: a `[`, `]`, `*` or `?` in it is not a wildcard, and a subject that
@@ -301,6 +474,8 @@ def from_card(card, decision):
     (`once`), else those for its whole text (`full` when the card shows only the start)."""
     if not isinstance(card, dict) or card.get('once'):
         return []
+    if card.get('kinds') and decision == 'allow':
+        return allows(card['kinds'])
     text = card.get('full', card.get('text'))
     return always(text, decision) if isinstance(text, str) else []
 

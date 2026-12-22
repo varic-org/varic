@@ -16,11 +16,17 @@ SAFE = {'core.hooksPath': os.devnull, 'core.fsmonitor': 'false', 'protocol.allow
 ENV = {'GIT_CONFIG_COUNT': str(len(SAFE)), 'GIT_NO_LAZY_FETCH': '1', 'GIT_ALLOW_PROTOCOL': 'none'}
 for _i, (_k, _v) in enumerate(SAFE.items()):
     ENV |= {f'GIT_CONFIG_KEY_{_i}': _k, f'GIT_CONFIG_VALUE_{_i}': _v}
+WHO = ('-c', 'user.name=Varic', '-c', 'user.email=varic@localhost')
+# A saved step carries its patches, so reading one never needs the repo: per file, and in all.
+FILE_CAP, TOTAL_CAP = 60_000, 400_000
+DIRTY = 'The worktree has changes that are not saved in a step yet.'
+CONFLICT = 'Later steps changed the same lines. Revert those steps first.'
+GONE = 'Nothing of that step is left in the files to undo.'
 
 
 def git(cwd, *args):
     done = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, encoding='utf-8',
-                          env={**os.environ, **ENV}, stdin=subprocess.DEVNULL, timeout=120,
+                          errors='replace', env={**os.environ, **ENV}, stdin=subprocess.DEVNULL, timeout=120,
                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))  # fmt: skip
     if done.returncode:
         raise RuntimeError(f'git {args[0]}: {(done.stderr or done.stdout).strip()[-300:]}')
@@ -49,8 +55,30 @@ def _forget(repo, name, host):
             shutil.rmtree(gitdir.parent)
 
 
-def enter(repo, name, host):
-    """Make the chat's worktree: a new branch from HEAD, or carry on from its kept branch.
+def _meta(tree):
+    return tree / tree.joinpath('.git').read_text().removeprefix('gitdir:').strip()
+
+
+def _start(repo, names):
+    """Where a new chat forks from: the first of the branches `names` that exists, here or on
+    origin (origin's when the one here is only behind it), else HEAD."""
+    for name in names:
+        here, there = f'refs/heads/{name}', f'refs/remotes/origin/{name}'
+        found = [r for r in (here, there) if git(repo, 'for-each-ref', r)]
+        if len(found) == 2:
+            try:
+                git(repo, 'merge-base', '--is-ancestor', here, there)
+                return there
+            except RuntimeError:
+                return here
+        if found:
+            return found[0]
+    return 'HEAD'
+
+
+def enter(repo, name, host, *start):
+    """Make the chat's worktree: a new branch from the first of the branches `start` that
+    exists (HEAD with none), or carry on from its kept branch.
     `host`: the repo's path on the host, as git there records it."""
     repo, branch = Path(repo), f'varic/{name}'
     tree = repo / DIR / name
@@ -62,7 +90,7 @@ def enter(repo, name, host):
         git(repo, 'worktree', 'add', str(tree), branch)
         base = git(repo, 'merge-base', 'HEAD', branch)
     else:
-        git(repo, 'worktree', 'add', '-b', branch, str(tree), 'HEAD')
+        git(repo, 'worktree', 'add', '-b', branch, str(tree), _start(repo, start))
         base = git(tree, 'rev-parse', 'HEAD')
     meta = Path(tree.joinpath('.git').read_text().split('gitdir:', 1)[1].strip())
     meta.joinpath('varic-base').write_text(base)
@@ -102,7 +130,7 @@ def leave(repo, name, host=''):
     unexpected keeps it; git never looks into a submodule, so one checked out here keeps it."""
     repo = Path(repo)
     tree = repo / DIR / name
-    meta = tree / tree.joinpath('.git').read_text().removeprefix('gitdir:').strip()
+    meta = _meta(tree)
     base = meta.joinpath('varic-base').read_text().strip()
     ref = f'refs/heads/varic/{name}'
     head = git(tree, 'rev-parse', '--symbolic-full-name', 'HEAD')
@@ -151,9 +179,131 @@ def branches(repo, agent_id, host, *kept):
     return left
 
 
+def changed(tree, before, after):
+    """What `before`..`after` changed: {before, after, files, additions, deletions}. A file has
+    its patch, or `cut` and none when it is over FILE_CAP or the patches pass TOTAL_CAP."""
+    diff = ('diff', '--no-renames', '--no-ext-diff', '--no-color')
+    rows = [r for r in git(tree, *diff, '--numstat', '-z', before, after).split('\0') if r]
+    parts = ('\n' + git(tree, *diff, before, after)).split('\ndiff --git ')[1:]
+    files, left = [], TOTAL_CAP
+    for i, row in enumerate(rows):
+        added, removed, path = row.split('\t', 2)
+        patch = ('diff --git ' + parts[i]).replace('\0', '') if len(parts) == len(rows) else ''
+        cut = not patch or len(patch) > min(FILE_CAP, left)
+        left -= 0 if cut else len(patch)
+        binary = added == '-'
+        files.append({'path': path, 'binary': binary, 'additions': 0 if binary else int(added),
+                      'deletions': 0 if binary else int(removed),
+                      'patch': '' if cut else patch, 'cut': cut})  # fmt: skip
+    return {'before': before, 'after': after, 'files': files,
+            'additions': sum(f['additions'] for f in files),
+            'deletions': sum(f['deletions'] for f in files)}  # fmt: skip
+
+
+def _saved(tree, before):
+    """The step `before`..HEAD, and under `all` everything the chat changed since its base; {}
+    when HEAD did not move. The next step starts where this one ended."""
+    after = git(tree, 'rev-parse', 'HEAD')
+    if after == before:
+        return {}
+    meta = _meta(tree)
+    meta.joinpath('varic-step').write_text(after)
+    base = meta.joinpath('varic-base').read_text().strip()
+    return {**changed(tree, before, after), 'all': changed(tree, base, after)}
+
+
+#: What running and checking code leaves behind, in any project: never somebody's work. A
+#: project that tracks one of these keeps it; git leaves out only what is not tracked.
+JUNK = ('__pycache__/', '*.py[cod]', '.pytest_cache/', '.mypy_cache/', '.ruff_cache/',
+        'node_modules/', '.venv/', '.DS_Store')  # fmt: skip
+
+
+def _left_out(tree):
+    """git options that leave out of every step what is never the chat's work: what tools leave
+    behind (`JUNK`), a link the chat made to something outside its worktree (the project's
+    installed dependencies), and what the person's own git ignores everywhere. Kept with this
+    chat's git data, so it holds for this chat alone."""
+    root, meta = tree.resolve(), _meta(tree)
+    try:
+        own = Path(git(tree, 'config', '--path', '--get', 'core.excludesFile'))
+    except RuntimeError:
+        own = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'git' / 'ignore'
+    lines = own.read_text(errors='replace').splitlines() if own.is_file() else []
+    file = meta / 'varic-exclude'
+    file.write_text('\n'.join([*lines, *JUNK]) + '\n')
+    out = ('-c', f'core.excludesFile={file}')
+    names = git(tree, *out, 'ls-files', '-z', '--others', '--exclude-standard').split('\0')
+    links = []
+    for name in filter(None, names):
+        aim = (tree / name).resolve() if (tree / name).is_symlink() else root
+        if aim != root and root not in aim.parents:
+            links.append(f'/{name}')
+    if links:
+        with file.open('a') as f:
+            f.write('\n'.join(links) + '\n')
+    return out
+
+
+def _inner(tree, out):
+    """A repository made inside the chat's worktree would be saved as a pointer to it, without
+    its files, or not at all while it has no commit. Its own history is set aside with the
+    chat's git data, and its files are saved like any others."""
+    names = git(tree, *out, 'ls-files', '-z', '--others', '--exclude-standard').split('\0')
+    for path in (n for n in names if n.endswith('/')):
+        inner = tree / path / '.git'
+        if not inner.exists() or inner.is_symlink():
+            continue
+        kept = _meta(tree) / 'varic-inner'
+        kept.mkdir(exist_ok=True)
+        shutil.move(str(inner), str(kept / str(len(list(kept.iterdir())))))
+
+
+def step(repo, name, message):
+    """Commit whatever the chat's turn left, as one saved step. -> `_saved`'s."""
+    tree = Path(repo) / DIR / name
+    out = _left_out(tree)
+    meta = _meta(tree)
+    last = meta / 'varic-step'
+    before = (last if last.exists() else meta / 'varic-base').read_text().strip()
+    _inner(tree, out)
+    git(tree, *out, 'add', '-A')
+    if git(tree, *out, 'status', '--porcelain'):
+        git(tree, *WHO, 'commit', '--quiet', '--no-verify', '-m', message[:200] or 'Varic step')
+    return _saved(tree, before)
+
+
+def undo(repo, name, before, after, message):
+    """Undo the step `before`..`after` with a new commit. -> `_saved`'s for it, or {refused}:
+    a later step that built on the same lines makes git refuse, and nothing is left half-undone."""
+    tree = Path(repo) / DIR / name
+    out = _left_out(tree)
+    if git(tree, *out, 'status', '--porcelain'):
+        return {'refused': DIRTY}
+    start = git(tree, 'rev-parse', 'HEAD')
+    try:
+        git(tree, *WHO, 'revert', '--no-commit', f'{before}..{after}')
+    except RuntimeError:
+        _back(tree, start)
+        return {'refused': CONFLICT}
+    if not git(tree, 'status', '--porcelain', '--untracked-files=no'):
+        _back(tree, start)
+        return {'refused': GONE}
+    git(tree, *WHO, 'commit', '--quiet', '--no-verify', '-m', message[:200])
+    return _saved(tree, start)
+
+
+def _back(tree, start):
+    try:
+        git(tree, 'revert', '--abort')
+    except RuntimeError:
+        git(tree, 'reset', '--hard', start)
+
+
+OPS = {'enter': enter, 'leave': leave, 'branches': branches, 'step': step, 'undo': undo}
+
 if __name__ == '__main__':
     op, *args = sys.argv[1:]
     try:
-        print(json.dumps({'ok': {'enter': enter, 'leave': leave, 'branches': branches}[op](*args)}))
+        print(json.dumps({'ok': OPS[op](*args)}))
     except Exception as exc:
         print(json.dumps({'error': str(exc)}))

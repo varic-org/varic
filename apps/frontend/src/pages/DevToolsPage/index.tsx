@@ -8,6 +8,7 @@ import { pickActiveWorkspace } from '../../utils/activeWorkspace'
 import { needsProject, projectsRedirectUrl } from '../../utils/deepLink'
 import { useChatSplitWidth } from './useChatSplitWidth'
 import { useDevToolsNav } from './navigation'
+import { keepLastWorkstream, lastWorkstream } from './WorkstreamChat/StreamList'
 import { useRouteCaveat } from './useRouteCaveat'
 import { useRoomConversations } from './roomConversations'
 import { useStreamOps } from './Stream/streamOps'
@@ -213,11 +214,17 @@ export default function DevToolsPage() {
 
   // Streams (the primary navigation axis)
   const [streams, setStreams] = useState<Stream[]>([])
+  // Only the newest read is kept: an older answer that lands late would undo it.
+  const streamsRead = useRef(0)
   const fetchStreams = useCallback(() => {
-    if (projectId === null) return
-    devtoolsService.getStreams(projectId).then(setStreams).catch(() => undefined)
+    if (projectId === null) return Promise.resolve()
+    const read = ++streamsRead.current
+    return devtoolsService.getStreams(projectId).then(rows => { if (read === streamsRead.current) { setStreams(rows); setStreamsOf(projectId) } }).catch(() => undefined)
   }, [projectId])
-  useEffect(() => { fetchStreams() }, [fetchStreams])
+  // The project whose workstreams have been read: until then nothing says which exist.
+  const [streamsOf, setStreamsOf] = useState<number | null>(null)
+  const streamsReady = streamsOf === projectId
+  useEffect(() => { void fetchStreams() }, [fetchStreams])
   useEffect(() => {
     window.addEventListener(STREAMS_CHANGED, fetchStreams)
     return () => window.removeEventListener(STREAMS_CHANGED, fetchStreams)
@@ -304,6 +311,16 @@ export default function DevToolsPage() {
   } = useStreamOps({
     streams, fetchStreams, selectedStream, selectGeneral,
   })
+
+  // With a chat-built workstream the Workstreams tab opens one, the last one open here first:
+  // the list beside its chat switches to the others.
+  const built = visibleStreams.filter(s => s.build)
+  const firstStream = (built.find(s => s.id === lastWorkstream(projectId)) ?? built[0])?.id
+  const openBuilt = selectedStreamObj?.build ? selectedStreamObj.id : undefined
+  useEffect(() => { if (projectId !== null && openBuilt !== undefined) keepLastWorkstream(projectId, openBuilt) }, [projectId, openBuilt])
+  useEffect(() => {
+    if (capabilityTab === 'streams' && !inRoom && !redirectPending && projectId !== null && firstStream !== undefined) selectStream(firstStream)
+  }, [capabilityTab, inRoom, redirectPending, projectId, firstStream])
 
   // No project open is the WORKSPACE shell — unless the address asks for something only a
   // project has, which goes to the project list to be picked, carrying the ask.
@@ -414,7 +431,7 @@ export default function DevToolsPage() {
   return renderShell({
     loadError, inRoom, inCapability, capabilityTab, leaveProject, goHome,
     selectCapability, shipToast, actionError, setActionError, contentRef, projectId,
-    visibleStreams, credentialCaveat, dismissCredentialCaveat, openRoomConversation, setPendingFreshChat,
+    visibleStreams, streamsReady, credentialCaveat, dismissCredentialCaveat, openRoomConversation, setPendingFreshChat,
     fetchStreams, tickets, refreshBoard, isLocal,
     searchParams, runParam, setSearchParams, isGeneral, selectedStream,
     selectedStreamObj, projectRepo, streamReadOnly, sview, setSview, selectGeneral,

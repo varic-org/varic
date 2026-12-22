@@ -86,3 +86,8 @@ test('an empty Create still names the workstream Untitled Workstream N', async (
   assert.equal(created.length, 1)
   assert.deepEqual(created[0].slice(0, 2), ['Untitled Workstream 2', 3])
 })
+
+test('every workstream is created to be built by chatting, with no choice to make', () => {
+  assert.equal(created[0][6], true)
+  assert.doesNotMatch(render(streams), /Build by chatting|preview\)/)
+})

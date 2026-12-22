@@ -244,15 +244,15 @@ test('a workspace that requires a key says so instead of "optional"', async () =
   answer = { tracker: null, required: true }
   const m = await dialog()
   assert.match(text(m.tree), /\(required\)/)
-  assert.match(text(m.tree), /Required — work waits for a ticket\./)
+  assert.match(text(m.tree), /Required: link a ticket or create one\./)
   answer = { tracker: JIRA_KAN, required: true }
   const on = await dialog()
-  assert.doesNotMatch(text(on.tree), /work waits|\(required\)/)
+  assert.doesNotMatch(text(on.tree), /link a ticket|\(required\)/)
   assert.equal(ticket(on).props['aria-label'], 'Ticket')
   all(on.tree, 'Switch')[0].props.onChange(false)
   on.flush()
   assert.match(text(on.tree), /\(required\)/)
-  assert.match(text(on.tree), /Required — work waits for a ticket\./)
+  assert.match(text(on.tree), /Required: link a ticket or create one\./)
   answer = { tracker: null }
   assert.match(text((await dialog()).tree), /\(optional\)/)
 })

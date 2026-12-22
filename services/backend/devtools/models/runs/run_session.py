@@ -76,6 +76,22 @@ class RunSession(TimestampedModel):
         on_delete=models.SET_NULL,
         related_name='run_sessions',
     )
+    #: Built by chatting (`workstream_chat`): the chat of the project's builder agent that is
+    #: this workstream. None = built from tickets.
+    build_session = models.PositiveIntegerField(null=True, blank=True)
+    #: The commit Ship last put on the workstream's branch, and when. '' = never shipped.
+    shipped_sha = models.CharField(max_length=40, blank=True, default='')
+    shipped_at = models.DateTimeField(null=True, blank=True)
+    #: The pull request Ship opened for the workstream's branch. '' = none (no GitHub).
+    pr_url = models.CharField(max_length=500, blank=True, default='')
+    #: All the chat changed, from the commit it started on to its last saved step, as the box
+    #: sent it: {before, after, files: [{path, binary, additions, deletions, patch, cut}],
+    #: additions, deletions}. {} before the first step.
+    build_changes = models.JSONField(default=dict, blank=True)
+    #: How the chat asks before a step: ask, auto or all. '' = built from tickets.
+    build_approvals = models.CharField(max_length=10, blank=True, default='')
+    #: Why the last Revert or Ship did not happen, as a sentence. '' = it did, or none ran.
+    build_error = models.CharField(max_length=500, blank=True, default='')
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     # A durable Stream sets auto_close=False so it survives queue-drain — it stays ACTIVE
     # across dependency levels and across drains until archived. General/legacy drains keep

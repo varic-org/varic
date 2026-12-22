@@ -107,6 +107,18 @@ class BriefTests(MemoryCase):
         os.utime(self.folder / 'MEMORY.md', (later, later))
         self.assertIn('new', self.brief(fresh=False))
 
+    def test_a_steady_chat_keeps_its_brief_when_a_note_is_saved_and_a_fresh_one_reads_it(self):
+        (self.folder / 'MEMORY.md').write_text('old')
+        first = self.brief()
+        (self.folder / 'MEMORY.md').write_text('new')
+        later = (self.home / memory.SNAPSHOT).stat().st_mtime + 5
+        os.utime(self.folder / 'MEMORY.md', (later, later))
+        kept = memory.brief(self.folder, self.home, fresh=False, boxed=False, steady=True)
+        self.assertEqual(kept, first)
+        self.assertIn(
+            'new', memory.brief(self.folder, self.home, fresh=True, boxed=False, steady=True)
+        )
+
     def test_a_new_person_note_reaches_a_resumed_chat(self):
         self.brief()
         (self.folder / 'PEOPLE.md').write_text('<@U1> likes terse answers')

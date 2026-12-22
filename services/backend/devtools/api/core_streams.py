@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, issue_key_rule, issue_keys
+from .. import api, branch_naming, issue_key_rule, issue_keys, workstream_chat
 from ..api import BatchProblemError
 from ..models import DevToolsTicket, RetiredBranch, Run, RunSession
 from ..schemas import StreamOut
@@ -339,6 +339,7 @@ def _stream_to_out(s: RunSession) -> StreamOut:
         issue=issue_keys.issue_out(s),
         held_reason=held,
         keyed_push=issue_key_rule.keyed_push(s, held),
+        build=workstream_chat.out(s),
     )
 
 

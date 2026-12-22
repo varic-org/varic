@@ -6,7 +6,9 @@ from .models import AgentStep, AgentTurn
 log = logging.getLogger('varic.devtools')
 
 REVIEW_EVERY = 10
-REVIEW_STEPS = 15
+REVIEW_STEPS = 40
+#: A chat-built workstream's agent, and how many of its turns one review reads.
+BUILT, SHIP_TURNS = 'workstream', 40
 SAVING = ('memory', 'skill')
 SOURCE = 'review'
 FILE_TOOLS = ('read', 'ls', 'find', 'grep')
@@ -36,21 +38,42 @@ def maybe(turn: AgentTurn) -> None:
         or turn.source == SOURCE
         or turn.origin == 'proactive'
         or 'job' in turn.settings
+        or agent.template == BUILT  # reviewed when it ships
     ):
         return
     done = agent.turns.filter(session=turn.session, status=AgentTurn.Status.DONE)
-    mark = done.filter(settings__reviewed=True).order_by('-id').values_list('id', flat=True).first()
-    span = done.filter(id__gt=mark or 0)
+    span = _span(done)
     calls = AgentStep.objects.filter(turn__in=span, kind='tool_call')
     if done.count() % REVIEW_EVERY and calls.count() < REVIEW_STEPS:
         return
-    AgentTurn.objects.filter(pk=turn.pk).update(settings={**turn.settings, 'reviewed': True})
-    if any(n.split('__')[-1] in SAVING for n in calls.values_list('name', flat=True)):
-        return
+    _review(agent, turn, span, REVIEW_EVERY)
+
+
+def shipped(agent, session: int) -> None:
+    """A workstream's chat is reviewed when it ships: once for all its turns since the last."""
+    span = _span(agent.turns.filter(session=session, status=AgentTurn.Status.DONE))
+    last = span.order_by('-id').first()
+    if last is not None:
+        _review(agent, last, span, SHIP_TURNS)
+
+
+def _span(done):
+    """The finished turns since the chat's last review."""
+    mark = done.filter(settings__reviewed=True).order_by('-id').values_list('id', flat=True).first()
+    return done.filter(id__gt=mark or 0)
+
+
+def _review(agent, last: AgentTurn, span, turns: int) -> None:
+    """Mark `last` as reviewed and review the newest `turns` of `span`, unless they saved."""
+    calls = AgentStep.objects.filter(turn__in=span, kind='tool_call')
+    names = list(calls.values_list('name', flat=True))
     lines = [f'Message: {t.prompt}\n{_did(t)}You answered: {t.final_text}'
-             for t in span.order_by('-id')[:REVIEW_EVERY]][::-1]  # fmt: skip
+             for t in span.order_by('-id')[:turns]][::-1]  # fmt: skip
+    AgentTurn.objects.filter(pk=last.pk).update(settings={**last.settings, 'reviewed': True})
+    if any(n.split('__')[-1] in SAVING for n in names):
+        return
     transcript = '\n\n'.join(lines)[-MAX_TRANSCRIPT:]
-    start(agent, PROMPT.format(transcript=transcript), key=str(turn.pk))
+    start(agent, PROMPT.format(transcript=transcript), key=str(last.pk))
 
 
 def _did(turn) -> str:

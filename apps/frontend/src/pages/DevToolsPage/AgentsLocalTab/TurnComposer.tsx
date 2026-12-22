@@ -1,5 +1,6 @@
 import { onBox } from '../../../services/agentsLocalService'
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Button, Checkbox, Flex, Text, Textarea } from '@varic/ui'
 import { Check, Clock, SendHorizontal, TriangleAlert } from '@varic/ui/icons'
 import type { AgentInput, LocalAgent } from '../../../services/agentsLocalTypes'
@@ -9,6 +10,7 @@ import type { lastContext } from './ContextRing'
 import { RunsWhere } from '../../../components/WorkspaceKind'
 import { ModelPicker } from '../../../components/ModelPicker'
 import { useAgentModelPicker } from './agentModels'
+import { StopButton } from './threadParts'
 import { agentScope } from './agentScope'
 import { riskText, unsandboxed } from './agentOptions'
 import { setUpSandbox as prepareSandbox } from './sandboxSetup'
@@ -30,9 +32,15 @@ interface TurnComposerProps {
   /** What the model held at this chat's last answer (`lastContext`). */
   context?: ReturnType<typeof lastContext>
   onSend: (message: string) => Promise<string | void>
+  /** A control of this chat's own, shown after its permissions (it gets whether the composer is busy). */
+  extra?: (busy: boolean) => ReactNode
+  /** Stops the reply that is running: with it, Stop sits beside Send while one runs. */
+  onStop?: () => Promise<unknown> | void
+  /** The server says a stop is on its way. */
+  stopping?: boolean
 }
 
-export function TurnComposer({ agent, onUpdate, blocked, disabled, working, startsChat, hero, hint, initialMessage, context, onSend }: TurnComposerProps) {
+export function TurnComposer({ agent, onUpdate, blocked, disabled, working, startsChat, hero, hint, initialMessage, context, onSend, extra, onStop, stopping }: TurnComposerProps) {
   const [message, setMessage] = useState(initialMessage ?? '')
   const cloud = onBox()
   const [sandboxed, setSandboxed] = useState<boolean | null>(cloud || null)
@@ -51,15 +59,19 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
     finally { setSettingUp(false) }
   }
   const [busy, setBusy] = useState(false)
-  const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, lockProvider: true,
-    enabled: !blocked, disabled: busy, value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onUpdate(p) })
+  // A workstream's builder is made without a model, and none is picked for the person: a message
+  // goes only once they chose one, so no reply runs on a model they did not pick.
+  const built = agent.template === 'workstream'
+  const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, lockProvider: !built,
+    enabled: !blocked || built, disabled: busy, value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onUpdate(p) })
+  const unnamed = built && !agent.model
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const off = disabled || !!blocked
   const live = working && !blocked
   const glow = (live || hero) && !blocked
   const send = async () => {
-    if (!message.trim() || busy || off) return
+    if (!message.trim() || busy || off || unnamed) return
     setBusy(true)
     setError('')
     try { setNote((await onSend(message.trim())) || ''); setMessage('') }
@@ -68,14 +80,14 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
   }
   const folder = agent.workdir.split(/[\\/]/).filter(Boolean).pop()
   const queued = note.startsWith('Queued')
-  const placeholder = blocked || (live ? 'Add guidance — it reads this before its next step, or runs it next.'
-    : startsChat ? `Start a new chat with ${agent.name}…` : `Message ${agent.name}…`)
+  const placeholder = blocked || (unnamed ? 'Choose a model to start.' : live ? 'Add guidance — it reads this before its next step, or runs it next.'
+    : startsChat ? `Start a new chat with ${agent.name}…` : `Message ${hint === undefined && agent.template === 'workstream' ? 'the AI' : agent.name}…`)
   const footer = hint ?? (startsChat && !hero ? 'Sending starts a new chat · open one above to continue it' : '')
   return <Flex direction="column" gap="6px">
     {note && <Flex pl="4px" align="center" gap="6px" fontSize="12px" fontWeight={500} color={queued ? 'info.solid' : 'accent.solid'}>
       {queued ? <Clock size={13} /> : <Check size={13} />}{note}</Flex>}
     {error && <Text pl="4px" role="alert" fontSize="12px" color="danger.solid">{error}</Text>}
-    {!blocked && <Flex justify="flex-end" align="center" gap="8px" wrap="wrap">
+    {(!blocked || built) && <Flex justify="flex-end" align="center" gap="8px" wrap="wrap">
       <Flex mr="auto"><RunsWhere /></Flex>
       <ContextRing used={context?.used ?? 0} parts={context?.parts}
         window={context?.window || (picker.models.find(m => m.id === picker.value.model)?.context_window ?? 0)} />
@@ -101,13 +113,15 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
       <Flex align="center" gap="6px" px="10px" py="6px" minH="46px">
         {!blocked && <PermissionsChip agent={agent} sandboxed={sandboxed} disabled={busy} onChange={onUpdate} />}
+        {!blocked && extra?.(busy)}
         {startsChat && agent.project_id && <Checkbox checked={agent.worktree ?? false} disabled={busy} onChange={worktree => void onUpdate({ worktree })}>
           <Text fontSize="12.5px" title="This chat works on its own branch in a copy of the repo; removed if a run changes nothing">Worktree</Text></Checkbox>}
         {footer && <Text ml="auto" mr="4px" fontSize="12px" color="fg.muted" truncate>{footer}</Text>}
-        <Button ml={footer ? 0 : 'auto'} w="34px" h="34px" minW="34px" p="0" borderRadius="10px" flexShrink={0}
-          disabled={off || busy || !message.trim()} onClick={() => void send()}
+        {working && onStop && <Flex ml={footer ? 0 : 'auto'}><StopButton composer stopping={stopping} onStop={onStop} /></Flex>}
+        <Button ml={footer || (working && onStop) ? 0 : 'auto'} w="34px" h="34px" minW="34px" p="0" borderRadius="10px" flexShrink={0}
+          disabled={off || busy || unnamed || !message.trim()} onClick={() => void send()}
           aria-label={live ? 'Send to running task' : startsChat ? 'Start chat' : 'Send message'}
-          title={live ? 'Send to running task' : startsChat ? 'Start chat' : 'Send message'}
+          title={unnamed ? 'Choose a model first' : live ? 'Send to running task' : startsChat ? 'Start chat' : 'Send message'}
           _disabled={{ bg: 'bg.subtle', color: 'fg.muted', borderColor: 'border.default', opacity: 1, cursor: 'not-allowed' }}>
           <SendHorizontal size={17} /></Button>
       </Flex>

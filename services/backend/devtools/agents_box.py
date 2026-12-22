@@ -27,6 +27,7 @@ from . import (
     host_work,
     issue_keys,
     provider_models,
+    workstream_chat,
 )
 from .models import AgentStep, AgentTurn, HostWork
 
@@ -97,7 +98,7 @@ SLACK_NOTE = f'{SLACK_NOTE} {SLACK_STYLE}'
 
 def login_refusal(work: HostWork) -> str:
     """'' when the turn's provider has a login this unit may use, else the sentence."""
-    if (work.params or {}).get(agents_browser.PARAM):
+    if {agents_browser.PARAM, workstream_chat.PARAM} & set(work.params or {}):
         return ''
     turn = turn_of(work)
     try:
@@ -163,12 +164,19 @@ def spec(work: HostWork) -> dict:
     """H8: the turn to run. Marks it running: the box has it now."""
     if version := (work.params or {}).get(agents_browser.PARAM):
         return {agents_browser.PARAM: version}
+    if workstream_chat.PARAM in (work.params or {}):
+        ctx = execution.of_work(work)
+        job, agent = workstream_chat.spec(work, ctx)
+        return {**job, **_repo(ctx.project, agent, ctx), 'folder': execution.folder(ctx)}
     turn = turn_of(work)
     if turn is None:
         raise LookupError('This turn is gone.')
     ctx = execution.of_work(work)
     agent, project = turn.agent, ctx.project
     fields = _fields(turn)
+    builds = workstream_chat.is_chat(agent, turn.session)
+    if builds:
+        fields['sandbox'] = not workstream_chat.local(ctx)
     # Browser permission belongs to the agent, not a stale chat tool override; Web is Varic's
     # tool group, never a harness tool.
     fields['tools'] = [
@@ -269,14 +277,17 @@ def spec(work: HostWork) -> dict:
     past = agent.turns.filter(session=turn.session, id__lt=turn.id, status=Status.DONE).order_by(
         'id'
     )
-    said = '\n\n'.join(filter(None, [agents_inbox.lead(turn), turn.prompt]))
+    undone = workstream_chat.undone_note(turn)
+    said = '\n\n'.join(filter(None, [undone, agents_inbox.lead(turn), turn.prompt]))
     started = '' if slack else started_by(turn)
     prompt = '\n'.join(filter(None, [f'(Now: {_now(tz)})', started, where, lead, said]))
     if reports := agents_jobs.unseen_reports(turn):
         prompt = f'Since your last message, your scheduled jobs reported:\n\n{reports}\n\n---\n\n{prompt}'
     return {
         'turn_id': turn.id, 'agent_id': agent.id, 'session': turn.session,
-        'source': turn.source,
+        'source': turn.source, 'checkpoint': builds,
+        'start': workstream_chat.forks_from(agent, turn.session) if builds else [],
+        'checkpoint_message': workstream_chat.step_message(turn) if builds else ' '.join(turn.prompt.split())[:120],
         'prompt': prompt, 'fresh': fresh, 'background': (work.params or {}).get('background'),
         'history': [] if fresh else [{'prompt': t.prompt, 'final_text': t.final_text} for t in past],
         'agent': fields, 'login': login, **_repo(project, agent, ctx), 'folder': execution.folder(ctx),
@@ -353,8 +364,9 @@ def on_result(work: HostWork, payload):
             work, state=state, reason=payload.error or '', error_kind=payload.error_kind
         )
         return WorkResultOut(stored=True, state=state)
-    if (work.params or {}).get('background'):
-        agents_background.on_result(work, payload)
+    if {'background', workstream_chat.PARAM} & set(work.params or {}):
+        mine = agents_background if 'background' in work.params else workstream_chat
+        mine.on_result(work, payload)
         return WorkResultOut(
             stored=True, state=HostWork.State.DONE if payload.ok else HostWork.State.FAILED
         )
@@ -370,6 +382,8 @@ def on_result(work: HostWork, payload):
         status = Status.FAILED
     error = detail.get('error') or payload.error or None
     if turn is not None:
+        if saved := detail.get('checkpoint'):
+            workstream_chat.saved(turn, saved)
         if not payload.ok:
             n = (turn.steps.aggregate(n=Max('seq'))['n'] or 0) + 1
             AgentStep.objects.create(
@@ -385,6 +399,8 @@ def on_result(work: HostWork, payload):
 def on_lost(work: HostWork) -> None:
     if (work.params or {}).get('background'):
         return agents_background.on_lost(work)
+    if workstream_chat.PARAM in (work.params or {}):
+        return workstream_chat.on_lost(work)
     turn = turn_of(work)
     stopped = work.cancel_requested
     host_work.finish(work, state=HostWork.State.FAILED, reason='Stopped.' if stopped else BOX_LOST,

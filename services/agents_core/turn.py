@@ -79,6 +79,7 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
                 gates.GATES[gate].folder = agent['workdir']
                 reads = [str(Path(home, 'files')), agent.get('memory')]
                 gates.GATES[gate].reads = [r for r in reads if r]
+                gates.GATES[gate].near = agent.get('mount')
         if info := agent.get('browser'):
             if box and gate and info['state'] == 'ready' and browser.ready(box.rt):
                 box.tag = browser.image_tag()

@@ -2,7 +2,8 @@ import api from './axios'
 import { isAppBackendHost } from '../utils/runnerStatus'
 import type {
   AgentBrowserStatus, AgentIssueTools, AgentSession, AgentInput, LocalAgent, AgentTurn, AgentSteps, AgentsHealth, AgentProvider, TurnSettings, AgentMessage, SentMessage,
-  SandboxStatus, WorkspaceKeys, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos, SourceRow,
+  SandboxStatus, WorkspaceKeys, TurnCheckpoint, KeptWork, AgentMemory, AgentScope, AgentUsageReport, AgentTemplate, TemplateCreateBody, TemplateCreated, AgentGithubRepos, SourceRow,
+  Approvals,
 } from './agentsLocalTypes'
 
 export const onBox = () => !isAppBackendHost()
@@ -74,10 +75,10 @@ export const agentsLocalService = {
   deleteUntouched: (id: number, asMade: LocalAgent): Promise<boolean> =>
     api.post(`/api/agents/${id}/take-back/`, { as_made: asMade }).then(r => r.data?.deleted === true),
   /** No `session` starts a new chat. `settings` apply to this turn only. */
-  startTurn: (id: number, prompt: string, session?: number, settings?: TurnSettings): Promise<SentMessage> =>
+  startTurn: (id: number, prompt: string, session?: number, settings?: TurnSettings, approvals?: Approvals): Promise<SentMessage> =>
     api.post(`/api/agents/${id}/turns/`, {
       prompt, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...(session !== undefined && { session }), ...(settings && { settings }),
+      ...(session !== undefined && { session }), ...(settings && { settings }), ...(approvals && { approvals }),
     }).then(r => r.data),
   steer: (turnId: number, message: string): Promise<{ steered: boolean; turn_id: number | null; event_id: number }> =>
     api.post(`/api/agents/turns/${turnId}/steer/`, { message }).then(r => r.data),
@@ -85,6 +86,18 @@ export const agentsLocalService = {
     api.get(`/api/agents/turns/${id}/`).then(r => r.data),
   getSteps: (id: number, after: number): Promise<AgentSteps> =>
     api.get(`/api/agents/turns/${id}/steps/`, { params: { after } }).then(r => r.data),
+  /** One file's unified diff in a chat-built workstream's step. */
+  turnChanges: (id: number, path: string): Promise<{ patch: string }> =>
+    api.get(`/api/agents/turns/${id}/changes/`, { params: { path } }).then(r => r.data),
+  /** Asks for a step's changes to be undone: the workstream's `build.busy` says when it is done. */
+  revertTurn: (id: number): Promise<void> =>
+    api.post(`/api/agents/turns/${id}/revert/`).then(() => undefined),
+  /** All a chat-built workstream changed so far; with `path`, that file's unified diff too. */
+  chatChanges: (id: number, session: number, path?: string): Promise<TurnCheckpoint & { patch?: string }> =>
+    api.get(`/api/agents/${id}/sessions/${session}/changes/`, { params: { path } }).then(r => r.data),
+  /** Asks for a chat-built workstream's steps to be shipped: its `build.busy` says when it is done. */
+  shipChat: (id: number, session: number): Promise<void> =>
+    api.post(`/api/agents/${id}/sessions/${session}/ship/`).then(() => undefined),
   cancelTurn: (id: number): Promise<void> =>
     api.post(`/api/agents/turns/${id}/cancel/`).then(() => undefined),
   /** A cloud agent is never offered a sign-in: those act on this computer only. */

@@ -64,6 +64,27 @@ class ClaudeTests(unittest.TestCase):
         )
         self.assertEqual(args[args.index('--tools') + 1], 'Skill')
 
+    def test_a_chat_whose_steps_are_saved_gets_no_git_status(self):
+        login = Login('claude', 'anthropic', {})
+        _, env = Claude(['claude']).spawn_args({**AGENT, 'steps': True}, login, 'H')
+        self.assertEqual(env['CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS'], '1')
+        _, plain = Claude(['claude']).spawn_args(AGENT, login, 'H')
+        self.assertNotIn('CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS', plain)
+
+    def test_a_chat_whose_steps_are_saved_carries_less_and_trims_early(self):
+        login = Login('claude', 'anthropic', {})
+        agent = {**AGENT, 'instructions': 'Build it.'}
+        args, env = Claude(['claude']).spawn_args({**agent, 'steps': True}, login, 'H')
+        self.assertEqual(args[args.index('--system-prompt') + 1], 'Build it.')
+        self.assertNotIn('--append-system-prompt', args)
+        self.assertNotIn('Skill', args[args.index('--tools') + 1].split(','))
+        self.assertEqual(env['CLAUDE_CODE_AUTO_COMPACT_WINDOW'], '100000')
+        self.assertEqual(env['BASH_MAX_OUTPUT_LENGTH'], '10000')
+        args, env = Claude(['claude']).spawn_args(agent, login, 'H')
+        self.assertIn('--append-system-prompt', args)
+        self.assertIn('Skill', args[args.index('--tools') + 1].split(','))
+        self.assertNotIn('CLAUDE_CODE_AUTO_COMPACT_WINDOW', env)
+
 
 class ClaudeSessionTests(unittest.TestCase):
     def test_new_chat_names_its_session_and_the_next_message_resumes_it(self):

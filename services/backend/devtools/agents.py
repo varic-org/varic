@@ -107,11 +107,17 @@ def event_out(e: AgentEvent) -> dict:
     return {'id': e.id, 'text': e.text, 'source': e.source, 'created_at': _iso(e.created_at)}
 
 
+def without_patches(found: dict) -> dict:
+    """A saved step as a list shows it: a file's patch is read on its own (`workstream_chat`)."""
+    files = [{k: v for k, v in f.items() if k != 'patch'} for f in found.get('files', [])]
+    return {**found, 'files': files} if found else found
+
+
 def turn_out(t: AgentTurn) -> dict:
     out = {'id': t.id, 'agent_id': t.agent_id, 'session': t.session, 'source': t.source,
            'prompt': t.prompt, 'status': t.status, 'waiting': t.waiting, 'final_text': t.final_text, 'error': t.error,
            'trigger_id': t.trigger_id, 'reply_to': t.reply_to or None, 'origin': t.origin, 'settings': t.settings,
-           'usage': t.usage, 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at),
+           'usage': t.usage, 'checkpoint': without_patches(t.checkpoint), 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at),
            'stopping': t.status == Status.RUNNING and t.work_id is not None and t.work.cancel_requested}  # fmt: skip
     if len(asked := agents_inbox.asked(t)) > 1:
         out['messages'] = [event_out(e) for e in asked]

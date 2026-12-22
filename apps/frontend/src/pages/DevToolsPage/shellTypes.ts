@@ -118,9 +118,11 @@ interface ShellArgs {
   credentialCaveat: CreateCaveat | null
   dismissCredentialCaveat: () => void
   visibleStreams: Stream[]
+  /** The open project's workstreams have been read. */
+  streamsReady: boolean
   openRoomConversation: (streamKey: 'general' | number, convId?: string) => void
   setPendingFreshChat: Dispatch<SetStateAction<boolean>>
-  fetchStreams: () => void
+  fetchStreams: () => Promise<void>
   tickets: TicketRow[]
   refreshBoard: () => void
   isLocal: boolean
