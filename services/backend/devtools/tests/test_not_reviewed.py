@@ -67,9 +67,6 @@ class NotReviewedTests(TestCase):
         rows = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()
         return next(r for r in rows if r['id'] == tid)
 
-    def streams(self):
-        return self.client.get(f'/api/devtools/streams/?project_id={self.project.id}').json()
-
     def test_the_runners_reason_is_kept_whole_and_served_on_a_done_ticket(self):
         self.ticket('S1-001')
         resp = self.done('S1-001', last_run_note='did the thing', review_note=WHY)
@@ -89,22 +86,10 @@ class NotReviewedTests(TestCase):
         self.assertEqual(self.row('S1-001')['review_note'], '')
         self.assertEqual(self.row('S1-002')['review_note'], '')
 
-    def test_the_workstream_still_counts_it_done_and_counts_it_not_reviewed(self):
-        self.ticket('S1-001')
-        self.ticket('S1-002')
-        self.ticket('S1-003', status='ready')
-        self.done('S1-001', review_note='reviewer persona not available')
-        self.done('S1-002', review_note='')
-        (stream,) = self.streams()
-        self.assertEqual(stream['done_count'], 2)
-        self.assertEqual(stream['ticket_count'], 3)
-        self.assertEqual(stream['unreviewed_count'], 1)
-
     def test_only_a_done_ticket_reads_as_not_reviewed(self):
         ticket = self.ticket('S1-001', status='blocked')
         DevToolsTicket.objects.filter(id=ticket.id).update(review_note='stale')
         self.assertEqual(self.row('S1-001')['review_note'], '')
-        self.assertEqual(self.streams()[0]['unreviewed_count'], 0)
 
     def test_reset_clears_it_with_the_block_reason(self):
         ticket = self.ticket('S1-001', status='blocked')

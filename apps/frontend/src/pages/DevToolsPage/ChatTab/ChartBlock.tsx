@@ -36,7 +36,7 @@ import { CodeFence } from './CodeFence'
 // transcript, are untouched. `readChartSpec` is total, so there is no branch where this
 // component gets a value it cannot render.
 //
-// The chrome is PlanCard's frame on purpose (approved mockup): bg.surface, 1px
+// The chrome is a card's frame (approved mockup): bg.surface, 1px
 // border.default, radius 10, px 14 / py 10, an 11px muted eyebrow over a 13px/650 title.
 export function ChartBlock({ source }: { source: string }) {
   const read = readChartSpec(source)

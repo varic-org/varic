@@ -64,7 +64,6 @@ def _batch(tmpdir, **over):
         tickets={'T-1': dict(TICKET)},
         job_for_ticket={'T-1': 42},
         knowledge_block='',
-        plan_block='',
         rulebook_export='',
         responsive_profile=None,
         claim_domain_tag='',

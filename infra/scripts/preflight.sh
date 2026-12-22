@@ -179,7 +179,7 @@ run "runtime seam + adapters + dispatch"  "$PY" -m unittest \
   runner.tests.test_runtime_pi runner.tests.test_runtime_pi_spawn runner.tests.test_runtime_pi_hosted \
   runner.tests.test_runtime_dispatch_route runner.tests.test_runtime_dispatch_outcome \
   runner.tests.test_runtime_dispatch_refusal \
-  runner.tests.test_claude_auth runner.tests.test_memory_bench \
+  runner.tests.test_claude_auth \
   llm_core.runtime.tests.test_tape llm_core.runtime.tests.test_tape_completion \
   llm_core.harnesses.codex.tests.test_codex_runner_contract \
   llm_core.harnesses.codex.tests.test_codex_runner_spawn \
@@ -209,14 +209,9 @@ run "desktop-profile backend e2e (kill -9: queued work runs once, nothing is lef
 # newer one is refused in one sentence with the database byte-identical.
 run "desktop-profile backend e2e (upgrade: older data is backed up then migrated, newer data is refused)"  \
   "$PY" "$ROOT/infra/scripts/e2e_desktop_upgrade.py"
-# R5, R6 on the same stack: a ticket made from a workstream's chat runs on the WORKSTREAM's
-# branch and leaves no per-job branch; Ship moves the default branch to the workstream's tip.
-run "real-stack STREAM e2e (Journeys 5/6: run, ship)"  "$PY" -m unittest \
-  infra.scripts.journeys.test_e2e_desktop_stream
 
-# Real-BROWSER gate (R20-R23): boots the backend serving the BUILT frontend
-# same-origin and drives headless Chromium (Playwright) through Home / omnibox /
-# preview-handover / pinning. Deps are a HARD gate — missing playwright, chromium
+# What every real-BROWSER gate below needs: the BUILT frontend, playwright and chromium.
+# Deps are a HARD gate — missing playwright, chromium
 # or dist goes RED with an install hint, never a silent skip.
 # MISSING **OR STALE**. The staleness half was absent until 2026-09-24 and that made every
 # browser gate below blind on any machine that had ever built the SPA once: `dist/` is a build
@@ -276,9 +271,8 @@ with sync_playwright() as p:
     echo "✗ browser gate: chromium browser missing — run: $PY -m playwright install chromium"
     return 1
   fi
-  "$PY" -m unittest infra.scripts.journeys.test_browser_streams
 }
-run "real-stack BROWSER e2e (R20-R23: Home, omnibox, preview handover, pinning)" browser_gate
+run "real-stack BROWSER deps (built frontend, playwright, chromium)" browser_gate
 
 # R248: the extension's toolbar PNGs are DERIVED FILES, rendered from
 # packages/ui/src/assets/brand/varic-mark.svg. Committed binaries nothing re-derives are
@@ -300,8 +294,7 @@ run "web favicons re-render from the brand vector" \
 # Same stack, same dep checks (browser_gate above already ran them, and a failure
 # there stops this from being reached), driving Settings → Harness: the list is on
 # the pane, and a pick is a DRAFT until Save. Kept as its own `run` line so the
-# harness journey names itself in the output instead of hiding inside the streams
-# gate's tally.
+# harness journey names itself in the output.
 harness_settings_gate() {
   "$PY" -m unittest infra.scripts.journeys.test_browser_harness_settings
 }
@@ -325,20 +318,6 @@ workflow_canvas_gate() {
     infra.scripts.journeys.test_browser_workflow_sources
 }
 run "real-stack BROWSER e2e (R162-R166: drag-to-connect, fan-out, readable links, stable layout, reachable controls, declared shape)" workflow_canvas_gate
-
-# Same stack again, driving Plan mode (CHAT_MODES_V1_PLAN §5/§12, R140): the created-plan
-# card must render IDENTICALLY from the live done frame and from the reloaded varic-plan
-# fence (two decoders, one UI), arming Plan must swap chip→pill→placeholder and back with a
-# NAMED remove control, Build must refuse-with-a-reason while the editor is dirty, and the
-# pane must stay readable — computed colors, AA contrast and a distinguishable hover — in
-# BOTH color modes. Its own `run` line for the same reason the harness gate has one.
-plan_mode_gate() {
-  "$PY" -m unittest infra.scripts.journeys.test_browser_plan_card \
-    infra.scripts.journeys.test_browser_plan_failures \
-    infra.scripts.journeys.test_browser_plan_review \
-    infra.scripts.journeys.test_browser_plan_theming
-}
-run "real-stack BROWSER e2e (R140: plan card live==reloaded, armed pill, dirty Build, both modes)" plan_mode_gate
 
 # The written cases (e2e/cases/*.csv) as Playwright tests (e2e/specs/*.spec.ts) on the generic
 # engine packages/e2e-engine (@playwright/test underneath), on the desktop profile's web UI with

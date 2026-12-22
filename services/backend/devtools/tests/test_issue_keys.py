@@ -11,6 +11,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase, tag
 
 from ..factories import mkproject
+from ..harness.no_chat import without_chat
 from ..models import DevToolsTicket, IssueLink, RunnerToken, RunSession
 
 TEMPLATE = '{type}/{ticket}-{slug}'
@@ -23,6 +24,7 @@ class IssueKeyTests(TestCase):
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
         self.ws = self.project.workspace
         self.client.force_login(self.user)
+        without_chat(self)
 
     def _naming(self, **fields):
         return self.client.put(

@@ -27,7 +27,7 @@ export type { TextProps as RawTextProps } from '@chakra-ui/react'
 
 // Tooltip parts + Portal, unwrapped. <Tooltip> in components/ is the styled one and
 // what new code should use; these are here for the handful of call sites that build
-// a custom tooltip body (PlanPane, composerCard, ConversationSidebar).
+// a custom tooltip body (composerCard, ConversationSidebar).
 export { Portal } from '@chakra-ui/react'
 export {
   TooltipRoot,

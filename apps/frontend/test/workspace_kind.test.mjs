@@ -31,14 +31,14 @@ test('the place says the computer or the server', () => {
   assert.equal(local.placeText('cloud'), 'Cloud')
 })
 
-test('where work runs, with a tooltip a keyboard reaches, in exactly three places', () => {
+test('where work runs, with a tooltip a keyboard reaches, in exactly two places', () => {
   const here = drawn(local.RunsWhere)
   assert.equal(here.props.label, 'Stops when this computer sleeps or turns off.')
   assert.equal(text(all(here, 'Button')[0]), 'Runs on this computer')
   const there = drawn(cloud.RunsWhere)
   assert.equal(there.props.label, 'Shared with your team.')
   assert.equal(text(all(there, 'Button')[0]), 'Runs in the cloud')
-  for (const f of ['ChatTab/composerModeRow.tsx', 'AgentsLocalTab/TurnComposer.tsx', 'TicketsTab/index.tsx'])
+  for (const f of ['ChatTab/composerModeRow.tsx', 'AgentsLocalTab/TurnComposer.tsx'])
     assert.equal(read(`pages/DevToolsPage/${f}`).split('<RunsWhere />').length, 2, f)
 })
 

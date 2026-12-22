@@ -120,10 +120,6 @@ class RequireAnIssueKeyTests(TestCase):
             HTTP_AUTHORIZATION=f'Bearer {self.token}',
         )
 
-    def _stream(self):
-        r = self.client.get(f'/api/devtools/streams/?project_id={self.project.id}')
-        return next(s for s in r.json() if s['id'] == self.stream.id)
-
     def _require(self, *places, pattern='UF-\\d+', **more):
         r = self._naming(
             require_issue_key=True, issue_key_pattern=pattern, issue_key_required_in=places,
@@ -156,7 +152,6 @@ class RequireAnIssueKeyTests(TestCase):
         self.assertEqual(self.ticket.status, 'queued')
         self.assertIn('branch name needs a ticket key matching UF-\\d+', self.ticket.held_reason)
         self.assertIn('Link a ticket', self.ticket.held_reason)
-        self.assertEqual(self._stream()['held_reason'], self.ticket.held_reason)
         self.assertFalse(Run.objects.filter(session=self.stream).exists())
 
     def _link(self, key='UF-12'):
@@ -169,20 +164,20 @@ class RequireAnIssueKeyTests(TestCase):
         self._require('branch', branch_template='{type}/{ticket}-{slug}')
         self.assertEqual(self._claim().status_code, 204)  # held: no key yet
         out = self._link()
-        self.assertEqual((out['base_branch'], out['held_reason']), ('feat/UF-12-login', ''))
+        self.assertEqual(out['base_branch'], 'feat/UF-12-login')
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.held_reason, '')  # said at once, not at the next claim
         claim = self._claim()
         self.assertEqual(claim.status_code, 200, claim.content)
 
-    def test_a_key_linked_after_work_keeps_the_branch_and_offers_another_name(self):
+    def test_a_key_linked_after_work_keeps_the_branch_and_says_to_start_anew(self):
         Run.objects.create(owner=self.user, project=self.project, session=self.stream)
         self._require('branch', branch_template='{type}/{ticket}-{slug}')
         out = self._link()
         self.assertEqual(out['base_branch'], 'feat/login-fix-s1')
-        self.assertIn('start a new workstream with this ticket', out['held_reason'])
-        self.assertNotIn('Change Naming', out['held_reason'])
-        self.assertIsNone(out['keyed_push'])
+        self.ticket.refresh_from_db()
+        self.assertIn('start a new workstream with this ticket', self.ticket.held_reason)
+        self.assertNotIn('Change Naming', self.ticket.held_reason)
 
     def test_a_linked_key_in_the_pr_title_releases_the_hold(self):
         self._require('pr_title', pr_title_template='{type}: {title} ({ticket})')
@@ -269,23 +264,3 @@ class ACommitRefusalSuggestsTheRuleTests(_Base):
         ws.issue_key_required_in = ['branch']
         ws.save()
         self.assertEqual(self._complete('commit_refused', COMMIT_HOOK).issue_key_suggestion, {})
-
-
-@tag('desktop')
-class AKeyedNameForARefusedDeliveryTests(_Base):
-    def test_the_held_strip_offers_the_refused_delivery_under_the_keyed_name(self):
-        self.job(self.ticket('S1-001'), 'failed', 'delivery', 'git push failed')
-        self.ticket('S1-002', status='queued')
-        ws = self.project.workspace
-        ws.require_issue_key, ws.issue_key_pattern = True, 'UF-\\d+'
-        ws.issue_key_required_in, ws.branch_template = ['branch'], '{type}/{ticket}-{slug}'
-        ws.save()
-        url = f'/api/devtools/streams/{self.stream.id}/issue/?project_id={self.project.id}'
-        out = self.client.put(
-            url, data={'issue_key': 'UF-12'}, content_type='application/json'
-        ).json()
-        self.assertEqual(out['base_branch'], 'runner/feat/s1')
-        self.assertIn('push it under a name with the key', out['held_reason'])
-        self.assertEqual(
-            out['keyed_push'], {'ticket_id': 'S1-001', 'branch': 'feat/UF-12-checkout'}
-        )

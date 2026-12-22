@@ -12,21 +12,8 @@ from django.db.models.functions import Coalesce, Substr
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import (
-    api,
-    branch_claim,
-    branch_naming,
-    chat_context,
-    chat_output,
-    conversation_access,
-    issue_keys,
-)
-from ..models import (
-    DevToolsConversation,
-    DevToolsMessage,
-    DevToolsPlan,
-    RunSession,
-)
+from .. import api, chat_context, chat_output, conversation_access
+from ..models import DevToolsConversation, DevToolsMessage
 from ..schemas import (
     AttachmentOut,
     CompactionPoint,
@@ -34,96 +21,9 @@ from ..schemas import (
     ConversationSummary,
     ConversationTitlePatch,
     MessageOut,
-    PromoteStreamOut,
-    PromoteStreamRequest,
 )
 
 router = api.router
-
-# Both planes refuse a General promote with THESE WORDS — the twin convention. The orchestrator
-# carries the same literal (`orchestrator/web_streams.py`); the planes cannot import each other,
-# so the two copies are the contract and `test_promote_general_refused` (×2) is what holds them
-# equal.
-PROMOTE_GENERAL_REFUSED = (
-    'General chat creates nothing — only a conversation that already belongs to a workstream '
-    'can be forked into a new workstream.'
-)
-
-
-def _default_stream_name(conversation) -> str:
-    """Stream name for a promote: the source conversation's title, else a default."""
-    title = (getattr(conversation, 'title', '') or '').strip()
-    return title[:200] if title else 'New workstream'
-
-
-@router.post('/conversations/{conversation_id}/promote/', response=PromoteStreamOut)
-def promote_conversation_to_stream(
-    request, conversation_id: str, payload: PromoteStreamRequest, project_id: int
-):
-    """Fork a STREAM-SCOPED conversation into a new Stream: create the stream + a fresh
-    stream-scoped conversation seeded with a summary of the source thread. The source conversation
-    is left untouched. A General conversation (no stream) is REFUSED — General chat creates
-    nothing. Nested under /conversations/{id}/ so the literal route can never be shadowed by
-    the /streams/{stream_id}/ param route."""
-    project = api.get_project_or_404(request, project_id)
-    api._validate_id(conversation_id, 'conversation_id')
-    source = conversation_access.conversation_or_404(
-        request.user, conversation_id, project=project, write=True
-    )
-    if source.stream_id is None:
-        raise HttpError(400, PROMOTE_GENERAL_REFUSED)
-
-    name = (payload.name or '').strip() or _default_stream_name(source)
-    target_branch = api._normalize_target_branch(project, payload.target_branch)
-    work_branch = api._normalize_work_branch(project, payload.work_branch, target_branch)
-    stream = RunSession.objects.create(
-        owner=project.owner,
-        project=project,
-        name=name,
-        auto_close=False,
-        status=RunSession.Status.ACTIVE,
-    )
-    # FB-27/FB-30: promote-from-chat offers the same branch choice as the New-stream dialog —
-    # two entry points that meant different things by the same words would be worse than neither.
-    stream.user_owned_branch = bool(work_branch)
-    stream.target_branch = target_branch  # FB-3: chosen at creation, then immutable
-    branch_claim.store(
-        stream,
-        lambda: (
-            work_branch
-            or branch_naming.mint_branch(
-                name,
-                f's{stream.id}',
-                f'runner/stream-{stream.id}',
-                template=issue_keys.naming(project).branch_template,
-                target=target_branch or project.default_branch,
-                taken=lambda b: api._branch_taken(project, b),
-            )
-        ),
-        fields=('target_branch', 'user_owned_branch'),
-    )
-
-    seed = DevToolsConversation.objects.create(
-        owner=request.user,
-        workspace=project.workspace,
-        project=project,
-        stream=stream,
-        model=source.model,
-        title=name,
-        compact_summary=source.compact_summary or '',
-    )
-    source_msgs = source.messages.filter(role__in=['user', 'assistant']).order_by('timestamp')
-    DevToolsMessage.objects.bulk_create(
-        [
-            DevToolsMessage(
-                conversation=seed,
-                role=msg.role,
-                content=msg.content,
-            )
-            for msg in source_msgs
-        ]
-    )
-    return PromoteStreamOut(stream=api._stream_to_out(stream), seed_conversation_id=str(seed.id))
 
 
 def _listed(qs):
@@ -149,7 +49,6 @@ def summary(conv, user) -> ConversationSummary:
         conv = _listed(DevToolsConversation.objects.filter(pk=conv.pk)).get()
     raw = conv.first_user or ''
     preview = (raw[:80] + '…') if len(raw) > 80 else raw or 'Empty conversation'
-    # Home stream-card snippet: the LAST assistant message.
     agent_raw = (conv.last_agent or '').strip()
     return ConversationSummary(
         id=str(conv.id),
@@ -173,14 +72,9 @@ def list_rows(user, qs) -> list[ConversationSummary]:
 
 
 @router.get('/conversations/', response=list[ConversationSummary])
-def list_conversations(request, project_id: int, stream_id: int | None = None):
+def list_conversations(request, project_id: int):
     project = api.get_project_or_404(request, project_id)
-    # Streams: scope to one stream's chats; no stream_id ⇒ General (unassigned, stream IS NULL).
-    stream_filter = {'stream_id': stream_id} if stream_id else {'stream__isnull': True}
-    return list_rows(
-        request.user,
-        conversation_access.listed(request.user, project=project).filter(**stream_filter),
-    )
+    return list_rows(request.user, conversation_access.listed(request.user, project=project))
 
 
 def patch_one(user, conv, data: ConversationTitlePatch) -> ConversationSummary:
@@ -246,10 +140,6 @@ def get_conversation_messages(request, conversation_id: str, project_id: int):
 
 def messages_of(conversation) -> ConversationMessagesResponse:
     qs = list(conversation.messages.order_by('timestamp').prefetch_related('attachments'))
-    # ONE query for the whole transcript — see MessageOut.has_plan.
-    planned = set(
-        DevToolsPlan.objects.filter(conversation=conversation).values_list('message_id', flat=True)
-    )
     messages = [
         MessageOut(
             id=str(m.id),
@@ -257,8 +147,6 @@ def messages_of(conversation) -> ConversationMessagesResponse:
             content=m.content,
             timestamp=m.timestamp.isoformat(),
             highlighted=m.highlighted,
-            extracted_ticket_id=str(m.extracted_ticket_id) if m.extracted_ticket_id else None,
-            has_plan=str(m.id) in planned,
             tokens_input=m.tokens_input,
             tokens_output=m.tokens_output,
             cost_usd=m.cost_usd,
@@ -267,7 +155,6 @@ def messages_of(conversation) -> ConversationMessagesResponse:
             # one must not gain an empty account, which the renderer reads as "consulted
             # none".
             sources=m.sources,
-            shape_miss=m.shape_miss,
             stopped=m.stopped,
             # Metadata only — the bytes are fetched per-attachment from `url`: the
             # same PATH the orchestrator emits, so one frontend drives both planes.

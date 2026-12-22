@@ -72,12 +72,9 @@ def next_job(request, caps: str | None = None):
             return 204, None
 
         # Claim queued tickets with SKIP LOCKED so concurrent pollers don't
-        # race on the same rows. select_related erases the per-ticket reverse-O2O
-        # query from _ticket_title; of=('self',) keeps the lock on the ticket rows
-        # only (FOR UPDATE can't take the nullable side of the outer join anyway).
+        # race on the same rows.
         tickets = list(
             DevToolsTicket.objects.select_for_update(skip_locked=True, of=('self',))
-            .select_related('extracted_ticket')
             .filter(project=request.auth.project, status='queued')
             .order_by('id')
         )
@@ -161,7 +158,6 @@ def next_job(request, caps: str | None = None):
         domain_tag=next((t.domain_tag for t in tickets if t.domain_tag), ''),
         knowledge_block=knowledge_block,
         # §7: the approved plan for this batch, snapshot-verified. '' in every ordinary case.
-        plan_block=api._claimed_plan_block(request.auth.project, tickets),
         app_env=api._claimed_app_env(request.auth.project),
         audit_body=api._claimed_audit_body(tickets),
         # FB-5 Phase 3 D5: the project's PR title, rendered HERE. '' ⇒ the runner composes
@@ -361,7 +357,6 @@ def next_job_v2(request, caps: str | None = None):
         domain_tag=next((t.domain_tag for t in tickets if t.domain_tag), ''),
         knowledge_block=knowledge_block,
         # §7: the approved plan for this batch, snapshot-verified. '' in every ordinary case.
-        plan_block=api._claimed_plan_block(request.auth.project, tickets),
         app_env=api._claimed_app_env(request.auth.project),
         audit_body=api._claimed_audit_body(tickets),
         # FB-5 Phase 3 D5: the project's PR title, rendered HERE. '' ⇒ the runner composes

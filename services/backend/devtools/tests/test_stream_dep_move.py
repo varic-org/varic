@@ -9,7 +9,7 @@ Split out of the app-level `devtools/tests.py` (2026-08-22).
 from django.test import TransactionTestCase
 
 from ..harness.stream_dep import StreamDepMixin
-from ..models import DevToolsConversation, DevToolsTicket
+from ..models import DevToolsTicket
 
 
 class StreamDepMoveTest(StreamDepMixin, TransactionTestCase):
@@ -95,9 +95,6 @@ class StreamDepMoveTest(StreamDepMixin, TransactionTestCase):
         self._make_ticket('GE-001', stream=self.stream_a, status='done')
         self._make_ticket('GE-002', stream=self.stream_a, status='queued', prerequisites=['GE-001'])
 
-        DevToolsConversation.objects.create(
-            owner=self.user, project=self.project, stream=self.stream_a, title='c'
-        )
         resp = self.client.delete(
             f'/api/devtools/streams/{self.stream_a.id}/?project_id={self.project.id}'
         )
@@ -107,11 +104,6 @@ class StreamDepMoveTest(StreamDepMixin, TransactionTestCase):
         self.assertEqual(DevToolsTicket.objects.get(id='GE-002').stream_id, None)
         self._assert_no_cross_lane_edges()
 
-    # ── archive_stream must not manufacture cross-lane edges ─────────────────────
-    # Bughunter HOLE #4 (medium): archive detaches open tickets to General but LEAVES
-    # `done` tickets on the stream. A done prereq stranded on the stream while its open
-    # dependent moves to General = a silent cross-lane edge -> dependent blocked forever
-    # with no feedback. The run-time gate then never lets it run.
     def _assert_no_cross_lane_edges(self):
         """Invariant checker: for every ticket, each EXISTING prereq is in the same lane."""
         lane = {t.id: t.stream_id for t in DevToolsTicket.objects.filter(project=self.project)}
@@ -123,66 +115,3 @@ class StreamDepMoveTest(StreamDepMixin, TransactionTestCase):
                         t.stream_id,
                         f'{t.id} (lane {t.stream_id}) has cross-lane prereq {p} (lane {lane[p]})',
                     )
-
-    def test_archive_stream_does_not_strand_done_prereq_cross_lane(self):
-        self._make_ticket('GE-001', stream=self.stream_a, status='done')  # stays (history)
-        self._make_ticket(
-            'GE-002', stream=self.stream_a, status='queued', prerequisites=['GE-001']
-        )  # -> General
-        resp = self.client.post(
-            f'/api/devtools/streams/{self.stream_a.id}/archive/?project_id={self.project.id}',
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        # Done prereq keeps its place on the archived stream (done_count is history)...
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-001').stream_id, self.stream_a.id)
-        # ...and the moved-to-General dependent must not carry a permanent cross-lane edge.
-        self._assert_no_cross_lane_edges()
-        # The already-satisfied cross-lane prereq is stripped so GE-002 is claimable again.
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-002').prerequisites, [])
-
-    def test_archive_stream_keeps_same_lane_edge_when_both_move(self):
-        # Both open -> both move to General together -> the edge stays intact (still valid).
-        self._make_ticket('GE-001', stream=self.stream_a, status='ready')
-        self._make_ticket('GE-002', stream=self.stream_a, status='queued', prerequisites=['GE-001'])
-        resp = self.client.post(
-            f'/api/devtools/streams/{self.stream_a.id}/archive/?project_id={self.project.id}',
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-001').stream_id, None)
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-002').stream_id, None)
-        # Edge preserved (both in General now) — prereq NOT stripped.
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-002').prerequisites, ['GE-001'])
-        self._assert_no_cross_lane_edges()
-
-    def test_archive_stream_done_stayer_depending_on_moved_ticket(self):
-        # bughunter H1 (reverse leak): a DONE ticket that STAYS on the archived stream but lists
-        # a MOVED (→ General) ticket as a prereq would be left cross-lane -> strip the stale ref.
-        self._make_ticket('GE-001', stream=self.stream_a, status='queued')  # -> General
-        self._make_ticket(
-            'GE-002', stream=self.stream_a, status='done', prerequisites=['GE-001']
-        )  # stays (history)
-        resp = self.client.post(
-            f'/api/devtools/streams/{self.stream_a.id}/archive/?project_id={self.project.id}',
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-002').stream_id, self.stream_a.id)
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-001').stream_id, None)
-        # The stayer's now-cross-lane reference is stripped (prereq already done anyway).
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-002').prerequisites, [])
-        self._assert_no_cross_lane_edges()
-
-    def test_archive_stream_done_stayer_depending_on_stayer_kept(self):
-        # Over-strip guard: two done stayers with an edge between them both keep the stream, so
-        # the edge stays same-lane and must NOT be stripped.
-        self._make_ticket('GE-001', stream=self.stream_a, status='done')
-        self._make_ticket('GE-002', stream=self.stream_a, status='done', prerequisites=['GE-001'])
-        resp = self.client.post(
-            f'/api/devtools/streams/{self.stream_a.id}/archive/?project_id={self.project.id}',
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(DevToolsTicket.objects.get(id='GE-002').prerequisites, ['GE-001'])
-        self._assert_no_cross_lane_edges()

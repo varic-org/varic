@@ -19,8 +19,9 @@ land a change; `CODEBASE_RULEBOOK.md` at the repo root is the convention checkli
 Varic turns tickets into pull requests. A user registers any git repository as a
 **Project**, writes or dictates **Tickets**, and a **runner** clones the repo, reads its
 `CODEBASE_RULEBOOK.md`, executes the tickets with a coding agent, and opens PRs. Around
-that core sit a chat surface, a live **Preview** of the change being discussed, **Streams**
-(a merge queue with AI rebase), and a **Workflow** builder for multi-step agent pipelines.
+that core sit a chat surface, **Workstreams** (a branch built by chatting with one builder
+agent, then shipped as a pull request), and a **Workflow** builder for multi-step agent
+pipelines.
 
 It ships two ways: a hosted web app, and a desktop app that runs the whole thing on the
 user's own machine against their own subscription.

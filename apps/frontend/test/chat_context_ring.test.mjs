@@ -393,11 +393,11 @@ test('a done frame’s context reaches onDone', async () => {
   const frame = (f) => {
     globalThis.fetch = async () => new Response(`data: ${JSON.stringify(f)}\n\n`)
     return new Promise(resolve => streamingApi.streamChatMessage(null, 'hi', 1, () => {}, () => {},
-      (...args) => resolve(args), e => resolve(['error', e]), '', null, []))
+      (...args) => resolve(args), e => resolve(['error', e]), '', []))
   }
   const got = await frame({ done: true, conversation_id: 'c1', message_id: 'm1', compacted: false, context: ctx() })
-  assert.deepEqual(got[8], ctx())
-  assert.equal((await frame({ done: true, conversation_id: 'c1', message_id: 'm1' }))[8], undefined)
+  assert.deepEqual(got[5], ctx())
+  assert.equal((await frame({ done: true, conversation_id: 'c1', message_id: 'm1' }))[5], undefined)
 })
 
 test('Send waits while Compress now folds this chat', () => {

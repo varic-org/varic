@@ -43,7 +43,6 @@ def run_rounds(
     runtime,
     databases,
     outputs,
-    review,
     measured=None,
     web=None,
 ):
@@ -108,7 +107,6 @@ def run_rounds(
                             runtime=runtime,
                             database=databases,
                             outputs=outputs,
-                            review=review,
                             web=web,
                         ),
                     }
@@ -152,7 +150,6 @@ def run_rounds(
                         runtime=runtime,
                         database=databases,
                         outputs=outputs,
-                        review=review,
                         web=web,
                     ),
                 }

@@ -109,9 +109,7 @@ class TestNextWork(HostWorkTestCase):
         self.assertIsNotNone(row.lease_expires_at)
 
     def test_the_claim_lock_key_is_its_own_namespace(self):
-        """A setup claim must never serialise against a coding claim or a merge. 4_000_001
-        is ALREADY the merge key (`api/runner_merge.py`, `api/streams_adopt.py`) — the plan
-        said it was free and it is not, which is why this is asserted rather than trusted."""
+        """A setup claim must never serialise against a coding claim."""
         self.assertNotIn(hw.HOST_CLAIM_LOCK_KEY, (1_000_001, 2_000_001, 3_000_001, 4_000_001))
 
     def test_claim_refuses_above_max_concurrent(self):

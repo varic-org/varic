@@ -1,5 +1,5 @@
-// Ticket keys in the UI, mounted without a DOM (test-support/hook_runtime): a workstream with no
-// ticket shows no chip and no strip, one with a ticket shows its key, and a project's Branches &
+// Ticket keys in the UI, mounted without a DOM (test-support/hook_runtime): a workstream's
+// menu links a ticket, or changes and unlinks the one it has, and a project's Branches &
 // PRs is read-only — every value "From workspace", no input to override it.
 // Run: npm test -w apps/frontend
 
@@ -9,37 +9,39 @@ import { fileURLToPath } from 'node:url'
 import { all, load, mount, text } from '../test-support/hook_runtime.mjs'
 
 const SRC = fileURLToPath(new URL('../src/pages/DevToolsPage/', import.meta.url))
-const { useIssueLink } = await load(`${SRC}Room/IssueLink.tsx`)
+const { useIssueLink } = await load(`${SRC}WorkstreamChat/IssueLink.tsx`)
 const { NamingInherited } = await load(`${SRC}SettingsTab/NamingInherited.tsx`, {
   'react-router-dom': { useNavigate: () => () => {} },
 })
 
 const stream = issue => ({ id: 5, name: 'Login fix', issue })
-const parts = (s, canModify = true) => {
+const parts = s => {
   let out
-  mount(() => { out = useIssueLink({ projectId: 1, stream: s, canModify, onStreamsChanged() {}, onError() {} }); return null })
-  return out
+  const m = mount(() => { out = useIssueLink({ projectId: 1, stream: s, onStreamsChanged() {}, onError() {} }); return null })
+  return { m, get: () => out }
 }
 
-test('no ticket: no chip, no strip — only "Link a ticket…" in the menu', () => {
-  const p = parts(stream(null))
-  assert.ok(!p.chip)
-  assert.ok(!p.strip)
-  assert.match(text(p.linkItem), /Link a ticket…/)
+test('no ticket: the menu offers only "Link a ticket…"', () => {
+  const p = parts(stream(null)).get()
+  assert.equal(text(p.items), 'Link a ticket…')
+  assert.ok(!p.modal)
 })
 
-test('a key in the branch: the chip names it, no strip, nothing to link', () => {
-  const p = parts(stream({ key: 'UF-1394', url: '', title: '', in_branch: true }))
-  assert.match(text(p.chip), /UF-1394/)
-  assert.ok(!p.strip)
-  assert.ok(!p.linkItem)
-  assert.doesNotMatch(text(p.chip), /Open UF/, 'no link without a URL')
+test('a linked ticket: the menu changes it or unlinks it by its key', () => {
+  const p = parts(stream({ key: 'UF-1394', url: '', title: '', in_branch: true })).get()
+  assert.match(text(p.items), /Change ticket…/)
+  assert.match(text(p.items), /Unlink UF-1394/)
+  assert.doesNotMatch(text(p.items), /Link a ticket…/)
 })
 
-test('linked after creation: the strip says the branch keeps its name', () => {
-  const p = parts(stream({ key: 'UF-7', url: 'https://t.example/browse/UF-7', title: '', in_branch: false }))
-  assert.match(text(p.strip), /Branch already named — key will be in the PR title\./)
-  assert.match(text(p.chip), /Open UF-7/)
+test('linking opens a dialog that says the branch keeps its name', () => {
+  const { m, get } = parts(stream({ key: 'UF-7', url: '', title: '', in_branch: false }))
+  const [change] = get().items.props.children
+  assert.equal(text(change), 'Change ticket…')
+  change.props.onClick()
+  m.flush()
+  assert.match(text(get().modal), /The branch keeps its name\. The key goes in the pull request title and description\./)
+  assert.equal(all(get().modal, 'Input')[0].props.value, 'UF-7')
 })
 
 test('a project\'s Branches & PRs is read-only and says where it comes from', () => {
@@ -95,33 +97,7 @@ test('arriving from a refused delivery opens it with the suggestion to use', () 
   assert.deepEqual(changes, [{ require_issue_key: true, issue_key_pattern: 'UF-\\d+', issue_key_required_in: ['commits'] }])
 })
 
-test('a workstream the rule holds says why, and offers to link a ticket', () => {
-  const p = parts({ ...stream(null), held_reason: 'Held before running: the branch name needs a ticket key matching UF-\\d+. Link a ticket to its workstream.' })
-  assert.match(text(p.strip), /Held before running/)
-  assert.match(text(p.strip), /Link a ticket…/)
-})
-
-test('a branch named before its key, with a refused delivery, offers it under the keyed name', () => {
-  const held = { ...stream({ key: 'UF-12', url: '', title: '', in_branch: false }),
-    held_reason: 'Held before running: … push it under a name with the key.',
-    keyed_push: { ticket_id: 'S1-001', branch: 'feat/UF-12-checkout' } }
-  let out
-  const m = mount(() => { out = useIssueLink({ projectId: 1, stream: held, canModify: true, onStreamsChanged() {}, onError() {} }); return null })
-  all(out.strip, 'Button', /Push under a name with the key/)[0].props.onClick()
-  m.flush()
-  const editor = all(out.modal, 'RenameDeliveryEditor')[0]
-  assert.equal(editor.props.startName, 'feat/UF-12-checkout')
-  assert.equal(editor.props.ticketId, 'S1-001')
-  assert.ok(!all(parts({ ...held, keyed_push: null }).strip, 'Button', /Push under/).length)
-})
-
 // ── Phase 3: a connected tracker ─────────────────────────────────────────────
-
-test('the chip shows the title the tracker gave', () => {
-  const p = parts(stream({ key: 'UF-5', url: '', title: 'Login breaks on Safari', in_branch: true }))
-  assert.match(text(p.chip), /UF-5/)
-  assert.match(text(p.chip), /Login breaks on Safari/)
-})
 
 const { IssueTracker } = await load(`${SRC}WorkspaceSettings/IssueTracker.tsx`)
 const JIRA = { id: 'jira', name: 'Jira', scope_label: 'Jira project key', scope_help: 'Like UF.', ops: ['get', 'create', 'scopes'] }
@@ -193,7 +169,7 @@ const named = k => Object.defineProperty(() => undefined, 'name', { value: k })
 const ui = new Proxy({ toaster: { create: t => toasts.push(t) } }, {
   get: (t, k) => k === '__esModule' ? true : k in t ? t[k] : named(k),
 })
-const { CreateStreamModal } = await load(`${SRC}Home/CreateStreamModal.tsx`, {
+const { CreateStreamModal } = await load(`${SRC}WorkstreamChat/CreateStreamModal.tsx`, {
   '@varic/ui': ui,
   '../../../services': { devtoolsService: {
     getIssueTracker: () => { log.push('get'); return Promise.resolve(answer) },

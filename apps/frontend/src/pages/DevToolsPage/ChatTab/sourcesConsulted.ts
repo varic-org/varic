@@ -1,7 +1,6 @@
 // WHAT THIS ANSWER CONSULTED — the account under a chat turn (R410).
 //
-// A LEAF: it imports nothing, so `sources_consulted.test.mjs` can transpile it alone (the
-// shapeMiss.ts arrangement, for the same reason).
+// A LEAF: it imports nothing, so `sources_consulted.test.mjs` can transpile it alone.
 //
 // THE THREE STATES ARE THREE DIFFERENT SENTENCES, and collapsing any two of them is the
 // failure this exists to prevent:

@@ -6,12 +6,11 @@ it, and the runner's token for one pull request.
 
 from django.core import signing
 from django.http import HttpResponse
-from django.utils import timezone
 from ninja.errors import HttpError
 
 from .. import api, varic_github
 from ..api import RunnerTokenAuth
-from ..models import RunJob, RunSession, Workspace
+from ..models import RunJob, Workspace
 from ..schemas import (
     GitHubIdentityOut,
     InstallPageOut,
@@ -73,19 +72,12 @@ def varic_install_page(request, project_id: int):
 
 
 def _delivering(project, data: PullRequestTokenIn) -> bool:
-    """Whether the caller's own project is running the job, or holds the merge operation, it
+    """Whether the caller's own project is running the job it
     names: a token is for a pull request about to open, never for the asking."""
     if project.deleted_at is not None:
         return False
-    if data.job_id is not None:
-        return RunJob.objects.filter(
-            id=data.job_id, project=project, status=RunJob.Status.RUNNING
-        ).exists()
-    return RunSession.objects.filter(
-        id=data.stream_id,
-        project=project,
-        merge_state__in=(RunSession.MergeState.SHIPPING, RunSession.MergeState.DELIVERING),
-        merge_lease_expires_at__gt=timezone.now(),
+    return RunJob.objects.filter(
+        id=data.job_id, project=project, status=RunJob.Status.RUNNING
     ).exists()
 
 

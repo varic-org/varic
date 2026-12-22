@@ -82,7 +82,7 @@ def main() -> None:
     state = stack.boot(name='E2E', frontend_dist=dist, fallback=STUB, extra_env=extra)
     box = None
     try:
-        harness._seed(state, pin_stream_conv=False)
+        harness._seed(state)
         model = connect_model(state) if real else ''
         box = start_box(state)
         threading.Thread(target=box.wait, daemon=True).start()
@@ -93,7 +93,7 @@ def main() -> None:
                 {
                     'origin': state['origin'],
                     'project_id': state['pid'],
-                    'seeded': {k: v for k, v in state.items() if k.startswith(('sid_', 'conv_'))},
+                    'seeded': {k: v for k, v in state.items() if k.startswith('conv_')},
                     'cookies': {c.name: c.value for c in web.jar},
                     'stub_dir': state['stub_dir'],
                     'server_log': os.path.join(state['tmp'], 'server.log'),

@@ -19,12 +19,9 @@ from integrations.tracker._fakes import jira_server
 from .. import issue_keys, tracker_agents, trackers
 from ..factories import mkproject
 from ..models import (
-    DevToolsConversation,
-    DevToolsMessage,
     DevToolsTicket,
     IssueFingerprint,
     IssueLink,
-    RunSession,
 )
 
 JIRA = tracker_for('jira')
@@ -212,53 +209,3 @@ class SlackAsksWhichKey(Case):
                 {'action_id': f'{APPROVE_ISSUE_ACTION}_1', 'value': '7|UF-2'}], 'user': {'id': 'U1'}})  # fmt: skip
         args = submit.call_args.args
         self.assertEqual((args[1], args[2], args[-1]), (7, True, 'UF-2'))
-
-
-class WorkstreamChat(Case):
-    def setUp(self):
-        super().setUp()
-        self.stream = RunSession.objects.create(
-            owner=self.user, project=self.project, name='S', auto_close=False
-        )
-        self.conv = DevToolsConversation.objects.create(
-            project=self.project, owner=self.user, stream=self.stream
-        )
-        DevToolsMessage.objects.create(
-            conversation=self.conv, role='user', content='fix UF-1394 please'
-        )
-        DevToolsMessage.objects.create(
-            conversation=self.conv, role='assistant', content='and ENG-1?'
-        )
-
-    def test_a_key_the_user_wrote_rides_the_draft_and_offers_the_link(self):
-        keys = issue_keys.chat_keys(self.conv)
-        self.assertEqual(keys, ['UF-1394'])
-        self.assertEqual(
-            issue_keys.draft_issue(self.conv, keys, 'Fix the login'),
-            {'issue_key': 'UF-1394', 'issue_offer': True},
-        )
-
-    def test_general_chat_has_no_issue_features(self):
-        general = DevToolsConversation.objects.create(project=self.project, owner=self.user)
-        DevToolsMessage.objects.create(conversation=general, role='user', content='fix UF-1394')
-        self.assertEqual(issue_keys.chat_keys(general), [])
-        r = self.client.post(f'/api/devtools/chat/{general.id}/link-issue/?project_id={self.project.id}',
-                             data={'issue_key': 'UF-1394'}, content_type='application/json')  # fmt: skip
-        self.assertEqual(r.status_code, 400)
-
-    def test_one_click_links_it_to_the_workstream(self):
-        r = self.client.post(f'/api/devtools/chat/{self.conv.id}/link-issue/?project_id={self.project.id}',
-                             data={'issue_key': 'UF-1394'}, content_type='application/json')  # fmt: skip
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()['issue']['title'], 'Title of UF-1394')
-        self.assertEqual(
-            issue_keys.draft_issue(self.conv, ['UF-1394'], ''),
-            {'issue_key': 'UF-1394', 'issue_offer': False},
-        )
-
-    def test_with_an_issue_already_linked_the_key_relates(self):
-        issue_keys.link(self.stream, 'UF-1')
-        issue_keys.relate(self.stream, 'UF-1394')
-        issue_keys.relate(self.stream, 'UF-1')
-        roles = sorted((lk.role, lk.key) for lk in self.stream.issue_links.all())
-        self.assertEqual(roles, [('implements', 'UF-1'), ('relates', 'UF-1394')])

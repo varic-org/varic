@@ -27,7 +27,7 @@ def _ask(server, data: dict) -> tuple[str, str]:
     if not server:
         return '', ''
     base_url, headers = server
-    scope = {k: data[k] for k in ('job_id', 'stream_id') if data.get(k) is not None}
+    scope = {'job_id': data['job_id']} if data.get('job_id') is not None else {}
     try:
         r = requests.post(
             f'{base_url}/api/devtools/runner/pull-request-token/',

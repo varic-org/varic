@@ -1,8 +1,8 @@
-// A Stream is a durable per-objective workspace (backed by a RunSession). See STREAMS_PLAN.md.
-/** The commit Ship last sent from a chat-built workstream, when, and its pull request ('' = none). */
+// A workstream: one objective, built by chatting, on its own branch.
+/** The commit Ship last sent from a workstream, when, and its pull request ('' = none). */
 export interface StreamShipped { sha: string; at: string; pr_url: string }
 
-/** A chat-built workstream's chat and where its work stands. */
+/** A workstream's chat and where its work stands. */
 export interface StreamBuild {
   agent_id: number
   session: number
@@ -34,35 +34,13 @@ export interface Stream {
   // FB-27/FB-30: true when base_branch is a branch the USER owns — varic commits onto it and
   // delivers by pull request instead of fast-forwarding the target onto it.
   user_owned_branch?: boolean
-  // 'delivering': a Retry delivery is with the runner (push + pull request, no model run).
-  merge_state: 'idle' | 'syncing' | 'conflict' | 'shipping' | 'delivering' | 'shipped' | 'shipped_to_branch'
-  behind_count: number
-  conflict_detail: string
-  conflict_options: string[]
-  merge_note?: string  // plain-language reason the last merge-op (e.g. ship) didn't complete; absent/'' when clean
-  ticket_count: number
-  done_count: number
-  running: boolean
   created_at: string
-  closed_at: string | null  // set when the stream closed (shipped/archived); null while active
-  /** Finished tickets whose work never reached the branch or pull request. Absent/0 = none. */
-  undelivered_count?: number
-  /** Finished tickets no reviewer reached a verdict on; they are in done_count too. */
-  unreviewed_count?: number
-  /** A queued ticket here is held by the workspace's issue-key rule: why. ''/absent = none. */
-  held_reason?: string
-  /** Held because its branch predates the key, with a refused delivery: push that delivery
-   *  under this keyed name (Push under a different name). null/absent = nothing to push. */
-  keyed_push?: { ticket_id: string; branch: string } | null
-  /** The server's sentence for a ship that stopped short of the remote ("Shipped on this
-   *  computer; PR #2 is still open; main is 1 commit ahead of origin"). ''/absent = plain ship. */
-  ship_note?: string
   /** Its implementing issue; null/absent = none, and then no issue UI anywhere. */
   issue?: StreamIssue | null
   /** Create/link responses only: the tracker failed, so the issue part did not happen. '' = fine. */
   notice?: string
-  /** Built by chatting. null/absent = built from tickets. */
-  build?: StreamBuild | null
+  /** Its chat and where its work stands. */
+  build: StreamBuild
 }
 
 /** The tracker in effect (chosen, or detected from the workspace's connections), as the
@@ -121,58 +99,3 @@ export interface BranchesOut {
   default_branch: string
   branches: string[]
 }
-
-// ─── Changes (the in-app diff) ────────────────────────────────────────────────
-// R120: 'ready' is the only state that carries files. The other three are distinct on
-// purpose — 'empty' (the stream really changed nothing), 'shipped' (already merged, so a
-// diff is legitimately empty) and 'unavailable' (we could not fetch it) all render as "no
-// code on screen", and collapsing them is how a diff view starts lying about a failure.
-export type ChangesState = 'ready' | 'empty' | 'shipped' | 'unavailable'
-
-export interface ChangedFile {
-  path: string
-  /** Set only on a rename — the path this file used to have. */
-  old_path: string
-  status: 'added' | 'modified' | 'removed' | 'renamed'
-  additions: number
-  deletions: number
-  binary: boolean
-  /** R122: false for binary/over-cap files. The rail must not offer a row it cannot fill. */
-  patch_available: boolean
-}
-
-export interface StreamChanges {
-  /** The ref we diff FROM (target_branch, falling back to the project default). */
-  base_ref: string
-  /** The ref we diff TO — the stream's work branch. NOTE: stored as `base_branch` on the
-      stream, which is a naming trap: it is the head of this comparison, never the base. */
-  head_ref: string
-  /** Consistency stamp — passed back on every file fetch so the server can 409 a stale one. */
-  head_sha: string
-  state: ChangesState
-  /** Plain-language reason, already user-facing. Empty when state === 'ready'. */
-  detail: string
-  files: ChangedFile[]
-  additions: number
-  deletions: number
-  /** R122: true when more files changed than this list carries. */
-  files_truncated: boolean
-  /** The true number of changed files; `files` may be a clipped list. */
-  files_total: number
-  /** '' when the branch is not on GitHub — local streams usually never push, so a compare
-      URL would 404. The pane offers the local branch instead of a dead link. */
-  compare_url: string
-}
-
-export interface FilePatch {
-  path: string
-  /** Unified diff hunk text; the renderer pairs it into side-by-side rows. */
-  patch: string
-  /** R122: true when the patch was cut at the cap — never render it as the whole change. */
-  truncated: boolean
-  head_sha: string
-}
-
-/** Fired on `window` when a workstream changed somewhere other than its own header (a chat
- *  linking its ticket): the page re-reads its workstreams. */
-export const STREAMS_CHANGED = 'varic:streams-changed'

@@ -15,7 +15,7 @@ Two checks:
      backend declares. Method-blind: the scan reads URL strings and cannot
      reliably attribute a verb to them.
   B. CONTRACT SURFACE — every `METHOD /api/...` row in the tables of `docs/CONTRACT.md`
-     (C1-C12, the merge-op pair, the box contract) is declared, ON THAT METHOD.
+     (C1-C12, the pull-request token, the box contract) is declared, ON THAT METHOD.
 
 What this cannot see: response shape, request bodies, query params, status codes, auth.
 A route the UI builds by string concatenation is invisible to the scan; single-file

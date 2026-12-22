@@ -1,10 +1,5 @@
-// The room's conversation list, lifted out of ChatTab so the room bar's chat pill ▾
-// and the adaptive panel render the SAME list. Also the two "＋ New chat" claims (the
-// room-bar token and the Home-card consume-once flag), because they are read by the
-// room-entry seed that sits right below this block in the shell.
-//
-// Bodies are the pre-split code from DevToolsPage, unchanged. The hook is called at the
-// exact point the component declared `roomStreamId`, so hook order is untouched.
+// AI Chat's conversation list and its New-chat request, owned by the page so the entry
+// seed and ChatTab read the same list.
 
 import { useCallback, useRef, useState } from 'react'
 import { devtoolsService } from '../../services'
@@ -14,20 +9,15 @@ import { scopeKey } from '../../services/devtoolsService'
 function useRoomConversations(
   /** The project's chats, or the workspace's with no project; null until known. */
   scope: ChatScope | null,
-  selectedStream: 'general' | number | null,
-  /** The chat pane is mounted — in a room, or on the Chat page (General). */
+  /** The chat pane is mounted. */
   chatMounted: boolean,
 ) {
-  // ── Room conversation list, lifted here (streams UX redesign) ──────────────
-  // The adaptive panel (in ChatTab) and the room bar's chat pill ▾ render the SAME
-  // list, and the pill lives outside ChatTab — so the parent owns it.
-  const roomStreamId = typeof selectedStream === 'number' ? selectedStream : null
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   // Whose chats `conversations` holds: it stays the last scope's until this one's list lands.
   const [conversationsFor, setConversationsFor] = useState<ChatScope | null>(null)
   // Which list's fetch has SETTLED (landed or failed): until this one's has, the chat shows
   // skeletons, never "No conversations yet". A failure settles too, so it is never eternal.
-  const listKey = scope === null ? null : `${scopeKey(scope)}:${roomStreamId ?? ''}`
+  const listKey = scope === null ? null : scopeKey(scope)
   const [settledKey, setSettledKey] = useState<string | null>(null)
   const conversationsLoading = chatMounted && listKey !== null && settledKey !== listKey
   // The list on screen is the current scope's: one that lands after the person moved on is dropped.
@@ -38,13 +28,12 @@ function useRoomConversations(
       if (a.pinned === b.pinned) return new Date(b.latest_activity).getTime() - new Date(a.latest_activity).getTime()
       return a.pinned ? -1 : 1
     })
-  // Returns the sorted list (null on skip/error) so the room-entry effect below can
-  // seed the latest conversation from the SAME fetch — the state alone can't be used
-  // for that (it still holds the previous room's list until this resolves).
+  // Returns the sorted list (null on skip/error) so the page's entry effect can seed the
+  // latest conversation from the SAME fetch.
   const refreshConversations = useCallback(() => {
     if (scope === null || !chatMounted) return Promise.resolve<ConversationSummary[] | null>(null)
-    const key = `${scopeKey(scope)}:${roomStreamId ?? ''}`
-    return devtoolsService.listConversations(scope, roomStreamId)
+    const key = scopeKey(scope)
+    return devtoolsService.listConversations(scope)
       .then(list => {
         if (listKeyRef.current !== key) return null
         const sorted = sortConversations(list)
@@ -54,7 +43,7 @@ function useRoomConversations(
       })
       .catch((): ConversationSummary[] | null => null)
       .finally(() => { if (listKeyRef.current === key) setSettledKey(key) })
-  }, [scope, roomStreamId, chatMounted])
+  }, [scope, chatMounted])
 
   const handlePinConversation = useCallback((id: string) => {
     if (scope === null) return
@@ -69,26 +58,17 @@ function useRoomConversations(
       })
   }, [scope])
 
-  // "＋ New chat" from the room bar — a token ChatTab consumes (it owns the reset).
-  // The ref shadows the token synchronously so the room-entry seed (below) can see
-  // a claim made WHILE its fetch was in flight — ChatTab's reset nulls the very
-  // state (activeConvKey, live buffer) the resolve-time guards read, so without
-  // this the seed would stomp the fresh chat the user explicitly requested.
+  // New chat: a token ChatTab consumes (it owns the reset). The ref shadows the token
+  // synchronously so the entry seed sees a claim made while its fetch was in flight.
   const [newChatToken, setNewChatToken] = useState(0)
   const newChatTokenRef = useRef(0)
   const requestNewChat = useCallback(() => {
     newChatTokenRef.current += 1
     setNewChatToken(t => t + 1)
   }, [])
-  // "＋ New chat" from a HOME card — the token can't work across a mount (ChatTab
-  // initializes its ref to the current token), so this is a consume-once flag that
-  // guarantees a fresh unbound chat even when remount re-bind would adopt one (F5).
-  const [pendingFreshChat, setPendingFreshChat] = useState(false)
-
   return {
-    roomStreamId, conversations, conversationsFor, conversationsLoading, setConversations, refreshConversations,
+    conversations, conversationsFor, conversationsLoading, setConversations, refreshConversations,
     handlePinConversation, newChatToken, newChatTokenRef, requestNewChat,
-    pendingFreshChat, setPendingFreshChat,
   }
 }
 

@@ -9,7 +9,6 @@ from collections.abc import Collection
 import plans_core
 from llm_core.prompts import transcript
 
-from . import plans
 from .agents_draft_context import Live, _data, catalogue, describe
 from .agents_draft_parse import DRAFT_TAG, parse, picks
 
@@ -74,6 +73,24 @@ def system(lv: Live, form: dict) -> str:
     ])  # fmt: skip
 
 
+def _render_questions(questions: list[dict]) -> str:
+    """The ask, as text the model reads back as its own."""
+    lines = [plans_core.QUESTIONS_FOLD_HEADER]
+    for i, q in enumerate(questions, 1):
+        several = ' (any number may be chosen)' if q.get('multi') else ''
+        lines.append(f'{i}. ({q["id"]}) {q["text"]}{several}')
+        for o in q['options']:
+            why = f' (evidence: {o["evidence"]})' if o['evidence'] else ''
+            badge = f' — recommended{why}' if o['recommended'] else ''
+            lines.append(f'   {o["id"]}) {o["label"]}{badge}')
+    return '\n'.join(lines)
+
+
+def _chosen(q: dict | None, oid: str) -> str:
+    opt = next((o for o in (q['options'] if q else []) if o['id'] == oid), None)
+    return f'{opt["label"]}  [option {oid}]' if opt is not None else f'option {oid}'
+
+
 def _picked(pick: dict) -> str:
     if 'repos' in pick:
         return ', '.join(pick['repos'])
@@ -89,7 +106,7 @@ def _answered(questions: list[dict], answers: list[dict], picked: dict[str, dict
         q = by_id.get(a['id'])
         chose = (_picked(picked[a['id']]) if a['id'] in picked else
                  f'"{a["other"]}" (their words)' if a['other'] else
-                 '; '.join(plans._chosen(q, o) for o in a['options']) or 'skipped')  # fmt: skip
+                 '; '.join(_chosen(q, o) for o in a['options']) or 'skipped')  # fmt: skip
         lines.append(f'- {q["text"] if q else a["id"]} -> {chose}')
     return '\n'.join(lines)
 
@@ -104,7 +121,7 @@ def conversation(messages: list[dict], repos: Collection[str] = ()) -> str:
             reply = parse(text, repos)
             if reply.questions:
                 asked = reply.questions
-                text = f'{reply.prose}\n\n{plans.render_questions(asked)}'.strip()
+                text = f'{reply.prose}\n\n{_render_questions(asked)}'.strip()
         elif payload := plans_core.parse_answers_fence(text)[0]:
             text = plans_core.substitute_fence(
                 text, plans_core.ANSWERS_TAG, _answered(asked, payload['answers'], picks(text))

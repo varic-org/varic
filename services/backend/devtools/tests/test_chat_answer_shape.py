@@ -45,26 +45,15 @@ class CloudAnswerShapeRuleTestCase(SimpleTestCase):
 
 
 class CloudPlainAnswerRuleTestCase(SimpleTestCase):
-    """GENERAL CHAT ANSWERS A PERSON, ON THIS PLANE TOO.
+    """The chat answers a person on this plane too: the rule is joined into the prompt sent,
+    not only defined."""
 
-    The orchestrator suite compares the two planes' `_PLAIN_ANSWER_RULE` byte for byte by
-    reading this module's SOURCE. What it cannot prove is that the constant is JOINED into
-    the prompt the cloud sends, and — the part that would actually regress silently — that
-    both cloud routes DECIDE the flag from the conversation's stream. A route that never
-    passes `general=` leaves the rule defined and reaching nobody."""
-
-    def test_a_general_prompt_carries_it_and_a_stream_prompt_does_not(self):
-        general = assemble.assemble_system_prompt(project_root=None, general=True)
-        stream = assemble.assemble_system_prompt(project_root=None, general=False)
-        self.assertIn(assemble._PLAIN_ANSWER_RULE.strip(), general)
-        self.assertNotIn(assemble._PLAIN_ANSWER_RULE.strip(), stream)
-
-    def test_the_default_is_the_stream_shaped_prompt(self):
+    def test_the_prompt_carries_it(self):
         prompt = assemble.assemble_system_prompt(project_root=None)
-        self.assertNotIn(assemble._PLAIN_ANSWER_RULE.strip(), prompt)
+        self.assertIn(assemble._PLAIN_ANSWER_RULE.strip(), prompt)
 
     def test_it_is_the_last_word_and_sits_below_the_other_two_rules(self):
-        prompt = assemble.assemble_system_prompt(project_root=None, general=True)
+        prompt = assemble.assemble_system_prompt(project_root=None)
         self.assertTrue(prompt.rstrip().endswith(assemble._PLAIN_ANSWER_RULE.strip()))
         self.assertLess(
             prompt.index(assemble._ANSWER_SHAPE_RULE.strip()),
@@ -75,19 +64,5 @@ class CloudPlainAnswerRuleTestCase(SimpleTestCase):
         """`_tool_instructions()` says to name the file, the function or class and the line
         range. Correct for a CHANGE being described, and untouched by this — the new rule
         names it and says where it applies instead of overriding it."""
-        prompt = assemble.assemble_system_prompt(project_root=None, general=True)
+        prompt = assemble.assemble_system_prompt(project_root=None)
         self.assertIn('name the file, the function or class, the line range', prompt)
-
-    def test_the_cloud_route_decides_the_flag_from_the_conversations_stream(self):
-        """Not from the request's `stream_id`: an existing conversation's own stream wins,
-        exactly as `_resolve_stream_or_409` stamped it — the cloud twin of the orchestrator's
-        `send_stream_id` rule. Read as source because proving it through the route would mean
-        standing up an Anthropic client."""
-        import os
-
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        for name in ('api/chat_stream.py',):
-            with self.subTest(route=name):
-                with open(os.path.join(here, name)) as fh:
-                    src = fh.read()
-                self.assertIn('general=conversation.stream_id is None', src)

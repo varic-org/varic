@@ -1,5 +1,5 @@
 """Varic's own short calls finish on a THINKING model on the user's own server, without the user
-touching a server setting: a ticket extraction from a plan, against a fake server whose model
+touching a server setting: one short call, against a fake server whose model
 reasons N tokens before it writes a word.
 
 The budget is the answer room plus what Test server measured the model thinks; a call that
@@ -15,7 +15,6 @@ import json
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
-from django.utils import timezone
 
 from credentials_core.checks.fake_servers_harness import FakeServer, serving
 from llm_core import budget
@@ -23,14 +22,14 @@ from llm_core.providers import base
 
 from .. import vendor_matrix_harness as vm
 from ..factories import _PRIMARY_KEY
-from ..models import DevToolsConversation, DevToolsMessage
+from ..harness import utility_call
 
 _TICKETS = json.dumps(
     [{'what_to_do': 'Add alerts for failed deploys', 'acceptance_criteria': ['a page fires'],
       'prerequisites': [], 'notes': ''}]
 )  # fmt: skip
 _ON_SERVER = [v for v in vm.VENDORS if v.on_server]
-_ASKED = 4096  # what the extract routes ask for: the answer's room
+_ASKED = 4096  # what the call asks for: the answer's room
 
 
 @tag('desktop')
@@ -50,16 +49,8 @@ class ExtractOnAThinkingServer(TestCase):
         vm.serve(project, vendor, compat={'wire': vendor.wire, 'models': {vm.SERVER_MODEL: entry}})
         return project
 
-    def extract(self, project, stream=False):
-        conv = DevToolsConversation.objects.create(title='plan', owner=self.user, project=project)
-        DevToolsMessage.objects.create(conversation=conv, role='user', timestamp=timezone.now(),
-                                       content='Plan: alert on failed deploys.')  # fmt: skip
-        path = 'extract-tickets/stream/' if stream else 'extract-tickets/'
-        return self.client.post(
-            f'/api/devtools/chat/{path}?project_id={project.id}',
-            data=json.dumps({'conversation_id': str(conv.id)}),
-            content_type='application/json',
-        )
+    def extract(self, project):
+        return utility_call.ask(project)
 
     def fake(self, **traits):
         return FakeServer(models=(vm.SERVER_MODEL,), key=vm.SERVER_KEY, window=None,
@@ -77,7 +68,7 @@ class ExtractOnAThinkingServer(TestCase):
                 with serving(fake):
                     res = self.extract(project)
                 self.assertEqual(res.status_code, 200, res.content)
-                self.assertEqual(res.json()[0]['what_to_do'], 'Add alerts for failed deploys')
+                self.assertIn('Add alerts for failed deploys', res.text)
                 self.assertEqual(self.budgets(fake), [_ASKED + 2_000])
 
     def test_spent_on_thinking_with_nothing_written_is_tried_once_more_at_four_times(self):
@@ -92,31 +83,17 @@ class ExtractOnAThinkingServer(TestCase):
                 first = _ASKED + budget.NEEDS_PROBE_TOKENS
                 self.assertEqual(self.budgets(fake), [first, first * budget.RETRY_FACTOR])
 
-    def test_the_stream_route_retries_the_same_way(self):
-        project = self.project(_ON_SERVER[0])
-        fake = self.fake(thinks=9_000, switch=False)
-        with serving(fake):
-            res = self.extract(project, stream=True)
-        body = b''.join(res.streaming_content).decode()
-        self.assertEqual(res.status_code, 200)
-        self.assertIn('Add alerts for failed deploys', body)
-        self.assertNotIn('"error"', body)
-        self.assertEqual(len(fake.bodies), 2)
-
     def test_when_the_retry_is_spent_too_the_refusal_names_the_budget_it_really_spent(self):
-        for stream in (False, True):
-            with self.subTest(stream=stream):
-                base._SERVER_FACTS.clear()
-                project = self.project(_ON_SERVER[0])
-                fake = self.fake(thinks=100_000, switch=False)
-                with serving(fake):
-                    res = self.extract(project, stream=stream)
-                self.assertEqual(res.status_code, 400)
-                said = res.json()['detail']
-                retry = (_ASKED + budget.NEEDS_PROBE_TOKENS) * budget.RETRY_FACTOR
-                self.assertIn(f'({retry})', said)
-                self.assertIn('thinking', said)
-                self.assertEqual(len(fake.bodies), 2)
+        project = self.project(_ON_SERVER[0])
+        fake = self.fake(thinks=100_000, switch=False)
+        with serving(fake):
+            res = self.extract(project)
+        self.assertEqual(res.status_code, 400)
+        said = res.json()['detail']
+        retry = (_ASKED + budget.NEEDS_PROBE_TOKENS) * budget.RETRY_FACTOR
+        self.assertIn(f'({retry})', said)
+        self.assertIn('thinking', said)
+        self.assertEqual(len(fake.bodies), 2)
 
     def test_a_model_that_never_finished_the_simple_question_gets_the_ceiling_at_once(self):
         project = self.project(_ON_SERVER[0], {'needs': 'exceeded'})

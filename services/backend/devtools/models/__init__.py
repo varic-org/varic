@@ -62,7 +62,7 @@ from .runs import (
 )
 from .runs.runner_token import generate_runner_token
 from .runs.worker_host import generate_worker_host_token
-from .tickets import DevToolsExtractedTicket, DevToolsPlan, DevToolsTicket
+from .tickets import DevToolsTicket
 
 __all__ = [
     'Agent',
@@ -74,11 +74,9 @@ __all__ = [
     'AgentUsage',
     'DevToolsAttachment',
     'DevToolsConversation',
-    'DevToolsExtractedTicket',
     'DevToolsHarness',
     'EndpointCheckRun',
     'DevToolsMessage',
-    'DevToolsPlan',
     'DevToolsTicket',
     'EmailVerification',
     'ExtensionAsset',

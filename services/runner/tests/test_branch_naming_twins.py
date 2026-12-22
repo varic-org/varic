@@ -230,7 +230,7 @@ class BranchNamingTwinsTestCase(unittest.TestCase):
     def test_the_id_token_is_never_droppable(self):
         """Nothing enforces branch uniqueness — no unique constraint on `base_branch` in
         Postgres or SQLite, `runner/attach.py` force-moves refs with `worktree add -B`, and
-        `delivery.py`/`mergecell.py` dedupe PRs by BARE branch name. Two sessions on one name
+        `delivery.py` dedupes PRs by BARE branch name. Two sessions on one name
         is silent commit loss plus two sessions adopting each other's PR."""
         for label, mod in COPIES:
             for title, token, fallback, _ in MINTS:

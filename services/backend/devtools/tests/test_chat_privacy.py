@@ -17,7 +17,6 @@ from ..models import (
     DevToolsAttachment,
     DevToolsConversation,
     DevToolsMessage,
-    DevToolsPlan,
     WorkspaceMembership,
 )
 
@@ -240,33 +239,3 @@ class TheLeakSitesRespectPrivacyTests(_Two):
         conv.visibility = 'shared'
         conv.save()
         self.assertEqual(self.b.get(url).status_code, 200)
-
-    def test_a_plan_of_a_private_chat_is_hidden_from_another_member(self):
-        conv = self._chat(self.ann, self.project)
-        msg = conv.messages.get(role='assistant')
-        DevToolsPlan.objects.create(
-            project=self.project, conversation=conv, message_id=str(msg.id), title='p', content='c'
-        )
-        url = f'{API}/plans/{msg.id}/?project_id={self.project.id}'
-        self.assertEqual(self.a.get(url).status_code, 200)
-        self.assertEqual(self.b.get(url).status_code, 404)
-        put = self.b.put(
-            url,
-            data=json.dumps({'content': 'x', 'base_revision': 1}),
-            content_type='application/json',
-        )
-        self.assertEqual(put.status_code, 404)
-
-    def test_a_ticket_never_inherits_the_stream_of_someone_elses_private_chat(self):
-        from ..models import RunSession
-
-        stream = RunSession.objects.create(owner=self.ann, project=self.project, name='s')
-        conv = self._chat(self.ann, self.project, stream=stream)
-        from .. import conversation_access
-
-        for user, expected in ((self.bob, None), (self.ann, conv)):
-            self.assertEqual(
-                conversation_access.source_conversation(self.project, str(conv.id), user),
-                expected,
-            )
-        self.assertIsNone(conversation_access.source_conversation(self.project, 'nope', self.ann))

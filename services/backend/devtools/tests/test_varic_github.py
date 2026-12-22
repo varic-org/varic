@@ -10,7 +10,6 @@ sent. The App's key is generated here, per run.
 import base64
 import json
 import logging
-from datetime import timedelta
 from unittest.mock import patch
 
 import requests
@@ -28,7 +27,6 @@ from ..models import (
     Run,
     RunJob,
     RunnerToken,
-    RunSession,
     Workspace,
     WorkspaceMembership,
 )
@@ -250,23 +248,6 @@ class VaricGitHubTests(TestCase):
         self.assertEqual(self.ask().status_code, 409)
         self.assertEqual(self.hub.calls, [])
 
-    def test_a_merge_operation_counts_while_its_lease_holds(self):
-        stream = RunSession.objects.create(
-            project=self.project,
-            owner=self.user,
-            auto_close=False,
-            base_branch='feat/s1',
-            merge_state='delivering',
-            merge_lease_expires_at=timezone.now() + timedelta(minutes=5),
-        )
-        self.assertEqual(self.ask({'stream_id': stream.id}).json()['token'], APP)
-        for change in (
-            {'merge_lease_expires_at': timezone.now() - timedelta(minutes=1)},
-            {'merge_state': 'syncing', 'merge_lease_expires_at': timezone.now() + timedelta(1)},
-        ):
-            RunSession.objects.filter(id=stream.id).update(**change)
-            self.assertEqual(self.ask({'stream_id': stream.id}).status_code, 409)
-
     # ── every reason there is none ───────────────────────────────────────────
 
     def test_not_installed_or_suspended(self):
@@ -400,56 +381,6 @@ class VaricGitHubTests(TestCase):
         self.assertEqual(rows[0]['delivery_state'], 'delivered')
         self.assertIn(note, rows[0]['delivery_note'])
         self.assertNotIn(OWN, rows[0]['delivery_note'])
-
-    def test_a_retried_delivery_names_who_asked_and_keeps_its_note(self):
-        stream = RunSession.objects.create(
-            project=self.project,
-            owner=self.user,
-            auto_close=False,
-            base_branch='feat/s1',
-            merge_state='delivering',
-        )
-        DevToolsTicket.objects.filter(id='T-001').update(
-            stream=stream, status='done', requested_by=self.user
-        )
-        failed = {'status': 'failed', 'error_kind': 'delivery', 'completed_at': timezone.now()}
-        RunJob.objects.filter(id=self.job.id).update(**failed)
-        auth = {'HTTP_AUTHORIZATION': 'Bearer tok-a'}
-        op = self.client.get('/api/devtools/runner/next-merge-op/?caps=deliver', **auth)
-        self.assertEqual(op.status_code, 200, op.content)
-        self.assertEqual(op.json()['requested_by'], 'ada')
-        self.assertEqual(self.ask({'stream_id': op.json()['stream_id']}).json()['token'], APP)
-        result = {
-            'stream_id': stream.id,
-            'op': 'deliver',
-            'outcome': 'delivered',
-            'pr_url': 'https://github.com/acme/web/pull/8',
-            'pr_note': 'Opened from the connected account.',
-        }
-        self.client.post(
-            '/api/devtools/runner/merge-op-result/',
-            data=json.dumps(result),
-            content_type='application/json',
-            **auth,
-        )
-        self.job.refresh_from_db()
-        self.assertEqual((self.job.status, self.job.pr_note), ('done', result['pr_note']))
-
-    def test_a_shipped_branch_names_its_tickets_requesters(self):
-        stream = RunSession.objects.create(
-            project=self.project,
-            owner=self.user,
-            auto_close=False,
-            base_branch='ada/own',
-            user_owned_branch=True,
-            merge_state='shipping',
-        )
-        DevToolsTicket.objects.filter(id='T-001').update(stream=stream, requested_by=self.user)
-        op = self.client.get(
-            '/api/devtools/runner/next-merge-op/?caps=user-branch',
-            HTTP_AUTHORIZATION='Bearer tok-a',
-        )
-        self.assertEqual((op.json()['op'], op.json()['requested_by']), ('ship', 'ada'))
 
     def test_the_claim_names_who_pressed_run_without_their_email(self):
         ticket = self.job.ticket

@@ -153,12 +153,6 @@ class FetchWithProjectTokenTest(unittest.TestCase):
         self.assertIsNone(refused)
         self.assertEqual(self.git(path, 'rev-parse', 'HEAD'), mine)
 
-    def test_sync_rebases_onto_the_target_as_it_is_now(self):
-        moved = self.push('main', 'two')
-        with mock.patch.object(rm, 'LOCAL_REPO', ''):
-            target = rm._resolve_default_target(self.clone, 'main', TOKEN)
-        self.assertEqual(self.git(self.clone, 'rev-parse', target), moved)
-
     def test_a_scan_reads_the_branch_as_it_is_now(self):
         moved = self.push('main', 'two')
         with mock.patch.multiple(rm, LOCAL_REPO='', REPO_ROOT=self.clone):

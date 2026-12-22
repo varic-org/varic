@@ -1,7 +1,6 @@
 import React, { useState, useRef } from 'react'
 import { Star, Pencil, Trash2, Plus, Users, Lock } from '@varic/ui/icons'
 import { Box, Flex, Text, Input, Button, Modal } from '@varic/ui'
-import { TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
 import { devtoolsService } from '../../../services'
 import type { ChatScope, ConversationSummary } from '../../../services/devtoolsService'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
@@ -36,8 +35,8 @@ function ConversationItem({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const inputRef                          = useRef<HTMLInputElement>(null)
 
-  // summaryText, not the raw bytes: both of these are message content, and a plan or
-  // questions turn's metadata fence is plumbing that has no business in a list row.
+  // summaryText, not the raw bytes: both of these are message content, and a
+  // turn's metadata fence is plumbing that has no business in a list row.
   const displayTitle = conv.title?.trim() || summaryText(conv.preview)
   const displayPreview = summaryText(conv.last_agent_snippet) || summaryText(conv.preview)
   const showPreview = displayPreview && displayPreview !== displayTitle
@@ -287,17 +286,14 @@ function ConversationItem({
   )
 }
 
-// The room's adaptive chat panel (left, fixed 248px): ＋ New chat · search ·
-// Pinned / Chats sections with star pin-on-hover. It hides when the preview (or the
-// board) takes the width — the room bar's chat pill ▾ carries the same data then.
-// The old collapse toggle + drag-to-resize persistence are gone (one panel).
+// The chat list (left, fixed 248px): ＋ New chat · search · Pinned / Chats sections
+// with star pin-on-hover.
 export function ConversationSidebar({
   conversations,
   loading = false,
   activeId,
   scope,
   workspaceId,
-  readOnly = false,
   onSelect,
   onNew,
   onConversationsChange,
@@ -310,7 +306,6 @@ export function ConversationSidebar({
   activeId: string | null
   scope: ChatScope
   workspaceId: number | null
-  readOnly?: boolean   // shipped-stream lock: New Chat is disabled (aria-disabled + tooltip)
   onSelect: (id: string) => void
   onNew: () => void
   onConversationsChange: (updated: ConversationSummary[]) => void
@@ -323,32 +318,6 @@ export function ConversationSidebar({
   const handleRenamed = (id: string, updated: ConversationSummary) => {
     onConversationsChange(conversations.map(c => c.id === id ? updated : c))
   }
-
-  // Shipped-stream lock: aria-disabled (NOT html disabled) keeps the button focusable
-  // and hoverable so the explanatory tooltip below can still show.
-  const withReadOnlyTooltip = (trigger: React.ReactElement) => !readOnly ? trigger : (
-    <TooltipRoot openDelay={150} closeDelay={100} positioning={{ placement: 'top' }}>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <Portal>
-        <TooltipPositioner>
-          <TooltipContent
-            bg="bg.surface"
-            color="fg.muted"
-            border="1px solid"
-            borderColor="border.default"
-            borderRadius="6px"
-            px="10px"
-            py="6px"
-            fontSize="12px"
-            maxW="240px"
-            boxShadow="md"
-          >
-            This workstream shipped — new chats go in General or a new workstream.
-          </TooltipContent>
-        </TooltipPositioner>
-      </Portal>
-    </TooltipRoot>
-  )
 
   const matches = (c: ConversationSummary) =>
     !query || (c.title?.trim() || summaryText(c.preview)).toLowerCase().includes(query.toLowerCase())
@@ -389,32 +358,27 @@ export function ConversationSidebar({
       overflowY="auto"
       aria-label={typeof scope === 'number' ? 'Chats in this project' : 'Chats in this workspace'}
     >
-      {withReadOnlyTooltip(
-        <Button
-          variant="ghost"
-          onClick={() => { if (!readOnly) onNew() }}
-          aria-disabled={readOnly || undefined}
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
-          gap="6px"
-          h="30px"
-          minH="30px"
-          border="1px solid"
-          borderColor="accent.solid"
-          color="accent.solid"
-          borderRadius="6px"
-          fontSize="13px"
-          fontWeight={700}
-          mb="6px"
-          flexShrink={0}
-          cursor={readOnly ? 'not-allowed' : 'pointer'}
-          opacity={readOnly ? 0.45 : 1}
-          _hover={{ bg: readOnly ? 'transparent' : 'accent.subtle' }}
-        >
-          <Plus size={14} /> New chat
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        onClick={onNew}
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        gap="6px"
+        h="30px"
+        minH="30px"
+        border="1px solid"
+        borderColor="accent.solid"
+        color="accent.solid"
+        borderRadius="6px"
+        fontSize="13px"
+        fontWeight={700}
+        mb="6px"
+        flexShrink={0}
+        _hover={{ bg: 'accent.subtle' }}
+      >
+        <Plus size={14} /> New chat
+      </Button>
 
       <Box mb="2px" flexShrink={0}>
         <Input

@@ -160,9 +160,8 @@ class PostWithRetryTests(unittest.TestCase):
 
 
 class ResultsThatCannotBeRecomputedTests(unittest.TestCase):
-    """A scan result is a paid model run and a merge-op outcome is git work already done.
-    Both were sent once with the status ignored: one busy moment on the backend lost the
-    result and the 15-minute lease bought the whole thing again."""
+    """A scan result is a paid model run: one busy moment on the backend must not lose it
+    and buy the whole scan again."""
 
     def test_a_scan_result_posted_into_a_busy_backend_is_delivered(self):
         busy = _Resp(503, {'Retry-After': '2'})
@@ -187,16 +186,6 @@ class ResultsThatCannotBeRecomputedTests(unittest.TestCase):
         with _Patch([500] * 5) as p:
             rm._post_scan_result('http://b', {}, 's1', ok=False, error='boom')
             self.assertEqual(p.post_calls, 5)
-
-    def test_a_merge_op_outcome_posted_into_a_busy_backend_is_delivered(self):
-        with _Patch([_Resp(503, {'Retry-After': '2'}), 200]) as p:
-            rm._post_merge_op_result(
-                'http://b', {}, 4, 'ship', {'outcome': 'shipped', 'last_main_sha': 'abc'}
-            )
-            self.assertEqual(p.post_calls, 2)
-            url, body = p.sent[-1]
-            self.assertEqual(url, 'http://b/api/devtools/runner/merge-op-result/')
-            self.assertEqual((body['stream_id'], body['outcome']), (4, 'shipped'))
 
 
 class _NoWaitStop:

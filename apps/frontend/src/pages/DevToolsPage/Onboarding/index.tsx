@@ -190,7 +190,7 @@ export function useOnboarding({ projectId, projectName, tab, onGo }: {
     setSearchParams(p => {
       const n = new URLSearchParams(p)
       n.delete(CHECKLIST_PARAM)
-      if (!toChecklist) { n.set('tab', 'setup'); for (const k of ['stream', 'sview', 'run', 'origin', 'section']) n.delete(k) }
+      if (!toChecklist) { n.set('tab', 'setup'); for (const k of ['stream', 'run', 'origin', 'section']) n.delete(k) }
       return n
     }, { replace: true })
     if (toChecklist) openPanel()

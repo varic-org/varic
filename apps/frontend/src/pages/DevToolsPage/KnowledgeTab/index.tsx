@@ -38,9 +38,7 @@ function Pointer({
 /**
  * Knowledge v1 — maintainer-authored product intent (VERTICALS_TO_KNOWLEDGE_PLAN §2.4).
  *
- * What is STORED lives here; what was USED lives on the ticket's run detail
- * ("Context used" in TicketsTab/SidePanel). Both exist deliberately: an edit that
- * silently changes nothing is exactly how shadow mode lost trust.
+ * What is STORED lives here.
  *
  * Lessons are NOT surfaced here in v1 (D14) — a lesson's confidence is earned from
  * run history, so editing its text would leave a score attached to something that no

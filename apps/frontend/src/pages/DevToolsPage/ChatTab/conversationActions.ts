@@ -1,12 +1,5 @@
-// Loading, selecting, creating and deleting a conversation, plus the three
-// consume-once effects that drive them from the parent.
-//
-// One hook, called from the slot `loadConversation` occupied: the hooks inside run
-// in the order the single-file component declared them (loadConversation, the
-// open-conversation effect, the fresh-chat effect, the new-chat token ref+effect),
-// so effect order is unchanged.
-//
-// Bodies are the pre-split code, unchanged.
+// Loading, selecting, creating and deleting a conversation, plus the consume-once
+// effects that drive them from the parent.
 
 import { useCallback, useEffect, useRef } from 'react'
 import { devtoolsService } from '../../../services'
@@ -20,7 +13,6 @@ import type { ChatScope } from '../../../services/devtoolsService'
 
 interface ConversationActionsArgs {
   scope: ChatScope
-  streamId: MicProps['streamId']
   readOnly: boolean
   conversations: MicProps['conversations']
   onConversationsChange: MicProps['onConversationsChange']
@@ -29,8 +21,6 @@ interface ConversationActionsArgs {
   stopChatStream: MicProps['stopChatStream']
   openConversationId: MicProps['openConversationId']
   onOpenConversationConsumed: MicProps['onOpenConversationConsumed']
-  openFreshChat: boolean
-  onOpenFreshChatConsumed: MicProps['onOpenFreshChatConsumed']
   newChatToken: number
   rePin: () => void
   activeConvKey: string | null
@@ -43,7 +33,6 @@ interface ConversationActionsArgs {
   setSelectedModel: ChatState['setSelectedModel']
   setSelectedEffort: ChatState['setSelectedEffort']
   setSelectedThinking: ChatState['setSelectedThinking']
-  setMode: ChatState['setMode']
   setConvStats: ChatState['setConvStats']
   setDeleteError: ChatState['setDeleteError']
   stopReadyRef: ChatState['stopReadyRef']
@@ -52,19 +41,19 @@ interface ConversationActionsArgs {
 }
 
 function useConversationActions({
-  scope, streamId, readOnly, conversations, onConversationsChange, getBuffer,
+  scope, readOnly, conversations, onConversationsChange, getBuffer,
   dismissBuffer, stopChatStream, openConversationId, onOpenConversationConsumed,
-  openFreshChat, onOpenFreshChatConsumed, newChatToken, rePin,
+  newChatToken, rePin,
   activeConvKey, conversationId, setConversationId, provisionalKeyRef, setMessages,
   setMessagesLoading, setLoadError, setSelectedModel, setSelectedEffort,
-  setSelectedThinking, setMode, setConvStats, setDeleteError, stopReadyRef,
+  setSelectedThinking, setConvStats, setDeleteError, stopReadyRef,
   setStopReady, refreshConversations,
 }: ConversationActionsArgs) {
   // The chat whose messages are wanted: a read that lands after New chat, or after another chat was
   // opened, is dropped instead of filling the one on screen.
   const wanted = useRef<string | null>(null)
-  // Another workstream or scope wants none yet. By its key, as StrictMode runs an effect twice.
-  const at = `${scopeKey(scope)}|${streamId ?? ''}`
+  // Another scope wants none yet. By its key, as StrictMode runs an effect twice.
+  const at = scopeKey(scope)
   const wantedAt = useRef(at)
   useEffect(() => {
     if (wantedAt.current === at) return
@@ -100,10 +89,9 @@ function useConversationActions({
         setMessages(loaded)
         setConvStats({ tokens: total_tokens_used, input: total_input_tokens, output: total_output_tokens, cost: total_cost_usd, context })
         // Eviction: a finished buffer for this id has now been superseded by the server
-        // load. Neutralize it (clear messages + draft) so it stops winning reconciliation
-        // and the server stays authoritative; a still-active extract is left intact.
+        // load. Clear it so it stops winning reconciliation and the server stays authoritative.
         const done = getBuffer(id)
-        if (done && !done.loading && !done.extracting) { done.messages = []; done.ticketDraft = null; done.extractError = null }
+        if (done && !done.loading) done.messages = []
       })
       .catch(() => { if (wanted.current === id) setLoadError('Couldn’t load this conversation. Please try again.') })
       .finally(() => { if (wanted.current === id) setMessagesLoading(false) })
@@ -137,9 +125,9 @@ function useConversationActions({
   const handleNewChat = () => {
     // Do NOT abort a running stream — the previous conversation keeps streaming in the
     // background. New chat just clears THIS view to a fresh, unbound state.
-    // Dismiss this stream's finished/idle buffers so a later remount re-bind won't silently
+    // Dismiss the finished/idle buffers so a later remount re-bind won't silently
     // re-open the conversation the user just left (a genuinely-live stream is left adoptable).
-    dismissBuffer(streamId ?? null)
+    dismissBuffer()
     rePin()
     wanted.current = null
     setConversationId(null)
@@ -150,7 +138,6 @@ function useConversationActions({
     setSelectedModel(PROJECT_DEFAULT_MODEL)
     setSelectedEffort(undefined)
     setSelectedThinking(false)
-    setMode(null)
     setConvStats({ tokens: 0, input: 0, output: 0, cost: 0 })
   }
 
@@ -163,7 +150,7 @@ function useConversationActions({
         // (the target is gone) — and to drop its buffer so it can't render a dead stream.
         stopChatStream(id)
         const dead = getBuffer(id)
-        if (dead) { dead.extractAbortController?.abort(); dead.messages = []; dead.ticketDraft = null; dead.extractError = null; dead.extracting = false }
+        if (dead) dead.messages = []
         // If the deleted conversation was active, switch to next or reset
         if (conversationId === id) {
           rePin()
@@ -184,7 +171,7 @@ function useConversationActions({
       })
   }
 
-  // Open a specific conversation on request (Home card / pinned chip / chat pill ▾).
+  // Open a specific conversation on request (a link, the entry seed).
   // Consumed once; the parent clears its pending state via the callback.
   useEffect(() => {
     if (!openConversationId) return
@@ -192,16 +179,7 @@ function useConversationActions({
     onOpenConversationConsumed?.()
   }, [openConversationId])  // fires once per requested id; handlers are stable enough by design
 
-  // Fresh-chat request from a Home card (F5): consume-once, AFTER the rebind effect —
-  // declaration order guarantees this runs later in the same commit, so it overrides
-  // any conversation the remount re-bind just adopted.
-  useEffect(() => {
-    if (!openFreshChat) return
-    if (!readOnly) handleNewChat()
-    onOpenFreshChatConsumed?.()
-  }, [openFreshChat, readOnly])  // consume-once; handleNewChat only resets local view state
-
-  // "＋ New chat" from the room bar (button or pill-menu item) — token bump per click.
+  // New chat asked for from outside the pane — token bump per click.
   const lastNewChatTokenRef = useRef(newChatToken)
   useEffect(() => {
     if (newChatToken === lastNewChatTokenRef.current) return

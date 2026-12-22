@@ -15,9 +15,6 @@
  * There is deliberately NO `err.message` branch. Eleven of the twelve copies stopped
  * at the fallback, and axios's own wording is not a sentence to show a person:
  * 'timeout of 10000ms exceeded' is worse than 'Something went wrong', not better.
- * The one caller that wanted it (PlanPane, via planPaneCopy) opts in by passing
- * `axiosMessage(err)` AS its fallback — visible at the call site, which is where a
- * decision to show machine wording belongs.
  */
 export function extractError(err: unknown, fallback = 'Something went wrong'): string {
   const data = (err as { response?: { data?: { detail?: unknown; error?: unknown } } })
@@ -41,12 +38,8 @@ function sentence(detail: unknown, fallback: string): string {
  * The same sentence, off a raw `fetch` Response that came back non-2xx.
  *
  * The SSE streams do not go through axios, so `extractError` cannot see their bodies —
- * every stream reader had this block inline instead. Four of them. The fifth
- * (`streamDevConsul`) did not, and the two failures the council raises as non-2xx —
- * 'The council cannot convene… This is a deployment problem, not something to retry'
- * (503, no .claude mount) and 'No <vendor> credential…' (400) — were both replaced by
- * 'Please try again', so the exact deployment state this was built to make visible read
- * as a transient blip and the user retried forever.
+ * every stream reader shares this one, so a refusal's own sentence is never replaced by
+ * 'Please try again'.
  *
  * Same `unknown` narrowing as `extractError`, for the same reason: a non-string `detail`
  * must fall back rather than render as `[object Object]`. A body that isn't JSON (a proxy's
@@ -57,12 +50,6 @@ export async function responseDetail(res: { json(): Promise<unknown> }, fallback
   try { body = await res.json() } catch { return fallback }
   const data = body as { detail?: unknown; error?: unknown } | null
   return sentence(data?.detail ?? data?.error, fallback)
-}
-
-/** Axios's own wording for a request that never reached the server, if it has one. */
-export function axiosMessage(err: unknown): string {
-  const message = (err as { message?: unknown })?.message
-  return typeof message === 'string' && message.trim() ? message : ''
 }
 
 /** The HTTP status of a failed call, or undefined when it never got one. */

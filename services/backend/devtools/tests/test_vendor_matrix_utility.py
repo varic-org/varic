@@ -18,7 +18,6 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
-from django.utils import timezone
 from ninja.errors import HttpError
 
 from agentbuilder import llm as step_llm
@@ -31,7 +30,7 @@ from .. import api, utility_llm
 from .. import vendor_matrix_harness as vm
 from ..api import core_chat
 from ..factories import _PRIMARY_KEY
-from ..models import DevToolsConversation, DevToolsMessage
+from ..harness import utility_call
 
 _TICKET = json.dumps(
     {'what_to_do': 'add alerts', 'acceptance_criteria': ['works'], 'prerequisites': [],
@@ -89,14 +88,7 @@ class _Calls(TestCase):
         core_chat._summarise(project, 'Summarise.', 'we should add alerts')
 
     def extract(self, project):
-        conv = DevToolsConversation.objects.create(title='c', owner=self.user, project=project)
-        DevToolsMessage.objects.create(conversation=conv, role='user', content='add alerts',
-                                       timestamp=timezone.now())  # fmt: skip
-        return self.client.post(
-            f'/api/devtools/chat/extract-ticket/?project_id={project.id}',
-            data=json.dumps({'conversation_id': str(conv.id)}),
-            content_type='application/json',
-        )
+        return utility_call.ask(project, max_tokens=1024)
 
     def classify(self, project):
         call, model = model_access.for_call(project, '', 'classify')

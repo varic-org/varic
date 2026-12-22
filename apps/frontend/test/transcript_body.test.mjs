@@ -28,7 +28,7 @@ const { transcriptBody, FENCE_ONLY_NOTE } = H
 
 const fence = (tag, body) => '```' + tag + '\n' + body + '\n```'
 
-// EVERY TAG, DERIVED FROM THE FAMILY'S OWN EXPORTS. Adding a fifth tag anywhere in the
+// EVERY TAG, DERIVED FROM THE FAMILY'S OWN EXPORTS. Adding a tag anywhere in the
 // ChatTab pure-TS directory without adding it to transcriptBody's loop fails here — which
 // is the property the function was created to have and did not. The discovery reads the
 // whole directory, so moving the tags into a sibling does not silently empty the list.
@@ -38,7 +38,7 @@ const ALL_TAGS = Object.entries(H)
 
 test('the tag list is discovered, not hardcoded', () => {
   // Guard the guard: an empty list would make the loop below pass vacuously.
-  assert.ok(ALL_TAGS.length >= 4, `only found ${ALL_TAGS.length} tags`)
+  assert.ok(ALL_TAGS.length >= 2, `only found ${ALL_TAGS.length} tags`)
 })
 
 for (const tag of ALL_TAGS) {
@@ -59,16 +59,14 @@ for (const tag of ALL_TAGS) {
 test('a fence carrying a DIFFERENT tag is left alone', () => {
   // The concern the ungating deliberately preserves: text that is not ours stays visible,
   // including a tag ours is a prefix of.
-  const doc = `Prose.\n\n${fence('varic-plannotations', '{"title": "T"}')}`
+  const doc = `Prose.\n\n${fence('varic-answersheet', '{"title": "T"}')}`
   assert.equal(transcriptBody(doc), doc.trim())
   const py = `Prose.\n\n${fence('python', 'a = 1')}`
   assert.equal(transcriptBody(py), py.trim())
 })
 
 test('two different fences in one message are BOTH removed', () => {
-  // The both-fences turn is the case the reload fallthrough actually catches, and the one
-  // a per-branch strip list kept getting half-right.
-  const doc = `Prose.\n\n${fence('varic-plan', '{"title": "T"}')}\n\n${fence('varic-review', '{"findings": 0}')}`
+  const doc = `Prose.\n\n${fence('varic-questions', '{"questions": []}')}\n\n${fence('varic-answers', '{"answers": []}')}`
   assert.equal(transcriptBody(doc), 'Prose.')
 })
 
@@ -80,9 +78,9 @@ test('outcome 1: surviving text is returned', () => {
 
 test('outcome 2: a metadata-ONLY message strips to empty, and the caller has a marker', () => {
   // `transcriptBody` never invents text — it returns ''. The marker is the CALLER's third
-  // outcome, and it must exist and be non-empty, because returning '' and rendering
-  // nothing is what made a refused-plan turn vanish from the transcript entirely.
-  assert.equal(transcriptBody(fence('varic-plan', '{"title": "T"}')), '')
+  // outcome, and it must exist and be non-empty: returning '' and rendering nothing makes
+  // the turn vanish from the transcript entirely.
+  assert.equal(transcriptBody(fence('varic-questions', '{"questions": []}')), '')
   assert.ok(FENCE_ONLY_NOTE && FENCE_ONLY_NOTE.trim().length > 0)
   assert.ok(!FENCE_ONLY_NOTE.includes('varic-'), 'the marker must not leak the fence tag')
 })
@@ -97,24 +95,7 @@ test('trims identically whether or not one of our tags is present', () => {
   // The fast-path `return out` used to skip the trim that stripFence applies, so the same
   // string was normalised or not depending on an unrelated tag being in the message.
   assert.equal(transcriptBody('  hi  \n\n'), 'hi')
-  assert.equal(transcriptBody(`  hi  \n\n${fence('varic-plan', '{"title": "T"}')}`), 'hi')
-})
-
-// ─── the user's message is not a transcript body ──────────────────────────────
-
-test('stripAnswersFence removes ONLY our block from a user message', () => {
-  // The user branch must not run the full strip: asking "why did you emit this?" and
-  // pasting the fence you are asking about used to arrive with its subject deleted.
-  const { stripAnswersFence } = H
-  const doc = `Why did you emit this?\n\n${fence('varic-plan', '{"title": "X"}')}\n\n${fence('varic-answers', '{"answers": [{"id": "q1", "option": "a"}]}')}`
-  const shown = stripAnswersFence(doc).trim()
-  assert.ok(shown.includes('varic-plan'), "the user's own pasted fence was deleted")
-  assert.ok(!shown.includes('varic-answers'), 'our composed block was left visible')
-})
-
-test('stripAnswersFence is ungated — a malformed answers block is still ours', () => {
-  const { stripAnswersFence } = H
-  assert.equal(stripAnswersFence(`Hi.\n\n${fence('varic-answers', '{ NOT JSON')}`).trim(), 'Hi.')
+  assert.equal(transcriptBody(`  hi  \n\n${fence('varic-answers', '{"answers": []}')}`), 'hi')
 })
 
 test('the user\'s own prose around a block is never eaten', () => {
@@ -204,22 +185,4 @@ test('the omission guard BEHAVES: it never drops a non-assistant or attachment-b
     `a turn WITH text is dropped: ${cond}`)
   assert.equal(omit('', true, { role: 'error', attachments: [] }), false,
     `a retryable error turn is dropped, so the user cannot retry it: ${cond}`)
-})
-
-test('the answers-fence branch keeps a bubble when the turn carries attachments', () => {
-  // The third render branch fixed by hand in this file, and the only one still unpinned.
-  // The two that gained evaluating pins are the two that stopped regressing, so this one
-  // gets the same treatment rather than a comment. (PR #451 review 8)
-  const i = CHAT.indexOf('stripAnswersFence(msg.content)')
-  assert.notEqual(i, -1, 'the answers-fence branch no longer strips the user message')
-  const window = CHAT.slice(i, i + 900)
-  const m = window.match(/\{\(([^)]*prose[^)]*)\)\s*\?/)
-  assert.ok(m, 'the answers-fence bubble is no longer guarded by an evaluable condition')
-
-  const render = new Function('prose', 'msg', `return !!(${m[1]})`)
-  assert.equal(render('some text', { attachments: [] }), true, 'prose alone must render')
-  assert.equal(render('', { attachments: [{ id: 1 }] }), true,
-    'an attachment-only answers turn renders NOTHING — its attachments are dropped')
-  assert.equal(render('', { attachments: [] }), false,
-    'an entirely empty answers turn should render no bubble')
 })

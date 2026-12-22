@@ -24,14 +24,11 @@ Run: infra/scripts/backend_tests.sh devtools.tests.test_provider_gate_cloud
 
 import json as _json
 from types import SimpleNamespace
-from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.utils import timezone
 from ninja.errors import HttpError
-
-from llm_core import vendor_complete
 
 # `api` FIRST and in this one statement: api.py imports api_chat_modes at its bottom,
 # so importing the sibling ahead of the family head is a circular import.
@@ -74,63 +71,6 @@ class _Base(TestCase):
             data=_json.dumps(body),
             content_type='application/json',
         )
-
-
-class ExtractRoutePinTests(_Base):
-    """A2 — all four extract routes."""
-
-    def _cases(self):
-        cid = str(self.conv.id)
-        return [
-            ('chat/extract-ticket/', {'conversation_id': cid}),
-            ('chat/extract-tickets/', {'conversation_id': cid}),
-            ('chat/extract-tickets/stream/', {'conversation_id': cid}),
-            (
-                'chat/extract-single-ticket/',
-                {'conversation_id': cid, 'conversation_text': 'we should add alerts'},
-            ),
-        ]
-
-    def test_a_pinned_project_extracts_on_its_vendor_and_without_its_key_is_refused_by_name(self):
-        """Every vendor is served (no switch): a project pinned to OpenAI extracts on OpenAI,
-        so with no OpenAI key connected it is refused naming that credential -- and the
-        Anthropic client is never built in its place."""
-        self._pin('openai')
-        sink = []
-        for path, body in self._cases():
-            with self.subTest(path=path):
-                sink.clear()
-                with patch.object(
-                    vendor_complete, 'complete', side_effect=lambda *a, **k: sink.append(a)
-                ):
-                    resp = self._post(path, body)
-                self.assertEqual(resp.status_code, 400, resp.content[:300])
-                detail = resp.json().get('detail', '')
-                self.assertIn('OpenAI', detail)  # names the vendor the project chose
-                self.assertIn('credential', detail)  # and what is missing to run it there
-                self.assertEqual(sink, [], 'the Anthropic client must never be built')
-
-    def test_an_unpinned_project_still_extracts(self):
-        """The gate must ONLY bite the wrong-vendor pin — every cloud project today is
-        unpinned, and a 400 here would break all of them."""
-        sink = []
-        for pin in ('', 'anthropic'):
-            self._pin(pin)
-            sink.clear()
-            with (
-                patch('devtools.api._resolve_anthropic_key', return_value='sk-test'),
-                patch.object(
-                    vendor_complete,
-                    'complete',
-                    side_effect=lambda provider, model, *a, **k: (
-                        sink.append(provider)
-                        or vendor_complete.CompletionResult(_ONE_TICKET, model)
-                    ),
-                ),
-            ):
-                resp = self._post('chat/extract-ticket/', {'conversation_id': str(self.conv.id)})
-            self.assertEqual(resp.status_code, 200, resp.content[:300])
-            self.assertEqual(sink, ['anthropic'])
 
 
 class OneWordingThatFitsEverySurfaceTest(TestCase):

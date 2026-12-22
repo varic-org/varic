@@ -14,7 +14,7 @@ from integrations.database import chat_tool as chat_db
 from llm_core import outputs as chat_out
 from llm_core import web as llm_web
 
-from .. import api, chat_review, local_box  # noqa: F401
+from .. import api, local_box  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # Tool definitions registered with Claude for the chat() endpoint.
@@ -169,11 +169,6 @@ def _tool_status_text(tool_name: str, tool_input: dict) -> str:
     if tool_name == llm_web.FETCH:
         host = llm_web.tools.host_of(tool_input.get('url'))
         return f'Reading {host or "a web page"}...'
-    if tool_name == chat_review.NAME:
-        path = tool_input.get('path')
-        return (
-            f'Reading the changes to {path}...' if path else "Reading this workstream's changes..."
-        )
     # Another project's code (`chat_projects`) is named: the person must see WHICH repo.
     other = tool_input.get('project')
     if tool_name == 'read_file':
@@ -267,7 +262,6 @@ def _execute_tool(
     database=None,
     outputs=None,
     reader=None,
-    review=None,
     web=None,
 ) -> str:
     """Dispatch a tool call and return its string result.
@@ -292,9 +286,6 @@ def _execute_tool(
     off it for that one call. One of the two answers `query_database`; neither means the
     tool reports that no database is available to this turn.
 
-    *review* is this turn's armed `chat_review.Review`, which answers `get_diff`. Absent,
-    the tool says there is no workstream to review.
-
     *web* is this turn's `llm_core.web.Web` — its two web tools and the log the done frame's
     Sources reads. Absent, a throwaway for the project answers, as `outputs` does.
 
@@ -309,8 +300,6 @@ def _execute_tool(
 
     code = reader if reader is not None else box_code.NoBoxCodeReader()
     started = time.monotonic()
-    if tool_name == chat_review.NAME:
-        return chat_review.run(review, tool_input)
     if runtime is not None and tool_name in catalog.NAMES:
         text, is_error = catalog.run(runtime, tool_name, tool_input)
         api.logger.info(

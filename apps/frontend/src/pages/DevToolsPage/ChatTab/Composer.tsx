@@ -6,7 +6,6 @@ import { isAppBackendHost } from '../../../utils/runnerStatus'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import { sendBlock } from '../../../components/ModelPicker'
 import { useOpenHarness } from '../navigation'
-import { MODE_TONE } from './modes'
 import type { ComposerProps } from './composerArgs'
 import { renderModeRow } from './composerModeRow'
 import { renderAttachStrip } from './composerAttachments'
@@ -56,13 +55,6 @@ export function Composer({
   handleToggleRecording,
   micHovered,
   setMicHovered,
-  councilLoading,
-  handleInvokeDevConsul,
-  extracting,
-  handleExtractTickets,
-  hasExchange,
-  alreadyExtracted,
-  opensPlan,
   stopReady,
   handleStop,
   sendHovered,
@@ -81,12 +73,8 @@ export function Composer({
   chatSources,
   selectedSources,
   setSelectedSources,
-  isGeneral,
   chatEmpty,
   onOpenIntegrations,
-  mode,
-  setMode,
-  modeChips,
   scope,
   onCompressed,
 }: ComposerProps) {
@@ -110,8 +98,7 @@ export function Composer({
 
   // Send is blocked while the mic is active — recording/transcribing must resolve first
   // so the async transcript can't be orphaned by an interleaved send. An attachment with
-  // no text is still a valid send. Phase 2a: also blocked while a non-desktop size is mid-draw
-  // (serialize — the shared abort slot means one size at a time).
+  // no text is still a valid send.
   // …and while the model this chat is on cannot answer for this project: the picker would
   // not offer it, so the composer does not send it.
   const blocked = sendBlock(
@@ -122,22 +109,6 @@ export function Composer({
   const canSend = (!!input.trim() || attachments.length > 0) && !isRecording && !isTranscribing && !blocked
     && !ctxView.compressing
   const showCost = convStats.tokens > 0 || (convStats.cost ?? 0) > 0
-  // The mode row stays put while you type — unlike the old prefill chips (which
-  // HAD to vanish, since pasting text over a draft would destroy it), arming a
-  // mode never touches the draft, so hiding it mid-sentence would only put the
-  // control out of reach at the exact moment you want it. In General the roster is
-  // EMPTY, so renderModeRow draws no chip group at all — not a row with nothing in it.
-  const showModeChips = !loading && modeChips.length > 0
-
-  const armedChip = mode ? modeChips.find(c => c.mode === mode && c.armable) : undefined
-  // The armed mode's own tone. Undefined while unarmed, which is exactly when the
-  // composer should be back on its ordinary accent/border chrome.
-  const armedTone = armedChip ? MODE_TONE[armedChip.mode] : undefined
-
-  // The visible paperclip FileButton's wrapper — the "+" menu's "Attach file…" item
-  // opens the same OS picker by clicking through it.
-  const attachWrapRef = React.useRef<HTMLSpanElement>(null)
-
   // Voice transcription runs on the server, so it's unavailable offline. Track the
   // browser connection so the idle mic can disable itself + show a tooltip when offline.
   const [isOnline, setIsOnline] = React.useState(() => typeof navigator === 'undefined' || navigator.onLine)
@@ -203,16 +174,12 @@ export function Composer({
         onWorkspace,
         loading,
         convStats,
-        mode,
-        setMode,
-        modeChips,
         catalogModels,
         resolvedDefaultModelId,
         resolvedRow,
         noAI,
         openHarness,
         showCost,
-        showModeChips,
         contextRing: <ContextRing view={ctxView} streaming={loading} />,
       })}
       <ContextNote note={ctxView.note} />
@@ -227,7 +194,6 @@ export function Composer({
       })}
       {renderComposerCard({
         loading,
-        conversationId,
         isFocused,
         setIsFocused,
         input,
@@ -236,13 +202,6 @@ export function Composer({
         isTranscribing,
         committedTextRef,
         handleSend,
-        councilLoading,
-        handleInvokeDevConsul,
-        extracting,
-        handleExtractTickets,
-        hasExchange,
-        alreadyExtracted,
-        opensPlan,
         stopReady,
         handleStop,
         sendHovered,
@@ -257,8 +216,7 @@ export function Composer({
         chatSources,
         selectedSources,
         setSelectedSources,
-        isGeneral,
-        chatEmpty,
+              chatEmpty,
         onOpenIntegrations,
         onWorkspace,
         micError,
@@ -266,9 +224,6 @@ export function Composer({
         micHovered,
         setMicHovered,
         canSend,
-        armedChip,
-        armedTone,
-        attachWrapRef,
         micIdleOffline,
       })}
       </Box>

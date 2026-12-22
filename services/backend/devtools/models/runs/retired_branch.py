@@ -11,14 +11,8 @@ class RetiredBranch(TimestampedModel):
     The git ref does not go with it: the branch is still on the remote, frequently with an
     open pull request, because discarding a stream is not consent to delete refs from
     somebody's repository. So the moment a stream is discarded, the lookup starts answering
-    "no" for a name varic made and a new stream may nominate it — at which point
-    `delivery.py` and `mergecell.py`, which dedupe pull requests by BARE BRANCH NAME, hand
-    the new stream the discarded one's PR and its work lands on someone else's review
-    thread with no error anywhere.
-
-    `_varic_minted_here`'s own docstring already states the rule this closes — "the
-    collision refusal must survive the hand-over". It survived ADOPTION (via
-    `branch_adopted_at`) and not deletion.
+    "no" for a name varic made and a new stream may nominate it — and since a pull request
+    is found by BARE BRANCH NAME, the new stream would be handed the discarded one's PR.
 
     Only varic-minted names are recorded. A branch the USER nominated is theirs, and
     reserving it forever because they once pointed a stream at it would be varic taking

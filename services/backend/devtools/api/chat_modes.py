@@ -1,4 +1,4 @@
-"""Chat mode + model gating and the per-mode turn tail.
+"""Which model a chat turn runs on, and whether it may run here.
 
 Lifted verbatim out of `api.py`, which re-exports everything defined here. Shared
 names are read as `api.<name>` - one address per helper, and never a by-value
@@ -6,12 +6,6 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 """
 
 from ninja.errors import HttpError
-
-# The shared, storage-free plan layer (fences + the runner handoff block). Imported under an
-# underscore alias at module scope because the module-level constants below are built from
-# it; the function-local `import plans_core` calls further down predate this and still read
-# fine as local imports.
-import plans_core as _plans_core
 
 # ── Harnesses (user-configurable model bundles) ────────────────────────────────
 # Replaces the fixed intelligence_level tiers. Built-ins (fast/balanced/quality)
@@ -27,7 +21,6 @@ import plans_core as _plans_core
 # pinned against it by test_harness_resolution_2.py.
 from credentials_core.checks import readiness
 from llm_core import endpoint_rows
-from llm_core.prompts.chat import REVIEW_MODE_INSTRUCTIONS
 
 from .. import api, providers
 from ..model_catalog_gen import ENDPOINT_PREFIX as _ENDPOINT_PREFIX
@@ -54,15 +47,6 @@ from .core_harness import NO_MODEL
 # set and is admitted whatever its dialect. This set is what is left: what can run when
 # no vendor loop serves the turn.
 _RUNNABLE_DIALECTS = frozenset({'claude'})
-
-# ── the twinned prompt text — ONE definition, in plans_core ──────────────────
-# Re-exported rather than moved-and-forgotten, so every existing importer of this
-# module keeps working unchanged. A wording change belongs in plans_core, where BOTH
-# planes read it; editing a copy here would recreate the drift this closes. The parity
-# test now asserts both planes point at that text, which is stronger than asserting two
-# copies happen to match. (PR #451)
-PLAN_MODE_INSTRUCTIONS = _plans_core.PLAN_MODE_INSTRUCTIONS
-
 
 #: A send that names no model on a project with no AI chosen, whatever keys it holds (R577).
 NO_CHAT_MODEL = NO_MODEL
@@ -321,86 +305,3 @@ def chat_effort_runtimes(project=None) -> list[str]:
 
     served = set(chat_runtimes(project))
     return sorted({d for i in _roster_ids() if applies(i) and (d := _runtime_of(i)) in served})
-
-
-# What each mode appends to the TAIL of the turn (§6a — never to the cached system prefix).
-# One entry per mode so the roster and its instructions cannot drift apart.
-_MODE_TAILS = {'plan': PLAN_MODE_INSTRUCTIONS, 'review': REVIEW_MODE_INSTRUCTIONS}
-
-
-def _assert_chat_mode(mode) -> str:
-    """Return the mode to run, or raise a PRE-STREAM 400. Cloud twin of orchestrator
-    chat.assert_chat_mode.
-
-    Refusing at the door is the point: an unknown mode that silently degraded to a normal
-    turn would leave the chip claiming Plan while the client waits forever for a plan card
-    no done frame will ever name. Same discipline as the model and effort guards — a real
-    400 with the reason, never a mid-stream error frame."""
-    mode = (mode or '').strip()
-    if mode and mode not in api.CHAT_MODES:
-        raise HttpError(
-            400,
-            (
-                f'Unknown chat mode: {mode!r} — this build supports {", ".join(sorted(api.CHAT_MODES))}.'
-            ),
-        )
-    return mode
-
-
-def _append_mode_tail(messages_list, mode: str, review=None) -> None:
-    """TAIL-APPEND the armed mode's instructions onto the newest user message, IN PLACE.
-
-    THE CACHING MUST-DO (§6a, council precondition #1) lives here, and this is the plane it
-    was written for. The system block carries `cache_control: ephemeral` and the conversation
-    sits behind it — together they are the FRONT of every request and the part a provider
-    caches. Putting a mode's instructions in the system prompt (or anywhere but the very end)
-    moves a byte inside that prefix, so every toggle of the chip invalidates the whole cache
-    and the next turn re-pays for the entire conversation. On the local plane that is
-    invisible; here it is billed, on every metered turn, forever.
-
-    So the tail lands at the END of the newest user message — nearest the new instruction,
-    after every cached byte. `test_chat_modes_turn.CachePrefixTest` pins that the front is
-    byte-identical across mode toggles; this docstring is not the guarantee.
-
-    Handles both content shapes: a plain string, and the block LIST an attachment turn
-    produces (`_fold_attachment_blocks`). In the list case the instructions become a final
-    text block — after the images, which is still the tail, and still leaves every preceding
-    block untouched.
-
-    An armed `review` (`chat_review.Review`) says its own tail: the instructions, led by
-    the diff itself when the model cannot be handed the tool.
-    """
-    tail = review.tail() if review is not None else _MODE_TAILS.get(mode)
-    if not tail or not messages_list or messages_list[-1]['role'] != 'user':
-        return
-    if tail is PLAN_MODE_INSTRUCTIONS and _plans_core.is_settled(messages_list[-1]['content']):
-        tail = _plans_core.plan_instructions(settled=True)
-    content = messages_list[-1]['content']
-    if isinstance(content, list):
-        messages_list[-1]['content'] = content + [{'type': 'text', 'text': tail}]
-    else:
-        messages_list[-1]['content'] = f'{content}\n\n{tail}'
-
-
-def _apply_plan_fold(messages_list, project, conversation) -> None:
-    """Substitute stored plan drafts for their current bytes, then settle any asked
-    questions — the two fold-time rewrites, IN PLACE, in the order they must happen.
-
-    Substitution first, because it matches on the message's STORED bytes; settling rewrites
-    those bytes into readable text and would leave nothing to match on.
-
-    Best-effort by construction: losing a chat turn because a document would not read is not
-    a trade this makes, so a failure here degrades the fold and never the turn."""
-    from .. import plans as plans_mod
-
-    try:
-        subs = plans_mod.plan_substitutions(project, conversation)
-        for original, current in subs.items():
-            for m in messages_list:
-                # _build_messages_list merges consecutive same-role turns, so a plan's bytes
-                # can sit inside a larger folded block — replace the substring, not the entry.
-                if isinstance(m.get('content'), str):
-                    m['content'] = m['content'].replace(original, current)
-        plans_mod.settle_questions(messages_list)
-    except Exception:  # noqa: BLE001 — a DB/parse problem degrades the fold, never kills the turn
-        api.logger.exception('[plans] fold failed for conversation %s', conversation.id)

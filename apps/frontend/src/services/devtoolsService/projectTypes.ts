@@ -201,30 +201,6 @@ export interface KnowledgeEntry {
   updated_at?: string
 }
 
-/**
- * What the last run of a ticket ACTUALLY got injected — RunJob.injected_context,
- * stamped at claim (§2.4). The Knowledge tab shows what is STORED; this shows what
- * was USED, and the two are deliberately separate: an edit that silently changes
- * nothing is exactly how shadow mode lost trust.
- *
- * Absent ≠ empty. A missing field means "not recorded" (older run/backend); empty
- * arrays mean "nothing was injected". The UI must never conflate the two.
- */
-export interface InjectedContext {
-  kb_ids?: number[]
-  lesson_ids?: string[]
-  /** Optional echo of the entry texts as rendered. Ids alone can't NAME an entry
-   *  that has since been retired or reworded. */
-  kb_texts?: string[]
-}
-
-export interface RunStatusOut {
-  id: number
-  status: string
-  completed_at: string | null
-  injected_context?: InjectedContext
-}
-
 export type WorkspaceRole = 'owner' | 'admin' | 'member'
 
 // The signed-in user's OWN standing in a workspace. Only 'active' grants anything:
@@ -359,9 +335,6 @@ export interface MeOut {
   // Defaulted true by the backend for accounts that predate verification, so an absent
   // field never nags someone about an address nobody asked them to confirm.
   email_verified?: boolean
-  // Chat modes THIS deployment's loop can actually honor. Absent from a server that
-  // predates the advertisement, which is the honest answer "I have never heard of them".
-  chat_modes?: string[]
   // Whether this DEPLOYMENT can work out how to run a project at all — it needs a sandbox,
   // and the sandbox is a deployment-level switch. Asked here because the create modal has no
   // project to ask about yet; the per-project `/setup/status/` answers the other half.

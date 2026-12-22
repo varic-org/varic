@@ -40,19 +40,6 @@ class CredentialsRefused(unittest.TestCase):
         self.assertIsNone(self.fetch(_Resp(404)))
         self.assertIsNone(self.fetch(_Resp(500)))
 
-    def test_a_merge_op_reports_the_refusal_as_its_outcome(self):
-        from runner import mergecell
-
-        said = []
-        with (
-            mock.patch.object(main, '_fetch_credentials', side_effect=creds.Refused(SPLIT)),
-            mock.patch.object(main, '_post_merge_op_result', side_effect=lambda *a: said.append(a)),
-        ):
-            mergecell._run_merge_op_cell(
-                {'stream_id': 4, 'op': 'ship', 'base_branch': 'feat/x'}, 'tok', 'http://cp', {}
-            )
-        self.assertEqual(said, [('http://cp', {}, 4, 'ship', {'outcome': 'failed', 'note': SPLIT})])
-
     def test_a_scan_reports_the_refusal_in_its_own_words(self):
         from runner import scan
 

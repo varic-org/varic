@@ -8,7 +8,6 @@ from ..factories import (
     mkproject,
 )
 from ..models import (
-    DevToolsConversation,
     DevToolsTicket,
     RunSession,
 )
@@ -229,34 +228,6 @@ class TicketIdAllocatorTest(TransactionTestCase):
             t.join()
         self.assertEqual(results['stream'].json()['id'], f'S{self.stream.id}-001')
         self.assertEqual(results['general'].json()['id'], f'G{self.project.id}-001')
-
-    def test_batch_extraction_allocates_dense_ids_in_the_conversation_lane(self):
-        """The chat-extraction path (POST /tickets/batch/) inherits the conversation's
-        stream and allocates from that lane — one counter, one lock, dense ids."""
-        self.client.force_login(self.user)
-        conv = DevToolsConversation.objects.create(
-            project=self.project, owner=self.user, stream=self.stream
-        )
-        resp = self.client.post(
-            f'/api/devtools/tickets/batch/?project_id={self.project.id}',
-            data={
-                'conversation_id': str(conv.id),
-                'tickets': [
-                    {
-                        'what_to_do': f'item {i}',
-                        'acceptance_criteria': [],
-                        'prerequisites': [],
-                        'notes': '',
-                    }
-                    for i in range(3)
-                ],
-            },
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(
-            [t['id'] for t in resp.json()], [f'S{self.stream.id}-{i:03d}' for i in (1, 2, 3)]
-        )
 
 
 class TicketEditContentStatusGuardTest(TestCase):

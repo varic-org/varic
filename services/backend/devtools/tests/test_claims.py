@@ -35,7 +35,6 @@ class ClaimRecallTagFieldsTest(TestCase):
             name=name,
             auto_close=False,
             status=RunSession.Status.ACTIVE,
-            merge_state=RunSession.MergeState.IDLE,
         )
 
     def _make_ticket(self, tid, stream=None, domain_tag=''):
@@ -130,7 +129,6 @@ class ClaimAuditBodyTest(TestCase):
             name=name,
             auto_close=False,
             status=RunSession.Status.ACTIVE,
-            merge_state=RunSession.MergeState.IDLE,
         )
 
     def _ticket(self, tid, stream=None):

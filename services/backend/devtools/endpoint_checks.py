@@ -111,7 +111,7 @@ def kit():
         )
 
     chat = budget.estimate(
-        assemble_system_prompt(None, general=True),
+        assemble_system_prompt(None),
         CHAT_TOOL_DEFINITIONS,
         catalog_tools(None),
         'An opening question about this project.',

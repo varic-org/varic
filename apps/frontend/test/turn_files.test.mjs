@@ -147,16 +147,11 @@ test('the LIVE turn: the done frame\'s files land on the turn\'s own message', (
 
 test('THE RELOAD PATH KEEPS THE ROW: a stored message rebuilds the same files', async () => {
   // A reloaded transcript has no done frame. `toClientMessage` is the only thing between
-  // the persisted row and the screen — the same seam `plan`, `review` and `sources` are
-  // re-derived at, and the same stubs sources_consulted.test.mjs uses, so this runs the
-  // genuine function rather than asserting on its text.
-  writeFileSync(join(out, 'modes.mjs'), 'export const STREAM_LINK_PREFIX = "__stream__:"\n')
-  writeFileSync(join(out, 'helpers.mjs'),
-    'export const decodePlanFence = () => null\nexport const decodeReviewFence = () => null\n')
+  // the persisted row and the screen — the same seam `sources` is re-derived at, so this
+  // runs the genuine function rather than asserting on its text.
   // Its two other real leaves, transpiled beside it — `toTurnFiles` and `toSourcesUsed`
   // are the genuine narrowers, so this exercises the whole reload seam.
   await load(join(CHAT, 'sourcesConsulted.ts'), 'sourcesConsulted.mjs')
-  await load(join(CHAT, 'shapeMiss.ts'), 'shapeMiss.mjs')
   const file = join(out, 'messages.mjs')
   const src = read(join(CHAT, 'messages.ts')).replace(/from '\.\/(\w+)'/g, "from './$1.mjs'")
   writeFileSync(file, transformSync(src, { loader: 'ts', format: 'esm' }).code)

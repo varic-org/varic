@@ -42,7 +42,6 @@ def context_of(conversation, model: str) -> dict:
 
 
 def compress(conversation) -> dict:
-    api._assert_conversation_writable(conversation)
     with chat_detach.claim(conversation.id):
         return _compress(conversation)
 

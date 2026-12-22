@@ -62,65 +62,6 @@ class TicketTitlesClaimTest(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()['ticket_titles'], ['Improve performance of the board'])
 
-    def test_extracted_draft_title_preferred(self):
-        # A ticket converted from a chat-extracted draft carries the draft's short
-        # imperative title, not the (longer) what_to_do first line.
-        from ..models import DevToolsExtractedTicket  # local import: keep top-of-file untouched
-
-        ticket = self._make_ticket('GE-TT4', 'long spec body first line')
-        DevToolsExtractedTicket.objects.create(
-            agent='a',
-            type='feature',
-            title='Ship the widget',
-            what_to_do='x',
-            acceptance_criteria=[],
-            prerequisites=[],
-            notes='',
-            actual_ticket=ticket,
-        )
-        resp = self._claim('/api/devtools/runner/next-job/')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['ticket_titles'], ['Ship the widget'])
-
-    def test_whitespace_only_draft_title_falls_back_to_what_to_do(self):
-        # A whitespace-only draft title must NOT short-circuit the fallback.
-        from ..models import DevToolsExtractedTicket  # local import: keep top-of-file untouched
-
-        ticket = self._make_ticket('GE-TT5', 'Real first line')
-        DevToolsExtractedTicket.objects.create(
-            agent='a',
-            type='feature',
-            title='   ',
-            what_to_do='x',
-            acceptance_criteria=[],
-            prerequisites=[],
-            notes='',
-            actual_ticket=ticket,
-        )
-        resp = self._claim('/api/devtools/runner/next-job/')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['ticket_titles'], ['Real first line'])
-
-    def test_title_interior_whitespace_normalized(self):
-        # LLM-extracted titles can carry '\n'/tabs — normalized to single spaces
-        # so they never reach `gh pr create --title` or the body bullets raw.
-        from ..models import DevToolsExtractedTicket  # local import: keep top-of-file untouched
-
-        ticket = self._make_ticket('GE-TT6', 'fallback')
-        DevToolsExtractedTicket.objects.create(
-            agent='a',
-            type='feature',
-            title='Ship\nthe\twidget',
-            what_to_do='x',
-            acceptance_criteria=[],
-            prerequisites=[],
-            notes='',
-            actual_ticket=ticket,
-        )
-        resp = self._claim('/api/devtools/runner/next-job/')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['ticket_titles'], ['Ship the widget'])
-
 
 class OwnerFilteringTest(TestCase):
     """User B cannot see or mutate User A's data, and receives 404 (not 403 or a data leak).

@@ -44,9 +44,8 @@ from .models import HostWork, Project, WorkerHost, WorkerHostProject, Workspace
 State = HostWork.State
 
 #: Its own namespace, so a setup claim never serialises against a coding claim.
-#: 1_000_001 run claim · 2_000_001 capacity · 3_000_001 scan · 4_000_001 MERGE
-#: (`api/runner_merge.py` and `api/streams_adopt.py` -- the architecture plan said 4 was
-#: free and it is NOT, which is why this sits at 5 and a test asserts the disjointness).
+#: 1_000_001 run claim · 2_000_001 capacity · 3_000_001 scan (a test asserts the
+#: disjointness).
 #: 6_000_001 seeds skills (`agentbuilder.default_skills`) · 7_000_001 an agent's source call
 #: (`agents_sources_call`).
 HOST_CLAIM_LOCK_KEY = 5_000_001

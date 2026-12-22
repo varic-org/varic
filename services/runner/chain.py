@@ -217,7 +217,6 @@ def run_chain(chain: list[str], batch, shared) -> None:
                     creds=batch.claude_creds,
                     effort=batch.worker_effort,
                     knowledge=batch.knowledge_block,
-                    plan=batch.plan_block,
                 )
 
             guard = main._commit_guard
@@ -241,7 +240,6 @@ def run_chain(chain: list[str], batch, shared) -> None:
                     creds=batch.claude_creds,
                     effort=batch.worker_effort,
                     knowledge=batch.knowledge_block,
-                    plan=batch.plan_block,
                 )
                 result = guard.apply(result, ticket, cwd, pre_impl_head)
             checked = main._git(['-C', cwd, 'rev-parse', 'HEAD'], check=False).stdout.strip()

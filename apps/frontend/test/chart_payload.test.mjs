@@ -269,7 +269,7 @@ test('the drawn chart is labelled for a screen reader, values included', () => {
   assert.match(SRC, /aria-label=/)
 })
 
-test("the card wears PlanCard's frame — the mockup borrows it deliberately", () => {
+test("the card wears the chat card frame", () => {
   assert.match(SRC, /bg="bg\.surface"/)
   assert.match(SRC, /borderColor="border\.default"/)
   assert.match(SRC, /borderRadius="10px"/)

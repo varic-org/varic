@@ -154,7 +154,7 @@ connected sources, databases and uploaded files still work.
   may be stale; do not restate them as current.
 - Open the answer with exactly: "{box} is offline, so I couldn’t read the code for this."
 - Then answer whatever the other sources can, naming the source each fact came from.
-- Close with: "Ask again once the worker is back and I’ll check the implementation."{ticket}
+- Close with: "Ask again once the worker is back and I’ll check the implementation."
 """
 
 # The same rule for a project with no box at all (`box_code.NoBoxCodeReader`): the repo lives
@@ -173,8 +173,3 @@ Knowledge, connected sources, databases and uploaded files still work.
 - Then answer whatever the other sources can, naming the source each fact came from.
 - Close with: "Connect a worker on the Your worker tab and I’ll check the implementation."
 """
-
-_BOX_OFFLINE_TICKET = (
-    ' Then offer: "Or queue this as a ticket — use the Extract tickets button beside Send; '
-    'it runs when the worker is back."'
-)

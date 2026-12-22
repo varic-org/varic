@@ -26,7 +26,6 @@ from .. import (
     chat_detach,
     chat_output,
     chat_projects,
-    chat_review,
     chat_sources,
     chat_vendor_rounds,
     chat_web,
@@ -69,8 +68,6 @@ def _turn(request, data, project, workspace):
         )
         if project is None and conversation.project_id is not None:
             raise HttpError(404, conversation_access.NOT_FOUND)
-        # Shipped-stream guard — BEFORE any message row is created or LLM work starts.
-        api._assert_conversation_writable(conversation)
     # The workspace's chat reaches its own connections; a project's, the project's.
     where = {} if project is not None else {'workspace': workspace}
     # '' means "server, you decide" — resolved through the project's own provider
@@ -125,12 +122,6 @@ def _turn(request, data, project, workspace):
     # kwargs below ride the Anthropic calls only — the gate still fires either way.
     effort = api._clean_effort(stream_model, data.effort, 'chat')
     effort_kwargs = {'extra_body': {'output_config': {'effort': effort}}} if effort else {}
-    # Mode guard (chat modes v1 §2) — same pre-stream discipline as the model and effort
-    # guards above, and model-independent: an unknown mode is a 400 with the reason, never
-    # a silent downgrade to an ordinary turn while the UI's chip claims Plan.
-    mode = api._assert_chat_mode(data.mode)
-    if project is None:
-        chat_workspace.assert_mode(mode)
     # The composer's Sources picker (GENERAL_CHAT_SPLIT §2). Absent = every connection the
     # project has, `[]` = none, an id this project does not own = a 400 naming it — the
     # same pre-stream discipline as the three guards above, and before a conversation is
@@ -138,8 +129,6 @@ def _turn(request, data, project, workspace):
     # Other projects ticked there (`project-<id>`, `chat_projects`) split off first.
     ticked, connection_ids = chat_projects.ticked(request.user, workspace, project, data.sources)
     sources_selected = chat_sources.selection(project, connection_ids, **where)
-    # An armed Review reads its diff HERE or is refused here: before any row (`chat_review`).
-    review = chat_review.arm(project, mode, data, vendor, stream_model)
     # The conversation keeps what the person CHOSE: '' (the default) is resolved per turn, so
     # the chat follows a later change of the project's AI. What ran is on each message
     # (`model_used`).
@@ -150,7 +139,6 @@ def _turn(request, data, project, workspace):
             owner=request.user,
             workspace=workspace,
             project=project,
-            stream=api._resolve_stream_or_409(project, data.stream_id) if project else None,
         )
     # One turn a conversation, and from here Stop can name this one (`chat_detach`).
     chat_detach.arrive(request.user, project, conversation.id, data.turn_key)
@@ -189,11 +177,6 @@ def _turn(request, data, project, workspace):
     # the clone, the project's box, or — box offline — a sentence with no network call.
     reader = chat_projects.reader(project, ticked)  # + the ticked projects' checkouts
     others = chat_projects.names(reader)
-    # GENERAL OR A STREAM'S. The CONVERSATION's stream decides — it is what
-    # `_resolve_stream_or_409` stamped at create time, and an existing conversation's own
-    # stream must win over a request field that disagrees (the local twin's
-    # `send_stream_id` rule). General chat gets the plain-answer rule; a stream's chat is
-    # where a file path is the right answer and does not.
     # A project's own server that answers a tool call in words gets the prompt's NO-TOOLS
     # shape: the catalog is not described and the note is said once, inside the prompt —
     # a prompt that promised read_file to a model handed none got `{"path": …}` back as
@@ -205,9 +188,7 @@ def _turn(request, data, project, workspace):
     )
     no_tools = not can
     system_prompt = (
-        assemble_system_prompt(
-            general=conversation.stream_id is None, reader=reader, tools=not no_tools
-        )
+        assemble_system_prompt(reader=reader, tools=not no_tools)
         if project is not None
         else assemble_workspace_prompt()
     )
@@ -234,7 +215,7 @@ def _turn(request, data, project, workspace):
         except HttpError as exc:
             return subscription_llm.kept(conversation, exc)
 
-    fit = chat_context.Fit(conversation, project, window, attachment_blocks, mode, review, slot)
+    fit = chat_context.Fit(conversation, project, window, attachment_blocks, slot)
     answered = None  # the row that ends this turn, its reply or its failure, once written
 
     def generate():
@@ -293,7 +274,6 @@ def _turn(request, data, project, workspace):
                 # The project's own server said it cannot call tools: the turn still
                 # answers, with none offered — the prompt above already says so.
                 turn_tools = []
-            turn_tools = chat_review.offered(turn_tools, review)
             # Single system block: the arch+tree+tools prompt (see the non-streaming chat
             # endpoint — the per-domain expert block is gone), plus the sources brief.
             system_block = [
@@ -320,7 +300,6 @@ def _turn(request, data, project, workspace):
                         outputs=outputs,
                         effort=effort or '',
                         slot=slot,
-                        review=review,
                         measured=fit.measured,
                         web=web,
                     )
@@ -343,7 +322,6 @@ def _turn(request, data, project, workspace):
                             runtime=runtime,
                             database=databases,
                             outputs=outputs,
-                            review=review,
                             measured=fit.measured,
                             web=web,
                         )
@@ -360,7 +338,6 @@ def _turn(request, data, project, workspace):
                         runtime=runtime,
                         databases=databases,
                         outputs=outputs,
-                        review=review,
                         measured=fit.measured,
                         web=web,
                     )
@@ -446,27 +423,6 @@ def _turn(request, data, project, workspace):
             # than indistinguishable from "the model never asked".
             **({'sources': sources_account} if sources_account is not None else {}),
         }
-        # Plan artifacts, parsed only for an armed plan turn and appended LAST so every
-        # pre-existing key of this frame keeps its position and its value — a client that
-        # has never heard of plans reads a byte-identical frame. Mutually exclusive by
-        # construction (see _artifacts_from_turn); absent entirely when there is neither.
-        if mode == 'plan':
-            plan_frame, questions = api._artifacts_from_turn(
-                project, conversation, str(assistant_msg.id), assistant_msg.content
-            )
-            if plan_frame is not None:
-                done_frame['plan'] = plan_frame
-            elif questions is not None:
-                done_frame['questions'] = questions
-            miss = api._plan_miss(assistant_msg.content, plan_frame, questions)
-            if miss:
-                done_frame['shape_miss'] = {'mode': 'plan', 'reason': miss, 'model': stream_model}
-        elif review is not None:
-            done_frame.update(chat_review.artifacts(review, assistant_msg, stream_model))
-        if 'shape_miss' in done_frame:
-            # The frame is gone after a reload; the row keeps why no card came with it.
-            assistant_msg.shape_miss = done_frame['shape_miss']
-            assistant_msg.save(update_fields=['shape_miss'])
         # How full the model's window is now, LAST so every earlier key keeps its place.
         done_frame['context'] = chat_context.measured(
             conversation, stream_model, window, fit.overhead

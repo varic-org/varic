@@ -103,7 +103,6 @@ class IdleExitTest(SessionCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.ran, [('scan', {'scan_id': 'S1'})])
         self.assertEqual(self.polled(main.NEXT_JOB_PATH), [])
-        self.assertEqual(self.polled('/next-merge-op/'), [])
 
     def test_a_401_stops_the_session_with_the_token_message(self):
         self.jobs = [_resp(401)]
@@ -121,7 +120,6 @@ class DefaultStartTest(SessionCase):
             main.start(self.token, 'http://srv')
         self.assertTrue(self.polled(main.NEXT_JOB_PATH))
         self.assertTrue(self.polled('/next-scan/'))
-        self.assertTrue(self.polled('/next-merge-op/'))
 
 
 class BootTest(SessionCase):

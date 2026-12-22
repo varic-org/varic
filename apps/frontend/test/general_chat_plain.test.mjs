@@ -1,98 +1,29 @@
-// GENERAL CHAT IS A PLAIN CHAT. A STREAM IS WHERE BUILDING HAPPENS.
+// AI CHAT IS A PLAIN CHAT. Building happens in a workstream.
 //
-// Ashwani, 2026-09-24, in front of the running app: opening a project lands in General and
-// it was still dressed as a build surface — "What should the agents do?", a Plan chip, Ask
-// the consul and Extract tickets in the "+" menu. None of those belong to a chat whose only
-// job is answering questions about this codebase. They stay in a STREAM, untouched.
+// The chat answers questions from the code, whatever the project has connected and files a
+// person uploads. It arms no mode and starts no work. The Sources button always renders:
+// with nothing connected its popover offers the door to Integrations.
 //
-// The fourth change is the opposite move: the Sources button used to render NOTHING when the
-// project had no dialable connection (an earlier instruction, since retracted), so the one
-// place that could say "connect something" was invisible exactly when it mattered. It always
-// renders now, and with nothing connected its popover offers the door to Integrations.
-//
-// ONE PREDICATE, `modes.isGeneralChat`. Every surface that has to know asks it — the roster,
-// the send, the composer, the shell — rather than each spelling `streamId == null` again.
-// The first test EXECUTES the real roster; the rest are SOURCE-TEXT assertions, because this
-// app has no component runner (rulebook: vitest is apps/extension only) and these are
-// exactly the wirings that go wrong silently.
+// SOURCE-TEXT assertions, because this app has no component runner (rulebook: vitest is
+// apps/extension only) and these are exactly the wirings that go wrong silently.
 //
 // Run: npm test -w apps/frontend
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const { transformSync } = createRequire(import.meta.url)('esbuild')
 const PAGE = join(here, '../src/pages/DevToolsPage')
 const CHAT = join(PAGE, 'ChatTab')
 const read = (p) => readFileSync(p, 'utf8')
 const chat = (f) => read(join(CHAT, f))
 
-// modes.ts is a leaf but for its lucide icons, which are values in the roster rows. Swapped
-// for markers so the module can run outside a bundler — the roster's SHAPE is what is under
-// test, and nothing here looks at the glyph.
-const out = mkdtempSync(join(tmpdir(), 'general-chat-plain-'))
-const modesFile = join(out, 'modes.mjs')
-writeFileSync(modesFile, transformSync(
-  chat('modes.ts').replace(/^import .*@varic\/ui\/icons'.*$/m, 'const Brain = "Brain", ListChecks = "ListChecks";'),
-  { loader: 'ts', format: 'esm' },
-).code)
-const { chatModes, isGeneralChat } = await import(modesFile)
+// ── 1. the empty state ───────────────────────────────────────────────────────────
 
-// ── 1. the roster ────────────────────────────────────────────────────────────────
-
-test('General arms nothing at all — an EMPTY roster, not a disabled one', () => {
-  for (const isLocal of [true, false]) {
-    const chips = chatModes({ isLocal, isGeneral: true, modelName: 'Sonnet 4.6', modelRuntime: 'claude' })
-    assert.deepEqual(chips, [],
-      `General still offers ${chips.map(c => c.label).join(', ')} — a plain chat arms no mode, `
-      + 'and an empty roster is what makes both surfaces render no row at all')
-  }
-})
-
-test('a stream still offers Plan and Review, wherever the project runs', () => {
-  const chips = chatModes({ isGeneral: false, modelName: 'Sonnet 4.6', modelRuntime: 'claude' })
-  assert.deepEqual(chips.map(c => c.label), ['Plan', 'Review'])
-  assert.ok(chips.every(c => c.armable), 'a stream arms both')
-})
-
-test('the predicate is one function, and it is what "General" means everywhere', () => {
-  assert.equal(isGeneralChat(null), true)
-  assert.equal(isGeneralChat(undefined), true, 'the prop is optional — an absent stream is General')
-  assert.equal(isGeneralChat(7), false)
-  assert.equal(isGeneralChat(0), false, 'stream 0 is a stream')
-})
-
-test('every surface that scopes itself asks that predicate rather than re-deriving it', () => {
-  for (const [file, src] of [
-    ['modelState.ts', chat('modelState.ts')],   // the roster + what it hands the views
-    ['sendPipeline.ts', chat('sendPipeline.ts')], // the send
-  ]) {
-    assert.match(src, /\bisGeneralChat\b/,
-      `${file} does not use modes.isGeneralChat — a second spelling of "General" is how the `
-      + 'composer and the send came to disagree about which chat this is')
-  }
-})
-
-test('a send from General carries no mode, whatever a stored turn was stamped with', () => {
-  // A General transcript can hold a mode-stamped turn from before this split, and the
-  // answers-send re-arms the mode its ASKING turn ran under (`modeOverride`). In General
-  // that would re-arm a mode this chat no longer has.
-  const src = chat('sendPipeline.ts')
-  const line = /const sentMode = ([^\n]*)/.exec(src)
-  assert.ok(line, 'sendPipeline no longer computes `sentMode` — re-point this gate')
-  assert.match(line[1], /isGeneralChat\(streamId\)/,
-    'the sent mode is not gated on General: `' + line[1].trim() + '`')
-})
-
-// ── 2. the empty state ───────────────────────────────────────────────────────────
-
-test("General's blank screen invites a question and never mentions an agent", () => {
+test("the blank screen invites a question and never mentions an agent", () => {
   const src = chat('EmptyState.tsx')
   // The declaration may wrap onto its own line — matching only same-line consts silently
   // read HALF the copy, and a gate that reads half of what it judges is worse than none.
@@ -117,51 +48,18 @@ test("General's blank screen invites a question and never mentions an agent", ()
     'nothing on the blank screen says what there is to ask about')
 })
 
-test('the stream blank screen keeps the words it had', () => {
-  assert.match(chat('EmptyState.tsx'), /What should the agents do\?/,
-    "the stream's empty state lost its heading — only General changed")
-})
+// ── 2. nothing to arm, nothing to start ──────────────────────────────────────────
 
-// ── 3. extract + consul ──────────────────────────────────────────────────────────
-
-test('Ask the consul and Extract tickets are a stream affordance only', () => {
-  // The consul stays in the "+" menu; Extract tickets is a visible button beside Send
-  // (composerActions.tsx). Each sits under its own nearest `!isGeneral &&` guard in the
-  // toolbar, which is what decides whether General renders it.
-  const card = chat('composerCard.tsx')
-  for (const label of ["'Ask the consul'", '<ExtractTicketsButton']) {
-    const at = card.indexOf(label)
-    assert.notEqual(at, -1, `composerCard.tsx no longer offers "${label}" — a stream keeps both`)
-    const guard = card.lastIndexOf('!isGeneral', at)
-    assert.notEqual(guard, -1, `"${label}" is not scoped — General still renders it`)
-    assert.ok(at - guard < 400, `"${label}" is too far from its !isGeneral guard to be inside it`)
+test('the chat offers no mode, no consul and no ticket extraction', () => {
+  const surfaces = ['composerCard.tsx', 'composerActions.tsx', 'composerModeRow.tsx', 'EmptyState.tsx', 'shell.tsx']
+  for (const file of surfaces) {
+    assert.doesNotMatch(chat(file), /the consul|Extract tickets|aria-label=\{`\$\{item\.label\} mode`\}/i,
+      `${file} offers a build affordance — AI Chat answers questions and starts nothing`)
   }
-  assert.match(chat('composerActions.tsx'), /'Extract tickets'/,
-    'the Extract tickets button lost its visible text')
+  assert.doesNotMatch(chat('sendPipeline.ts'), /\bmode\b:/, 'a send carries a mode again')
 })
 
-test('General never renders the consul or extract status strings', () => {
-  const shell = chat('shell.tsx')
-  for (const line of ['Consul is deliberating', 'Extracting tickets']) {
-    const at = shell.indexOf(line)
-    assert.notEqual(at, -1, `ChatTab/shell.tsx no longer shows "${line}" — a stream keeps it`)
-  }
-  assert.match(shell, /\(councilLoading \|\| extracting\) && !isGeneral/,
-    'the working strip does not scope the consul/extract states to a stream')
-})
-
-test('a stored consul card or ticket draft still renders — deleting a button broke no old turn', () => {
-  // The transcript renders by message ROLE and knows nothing about which chat it is in.
-  const src = chat('transcript.tsx')
-  for (const role of ['dev-consul', 'ticket-draft']) {
-    const at = src.indexOf(`'${role}'`)
-    assert.notEqual(at, -1, `transcript.tsx no longer renders a stored ${role} message`)
-  }
-  assert.doesNotMatch(src, /\bisGeneral\b/,
-    'the transcript gained a General gate — an old message must render wherever it was stored')
-})
-
-// ── 4. the Sources button ────────────────────────────────────────────────────────
+// ── 3. the Sources button ────────────────────────────────────────────────────────
 
 test('the Sources button always renders, count and all', () => {
   const src = chat('SourcesPicker.tsx')

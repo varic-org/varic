@@ -79,7 +79,7 @@ EXCLUDE_DIRS = (
     'apps/extension/dist/',
     'services/backend/devtools/cage/fixtures/',
 )
-EXCLUDE_PARTS = ('/migrations/', '/fixtures/', '/memory_bench_fixtures/')
+EXCLUDE_PARTS = ('/migrations/', '/fixtures/')
 EXCLUDE_NAMES = ('model_catalog_gen.py',)  # GENERATED — byte-compared to its generator
 
 

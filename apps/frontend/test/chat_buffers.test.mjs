@@ -1,4 +1,4 @@
-// A chat buffer belongs to one project or workspace and one stream: a project switch never
+// A chat buffer belongs to one project or workspace: a project switch never
 // shows the last project's chat, a workspace chat never surfaces in a project, and the
 // server naming a new chat moves its buffer without a reader ever finding it missing.
 //
@@ -29,41 +29,40 @@ const A = scopeKey(1)
 const P2 = scopeKey(2)
 const WS = scopeKey({ workspaceId: 1 })
 const buf = (scope, extra = {}) => ({
-  scope, streamId: null, conversationId: 'c', messages: [{ role: 'user', content: 'hi' }],
+  scope, conversationId: 'c', messages: [{ role: 'user', content: 'hi' }],
   loading: false, toolStatus: null, trace: [], traceStartedAt: null, streamingProgress: 0,
-  extracting: false, ticketDraft: null, abortController: null, extractAbortController: null, ...extra,
+  abortController: null, ...extra,
 })
 
 test("project A's buffer is never adopted in project B, live or finished", () => {
   const live = new Map([['new:1', buf(A, { loading: true, conversationId: null })]])
-  assert.equal(B.findActiveBufferKey(live, P2, null), null)
-  assert.equal(B.findActiveBufferKey(live, A, null), 'new:1')
+  assert.equal(B.findActiveBufferKey(live, P2), null)
+  assert.equal(B.findActiveBufferKey(live, A), 'new:1')
   const done = new Map([['c1', buf(A)]])
-  assert.equal(B.findActiveBufferKey(done, P2, null), null)
-  assert.equal(B.findActiveBufferKey(done, A, null), 'c1')
+  assert.equal(B.findActiveBufferKey(done, P2), null)
+  assert.equal(B.findActiveBufferKey(done, A), 'c1')
 })
 
 test('a workspace buffer is never adopted in a project, nor a project one in the workspace', () => {
   const m = new Map([['w1', buf(WS, { loading: true })], ['p1', buf(A)]])
-  assert.equal(B.findActiveBufferKey(m, A, null), 'p1')
-  assert.equal(B.findActiveBufferKey(m, WS, null), 'w1')
-  assert.equal(B.findActiveBufferKey(m, P2, null), null)
+  assert.equal(B.findActiveBufferKey(m, A), 'p1')
+  assert.equal(B.findActiveBufferKey(m, WS), 'w1')
+  assert.equal(B.findActiveBufferKey(m, P2), null)
 })
 
 test('the newest live buffer wins; two finished ones are ambiguous; a dismissed one is skipped', () => {
-  const m = new Map([['a', buf(A, { loading: true })], ['b', buf(A, { extracting: true })]])
-  assert.equal(B.findActiveBufferKey(m, A, null), 'b')
+  const m = new Map([['a', buf(A, { loading: true })], ['b', buf(A, { loading: true })]])
+  assert.equal(B.findActiveBufferKey(m, A), 'b')
   const two = new Map([['a', buf(A)], ['b', buf(A)]])
-  assert.equal(B.findActiveBufferKey(two, A, null), null)
+  assert.equal(B.findActiveBufferKey(two, A), null)
   two.get('a').dismissed = true
-  assert.equal(B.findActiveBufferKey(two, A, null), 'b')
-  assert.equal(B.findActiveBufferKey(two, A, 5), null, 'another stream')
+  assert.equal(B.findActiveBufferKey(two, A), 'b')
 })
 
 test("New Chat dismisses only this view's finished buffers", () => {
   const mine = buf(A), live = buf(A, { loading: true }), other = buf(P2), ws = buf(WS)
   const m = new Map([['a', mine], ['l', live], ['o', other], ['w', ws]])
-  B.dismissBuffers(m, A, null)
+  B.dismissBuffers(m, A)
   assert.equal(mine.dismissed, true)
   assert.equal(live.dismissed, undefined, 'a live buffer keeps winning')
   assert.equal(other.dismissed, undefined)
@@ -77,7 +76,7 @@ test("a new send sweeps this view's dead provisionals only", () => {
     ['new:p2', buf(P2, { conversationId: null })], ['new:ws', buf(WS, { conversationId: null })],
     ['c1', buf(A)],
   ])
-  B.sweepProvisional(m, A, null, 'new:me')
+  B.sweepProvisional(m, A, 'new:me')
   assert.deepEqual([...m.keys()], ['new:me', 'new:live', 'new:p2', 'new:ws', 'c1'])
 })
 
@@ -90,7 +89,7 @@ test('rekey moves the same buffer under the new key, and the old key still finds
   assert.equal(b.conversationId, 'c9')
   assert.equal(B.bufferAt(m, 'new:1'), b, 'a reader still on the provisional key never sees it vanish')
   assert.equal(B.bufferAt(m, 'c9'), b)
-  assert.equal(B.findActiveBufferKey(m, A, null), 'c9', 'counted once')
+  assert.equal(B.findActiveBufferKey(m, A), 'c9', 'counted once')
   assert.equal(B.rekeyBuffer(m, 'c9', 'c9'), false, 'same id: nothing to publish')
   assert.equal(B.rekeyBuffer(m, 'new:gone', 'c1'), false)
   assert.equal(B.bufferAt(new Map(), 'new:1'), undefined, 'aliases are per Map')

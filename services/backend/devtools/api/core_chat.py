@@ -7,12 +7,6 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 
 from ninja.errors import HttpError
 
-# The shared, storage-free plan layer (fences + the runner handoff block). Imported under an
-# underscore alias at module scope because the module-level constants below are built from
-# it; the function-local `import plans_core` calls further down predate this and still read
-# fine as local imports.
-import plans_core as _plans_core
-
 
 def _summarise(project, system: str, prompt: str, model: str = '', workspace=None) -> str:
     """One tool-free summary on the conversation's own vendor at its cheap tier (the
@@ -59,20 +53,3 @@ def build_system_prompt() -> str:
         except FileNotFoundError:
             pass
     return '\n\n---\n\n'.join(parts) if parts else _CHAT_SYSTEM_PROMPT_FALLBACK
-
-
-QUESTIONS_FOLD_HEADER = _plans_core.QUESTIONS_FOLD_HEADER
-
-
-ANSWERS_FOLD_BLOCK = _plans_core.ANSWERS_FOLD_BLOCK
-
-
-UNANSWERED_FOLD_NOTE = _plans_core.UNANSWERED_FOLD_NOTE
-
-
-# The modes this build knows (CHAT_MODES_V1_PLAN §2), on this computer and on a cloud
-# project alike. A mode is PERMISSION-shaped, never persona-shaped — it changes what the
-# turn may DO and what it must OUTPUT. Both are read-only for free: chat registers no edit
-# tool at all (CHAT_TOOL_DEFINITIONS is read_file + grep_code); `review` adds one more
-# read tool, for its own turn only (`chat_review`).
-CHAT_MODES = frozenset({'plan', 'review'})

@@ -99,11 +99,3 @@ def journey(api, pid, start_runner, db, budget, reviewed_tid):
         'and the runner said so once for the ticket, loudly',
         f'Bughunter review: SKIPPED on {tid2} (' in out2 and 'proceeding UNVERIFIED' in out2,
     )
-    s, streams = api.call('GET', f'/streams/?project_id={pid}')
-    mine = next((x for x in streams if x['id'] == sid), {}) if s == 200 else {}
-    base.check(
-        'the workstream counts both done, and both not reviewed',
-        (mine.get('done_count'), mine.get('ticket_count'), mine.get('unreviewed_count'))
-        == (2, 2, 2),
-        f'{s} {mine}',
-    )

@@ -215,8 +215,8 @@ class BranchTemplateTwinsTestCase(unittest.TestCase):
     def test_no_template_can_drop_the_id_token(self):
         """D3, the one place we overrule "we don't force the user". Nothing enforces branch
         uniqueness — no unique constraint on `base_branch` in Postgres or SQLite,
-        `runner/attach.py` force-moves refs with `worktree add -B`, and `delivery.py` /
-        `mergecell.py` dedupe PRs by BARE branch name — so two sessions on one name is
+        `runner/attach.py` force-moves refs with `worktree add -B`, and `delivery.py`
+        dedupes PRs by BARE branch name — so two sessions on one name is
         silent commit loss plus two changes adopting one PR, and the person who loses the
         work is usually not the person who edited the setting."""
         for label, mod in COPIES:

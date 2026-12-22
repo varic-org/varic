@@ -1,4 +1,4 @@
-// The checklist and the health strip for all five AIs a project can choose — Claude, ChatGPT,
+// The checklist for all five AIs a project can choose — Claude, ChatGPT,
 // Gemini, the user's own server on either wire — and a project that chose none
 // (ANY_MODEL_PLAN slice 10). The steps are the SERVER'S own answers, written by
 // services/backend/devtools/tests/test_vendor_matrix_readiness.py into
@@ -25,7 +25,6 @@ async function leaf(rel, name) {
   return import(join(out, name))
 }
 const S = await leaf('../src/pages/DevToolsPage/Onboarding/onboardingState.ts', 'onboardingState.mjs')
-const H = await leaf('../src/pages/DevToolsPage/providerHealth.ts', 'providerHealth.mjs')
 const MATRIX = JSON.parse(readFileSync(join(here, 'fixtures/vendor_matrix_readiness.json'), 'utf8'))
 
 const VENDORS = ['anthropic', 'openai', 'google', 'endpoint-chat', 'endpoint-messages']
@@ -100,25 +99,3 @@ test('the cloud checklist sends an untested server to My model, where Test serve
   }
 })
 
-test('the health strip draws the chosen vendor’s chip only, green exactly when its credential is held', () => {
-  const label = v => ({ openai: 'OpenAI', google: 'Gemini' })[v] ?? v
-  for (const v of VENDORS) {
-    for (const paid of [true, false]) {
-      const r = row('cloud', v, paid)
-      const vendors = r.harness_providers
-      assert.equal(H.showsClaude(vendors), v === 'anthropic', v)
-      const chips = H.keyChips(vendors, r.provider_keys_set, r.endpoint_ready)
-      if (v === 'anthropic') { assert.deepEqual(chips, [], v); continue }
-      assert.equal(chips.length, 1, v)
-      assert.equal(chips[0].ok, paid, `${v} paid=${paid}`)
-      assert.equal(H.chipLabel(chips[0].vendor, label), ON_SERVER.has(v) ? 'Your server' : `${label(chips[0].vendor)} key`)
-    }
-  }
-})
-
-test('nothing chosen draws no vendor chip at all', () => {
-  const r = MATRIX.cloud['none:unpaid']
-  assert.deepEqual(r.harness_providers, [])
-  assert.equal(H.showsClaude(r.harness_providers), false)
-  assert.deepEqual(H.keyChips(r.harness_providers, r.provider_keys_set, r.endpoint_ready), [])
-})

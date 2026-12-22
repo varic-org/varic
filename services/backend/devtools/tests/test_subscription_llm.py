@@ -195,15 +195,6 @@ class WhatItRefuses(_OnTheSubscription):
             ],
         )
 
-    def test_a_turn_refused_for_what_it_asks_writes_nothing(self):
-        """A mode that does not exist is the request's fault, not the subscription's: a 400
-        before any row, with or without a token."""
-        from ..credresolve import clear_one_secret
-
-        clear_one_secret(self.project, ANTHROPIC, ANTHROPIC_SUBSCRIPTION)
-        self.assertEqual(self.send(mode='no-such-mode').status_code, 400)
-        self.assertFalse(DevToolsConversation.objects.exists())
-
     def test_a_refused_token_is_an_error_frame_and_the_credential_says_so(self):
         from llm_core.harnesses.claude.auth import AUTH_EXPIRED_MESSAGE, AuthExpired
 
@@ -250,31 +241,8 @@ class WhatItRefuses(_OnTheSubscription):
         self.assertEqual(self.free_slots(), subscription_llm.LIMIT)
 
 
-class TicketExtraction(_OnTheSubscription):
-    def test_extraction_runs_on_the_subscription_with_no_tools_at_all(self):
-        ticket = {
-            'what_to_do': 'Add a hello file.',
-            'acceptance_criteria': ['HELLO.txt exists'],
-            'prerequisites': [],
-            'notes': '',
-        }
-        conv = frames(self.send('we should add a hello file'))[-1]['conversation_id']
-        FakeSession.script = staticmethod(lambda s: json.dumps(ticket))
-        res = self.client.post(
-            f'/api/devtools/chat/extract-ticket/?project_id={self.project.id}',
-            {'conversation_id': conv},
-            content_type='application/json',
-        )
-        self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(res.json()['what_to_do'], 'Add a hello file.')
-        session = FakeSession.made[-1]
-        self.assertEqual((session.kwargs['tools'], session.kwargs['sources']), ([], None))
-        self.assertIn('we should add a hello file', session.prompt)
-        self.assertEqual(self.free_slots(), subscription_llm.LIMIT)
-
-
 class Summaries(_OnTheSubscription):
-    """A long chat's compaction and the summary that seeds a workstream are model calls too:
+    """A long chat's compaction is a model call too:
     on the subscription for a project that spends one, never on a key it also has stored."""
 
     def long_chat(self):
@@ -285,24 +253,21 @@ class Summaries(_OnTheSubscription):
         DevToolsMessage.objects.create(conversation=conv, role='user', content='and now?')
         return conv
 
-    def test_compaction_and_the_workstream_seed_run_on_the_token_not_a_stored_key(self):
-        from ..api import core_streams
-
+    def test_compaction_runs_on_the_token_not_a_stored_key(self):
         give_anthropic(self.project, KEY, validated=True)
         FakeSession.script = staticmethod(lambda s: 'THE SUMMARY')
         conv = self.long_chat()
         with patch('llm_core.vendor_http.anthropic_client') as client:
             sent = api._build_messages_list(conv)
-            seed = core_streams._summarize_conversation_for_stream(conv)
         client.assert_not_called()
         conv.refresh_from_db()
-        self.assertEqual((conv.compact_summary, seed), ('THE SUMMARY', 'THE SUMMARY'))
+        self.assertEqual(conv.compact_summary, 'THE SUMMARY')
         self.assertIn('THE SUMMARY', sent[0]['content'])
         for session in FakeSession.made:
             self.assertEqual((session.kwargs['tools'], session.kwargs['sources']), ([], None))
             self.assertEqual(str(session.kwargs['oauth_token']), OAUTH)
             self.assertTrue(session.closed)
-        self.assertEqual(len(FakeSession.made), 2)
+        self.assertEqual(len(FakeSession.made), 1)
         self.assertEqual(self.free_slots(), subscription_llm.LIMIT)
 
     def test_a_summary_that_cannot_run_says_why_in_the_log_and_the_chat_goes_on(self):

@@ -97,14 +97,13 @@ test('a 422 validation list reads as the validator’s own sentence (e2e #2 crea
 //
 // THE REAL INVARIANT IS THE EQUALITY BELOW, not the floor. The floor only catches the
 // haystack going empty — a moved file, or a reader rewritten into a shape this regex no
-// longer sees. It was 4 until the preview feature was removed, which took two of its
-// readers (twin refresh and the generate/sync/capture/verify family) with it.
+// longer sees.
 
 test('EVERY stream reader reads the server sentence before it despairs', () => {
   const src = readFileSync(join(here, '../src/services/devtoolsService/streamingApi.ts'), 'utf8')
   const rejections = src.match(/!res\.ok \|\| !res\.body/g) ?? []
   const reads = src.match(/responseDetail\(res,/g) ?? []
-  assert.ok(rejections.length >= 3, `expected the stream readers to still be here, found ${rejections.length}`)
+  assert.ok(rejections.length >= 1, `expected the stream readers to still be here, found ${rejections.length}`)
   assert.equal(reads.length, rejections.length,
     'a non-2xx branch that does not call responseDetail() is throwing away the server\'s own words')
 })

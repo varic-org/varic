@@ -1,6 +1,5 @@
-// R577 / R579 on the surfaces that refuse with no AI chosen: the ticket board shows the
-// server's own sentence and offers Choose AI, and Settings → AI offers "Use My model"
-// for THIS project's AI, not because some other harness in the account holds the server.
+// Settings → AI offers "Use My model" for THIS project's AI, not because some other
+// harness in the account holds the server.
 //
 // Run: npm test -w apps/frontend
 
@@ -20,7 +19,6 @@ const out = join(mkdtempSync(join(tmpdir(), 'no-ai-')), 'bundle.cjs')
 await build({
   stdin: {
     contents: `
-      export { queueRefusal } from '${join(here, '../src/pages/DevToolsPage/TicketsTab/utils.ts')}'
       export { offersMyModel, ownHarnessOn } from '${join(here, '../src/pages/DevToolsPage/Harness/harnessDefs.ts')}'
     `,
     resolveDir: here,
@@ -35,14 +33,7 @@ await build({
   logLevel: 'silent',
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
 })
-const { queueRefusal, offersMyModel, ownHarnessOn } = require(out)
-const NO_AI = 'No AI chosen for this project — pick one in Settings → AI'
-
-test('a Run the server refused shows its sentence, with Choose AI when no AI is chosen', () => {
-  assert.deepEqual(queueRefusal(NO_AI, 1), { type: 'error', message: NO_AI, harness: true })
-  assert.deepEqual(queueRefusal('Connect OpenAI first.', 2), { type: 'error', message: 'Connect OpenAI first.', harness: false })
-  assert.deepEqual(queueRefusal(undefined, 2), { type: 'error', message: 'Failed to queue 2 tickets' })
-})
+const { offersMyModel, ownHarnessOn } = require(out)
 
 test('Use My model is offered while the project has a tested server and its AI is not on it', () => {
   const served = { id: 'endpoint/qwen3-16k', provider: 'endpoint', capabilities: [] }

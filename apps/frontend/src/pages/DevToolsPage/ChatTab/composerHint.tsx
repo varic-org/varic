@@ -3,7 +3,7 @@ import { Box } from '@varic/ui'
 import { pickHints } from './modes'
 
 // ─── The typing placeholder ───────────────────────────────────────────────────
-// GENERAL chat's composer TYPES a few questions in turn — types, holds,
+// The chat's composer TYPES a few questions in turn — types, holds,
 // deletes, next — so a person learns what this chat can be asked without being told
 // (Ashwani 2026-09-24, "can we show typing effect?"). A blinking caret comes with it:
 // without one, text appearing a character at a time reads as a rendering bug.

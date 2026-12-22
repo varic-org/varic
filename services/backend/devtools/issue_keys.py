@@ -76,37 +76,6 @@ def link_url(row, project) -> str:
     return row.url
 
 
-def chat_keys(conversation) -> list:
-    """The issue keys people wrote in a workstream's chat; [] in General chat, which has no
-    issue features. Read off the messages — never a tracker search."""
-    if conversation.stream_id is None:
-        return []
-    texts = conversation.messages.filter(role='user').values_list('content', flat=True)
-    return keys_in(*texts)
-
-
-def draft_issue(conversation, keys: list, text: str) -> dict:
-    """What a drafted ticket says about its issue: the chat's key its own text names, else the
-    chat's one key. `issue_offer` — the workstream has no implementing issue yet, so the draft
-    offers to link it; with one, creating the ticket links the key as `relates`."""
-    key = next((k for k in keys if k in text), keys[0] if len(keys) == 1 else '')
-    return {
-        'issue_key': key,
-        'issue_offer': bool(key) and implementing(conversation.stream) is None,
-    }
-
-
-def relate(session, key: str, user=None) -> None:
-    """`key`, written in this workstream's chat, beside the issue it implements."""
-    row = implementing(session)
-    if row is None or row.key == key:
-        return
-    IssueLink.objects.update_or_create(
-        session=session, role=IssueLink.Role.RELATES, key=key,
-        defaults={'url': '', 'linked_by': user},
-    )  # fmt: skip
-
-
 def unlink(session) -> None:
     session.issue_links.filter(role=IssueLink.Role.IMPLEMENTS).delete()
 

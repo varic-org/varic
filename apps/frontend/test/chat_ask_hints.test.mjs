@@ -1,18 +1,12 @@
-// WHAT CAN I ASK? Three changes from Ashwani, 2026-09-24, watching General chat live.
+// WHAT CAN I ASK?
 //
-// 1. The Sources popover's example was "Why did checkout 500 last night?" — a made-up
-//    incident at a made-up company. It is now TWO real-shaped questions, one about the
-//    CODE and one about the project's DATA, because the range is the point: someone who
-//    reads one kind of question assumes that is all this chat does.
-// 2. The composer gets a TYPING placeholder in GENERAL only — each question types in,
-//    holds, deletes and the next one types. Three questions covering
-//    the code, the project's data and its connected services. A stream keeps its own
-//    placeholder: that surface is about building and says so.
-// 3. The "+" menu is a stream's. In General its only item re-clicked the attach button
-//    sitting beside it.
+// 1. The Sources popover's examples are TWO real-shaped questions, one about the CODE and
+//    one about the project's DATA, because the range is the point.
+// 2. The composer gets a TYPING placeholder on an empty chat — each question types in,
+//    holds, deletes and the next one types.
+// 3. The attach button.
 //
-// SOURCE-TEXT assertions plus a real import of modes.ts, the same discipline as
-// general_chat_plain.test.mjs: this app has no component runner (rulebook: vitest is
+// SOURCE-TEXT assertions plus a real import of modes.ts: this app has no component runner (rulebook: vitest is
 // apps/extension only), and these are the wirings that fail silently.
 //
 // Run: npm test -w apps/frontend
@@ -30,16 +24,12 @@ const { transformSync } = createRequire(import.meta.url)('esbuild')
 const CHAT = join(here, '../src/pages/DevToolsPage/ChatTab')
 const chat = (f) => readFileSync(join(CHAT, f), 'utf8')
 
-// modes.ts is a leaf but for its lucide icons (values in the roster rows) — swapped for
-// markers so the module runs outside a bundler. The COPY is what is under test here, so
-// it is imported and read, not regex-scraped.
+// modes.ts is a leaf. The COPY is what is under test here, so it is imported and read,
+// not regex-scraped.
 const out = mkdtempSync(join(tmpdir(), 'chat-ask-hints-'))
 const modesFile = join(out, 'modes.mjs')
-writeFileSync(modesFile, transformSync(
-  chat('modes.ts').replace(/^import .*@varic\/ui\/icons'.*$/m, 'const Brain = "Brain", ListChecks = "ListChecks";'),
-  { loader: 'ts', format: 'esm' },
-).code)
-const { GENERAL_HINT_POOL, pickHints, STREAM_PLACEHOLDER, chatModes } = await import(modesFile)
+writeFileSync(modesFile, transformSync(chat('modes.ts'), { loader: 'ts', format: 'esm' }).code)
+const { GENERAL_HINT_POOL, pickHints } = await import(modesFile)
 
 // ── 1. the popover's examples ────────────────────────────────────────────────────
 
@@ -164,17 +154,7 @@ test('a caret sells it — without one the typing reads as a rendering bug', () 
   assert.match(hint, /HINT_TIMING\.caret/, 'the blink is not driven by the named caret cadence')
 })
 
-test('the rotation is General\'s — a stream keeps the placeholder it had', () => {
-  assert.match(STREAM_PLACEHOLDER, /plan, build, review/,
-    "the stream composer lost its own placeholder — only General changed")
-  const card = chat('composerCard.tsx')
-  const line = /const rotateHints = ([^\n]*)/.exec(card)
-  assert.ok(line, 'composerCard.tsx no longer computes `rotateHints` — re-point this gate')
-  assert.match(line[1], /isGeneral/, `the rotation is not scoped to General: ${line[1].trim()}`)
-  assert.match(card, /STREAM_PLACEHOLDER/, 'the stream placeholder is not the named const')
-})
-
-test('it stops the moment it is not a placeholder: a draft, a lock, a stream', () => {
+test('it stops the moment it is not a placeholder: a draft, a lock', () => {
   const line = /const rotateHints = ([^\n]*)/.exec(chat('composerCard.tsx'))[1]
   assert.match(line, /!input/, 'the phrases keep typing under typed text')
   assert.match(line, /!loading/, 'the phrases keep typing while a turn is streaming / the composer is locked')
@@ -251,36 +231,20 @@ test('a screen reader is never read the moving string', () => {
   // The fallback is a STATIC line, not the pool's first question: the hints run only on an
   // empty chat, so once a conversation is under way this is the placeholder a person sees
   // beside their own thread (Ashwani, 2026-09-24).
-  assert.match(chat('composerCard.tsx'), /isGeneral \? GENERAL_PLACEHOLDER/,
-    'a stopped General composer goes blank instead of falling back to a real hint')
-  assert.match(chat('composerCard.tsx'), /rotateHints = isGeneral && chatEmpty/,
+  assert.match(chat('composerCard.tsx'), /rotateHints \? '' : GENERAL_PLACEHOLDER/,
+    'a stopped composer goes blank instead of falling back to a real hint')
+  assert.match(chat('composerCard.tsx'), /rotateHints = chatEmpty/,
     'the typing hints are not gated on an empty chat — they run beside a live conversation')
 })
 
-// ── 3. the "+" menu ──────────────────────────────────────────────────────────────
+// ── 3. attach ────────────────────────────────────────────────────────────────────
 
-test('the "+" menu is a stream\'s — in General its only item re-clicked the attach button', () => {
-  const card = chat('composerCard.tsx')
-  const at = card.indexOf('More composer actions')
-  assert.notEqual(at, -1, 'the "+" trigger is gone entirely — a stream still needs it')
-  const guard = card.lastIndexOf('{!isGeneral && (', at)
-  assert.notEqual(guard, -1, 'the "+" menu is not scoped to a stream — General renders it again')
-  assert.ok(at - guard < 900, 'the "+" trigger is too far from its !isGeneral guard to be inside it')
-  assert.doesNotMatch(card, /\(showAttach \|\| !isGeneral\)/,
-    'the old guard survives: General still shows a menu whose one item is the button beside it')
-})
-
-test('General keeps the attach button — the capability did not leave with the menu', () => {
+test('the chat keeps the attach button on its own guard', () => {
   const card = chat('composerCard.tsx')
   const at = card.indexOf('aria-label="Attach files"')
   assert.notEqual(at, -1, 'the attach FileButton is gone')
   const guard = card.lastIndexOf('{showAttach && (', at)
   assert.notEqual(guard, -1, 'the attach button is no longer rendered on its own showAttach guard')
-  assert.ok(card.slice(guard, at).indexOf('isGeneral') === -1,
-    'the attach button picked up a General gate — attaching works in both chats')
-  // The menu's proxy item and the ref it clicks stay whole for the stream path.
-  assert.match(card, /attachWrapRef\.current\?\.querySelector\('button'\)\?\.click\(\)/,
-    'the stream menu no longer proxies to the attach button')
 })
 
 
@@ -309,20 +273,4 @@ test('the rotator draws once per MOUNT, not once per render', () => {
   // on screen until a re-render swaps the question out from under a reader mid-sentence.
   assert.match(chat('composerHint.tsx'), /useState\(\(\) => pickHints\(\)\)/,
     'the phrase draw is not behind a lazy useState initializer')
-})
-
-// ── the mode roster ──────────────────────────────────────────────────────────────
-
-// Review reads the Changes pane's own diff on the backend, for a project on this computer
-// and for a cloud project alike, so WHERE the project runs is not an input to the roster.
-// A chip that depended on it would hide a mode the server runs.
-test('the roster offers Plan and Review in every workstream chat and nothing in General', () => {
-  const model = { modelName: 'Sonnet', modelRuntime: 'claude' }
-  const inAStream = chatModes({ isGeneral: false, ...model })
-  assert.deepEqual(inAStream.map(c => c.mode), ['plan', 'review'],
-    'a workstream chat must offer Plan and Review with no local/cloud input')
-  assert.ok(inAStream.every(c => c.armable), 'both chips are armable in a workstream chat')
-  assert.deepEqual(chatModes({ isGeneral: true, ...model }), [], 'General offers no mode')
-  assert.doesNotMatch(chat('modes.ts'), /isLocal/,
-    'the roster reads where the project runs again — Review is offered on cloud too')
 })

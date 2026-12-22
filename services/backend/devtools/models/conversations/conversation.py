@@ -49,16 +49,6 @@ class DevToolsConversation(TimestampedModel):
     visibility = models.CharField(
         max_length=8, choices=Visibility.choices, default=Visibility.PRIVATE
     )
-    # Streams: the Stream (RunSession) this conversation belongs to. NULL = General. Each
-    # stream has its OWN chat history; General keeps the unassigned ones. See STREAMS_PLAN.md.
-    stream = models.ForeignKey(
-        'RunSession',
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name='conversations',
-    )
-
     # GENERAL_CHAT_SPLIT §2: the composer's Sources picker, scoped to this conversation.
     # GENUINELY TRI-STATE, which is why it is the rulebook's nullable-JSONField exception:
     # NULL = never narrowed (every connection the project has), [] = the person unticked

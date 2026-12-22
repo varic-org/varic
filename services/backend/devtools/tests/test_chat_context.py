@@ -221,7 +221,7 @@ class AttachmentsCount(_Turn):
     def fit(self, window, attachments):
         self.history(3)
         DevToolsMessage.objects.create(conversation=self.conv, role='user', content='next')
-        return chat_context.Fit(self.conv, self.project, window, attachments, '', None)
+        return chat_context.Fit(self.conv, self.project, window, attachments)
 
     def test_an_attachment_too_large_for_the_room_is_refused_not_folded(self):
         fit = self.fit(8_192, [{'type': 'text', 'text': 'y' * 20_000}])
@@ -350,20 +350,6 @@ class Routes(_Turn):
             res = self.client.post(self.url(conv, 'compress'))
         self.assertEqual(res.status_code, 409)
         self.assertEqual(res.json()['detail'], chat_compress.NOT_SUMMARISED)
-
-    def test_a_closed_workstreams_chat_is_not_compressed(self):
-        from ..models import RunSession
-
-        conv = self.history(20)
-        conv.stream = RunSession.objects.create(
-            owner=self.user, project=self.project, name='Shipped', auto_close=False,
-            status=RunSession.Status.CLOSED,
-        )  # fmt: skip
-        conv.save(update_fields=['stream'])
-        res = self.client.post(self.url(conv, 'compress'))
-        self.assertEqual(res.status_code, 409)
-        conv.refresh_from_db()
-        self.assertEqual(conv.compact_summary, '')
 
     def test_compress_now_holds_the_chat(self):
         conv = self.history(20)

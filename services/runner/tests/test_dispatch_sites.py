@@ -1,17 +1,10 @@
-"""The three FORMER dispatch-bypass call sites, pinned per-site.
+"""The former dispatch-bypass call sites, pinned per-site.
 
-_claude_resolve_file, _rebase_with_review_model and the legacy RUN_COMMAND session
-(_legacy_orchestrator_run) each used to call _rt_claude.RUNTIME.run directly.
-Latent while RUNNABLE_RUNTIMES blocked GPT harnesses; the moment that gate
-widened, _rebase_with_review_model would have spawned `claude --model gpt-…` WITH the
-project's Anthropic env applied — the "codex means codex" security hole. Each
-site now goes through run_model, and each test class proves BOTH
-directions for its site:
+_rebase_with_review_model and the legacy RUN_COMMAND session (_legacy_orchestrator_run)
+each go through run_model, and each test class proves BOTH directions for its site:
   (a) a gpt-* model reaches the codex adapter (never _rt_claude), with the
       Anthropic credential stripped from its env;
-  (b) a claude model still reaches _rt_claude with UNCHANGED arguments — the
-      dispatch layer resolves to the same adapter, same kwargs, so claude
-      behaviour is byte-identical.
+  (b) a claude model still reaches _rt_claude with UNCHANGED arguments.
 
 No network, no real CLI. Run:
     python3 -m unittest runner.tests.test_dispatch_sites
@@ -93,69 +86,6 @@ class _SiteDispatchCase(unittest.TestCase):
 
 
 CREDS = {'provider_keys': {'openai': 'sk-openai-PROJECT'}}
-
-
-class ConflictResolverDispatchTest(_SiteDispatchCase):
-    """Site 1: the streams conflict-resolver (_claude_resolve_file)."""
-
-    claude_text = '===RESOLVED===\nok\n===CONFIDENCE===\nclean because\n'
-    codex_text = '===RESOLVED===\nok\n===CONFIDENCE===\nclean because\n'
-
-    ENV = {'HOME': '/h', 'NO_COLOR': '1', 'ANTHROPIC_API_KEY': 'sk-ant-SECRET'}
-
-    def _resolve(self, **kw):
-        return main._claude_resolve_file(
-            dict(self.ENV), 'stream-x', 'main', 'a.py', 'base', 'tgt', 'conf', '', **kw
-        )
-
-    def test_gpt_model_reaches_codex_not_claude(self):
-        self._resolve(creds=CREDS, model='gpt-6.2-sol')
-        self.assertEqual(len(self.codex.calls), 1)
-        self.assertEqual(len(self.claude.calls), 0)
-        env = self.codex.calls[0]['env']
-        self.assertNotIn('ANTHROPIC_API_KEY', env)
-        self.assertNotIn('OPENAI_API_KEY', env)  # codex key rides auth.json, never env
-
-    def test_a_non_claude_model_is_actually_GIVEN_the_prompt(self):
-        """Dispatch was converted; the PROMPT DELIVERY was not. `claude -p` reads its
-        prompt from stdin, which is why this site passes prompt=None + stdin_input —
-        but codex takes it on argv and would spawn with an EMPTY prompt,
-        then have this parser read the resulting non-answer as 'needs your choice'."""
-        self._resolve(creds=CREDS, model='gpt-6.2-sol')
-        call = self.codex.calls[0]
-        self.assertTrue(
-            (call['prompt'] or '').startswith('You are resolving a code merge'),
-            'the conflict prompt never reached the child',
-        )
-        self.assertIsNone(
-            call.get('stdin_input'),
-            'and it must not ALSO ride stdin — codex appends piped stdin to the prompt '
-            'as a <stdin> block, so the whole conflict would be sent twice',
-        )
-
-    def test_claude_model_reaches_claude_with_no_tools(self):
-        self._resolve(creds=CREDS, model='claude-sonnet-5-5')
-        self.assertEqual(len(self.claude.calls), 1)
-        self.assertEqual(len(self.codex.calls), 0)
-        call = self.claude.calls[0]
-        # stdin prompt, CLI-default output, no permission skip, no tools, 180s, capture.
-        self.assertEqual(call['model'], 'claude-sonnet-5-5')
-        self.assertIsNone(call['prompt'])
-        self.assertTrue(call['stdin_input'].startswith('You are resolving a code merge'))
-        self.assertIsNone(call['output'])
-        self.assertIs(call['skip_permissions'], False)
-        self.assertEqual(call['timeout'], 180)
-        self.assertIs(call['stream'], False)
-        self.assertIsNone(call['cwd'])
-        self.assertEqual(call['tools'], '')
-        self.assertNotIn('ambient_flag', call)
-        # Env passes through (full_tools shape — no HOME jail), own credential kept.
-        self.assertEqual(call['env']['HOME'], '/h')
-        self.assertEqual(call['env']['ANTHROPIC_API_KEY'], 'sk-ant-SECRET')
-
-    def test_result_still_feeds_the_resolution_parser(self):
-        out = self._resolve(creds=CREDS, model='claude-sonnet-5-5')
-        self.assertEqual(out['confidence'], 'clean')
 
 
 class RebaseEscalationDispatchTest(_SiteDispatchCase):

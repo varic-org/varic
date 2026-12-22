@@ -67,7 +67,6 @@ class BatchConfig:
     tickets: dict
     job_for_ticket: dict
     knowledge_block: str
-    plan_block: str
     rulebook_export: str
     responsive_profile: dict | None
     claim_domain_tag: str

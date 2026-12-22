@@ -139,7 +139,7 @@ class CreateTests(_Base):
 
 
 class OpenerTests(_Base):
-    """The three places, each on the same three answers."""
+    """A finished run's pull request, on each of the server's three answers."""
 
     DATA = {
         'job_id': 5,
@@ -150,7 +150,6 @@ class OpenerTests(_Base):
         'ticket_titles': ['Add subtract'],
         'requested_by': 'Sam Rivera',
     }
-    CREDS = {'github_token': OWN, 'github_repo': 'acme/web', 'default_branch': 'main'}
 
     def finished_run(self):
         status, notes, _, url = main._delivery_mod.deliver_to_github(
@@ -161,48 +160,26 @@ class OpenerTests(_Base):
         )  # fmt: skip
         return status == 'done', url, pr_author.note_in(notes)
 
-    def retried_delivery(self):
-        out = main._mergecell_mod._redeliver.deliver_again(
-            self.DATA, self.tmp.name, self.CREDS, SERVER
-        )
-        return out['outcome'] == 'delivered', out['pr_url'], out.get('pr_note', '')
+    def test_it_opens_as_varic_and_names_who_asked(self):
+        hub = Hub()
+        with self.world(hub, answer(token=VARIC, note='')):
+            self.assertEqual(self.finished_run(), (True, URL, ''))
+        self.assertEqual(hub.calls, [('view', OWN), ('create', VARIC)])
+        self.assertTrue(hub.body.startswith('Requested by Sam Rivera in Varic\n\n'))
+        self.assertEqual(hub.repo, 'acme/web')
 
-    def shipped_branch(self):
-        out = main._ship_pull_request(
-            self.tmp.name, 'feat/x', 'main', self.CREDS, SERVER, self.DATA
-        )
-        url = URL if URL in out['note'] else ''
-        return out['outcome'] == 'shipped', url, NOTE if NOTE in out['note'] else ''
+    def test_it_falls_back_and_says_why(self):
+        hub = Hub()
+        with self.world(hub, answer(token='', note=NOT_INSTALLED)):
+            self.assertEqual(self.finished_run(), (True, URL, NOTE))
+        self.assertEqual(hub.creates(), [OWN])
 
-    def openers(self):
-        return (self.finished_run, self.retried_delivery, self.shipped_branch)
-
-    def test_each_opens_as_varic_and_names_who_asked(self):
-        for opener in self.openers():
-            with self.subTest(opener.__name__):
-                hub = Hub()
-                with self.world(hub, answer(token=VARIC, note='')):
-                    self.assertEqual(opener(), (True, URL, ''))
-                self.assertEqual(hub.calls, [('view', OWN), ('create', VARIC)])
-                self.assertTrue(hub.body.startswith('Requested by Sam Rivera in Varic\n\n'))
-                self.assertEqual(hub.repo, 'acme/web')
-
-    def test_each_falls_back_and_says_why(self):
-        for opener in self.openers():
-            with self.subTest(opener.__name__):
-                hub = Hub()
-                with self.world(hub, answer(token='', note=NOT_INSTALLED)):
-                    self.assertEqual(opener(), (True, URL, NOTE))
-                self.assertEqual(hub.creates(), [OWN])
-
-    def test_each_leaves_an_open_pull_request_alone(self):
-        for opener in self.openers():
-            with self.subTest(opener.__name__):
-                hub = Hub(open_url=URL)
-                with self.world(hub, answer(token=VARIC)):
-                    self.assertEqual(opener(), (True, URL, ''))
-                self.assertEqual(hub.calls, [('view', OWN)])
-                self.post.assert_not_called()
+    def test_it_leaves_an_open_pull_request_alone(self):
+        hub = Hub(open_url=URL)
+        with self.world(hub, answer(token=VARIC)):
+            self.assertEqual(self.finished_run(), (True, URL, ''))
+        self.assertEqual(hub.calls, [('view', OWN)])
+        self.post.assert_not_called()
 
     def test_a_branch_only_delivery_never_asks(self):
         with self.world(Hub(), answer(token=VARIC)):
@@ -213,15 +190,6 @@ class OpenerTests(_Base):
                 cred_github_repo='acme/web', cred_default_branch='main', server=SERVER,
             )  # fmt: skip
         self.post.assert_not_called()
-
-    def test_the_note_is_reported_with_a_retried_delivery(self):
-        with self.world(Hub(), answer(token='', note=NOT_INSTALLED)):
-            result = main._mergecell_mod._redeliver.deliver_again(
-                self.DATA, self.tmp.name, self.CREDS, SERVER
-            )
-        with mock.patch.object(main, '_post_with_retry', return_value=True) as post:
-            main._mergecell_mod._post_merge_op_result('http://x', {}, 9, 'deliver', result)
-        self.assertEqual(post.call_args.kwargs['json']['pr_note'], NOTE)
 
     def test_the_note_is_reported_with_the_job(self):
         batch = SimpleNamespace(errors={}, files={})

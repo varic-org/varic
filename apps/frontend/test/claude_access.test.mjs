@@ -39,7 +39,6 @@ test('no model_access means no choice: the screen keeps its old shape', () => {
   assert.equal(A.accessInUse({}), null)
   assert.equal(A.accessInUse(null), null)
   assert.equal(A.claudeSlot(status({ model_access: undefined }), null), null)
-  assert.equal(A.costBasis(undefined), 'spend')
 })
 
 test('where the field is served, it is the choice', () => {
@@ -129,17 +128,6 @@ test('Check now is offered only for a key that is in use and saved', () => {
   assert.equal(A.claudeSlot(sub, { state: 'valid', can_check: true }).door, 'none')
 })
 
-test('the chip follows the choice', () => {
-  const sub = status({ subscription_set: true })
-  assert.deepEqual(A.chipView('subscription', sub, null), { ok: true, title: 'Claude subscription connected' })
-  assert.equal(A.chipView('subscription', sub, { state: 'invalid' }).ok, false)
-  assert.equal(A.chipView('subscription', status(), null).title, 'Claude needs attention')
-  // A local project switched to a key no longer reads its stored token as health.
-  assert.equal(A.chipView('api_key', status({ subscription_set: true, model_access: 'api_key' }), null).ok, false)
-  assert.deepEqual(A.chipView('api_key', status({ anthropic_set: true, anthropic_valid: true }), null),
-    { ok: true, title: 'Claude API key working' })
-})
-
 test('a subscription the server rules out carries the server\'s sentence', () => {
   assert.equal(A.subscriptionUnavailable({ subscription_available: true }), null)
   // A backend older than the capability says nothing up front.
@@ -154,16 +142,6 @@ test('removing what is in use says tickets stop; removing the other does not', (
   assert.match(A.removeConfirm('subscription', true), /tickets will not run/)
   assert.doesNotMatch(A.removeConfirm('api_key', false), /tickets/)
   assert.doesNotMatch(A.removeConfirm('subscription', false), /tickets/)
-})
-
-test('a ticket on a subscription shows plan usage, never a charge', () => {
-  assert.equal(A.costBasis('subscription'), 'plan')
-  assert.equal(A.costBasis('api_key'), 'spend')
-  assert.equal(A.costLabel('spend', 0.0412), '$0.0412')
-  assert.equal(A.costLabel('plan', 0.0412), '≈ $0.0412 plan usage')
-  // `$0.0000` on a subscription reads as free forever, or as broken.
-  assert.equal(A.costLabel('plan', 0), 'plan usage')
-  assert.equal(A.costLabel('spend', 0), '$0.0000')
 })
 
 test('no internal name reaches the screen', () => {

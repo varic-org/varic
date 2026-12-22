@@ -1,9 +1,7 @@
 """The words `get_diff` is described and answered in. Pure text: no git, no host.
 
-Two callers say them: the Claude harness's in-process tool (`harnesses/claude/tools.py`,
-which imports these back under its old names) and the backend's chat Review
-(`devtools/chat_review.py`), which may not import a harness. One address, so a review
-reads the same description and the same sentences whichever way the tool reached it.
+Said by the Claude harness's in-process tool (`harnesses/claude/tools.py`), which imports
+these back under its old names.
 """
 
 DESCRIPTION = (

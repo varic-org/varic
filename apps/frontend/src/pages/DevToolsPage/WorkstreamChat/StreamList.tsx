@@ -4,14 +4,15 @@ import { ChevronLeft, ChevronRight, GitBranch, MoreHorizontal, Plus } from '@var
 import type { Stream } from '../../../services/devtoolsService'
 import { Spinner } from '../AgentsLocalTab/threadParts'
 import { relativeTime } from '../ChatTab/messages'
-import { CreateStreamModal } from '../Home/CreateStreamModal'
-import { useStreamActions } from '../Stream/streamActions'
+import { CreateStreamModal } from './CreateStreamModal'
+import { useIssueLink } from './IssueLink'
+import { useStreamActions } from './streamActions'
 
 const KEY = 'varic.workstreamList'
 /** Whether the list of workstreams is shown beside an open one; the choice is kept on this computer. */
 export const listShown = () => { try { return localStorage.getItem(KEY) !== 'hidden' } catch { return true } }
 export const keepListShown = (shown: boolean) => { try { localStorage.setItem(KEY, shown ? 'shown' : 'hidden') } catch { /* private mode: not kept */ } }
-/** The chat-built workstream last open in a project on this computer: the one its tab opens again. */
+/** The workstream last open in a project on this computer: the one its tab opens again. */
 export const lastWorkstream = (project: number | null) => { try { return Number(localStorage.getItem(`varic.workstream.last.${project}`)) || null } catch { return null } }
 export const keepLastWorkstream = (project: number, stream: number) => { try { localStorage.setItem(`varic.workstream.last.${project}`, String(stream)) } catch { /* private mode: not kept */ } }
 
@@ -32,8 +33,9 @@ interface StreamListProps {
 
 /** One workstream: its name and the branch its code is on; and its options. */
 function Row({ stream, here, projectId, onSelect, onChanged, onGone, onError }: Omit<StreamListProps, 'streams' | 'current' | 'width' | 'collapsed' | 'onCollapse'> & { stream: Stream; here: boolean }) {
-  const activity = stream.build?.activity
+  const activity = stream.build.activity
   const actions = useStreamActions({ projectId, stream, onStreamsChanged: () => void onChanged(), onDiscarded: here ? onGone : undefined, onError })
+  const issue = useIssueLink({ projectId, stream, onStreamsChanged: () => void onChanged(), onError })
   const pick = () => { if (!here) onSelect(stream.id) }
   const tip = `${stream.name} · ${stream.base_branch}${activity === 'waiting' ? ' · waiting for your approval' : activity === 'working' ? ' · the AI is working' : ''}`
   // Three lines: the name with its options at the right; the branch on a line of its own; when
@@ -48,13 +50,13 @@ function Row({ stream, here, projectId, onSelect, onChanged, onGone, onError }: 
         {activity === 'waiting' && <Text as="span" flexShrink={0} px="6px" borderRadius="full" fontSize="10.5px" fontWeight={700} bg="warning.subtle" color="warning.solid">Needs you</Text>}
         {activity === 'working' && <Flex as="span" align="center" gap="4px" flexShrink={0} fontSize="10.5px" fontWeight={600} color="fg.muted"><Spinner />Working</Flex>}
       </Button>
-      {actions.canModify && <Box flexShrink={0} onClick={e => e.stopPropagation()}><Menu>
+      <Box flexShrink={0} onClick={e => e.stopPropagation()}><Menu>
         <Menu.Trigger asChild>
           <Button variant="ghost" w="22px" h="22px" minW="22px" p={0} borderRadius="6px" color="fg.muted" _hover={{ bg: 'bg.hover', color: 'fg.default' }}
             aria-label={`Workstream options for ${stream.name}`} title="Workstream options"><MoreHorizontal size={14} /></Button>
         </Menu.Trigger>
-        <Menu.Content>{actions.renameItem}<Menu.Separator />{actions.discardItem}</Menu.Content>
-      </Menu></Box>}
+        <Menu.Content>{actions.renameItem}{issue.items}<Menu.Separator />{actions.discardItem}</Menu.Content>
+      </Menu></Box>
     </Flex>
     {stream.base_branch && <Flex align="center" gap="4px" minW="0" color="fg.muted">
       <Box as="span" display="inline-flex" flexShrink={0}><GitBranch size={11} /></Box>
@@ -67,7 +69,7 @@ function Row({ stream, here, projectId, onSelect, onChanged, onGone, onError }: 
         aria-label={`Ticket ${stream.issue.key}, opens in your browser`} onClick={e => e.stopPropagation()}>{stream.issue.key}</Link>}
       {stream.issue && !stream.issue.url && <Text as="span" flexShrink={0} fontFamily="mono" fontSize="10.5px" fontWeight={600} color="fg.muted" title={`Ticket ${stream.issue.key}`}>{stream.issue.key}</Text>}
     </Flex>
-    <Box onClick={e => e.stopPropagation()}>{actions.modals}</Box>
+    <Box onClick={e => e.stopPropagation()}>{actions.modals}{issue.modal}</Box>
   </Flex>
 }
 
@@ -88,6 +90,6 @@ export function StreamList({ streams, current, width, collapsed, onCollapse, ...
       {streams.map(s => <Row key={s.id} stream={s} here={s.id === current} {...row} />)}
     </Flex>
     {creating && <CreateStreamModal projectId={row.projectId} streams={streams} onClose={() => setCreating(false)}
-      onCreated={s => { setCreating(false); void row.onChanged(); row.onSelect(s.id) }} />}
+      onCreated={s => { setCreating(false); void Promise.resolve(row.onChanged()).then(() => row.onSelect(s.id)) }} />}
   </Flex>
 }

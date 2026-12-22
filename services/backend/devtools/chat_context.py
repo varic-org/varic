@@ -60,7 +60,7 @@ def _overhead_guess(conversation) -> int:
     if conversation.project_id is None:
         return budget.estimate(assemble_workspace_prompt())
     # No repo is read for a guess: the project's tree is left out, its rules are not.
-    prompt = assemble_system_prompt(project_root=None, general=conversation.stream_id is None)
+    prompt = assemble_system_prompt(project_root=None)
     return budget.estimate(prompt, *api.CHAT_TOOL_DEFINITIONS)
 
 
@@ -163,13 +163,13 @@ def _status(text) -> str:
 
 class Fit:
     """One turn's history: built against `window` once the turn's instructions and tools are
-    known (`prepare`), with the plan, attachment and mode folds; built again from the stored
+    known (`prepare`), with this turn's attachments folded in; built again from the stored
     messages when the server refused it as too long (`rebuild`). A summary it asks for runs
     in the turn's subscription `slot`, never a second one."""
 
-    def __init__(self, conversation, project, window, attachments, mode, review, slot=None):
+    def __init__(self, conversation, project, window, attachments, slot=None):
         self.conversation, self.project, self.window = conversation, project, window
-        self.folds = (attachments, mode, review)
+        self.attachments = attachments
         self.slot = slot
         self.measured: dict = {}
         self.overhead = 0
@@ -207,12 +207,7 @@ class Fit:
                 self.conversation, window=self.window, overhead=self.sent_overhead, **force
             )
         self.compacted = self.compacted or (self.conversation.compaction_log or []) != before
-        attachments, mode, review = self.folds
-        # The plan's current bytes before the attachment fold, which needs plain strings.
-        if self.project is not None:
-            api._apply_plan_fold(messages, self.project, self.conversation)
-        api._fold_attachment_blocks(messages, attachments)
-        api._append_mode_tail(messages, mode, review)
+        api._fold_attachment_blocks(messages, self.attachments)
         return messages
 
     def rebuild(self) -> list[dict]:

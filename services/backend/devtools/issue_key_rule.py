@@ -81,12 +81,8 @@ def held_reason(ws, ticket) -> str:
     if not names['key']:
         fix = 'Link a ticket to its workstream.'
     elif all(_carries(ws, p) for p in missing):
-        # Naming already places the key: the branch was named, and worked on, before the issue
-        # was linked. A refused delivery can be pushed under a keyed name; else a new one.
         fix = (
-            'Its branch was named before the ticket was linked: push it under a name with the key.'
-            if _refused(ticket.stream)
-            else 'Its branch was named before the ticket was linked and work has run on it: start a '
+            'Its branch was named before the ticket was linked and work has run on it: start a '
             'new workstream with this ticket for the work still to do — its branch will carry the key.'
         )
     else:
@@ -127,38 +123,6 @@ def chat_held(stream) -> str:
     else:
         fix = 'Change Workspace settings › Branches & PRs so they carry {ticket}.'
     return f'This workspace requires a ticket key matching {ws.issue_key_pattern}: the {where} {verb} one. {fix}'[:300]  # fmt: skip
-
-
-def _refused(stream):
-    """A ticket of this workstream whose delivery failed: the one `deliver-as` can push again."""
-    from .api.delivery import run_facts
-
-    tickets = list(stream.tickets.all()) if stream is not None else []
-    facts = run_facts(tickets)
-    return next((t for t in tickets if t.id in facts and facts[t.id].state == 'failed'), None)
-
-
-def keyed_push(stream, held: str) -> dict | None:
-    """`{ticket_id, branch}`: the refused delivery the held strip offers to push under a name
-    with the key, that name filled in; None when there is none."""
-    from . import api
-
-    key = issue_keys.key_of(stream)
-    if not held or not key or stream.user_owned_branch:
-        return None
-    ws = issue_keys.naming(stream.project)
-    if not _carries(ws, 'branch') or issue_keys.in_branch(key, stream.base_branch):
-        return None
-    ticket = _refused(stream)
-    if ticket is None:
-        return None
-    project = stream.project
-    branch = branch_naming.mint_branch(
-        stream.name, f's{stream.id}', f'runner/stream-{stream.id}', template=ws.branch_template,
-        target=stream.target_branch or project.default_branch, issue=key,
-        taken=lambda b: api._branch_taken(project, b),
-    )  # fmt: skip
-    return {'ticket_id': ticket.id, 'branch': branch}
 
 
 def _carries(ws, place: str) -> bool:

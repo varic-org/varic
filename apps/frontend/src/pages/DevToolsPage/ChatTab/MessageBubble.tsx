@@ -1,69 +1,20 @@
 import React from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Check, FileText, Star, TriangleAlert } from '@varic/ui/icons'
+import { Check, FileText, TriangleAlert } from '@varic/ui/icons'
 import { Box, Flex, Span, Text, Code, Button, Image } from '@varic/ui'
-import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
-import type { ChatMode, Message } from './types'
+import { colors } from '../../../design-system'
+import type { Message } from './types'
 import { formatCost } from './messages'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
-import { MODE_TONE } from './modes'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { MarkdownLink } from '../../../design-system/components/MarkdownLink'
 import { SourcesNotice } from './SourcesNotice'
 import { DownloadRow } from './DownloadRow'
 
-// The stamp under a user bubble naming the mode that send was armed with. A Record keyed
-// by ChatMode rather than an `=== 'plan'` test: adding a mode to the type without giving it
-// a stamp is then a compile error, not a send that silently renders unlabelled.
-const MODE_STAMPS: Record<ChatMode, string> = { plan: 'Plan', review: 'Review' }
-
-// ─── Highlight button ─────────────────────────────────────────────────────────
-
-// The ☆ marks an answer as a high-priority signal: ticket extraction then weights it
-// heavily when deciding scope, requirements and acceptance criteria. The tooltip says
-// THAT, not "Highlight message" — a label that names the gesture and not the effect
-// leaves a user with no reason to press it. (Until 2026-08-16 the local extractor
-// ignored the flag entirely, so the honest tooltip had to wait for the feature to
-// become real on this plane.)
-const STAR_TIP_ON = 'Starred — ticket extraction will weight this answer heavily. Click to unstar.'
-const STAR_TIP_OFF = 'Star this answer so ticket extraction weights it heavily.'
-
-function HighlightButton({ messageId, highlighted, onToggle }: { messageId: string; highlighted: boolean; onToggle: (id: string) => void }) {
-  const tip = highlighted ? STAR_TIP_ON : STAR_TIP_OFF
-  return (
-    <TooltipRoot openDelay={150} closeDelay={100} positioning={{ placement: 'top' }}>
-      <TooltipTrigger asChild>
-    <Button
-      variant="plain"
-      className="msg-highlight-btn"
-      onClick={(e) => { e.stopPropagation(); onToggle(messageId) }}
-      aria-label={tip}
-      cursor="pointer"
-      fontSize="14px"
-      px="4px"
-      py="2px"
-      lineHeight={1}
-      flexShrink={0}
-      color={highlighted ? colors.accent : colors.muted}
-      opacity={highlighted ? 1 : 0}
-      transition="opacity 0.15s, color 0.15s"
-    >
-      <Star size={14} fill={highlighted ? 'currentColor' : 'none'} />
-    </Button>
-      </TooltipTrigger>
-      <Portal>
-        <TooltipPositioner>
-          <TooltipContent>{tip}</TooltipContent>
-        </TooltipPositioner>
-      </Portal>
-    </TooltipRoot>
-  )
-}
-
 // ─── Message bubble ───────────────────────────────────────────────────────────
 
-export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHighlight, onRetry }: { msg: Message; onToggleHighlight?: (id: string) => void; onRetry?: () => void }) {
+export const MessageBubble = React.memo(function MessageBubble({ msg, onRetry }: { msg: Message; onRetry?: () => void }) {
   if (msg.role === 'error') {
     // Failed-turn card (R137): persists in the transcript where the turn failed.
     // Only the border/icon carry danger — the message body stays fg.default.
@@ -193,7 +144,6 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHi
   }
 
   const isUser = msg.role === 'user'
-  const canHighlight = !!(msg.id && onToggleHighlight)
 
   return (
     <Flex
@@ -204,19 +154,9 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHi
       align="flex-start"
       gap="4px"
       className="msg-row"
-      // Highlight is an ANSWER-only affordance. The star button was already gated to
-      // !isUser, but this treatment was not — so a user message could render highlighted
-      // (accent bar + tint) with no control to turn it off, and the accent pull landed
-      // on the one message the user already knows they wrote. Highlighting exists to
-      // mark what the assistant said that mattered.
-      borderLeft={msg.highlighted && !isUser ? `3px solid ${colors.accent}` : '3px solid transparent'}
-      bg={msg.highlighted && !isUser ? 'accent.subtle' : 'transparent'}
+      borderLeft="3px solid transparent"
       borderRadius="4px"
-      transition="background 0.15s"
     >
-      {!isUser && canHighlight && (
-        <HighlightButton messageId={msg.id!} highlighted={!!msg.highlighted} onToggle={onToggleHighlight!} />
-      )}
       {/* Boxless answer: the assistant container carries ZERO chrome — no bg,
           border, radius, shadow or padding — and spans the full turn column at
           full width, the same w=100%/maxW=760px the trace uses. The user bubble
@@ -318,8 +258,7 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHi
           </>
         ) : (
           <Box>
-            {/* The house markdown renderer (AnswerMarkdown) — shared verbatim with
-                the plan pane so a plan reads exactly like an answer. */}
+            {/* The house markdown renderer (AnswerMarkdown). */}
             <AnswerMarkdown>{msg.content}</AnswerMarkdown>
             {/* No streaming cursor here anymore — while a turn streams, no
                 answer element exists at all; liveness lives in TurnTrace. */}
@@ -335,7 +274,7 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHi
         {/* WHAT THIS ANSWER CONSULTED (R410) — between the answer and its cost line, which
             is where the mockup puts it and where the reader is already looking for the
             turn's provenance. It lives HERE and not in transcript.tsx on purpose: every
-            branch that shows an answer — plan, review, questions, finished turn and the
+            branch that shows an answer — the finished turn and the
             RELOADED fallthrough — renders through this one component, so the account
             cannot exist on four of those paths and be missing from the fifth. */}
         {!isUser && msg.sources && <SourcesNotice sources={msg.sources} />}
@@ -351,30 +290,7 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onToggleHi
             ].filter((s): s is string => s != null).join(' · ')}
           </Text>
         )}
-        {/* The mode this send was armed with — a stamp under the bubble, because
-            it answers the question ("what did
-            this send actually do differently?"). Both can show at once. */}
-        {isUser && msg.mode && (
-          <Flex justify="flex-end" mt="6px">
-            {/* The stamp carries the MODE's tone, not the accent — scrolling back through
-                a long conversation, the colour is what lets you find the plan turns
-                without reading every stamp. Measured 5.0–7.3:1 against the user bubble
-                (bg.hover) across all four palettes; this is 10px text, so AA is the floor
-                that matters and none of the four is near it. */}
-            <Text fontFamily="body" fontSize="10px" fontWeight={700} letterSpacing="0.04em"
-              color={MODE_TONE[msg.mode].solid}>
-              → {MODE_STAMPS[msg.mode]}
-            </Text>
-          </Flex>
-        )}
       </Box>
-      {/* NO highlight star on a user message. This was the mirror of the !isUser
-          one above — star outside the bubble on whichever side
-          the row aligns to — so the affordance existed on BOTH roles. Highlighting
-          marks what the ASSISTANT said that mattered; a control to star your own
-          question is chrome with no job, and it sat in the corner of every message
-          the user wrote. Deleting the render is the fix: the `isUser` half of this
-          feature has no remaining surface, so it cannot drift back. */}
     </Flex>
   )
 })

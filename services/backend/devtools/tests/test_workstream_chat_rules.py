@@ -19,16 +19,16 @@ from .workstream_chat_case import PR, ChatCase, _Resp
 class ChatWorkstreamRules(ChatCase):
     def test_a_workspace_that_requires_a_ticket_refuses_a_workstream_with_none(self):
         self.rule()
-        refused = self.create(chat=True)
+        refused = self.create()
         self.assertEqual(refused.status_code, 400)
         self.assertIn('requires a ticket', refused.json()['detail'])
         self.assertFalse(RunSession.objects.filter(project=self.project, name='Dark mode').exists())
-        made = self.create(chat=True, issue_key='KAN-7').json()
+        made = self.create(issue_key='KAN-7').json()
         self.assertIn('KAN-7', made['base_branch'])
         self.assertEqual(made['build']['held'], '')
 
     def test_a_ticket_unlinked_later_holds_the_chat_and_ship_and_says_why(self):
-        stream = self.create(chat=True).json()
+        stream = self.create().json()
         build = stream['build']
         self.step(build, 'a\nb\n', 'add b')
         self.rule()
@@ -45,7 +45,7 @@ class ChatWorkstreamRules(ChatCase):
         self.project.github_repo = 'o/r'
         self.project.save(update_fields=['github_repo'])
         self.token = 'ghp_tok'
-        stream = self.create(chat=True, target_branch='main', issue_key='KAN-7').json()
+        stream = self.create(target_branch='main', issue_key='KAN-7').json()
         build = stream['build']
         agent = Agent.objects.get(pk=build['agent_id'])
         turn = agents_inbox.post(agents_inbox.Source.APP, agent=agent, session=build['session'],
@@ -65,7 +65,7 @@ class ChatWorkstreamRules(ChatCase):
         self.assertEqual(post.call_args.kwargs['json']['title'], 'KAN-7 Dark mode')
 
     def test_a_message_waits_for_a_model_to_be_picked_and_for_a_revert_or_ship_to_end(self):
-        build = self.create(picked='', chat=True).json()['build']
+        build = self.create(picked='').json()['build']
         agent = Agent.objects.get(pk=build['agent_id'])
         say = lambda: agents_inbox.post(agents_inbox.Source.APP, agent=agent, session=build['session'], text='go')  # noqa: E731  # fmt: skip
         with self.assertRaisesMessage(ValueError, 'Choose a model first.'):
@@ -80,7 +80,7 @@ class ChatWorkstreamRules(ChatCase):
         self.assertTrue(say().turn)
 
     def test_a_chat_keeps_how_it_asks_and_a_new_one_starts_with_the_last_choice(self):
-        old, new = self.create(chat=True).json(), self.create(name='Next', chat=True).json()
+        old, new = self.create().json(), self.create(name='Next').json()
         agent = Agent.objects.get(pk=old['build']['agent_id'])
         say = lambda s, **run: agents_inbox.post(agents_inbox.Source.APP, agent=agent, session=s['build']['session'], text='go', **run).turn  # noqa: E731  # fmt: skip
         mode = lambda s: self.mine(s)['approvals']  # noqa: E731
@@ -94,7 +94,7 @@ class ChatWorkstreamRules(ChatCase):
         AgentTurn.objects.update(status='done')
         self.assertEqual(say(old).settings['approvals'], 'ask')
         # a new workstream starts with that last choice, and keeps it when another chat changes
-        fresh = self.create(name='Fresh', chat=True).json()
+        fresh = self.create(name='Fresh').json()
         self.assertEqual(fresh['build']['approvals'], 'all')
         set_(old, 'auto')
         AgentTurn.objects.update(status='done')
@@ -103,7 +103,7 @@ class ChatWorkstreamRules(ChatCase):
         self.assertEqual(mode(old), 'auto')
 
     def test_the_builder_takes_a_model_pick_and_nothing_else_and_only_in_a_workstream(self):
-        made = self.create(chat=True).json()['build']
+        made = self.create().json()['build']
         agent = Agent.objects.get(pk=made['agent_id'])
         url = f'/api/agents/{agent.id}/'
         loose = {'worktree': False, 'rules': [{'pattern': 'shell', 'action': 'allow'}]}

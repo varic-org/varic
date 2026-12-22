@@ -157,26 +157,6 @@ def link_issue(request, stream_id: int, project_id: int, payload: StreamIssueIn)
     return out
 
 
-@router.post('/chat/{conversation_id}/link-issue/', response=StreamOut)
-def link_chat_issue(request, conversation_id: str, project_id: int, payload: StreamIssueIn):
-    """ "Link UF-1394 to this workstream", offered on a ticket drafted in its chat. General
-    chat has no workstream, so no issue."""
-    from .. import conversation_access
-
-    project = api.get_project_or_404(request, project_id)
-    conversation = conversation_access.conversation_or_404(
-        request.user, conversation_id, project=project, write=True
-    )
-    if conversation.stream is None:
-        raise HttpError(400, 'General chat has no workstream to link a ticket to.')
-    stream = conversation.stream
-    notice = trackers.attach(stream, issue_keys.clean_key(payload.issue_key), request.user)
-    issue_key_rule.on_link(stream)
-    out = api._stream_to_out(stream)
-    out.notice = notice
-    return out
-
-
 def _asked(t, listed) -> dict:
     scopes = None if listed is None else [
         {'value': s.value, 'label': t.scope_name(s.value), 'name': s.name} for s in listed

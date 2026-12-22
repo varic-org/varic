@@ -10,13 +10,11 @@ offered as the fix for those would send someone round in circles.
 import re
 
 #: The kinds, closed. '' never comes from here; it is what a legacy job carries.
-#: `name_taken` is the runner's own finding before it pushes (`delivery.deliver_to_github`).
 #: `commit_refused`: a rule about commit MESSAGES — no rename or retry changes a commit.
 KINDS = (
     'branch_refused',
     'commit_refused',
     'push_refused',
-    'name_taken',
     'auth',
     'network',
     'pull_request',

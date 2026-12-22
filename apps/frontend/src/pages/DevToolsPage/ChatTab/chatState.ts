@@ -1,10 +1,4 @@
-// Every piece of local state ChatTab owns, in the ORDER THE COMPONENT DECLARED IT.
-//
-// That order is not cosmetic: React identifies a hook by its call position, and the two
-// effects living inside this run (the seed-conversation mirror and the setInput
-// registration) run in that position too. The block was contiguous hooks-and-comments in
-// the single-file version, so lifting it whole preserves both — which is exactly why it
-// is one hook here and not several.
+// Every piece of local state ChatTab owns.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { pickFor } from '../../../components/ModelPicker'
@@ -12,17 +6,16 @@ import { keptPick, lastUsed, pickScope, readPick, writePick } from './pickStore'
 import { PROJECT_DEFAULT_MODEL } from './modes'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import type { ChatContext, ConversationSummary } from '../../../services/devtoolsService'
-import type { ChatMode, Message, MicProps, PendingAttachment } from './types'
+import type { Message, MicProps, PendingAttachment } from './types'
 
 interface ChatStateArgs {
   projectId: number | null
   /** The workspace this chat is in: with no project, the pick is kept for the workspace's chat. */
   workspaceId?: number | null
-  seedConversationId: MicProps['seedConversationId']
   chatSetInputRef: MicProps['chatSetInputRef']
 }
 
-function useChatState({ projectId, workspaceId = null, seedConversationId, chatSetInputRef }: ChatStateArgs) {
+function useChatState({ projectId, workspaceId = null, chatSetInputRef }: ChatStateArgs) {
   // Server-loaded / non-live messages. When a live buffer exists for the active
   // conversation, the buffer's messages win (reconciliation below); otherwise the
   // server is authoritative and these render.
@@ -30,8 +23,6 @@ function useChatState({ projectId, workspaceId = null, seedConversationId, chatS
   const [messagesLoading, setMessagesLoading] = useState(false)
   const [loadError, setLoadError]           = useState<string | null>(null)
   const [conversationId, setConversationId] = useState<string | null>(null)
-  const seedConvIdRef = useRef<string | null>(null)
-  useEffect(() => { seedConvIdRef.current = seedConversationId ?? null }, [seedConversationId])
   // '' = project default on both planes: the server resolves it per project, pin-aware.
   // THE PICK IS ITS PROJECT'S. This pane outlives a project switch (nothing remounts it), so
   // a bare string carried Haiku from a Claude project onto an OpenAI-only one, selected and
@@ -64,11 +55,6 @@ function useChatState({ projectId, workspaceId = null, seedConversationId, chatS
   // (the same rule the picker renders by, so display == sent). Local-only —
   // the seam is the Agent SDK's ThinkingConfigAdaptive; cloud has none.
   const [selectedThinking, setSelectedThinking] = useState<boolean>(false)
-  // The armed chat mode. STICKY for the conversation: a plan almost never lands in
-  // one send, so re-arming per message would be a tax on the normal path. It rides
-  // every send until the pill's ✕ disarms it, and New Chat resets it — exactly the
-  // effort/thinking lifecycle. null = unarmed = no field on the wire.
-  const [mode, setMode] = useState<ChatMode | null>(null)
   // The live model catalog (provider / runtime / capabilities per row) — the
   // picker groups and gates on it. Empty until loaded; the picker waits on it and
   // offers no vendor of its own meanwhile.
@@ -82,7 +68,6 @@ function useChatState({ projectId, workspaceId = null, seedConversationId, chatS
   // null = asked, not answered yet (the picker waits); undefined = the read failed (don't filter).
   const [connectedProviders, setConnectedProviders] = useState<string[] | null | undefined>(null)
   const [input, setInput]                   = useState('')
-  const [councilLoading, setCouncilLoading] = useState(false)
   const [renameError, setRenameError]       = useState<string | null>(null)
   const [deleteError, setDeleteError]       = useState<string | null>(null)
   const [convStats, setConvStats]           = useState<{ tokens: number; input: number; output: number; cost: number | null; context?: ChatContext | null }>({ tokens: 0, input: 0, output: 0, cost: 0 })
@@ -119,12 +104,12 @@ function useChatState({ projectId, workspaceId = null, seedConversationId, chatS
 
   return {
     messages, setMessages, messagesLoading, setMessagesLoading, loadError, setLoadError,
-    conversationId, setConversationId, seedConvIdRef,
+    conversationId, setConversationId,
     selectedModel, setSelectedModel, dropPick, droppedModel, pickModel, startOnModel, selectedEffort, setSelectedEffort,
-    selectedThinking, setSelectedThinking, mode, setMode,
+    selectedThinking, setSelectedThinking,
     catalog, setCatalog, chatDefaultModel, setChatDefaultModel,
     connectedProviders, setConnectedProviders, input, setInput,
-    councilLoading, setCouncilLoading, renameError, setRenameError,
+    renameError, setRenameError,
     deleteError, setDeleteError, convStats, setConvStats,
     scrollRef, messagesContainerRef, provisionalKeyRef, stopReadyRef,
     liveBlobUrlsRef, shouldAutoScroll, setShouldAutoScroll, forceRender,

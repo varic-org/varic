@@ -1,10 +1,5 @@
-// ChatTab's element tree.
-//
-// A plain FUNCTION returning the very tree the single-file version built inline —
-// NOT a component — so React reconciles it exactly as before and no new boundary
-// appears between ChatTab and the live composer/transcript underneath it.
-//
-// The body below is the pre-split code, unchanged, down to the `return (`.
+// ChatTab's element tree. A plain FUNCTION, not a component, so no boundary appears
+// between ChatTab and the live composer/transcript underneath it.
 
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { ArrowDown, Sparkles, TriangleAlert, X } from '@varic/ui/icons'
@@ -21,62 +16,52 @@ import type { ChatShellArgs } from './viewArgs'
 import { isWorkspaceScope } from '../../../services/devtoolsService'
 
 function renderChat({
-  panelHidden, conversations, conversationId, scope, workspaceId, readOnly, streamReadOnly,
+  conversations, conversationId, scope, workspaceId, readOnly,
   sharedBy, handleCopyShared,
   handleSelectConversation, handleNewChat, onNewChat, onConversationsChange, setRenameError,
   handleDeleteConversation, onPinConversation, messagesContainerRef,
   handleMessagesScroll, displayMessages, loadError, loadConversation, messagesLoading,
   conversationsLoading,
-  modeChips, mode, setMode, isGeneral, chatEmpty, onOpenIntegrations, boxOffline,
+  chatEmpty, onOpenIntegrations, boxOffline,
   chatSources, selectedSources, setSelectedSources,
   renderedMessages, scrollRef, shouldAutoScroll, rePin, scrollToBottom,
-  loading, councilLoading,
-  extracting, toolStatus, composerLocked, micError, setMicError, selectedModel,
+  loading, toolStatus, composerLocked, micError, setMicError, selectedModel,
   setSelectedModel, selectedEffort, setSelectedEffort, selectedThinking,
   setSelectedThinking, catalog, chatDefaultModel, connectedProviders, connectProvider,
   chatRunnableRuntimes, chatEffortRuntimes, noAI, aiState, providerSources, isLocal, convStats, isFocused, setIsFocused, input, setInput,
   isRecording, isTranscribing, committedTextRef, handleSend, handleToggleRecording,
-  micHovered, setMicHovered, handleInvokeDevConsul, handleExtractTickets, hasExchange,
-  alreadyExtracted, opensPlan, stopReady,
+  micHovered, setMicHovered, stopReady,
   handleStop, sendHovered, setSendHovered, sendActive, setSendActive, pendingAttachments,
   addFiles, removeAttachment, attachError, setAttachError, attachPolicy, dropActive,
   setDropActive,
   renameError, deleteError, setDeleteError,
 }: ChatShellArgs) {
   // The workspace's own chat with nothing said yet: its blank screen is the start page.
-  const start = isGeneral && isWorkspaceScope(scope) && conversationId === null && chatEmpty && !readOnly
+  const start = isWorkspaceScope(scope) && conversationId === null && chatEmpty && !readOnly
   return (
     <Flex h="100%">
-      {/* Adaptive chat panel — hides when a right pane (or the board) owns the width; the
-          room bar's chat pill ▾ carries the same list then (no state loss). */}
-      {!panelHidden && (
-        <ConversationSidebar
-          conversations={conversations}
-          loading={conversationsLoading}
-          activeId={conversationId}
-          scope={scope}
-          workspaceId={workspaceId}
-          readOnly={streamReadOnly}
-          onSelect={handleSelectConversation}
-          onNew={onNewChat ?? handleNewChat}
-          onConversationsChange={onConversationsChange}
-          onRenameError={setRenameError}
-          onDeleted={handleDeleteConversation}
-          onPin={onPinConversation}
-        />
-      )}
+      <ConversationSidebar
+        conversations={conversations}
+        loading={conversationsLoading}
+        activeId={conversationId}
+        scope={scope}
+        workspaceId={workspaceId}
+        onSelect={handleSelectConversation}
+        onNew={onNewChat ?? handleNewChat}
+        onConversationsChange={onConversationsChange}
+        onRenameError={setRenameError}
+        onDeleted={handleDeleteConversation}
+        onPin={onPinConversation}
+      />
 
       {/* Chat area */}
       <Flex direction="column" flex="1" minW={0}>
         {boxOffline && (
           <BoxOfflineNotice sourceNames={(chatSources ?? []).map(s => s.name)} onChangeBox={boxOffline.onChangeBox} />
         )}
-        {/* Messages. The transcript is a NAMED region: `log` + a label. It is what a screen
-            reader needs to announce the running conversation, and it is also the only way a
-            test can say "the transcript shows X" now that the sidebar renders the same text
-            as a per-chat preview. Two R22/R23 gates went red on exactly that ambiguity (a
-            bare `get_by_text('Older idea reply')` matched the sidebar row AND the message) —
-            found by preflight during the review-sweep over PR #451. */}
+        {/* The transcript is a NAMED region (`log` + a label): what a screen reader needs to
+            announce the running conversation, and what tells it apart from the sidebar's
+            previews of the same text. */}
         {(
         <Box
           ref={messagesContainerRef}
@@ -138,12 +123,7 @@ function renderChat({
                 <TranscriptSkeleton />
               ) : (
                 <ChatEmptyState
-                  readOnly={readOnly}
                   conversationId={conversationId}
-                  isGeneral={isGeneral}
-                  modeChips={modeChips}
-                  mode={mode}
-                  setMode={setMode}
                   ai={start ? aiState : 'unknown'}
                   onConnect={() => { void connectProvider.connectAny() }}
                 />
@@ -182,10 +162,7 @@ function renderChat({
         </Box>
         )}
 
-        {/* The working strip. Consul and extract are STREAM affordances, so their states
-            cannot arise in General — and their sentences must not be rendered there even if
-            a stale buffer carried one in. */}
-        {(loading || ((councilLoading || extracting) && !isGeneral)) && (
+        {loading && (
           <Flex
             px={{ base: '14px', md: '24px' }}
             py="8px"
@@ -197,14 +174,14 @@ function renderChat({
             <Flex w="100%" maxW="980px" align="center" gap="8px">
               <Sparkles size={14} color={colors.accent} />
               <Text fontFamily="body" fontSize="12px" color={colors.muted}>
-                {loading ? (toolStatus || 'Agent is working') : councilLoading ? 'Consul is deliberating' : 'Extracting tickets'}
+                {toolStatus || 'Agent is working'}
               </Text>
             </Flex>
           </Flex>
         )}
 
-        {/* Input bar — swapped for the read-only strip once a shipped stream is idle */}
-        {composerLocked ? (
+        {/* Input bar — swapped for the read-only strip once a read-only chat is idle */}
+        {composerLocked && sharedBy !== null ? (
           <ReadOnlyStrip sharedBy={sharedBy} onCopy={workspaceId !== null ? handleCopyShared : undefined} />
         ) : (
         <Composer
@@ -244,16 +221,8 @@ function renderChat({
           handleToggleRecording={handleToggleRecording}
           micHovered={micHovered}
           setMicHovered={setMicHovered}
-          isGeneral={isGeneral}
           chatEmpty={chatEmpty}
           onOpenIntegrations={onOpenIntegrations}
-          councilLoading={councilLoading}
-          handleInvokeDevConsul={handleInvokeDevConsul}
-          extracting={extracting}
-          handleExtractTickets={handleExtractTickets}
-          hasExchange={hasExchange}
-          alreadyExtracted={alreadyExtracted}
-          opensPlan={opensPlan}
           stopReady={stopReady}
           handleStop={handleStop}
           sendHovered={sendHovered}
@@ -272,9 +241,6 @@ function renderChat({
           chatSources={chatSources}
           selectedSources={selectedSources}
           setSelectedSources={setSelectedSources}
-          mode={mode}
-          setMode={setMode}
-          modeChips={modeChips}
         />
         )}
         {/* Mounted next to the composer that opens it, not inside it — a Modal that
@@ -295,7 +261,6 @@ function renderChat({
           25%       { transform: scale(1.18) rotate(-6deg); }
           75%       { transform: scale(1.18) rotate(6deg); }
         }
-        .msg-row:hover .msg-highlight-btn { opacity: 1 !important; }
       `}</style>
 
       {/* Rename error toast */}

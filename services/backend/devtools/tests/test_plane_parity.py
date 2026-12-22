@@ -37,8 +37,8 @@ changes here FIRST — deliberately, by a human.
 
 WHY IT LIVES IN THE BACKEND SUITE. It spans both planes, and only this suite can
 import both: the cloud modules are Django apps, and `services/` is on `sys.path`
-(config.settings, belt-and-braces via `harness_chat_modes`) so the orchestrator and
-`llm_core` resolve too — the `test_chat_modes_twin` precedent.
+(config.settings) so the orchestrator and
+`llm_core` resolve too.
 
 WHAT THIS DELIBERATELY DOES NOT COVER. The next rows are the dev CONSUL
 (`devtools/api/consul.py` against the desktop council) and the workflow CLASSIFY node
@@ -57,12 +57,9 @@ from ninja.errors import HttpError
 
 # `api` FIRST and in this one statement: api.py imports the split siblings at its
 # bottom, so importing a sibling ahead of the family head is a circular import.
-# `harness_chat_modes` rides along for its side effect — services/ on sys.path.
 from .. import api, chat_vendor_rounds  # noqa: F401
 from .. import model_catalog_gen as catalog
 from ..api import chat_modes as api_chat_modes  # noqa: F401
-from ..api import extract as api_extract  # noqa: F401
-from ..harness import chat_modes as harness_chat_modes  # noqa: F401
 
 WORKS = 'works'
 REFUSED = 'refused'

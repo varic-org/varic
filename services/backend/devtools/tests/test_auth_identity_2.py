@@ -279,11 +279,10 @@ class CustomerApiCsrfTest(TestCase):
     def test_sse_post_endpoints_are_covered_too(self):
         """These are POSTs the SPA issues via raw fetch(), not axios — so they get
         none of the axios xsrf handling and must add the header by hand. Pinned
-        here because forgetting it silently breaks chat and ticket extraction while
+        here because forgetting it silently breaks chat while
         every backend test still passes."""
         for path in (
             '/api/devtools/chat/stream/',
-            '/api/devtools/chat/extract-tickets/stream/',
             '/api/devtools/chat/dev-consul/',
         ):
             with self.subTest(path=path):

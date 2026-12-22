@@ -1,13 +1,12 @@
 
 
-type Tab = 'setup' | 'tickets' | 'agents' | 'workflows' | 'skills' | 'integrations' | 'chat' | 'streams' | 'models' | 'runner' | 'team' | 'settings' | 'projects'
+type Tab = 'setup' | 'agents' | 'workflows' | 'skills' | 'integrations' | 'chat' | 'streams' | 'models' | 'runner' | 'team' | 'settings' | 'projects'
 
 // TWO rails, chosen by whether a project is open (the workspace-scope restructure).
 // The WORKSPACE rail holds what belongs to the whole workspace — the project list first, then
 // chat, agents, skills, integrations, and in the footer boxes and settings. The PROJECT rail
 // holds what only a project has — its workstreams, its own chat, its workflows and its
 // settings — under a "‹ Workspace" way back (Rail.tsx), which is not a tab.
-// Board ('tickets') lives INSIDE a stream (the Chat|Board segmented control).
 // ORDER IS THE RAIL'S ORDER, in both groups.
 // 'setup' is DELIBERATELY absent. "How to run this project" is reached from the top bar's
 // Setup repo control, which can say at rest whether varic knows how to start the project —
@@ -60,7 +59,6 @@ const TAB_LABELS: Record<Tab, string> = {
   // Two lines on a 64px rail button, and that is accepted: 'Run' collides with
   // Runner one group below, which is a different thing entirely.
   setup: 'How to run',
-  tickets: 'Board',
   agents: 'Agents',
   workflows: 'Workflows',
   skills: 'Skills',

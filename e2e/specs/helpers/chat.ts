@@ -11,7 +11,6 @@ export { expect }
 
 export const ANSWER = 'STUB ANSWER. README starts: seed'
 export const TOKENS = /^in \d+ · out \d+ · /
-export const PROSE_NOTICE = 'This reply didn’t come back in the shape Plan mode needs'
 export const ANSWER_S = 60_000
 
 export const caseId = (id: string) => ({ type: 'case', description: id })
@@ -139,21 +138,6 @@ export class Chat {
       await this.page.waitForTimeout(200)
     }
     throw new Error(`chat ${JSON.stringify(title)} is under ${now}, not ${want}`)
-  }
-
-  /** A workstream built from tickets, open on its Chat tab. The app's own dialog makes one built
-   * by chatting, so this one is made through the API and opened by its address. */
-  async newWorkstream(name: string) {
-    const pg = this.page
-    const csrf = (await pg.context().cookies()).find((c) => c.name === 'csrftoken')!.value
-    const made = await pg.context().request.post(
-      `${this.app.baseURL}/api/devtools/streams/?project_id=${this.app.state.project_id}`,
-      { data: { name }, headers: { 'X-CSRFToken': csrf, Referer: this.app.baseURL } },
-    )
-    expect(made.ok(), `new workstream: ${made.status()} ${await made.text()}`).toBe(true)
-    await this.goto(`/devtools?stream=${(await made.json()).id}`)
-    await expect(pg.getByRole('button', { name: 'Switch workstream' })).toContainText(name)
-    await expect(pg.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true')
   }
 
   /** The open chat's row shows its actions; hover alone is lost when the list re-renders. */

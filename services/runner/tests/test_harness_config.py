@@ -86,7 +86,6 @@ class NoTierModelsTest(unittest.TestCase):
             rm._rebase_with_review_model,
             rm._legacy_orchestrator_run,
             rm._run_fast_path,
-            rm._claude_resolve_file,
             rm._implement_batch,
         )
         for fn in stages:

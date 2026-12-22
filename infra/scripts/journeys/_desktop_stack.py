@@ -151,8 +151,8 @@ def orm(state, code: str):
     prelude = (
         'import json\n'
         'from django.utils import timezone\n'
-        'from devtools.models import (DevToolsConversation, DevToolsMessage, DevToolsPlan,'
-        ' DevToolsTicket, Project, RunSession)\n'
+        'from devtools.models import (DevToolsConversation, DevToolsMessage, DevToolsTicket,'
+        ' Project, RunSession)\n'
         f'pid = {int(state["pid"])}\n'
         'project = Project.objects.get(pk=pid)\n'
         'out = None\n'
@@ -180,11 +180,10 @@ def orm(state, code: str):
 # Defined inside an `orm()` script that names SEED_HELPERS first.
 SEED_HELPERS = (
     '''
-def mk_conv(title, stream_id, turns, pinned=False):
+def mk_conv(title, turns, pinned=False):
     """A conversation with `turns` = [(role, text), ...]; returns (conv id, [message ids])."""
     c = DevToolsConversation.objects.create(
-        owner=project.owner, project=project, title=title, model=%r,
-        stream_id=stream_id, pinned=pinned,
+        owner=project.owner, project=project, title=title, model=%r, pinned=pinned,
     )
     ids = [str(DevToolsMessage.objects.create(conversation=c, role=r, content=t).id) for r, t in turns]
     return str(c.id), ids

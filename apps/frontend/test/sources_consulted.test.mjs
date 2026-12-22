@@ -182,10 +182,10 @@ test('the done frame\'s `sources` reaches the stored message', () => {
   const transport = read(join(SRC, 'services/devtoolsService/streamingApi.ts'))
   assert.match(transport, /sources\?: DoneFrameSources/,
     'the transport never types `sources` on the done callback')
-  assert.match(transport, /parsed\.shape_miss, parsed\.sources/,
+  assert.match(transport, /\}, parsed\.sources, parsed\.context/,
     'the transport parses the done frame but never hands `sources` on')
   const actions = read(join(SRC, 'pages/DevToolsPage/chatActions.ts'))
-  assert.match(actions, /shapeMiss, sources(, context)?\) => \{/,
+  assert.match(actions, /tokenData, sources, context\) => \{/,
     'the done handler never receives `sources`')
   assert.match(actions, /const used = toSourcesUsed\(sources\)/,
     'the done handler never validates `sources` at the seam')
@@ -195,9 +195,8 @@ test('the done frame\'s `sources` reaches the stored message', () => {
 
 test('the answer renders it, on every branch that shows an answer', () => {
   assert.ok(existsSync(join(CHAT, 'SourcesNotice.tsx')), 'SourcesNotice.tsx does not exist')
-  // MessageBubble, not transcript.tsx: the transcript has five branches that render an
-  // answer (plan, review, questions, finished turn, reloaded fallthrough) and every one of
-  // them goes through this component, so the account cannot be wired to four of five.
+  // MessageBubble, not transcript.tsx: every transcript branch that renders an answer goes
+  // through this component, so the account cannot be wired to some branches and not others.
   const bubble = read(join(CHAT, 'MessageBubble.tsx'))
   assert.match(bubble, /from '\.\/SourcesNotice'/, 'MessageBubble does not import the account')
   assert.match(bubble, /!isUser && msg\.sources && <SourcesNotice/,
@@ -228,16 +227,10 @@ test('the reloaded message carries the WHOLE account, not only the names', () =>
 
 test('THE RELOAD PATH KEEPS IT: a stored row rebuilds the same account', async () => {
   // A reloaded transcript has no done frame — `toClientMessage` is the only thing standing
-  // between the persisted row and the screen, and it is where `plan` and `review` are
-  // re-derived for exactly this reason. Loaded with the module's two real imports stubbed
-  // out (helpers.ts and modes.ts pull in React), so this exercises the genuine function.
-  writeFileSync(join(out, 'modes.mjs'), 'export const STREAM_LINK_PREFIX = "__stream__:"\n')
-  writeFileSync(join(out, 'helpers.mjs'),
-    'export const decodePlanFence = () => null\nexport const decodeReviewFence = () => null\n')
+  // between the persisted row and the screen. This exercises the genuine function.
   // messages.ts also reads the turn's FILES off the same stored account (R412) — the real
   // leaf, not a stub, so this keeps exercising the genuine function.
   await load(join(CHAT, 'turnFiles.ts'), 'turnFiles.mjs')
-  await load(join(CHAT, 'shapeMiss.ts'), 'shapeMiss.mjs')
   const file = join(out, 'messages.mjs')
   const src = read(join(CHAT, 'messages.ts')).replace(/from '\.\/(\w+)'/g, "from './$1.mjs'")
   writeFileSync(file, transformSync(src, { loader: 'ts', format: 'esm' }).code)

@@ -5,15 +5,13 @@ names are read as `api.<name>` - one address per helper, and never a by-value
 import, so a test that patches it on `devtools.api` reaches the real call site.
 """
 
-from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, issue_key_rule, issue_keys, workstream_chat
+from .. import api, branch_naming, issue_keys, workstream_chat
 from ..api import BatchProblemError
-from ..models import DevToolsTicket, RetiredBranch, Run, RunSession
+from ..models import DevToolsTicket, RetiredBranch, RunSession
 from ..schemas import StreamOut
-from . import core_chat
 
 
 class CrossLaneHttpError(BatchProblemError):
@@ -55,20 +53,7 @@ def _resolve_stream(project, stream_id):
     ).first()
 
 
-# Shipped streams are FULLY read-only: no sends, no extraction, no draft→ticket conversion,
-# no new conversations. The predicate is status == CLOSED (not merge_state) so ANY closed
-# stream is frozen — shipped is just the only path to CLOSED for durable streams.
-_STREAM_READONLY_DETAIL = 'This workstream shipped — its conversations are read-only.'
-
-
 _STREAM_NEW_CHAT_DETAIL = 'This workstream shipped — new chats go in General or a new workstream.'
-
-
-def _assert_conversation_writable(conversation):
-    """409 when the conversation belongs to a CLOSED stream (shipped streams are read-only)."""
-    stream = conversation.stream
-    if stream is not None and stream.status == RunSession.Status.CLOSED:
-        raise HttpError(409, _STREAM_READONLY_DETAIL)
 
 
 def _lane_label(lane_id) -> str:
@@ -155,8 +140,7 @@ def _normalize_target_branch(project, raw) -> str:
     """FB-3: validate + normalize a requested stream target branch (creation only). Empty or
     equal-to-default ⇒ '' (stored blank = "use the project default"). A non-default value is kept
     verbatim after a light git-ref-name sanity check; existence is NOT verified here (cloud lists
-    via ls-remote, local via the orchestrator, and the runner's Sync guard fails loud if it's
-    absent at merge time)."""
+    via ls-remote, local via the orchestrator)."""
     t = (raw or '').strip()
     if not t or t == project.default_branch:
         return ''
@@ -182,10 +166,9 @@ def _normalize_work_branch(project, raw, target_branch: str) -> str:
 
     Three refusals, each with a reason the UI shows verbatim:
 
-    * **Same ref on both sides.** `stream_diff.refs` diffs `target_branch` against `base_branch`, so
-      a stream whose work branch IS its target renders as "has not changed any files yet" — the
-      success-shaped emptiness R120 exists to prevent. Compared against the RESOLVED target
-      (blank target ⇒ the project default), because that is the ref the diff actually uses.
+    * **Same ref on both sides.** A workstream whose work branch IS its target has nothing
+      to open a pull request from. Compared against the RESOLVED target (blank target ⇒ the
+      project default).
     * **Ref-name shape** — `branch_naming.ref_shape_error`, the same function the settings
       template's rendered sample is checked with. FB-5 Phase 3 D4: it now also catches the
       three git rules this path always missed (a `.lock` segment, a trailing '.', a leading
@@ -240,24 +223,14 @@ def _varic_minted_here(project, branch: str) -> bool:
     """Has varic ever minted `branch` for this project? The predicate behind the work-branch
     collision refusal above, and the local twin passes the same question in as `is_varic_branch`.
 
-    FB-27 Phase 4 — WHY ADOPTION DOES NOT VACATE THE REFUSAL. The lookup used to be
-    `user_owned_branch=False`, which read "varic still owns it". Adoption flips that flag on a
-    ref varic minted, so the plain lookup would start ANSWERING NO for a branch varic made, and
-    a second stream could nominate the same name. Only half the hazard would be gone: two
-    user-owned streams do not `-B` each other's commits away, but `delivery.py` and
-    `mergecell.py` still dedupe pull requests by BARE BRANCH NAME, so stream B would find
-    stream A's pull request, declare "PR already exists", and push its work into it — two
-    unrelated changes on one review thread, no error anywhere. `branch_adopted_at` records that
-    varic minted the ref, so the refusal survives the hand-over.
-
-    FB-5 Phase 3 — AND IT MUST SURVIVE A DISCARD TOO. `discard_stream` permanently DELETES
+    It must survive a discard: `discard_stream` permanently DELETES
     the row while the git ref lives on, frequently with an open pull request, so the
     RunSession lookup alone starts answering "no" for a name varic made. `RetiredBranch` is
     the tombstone that keeps the answer true; its docstring carries the reasoning."""
     return (
-        RunSession.objects.filter(project=project, base_branch=branch)
-        .filter(Q(user_owned_branch=False) | Q(branch_adopted_at__isnull=False))
-        .exists()
+        RunSession.objects.filter(
+            project=project, base_branch=branch, user_owned_branch=False
+        ).exists()
         or RetiredBranch.objects.filter(project=project, name=branch).exists()
     )
 
@@ -270,8 +243,7 @@ def _branch_taken(project, branch: str) -> bool:
     which is a question about ownership, and this one answers "would storing this name put
     two sessions on one ref", which is a question about collision. A branch the user
     nominated for stream A is not varic's, and varic must still not mint it for stream B —
-    `delivery.py` and `mergecell.py` dedupe pull requests by bare branch name whoever owns
-    the ref. Retired names count for the same reason they do above: the ref outlived its
+    a pull request is found by bare branch name whoever owns the ref. Retired names count for the same reason they do above: the ref outlived its
     row."""
     from .. import branch_claim
 
@@ -284,100 +256,26 @@ def _retire_branch(stream: RunSession) -> None:
     Only varic-minted names (the `_varic_minted_here` predicate, asked of this one row): a
     branch the USER nominated is theirs, and reserving it forever because they once pointed
     a discarded stream at it would be varic taking over a namespace it was lent."""
-    varic_minted = not stream.user_owned_branch or stream.branch_adopted_at is not None
-    if stream.base_branch and varic_minted:
+    if stream.base_branch and not stream.user_owned_branch:
         RetiredBranch.objects.get_or_create(project=stream.project, name=stream.base_branch)
 
 
-def _stream_is_empty(stream: RunSession) -> bool:
-    """FB-3: a stream is "empty" (its target is still mutable) until it has produced work — i.e.
-    no Run has ever executed for it. Used to keep target_branch immutable after creation."""
-    return not Run.objects.filter(session=stream).exists()
-
-
 def _stream_to_out(s: RunSession) -> StreamOut:
-    from . import delivery
-
-    tickets = DevToolsTicket.objects.filter(stream=s)
-    shipped = s.merge_state in (
-        RunSession.MergeState.SHIPPED,
-        RunSession.MergeState.SHIPPED_TO_BRANCH,
-    )
     default_branch = s.project.default_branch
-    is_branch_target = bool(s.target_branch) and s.target_branch != default_branch
-    held = (
-        tickets.filter(status='queued')
-        .exclude(held_reason='')
-        .values_list('held_reason', flat=True)
-        .first()
-        or ''
-    )
     return StreamOut(
         id=s.id,
         name=s.name,
         status=s.status,
         base_branch=s.base_branch,
-        merge_state=s.merge_state,
-        behind_count=s.behind_count,
-        conflict_detail=s.conflict_detail or '',
-        conflict_options=s.conflict_options or [],
-        merge_note=s.merge_note or '',
-        ticket_count=tickets.count(),
-        done_count=tickets.filter(status='done').count(),
-        running=Run.objects.filter(session=s, status=Run.Status.RUNNING).exists(),
         created_at=s.created_at.isoformat(),
         closed_at=s.closed_at.isoformat() if s.closed_at else None,
         target_branch=s.target_branch or default_branch,
         default_branch=default_branch,
-        is_branch_target=is_branch_target,
+        is_branch_target=bool(s.target_branch) and s.target_branch != default_branch,
         user_owned_branch=s.user_owned_branch,
-        branch_adopted_at=s.branch_adopted_at.isoformat() if s.branch_adopted_at else None,
-        # A user-owned branch ships by pull request; its note is that PR, not a shortfall.
-        ship_note=(s.merge_note or '') if shipped and not s.user_owned_branch else '',
-        undelivered_count=len(delivery.undelivered(s)),
-        unreviewed_count=tickets.filter(status='done').exclude(review_note='').count(),
         issue=issue_keys.issue_out(s),
-        held_reason=held,
-        keyed_push=issue_key_rule.keyed_push(s, held),
         build=workstream_chat.out(s),
     )
-
-
-def _summarize_conversation_for_stream(conversation) -> str:
-    """Summarize a (General) conversation so a newly-forked Stream's chat can continue it with
-    full context. Best-effort: falls back to a truncated transcript if the LLM call fails, and
-    returns any existing compact_summary when there is nothing live to summarize. Mirrors the
-    in-chat compaction summarizer."""
-    msgs = list(conversation.messages.exclude(role='error').order_by('timestamp'))
-    parts: list[str] = []
-    if conversation.compact_summary:
-        parts.append(f'Earlier summary:\n{conversation.compact_summary}\n\n')
-    for m in msgs:
-        if not m.content:
-            continue
-        role = 'User' if m.role == 'user' else 'Assistant'
-        parts.append(f'{role}: {m.content}\n')
-    transcript = ''.join(parts).strip()
-    if not transcript:
-        return conversation.compact_summary or ''
-    try:
-        return core_chat._summarise(
-            conversation.project,
-            "You are seeding a new focused workstream (a 'stream') from a planning chat. "
-            "Summarize the conversation so the workstream's assistant can continue the work with full "
-            'context. Capture: the objective, key decisions and technical choices, constraints, '
-            'deferred items and why, and what is to be built next. Be specific — include names, '
-            'numbers, and file paths. Use concise bullet points.',
-            transcript[:20000] + '\n\nProduce the summary now.',
-            model=conversation.model,
-        )
-    except Exception as exc:
-        api.logger.warning(
-            'promote: summary failed for conversation %s (%s); using truncated transcript',
-            conversation.id,
-            core_chat._why(exc),
-        )
-        return transcript[:4000]
 
 
 def _close_drained_sessions(project) -> None:

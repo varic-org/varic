@@ -63,7 +63,7 @@ function usePinnedToEnd() {
 }
 
 function Chat({ agent, projectId, stream, streams, onSelect, onError, onBack, onRefresh, onAgent }: WorkstreamChatProps & { agent: LocalAgent; onAgent: (agent: LocalAgent) => void }) {
-  const build = stream.build!
+  const build = stream.build
   const session = build.session
   const [turns, setTurns] = useState<AgentTurn[] | null>(null)
   const [waiting, setWaiting] = useState<AgentMessage[]>([])
@@ -102,7 +102,7 @@ function Chat({ agent, projectId, stream, streams, onSelect, onError, onBack, on
   }
   const shown = { ...turn.agent, provider: agent.provider, model: agent.model, effort: agent.effort }
   const runs = { ...turn.value, model: agent.model, effort: agent.effort }
-  const held = stream.build?.held ?? ''
+  const held = stream.build.held ?? ''
   const blocked = useBlocked(agent) || held
   const [list, setList] = useState(listShown)
   const side = usePanelWidth('varic.workstreamList.width', 240, 180, 420)
@@ -236,7 +236,7 @@ function Chat({ agent, projectId, stream, streams, onSelect, onError, onBack, on
 
 /** A workstream built by chatting: its chat, a step per reply that changed files, and Ship. */
 export function WorkstreamChat({ projectId, stream, streams, onSelect, onError, onBack, onRefresh }: WorkstreamChatProps) {
-  const agentId = stream.build!.agent_id
+  const agentId = stream.build.agent_id
   const [agent, setAgent] = useState<LocalAgent | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => {

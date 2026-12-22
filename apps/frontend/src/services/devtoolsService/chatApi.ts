@@ -1,5 +1,5 @@
 import api from '../axios'
-import type { ChatContext, ChatProjectsOut, ChatScope, CompactionPoint, ContextAction, ConversationSummary, CreatedMessage, ExtractedTicket, MessageOut, PlanDetail } from './chatTypes'
+import type { ChatContext, ChatProjectsOut, ChatScope, CompactionPoint, ContextAction, ConversationSummary, MessageOut } from './chatTypes'
 import { isWorkspaceScope } from './chatTypes'
 
 type Transcript = { compaction_log: CompactionPoint[]; messages: MessageOut[]; total_input_tokens: number; total_output_tokens: number; total_tokens_used: number; total_cost_usd: number | null; context?: ChatContext | null }
@@ -23,10 +23,10 @@ export const chatApi = {
       timeout: 60000,
       skipAuthRedirect: true,
     }).then(r => (r.data as { text: string }).text),
-  listConversations: (scope: ChatScope, streamId?: number | null): Promise<ConversationSummary[]> =>
+  listConversations: (scope: ChatScope): Promise<ConversationSummary[]> =>
     (isWorkspaceScope(scope)
       ? api.get(`/api/devtools/workspaces/${scope.workspaceId}/conversations/`)
-      : api.get('/api/devtools/conversations/', { params: { project_id: scope, ...(streamId != null ? { stream_id: streamId } : {}) } })
+      : api.get('/api/devtools/conversations/', { params: { project_id: scope } })
     ).then(r => r.data as ConversationSummary[]),
   renameConversation: (id: string, title: string, scope: ChatScope): Promise<ConversationSummary> => {
     const { url, params } = at(scope, w => `/api/devtools/workspaces/${w}/conversations/${id}/`, `/api/devtools/conversations/${id}/`)
@@ -80,33 +80,4 @@ export const chatApi = {
   // A teammate's shared chat, copied into a new private chat of the caller's own.
   copyConversation: (id: string, workspaceId: number): Promise<ConversationSummary> =>
     api.post(`/api/devtools/workspaces/${workspaceId}/conversations/${id}/copy/`).then(r => r.data as ConversationSummary),
-  extractTickets: async (conversationId: string, projectId: number): Promise<ExtractedTicket[]> => {
-    const response = await api.post(`/api/devtools/chat/extract-tickets/?project_id=${projectId}`, { conversation_id: conversationId })
-    return response.data as ExtractedTicket[]
-  },
-  // A plan artifact, read by message id (the plan's key on both planes).
-  getPlan: (messageId: string, projectId: number): Promise<PlanDetail> =>
-    api.get(`/api/devtools/plans/${messageId}/`, { params: { project_id: projectId } }).then(r => r.data as PlanDetail),
-  // Save the pane's edits. `baseRevision` is the revision the editor loaded from —
-  // the server compares it and answers 409 (body = the CURRENT PlanDetail) rather than
-  // clobbering an edit made outside the app. There is no force flag by design.
-  // `baseContent` is the document the pane was SHOWING. The revision cannot stand in for
-  // it on the local plane: an edit made in the user's own editor moves the canonical
-  // bytes without moving the counter, and the server syncs those bytes into its row on
-  // every read — so without this the server compared the file against itself and the
-  // save silently overwrote the editor's work (PR #451).
-  updatePlan: (messageId: string, projectId: number, content: string, baseRevision: number,
-               baseContent?: string): Promise<PlanDetail> =>
-    api.put(`/api/devtools/plans/${messageId}/`,
-      { content, base_revision: baseRevision, ...(baseContent === undefined ? {} : { base_content: baseContent }) },
-      { params: { project_id: projectId } }).then(r => r.data as PlanDetail),
-  // Refill from the model's original bytes. The transcript copy is immutable, so this
-  // is always available and always reversible.
-  restorePlan: (messageId: string, projectId: number): Promise<PlanDetail> =>
-    api.post(`/api/devtools/plans/${messageId}/restore/`, {},
-      { params: { project_id: projectId } }).then(r => r.data as PlanDetail),
-  toggleHighlight: (messageId: string, projectId: number): Promise<{ id: string; highlighted: boolean }> =>
-    api.patch(`/api/devtools/chat/messages/${messageId}/toggle-highlight/?project_id=${projectId}`).then(r => r.data),
-  createMessage: (conversationId: string, role: string, content: string, projectId: number): Promise<CreatedMessage> =>
-    api.post(`/api/devtools/chat/messages/?project_id=${projectId}`, { conversation_id: conversationId, role, content }).then(r => r.data as CreatedMessage),
 }

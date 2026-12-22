@@ -4,8 +4,7 @@ import type { ChatContext, ChatScope } from '../../../services/devtoolsService/c
 import type { ProviderConnect } from '../../../components/ConnectProvider'
 import type { AttachPolicy } from './attachments'
 import type { ChatSource } from './chatSources'
-import type { ChatMode, PendingAttachment } from './types'
-import { MODE_TONE, type ModeChip } from './modes'
+import type { PendingAttachment } from './types'
 
 // ─── The composer's parameter shapes ──────────────────────────────────────────
 // The types-only leaf of the Composer family — `viewArgs.ts` for the composer. It
@@ -83,17 +82,6 @@ interface ComposerProps {
   handleToggleRecording: (currentInput: string) => void
   micHovered: boolean
   setMicHovered: (v: boolean) => void
-  councilLoading: boolean
-  handleInvokeDevConsul: () => void
-  extracting: boolean
-  /** Extract tickets, or open the latest reply's unbuilt plan (ChatTab decides which). */
-  handleExtractTickets: () => void
-  /** At least one assistant reply has finished — Extract has something to read. */
-  hasExchange: boolean
-  /** The latest exchange already became a ticket draft or tickets: Extract stops leading. */
-  alreadyExtracted: boolean
-  /** The latest reply is an unbuilt plan: the button opens its pane instead. */
-  opensPlan: boolean
   stopReady: boolean
   handleStop: (e: { detail: number }) => void
   sendHovered: boolean
@@ -120,31 +108,20 @@ interface ComposerProps {
   /** The ticked ids — every source until someone unticks one. */
   selectedSources: string[]
   setSelectedSources: (ids: string[]) => void
-  /** The armed chat mode (sticky for the conversation). null = unarmed. */
-  mode: ChatMode | null
-  setMode: (mode: ChatMode | null) => void
-  /** GENERAL chat (`isGeneralChat(streamId)`) — a plain chat about this codebase: no mode
-      row, no Ask the consul, no Extract tickets. Derived ONCE in ChatTab, like modeChips. */
-  isGeneral: boolean
   /** The transcript has no messages yet. The typing hints run ONLY then: once a chat is
    *  under way the person knows what this box is for, and a question typing itself beside
-   *  their own conversation is decoration competing with the thing they came back to read
-   *  (Ashwani, 2026-09-24). A plain placeholder takes over. */
+   *  their own conversation is decoration competing with the thing they came back to read.
+   *  A plain placeholder takes over. */
   chatEmpty: boolean
   /** The Integrations page, from DevToolsPage's selectCapability — the Sources popover's
       door when the project has connected nothing. */
   onOpenIntegrations: () => void
-  /** The mode roster for THIS send — derived ONCE in ChatTab (chatModes) and shared with
-      the empty state, which renders the same modes as its blank-screen affordance. Passed
-      in rather than derived here: two copies of "can Review run in this context" is how
-      the two surfaces would come to say different things about the same send. */
-  modeChips: ModeChip[]
 }
 
 export interface ModeRowArgs extends Pick<ComposerProps,
   'selectedModel' | 'setSelectedModel' | 'selectedEffort' | 'setSelectedEffort' |
   'selectedThinking' | 'setSelectedThinking' | 'connectedProviders' | 'connect' |
-  'runnableRuntimes' | 'effortRuntimes' | 'providerSources' | 'pickerScope' | 'loading' | 'convStats' | 'mode' | 'setMode' | 'modeChips'> {
+  'runnableRuntimes' | 'effortRuntimes' | 'providerSources' | 'pickerScope' | 'loading' | 'convStats'> {
   isLocal: boolean
   onWorkspace: boolean
   catalogModels: CatalogModel[]
@@ -153,7 +130,6 @@ export interface ModeRowArgs extends Pick<ComposerProps,
   noAI: boolean
   openHarness: () => void
   showCost: boolean
-  showModeChips: boolean
   contextRing: React.ReactNode
 }
 
@@ -162,23 +138,15 @@ export type AttachStripArgs = Pick<ComposerProps,
   'setAttachError'>
 
 export interface ComposerCardArgs extends Pick<ComposerProps,
-  'loading' | 'conversationId' | 'isFocused' | 'setIsFocused' | 'input' | 'setInput' |
-  'isRecording' | 'isTranscribing' | 'committedTextRef' | 'handleSend' | 'councilLoading' |
-  'handleInvokeDevConsul' | 'extracting' | 'handleExtractTickets' | 'hasExchange' |
-  'alreadyExtracted' | 'opensPlan' | 'stopReady' |
+  'loading' | 'isFocused' | 'setIsFocused' | 'input' | 'setInput' |
+  'isRecording' | 'isTranscribing' | 'committedTextRef' | 'handleSend' | 'stopReady' |
   'handleStop' | 'sendHovered' | 'setSendHovered' | 'sendActive' | 'setSendActive' |
   'showAttach' | 'attachPolicy' | 'onAddFiles' | 'dropActive' | 'setDropActive' | 'micError' |
   'handleToggleRecording' | 'micHovered' | 'setMicHovered' | 'chatSources' |
-  'selectedSources' | 'setSelectedSources' | 'isGeneral' | 'chatEmpty' | 'onOpenIntegrations' |
+  'selectedSources' | 'setSelectedSources' | 'chatEmpty' | 'onOpenIntegrations' |
   'onWorkspace'> {
   canSend: boolean
-  armedChip: ModeChip | undefined
-  armedTone: (typeof MODE_TONE)[ChatMode] | undefined
-  attachWrapRef: React.RefObject<HTMLSpanElement>
   micIdleOffline: boolean
 }
 
-// ComposerProps crossed a module boundary; it is exported HERE rather than by adding an
-// `export` keyword to the declaration, which would make the moved body indistinguishable
-// from an edited one to refactor_guard_ts.
 export type { ComposerProps }

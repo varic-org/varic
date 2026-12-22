@@ -28,12 +28,7 @@ function readFence(children: React.ReactNode): Fence | null {
   return { className: classes, lang: /\blanguage-([\w+-]+)\b/.exec(classes)?.[1], code }
 }
 
-// The boxless answer canvas, lifted out of MessageBubble so the plan pane renders
-// a plan with the SAME typography, spacing and code/table treatment the transcript
-// uses. It moved rather than being copied on purpose: two markdown maps drift, and
-// the drift is invisible until a table or a blockquote looks wrong in one place
-// only. No new markdown dependency — this is react-markdown + remark-gfm, already
-// the house renderer everywhere else in chat.
+// The boxless answer canvas: the ONE markdown map every answer surface renders through.
 export function AnswerMarkdown({ children }: { children: string }) {
   return (
     <Box fontFamily="body" fontSize="14px" color={colors.text} lineHeight="1.6" wordBreak="break-word" className="md-bubble">

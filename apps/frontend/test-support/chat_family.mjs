@@ -87,8 +87,8 @@ const iconNames = new Set()
 for (const name of FAMILY) {
   for (const r of compiled.get(name).refs) if (r.text === ICONS) r.names.forEach(n => iconNames.add(n))
 }
-// The icon components are never CALLED by anything in this layer — chatModes only puts them
-// in a chip row — so a null per name is a faithful stand-in, and generating the list from
+// The icon components are never CALLED by anything in this layer — they are only ever placed
+// in an element — so a null per name is a faithful stand-in, and generating the list from
 // the family's own imports means a new icon never has to be added here by hand.
 writeFileSync(join(out, '__icons.mjs'), [...iconNames].map(n => `export const ${n} = null\n`).join(''))
 
@@ -103,7 +103,7 @@ for (const name of FAMILY) {
   writeFileSync(join(out, `${name}.mjs`), text)
 }
 
-// ONE namespace over the whole family, so a test asking for `stripPlanFence` or discovering
+// ONE namespace over the whole family, so a test asking for `transcriptBody` or discovering
 // `*_TAG` exports finds them wherever in the directory they now live. A collision is a hard
 // error: two members exporting one name is a real defect (the DUPLICATED verdict), not
 // something to resolve by import order.

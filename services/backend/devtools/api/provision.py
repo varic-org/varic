@@ -11,7 +11,7 @@ route names and the `RunnerInstanceOut` shape are kept because installed desktop
 """
 
 from .. import api, box_code, local_box
-from ..models import DevToolsTicket, HostWork, RunJob, RunSession
+from ..models import DevToolsTicket, HostWork, RunJob
 from ..readiness import seen_at
 from ..schemas import RunnerInstanceOut
 
@@ -20,7 +20,7 @@ router = api.router
 
 def _runner_activity(project, up: bool) -> str:
     """Human one-liner for what the runner is doing RIGHT NOW. Owner-facing only.
-    A RUNNING job wins; else an in-flight stream merge-op; else 'Idle' when up."""
+    A RUNNING job wins; else 'Idle' when up."""
     # A RUNNING job whose ticket already finished is a leftover (a killed runner's job waits
     # out its lease while the requeued run lands): the ticket's own state is the truth.
     job = (
@@ -31,16 +31,6 @@ def _runner_activity(project, up: bool) -> str:
     )
     if job is not None:
         return f'Running ticket {job.ticket_id}'
-    MergeState = RunSession.MergeState
-    sess = (
-        RunSession.objects.filter(
-            project=project, merge_state__in=[MergeState.SYNCING, MergeState.SHIPPING]
-        )
-        .order_by('-updated_at')
-        .first()
-    )
-    if sess is not None:
-        return 'Syncing changes' if sess.merge_state == MergeState.SYNCING else 'Shipping to main'
     return 'Idle' if up else ''
 
 

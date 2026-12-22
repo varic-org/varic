@@ -66,18 +66,6 @@ class DesktopJourney(unittest.TestCase):
         )
 
     # -- the steps a person takes ---------------------------------------------------------
-    def new_stream(self, name):
-        return self.ok('POST', '/streams/', {'name': name})
-
-    def stream_chat(self, stream_id, title='kickoff'):
-        """A conversation that belongs to the workstream, with one finished turn. No route
-        creates one without a model turn, so it is written through the backend's models."""
-        return stack.orm(
-            self.S,
-            stack.SEED_HELPERS + f'out = mk_conv({title!r}, {int(stream_id)}, '
-            "[('user', 'let us add subtract'), ('assistant', 'Here is how.')])[0]",
-        )
-
     def ticket_status(self, ticket_id):
         status, rows = self.api('GET', '/tickets/')
         if status != 200 or not isinstance(rows, list):

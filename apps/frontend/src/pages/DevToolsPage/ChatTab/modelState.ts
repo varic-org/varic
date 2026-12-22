@@ -1,9 +1,4 @@
-// The mode roster and the model catalog — the two derivations the composer, the
-// blank screen and the send path all read from. Two hooks rather than one so
-// index.tsx keeps calling them from their original slots (the roster's
-// self-disarm effect ran BEFORE the catalog fetch, and still does).
-//
-// Bodies are the pre-split code, unchanged.
+// The model this chat sends on, and the catalog the picker reads.
 
 import { useEffect, useMemo, useState } from 'react'
 import { devtoolsService } from '../../../services'
@@ -13,62 +8,23 @@ import { chatRuntimes } from '../../../components/runnableRuntimes'
 import { useConnectProvider } from '../../../components/ConnectProvider'
 import { aiStateOf } from './aiState'
 import { heldProviders } from '../../../components/ConnectProvider/held'
-import { chatModes, isGeneralChat } from './modes'
 import type { ChatState } from './chatState'
-import type { ChatMode, MicProps } from './types'
 import type { KeySource } from '../../../utils/keyLookup'
 
-interface ModeRosterArgs {
+interface SendingRowArgs {
   selectedModel: string
   chatDefaultModel: string | undefined
   catalog: ChatState['catalog']
-  streamId: MicProps['streamId']
-  mode: ChatMode | null
-  setMode: ChatState['setMode']
 }
 
-function useModeRoster({
-  selectedModel, chatDefaultModel, catalog, streamId, mode, setMode,
-}: ModeRosterArgs) {
-  // The model this chat will ACTUALLY send on — an explicit pick when there is one,
-  // otherwise the server-resolved project default. undefined = unknown (the catalog hasn't
-  // loaded, or a BYO row), which chatModes treats as armable.
-  const sendingRow = useMemo(() => {
+/** The model this chat will ACTUALLY send on — an explicit pick when there is one, otherwise
+ *  the server-resolved project default. undefined = unknown (the catalog hasn't loaded, or
+ *  a row it does not list). */
+function useSendingRow({ selectedModel, chatDefaultModel, catalog }: SendingRowArgs) {
+  return useMemo(() => {
     const id = selectedModel || chatDefaultModel
     return id ? rowFor(catalog, id) : undefined
   }, [selectedModel, chatDefaultModel, catalog])
-
-  // WHICH CHAT THIS IS, decided once here and handed to every surface that scopes itself
-  // (the roster below, the blank screen, the composer's "+" menu, the working strip). A
-  // second `streamId == null` in a view is how half the pane would come to think it was
-  // somewhere else.
-  const isGeneral = isGeneralChat(streamId)
-
-  // THE roster, derived once and handed to every surface that renders it (the composer's
-  // chips, the empty state's buttons) and to the disarm effect below. It used to be
-  // computed here for the disarm and again inside Composer for the chips, which already
-  // disagreed: this copy passed modelName '' and produced a reason naming no model. One
-  // derivation, so "can Review run here" has exactly one answer.
-  const modeChips = useMemo(() => chatModes({
-    isGeneral,
-    modelName: sendingRow?.name ?? '', modelRuntime: sendingRow?.runtime ?? '',
-  }), [isGeneral, sendingRow])
-
-  // A sticky mode that stopped being armable DISARMS itself. The roster moves under the
-  // user — leaving a stream for General empties it — and a chip that survived that would
-  // ride the next send into a pre-stream 400 for a condition the UI could already see.
-  // Written against the roster rather than against a mode name, so a future conditional
-  // mode is covered by construction.
-  useEffect(() => {
-    if (!mode) return
-    if (!modeChips.some(c => c.mode === mode && c.armable)) setMode(null)
-  }, [mode, modeChips])
-
-  // Handed out as well as used here. It is "the model this send runs on", and the
-  // attachment tray needs the SAME answer the mode roster is derived from — a second
-  // `catalog.find(selectedModel || chatDefaultModel)` two files away is exactly how the
-  // roster and the chips came to disagree before this memo existed.
-  return { modeChips, sendingRow, isGeneral }
 }
 
 interface ChatModelsArgs {
@@ -216,4 +172,4 @@ function useChatModels({
   return { chatRunnableRuntimes, chatEffortRuntimes, noAI, aiState, connectProvider, keySources }
 }
 
-export { useModeRoster, useChatModels }
+export { useSendingRow, useChatModels }

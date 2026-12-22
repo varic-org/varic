@@ -84,7 +84,6 @@ def me(request):
         # Read straight off the constant the chat loop itself checks (defined
         # further down this module). Two lists would drift, and the whole value
         # of the advertisement is that it is true.
-        chat_modes=sorted(api.CHAT_MODES),
         # Read through the same `require_enabled` the container constructor calls, so the
         # advertisement and the refusal cannot disagree. Same rule as the line above it.
         setup_cage=setup_flag.cage_enabled(),

@@ -19,8 +19,8 @@ Four properties are load-bearing, in this order:
    uniqueness: `base_branch` has no unique constraint in Postgres
    (`models/runs/run_session.py`) or in the orchestrator's SQLite, `services/runner/
    attach.py` creates worktrees with `git worktree add -B` (which FORCE-MOVES an existing
-   ref, on a throwaway clone with no reflog the user can reach), and `delivery.py` /
-   `mergecell.py` dedupe pull requests by BARE branch name. Two sessions landing on one
+   ref, on a throwaway clone with no reflog the user can reach), and the runner
+   dedupes pull requests by BARE branch name. Two sessions landing on one
    name is therefore silent commit loss plus two unrelated changes adopting each other's
    PR — no error anywhere, and the person who loses the work is frequently not the person
    who edited the setting. So a template that omits `{id}` gets it APPENDED (D3): the user
@@ -256,7 +256,7 @@ def _free(name: str, taken) -> str:
     setting and `s<id>` is sequential — so "is this name free" has to be asked again at the
     moment the name is STORED. Nothing downstream tolerates the answer being wrong: a branch
     name is an identity to `attach.py` (`worktree add -B`, which force-moves the ref) and to
-    `delivery.py` / `mergecell.py` (which find the pull request by bare name).
+    the runner's delivery (which finds the pull request by bare name).
 
     `taken=None` — the default, and every caller with no project to ask about — is Phase 2
     exactly: the first candidate is returned unasked.
@@ -300,8 +300,8 @@ def mint_branch(
 
     D4's work≠target rule lands here rather than as a save-time refusal: a template cannot
     know a stream's target, and seven of the eight mint sites have no human to show a 422
-    to. `stream_diff.refs` diffs target against base, so work == target renders as "nothing has
-    changed yet" — R120's success-shaped emptiness, which is worse than an unexpected name.
+    to. A branch that IS its target has nothing to open a pull request from, which is worse
+    than an unexpected name.
 
     `issue` is the workstream's ticket key, `{ticket}`. When the template places it and there
     is a key, the key IS the unique token (D9): `{id}` is dropped rather than appended, and a

@@ -14,8 +14,6 @@ from ..models import (
     HostWork,
     Project,
     ProjectCredential,
-    RunnerToken,
-    RunSession,
     WorkspaceMembership,
 )
 
@@ -90,36 +88,6 @@ class AdminManagesTest(_OwnerLeft):
         )
         self.client.force_login(other)
         self.assertEqual(self._patch().status_code, 404)
-
-
-class RunnerShipsTest(_OwnerLeft):
-    def test_a_ship_completes_after_the_owner_left(self):
-        old = RunnerToken.objects.create(project=self.project).token
-        stream = RunSession.objects.create(
-            owner=self.alice,
-            project=self.project,
-            name='A',
-            auto_close=False,
-            status=RunSession.Status.ACTIVE,
-            merge_state=RunSession.MergeState.SHIPPING,
-            base_branch='runner/stream-a',
-        )
-        self.leave()
-        token = RunnerToken.objects.get(project=self.project).token  # rotated: R619
-        self.assertNotEqual(token, old)
-        auth = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
-        op = self.client.get('/api/devtools/runner/next-merge-op/', **auth)
-        self.assertEqual(op.status_code, 200, op.content)
-        self.assertEqual(op.json()['op'], 'ship')
-        r = self.client.post(
-            '/api/devtools/runner/merge-op-result/',
-            data={'stream_id': stream.id, 'op': 'ship', 'outcome': 'shipped', 'last_main_sha': 's'},
-            content_type='application/json',
-            **auth,
-        )
-        self.assertEqual(r.status_code, 200, r.content)
-        stream.refresh_from_db()
-        self.assertEqual(stream.merge_state, RunSession.MergeState.SHIPPED)
 
 
 class AgentKeepsRunningTest(_OwnerLeft):

@@ -36,26 +36,6 @@ _pr_author = main._seam_module('pr_author')
 TOKEN_ONLY = ['-c', 'credential.helper=']
 
 
-def _taken_on_github(remote_url, branch, remote_branch, env, cwd) -> bool:
-    """Does GitHub already hold `remote_branch` with other commits than `branch`'s? Pushing
-    would then be refused, or worse fast-forward a stranger's branch and adopt their pull
-    request. The same commits (an earlier attempt that pushed) are ours to go on with."""
-    ls = subprocess.run(
-        ['git', *TOKEN_ONLY, 'ls-remote', '--heads', remote_url, f'refs/heads/{remote_branch}'],
-        capture_output=True,
-        text=True,
-        env=env,
-        cwd=cwd,
-    )
-    there = ls.stdout.split()[0] if ls.returncode == 0 and ls.stdout.strip() else ''
-    if not there:
-        return False
-    tip = subprocess.run(
-        ['git', 'rev-parse', branch], capture_output=True, text=True, cwd=cwd
-    ).stdout.strip()
-    return there != tip
-
-
 def deliver_to_github(
     *,
     status: str,
@@ -70,31 +50,23 @@ def deliver_to_github(
     cred_github_token: str,
     cred_github_repo: str,
     cred_default_branch: str,
-    cwd: str | None = None,
     review_notes: dict | None = None,
     nothing_to_deliver: bool = False,
-    remote_branch: str = '',
     server: tuple | None = None,
 ) -> tuple[str, list[str], tuple | None, str]:
     """Push the branch and open a PR, returning (status, notes, error, pr_url).
 
     Every argument was a local of `_run_cell`; nothing else is read from the caller's
     frame. `status` may come back demoted to 'failed' — see the module docstring.
-    `cwd` is the repository git runs in, for the one caller that is not a run's cell
-    (`redeliver.deliver_again`); None is the process's own, as it always was.
     `review_notes` is `{ticket id: why it was not reviewed}`, for the pull request's body.
     `nothing_to_deliver`: a done job with no commits (its tickets needed no change). There is
     no branch worth pushing and no PR to open -- one with no commits fails and would demote
     the job -- so it stays done with nothing delivered.
-    `remote_branch`: push the local `branch` to GitHub under THIS name (Push under a different
-    name), and open/find the pull request from it. '' = the same name. A name GitHub already
-    holds for other commits is not pushed at all (kind `name_taken`).
     A failure's error is `('delivery', message, kind, server_text)` for a push or a pull
     request GitHub refused (`push_failure`), else `(kind, message)` as before.
     """
     if nothing_to_deliver:
         return status, ['nothing to change, nothing delivered'], None, ''
-    head = remote_branch or branch
     # Delivery failures that must reach the job's server-visible log (appended to job
     # 0's log upload below as '[delivery] …'), not just runner stdout.
     delivery_notes: list[str] = []
@@ -118,29 +90,14 @@ def deliver_to_github(
         }
         remote_url = f'https://github.com/{main._repo_path(cred_github_repo)}.git'
         try:
-            taken = remote_branch and _taken_on_github(
-                remote_url, branch, remote_branch, push_env, cwd
-            )
-            push = (
-                None
-                if taken
-                else subprocess.run(
-                    [
-                        'git',
-                        *TOKEN_ONLY,
-                        'push',
-                        remote_url,
-                        f'{branch}:refs/heads/{remote_branch}' if remote_branch else branch,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    env=push_env,
-                    cwd=cwd,
-                )
+            push = subprocess.run(
+                ['git', *TOKEN_ONLY, 'push', remote_url, branch],
+                capture_output=True,
+                text=True,
+                env=push_env,
             )
             if (
-                push is not None
-                and push.returncode == 0
+                push.returncode == 0
                 and delivery_mode != 'branch'
                 and pr_base == cred_default_branch
             ):
@@ -159,7 +116,6 @@ def deliver_to_github(
                     capture_output=True,
                     text=True,
                     env=push_env,
-                    cwd=cwd,
                 )
                 if ls.returncode == 0 and not ls.stdout.strip():
                     print(
@@ -171,7 +127,6 @@ def deliver_to_github(
                         capture_output=True,
                         text=True,
                         env=push_env,
-                        cwd=cwd,
                     )
                     if base_push.returncode != 0:
                         delivery_notes.append(
@@ -184,20 +139,15 @@ def deliver_to_github(
             except OSError:
                 pass
 
-        if taken:
-            said = f'GitHub already has a branch named {remote_branch}. Pick another name.'
-            delivery_notes.append(said)
-            delivery_error = ('delivery', said, 'name_taken', '')
-            status = 'failed'
-        elif push.returncode != 0:
+        if push.returncode != 0:
             # The silent push bug: a failed work-branch push used to be print-warned while
             # status stayed 'done' — the run read as delivered with nothing on the remote.
             stderr_tail = push.stderr.strip()[-400:]
-            kind, said = _push_failure.classify_push_failure(push.stderr, head)
-            delivery_notes.append(f'git push of {head} failed: {stderr_tail}')
+            kind, said = _push_failure.classify_push_failure(push.stderr, branch)
+            delivery_notes.append(f'git push of {branch} failed: {stderr_tail}')
             delivery_error = (
                 'delivery',
-                f'git push of {head} failed: {stderr_tail}',
+                f'git push of {branch} failed: {stderr_tail}',
                 kind,
                 main._redact_secrets(said),
             )
@@ -210,9 +160,9 @@ def deliver_to_github(
             # Branch-only delivery: the work is pushed and the branch name is stamped on the
             # tickets below (same as PR mode), but we deliberately open no PR. For teams that
             # run their own review / PR process off the branch.
-            print(f'[varic-runner] Branch pushed: {head} (delivery_mode=branch — no PR opened)')
+            print(f'[varic-runner] Branch pushed: {branch} (delivery_mode=branch — no PR opened)')
         else:
-            print(f'[varic-runner] Branch pushed: {head}')
+            print(f'[varic-runner] Branch pushed: {branch}')
 
             # Create GitHub PR (requires gh CLI). With per-project creds, authenticate gh
             # via GH_TOKEN and target the project's own repo with --repo.
@@ -245,7 +195,7 @@ def deliver_to_github(
                     requested_by=data.get('requested_by'),
                 )
                 # Guard: check if a PR already exists for this branch before creating one.
-                pr_url = _pr_author.find(head, cred_github_repo, cred_github_token)
+                pr_url = _pr_author.find(branch, cred_github_repo, cred_github_token)
                 if pr_url:
                     print(f'[varic-runner] PR already exists: {pr_url}')
                 else:
@@ -253,7 +203,7 @@ def deliver_to_github(
                         repo=cred_github_repo,
                         title=pr_title,
                         body=pr_body,
-                        head=head,
+                        head=branch,
                         base=pr_base,
                         token=cred_github_token,
                         server=server,

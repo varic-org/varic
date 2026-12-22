@@ -1,26 +1,12 @@
-// The id is allocated server-side from the lane counter (§2.1) — the client never
-// proposes one.
-export interface NewTicketForm {
-  type: string
-  prerequisites: string[]
-  what_to_do: string
-  acceptance_criteria: string[]
-  notes: string
-  conversation_id?: string
-  stream_id?: number | null  // Streams: the active stream's board this ticket belongs to (null = General).
-}
-
 export interface ConversationSummary {
   id: string
   latest_activity: string
   preview: string
+  last_agent_snippet?: string | null
   message_count: number
   title: string | null
   model: string
   pinned: boolean
-  // Streams UX redesign: last assistant message (~120 chars) for the Home stream-card
-  // snippet; absent/null on older backends — fall back to `preview` (first user message).
-  last_agent_snippet?: string | null
   // Which of the project's sources this conversation's turns may consult, as connection
   // ids. ABSENT/null is not "none" — it is "nobody narrowed it", i.e. every source,
   // including one connected after this conversation started. `[]` really is none.
@@ -75,12 +61,6 @@ export interface MessageOut {
   role: 'user' | 'assistant' | 'system'
   content: string
   timestamp: string
-  extracted_ticket_id?: string | null
-  /** Does a plan ROW exist for this message? Sent by both planes. The metadata fence in
-      the bytes is not evidence — it proves the model emitted a plan, not that one was
-      stored, so a card derived from it could open a pane that 404s. Optional so a
-      server predating the field still works. */
-  has_plan?: boolean
   highlighted: boolean
   tokens_input?: number | null
   tokens_output?: number | null
@@ -93,9 +73,6 @@ export interface MessageOut {
       does not persist it sends nothing and the line simply does not render, which is the
       honest reading of "we no longer know". */
   sources?: DoneFrameSources | null
-  /** Why a Plan or Review turn came back without its card — the done frame's `shape_miss`,
-      kept on the row so the notice survives a reload. Absent or null on every other turn. */
-  shape_miss?: DoneFrameShapeMiss | null
   /** A question whose reply the person stopped: no reply was written for it. */
   stopped?: boolean
 }
@@ -125,46 +102,6 @@ export interface ChatContext {
 /** What sending on another model would do to this conversation's history. */
 export type ContextAction = 'compress' | 'restore' | 'none'
 
-// ─── Plans ─────────────────────────────────
-
-// Appended to the chat done frame when — and only when — the turn produced a plan.
-// `plan_id` IS the assistant message's id (chat.py _plan_from_turn), which is what
-// the plans endpoint is keyed by.
-export interface DoneFramePlan {
-  plan_id: string
-  title: string
-  revision: number
-  degraded: boolean
-  degraded_reason: string
-}
-
-// Appended to the chat done frame when — and only when — a REVIEW turn's terminal
-// ```varic-review fence parsed (chat.py _review_from_turn). A review writes nothing, so
-// `review_id` is simply the assistant message's own id: it is what the extract flow seeds
-// "Draft fix tickets" from.
-//
-// `findings: 0` is PRESENT and MEANINGFUL — the review ran and found nothing to fix. The
-// absence of the whole key is the other thing entirely (a degraded fence ⇒ ordinary
-// prose), which is why nothing may branch on `review?.findings` being falsy.
-export interface DoneFrameReview {
-  review_id: string
-  findings: number
-  files_reviewed: string[]
-}
-
-// Appended to the done frame when a PLAN or REVIEW turn produced NO parsable fence — the
-// exact case `plan` / `review` are absent for. The answer is fine and renders as prose; this
-// key is the only thing that says why no card came with it. Without it a person comparing two
-// models sees cards from one and prose from the other and reads a delivery difference as a
-// quality one. Absent on every other turn, and on any host that does not send it.
-export interface DoneFrameShapeMiss {
-  mode: 'plan' | 'review'
-  /** The server's own machine-ish reason ('no_fence', …) — carried, never shown as the sentence. */
-  reason: string
-  /** The catalog model id that actually ran this turn. */
-  model: string
-}
-
 // Rides the done frame for a project that HAS connections carrying an address — and ONLY
 // then. `used` is what was dialled AND answered, so `[]` is a real and load-bearing value
 // ("this project has sources; this turn reached none of them") while the key's ABSENCE is
@@ -191,74 +128,4 @@ export interface DoneFrameSources {
       already told the person it exists and a link that 404s is the one failure this
       feature cannot have. */
   files?: (AttachmentOut | { name: string; error: string })[]
-}
-
-// Which artifact an extraction is seeded from. MUTUALLY EXCLUSIVE by contract (chat.py
-// _extract_prep: plan wins if both arrive) — two authoritative source blocks in one prompt
-// is the documented "bigger context hurts" failure, and the model would have no way to
-// know which one the human blessed. Neither = today's whole-transcript extract.
-export interface ExtractSource {
-  planId?: string
-  /** The revision the pane had loaded when the human pressed Build. Sent so the server
-      can refuse a Build whose plan moved underneath the drafts. Omitted by older
-      clients, and the server then falls back to the unguarded read. */
-  planRevision?: number
-  /** The plan document the pane was showing at Build. Guards the bytes, which the
-      revision cannot: an external editor edit moves one and not the other. */
-  planContent?: string
-  reviewId?: string
-}
-
-// The plan artifact itself. `path` is where the platform wrote it in the repo;
-// on a degraded turn it wasn't written at all and `degraded_reason` says why.
-export interface PlanDetail {
-  message_id: string
-  title: string
-  content: string
-  revision: number
-  path: string | null
-  degraded: boolean
-  // MACHINE token (not_materialized | no_repo_path | file_missing | unreadable |
-  // write_failed), never a sentence — the pane maps it to copy. Always null on cloud.
-  degraded_reason: string | null
-  built: boolean
-  // CLOUD-ONLY, additive: who saved last. It is what lets a 409 name the teammate whose
-  // save refused yours (R144). Absent on the local plane — one person, no name to give.
-  updated_by?: string
-}
-
-export interface ExtractedTicket {
-  local_id?: string | null
-  what_to_do: string
-  acceptance_criteria: string[]
-  prerequisites: string[]
-  notes: string
-  /** A key the workstream's chat wrote for this work; ''/absent = none (always, in General). */
-  issue_key?: string
-  /** The workstream has no implementing issue yet: the draft offers to link `issue_key`. */
-  issue_offer?: boolean
-}
-
-/** One reason `/tickets/batch/` would refuse a batch, addressed to a field of ONE draft.
- *  `ticket_index` indexes the tickets array that was SENT (null = the batch as a whole);
- *  `value` is the offending entry, which is what lets the UI mark the chip rather than
- *  print a sentence. `message` is the server's own guidance, shown verbatim. */
-export interface TicketBatchProblem {
-  ticket_index: number | null
-  field: string
-  value: string
-  message: string
-  kind: 'cross_lane' | 'duplicate_local_id' | 'unknown_symbol' | 'cycle' | 'stream_closed' | 'invalid'
-}
-
-export interface DevConsulStreamCallbacks {
-  onText: (chunk: string) => void
-  onError: (error: string) => void
-  onDone: () => void
-}
-
-export interface CreatedMessage {
-  id: string
-  role: string
-  content: string
 }

@@ -1,10 +1,5 @@
-// The three effect runs that sit between the reconciliation block and the model
-// roster, each kept as its OWN hook so index.tsx calls them from the slots the
-// single-file component declared them in — hook order is effect order, and the
-// stream-reset effect must still run after the blob-revoke pair and before the
-// remount re-bind.
-//
-// Bodies are the pre-split code, unchanged.
+// The chat pane's effects: stick-to-bottom, blob cleanup, the scope reset and the
+// re-bind to a stream still in flight.
 
 import { useCallback, useEffect, useRef } from 'react'
 import { scopeKey } from '../../../services/devtoolsService'
@@ -89,8 +84,6 @@ interface ChatLifecycleArgs {
   stopReadyRef: ChatState['stopReadyRef']
   setStopReady: ChatState['setStopReady']
   scope: ChatScope
-  streamId: MicProps['streamId']
-  seedConvIdRef: ChatState['seedConvIdRef']
   provisionalKeyRef: ChatState['provisionalKeyRef']
   setConversationId: ChatState['setConversationId']
   setMessages: ChatState['setMessages']
@@ -101,7 +94,7 @@ interface ChatLifecycleArgs {
 
 function useChatLifecycle({
   displayMessages, liveBlobUrlsRef, buffer, readOnly, loading, messagesContainerRef,
-  stopReadyRef, setStopReady, scope, streamId, seedConvIdRef,
+  stopReadyRef, setStopReady, scope,
   provisionalKeyRef, setConversationId, setMessages, setMessagesLoading, setLoadError, setConvStats,
 }: ChatLifecycleArgs) {
   // F12: revoke optimistic thumbnail object URLs once they leave `messages` (a
@@ -136,7 +129,7 @@ function useChatLifecycle({
     liveBlobUrlsRef.current.forEach(url => { if (!held.has(url)) URL.revokeObjectURL(url) })
   }, [])
 
-  // Shipped-stream lock: swap the Composer for the read-only strip only once idle — a
+  // A read-only chat swaps the Composer for the read-only strip only once idle — a
   // response mid-stream keeps the live Composer so Stop isn't yanked away.
   const composerLocked = readOnly && !loading
   // If focus was in the composer textarea when the swap happens, move it to the messages
@@ -158,35 +151,29 @@ function useChatLifecycle({
     }
   }, [loading])
 
-  // Switching streams — or projects, or workspaces — resets the open conversation so you
-  // never see another one's chat.
-  // It resets only THIS view's selection + local server-loaded state — it must NOT touch the
-  // parent-owned stream buffers, so a conversation left streaming in another stream keeps
-  // running in the background. Reconciliation decides buffer-vs-server on the next selection.
-  // Ref-guarded to REAL streamId changes (BUG-1): under React.StrictMode the dev-only effect
-  // replay re-ran this on the same stream, wiping the provisionalKeyRef the rebind effect
-  // below had just adopted (whose once-per-stream guard then blocked re-adoption) — every
-  // remount adoption, omnibox landing included, silently unbound in dev.
-  const resetForStreamRef = useRef<string | undefined>(undefined)
+  // Switching projects or workspaces resets the open conversation so you never see another
+  // one's chat. It resets only THIS view's selection + local server-loaded state — never the
+  // parent-owned stream buffers, so a conversation left streaming keeps running.
+  // Ref-guarded to REAL scope changes: a replayed effect on the same scope would wipe the
+  // provisional key the re-bind below had just adopted.
+  const resetForRef = useRef<string | undefined>(undefined)
   useEffect(() => {
-    const sid = streamId ?? null
-    const at = `${scopeKey(scope)}|${sid}`
-    if (resetForStreamRef.current === at) return
-    resetForStreamRef.current = at
-    setConversationId(seedConvIdRef.current)
+    const at = scopeKey(scope)
+    if (resetForRef.current === at) return
+    resetForRef.current = at
+    setConversationId(null)
     provisionalKeyRef.current = null
     setMessages([])
     setMessagesLoading(false)
     setLoadError(null)
     setConvStats({ tokens: 0, input: 0, output: 0, cost: 0 })
-  }, [scope, streamId])
+  }, [scope])
 
   return { composerLocked }
 }
 
 interface StreamBindingArgs {
   scope: ChatScope
-  streamId: MicProps['streamId']
   conversationId: string | null
   provisionalKeyRef: ChatState['provisionalKeyRef']
   findActiveBufferKey: MicProps['findActiveBufferKey']
@@ -197,28 +184,27 @@ interface StreamBindingArgs {
 }
 
 function useStreamBinding({
-  scope, streamId, conversationId, provisionalKeyRef, findActiveBufferKey, forceRender,
+  scope, conversationId, provisionalKeyRef, findActiveBufferKey, forceRender,
   setConversationId, lastRekey, refreshConversations,
 }: StreamBindingArgs) {
-  // Remount re-bind: once per mount / stream switch, adopt this stream's live buffer if one is
-  // still streaming/extracting/holding a draft (or is the sole finished-this-session answer),
-  // so switching away mid-stream and back resumes the in-flight answer instead of a blank view.
-  // Guarded to fire ONCE per stream so an explicit New Chat / select afterwards is never undone.
+  // Remount re-bind: once per mount / scope switch, adopt the live buffer if one is still
+  // streaming (or is the sole finished-this-session answer), so leaving mid-stream and coming
+  // back resumes the in-flight answer instead of a blank view. Fires ONCE per scope so an
+  // explicit New Chat / select afterwards is never undone.
   const didRebindRef = useRef<string | undefined>(undefined)
   useEffect(() => {
-    const sid = streamId ?? null
-    const at = `${scopeKey(scope)}|${sid}`
+    const at = scopeKey(scope)
     if (didRebindRef.current === at) return
     didRebindRef.current = at
     if (conversationId || provisionalKeyRef.current) return
-    const liveKey = findActiveBufferKey(sid)
+    const liveKey = findActiveBufferKey()
     if (!liveKey) return
     if (liveKey.startsWith('new:')) { provisionalKeyRef.current = liveKey; forceRender(n => n + 1) }
     else { setConversationId(liveKey) }
-  }, [scope, streamId, conversationId, findActiveBufferKey])
+  }, [scope, conversationId, findActiveBufferKey])
 
   // Provisional → real-id re-key (parent's done frame): a ChatTab that ADOPTED the
-  // provisional key (Home-omnibox flow, or a remount mid-stream) would otherwise keep
+  // provisional key (a remount mid-stream) would otherwise keep
   // pointing at a Map entry that no longer exists — re-bind to the real conversation.
   useEffect(() => {
     if (!lastRekey) return

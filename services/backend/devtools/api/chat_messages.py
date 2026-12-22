@@ -22,8 +22,6 @@ def create_message(request, data: CreateMessageRequest, project_id: int):
     conv = conversation_access.conversation_or_404(
         request.user, data.conversation_id, project=project, write=True
     )
-    # Shipped-stream guard — a closed stream's conversations accept no new rows.
-    api._assert_conversation_writable(conv)
     msg = DevToolsMessage.objects.create(
         conversation=conv,
         role=data.role,
@@ -49,5 +47,4 @@ def toggle_message_highlight(request, message_id: str, project_id: int):
         content=msg.content,
         timestamp=msg.timestamp.isoformat(),
         highlighted=msg.highlighted,
-        extracted_ticket_id=str(msg.extracted_ticket_id) if msg.extracted_ticket_id else None,
     )

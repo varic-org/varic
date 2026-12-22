@@ -160,7 +160,7 @@ test('a project’s own pages, and every workspace address, are left alone', () 
 })
 
 test('the navigation effect applies it, after every other redirect', () => {
-  assert.match(NAV, /\?\? generalStreamRedirect\(searchParams\)\s*\?\? workspaceTabRedirect\(searchParams\)/)
+  assert.match(NAV, /\?\? memoryTabRedirect\(searchParams\)\s*\?\? workspaceTabRedirect\(searchParams\)/)
 })
 
 // ── 3. what still needs a project ────────────────────────────────────────────────
@@ -174,7 +174,7 @@ test('the workspace answers its own addresses', () => {
   }
 })
 
-test('both Naming links land on Workspace settings › Naming, the issue-key rule outlined', () => {
+test('the Naming link lands on Workspace settings › Naming, the issue-key rule outlined', () => {
   const href = (file, name) => {
     const m = src(file).match(new RegExp(`export const ${name} = ([^\\n]+)`))
     assert.ok(m, `${file} no longer exports ${name}`)
@@ -182,8 +182,6 @@ test('both Naming links land on Workspace settings › Naming, the issue-key rul
   }
   const naming = href('pages/DevToolsPage/SettingsTab/NamingInherited.tsx', 'WORKSPACE_NAMING_HREF')
   assert.equal(naming, "'/devtools?tab=settings&section=naming'")
-  assert.equal(href('pages/DevToolsPage/TicketsTab/deliveryFailure.ts', 'NAMING_HREF'), naming)
-  assert.equal(href('pages/DevToolsPage/TicketsTab/deliveryFailure.ts', 'ISSUE_KEYS_HREF'), '`${NAMING_HREF}&focus=issue-keys`')
   assert.match(src('pages/DevToolsPage/WorkspaceSettings/IssueKeyRule.tsx'), /ISSUE_KEYS_FOCUS = 'issue-keys'/)
   for (const qs of ['?tab=settings&section=naming', '?tab=settings&section=naming&focus=issue-keys']) {
     assert.equal(needsProject(qs), false, qs)

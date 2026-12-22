@@ -45,7 +45,6 @@ test('a workflow step on the canvas names it the same way; a tier and a catalog 
 test('every surface that writes a stored id as text goes through the label', () => {
   const src = f => readFileSync(`${SRC}pages/DevToolsPage/${f}`, 'utf8')
   assert.match(src('ChatTab/MessageBubble.tsx'), /msg\.model_used \? modelIdLabel\(msg\.model_used\) : null/)
-  assert.match(src('ChatTab/ShapeMissNotice.tsx'), /model: modelIdLabel\(miss\.model\)/)
   assert.match(src('WorkflowsTab/nodeLogRows.ts'), /modelIdLabel\(str\(ev\.model\)\)/)
   assert.match(src('AgentsLocalTab/ChatThread.tsx'), /ranModel && modelIdLabel\(ranModel, ranOn\)/)
   assert.match(src('Harness/HarnessLibrary.tsx'), /modelName\(models, h\.worker_model\)/)

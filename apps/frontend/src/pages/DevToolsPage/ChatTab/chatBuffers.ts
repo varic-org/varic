@@ -1,6 +1,6 @@
 // The chat buffer Map's rules, pure so they are tested as behaviour (chat_buffers.test.mjs).
-// A buffer belongs to one project or workspace (`scope`, a `scopeKey`) and one stream: a
-// switch never adopts, dismisses or sweeps another's.
+// A buffer belongs to one project or workspace (`scope`, a `scopeKey`): a switch never
+// adopts, dismisses or sweeps another's.
 
 import type { Message, StreamBuffer } from './types'
 
@@ -12,7 +12,7 @@ type Buffers = Map<string, StreamBuffer>
 // never reused, so an alias cannot shadow another buffer.
 const aliases = new WeakMap<Buffers, Map<string, string>>()
 
-const isLive = (b: StreamBuffer) => b.loading || b.extracting || !!(b.ticketDraft && b.ticketDraft.length)
+const isLive = (b: StreamBuffer) => b.loading
 
 function bufferAt(buffers: Buffers, key: string): StreamBuffer | undefined {
   return buffers.get(key) ?? buffers.get(aliases.get(buffers)?.get(key) ?? '')
@@ -20,17 +20,17 @@ function bufferAt(buffers: Buffers, key: string): StreamBuffer | undefined {
 
 // Remount re-bind: the key of this view's live buffer (the newest, Map order), else of its
 // one undismissed finished buffer with messages; null when none or ambiguous.
-function findActiveBufferKey(buffers: Buffers, scope: string | null, streamId: number | null): string | null {
+function findActiveBufferKey(buffers: Buffers, scope: string | null): string | null {
   let liveKey: string | null = null
   let finishedKey: string | null = null
   let finishedCount = 0
   for (const [k, b] of buffers) {
-    if (b.streamId !== streamId || b.scope !== scope) continue
+    if (b.scope !== scope) continue
     // Live wins outright, even dismissed (dismiss bars finished/idle buffers only).
     if (isLive(b)) { liveKey = k; continue }
-    // An errored first turn's provisional ('new:' key, no id, [user, error]) IS a candidate
-    // (BUG-1): the omnibox lands in General after a fast failure, and skipping it orphaned
-    // the message and its error. It cannot go stale: a retry sweeps it, New Chat dismisses it.
+    // An errored first turn's provisional ('new:' key, no id, [user, error]) IS a candidate:
+    // skipping it would orphan the message and its error. It cannot go stale: a retry sweeps
+    // it, New Chat dismisses it.
     if (b.dismissed) continue
     if (b.messages.length > 0) { finishedKey = k; finishedCount += 1 }
   }
@@ -39,19 +39,18 @@ function findActiveBufferKey(buffers: Buffers, scope: string | null, streamId: n
 }
 
 // New Chat: bar this view's finished/idle buffers from re-adoption; live ones keep winning.
-function dismissBuffers(buffers: Buffers, scope: string | null, streamId: number | null): void {
+function dismissBuffers(buffers: Buffers, scope: string | null): void {
   for (const b of buffers.values()) {
-    if (b.streamId !== streamId || b.scope !== scope || isLive(b)) continue
+    if (b.scope !== scope || isLive(b)) continue
     b.dismissed = true
   }
 }
 
 // A new send in this view evicts its earlier provisional buffers that never got an id
 // (an errored first turn), except the one under `keep`.
-function sweepProvisional(buffers: Buffers, scope: string, streamId: number | null, keep: string): void {
+function sweepProvisional(buffers: Buffers, scope: string, keep: string): void {
   for (const [k, b] of buffers) {
-    if (k !== keep && k.startsWith('new:') && b.scope === scope && b.conversationId === null
-        && b.streamId === streamId && !b.loading && !b.extracting) buffers.delete(k)
+    if (k !== keep && k.startsWith('new:') && b.scope === scope && b.conversationId === null && !b.loading) buffers.delete(k)
   }
 }
 

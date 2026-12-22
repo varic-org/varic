@@ -37,7 +37,7 @@ export function ProjectAISection({ projectId, isLocal, open }: { projectId: numb
   const active = useActiveWorkspace()
   const workspace = useWorkspaceHolders(active?.id ?? null, hostWhere() === 'app', active?.name ?? '')
 
-  // Asked for its server (`open=endpoint`: a checklist step, a health chip) while it runs on the
+  // Asked for its server (`open=endpoint`: a checklist step) while it runs on the
   // workspace's AI: the server it runs on is the workspace's, so that is where it opens.
   useEffect(() => {
     if (open === 'endpoint' && source === 'workspace') navigate(WORKSPACE_MY_MODEL, { replace: true })

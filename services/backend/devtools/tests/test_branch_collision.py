@@ -12,8 +12,8 @@ THE EXECUTED REPRO these pin, against the code before them:
 
 Two streams, one ref, no error anywhere. The second is varic-owned, so `attach.py` runs
 `git worktree add -B` and force-moves the ref the first has been committing to — on a
-throwaway cloud clone with no reflog the user can reach — and `delivery.py`/`mergecell.py`
-then dedupe the pull request by BARE BRANCH NAME, landing the second's work in the first's
+throwaway cloud clone with no reflog the user can reach — and `delivery.py`
+then dedupes the pull request by BARE BRANCH NAME, landing the second's work in the first's
 PR. Under the `runner/` prefix refusal that FB-5 Phase 3 D4 replaced, both calls were 422:
 the prefix blocked the whole NAMESPACE, and the lookup that replaced it sees only rows that
 already exist. The name is fully predictable — the template is a visible setting and `s<id>`
@@ -29,7 +29,8 @@ from django.test import TestCase
 
 from .. import branch_naming
 from ..factories import mkproject
-from ..models import DevToolsConversation, RetiredBranch, RunSession
+from ..harness.no_chat import without_chat
+from ..models import RetiredBranch, RunSession
 
 
 class BranchCollisionTest(TestCase):
@@ -37,6 +38,7 @@ class BranchCollisionTest(TestCase):
         self.user = User.objects.create_superuser('collide_user', 'collide@test.com', 'pw')
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
         self.client.force_login(self.user)
+        without_chat(self)
 
     def _post(self, path, body):
         return self.client.post(
@@ -84,27 +86,6 @@ class BranchCollisionTest(TestCase):
         # when the project's own render equals the stream's target.
         self.assertEqual(self._stream('B', work_branch='runner/feat/x-s1').status_code, 422)
         self.assertEqual(self._stream('C', work_branch='ENG/checkout').status_code, 200)
-
-    def test_promote_from_chat_is_guarded_by_the_same_rule(self):
-        """Two entry points that meant different things by the same words would be worse
-        than neither — `promote` offers the same branch choice as the New-stream dialog."""
-        # Stream-scoped source: General chat creates nothing (GENERAL_CHAT_SPLIT_PLAN §2). The
-        # rule under test is the branch guard, which does not care which stream the source is in.
-        source = RunSession.objects.create(
-            owner=self.user, project=self.project, name='source', auto_close=False
-        )
-        conv = DevToolsConversation.objects.create(
-            owner=self.user,
-            project=self.project,
-            model='claude-haiku-5-5',
-            title='t',
-            stream=source,
-        )
-        r = self._post(
-            f'/api/devtools/conversations/{conv.id}/promote/',
-            {'name': 'P', 'work_branch': 'runner/feat/promoted-s9'},
-        )
-        self.assertEqual(r.status_code, 422, r.content)
 
     # ── FINDING 1b: the MINT is collision-aware ──────────────────────────────
     def test_the_mint_re_mints_around_a_name_already_in_use(self):

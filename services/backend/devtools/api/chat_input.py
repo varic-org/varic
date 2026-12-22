@@ -1,4 +1,4 @@
-"""Attachment validation, transcript folding and turn artifacts.
+"""Attachment validation and transcript folding.
 
 Lifted verbatim out of `api.py`, which re-exports everything defined here. Shared
 names are read as `api.<name>` - one address per helper, and never a by-value
@@ -13,26 +13,7 @@ from ninja.errors import HttpError
 from llm_core import uploads
 
 from .. import api, chat_store
-from ..models import DevToolsAttachment, DevToolsMessage, RunSession
-
-
-def _resolve_stream_or_409(project, stream_id):
-    """_resolve_stream, but a stream_id that exists and is CLOSED raises 409 instead of
-    silently degrading to General. Conversation-create paths use this so a shipped stream
-    refuses new chats explicitly. Unknown ids still degrade to General (None)."""
-    stream = api._resolve_stream(project, stream_id)
-    if (
-        stream is None
-        and stream_id
-        and RunSession.objects.filter(
-            id=stream_id,
-            project=project,
-            auto_close=False,
-            status=RunSession.Status.CLOSED,
-        ).exists()
-    ):
-        raise HttpError(409, api._STREAM_NEW_CHAT_DETAIL)
-    return stream
+from ..models import DevToolsAttachment, DevToolsMessage
 
 
 def _retried_row(conversation, data):
@@ -211,101 +192,3 @@ def _fold_attachment_blocks(messages_list: list, blocks: list) -> None:
     if not blocks or not messages_list or messages_list[-1]['role'] != 'user':
         return
     messages_list[-1]['content'] = [{'type': 'text', 'text': messages_list[-1]['content']}] + blocks
-
-
-def _artifacts_from_turn(project, conversation, message_id: str, final_text: str):
-    """What a finished PLAN turn produced: `(plan_frame, questions)`, at most one of them set.
-
-    Cloud twin of orchestrator chat._artifacts_from_turn, same precedence and same reasons.
-
-    The questions fence is parsed FIRST because it is the cheaper, side-effect-free half — an
-    ask writes nothing (§4: no parking, no store, no endpoint; the transcript IS the state),
-    while a plan materializes a row.
-
-    PRECEDENCE: a turn that both asks and plans is incoherent — it claims the plan needed an
-    answer it did not wait for. THE PLAN WINS (it is the thing the user can act on) and the
-    questions are dropped with a log line. This is not a shape to support; it is one to
-    notice.
-
-    A malformed block on either side is NOT a failure: the message renders as ordinary prose
-    — the fence's own text included, which is what makes a degraded ask visible rather than
-    dead UI (R6) — and the reason is logged. Nothing here may raise: this runs AFTER the
-    assistant message is persisted, and losing the answer because a document did not write
-    is the data-loss hole §6 exists to close."""
-    import plans_core
-    from plans_core import infer as plans_infer
-
-    from .. import plans as plans_mod
-
-    payload, reason = plans_core.parse_questions_fence(final_text)
-    if payload is None and reason != 'absent':
-        api.logger.warning(
-            '[plans] unusable questions fence (%s) — message %s renders as prose',
-            reason,
-            message_id,
-        )
-
-    meta, plan_reason = plans_core.parse_plan_fence(final_text)
-    if meta is None and plan_reason == 'absent' and payload is None:
-        # The plan without its block: written in full, the card plumbing left off. The
-        # block is appended to the stored message so reload, restore and the card read it
-        # exactly as if the model had written it.
-        meta = plans_infer.infer_plan_meta(final_text)
-        if meta is not None:
-            final_text = f'{final_text.rstrip()}\n\n{plans_infer.plan_fence(meta)}'
-            DevToolsMessage.objects.filter(id=message_id).update(content=final_text)
-            api.logger.info('[plans] plan fence absent — inferred for message %s', message_id)
-    plan_frame = None
-    if meta is None:
-        # A missing plan fence is CORRECT when the turn ended with a questions block — a turn
-        # that asked is not a turn that failed to plan, and logging it as one trains everyone
-        # to ignore the line that matters.
-        if payload is None:
-            api.logger.info(
-                '[plans] no usable plan fence (%s) — message %s renders as prose',
-                plan_reason,
-                message_id,
-            )
-    else:
-        try:
-            plan = plans_mod.create_plan(
-                project,
-                conversation,
-                message_id=message_id,
-                title=meta['title'],
-                content=plans_core.plan_body(final_text),
-            )
-            plan_frame = {
-                'plan_id': plan.message_id,
-                'title': plan.title,
-                'revision': plan.revision,
-                'degraded': False,
-                'degraded_reason': None,
-            }
-        except Exception:  # noqa: BLE001 — the answer is already saved; the plan is not worth it
-            api.logger.exception('[plans] plan write FAILED for message %s', message_id)
-
-    if plan_frame is not None and payload is not None:
-        api.logger.warning(
-            '[plans] message %s carried BOTH a plan and questions — the plan '
-            'wins, the questions are ignored',
-            message_id,
-        )
-        payload = None
-    return plan_frame, (payload['questions'] if payload is not None else None)
-
-
-def _plan_miss(final_text: str, plan_frame, questions) -> str:
-    """Why a Plan turn has no card (R287): the plan fence's parse reason when the turn
-    produced neither a plan nor questions, '' otherwise. A plan that parsed (or was inferred)
-    and only failed to WRITE is not a miss: telling the person the model answered in the
-    wrong shape would be a false diagnosis."""
-    import plans_core
-    from plans_core import infer as plans_infer
-
-    if plan_frame is not None or questions is not None:
-        return ''
-    meta, reason = plans_core.parse_plan_fence(final_text)
-    if meta is not None or (reason == 'absent' and plans_infer.infer_plan_meta(final_text)):
-        return ''
-    return reason

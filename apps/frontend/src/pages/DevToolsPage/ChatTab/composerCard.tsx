@@ -1,12 +1,11 @@
 import React from 'react'
-import { Box, Flex, Text, Textarea, Button, FileButton, Menu } from '@varic/ui'
-import { Mic, Paperclip, Plus } from '@varic/ui/icons'
+import { Box, Flex, Text, Textarea, Button, FileButton } from '@varic/ui'
+import { Mic, Paperclip } from '@varic/ui/icons'
 import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner, Portal } from '../../../design-system'
-import { GENERAL_PLACEHOLDER, MODE_PLACEHOLDERS, STREAM_PLACEHOLDER } from './modes'
+import { GENERAL_PLACEHOLDER } from './modes'
 import { HintRotator } from './composerHint'
 import { SourcesPicker } from './SourcesPicker'
-import { ExtractTicketsButton, renderSendControl } from './composerActions'
-import { ExtractCoach } from './ExtractCoach'
+import { renderSendControl } from './composerActions'
 import type { ComposerCardArgs } from './composerArgs'
 
 // Pull File objects out of a paste/drop DataTransfer, skipping non-file items.
@@ -24,17 +23,12 @@ function filesFromDataTransfer(dt: DataTransfer | null): File[] {
 }
 
 // ─── The card composer ────────────────────────────────────────────────────────
-// The textarea, its armed-mode chrome (border, rail, focus ring), the toolbar (mic,
-// attach, the "+" overflow) and the right group (composerActions.tsx). A plain render FUNCTION — the
-// textarea holds the live draft, so a new component boundary here is exactly the kind
-// of remount this split must not introduce.
-//
-// `micButton` travels with it. It is a plain const, not a hook, so its position in
-// Composer's body was never load-bearing; every hook stayed behind in Composer.tsx.
+// The textarea, the toolbar (mic, attach, sources) and the right group
+// (composerActions.tsx). A plain render FUNCTION — the textarea holds the live draft, so a
+// component boundary here would remount it.
 
 function renderComposerCard({
   loading,
-  conversationId,
   isFocused,
   setIsFocused,
   input,
@@ -43,13 +37,6 @@ function renderComposerCard({
   isTranscribing,
   committedTextRef,
   handleSend,
-  councilLoading,
-  handleInvokeDevConsul,
-  extracting,
-  handleExtractTickets,
-  hasExchange,
-  alreadyExtracted, opensPlan,
-  isGeneral,
   chatEmpty,
   onOpenIntegrations,
   onWorkspace,
@@ -72,20 +59,12 @@ function renderComposerCard({
   selectedSources,
   setSelectedSources,
   canSend,
-  armedChip,
-  armedTone,
-  attachWrapRef,
   micIdleOffline,
 }: ComposerCardArgs) {
-  // GENERAL's placeholder TYPES (composerHint.tsx) — each question types in, holds and
-  // deletes, so the range of what this chat answers is learned rather than explained. The
-  // rotator is a component and holds the tick in its own state; this function must not.
-  // Only ever a placeholder:
-  // General, an empty field, an unlocked composer. A stream keeps STREAM_PLACEHOLDER.
-  // ONLY on an empty chat. Once the conversation is under way the person knows what this
-  // box is for, and a question typing itself next to their own thread competes with the
-  // thing they came back to read (Ashwani, 2026-09-24). A plain placeholder takes over.
-  const rotateHints = isGeneral && chatEmpty && !loading && !input
+  // The placeholder TYPES (composerHint.tsx) — each question types in, holds and deletes,
+  // so the range of what this chat answers is learned rather than explained. Only on an
+  // empty chat and an empty field: beside a thread under way, a plain placeholder takes over.
+  const rotateHints = chatEmpty && !loading && !input
   // Extracted so it can be dropped bare, or wrapped in a tooltip when offline. When
   // offline it's aria-disabled (not HTML-disabled) so it still receives hover → tooltip.
   const micButton = (
@@ -136,42 +115,15 @@ function renderComposerCard({
     </Button>
   )
   return (
-      /* Card Composer.
-
-          ARMED MODE IS A STATE OF THE WHOLE COMPOSER, not a badge on it: a colour change
-          is what makes it clearly visible that Plan mode is on. A 24px pill in the corner
-          is easy to miss, and the cost of missing
-          it is real — you type a message believing it is an ordinary turn and get a plan.
-          So the input you are actually looking at while you type carries the mode's border
-          and a matching left rail, and the pill sits inside that as the label + the way out.
-
-          AND IT IS THE MODE'S OWN COLOUR, not the app accent — Plan is blue, Review is
-          orange. Painting both with the accent made the
-          composer shout that A mode was armed while saying nothing about WHICH — three
-          redundant signals all carrying the same single bit. The tone is the second bit,
-          and it is the one you actually need before you press Enter. */
       <Box
         borderRadius="10px"
-        // Longhands, not the `border` shorthand: the colour is a TOKEN now (it has to
-        // resolve per palette AND per scheme), and a token cannot be interpolated into
-        // a shorthand string.
         borderWidth="1px"
         borderStyle="solid"
-        borderColor={armedTone ? armedTone.solid : (dropActive && showAttach) || isFocused ? 'accent.solid' : 'border.default'}
-        // The rail is an absolute child, not a fatter left border. A border that grows
-        // 1px→3px on arming pushes the card's whole content box 2px right: the textarea,
-        // the toolbar, the Send button. Small, but it is the same complaint — the toggle
-        // is meant to be in place, and "in place" has to survive being measured.
+        borderColor={(dropActive && showAttach) || isFocused ? 'accent.solid' : 'border.default'}
         position="relative"
         bg={dropActive && showAttach ? 'accent.subtle' : colors.bg}
         overflow="hidden"
-        // An ARMED composer keeps its own colour when focused. The shared `focus` token
-        // is palette-aware but not mode-aware, so focusing while Review was armed drew
-        // the accent's green ring around an orange border — two colours claiming one
-        // control. Same ring, mode's colour.
-        boxShadow={isFocused || (dropActive && showAttach)
-          ? (armedTone ? armedTone.ring : 'focus')
-          : 'none'}
+        boxShadow={isFocused || (dropActive && showAttach) ? 'focus' : 'none'}
         transition="border-color 0.15s, box-shadow 0.15s, background 0.15s"
         onPaste={showAttach ? (e: React.ClipboardEvent) => {
           const files = filesFromDataTransfer(e.clipboardData)
@@ -188,33 +140,6 @@ function renderComposerCard({
           if (files.length) onAddFiles(files)
         } : undefined}
       >
-        {/* The armed mode's RAIL — the signal you see while your eyes are on the textarea,
-            since the chip above it is only 26px tall. It replaced a pill that used to sit
-            here and moved the whole composer down by its own height every time a mode was
-            armed; the chip in the row is that pill now, in the place it was clicked.
-
-            Painted from the ROSTER, not from `mode` alone: a mode that stopped being armable
-            (the user switched to General with Review armed, or picked a Codex model) has no
-            chip in the row, and a rail still claiming it would be the false promise the whole
-            layer exists to avoid. ChatTab disarms in that case; this is the belt to that brace.
-
-            Absolute + pointerEvents none: it paints over the card's left edge inside the
-            existing 1px border and the card's own `overflow: hidden` rounds it, so it costs
-            the layout nothing and swallows none of the card's paste/drop surface. */}
-        {armedChip && armedTone && (
-          <Box
-            data-mode-rail={armedChip.mode}
-            aria-hidden="true"
-            position="absolute"
-            left="0"
-            top="0"
-            bottom="0"
-            w="3px"
-            bg={armedTone.solid}
-            pointerEvents="none"
-          />
-        )}
-
         {/* Textarea — borderless/transparent inside the card; card owns the focus glow */}
         <Textarea
           value={input}
@@ -231,12 +156,8 @@ function renderComposerCard({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           // Emptied while the overlay paints: one field must not carry one string and
-          // show another. Stopped General (locked, or mid-turn) falls back to the first
-          // phrase, so the field is never blank and never moves.
-          placeholder={rotateHints ? ''
-            : armedChip ? MODE_PLACEHOLDERS[armedChip.mode]
-            : isGeneral ? GENERAL_PLACEHOLDER
-            : STREAM_PLACEHOLDER}
+          // show another.
+          placeholder={rotateHints ? '' : GENERAL_PLACEHOLDER}
           rows={2}
           resize="none"
           aria-label="Chat message"
@@ -260,9 +181,8 @@ function renderComposerCard({
         />
         {rotateHints && <HintRotator paused={isFocused} />}
 
-        <ExtractCoach show={!isGeneral && !!conversationId && hasExchange && !loading && !extracting} />
-        {/* Toolbar strip: ONE line at every width. A size container, so a narrow chat (a plan
-            pane open beside it) drops the Sources word, not Extract tickets' text. */}
+        {/* Toolbar strip: ONE line at every width. A size container, so a narrow chat drops
+            the Sources word. */}
         <Flex align="center" px="10px" py="6px" minH="38px" css={{ containerType: 'inline-size' }}>
           {/* Mic button — disabled with a hover tooltip when offline (transcription needs the server) */}
           {micIdleOffline ? (
@@ -300,11 +220,9 @@ function renderComposerCard({
             </Text>
           )}
 
-          {/* Attach button (F12) — OS file picker via the @varic/ui FileButton primitive.
-              Wrapped in a ref'd span so the "+" menu's "Attach file…" item can trigger
-              the same picker (FileButton exposes no imperative open). */}
+          {/* Attach button — OS file picker via the @varic/ui FileButton primitive. */}
           {showAttach && (
-            <Box as="span" ref={attachWrapRef} display="inline-flex">
+            <Box as="span" display="inline-flex">
             <FileButton
               variant="plain"
               size="sm"
@@ -335,77 +253,9 @@ function renderComposerCard({
             </Box>
           )}
 
-          {/* "+" overflow — Attach file… / Ask the consul. Extract tickets left it for a
-              visible button beside Send: it is how a workstream chat becomes work, and a
-              menu hid it. The consul's busy state shows on the trigger.
-              THE WHOLE MENU IS A STREAM'S. The consul turns a conversation into work and
-              General starts nothing, which left General a menu holding one item,
-              "Attach file…", whose only job was re-clicking the attach button beside it
-              (Ashwani 2026-09-24). Stored consul cards and ticket drafts still render in
-              the transcript: the button is gone, the messages are not. */}
-          {!isGeneral && (
-          <Menu>
-            <Menu.Trigger asChild>
-              <Button
-                variant="plain"
-                aria-label="More composer actions"
-                aria-busy={councilLoading}
-                ml="6px"
-                w="28px"
-                h="28px"
-                minW="28px"
-                p={0}
-                borderRadius="6px"
-                border={`1px solid ${colors.border}`}
-                bg="transparent"
-                color={colors.muted}
-                display="flex"
-                alignItems="center"
-                justifyContent="center"
-                flexShrink={0}
-                _hover={{ bg: colors.rowHover, color: colors.text }}
-                transition="background 0.15s, color 0.15s"
-              >
-                {councilLoading ? (
-                  <Box
-                    w="11px"
-                    h="11px"
-                    border={`1.5px solid ${colors.border}`}
-                    borderTopColor={colors.accent}
-                    borderRadius="50%"
-                    animation="spin 0.7s linear infinite"
-                    flexShrink={0}
-                  />
-                ) : (
-                  <Plus size={15} />
-                )}
-              </Button>
-            </Menu.Trigger>
-            <Menu.Content>
-              {showAttach && (
-                <Menu.Item onClick={() => attachWrapRef.current?.querySelector('button')?.click()}>
-                  Attach file…
-                </Menu.Item>
-              )}
-              {!isGeneral && (
-                <Menu.Item
-                  onClick={handleInvokeDevConsul}
-                  disabled={!conversationId || councilLoading || loading}
-                  aria-label="Invoke Dev Consul deliberation"
-                >
-                  {councilLoading ? 'Deliberating…' : 'Ask the consul'}
-                </Menu.Item>
-              )}
-            </Menu.Content>
-          </Menu>
-          )}
-
           {/* Sources — WHAT this conversation's turns may consult, so it sits in the left
-              group with the other things that shape the send, after the "+" overflow.
-              ALWAYS THERE, count and all. It used to render nothing when the project had
-              connected no sources; that hid the one control that can say so, exactly on
-              the projects where saying so matters (Ashwani 2026-09-24). Empty, its popover
-              carries the placeholder and the door to Integrations. */}
+              group with the other things that shape the send. ALWAYS THERE, count and all:
+              empty, its popover carries the placeholder and the door to Integrations. */}
           <SourcesPicker
             sources={chatSources}
             selected={selectedSources}
@@ -414,27 +264,7 @@ function renderComposerCard({
             workspace={onWorkspace}
           />
 
-          {!isGeneral && councilLoading && (
-            <Text fontFamily="body" fontSize="11px" color={colors.muted} ml="8px" whiteSpace="nowrap">
-              Consul deliberating…
-            </Text>
-          )}
-
-          {/* Right group: Extract tickets (a stream's), then Stop (while loading) / Send (idle).
-              The button is a STREAM's: General starts nothing (R418, isGeneralChat). */}
           <Flex ml="auto" gap="6px" align="center">
-            {!isGeneral && (
-              <ExtractTicketsButton
-                conversationId={conversationId}
-                hasExchange={hasExchange}
-                alreadyExtracted={alreadyExtracted}
-                opensPlan={opensPlan}
-                canSend={canSend}
-                loading={loading}
-                extracting={extracting}
-                handleExtractTickets={handleExtractTickets}
-              />
-            )}
             {renderSendControl({
               loading, handleStop, stopReady, sendHovered, setSendHovered, sendActive,
               setSendActive, handleSend, canSend,

@@ -53,8 +53,8 @@ test('a project id is a project scope; { workspaceId } is the workspace', () => 
 test('the workspace AI Chat lists the workspace’s chats, never project 0', async () => {
   assert.deepEqual(await last(() => chatApi.listConversations(WS)),
     { method: 'get', url: '/api/devtools/workspaces/3/conversations/', params: {} })
-  assert.deepEqual(await last(() => chatApi.listConversations(7, 2)),
-    { method: 'get', url: '/api/devtools/conversations/', params: { project_id: 7, stream_id: 2 } })
+  assert.deepEqual(await last(() => chatApi.listConversations(7)),
+    { method: 'get', url: '/api/devtools/conversations/', params: { project_id: 7 } })
 })
 
 test('every conversation route follows its scope', async () => {
@@ -105,7 +105,7 @@ test('the workspace level no longer hands ChatTab project 0', () => {
 test('a teammate’s shared chat is read-only with a copy, and listed apart', () => {
   const tab = read('pages/DevToolsPage/ChatTab/index.tsx')
   assert.match(tab, /activeSummary\?\.mine === false/)
-  assert.match(tab, /const readOnly = streamReadOnly \|\| sharedBy !== null/)
+  assert.match(tab, /const readOnly = sharedBy !== null/)
   assert.match(read('pages/DevToolsPage/ChatTab/ReadOnlyStrip.tsx'), /Copy to my chats/)
   const sidebar = read('pages/DevToolsPage/ChatTab/ConversationSidebar.tsx')
   assert.match(sidebar, /sectionLabel\('Shared with me'\)/)
@@ -117,13 +117,13 @@ test('a chat buffer belongs to its project or workspace: a switch never shows th
   assert.equal(scopeKey(7), scopeKey(7))
   assert.match(read('pages/DevToolsPage/ChatTab/types.ts'), /\n {2}scope: string/)
   const actions = read('pages/DevToolsPage/chatActions.ts')
-  assert.equal((actions.match(/scope: scopeKey\((chatScope|projectId)\)/g) ?? []).length, 2, 'both buffer births stamp the scope')
+  assert.equal((actions.match(/scope: scopeKey\(chatScope\)/g) ?? []).length, 1, 'the buffer birth stamps the scope')
   // The filtering itself is behaviour-tested in chat_buffers.test.mjs; here, that the hook uses it.
-  assert.match(actions, /findActive\(chatBuffersRef\.current, scope, streamId\)/)
-  assert.match(actions, /dismissBuffers\(chatBuffersRef\.current, scope, streamId\)/)
-  assert.match(actions, /sweepProvisional\(chatBuffersRef\.current, scopeKey\(chatScope\), args\.streamId, key\)/)
+  assert.match(actions, /findActive\(chatBuffersRef\.current, scope\)/)
+  assert.match(actions, /dismissBuffers\(chatBuffersRef\.current, scope\)/)
+  assert.match(actions, /sweepProvisional\(chatBuffersRef\.current, scopeKey\(chatScope\), key\)/)
   const life = read('pages/DevToolsPage/ChatTab/lifecycle.ts')
-  assert.equal((life.match(/const at = `\$\{scopeKey\(scope\)\}\|\$\{sid\}`/g) ?? []).length, 2, 'reset and rebind key on scope + stream')
+  assert.equal((life.match(/const at = scopeKey\(scope\)/g) ?? []).length, 2, 'reset and rebind key on scope')
   assert.match(life, /setConvStats\(\{ tokens: 0, input: 0, output: 0, cost: 0 \}\)/)
   const page = read('pages/DevToolsPage/index.tsx')
   // The open-target carries the room it was set in and reads as null anywhere else (#1090).
@@ -149,7 +149,7 @@ test('Stop reaches a workspace chat the desktop backend runs, and the stopped ch
   // stop before any step says 'Stopped' there instead.
   const transcript = read('pages/DevToolsPage/ChatTab/transcript.tsx')
   // CALLED, not rendered: a <DoneTrace> element would remount the trace at the done frame (R138).
-  assert.equal((transcript.match(/\{doneTrace\(events, msg\.trace\)\}/g) ?? []).length, 2)
+  assert.equal((transcript.match(/\{doneTrace\(events, msg\.trace\)\}/g) ?? []).length, 1)
   assert.ok(!transcript.includes('<DoneTrace'), 'never a component: it would reset the open trace')
   assert.ok(transcript.indexOf('doneTrace(') < transcript.indexOf('<MessageBubble', transcript.indexOf('doneTrace(')))
   const turn = read('pages/DevToolsPage/ChatTab/TurnTrace.tsx')

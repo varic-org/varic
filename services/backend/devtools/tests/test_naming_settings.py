@@ -16,6 +16,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, tag
 
 from ..factories import attach_box, mkproject
+from ..harness.no_chat import without_chat
 from ..models import DevToolsTicket, Run, RunnerToken, RunSession
 
 
@@ -25,6 +26,7 @@ class NamingSettingsTest(TestCase):
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
         self.token = RunnerToken.objects.create(project=self.project).token
         self.client.force_login(self.user)
+        without_chat(self)
 
     def _patch(self, **fields):
         """Naming is the workspace's: Workspace settings › Naming saves every field at once."""

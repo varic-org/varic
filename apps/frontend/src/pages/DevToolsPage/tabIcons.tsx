@@ -120,7 +120,6 @@ function BackIcon() {
 
 const TAB_ICONS: Record<Tab, () => JSX.Element> = {
   setup: TerminalIcon,
-  tickets: GridIcon,
   agents: AgentIcon,
   workflows: WorkflowIcon,
   skills: SkillIcon,

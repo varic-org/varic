@@ -193,8 +193,7 @@ phase_runtime() {
     ok "docker $(docker --version 2>/dev/null | head -1) — already here"
     return 0
   fi
-  # Neither. Install docker, reusing provision_runner_box.sh's body: it is what a runner box
-  # already has, so on that box this whole phase is a no-op and zero new host dependency.
+  # Neither: install docker.
   curl -fsSL https://get.docker.com | $SUDO sh
   ok "docker installed"
 }

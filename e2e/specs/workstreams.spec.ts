@@ -12,14 +12,12 @@ test.describe('Workstreams', () => {
     annotation: { type: 'case', description: 'WORKSTREAMS-WS-CREATE-WORKSTREAM-001' },
   }, async ({ page, goto, unique }) => {
     // A new workstream opens on its chat, empty, with its name at the top and its row in the
-    // list beside it; Ship is not offered before a step exists, and it has no board or tickets.
+    // list beside it; Ship is not offered before a step exists.
     const name = unique('ws')
     await newWorkstream(page, goto, later, name)
     await expect(page.getByText(EMPTY_CHAT)).toBeVisible({ timeout: 15_000 })
     await expect(row(page, name)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Ship\b/ })).toHaveCount(0)
-    await expect(page.getByRole('tab', { name: 'Board' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Add ticket' })).toHaveCount(0)
   })
 
   test('A message is built as a step, and the tab opens the workstream last open', {

@@ -4,8 +4,7 @@ Boots the backend's DESKTOP profile the way the desktop app does (`_desktop_stac
 serving the BUILT web frontend same-origin, against a throwaway folder that is a real git
 repository. Used by every `test_browser_*.py` here.
 
-The seeded world is the shared workstreams one: pinned + unpinned General chats, an active
-workstream with two chats, one that is behind its target, one that shipped.
+The seeded world: one pinned and one unpinned chat.
 
 THE PAGE IS THE DESKTOP PAGE. Every context is signed in with the install's session and
 carries `window.varic` -- the surface `apps/desktop/preload.js` exposes under this backend,
@@ -142,51 +141,28 @@ def api_delete(port, path):
     return _call(port, 'DELETE', path)
 
 
-def boot_stack(pin_stream_conv=False) -> dict:
-    """Boot the whole stack; returns a state dict (tmp/pid/port/proc + seeded ids).
-
-    pin_stream_conv: pin the workstream's first chat at seed time (the R23 gate needs it
-    UNPINNED so it can exercise the pin flow itself)."""
+def boot_stack() -> dict:
+    """Boot the whole stack; returns a state dict (tmp/pid/port/proc + seeded ids)."""
     state = stack.boot(name='Browser E2E', frontend_dist=DIST)
     try:
-        _seed(state, pin_stream_conv)
+        _seed(state)
     except BaseException:
         stack.shutdown(state)
         raise
     return state
 
 
-def _seed(state, pin_stream_conv):
-    web, pid = stack.session(state), state['pid']
-
-    # Workstreams through the API; the rows no route writes, through the models.
-    def mk_stream(name):
-        return web.call('POST', f'/api/devtools/streams/?project_id={pid}', {'name': name})['id']
-
-    state['sid_a'] = mk_stream('Checkout flow')  # active, two chats: the card-click journey
-    state['sid_b'] = mk_stream('Payments')  # active, BEHIND its target: the behind badge
-    state['sid_c'] = mk_stream('Login revamp')  # SHIPPED: shipped badge + read-only room
+def _seed(state):
     state.update(
         orm(
             state,
             SEED_HELPERS
-            + f"""
-import time
+            + """
 u, a = 'user', 'assistant'
-out = {{}}
-# General: one pinned + one unpinned (order of insert = latest_activity order).
-out['conv_g1'] = mk_conv('Pinned plan', None, [(u, 'Plan the pinned work'), (a, 'Pinned plan reply')], pinned=True)[0]
-out['conv_g2'] = mk_conv('Older idea', None, [(u, 'An older idea to explore'), (a, 'Older idea reply')])[0]
-out['conv_a1'] = mk_conv('Checkout kickoff', {state['sid_a']}, [(u, 'First checkout thought'), (a, 'Checkout reply one')], pinned={bool(pin_stream_conv)!r})[0]
-# 'Checkout latest' must be UNAMBIGUOUSLY the most recent: two chats seeded in the same
-# instant tie on latest_activity and the card's continue-target becomes list-order luck.
-time.sleep(1.1)
-out['conv_a2'] = mk_conv('Checkout latest', {state['sid_a']}, [(u, 'Latest checkout message'), (a, 'Checkout reply two')])[0]
-mk_conv('Payments chat', {state['sid_b']}, [(u, 'Payments kickoff'), (a, 'Payments reply')])
-RunSession.objects.filter(pk={state['sid_b']}).update(behind_count=2)
-mk_conv('Login chat', {state['sid_c']}, [(u, 'Login revamp history'), (a, 'Login reply')])
-RunSession.objects.filter(pk={state['sid_c']}).update(
-    status='closed', merge_state='shipped', closed_at=timezone.now())
+out = {}
+# One pinned and one unpinned chat (order of insert = latest_activity order).
+out['conv_g1'] = mk_conv('Pinned plan', [(u, 'Plan the pinned work'), (a, 'Pinned plan reply')], pinned=True)[0]
+out['conv_g2'] = mk_conv('Older idea', [(u, 'An older idea to explore'), (a, 'Older idea reply')])[0]
 """,
         )
     )

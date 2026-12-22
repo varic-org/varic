@@ -240,18 +240,6 @@ export function rowButton(state: OptionState): string {
   return state === 'refused' || state === 'invalid' ? COPY.fix : COPY.manage
 }
 
-/** The workstream header chip: it follows the option being spent. `row` is only needed to
- *  hear that a run refused the subscription token; without it a stored token reads as fine. */
-export function chipView(
-  inUse: Access, status: CredentialStatus, row: Pick<Connection, 'state'> | null,
-): { ok: boolean; title: string } {
-  const ok = inUse === 'subscription'
-    ? optionState('subscription', status, row) !== 'unset' && optionState('subscription', status, row) !== 'refused'
-    : status.anthropic_valid
-  if (!ok) return { ok, title: 'Claude needs attention' }
-  return { ok, title: inUse === 'subscription' ? 'Claude subscription connected' : 'Claude API key working' }
-}
-
 /** The options the workspace already holds, off its AI keys (names only). */
 export function workspaceAccesses(keys: { keys: { provider: string }[] } | null | undefined): Access[] {
   const names = new Set((keys?.keys ?? []).map(k => k.provider))
@@ -263,19 +251,4 @@ export function workspaceAccesses(keys: { keys: { provider: string }[] } | null 
 export function createDefault(isCloud: boolean, held: Access[]): Access {
   if (isCloud) return 'api_key'
   return held.includes('subscription') || !held.includes('api_key') ? 'subscription' : 'api_key'
-}
-
-export type CostBasis = 'plan' | 'spend'
-
-/** Whether a ticket's dollar figure is money charged (`spend`) or plan usage. */
-export function costBasis(modelAccess: string | undefined): CostBasis {
-  return modelAccess === 'subscription' ? 'plan' : 'spend'
-}
-
-/** The ticket card's cost figure. On a subscription a zero is dropped: `$0.0000` reads as
- *  "free forever" or "broken". */
-export function costLabel(basis: CostBasis, usd: number): string {
-  const figure = `$${usd.toFixed(4)}`
-  if (basis === 'spend') return figure
-  return usd === 0 ? 'plan usage' : `≈ ${figure} plan usage`
 }

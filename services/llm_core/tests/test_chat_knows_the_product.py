@@ -110,7 +110,7 @@ class ChatDoesNotDescribeTheRetiredPreviewTest(unittest.TestCase):
             ('with tools', prompts._tool_instructions()),
             ('no tools', prompts._no_tools_instructions()),
             ('assembled workstream', assemble_system_prompt(None)),
-            ('assembled general', assemble_system_prompt(None, general=True)),
+            ('assembled general', assemble_system_prompt(None)),
         ):
             self.assertNotIn('preview', text.lower(), label)
 

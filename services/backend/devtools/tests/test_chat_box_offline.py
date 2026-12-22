@@ -28,7 +28,6 @@ from llm_core.providers.vendor_tools import RoundResult
 
 from .. import box_rpc
 from ..factories import attach_box
-from ..models import DevToolsConversation, RunSession
 from . import test_box_rpc as rpc
 from .test_chat_sources import _CloudSourced
 
@@ -82,20 +81,6 @@ class CodeToolsFailFastAndOtherSourcesAnswer(_Offline):
         self.assertIn('ci-box-1 is offline, so I couldn’t read the code for this.', system)
         self.assertIn('Ask again once the worker is back', system)
         self.assertNotIn('Extract tickets', system)
-
-    def test_a_workstreams_chat_is_also_offered_a_queued_ticket(self):
-        stream = RunSession.objects.create(
-            owner=self.user,
-            project=self.project,
-            name='Billing',
-            auto_close=False,
-            status=RunSession.Status.ACTIVE,
-        )
-        _resp, round_, _elapsed, _call = self._offline_turn(stream_id=stream.id)
-        self.assertEqual(DevToolsConversation.objects.get().stream_id, stream.id)
-        self.assertIn(
-            'use the Extract tickets button beside Send', round_.call_args.kwargs['system']
-        )
 
 
 class TheStripIsTold(_Offline):

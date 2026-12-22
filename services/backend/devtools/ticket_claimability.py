@@ -121,11 +121,7 @@ def pick_lane(project, caps: set[str], *, lock: bool = False):
     queued = DevToolsTicket.objects.filter(project=project, status='queued')
     if lock:
         queued = queued.select_for_update(skip_locked=True, of=('self',))
-    candidates = [
-        t
-        for t in queued.select_related('extracted_ticket').order_by('id')
-        if _prereqs_ready(t, lane_info)
-    ]
+    candidates = [t for t in queued.order_by('id') if _prereqs_ready(t, lane_info)]
     candidates = claimable(project, candidates, caps)
     if not candidates:
         return None
@@ -146,14 +142,12 @@ def pick_lane(project, caps: set[str], *, lock: bool = False):
     general_busy = any(i is None for i in running_session_ids) or any(
         s.auto_close for s in busy_sessions.values()
     )
-    # A closed stream is not a lane; neither is one mid-merge (claiming onto its branch would
-    # race the rebase). idle/conflict are claimable.
+    # A closed stream is not a lane.
     active_streams = {
         s.id: s
         for s in RunSession.objects.filter(
             id__in={t.stream_id for t in candidates if t.stream_id is not None},
             status=RunSession.Status.ACTIVE,
-            merge_state__in=[RunSession.MergeState.IDLE, RunSession.MergeState.CONFLICT],
         )
     }
     # FB-27/FB-30: a stream on the USER's own branch is withheld from a runner that has not

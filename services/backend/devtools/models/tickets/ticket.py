@@ -85,16 +85,6 @@ class DevToolsTicket(TimestampedModel):
         on_delete=models.SET_NULL,
         related_name='tickets',
     )
-    # Build provenance (CHAT_MODES_V1_PLAN §7), mirroring the local plane's tickets.plan_id /
-    # tickets.built_from_revision columns. `plan_id` is the plan's originating assistant
-    # MESSAGE id (a DevToolsPlan pk, deliberately not an FK: a plan row deleted with its
-    # conversation must not cascade away finished tickets, and provenance that vanishes is
-    # not provenance). `built_from_revision` is the plan revision the human actually
-    # approved. The PAIR is the claim-time check — a plan_id alone would point at bytes that
-    # have since moved. '' / NULL = an ordinary chat-extracted ticket, byte-identical to
-    # before plans existed.
-    plan_id = models.CharField(max_length=64, blank=True, default='')
-    built_from_revision = models.IntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ['id']

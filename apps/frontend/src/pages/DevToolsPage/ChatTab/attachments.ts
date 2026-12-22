@@ -54,7 +54,7 @@ export function imagesRefusedNote(modelName: string, count: number, staged: bool
 /** What the composer may offer for the model this chat will ACTUALLY send on.
  *
  *  An UNKNOWN row — the catalog has not loaded, or a BYO id nobody catalogued —
- *  stays permissive, for chatModes' reason: the server passes those through on
+ *  stays permissive: the server passes those through on
  *  purpose, and refusing on an answer we do not have is an accusation rather
  *  than a fact (the same rule `missingProviders` follows for credentials).
  *  Same capability read as sendPipeline's `thinking-toggle` gate; one shape for

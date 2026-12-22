@@ -66,22 +66,5 @@ def conversation_or_404(
     return conv
 
 
-def source_conversation(project, conversation_id, user):
-    """The chat a ticket was made from, with its stream -- None when there is none `user` may
-    read, so a ticket never learns the lane of someone else's private chat."""
-    if not conversation_id:
-        return None
-    try:
-        return (
-            DevToolsConversation.objects.filter(
-                readable_q(user), id=conversation_id, project=project
-            )
-            .select_related('stream')
-            .first()
-        )
-    except (ValidationError, ValueError, TypeError):
-        return None
-
-
 def author_name(user) -> str:
     return user.get_full_name().strip() or user.username

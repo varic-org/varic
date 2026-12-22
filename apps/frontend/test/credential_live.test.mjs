@@ -1,6 +1,6 @@
 // The copy seam for "the credential is saved but this session can't use it".
 //
-// Pure on purpose. The renderer half (CredentialLiveWarning, SubscriptionSection,
+// Pure on purpose. The renderer half (SubscriptionSection,
 // the Row rail) ships untested — there is no React test runner in this app and the
 // rulebook scopes vitest to apps/extension only — so EVERYTHING decidable without a
 // DOM lives here and is pinned here: which reason a bridge result maps to, and the

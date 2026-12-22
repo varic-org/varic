@@ -84,10 +84,9 @@ class CompleteJobRequest(Schema):
 
 
 class PullRequestTokenIn(Schema):
-    """What is about to be delivered: a running job, or a claimed merge operation."""
+    """What is about to be delivered: a running job."""
 
     job_id: int | None = None
-    stream_id: int | None = None
 
 
 class PullRequestTokenOut(Schema):

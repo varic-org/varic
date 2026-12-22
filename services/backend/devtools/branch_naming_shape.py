@@ -172,7 +172,7 @@ def ref_refusal(name: str, why: str) -> str:
 # rebrand-s2` a moment before varic minted exactly that name for the next stream, and both
 # requests would succeed. The second stream is varic-owned, so `attach.py` runs
 # `git worktree add -B` and force-moves the ref the first has been committing to, on a
-# throwaway clone with no reachable reflog; `delivery.py` and `mergecell.py` then dedupe
+# throwaway clone with no reachable reflog; the runner then dedupes
 # the pull request by bare name and land the second's work in the first's PR. The name is
 # entirely predictable: `branch_template` is a visible setting and `s<id>` is sequential.
 #

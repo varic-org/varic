@@ -19,6 +19,7 @@ from integrations.tracker._fakes import jira_server
 
 from .. import trackers
 from ..factories import mkproject
+from ..harness.no_chat import without_chat
 from ..models import IssueLink, RunSession
 
 JIRA = tracker_for('jira')
@@ -41,6 +42,7 @@ class TrackerCase(TestCase):
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
         self.ws = self.project.workspace
         self.client.force_login(self.user)
+        without_chat(self)
         self.server = jira_server()
         self.connected = [JIRA]
         for target, fake in (

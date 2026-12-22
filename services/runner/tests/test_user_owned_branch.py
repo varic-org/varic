@@ -164,7 +164,9 @@ class AttachHelperTest(unittest.TestCase):
         self._push_from_elsewhere()
         wt = os.path.join(self.tmp, 'wt2')
         res, refusal = rm._attach_user_branch_worktree('feat/mine', wt, False, cwd=self.repo)
-        self.assertIsNone(refusal, 'a non-ff refresh is non-fatal — Ship catches real divergence')
+        self.assertIsNone(
+            refusal, 'a non-ff refresh is non-fatal: the push catches real divergence'
+        )
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(
             _git(self.repo, 'rev-parse', 'feat/mine').stdout.strip(),
@@ -208,87 +210,6 @@ class AttachHelperTest(unittest.TestCase):
         self.assertIsNone(refusal)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(_git(self.repo, 'rev-parse', 'feat/mine').stdout.strip(), v2)
-
-
-class SyncMergesInsteadOfRebasingTest(unittest.TestCase):
-    """Sync on a user-owned branch must MERGE the target in, never rewrite the branch."""
-
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix='fb27-sync-')
-        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
-        self.repo = os.path.join(self.tmp, 'repo')
-        _init_repo(self.repo)
-        _git(self.repo, 'checkout', '-q', '-b', 'feat/mine')
-        with open(os.path.join(self.repo, 'mine.txt'), 'w') as fh:
-            fh.write('my work\n')
-        _git(self.repo, 'add', '-A')
-        _git(self.repo, 'commit', '-q', '-m', 'my work')
-        self.mine_sha = _git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
-        # main moves ahead, touching a DIFFERENT file so the merge is clean.
-        _git(self.repo, 'checkout', '-q', 'main')
-        with open(os.path.join(self.repo, 'theirs.txt'), 'w') as fh:
-            fh.write('their work\n')
-        _git(self.repo, 'add', '-A')
-        _git(self.repo, 'commit', '-q', '-m', 'their work')
-        _git(self.repo, 'checkout', '-q', 'feat/mine')
-
-    def _resolver_must_not_run(self, *a, **kw):
-        self.fail('the resolver must never be consulted on a user-owned branch')
-
-    def test_merge_keeps_the_users_commit_reachable_by_sha(self):
-        out = rm._git_sync_branch(
-            self.repo, 'refs/heads/main', self._resolver_must_not_run, user_owned=True
-        )
-        self.assertEqual(out['outcome'], 'synced', out)
-        # A rebase would have rewritten 'my work' into a NEW sha. A merge keeps the original
-        # commit in history — that is the whole difference, so assert on ancestry.
-        anc = _git(self.repo, 'merge-base', '--is-ancestor', self.mine_sha, 'HEAD')
-        self.assertEqual(
-            anc.returncode, 0, "the user's original commit must still be an ancestor after Sync"
-        )
-        self.assertTrue(os.path.exists(os.path.join(self.repo, 'theirs.txt')))
-
-    def test_conflict_is_surfaced_not_auto_resolved(self):
-        # Make the same file conflict on both sides.
-        _git(self.repo, 'checkout', '-q', 'main')
-        with open(os.path.join(self.repo, 'shared.txt'), 'w') as fh:
-            fh.write('theirs\n')
-        _git(self.repo, 'add', '-A')
-        _git(self.repo, 'commit', '-q', '-m', 'theirs shared')
-        _git(self.repo, 'checkout', '-q', 'feat/mine')
-        with open(os.path.join(self.repo, 'shared.txt'), 'w') as fh:
-            fh.write('mine\n')
-        _git(self.repo, 'add', '-A')
-        _git(self.repo, 'commit', '-q', '-m', 'mine shared')
-        tip = _git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
-
-        out = rm._git_sync_branch(
-            self.repo, 'refs/heads/main', self._resolver_must_not_run, user_owned=True
-        )
-        self.assertEqual(out['outcome'], 'conflict', out)
-        self.assertIn('shared.txt', out['conflict_detail'])
-        # Aborted cleanly: the branch is exactly where it was, and no merge is in progress.
-        self.assertEqual(_git(self.repo, 'rev-parse', 'HEAD').stdout.strip(), tip)
-        self.assertFalse(os.path.exists(os.path.join(self.repo, '.git', 'MERGE_HEAD')))
-
-
-class ShipDeliversAPullRequestTest(unittest.TestCase):
-    """Ship on a user-owned branch must never claim success without a PR to point at."""
-
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix='fb27-ship-')
-        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
-        self.repo = os.path.join(self.tmp, 'repo')
-        _init_repo(self.repo)
-
-    def test_no_credentials_fails_loudly(self):
-        out = rm._ship_pull_request(self.repo, 'feat/mine', 'main', {})
-        self.assertEqual(out['outcome'], 'failed')
-        self.assertIn('pull request', out['note'])
-
-    def test_missing_github_repo_fails_loudly(self):
-        out = rm._ship_pull_request(self.repo, 'feat/mine', 'main', {'github_token': 't'})
-        self.assertEqual(out['outcome'], 'failed')
 
 
 class CapabilityAdvertisementTest(unittest.TestCase):

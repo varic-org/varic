@@ -1,7 +1,6 @@
 """One runner session: boot checks, the per-project lock, then the poll loop over the
-lanes it serves — `tickets` (the job poll), `scan` (rulebook scans) and `merge`
-(stream sync/ship). `start` is a session on every lane that never exits on its own; a
-box runs one with fewer lanes and an idle window, so the process ends when its work does.
+lanes it serves — `tickets` (the job poll) and `scan` (rulebook scans). `start` is a
+session on every lane that never exits on its own; a box runs one with fewer lanes and an idle window, so the process ends when its work does.
 
 Lifted out of `main.start`; a sibling of main (see `main._seam_module`). Names are
 reached as `main.<name>` so every monkeypatch the tests apply to main still lands.
@@ -17,7 +16,7 @@ import requests
 
 main = sys.modules['runner.main']
 
-LANES = frozenset({'tickets', 'scan', 'merge'})
+LANES = frozenset({'tickets', 'scan'})
 
 # The server refused the token: it was rotated (a person who could read it left the team) or
 # the project is gone. Its own exit code, so whoever started this runner fetches the
@@ -153,12 +152,11 @@ def run_session(
     )
     headers = {'Authorization': f'Bearer {token}'}
 
-    # Scans and merge-ops each run on their own executor and cadence, off the
-    # run-capacity lane, so they never block the job poll. At most one of each in flight.
+    # Scans run on their own executor and cadence, off the run-capacity lane, so they never
+    # block the job poll. At most one in flight.
     scan_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    merge_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    scan_future = merge_future = None
-    last_scan_poll = last_merge_poll = 0.0
+    scan_future = None
+    last_scan_poll = 0.0
     quiet: set[str] = set()
     idle_since = time.monotonic()
 
@@ -169,14 +167,13 @@ def run_session(
         futures: set[concurrent.futures.Future] = set()
         while True:
             # A claim this pass leaves a future; one that already finished still counts.
-            if futures or scan_future or merge_future:
+            if futures or scan_future:
                 quiet.clear()
                 idle_since = time.monotonic()
             futures = {f for f in futures if _reap(f, 'Run cell')}
             scan_future = _reap(scan_future, 'Scan cell')
-            merge_future = _reap(merge_future, 'Merge-op cell')
             if (
-                not (futures or scan_future or merge_future)
+                not (futures or scan_future)
                 and idle_exit_s is not None
                 and quiet >= lanes
                 and time.monotonic() - idle_since >= idle_exit_s
@@ -193,18 +190,6 @@ def run_session(
                 scan_future = main._poll_and_dispatch_scan(scan_executor, token, base_url, headers)
                 if scan_future is None:
                     quiet.add('scan')
-
-            if (
-                'merge' in lanes
-                and merge_future is None
-                and (time.monotonic() - last_merge_poll) >= main.MERGE_POLL_INTERVAL
-            ):
-                last_merge_poll = time.monotonic()
-                merge_future = main._poll_and_dispatch_merge_op(
-                    merge_executor, token, base_url, headers
-                )
-                if merge_future is None:
-                    quiet.add('merge')
 
             if 'tickets' not in lanes or len(futures) >= max_concurrency:
                 time.sleep(1)

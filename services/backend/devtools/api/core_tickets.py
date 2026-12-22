@@ -259,15 +259,12 @@ def _ticket_to_row(ticket: DevToolsTicket, facts: dict | None = None) -> TicketR
         stream_id=ticket.stream_id,
         domain_tag=ticket.domain_tag or '',
         created_at=ticket.created_at.isoformat() if ticket.created_at else '',
-        plan_id=ticket.plan_id or '',
-        built_from_revision=ticket.built_from_revision,
         delivery_state=fact.state,
         delivery_note=fact.note,
         cost_basis=fact.cost_basis,
         delivery_failure_kind=fact.kind,
         delivery_server_text=fact.server_text,
         delivery_tried_name=fact.tried_name,
-        delivery_pending_name=fact.pending_name,
     )
 
 

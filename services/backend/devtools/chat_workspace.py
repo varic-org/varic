@@ -19,15 +19,9 @@ from .credresolve import (
     subscription_token_for,
 )
 
-NEEDS_PROJECT = 'Plan and Review work on a project. Open this chat from a project to use them.'
 NO_KEY = (
     'No Anthropic API key set for this workspace. Add one in Workspace settings → AI providers.'
 )
-
-
-def assert_mode(mode) -> None:
-    if mode in ('plan', 'review'):
-        raise HttpError(400, NEEDS_PROJECT)
 
 
 def resolve_model(model_id, workspace) -> str:

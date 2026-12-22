@@ -73,9 +73,3 @@ test('it is chosen in workspace settings only, by admins, and not for a workspac
     assert.doesNotMatch(read(`${PAGE}SettingsTab/${f}`), /review_identity|pr_author|varic-bot|REVIEW_IDENTIT/)
   }
 })
-
-test('a delivered ticket shows why the connected account opened its pull request', () => {
-  const panel = read(`${PAGE}TicketsTab/SidePanel.tsx`)
-  assert.match(panel, /delivery_state === 'delivered' && ticket\.delivery_note/)
-  assert.match(panel, /href=\{WORKSPACE_NAMING_HREF\}/)
-})

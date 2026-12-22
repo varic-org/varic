@@ -2,7 +2,6 @@ import uuid
 
 from django.db import models
 
-from ..tickets.extracted_ticket import DevToolsExtractedTicket
 from .conversation import DevToolsConversation
 
 
@@ -21,13 +20,6 @@ class DevToolsMessage(models.Model):
     role = models.CharField(max_length=10, choices=Role.choices)
     content = models.TextField()
     timestamp = models.DateTimeField(auto_now_add=True)
-    extracted_ticket = models.ForeignKey(
-        DevToolsExtractedTicket,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name='messages',
-    )
     highlighted = models.BooleanField(default=False)
     tokens_input = models.PositiveIntegerField(null=True, blank=True)
     tokens_output = models.PositiveIntegerField(null=True, blank=True)
@@ -47,10 +39,6 @@ class DevToolsMessage(models.Model):
     #: done frame is gone after a refresh, and the conversation's SELECTION cannot stand in
     #: for it: a source that was selected is not a source that was consulted.
     sources = models.JSONField(null=True, blank=True, default=None)
-    #: A Plan or Review turn whose reply carried no usable card: the done frame's `shape_miss`
-    #: ({mode, reason, model}), kept so the notice still explains the missing card after a
-    #: reload. NULL on every other turn.
-    shape_miss = models.JSONField(null=True, blank=True, default=None)
     #: On a user message: the person pressed Stop on the reply to it, so no reply was
     #: written. Kept so a reopened chat still reads "Stopped" under the question.
     stopped = models.BooleanField(default=False)

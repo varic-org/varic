@@ -1,26 +1,6 @@
-// AI Chat in a project: ask, the General chat vs a workstream's, Plan's prose notice, Stop.
+// AI Chat in a project: ask, Stop.
 // Answers come from the stub `claude` (see helpers/chat.ts).
-import { ANSWER, type Chat, PROSE_NOTICE, caseId, expect, test } from './helpers/chat'
-
-/** In a new workstream: a Plan turn the stub answers in prose, then a plain turn. */
-async function planThenPlain(chat: Chat, u: string) {
-  await chat.newWorkstream(u)
-  await chat.page.getByRole('button', { name: 'Plan', exact: true }).click()
-  await chat.send(`Do not write a plan. Reply with only OK. ${u}`)
-  await chat.answers(1)
-  await chat.page.getByRole('button', { name: 'Remove Plan mode' }).click()
-  await chat.send(`Reply with the word hi. plain-${u}`)
-  await chat.answers(2)
-}
-
-async function assertOneProseNotice(chat: Chat) {
-  const notice = chat.transcript.getByText(PROSE_NOTICE)
-  await expect(notice).toHaveCount(1)
-  await expect(notice).toContainText(
-    'so there’s no plan card — the answer above is it. Ran on claude-',
-  )
-  await expect(chat.transcript.getByText('Created plan')).toHaveCount(0)
-}
+import { ANSWER, caseId, expect, test } from './helpers/chat'
 
 /** The composer's context ring, by its accessible name: a share of a known window, or the
  * amount alone when the window is unknown — never empty, never zero. */
@@ -54,94 +34,6 @@ test.describe('Chat', () => {
       await chat.answers(1)
       if (app.lane === 'fake') await expect(chat.transcript.getByText(ANSWER)).toBeVisible()
       await expect(pg.getByRole('button', { name: CONTEXT_RING })).toBeVisible()
-    },
-  )
-
-  // No case id: CHAT-GENERAL-PLAIN-ANSWER-001 is the wording difference, which the stub (it
-  // answers both chats alike) cannot show; this checks only that both chats answer.
-  test('The same question answers in the General chat and in a workstream chat', async ({ chat }) => {
-    // The same question answers in the General chat and in a workstream's chat; the General
-    // answer shows no code block. (The stub answers both alike: the wording difference the case
-    // wants needs a real model.)
-    const u = chat.unique('plain')
-    const question = `what does this product do? ${u}`
-    await chat.newChat()
-    await chat.send(question)
-    await chat.answers(1)
-    await expect(chat.transcript.getByRole('code')).toHaveCount(0)
-    await expect(chat.transcript.getByText(ANSWER)).toBeVisible()
-
-    await chat.newWorkstream(u)
-    await chat.send(question)
-    await chat.answers(1)
-    await expect(chat.transcript.getByText(ANSWER)).toBeVisible()
-  })
-
-  test(
-    'General offers no build actions; a workstream has Plan, Review, Extract tickets and the + menu',
-    { tag: ['@smoke'], annotation: caseId('CHAT-GENERAL-NO-BUILD-ACTIONS-001') },
-    async ({ chat }) => {
-      // General's blank screen reads "Ask anything" over one line and offers no build actions —
-      // no "+", no Plan or Review; a workstream's blank screen reads "What should the agents
-      // do?", has Plan and Review, Extract tickets beside Send, and its "+" holds Ask the consul.
-      const pg = chat.page
-      await chat.newChat()
-      await expect(
-        chat.transcript.getByText(
-          "Answered from your code, whatever you've connected, and files you upload. " +
-            'Building happens in a workstream.',
-        ),
-      ).toBeVisible()
-      for (const name of [
-        'More composer actions', 'Extract tickets from this conversation',
-        'Plan', 'Review', 'Plan mode', 'Review mode',
-      ])
-        await expect(pg.getByRole('button', { name, exact: true })).toHaveCount(0)
-      await expect(chat.transcript.getByText(/agents/i)).toHaveCount(0)
-
-      await chat.newWorkstream(chat.unique('room'))
-      await expect(
-        chat.transcript.getByText('What should the agents do?', { exact: true }),
-      ).toBeVisible()
-      for (const name of ['Plan mode', 'Review mode'])
-        await expect(chat.transcript.getByRole('button', { name })).toBeVisible()
-      for (const name of ['Plan', 'Review'])
-        await expect(pg.getByRole('button', { name, exact: true })).toBeVisible()
-      await expect(
-        pg.getByRole('button', { name: 'Extract tickets from this conversation', exact: true }),
-      ).toBeVisible()
-      await pg.getByRole('button', { name: 'More composer actions' }).click()
-      const menu = pg.getByRole('menu', { name: 'More composer actions' })
-      await expect(menu.getByRole('menuitem').filter({ hasText: 'Ask the consul' })).toBeVisible()
-      await expect(menu.getByRole('menuitem').filter({ hasText: 'Extract tickets' })).toHaveCount(0)
-    },
-  )
-
-  test(
-    'A Plan reply that is not a plan gets one notice naming its model and no plan card',
-    { tag: ['@smoke'], annotation: caseId('CHAT-PLAN-PROSE-NOTICE-001') },
-    async ({ chat }) => {
-      // A Plan reply that is not a plan gets one muted notice naming the model it ran on and no
-      // "Created plan" card; the ordinary turn after it gets no notice.
-      await planThenPlain(chat, chat.unique('prose'))
-      await assertOneProseNotice(chat)
-      await expect(chat.transcript.getByRole('alert')).toHaveCount(0)
-    },
-  )
-
-  test(
-    'After a reload the Plan reply still carries its notice and the plain reply has none',
-    { tag: ['@smoke'], annotation: caseId('CHAT-PLAN-NOTICE-SURVIVES-RELOAD-001') },
-    async ({ chat }) => {
-      // After a reload the Plan reply still carries its notice, naming the same model, and the
-      // plain reply still has none.
-      await planThenPlain(chat, chat.unique('keep'))
-      await chat.page.reload()
-      await expect(chat.transcript.getByText(/^Do not write a plan/)).toBeVisible({
-        timeout: 15_000,
-      })
-      await chat.answers(2)
-      await assertOneProseNotice(chat)
     },
   )
 

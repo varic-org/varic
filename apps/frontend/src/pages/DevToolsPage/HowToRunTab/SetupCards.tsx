@@ -9,7 +9,7 @@ import type { PlanRow } from './setupCopy'
 // The thread's four verdict cards. Each one borrows the chrome of a chat card that
 // already exists and changes exactly what it has to:
 //
-//  · SetupPlanCard      — PlanCard's card, NOT PlanCard's single full-width <button>. A
+//  · SetupPlanCard      — a card, NOT a single full-width <button>. A
 //                         seven-row plan with per-row evidence is something you read, and
 //                         wrapping it in one button makes every word a misfire.
 //  · SetupStepFailedCard— MessageBubble's error role, which renders exactly one ghost
@@ -18,7 +18,7 @@ import type { PlanRow } from './setupCopy'
 //  · SetupVerifyBand    — VerifyBand's band, promoted to a card (full border + radius) and
 //                         with its body moved to fg.default: warning.solid on warning.subtle
 //                         is 2.97:1 in the default palette, which is not a body colour.
-//  · SetupSuccessCard   — ReviewCard's row, keeping its THREE-STATE RULE: the action is
+//  · SetupSuccessCard   — a row with a THREE-STATE RULE: the action is
 //                         REPLACED by a sentence, never disabled.
 
 const CARD = {

@@ -346,25 +346,6 @@ def journey(api, pid, repo, token, stub_dir, vendor_port, home):
         f'{s} {status}',
     )
 
-    # --- ticket extraction, tool-free --------------------------------------------------
-    s, ticket = api.call(
-        'POST',
-        f'/chat/extract-ticket/?project_id={pid}',
-        {'conversation_id': done['conversation_id']},
-    )
-    base.check(
-        'extract-ticket/ runs on the subscription',
-        s == 200 and ticket.get('what_to_do') == TICKET['what_to_do'],
-        f'{s} {ticket}',
-    )
-    (bare,) = sse.stub_notes(stub_dir, lambda n: 'extract the ticket' in n['prompt'])[-1:] or [{}]
-    base.check(
-        'with no tools at all',
-        (bare.get('offered') or {}).get('orch_chat_tools') == []
-        and 'orch_sources' not in (bare.get('offered') or {'orch_sources': 1}),
-        f'{bare.get("offered")}',
-    )  # fmt: skip
-
     # --- an API-key project still takes the vendor path; same frames --------------------
     server = http.server.ThreadingHTTPServer(('127.0.0.1', vendor_port), FakeAnthropic)
     threading.Thread(target=server.serve_forever, daemon=True).start()

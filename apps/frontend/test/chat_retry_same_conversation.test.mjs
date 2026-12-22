@@ -41,7 +41,7 @@ function turn(frames, response) {
     streamingApi.streamChatMessage(null, 'what does add do?', 1, () => {}, () => {},
       () => { seen.push('done'); resolve(seen) },
       e => { seen.push(`error:${e}`); resolve(seen) },
-      '', null, [], undefined, undefined, false, undefined, undefined,
+      '', [], undefined, undefined, false, undefined,
       id => seen.push(`conversation:${id}`))
   })
 }

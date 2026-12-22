@@ -11,7 +11,7 @@ Re-exported from `prompts`; reaches back through `prompts_ns.prompts`.
 from pathlib import Path
 
 from .ns import prompts
-from .policy import _BOX_OFFLINE_RULE, _BOX_OFFLINE_TICKET, _NO_BOX_RULE, _UNSET
+from .policy import _BOX_OFFLINE_RULE, _NO_BOX_RULE, _UNSET
 
 #: Appended to EVERY system prompt this function builds (GENERAL_CHAT_SPLIT §2, D1(ii)).
 #: TWINNED VERBATIM with the local plane's `llm_core/prompts/assemble.py::_READ_ONLY_RULE`
@@ -171,9 +171,7 @@ offer to build is an offer this surface could not honour. Answer the question, a
 # ---------------------------------------------------------------------------
 
 
-def assemble_system_prompt(
-    project_root=_UNSET, general: bool = False, reader=None, tools: bool = True
-) -> str:
+def assemble_system_prompt(project_root=_UNSET, reader=None, tools: bool = True) -> str:
     """Build the complete system prompt for the DevTools planning chat.
 
     Combines three sections:
@@ -188,19 +186,13 @@ def assemble_system_prompt(
     5. The answer-shape rule — what this transcript can actually render (tables,
        highlighted code fences, the ```chart block, a written file's download row).
        A renderer the model was never told about ships dark.
-    6. GENERAL CHAT ONLY — the plain-answer rule: answer the person, not a developer,
-       give the technical answer the moment it is asked for, and never offer to do work
-       this surface cannot do.
+    6. The plain-answer rule: answer the person, not a developer, give the technical
+       answer the moment it is asked for, and never offer to do work this surface cannot do.
 
     Args:
         project_root: The connected repo root. ``None`` means the project has no
             available repo (tree/tools degrade to "unavailable"); omitted means
             resolve to ``BASE_DIR`` (tests / non-project).
-        general: True when this turn is a GENERAL chat (the conversation has no workstream).
-            Adds the plain-answer rule. Defaults to False — a caller that forgets is one
-            that leaves a STREAM's chat exactly as it was, and a workstream's chat is where a
-            file path is the right answer; the opposite default would plain-ify the one
-            surface that must not be.
         reader: This turn's `box_code` reader. When given, the tree is ITS tree (the box's,
             or the clone's) and an offline reader adds the box-offline rule.
 
@@ -231,18 +223,14 @@ def assemble_system_prompt(
         tool_instructions,
         _READ_ONLY_RULE,
         _ANSWER_SHAPE_RULE,
+        # The final word on how an ordinary question is answered, so it does not read as
+        # contradicting the file-naming instruction above it.
+        _PLAIN_ANSWER_RULE,
     ]
-    # LAST, and only for General. It is the final word on how an ordinary question is
-    # answered, which is what keeps it from reading as a contradiction of the file-naming
-    # instruction above it.
-    if general:
-        parts.append(_PLAIN_ANSWER_RULE)
-    # After the plain-answer rule, so its offer of a ticket (workstreams only) is the last word.
     if reader is not None and reader.offline and not reader.box_name:
         parts.append(_NO_BOX_RULE)
     elif reader is not None and reader.offline:
-        ticket = '' if general else _BOX_OFFLINE_TICKET
-        parts.append(_BOX_OFFLINE_RULE.format(box=reader.box_name, ticket=ticket))
+        parts.append(_BOX_OFFLINE_RULE.format(box=reader.box_name))
 
     return '\n'.join(parts)
 

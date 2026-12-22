@@ -1,11 +1,5 @@
 // The anatomy of "this worked, and here is the part that didn't".
-//
-// Extracted from CredentialLiveWarning, which now composes it. That component owns a
-// reason → copy mapping and could therefore only ever say the four things
-// credentialLive.ts knows about; the SHAPE is not credential-specific and a second
-// caller needed it (a create whose project landed but whose token could not be sealed
-// for next boot). A third look for the same idea is the drift this file prevents —
-// CredentialLiveWarning already recorded this as the pattern going forward.
+// The shape is shared: any surface that reports a part that didn't composes this.
 import type { ReactNode } from 'react'
 import { Box, Flex, Text } from '@varic/ui'
 import { TriangleAlert } from '@varic/ui/icons'

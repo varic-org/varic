@@ -24,10 +24,8 @@ from .workstream_chat_case import API, PR, ChatCase, _Resp
 
 
 class ChatBuiltWorkstream(ChatCase):
-    def test_it_is_a_chat_of_a_hidden_agent_and_tickets_stay_as_they_were(self):
-        plain = self.create().json()
-        self.assertIsNone(plain['build'])
-        one, two = self.create(chat=True).json(), self.create(name='Other', chat=True).json()
+    def test_it_is_a_chat_of_a_hidden_agent(self):
+        one, two = self.create().json(), self.create(name='Other').json()
         self.assertEqual(one['build']['agent_id'], two['build']['agent_id'])
         self.assertNotEqual(one['build']['session'], two['build']['session'])
         self.assertEqual(one['build'], {**one['build'], 'shipped': None, 'ships': 'branch',
@@ -39,7 +37,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertFalse(workstream_chat.is_chat(agent, 99))
 
     def test_the_list_says_which_workstream_is_working_or_waits_for_an_approval(self):
-        one, two = self.create(chat=True).json(), self.create(name='Other', chat=True).json()
+        one, two = self.create().json(), self.create(name='Other').json()
         self.assertIsNone(self.mine(one)['activity'])
         agent = Agent.objects.get(pk=one['build']['agent_id'])
         turn = AgentTurn.objects.create(agent=agent, session=one['build']['session'], prompt='go', status='running')  # fmt: skip
@@ -56,7 +54,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertIsNone(self.mine(one)['activity'])
 
     def test_on_this_computer_a_turn_runs_unsandboxed_from_the_workstreams_branch(self):
-        stream = self.create(chat=True, target_branch='main').json()
+        stream = self.create(target_branch='main').json()
         build = stream['build']
         agent = Agent.objects.get(pk=build['agent_id'])
         turn = agents_inbox.post(agents_inbox.Source.APP, agent=agent, session=build['session'],
@@ -71,7 +69,7 @@ class ChatBuiltWorkstream(ChatCase):
         give_anthropic(other, validated=True)
         self.live(attach_box(other, agent_version='2.0.1'))
         answer = self.client.post(f'/api/devtools/streams/?project_id={other.id}',
-                                  {'name': 'X', 'chat': True}, 'application/json')  # fmt: skip
+                                  {'name': 'X'}, 'application/json')  # fmt: skip
         self.assertEqual(answer.status_code, 200, answer.content)
         build = answer.json()['build']
         agent = Agent.objects.get(pk=build['agent_id'])
@@ -96,13 +94,13 @@ class ChatBuiltWorkstream(ChatCase):
         other = mkproject(owner=self.user, name='Old', github_repo='o/old')
         attach_box(other, agent_version='2.0.0')
         answer = self.client.post(f'/api/devtools/streams/?project_id={other.id}',
-                                  {'name': 'X', 'chat': True}, 'application/json')  # fmt: skip
+                                  {'name': 'X'}, 'application/json')  # fmt: skip
         self.assertEqual(answer.status_code, 409)
         self.assertEqual(answer.json()['detail'], workstream_chat.OLD_BOX)
         self.assertFalse(RunSession.objects.filter(project=other).exists())
 
     def test_a_step_and_all_the_changes_are_read_with_no_git_at_all(self):
-        build = self.create(chat=True).json()['build']
+        build = self.create().json()['build']
         changes, _ = self.urls(build)
         self.assertEqual(self.client.get(changes).status_code, 409)
         first = self.step(build, 'a\nb\n', 'add b')
@@ -132,7 +130,7 @@ class ChatBuiltWorkstream(ChatCase):
                            'cut': False}])  # fmt: skip
 
     def test_a_patch_too_large_to_keep_says_so(self):
-        build = self.create(chat=True).json()['build']
+        build = self.create().json()['build']
         with mock.patch.object(worktree_git, 'FILE_CAP', 10):
             turn = self.step(build, 'a\nb\n', 'add b')
         got = self.client.get(f'/api/agents/turns/{turn.id}/changes/?path=a.txt').json()
@@ -141,7 +139,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertEqual(self.client.get(f'{changes}?path=a.txt').json()['cut'], True)
 
     def test_revert_is_a_job_for_the_box_and_its_result_is_a_new_step(self):
-        stream = self.create(chat=True).json()
+        stream = self.create().json()
         build = stream['build']
         changes, ship = self.urls(build)
         first = self.step(build, 'a\nb\n', 'add b')
@@ -179,7 +177,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertIn('add c', workstream_chat.undone_note(nxt))
 
     def test_a_revert_that_cannot_be_done_leaves_why_until_the_next_one_starts(self):
-        stream = self.create(chat=True).json()
+        stream = self.create().json()
         build = stream['build']
         first = self.step(build, 'a\nb\n', 'add b')
         second = self.step(build, 'a\nB\n', 'change b')
@@ -202,7 +200,7 @@ class ChatBuiltWorkstream(ChatCase):
                          (None, f'Could not revert the step. {workstream_chat.BOX_LOST}'))  # fmt: skip
 
     def test_nothing_is_reverted_or_shipped_while_the_chat_is_answering_or_the_box_is_away(self):
-        build = self.create(chat=True).json()['build']
+        build = self.create().json()['build']
         turn = self.step(build, 'a\nb\n', 'add b')
         _, ship = self.urls(build)
         running = AgentTurn.objects.create(agent_id=build['agent_id'], session=build['session'],
@@ -220,7 +218,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.project.github_repo = 'o/r'
         self.project.save(update_fields=['github_repo'])
         self.token = 'ghp_tok'
-        stream = self.create(chat=True, target_branch='main').json()
+        stream = self.create(target_branch='main').json()
         build = stream['build']
         self.assertEqual(build['ships'], 'pr')
         _, ship = self.urls(build)
@@ -276,7 +274,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.project.github_repo = 'o/r'
         self.project.save(update_fields=['github_repo'])
         self.token = 'ghp_tok'
-        stream = self.create(chat=True, target_branch='main').json()
+        stream = self.create(target_branch='main').json()
         self.step(stream['build'], 'a\nb\n', 'add b')
         self.client.post(self.urls(stream['build'])[1])
         no = _Resp(422, {'message': 'Validation Failed'})
@@ -290,7 +288,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertIn('GitHub did not open the pull request (422)', got['error'])
 
     def test_with_no_github_ship_moves_the_branch_in_the_folder(self):
-        stream = self.create(chat=True).json()
+        stream = self.create().json()
         build = stream['build']
         turn = self.step(build, 'a\nb\n', 'add b')
         self.client.post(self.urls(build)[1])
@@ -314,7 +312,7 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertIn('checked out', got['error'])
 
     def test_its_chat_is_reviewed_for_memory_when_it_ships_and_not_as_it_goes(self):
-        build = self.create(chat=True).json()['build']
+        build = self.create().json()['build']
         agent = Agent.objects.get(pk=build['agent_id'])
         self.assertIn('type check', agent.instructions)
         busy = AgentTurn.objects.create(agent=agent, session=build['session'], prompt='work',
@@ -334,8 +332,8 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertIn('Message: work', reviews.get().prompt)
 
     def test_the_builder_of_a_project_keeps_up_with_its_instructions(self):
-        build = self.create(chat=True).json()['build']
+        build = self.create().json()['build']
         Agent.objects.filter(pk=build['agent_id']).update(instructions='old')
-        self.create(chat=True)
+        self.create()
         self.assertEqual(Agent.objects.get(pk=build['agent_id']).instructions,
                          workstream_chat.INSTRUCTIONS)  # fmt: skip

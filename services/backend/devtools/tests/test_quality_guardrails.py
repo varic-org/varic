@@ -306,45 +306,6 @@ class CreateTicketLintTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(DevToolsTicket.objects.count(), 1)
 
-    def test_batch_destructive_creates_all_with_constraint(self):
-        resp = self.client.post(
-            f'/api/devtools/tickets/batch/?project_id={self.project.id}',
-            data={
-                'conversation_id': 'c1',
-                'tickets': [
-                    {
-                        'what_to_do': 'Add a field.',
-                        'acceptance_criteria': [],
-                        'prerequisites': [],
-                        'notes': '',
-                    },
-                    {
-                        'what_to_do': 'Squash the existing migrations.',
-                        'acceptance_criteria': [],
-                        'prerequisites': [],
-                        'notes': '',
-                    },
-                    {
-                        'what_to_do': 'Delete migration files 0040 through 0042.',
-                        'acceptance_criteria': [],
-                        'prerequisites': [],
-                        'notes': '',
-                    },
-                ],
-            },
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200)
-        # All three created — none rejected.
-        self.assertEqual(DevToolsTicket.objects.count(), 3)
-        constrained = [
-            t
-            for t in DevToolsTicket.objects.all()
-            if 'MIGRATION SAFETY (auto-added by guardrail)' in (t.notes or '')
-        ]
-        # The two destructive-migration tickets carry the constraint; the clean one does not.
-        self.assertEqual(len(constrained), 2)
-
 
 # ---------------------------------------------------------------------------
 # DB-GATED: claim-time disjoint selection (Guardrail #2)

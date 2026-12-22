@@ -29,7 +29,6 @@ class StreamDepMixin:
             name='A',
             auto_close=False,
             status=RunSession.Status.ACTIVE,
-            merge_state=RunSession.MergeState.IDLE,
             base_branch='runner/stream-a',
         )
         self.stream_b = RunSession.objects.create(
@@ -38,7 +37,6 @@ class StreamDepMixin:
             name='B',
             auto_close=False,
             status=RunSession.Status.ACTIVE,
-            merge_state=RunSession.MergeState.IDLE,
             base_branch='runner/stream-b',
         )
         self.client.force_login(self.user)

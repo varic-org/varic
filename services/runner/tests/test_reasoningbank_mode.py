@@ -356,7 +356,6 @@ def _batch_for_recall(**over):
         tickets={},
         job_for_ticket={},
         knowledge_block='',
-        plan_block='',
         rulebook_export='',
         responsive_profile=None,
         claim_domain_tag='',

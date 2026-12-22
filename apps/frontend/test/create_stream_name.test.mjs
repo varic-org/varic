@@ -16,7 +16,7 @@ import { createRequire } from 'node:module'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const { build } = createRequire(import.meta.url)('esbuild')
-const SRC = join(here, '../src/pages/DevToolsPage/Home/CreateStreamModal.tsx')
+const SRC = join(here, '../src/pages/DevToolsPage/WorkstreamChat/CreateStreamModal.tsx')
 const out = join(mkdtempSync(join(tmpdir(), 'create-stream-')), 'bundle.cjs')
 
 const STUBS = {
@@ -87,7 +87,7 @@ test('an empty Create still names the workstream Untitled Workstream N', async (
   assert.deepEqual(created[0].slice(0, 2), ['Untitled Workstream 2', 3])
 })
 
-test('every workstream is created to be built by chatting, with no choice to make', () => {
-  assert.equal(created[0][6], true)
+test('a workstream is created with no kind to choose', () => {
+  assert.equal(created[0].length, 6)
   assert.doesNotMatch(render(streams), /Build by chatting|preview\)/)
 })

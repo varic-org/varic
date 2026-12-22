@@ -18,6 +18,7 @@ import fcntl
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 main = sys.modules['runner.main']
@@ -145,6 +146,83 @@ def _homes() -> set:
 def _remove(path: str) -> None:
     main._git(['worktree', 'remove', '--force', '--force', path], check=False)  # locked
     shutil.rmtree(path, ignore_errors=True)
+
+
+def _branch_checked_out(clone_dir: str, branch: str) -> bool:
+    """True if `branch` is checked out in any worktree of clone_dir (so we must not move it)."""
+    out = subprocess.run(
+        ['git', '-C', clone_dir, 'worktree', 'list', '--porcelain'], capture_output=True, text=True
+    ).stdout
+    return f'branch refs/heads/{branch}' in out
+
+
+def _attach_user_branch_worktree(
+    branch: str,
+    worktree_path: str,
+    is_local_delivery: bool,
+    cwd: str | None = None,
+    github_token: str = '',
+):
+    """Put a worktree on a branch the USER owns. -> (CompletedProcess, refusal or None).
+
+    Never `-B`: it resets the branch to the base and orphans the commits the run was asked
+    to build on. Two safe shapes: the ref exists locally (attach as it stands), or only
+    origin has it (`-b` creates the local ref at the remote tip). Anything else is a
+    refusal: a missing branch was deleted or renamed, and one is never invented for it.
+
+    A cloud clone refreshes only its default branch, so the local ref is first
+    fast-forwarded from origin; a refused fast-forward is ignored and the local ref used,
+    and the push fails loudly if origin really diverged.
+    """
+
+    def g(*args):
+        return (
+            main._git(['-C', cwd, *args], check=False)
+            if cwd
+            else main._git(list(args), check=False)
+        )
+
+    if _branch_checked_out(cwd or '.', branch):
+        refusal = (
+            f"REFUSED: '{branch}' is checked out in your repo, so varic cannot work on it "
+            f'without disturbing your working tree. Switch to another branch and re-run, or '
+            f"create a stream that uses varic's own branch."
+        )
+        return subprocess.CompletedProcess([], 1, '', refusal), refusal
+
+    if not is_local_delivery:
+        # Fast-forward-only refresh of the local ref. Non-ff → non-zero → deliberately ignored.
+        ff = _gitfetch.fetch(f'{branch}:{branch}', token=github_token, cwd=cwd)
+        if ff.returncode != 0:
+            print(
+                f"[varic-runner] Note: could not fast-forward local '{branch}' from origin "
+                f'(it may have diverged); using the local ref. The push will refuse if origin '
+                f'really moved.',
+                flush=True,
+            )
+
+    if g('rev-parse', '--verify', f'refs/heads/{branch}').returncode == 0:
+        print(
+            f"[varic-runner] Working on your branch '{branch}' (attaching, not resetting).",
+            flush=True,
+        )
+        return g('worktree', 'add', worktree_path, branch), None
+
+    if not is_local_delivery:
+        _gitfetch.fetch(branch, token=github_token, cwd=cwd)
+    if g('rev-parse', '--verify', f'origin/{branch}').returncode == 0:
+        print(
+            f"[varic-runner] Working on your branch '{branch}' from origin "
+            f'(creating the local ref at its tip).',
+            flush=True,
+        )
+        return g('worktree', 'add', '-b', branch, worktree_path, f'origin/{branch}'), None
+
+    refusal = (
+        f"REFUSED: branch '{branch}' no longer exists locally or on origin — it may have been "
+        f'deleted or renamed. varic will not invent a branch in its place.'
+    )
+    return subprocess.CompletedProcess([], 1, '', refusal), refusal
 
 
 def attach_worktree(

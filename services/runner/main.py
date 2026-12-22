@@ -205,7 +205,7 @@ NEXT_JOB_PATH = _runner_env('NEXT_JOB_PATH', '/api/devtools/runner/next-job-v2/'
 # rebase it, never fast-forward the target onto it, and never auto-resolve a conflict on it."
 # Adding a capability here is a promise about behaviour — never add one speculatively.
 # `endpoint` = pi is installed; `commit-prefix` = my commits start with the claim's head.
-RUNNER_CAPS = ('user-branch', 'deliver', 'deliver-as', 'stop', 'commit-prefix')  # stop.py
+RUNNER_CAPS = ('user-branch', 'stop', 'commit-prefix')  # stop.py
 RUNNER_CAPS += ('endpoint',) if _rt_pi.RUNTIME.available() else ()
 CAPS_PARAM = {'caps': ','.join(RUNNER_CAPS)}
 RUN_COMMAND = _runner_env('RUN_COMMAND', '/run-tickets-server-v2')
@@ -1951,9 +1951,9 @@ class BatchResult:
 
 # ─── Observability: per-ticket cost/token metrics → JSONL (deterministic, no AI) ─
 
-# Per-ticket-run history: append-only JSONL, flock-guarded so parallel tickets never overlap
-# (`python runner/ticket_costs.py` reads it). VARIC_METRICS_FILE moves it off a box's
-# root-owned install dir (`host_agent/runner_child.py`).
+# Per-ticket-run history: append-only JSONL, flock-guarded so parallel tickets never overlap.
+# VARIC_METRICS_FILE moves it off a box's root-owned install dir
+# (`host_agent/runner_child.py`).
 METRICS_FILE = os.environ.get('VARIC_METRICS_FILE') or os.path.join(
     os.path.dirname(os.path.abspath(__file__)), 'metrics', 'ticket_costs.jsonl'
 )
@@ -2159,7 +2159,6 @@ def _worker_prompt(
     packs: str = '',
     self_commit: bool = True,
     knowledge: str = '',
-    plan: str = '',
 ) -> str:
     tid = ticket['id']
     agent = ticket.get('agent', 'domain expert')
@@ -2183,14 +2182,6 @@ def _worker_prompt(
     # so wrapping it in another header (the agent_ctx slot's 'YOUR DOMAIN CONTEXT:') would
     # double-head it. Absent field → '' → byte-identical prompt to before.
     knowledge_block = f'{knowledge}\n\n' if knowledge else ''
-    # The approved plan (CHAT_MODES_V1_PLAN §7): when this ticket was created by pressing
-    # Build on a plan, the control plane renders the bytes a human APPROVED into the claim
-    # as `plan_block` and the runner injects them VERBATIM — same contract as knowledge,
-    # same reason: the runner stays dumb, never fetches a plan, never re-derives one. The
-    # block carries its own '## The approved plan' heading, so it must not be re-wrapped.
-    # Absent field (ordinary ticket, older control plane, failed provenance check) -> ''
-    # -> byte-identical prompt to before.
-    plan_block = f'{plan}\n\n' if plan else ''
     # §7 screenshot rail: '' for non-envelope tickets and image-blind harnesses.
     marks_block = _mark_assets_mod.prompt_block(tid)
     marks_block = f'{marks_block}\n\n' if marks_block else ''
@@ -2204,10 +2195,6 @@ def _worker_prompt(
         f'{knowledge_block}'
         f'TICKET:\n{raw}\n\n'
         f'{marks_block}'
-        # AFTER the ticket, deliberately. The plan is why this ticket exists, not what to
-        # do — a human approved the TICKET as the scoped unit of work, and putting the whole
-        # plan above it would invite the worker to implement all of it.
-        f'{plan_block}'
         f'{domain_block}'
         f'{packs_block}'
         f'{context_pack}'
@@ -2415,7 +2402,6 @@ def _run_worker(
     creds: dict | None = None,
     effort: str | None = None,
     knowledge: str = '',
-    plan: str = '',
 ) -> WorkerResult:
     """Spawn a one-shot worker to implement a ticket. Returns WorkerResult.
 
@@ -2459,7 +2445,6 @@ def _run_worker(
         lessons=lessons,
         packs=packs,
         knowledge=knowledge,
-        plan=plan,
         self_commit=_catalog.dialect_for(model) not in _FILE_CREDENTIAL_DIALECTS,
     )
     env = {
@@ -2564,7 +2549,6 @@ def _retry_blocked_ticket(
     creds: dict | None = None,
     effort: str | None = None,
     knowledge: str = '',
-    plan: str = '',
 ) -> WorkerResult:
     """A BLOCKED from the implementer always means "no changes produced" — it's the only
     path to BLOCKED in _parse_worker_result. On a genuinely-doable ticket the multi-turn
@@ -2628,7 +2612,6 @@ def _retry_blocked_ticket(
         creds=creds,
         effort=effort,
         knowledge=knowledge,
-        plan=plan,
     )
     attempts.append(retry)
     if retry.status != 'BLOCKED' or retry.error_kind == 'infra':
@@ -2672,12 +2655,6 @@ def _retry_blocked_ticket(
 
     # All retries still BLOCKED — keep the ORIGINAL block note but report summed spend.
     return _merge_retry_metrics(result, attempts)
-
-
-def _sanitize(text: str) -> str:
-    """Cap git stderr for a user-facing note. Any secret is supplied via askpass, never the URL,
-    so it can't appear here — but keep it short and single-lined regardless."""
-    return ' '.join((text or '').split())[:300]
 
 
 def _lockfile_sig(proj_dir: str) -> str:
@@ -2837,45 +2814,6 @@ def _ensure_clone_deps() -> None:
             continue
 
 
-def _build_test_gate(wt_dir: str, shared_dir: str = '') -> tuple[bool, str]:
-    """Mandatory post-rebase gate (council: build/test green, acceptance_criteria advisory).
-    Runs `npm run build` if a build script exists; otherwise passes (nothing to check).
-    `shared_dir` is the runner's own installed checkout, borrowed (symlinked) for node_modules
-    when the stream's deps are unchanged — a fresh worktree has none, else the build tool
-    (vite/tsc/…) would resolve to nothing (`sh: vite: command not found`)."""
-    pkg = os.path.join(wt_dir, 'package.json')
-    if not os.path.exists(pkg):
-        return True, 'no build configured'
-    try:
-        with open(pkg) as f:
-            scripts = json.load(f).get('scripts') or {}
-    except (ValueError, OSError):
-        return True, 'unreadable package.json'
-    if 'build' not in scripts:
-        return True, 'no build script'
-    # A fresh worktree has no node_modules → the build tool wouldn't resolve. Provision deps
-    # first (symlink the shared install when deps match; isolated install when a stream added a
-    # package); SKIP if neither is possible — a missing environment must never wedge a sync/ship,
-    # only a genuine build error should.
-    if _provision_worktree_deps(wt_dir, shared_dir) == 'skip':
-        return True, 'node_modules unavailable (no shared install / offline) — build gate skipped'
-    try:
-        r = subprocess.run(
-            ['npm', 'run', 'build'], cwd=wt_dir, capture_output=True, text=True, timeout=600
-        )
-    except subprocess.TimeoutExpired:
-        return False, 'build timed out'
-    except FileNotFoundError:
-        # npm isn't on PATH (e.g. the packaged desktop runner inherited the stripped
-        # macOS GUI PATH). A missing build tool must never wedge a sync/ship — skip
-        # the gate instead of surfacing a cryptic FileNotFoundError as a merge note.
-        # NOTE: only "not found" skips. A present-but-broken npm (PermissionError,
-        # ENOEXEC, ...) is a real environment fault — let it propagate to the caller's
-        # failed-op handler rather than masquerading as a passed gate.
-        return True, 'npm not found on PATH — build gate skipped'
-    return r.returncode == 0, (r.stderr or r.stdout)[-500:]
-
-
 def _fix_attempt(
     ticket: dict,
     fails: list[str],
@@ -3029,7 +2967,6 @@ def _implement_batch(
     stream_name: str = '',
     claim_domain_tag: str = '',
     knowledge_block: str = '',
-    plan_block: str = '',
     lease_lost: threading.Event | None = None,
     commit_prefix: dict | None = None,
 ) -> BatchResult:
@@ -3041,12 +2978,7 @@ def _implement_batch(
     `knowledge_block` is the project's product intent, rendered server-side at claim by
     knowledge_core.render_knowledge (§2.4 injection surface 3 — the runner stays dumb and
     injects the string verbatim). Additive and defaulted: an older control plane sends
-    nothing and every prompt is byte-identical to before.
-
-    `plan_block` is the same arrangement for the plan a human approved at Build
-    (CHAT_MODES_V1_PLAN §7): rendered server-side at claim from the SNAPSHOT taken when the
-    tickets were created — never the plan's current bytes — so the worker can only ever see
-    what was actually blessed. '' for every ticket not built from a plan."""
+    nothing and every prompt is byte-identical to before."""
     worker_model = model_config['worker']
     review_model = model_config['review_model']
     # Per-slot reasoning effort off the harness (FB-19); the review-stage
@@ -3139,7 +3071,6 @@ def _implement_batch(
         tickets=tickets,
         job_for_ticket=job_for_ticket,
         knowledge_block=knowledge_block,
-        plan_block=plan_block,
         rulebook_export=rulebook_export,
         responsive_profile=responsive_profile,
         claim_domain_tag=claim_domain_tag,
@@ -3323,19 +3254,6 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
     if knowledge_block:
         print(
             f'[varic-runner] Product intent: {len(knowledge_block)} chars injected from the claim.',
-            flush=True,
-        )
-
-    # The approved plan (CHAT_MODES_V1_PLAN §7, slice 2). The control plane renders it at
-    # claim from the snapshot taken when Build was pressed and ships it BESIDE
-    # knowledge_block — additive at the PAYLOAD level, never a new field on the frozen
-    # ticket schemas, and never something the runner fetches. Absent/empty (an ordinary
-    # ticket, an older control plane, or a failed server-side provenance check) -> '' ->
-    # every worker prompt is byte-identical to before.
-    plan_block = data.get('plan_block') or ''
-    if plan_block:
-        print(
-            f'[varic-runner] Approved plan: {len(plan_block)} chars injected from the claim.',
             flush=True,
         )
 
@@ -3574,7 +3492,6 @@ def _run_cell(data: dict, token: str, base_url: str, headers: dict) -> None:
                 stream_name=stream_name,
                 claim_domain_tag=claim_domain_tag,
                 knowledge_block=knowledge_block,
-                plan_block=plan_block,
                 lease_lost=lease_lost,
                 commit_prefix=data.get('commit_prefix'),
             )
@@ -3800,8 +3717,8 @@ def cli() -> None:
     session.add_argument(
         '--lanes',
         type=_lanes,
-        default=_lanes(_runner_env('SESSION_LANES') or 'tickets,scan,merge'),
-        help='Comma list of tickets,scan,merge (default: all; env VARIC_SESSION_LANES).',
+        default=_lanes(_runner_env('SESSION_LANES') or 'tickets,scan'),
+        help='Comma list of tickets,scan (default: all; env VARIC_SESSION_LANES).',
     )
     session.add_argument(
         '--exit-when-idle',
@@ -3845,6 +3762,8 @@ def cli() -> None:
 # Delivery (push + PR) lifted out of _run_cell; reached through the seam for the same
 # single-identity reason as the rest.
 _attach_mod = _seam_module('attach')
+_attach_user_branch_worktree = _attach_mod._attach_user_branch_worktree
+_branch_checked_out = _attach_mod._branch_checked_out
 _report_mod = _seam_module('report')
 _delivery_mod = _seam_module('delivery')
 _mark_results_mod = _seam_module('mark_results')  # §4 outcome channel (plan EVIDENCE_THROUGH)
@@ -3911,26 +3830,6 @@ _lesson_distill_model = _lessons_mod._lesson_distill_model
 _slug = _lessons_mod._slug
 _ticket_path_hints = _lessons_mod._ticket_path_hints
 _ticket_tag_hints = _lessons_mod._ticket_tag_hints
-
-_mergecell_mod = _seam_module('mergecell')
-_cloud_ship_push = _mergecell_mod._cloud_ship_push
-_poll_and_dispatch_merge_op = _mergecell_mod._poll_and_dispatch_merge_op
-_post_merge_op_result = _mergecell_mod._post_merge_op_result
-_run_merge_op_cell = _mergecell_mod._run_merge_op_cell
-_ship_pull_request = _mergecell_mod._ship_pull_request
-
-_mergeops_mod = _seam_module('mergeops')
-MERGE_POLL_INTERVAL = _mergeops_mod.MERGE_POLL_INTERVAL
-_attach_user_branch_worktree = _mergeops_mod._attach_user_branch_worktree
-_branch_checked_out = _mergeops_mod._branch_checked_out
-_claude_resolve_file = _mergeops_mod._claude_resolve_file
-_git_ship_branch = _mergeops_mod._git_ship_branch
-_git_sync_branch = _mergeops_mod._git_sync_branch
-_managed_worktree_dir = _mergeops_mod._managed_worktree_dir
-_parse_claude_resolution = _mergeops_mod._parse_claude_resolution
-no_model_resolution = _mergeops_mod.no_model_resolution
-_resolve_default_target = _mergeops_mod._resolve_default_target
-
 
 _review_mod = _seam_module('review')
 PreMapHandoff = _review_mod.PreMapHandoff

@@ -23,6 +23,7 @@ from llm_core.providers.base import CompletionResult
 from .. import api  # noqa: F401  (the family head first: siblings import through it)
 from ..api import core_chat
 from ..factories import builtin_harness, give_anthropic, mkproject
+from ..harness import utility_call
 from ..models import DevToolsConversation, DevToolsHarness, DevToolsMessage, ProjectCredential
 from ..utility_llm import NO_AI, UNKNOWN_MODEL
 
@@ -77,11 +78,7 @@ class _Base(TestCase):
         return conv
 
     def extract(self, project, conv):
-        return self.client.post(
-            f'/api/devtools/chat/extract-ticket/?project_id={project.id}',
-            data=json.dumps({'conversation_id': str(conv.id)}),
-            content_type='application/json',
-        )
+        return utility_call.ask(project, conv.model, 1024)
 
     def consul(self, project, conv):
         res = self.client.post(

@@ -90,7 +90,7 @@ test('connected: "Ask anything", and a project to add or open; unread: today’s
 
 test('only the workspace’s own chat with nothing said gets it, and the composer drops its second connect', () => {
   const shell = read('shell.tsx')
-  assert.match(shell, /const start = isGeneral && isWorkspaceScope\(scope\) && conversationId === null && chatEmpty && !readOnly/)
+  assert.match(shell, /const start = isWorkspaceScope\(scope\) && conversationId === null && chatEmpty && !readOnly/)
   assert.match(shell, /ai=\{start \? aiState : 'unknown'\}/)
   assert.match(shell, /startPage=\{start && aiState === 'none'\}/)
   assert.match(read('Composer.tsx'), /\{!startPage && renderSendBlock\(/)

@@ -55,7 +55,6 @@ extend-exclude = [
                                      # formatting it here would report permanent false drift.
     "apps/desktop/build/**",         # bundled CPython + site-packages
     "**/fixtures/**",                # throwaway sample repos for the boot-box harness
-    "**/memory_bench_fixtures/**",
     ".claude/worktrees/**",          # a worktree is a COPY of the repo (same reason
                                      # eslint.config.js excludes it)
     "graphify-out/**",

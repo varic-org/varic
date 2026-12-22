@@ -42,8 +42,7 @@ logger = logging.getLogger('varic.devtools')
 # v2 (M7 Phase 5a): RunnerCredentialsOut gained auth_mode + oauth_token. The fields
 # are additive+defaulted (auth_mode defaults 'api_key'), so the cloud path is
 # byte-unchanged; the bump records that a subscription-auth shape now exists.
-# v3 (Streams): the runner-facing merge-op lifecycle (next-merge-op / merge-op-result,
-# MergeOpOut/MergeOpResult) + per-stream base_branch on the claim.
+# v3 (Streams): per-stream base_branch on the claim.
 #
 # THIS IS THE **CLOUD** COUNTER, and it is INDEPENDENT of the same-named constant in
 # orchestrator/schemas.py (the SHELL counter, currently 15). They version different
@@ -133,9 +132,6 @@ class NextJobOut(Schema):
     # runner stays dumb and never fetches knowledge itself. '' when the KB is empty.
     # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent).
     knowledge_block: str = ''
-    # §7: the plan a human APPROVED (Build), rendered at claim and injected verbatim beside
-    # knowledge_block; '' without a verified single plan. A PAYLOAD field, no bump.
-    plan_block: str = ''
     # FB-27/FB-30: the claimed lane's work branch is a ref the USER owns — attach the worktree
     # WITHOUT `-B` (which would rewind it), never rebase it, deliver by PR. Additive/defaulted,
     # but unlike the fields above this one is NOT safe to ignore, so the control plane never
@@ -307,20 +303,15 @@ from . import core_rulebook as api_core_rulebook  # noqa: E402, F401
 from . import core_runner as api_core_runner  # noqa: E402, F401
 from . import core_streams as api_core_streams  # noqa: E402, F401
 from . import core_tickets as api_core_tickets  # noqa: E402, F401
-from . import extract_prompts as api_extract_prompts  # noqa: E402, F401
 from . import runner_payload as api_runner_payload  # noqa: E402, F401
 from . import auth as api_auth  # noqa: E402, F401
-from . import tickets_batch as api_tickets_batch  # noqa: E402, F401
 from . import tickets as api_tickets  # noqa: E402, F401
 from . import streams as api_streams  # noqa: E402, F401
-from . import streams_adopt as api_streams_adopt  # noqa: E402, F401
 from . import delivery as api_delivery  # noqa: E402, F401
-from . import deliver_as as api_deliver_as  # noqa: E402, F401
 from . import projects as api_projects  # noqa: E402, F401
 from . import conversations as api_conversations  # noqa: E402, F401
 from . import workspaces as api_workspaces  # noqa: E402, F401
 from . import runner_claim as api_runner_claim  # noqa: E402, F401
-from . import runner_merge as api_runner_merge  # noqa: E402, F401
 from . import runner_jobs as api_runner_jobs  # noqa: E402, F401
 from . import varic_github as api_varic_github  # noqa: E402, F401
 from . import attachments as api_attachments  # noqa: E402, F401
@@ -334,12 +325,9 @@ from . import runner_host as api_runner_host  # noqa: E402, F401
 from . import provision as api_provision  # noqa: E402, F401
 from . import rulebook as api_rulebook  # noqa: E402, F401
 from . import setup_recipe as api_setup_recipe  # noqa: E402, F401
-from . import plans as api_plans  # noqa: E402, F401
 from . import runner_scan as api_runner_scan  # noqa: E402, F401
 from . import runner_lessons as api_runner_lessons  # noqa: E402, F401
 from . import runner_assets as api_runner_assets  # noqa: E402, F401
-from . import extract as api_extract  # noqa: E402, F401
-from . import extract_create as api_extract_create  # noqa: E402, F401
 from . import chat_messages as api_chat_messages  # noqa: E402, F401
 from . import consul as api_consul  # noqa: E402, F401
 from . import feedback as api_feedback  # noqa: E402, F401
@@ -389,18 +377,14 @@ from .attachments import _get_whisper_model, _whisper_lock, _whisper_model  # no
 from .auth import _email_bypass  # noqa: E402, F401
 from .chat_input import _ATTACHMENT_ERRORS, _DATA_URI_RE, _MAX_ATTACHMENTS  # noqa: E402, F401
 from .chat_input import _MAX_ATTACHMENT_BYTES, _MAX_TEXT_ATTACHMENT_CHARS  # noqa: E402, F401
-from .chat_input import _MAX_TOTAL_ATTACHMENT_BYTES, _artifacts_from_turn  # noqa: E402, F401
+from .chat_input import _MAX_TOTAL_ATTACHMENT_BYTES  # noqa: E402, F401
 from .chat_input import (  # noqa: E402, F401
     _dialect_for,
     _fold_attachment_blocks,
-    _plan_miss,
     _prepare_attachments,
     _retried_row,
 )
-from .chat_input import _resolve_stream_or_409  # noqa: E402, F401
-from .chat_modes import PLAN_MODE_INSTRUCTIONS, _MODE_TAILS  # noqa: E402, F401
-from .chat_modes import _append_mode_tail, _apply_plan_fold  # noqa: E402, F401
-from .chat_modes import _assert_chat_mode, _assert_chat_model  # noqa: E402, F401
+from .chat_modes import _assert_chat_model  # noqa: E402, F401
 from .chat_modes import (  # noqa: E402, F401
     _resolve_chat_model,
     agent_runtimes,
@@ -415,8 +399,6 @@ from .chat_tools import _RESULT_MARKERS, _TOOL_CALL_CAP  # noqa: E402, F401
 from .chat_tools import _chat_turn_ceiling_s, _chunk_text, _execute_tool  # noqa: E402, F401
 from .chat_tools import _round_deltas  # noqa: E402, F401
 from .chat_tools import _tool_status_text  # noqa: E402, F401
-from .core_chat import ANSWERS_FOLD_BLOCK, CHAT_MODES  # noqa: E402, F401
-from .core_chat import QUESTIONS_FOLD_HEADER, UNANSWERED_FOLD_NOTE  # noqa: E402, F401
 from .core_chat import _CHAT_SYSTEM_PROMPT_FALLBACK, _build_messages_list  # noqa: E402, F401
 from .core_credentials import _credential_status_out, _credentials_valid  # noqa: E402, F401
 from .core_credentials import _revalidate_credential, _run_gate_enforced  # noqa: E402, F401
@@ -441,15 +423,14 @@ from .core_rulebook import _rulebook_scan_status_label  # noqa: E402, F401
 from .core_runner import SCAN_MAX_ATTEMPTS, SCAN_MIN_RULES  # noqa: E402, F401
 from .core_runner import _maybe_enqueue_rulebook_scan, _runs_on_box  # noqa: E402, F401
 from .core_streams import CrossLaneHttpError, USER_BRANCH_CAP  # noqa: E402, F401
-from .core_streams import _STREAM_NEW_CHAT_DETAIL, _STREAM_READONLY_DETAIL  # noqa: E402, F401
-from .core_streams import _assert_conversation_writable  # noqa: E402, F401
+from .core_streams import _STREAM_NEW_CHAT_DETAIL  # noqa: E402, F401
 from .core_streams import _assert_prereqs_same_lane  # noqa: E402, F401
 from .core_streams import _branch_taken, _retire_branch  # noqa: E402, F401
 from .core_streams import _close_drained_sessions, _cross_lane_message  # noqa: E402, F401
 from .core_streams import _cross_lane_offenders, _lane_label  # noqa: E402, F401
 from .core_streams import _normalize_target_branch, _normalize_work_branch  # noqa: E402, F401
 from .core_streams import _resolve_stream, _runner_caps  # noqa: E402, F401
-from .core_streams import _stream_is_empty, _stream_to_out  # noqa: E402, F401
+from .core_streams import _stream_to_out  # noqa: E402, F401
 from .core_streams import MINTABLE_BRANCH_DETAIL, _varic_minted_here  # noqa: E402, F401
 from .core_streams import get_stream_or_404  # noqa: E402, F401
 from .core_tickets import _ARTIFACT_QUAL, _BLOCK_ARTIFACT, _BLOCK_FILE  # noqa: E402, F401
@@ -462,27 +443,19 @@ from .core_tickets import _WARN_BARE, _allocate_ticket_id  # noqa: E402, F401
 from .core_tickets import _create_ticket_with_unique_id  # noqa: E402, F401
 from .core_tickets import _latest_pr_urls, _notes_with_guardrail, _ticket_to_row  # noqa: E402, F401
 from .core_tickets import lint_ticket_spec  # noqa: E402, F401
-from .extract_prompts import EXTRACT_SINGLE_TICKET_PROMPT, PLAN_SOURCE_BLOCK  # noqa: E402, F401
-from .extract_prompts import TICKET_EXTRACTION_LIST_PROMPT  # noqa: E402, F401
-from .extract_prompts import TICKET_EXTRACTION_PROMPT  # noqa: E402, F401
-from .extract_prompts import _extraction_system_prompt, _knowledge_prompt_suffix  # noqa: E402, F401
-from .extract_prompts import _notes_with_spec_warnings, _prereq_candidates  # noqa: E402, F401
 from .feedback import FEEDBACK_LOGS_MAX_CHARS, VALID_FEEDBACK_STATUSES  # noqa: E402, F401
 from .feedback import VALID_FEEDBACK_TYPES  # noqa: E402, F401
 from .harnesses import AGENT_MODEL_PERSONAS, HARNESS_PROVIDER  # noqa: E402, F401
 from .harnesses import LISTED_BUILTIN_IDS, MODEL_CATALOG, RUNNABLE_RUNTIMES  # noqa: E402, F401
 from .harnesses import _MODEL_IDS  # noqa: E402, F401
 from .runner_jobs import _NOTE_MAX, _blocked_note  # noqa: E402, F401
-from .runner_payload import RUNNER_PLAN_BLOCK, _FILE_PATH_PATTERN  # noqa: E402, F401
+from .runner_payload import _FILE_PATH_PATTERN  # noqa: E402, F401
 from .runner_payload import _claimed_app_env, _claimed_audit_body  # noqa: E402, F401
-from .runner_payload import _claimed_plan_block  # noqa: E402, F401
 from .runner_payload import _claimed_pr_title  # noqa: E402, F401
 from .runner_payload import _claimed_stream_name, _rulebook_snapshot  # noqa: E402, F401
 from .runner_payload import _select_disjoint_file_subset  # noqa: E402, F401
 from .runner_payload import _ticket_target_files, _ticket_title  # noqa: E402, F401
 from .runner_scan import SCAN_CLAIM_LOCK_KEY, SCAN_LEASE_MINUTES  # noqa: E402, F401
-from .streams import _CHANGES_FILE_CAP, _PATCH_CHAR_CAP  # noqa: E402, F401
-from .streams import _stream_compare, _stream_compare_cache  # noqa: E402, F401
 from .tickets import _assert_run_allowed, _augment_notes, _path_warning  # noqa: E402, F401
 from .tickets import _repo_file_set, _repo_tree_cache  # noqa: E402, F401
 from .workspaces import PUBLIC_EMAIL_DOMAINS, RESERVED_SLUGS  # noqa: E402, F401

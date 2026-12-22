@@ -183,20 +183,6 @@ def refuse_unsayable(messages_list) -> None:
         raise HttpError(400, ATTACHMENT)
 
 
-def extractor(project, model: str):
-    """Ticket extraction's runner `(system, messages, max_tokens) -> text` on the
-    subscription, or None when this call is not the subscription's (`extract_vendor`)."""
-    if not serves(project, model):
-        return None
-
-    def run(system_prompt, messages_list, _max_tokens):
-        from llm_core.prompts import transcript
-
-        return complete(project, model, transcript.flatten(messages_list), system=system_prompt)[0]
-
-    return run
-
-
 def credential(project, workspace=None):
     """What a turn hands the CLI, or the sentence that says why it cannot start. With no
     project, the workspace's subscription (a workspace chat on this computer)."""
@@ -384,7 +370,6 @@ def run_rounds(
     outputs=None,
     effort='',
     slot,
-    review=None,
     measured=None,
     web=None,
 ):
@@ -402,8 +387,7 @@ def run_rounds(
     frames = _Frames()
 
     def execute(name, args):
-        kw = {'runtime': runtime, 'database': database, 'outputs': outputs, 'review': review,
-              'web': web}  # fmt: skip
+        kw = {'runtime': runtime, 'database': database, 'outputs': outputs, 'web': web}
         return api._execute_tool(name, args, reader=reader, **kw)
 
     def on_call(name, args):

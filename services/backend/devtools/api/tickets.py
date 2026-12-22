@@ -13,7 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_truth, conversation_access, local_box, ticket_stop
+from .. import api, branch_truth, local_box, ticket_stop
 from ..credresolve import github_token_for
 from ..models import DevToolsTicket, RunJob, RunSession
 from ..schemas import (
@@ -135,15 +135,6 @@ def create_ticket(request, form: NewTicketForm, project_id: int):
     # Streams: the manual board path stamps the active stream so the ticket lands on
     # that stream's board + runs on its branch. None / unknown ⇒ General.
     stream = api._resolve_stream(project, form.stream_id)
-    # F16: when NO stream was given explicitly but the ticket was created FROM a stream-scoped
-    # conversation, inherit that conversation's stream (parity with /tickets/batch/) so a
-    # chat-created single ticket never silently lands in General and runs classic.
-    if stream is None and form.stream_id is None and form.conversation_id:
-        _conv = conversation_access.source_conversation(project, form.conversation_id, request.user)
-        if _conv is not None:
-            # Shipped-stream guard: never inherit a CLOSED stream (dead lane) — block.
-            api._assert_conversation_writable(_conv)
-            stream = _conv.stream
     api._assert_prereqs_same_lane(project, form.prerequisites, stream.id if stream else None)
     if form.id is not None:
         # Caller supplied their own ID — validate and insert directly, no

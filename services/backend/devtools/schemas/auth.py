@@ -26,23 +26,6 @@ class UserOut(Schema):
     # read that destroys what it reads. Defaulted True so accounts that predate
     # verification (everyone made by hand in admin) are not nagged forever.
     email_verified: bool = True
-    # CHAT_MODES_V1_PLAN §2 — WHAT THIS DEPLOYMENT'S CHAT LOOP CAN ACTUALLY HONOR.
-    #
-    # `ChatRequest` is a plain ninja Schema, so a build that predates a mode DROPS the field
-    # instead of refusing it: the desktop forwards `{"mode": "plan"}`, this server ignores it,
-    # an ordinary turn runs, and the chip stays lit over an answer that was never planned. A
-    # desktop is OTA'd independently of the cloud it talks to, so "newer client, older server"
-    # is the normal state of the world for a day or two after every release, not an edge case.
-    #
-    # Advertising here closes it from the only side that CAN close it: the peer says what it
-    # supports and the caller refuses what is not on the list. An older deployment omits the
-    # field entirely — which is the honest answer "I have never heard of chat modes" — and
-    # the desktop refuses pre-stream rather than billing a turn that silently does nothing.
-    #
-    # `/me/` and not the project payload because a mode is a property of THIS DEPLOYMENT's
-    # chat loop (the CHAT_MODES constant), not of a project; and because the desktop already
-    # calls it, so nothing new appears in the request graph.
-    chat_modes: list[str] = []
     # WHETHER THIS DEPLOYMENT MAY SET A PROJECT UP AT ALL — the setup cage's kill-switch,
     # advertised where the create form can read it.
     #
@@ -52,7 +35,7 @@ class UserOut(Schema):
     # reason, with the reason written down — otherwise the create form grows its own hardcoded
     # copy, which is the second source of truth that keeps rotting elsewhere.
     #
-    # DEFAULTED FALSE, unlike `chat_modes`. Absence here means a deployment that predates this
+    # DEFAULTED FALSE. Absence here means a deployment that predates this
     # field, and the safe reading of "I have never heard of the setup cage" is "do not offer
     # it" — offering a capture a box cannot serve is the exact bug this closes.
     setup_cage: bool = False
