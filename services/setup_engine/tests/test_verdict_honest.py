@@ -55,8 +55,12 @@ class AppUrlTest(unittest.TestCase):
 class ExitedServiceTest(_Harness, unittest.TestCase):
     def test_a_backend_that_exited_with_an_error_makes_a_passing_check_partial(self):
         def script(s, prompt):
-            s.shell.call('run', {'argv': ['false'], 'background': True, 'name': 'backend'})
-            s.shell.call('write_file', {'path': 'ready.txt', 'content': 'up'})
+            if len(s.prompts) == 1:
+                s.shell.call('run', {'argv': ['false'], 'background': True, 'name': 'backend'})
+                # Dead before the verdict reads it, however slow the machine is.
+                s.shell._services['backend'].proc.wait()
+                s.shell.call('write_file', {'path': 'ready.txt', 'content': 'up'})
+            # The corrections change nothing: it stays dead, and the verdict stays partial.
             return _result([READY])
 
         conv = self._conv(script)
