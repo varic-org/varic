@@ -61,7 +61,7 @@ inside the same window (`apps/desktop/lib/cloudview.js`). Nothing crosses betwee
 
 **The non-negotiable invariant, quoted from [CONTRACT.md](CONTRACT.md):** the runner never
 branches on cloud-vs-local internally. It knows only a base URL and the `execution_mode`
-field that arrives on each claim. There is no `if local:` sprawl in `runner/main.py`. Nor
+field that arrives on each claim. There is no `if local:` sprawl in `services/runner/main.py`. Nor
 does it know which backend profile answered.
 
 ## 3. The map
@@ -151,7 +151,7 @@ so they are named by hand. Unit suites can be, so they are.
 A new engineer will hit these in week one. They are written down so nobody has to
 rediscover them, and none of them is a secret.
 
-- **Three files are still over the 500-line ceiling:** `runner/main.py` (4,222),
+- **Three files are still over the 500-line ceiling:** `services/runner/main.py` (4,222),
   `llm_core/harnesses/claude/agent_sdk.py` (732) and `infra/scripts/gate_audit.py` (504).
   They are grandfathered in `infra/scripts/file_size_baseline.txt` and **may only shrink**.
   Everything else is under the ceiling, and a new file over it fails.
@@ -165,7 +165,7 @@ rediscover them, and none of them is a secret.
   was only the part you could see. `agentbuilder`'s `integrations/` remains the pattern to
   copy — a manifest, a registry, and a contributor story written down.
 - **One file exists in three copies.** `model_catalog_gen.py` is byte-identical in
-  `backend/devtools`, `runner` and `llm_core/catalog`. It is generated
+  `services/backend/devtools`, `services/runner` and `services/llm_core/catalog`. It is generated
   (`infra/scripts/gen_model_catalog.py`) and drift-checked, so it is managed.
 - **The frontend has no component tests.** ~39k lines of React, zero. Browser coverage comes
   from preflight's Chromium journeys only.
@@ -176,11 +176,14 @@ rediscover them, and none of them is a secret.
 
 ## 8. Deployment
 
-- **Releases** run in GitHub Actions, in two lanes: `/uat-deploy` merges a version bump, then
-  `.github/workflows/release.yml` (`lane=uat`) gates main, builds the server images once, pins
-  them at get.varic.ai (staged), deploys uat and publishes the uat app; `/full-deploy`
-  (`lane=production`) promotes that same version — the same pinned images, the app built from its
-  tag — to production, then moves get.varic.ai's `latest`. From any machine, with each lane's
+- **Releases** run in GitHub Actions, in two lanes: `/uat-deploy` dispatches
+  `.github/workflows/release.yml` (`lane=uat`), which gates main, names the build
+  (`x.y.z-uat.N`, nothing committed), builds its server images, pins them at get.varic.ai
+  (staged), deploys uat and publishes the uat app. A version is released by one merged release
+  PR, the last commit of that version; uat builds that commit, its `v<x.y.z>` tag builds the
+  release images (`server-images.yml`), and `/full-deploy` (`lane=production`) promotes that
+  build — the release images, the app built from the build's tag — to production, then moves
+  get.varic.ai's `latest`. From any machine, with each lane's
   secrets in the GitHub environment named like it.
 - **Web** — the release's GHCR images, pinned by digest at get.varic.ai and run by the box's own
   `varic update --version <v>` (the self-host path, R684), reached through the root wrapper
