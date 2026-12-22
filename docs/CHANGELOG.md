@@ -16,6 +16,8 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 2.0.1 — 2026-12-22
+
 Pull requests opened as Varic, and GitHub set up once per workspace
 
 **Before you update a server:** to have pull requests opened as Varic, set `GITHUB_APP_ID`
