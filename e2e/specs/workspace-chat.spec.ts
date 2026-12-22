@@ -63,6 +63,42 @@ test.describe('Workspace chat', () => {
   )
 
   test(
+    "Opened from a project, the workspace chat lists only the workspace's chats, even when the project's list answers late",
+    { tag: ['@smoke'] },
+    async ({ chat }) => {
+      // A project's chat list that lands after the person moved on to the workspace chat must
+      // not replace the workspace's list, nor stop the workspace's latest chat from opening.
+      // The project's chats are the seeded "Pinned plan" and "Older idea".
+      const pg = chat.page
+      const workspace = `reply with pong [[stub:pong]] ${chat.unique('late')}`
+      await chat.connectMyModel('workspace')
+      await chat.workspaceChat()
+      await chat.send(workspace)
+      await chat.answers(1)
+
+      await pg.route(/\/api\/devtools\/conversations\//, async (route) => {
+        await new Promise((r) => setTimeout(r, 1_500))
+        await route.continue()
+      })
+      await chat.goto('/devtools?tab=chat')
+      const late = pg.waitForResponse((r) =>
+        /\/api\/devtools\/conversations\/(\?|$)/.test(r.url()),
+      )
+      await chat.rail('Workspace').click()
+      await pg
+        .getByRole('navigation', { name: 'Workspace' })
+        .getByRole('button', { name: 'AI Chat' })
+        .click()
+      await late
+      const side = pg.getByLabel('Chats in this workspace')
+      await expect(chat.chatRow(workspace)).toHaveAttribute('aria-current', 'page')
+      await expect(chat.transcript.getByText(workspace, { exact: true })).toBeVisible()
+      for (const project of ['Pinned plan', 'Older idea'])
+        await expect(side.getByText(project, { exact: true })).toHaveCount(0)
+    },
+  )
+
+  test(
     'With nothing connected a workspace chat opens on its start page and cannot send',
     { tag: ['@smoke'], annotation: caseId('CHAT-NO-PROVIDER-CONNECTED-001') },
     async ({ chat }) => {

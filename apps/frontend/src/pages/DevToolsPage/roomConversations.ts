@@ -30,6 +30,9 @@ function useRoomConversations(
   const listKey = scope === null ? null : `${scopeKey(scope)}:${roomStreamId ?? ''}`
   const [settledKey, setSettledKey] = useState<string | null>(null)
   const conversationsLoading = chatMounted && listKey !== null && settledKey !== listKey
+  // The list on screen is the current scope's: one that lands after the person moved on is dropped.
+  const listKeyRef = useRef(listKey)
+  listKeyRef.current = listKey
   const sortConversations = (list: ConversationSummary[]): ConversationSummary[] =>
     [...list].sort((a, b) => {
       if (a.pinned === b.pinned) return new Date(b.latest_activity).getTime() - new Date(a.latest_activity).getTime()
@@ -40,15 +43,17 @@ function useRoomConversations(
   // for that (it still holds the previous room's list until this resolves).
   const refreshConversations = useCallback(() => {
     if (scope === null || !chatMounted) return Promise.resolve<ConversationSummary[] | null>(null)
+    const key = `${scopeKey(scope)}:${roomStreamId ?? ''}`
     return devtoolsService.listConversations(scope, roomStreamId)
       .then(list => {
+        if (listKeyRef.current !== key) return null
         const sorted = sortConversations(list)
         setConversations(sorted)
         setConversationsFor(scope)
         return sorted
       })
       .catch((): ConversationSummary[] | null => null)
-      .finally(() => setSettledKey(`${scopeKey(scope)}:${roomStreamId ?? ''}`))
+      .finally(() => { if (listKeyRef.current === key) setSettledKey(key) })
   }, [scope, roomStreamId, chatMounted])
 
   const handlePinConversation = useCallback((id: string) => {
