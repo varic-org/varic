@@ -1,38 +1,45 @@
 ---
 status: live
-summary: What each release changed for people who run a server, use the desktop app or build on the code — one entry per version, newest first, written in the release's version-bump PR.
+summary: What each release changed for people who run a server, use the desktop app or build on the code — one entry per version, newest first, collected under Unreleased as changes merge and named in the release PR.
 ---
 
 # Changelog
 
 One version number covers the server, its worker boxes and the desktop app (`VERSION`;
 `GET /api/version/` answers it). The Chrome extension carries its own number and is listed only
-when it changed. Dates are the day the release reached the server. Entries are written in the
-same PR that bumps the version, under **Unreleased** until then.
+when it changed. A pull request that changes what people see adds its line under
+**Unreleased**. The release PR, the last commit of a version, moves that entry under the
+version's number and the day's date; it needs a summary line and at least one bullet.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sections: Added, Changed,
 Fixed, Removed, Security.
 
 ## Unreleased
 
-## 2.0.1 — 2026-12-21
+Pull requests opened as Varic, and GitHub set up once per workspace
 
-Pull requests opened as Varic, and Connect GitHub finishing in the desktop app
-
-**Before you update a server:** set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` for its
-GitHub App, or pull requests keep opening under the connected person's name.
+**Before you update a server:** to have pull requests opened as Varic, set `GITHUB_APP_ID`
+and `GITHUB_APP_PRIVATE_KEY` for its GitHub App in the server's settings, give the App the
+permissions Pull requests: write and Contents: read, and restart the server. Without any one
+of these, pull requests keep opening under the connected person's name.
 
 ### Added
 - Varic can open pull requests and comment as its GitHub App. Each one names who asked for
   the work. One switch in workspace settings turns this on for every project, and shows an
-  example of both choices.
+  example of both choices. While no project uses GitHub yet, the switch says so and links to
+  Connect GitHub.
 
 ### Changed
+- GitHub is set up once per workspace, in Integrations, with the GitHub App or a token. Projects
+  only pick a repository. Admins connect and disconnect it; members see its state. Setting it up
+  per project, and My GitHub, are gone. On update, a connection made for one project becomes its
+  workspace's, unless the workspace already has one.
 - Connect GitHub from the desktop app finishes in the app. The browser no longer asks you to
   sign in to Varic after GitHub. Older apps keep the sign-in step.
 - The project's Reviews setting is gone. Whose name is on pull requests is chosen once, in
   workspace settings.
 - Every Download Varic link goes to varic.ai/download. Installed apps get this without an update.
+- Dependencies are updated, among them Electron and Pillow.
 
 ### Fixed
 - Reviews and fix attempts are no longer stopped at 3 minutes on Gemini, OpenRouter or your
@@ -42,6 +49,10 @@ GitHub App, or pull requests keep opening under the connected person's name.
   not delivered, or waiting for the run to finish.
 - Create via AI works on OpenRouter and on typed model names.
 - Workers fetch branches with the project's GitHub token, not their own login.
+- A Mac update that cannot install in place says to drag the app to Applications before the app
+  closes. It closed and nothing reopened.
+- Workspace AI Chat no longer shows a project's chats after you switch to it from a project
+  whose chat list was still loading.
 
 ## 2.0.0 — 2026-12-20
 
