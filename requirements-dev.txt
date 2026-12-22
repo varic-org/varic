@@ -6,7 +6,7 @@
 # ruff is PINNED, and the pin is load-bearing: `ruff format` output changes between minor
 # versions, so an unpinned local ruff would reformat files a pinned CI then rejects. CI
 # installs this same file — bump in one place.
-ruff==0.17.7
+ruff==0.17.8
 # Django's `test --parallel` (test_gate.py's Postgres lane) pickles each failure back to the
 # parent; without tblib a failing test aborts the whole run instead of being reported.
 tblib==3.2.2

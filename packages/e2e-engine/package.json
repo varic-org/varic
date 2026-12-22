@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "tsx": "4.23.15"
+    "tsx": "4.23.16"
   },
   "peerDependencies": {
     "@playwright/test": "1.65.2"
