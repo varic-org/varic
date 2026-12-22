@@ -129,6 +129,7 @@ test('compareVersions orders uat build numbers, and a release above its own buil
   assert.equal(compareVersions('1.0.1-uat.7', '1.0.1-uat.6'), 1);
   assert.equal(compareVersions('1.0.1-uat.10', '1.0.1-uat.9'), 1);
   assert.equal(compareVersions('1.0.2-uat.1', '1.0.1-uat.9'), 1);
+  assert.equal(compareVersions('2.1.0-uat.1', '2.0.1-uat.7'), 1);
   assert.equal(compareVersions('1.0.1', '1.0.1-uat.9'), 1);
   assert.equal(compareVersions('1.0.1-uat.3', '1.0.1-uat.3'), 0);
   assert.equal(compareVersions('1.0.1+5', '1.0.1'), 0);

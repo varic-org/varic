@@ -128,11 +128,18 @@ class Install(base.Install):
             os.path.exists(os.path.join(self.root, 'opt', 'varic', 'releases', '0.3.0'))
         )
 
-    # ── uat builds: x.y.z-uat.N runs a bundle of x.y.z, in its own release directory ──
+    # ── uat builds: x.y.z-uat.N is its own release; its bundle and its directory say the build ──
     def uat_build(self, build, tag):
         self.have(build, tag=tag)
-        base = build.split('-uat.')[0]
-        return self.run_install(base, tag=tag, script=self.script(build, tag=tag))
+        return self.run_install(build, tag=tag, script=self.script(build, tag=tag))
+
+    def test_a_uat_build_refuses_a_bundle_that_names_only_its_version(self):
+        self.have('0.3.1-uat.1', tag='2')
+        r = self.run_install(
+            '0.3.1', '--trial', tag='2', script=self.script('0.3.1-uat.1', tag='2')
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('is version 0.3.1, not the pinned 0.3.1-uat.1', r.stderr)
 
     def test_a_uat_build_installs_as_its_own_release(self):
         self.installed()

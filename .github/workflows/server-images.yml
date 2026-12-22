@@ -80,6 +80,7 @@ jobs:
           fi
           { echo "version=$version"; echo "suffix="; } >> "$GITHUB_OUTPUT"
 
+
       # A hosted runner starts without emulators. The image is pinned by digest.
       - name: QEMU for linux/amd64
         if: runner.environment == 'github-hosted'

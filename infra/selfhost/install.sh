@@ -369,11 +369,10 @@ main() {
   cid="$(docker create "$REF_web")"
   docker cp "$cid:/opt/varic-release/." "$DIR.new/" || { docker rm "$cid" >/dev/null; die "$REF_web carries no release bundle (/opt/varic-release)"; }
   docker rm "$cid" >/dev/null
-  # A uat build (x.y.z-uat.N) runs a bundle of x.y.z; its directory and VERSION say the build,
-  # so `varic version`, the next update and a rollback tell one build from the next.
-  [ "$(tr -d '[:space:]' <"$DIR.new/VERSION")" = "${VARIC_VERSION%%-uat.*}" ] \
+  # The bundle names the release it is, a uat build (x.y.z-uat.N) included: `varic version`,
+  # the next update and a rollback tell one build from the next.
+  [ "$(tr -d '[:space:]' <"$DIR.new/VERSION")" = "$VARIC_VERSION" ] \
     || die "the web image's bundle is version $(cat "$DIR.new/VERSION"), not the pinned $VARIC_VERSION"
-  printf '%s\n' "$VARIC_VERSION" >"$DIR.new/VERSION"
   # Every `image:` → its resolved pin, build: blocks dropped, one fixed project name (volumes
   # keep their names across release directories). varic's own images are written
   # <repo>:${VARIC_VERSION:-local} in the compose file, the others <repo>:<tag>.
