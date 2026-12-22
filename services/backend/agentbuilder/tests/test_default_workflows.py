@@ -1,18 +1,16 @@
 """Predefined system workflows auto-materialize (Active, non-deletable) in EVERY project on
-list view, with no backfill. "varic in Slack" is DEPRECATED (2026-12-11, superseded by the Slack
-helper agent): never materialized, never listed, never fired — even a row an older build left."""
+list view, with no backfill."""
 
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client, SimpleTestCase, TestCase
+from django.test import Client, TestCase
 
 from ..default_workflows import (
     DEBUG_LANE_KEY,
     FIX_PR_COMMENTS_KEY,
     POINTER_KEY,
     PR_REVIEW_KEY,
-    SLACK_MENTION_KEY,
     ensure_default_workflows,
 )
 from ..fixtures import project_for
@@ -29,14 +27,11 @@ class EnsureDefaultsTests(TestCase):
         self.project = project_for(self.user, name='p')
 
     def test_all_defaults_materialize_without_any_connection(self):
-        # Every default ships in every project, ungated. The deprecated Slack seed is not one.
+        # Every default ships in every project, ungated.
         defaults = ensure_default_workflows(self.project)
         self.assertEqual(
             [d.seed_key for d in defaults],
             [PR_REVIEW_KEY, FIX_PR_COMMENTS_KEY, POINTER_KEY, DEBUG_LANE_KEY],
-        )
-        self.assertFalse(
-            WorkflowDefinition.objects.filter(project=self.project, seed_key=SLACK_MENTION_KEY)
         )
         for d in defaults:
             self.assertEqual(d.kind, WorkflowDefinition.Kind.DEFAULT)
@@ -103,75 +98,23 @@ class EnsureDefaultsTests(TestCase):
         lens = next(n for n in d.nodes if n['id'] == 'correctness')
         self.assertEqual(json.loads(lens['config']['cfg']['skills']), ['99'])
 
-    def test_slack_agents_are_not_seeded_with_the_review_rubric(self):
-        """Seeding fills ANY agent node whose selection is empty, and the Slack workflow's
-        two agent nodes declare no `skills` key at all — so `cfg.get('skills')` is None and
-        they matched. An agent answering a question in a thread was carrying the whole
-        PR-review rubric (report file:line, a failure scenario, quoted evidence, a
-        severity) in its system prompt. The rubric belongs to the review template only."""
+    def test_a_step_outside_the_review_is_not_seeded_with_a_review_rubric(self):
+        """Seeding fills a skill only where the template asked for one: the debugging step
+        carries its own contract and never a PR-review rubric."""
         import json
 
-        Connection.objects.create(
-            workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
-        )
-        defaults = ensure_default_workflows(self.project, include_deprecated=True)
-        slack = next(d for d in defaults if d.seed_key == SLACK_MENTION_KEY)
-
-        agents = [n for n in slack.nodes if n['type'] == 'agent']
-        self.assertEqual(
-            {n['id'] for n in agents},
-            # `dar_investigate` joined the two answer steps when the debug lane stopped
-            # dead-ending — under that name because the lane is a STAMP of the standalone
-            # default and carries the ids the transform produces. It matters MORE to this
-            # test than the two answer steps do, not less: it is the one agent step in the
-            # graph that reads code, so a PR-review rubric leaking into its brief would
-            # tell a debugging step to report severities and file:line findings about a
-            # diff it was never given. (It has a rubric of its own — `Postmortem` — which
-            # is why the assertion below is per-step rather than "no agent has skills".)
-            {'respond', 'summarize', 'dar_investigate'},
-            'the Slack graph should still have exactly its three agent steps',
-        )
-        # `respond` carries one of its own now — "Answer in a thread", the two-register
-        # contract that lets ONE call write the plain reply and the technical half behind
-        # the button. So the assertion is what it always meant rather than "no skills": no
-        # step in this graph is handed a REVIEW rubric.
+        defaults = ensure_default_workflows(self.project)
+        debug = next(d for d in defaults if d.seed_key == DEBUG_LANE_KEY)
+        agents = [n for n in debug.nodes if n['type'] == 'agent']
+        self.assertEqual({n['id'] for n in agents}, {'investigate'})
         review_rubrics = set(
             skills_for(self.project)
-            .filter(
-                name__in=['PR Review', 'Security Review', 'Code Structure Review'],
-            )
+            .filter(name__in=['PR Review', 'Security Review', 'Code Structure Review'])
             .values_list('id', flat=True)
         )
-        own = {'dar_investigate': 'Postmortem', 'respond': 'Answer in a thread'}
-        for n in agents:
-            selected = json.loads(n['config']['cfg'].get('skills') or '[]')
-            self.assertFalse(
-                review_rubrics & set(selected),
-                f'the {n["id"]!r} step was seeded a review rubric — a thread is not a diff',
-            )
-            if n['id'] not in own:
-                self.assertEqual(
-                    selected,
-                    [],
-                    f'the {n["id"]!r} step was seeded skills {selected} it never asked for',
-                )
-                continue
-            self.assertEqual(
-                [Skill.objects.get(id=s).name for s in selected],
-                [own[n['id']]],
-                f'the {n["id"]!r} step lost its own output contract',
-            )
-
-    def test_connecting_slack_does_not_bring_the_deprecated_seed_back(self):
-        # Slack is the helper agent's now; a connection adds no workflow.
-        Connection.objects.create(
-            workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
-        )
-        defaults = ensure_default_workflows(self.project)
-        self.assertEqual(
-            [d.seed_key for d in defaults],
-            [PR_REVIEW_KEY, FIX_PR_COMMENTS_KEY, POINTER_KEY, DEBUG_LANE_KEY],
-        )
+        selected = json.loads(agents[0]['config']['cfg'].get('skills') or '[]')
+        self.assertFalse(review_rubrics & set(selected))
+        self.assertEqual([Skill.objects.get(id=s).name for s in selected], ['Postmortem'])
 
     def test_idempotent_one_row(self):
         ensure_default_workflows(self.project)
@@ -230,15 +173,6 @@ class ListMaterializesTests(TestCase):
             self.assertFalse(r['deletable'])
             self.assertTrue(r['is_active'])
 
-    def test_a_slack_row_an_older_build_left_is_hidden(self):
-        Connection.objects.create(
-            workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
-        )
-        ensure_default_workflows(self.project, include_deprecated=True)  # the older build
-        rows = self.client.get(f'{BASE}/definitions/?project_id={self.project.id}').json()
-        self.assertNotIn('varic in Slack', [r['name'] for r in rows])
-        self.assertEqual(len([r for r in rows if r.get('kind') == 'default']), 4)
-
 
 class AnthropicKeyFallbackTests(TestCase):
     """Workflow LLM nodes spend the project's own key and nothing else: a key in this
@@ -268,72 +202,3 @@ class AnthropicKeyFallbackTests(TestCase):
         with patch.dict('os.environ', {}, clear=False):
             os.environ.pop('ANTHROPIC_API_KEY', None)
             self.assertIsNone(_anthropic_key(self.project))
-
-
-class SlackGraphFailurePathTests(SimpleTestCase):
-    """The fix/build lane never ends in silence: launch_run has on_failure=continue
-    and a 'failure' edge back to the reply node, so a run that can't START still
-    posts to the thread."""
-
-    def test_fix_node_routes_failure_to_reply(self):
-        from ..default_workflows import _SLACK_EDGES, _SLACK_NODES
-
-        fix = next(n for n in _SLACK_NODES if n['id'] == 'fix')
-        self.assertEqual(fix['config']['cfg'].get('on_failure'), 'continue')
-        fail_edges = [
-            e for e in _SLACK_EDGES if e['source'] == 'fix' and e.get('branch') == 'failure'
-        ]
-        self.assertEqual(len(fail_edges), 1)
-        self.assertEqual(fail_edges[0]['target'], 'fixreply')
-
-
-class MentionAutoMaterializesTests(TestCase):
-    def setUp(self):
-        User = get_user_model()
-        self.user = User.objects.create_user(username='dev', password='pw')
-        self.project = project_for(self.user, name='p')
-        conn = Connection.objects.create(
-            workspace=self.project.workspace,
-            owner=self.user,
-            integration='slack',
-            name='ws',
-            public_config={'team_id': 'T1'},
-        )  # web-form string
-        conn.secret_config = {'bot_token': 'xoxb-1'}
-        conn.save()
-
-    def test_a_mention_never_materializes_or_fires_the_deprecated_seed(self):
-        from ..tasks import process_slack_mention
-
-        self.assertEqual(WorkflowDefinition.objects.filter(project=self.project).count(), 0)
-        event = {
-            'team_id': 'T1',
-            'channel': 'C1',
-            'ts': '9',
-            'user': 'U1',
-            'text': '@varic fix it',
-            'event_id': 'E1',
-        }
-        with (
-            patch('agentbuilder.slack.SlackClient') as C,
-            patch('agentbuilder.tasks.run_workflow_task') as run,
-        ):
-            C.return_value.replies.return_value = []
-            out = process_slack_mention(event)
-        self.assertEqual(out, 'fired none')
-        self.assertFalse(
-            WorkflowDefinition.objects.filter(project=self.project, seed_key=SLACK_MENTION_KEY)
-        )
-        run.delay.assert_not_called()
-
-    def test_a_slack_row_an_older_build_left_never_fires(self):
-        from ..tasks import process_slack_mention
-
-        ensure_default_workflows(self.project, include_deprecated=True)
-        event = {'team_id': 'T1', 'channel': 'C1', 'ts': '9', 'user': 'U1', 'text': '@varic hi'}
-        with (
-            patch('agentbuilder.slack.SlackClient') as C,
-            patch('agentbuilder.tasks.run_workflow_task'),
-        ):
-            C.return_value.replies.return_value = []
-            self.assertEqual(process_slack_mention(event), 'fired none')

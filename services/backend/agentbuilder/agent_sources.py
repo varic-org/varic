@@ -22,8 +22,8 @@ ABSENT READS OFF; EVERY SHIPPED SEED SAYS ON (OWNED_MCP_CLIENT_PLAN D3). This pa
 used to say "default off, and that is load-bearing: `respond` and `summarize` must not
 begin reaching a customer's database because this shipped". That reasoning was overridden
 knowingly: every `type: 'agent'` node in every shipped
-seed, on both planes, carries `use_project_sources: 'true'`, so every Slack mention MAY
-query the connected servers — a handshake and a `tools/list` per source per mention, and up
+seed, on both planes, carries `use_project_sources: 'true'`, so every run MAY
+query the connected servers — a handshake and a `tools/list` per source per run, and up
 to the call cap on a question that needed none of them. The accepted consequence shows up in
 the reported budget. A human turns a step off on the node; an absent key still reads off,
 so a node written by hand before the switch existed is unchanged.

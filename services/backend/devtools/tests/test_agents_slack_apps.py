@@ -35,9 +35,9 @@ class AppCase(SlackCase):
         self.conn.save()
         self.slack.auth_test.return_value = {'bot_id': 'BVARIC', 'user_id': 'UBOT'}
 
-    def posted(self, event, workflow=True, api_app_id='AVARIC'):
+    def posted(self, event, api_app_id='AVARIC'):
         """`event` as Slack sends it to Varic's app, then the inbox's worker."""
-        ingest_event({'team_id': 'T1', 'api_app_id': api_app_id, 'event': event}, workflow=workflow)
+        ingest_event({'team_id': 'T1', 'api_app_id': api_app_id, 'event': event})
         with self.captureOnCommitCallbacks(execute=True):
             agents_inbox.drain()
 
@@ -52,7 +52,7 @@ class StartTests(AppCase):
     def test_every_alert_app_starts_a_watch_and_is_named(self):
         self.trigger('watch', prompt='anything broken')
         for n, (name, event) in enumerate(posts.ALL.items(), 1):
-            self.posted({**event, 'ts': f'{n}.0'}, workflow=bool(n % 2))
+            self.posted({**event, 'ts': f'{n}.0'})
             said = addressed()[-1]
             self.assertEqual(len(addressed()), n, name)
             self.assertTrue(
@@ -86,16 +86,14 @@ class StartTests(AppCase):
         self.posted(posts.SENTRY)
         self.nothing_started('No agent takes this message.')
 
-    def test_naming_the_bot_starts_a_mention_once_and_never_the_workflow(self):
+    def test_naming_the_bot_starts_a_mention_once(self):
         self.trigger('mention')
         event = {**posts.WEBHOOK, 'text': '<@UBOT> triage this'}
-        with mock.patch('agentbuilder.tasks.process_slack_mention') as workflow:
-            self.posted(event)
-            self.posted({**event, 'type': 'app_mention'})
-            self.assertEqual(len(addressed()), 1)
-            self.assertIn('> triage this', addressed()[0].text)
-            self.posted({**event, 'type': 'app_mention', 'channel': 'CNONE', 'ts': '12.0'})
-        workflow.assert_not_called()
+        self.posted(event)
+        self.posted({**event, 'type': 'app_mention'})
+        self.assertEqual(len(addressed()), 1)
+        self.assertIn('> triage this', addressed()[0].text)
+        self.posted({**event, 'type': 'app_mention', 'channel': 'CNONE', 'ts': '12.0'})
         self.assertEqual(AgentEvent.objects.latest('id').status, Status.DROPPED)
 
     def test_naming_the_bot_where_only_a_match_listens_starts_the_match(self):

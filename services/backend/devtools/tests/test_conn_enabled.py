@@ -133,26 +133,11 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
     those rows STRAIGHT out of the table by project or by id. A user who switched Slack off and
     then watched a run post to their channel would be right to call the switch decorative.
 
-    Five lookups spend a secret without going through `resolve`; four of them are distinct
-    enough to pin, and the fifth (the Slack REPLY node) is the same queryset as
-    `_run_slack_connection` one method away.
+    The lookups that spend a secret without going through `resolve` are pinned here.
     """
 
-    def test_the_run_slack_connection_helper_skips_a_turned_off_row(self):
-        from agentbuilder.tasks_slack import _run_slack_connection
-
-        slack = self._team_conn(integration='slack', name='acme', secrets={'bot_token': 'xoxb-x'})
-        run = Mock()
-        run.project = self.project
-        self.assertIsNotNone(_run_slack_connection(run))
-        self._toggle(slack, False)
-        self.assertIsNone(
-            _run_slack_connection(run),
-            'an approval reply would still be posted with a turned-off Slack token',
-        )
-
     def test_the_mention_router_ignores_a_turned_off_workspace(self):
-        from agentbuilder.tasks_slack import _resolve_slack_connection
+        from agentbuilder.slack_team import connection_for
 
         slack = self._team_conn(
             integration='slack',
@@ -160,11 +145,11 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
             secrets={'bot_token': 'xoxb-x'},
             public={'team_id': 'T01'},
         )
-        self.assertIsNotNone(_resolve_slack_connection('T01', 'C1'))
+        self.assertIsNotNone(connection_for('T01'))
         self._toggle(slack, False)
         self.assertIsNone(
-            _resolve_slack_connection('T01', 'C1'),
-            'an @mention would still start a run on a turned-off workspace',
+            connection_for('T01'),
+            'an @mention would still reach an agent on a turned-off workspace',
         )
 
     def test_a_query_node_naming_a_turned_off_database_REFUSES_by_name(self):

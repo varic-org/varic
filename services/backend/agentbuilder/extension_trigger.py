@@ -1,6 +1,6 @@
 """Firing the "Varic Pointer" workflow when the extension accepts a Build.
 
-The seam is the same one Slack uses (`tasks.process_slack_mention`): materialize the
+The seam: materialize the
 project's defaults so a trigger fires even if nobody has opened the Workflows list yet,
 then fire every ACTIVE definition whose trigger key matches. There is no trigger enum and
 no allowlist — `_trigger_key` reads a free string out of the node's JSON config — so this
@@ -20,8 +20,7 @@ from core import background
 
 logger = logging.getLogger('varic.agentbuilder')
 
-#: Marks the payload as coming from the extension, matching the `via` discriminator
-#: convention the Slack lane uses (`tasks_slack.py` early-returns on a foreign `via`).
+#: Marks the payload as coming from the extension.
 VIA = 'extension_build'
 
 

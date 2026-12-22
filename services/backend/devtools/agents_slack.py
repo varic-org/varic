@@ -146,42 +146,34 @@ def _name(conn, uid, names) -> str:
 
 def resolve(event) -> inbox.Addressed:
     """The inbox's Slack resolver: which agent a message is for, which chat (its thread), and
-    what it tells the agent. A mention no agent takes, from the hosted webhook, goes on to the
-    Slack workflow once the drop has committed."""
-    from agentbuilder.tasks_slack import _resolve_slack_connection
+    what it tells the agent."""
+    from agentbuilder.slack_team import connection_for
 
-    body = {k: v for k, v in event.payload.items() if k not in ('kind', 'otherwise')}
-    then = None
-    if event.payload.get('otherwise') == 'workflow':
-        from agentbuilder.tasks import process_slack_mention
-
-        then = lambda: process_slack_mention(body)  # noqa: E731
-    conn = _resolve_slack_connection(body.get('team_id'), body.get('channel'))
+    body = {k: v for k, v in event.payload.items() if k != 'kind'}
+    conn = connection_for(body.get('team_id'))
     if conn is None:
-        raise inbox.Drop('No Slack connection here takes it.', then)
+        raise inbox.Drop('No Slack connection here takes it.')
     if body.get('app'):
         agents_slack_apps.check(conn, body['app'])
         named = agents_slack_apps.names_bot(conn, body)
         to = (named and on_mention(conn, body)) or on_message(conn, body)
     else:
         mention = event.payload.get('kind') == 'mention'
-        to = on_mention(conn, body, bool(then)) if mention else on_message(conn, body)
+        to = on_mention(conn, body) if mention else on_message(conn, body)
     if to is None:
-        raise inbox.Drop('No agent takes this message.', then)
+        raise inbox.Drop('No agent takes this message.')
     return to
 
 
-def on_mention(conn, event, workflow=False) -> inbox.Addressed | None:
-    """An @mention: the agent whose trigger owns the channel, or whose thread it is; else, unless a
-    Slack workflow takes it (`workflow`: this door has that lane), one listening to the channel."""
-    from agentbuilder.tasks_slack import mention_workflows
-
+def on_mention(conn, event) -> inbox.Addressed | None:
+    """An @mention: the agent whose trigger owns the channel, or whose thread it is; else one
+    listening to the channel."""
     event = {**event, 'text': plain(event.get('text'))}
     found = _triggers(conn, event.get('channel') or '', ['mention', 'router'])
     if to := _to_thread_agent(conn, event, found):
         return to
     person = not event.get('app') and not event.get('dm')
-    if not found and person and not (workflow and mention_workflows(project_for(conn))):
+    if not found and person:
         found = _triggers(conn, event.get('channel') or '', ['watch', 'match'])
     if not found:
         return None

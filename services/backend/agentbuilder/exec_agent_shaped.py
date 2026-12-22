@@ -158,8 +158,7 @@ def _shaped(
                 'agent': True,
                 'shaped': True,
                 # `diagnosis` and `answer` join the two original text keys: the debug
-                # lane's steps bind `{{ investigate.output }}` and the Slack answerer's
-                # reply binds the predecessor's text, and a shaped step whose text lives
+                # lane's steps bind `{{ investigate.output }}`, and a shaped step whose text lives
                 # under a name this list does not know renders those bindings blank.
                 'output': next((got[k] for k in TEXT_KEYS if str(got.get(k) or '').strip()), ''),
             }

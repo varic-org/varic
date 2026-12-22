@@ -294,7 +294,7 @@ class ResolveAmbiguityTests(TestCase):
     def test_ambiguous_team_id_refuses(self):
         from django.contrib.auth import get_user_model
 
-        from ..tasks import _resolve_slack_connection
+        from ..slack_team import connection_for
 
         for name in ('a', 'b'):  # two workspaces' rows both claim team T9
             u = get_user_model().objects.create_user(username=f'u{name}', password='pw')
@@ -306,24 +306,24 @@ class ResolveAmbiguityTests(TestCase):
                 name=name,
                 public_config={'team_id': 'T9'},
             )
-        self.assertIsNone(_resolve_slack_connection('T9', 'C1'))
+        self.assertIsNone(connection_for('T9'))
 
     def test_a_row_bound_to_a_project_neither_wins_nor_blocks_the_match(self):
         """No project rung (agentbuilder 0023): a row with `project` set never acts, so it
         neither makes the workspace's row for the team look ambiguous nor answers alone."""
         from django.contrib.auth import get_user_model
 
-        from ..tasks import _resolve_slack_connection
+        from ..slack_team import connection_for
 
         u = get_user_model().objects.create_user(username='u2', password='pw')
         p = project_for(u, name='p')
         Connection.objects.create(project=p, owner=u, integration='slack', name='old',
                                   public_config={'team_id': 'T9'})  # fmt: skip
-        self.assertIsNone(_resolve_slack_connection('T9', 'C1'))
-        self.assertIsNone(_resolve_slack_connection(None, 'C1'))
+        self.assertIsNone(connection_for('T9'))
+        self.assertIsNone(connection_for(None))
         keep = Connection.objects.create(workspace=p.workspace, owner=u, integration='slack',
                                          name='new', public_config={'team_id': 'T9'})  # fmt: skip
-        self.assertEqual(_resolve_slack_connection('T9', 'C1'), keep)
+        self.assertEqual(connection_for('T9'), keep)
 
 
 class TheVendorsAnswerIsRecorded(TestCase):

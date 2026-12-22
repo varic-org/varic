@@ -210,9 +210,7 @@ class AgentExec:
 
         data = rb._summarize(inp, limit=14000)  # room for a PR diff
         images = ctx.config.get('images')
-        images = (
-            images[:4] if isinstance(images, list) else None
-        )  # vision blocks (e.g. Slack screenshots)
+        images = images[:4] if isinstance(images, list) else None  # vision blocks
         # A skill that declares a shape gets it ENFORCED, not hoped for: the contract goes
         # in the prompt and the reply is parsed, with ONE retry. Without this a skill could
         # say it returns `groups[]` and hand back a paragraph, and the step after it would
@@ -332,8 +330,8 @@ class AgentExec:
             # failure is quietly turned into a success.
             raise rb.NodeFailure(str(exc), kind='agent') from exc
         except Exception as exc:
-            # NARROWER THAN THE REVIEW BRANCH ON PURPOSE. The Slack lane's `respond` and
-            # `summarize` are free-form agent nodes, and an UNRECOGNISED error here is far
+            # NARROWER THAN THE REVIEW BRANCH ON PURPOSE. A free-form agent node's
+            # UNRECOGNISED error is far
             # more likely to be transient than actionable, so this one keeps degrading —
             # but says so in `outputs`, not only in the trace, and now publishes the
             # `output` the steps after it bind.
@@ -354,8 +352,7 @@ class AgentExec:
         final text lands in `output`
         exactly as the anthropic path's does. A VendorRefused fails the node with its
         sentence (B5/R251 — the rule exec_classify._vendor_run follows); any other error
-        keeps the free-form path's degrade-and-say-so contract (the Slack lane's
-        no-silence rule)."""
+        keeps the free-form path's degrade-and-say-so contract."""
         data = rb._summarize(inp, limit=14000)
         if ctx.config.get('images'):
             # The vendor HTTP path carries text and tools only. Dropping a declared

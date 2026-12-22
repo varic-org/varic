@@ -23,7 +23,6 @@ class Command(BaseCommand):
         if opts['healthy']:
             raise SystemExit(0 if agents_socket.healthy() else 1)
         if opts['once']:
-            agents_socket.WORKFLOW = True
             agents_socket.ensure_all()
             agents_socket.beat()
             return

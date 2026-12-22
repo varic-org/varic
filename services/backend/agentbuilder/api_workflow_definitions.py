@@ -72,14 +72,11 @@ def create_definition(request, data: WorkflowDefIn):
 @router.get('/definitions/', response=list[WorkflowDefRow])
 def list_definitions(request, project_id: int):
     project = aw._get_project(request, project_id)
-    # Predefined system workflows materialize on first view, ungated. A DEPRECATED seed an
-    # older build materialized ("varic in Slack") is hidden — Slack is the helper agent's.
-    from .default_workflows import ensure_default_workflows, is_deprecated_seed
+    # Predefined system workflows materialize on first view, ungated.
+    from .default_workflows import ensure_default_workflows
 
     ensure_default_workflows(project)
-    defs = [
-        d for d in WorkflowDefinition.objects.filter(project=project) if not is_deprecated_seed(d)
-    ]
+    defs = list(WorkflowDefinition.objects.filter(project=project))
     # Latest run per definition, one query: order by (definition, -created_at) and keep
     # the first row seen for each definition_id. node_runs are prefetched for the summary.
     # The same single pass collects each definition's last ≤8 statuses (newest-first
@@ -137,7 +134,7 @@ def delete_definition(request, def_id: int):
     ).first()
     if not d:
         raise HttpError(404, 'Workflow not found')
-    # Default (system-seeded) workflows — e.g. the Slack '@varic …' handler — are
+    # Default (system-seeded) workflows are
     # protected: the UI hides delete for them, and this is the server-side backstop.
     if not d.deletable:
         raise HttpError(403, 'This is a default workflow and cannot be deleted.')

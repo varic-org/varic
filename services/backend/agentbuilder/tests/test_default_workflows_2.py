@@ -15,21 +15,15 @@ from django.test import TestCase
 from .. import default_workflows
 from ..default_workflows import (
     _LENSES,
+    DEBUG_LANE_KEY,
     DEFAULT_WORKFLOWS,
-    DEPRECATED_WORKFLOWS,
-    SLACK_MENTION_KEY,
+    PR_REVIEW_KEY,
     _nodes_for_seed,
     ensure_default_workflows,
 )
 from ..fixtures import project_for
 from ..models import WorkflowDefinition
-from ..seed_legacy import _RESPOND_V5, LEGACY_AGENT_CFGS
-
-# NAMED, not `LEGACY_EDGES[...][0]`. These cases are specifically about the row that
-# predates the ack, and indexing the newest pin silently retargeted every one of them
-# the day a newer generation was added in front of it — they went on passing against the
-# wrong shape until the assertions happened to disagree.
-from ..slack_seed import _RESPOND_INSTRUCTIONS
+from ..seed_legacy import LEGACY_AGENT_CFGS
 
 
 def _without_switch(node):
@@ -44,7 +38,7 @@ def _cfg(d, node_id):
 
 
 def _seeded(project, seed_key):
-    tpl = next(t for t in DEFAULT_WORKFLOWS + DEPRECATED_WORKFLOWS if t['seed_key'] == seed_key)
+    tpl = next(t for t in DEFAULT_WORKFLOWS if t['seed_key'] == seed_key)
     return {n['id']: n for n in _nodes_for_seed(tpl['nodes'], project)}
 
 
@@ -65,7 +59,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         User = get_user_model()
         self.user = User.objects.create_user(username='dev', password='pw')
         self.project = project_for(self.user, name='p')
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
 
     def _old_row(self, seed_key, legacy=None, customized=False):
         """The row as an OLD seed materialized it: every agent node switch-less, and the
@@ -104,7 +98,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
                         self.assertNotEqual(
                             _cfg(d, nid), _seeded(self.project, seed_key)[nid]['config']['cfg']
                         )
-                        ensure_default_workflows(self.project, include_deprecated=True)
+                        ensure_default_workflows(self.project)
                         d.refresh_from_db()
                         want = _seeded(self.project, seed_key)[nid]['config']
                         self.assertEqual(_cfg(d, nid), want['cfg'])
@@ -125,85 +119,31 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
         d.save(update_fields=['nodes', 'customized'])
         return d
 
-    def test_the_hybrid_a_TOOLS_ONLY_RELEASE_left_behind_still_upgrades(self):
-        """THE TRAP'S THIRD BITE IN ONE DAY, and the one the pin list did not describe.
-        #705 changed `tools` and nothing else, recognised every `respond` row through the
-        DERIVED `tools_before` baseline, and rewrote each one WHOLE to the template of that
-        moment — so the fleet holds today's tool list beside the brief that shipped with it.
-        That pairing is a shape NO RELEASE EVER SHIPPED, so pinning "every cfg a seed has
-        shipped as" misses it, and this PR's brief change matched neither the current
-        template nor any pin. Frozen.
-
-        WHY THERE IS A PIN HERE AND NOT GENERAL MACHINERY, since the obvious reflex is to
-        expand every legacy variant the way `_without_additive` expands the current one:
-
-        1. THAT EXPANSION RUNS THE WRONG WAY. `_without_additive` and `tools_before` only
-           NARROW — they derive what a cfg looked like BEFORE a key or a tool id existed.
-           The row here needs the pin WIDENED, with `list_files` added. Applying the
-           existing machinery to the pins matches nothing at all.
-        2. THE WIDENING VERSION WOULD NOT BE GENERAL EITHER. It would cover exactly one
-           axis, `tools`, because that is the axis that happened to bite. The next release
-           that changes `model`, `_seed_skill`, or a key nobody has thought of yet produces
-           the same hybrid and a `tools_after` does nothing about it.
-        3. THE ACTUALLY GENERAL VERSION CHANGES WHAT "UNEDITED" MEANS. It would be "today's
-           template carrying any brief we ever shipped", and its failure mode is silently
-           overwriting a customer's edit — the one thing this whole mechanism exists to
-           prevent. That is not a rule to invent in the same PR as the bug it would fix.
-
-        So: one pin, and the pin list's docstring corrected to state the real question it
-        answers, which is what the UPGRADE CAN LEAVE A ROW HOLDING rather than what a
-        release published. The general reshape is worth doing on its own, deliberately.
-        """
-        cfg = dict(_seeded(self.project, SLACK_MENTION_KEY)['respond']['config']['cfg'])
-        cfg['instructions'], cfg['input'] = _RESPOND_V5, '{{ start.text }}'
-        d = self._stopped_at(SLACK_MENTION_KEY, 'respond', cfg)
-        ensure_default_workflows(self.project, include_deprecated=True)
-        d.refresh_from_db()
-        got = _cfg(d, 'respond')
-        self.assertEqual(got['instructions'], _RESPOND_INSTRUCTIONS)
-        self.assertEqual(got['input'], '{{ start.text_with_replies }}')
-        # `customized` stays as it was and that is correct: it flips on any save of a
-        # default, Activate included, so it can never say WHICH node a human touched. The
-        # per-node byte check is the whole answer to that, and this row is the case it
-        # exists for — flagged customized, and still holding something we left it with.
-
-    def test_the_respond_row_every_project_holds_today_reaches_the_new_brief(self):
+    def test_the_row_a_project_holds_today_reaches_the_new_brief(self):
         """THE EXISTING-PROJECTS PROOF. Changing a seeded step's `instructions` does not
-        rewrite a graph that already exists — the row is recognised as unedited only by
-        byte-equality with something we shipped, so the superseded brief has to be PINNED
-        or the improvement reaches new projects only.
+        rewrite a graph that already exists: the row is recognised as unedited only by
+        byte-equality with something we shipped, so the superseded brief is PINNED.
 
-        `[-1]` is the newest pin, which is by construction the shape a live project is
-        sitting on right now. Asserted here on the three things the 2026-09-14 pass
-        changes: the qualified style rule, the binding that lets the answerer see its own
-        previous turn, and the label/switch/contract the earlier passes added."""
-        old = LEGACY_AGENT_CFGS[SLACK_MENTION_KEY]['respond'][-1]
-        d = self._old_row(SLACK_MENTION_KEY, {'respond': old})
+        `[-1]` is the newest pin, the shape a live project is sitting on."""
+        old = LEGACY_AGENT_CFGS[DEBUG_LANE_KEY]['investigate'][-1]
+        d = self._old_row(DEBUG_LANE_KEY, {'investigate': old})
         with self.assertLogs('varic.agentbuilder', level='INFO') as logs:
-            ensure_default_workflows(self.project, include_deprecated=True)
+            ensure_default_workflows(self.project)
         d.refresh_from_db()
-        respond = next(n for n in d.nodes if n['id'] == 'respond')
-        self.assertEqual(respond['config']['cfg']['use_project_sources'], 'true')
-        self.assertIn("project's connected sources", respond['config']['cfg']['instructions'])
-        # …and the three things this pass adds, which is the point of re-proving it on the
-        # variant real projects hold: the repo tool, the two-register contract, and the
-        # canvas label that says what the step now does.
-        self.assertEqual(respond['config']['cfg']['tools'], '["read_file","list_files"]')
-        self.assertTrue(respond['config']['cfg']['skills'])
-        # …and the two the 2026-09-14 pass adds: the request may now outrank the plain-words
-        # rule, and the answerer is handed the rendering that carries its own prior replies
-        self.assertIn('UNLESS THEY ASKED', respond['config']['cfg']['instructions'])
-        self.assertEqual(respond['config']['cfg']['input'], '{{ start.text_with_replies }}')
-        self.assertEqual(respond['config']['sub'], 'plain answer · the detail behind a button')
+        cfg = _cfg(d, 'investigate')
+        self.assertEqual(cfg['use_project_sources'], 'true')
+        self.assertEqual(cfg['tools'], '["read_file","list_files"]')
+        self.assertTrue(cfg['skills'])
+        self.assertIn('Write it to be READ', cfg['instructions'])
+        self.assertEqual(cfg['on_failure'], 'continue')
         self.assertFalse(d.customized, 'an upgrade is not a user edit')
-        line = next(m for m in logs.output if SLACK_MENTION_KEY in m)
-        for nid in ('respond', 'summarize', 'dar_investigate'):
-            self.assertIn(nid, line)
+        line = next(m for m in logs.output if DEBUG_LANE_KEY in m)
+        self.assertIn('investigate', line)
 
     def test_every_seeded_agent_step_on_every_default_is_reached(self):
         for tpl in DEFAULT_WORKFLOWS:
             self._old_row(tpl['seed_key'])
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         for d in WorkflowDefinition.objects.filter(project=self.project, kind='default'):
             for n in d.nodes:
                 if n['type'] == 'agent':
@@ -221,58 +161,55 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
                     )
 
     def test_a_node_one_byte_off_every_shipped_variant_is_skipped_and_its_siblings_upgrade(self):
-        old = dict(LEGACY_AGENT_CFGS[SLACK_MENTION_KEY]['respond'][-1])
-        old['instructions'] += '.'
-        d = self._old_row(SLACK_MENTION_KEY, {'respond': old}, customized=True)
-        before = _cfg(d, 'respond')
-        ensure_default_workflows(self.project, include_deprecated=True)
+        old = dict(LEGACY_AGENT_CFGS[PR_REVIEW_KEY]['group'][-1])
+        old['input'] += ' '
+        d = self._old_row(PR_REVIEW_KEY, {'group': old}, customized=True)
+        before = _cfg(d, 'group')
+        ensure_default_workflows(self.project)
         d.refresh_from_db()
-        # not one byte of the user's node moved — not the brief, not the tool, not the
-        # output contract the current seed would have handed it. Named on the BRIEF rather
-        # than on `tools`: every pinned variant carries a `tools` key now, so its absence
-        # stopped being evidence of anything.
-        self.assertEqual(_cfg(d, 'respond'), before, 'one byte differs: theirs')
-        self.assertNotEqual(_cfg(d, 'respond')['instructions'], _RESPOND_INSTRUCTIONS)
+        # not one byte of the user's node moved
+        self.assertEqual(_cfg(d, 'group'), before, 'one byte differs: theirs')
+        self.assertNotIn('tools', _cfg(d, 'group'))
         # and its siblings, which ARE byte-equal to something we shipped, moved
-        self.assertEqual(_cfg(d, 'summarize')['use_project_sources'], 'true')
-        self.assertEqual(_cfg(d, 'summarize')['tools'], '["read_file","list_files"]')
-        self.assertEqual(_cfg(d, 'dar_investigate')['use_project_sources'], 'true')
+        self.assertEqual(_cfg(d, 'agree')['use_project_sources'], 'true')
+        self.assertEqual(_cfg(d, 'agree')['tools'], '["read_file","list_files"]')
+        self.assertEqual(_cfg(d, 'summary')['use_project_sources'], 'true')
 
     def test_a_step_a_human_turned_off_is_not_turned_back_on(self):
         """The form writes '' for off (inspectorApply.ts), and a node that carries the key
         at all is never a candidate — so a deliberate off survives every materialize."""
-        d = self._old_row(SLACK_MENTION_KEY, customized=True)
+        d = self._old_row(DEBUG_LANE_KEY, customized=True)
         for n in d.nodes:
-            if n['id'] == 'respond':
+            if n['id'] == 'investigate':
                 n['config']['cfg']['use_project_sources'] = ''
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         d.refresh_from_db()
-        self.assertEqual(_cfg(d, 'respond')['use_project_sources'], '')
+        self.assertEqual(_cfg(d, 'investigate')['use_project_sources'], '')
 
     def test_running_it_twice_changes_nothing_and_says_nothing(self):
         self._old_row(
-            SLACK_MENTION_KEY, {'respond': LEGACY_AGENT_CFGS[SLACK_MENTION_KEY]['respond'][-1]}
+            DEBUG_LANE_KEY, {'investigate': LEGACY_AGENT_CFGS[DEBUG_LANE_KEY]['investigate'][-1]}
         )
-        ensure_default_workflows(self.project, include_deprecated=True)
-        once = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
+        ensure_default_workflows(self.project)
+        once = WorkflowDefinition.objects.get(project=self.project, seed_key=DEBUG_LANE_KEY)
         with self.assertNoLogs('varic.agentbuilder', level='INFO'):
-            ensure_default_workflows(self.project, include_deprecated=True)
-        twice = WorkflowDefinition.objects.get(project=self.project, seed_key=SLACK_MENTION_KEY)
+            ensure_default_workflows(self.project)
+        twice = WorkflowDefinition.objects.get(project=self.project, seed_key=DEBUG_LANE_KEY)
         self.assertEqual(once.nodes, twice.nodes)
         self.assertEqual(once.version, twice.version)
 
     def test_the_upgrade_bumps_updated_at(self):
-        d = self._old_row(SLACK_MENTION_KEY)
+        d = self._old_row(DEBUG_LANE_KEY)
         before = WorkflowDefinition.objects.get(pk=d.pk).updated_at
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         self.assertGreater(WorkflowDefinition.objects.get(pk=d.pk).updated_at, before)
 
     def test_a_human_save_between_the_read_and_the_write_wins(self):
         """The lost-update race: the list endpoint reads the row, a PUT lands, the upgrade
         writes. The write is conditional on the version it read, so the human's graph
         stands and no upgrade is reported for it."""
-        d = self._old_row(SLACK_MENTION_KEY)
+        d = self._old_row(DEBUG_LANE_KEY)
         mine = [{'id': 'start', 'type': 'trigger', 'config': {'cfg': {}}}]
         real = default_workflows._upgrade_seeded_agent_steps
 
@@ -287,7 +224,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
             patch.object(default_workflows, '_upgrade_seeded_agent_steps', racing),
             self.assertNoLogs('varic.agentbuilder', level='INFO'),
         ):
-            ensure_default_workflows(self.project, include_deprecated=True)
+            ensure_default_workflows(self.project)
         d.refresh_from_db()
         self.assertEqual(d.nodes, mine, "the human's save was overwritten")
 
@@ -295,8 +232,7 @@ class UneditedSeededStepsAreUpgradedTests(TestCase):
 class TheTOOLLISTIsBroughtForwardToo(TestCase):
     """`tools` changed VALUE rather than appearing, so `_ADDITIVE_KEYS` cannot carry it —
     and without something that can, the row every live project holds keeps `["read_file"]`
-    forever. The fix would ship and every Slack answer would stay as deep as a guessed
-    path, which is the whole of R345.
+    forever.
 
     THE TIE THIS CANNOT WIN IS PINNED HERE TOO. A row that predates `list_files` and a row
     where a human unticked it are the same bytes; the older row wins, and the last case
@@ -307,9 +243,9 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
         User = get_user_model()
         self.user = User.objects.create_user(username='dev', password='pw')
         self.project = project_for(self.user, name='p')
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
 
-    def _shipped_before_list_files(self, seed_key=SLACK_MENTION_KEY, tools='["read_file"]'):
+    def _shipped_before_list_files(self, seed_key=DEBUG_LANE_KEY, tools='["read_file"]'):
         """The row as a project seeded before this change holds it — every agent step's
         tool list back to the value the seed shipped, and nothing else touched."""
         d = WorkflowDefinition.objects.get(project=self.project, seed_key=seed_key)
@@ -325,15 +261,14 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
 
     def test_an_existing_row_gains_the_listing_it_was_never_seeded_with(self):
         d = self._shipped_before_list_files()
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         d.refresh_from_db()
-        for nid in ('respond', 'summarize', 'dar_investigate'):
-            self.assertEqual(_cfg(d, nid)['tools'], '["read_file","list_files"]', nid)
+        self.assertEqual(_cfg(d, 'investigate')['tools'], '["read_file","list_files"]')
 
     def test_it_reaches_every_default_that_reads_the_repo(self):
         for tpl in DEFAULT_WORKFLOWS:
             self._shipped_before_list_files(tpl['seed_key'])
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         for tpl in DEFAULT_WORKFLOWS:
             d = WorkflowDefinition.objects.get(project=self.project, seed_key=tpl['seed_key'])
             for n in d.nodes:
@@ -359,10 +294,10 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
             for n in d.nodes
         ]
         d.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         d.refresh_from_db()
-        self.assertEqual(_cfg(d, 'respond')['tools'], '["read_file","list_files"]')
-        self.assertEqual(_cfg(d, 'respond')['on_failure'], 'continue')
+        self.assertEqual(_cfg(d, 'investigate')['tools'], '["read_file","list_files"]')
+        self.assertEqual(_cfg(d, 'investigate')['on_failure'], 'continue')
 
     def test_a_hand_edited_tool_list_is_left_exactly_alone(self):
         """Everything a person can do to a tool list except untick this one id."""
@@ -375,7 +310,7 @@ class TheTOOLLISTIsBroughtForwardToo(TestCase):
         ):
             with self.subTest(tools=hand):
                 d = self._shipped_before_list_files(tools=hand)
-                before = _cfg(d, 'respond')
-                ensure_default_workflows(self.project, include_deprecated=True)
+                before = _cfg(d, 'investigate')
+                ensure_default_workflows(self.project)
                 d.refresh_from_db()
-                self.assertEqual(_cfg(d, 'respond'), before)
+                self.assertEqual(_cfg(d, 'investigate'), before)

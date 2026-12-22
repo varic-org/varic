@@ -21,33 +21,19 @@ def jev(*sure):
         status_code=200, json=lambda: {'answers': {'yes': {'noul': next(answers)}}}))  # fmt: skip
 
 
-def workflow_on_mentions(project, active=True):
-    from agentbuilder.models import WorkflowDefinition
-
-    trigger = {'id': 't', 'type': 'trigger', 'config': {'cfg': {'trigger': 'slack.mention'}}}
-    return WorkflowDefinition.objects.create(project=project, owner=project.owner, name='Triage',
-                                             is_active=active, nodes=[trigger], edges=[])  # fmt: skip
-
-
 class NamedTests(SlackCase):
     """A new mention in a channel where only a watch or a match listens."""
 
-    def named(self, otherwise='workflow', **event):
-        with (
-            mock.patch('agentbuilder.tasks.process_slack_mention') as workflow,
-            self.captureOnCommitCallbacks(execute=True),
-        ):
+    def named(self, **event):
+        with self.captureOnCommitCallbacks(execute=True):
             self.said('mention', {'channel': 'C9', 'ts': '5.0', 'thread_ts': '5.0', 'user': 'U1',
-                                  'text': '<@UBOT> which service is down?',
-                                  'otherwise': otherwise, **event})  # fmt: skip
-        return workflow
+                                  'text': '<@UBOT> which service is down?', **event})  # fmt: skip
 
     def test_the_watching_agent_answers_in_the_thread(self):
         from devtools import agents, agents_slack
 
         self.trigger('watch', prompt='errors', quiet=True)
-        workflow_on_mentions(self.project, active=False)
-        self.named().assert_not_called()
+        self.named()
         turn = AgentTurn.objects.get()
         self.assertIn('which service is down?', turn.prompt)
         self.assertNotIn('NOTHING', turn.prompt)  # asked by name: it must answer
@@ -58,21 +44,18 @@ class NamedTests(SlackCase):
 
     def test_so_does_one_listening_for_words_the_message_lacks(self):
         self.trigger('match', words=['payments'])
-        self.named(otherwise='')  # this computer: no workflow lane
+        self.named()
         self.assertEqual(AgentTurn.objects.count(), 1)
 
-    def test_a_mention_trigger_and_an_active_workflow_come_first(self):
+    def test_a_mention_trigger_comes_first(self):
         self.trigger('watch', prompt='errors')
-        workflow_on_mentions(self.project)
-        self.named().assert_called_once()
-        self.assertFalse(AgentTurn.objects.exists())
         mention = self.trigger('mention')
-        self.named(ts='6.0', thread_ts='6.0').assert_not_called()
+        self.named(ts='6.0', thread_ts='6.0')
         self.assertEqual(AgentTurn.objects.get().trigger_id, mention['id'])
 
     def test_a_direct_message_is_not_a_channels(self):
         self.trigger('watch', channel_id='*', prompt='errors')
-        self.named(otherwise='', channel='D1', dm=True)
+        self.named(channel='D1', dm=True)
         self.assertFalse(AgentTurn.objects.exists())
 
 
@@ -113,24 +96,16 @@ class WatchTests(SlackCase):
         from devtools.tasks import agent_slack_mention
 
         self.trigger('watch', prompt='errors')
-        workflow_on_mentions(self.project)
         with jev(0.9):
             self.message('1.0', 'payments failing')
         event = {'team_id': 'T1', 'channel': 'C9', 'ts': '2.0', 'thread_ts': '1.0', 'user': 'U1',
-                 'text': '<@UBOT> and now?', 'workflow_otherwise': True}  # fmt: skip
-        with (
-            mock.patch('agentbuilder.tasks.process_slack_mention') as workflow,
-            mock.patch('core.background.submit'),
-            self.captureOnCommitCallbacks(execute=True),
-        ):
+                 'text': '<@UBOT> and now?'}  # fmt: skip
+        with mock.patch('core.background.submit'), self.captureOnCommitCallbacks(execute=True):
             agent_slack_mention(event)
-            agent_slack_mention({**event, 'ts': '3.0', 'thread_ts': '3.0'})  # no agent's: workflow
-        said = addressed()  # the thread's chat took the first
+        said = addressed()  # the thread's chat took it
         self.assertEqual(
             ([e.session for e in said], said[1].status), ([said[0].session] * 2, 'pending')
         )
-        workflow.assert_called_once()
-        self.assertEqual(workflow.call_args.args[0]['ts'], '3.0')
 
     def test_a_decision_model_outage_lets_the_agent_decide(self):
         import requests

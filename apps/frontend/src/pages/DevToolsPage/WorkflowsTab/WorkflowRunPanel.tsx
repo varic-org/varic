@@ -16,8 +16,8 @@ import { FixDiffGate } from '../FixDiffGate'
 import { RefreshButton } from './WorkflowRunPopovers'
 
 // ─── gate proposals: readable, per-item approval for ANY gate ─────────────────
-// Generic by design — every proposal (a GitHub review finding, a DB row reset, a
-// Slack post) renders as one selectable, fully-legible card. Review gates
+// Generic by design — every proposal (a GitHub review finding, a DB row
+// reset) renders as one selectable, fully-legible card. Review gates
 // (kind='review_finding') additionally get a severity tag and a verdict selector;
 // everything else shows its blast radius and integration·capability. No truncation.
 export function GateProposals({ proposals, busy, onApprove }: {

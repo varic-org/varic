@@ -130,8 +130,9 @@ ADDRESS_KEYS = frozenset({TRANSPORT, URL, PRESET})
 #: diagnostics. Reserving them would protect values no behaviour depends on and make the
 #: ones that matter harder to see.
 INTEGRATION_KEYS = {
-    #: read by `agentbuilder.tasks_slack._approver_allowlist`, `_resolve_slack_connection` and
-    #: `devtools.slack_own_app.via` (a row Add to Slack made) respectively.
+    #: `team_id` is read by `agentbuilder.slack_team.connection_for`; `installed_by` and
+    #: `app_id` by `devtools.slack_own_app` (a row Add to Slack made). `approvers` is the
+    #: connection card's saved setting.
     'slack': frozenset({'approvers', 'team_id', 'installed_by', 'app_id'}),
 }
 

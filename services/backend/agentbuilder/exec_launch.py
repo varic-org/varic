@@ -99,7 +99,7 @@ class LaunchRunExec:
                     'harnesses from Settings, or clear it for the project default'
                 )
         # The implementing issue: the node's `issue_key` (bindable — `{{ <create_issue>.key }}`),
-        # else what the trigger chose (a Slack thread's key, or "create a new issue").
+        # else what the trigger payload names (a key, or "create a new issue").
         chosen = ctx.run.trigger_payload or {}
         raw_key = (ctx.config.get('issue_key') or chosen.get('issue_key') or '').strip()
         try:

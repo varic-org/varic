@@ -44,6 +44,34 @@ def bound_elsewhere(team_id, workspace) -> bool:
     return any(usable(row_state(c.public_config, 'slack', plane())) for c in others)
 
 
+def connection_for(team_id):
+    """The workspace's Slack Connection for Slack team `team_id`, else (no team named) the sole
+    one. Never guesses across workspaces. Only a workspace's row (`project` NULL) acts."""
+    from credentials_core import row_state, usable
+    from devtools.local_box import plane
+
+    from .models import Connection
+
+    # Only a row that may act: turned on, its grant alive, and stamped with a team (a row
+    # with no team cannot be reached by Slack's revoke, so it must not route either).
+    conns = [
+        c
+        for c in Connection.objects.filter(integration='slack', enabled=True, project__isnull=True)
+        if usable(row_state(c.public_config, 'slack', plane()))
+        and (c.public_config or {}).get('team_id')
+    ]
+    if team_id:
+        matches = [c for c in conns if (c.public_config or {}).get('team_id') == team_id]
+        if len(matches) > 1:
+            print(
+                f'[slack] AMBIGUOUS: {len(matches)} connections claim team {team_id} — refusing',
+                flush=True,
+            )
+        # A team this backend holds no row for is never routed to the only connection there is.
+        return matches[0] if len(matches) == 1 else None
+    return conns[0] if len(conns) == 1 else None
+
+
 def team_for(token: str, workspace, held_team: str | None) -> dict:
     """`{team_id, team_name, bot_user_id}` Slack names for `token`, to stamp on the workspace's
     row. ValueError when Slack refuses the token, another workspace holds its team, or the row

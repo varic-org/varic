@@ -31,8 +31,7 @@ recorded beside that test in `test_default_workflows_2.py`.
 Keyed seed_key → node id → the cfg AS THE TEMPLATE HAD IT (no `model` where the template
 named none, `_seed_skill` where it asked for one): the upgrade materializes each variant for
 the project it is judging, exactly as the seed itself is materialized, before comparing.
-Only nodes whose id is in the CURRENT seed are listed — the local Slack lane's pre-stamp
-`investigate` id has no current twin and cannot be upgraded into one.
+Only nodes whose id is in the CURRENT seed are listed.
 (KEEP IN LOCKSTEP with orchestrator/workflow_seeds_legacy.py: every local variant is one of
 these — `agentbuilder/test_seed_lockstep.py` checks the inclusion.)
 """
@@ -78,52 +77,7 @@ def tools_before(cfg):
     return {**cfg, 'tools': json.dumps(kept, separators=(',', ':'))}
 
 
-# "varic in Slack" `respond`, b9376394..0ff441e3 (before the CONNECTED REPO rule)
-_RESPOND_V1 = (
-    'You are varic, replying in a Slack thread. The DATA is the thread; the @varic '
-    'request leads it. If it is a clear question you can answer from the thread, answer '
-    'concisely. If it is a debugging question, give your best diagnosis from the context '
-    'and offer to open a PR if they confirm. If it is too vague to act on, ask ONE '
-    'specific clarifying question (which repo, which file, what should change). You '
-    'cannot see the codebase — answer only from the thread, never invent facts. Keep it '
-    'short and Slack-friendly.'
-)
-
-# `respond`, 4eabfec1..d1d746fa (CONNECTED REPO rule; still volunteered a diagnosis)
-_RESPOND_V2 = (
-    'You are varic, replying in a Slack thread. The DATA is the thread; the @varic '
-    'request leads it. If it is a clear question you can answer from the thread, answer '
-    'concisely. If it is a debugging question, give your best diagnosis from the context '
-    'and offer to open a PR if they confirm. If it is too vague to act on, ask ONE '
-    'specific clarifying question (which file, what should change). If the DATA starts '
-    "with 'CONNECTED REPO: <name>', that IS the repo in question — answer about it and "
-    "never ask 'which repo'. You cannot see the code itself, so for content questions "
-    "say what you'd need to look at and offer to open a PR. Answer only from the thread, "
-    'never invent facts. Keep it short and Slack-friendly.'
-)
-
-# `respond`, 7939a0e2..715c9dde (the diagnosis sentence removed by the debug lane, R324)
-_RESPOND_V3 = (
-    'You are varic, replying in a Slack thread. The DATA is the thread; the @varic '
-    'request leads it. If it is a clear question you can answer from the thread, answer '
-    'concisely. If it is too vague to act on, ask ONE specific clarifying question '
-    "(which file, what should change). If the DATA starts with 'CONNECTED REPO: <name>', "
-    "that IS the repo in question — answer about it and never ask 'which repo'. You "
-    "cannot see the code itself, so for content questions say what you'd need to look at "
-    'and offer to open a PR. Answer only from the thread, never invent facts. Keep it '
-    'short and Slack-friendly.'
-)
-
-# `summarize`, b9376394..4eabfec1 (before attachments)
-_SUMMARIZE_V1 = (
-    'Turn this Slack thread into a crisp, self-contained coding task for an autonomous '
-    'engineer. The DATA is the thread; the @varic request leads it. Output ONLY the '
-    'objective — what to change and clear acceptance criteria, in a few sentences. If '
-    'the thread lacks the detail needed to act safely, reply with exactly: INSUFFICIENT '
-    'CONTEXT — <one line on what is missing>.'
-)
-
-# `investigate` / `dar_investigate`, d7e70fd1..0997c562 (before "Write it to be READ", 715c9dde)
+# `investigate`, as it shipped before the brief asked for a headline.
 _INVESTIGATE_V1 = (
     'Something is reported broken. Find the ROOT CAUSE and report it — you are not '
     'fixing anything here, and nothing you say writes code.\nWork from EVIDENCE before '
@@ -136,53 +90,6 @@ _INVESTIGATE_V1 = (
     'file, a line or an error you did not see.'
 )
 
-# `respond`, 0021f5b6 (the sources switch; still hedged "when `read_file` is among your
-# tools", still one register, still no output contract — OWNED_MCP_CLIENT_PLAN PR-4)
-_RESPOND_V4 = (
-    'You are varic, replying in a Slack thread. The DATA is the thread; the @varic '
-    'request leads it. If it is a clear question you can answer, answer concisely. '
-    'If it is too vague to act '
-    'on, ask ONE specific clarifying question (which file, what should change). If '
-    "the DATA starts with 'CONNECTED REPO: <name>', that IS the repo in question — "
-    "answer about it and never ask 'which repo'. You can ask the project's connected "
-    'sources, and read the repo when `read_file` is among your tools: answer from the '
-    "thread and from what the tools return, and say 'not checked' for anything you "
-    'could not reach. Never invent facts. Keep it short and Slack-friendly.'
-)
-
-# `summarize`, 4eabfec1..0021f5b6 (attachments; unchanged since, and unchanged by the
-# answers-for-humans pass — only its `tools` key moved, which is why it is pinned at all)
-_SUMMARIZE_V2 = (
-    'Turn this Slack thread into a crisp, self-contained coding task for an '
-    'autonomous engineer. The DATA is the thread; the @varic request leads it. '
-    'Output ONLY the objective — what to change and clear acceptance criteria, in a '
-    'few sentences. If a screenshot or mockup is attached, base the objective on what '
-    'it shows. If the thread lacks the detail needed to act safely, reply with '
-    'exactly: INSUFFICIENT CONTEXT — <one line on what is missing>.'
-)
-
-# `respond`, 024309d1..39c34b46 (the two-register answer, before the request was allowed
-# to outrank the plain-words rule). UNCONDITIONAL, and it outranked the user: "@varic can
-# you give technical details" came back as the plain answer again, near-verbatim, because
-# the ask arrives as DATA and this arrives as INSTRUCTION.
-_RESPOND_V5 = (
-    'You are varic, replying in a Slack thread. The DATA is the thread; the @varic '
-    'request leads it. If it is a clear question you can answer, answer it. If it is too '
-    'vague to act on, ask ONE specific clarifying question (which file, what should '
-    "change). If the DATA starts with 'CONNECTED REPO: <name>', that IS the repo in "
-    "question — answer about it and never ask 'which repo'. Read the repo and ask the "
-    "project's connected sources: answer from the thread and from what the tools return, "
-    "and say 'not checked' for anything you could not reach. Never invent facts.\n"
-    'WRITE THE ANSWER FOR SOMEONE WHO DOES NOT READ CODE. `answer` is the whole reply for '
-    'a reader who has never opened this repo — the same facts in ordinary words, not '
-    'vaguer ones. No file paths, no function or class names, no status codes, no metric '
-    'names: "about a quarter of checkouts are failing", never "~25% of POST /checkout '
-    'calls return 500". A few short lines, no markup, and no apology for what you left '
-    'out — it is one click away.\n'
-    '`technical` is that same answer written for the engineer who will fix it: name the '
-    'files, the functions, the identifiers and the numbers, and say how you know each '
-    'one. Nobody sees it unless they ask, so never refer to it from `answer`.'
-)
 
 #: Every Claude id or short alias an agent step was written with -> the tier it now says. A
 #: seeded step still holding one is from before tiers (migration 0019 rewrote the rows it
@@ -210,90 +117,6 @@ def retiered(cfg: dict) -> dict:
 
 
 LEGACY_AGENT_CFGS = {
-    'slack_mention': {
-        'respond': [
-            {'input': '{{ start.text }}', 'model': 'tier:mid', 'instructions': _RESPOND_V1},
-            {'input': '{{ start.text }}', 'model': 'tier:mid', 'instructions': _RESPOND_V2},
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'instructions': _RESPOND_V2,
-            },
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'instructions': _RESPOND_V3,
-            },
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'use_project_sources': 'true',
-                'instructions': _RESPOND_V4,
-            },
-            # V5 TWICE, with and without `on_failure`. `_ADDITIVE_KEYS` strips that key
-            # from the CURRENT template's baseline only — a pinned variant is matched
-            # literally — so a row that stopped at #698 and one that reached 39c34b46 are
-            # two different stored shapes of the same unedited step.
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'tools': '["read_file"]',
-                'use_project_sources': 'true',
-                '_seed_skill': 'Answer in a thread',
-                'instructions': _RESPOND_V5,
-            },
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'tools': '["read_file"]',
-                'use_project_sources': 'true',
-                '_seed_skill': 'Answer in a thread',
-                'instructions': _RESPOND_V5,
-                'on_failure': 'continue',
-            },
-            # …AND A THIRD TIME WITH TODAY'S TOOLS. This one is not a release — it is what
-            # a release LEFT BEHIND. #705 changed `tools` and nothing else, recognised every
-            # `respond` row through the derived `tools_before` baseline, and rewrote each one
-            # WHOLE to the template of that moment. The fleet therefore holds today's tool
-            # list beside the brief that shipped alongside it, which is a pairing no single
-            # release ever published — so "every cfg a seed has shipped as" does not describe
-            # it, and the next change to the brief matched nothing. See the module docstring:
-            # the question this file answers is what the UPGRADE can leave a row holding.
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'tools': '["read_file","list_files"]',
-                'use_project_sources': 'true',
-                '_seed_skill': 'Answer in a thread',
-                'instructions': _RESPOND_V5,
-                'on_failure': 'continue',
-            },
-        ],
-        'summarize': [
-            {'input': '{{ start.text }}', 'model': 'tier:mid', 'instructions': _SUMMARIZE_V1},
-            {
-                'input': '{{ start.text }}',
-                'model': 'tier:mid',
-                'images': '{{ start.images }}',
-                'use_project_sources': 'true',
-                'instructions': _SUMMARIZE_V2,
-            },
-        ],
-        'dar_investigate': [
-            {
-                'input': '{{ start }}',
-                'tools': '["read_file"]',
-                '_seed_skill': 'Postmortem',
-                'instructions': _INVESTIGATE_V1,
-            },
-        ],
-    },
     # The review-panel steps that GAINED `read_file`, as they shipped right up to it.
     # The three LENSES are deliberately absent: they run through the review layer, which
     # cannot offer tools, so their cfg did not change and a pin for them would be dead
@@ -351,8 +174,3 @@ LEGACY_AGENT_CFGS = {
         ],
     },
 }
-
-# The WIRING history — every edge list the Slack card has shipped as, and the node
-# configs that went with the ones the seed no longer has — is its own leaf
-# (`seed_legacy_graphs.py`): a different question, and the two together would put this
-# module over the 500-line ceiling.

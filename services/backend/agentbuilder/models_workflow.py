@@ -42,8 +42,8 @@ class WorkflowDefinition(TimestampedModel):
     class Kind(models.TextChoices):
         # A normal user-built workflow — freely editable and deletable.
         USER = 'user', 'User'
-        # A system-seeded "default" workflow that ships with the project (e.g. the
-        # Slack '@varic …' handler). Cannot be deleted; shown in the list today.
+        # A system-seeded "default" workflow that ships with the project. Cannot be
+        # deleted; shown in the list today.
         DEFAULT = 'default', 'Default'
 
     owner = models.ForeignKey(

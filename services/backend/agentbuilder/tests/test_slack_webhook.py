@@ -1,11 +1,10 @@
 """Slack adapter, the INBOUND edge: the signing-secret contract and everything the
-webhook drops before a workflow is ever reached — a stale or tampered signature, a
-Slack retry, a bot's own message, a non-mention event, a duplicate delivery — plus the
-uninstall that MARKS the connection dead without destroying it, and the one mention
-that does enqueue.
+webhook drops before the agents' inbox is reached (a stale or tampered signature, a
+Slack retry, a bot's own message, an event nobody listens for, a duplicate delivery),
+plus the uninstall that MARKS the connection dead without destroying it.
 
 Hermetic: no real Slack. `verify_signature` is pure; the webhook uses the Django test
-client with a hand-computed signature and a patched dedup + task."""
+client with a hand-computed signature."""
 
 import hashlib
 import hmac
@@ -13,7 +12,7 @@ import json
 import time
 from unittest.mock import patch
 
-from django.test import Client, SimpleTestCase, TestCase, override_settings, tag
+from django.test import Client, SimpleTestCase, TestCase
 
 from credentials_core import EXPIRED, record_state
 from devtools.models import Project
@@ -95,25 +94,19 @@ class WebhookTests(TestCase):
         self.assertEqual(resp.json().get('challenge'), 'abc123')
 
     def test_retry_is_ignored(self):
-        with (
-            patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.tasks.process_slack_mention') as task,
-        ):
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
             resp = self._post(
                 {'event': {'type': 'app_mention', 'ts': '1'}},
                 headers={'HTTP_X_SLACK_RETRY_NUM': '1'},
             )
         self.assertEqual(resp.json().get('ignored'), 'retry')
-        task.delay.assert_not_called()
+        self.assertEqual(_events(), [])
 
     def test_bot_message_ignored(self):
-        with (
-            patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.tasks.process_slack_mention') as task,
-        ):
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
             resp = self._post({'event': {'type': 'app_mention', 'bot_id': 'B1', 'ts': '1'}})
         self.assertEqual(resp.json().get('ignored'), 'bot message')
-        task.delay.assert_not_called()
+        self.assertEqual(_events(), [])
 
     def test_another_app_s_post_reaches_the_inbox_and_varic_s_own_does_not(self):
         from devtools.tests.slack_app_posts import SENTRY
@@ -123,32 +116,21 @@ class WebhookTests(TestCase):
                 self._post({'team_id': 'T1', 'api_app_id': app, 'event': SENTRY})
         [e] = _events()
         self.assertEqual((e.payload['kind'], e.payload['app']['name']), ('message', 'Sentry'))
-        self.assertNotIn('otherwise', e.payload)
 
-    def test_non_app_mention_ignored(self):
-        # The workflow answers mentions only; a plain message goes to cloud agents' `match`
-        # triggers (devtools/agents_slack.py), and anything else is ignored outright.
-        with (
-            patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.tasks.process_slack_mention') as task,
-        ):
+    def test_a_message_reaches_the_inbox_and_any_other_event_is_ignored(self):
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
             self._post({'event': {'type': 'message', 'ts': '1', 'channel': 'C1', 'text': 'hi'}})
             resp = self._post({'event': {'type': 'reaction_added', 'ts': '2'}})
         self.assertIn('ignored', resp.json())
-        task.delay.assert_not_called()
         [e] = _events()
         self.assertEqual((e.payload['kind'], e.payload['text']), ('message', 'hi'))
 
     def test_duplicate_dropped(self):
-        with (
-            patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}),
-            patch('agentbuilder.tasks.process_slack_mention') as task,
-        ):
+        with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
             for _ in range(2):
                 self._post({'event_id': 'Ev1', 'team_id': 'T1',
                             'event': {'type': 'app_mention', 'channel': 'C1', 'ts': '1'}})  # fmt: skip
         self.assertEqual(len(_events()), 1)
-        task.delay.assert_not_called()
 
     def _slack_conn(self, team='T1', name='ws', **public):
         from django.contrib.auth import get_user_model
@@ -226,7 +208,7 @@ class WebhookTests(TestCase):
         self.assertEqual((e.status, e.key), ('received', 'mention:T1:C1:9:'))
         self.assertEqual(e.payload['channel'], 'C1')
         self.assertEqual(e.payload['thread_ts'], '9')  # falls back to ts when no thread_ts
-        self.assertEqual(e.payload['otherwise'], 'workflow')  # no agent takes it: the workflow
+        self.assertEqual(e.payload['kind'], 'mention')
 
     def _event(self, event):
         with patch.dict('os.environ', {'VARIC_SLACK_SIGNING_SECRET': SECRET}):
@@ -282,69 +264,3 @@ def _events():
     from devtools.models import AgentEvent
 
     return list(AgentEvent.objects.order_by('id'))
-
-
-class DedupLatchTests(SimpleTestCase):
-    """ONE latch, TWO opposite failure directions — which is the whole reason `on_error`
-    is a parameter rather than a constant.
-
-    The mention dedup must FAIL OPEN: a redis outage that dropped mentions would cost a
-    run the user asked for. The deny notice must FAIL CLOSED: an outage that made the
-    latch untakeable had varic repeat "I'm not set up to answer here" on every single
-    mention, in the channel it had just been told to stay out of.
-    """
-
-    def test_an_outage_lets_a_mention_through(self):
-        from ..api_workflow import _slack_dedup_seen
-
-        with patch('redis.Redis.from_url', side_effect=OSError('redis is down')):
-            self.assertFalse(_slack_dedup_seen('k'))
-
-    def test_an_outage_reads_as_ALREADY_LATCHED_for_a_caller_that_asks(self):
-        from ..api_workflow import _slack_dedup_seen
-
-        with patch('redis.Redis.from_url', side_effect=OSError('redis is down')):
-            self.assertTrue(_slack_dedup_seen('k', on_error=True))
-
-    def test_releasing_a_latch_never_raises(self):
-        from ..api_workflow import _slack_dedup_clear
-
-        with patch('redis.Redis.from_url', side_effect=OSError('redis is down')):
-            _slack_dedup_clear('k')  # best-effort: a release nobody can make is not an error
-
-
-@tag('desktop')
-@override_settings(BACKGROUND_BACKEND='threads')
-class DesktopLatchTests(SimpleTestCase):
-    """The desktop profile has no redis: the same latch, held in the one worker process.
-    Before it existed every call raised on the missing broker setting and fell to
-    `on_error` — nothing was ever deduplicated, and the deny notice was never sent."""
-
-    def setUp(self):
-        from .. import api_workflow_slack
-
-        patcher = patch.dict(api_workflow_slack._local_latch, clear=True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_first_sight_is_unseen_and_the_second_is_seen_with_no_redis(self):
-        from ..api_workflow import _slack_dedup_seen
-
-        with patch('redis.Redis.from_url', side_effect=AssertionError('no redis on desktop')):
-            self.assertFalse(_slack_dedup_seen('Ev1', 'C1:1.0', on_error=True))
-            self.assertTrue(_slack_dedup_seen('Ev2', 'C1:1.0'))  # ANY key seen
-            self.assertTrue(_slack_dedup_seen('Ev2'))  # and the unseen one was marked
-            self.assertFalse(_slack_dedup_seen(None, ''))  # empty keys are not keys
-
-    def test_a_latch_expires_after_its_ttl_and_a_cleared_one_is_free_at_once(self):
-        from ..api_workflow import _slack_dedup_clear, _slack_dedup_seen
-
-        with patch('agentbuilder.api_workflow_slack.time.monotonic') as clock:
-            clock.return_value = 1000.0
-            self.assertFalse(_slack_dedup_seen('k', 'j', ttl=60))
-            clock.return_value = 1059.0
-            self.assertTrue(_slack_dedup_seen('k', ttl=60))
-            clock.return_value = 1060.0
-            self.assertFalse(_slack_dedup_seen('k', ttl=60))
-            _slack_dedup_clear('j', 'never-taken')
-            self.assertFalse(_slack_dedup_seen('j', ttl=60))

@@ -5,9 +5,8 @@ starts it on a thread (`start`, This computer's connection); a server runs it as
 service (`manage.py slack_socket` -> `listen`, the Cloud connection). A save only wakes it,
 so on a server the web process opens no socket: the service picks the row up within EVERY_S.
 
-What it hears goes where the webhook's does (`agentbuilder.slack_ingest`). On a server an
-@mention no agent takes goes on to the Slack workflow, as the webhook's does; this computer
-has no such lane. Whether it is really listening is written on the row (`beat`) for every
+What it hears goes where the webhook's does (`agentbuilder.slack_ingest`). Whether it is
+really listening is written on the row (`beat`) for every
 reader in any process (`slack_own_app.listening`).
 """
 
@@ -35,8 +34,6 @@ DOWN_PASSES = 2
 #: The server's process beat (`listen`): touched every pass, rows or none; the compose
 #: healthcheck reads its age (`healthy`).
 BEAT_FILE = '/tmp/varic-slack-socket.beat'
-#: An @mention no agent takes goes on to the workflow: a server's listener (`listen`).
-WORKFLOW = False
 
 
 def _rows():
@@ -201,17 +198,14 @@ def _connect(conn) -> dict:
     return entry
 
 
-def _on_request(team, client, req, workflow=None) -> None:
+def _on_request(team, client, req) -> None:
     """One envelope from the Slack app of team `team`. Acked whatever it is; dropped when it
-    names another team, or is a resent click (a click settles a run: the webhook drops
-    Slack's retries too). Buttons are the workflow's (an approval, Show technical details):
-    this computer, which has no workflow lane, ignores them."""
+    names another team. Only events are acted on."""
     from slack_sdk.socket_mode.response import SocketModeResponse
 
-    from agentbuilder.slack_ingest import ingest_event, ingest_interaction
+    from agentbuilder.slack_ingest import ingest_event
 
     _fresh_db()
-    workflow = WORKFLOW if workflow is None else workflow
     payload = req.payload or {}
     said = (
         payload.get('team_id')
@@ -221,9 +215,7 @@ def _on_request(team, client, req, workflow=None) -> None:
     if team and said and said != team:
         log.warning('slack socket: envelope for team %s on team %s’s app dropped', said, team)
     elif req.type == 'events_api':
-        ingest_event({**payload, 'team_id': team or said}, workflow=workflow, socket=True)
-    elif req.type == 'interactive' and workflow and not getattr(req, 'retry_attempt', None):
-        ingest_interaction(payload)
+        ingest_event({**payload, 'team_id': team or said}, socket=True)
     client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
 
 
@@ -257,8 +249,5 @@ def start() -> None:
 
 
 def listen() -> None:
-    """A server's Slack loop, in the foreground of its own process (`manage.py slack_socket`):
-    an @mention no agent takes goes on to the workflow, as the webhook's does."""
-    global WORKFLOW
-    WORKFLOW = True
+    """A server's Slack loop, in the foreground of its own process (`manage.py slack_socket`)."""
     _loop(BEAT_FILE)

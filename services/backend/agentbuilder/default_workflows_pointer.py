@@ -20,13 +20,11 @@ the bands are computed in `resolver_core.evidence` from repo greps and clamped o
 which bands become code, and that knob is on `queue_changes` (`apply_bands`), a filter that
 only ever removes work.
 
-UNGATED. Every project has a repo, so this ships everywhere — as does every other default
-now that "varic in Slack" lost its gate too (2026-09-02); `requires` no longer exists.
+UNGATED. Every project has a repo, so this ships everywhere, as does every other default.
 
-WHY NO NOTIFY NODE SHIPS IN IT. A Slack step would sit permanently red in the panel for
-the majority of projects, which have no Slack connection. So the tail is left empty ON PURPOSE: it is the part a
-customer edits, and `summary` is published as an output precisely so that adding
-`action · slack · reply` with body `{{ report.summary }}` needs no code from us.
+WHY NO NOTIFY NODE SHIPS IN IT. The tail is left empty ON PURPOSE: it is the part a
+customer edits, and `summary` is published as an output precisely so that a step bound
+to `{{ report.summary }}` needs no code from us.
 
 BOUND TO THE NODE THAT PUBLISHES IT — `report`, never `resolve`. `report_build` composes
 that sentence; `resolve_marks` publishes `build_id`, `re_entered`, `ok`, `marks`, `pages`,

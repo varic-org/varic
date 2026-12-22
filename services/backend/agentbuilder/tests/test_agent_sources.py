@@ -32,7 +32,7 @@ from devtools.factories import public_dns
 
 from .. import default_workflows, tool_catalog
 from ..agent_sources import USE_PROJECT_SOURCES, project_sources, wants_sources
-from ..default_workflows import DEFAULT_WORKFLOWS, DEPRECATED_WORKFLOWS
+from ..default_workflows import DEFAULT_WORKFLOWS
 from ..fixtures import project_for
 from ..models import Connection
 
@@ -58,15 +58,15 @@ class TheSwitchIsOnForEverySeededAgentStepTests(SimpleTestCase):
     """R325 v2 (D3): on by default for EVERY agent step in every shipped seed."""
 
     def _steps(self):
-        for tpl in DEFAULT_WORKFLOWS + DEPRECATED_WORKFLOWS:
+        for tpl in DEFAULT_WORKFLOWS:
             for n in tpl['nodes']:
                 yield f'{tpl["seed_key"]}/{n["id"]}', n
 
     def test_every_seeded_agent_step_ships_with_sources_on(self):
         agents = [(w, n) for w, n in self._steps() if n['type'] == 'agent']
-        # three Slack lanes, Investigate, and the seven-step review panel — a walk that
-        # found fewer would be reading the wrong registry, not proving anything
-        self.assertGreaterEqual(len(agents), 11, [w for w, _n in agents])
+        # Investigate and the seven-step review panel: a walk that found fewer would be
+        # reading the wrong registry, not proving anything
+        self.assertGreaterEqual(len(agents), 8, [w for w, _n in agents])
         for where, n in agents:
             self.assertEqual(
                 n['config']['cfg'].get(USE_PROJECT_SOURCES),

@@ -2,12 +2,11 @@
 
 api_workflow.py was one 1,251-line module, so every route handler reached its
 ownership lookups, row shapers and credential helpers through a single set of
-globals. Two suites depend on that being live:
+globals. Suites depend on that being live:
 
-    patch('agentbuilder.api_workflow._slack_dedup_seen', return_value=True)
     patch('agentbuilder.api_workflow._github_token', return_value='tok')
 
-(`test_slack_webhook`, and `devtools.tests.test_stream_changes`), and the code that must
+(`devtools.tests.test_stream_changes`), and the code that must
 SEE those patches is inside the route modules.
 
 Importing those helpers by value into a route module (`from .api_workflow import

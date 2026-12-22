@@ -53,10 +53,10 @@ const CHILD = {
   ],
 }
 
-/** The parent: a Slack graph with its own trigger and an ack step to hang the copy off. */
+/** The parent: a graph with its own trigger and a step to hang the copy off. */
 const PARENT = {
   nodes: [
-    { id: 'start', type: 'stage', position: { x: 0, y: 0 }, data: { kind: 'trigger', label: '@varic in Slack', cfg: {} } },
+    { id: 'start', type: 'stage', position: { x: 0, y: 0 }, data: { kind: 'trigger', label: 'Run by hand', cfg: {} } },
     { id: 'classify', type: 'stage', position: { x: 0, y: 0 }, data: { kind: 'llm', label: 'What are they asking?', cfg: {} } },
     { id: 'ackdebug', type: 'stage', position: { x: 0, y: 0 }, data: { kind: 'action', label: 'Ack in thread', cfg: {} } },
   ],

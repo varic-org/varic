@@ -36,9 +36,6 @@ def _slack_event(kind, event):
     from .. import agents_inbox
     from .. import agents_inbox_keys as keys
 
-    event = dict(event)
-    if event.pop('workflow_otherwise', False):
-        event['otherwise'] = 'workflow'
     key = keys.slack(kind, event.get('team_id'), event.get('channel'), event.get('ts'),
                      event.get('edited_from'))  # fmt: skip
     agents_inbox.post(agents_inbox.Source.SLACK, key=key, payload={**event, 'kind': kind})

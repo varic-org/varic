@@ -183,13 +183,11 @@ class TwoProjectsOnOneWorkspaceTests(TestCase):
         self.assertIn('reason=team_bound_elsewhere', resp['Location'])
 
     def test_an_expired_row_never_makes_the_live_one_ambiguous(self):
-        from ..tasks import _resolve_slack_connection
+        from ..slack_team import connection_for
 
         self._expire(self._other_row())
         self._install()
-        self.assertEqual(
-            _resolve_slack_connection('T9', 'C1').workspace_id, self.project.workspace_id
-        )
+        self.assertEqual(connection_for('T9').workspace_id, self.project.workspace_id)
 
 
 class TheResolverDoesNotGuessTests(TestCase):
@@ -221,22 +219,22 @@ class TheResolverDoesNotGuessTests(TestCase):
         return conn
 
     def test_a_named_workspace_we_do_not_hold_is_not_guessed_at(self):
-        from ..tasks import _resolve_slack_connection
+        from ..slack_team import connection_for
 
         self._row(team_id='T1', channels=['C1'])
-        self.assertIsNone(_resolve_slack_connection('T-STRANGER', 'C1'))
+        self.assertIsNone(connection_for('T-STRANGER'))
 
     def test_the_sole_connection_still_answers_when_no_team_was_supplied(self):
-        from ..tasks import _resolve_slack_connection
+        from ..slack_team import connection_for
 
         row = self._row(team_id='T1', channels=['C1'])
-        self.assertEqual(_resolve_slack_connection(None, 'C1'), row)
+        self.assertEqual(connection_for(None), row)
 
     def test_a_row_with_a_token_and_no_team_can_never_route(self):
         """Nothing can ever mark it dead — `tokens_revoked` matches on `team_id`, and
         `token_expires_at` has no reader — so it would spend a revoked token forever."""
-        from ..tasks import _resolve_slack_connection
+        from ..slack_team import connection_for
 
         self._row(channels=['C1'])
-        self.assertIsNone(_resolve_slack_connection(None, 'C1'))
-        self.assertIsNone(_resolve_slack_connection('T9', 'C1'))
+        self.assertIsNone(connection_for(None))
+        self.assertIsNone(connection_for('T9'))

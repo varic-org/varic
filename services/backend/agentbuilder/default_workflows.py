@@ -1,36 +1,26 @@
 """Predefined system workflows that ship in EVERY project.
 
-A "default" workflow (WorkflowDefinition.kind='default') is defined ONCE here in
-code and lazily materialized per project by `ensure_default_workflows()` — called
-from the workflow-list endpoint and the Slack webhook's project resolution. So every
-existing and new project gets it with **no backfill migration**: the row is created
-the first time the project is listed or a mention routes to it. It cannot be deleted
-(the delete endpoint guards `kind='default'`), and it lands Active so it works the
-moment Slack is connected.
+A "default" workflow (WorkflowDefinition.kind='default') is defined ONCE here in code and
+lazily materialized per project by `ensure_default_workflows()`, called from the
+workflow-list endpoint. So every existing and new project gets it with no backfill
+migration: the row is created the first time the project is listed. It cannot be deleted
+(the delete endpoint guards `kind='default'`), and it lands Active.
 
-FOUR defaults ship on cloud today, ALL ungated: "Review PR", "Fix PR comments", the
-Pointer graph, and "Debug a report" — the last of which is CLOUD ONLY,
-because the step it exists for reaches the project's own sources and that connector is
-server-side (DEBUG_LANE_PLAN §6/D3). Every project gets every one of them. "varic in
-Slack" was a fifth until 2026-12-11 and is DEPRECATED in favour of the Slack helper agent;
-see DEPRECATED_SEED_KEYS. The two PR graphs are the SAME node shapes the canvas templates
-produce, fully configured so they run as shipped (manual.pr trigger + a PR number).
+FOUR defaults ship, ALL ungated: "Review PR", "Fix PR comments", the Pointer graph, and
+"Debug a report". The two PR graphs are the SAME node shapes the canvas templates produce,
+fully configured so they run as shipped (manual.pr trigger + a PR number).
 
-Materialization is get-or-create only — it never overwrites a row that already
-exists, so a user's edits to their copy (e.g. removing the approval gate for
-full-auto) are preserved. To roll an improved template out to existing projects,
-use `python manage.py seed_slack_demo --resync` (or a one-off migration), not this
-hot path. The ONE exception is per-node and provenance-checked: an agent step whose
-cfg is byte-equal to something a seed SHIPPED — the current seed minus the sources
-switch, or any variant pinned in `seed_legacy.py` — is upgraded to the current seed on
-the next materialize (`_upgrade_seeded_agent_steps`), because a flip that only lands for
-projects created after it is not shipped (DEBUG_LANE §16.10).
+Materialization is get-or-create only: it never overwrites a row that already exists, so a
+user's edits to their copy are preserved. The ONE exception is per-node and
+provenance-checked: an agent step whose cfg is byte-equal to something a seed SHIPPED (the
+current seed minus the sources switch, or any variant pinned in `seed_legacy.py`) is
+upgraded to the current seed on the next materialize (`_upgrade_seeded_agent_steps`).
 
-The graphs themselves are module-level data in LEAF siblings — `slack_seed`,
-`default_workflows_pr_review`, `default_workflows_fix`, `debug_seed` — and every
-one of their names is re-exported here, so `default_workflows.<name>` keeps
-resolving for `seed_fix_demo`, `seed_slack_demo` and `test_seed_lockstep`. This
-module is the registry and the materialization; the siblings are the graphs.
+The graphs themselves are module-level data in LEAF siblings (`default_workflows_pr_review`,
+`default_workflows_fix`, `default_workflows_pointer`, `debug_seed`) and every one of their
+names is re-exported here, so `default_workflows.<name>` keeps resolving for
+`seed_fix_demo` and `test_seed_lockstep`. This module is the registry and the
+materialization; the siblings are the graphs.
 """
 
 import json
@@ -65,12 +55,6 @@ from .default_workflows_pr_review import (  # noqa: F401  (re-exported: test_see
     _PR_REVIEW_NODES,
 )
 from .seed_legacy import LEGACY_AGENT_CFGS, RETIRED_SEED_MODELS, retiered, tools_before
-from .seed_legacy_graphs import LEGACY_EDGES, LEGACY_NODE_CONFIGS
-from .slack_seed import (  # noqa: F401  (re-exported: seed_slack_demo, tests)
-    _SLACK_EDGES,
-    _SLACK_NODES,
-    SLACK_MENTION_KEY,
-)
 
 PR_REVIEW_KEY = 'pr_review'
 FIX_PR_COMMENTS_KEY = 'fix_pr_comments'
@@ -109,25 +93,6 @@ def _without_additive(cfg):
         out += [{k: v for k, v in c.items() if k != key} for c in out]
     out += [c for c in map(tools_before, out) if c is not None]
     return [c for i, c in enumerate(out) if c not in out[:i]]
-
-
-# DEPRECATED 2026-12-11: "varic in Slack" — Slack is the Slack helper AGENT's
-# (`devtools.agents_slack`). Materialized only via `include_deprecated=True` (`seed_slack_demo`,
-# upgrade tests); a stored row is hidden from the list and never claims a mention.
-DEPRECATED_WORKFLOWS = [
-    {
-        'seed_key': SLACK_MENTION_KEY,
-        'name': 'varic in Slack',
-        'nodes': _SLACK_NODES,
-        'edges': _SLACK_EDGES,
-    },
-]
-DEPRECATED_SEED_KEYS = frozenset(t['seed_key'] for t in DEPRECATED_WORKFLOWS)
-
-
-def is_deprecated_seed(d):
-    """True for a materialized default this build no longer ships — hidden and inert."""
-    return d.kind == 'default' and d.seed_key in DEPRECATED_SEED_KEYS
 
 
 # The registry of predefined defaults, every one ungated. Add future system workflows here.
@@ -234,14 +199,9 @@ def _nodes_for_seed(nodes, project=None, *, seed_key=None):
     """`nodes` materialized for `project`: cfg.model and, where the TEMPLATE ASKED for one
     (`_seed_skill`), cfg.skills filled in. Returns the input unchanged when nothing resolves.
 
-    WHY a skill is only filled where the template asked: the review rubric used to be
-    seeded into any agent node with an EMPTY selection, and the Slack graph's
-    `respond`/`summarize` nodes carry no `skills` key at all — so they matched, and an agent
-    answering a question in a thread was handed the whole PR-review rubric as its brief. A
-    model is a sensible default for every agent step; a rubric is not. The first fix keyed
-    on `seed_key`, which also meant no OTHER default could ever ship a skill; `_seed_skill`
-    already IS that gate. `seed_key` is no longer consulted and is kept only so both
-    planes' signatures match their callers.
+    WHY a skill is only filled where the template asked: a model is a sensible default for
+    every agent step; a rubric is not, and a step with no `skills` key must not be handed
+    one. `seed_key` is no longer consulted and is kept only so callers' signatures match.
     (KEEP IN LOCKSTEP with orchestrator/workflow_store_seed._nodes_for_seed.)"""
     model = _seed_agent_model()
     if not model and project is None:
@@ -267,19 +227,6 @@ _MATERIALIZED_KEYS = ('model', 'skills', '_seed_skill')
 
 def _unfilled(cfg):
     return {k: v for k, v in cfg.items() if k not in _MATERIALIZED_KEYS}
-
-
-def _comparable(config):
-    """A node's `config` with the keys MATERIALIZATION writes stripped out.
-
-    The graph pass compares a STORED node (model and rubric already filled in for this
-    project) against a TEMPLATE pin (neither). Comparing them raw makes every agent node
-    look edited, which is how a shape whose steps the seed has since renamed would never be
-    recognised at all."""
-    cfg = {
-        k: v for k, v in ((config or {}).get('cfg') or {}).items() if k not in _MATERIALIZED_KEYS
-    }
-    return {**{k: v for k, v in (config or {}).items() if k != 'cfg'}, 'cfg': cfg}
 
 
 def _upgrade_seeded_agent_steps(stored, seeded, legacy, materialize):
@@ -336,100 +283,13 @@ def _upgrade_seeded_agent_steps(stored, seeded, legacy, materialize):
     return out, upgraded
 
 
-def _upgrade_seeded_graph(stored_nodes, stored_edges, seeded, seeded_edges, legacy, materialize):
-    """(nodes, edges, rewired) — the GRAPH half of the in-place upgrade.
-
-    A cfg pin cannot carry a change that ADDS OR REMOVES a node, and the acknowledgement
-    is exactly that: a new step ahead of the classifier, on the one edge every lane passes
-    through. So the wiring gets the same treatment the prose does.
-
-    THE PROVENANCE CHECK IS THE EDGE LIST, because the edge list is what this rewrites. A
-    human who moved one wire owns the graph; a row whose edges are byte-equal to a list we
-    shipped has never been re-wired. Then every NON-AGENT node it holds must also be one we
-    shipped — current seed or pinned variant — because those are the steps this pass
-    replaces wholesale. Agent steps are deliberately exempt and carried across untouched:
-    `_upgrade_seeded_agent_steps` judges each of them on its own right after this, and a
-    step a human tuned must survive a re-wire.
-
-    A node the seed no longer has is dropped only when its own config is one we shipped
-    too, so a step someone re-purposed under a retired id stands the whole pass down rather
-    than being deleted.
-
-    `materialize` is called only AFTER the edge check passes — it reads the database, and
-    the overwhelmingly common case is a row that was already re-wired (or never had these
-    edges at all), which must cost nothing on every workflow-list request.
-    (KEEP IN LOCKSTEP with orchestrator/workflow_store_seed._upgrade_seeded_graph.)"""
-    was = list(stored_edges or [])
-    shape = next((e for e in (legacy.get('edges') or []) if e == was), None)
-    if shape is None:
-        return stored_nodes, stored_edges, False
-    stored_by_id = {n['id']: n for n in stored_nodes}
-    # THE DELETION DIRECTION, and it has to be checked separately from the addition one.
-    # Every node the matched shape declares must still be there. Without this a human who
-    # DELETED a step got it silently restored by the re-wire — the graph pass would find
-    # every node it recognised, add the ones the seed gained, and hand back a graph with
-    # the deleted step in it. Removing a step is as much an edit as moving a wire.
-    for nid in {x for e in shape for x in (e['source'], e['target'])}:
-        if nid not in stored_by_id:
-            return stored_nodes, stored_edges, False
-    seeded_nodes = materialize(seeded)
-    seeded_by_id = {n['id']: n for n in seeded_nodes}
-    configs = legacy.get('configs') or {}
-
-    def shipped(n):
-        known = [_comparable(c) for c in configs.get(n.get('id'), [])]
-        tpl = seeded_by_id.get(n.get('id'))
-        if tpl is not None:
-            known.append(_comparable(tpl.get('config') or {}))
-        return _comparable(n.get('config') or {}) in known
-
-    for n in stored_nodes:
-        if (n.get('type') != 'agent' or n.get('id') not in seeded_by_id) and not shipped(n):
-            return stored_nodes, stored_edges, False
-    nodes = [
-        stored_by_id[n['id']] if n.get('type') == 'agent' and n['id'] in stored_by_id else n
-        for n in seeded_nodes
-    ]
-    return nodes, list(seeded_edges), True
-
-
-def _prune_unbackable_details(nodes, edges):
-    """`nodes` with `details_field` removed from any reply whose feeding step cannot produce
-    it. Pure.
-
-    THE TWO HALVES OF THE UPGRADE USE DIFFERENT PROVENANCE, and this is where that shows.
-    The graph pass judges the WIRING and will hand a row the button-bearing reply; the cfg
-    pass judges each agent step on its own and leaves a human-edited answerer exactly alone.
-    A row can therefore end up with a reply advertising "Show technical details" above an
-    answerer that declares no output contract — a button that can never be drawn, over an
-    answer that has no second half.
-
-    So take the safe half of the disagreement: the reply keeps the field only when the step
-    feeding it still carries a rubric (an EMPTY `skills` means no declared shape, so no
-    `technical` and no `detail`). Dropping the key costs a button; keeping it would promise
-    one."""
-    by_id = {n['id']: n for n in nodes}
-    feeder = {e['target']: e['source'] for e in edges}
-    out = []
-    for n in nodes:
-        cfg = _cfg_of(n)
-        src = by_id.get(feeder.get(n.get('id')))
-        if cfg.get('details_field') and src is not None and src.get('type') == 'agent':
-            if not (_cfg_of(src).get('skills') or '').strip('[] '):
-                pruned = {k: v for k, v in cfg.items() if k != 'details_field'}
-                n = {**n, 'config': {**(n.get('config') or {}), 'cfg': pruned}}
-        out.append(n)
-    return out
-
-
-def ensure_default_workflows(project, *, resync=False, include_deprecated=False):
+def ensure_default_workflows(project, *, resync=False):
     """Materialize every predefined default workflow for `project` (idempotent).
 
     Get-or-create only: an existing row is left untouched so user edits survive —
     unless `resync=True` (the explicit "roll the improved template out" path), which
     overwrites nodes/edges/name but never flips the user's is_active. EVERY default
-    materializes in EVERY project, ungated. `include_deprecated=True` also walks
-    DEPRECATED_WORKFLOWS — never on a product path. Returns the list of default
+    materializes in EVERY project, ungated. Returns the list of default
     WorkflowDefinitions materialized for the project.
 
     The per-node upgrade (`_upgrade_seeded_agent_steps`) writes CONDITIONALLY, keyed on
@@ -441,7 +301,7 @@ def ensure_default_workflows(project, *, resync=False, include_deprecated=False)
     from .models import WorkflowDefinition
 
     out = []
-    for tpl in DEFAULT_WORKFLOWS + (DEPRECATED_WORKFLOWS if include_deprecated else []):
+    for tpl in DEFAULT_WORKFLOWS:
         seed_nodes = _nodes_for_seed(tpl['nodes'], project, seed_key=tpl['seed_key'])
         d, created = WorkflowDefinition.objects.get_or_create(
             project=project,
@@ -460,39 +320,25 @@ def ensure_default_workflows(project, *, resync=False, include_deprecated=False)
             d.name, d.nodes, d.edges = tpl['name'], seed_nodes, tpl['edges']
             d.save(update_fields=['name', 'nodes', 'edges'])
         elif not created:
-            nodes, edges, rewired = _upgrade_seeded_graph(
-                d.nodes or [],
-                d.edges or [],
-                tpl['nodes'],
-                tpl['edges'],
-                {
-                    'edges': LEGACY_EDGES.get(tpl['seed_key'], []),
-                    'configs': LEGACY_NODE_CONFIGS.get(tpl['seed_key'], {}),
-                },
-                lambda ns: _nodes_for_seed(ns, project),
-            )
             nodes, upgraded = _upgrade_seeded_agent_steps(
-                nodes,
+                d.nodes or [],
                 tpl['nodes'],
                 LEGACY_AGENT_CFGS.get(tpl['seed_key'], {}),
                 lambda ns: _nodes_for_seed(ns, project),
             )
-            if rewired:
-                nodes = _prune_unbackable_details(nodes, edges)
-            if rewired or upgraded:
+            if upgraded:
                 now = timezone.now()
                 won = WorkflowDefinition.objects.filter(pk=d.pk, version=d.version).update(
-                    nodes=nodes, edges=edges, updated_at=now
+                    nodes=nodes, updated_at=now
                 )
                 if won:
-                    d.nodes, d.edges, d.updated_at = nodes, edges, now
+                    d.nodes, d.updated_at = nodes, now
                     _log.info(
                         'seeded default brought up to the current template: '
-                        'project=%s seed=%s nodes=%s rewired=%s',
+                        'project=%s seed=%s nodes=%s',
                         project.id,
                         tpl['seed_key'],
                         upgraded,
-                        rewired,
                     )
         out.append(d)
     return out

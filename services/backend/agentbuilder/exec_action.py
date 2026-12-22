@@ -7,7 +7,6 @@ import time and leave those patches invisible.
 
 from devtools import connection_scope
 
-from . import exec_action_slack
 from .agent_tools import (
     _TOOL_FILE_LIMIT,  # noqa: F401  (re-exported: read by the suite)
     MAX_TOOL_CALLS_PER_STEP,  # noqa: F401  (re-exported: read by the suite)
@@ -57,10 +56,6 @@ class ActionExec:
             return self._github_land(ctx)
         if integration == 'github' and capability == 'reply_comment':
             return self._github_reply(ctx)
-        if integration == 'slack' and capability == 'reply':
-            return self._slack_reply(ctx)
-        if integration == 'slack' and capability == 'react':
-            return self._slack_react(ctx)
         ctx.emit({'kind': 'skipped', 'reason': f'{capability or "this action"} not executable yet'})
         inp = ctx.config.get('input')
         return inp if isinstance(inp, dict) else {'value': inp}
@@ -419,9 +414,3 @@ class ActionExec:
             'errors': errors,
             **byline(connector),
         }
-
-
-# The Slack capabilities live in a sibling (500-line wall) and are bound on here, so
-# `self._slack_reply(...)` keeps resolving and no call site or test address moves.
-ActionExec._slack_reply = exec_action_slack._slack_reply
-ActionExec._slack_react = exec_action_slack._slack_react

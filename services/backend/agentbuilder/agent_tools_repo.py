@@ -248,7 +248,7 @@ class _AgentTools:
                         # WHERE the ref came from, so an answer can say which code it read.
                         # Without this the trace says "default" for two different things:
                         # a run that chose the default branch and a run that never had a
-                        # branch to choose. A Slack mention is always the second.
+                        # branch to choose.
                         'ref_from': ref_from,
                         'tools': self.ids,
                     }
@@ -277,7 +277,7 @@ class _AgentTools:
         the only part that matters. The webhook trigger already carries the head branch
         (`branch`); a manual run carries only a number, so the head is looked up once.
 
-        THE LAST RUNG IS DELIBERATE, NOT A FALL-THROUGH. A Slack mention carries no branch
+        THE LAST RUNG IS DELIBERATE, NOT A FALL-THROUGH. A run by hand may carry no branch
         of any kind — not in the config, not in the input, not on the trigger — so every
         rung above misses and the step used to read the implicit default with `ref=None`
         and report the word "default", which is not something a reader can check. So the

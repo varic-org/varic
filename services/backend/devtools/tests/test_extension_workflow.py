@@ -269,9 +269,9 @@ class PointerTailIsEditableTests(PointerWorkflowTestCase):
                 'config': {
                     'label': 'Tell the team',
                     'cfg': {
-                        'integration': 'slack',
-                        'capability': 'reply',
-                        'channel': 'C123',
+                        'integration': 'github',
+                        'capability': 'post_comment',
+                        'pr_number': '7',
                         'body': '{{ report.summary }} — {{ deliver.pr_url }}',
                         'on_failure': 'continue',
                     },
@@ -285,12 +285,12 @@ class PointerTailIsEditableTests(PointerWorkflowTestCase):
         build = self.make_build()
         sent = {}
 
-        def _fake_reply(inner_self, ctx):
+        def _fake_comment(inner_self, ctx):
             sent['body'] = ctx.config.get('body')
-            sent['channel'] = ctx.config.get('channel')
+            sent['pr_number'] = ctx.config.get('pr_number')
             return {'ok': True}
 
-        with mock.patch.object(run_builder.ActionExec, '_slack_reply', _fake_reply, create=False):
+        with mock.patch.object(run_builder.ActionExec, '_github_comment', _fake_comment):
             run = self.run_graph(build, definition=d)
             # PARKED on the runner. Nothing has been told anybody yet, because there is
             # nothing to tell them.
@@ -301,7 +301,7 @@ class PointerTailIsEditableTests(PointerWorkflowTestCase):
 
         run.refresh_from_db()
         self.assertEqual(run.status, WorkflowRun.Status.DONE)
-        self.assertEqual(sent['channel'], 'C123')
+        self.assertEqual(sent['pr_number'], '7')
         self.assertIn('Varic queued', sent['body'])
         self.assertIn('https://github.com/o/r/pull/7', sent['body'])
         node = NodeRun.objects.get(run=run, node_id='deliver')

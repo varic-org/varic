@@ -116,11 +116,10 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const readIsDiff = actCap === 'pr.diff'
   // Executes at run time, but has no dedicated form below — it falls through to the
   // generic branch, which must NOT then claim the step will be skipped. Mirrors the
-  // run engine: ActionExec (github post_comment/post_review/land_fix/reply_comment,
-  // slack reply) and ReadExec (github pr.diff/pr.comments/repo).
+  // run engine: ActionExec (github post_comment/post_review/land_fix/reply_comment)
+  // and ReadExec (github pr.diff/pr.comments/repo).
   const runsWithoutForm =
-    (isAction && ((actIntg === 'github' && ['post_review', 'land_fix', 'reply_comment'].includes(actCap))
-      || (actIntg === 'slack' && actCap === 'reply')))
+    (isAction && actIntg === 'github' && ['post_review', 'land_fix', 'reply_comment'].includes(actCap))
     || (isRead && actIntg === 'github' && actCap === 'pr.comments')
   const title = step.type === 'loop' ? '⟲ For-each loop' : step.type === 'branch' ? `◇ ${step.label || 'Branch'}` : `${step.ic || '•'} ${step.label}`
   const dirtify = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setDirty(true) }

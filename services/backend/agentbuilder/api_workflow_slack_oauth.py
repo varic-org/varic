@@ -157,7 +157,7 @@ def slack_oauth_callback(request, code: str = None, state: str = None, error: st
     # as a side effect; without this, the surviving expired row would refuse the very
     # reconnect it exists to invite — the workspace locked out by its own tombstone. The
     # slot is an AUTHORIZATION, and a grant Slack has already ended authorizes nothing.
-    # `_resolve_slack_connection` skips those rows too, so one cannot make the live one
+    # `slack_team.connection_for` skips those rows too, so one cannot make the live one
     # look ambiguous either.
     mode = plane()
     if team_id and any(

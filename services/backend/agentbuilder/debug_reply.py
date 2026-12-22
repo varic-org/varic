@@ -21,8 +21,8 @@ model's own idea of a reply. Layout is deterministic and cheap; leave it here, w
 the same on every run, and spend the model's instructions on what it must SAY (short
 headline, one idea per line) rather than on markup it will drift away from anyway.
 
-TWO REGISTERS, ONE COMPOSITION. `report` is what the thread reads and `detail` is what the
-"Show technical details" button reveals. The split is not about length: a channel contains
+TWO REGISTERS, ONE COMPOSITION. `report` is the plain half and `detail` the
+engineering half. The split is not about length: a channel contains
 people who do not read code, and `packages/idempotency/key.py:build_key` in the first
 message is how they learn this bot is not for them. What could not be checked stays in the
 plain half regardless, because a caveat behind a button is a caveat nobody reads.
@@ -218,8 +218,7 @@ def degraded(passthrough, note, declared=()):
     so a reply bound to `report` renders the honest failure instead of failing to resolve.
 
     IT NEVER INVENTS A FINDING. `detail` composes empty (no confidence, no suspects, no
-    evidence), which is also what stops the reply drawing a "Show technical details" button
-    over an apology. The text is what happened, not what might have been wrong.
+    evidence). The text is what happened, not what might have been wrong.
     """
     out = {**passthrough, 'stub': True, 'note': note, 'output': note}
     if _declares_a_finding(declared):

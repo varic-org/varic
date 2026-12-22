@@ -40,8 +40,7 @@ export interface WorkflowDef {
   edges: WorkflowEdge[]
   last_run?: WorkflowLastRun | null
   recent_statuses?: string[]
-  // 'user' (deletable) or 'default' (system-seeded, e.g. the Slack '@varic …'
-  // handler — protected). `deletable` is the derived flag any delete affordance
+  // 'user' (deletable) or 'default' (system-seeded, protected). `deletable` is the derived flag any delete affordance
   // must honor; `hidden` reserves a future show/hide toggle (false everywhere now).
   kind?: 'user' | 'default'
   deletable?: boolean

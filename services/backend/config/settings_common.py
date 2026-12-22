@@ -105,16 +105,10 @@ SLACK_CLIENT_SECRET = config('SLACK_CLIENT_SECRET', default='')
 SLACK_SEARCH_OAUTH = config('SLACK_SEARCH_OAUTH', default=False, cast=bool)
 SLACK_BOT_SCOPES = config(
     'SLACK_BOT_SCOPES',
-    # `reactions:write` is the newest, and the one that is not load-bearing: a mention
-    # is acknowledged with 👀 the moment it arrives, and a workspace whose token predates
-    # the scope posts a short message instead (`exec_action_slack._slack_react`). An
-    # existing install keeps working; a re-install starts reacting.
+    # `reactions:write` is not load-bearing: an install whose token predates the scope
+    # keeps working.
     #
-    # `files:read` was DOCUMENTED and never requested. `tasks_slack._slack_images` needs it
-    # and the Slack seed binds `{{ start.images }}`, so an OAuth install could not fetch a
-    # screenshot anybody dropped in a thread and nothing said why. Added here rather than
-    # removed from the doc, because the attachment path is shipped and tested; it rides the
-    # same re-install `reactions:write` already needs.
+    # `files:read` fetches a file somebody dropped in a thread.
     #
     # `files:write` uploads the data an agent answers with (a CSV, a long table) as a file
     # in the thread (`agents_slack_out`); without it the data is posted as a code block and

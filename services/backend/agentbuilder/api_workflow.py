@@ -75,6 +75,5 @@ from .api_workflow_schemas import ConnectionIn, ConnectionRow  # noqa: E402, F40
 from .api_workflow_schemas import GateDecision, GenerateQueryIn  # noqa: E402, F401
 from .api_workflow_schemas import GenerateQueryOut, RunDefinitionIn  # noqa: E402, F401
 from .api_workflow_schemas import SkillIn, SkillRow, TemplateRow  # noqa: E402, F401
-from .api_workflow_slack import _slack_dedup_clear, _slack_dedup_seen  # noqa: E402, F401
 
 # isort: on

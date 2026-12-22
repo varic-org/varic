@@ -40,7 +40,7 @@ ANSWERED = 'That approval has already been answered.'
 
 class Drop(Exception):
     """A resolver's "nothing runs for this": the reason is kept in `event.error`. `then` runs
-    once the drop has committed (hosted: a mention no agent takes goes to the Slack workflow)."""
+    once the drop has committed."""
 
     def __init__(self, why: str, then: Callable[[], None] | None = None):
         super().__init__(why)

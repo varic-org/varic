@@ -21,8 +21,8 @@ from devtools.factories import mkproject, workspace_for
 from devtools.models import WorkspaceMembership
 
 from ..agent_sources import _rows
-from ..models import Connection, WorkflowDefinition, WorkflowRun
-from ..tasks_slack import _resolve_slack_connection, _run_slack_connection
+from ..models import Connection
+from ..slack_team import connection_for
 
 BASE = '/api/agent/workflow/connections/'
 MCP = {'url': 'https://mcp.example.com/sse'}
@@ -129,12 +129,9 @@ class SlackOnceTests(Case):
         conn.save()
         return conn
 
-    def test_a_mention_and_a_run_find_the_workspaces_slack(self):
+    def test_a_mention_finds_the_workspaces_slack(self):
         conn = self.slack()
-        self.assertEqual(_resolve_slack_connection('T1', 'C1'), conn)
-        d = WorkflowDefinition.objects.create(owner=self.user, project=self.one, name='w')
-        run = WorkflowRun.objects.create(definition=d, owner=self.user, project=self.one)
-        self.assertEqual(_run_slack_connection(run), conn)
+        self.assertEqual(connection_for('T1'), conn)
 
     @override_settings(
         SLACK_CLIENT_ID='cid', SLACK_CLIENT_SECRET='csec',

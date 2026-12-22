@@ -1,4 +1,4 @@
-"""Issue keys, phase 4: keys written in a workstream's chat, a Slack thread that asks which key,
+"""Issue keys, phase 4: keys written in a workstream's chat,
 the Create-issue workflow node, a recurring finding commented on Varic's own issue, and the
 workspace switch that lets agents create issues. Never a search, never a status change.
 """
@@ -11,8 +11,6 @@ from django.test import TestCase, tag
 from agentbuilder.integrations import REGISTRY, BlastRadius, Tier
 from agentbuilder.models import NodeRun, WorkflowDefinition, WorkflowRun
 from agentbuilder.run_builder import run_definition
-from agentbuilder.slack import APPROVE_ACTION, APPROVE_ISSUE_ACTION, approval_blocks
-from agentbuilder.slack_issue import pick_issue, thread_issue
 from integrations.tracker import TrackerError, tracker_for
 from integrations.tracker._fakes import jira_server
 
@@ -161,51 +159,3 @@ class CreateIssueNode(Case):
         )  # fmt: skip
         link = IssueLink.objects.get(session=DevToolsTicket.objects.get(id=f'WF-{run.id}-1').stream)
         self.assertEqual((link.key, link.created_by_varic), ('UF-77', True))
-
-
-class SlackAsksWhichKey(Case):
-    def test_one_key_is_used_several_are_asked_none_creates(self):
-        thread = [{'text': 'Checkout breaks UF-1', 'bot': False}, {'text': 'see UF-9', 'bot': True}]
-        self.assertEqual(
-            thread_issue('<@U1> fix it', thread), {'issue_keys': ['UF-1'], 'issue_key': 'UF-1'}
-        )
-        two = thread_issue('<@U1> also UF-2', thread)
-        self.assertEqual(two, {'issue_keys': ['UF-1', 'UF-2'], 'create_issue': False})
-        self.assertEqual(thread_issue('<@U1> fix it', []), {'issue_keys': [], 'create_issue': True})
-
-    def test_the_approval_message_has_a_button_per_key_and_a_new_one(self):
-        blocks = approval_blocks('Fix it', 7, ['UF-1', 'UF-2'], can_create=True)
-        self.assertEqual(blocks[1]['elements'][0]['text'], 'Which ticket is this for?')
-        buttons = blocks[-1]['elements']
-        self.assertEqual(
-            [b['text']['text'] for b in buttons],
-            ['Run on UF-1', 'Run on UF-2', 'Create a new ticket', 'Reject'],
-        )
-        self.assertEqual([b['value'] for b in buttons[:3]], ['7|UF-1', '7|UF-2', '7|+'])
-        self.assertEqual(len({b['action_id'] for b in buttons}), 4)
-        self.assertTrue(buttons[0]['action_id'].startswith(APPROVE_ISSUE_ACTION))
-        single = approval_blocks('Fix it', 7, ['UF-1'])[1]['elements']
-        self.assertEqual(single[0]['action_id'], APPROVE_ACTION)
-
-    def test_the_choice_flows_into_the_run_only_when_the_thread_named_it(self):
-        d = WorkflowDefinition.objects.create(
-            owner=self.user, project=self.project, name='wf', nodes=[], edges=[]
-        )
-        run = WorkflowRun.objects.create(definition=d, owner=self.user, project=self.project,
-                                         trigger_payload={'issue_keys': ['UF-1', 'UF-2']})  # fmt: skip
-        self.assertFalse(pick_issue(run, 'UF-3'))
-        self.assertTrue(pick_issue(run, 'UF-2'))
-        self.assertEqual(run.trigger_payload['issue_key'], 'UF-2')
-        self.assertTrue(pick_issue(run, '+'))
-        self.assertEqual(
-            (run.trigger_payload['issue_key'], run.trigger_payload['create_issue']), ('', True)
-        )
-
-    def test_a_key_button_is_queued_as_an_approval_with_its_choice(self):
-        from agentbuilder.slack_ingest import ingest_interaction
-
-        with mock.patch('core.background.submit') as submit:
-            ingest_interaction({'type': 'block_actions', 'actions': [
-                {'action_id': f'{APPROVE_ISSUE_ACTION}_1', 'value': '7|UF-2'}], 'user': {'id': 'U1'}})  # fmt: skip
-        args = submit.call_args.args
-        self.assertEqual((args[1], args[2], args[-1]), (7, True, 'UF-2'))

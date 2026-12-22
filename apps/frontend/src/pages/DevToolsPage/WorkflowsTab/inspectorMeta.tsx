@@ -35,7 +35,7 @@ const help = (pal: CanvasPalette, children: ReactNode, mt = '8px') => (
 const triggerKeyFor = (step: NodeStep) => step.cfg?.trigger ?? TRIGGER_OPTIONS.find(o => o.sub === step.sub)?.key ?? ''
 
 // action nodes carry "Integration · capability" in their preset sub; cfg wins once applied
-const SUB_INTG: Record<string, string> = { github: 'github', slack: 'slack', database: 'database' }
+const SUB_INTG: Record<string, string> = { github: 'github', database: 'database' }
 
 function parseActionMeta(step: NodeStep): [string, string] {
   if (step.cfg?.integration) return [step.cfg.integration, step.cfg.capability ?? '']
@@ -119,7 +119,7 @@ function typeNote(pal: CanvasPalette, t: NType): ReactNode {
     case 'queue_changes': return h(<>Sends <b>every</b> mark — its note, page, selectors and screenshot — to the coding agent as one evidence objective: one coding run, one commit per mark, one branch, so the build ends in <b>one pull request</b>. A mark the agent cannot place comes back as a visible “could not place — here is why”, never a silent skip.</>)
     case 'ask_questions': return noteBox(pal, <>This step has been <b>retired</b> and does nothing. It asked about marks it could not place, as a picture choice — but a question can only be delivered to an install that accepts one, and the Chrome extension has never accepted questions, so every question it raised was undeliverable. Those marks are now <b>reported in the pull request</b> by <b>Queue the changes</b>, with the evidence and the page they were made on. You can delete this step; the workflow behaves identically either way.</>)
     case 'create_issue': return h(<>Creates a ticket in the workspace’s tracker — or, when a finding with the same <b>fingerprint</b> was filed before, comments the new evidence on that ticket. Never searches, never changes a status.</>)
-    case 'report_build': return h(<>Writes the pull-request description a reviewer reads: the route, the branch, the evidence behind each change, and what the capture could not see. Publishes <b>summary</b> — bind a Slack step to it to tell the team.</>)
+    case 'report_build': return h(<>Writes the pull-request description a reviewer reads: the route, the branch, the evidence behind each change, and what the capture could not see. Publishes <b>summary</b> for later steps to use.</>)
     default: return null
   }
 }

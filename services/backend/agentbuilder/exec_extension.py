@@ -254,7 +254,7 @@ class ReportBuildExec(_ExtensionStep):
 
 
 def _summary(build, marks: int) -> str:
-    """One sentence a human reads in Slack. Says what was QUEUED, never that a PR exists —
+    """One sentence a human reads. Says what was QUEUED, never that a PR exists —
     the runner opens that afterwards and this step cannot know its URL."""
     from devtools.models import ExtensionBuild
 

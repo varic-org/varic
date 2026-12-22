@@ -116,8 +116,8 @@ class NodeMetricsTests(TestCase):
         # the wire serves the six-place sum of the traces (here: the step's own price);
         # only the column is four places (PR-2 §7)
         self.assertEqual(body['cost_usd'], got['cost_usd'])
-        # the Slack reply made no model call: null, not zeros
-        self.assertIsNone(rows['diagreply']['metrics'])
+        # the gate made no model call: null, not zeros
+        self.assertIsNone(rows['debuggate']['metrics'])
 
     def test_a_shape_miss_retry_is_two_passes_never_one(self):
         run, by_id, body = self._run(

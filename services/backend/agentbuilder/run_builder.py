@@ -68,7 +68,6 @@ from .findings import (  # noqa: F401
 from .helpers import (  # noqa: F401
     _as_dicts,
     _parse_delivery,
-    _slack_body,
     _summarize,
 )
 from .integrations.db_live import DatabaseError, LiveDatabaseBackend
@@ -249,7 +248,7 @@ def _translate(definition):
         # `> 1` test. The node fell between the two rules and was left with NO input at all.
         p = list(dict.fromkeys(preds.get(n['id']) or []))
         # Auto-bind input to the single predecessor's whole output — UNLESS the author
-        # set an explicit `input` binding (e.g. a Slack lane's agent reading the thread
+        # set an explicit `input` binding (e.g. an agent reading the trigger
         # via '{{ start.text }}' instead of the classify verdict it sits behind). The
         # canvas never emits `input`, so existing/comment-fix graphs are unaffected.
         # ONE predecessor binds here, exactly as before. TWO OR MORE are left unbound for
@@ -289,7 +288,7 @@ def run_definition(definition, *, owner, project, trigger_payload=None):
     #
     # Scoped to the same PR ON PURPOSE. A `pr.opened` workflow must stay free to review
     # two PRs that open together, so the target is part of the key, not just the
-    # definition. Runs with no PR target (cron, Slack) are NOT guarded: refusing an
+    # definition. Runs with no PR target (cron) are NOT guarded: refusing an
     # overlapping cron tick is a separate product decision, not this fix's to make.
     #
     # RUNNING only, never AWAITING_APPROVAL — a run parked at a gate is waiting on a

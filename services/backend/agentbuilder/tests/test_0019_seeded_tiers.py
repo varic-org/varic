@@ -32,10 +32,9 @@ class SeededTiersMigrationTest(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('tiers', 'tiers@test.com', 'pw')
         self.project = Project.objects.create(owner=user, name='P', github_repo='o/r')
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         self.rows = list(WorkflowDefinition.objects.filter(project=self.project, kind='default'))
         self.seeded = {d.pk: copy.deepcopy(d.nodes) for d in self.rows}
-        # The 'sonnet'/'tier:mid' steps live on the deprecated Slack seed; edit a different row.
         self.edited = next(d for d in self.rows if d.seed_key == 'debug_report')
         self.edited.customized = True
         self.edited.save(update_fields=['customized'])
@@ -54,7 +53,7 @@ class SeededTiersMigrationTest(TestCase):
         untouched = [d for pk, d in back.items() if pk != self.edited.pk]
         said = {m for d in untouched for m in _models(d).values()}
         self.assertTrue(said <= {'sonnet', 'claude-opus-4-8', None, ''}, said)
-        self.assertIn('sonnet', said)
+        self.assertIn('claude-opus-4-8', said)
         self.assertEqual(back[self.edited.pk].nodes, self.seeded[self.edited.pk])
 
         migration.forwards(django_apps, None)
@@ -105,11 +104,11 @@ class SeededTiersMigrationTest(TestCase):
 
     def test_a_claude_id_written_after_0019_is_brought_to_the_tier_on_read(self):
         row = next(
-            d for d in self.rows if d.pk != self.edited.pk and 'tier:mid' in _models(d).values()
+            d for d in self.rows if d.pk != self.edited.pk and 'tier:best' in _models(d).values()
         )
         for node in row.nodes:
-            if node.get('type') == 'agent' and node['config']['cfg'].get('model') == 'tier:mid':
-                node['config']['cfg']['model'] = 'sonnet'
+            if node.get('type') == 'agent' and node['config']['cfg'].get('model') == 'tier:best':
+                node['config']['cfg']['model'] = 'opus'
         row.save(update_fields=['nodes'])
-        ensure_default_workflows(self.project, include_deprecated=True)
+        ensure_default_workflows(self.project)
         self.assertEqual(self._fresh()[row.pk].nodes, self.seeded[row.pk])

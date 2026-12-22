@@ -54,13 +54,6 @@ POLICY = {
     # on: `_reopen_callbacks` puts it back to `pending` first, or the parked workflow
     # waits out the 2h reaper for a coding run that finished long ago.
     'agentbuilder.tasks.resume_workflow_from_run': (REDRIVE, REDRIVE),
-    # These three answer a Slack click or mention. Slack reaches a public URL, which the
-    # desktop does not have, so nothing submits them here. If one ever did: the reply goes
-    # to a `response_url` Slack expires, a late approval is one nobody is watching for,
-    # and a re-run mention fires its workflow a second time.
-    'agentbuilder.tasks.process_slack_interaction': (FAIL, FAIL),
-    'agentbuilder.tasks.process_slack_show_details': (FAIL, FAIL),
-    'agentbuilder.tasks.process_slack_mention': (FAIL, FAIL),
     # `run_build` starts with a conditional accepted→running claim, so `queued` re-drives
     # safely — and must: the 24h reaper only sees a build that already has its envelope
     # ticket, which a build that never started does not. After the claim a second pass is

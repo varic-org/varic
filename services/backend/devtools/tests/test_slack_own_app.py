@@ -37,37 +37,19 @@ def mention(ts='5.0'):
 
 
 class SocketHearsWhatTheWebhookHears(TestCase):
-    def hear(self, req, workflow):
+    def hear(self, req):
         client = mock.Mock()
         with (
             mock.patch.dict('sys.modules', {n: mock.Mock() for n in SDK}),
             mock.patch('devtools.agents_inbox.post') as post,
         ):
-            agents_socket._on_request('T1', client, req, workflow=workflow)
+            agents_socket._on_request('T1', client, req)
         client.send_socket_mode_response.assert_called_once()  # acked
         return post
 
-    def test_a_button_click_reaches_the_interaction_handler(self):
-        click = {'type': 'block_actions', 'team': {'id': 'T1'}, 'user': {'id': 'U9', 'name': 'bo'},
-                 'response_url': 'https://hooks/1',
-                 'actions': [{'action_id': 'slack_gate_approve', 'value': '7'}]}  # fmt: skip
-        with mock.patch('core.background.submit') as submit:
-            self.hear(envelope('interactive', click), workflow=True)
-        from agentbuilder.tasks import process_slack_interaction
-
-        submit.assert_called_once_with(process_slack_interaction, 7, True, 'https://hooks/1',
-                                       'bo', 'T1', 'U9')  # fmt: skip
-
-    def test_on_a_server_a_mention_no_agent_takes_goes_on_to_the_workflow(self):
-        post = self.hear(envelope('events_api', mention()), workflow=True)
-        payload = post.call_args.kwargs['payload']
-        self.assertEqual((payload['kind'], payload['otherwise']), ('mention', 'workflow'))
-
-    def test_on_this_computer_a_mention_stays_with_the_agents(self):
-        post = self.hear(envelope('events_api', mention()), workflow=False)
-        payload = post.call_args.kwargs['payload']
-        self.assertEqual(payload['kind'], 'mention')
-        self.assertNotIn('otherwise', payload)
+    def test_a_mention_goes_to_the_agents(self):
+        post = self.hear(envelope('events_api', mention()))
+        self.assertEqual(post.call_args.kwargs['payload']['kind'], 'mention')
 
     def test_the_app_uninstalled_marks_the_row_expired(self):
         user = User.objects.create_user('u', 'u@t.com', 'pw')
@@ -75,7 +57,7 @@ class SocketHearsWhatTheWebhookHears(TestCase):
                          name='Slack', public_config={'team_id': 'T1'})  # fmt: skip
         row.secret_config = {'bot_token': 'xoxb-1', 'app_token': 'xapp-1'}
         row.save()
-        self.hear(envelope('events_api', {'event': {'type': 'app_uninstalled'}}), workflow=False)
+        self.hear(envelope('events_api', {'event': {'type': 'app_uninstalled'}}))
         row.refresh_from_db()
         self.assertTrue(row.public_config['grant_expired'])
 
@@ -353,21 +335,19 @@ class ReviewRound(TestCase):
         conn.refresh_from_db()
         self.assertTrue(conn.enabled)
 
-    def test_this_computer_ignores_buttons_and_a_server_drops_a_resent_click(self):
+    def test_a_button_click_is_acked_and_starts_nothing(self):
         click = {'type': 'block_actions', 'team': {'id': 'T1'}, 'user': {'id': 'U9'},
-                 'actions': [{'action_id': 'slack_gate_approve', 'value': '7'}]}  # fmt: skip
+                 'actions': [{'action_id': 'any', 'value': '7'}]}  # fmt: skip
         with (
             mock.patch.dict('sys.modules', {n: mock.Mock() for n in SDK}),
             mock.patch('core.background.submit') as submit,
+            mock.patch('devtools.agents_inbox.post') as post,
         ):
             client = mock.Mock()
-            agents_socket._on_request('T1', client, envelope('interactive', click), workflow=False)
-            again = SimpleNamespace(
-                type='interactive', envelope_id='e2', payload=click, retry_attempt=1
-            )
-            agents_socket._on_request('T1', client, again, workflow=True)
+            agents_socket._on_request('T1', client, envelope('interactive', click))
         submit.assert_not_called()
-        self.assertEqual(client.send_socket_mode_response.call_count, 2)  # both acked
+        post.assert_not_called()
+        client.send_socket_mode_response.assert_called_once()
 
     def test_an_envelope_for_another_team_is_dropped_not_relabelled(self):
         with (
@@ -391,7 +371,7 @@ class ReviewRound(TestCase):
         self.assertNotIn('grant_expired', own.public_config)
         self.assertTrue(varic.public_config['grant_expired'])
         ingest_event({'team_id': 'T1', 'api_app_id': 'A-OWN', 'event': {'type': 'tokens_revoked'}},
-                     workflow=False, socket=True)  # fmt: skip
+                     socket=True)  # fmt: skip
         own.refresh_from_db()
         self.assertTrue(own.public_config['grant_expired'])
 

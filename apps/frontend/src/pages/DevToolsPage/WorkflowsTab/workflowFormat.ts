@@ -38,7 +38,6 @@ export function triggerChip(def: WorkflowDef): { ic: string; label: string } {
   if (kind === 'cron') return { ic: '⏰', label: 'Cron' }
   if (kind === 'sentry') return { ic: '🔴', label: 'Sentry' }
   if (kind === 'manual.pr') return { ic: '▶', label: 'Manual · PR' }
-  if (kind === 'slack.mention') return { ic: '💬', label: 'Slack' }
   // Adding a key to TRIGGER_OPTIONS is NOT enough to make it render here — this chain is a
   // second, independent map, and an unknown key silently reads as 'Manual'. Caught only by
   // opening the page: "Varic Pointer" shipped showing a Manual trigger it does not have,

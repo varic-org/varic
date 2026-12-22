@@ -1,21 +1,10 @@
-"""Slack adapter, what varic actually SAYS in the channel: broadcast tokens defused,
-markdown rendered as Slack mrkdwn, the one-line body a finished run composes, and the
-`slack_reply` action that posts it (a missing connection is a skip, never a crash).
+"""Slack adapter, what varic actually SAYS in the channel: broadcast tokens defused and
+markdown rendered as Slack mrkdwn.
 
-Hermetic: `sanitize_outbound`/`to_mrkdwn`/`_slack_body` are pure; the action patches
-SlackClient."""
+Hermetic: `sanitize_outbound` and `to_mrkdwn` are pure."""
 
-from unittest.mock import patch
+from django.test import SimpleTestCase
 
-from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, TestCase
-
-from devtools.factories import workspace_for
-from devtools.models import Project
-
-from ..contracts import NodeContext
-from ..models import Connection
-from ..run_builder import ActionExec, _slack_body
 from ..slack import sanitize_outbound, to_mrkdwn
 
 
@@ -90,76 +79,3 @@ class ToMrkdwnForAgentsTests(SimpleTestCase):
     def test_code_is_left_alone_but_escaped(self):
         out = to_mrkdwn('**a** `x <y> **z**`\n```py\nif a<b: **k**\n```', mentions=True)
         self.assertEqual(out, '*a* `x &lt;y&gt; **z**`\n```\nif a&lt;b: **k**\n```')
-
-
-class SlackBodyTests(SimpleTestCase):
-    def test_pr_url_wins(self):
-        self.assertIn('http://pr/1', _slack_body({'pr_url': 'http://pr/1', 'run_status': 'done'}))
-
-    def test_failed_run_speaks_up(self):
-        self.assertIn("couldn't finish", _slack_body({'run_status': 'failed'}))
-
-    def test_branch_only(self):
-        self.assertIn('feature-x', _slack_body({'branch': 'feature-x', 'run_status': 'done'}))
-
-    def test_done_no_changes(self):
-        self.assertIn('no code changes', _slack_body({'run_status': 'done'}))
-
-    def test_plain_text_agent_answer(self):
-        self.assertEqual(_slack_body({'output': 'the answer'}), 'the answer')
-
-    def test_launch_failure_reports_and_is_not_mis_rendered_as_a_branch(self):
-        # on_failure=continue output: {'branch': 'failure', 'error': {...}}
-        out = _slack_body(
-            {'branch': 'failure', 'error': {'message': 'Run blocked: needs credentials'}}
-        )
-        self.assertIn("couldn't start", out)
-        self.assertIn('needs credentials', out)
-        self.assertNotIn('pushed the changes to branch', out)  # not a git-branch line
-
-
-class SlackReplyActionTests(TestCase):
-    def setUp(self):
-        User = get_user_model()
-        self.user = User.objects.create_user(username='dev', password='pw')
-        self.project = Project.objects.create(
-            workspace=workspace_for(self.user), name='p', owner=self.user
-        )
-        self.conn = Connection.objects.create(
-            workspace=self.project.workspace, owner=self.user, integration='slack', name='ws'
-        )
-        self.conn.secret_config = {'bot_token': 'xoxb-1'}
-        self.conn.save()
-
-    def _ctx(self, cfg):
-        return NodeContext(node_id='reply', node_type='action', config=cfg, inputs={})
-
-    def test_posts_sanitized_body(self):
-        with patch('agentbuilder.slack.SlackClient') as C:
-            out = ActionExec(self.project, github=None).run(
-                self._ctx(
-                    {
-                        'integration': 'slack',
-                        'capability': 'reply',
-                        'channel': 'C1',
-                        'thread_ts': '9',
-                        'input': {'pr_url': 'http://pr/1', 'run_status': 'done'},
-                    }
-                )
-            )
-        self.assertTrue(out['posted'])
-        C.return_value.post_message.assert_called_once()
-        _, kwargs = C.return_value.post_message.call_args
-        args = C.return_value.post_message.call_args[0]
-        self.assertEqual(args[0], 'C1')
-        self.assertIn('http://pr/1', args[1])
-        self.assertEqual(kwargs.get('thread_ts'), '9')
-
-    def test_missing_connection_is_skip_not_crash(self):
-        self.conn.delete()
-        out = ActionExec(self.project, github=None).run(
-            self._ctx(
-                {'integration': 'slack', 'capability': 'reply', 'channel': 'C1', 'input': 'hi'}
-            )
-        )
-        self.assertFalse(out['posted'])

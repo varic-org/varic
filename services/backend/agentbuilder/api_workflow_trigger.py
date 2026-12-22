@@ -163,9 +163,4 @@ def approve_gate_endpoint(request, run_id: int, data: GateDecision):
         else:
             raise HttpError(400, f'GitHub rejected the review: {aw._github_error_reason(exc)}')
     run = aw._owned_run(request, run.id)
-    # If this was a Slack run that just started coding, tell the thread (the Slack
-    # Approve button posts its own "building now"; this covers web approval).
-    from .tasks import _maybe_notify_slack_building
-
-    _maybe_notify_slack_building(run)
     return {**aw._run_row(run), 'node_runs': [aw._node_run_row(nr) for nr in run.node_runs.all()]}
