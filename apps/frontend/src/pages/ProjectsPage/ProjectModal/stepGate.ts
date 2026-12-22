@@ -1,15 +1,5 @@
-// Which gate each of the wizard's two buttons answers to.
-//
-// A REACT-FREE LEAF beside the step, for the reason `githubStatus.ts` is one: the wrong answer
-// here RENDERS PERFECTLY. A Next button held by a field that is not on the screen is
-// indistinguishable from a Next button you have not earned yet — nothing is red, nothing is
-// empty, and there is no way to learn what to do. That is worse than any bug it could come from.
-//
-// THE RULE: a step is gated only on fields IT DRAWS. When Repository moved onto the Configure
-// step — a first-time connect happens there, so a picker offered a step earlier could only ever
-// be free text — the `Project` step stopped answering for it. Create answers for it now, and
-// Create lives on the same step as the field, where the format error is visible.
-//
+// Which gate each of the wizard's buttons answers to. A step is gated only on fields it
+// draws: a Next held by a field not on screen gives no way to learn what to do.
 // Run: npm test -w apps/frontend  (test/project_step_gate.test.mjs)
 
 export interface ProjectFormGate {
@@ -18,25 +8,21 @@ export interface ProjectFormGate {
   isDesktopLocal: boolean
   /** A git folder is picked and usable. Only consulted when `isDesktopLocal`. */
   folderReady: boolean
-  /** A typed `owner/repository` parses. Empty is valid FORMAT; whether it may be empty is below. */
-  isRepoValid: boolean
-  /** A team project with no repository: the server refuses it (runs work in the repo). */
-  isRepoMissing: boolean
+  /** A repository is picked and its push check did not refuse it. Local projects need none. */
+  repoReady: boolean
   /** The KEY=VALUE app-env paste failed to parse. */
   envInvalid: boolean
-  /** A create with no AI chosen. Sent without one, the project is born with no harness and
-   *  every run is refused as "no model selected". */
+  /** A create with no AI chosen: every run would be refused as "no model selected". */
   harnessMissing: boolean
-  /** "My model" chosen and its server not yet answered a Test. Create would make a project
-   *  pointed at nothing; the fields that fix it are on this step. */
+  /** "My model" chosen and its server not yet answered a Test. */
   serverUnready: boolean
-  /** A gateway chosen and no model picked on it: there is nothing to build the project's
-   *  harness on, and the picker that fixes it is on this step. */
+  /** A gateway chosen and no model picked on it. */
   modelMissing?: boolean
 }
 
-/** Create-mode steps, the same in both kinds of workspace. */
-export const CREATE_STEPS = ['Project', 'Configure']
+/** Create-mode steps. A Cloud project picks its repository on a step of its own. */
+export const createSteps = (isDesktopLocal: boolean): string[] =>
+  isDesktopLocal ? ['Project', 'Configure'] : ['Project', 'Repository', 'Configure']
 
 /** Can Next leave the "Project" step? Name, plus the folder on the flow that shows one. */
 export function canLeaveProjectStep(g: ProjectFormGate): boolean {
@@ -44,8 +30,12 @@ export function canLeaveProjectStep(g: ProjectFormGate): boolean {
   return g.isDesktopLocal ? g.folderReady : true
 }
 
-/** Can Create/Save fire? Every earlier gate, plus the fields the last step draws. */
+/** Can Next leave the "Repository" step? */
+export function canLeaveRepoStep(g: ProjectFormGate): boolean {
+  return canLeaveProjectStep(g) && (g.isDesktopLocal || g.repoReady)
+}
+
+/** Can Create fire? Every earlier gate, plus the fields the last step draws. */
 export function canSubmit(g: ProjectFormGate): boolean {
-  return canLeaveProjectStep(g) && g.isRepoValid && !g.isRepoMissing && !g.envInvalid
-    && !g.harnessMissing && !g.serverUnready && !g.modelMissing
+  return canLeaveRepoStep(g) && !g.envInvalid && !g.harnessMissing && !g.serverUnready && !g.modelMissing
 }

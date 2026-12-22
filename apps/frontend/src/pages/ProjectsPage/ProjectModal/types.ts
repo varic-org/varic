@@ -9,15 +9,10 @@ interface ProjectModalProps {
   // Returns the create result so the modal can render a failure INLINE (5e — fix
   // the not-a-git-repo error leaking to the background page). `void`/ok closes.
   onSubmit: (
-    name: string, githubRepo: string, githubToken?: string, anthropicKey?: string,
+    name: string, githubRepo: string, anthropicKey?: string,
     rulebookEnabled?: boolean, harnessId?: string,
     oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>,
     providerKeys?: Record<string, string>,
-    // The GitHub grant THIS wizard session authorized, carried out to the post-create
-    // `link-repo` because that call happens after the modal has done its job. A user may
-    // hold several grants (D2), so "the account this user has" is not an answer any more —
-    // the wizard has to hand over the one its own consent screen produced.
-    githubConnectId?: string,
     // Sent beside `rulebook_enabled`: the project starts working out how to run itself.
     setupEnabled?: boolean,
     // How the project pays for Claude ('subscription' | 'api_key').
@@ -33,18 +28,14 @@ interface ProjectModalProps {
     // so the one the user was told is the one written to (and, on this computer, created in).
     workspaceId?: number,
   ) => void | Promise<{ ok: boolean; error?: string } | void>
-  // `id` is what makes edit mode able to ask about GitHub at all: the grant a project spends
-  // is resolved server-side FROM THE PROJECT (`project_id`), and `link-repo` needs it too.
-  // Its presence is still what says "this is an edit" — the field is required, not optional,
-  // so a caller cannot open the edit panel without naming the project it edits.
-  initialValues?: { id: number; name: string; github_repo: string }
+  // Present means "this is an edit": a rename. The repository changes in project Settings.
+  initialValues?: { id: number; name: string }
 }
 
-const GITHUB_REPO_REGEX = /^[\w.-]+\/[\w.-]+$/
 // HOST capability only: is the Electron preload bridge here (native folder picker,
 // pending-credential slots)? There the workspace is personal and a new project is a folder on
 // this computer; anywhere else it is a team project with a repository.
 const hasDesktopBridge = typeof window !== 'undefined' && !!window.varic
 
 export type { ProjectModalProps }
-export { GITHUB_REPO_REGEX, hasDesktopBridge }
+export { hasDesktopBridge }

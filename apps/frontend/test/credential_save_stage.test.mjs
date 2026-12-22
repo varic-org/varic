@@ -148,14 +148,6 @@ const writeConnection = async ({
     // here the save is only the save.
     sendInstalling: (send) => send(),
     integrationOf: (e) => e.writes ?? e.key ?? e.id,
-    // The RECORD leg. `Project.github_repo` is what the validate call and every run read;
-    // the connection's `public_config.repo` is only a mirror of it.
-    devtoolsService: {
-      putCredentials: (id, body) => {
-        calls.push({ name: 'putCredentials', args: [body, id] })
-        return Promise.resolve({})
-      },
-    },
     connectionService: {
       list: (pid, integration) => {
         calls.push({ name: 'list', args: [pid, integration] })
@@ -228,39 +220,9 @@ const named = (calls, name) => calls.filter(c => c.name === name).map(c => c.arg
 
 test('the writer writes the connection and THEN asks the vendor about it', async () => {
   const { calls, result } = await writeConnection({ write: true, check: true })
-  assert.deepEqual(calls.map(c => c.name), ['list', 'putCredentials', 'create', 'validate'],
+  assert.deepEqual(calls.map(c => c.name), ['list', 'create', 'validate'],
     'the legs are gone, reordered, or one was dropped')
   assert.equal(result.checked.id, 11, 'the vendor’s verdict is not handed back to the caller')
-})
-
-// ── the repo the user typed has to reach the record the CHECK reads ──────────────
-// `public_config.repo` is a mirror. `Project.github_repo` is the record, and it is what
-// the validate call one line later measures — so writing only the mirror meant the check
-// ran against the OLD repo and stamped the row invalid over a value just corrected.
-
-test('a github save writes the repo to the RECORD, before the check that reads it', async () => {
-  const { calls } = await writeConnection({ write: true, check: true })
-  const put = calls.find(c => c.name === 'putCredentials')
-  assert.ok(put, 'the repo was written only into the connection mirror, which no check reads')
-  assert.deepEqual(put.args[0], { github_repo: 'acme/app' },
-    'the record write did not carry the repo the user typed')
-  assert.ok(calls.indexOf(put) < calls.findIndex(c => c.name === 'validate'),
-    'the record is written after the check that reads it — the check still measures the old repo')
-})
-
-test('a repo left blank writes no record — blank means keep, here too', async () => {
-  const { calls } = await writeConnection({
-    write: true, check: true, existing: { id: 42 }, values: { token: 'ghp_secret' },
-  })
-  assert.equal(calls.filter(c => c.name === 'putCredentials').length, 0,
-    'an untouched repo field cleared or rewrote the project record')
-})
-
-test('a non-github card never touches the github record', async () => {
-  const entry = { id: 'gitlab', identity: true, name: 'GitLab', fields: [{ key: 'repo' }, { key: 'token', secret: true, label: 'Token' }] }
-  const { calls } = await writeConnection({ write: true, check: true, entry })
-  assert.equal(calls.filter(c => c.name === 'putCredentials').length, 0,
-    'a GitLab repo was written into the project’s GitHub record')
 })
 
 // ── the two guards on the one unguarded writer ───────────────────────────────────
@@ -364,7 +326,7 @@ test('a failed WRITE throws — the one ending the caller may blame the save for
 
 test('an existing row is UPDATED, never re-created beside itself', async () => {
   const { calls } = await writeConnection({ write: true, check: true, existing: { id: 42 } })
-  assert.deepEqual(calls.map(c => c.name), ['putCredentials', 'update', 'validate'])
+  assert.deepEqual(calls.map(c => c.name), ['update', 'validate'])
   const update = calls.find(c => c.name === 'update')
   assert.equal(update.args[1], 42, 'the update was addressed to the wrong record')
 })
@@ -450,7 +412,7 @@ const load = async ({ list }) => {
   const calls = []
   const seed = {
     projectId: 7,
-    listRows: (scope, workspace, show) => (list ? Promise.resolve([{ id: 1 }]).then(show) : Promise.reject(new Error('502'))),
+    connectionService: { list: () => (list ? Promise.resolve([{ id: 1 }]) : Promise.reject(new Error('502'))) },
     devtoolsService: {
       getCredentialStatus: () => Promise.resolve({}),
       getProject: () => Promise.resolve({}),

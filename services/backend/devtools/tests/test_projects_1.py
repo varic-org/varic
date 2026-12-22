@@ -163,7 +163,7 @@ class DeleteProjectTest(TestCase):
         )
 
     def test_project_patch_schema_has_optional_fields(self):
-        """Verify that ProjectPatch schema has name and github_repo as optional fields."""
+        """ProjectPatch fields are optional; the repository is not one of them."""
         # This is a schema validation test. We test by attempting a PATCH with
         # missing fields and ensuring it succeeds (doesn't require them).
         self.client.force_login(self.user_a)
@@ -177,16 +177,6 @@ class DeleteProjectTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.project_a.refresh_from_db()
         self.assertEqual(self.project_a.name, 'Updated Name')
-
-        # PATCH with only github_repo (name omitted)
-        response = self.client.patch(
-            f'/api/devtools/projects/{self.project_a.id}/',
-            data={'github_repo': 'https://github.com/new/repo'},
-            content_type='application/json',
-        )
-        self.assertEqual(response.status_code, 200)
-        self.project_a.refresh_from_db()
-        self.assertEqual(self.project_a.github_repo, 'https://github.com/new/repo')
 
         # PATCH with empty body (both optional)
         response = self.client.patch(

@@ -16,8 +16,8 @@ const read = (p) => readFileSync(join(here, p), 'utf8')
 
 test('harness is a project settings section, listed right after AI', () => {
   const options = read('../src/pages/DevToolsPage/SettingsTab/options.ts')
-  assert.match(options, /type Section = 'providers' \| 'harness' \| 'knowledge'/)
-  assert.match(options, /const SECTIONS: Section\[\] = \['providers', 'harness', 'knowledge'/)
+  assert.match(options, /type Section = 'repository' \| 'providers' \| 'harness' \| 'knowledge'/)
+  assert.match(options, /const SECTIONS: Section\[\] = \['repository', 'providers', 'harness', 'knowledge'/)
   const index = read('../src/pages/DevToolsPage/SettingsTab/index.tsx')
   assert.match(index, /\{ id: 'providers', label: 'AI' \},\n\s*\{ id: 'harness', label: 'Harness', caption: harnessName \|\| undefined \}/)
   assert.match(index, /section === 'harness' \? 'Harness'/)

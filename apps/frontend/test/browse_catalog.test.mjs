@@ -208,7 +208,8 @@ test('every entry is well formed and unique', () => {
   const ids = new Set()
   for (const e of C.CATALOG) {
     assert.ok(e.id && e.name && e.blurb, `${e.id} is missing a name or a blurb`)
-    assert.ok(e.fields.length > 0, `${e.id} asks for nothing — its form would be empty`)
+    // GitHub's row in Integrations draws its own token lane; no catalog form reaches it.
+    if (e.id !== 'github') assert.ok(e.fields.length > 0, `${e.id} asks for nothing — its form would be empty`)
     assert.ok(e.role === 'acts' || e.role === 'reads', `${e.id} has no role`)
     assert.ok(!ids.has(e.id), `duplicate catalog id ${e.id}`)
     ids.add(e.id)

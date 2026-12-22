@@ -22,6 +22,7 @@ from .facade import (
     rungs,
     spends_own,
     subscription_token_for,
+    token_for,
     workspace_of,
 )
 from .keys import (
@@ -60,6 +61,7 @@ from .write import (
 #: the half behind the facade and is exported for tests only — a read site reaching past the
 #: facade is re-implementing precedence, which is the defect this package deletes.
 __all__ = [
+    'token_for',
     'PROJECT',
     'key_sources',
     'ai_source',

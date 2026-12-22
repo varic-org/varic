@@ -18,7 +18,7 @@ export const CREDENTIAL_CAVEAT = 'credentialCaveat'
 
 /** Where a caveat is fixed. A caveat with no door (the runner did not start) names its own
  *  remedy in its sentence. */
-export type CaveatDoor = 'providers' | 'environment' | 'integrations'
+export type CaveatDoor = 'providers' | 'environment'
 
 /** One create can leave more than one thing unfinished: a sentence each, and the pages that fix them. */
 export interface CreateCaveat { parts: string[]; doors: CaveatDoor[] }
@@ -27,7 +27,6 @@ export interface CreateCaveat { parts: string[]; doors: CaveatDoor[] }
 export const CAVEAT_DOORS: Record<CaveatDoor, { label: string; tab: 'settings' | 'integrations'; section: string }> = {
   providers: { label: 'Open AI providers', tab: 'settings', section: 'providers' },
   environment: { label: 'Open Environment', tab: 'settings', section: 'environment' },
-  integrations: { label: 'Open Integrations', tab: 'integrations', section: 'github' },
 }
 
 const DOOR_ORDER = Object.keys(CAVEAT_DOORS) as CaveatDoor[]
@@ -43,11 +42,6 @@ function caveatOf(parts: unknown, doors: unknown): CreateCaveat | null {
 /** Several caveats from one create, as one: every sentence, each door once. */
 export function mergeCaveats(...caveats: (CreateCaveat | null | undefined)[]): CreateCaveat | null {
   return caveatOf(caveats.flatMap(c => c?.parts ?? []), caveats.flatMap(c => c?.doors ?? []))
-}
-
-/** GitHub could not be linked to a cloud project: fixed on Integrations. */
-export function githubCaveat(sentence: string): CreateCaveat {
-  return { parts: [sentence], doors: ['integrations'] }
 }
 
 /** The desktop shell's create warning. `kind` is absent from a shell older than the field, so

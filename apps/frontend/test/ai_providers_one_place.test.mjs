@@ -587,6 +587,6 @@ test('a team card names only the ways the team connects: "API key", never the pe
 })
 
 test('no internal place words on these surfaces', () => {
-  const create = readFileSync(`${SRC}pages/ProjectsPage/ProjectModal/GitHubStep.tsx`, 'utf8')
+  const create = readFileSync(`${SRC}pages/ProjectsPage/ProjectModal/RepositoryStep.tsx`, 'utf8')
   assert.doesNotMatch(create, /cloud runs/)
 })

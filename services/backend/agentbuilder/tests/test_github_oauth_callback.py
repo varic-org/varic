@@ -224,16 +224,15 @@ class OAuthCallbackTests(_CallbackHarness, TestCase):
     def test_a_token_with_NO_installation_anywhere_is_incomplete_not_connected(self):
         """A user who authorized us and has installed the App nowhere: the token works and
         there is nothing to list from. Asserted THROUGH THE LISTING, because `incomplete` is
-        not a stored status — it is what `_granted` answers for a connected row with no
+        not a stored status — it is what use-grant's `_granted` answers for a connected row with no
         installation, and a test that only read the row would pin half the mechanism."""
         self._callback(f'code=c&state={self._state()}')
         acct = GitHubAccount.objects.get(user=self.user)
         self.assertEqual(acct.status, GitHubAccount.Status.CONNECTED)
         self.assertIsNone(acct.installation_id)
         with patch('agentbuilder.github_app.user_installation_ids', return_value=[]):
-            body = self.client.get(f'{BASE}/github/repos/?connect_id=c1').json()
+            body = _use_grant(self, 'c1')
         self.assertEqual(body['status'], 'incomplete')
-        self.assertEqual(body['repos'], [])
 
     def test_a_probe_that_FAILS_keeps_the_grant_github_just_minted(self):
         """A rate limit at callback time must not lose a token GitHub minted seconds ago.
@@ -269,7 +268,7 @@ class OAuthCallbackTests(_CallbackHarness, TestCase):
         self.assertIsNone(acct.installation_id)
 
     def test_org_request_keeps_the_user_token_so_the_wait_can_be_checked(self):
-        """WHY A PENDING ROW HOLDS A TOKEN AT ALL. `GET /github/repos/` re-probes a pending
+        """WHY A PENDING ROW HOLDS A TOKEN AT ALL. use-grant re-probes a pending
         grant (`GET /user/installations`) so an admin's approval is actually noticed — and
         that probe needs a credential. GitHub does send `code` alongside
         `setup_action=request` when the App asks for user authorization during install, so
@@ -479,3 +478,17 @@ class OAuthCallbackTests(_CallbackHarness, TestCase):
         resp = self._callback(f'code=c&installation_id=abc&state={self._state(chained=True)}')
         self.assertIn('github=connected', resp['Location'])
         self.assertIsNone(GitHubAccount.objects.get(user=self.user).installation_id)
+
+
+def _use_grant(case, connect_id):
+    """What use-grant answers for the grant a round trip produced: 409 names what it waits on."""
+    from devtools.factories import workspace_for
+
+    ws = workspace_for(case.user)
+    resp = case.client.post(
+        f'{BASE}/code-hosts/github/use-grant/',
+        {'workspace_id': ws.id, 'connect_id': connect_id},
+        content_type='application/json',
+    )
+    case.assertEqual(resp.status_code, 409)
+    return resp.json()

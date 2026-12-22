@@ -66,16 +66,14 @@ test('several AIs and none chosen: the picker is the fix, inline', () => {
   assert.ok([...walk(row(tree, 'provider'))].includes(picker))
 })
 
-test('GitHub for a project-less agent on this computer: my GitHub, pasted here, never a project', () => {
-  const rechecked = []
-  const tree = mount(Needs, { ...base, missing: ['github'], gap: '', onRecheck: () => rechecked.push(1) }).tree
-  const github = row(tree, 'github')
-  assert.match(text(github), /Connect your GitHub on this computer\. Only you use it/)
-  const mine = all(github, 'MyGitHub')
-  assert.equal(mine.length, 1)
-  assert.deepEqual([mine[0].props.inline, mine[0].props.workspaceId], [true, 4])
-  mine[0].props.onChange()
-  assert.equal(rechecked.length, 1, 'once saved, the card checks again')
+test('GitHub for a project-less agent on this computer: Connect GitHub opens the workspace’s Integrations, never a project', () => {
+  navigated.length = 0
+  const m = mount(Needs, { ...base, missing: ['github'], gap: '' })
+  const github = row(m.tree, 'github')
+  assert.match(text(github), /Your agents here use this workspace’s GitHub\. Connect it once in Integrations\./)
+  all(github, 'Button', /^Connect GitHub$/)[0].props.onClick()
+  assert.deepEqual(placed(m), { title: 'Connect GitHub', section: 'github', projectId: null })
+  assert.deepEqual(navigated, [])
   noProject(github)
 })
 
@@ -88,7 +86,6 @@ test('GitHub for a team workspace’s agent: Connect GitHub opens the team’s I
   all(github, 'Button', /^Connect GitHub$/)[0].props.onClick()
   assert.deepEqual(placed(m), { title: 'Connect GitHub', section: 'github', projectId: null })
   assert.deepEqual(navigated, [])
-  assert.equal(all(github, 'MyGitHub').length, 0)
   noProject(github)
   team = false
 })

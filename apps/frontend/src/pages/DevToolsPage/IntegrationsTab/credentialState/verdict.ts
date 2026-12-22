@@ -17,13 +17,11 @@ import type { RecordState } from '../../../../services/connectionTypes'
  * NOT a failure — nothing rejected it, we simply have not asked the vendor — so it is
  * warning and never danger. Conflating the two is what made a good token look broken.
  *
- * FOUR OF THE SEVEN ARE THE WIRE'S (`RecordState`), classified by `credentials_core.state`
- * and served on the row. The three added here are the only ones a RECORD cannot be: `unset`
- * is the absence of a record, `checking` is a render flag over an in-flight request, and
- * `pending` is a grant nobody has approved yet — it lives on the user's account-level
- * `GitHubAccount`, not on any project's row, which is exactly why no row can carry it.
+ * FOUR OF THE SIX ARE THE WIRE'S (`RecordState`), classified by `credentials_core.state`
+ * and served on the row. The two added here are the only ones a RECORD cannot be: `unset`
+ * is the absence of a record and `checking` is a render flag over an in-flight request.
  */
-export type ValidationState = RecordState | 'unset' | 'checking' | 'pending'
+export type ValidationState = RecordState | 'unset' | 'checking'
 /**
  * The colour of the one sentence a row gets, as a semantic token.
  *
@@ -43,10 +41,6 @@ export const SENTENCE_COLOR: Record<ValidationState, string> = {
   // is never able to finish, on every row of most of the catalog, forever.
   stored: 'fg.muted',
   checking: 'fg.muted',
-  // THE SAME AMBER, and not a sixth colour. A grant waiting on an org admin is the same kind
-  // of fact as `unchecked` — a to-do, with nothing refused — and a new colour on this screen
-  // would have to mean something these five do not already say.
-  pending: 'warning.solid',
   valid: 'success.solid',
   invalid: 'danger.solid',
   // WARNING, not danger, and the difference is a judgement about blame. A rejection is a
@@ -106,15 +100,10 @@ export interface LabelInput {
   error?: string
   validatedAt?: string | null
   now?: number
-  /** The organisation whose admin has to approve us — `pending` only. OPTIONAL BECAUSE IT
-   *  IS OFTEN UNKNOWN: GitHub's `setup_action=request` redirect names no account, so the
-   *  callback has nothing to store. The sentence degrades rather than printing `undefined`
-   *  or guessing an owner out of a repo list we do not have. */
-  org?: string
 }
 /** The sentence beside the dot. Colour is never the only signal — this always renders. */
 export function statusLabel(state: ValidationState, input: LabelInput = {}): string {
-  const { error = '', validatedAt = null, now = Date.now(), org = '' } = input
+  const { error = '', validatedAt = null, now = Date.now() } = input
   const ago = timeAgo(validatedAt, now)
   switch (state) {
     case 'unset':
@@ -123,14 +112,6 @@ export function statusLabel(state: ValidationState, input: LabelInput = {}): str
       const why = unreachedNote(error)
       return why ? `Could not check — ${why} The token is saved.` : 'Not checked yet'
     }
-    case 'pending':
-      // NAMES THE CONSEQUENCE, not just the wait. A row that said only "waiting for
-      // approval" left the user to work out whether their runs would push in the meantime;
-      // they will not, and the whole point of storing `pending` apart from `connected` is
-      // that this sentence is allowed to say so.
-      return org
-        ? `Waiting for an admin at ${org} to approve Varic — nothing can push yet.`
-        : 'Waiting for an admin to approve Varic — nothing can push yet.'
     case 'stored':
       // Says the true thing and promises nothing. "Not checked yet" here would be a wait
       // for an event that cannot happen — this plane has no vendor check for the credential.

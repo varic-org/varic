@@ -82,11 +82,10 @@ test('the workspace rail’s Integrations is the Integrations page, scoped to th
   assert.doesNotMatch(panels, /WorkspacePending title="Integrations"/)
   const tab = read('pages/DevToolsPage/IntegrationsTab/index.tsx')
   assert.match(tab, /project !== null \? project : workspaceId != null \? \{ workspaceId \} : null/)
-  assert.match(tab, /listRows\(scope, workspaceId,/)
-  assert.match(read('pages/DevToolsPage/IntegrationsTab/rows.ts'), /connectionService\.list\(scope\)/)
-  // A workspace has no repo of its own: the App connect + repo pick stays a project's.
+  assert.match(tab, /connectionService\.list\(scope\)/)
+  // GitHub is the workspace's, on the workspace page and a project's alike.
   assert.match(read('pages/DevToolsPage/IntegrationsTab/IdentitySection.tsx'),
-    /s\.def\.key === 'github' && projectId !== undefined/)
+    /s\.def\.key === 'github'\n\s*\? <GitHubRow workspaceId=\{workspaceId\}/)
   assert.match(read('pages/DevToolsPage/IntegrationsTab/install.ts'),
     /\.\.\.scopeParams\(scope\), integration, name, public_config, secrets/)
 })

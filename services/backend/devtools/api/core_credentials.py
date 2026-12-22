@@ -14,8 +14,6 @@ from ninja.errors import HttpError
 from credentials_core import (
     ANTHROPIC,
     ANTHROPIC_API_KEY,
-    GITHUB,
-    GITHUB_PAT,
     TOKEN_SCOPES,
     VALIDATED_AT,
     VALIDATION_ERROR,
@@ -270,30 +268,9 @@ def _run_gate_enforced(project=None) -> bool:
 # single source of truth (returned in status, used by the runner).
 
 
-def _validate_github_token(token: str, github_repo: str = '') -> tuple[bool | None, list, str]:
-    """The vendor's verdict on a GitHub PAT, in this module's historical tuple shape.
-
-    THE CHECK ITSELF MOVED to `credentials_core.validate` (2026-09-07) and this is now a
-    thin adapter. It moved because the local orchestrator cannot import a Django module and
-    therefore had no GitHub check at all, while both planes read the stamps it writes — a
-    validator on one plane feeding a reader on two is the two-store defect in the validation
-    layer. The classic-scope-then-fine-grained-repo-probe logic is unchanged; only its
-    address is.
-
-    The tuple stays because ~30 patch sites name this symbol (`devtools.api.
-    _validate_github_token`): a shape change would rewrite them all for no behavioural gain.
-
-    The first value is None when GitHub could not be reached: nothing was said about the
-    token (`_stamp`), the same answer `_validate_anthropic_key` gives.
-    """
-    verdict = validate(GITHUB_PAT, token, github_repo=github_repo)
-    ok = None if verdict.unreached else verdict.ok
-    return ok, list(verdict.scopes or []), verdict.error
-
-
 def _validate_anthropic_key(key: str) -> tuple[bool | None, str]:
-    """Zero-token, unbilled auth check. Adapter over `credentials_core.validate` — see
-    `_validate_github_token` for why it moved.
+    """Zero-token, unbilled auth check. Adapter over `credentials_core.validate`, which both
+    planes' readers share.
 
     The first value is None when Anthropic could not be reached: nothing was said about the
     key, which is neither of the other two answers (`_stamp`)."""
@@ -380,42 +357,23 @@ def _stamp(project, integration, resolved, ok, scopes, error) -> None:
         VALIDATED_AT: now.isoformat() if now else None,
         VALIDATION_ERROR: '' if ok else error,
     }
-    if integration == GITHUB:
-        stamps[TOKEN_SCOPES] = list(scopes)
     row.public_config = {**(row.public_config or {}), **stamps}
     row.save(update_fields=['public_config'])
 
 
 def _revalidate_credential(project) -> None:
-    """Validate the credentials that ACT for this project and stamp the records holding them.
+    """Check the credentials that ACT for this project and stamp what they say: the
+    repository's push access on the project (`core_credentials_github`), the Anthropic key on
+    the connection holding it. The workspace's GitHub account verdict is the code host's own
+    (`code_hosts.workspace`). Validation only flags status; it never rejects a write."""
+    from .core_credentials_github import revalidate_repo
 
-    BEHAVIOUR CHANGE (Step 4): the secrets validated are the RESOLVED ones, not
-    `cred.github_token` / `cred.anthropic_key`. On a project whose token lives in an
-    Integrations connection this used to validate a column the run would never spend —
-    reporting a stale Settings token as the project's health while the connection did the
-    work. Validating anything other than the credential that acts is a status that cannot be
-    trusted, which is worse than no status.
-
-    A credential is 'valid' iff it resolves AND its stamp is non-null (D1 store-but-flag:
-    validation only FLAGS status, it never rejects the write or discards the secret).
-
-    TAKES THE PROJECT, not a `ProjectCredential`. It used to take the row because the row
-    held the stamps; the stamps live on the connection that acts (Step 6b), so a caller that
-    had to conjure an empty row first was conjuring it for nothing — and `revalidate` did
-    exactly that for a project whose credentials are all connections.
-    """
-    for integration, resolved, validate_one in (
-        (GITHUB, resolved_github(project), _github_verdict),
-        (ANTHROPIC, resolved_anthropic(project), _anthropic_verdict),
-    ):
-        if resolved is None:
-            continue
-        ok, scopes, err = validate_one(project, resolved.value)
-        _stamp(project, integration, resolved, ok, scopes, err)
-
-
-def _github_verdict(project, token):
-    return api._validate_github_token(token, project.github_repo)
+    if resolved_github(project) is not None:
+        revalidate_repo(project)
+    anthropic = resolved_anthropic(project)
+    if anthropic is not None:
+        ok, scopes, err = _anthropic_verdict(project, anthropic.value)
+        _stamp(project, ANTHROPIC, anthropic, ok, scopes, err)
 
 
 def _anthropic_verdict(project, key):
@@ -441,6 +399,10 @@ def _credential_status_out(project) -> CredentialStatusOut:
     github = resolved_github(project)
     anthropic = resolved_anthropic(project)
     gh_valid, gh_at, gh_scopes, gh_error = _validation_state(project, github)
+    # The run needs both verdicts: the account (the workspace's) and the repository (this
+    # project's). A repository not checked yet blocks nothing.
+    gh_valid = gh_valid and project.repo_reachable
+    gh_error = gh_error or project.repo_check_error
     an_valid, an_at, _scopes, an_error = _validation_state(project, anthropic)
     keys = resolved_keys(project)
     if anthropic is None:

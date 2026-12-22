@@ -233,7 +233,7 @@ def user_installation_ids(token: str) -> list[int]:
 
 
 def installation_repositories(token: str, installation_id: int) -> list[dict]:
-    """The repositories this installation grants, as `{full_name, private}`.
+    """The repositories this installation grants, as `{full_name, private, push}`.
 
     The USER-TO-SERVER listing (`GET /user/installations/{id}/repositories`), not the
     installation's own — it answers for what THIS token can reach inside the installation.
@@ -266,6 +266,7 @@ def installation_repositories(token: str, installation_id: int) -> list[dict]:
             {
                 'full_name': r.get('full_name') or '',
                 'private': bool(r.get('private')),
+                'push': bool((r.get('permissions') or {}).get('push')),
             }
             for r in batch
         )

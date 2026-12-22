@@ -8,6 +8,7 @@ from ..factories import (
     _fernet_key,
     give_anthropic,
     mkproject,
+    repos_listed,
 )
 from ..models import (
     Project,
@@ -135,6 +136,7 @@ class ProviderKeysTest(TestCase):
     RESOLVED into the merged view."""
 
     def setUp(self):
+        repos_listed(self)
         self.user = User.objects.create_user('provkeys', 'pk@test.com', 'pw')
         self.project = mkproject(name='P', github_repo='owner/repo', owner=self.user)
 

@@ -66,12 +66,10 @@ function applyTitleBarChrome(webContents) {
 // the app up" — which the caller has already done as its own separate act: showWindow() shows
 // and focuses the window before route() ever gets here. Loading on top of that is pure loss.
 // loadURL tears the renderer down, and the surface it would destroy is the one that STARTED the
-// round trip: the GitHub consent that returns with no project (the create wizard, every LOCAL
-// project's Integrations row, and a CLOUD project's — its consent is in the system browser too,
-// and its page is the cloud view over this one) comes home to '/', so the reload took the open
-// wizard, every field typed into it and the poll waiting for the grant — then landed on home,
-// which is nowhere the user was. Answer true, not false: false means "no page yet, park this link", and parking would
-// only replay the same reload after the next load. Every NAMED destination still loads for real.
+// round trip: GitHub's consent (from the create wizard or Integrations, Local or Cloud) comes
+// home to '/', and a reload would drop the open wizard, what was typed into it and the poll
+// waiting for the grant. Answer true, not false: false parks the link and replays the same
+// reload after the next load. Every named destination still loads for real.
 function navigateInApp(ctx, dest) {
   if (!ctx.win || ctx.win.isDestroyed()) return false;
   const current = (ctx.win.webContents && ctx.win.webContents.getURL()) || '';

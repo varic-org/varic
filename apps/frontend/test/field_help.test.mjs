@@ -29,16 +29,16 @@ for (const e of [...C.CATALOG, ...C.IDENTITY_SLOTS]) {
 }
 
 test('ONLY the integrations with a connector behind them carry guides', () => {
-  // GitHub, Postgres, MongoDB and Claude. Everything else renders no expander at all, which reads as
+  // Postgres, MongoDB and Claude (GitHub's token lane carries its own line). Everything else renders no expander at all, which reads as
   // "nothing to say here" rather than as a gap somebody forgot to fill.
   const vendors = [...new Set(withHelp.map(k => k.split('.')[0]))].sort()
-  assert.deepEqual(vendors, ['anthropic', 'github', 'mongodb', 'postgres'],
+  assert.deepEqual(vendors, ['anthropic', 'mongodb', 'postgres'],
     'a guide was written for an integration with no connector behind it — instructions for '
     + 'connecting something varic cannot yet use are instructions for a dead end')
 })
 
 test('around six guides, not one per field', () => {
-  assert.ok(withHelp.length >= 4 && withHelp.length <= 8,
+  assert.ok(withHelp.length >= 3 && withHelp.length <= 8,
     `${withHelp.length} guides: ${withHelp.join(', ')}`)
 })
 
@@ -65,16 +65,6 @@ test('every link points at the VENDOR, never at a doc we host', () => {
       if (f.help) assert.doesNotMatch(f.help.docsUrl, OURS, `${e.id ?? e.key}.${f.key}`)
     }
   }
-})
-
-test('the GitHub token guide names BOTH token shapes', () => {
-  // A classic PAT needs `repo`; a fine-grained one needs Contents + Pull requests and reports
-  // no scopes at all — which is why `_github_pat` falls through to a repo probe. A guide that
-  // named only one of them sends half of its readers to a token that cannot push.
-  const steps = C.IDENTITY_SLOTS.find(s => s.key === 'github')
-    .fields.find(f => f.key === 'token').help.steps.join(' ')
-  assert.match(steps, /classic/i)
-  assert.match(steps, /fine-grained/i)
 })
 
 test('the Postgres guide says the thing that actually bites', () => {

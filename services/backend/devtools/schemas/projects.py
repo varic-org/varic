@@ -18,6 +18,7 @@ class ProjectOut(Schema):
     id: int
     name: str
     github_repo: str
+    repo_host: str = ''
     default_branch: str
     intelligence_level: str
     harness_id: str | None = None
@@ -64,7 +65,8 @@ class ProjectCreate(Schema):
     # ExtensionSiteOut, both of which type it str. Cloud creates still require it
     # (validator below): a cloud run clones from this field.
     github_repo: str = ''
-    github_token: str | None = None
+    # The code host `github_repo` is on (`devtools.code_hosts.HOSTS`).
+    repo_host: str = 'github'
     anthropic_key: str | None = None
     # Non-Anthropic provider API keys at CREATE time, {provider: key} — 'openai'
     # today. Same shape as CredentialWriteIn so a key set during create and a key
@@ -114,7 +116,6 @@ class ProjectCreate(Schema):
 
 class ProjectPatch(Schema):
     name: str | None = None
-    github_repo: str | None = None
     default_branch: str | None = None
     intelligence_level: str | None = None
     harness_id: str | None = None

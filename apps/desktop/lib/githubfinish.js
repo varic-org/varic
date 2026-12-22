@@ -14,7 +14,7 @@ const { openExternalUrl } = require('./externalurl');
 const FINISH_PATH = '/api/agent/workflow/github/oauth/finish/';
 // The server asks github.com up to three things before it answers.
 const FINISH_TIMEOUT_MS = 45000;
-// What the team page listens for to ask at once (frontend hooks/useGitHubConnect.ts).
+// What the team page listens for to ask at once (frontend hooks/useGitHubRoundTrip.ts).
 const FINISHED_EVENT = 'varic-github-finished';
 
 const AGAIN = 'Press Connect GitHub again.';

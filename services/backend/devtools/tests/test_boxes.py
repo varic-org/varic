@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from devtools import boxes
 from devtools import host_work as hw
-from devtools.factories import give_anthropic, mint_host, mkproject, workspace_for
+from devtools.factories import give_anthropic, mint_host, mkproject, repos_listed, workspace_for
 from devtools.models import (
     BoxInstallToken,
     HostWork,
@@ -83,6 +83,10 @@ class BoxesTestCase(TestCase):
 
 
 class TestAutoMint(BoxesTestCase):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def test_first_cloud_project_mints_one_default_box_and_uses_it(self):
         project = self._create()
         self.assertEqual(WorkerHost.objects.filter(workspace=self.ws).count(), 1)
@@ -240,6 +244,10 @@ class TestAdminSurface(BoxesTestCase):
 
 
 class TestProjectBox(BoxesTestCase):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def test_picking_another_box_starts_a_move_to_it(self):
         """The switch itself waits for the copy (`test_box_code_copy`)."""
         project = self._create()

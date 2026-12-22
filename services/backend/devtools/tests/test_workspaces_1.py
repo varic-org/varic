@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from ..factories import (
+    repos_listed,
     workspace_for,
 )
 from ..models import (
@@ -276,6 +277,10 @@ class WorkspacelessResponseTest(TestCase):
     desktop session. A brand-new account would be told its session expired and be
     silently signed out of the desktop app.
     """
+
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
 
     def _create(self, user, **extra):
         self.client.force_login(user)

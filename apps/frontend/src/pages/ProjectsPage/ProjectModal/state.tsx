@@ -11,15 +11,13 @@ import { payloadCredential, rowDelivers } from '../../../components/ProviderConn
 import type { ConnRow } from '../../../types/providers'
 import { providerLabel } from '../../../providers/registry'
 import { useProviderConnections } from '../../../hooks/useProviderConnections'
-import { useGitHubConnect } from '../../../hooks/useGitHubConnect'
-import { githubService } from '../../../services/githubService'
 import { extractError } from '../../../utils/apiError'
-import { GITHUB_REPO_REGEX, hasDesktopBridge } from './types'
+import { hasDesktopBridge } from './types'
 import type { ProjectModalProps } from './types'
 import { useConnTransport } from './transport'
 import { useCreateClaudeAccess } from './claudeChoice'
-import { editRepoField, githubStepStatus } from './githubStatus'
-import { CREATE_STEPS, canLeaveProjectStep, canSubmit } from './stepGate'
+import { useRepoPick } from './RepositoryStep'
+import { canLeaveProjectStep, canLeaveRepoStep, canSubmit, createSteps } from './stepGate'
 import { MY_MODEL, accessNotice, aiItems, chosenModel, connectedVendors, followed, laneKinds, missingLanes, modelOn, picksModel } from './aiLane'
 import { AI_SCOPE_DEFAULT, draftHoldsAi } from './aiScope'
 import type { AiScope } from './aiScope'
@@ -27,17 +25,10 @@ import { useDraftTarget } from './draft'
 import { useMyModel } from './myModel'
 import { useReplacedServer, useWorkspaceServer } from './replacedServer'
 import { missingProviders, myModelHarness, ownHarnessOn } from '../../DevToolsPage/Harness/harnessDefs'
-import { oauthUnconfigured } from '../../DevToolsPage/IntegrationsTab/githubConnect'
 
 function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalProps) {
   const [name, setName] = useState('')
-  const [githubRepo, setGithubRepo] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
-  const [repoBlurred, setRepoBlurred] = useState(false)
-  const [githubToken, setGithubToken] = useState('')
-  // The paste lane, open only when asked for. It lives here rather than in the step so a
-  // half-typed token survives a Back/Next — the step body is rebuilt on every render.
-  const [githubTokenLane, setGithubTokenLane] = useState(false)
   const [rulebookEnabled, setRulebookEnabled] = useState(true)
   // The harness IS the vendor choice, named for who does the work. `touched`
   // exists because the picker auto-follows the first provider you connect — but
@@ -117,43 +108,15 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
   const workspaceServer = useWorkspaceServer(claude.workspace?.id)
   const draft = useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled: submitting, workspaceServer })
 
-  // The GitHub grant this modal is looking at. `enabled` is not an optimisation: this modal
-  // stays MOUNTED across close and reopen, so an unconditional read would ask GitHub for a
-  // repository listing on every projects-page load for every signed-in user. The
-  // desktop-local flow takes its repo from the folder picker and never asks.
-  //
-  // EDIT MODE ASKS TOO, and by `projectId` — *"when edit .. we should allow to change repo"*.
-  // The grant is resolved server-side from the project's OWN connection row, so a project
-  // given none reads `unset` and keeps the free-text box, and a project spending one gets the
-  // picker over the repositories that grant actually reaches.
-  //
-  // CREATE PASSES NO `projectId`, and that is the answer to D2's other half rather than an
-  // omission: there is no project yet, so there is no grant to resolve — the wizard reads
-  // "Not connected" until a connect completes IN THIS wizard session, however many accounts
-  // the user has already connected elsewhere. `github.connectId` is what that connect leaves
-  // behind, and it rides out through `handleSubmit` to the post-create link.
-  const githubEnabled = isOpen && isCloudFlow
-  const github = useGitHubConnect({ enabled: githubEnabled, projectId: initialValues?.id })
-  // `login` is served by `GET /github/repos/`, so the connected row names the account. `org`
-  // is not passed because it does not exist: GitHub's `setup_action=request` redirect names
-  // no account, so the pending sentence stays generic rather than guessing one.
-  const githubStatus = githubStepStatus(github.grant, github.phase,
-    { login: github.login, oauthOff: oauthUnconfigured(github.error) })
-  // Edit mode's Repository control — the same two the wizard draws, never its third. See
-  // `editRepoField`: a hidden field in a panel with no Connect row is a repository that cannot
-  // be changed, which is the bug this is fixing.
-  const editRepoControl = editRepoField(githubStatus)
+  // The repository, picked from the workspace's GitHub. The modal stays mounted across close
+  // and reopen, so it asks only while open; the Local flow takes its repo from the folder.
+  const repo = useRepoPick(isOpen && isCloudFlow && !isEditMode)
 
   // Name validation
   const isNameEmpty = name.trim().length === 0
   // Touched means TYPED, not blurred: the autofocused input blurs with nothing typed (focus
   // leaving it, a click elsewhere), which painted "required" before the user did anything.
   const nameError = nameTouched && isNameEmpty
-
-  // Repo validation
-  const isRepoFilled = githubRepo.trim().length > 0
-  const isRepoValid = !isRepoFilled || GITHUB_REPO_REGEX.test(githubRepo.trim())
-  const repoError = repoBlurred && isRepoFilled && !isRepoValid
 
   const folderBasename = folderPath?.split(/[/\\]/).filter(Boolean).pop() ?? ''
 
@@ -235,36 +198,26 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     isNameEmpty,
     isDesktopLocal,
     folderReady: !!folderPath && folderIsGit,
-    isRepoValid,
-    isRepoMissing: isCloudFlow && !isEditMode && !isRepoFilled,
+    repoReady: repo.ready,
     envInvalid: !!envParsed.error,
     harnessMissing: !isEditMode && !harnessId,
     serverUnready: showMyModel && !myModel.payload,
     modelMissing,
   }
-  const isValid = canSubmit(gate)
+  const isValid = isEditMode ? !isNameEmpty : canSubmit(gate)
 
-  const steps = CREATE_STEPS
+  const steps = createSteps(isDesktopLocal)
   const currentStep = steps[stepIdx]
   const isLastStep = stepIdx === steps.length - 1
 
-  // Gate Next on the fields the current step actually DRAWS. On cloud that is the name
-  // alone: Repository sits in the GitHub section of the Configure step, one step forward.
-  const canAdvance = currentStep === 'Project' ? canLeaveProjectStep(gate) : true
+  // Gate Next on the fields the current step draws.
+  const canAdvance = currentStep === 'Project' ? canLeaveProjectStep(gate)
+    : currentStep === 'Repository' ? canLeaveRepoStep(gate) : true
 
   useEffect(() => {
-    if (initialValues) {
-      setName(initialValues.name)
-      setGithubRepo(initialValues.github_repo)
-    } else {
-      setName('')
-      setGithubRepo('')
-    }
-    // Reset blur states and credential fields when modal opens/closes
+    setName(initialValues ? initialValues.name : '')
+    // Reset touched states and credential fields when modal opens/closes
     setNameTouched(false)
-    setRepoBlurred(false)
-    setGithubToken('')
-    setGithubTokenLane(false)
     setRulebookEnabled(true)
     setHarnessId('')
     setHarnessTouched(false)
@@ -350,38 +303,8 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     if (!isValid || submitting) return
     setSubmitError(null); setSubmitting(true)
     const envDict = toSaveEnv(envParsed)
-    // CHANGING AN EDITED PROJECT'S REPOSITORY GOES THROUGH `link-repo`, not through the
-    // project PATCH — the same call the wizard spends after Create and Integrations spends
-    // from "Change repositories…", and for the same reason: pointing a project at a repo is
-    // three writes, not one. It re-reads the live grant (so a repo outside it is refused
-    // server-side), writes the project its credential from that grant, and REPLACES the
-    // connection's `public_config.repo` display mirror. `Project.github_repo` stays the
-    // source of truth (R177 v2) and the PATCH below sends the name `link-repo` actually
-    // stored, not the string this form happened to hold.
-    //
-    // A THIRD COPY OF THAT SEQUENCE IS WHAT WOULD ROT. The PATCH already sets
-    // `Project.github_repo` and revalidates, and it does NOT touch the mirror — so a repo
-    // changed through it alone leaves the connection row naming the previous repository,
-    // which is what the workflow builder prefills from and what webhooks are matched on.
-    //
-    // Only when the picker is what the user chose from. A free-text edit under a grant that
-    // cannot list anything keeps today's path exactly: `link-repo` would 409 it, and refusing
-    // an edit because GitHub is not connected is the bug one state over.
-    const relinkTo = isEditMode && editRepoControl === 'picker'
-      && githubRepo.trim() && githubRepo.trim() !== initialValues!.github_repo
-      ? githubRepo.trim()
-      : ''
-    // Reported by the LINK's own words, never as "failed to save": a refusal here is about the
-    // repository, and the project's name change has not been attempted yet.
+    // Reported in its own words: a refusal here is about the AI, not the project.
     let linkError = ''
-    const repoToSave = relinkTo
-      ? githubService.linkRepo(initialValues!.id, relinkTo)
-        .then(r => r.repo)
-        .catch((e) => {
-          linkError = extractError(e, 'That repository couldn’t be linked to this project.')
-          throw e
-        })
-      : Promise.resolve(githubRepo)
     // A choice that is a provider, not a harness ("My model", a gateway): its harness is built
     // here on the model -- the writer and every other role start on it, each editable later in
     // Settings. My model's is the one the run actually TESTED: with the field left empty, Test
@@ -410,10 +333,9 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     // How to pay for Claude is sent only where Claude is in play: the AI runs on it, or a Claude
     // credential was added in the list (beside My model, say). Otherwise nothing about Claude.
     const claudeDrawn = aiLanes.includes('anthropic') || !!(claude.payload.anthropicKey || claude.payload.oauthToken)
-    Promise.all([repoToSave, aiToSave]).then(([repo, aiId]) => onSubmit(
+    aiToSave.then(aiId => onSubmit(
       name,
-      repo,
-      githubToken.trim() || undefined,
+      isCloudFlow ? repo.pick : '',
       claude.payload.anthropicKey,
       // Cloud asks neither question (R426): a cloud project always gets both.
       isCloudFlow ? true : rulebookEnabled,
@@ -422,7 +344,6 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
       folderPath || undefined,
       Object.keys(envDict).length > 0 ? envDict : undefined,
       Object.keys(providerKeys).length > 0 ? providerKeys : undefined,
-      github.connectId || undefined,
       // Asked of nobody: a create starts no setup. It starts from How to run's chooser.
       true,
       claudeDrawn ? claude.payload.modelAccess : undefined,
@@ -443,15 +364,13 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     window.varic ? window.varic.openExternal(url) : window.open(url, '_blank')
 
   return {
-    name, setName, githubRepo, setGithubRepo, setNameTouched, setRepoBlurred,
-    githubToken, setGithubToken, githubTokenLane, setGithubTokenLane,
-    github, githubStatus, editRepoControl, rulebookEnabled, setRulebookEnabled,
+    name, setName, setNameTouched, repo, rulebookEnabled, setRulebookEnabled,
     harnessId, setHarnessId, setHarnessTouched,
     folderPath, folderIsGit, folderBasename, gitInitState, gitInitError,
     submitError, submitting, appEnvText, setAppEnvText, envParsed,
     stepIdx, setStepIdx, steps, currentStep, isLastStep, canAdvance,
     nextButtonRef, nameInputRef, isEditMode, isCloudFlow, conn, conns, draft,
-    nameError, repoError, harnessItems, unfinished, isValid, claude, aiLanes, aiNotice, myModel, showMyModel,
+    nameError, harnessItems, unfinished, isValid, claude, aiLanes, aiNotice, myModel, showMyModel,
     aiScope, setAiScope, holdsAi, replacesServer, aiModel: pickedModel, setAiModel, aiModelFor,
     handlePickFolder, handleInitGit, handleSubmit, openExternal,
   }

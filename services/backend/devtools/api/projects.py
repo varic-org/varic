@@ -15,7 +15,7 @@ from ninja.errors import HttpError
 from credentials_core import ANTHROPIC
 
 from .. import api, box_move, boxes, branch_truth, decide, local_box, repo_branches
-from ..credresolve import WRITABLE, has_github, write_secret
+from ..credresolve import WRITABLE, write_secret
 from ..model_catalog_gen import provider_for as _provider_for
 from ..model_catalog_gen import provider_pin_error as _provider_pin_error
 from ..models import (
@@ -159,10 +159,18 @@ def create_project(request, data: ProjectCreate):
         if data.workspace_id is not None:
             raise
         workspace = _auto_create_workspace(request)
-    from .credentials import _refuse_refused_gateway_keys, refuse_github_token
+    from ..code_hosts.workspace import host_or_404
+    from .core_credentials_github import record_repo
+    from .credentials import _refuse_refused_gateway_keys
+    from .project_repository import picked
 
-    refuse_github_token(data)
     _refuse_refused_gateway_keys(data.provider_keys)
+    full_name = (data.github_repo or '').strip()
+    repo_host = data.repo_host if full_name else ''
+    if full_name:
+        host_or_404(repo_host)
+    # Push access is asked here, never taken from the client: refused is not created.
+    full_name, repo_check = picked(workspace, repo_host, full_name) if full_name else ('', None)
     repo_path = local_box.repo_path_for(data)
     # THE HARNESS THE CALLER ASKED FOR, applied at create rather than accepted and ignored.
     # `ProjectCreate` has carried `harness_id` all along and nothing ever read it, so a
@@ -187,7 +195,8 @@ def create_project(request, data: ProjectCreate):
     with transaction.atomic():
         project = Project.objects.create(
             name=data.name,
-            github_repo=data.github_repo,
+            github_repo=full_name,
+            repo_host=repo_host,
             owner=request.user,
             workspace=workspace,
             harness=harness,
@@ -206,6 +215,8 @@ def create_project(request, data: ProjectCreate):
         # Codebase-rulebook M2: on → create the ProjectRulebook in 'pending'. The scan
         # is NOT fired here — it's credential-gated and fires from the post-commit
         # _maybe_enqueue_rulebook_scan once github_validated_at is set.
+        if full_name:
+            record_repo(project, repo_check)
         if data.rulebook_enabled:
             ProjectRulebook.objects.create(project=project, scan_state='pending')
         if repo_path:
@@ -294,15 +305,8 @@ def _columns(project) -> dict:
 def patch_project(request, project_id: int, data: ProjectPatch):
     project = api.get_owned_project_or_404(request, project_id)
     before = _columns(project)
-    repo_changed = False
     if data.name is not None:
         project.name = data.name
-    if data.github_repo is not None and data.github_repo != project.github_repo:
-        project.github_repo = data.github_repo
-        repo_changed = True
-    if repo_changed:
-        # What was learned or confirmed was about the old repository: learn and ask again.
-        project.branch_from, project.branch_confirmed_at = '', None
     if data.default_branch is not None and data.default_branch.strip():
         if data.default_branch != project.default_branch or project.branch_from != 'user':
             # Chosen in settings: a person's pick, confirmed (`branch_truth`).
@@ -365,26 +369,6 @@ def patch_project(request, project_id: int, data: ProjectPatch):
     if rulebook_turned_on:
         ProjectRulebook.objects.get_or_create(project=project, defaults={'scan_state': 'pending'})
         api._maybe_enqueue_rulebook_scan(project)
-    # Twins-always (D4): a GitHub token validated against a BLANK repo has
-    # github_valid=False (fine-grained PATs cannot be probed without a repo), and
-    # nothing else re-runs validation — so the repo backfill must, or the widened
-    # local claim gate refuses forever. Guarded like create: validation flags
-    # status, it never fails the PATCH.
-    if repo_changed:
-        # Asked of the RESOLVER, not of a column: `cred is None or not github_token_enc`
-        # skipped this entirely for a project whose token lives in an Integrations
-        # connection — which is precisely the project the fine-grained-PAT problem below
-        # strands, since nothing else re-runs validation.
-        if has_github(project):
-            try:
-                api._revalidate_credential(project)
-            except Exception:
-                api.logger.exception(
-                    'patch_project: credential validation failed for project %s', project.id
-                )
-    if repo_changed:
-        _learn_branch(project, '')
-        box_move.retry_copy(project)
     return api._project_out(project, request.user)
 
 

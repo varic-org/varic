@@ -5,14 +5,6 @@ import type { CredentialCheck } from './credentialTypes'
 import { seedCsrf } from './authApi'
 import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
-/** The person's own GitHub on this computer; `state` '' when not connected. */
-export interface MyGithub {
-  connected: boolean
-  state: '' | 'valid' | 'unchecked' | 'invalid' | 'expired' | 'stored'
-  /** Why GitHub refused it or, while 'unchecked', what it answered instead of a check; else ''. */
-  error: string
-}
-
 /** Settings › About's network groups (R797). Admin only; anyone else gets 404. */
 export const serverNetworkPath = (workspaceId: number) => `/api/devtools/workspaces/${workspaceId}/server-network/`
 
@@ -66,14 +58,6 @@ export const workspacesApi = {
   // Check now: ask the vendor whether the workspace's own key still works.
   checkWorkspaceKey: (id: number, provider: string): Promise<CredentialCheck> =>
     api.post(`/api/devtools/workspaces/${id}/ai-keys/${provider}/check/`).then(r => r.data as CredentialCheck),
-  // The person's own GitHub, kept on this computer (the desktop app; hosted refuses it).
-  // `state` is an Integrations row's: 'unchecked' while GitHub has not said whether it works.
-  getMyGithub: (id: number): Promise<MyGithub> =>
-    api.get(`/api/devtools/workspaces/${id}/my-github/`).then(r => r.data),
-  saveMyGithub: (id: number, token: string): Promise<MyGithub> =>
-    api.put(`/api/devtools/workspaces/${id}/my-github/`, { token }).then(r => r.data),
-  removeMyGithub: (id: number): Promise<MyGithub> =>
-    api.delete(`/api/devtools/workspaces/${id}/my-github/`).then(r => r.data),
   // The workspace's default harness (Settings › Harness): what every project with none of its
   // own runs, and work with no project. Any member; '' clears it.
   // ── Workspace settings › Naming: set once, every project inherits it ─────────

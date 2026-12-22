@@ -70,50 +70,6 @@ export interface IdentitySlotDef {
 
 // ── the field lists, written once and shared by a slot and its card ───────────────
 
-/** The two are the SAME list on purpose: the slot and the card must ask for the same thing,
- *  and two lists for GitHub is two places to add a scope to, one of which is missed. */
-const GITHUB_FIELDS: Field[] = [
-      // Kept, and it is a COPY: `Project.github_repo` is the source of truth on both
-      // planes (R177 v2) and this copy is what the workflow builder reads to prefill a
-      // repo. It is NOT write-through — nothing propagates it — so `writeConnection`
-      // writes the record itself on a GitHub save. Dropping the copy would break the
-      // prefill silently; relying on it to reach the record is what broke the check.
-      {
-        key: 'repo',
-        label: 'Default repo',
-        placeholder: 'owner/name',
-        help: {
-          steps: [
-            'Open the repository on GitHub.',
-            'Copy the two words after github.com/ — the owner and the repository name.',
-            'Paste them here as owner/name. Not the whole URL, and not the .git suffix.',
-          ],
-          docsUrl: 'https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api',
-          docsLabel: 'GitHub: authenticating to the REST API',
-        },
-      },
-      {
-        key: 'token',
-        label: 'Personal access token',
-        secret: true,
-        placeholder: 'ghp_…',
-        help: {
-          steps: [
-            'Go to GitHub → Settings → Developer settings → Personal access tokens.',
-            'A CLASSIC token needs the single `repo` scope. A FINE-GRAINED one needs '
-              + 'Contents: Read and write and Pull requests: Read and write, on this '
-              + 'repository only.',
-            'Give it an expiry you are willing to renew — varic will tell you when the grant '
-              + 'ends rather than failing mid-run.',
-            'Copy it once. GitHub never shows it again, and neither does varic.',
-          ],
-          docsUrl: 'https://github.com/settings/tokens',
-          docsLabel: 'GitHub: personal access tokens',
-        },
-      },
-
-]
-
 const ANTHROPIC_FIELDS: Field[] = [
       {
         key: 'api_key',
@@ -218,7 +174,7 @@ export const IDENTITY_SLOTS: IdentitySlotDef[] = [
     vendor: 'GitHub',
     blurb: 'Pushes branches and opens pull requests.',
     defaultName: 'GitHub',
-    fields: GITHUB_FIELDS,
+    fields: [],
   },
   {
     key: 'slack',
@@ -339,7 +295,7 @@ const MONGODB_FIELDS: Field[] = [
 export const CATALOG: CatalogEntry[] = [
   {
     id: 'github', role: 'acts', name: 'GitHub', identity: true,
-    blurb: 'Branches and pull requests', fields: GITHUB_FIELDS,
+    blurb: 'Branches and pull requests', fields: [],
   },
   {
     id: 'anthropic', role: 'acts', name: 'Claude', identity: true,

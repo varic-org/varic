@@ -26,12 +26,12 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from agentbuilder.models import Connection
-from credentials_core import ANTHROPIC, GITHUB, VALIDATED_AT
+from credentials_core import ANTHROPIC, GITHUB
 
 from ..credresolve import github_token_for, resolved_anthropic
 from ..credresolve.store import scope_q
 from ..credresolve.write import rung_for
-from ..factories import _anthropic_ok, _gh_ok, mkproject
+from ..factories import _anthropic_ok, _gh_ok, mkproject, repos_listed
 from ..models import ProjectCredential
 from ..schemas import CredentialWriteIn, ProjectCreate
 
@@ -71,7 +71,7 @@ class _Base(TestCase):
 
     def _put(self, **body):
         with (
-            patch('devtools.api._validate_github_token', return_value=_gh_ok()),
+            patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()),
             patch('devtools.api._validate_anthropic_key', return_value=_anthropic_ok()),
         ):
             return self.client.put(
@@ -82,7 +82,7 @@ class _Base(TestCase):
 
     def _create(self, **body):
         with (
-            patch('devtools.api._validate_github_token', return_value=_gh_ok()),
+            patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()),
             patch('devtools.api._validate_anthropic_key', return_value=_anthropic_ok()),
         ):
             return self.client.post(
@@ -138,16 +138,12 @@ class AProjectNeverWritesGitHub(_Base):
         self.assertEqual(self._put(github_token='', github_repo='acme/renamed').status_code, 200)
         self.assertEqual(github_token_for(self._fresh()), GH_OTHER)
 
-    def test_create_with_a_github_token_is_refused_and_creates_nothing(self):
-        from ..models import Project
-
-        resp = self._create(github_token=GH_TOKEN)
-        self.assertEqual(resp.status_code, 422)
-        self.assertFalse(Project.objects.filter(name='fresh').exists())
-        self.assertFalse(Connection.objects.filter(integration=GITHUB).exists())
-
 
 class TheCreateWizardWritesTheSameRecord(_Base):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def test_create_writes_the_projects_own_ai_account(self):
         resp = self._create(anthropic_key=ANTH_KEY)
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -167,22 +163,20 @@ class TheCreateWizardWritesTheSameRecord(_Base):
     def test_revalidate_answers_a_connection_only_project_instead_of_404ing_it(self):
         """Revalidate on a project with no `ProjectCredential` row asks the vendor about its
         workspace's GitHub and stamps it, rather than 404ing."""
-        row = self._conn(secrets={'token': GH_OTHER})
+        self._conn(secrets={'token': GH_OTHER})
         self._create()
         project = self._project('fresh')
         self.assertFalse(ProjectCredential.objects.filter(project=project).exists())
-        row.public_config = {**row.public_config, VALIDATED_AT: None}
-        row.save()
 
         with (
-            patch('devtools.api._validate_github_token', return_value=_gh_ok()),
+            patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()),
             patch('devtools.api._validate_anthropic_key', return_value=_anthropic_ok()),
         ):
             resp = self.client.post(f'/api/devtools/projects/{project.id}/credentials/revalidate/')
 
         self.assertEqual(resp.status_code, 200, resp.content)
-        row.refresh_from_db()
-        self.assertIsNotNone(row.public_config[VALIDATED_AT], 'revalidate stamped nothing')
+        project.refresh_from_db()
+        self.assertIsNotNone(project.repo_checked_at, 'revalidate checked no repository')
         self.assertTrue(resp.json()['github_valid'])
         self.assertFalse(ProjectCredential.objects.filter(project=project).exists())
 
@@ -205,8 +199,11 @@ class TheWireNamesAreNotCosmetic(_Base):
     send these exact names; neither can be upgraded retroactively."""
 
     def test_both_schemas_still_declare_both_names(self):
-        for schema in (CredentialWriteIn, ProjectCreate):
-            for field in ('github_token', 'anthropic_key'):
+        for schema, fields in (
+            (CredentialWriteIn, ('github_token', 'anthropic_key')),
+            (ProjectCreate, ('anthropic_key', 'github_repo', 'repo_host')),
+        ):
+            for field in fields:
                 self.assertIn(field, schema.model_fields, f'{schema.__name__} dropped {field}')
 
     def test_an_unknown_field_really_is_dropped_in_silence(self):

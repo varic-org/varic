@@ -37,12 +37,12 @@ const withRecorder = (src) => 'export const sent = []\n' + src
 
 const { isAppBackendHost } = await load('../src/utils/runnerStatus.ts', 'runnerStatus.mjs')
 const endpoint = await load('../src/services/endpointService.ts', 'endpointService.mjs', withRecorder)
-const github = await load('../src/services/githubService.ts', 'githubService.mjs', withRecorder)
+const hosts = await load('../src/services/codeHostService.ts', 'codeHostService.mjs', withRecorder)
 
 /** Install a window for one test. `varic` is the bridge the shell exposes (or none). */
 function host(t, props) {
   globalThis.window = props
-  t.after(() => { delete globalThis.window; endpoint.sent.length = 0; github.sent.length = 0 })
+  t.after(() => { delete globalThis.window; endpoint.sent.length = 0; hosts.sent.length = 0 })
 }
 const APP_BACKEND = { varic: { backend: 'django' }, __VARIC_API_BASE__: '', __VARIC_FIXED_USER__: true }
 const IN = { base_url: 'http://127.0.0.1:8000/v1', token: 'sk-FAKE-users-own-key' }
@@ -75,12 +75,12 @@ test('"your server" is saved and removed over HTTP, on the desktop and on the we
   assert.equal(readFileSync(join(here, '../src/services/endpointService.ts'), 'utf8').includes('window.varic'), false)
 })
 
-test('a GitHub link is the one HTTP call', async (t) => {
+test('picking a project’s repository is the one HTTP call', async (t) => {
   host(t, APP_BACKEND)
-  await github.githubService.linkRepo(4, 'acme/site')
-  assert.deepEqual(github.sent, [{
-    method: 'post', url: '/api/agent/workflow/github/link-repo/',
-    body: { project_id: 4, full_name: 'acme/site' },
+  await hosts.codeHostService.setRepository(4, 'github', 'acme/site')
+  assert.deepEqual(hosts.sent, [{
+    method: 'put', url: '/api/devtools/projects/4/repository/',
+    body: { host: 'github', full_name: 'acme/site' },
   }])
 })
 

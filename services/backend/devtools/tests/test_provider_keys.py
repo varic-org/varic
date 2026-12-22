@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings, tag
 
 from .. import providers, workspace_keys
 from ..credresolve import resolved_keys
-from ..factories import mkproject, workspace_for
+from ..factories import mkproject, repos_listed, workspace_for
 from ..models import Project, ProjectCredential, WorkspaceCredential
 
 DESKTOP = {'PERSONAL_LOGINS_STORE': True, 'MODEL_ACCESS_SUBSCRIPTION_STORE': True}
@@ -118,6 +118,7 @@ class ProjectKeySaveTest(_Scope):
 
     def setUp(self):
         super().setUp()
+        repos_listed(self)
         self.project = mkproject(name='P', owner=self.user, github_repo='o/r')
 
     def _put(self, key=KEY, status=200):

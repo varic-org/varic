@@ -10,7 +10,7 @@ Run:
 """
 
 from devtools import box_rpc, boxes
-from devtools.factories import mint_host
+from devtools.factories import mint_host, repos_listed
 from devtools.models import Workspace
 
 from . import test_box_rpc as rpc
@@ -20,6 +20,7 @@ from .test_boxes import BoxesTestCase
 class DefaultFollowsALiveBox(BoxesTestCase):
     def setUp(self):
         super().setUp()
+        repos_listed(self)
         box_rpc._client = rpc.FakeRedis()
         self.addCleanup(setattr, box_rpc, '_client', None)
         self.first = self._create('first')

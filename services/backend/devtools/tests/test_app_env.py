@@ -9,7 +9,7 @@ from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
-from ..factories import mkproject
+from ..factories import mkproject, repos_listed
 from ..models import ProjectCredential, ProjectSettingChange
 
 _PRIMARY_KEY = Fernet.generate_key().decode()
@@ -57,6 +57,7 @@ class AppEnvModelTest(TestCase):
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY)
 class AppEnvApiTest(TestCase):
     def setUp(self):
+        repos_listed(self)
         self.user_a = User.objects.create_user('ae_a', 'a@test.com', 'pwA')
         self.user_b = User.objects.create_user('ae_b', 'b@test.com', 'pwB')
         self.project_a = mkproject(name='A', github_repo='a/a', owner=self.user_a)

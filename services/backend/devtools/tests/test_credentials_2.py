@@ -73,7 +73,7 @@ class CredentialApiTest(TestCase):
 
     # ── PUT partial writes ────────────────────────────────────────────────
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_put_partial_writes_do_not_clobber(self, mock_gh, mock_anth):
         mock_gh.return_value = _gh_ok()
         mock_anth.return_value = _anthropic_ok()
@@ -103,7 +103,7 @@ class CredentialApiTest(TestCase):
         self.assertEqual(anthropic_key_for(self._fresh()), 'sk-ant-second')
 
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_put_blank_string_does_not_overwrite_existing(self, mock_gh, mock_anth):
         """Adversarial: a blank/whitespace github_token must not wipe a stored one."""
         mock_gh.return_value = _gh_ok()
@@ -115,21 +115,6 @@ class CredentialApiTest(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(github_token_for(self._fresh()), 'ghp_keep')
 
-    @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
-    def test_put_writes_github_repo_to_project_not_credential(self, mock_gh, mock_anth):
-        mock_gh.return_value = _gh_ok()
-        mock_anth.return_value = _anthropic_ok()
-        resp = self.client.put(
-            self._url(),
-            data={'github_repo': 'newowner/newrepo'},
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.project_a.refresh_from_db()
-        self.assertEqual(self.project_a.github_repo, 'newowner/newrepo')
-        self.assertEqual(resp.json()['github_repo'], 'newowner/newrepo')
-
     # ── GitHub is the workspace's (R617) ─────────────────────────────────
     def test_a_github_token_on_the_project_route_is_refused_and_stores_nothing(self):
         resp = self.client.put(
@@ -140,7 +125,7 @@ class CredentialApiTest(TestCase):
         self.assertFalse(project_connections(self.project_a).filter(integration='github').exists())
 
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_a_key_anthropic_was_not_reached_about_is_saved_not_rejected(self, mock_gh, mock_anth):
         """A network failure while saving is not Anthropic refusing the key. The key is
         stored and reads as not checked -- what a key nobody has asked about reads as, and
@@ -172,7 +157,7 @@ class CredentialApiTest(TestCase):
 
     # ── Secrets never echoed ──────────────────────────────────────────────
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_secrets_never_echoed_in_any_owner_response(self, mock_gh, mock_anth):
         mock_gh.return_value = _gh_ok()
         mock_anth.return_value = _anthropic_ok()
@@ -214,12 +199,12 @@ class CredentialApiTest(TestCase):
         self.assertEqual(resp.status_code, 404)
 
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_revalidate_flips_invalid_to_valid(self, mock_gh, mock_anth):
-        # First store with a FAILING github validator.
+        # First store with a repository the token cannot push to.
         mock_gh.return_value = _gh_fail()
         mock_anth.return_value = _anthropic_ok()
-        give_github(self.project_a, 'ghp_x', validated=False, error='bad')
+        give_github(self.project_a, 'ghp_x')
         self.client.put(
             self._url(), data={'anthropic_key': 'sk-ant-x'}, content_type='application/json'
         )
@@ -235,7 +220,6 @@ class CredentialApiTest(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         body = resp.json()
         self.assertTrue(body['github_valid'])
-        self.assertEqual(body['github_token_scopes'], ['repo'])
         self.assertEqual(body['last_validation_error'], '')
 
     # ── ownership ─────────────────────────────────────────────────────────
@@ -377,7 +361,7 @@ class CredentialRunGateTest(TestCase):
 
     def _set_valid_creds(self):
         with (
-            patch('devtools.api._validate_github_token', return_value=_gh_ok()),
+            patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()),
             patch('devtools.api._validate_anthropic_key', return_value=_anthropic_ok()),
         ):
             give_github(self.project, 'ghp_v', validated=True)
@@ -419,7 +403,7 @@ class CredentialRunGateTest(TestCase):
     @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True)
     def test_gate_on_partial_creds_blocks(self):
         """Only GitHub valid (no anthropic) must still block."""
-        with patch('devtools.api._validate_github_token', return_value=_gh_ok()):
+        with patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()):
             self.client.put(
                 f'/api/devtools/projects/{self.project.id}/credentials/',
                 data={'github_token': 'ghp_v'},

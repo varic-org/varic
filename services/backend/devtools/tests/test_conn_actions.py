@@ -70,14 +70,14 @@ class _Actions(_Base):
         return request
 
     def _validate(self, row, verdict, user=None):
-        # A workspace's GitHub is asked through `devtools.github_probe`, everything else here.
+        # A workspace's GitHub is asked about its account (`code_hosts.github`), the rest here.
         with (
             patch('agentbuilder.api_workflow_connections.validate', return_value=verdict) as asked,
-            patch('devtools.github_probe.validate', new=asked),
+            patch('devtools.code_hosts.github.account', return_value=(verdict, '')) as host,
         ):
             out = validate_connection(self._request(user), row.pk)
         row.refresh_from_db()
-        return out, asked
+        return out, (host if row.integration == GITHUB else asked)
 
     def _resolve(self, conn_id, winner_id, user=None):
         return resolve_connection_conflict(
@@ -93,21 +93,10 @@ class ValidatingOneRow(_Actions):
         self.assertEqual(row.public_config[VALIDATION_ERROR], '')
         self.assertEqual(row.public_config[TOKEN_SCOPES], ['repo'])
 
-    def test_a_workspace_github_with_no_project_repo_is_proved_on_its_own_default_repo(self):
-        self.project.github_repo = ''
-        self.project.save()
-        row = Connection(
-            owner=self.user,
-            project=None,
-            workspace=self.project.workspace,
-            integration=GITHUB,
-            name='ws',
-            public_config={'repo': 'acme/default'},
-        )
-        row.secret_config = {'token': 'ghp_good'}
-        row.save()
+    def test_a_workspace_github_is_asked_about_its_account_not_a_repo(self):
+        row = self._conn(secrets={'token': 'ghp_good'})
         out, asked = self._validate(row, Verdict(True, ('repo',), ''))
-        self.assertEqual(asked.call_args.kwargs['github_repo'], 'acme/default')
+        self.assertEqual(asked.call_args.args, ('ghp_good',))
         self.assertFalse(out['unreached'])
         self.assertIsNotNone(row.public_config[VALIDATED_AT])
 

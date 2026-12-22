@@ -46,7 +46,7 @@ def github_oauth_start(
     re-read at the callback: the callback is `auth=None` and reached by a redirect from
     github.com, so a flag on its own query is whatever the last hop wrote. The caller that
     sets it is the hosted page inside the desktop app's cloud view
-    (`apps/frontend/src/hooks/useGitHubConnect.ts`), whose consent screen opens in the
+    (`apps/frontend/src/hooks/useGitHubRoundTrip.ts`), whose consent screen opens in the
     SYSTEM browser; a page in an ordinary browser never passes it. It is SELF-DECLARED, and
     that is all it needs to be: it only chooses where the caller's OWN browser is returned
     to — `/open` and, signed out, the sign-in detour — and never who may complete the flow,

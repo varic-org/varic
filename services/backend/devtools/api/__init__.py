@@ -9,7 +9,7 @@ stays here is what more than one context needs, plus the pieces that cannot move
   * the auth classes and `CONTRACT_VERSION`/`NextJobOut`, which route decorators read
     at IMPORT time and so cannot be reached through a module attribute.
   * the handful of helpers the test suite monkeypatches as `devtools.api.<name>`
-    (`_validate_github_token`, `_credentials_valid`, ...). A
+    (`_validate_anthropic_key`, `_credentials_valid`, ...). A
     by-value import elsewhere would freeze them at import time and defeat the patch,
     which is why every shared helper is reached through its defining MODULE instead.
 """
@@ -300,6 +300,7 @@ from . import chat_tools as api_chat_tools  # noqa: E402, F401
 from . import core_accounts as api_core_accounts  # noqa: E402, F401
 from . import core_chat as api_core_chat  # noqa: E402, F401
 from . import core_credentials as api_core_credentials  # noqa: E402, F401
+from . import core_credentials_github as api_core_credentials_github  # noqa: E402, F401
 from . import core_harness as api_core_harness  # noqa: E402, F401
 from . import core_projects as api_core_projects  # noqa: E402, F401
 from . import core_rulebook as api_core_rulebook  # noqa: E402, F401
@@ -350,7 +351,6 @@ from . import extension_origins as api_extension_origins  # noqa: E402, F401
 from . import extension_projects as api_extension_projects  # noqa: E402, F401
 from . import extension_questions as api_extension_questions  # noqa: E402, F401
 from . import naming as api_naming  # noqa: E402, F401
-from . import github_token as api_github_token  # noqa: E402, F401
 from . import endpoint as api_endpoint  # noqa: E402, F401
 from . import integrations_catalog as api_integrations_catalog  # noqa: E402, F401
 from . import setup  # noqa: E402, F401  (route module: import registers its routes)
@@ -369,6 +369,7 @@ from . import agents_slack as api_agents_slack  # noqa: E402, F401
 from . import agents_triggers as api_agents_triggers  # noqa: E402, F401
 from . import endpoint_checks as api_endpoint_checks  # noqa: E402, F401
 from . import workspace_keys as api_workspace_keys  # noqa: E402, F401
+from . import project_repository as api_project_repository  # noqa: E402, F401
 from . import providers as api_providers  # noqa: E402, F401
 from . import conversations_workspace as api_conversations_workspace  # noqa: E402, F401
 from . import provider_models as api_provider_models  # noqa: E402, F401
@@ -426,7 +427,6 @@ from .core_credentials import _refuse_subscription_elsewhere  # noqa: E402, F401
 from .core_credentials import _set_model_access, _spends_subscription  # noqa: E402, F401
 from ..credresolve import model_access_of as _model_access_of  # noqa: E402, F401
 from .core_credentials import _validate_anthropic_key  # noqa: E402, F401
-from .core_credentials import _validate_github_token  # noqa: E402, F401
 from .core_credentials import _provider_credential_ok, scan_claimable  # noqa: E402, F401
 from .core_token_run import _forget_run_verdict, _vouch_from_run  # noqa: E402, F401
 from .core_harness import _clean_effort, _harness_config, _ticket_refusal  # noqa: E402, F401

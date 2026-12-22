@@ -14,7 +14,7 @@ import { SectionNav } from '../SettingsTab/SectionNav'
 import { ThisComputerStatus } from '../WorkspaceBoxes'
 import { GitHubIdentity } from './GitHubIdentity'
 import { GeneralSection } from './GeneralSection'
-import { MyGitHub } from './MyGitHub'
+import { GitHubLinkRow } from './GitHubLinkRow'
 import { WorkspaceProviders } from './WorkspaceProviders'
 import { AboutApp } from './AboutApp'
 import { Place } from '../../../components/WorkspaceKind'
@@ -104,7 +104,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
               onSaved={(n, from) => { if (sameNaming(namingSourceRef.current, from)) { setNaming(n); setNamingDraft(n) } }} />)}
         {section === 'computer' && <Flex direction="column" gap="16px" maxW="1000px">
           <ThisComputerStatus />
-          {workspace && <MyGitHub workspaceId={workspace.id} />}
+          {workspace && <GitHubLinkRow workspaceId={workspace.id} />}
         </Flex>}
         {section === 'providers' && (!workspace ? loading
           : <WorkspaceProviders key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.name} app={groups.mine}

@@ -4,6 +4,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
 from ..factories import (
+    repos_listed,
     workspace_for,
 )
 from ..models import (
@@ -273,6 +274,7 @@ class ImplicitCreateLandsInTheInvitingWorkspaceTest(TestCase):
     """
 
     def setUp(self):
+        repos_listed(self)
         self.dev = User.objects.create_user('dev', 'dev@test.com', 'pw')
         self.boss = User.objects.create_user('boss', 'boss@test.com', 'pw')
         # Oldest first, so the old lowest-id pick would choose it.

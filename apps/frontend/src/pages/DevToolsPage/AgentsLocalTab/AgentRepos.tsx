@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Flex, Text } from '@varic/ui'
 import { TriangleAlert, X } from '@varic/ui/icons'
-import { GitHubRepoPicker } from '../../../components/GitHubRepoPicker'
+import { RepoPicker } from '../../../components/RepoPicker'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
 import type { AgentGithubRepos, AgentScope } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
@@ -48,6 +48,7 @@ export function AgentRepos({ scope, value, onChange, disabled, onConnect }: Agen
     <Button variant="link" size="sm" h="auto" p="0" fontSize="12.5px" verticalAlign="baseline" onClick={onConnect ?? (() => navigate(githubHref(scope)))}>Connect GitHub ›</Button></Text>
   const apiOnly = found.repos.filter(r => r.clones === false && value.includes(r.full_name)).map(r => r.full_name)
   const left = found.repos.filter(r => !value.includes(r.full_name))
+    .map(r => ({ full_name: r.full_name, private: r.private, push: true, used_by: [], problem: '' as const }))
   return <Flex direction="column" gap="8px" w="100%" minW="0">
     {value.length > 0 && <Flex gap="6px" wrap="wrap" aria-label="Chosen repos">
       {value.map(r => <Flex key={r} align="center" gap="2px" pl="10px" pr="2px" py="1px" borderRadius="999px" borderWidth="1px" maxW="100%" overflowWrap="anywhere"
@@ -56,7 +57,7 @@ export function AgentRepos({ scope, value, onChange, disabled, onConnect }: Agen
           onClick={() => onChange(value.filter(x => x !== r))}><X size={12} /></Button>
       </Flex>)}
     </Flex>}
-    <GitHubRepoPicker key={value.join()} repos={left} value="" disabled={disabled} aria-label={value.length ? 'Add a repo' : 'Choose a repo'}
+    <RepoPicker host="github" repos={left} value="" disabled={disabled} label={value.length ? 'Add a repo' : 'Choose a repo'}
       onChange={r => r && onChange([...value, r])} />
     {apiOnly.length > 0 && <Flex role="note" gap="6px" fontSize="12.5px" lineHeight="1.5">
       <Flex color="warning.solid" pt="3px" flexShrink={0}><TriangleAlert size={13} aria-hidden /></Flex>

@@ -569,13 +569,11 @@ test('every state the backend can serve has a sentence, a colour and a mark tone
     assert.ok(S.statusLabel(state), `${state} is served by the backend and renders no sentence`)
     assert.ok(['muted', 'default', 'brand'].includes(S.markTone(state)), `${state}: no mark tone`)
   }
-  // And the other way: the three states this screen adds are the ONLY ones it adds. Each is
+  // And the other way: the two states this screen adds are the ONLY ones it adds. Each is
   // something no ROW can be — `unset` is the absence of one, `checking` is a render flag over
-  // an in-flight request, and `pending` lives on the user's account-level `GitHubAccount`,
-  // which has no row on any project. Anything else in this map is a state the backend cannot
-  // serve, invented here.
+  // an in-flight request. Anything else in this map is a state the backend cannot serve.
   const extra = Object.keys(S.SENTENCE_COLOR).filter(k => !wire.includes(k))
-  assert.deepEqual(extra.sort(), ['checking', 'pending', 'unset'],
+  assert.deepEqual(extra.sort(), ['checking', 'unset'],
     'this screen invented a state the backend cannot serve, or lost one it can')
 })
 

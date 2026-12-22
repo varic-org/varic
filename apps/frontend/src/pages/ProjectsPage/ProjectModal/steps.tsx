@@ -7,7 +7,7 @@ import { COPY } from '../../../components/ClaudeAccess/claudeAccess'
 import { providerLabel } from '../../../providers/registry'
 import { Section } from './Section'
 import { CHOOSE_AI } from './aiLane'
-import { GitHubStep } from './GitHubStep'
+import { RepositoryStep } from './RepositoryStep'
 import { AiModelField } from './AiModelField'
 import { AiScopeField } from './AiScopeField'
 import type { ProjectModalState } from './state'
@@ -15,19 +15,16 @@ import type { ProjectFields } from './fields'
 
 function buildSteps(s: ProjectModalState, f: ProjectFields) {
   const {
-    isCloudFlow, submitting, githubToken, setGithubToken,
-    githubTokenLane, setGithubTokenLane, github, githubStatus,
+    isCloudFlow, submitting, repo,
     rulebookEnabled, setRulebookEnabled,
     harnessItems, harnessId, setHarnessId,
     setHarnessTouched, unfinished, submitError, aiLanes, aiNotice, draft,
     aiScope, setAiScope, holdsAi, claude, replacesServer, aiModel, setAiModel, aiModelFor,
   } = s
-  const { nameField, repoField, folderField, envField } = f
+  const { nameField, folderField, envField } = f
 
   // ── Step bodies ───────────────────────────────────────────────────────────
-  // Team: NAME ONLY. Repository lives with Connect GitHub on the next step, because a
-  // first-time connect happens there — offered here it could only ever be free text, and
-  // the picker this feature exists for was unreachable for everyone but a returning user.
+  // Team: name only. The repository is picked on the next step, where GitHub connects.
   const projectStep = isCloudFlow ? (
     <Section first title="Project" description="Name the project. You pick its repository next.">
       {nameField(true)}
@@ -91,22 +88,6 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
   const configureStep = isCloudFlow ? (
     <>
       {aiAccess}
-      {/* ONE MOTION: connect, then pick from what you granted. The repository field sits
-          directly under the Connect row rather than a step back, where it was reachable as a
-          picker only by someone who had connected during a PREVIOUS project. */}
-      <Section title="GitHub"
-        description="Required. Connect an account, then choose the repository runs work in.">
-        <GitHubStep
-          github={github}
-          status={githubStatus}
-          tokenLane={githubTokenLane}
-          onOpenTokenLane={() => setGithubTokenLane(true)}
-          token={githubToken}
-          onTokenChange={setGithubToken}
-          disabled={submitting}
-        />
-        {repoField}
-      </Section>
       <Section title="Setup" description="How runs behave once the project is created.">
         {envField}
       </Section>
@@ -126,6 +107,12 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
         {envField}
       </Section>
     </>
+  )
+
+  const repositoryStep = (
+    <Section first title="Repository" description="Where Varic works on this project.">
+      <RepositoryStep r={repo} disabled={submitting} />
+    </Section>
   )
 
   // Named, not silent. First the AI choice (none made, or the chosen AI has no credential);
@@ -155,7 +142,7 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
     </Box>
   )
 
-  return { projectStep, configureStep, connBanner, submitBanner }
+  return { projectStep, repositoryStep, configureStep, connBanner, submitBanner }
 }
 
 type ProjectSteps = ReturnType<typeof buildSteps>

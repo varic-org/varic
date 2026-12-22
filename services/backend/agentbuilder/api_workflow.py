@@ -46,7 +46,7 @@ from . import api_workflow_trigger  # noqa: E402, F401
 from . import api_workflow_github_oauth  # noqa: E402, F401
 from . import api_workflow_github_oauth_callback  # noqa: E402, F401
 from . import api_workflow_github_oauth_finish  # noqa: E402, F401
-from . import api_workflow_github_repos  # noqa: E402, F401
+from . import api_workflow_code_hosts  # noqa: E402, F401
 from . import api_workflow_mcp_oauth  # noqa: E402, F401
 from . import api_workflow_mcp_oauth_callback  # noqa: E402, F401
 from . import api_workflow_reach  # noqa: E402, F401
@@ -74,9 +74,6 @@ from .api_workflow_rows import _run_row  # noqa: E402, F401
 from .api_workflow_schemas import ConnectionIn, ConnectionRow  # noqa: E402, F401
 from .api_workflow_schemas import GateDecision, GenerateQueryIn  # noqa: E402, F401
 from .api_workflow_schemas import GenerateQueryOut, RunDefinitionIn  # noqa: E402, F401
-from .api_workflow_schemas import GitHubDisconnectOut, GitHubLinkIn  # noqa: E402, F401
-from .api_workflow_schemas import GitHubLinkOut  # noqa: E402, F401
-from .api_workflow_schemas import GitHubRepoRow, GitHubReposOut  # noqa: E402, F401
 from .api_workflow_schemas import SkillIn, SkillRow, TemplateRow  # noqa: E402, F401
 from .api_workflow_slack import _slack_dedup_clear, _slack_dedup_seen  # noqa: E402, F401
 

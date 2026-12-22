@@ -6,6 +6,7 @@
 // component computed once and every branch below then used.
 
 import type { ReactNode } from 'react'
+import type { CodeHostRepo } from '../../../services/codeHostTypes'
 import type { Connection as Conn } from '../../../services/connectionService'
 import type { HarnessModel } from '../../../services/devtoolsService'
 import type { Skill } from '../../../services/skillService'
@@ -46,6 +47,10 @@ interface InspectorCtx extends InspectorForm {
   connectionsStatus: ConnectionsStatus
   dbConns: Conn[]
   ghConns: Conn[]
+  /** What the workspace's GitHub reaches; empty when it is not connected. */
+  ghRepos: CodeHostRepo[]
+  /** The workspace's GitHub has not answered yet. */
+  ghLoading: boolean
   /** The project's repo (`Project.github_repo`); '' while unknown. */
   projectRepo: string
   actIntg: string

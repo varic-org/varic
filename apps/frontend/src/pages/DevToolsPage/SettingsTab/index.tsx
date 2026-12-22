@@ -25,6 +25,7 @@ import { BoxSection } from './BoxSection'
 import { WorkersSection } from './WorkersSection'
 import SiteOriginsSection from './SiteOriginsSection'
 import { ProjectAISection } from './ProjectAISection'
+import { RepositorySection } from './RepositorySection'
 import HarnessSection from '../Harness/HarnessSection'
 import { SectionNav } from './SectionNav'
 import type { SectionNavItem } from './SectionNav'
@@ -60,6 +61,7 @@ export default function SettingsTab({
   // its own (the workspace default runs it). The wizard promises it can be changed here.
   const [harnessId, setHarnessId] = useState<string | null>(null)
   const [harnessName, setHarnessName] = useState<string | null>(null)
+  const [project, setProject] = useState<{ name: string; repo: string } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -75,6 +77,7 @@ export default function SettingsTab({
         setWorkspaceId(p.workspace_id ?? null)
         setHarnessId(p.harness_id ?? '')
         setHarnessName(p.harness_name ?? null)
+        setProject({ name: p.name, repo: p.github_repo })
       })
       .catch(() => { if (active) setLoadError(true) })
     return () => { active = false }
@@ -86,6 +89,7 @@ export default function SettingsTab({
   // here whether it uses the workspace's AI or keys of its own.
   const allNav: NavItem[] = [
     { id: 'box', label: 'Worker', caption: isLocal ? 'This computer' : undefined },
+    { id: 'repository', label: 'Repository', caption: project?.repo || undefined },
     { id: 'providers', label: 'AI' },
     { id: 'harness', label: 'Harness', caption: harnessName || undefined },
     // The three memories, together: what you told it (Knowledge), how the repo is written
@@ -123,7 +127,8 @@ export default function SettingsTab({
   const nav: NavItem[] = allNav.filter(item => navLists(item.id, { hasDeployment, onBox, fleet, appRunner }))
 
   const paneTitle =
-    section === 'providers' ? 'AI'
+    section === 'repository' ? 'Repository'
+    : section === 'providers' ? 'AI'
     : section === 'harness' ? 'Harness'
     : section === 'siteorigins' ? 'Site origins'
     : section === 'reasoningbank' ? 'ReasoningBank'
@@ -153,7 +158,9 @@ export default function SettingsTab({
         <Heading level={2} mb="20px">
           {paneTitle}
         </Heading>
-        {section === 'providers'
+        {section === 'repository'
+          ? <RepositorySection projectId={projectId} projectName={project?.name ?? ''} workspaceId={workspaceId} isLocal={isLocal} />
+          : section === 'providers'
           ? <ProjectAISection projectId={projectId} isLocal={isLocal} open={open} />
           : section === 'harness'
           ? (harnessId === null

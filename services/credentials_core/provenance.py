@@ -48,6 +48,12 @@ AUTH = 'auth'
 #: client_secret?}`), never here.
 OAUTH = 'oauth'
 
+#: A code host connection's account facts, written by its writer: how it was connected
+#: (`app` or `token`), the account it acts as, and how many repositories it reached.
+VIA = 'via'
+LOGIN = 'login'
+REPO_COUNT = 'repo_count'
+
 #: Every key adoption may write. The gate is this set, not a list of fields to remember not to
 #: copy — `repo` is the one that matters on cloud (`Project.github_repo` is the single source
 #: of truth there), and a set catches the next one too.
@@ -64,6 +70,9 @@ PUBLIC_CONFIG_KEYS = frozenset(
         GRANT_EXPIRED,
         AUTH,
         OAUTH,
+        VIA,
+        LOGIN,
+        REPO_COUNT,
     }
 )
 

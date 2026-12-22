@@ -127,6 +127,7 @@ def _project_out(project, user, admin_ws=None) -> ProjectOut:
         id=project.id,
         name=project.name,
         github_repo=project.github_repo,
+        repo_host=project.repository[0],
         default_branch=branch_truth.known(project),
         intelligence_level=project.intelligence_level,
         harness_id=project.harness_id,

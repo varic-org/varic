@@ -21,7 +21,7 @@ from credentials_core import ENDPOINT_SERVER_CLOUD, ENDPOINT_SERVER_LOCAL
 
 from .. import endpoint_checks, host_work, vendor_route
 from ..endpoint_checks_harness import finished_run, tested
-from ..factories import give_github, mkproject
+from ..factories import _gh_ok, give_github, mkproject
 from .test_local_setup import _Here
 
 GH = 'ghp_FAKE_stored_reaches_the_job'
@@ -80,7 +80,7 @@ class StoredOverHttp(_Here):
     def test_a_provider_key_and_the_github_token_reach_the_runners_credential_fetch(self):
         self.store_token()
         give_github(self.local, GH)  # the workspace's GitHub (R617), saved in Integrations
-        with patch('devtools.api._validate_github_token', return_value=(True, ['repo'], '')):
+        with patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()):
             res = self.put('credentials', {'provider_keys': {'openai': OPENAI}})
         self.assertEqual(res.status_code, 200, res.content)
         self.assertNotIn(GH, res.content.decode())
@@ -116,7 +116,7 @@ class StoredOverHttp(_Here):
             (OLLAMA, SERVER_KEY, 'local'),
         )
         # And the runner is handed neither the address nor its token.
-        with patch('devtools.api._validate_github_token', return_value=(True, ['repo'], '')):
+        with patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()):
             self.put('credentials', {'github_token': GH})
         cred = self.runner('credentials/').content.decode()
         self.assertNotIn('11434', cred)

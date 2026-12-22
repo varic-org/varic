@@ -42,7 +42,7 @@ const { githubService, appFinishesGitHub } = await load('../src/services/githubS
 
 const SERVICE = read('../src/services/githubService.ts')
 const APP = read('../src/App.tsx')
-const HOOK = read('../src/hooks/useGitHubConnect.ts')
+const HOOK = read('../src/hooks/useGitHubRoundTrip.ts')
 const OPEN = read('../src/pages/OpenInAppPage.tsx')
 const FINISH = read('../src/pages/GitHubFinishPage.tsx')
 const RETURN = read('../src/pages/GitHubReturnPage.tsx')
@@ -134,7 +134,7 @@ test('the resume URL is the callback itself, marked resumed, on the API base', (
 
 test('the service says `desktop` only when asked, so a web start is byte-identical', () => {
   assert.match(SERVICE, /desktop \? \{ desktop: 1 \} : \{\}/)
-  assert.match(SERVICE, /oauthStart: \(projectId\?: number, desktop = false\)/)
+  assert.match(SERVICE, /oauthStart: \(desktop = false\)/)
 })
 
 // ── the routes ────────────────────────────────────────────────────────────────────
@@ -190,9 +190,9 @@ test('/github/return is outside every gate', () => {
 
 test('the hook tells BOTH the opener and the server that this is the cloud view', () => {
   assert.match(HOOK, /const cloudWindow = isCloudWindowHost\(\)/)
-  assert.match(HOOK, /githubService\.oauthStart\(projectId, cloudWindow\)/,
+  assert.match(HOOK, /githubService\.oauthStart\(cloudWindow\)/,
     'the state is not flagged desktop, so a signed-out system browser is refused outright')
-  assert.match(HOOK, /openConsent\(url, \{[\s\S]{0,300}?cloudWindow,?\s*\}\)/,
+  assert.match(HOOK, /openConsent\(start\[door\], \{[\s\S]{0,300}?cloudWindow,?\s*\}\)/,
     'the opener cannot tell a system-browser hand-off from a blocked pop-up')
 })
 

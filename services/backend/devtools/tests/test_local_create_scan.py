@@ -35,10 +35,10 @@ class CreatingItStartsTheScan(_Create):
     def setUp(self):
         super().setUp()
         for name, verdict in (
-            ('_validate_github_token', _gh_ok()),
+            ('devtools.code_hosts.github.repo_access', _gh_ok()),
             ('_validate_anthropic_key', _anthropic_ok()),
         ):
-            patcher = patch(f'devtools.api.{name}', return_value=verdict)
+            patcher = patch(name if '.' in name else f'devtools.api.{name}', return_value=verdict)
             patcher.start()
             self.addCleanup(patcher.stop)
 

@@ -97,7 +97,7 @@ test('Connect GitHub from a repos question opens over the chat, and closing it l
   const repos = mount(AgentRepos, list.props)
   await repos.settle()
   all(repos.tree, 'Button', /Connect GitHub/)[0].props.onClick(); pick.flush()
-  assert.deepEqual([all(pick.tree, 'ConnectDialog')[0].props.place.mine, gone], [4, []])
+  assert.deepEqual([all(pick.tree, 'ConnectDialog')[0].props.place.section, gone], ['github', []])
   all(pick.tree, 'ConnectDialog')[0].props.onClose(); pick.flush()
   assert.notEqual(all(pick.tree, 'AgentRepos')[0].key, list.key)
   assert.equal(p.checks.length, 1)

@@ -10,10 +10,29 @@ import { Button, Checkbox, Input, Select, Textarea } from '@varic/ui'
 import type { CanvasPalette } from './workflowCanvas'
 import { MONO } from './workflowCanvas'
 import { sectionHead, typeNote } from './inspectorMeta'
+import { RepoPicker } from '../../../components/RepoPicker'
 import type { InspectorCtx } from './inspectorCtx'
 import { COMPARATORS, needsValue, OPS } from './inspectorOptions'
 
 const intgTab = (pal: CanvasPalette) => <Box as="span" fontSize="11px" color={pal.muted2}>Integrations tab</Box>
+
+/** The repository a GitHub step acts on, picked from the workspace's GitHub connection.
+ *  `fromTrigger`: no pick means the trigger's repository (or the project's). */
+function ghRepoField({ sec, pal, note, help, dirtify, ghConns, ghRepos, ghLoading, repo, setRepo }: InspectorCtx, fromTrigger: boolean) {
+  if (ghLoading) return <Box {...sec}>{sectionHead(pal, 'Repository', intgTab(pal))}{help('Loading repositories…', '0')}</Box>
+  if (!ghConns.length || !ghRepos.length) {
+    return <Box {...sec}>{sectionHead(pal, 'Repository', intgTab(pal))}{note(<>GitHub isn’t connected yet. Connect it in the <b>Integrations</b> tab.</>)}</Box>
+  }
+  return (
+    <Box {...sec}>
+      {sectionHead(pal, 'Repository', intgTab(pal))}
+      <RepoPicker host="github" repos={ghRepos} value={repo} onChange={dirtify(setRepo)} />
+      {fromTrigger && (repo
+        ? <Button variant="ghost" size="sm" mt="6px" onClick={() => dirtify(setRepo)('')}>Use the trigger’s repository</Button>
+        : help(<>None picked: the <b>trigger</b>’s repository is used (or the project’s).</>, '6px'))}
+    </Box>
+  )
+}
 
 function queryForm({
   flabel, lref, note, help, sec, pal, dirtify, setDirty, refs, name, setName, dbConns, connId,
@@ -52,30 +71,18 @@ function queryForm({
   )
 }
 
-function actionForm({
-  flabel, lref, note, help, sec, pal, dirtify, setDirty, step, refs, name, setName, ghConns, projectRepo,
-  connId, setConnId, repo, setRepo, prNum, setPrNum, body, setBody, isGithubComment,
-  runsWithoutForm,
-}: InspectorCtx) {
+function actionForm(ctx: InspectorCtx) {
+  const {
+    flabel, lref, note, help, sec, pal, dirtify, setDirty, step, refs, name, setName,
+    prNum, setPrNum, body, setBody, isGithubComment, runsWithoutForm,
+  } = ctx
   return (
           <>
             <Box {...sec}>{flabel('Name')}<Input value={name} onChange={e => dirtify(setName)(e.target.value)} w="100%" /></Box>
             {isGithubComment ? (
               <>
                 <Box {...sec}>{note(<><b>Live action</b> — posts a real comment on the PR or issue when this step runs.</>, true)}</Box>
-                <Box {...sec}>
-                  {sectionHead(pal, 'GitHub connection', intgTab(pal))}
-                  {ghConns.length === 0
-                    ? note(<>No GitHub connections yet — add one in the <b>Integrations</b> tab, then pick it here.</>)
-                    : (
-                      <Select value={connId} w="100%"
-                        onChange={e => { const v = e.target.value; dirtify(setConnId)(v); if (v && !repo.trim()) setRepo(projectRepo) }}>
-                        <option value="">— choose a GitHub connection —</option>
-                        {ghConns.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                      </Select>
-                    )}
-                </Box>
-                <Box {...sec}>{lref('Repository', refs, t => { setRepo(t); setDirty(true) })}<Input value={repo} onChange={e => dirtify(setRepo)(e.target.value)} placeholder="owner/name" w="100%" /></Box>
+                {ghRepoField(ctx, false)}
                 <Box {...sec}>{lref('PR / issue number', refs, t => { setPrNum(t); setDirty(true) })}<Input value={prNum} onChange={e => dirtify(setPrNum)(e.target.value)} placeholder="e.g. 12 — or insert {{ trigger.pr_number }}" w="100%" /></Box>
                 <Box {...sec}>{lref('Comment body', refs, t => { setBody(b => b + t); setDirty(true) })}<Textarea value={body} onChange={e => dirtify(setBody)(e.target.value)} rows={4} w="100%" placeholder="Leave blank to post the previous step's output" /></Box>
                 <Box {...sec}>{help(<>Blank body posts the previous step's result. Put a <b>Human gate</b> before this step to require approval first.</>, '0')}</Box>
@@ -193,30 +200,18 @@ function conditionForm({
   )
 }
 
-function readForm({
-  flabel, lref, note, help, sec, pal, dirtify, setDirty, step, refs, name, setName, ghConns, projectRepo,
-  connId, setConnId, repo, setRepo, filePath, setFilePath, fileRef, setFileRef,
-  isGithubRead, readIsDiff, runsWithoutForm,
-}: InspectorCtx) {
+function readForm(ctx: InspectorCtx) {
+  const {
+    flabel, note, help, sec, pal, dirtify, step, name, setName, filePath, setFilePath, fileRef, setFileRef,
+    isGithubRead, readIsDiff, runsWithoutForm,
+  } = ctx
   return (
           <>
             <Box {...sec}>{flabel('Name')}<Input value={name} onChange={e => dirtify(setName)(e.target.value)} w="100%" /></Box>
             {isGithubRead ? (
               <>
                 <Box {...sec}>{note(<><b>Live read</b> — fetches the {readIsDiff ? 'PR diff' : 'file'} from GitHub and passes it to the next step.</>, true)}</Box>
-                <Box {...sec}>
-                  {sectionHead(pal, 'GitHub connection', intgTab(pal))}
-                  {ghConns.length === 0
-                    ? note(<>No GitHub connections yet — add one in the <b>Integrations</b> tab.</>)
-                    : (
-                      <Select value={connId} w="100%"
-                        onChange={e => { const v = e.target.value; dirtify(setConnId)(v); if (v && !repo.trim()) setRepo(projectRepo) }}>
-                        <option value="">— choose a GitHub connection —</option>
-                        {ghConns.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                      </Select>
-                    )}
-                </Box>
-                <Box {...sec}>{lref('Repository', refs, t => { setRepo(t); setDirty(true) })}<Input value={repo} onChange={e => dirtify(setRepo)(e.target.value)} placeholder="owner/name — blank = from the trigger" w="100%" /></Box>
+                {ghRepoField(ctx, true)}
                 {readIsDiff ? (
                   <Box {...sec}>{help(<>The <b>PR number</b> comes from the run — ▶ <b>Run</b> asks for it, and a "When a PR is opened" trigger supplies its own.</>, '0')}</Box>
                 ) : (

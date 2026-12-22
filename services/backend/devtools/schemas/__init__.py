@@ -47,7 +47,6 @@ from .credentials import (
     CredentialCheckIn,
     CredentialStatusOut,
     CredentialWriteIn,
-    GitHubGrantTokenOut,
     ModelAccessOptionsOut,
     RunnerCredentialsOut,
 )
@@ -293,7 +292,6 @@ __all__ = [
     'FeedbackOut',
     'FeedbackPatch',
     'FilePatchOut',
-    'GitHubGrantTokenOut',
     'HarnessCreate',
     'HarnessListOut',
     'HarnessOut',

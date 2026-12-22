@@ -5,6 +5,9 @@ from core.models import TimestampedModel
 
 from ..accounts.workspace_membership import WorkspaceMembership
 
+#: The code host a repository saved without one is on.
+DEFAULT_REPO_HOST = 'github'
+
 
 class Project(TimestampedModel):
     class IntelligenceLevel(models.TextChoices):
@@ -80,7 +83,16 @@ class Project(TimestampedModel):
         related_name='projects',
     )
     name = models.CharField(max_length=200)
+    # The project's repository is host + full name: `repo_host` names the code host
+    # (`devtools.code_hosts.HOSTS`), `github_repo` holds `owner/name` on it.
     github_repo = models.CharField(max_length=500)
+    # '' exactly when there is no repository (`save`).
+    repo_host = models.CharField(max_length=20, blank=True, default='', db_default='')
+    # The last push-access check of the repository: unchecked while `repo_checked_at` is None.
+    # `repo_reachable` False only on a recorded refusal, so an unreached check blocks nothing.
+    repo_checked_at = models.DateTimeField(null=True, blank=True)
+    repo_check_error = models.CharField(max_length=300, blank=True, default='', db_default='')
+    repo_reachable = models.BooleanField(default=True, db_default=True)
     # Soft delete (2026-08-13). Set by delete_project, which asks the project's active box
     # units to stop. Purged for real by devtools.tasks.purge_deleted_projects, and never while a
     # unit is still RUNNING; credentials and runner tokens are destroyed as soon as none is, NOT
@@ -198,6 +210,21 @@ class Project(TimestampedModel):
     def effective_reasoningbank_mode(self) -> str:
         """Single source of truth for the per-run ReasoningBank mode, mirrored by the runner."""
         return self.reasoningbank_mode
+
+    def save(self, *args, **kwargs):
+        host = (self.repo_host or DEFAULT_REPO_HOST) if self.github_repo else ''
+        if host != self.repo_host:
+            self.repo_host = host
+            fields = kwargs.get('update_fields')
+            if fields is not None and 'repo_host' not in fields:
+                kwargs['update_fields'] = [*fields, 'repo_host']
+        super().save(*args, **kwargs)
+
+    @property
+    def repository(self) -> tuple[str, str]:
+        """(host, full name), or ('', '') with no repository."""
+        name = self.github_repo or ''
+        return (self.repo_host or 'github', name) if name else ('', '')
 
     def __str__(self):
         return self.name

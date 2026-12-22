@@ -21,7 +21,7 @@ from llm_core.providers.tests.vendor_stub_harness import VendorStub
 from .. import chat_workspace, local_box, providers, workspace_keys
 from ..api.chat_modes import no_ai
 from ..credresolve import ai_source, holds_any_ai, holds_own, project_holding_ai
-from ..factories import mkproject, workspace_for
+from ..factories import mkproject, repos_listed, workspace_for
 from ..models import DevToolsHarness, ProjectCredential, WorkspaceCredential
 from .test_chat_all_models import SERVED, shipped
 
@@ -158,6 +158,7 @@ class AProviderWithNoBuiltInBuildsTheProject(_Scope):
 
     def setUp(self):
         super().setUp()
+        repos_listed(self)
         with patch.object(workspace_keys.vendor_keys, 'check', return_value={'ok': True}):
             workspace_keys.save(self.user, self.ws, self.GATEWAY, 'sk-or-v1-only')
 

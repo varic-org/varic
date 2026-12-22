@@ -55,7 +55,7 @@ async function page() {
     '../../../utils/teamRows': { groupsFor: () => ({ mine: true }) },
     './namingSource': { sameNaming, loadNaming: () => new Promise(r => reads.push(r)) },
     './NamingSection': { NamingSection: function NamingSection() { return null } },
-    './MyGitHub': {}, './WorkspaceProviders': {}, './AboutApp': {},
+    './GitHubLinkRow': {}, './WorkspaceProviders': {}, './AboutApp': {},
   })
   const m = mount(WorkspaceSettings, { initialSection: 'naming' })
   const pane = () => [...walk(m.tree)].find(n => n.type?.name === 'NamingSection')

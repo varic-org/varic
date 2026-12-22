@@ -6,14 +6,12 @@ import PageShellSimple from '../design-system/components/PageShellSimple'
 import { WarningBox, WarningLive } from '../components/WarningBox'
 import { devtoolsService } from '../services/devtoolsService'
 import type { Project } from '../services/devtoolsService'
-import { githubService } from '../services/githubService'
-import { connectionService } from '../services/connectionService'
 import type { EndpointIn } from '../services/endpointTypes'
 import { isLocalDesktopRunner } from '../utils/runnerStatus'
 import { agentsAsked, agentsUpFront } from '../utils/cloudProjects'
 import type { AgentsChoice, Removal } from '../utils/cloudProjects'
 import { NEW_PROJECT, openProjectUrl } from '../utils/deepLink'
-import { credentialCaveatState, githubCaveat, mergeCaveats, shellCaveat } from '../utils/routeCaveat'
+import { credentialCaveatState, mergeCaveats, shellCaveat } from '../utils/routeCaveat'
 import { extractError } from '../utils/apiError'
 import { GITHUB_REASONS } from '../utils/githubReturn'
 import { storeCreateExtras } from './ProjectsPage/createExtras'
@@ -47,7 +45,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
   const [modalOpen, setModalOpen] = useState(false)
   // The project being edited. A STABLE object for as long as it is: the panel resets its fields
   // whenever this changes, and a re-render during a slow save must not wipe a typed name.
-  const [editing, setEditing] = useState<{ id: number; name: string; github_repo: string } | null>(null)
+  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null)
   const [removing, setRemoving] = useState<Project | null>(null)
   // The delete that is in flight. Its answer belongs to IT: the dialog can be closed and
   // opened on another project before the server replies.
@@ -76,7 +74,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
     return window.varic?.onCloudChanged?.(quiet)
   }, [])
 
-  const renameProject = (id: number, name: string, repo: string) => devtoolsService.updateProject(id, name, repo)
+  const renameProject = (id: number, name: string) => devtoolsService.updateProject(id, name)
     .then(() => { fetchProjects(); return '' }, e => extractError(e, 'Failed to update project'))
   const deleteProject = (id: number, agents?: AgentsChoice): Promise<Removal> => devtoolsService.deleteProject(id, agents)
     .then(() => {
@@ -131,12 +129,12 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
     if (window.opener && window.opener !== window) { window.close(); return }
     const reason = params.get('reason') || ''
     setNotice(g === 'connected'
-      ? '✓ GitHub connected — pick a repository for a project in its Integrations tab.'
+      ? '✓ GitHub connected.'
       // NOT "we'll pick it up automatically": nothing pushes an approval to us. What is true
       // is that every read of the grant re-asks GitHub, so the row and its Check again button
       // are where an approval actually surfaces.
       : g === 'pending'
-        ? 'GitHub is waiting for an admin to approve Varic for that organisation. Open a project’s Integrations tab and press Check again once they have.'
+        ? 'GitHub is waiting for an admin to approve Varic for that organization. Check again in Integrations once they have.'
         : GITHUB_REASONS[reason] || 'GitHub didn’t finish connecting — please try again.')
     const url = new URL(window.location.href)
     url.searchParams.delete('github')
@@ -148,14 +146,14 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
     window.history.replaceState({}, '', url.toString())
   }, [])
 
-  const handleModalSubmit = (name: string, githubRepo: string, githubToken?: string, anthropicKey?: string, rulebookEnabled?: boolean, harnessId?: string, oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, githubConnectId?: string, setupEnabled?: boolean, modelAccess?: string, myModel?: EndpointIn, aiScope: AiScope = 'project', workspaceId?: number) => {
+  const handleModalSubmit = (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, harnessId?: string, oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, setupEnabled?: boolean, modelAccess?: string, myModel?: EndpointIn, aiScope: AiScope = 'project', workspaceId?: number) => {
     // Desktop: the project folder is ALREADY chosen + validated in the modal (5e);
     // add-project just creates with `folderPath` (no dialog). Failures are RETURNED so
     // the modal renders them INLINE — they no longer leak to this page. The local
     // binding survives only to narrow the bridge type for the call below.
     const bridge = window.varic
     if (editing) {
-      return renameProject(editing.id, name, githubRepo).then((sentence) => {
+      return renameProject(editing.id, name).then((sentence) => {
         if (sentence) return { ok: false, error: sentence }
         handleCloseModal()
         return { ok: true }
@@ -214,29 +212,10 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
         const served = storeCreateExtras(project.id, {
           myModel, ...(toWorkspace ? { providerKeys, anthropicKey, harnessId } : {}),
         }, aiScope, project.workspace_id ?? null)
-        // GITHUB IS THE WORKSPACE'S (R617), so the wizard's GitHub is saved through the
-        // workspace's own routes once the project names its workspace — never in the create
-        // body. A pasted token becomes the workspace's connection; a GitHub connect becomes
-        // the workspace's grant (`useGrant`), and `linkRepo` then checks the picked repo is one
-        // it covers. A failure rides the navigation as a caveat: the create itself worked.
-        const github = githubToken
-          ? connectionService.create({
-            project_id: project.id, integration: 'github', name: 'GitHub', secrets: { token: githubToken },
-          })
-          : githubRepo && githubConnectId
-            ? githubService.useGrant(githubConnectId, project.id).then(() => githubService.linkRepo(project.id, githubRepo))
-            : null
-        const linked = github
-          ? github.then(() => null).catch(e => githubCaveat(
-            'GitHub wasn’t connected: '
-            + extractError(e, 'the workspace’s GitHub could not be saved.')
-            + ' Open Integrations to connect GitHub or paste a token.',
-          ))
-          : Promise.resolve(null)
-        return Promise.all([linked, served]).then(([caveat, unsaved]) => {
+        return served.then((unsaved) => {
           // F3: auto-open the freshly created project so the user lands in its
           // board — no invisible "now select it" step.
-          navigate(openProjectUrl(project.id, search), { state: credentialCaveatState(mergeCaveats(caveat, unsaved)) })
+          navigate(openProjectUrl(project.id, search), { state: credentialCaveatState(unsaved) })
           return { ok: true }
         })
       })
@@ -260,7 +239,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
   }, [asked, navigate, pathname, search])
 
   const openEdit = (project: Project) => {
-    setEditing({ id: project.id, name: project.name, github_repo: project.github_repo })
+    setEditing({ id: project.id, name: project.name })
     setModalOpen(true)
   }
 

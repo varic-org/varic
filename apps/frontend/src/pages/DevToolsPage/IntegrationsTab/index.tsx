@@ -34,7 +34,6 @@ import {
 } from './credentialState'
 import type { CheckDoor } from './credentialState'
 import { WriteRefused, failureText, writeByAddress, writeConnection } from './install'
-import { listRows } from './rows'
 import { useSignInConnect, useSignInLanding } from './useSignIn'
 import { AddDialog } from './AddDialog'
 import type { Door } from './AddDialog'
@@ -118,7 +117,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
 
   const load = useCallback(() => {
     if (!scope) return
-    listRows(scope, workspaceId, cs => { setConns(cs); setLoadError(false); setLoaded(true) })
+    connectionService.list(scope).then(cs => { setConns(cs); setLoadError(false); setLoaded(true) })
       .catch(() => { setConns([]); setLoadError(true); setLoaded(true) })
     if (projectId === undefined) {
       // The workspace's page: no project credentials, and its rows are dialled from this backend.
@@ -417,7 +416,7 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
             errors: slotError,
             unavailable: loadError,
             isLocal,
-            projectId,
+            workspaceId: workspaceId ?? undefined,
             slackScope: project !== null ? { project_id: project } : { workspace_id: workspaceId! },
             section: initialSection,
             onChanged: load,

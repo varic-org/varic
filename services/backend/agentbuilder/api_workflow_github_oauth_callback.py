@@ -98,7 +98,7 @@ def _installation_for(installation_id, token):
     longer dead-ending: `login/oauth/authorize` answers about a USER and knows nothing about
     installations. So the id is read from the redirect when the INSTALL path produced one,
     and otherwise ASKED FOR — `GET /user/installations`, the same question the pending
-    re-probe asks (`api_workflow_github_repos._promote_pending`), through the same helper.
+    re-probe asks (`api_workflow_code_hosts._granted`), through the same helper.
     One way of asking, so the two cannot come to disagree about what "installed" means.
 
     NONE IS A REAL ANSWER, not a failure: a user who authorized us but has installed the App
@@ -304,9 +304,9 @@ def github_oauth_callback(
         # leg 1 writes a CONNECTED row with a live token under this id, then leg 2 offers
         # `select_target`, the user picks an org they do not administer, and GitHub answers
         # `setup_action=request`. Stamping the id here too puts two rows under one handle — and
-        # `_account_by_connect` (`api_workflow_github_repos.py`) is `.first()` under
+        # use-grant's lookup (`api_workflow_code_hosts.py`) is `.first()` under
         # `Meta.ordering = ['-created_at']`, so the NEWEST wins: this blank pending row. The
-        # wizard would then read `pending` with no login, `link-repo` would resolve to the same
+        # wizard would then read `pending` with no login, use-grant would resolve to the same
         # row, and the identity the user actually connected would be invisible to the surface
         # that connected it.
         #
@@ -317,8 +317,7 @@ def github_oauth_callback(
         #
         # WHAT HAPPENS TO THE ORG REQUEST, stated honestly because the first draft of this
         # comment promised a listing that does not exist. Every read of a GitHubAccount goes
-        # through `_surface_account` (by `connect_id`, else by project) or `github_token.py`
-        # (by `connect_id`), so a row with a blank `connect_id` and no project link is reachable
+        # through use-grant (by `connect_id`), so a row with a blank `connect_id` is reachable
         # by NOTHING and "an admin has to approve Varic" is displayed nowhere. It is not lost —
         # the next Connect press finds `taken` False and re-stamps this same row — but until
         # then it is invisible. That is strictly better than the two-row state it replaces,
@@ -344,7 +343,7 @@ def github_oauth_callback(
             acct.save(update_fields=['status', 'connect_id', 'updated_at'])
         # THE USER TOKEN IS KEPT, and it is what makes the wait checkable. GitHub sends `code`
         # alongside `setup_action=request` when the App asks for user authorization during
-        # install, and `GET /github/repos/` spends it on `GET /user/installations` to find out
+        # install, and use-grant spends it on `GET /user/installations` to find out
         # whether an admin has approved yet (`_promote_pending`). Discarding it left `Check
         # again` re-reading a stored string, which is a button that cannot succeed.
         #

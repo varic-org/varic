@@ -71,7 +71,7 @@ const outDir = mkdtempSync(join(tmpdir(), 'route-caveat-test-'))
 const file = join(outDir, 'routeCaveat.mjs')
 writeFileSync(file, transformSync(read('../src/utils/routeCaveat.ts'), { loader: 'ts', format: 'esm' }).code)
 const {
-  CAVEAT_DOORS, credentialCaveatState, extrasCaveat, githubCaveat, mergeCaveats, readCredentialCaveat, shellCaveat,
+  CAVEAT_DOORS, credentialCaveatState, extrasCaveat, mergeCaveats, readCredentialCaveat, shellCaveat,
 } = await import(file)
 
 // The shell's warning becomes a caveat (`shellCaveat(res.warning, …)`), merged with whatever
@@ -171,9 +171,9 @@ test('a bare string in the state is still a caveat, with no door', () => {
 
 test('a door the page does not know is dropped, a repeated one is offered once', () => {
   const read = readCredentialCaveat({ credentialCaveat: {
-    parts: ['x'], doors: ['integrations', 'billing', 'providers', 'integrations', 7, 'providers'],
+    parts: ['x'], doors: ['environment', 'billing', 'providers', 'environment', 7, 'providers'],
   } })
-  assert.deepEqual(read, { parts: ['x'], doors: ['providers', 'integrations'] })
+  assert.deepEqual(read, { parts: ['x'], doors: ['providers', 'environment'] })
   assert.deepEqual(readCredentialCaveat({ credentialCaveat: { parts: ['x'] } }), { parts: ['x'], doors: [] })
 })
 
@@ -187,8 +187,8 @@ test('two caveats from one create keep both sentences, in order, and each door o
   assert.deepEqual(merged.doors, ['providers', 'environment'])
 
   // The buttons are drawn in one fixed order, whichever caveat came first.
-  assert.deepEqual(mergeCaveats(githubCaveat('g'), extrasCaveat(true, false), extrasCaveat(false, true)).doors,
-    ['providers', 'environment', 'integrations'])
+  assert.deepEqual(mergeCaveats(extrasCaveat(true, false), extrasCaveat(false, true)).doors,
+    ['providers', 'environment'])
 
   assert.deepEqual(mergeCaveats(null, token, undefined), token)
   assert.equal(mergeCaveats(null, undefined), null)
@@ -196,8 +196,6 @@ test('two caveats from one create keep both sentences, in order, and each door o
 })
 
 test('each thing a create can leave unfinished opens the page that fixes it', () => {
-  assert.deepEqual(githubCaveat('GitHub wasn’t linked.'), { parts: ['GitHub wasn’t linked.'], doors: ['integrations'] })
-
   assert.deepEqual(extrasCaveat(true, false), {
     parts: ['The project was created, but its environment variables were not saved. Add them in Settings → Environment.'],
     doors: ['environment'],
@@ -227,7 +225,6 @@ test('every door names its button and the page it opens', () => {
   assert.deepEqual(CAVEAT_DOORS, {
     providers: { label: 'Open AI providers', tab: 'settings', section: 'providers' },
     environment: { label: 'Open Environment', tab: 'settings', section: 'environment' },
-    integrations: { label: 'Open Integrations', tab: 'integrations', section: 'github' },
   })
   // The sections are real: a door onto a section Settings does not have lands on its first one.
   const settings = read('../src/pages/DevToolsPage/SettingsTab/index.tsx')
@@ -237,7 +234,6 @@ test('every door names its button and the page it opens', () => {
 })
 
 test('the producers hand their caveat on with its door', () => {
-  assert.match(SRC, /\.catch\(e => githubCaveat\(/, 'a GitHub repo that was not linked no longer opens Integrations')
   // The post-create writes moved to createExtras.ts (R616); the distinction lives there now.
   assert.match(read('../src/pages/ProjectsPage/createExtras.ts'), /extrasCaveat\(envLost !== null, landed\.keysLost\)/,
     'the unsaved variables and keys are no longer told apart')

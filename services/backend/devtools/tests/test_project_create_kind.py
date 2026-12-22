@@ -9,7 +9,6 @@ Run:
 """
 
 import os
-from unittest.mock import patch
 
 import django
 
@@ -19,7 +18,7 @@ django.setup()
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
-from devtools.factories import _PRIMARY_KEY, give_github, mkproject, workspace_for
+from devtools.factories import _PRIMARY_KEY, repos_listed, workspace_for
 from devtools.models import Project
 
 
@@ -27,6 +26,7 @@ from devtools.models import Project
 @tag('desktop')
 class CreateByKindTests(TestCase):
     def setUp(self):
+        repos_listed(self)
         self.user = User.objects.create_user('em_u', 'em@t.com', 'pw')
         workspace_for(self.user)
         self.client.force_login(self.user)
@@ -53,35 +53,3 @@ class CreateByKindTests(TestCase):
         self.assertEqual(resp.status_code, 422, resp.content)
         self.assertIn('repo_path is required', resp.content.decode())
         self.assertEqual(Project.objects.count(), 0)
-
-    def test_patch_repo_change_revalidates_github_credential(self):
-        # The fine-grained-PAT trap (D4): a token stored against a blank repo has
-        # github_valid=False forever unless the repo backfill re-runs validation.
-        project = mkproject(name='p', github_repo='', owner=self.user)
-        give_github(project, 'ghp_x')
-        with patch('devtools.api._revalidate_credential') as reval:
-            resp = self.client.patch(
-                f'/api/devtools/projects/{project.id}/',
-                data={'github_repo': 'octo/hello'},
-                content_type='application/json',
-            )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        reval.assert_called_once()
-        with patch('devtools.api._revalidate_credential') as reval:
-            self.client.patch(
-                f'/api/devtools/projects/{project.id}/',
-                data={'name': 'renamed'},
-                content_type='application/json',
-            )
-        reval.assert_not_called()
-
-    def test_patch_repo_change_without_token_never_revalidates(self):
-        project = mkproject(name='p', github_repo='', owner=self.user)
-        with patch('devtools.api._revalidate_credential') as reval:
-            resp = self.client.patch(
-                f'/api/devtools/projects/{project.id}/',
-                data={'github_repo': 'octo/hello'},
-                content_type='application/json',
-            )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        reval.assert_not_called()

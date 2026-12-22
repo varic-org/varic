@@ -10,7 +10,6 @@ import { connectionService, scopeParams } from '../../../services/connectionServ
 import type { ConnectionScope } from '../../../services/connectionService'
 import { isWorkspaceScope } from '../../../services/devtoolsService'
 import type { Connection } from '../../../services/connectionTypes'
-import { devtoolsService } from '../../../services'
 import { BY_ADDRESS_ID, byAddressConfig, parseHeaders } from './byAddress'
 import { integrationOf } from './catalog'
 import type { CatalogEntry } from './catalog'
@@ -110,17 +109,7 @@ export async function writeConnection(
     }
   }
 
-  // THE RECORD, not only the mirror. `Project.github_repo` is the source of truth (R177
-  // v2) and it is what the check below actually validates against — the connection's copy
-  // is read by the workflow builder's prefill and by nothing else. Writing only the copy
-  // meant the repo the user had just corrected was measured by nobody: the check ran
-  // against the OLD repo, failed, and stamped the brand-new row invalid.
-  // A workspace's GitHub binds no repo: repos stay with their projects.
   const projectId = isWorkspaceScope(scope) ? undefined : scope
-  if (integration === 'github' && public_config.repo && projectId !== undefined) {
-    await devtoolsService.putCredentials(projectId, { github_repo: public_config.repo })
-  }
-
   const payload = { ...scopeParams(scope), integration, name, public_config, secrets }
   const saved = await sendInstalling(() => (existing
     ? connectionService.update(existing.id, payload)

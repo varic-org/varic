@@ -29,6 +29,8 @@ from django.test import TestCase
 
 from devtools.models import Project, Workspace, WorkspaceMembership
 
+from ..factories import repos_listed
+
 
 def _workspace_for(user):
     ws, _ = Workspace.objects.get_or_create(
@@ -110,6 +112,7 @@ class ProviderPinPatchTests(TestCase):
 
 class ProviderPinCreateTests(TestCase):
     def setUp(self):
+        repos_listed(self)
         self.user = User.objects.create_user('pc_u', 'pc@t.com', 'pw')
         _workspace_for(self.user)
         self.client.force_login(self.user)

@@ -338,7 +338,6 @@ test('in the desktop app with a cloud account, every Connect shows this computer
     assert.deepEqual([...walk(tree)].filter(n => 'initialSection' in n.props).map(n => n.props), [{ projectId: null, isLocal: true, initialSection: section, tracker, scopeName: 'this computer' }])
     assert.equal(all(tree, 'Button', /^Done$/).length, 1)
   }
-  assert.equal(all(shown({ title: 'GitHub', projectId: null, mine: 4 }), 'MyGitHub')[0].props.workspaceId, 4)
   // Slack is one dialog, not a dialog over Integrations, and has no door to the server's page.
   const place = shown({ title: 'Connect Slack', projectId: null, slack: 'computer' })
   assert.equal(place.type.name, 'SlackPlace')
@@ -435,7 +434,7 @@ test('a tracker need connects the tracker it names, for an agent in a workspace 
   }
   for (const scope of [{ workspace_id: 4, box_id: null }, { project_id: 7 }])
     assert.deepEqual(place('Linear', scope), { title: 'Connect a tracker', section: 'sources', projectId: null, tracker: 'Linear' })
-  assert.equal(place('GitHub Issues', { workspace_id: 4, box_id: null }).mine, 4)
+  assert.deepEqual(place('GitHub Issues', { workspace_id: 4, box_id: null }), { title: 'Connect GitHub', section: 'github', projectId: null })
   assert.deepEqual(place('GitHub Issues', { project_id: 7 }), { title: 'Connect GitHub', section: 'github', projectId: 7 })
 })
 
@@ -448,7 +447,6 @@ test('the tracker dialog opens on the named tracker’s own connect, and lists o
   const registry = await loadTs('../src/providers/registry.ts')
   globalThis.location ??= { search: '', href: 'http://localhost/' }
   const mods = { '../../../services/integrationsCatalog': { fetchIntegrationsCatalog: async () => catalog },
-    '../../../services': { devtoolsService: { getMyGithub: async () => ({ state: '' }) } },
     '../../../hooks/useActiveWorkspaceId': { useActiveWorkspaceId: () => 4 }, '../../../utils/runnerStatus': { isAppBackendHost: () => true },
     '../../../services/connectionService': { connectionService: { list: async () => [] } }, '../../../providers/registry': registry, '../../../../providers/registry': registry }
   const { default: IntegrationsTab } = await load(`${TAB}index.tsx`, mods)

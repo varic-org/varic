@@ -27,7 +27,15 @@ from credentials_core import ANTHROPIC, ANTHROPIC_SUBSCRIPTION
 
 from .. import api, subscription_llm
 from ..credresolve import preferred_rows, write_secret
-from ..factories import _PRIMARY_KEY, _anthropic_ok, _gh_ok, attach_box, give_github, mkproject
+from ..factories import (
+    _PRIMARY_KEY,
+    _anthropic_ok,
+    _gh_ok,
+    attach_box,
+    give_github,
+    mkproject,
+    repos_listed,
+)
 from ..models import Project, RunnerToken
 from .test_box_inproc import _git
 
@@ -46,10 +54,10 @@ YES = {'subscription_available': True, 'subscription_unavailable_reason': ''}
 class _Base(TestCase):
     def setUp(self):
         for name, verdict in (
-            ('_validate_github_token', _gh_ok()),
+            ('devtools.code_hosts.github.repo_access', _gh_ok()),
             ('_validate_anthropic_key', _anthropic_ok()),
         ):
-            patcher = patch(f'devtools.api.{name}', return_value=verdict)
+            patcher = patch(name if '.' in name else f'devtools.api.{name}', return_value=verdict)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.user = User.objects.create_user('only', 'only@example.com', 'pw')
@@ -134,6 +142,10 @@ class _TeamNeverSpendsASubscription:
 
 @override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=True, BOX_RPC_TRANSPORT='redis')
 class ATeamServerThatStoresTokens(_TeamNeverSpendsASubscription, _Base):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def test_it_cannot_store_a_token(self):
         team = self.project()
         self.refused(self.put_token(team))
@@ -142,6 +154,10 @@ class ATeamServerThatStoresTokens(_TeamNeverSpendsASubscription, _Base):
 
 @override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=False, BOX_RPC_TRANSPORT='redis')
 class ATeamServerThatStoresNone(_TeamNeverSpendsASubscription, _Base):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def test_it_cannot_store_a_token(self):
         stored = self.put_token(self.project())
         self.assertEqual(stored.status_code, 409)

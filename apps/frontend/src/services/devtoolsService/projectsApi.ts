@@ -10,9 +10,9 @@ export const projectsApi = {
   listProjects: (): Promise<Project[]> =>
     api.get('/api/devtools/projects/').then(r => r.data as Project[]),
   createProject: (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, harnessId?: string, setupEnabled?: boolean, modelAccess?: string): Promise<Project> => {
-    const body: any = { name, github_repo: githubRepo }
-    // The project's own Anthropic connection (R291). GitHub is never sent: it is the
-    // workspace's (R617), saved through the workspace's connection route.
+    // A repository is host + full name, picked from the workspace's code host connection.
+    const body: any = { name, github_repo: githubRepo, ...(githubRepo ? { repo_host: 'github' } : {}) }
+    // The project's own Anthropic connection (R291).
     if (anthropicKey) body.anthropic_key = anthropicKey
     // The chosen harness IS the vendor choice; '' means infer, as before.
     if (harnessId) body.harness_id = harnessId
@@ -27,8 +27,9 @@ export const projectsApi = {
     if (appEnv && Object.keys(appEnv).length > 0) body.app_env = appEnv
     return api.post('/api/devtools/projects/', body).then(r => r.data as Project)
   },
-  updateProject: (id: number, name: string, githubRepo: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${id}/`, { name, github_repo: githubRepo }).then(r => r.data as Project),
+  // The repository changes in project Settings › Repository (`codeHostService.setRepository`).
+  updateProject: (id: number, name: string): Promise<Project> =>
+    api.patch(`/api/devtools/projects/${id}/`, { name }).then(r => r.data as Project),
   // Switch how the project pays for Claude. A 409 carries the sentence saying why not.
   setModelAccess: (id: number, value: 'api_key' | 'subscription'): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/`, { model_access: value }).then(r => r.data as Project),

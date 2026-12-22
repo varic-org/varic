@@ -44,7 +44,7 @@ async function wizard() {
     '../../../utils/apiError': apiError,
     '../../../services/devtoolsService': { devtoolsService },
     '../../../services/endpointService': { endpointService: { get: async () => ({ connected: false, host: '' }) } },
-    '../../../hooks/useGitHubConnect': { useGitHubConnect: () => ({ grant: null, phase: 'idle', connectId: '' }) },
+    './RepositoryStep': { useRepoPick: () => ({ pick: 'acme/demo', ready: true }) },
     '../../../components/ConnectProvider/server/useEndpointChecks': { useEndpointChecks: () => ({ run: null, running: false, clear() {}, start() {} }) },
     '../../../components/ConnectProvider/server/endpointChecks': { canSave: () => false, staleFor: () => false },
     '../../DevToolsPage/Harness/harnessDefs': { missingProviders: () => [], ownHarnessOn: () => undefined, myModelHarness: () => ({}) },
@@ -53,7 +53,7 @@ async function wizard() {
   const onSubmit = (...args) => { submitted.push(args); return Promise.resolve({ ok: true }) }
   const h = mount(useProjectModalState, { isOpen: true, onClose() {}, onSubmit })
   await h.settle()
-  h.tree.setName('demo'); h.tree.setGithubRepo('acme/demo'); h.tree.setHarnessId('codex'); h.flush()
+  h.tree.setName('demo'); h.tree.setHarnessId('codex'); h.flush()
   return { h, submitted }
 }
 
@@ -66,7 +66,7 @@ const create = async (h, submitted) => {
   h.tree.handleSubmit(); await h.settle()
   assert.equal(submitted.length, 1, 'Create reached onSubmit')
   const args = submitted[0]
-  return { providerKeys: args[9], aiScope: args[14], workspaceId: args[15] }
+  return { providerKeys: args[8], aiScope: args[12], workspaceId: args[13] }
 }
 
 test('a pasted key and the default answer: the workspace the wizard named', async () => {

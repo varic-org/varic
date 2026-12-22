@@ -99,19 +99,20 @@ def no_github() -> str:
 def listed(ctx) -> dict:
     """What the agent's GitHub reaches, for its repo picker: {connected, repos}. `clones`: the
     agent gets a copy of it to work in (`team_meant_for`), not only GitHub's API."""
+    from .code_hosts import HostRefused, HostUnreached, github
+
     key = token(ctx)
     if not key:
         return {'connected': False, 'repos': []}
     try:
-        resp = requests.get('https://api.github.com/user/repos', timeout=30, headers=_headers(key),
-                            params={'per_page': 100, 'sort': 'pushed'})  # fmt: skip
-    except requests.RequestException as exc:
-        raise ValueError('Could not reach GitHub to list the repositories. Try again.') from exc
-    if resp.status_code != 200:
-        raise ValueError(f'GitHub did not list the repositories ({resp.status_code}).')
+        found = github.repos(key, github.via_of(key))
+    except HostRefused as exc:
+        raise ValueError(str(exc)) from None
+    except HostUnreached:
+        raise ValueError('Could not reach GitHub to list the repositories. Try again.') from None
     ours = None if local_box.on_this_computer() else _project_repos(ctx.workspace.id)
-    rows = [{'full_name': r['full_name'], 'private': bool(r.get('private')),
-             'clones': ours is None or r['full_name'].lower() in ours} for r in resp.json()]  # fmt: skip
+    rows = [{'full_name': r['full_name'], 'private': r['private'],
+             'clones': ours is None or r['full_name'].lower() in ours} for r in found]  # fmt: skip
     return {'connected': True, 'repos': rows}
 
 

@@ -17,7 +17,7 @@ import { connectionRow } from './ConnectionsList'
 import type { RowHandlers } from './ConnectionsList'
 import type { ClaudeSlotView } from '../../../components/ClaudeAccess/claudeAccess'
 import { ClaudeSlot } from './ClaudeSlot'
-import { GitHubSlot } from './GitHubSlot'
+import { GitHubRow } from './GitHubRow'
 import { IdentityCard } from './IdentityCard'
 import { SlackSlot } from '../../../components/SlackConnect/SlackSlot'
 import type { SlackScope } from '../../../services/agentsTriggerService'
@@ -58,14 +58,13 @@ export interface IdentitySectionProps {
   errors: Record<string, string>
   unavailable: boolean
   isLocal: boolean
-  /** `oauth/start/` echoes it back so the browser lands where it left, and `link-repo`
-   *  needs it to write the row. GitHub's slot only. */
-  projectId?: number
+  /** The workspace whose GitHub the GitHub row shows; the active one when absent. */
+  workspaceId?: number
   /** Whose Slack the Slack slot manages (`SlackSlot`, its own dialog), and the page's
    *  `?section=`, which opens it. */
   slackScope: SlackScope
   section?: string
-  /** The project's connections changed under `GitHubSlot` — the shell should reload them. */
+  /** A connection changed under the GitHub row: the shell reads its rows again. */
   onChanged: () => void
   now: number
   /** Present where the project chooses how it pays for Claude: the Claude row then opens
@@ -82,7 +81,7 @@ export interface IdentitySectionProps {
 
 export function IdentitySection({
   slots, rows, list, solid, focused, checkingKey, busyKey, errors, unavailable, isLocal,
-  projectId, slackScope, section, onChanged, now, claude, onOpenClaude, onSignIn, onOpenForm, onCloseForm,
+  workspaceId, slackScope, section, onChanged, now, claude, onOpenClaude, onSignIn, onOpenForm, onCloseForm,
   onSave, onCheck, onRemove,
 }: IdentitySectionProps) {
   // GitHub gets its OWN row on BOTH PLANES, and the same `IdentityCard` as Claude for
@@ -130,8 +129,8 @@ export function IdentitySection({
     // Slack is managed in its own dialog: two kinds, each with its own way to connect.
     if (s.def.key === 'slack') return <SlackSlot scope={slackScope} section={section} solid={p.solid === 'connect'} />
     // The GitHub App connect picks THIS project's repo; the workspace's GitHub is a token row.
-    return s.def.key === 'github' && projectId !== undefined
-      ? <GitHubSlot {...p} projectId={projectId} isLocal={isLocal} onChanged={onChanged}
+    return s.def.key === 'github'
+      ? <GitHubRow workspaceId={workspaceId} focused={p.focused} onChanged={onChanged}
           tracksIssues={tracksIssues('github', list.trackers)} />
       : <IdentityCard {...p} />
   }

@@ -15,7 +15,6 @@ class CredentialWriteIn(Schema):
     # removes it. Refused with a 409 where `MODEL_ACCESS_SUBSCRIPTION_STORE` is off (hosted),
     # and for a project that does not run on this computer.
     claude_oauth_token: str | None = None
-    github_repo: str | None = None
     # Non-Anthropic provider API keys, {provider: key} — 'openai' today. Omitted
     # entirely = unchanged; an empty string for a provider CLEARS that key. Cloud
     # is API keys only; subscriptions are the desktop path (D2).
@@ -120,16 +119,3 @@ class AppEnvWriteIn(Schema):
     # without ever reading back — values never leave the box.
     env: dict[str, str] = {}
     remove: list[str] = []
-
-
-class GitHubGrantTokenOut(Schema):
-    """One GitHub grant's token, handed to the desktop shell so it can seal it.
-
-    `account_login` rides along because the shell has to know WHOSE grant it just sealed
-    without a second call — a login read from a different request could describe a different
-    grant. Nothing else is on the wire: this response is a credential, and every extra field
-    is another thing that ends up in a log somewhere.
-    """
-
-    token: str
-    account_login: str = ''

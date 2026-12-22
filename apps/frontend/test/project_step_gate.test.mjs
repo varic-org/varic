@@ -1,14 +1,7 @@
 // WHICH STEP EACH BUTTON ANSWERS TO in the create-project wizard.
 //
-// A REACT-FREE LEAF for the same reason `githubStatus.ts` is one: the wrong answer here renders
-// perfectly. A Next button disabled by a field that is not on the screen looks exactly like a
-// Next button you have not earned yet — there is nothing red, nothing missing, and no way for
-// the user to learn what to do. That is strictly worse than the bug it would come from.
-//
-// The rule these tests pin: A STEP MAY ONLY BE GATED ON FIELDS IT DRAWS. Repository moved to the
-// Configure step (a first-time GitHub connect happens there, so a picker offered a step earlier
-// could only ever be free text), so `Project` stopped answering for it — Create answers for it,
-// and Create is on the same step as the field.
+// A step may only be gated on fields it draws: a Next disabled by a field not on screen gives
+// no way to learn what to do. Cloud picks its repository on the Repository step.
 //
 // Run: npm test -w apps/frontend
 
@@ -33,27 +26,28 @@ async function load(rel, name) {
 
 const G = await load('../src/pages/ProjectsPage/ProjectModal/stepGate.ts', 'stepGate.mjs')
 
-/** A cloud project with a name and nothing else — the shape the wizard is in most of the time. */
+/** A cloud project with a name and a pushable repository picked. */
 const cloud = (over = {}) => ({
   isNameEmpty: false,
   isDesktopLocal: false,
   folderReady: false,
-  isRepoValid: true,
-  isRepoMissing: false,
+  repoReady: true,
   envInvalid: false,
   harnessMissing: false,
   serverUnready: false,
   ...over,
 })
 
-const local = (over = {}) => cloud({ isDesktopLocal: true, folderReady: true, ...over })
+const local = (over = {}) => cloud({ isDesktopLocal: true, folderReady: true, repoReady: false, ...over })
 
-// ── the Project step gates on what the Project step draws ─────────────────────────
+test('a cloud project picks its repository on a step of its own; a local one has none', () => {
+  assert.deepEqual(G.createSteps(false), ['Project', 'Repository', 'Configure'])
+  assert.deepEqual(G.createSteps(true), ['Project', 'Configure'])
+})
 
 test('a name alone earns Next out of the Project step on cloud', () => {
-  // The whole point of the move: step 2 is Name and nothing else, so a filled name is the
-  // complete answer to it.
-  assert.equal(G.canLeaveProjectStep(cloud()), true)
+  assert.equal(G.canLeaveProjectStep(cloud({ repoReady: false })), true,
+    'the Project step must not answer for the repository a step forward')
 })
 
 test('an empty name still holds Next, in both flows', () => {
@@ -61,88 +55,47 @@ test('an empty name still holds Next, in both flows', () => {
   assert.equal(G.canLeaveProjectStep(local({ isNameEmpty: true })), false)
 })
 
-test('a MALFORMED repository never disables Next on a step that cannot show it', () => {
-  // The failure this file exists for. Repository is drawn on Configure now; typing garbage
-  // there and pressing Back must not strand the user on a Project step where everything looks
-  // correct and Next is dead.
-  assert.equal(G.canLeaveProjectStep(cloud({ isRepoValid: false })), true,
-    'Next is disabled by a field that is one step forward — nothing on screen explains it')
+test('the Repository step waits for a pick whose push check did not refuse', () => {
+  assert.equal(G.canLeaveRepoStep(cloud()), true)
+  assert.equal(G.canLeaveRepoStep(cloud({ repoReady: false })), false)
+  assert.equal(G.canSubmit(cloud({ repoReady: false })), false)
 })
 
-test('a broken env paste does not disable Next either — that field is on Configure too', () => {
-  assert.equal(G.canLeaveProjectStep(cloud({ envInvalid: true })), true)
+test('a local folder project needs no repository', () => {
+  assert.equal(G.canLeaveRepoStep(local()), true)
+  assert.equal(G.canSubmit(local()), true)
 })
 
-// ── desktop + local keeps its folder gate, because the folder IS on that step ──────
+test('a broken env paste holds Create only — that field is on Configure', () => {
+  assert.equal(G.canLeaveRepoStep(cloud({ envInvalid: true })), true)
+  assert.equal(G.canSubmit(cloud({ envInvalid: true })), false)
+})
 
 test('desktop-local still requires a usable git folder before Next', () => {
   assert.equal(G.canLeaveProjectStep(local({ folderReady: false })), false)
   assert.equal(G.canLeaveProjectStep(local()), true)
-})
-
-test('the folder is irrelevant to cloud, which never draws the picker', () => {
   assert.equal(G.canLeaveProjectStep(cloud({ folderReady: false })), true)
 })
 
-// ── Create answers for the whole form, on the step that holds the last field ──────
-
-test('a malformed repository DOES block Create — on the step that shows it', () => {
-  assert.equal(G.canSubmit(cloud({ isRepoValid: false })), false)
-  assert.equal(G.canSubmit(cloud()), true)
-})
-
-test('a cloud project needs a repository to create: the server refuses one without (e2e #2)', () => {
-  // The wizard said "Optional" and the server answered 422 "github_repo is required for cloud
-  // projects". Create now answers for it, on the step that draws Repository.
-  assert.equal(G.canSubmit(cloud({ isRepoMissing: true })), false)
-  assert.equal(G.canLeaveProjectStep(cloud({ isRepoMissing: true })), true,
-    'Repository is on Configure; the Project step must not answer for it')
-  assert.equal(G.canSubmit(local({ isRepoMissing: false })), true)
-})
-
-test('a malformed env paste blocks Create', () => {
-  assert.equal(G.canSubmit(cloud({ envInvalid: true })), false)
-})
-
 test('Create carries every gate Next carries, and never fewer', () => {
-  // A wizard whose last step is easier to pass than an earlier one can be walked to Create in a
-  // state no step accepted.
-  for (const g of [
-    cloud({ isNameEmpty: true }),
-    local({ folderReady: false }),
-    local({ isNameEmpty: true }),
-  ]) {
+  for (const g of [cloud({ isNameEmpty: true }), cloud({ repoReady: false }), local({ folderReady: false })]) {
     assert.equal(G.canSubmit(g), false)
-    assert.equal(G.canLeaveProjectStep(g), false)
   }
 })
 
-test('desktop-local needs the folder AND a name to create', () => {
-  assert.equal(G.canSubmit(local()), true)
-  assert.equal(G.canSubmit(local({ folderReady: false })), false)
-})
-
-// ── where the field is, asserted on SOURCE ────────────────────────────────────────
-
-test('Repository is drawn in the GitHub section, not a step ahead of Connect GitHub', () => {
-  // ASSERTED ON SOURCE TEXT, the `github_consent.test.mjs` precedent, because this repo has no
-  // renderer for the TS apps. It does not prove what the browser paints; it catches the
-  // regression BY REINSTATEMENT, which is exactly how this arrived: `repoField` sat in
-  // `projectStep` (step 2) while Connect GitHub sat in `configureStep` (step 3), so on a
-  // first-time connect the picker was one step behind the user and only a returning user ever
-  // saw it, so the feature read as missing.
-  const src = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/steps.tsx'), 'utf8')
-  const project = src.slice(src.indexOf('const projectStep'), src.indexOf('const configureStep'))
-  assert.doesNotMatch(project, /\{repoField\}/,
-    'Repository is back on the Project step, a step before anything can be connected')
-  const github = src.slice(src.indexOf('<GitHubStep'), src.indexOf('</Section>', src.indexOf('<GitHubStep')))
-  assert.match(github, /\{repoField\}/,
-    'Repository left the GitHub section — connect and pick are one motion or they are neither')
+test('the wizard draws the Repository step and sends no GitHub credential', () => {
+  const dir = '../src/pages/ProjectsPage/ProjectModal/'
+  const steps = readFileSync(join(here, dir + 'steps.tsx'), 'utf8')
+  assert.match(steps, /<RepositoryStep r=\{repo\} disabled=\{submitting\} \/>/)
+  const state = readFileSync(join(here, dir + 'state.tsx'), 'utf8')
+  assert.match(state, /const steps = createSteps\(isDesktopLocal\)/)
+  assert.doesNotMatch(state, /githubToken|connectId|linkRepo/)
+  const index = readFileSync(join(here, dir + 'index.tsx'), 'utf8')
+  assert.match(index, /currentStep === 'Repository' \? repositoryStep/)
+  assert.doesNotMatch(index, /editRepoField/, 'Edit project renames only')
 })
 
 test('cloud create asks nothing about rulebook or setup — both are always on (R426)', () => {
-  // ASSERTED ON SOURCE, same reason as above. A cloud project always gets its rulebook and may
-  // always be set up on its box, so a checkbox there is a question with one right answer.
   const src = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/steps.tsx'), 'utf8')
   const start = src.indexOf('const configureStep')
   const cloudBranch = src.slice(start, src.indexOf(') : (', start))
@@ -152,31 +105,12 @@ test('cloud create asks nothing about rulebook or setup — both are always on (
 })
 
 test('create asks nothing about setup on either plane — it starts from How to run', () => {
-  // Real e2e 2026-09-28: a local create still offered "Set up how to run this project … and
-  // try them", ON, and it did nothing — setup starts from the How to run chooser now.
   const src = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/steps.tsx'), 'utf8')
   assert.doesNotMatch(src, /Set up how to run this project|setupEnabled/)
   const state = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/state.tsx'), 'utf8')
   assert.doesNotMatch(state, /setSetupEnabled/)
+  assert.match(src, /Name the project and pick its folder on this computer\./)
 })
-
-// ── Two steps in both kinds of workspace: no "How it runs" question ──────────────────
-
-test('create is Project then Configure, in a personal and a team workspace alike', () => {
-  assert.deepEqual(G.CREATE_STEPS, ['Project', 'Configure'])
-  for (const gone of ['MODE_STEP', 'createSteps', 'nextAction']) assert.equal(gone in G, false, gone)
-  const dir = '../src/pages/ProjectsPage/ProjectModal/'
-  const state = readFileSync(join(here, dir + 'state.tsx'), 'utf8')
-  assert.match(state, /const steps = CREATE_STEPS/)
-  assert.doesNotMatch(state, /chooseCloud|onCloud|executionMode/)
-  const index = readFileSync(join(here, dir + 'index.tsx'), 'utf8')
-  assert.match(index, /onClick=\{\(\) => setStepIdx\(\(i\) => Math\.min\(steps\.length - 1, i \+ 1\)\)\}/)
-  const steps = readFileSync(join(here, dir + 'steps.tsx'), 'utf8')
-  assert.doesNotMatch(steps, /How it runs|modeStep|Runs on varic\.ai|Runs on this machine/)
-  assert.match(steps, /Name the project and pick its folder on this computer\./)
-})
-
-// ── Configure: the AI is chosen first, then every provider in the one connect list ───────
 
 const L = await loadTs('../src/pages/ProjectsPage/ProjectModal/aiLane.ts')
 const STEPS = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/steps.tsx'), 'utf8')

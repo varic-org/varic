@@ -92,12 +92,16 @@ def _fernet_key() -> str:
 
 
 def _gh_ok(scopes=None):
-    """Return value for a passing GitHub validator: (ok, scopes, err)."""
-    return (True, scopes or ['repo'], '')
+    """Return value for a passing repository push check (`code_hosts.github.repo_access`)."""
+    from credentials_core import Verdict
+
+    return Verdict(True, tuple(scopes or ('repo',)), '')
 
 
-def _gh_fail(err='GitHub rejected the token (HTTP 401).'):
-    return (False, [], err)
+def _gh_fail(err='Token lacks push access to o/r.'):
+    from credentials_core import Verdict
+
+    return Verdict(False, (), err, denied=True)
 
 
 def _anthropic_ok():
@@ -221,3 +225,32 @@ def public_dns():
     return mock.patch(
         'credentials_core.urlguard.socket', SimpleNamespace(getaddrinfo=lambda *a, **k: answer)
     )
+
+
+def repos_listed(case):
+    """For a test whose subject is not the repository pick: every repository counts as one
+    the connection reaches, push checked as a run would (`project_repository.picked`)."""
+    from unittest.mock import patch
+
+    from .api.core_credentials_github import verdict_for
+
+    case.enterContext(patch(
+        'devtools.api.project_repository.picked',
+        side_effect=lambda w, h, n, project=None: (n, verdict_for(w, h, n, project)),
+    ))  # fmt: skip
+
+
+def host_sees(listed, verdict):
+    """A patch of `code_hosts.github.repo`: the repositories in `listed` (dicts or names) are
+    visible, in their own casing, with `verdict`; any other is not."""
+    from unittest.mock import patch
+
+    names = {(r['full_name'] if isinstance(r, dict) else r).lower(): r for r in listed}
+
+    def repo(_token, full_name, timeout=None):
+        found = names.get(full_name.lower())
+        if found is None:
+            raise LookupError('That repository is not one Varic can reach on GitHub.')
+        return (found['full_name'] if isinstance(found, dict) else found), verdict
+
+    return patch('devtools.code_hosts.github.repo', side_effect=repo)

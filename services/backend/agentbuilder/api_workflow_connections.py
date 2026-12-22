@@ -35,6 +35,7 @@ from credentials_core import (
     unasked,
     validate,
 )
+from devtools.code_hosts.workspace import CACHE_KEYS, manage_integration, retry_copies
 from devtools.connection_scope import manageable_q, visible
 from devtools.local_box import plane
 
@@ -118,7 +119,7 @@ def _conn_row(c: Connection, acting_id=_UNSET) -> dict:
         'id': c.id,
         'integration': c.integration,
         'name': c.name,
-        'public_config': c.public_config,
+        'public_config': {k: v for k, v in (c.public_config or {}).items() if k not in CACHE_KEYS},
         'secret_keys': sorted(c.secret_config.keys()),
         'acts': c.pk == acting_id,
         'state': record_state(c.public_config, can_check=can_check),
@@ -188,6 +189,7 @@ def create_connection(request, data: ConnectionIn):
     and chats use it. Any active member may. GitHub and Slack are held ONCE per workspace
     (R617): saving one where the workspace already has it saves onto that row."""
     workspace = guard.workspace_for(request, data)
+    manage_integration(request, data.integration, workspace)
     if data.integration in ONE_PER_WORKSPACE:
         held = visible(None, workspace).filter(integration=data.integration).first()
         if held is not None:
@@ -227,7 +229,9 @@ def _refuse_team_id(c, data) -> None:
 
 @router.put('/connections/{conn_id}/', response=ConnectionRow)
 def update_connection(request, conn_id: int, data: ConnectionIn):
-    return _save(request, aw._owned_connection(request, conn_id), data)
+    c = aw._owned_connection(request, conn_id)
+    manage_integration(request, c.integration, c.workspace)
+    return _save(request, c, data)
 
 
 def _save(request, c, data):
@@ -278,8 +282,6 @@ def _save(request, c, data):
 def _github_changed(c) -> None:
     """The workspace's GitHub changed: a box copy that failed on it tries again."""
     if c.integration == 'github' and c.project_id is None:
-        from .api_workflow_github_repos import retry_copies
-
         retry_copies(c.workspace)
 
 
@@ -288,6 +290,7 @@ def delete_connection(request, conn_id: int):
     found = Connection.objects.filter(manageable_q(request.user), id=conn_id).first()
     if found is None:
         raise HttpError(404, 'Connection not found')
+    manage_integration(request, found.integration, found.workspace)
     from .mcp_oauth.flow import sign_out
 
     sign_out(found)  # a signed-in row signs out at the vendor before it goes
@@ -309,6 +312,7 @@ def set_connection_enabled(request, conn_id: int, data: SetEnabledIn):
     the whole difference between this and `DELETE`, which destroys the secret.
     """
     connection = _writable_connection(request, conn_id)
+    manage_integration(request, connection.integration, connection.workspace)
     connection.enabled = data.enabled
     connection.save(update_fields=['enabled'])
     return aw._conn_row(connection)
@@ -373,15 +377,13 @@ def validate_connection(request, conn_id: int):
 
 
 def _probe(connection, kind, secret):
-    """The vendor's answer for this row's secret: on the project's repo, or -- a workspace's
-    GitHub -- on its projects' repos (`devtools.github_probe`)."""
-    from devtools import github_probe
+    """The vendor's answer for this row's secret; a code host's on the account itself."""
+    from devtools.code_hosts import HOSTS
 
-    if connection.project is not None or connection.integration != 'github':
-        repo = connection.project.github_repo if connection.project is not None else ''
-        return validate(kind, secret, github_repo=repo)
-    default_repo = str((connection.public_config or {}).get('repo') or '')
-    return github_probe.probe(connection.workspace_id, kind, secret, default_repo)
+    host = next((m for m in HOSTS.values() if m.INTEGRATION == connection.integration), None)
+    if host is not None:
+        return host.account(secret)[0]
+    return validate(kind, secret)
 
 
 def _stamp_valid(connection: Connection) -> None:
@@ -414,6 +416,7 @@ def resolve_connection_conflict(request, conn_id: int, data: ResolveConflictIn):
     state the whole change exists to remove. Both outcomes here delete a row.
     """
     connection = _writable_connection(request, conn_id)
+    manage_integration(request, connection.integration, connection.workspace)
     rows = {
         row.pk: row for row in _same_scope(connection).filter(integration=connection.integration)
     }

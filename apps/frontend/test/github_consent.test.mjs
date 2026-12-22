@@ -35,7 +35,7 @@ async function load(rel, name) {
 }
 
 const C = await load('../src/hooks/githubConsent.ts', 'githubConsent.mjs')
-const HOOK = read('../src/hooks/useGitHubConnect.ts')
+const HOOK = read('../src/hooks/useGitHubRoundTrip.ts')
 const PAGE = read('../src/pages/ProjectsPage.tsx')
 
 /** A fake host: records the calls, and answers `open` with whatever the case needs. */
@@ -106,55 +106,27 @@ test('the hook never assigns window.location — that is the defect, spelled out
   assert.match(HOOK, /openConsent\(/, 'the hook stopped going through the tested opener')
 })
 
-test('the poll STOPS when the surface that started it is switched off', () => {
-  // `enabled` going false has to halt the interval, not merely skip the next first read: the
-  // create modal stays MOUNTED by design, so closing it used to leave a 3s poll running for
-  // three minutes — each tick a real installation-repositories walk of up to ten pages, which
-  // is the exact third-party rate-limit spend `enabled` exists to prevent.
-  const guard = HOOK.match(/if \(!enabled\)[^\n]*\n?[^\n]*/)
-  assert.ok(guard, 'the !enabled branch is gone')
-  assert.match(guard[0], /stop\(\)/,
-    'a disabled surface leaves its poll running against a third party')
-})
-
-test('the abandoned/connecting phase does not outlive the switch-off either', () => {
-  // A row left saying "Waiting for GitHub in your browser…" with nothing watching for it is
-  // the same lie as a pending grant drawn as connected.
-  assert.match(HOOK, /if \(!enabled\)[\s\S]{0,200}setPhase\('idle'\)/,
-    'a switched-off surface keeps claiming a round trip is in flight')
-})
-
-test('the DEADLINE read settles like any other tick, so the row it feeds reloads too', () => {
-  // TWO EXITS FROM THE POLL, and for one day only one of them reported. The ordinary tick
-  // calls `onSettled`, which is how `GitHubSlot.tsx` reloads the PROJECT's connections — a
-  // different record from the grant this hook holds. The deadline read (added when the server
-  // learned to chain a first connect on to the install page, so a grant can land while the
-  // second leg is still open) read the grant, set the phase and told nobody. A connection that
-  // arrives in the last few seconds of the three minutes then updates this hook and leaves the
-  // row's connection list stale until someone reloads the page by hand.
-  //
-  // Asserted on the branch rather than on a count, so moving the call out of the deadline
-  // block cannot be satisfied by the tick's own one.
-  const i = HOOK.indexOf('now > deadline')
+test('the deadline asks once more, and only then gives up', () => {
+  // A grant that lands in the last seconds of the wait still connects; a trip with nothing to
+  // show for it ends `abandoned`, never connected.
+  const i = HOOK.indexOf('GIVE_UP_MS) {')
   assert.ok(i > 0, 'the deadline branch is gone — the poll now runs forever or ends elsewhere')
-  const branch = HOOK.slice(i, HOOK.indexOf('.catch(() => setPhase(', i))
-  assert.match(branch, /settled\.current\?\.\(/,
-    'the deadline read updates this hook and never tells the surface, so the connections list '
-    + 'behind the row stays stale for a grant that landed seconds before the cutoff')
-  assert.match(branch, /d\.status !== 'unset'/,
-    'an `unset` deadline read is the one that really did not come back — settling on it would '
-    + 'report a grant that is not there')
+  assert.match(HOOK.slice(i, i + 80), /stop\(\); ask\(true\)/)
+  assert.match(HOOK, /if \(final\) \{ stop\(\); trip\.current\.id = ''; setPhase\('abandoned'\); setError\(GAVE_UP\) \}/)
+  assert.match(HOOK, /GAVE_UP = 'GitHub didn’t come back\. Try again\.'/)
 })
 
-// ── the wizard's link must not fail silently ──────────────────────────────────────
+test('after giving up, coming back to the window asks nothing more', () => {
+  assert.match(HOOK, /if \(phase !== 'waiting'\) return\n\s+const onFocus/)
+})
 
-test('a failed link-repo is reported on the created project, never swallowed', () => {
-  // `linkRepo(...).catch(() => {})` plus a wizard drawing `incomplete` as Connected is how a
-  // project ended up with `github_repo` set and no credential row at all, silently.
-  assert.doesNotMatch(PAGE, /linkRepo\([^)]*\)\s*\.catch\(\(\)\s*=>\s*\{\s*\}\)/,
-    'the wizard is swallowing a failed link-repo again')
-  assert.match(PAGE, /linkRepo\([\s\S]{0,800}?credentialCaveatState/,
-    'the link failure no longer rides the navigation into the project it belongs to')
+test('a revoked grant ends the wait with its sentence instead of polling on', () => {
+  assert.match(HOOK, /a\.status === 'revoked'[\s\S]{0,120}setError\(a\.detail/)
+})
+
+test('cancel stops the poll and forgets the trip', () => {
+  const c = HOOK.slice(HOOK.indexOf('const cancel = useCallback'))
+  assert.match(c, /stop\(\)[\s\S]{0,80}trip\.current\.gen \+= 1[\s\S]{0,40}trip\.current\.id = ''/)
 })
 
 test('a consent popup closes itself instead of leaving a second app window open', () => {
@@ -170,14 +142,8 @@ test('the hook opens whichever door it was asked for, and Connect asks for AUTHO
   // no code, no callback, no error. Authorize completes either way. `install_url` is the same
   // response's second field and belongs to `incomplete`, never to Connect.
   //
-  // THE TITLE IS TRUE AGAIN, and the assertion never moved. For twelve days this test's name
-  // promised the fix while its body pinned the bug, because `url` was the install page —
-  // anyone skimming test names read "already fixed". 2026-09-21: the SERVER made the title
-  // true. `oauth/start/` returns the authorize URL as `url`, so `begin('url')` IS asking for
-  // authorize, and the door name stays `url` because three deploys (cloud, web, desktop OTA)
-  // ship separately and every installed desktop app reads that key until it takes a bundle.
   assert.match(HOOK, /begin\('url'\)/, 'connect() no longer opens the authorize door')
-  assert.match(HOOK, /begin\('install_url'\)/, 'the way out of incomplete is gone')
+  assert.match(HOOK, /begin\('install_url'\)/, 'Add repositories lost the install door')
   // Both go through the ONE opener that is actually tested above, and through the one poll —
   // a second copy of either is a second place for "the browser never came back" to be wrong.
   assert.equal((HOOK.match(/openConsent\(/g) || []).length, 1,

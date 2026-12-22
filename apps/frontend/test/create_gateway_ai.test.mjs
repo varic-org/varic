@@ -83,7 +83,7 @@ test('only a gateway asks for a model, and only its own model answers', () => {
 })
 
 test('Create waits for the model, on the step that draws its picker', () => {
-  const form = { isNameEmpty: false, isDesktopLocal: false, folderReady: false, isRepoValid: true, isRepoMissing: false,
+  const form = { isNameEmpty: false, isDesktopLocal: false, folderReady: false, repoReady: true,
     envInvalid: false, harnessMissing: false, serverUnready: false }
   assert.equal(G.canSubmit({ ...form, modelMissing: true }), false)
   assert.equal(G.canLeaveProjectStep({ ...form, modelMissing: true }), true)
@@ -155,7 +155,7 @@ async function wizard({ held = [GATEWAY], mine = [], editing = null } = {}) {
     '../../../utils/apiError': apiError,
     '../../../services/devtoolsService': { devtoolsService },
     '../../../services/endpointService': { endpointService: { get: async () => ({ connected: false, host: '' }) } },
-    '../../../hooks/useGitHubConnect': { useGitHubConnect: () => ({ grant: null, phase: 'idle', connectId: '' }) },
+    './RepositoryStep': { useRepoPick: () => ({ pick: 'acme/demo', ready: true }) },
     '../../../components/ConnectProvider/server/useEndpointChecks': { useEndpointChecks: () => ({ run: null, running: false, clear() {}, start() {} }) },
     '../../../components/ConnectProvider/server/endpointChecks': { canSave: () => false, staleFor: () => false },
     '../../DevToolsPage/Harness/harnessDefs': harnessDefs,
@@ -164,7 +164,7 @@ async function wizard({ held = [GATEWAY], mine = [], editing = null } = {}) {
   const onSubmit = (...args) => { submitted.push(args); return Promise.resolve({ ok: true }) }
   const h = mount(useProjectModalState, { isOpen: true, onClose() {}, onSubmit, ...(editing ? { initialValues: editing } : {}) })
   await h.settle()
-  if (!editing) { h.tree.setName('demo'); h.tree.setGithubRepo('acme/demo'); h.flush() }
+  if (!editing) { h.tree.setName('demo'); h.flush() }
   return { h, submitted, calls }
 }
 const option = (h, value) => h.tree.harnessItems.find(i => i.value === value)
@@ -188,7 +188,7 @@ test('a workspace holding only the gateway’s key: it is offered connected, cho
 
 test('Edit project asks for no AI: Save is open with a gateway key held, beside a vendor’s or alone', async () => {
   for (const held of [[GATEWAY], [VENDOR.id, GATEWAY]]) {
-    const { h, submitted } = await wizard({ held, editing: { name: 'demo', github_repo: 'acme/demo' } })
+    const { h, submitted } = await wizard({ held, editing: { id: 1, name: 'demo' } })
     assert.equal(h.tree.harnessId, '', 'nothing is chosen on a screen that draws no AI picker')
     assert.equal(h.tree.isValid, true)
     h.tree.handleSubmit(); await h.settle()
@@ -220,8 +220,8 @@ test('Create makes the person’s harness on the model, every role on it, and cr
   assert.deepEqual([body.worker_model, body.review_model], [MODEL, MODEL])
   assert.deepEqual(body.agent_models, { sherlock: MODEL, bughunter: MODEL, architect: MODEL, auditor: MODEL })
   assert.equal(submitted.length, 1)
-  assert.equal(submitted[0][5], 'made', 'the create names the harness just made')
-  assert.equal(submitted[0][13], undefined, 'no server is stored: this is not My model')
+  assert.equal(submitted[0][4], 'made', 'the create names the harness just made')
+  assert.equal(submitted[0][11], undefined, 'no server is stored: this is not My model')
 })
 
 test('a retry finds the harness already made on that model, and makes no second one', async () => {
@@ -230,7 +230,7 @@ test('a retry finds the harness already made on that model, and makes no second 
   h.tree.setAiModel(MODEL); h.flush()
   h.tree.handleSubmit(); await h.settle()
   assert.deepEqual(calls.filter(c => c[0] === 'createHarness'), [])
-  assert.equal(submitted[0][5], 'kept')
+  assert.equal(submitted[0][4], 'kept')
 })
 
 test('the model chosen is an AI the draft holds: "Use this AI for" is asked, the workspace by default', async () => {
@@ -240,14 +240,14 @@ test('the model chosen is an AI the draft holds: "Use this AI for" is asked, the
   h.tree.setAiModel(MODEL); h.flush()
   assert.equal(h.tree.holdsAi, true)
   h.tree.handleSubmit(); await h.settle()
-  assert.deepEqual([submitted[0][14], submitted[0][15]], ['workspace', 9])
+  assert.deepEqual([submitted[0][12], submitted[0][13]], ['workspace', 9])
 })
 
 test('"This project only" keeps it on the project', async () => {
   const { h, submitted } = await wizard()
   h.tree.setAiModel(MODEL); h.tree.setAiScope('project'); h.flush()
   h.tree.handleSubmit(); await h.settle()
-  assert.deepEqual([submitted[0][14], submitted[0][15]], ['project', undefined])
+  assert.deepEqual([submitted[0][12], submitted[0][13]], ['project', undefined])
 })
 
 // ── 5. the whole workspace ────────────────────────────────────────────────────

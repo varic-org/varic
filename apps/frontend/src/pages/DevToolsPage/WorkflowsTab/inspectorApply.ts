@@ -98,9 +98,9 @@ function applyStep({
       onApply(step.id, { label: name, sub, cfg: { integration: 'database', capability: 'query', connection: connId, query, read_only: String(readOnly), prompt: genPrompt } })
     } else if (isAction) {
       if (isGithubComment) {
-        const conn = ghConns.find(c => String(c.id) === connId)
+        const conn = ghConns.find(c => String(c.id) === connId) ?? ghConns[0]
         const sub = `GitHub · post_comment${conn ? ` · ${conn.name}` : ''}`
-        onApply(step.id, { label: name, sub, cfg: { integration: 'github', capability: 'post_comment', connection: connId, repo, number: prNum, body } })
+        onApply(step.id, { label: name, sub, cfg: { integration: 'github', capability: 'post_comment', connection: conn ? String(conn.id) : '', repo, number: prNum, body } })
       } else {
         onApply(step.id, { label: name, cfg: { integration: actIntg, capability: actCap } })
       }
@@ -110,9 +110,9 @@ function applyStep({
       onApply(step.id, { label: name, sub, cfg: { integration: 'database', capability: 'write', connection: connId, sql: query } })
     } else if (isRead) {
       if (isGithubRead) {
-        const conn = ghConns.find(c => String(c.id) === connId)
+        const conn = ghConns.find(c => String(c.id) === connId) ?? ghConns[0]
         const sub = `GitHub · ${actCap}${conn ? ` · ${conn.name}` : ''}`
-        const cfg: Record<string, string> = { integration: 'github', capability: actCap, connection: connId, repo }
+        const cfg: Record<string, string> = { integration: 'github', capability: actCap, connection: conn ? String(conn.id) : '', repo }
         // pr.diff deliberately writes NO `number`: the PR is a run-time input
         // (Test-run popover / PR-open trigger payload), and a pinned number would
         // silently win over the PR the user just asked to run against.

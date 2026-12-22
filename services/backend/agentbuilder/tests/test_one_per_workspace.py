@@ -238,14 +238,6 @@ class TheGitHubCheck(Case):
         self.assertFalse(body['unreached'])
         self.assertTrue(config.get('validation_error'), config)
 
-    def test_the_repos_asked_are_distinct_and_capped(self):
-        for i in range(8):
-            mkproject(name=f'p{i}', owner=self.user, github_repo=f'o/r{i % 7}')
-        body, config, calls = self.check(granted=('o/r6',))
-        asked = [c for c in calls if '/repos/' in c]
-        self.assertEqual(len(asked), 5)
-        self.assertEqual(len(set(asked)), 5)
-
 
 @tag('desktop')
 class DesktopSlackPaste(Case):

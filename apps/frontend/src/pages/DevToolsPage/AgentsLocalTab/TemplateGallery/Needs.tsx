@@ -5,8 +5,6 @@ import { Box, Button, Flex, Text } from '@varic/ui'
 import { Check, TriangleAlert } from '@varic/ui/icons'
 import { useConnectProvider } from '../../../../components/ConnectProvider'
 import type { AgentScope, ProviderGap, TemplateNeed } from '../../../../services/agentsLocalTypes'
-import { useActiveWorkspaceId } from '../../../../hooks/useActiveWorkspaceId'
-import { MyGitHub } from '../../WorkspaceSettings/MyGitHub'
 import { providersHref } from '../agentScope'
 import { ConnectDialog } from '../ConnectDialog'
 import type { Place } from '../ConnectDialog'
@@ -29,8 +27,8 @@ interface NeedsProps {
 
 export const GITHUB_DETAIL = {
   cloud: 'Your team’s agents use its GitHub. Connect it once for the workspace in Integrations.',
-  computer: 'Connect your GitHub on this computer. Only you use it; it never leaves this computer.',
-  project: 'The agent reads this project’s repo through GitHub. Connect GitHub to it.',
+  computer: 'Your agents here use this workspace’s GitHub. Connect it once in Integrations.',
+  project: 'The agent reads this project’s repo through the workspace’s GitHub. Connect it in Integrations.',
   repos: 'Choose the repos this agent works on.',
 }
 
@@ -48,17 +46,13 @@ export function useNeedFix({ scope, runs, onRecheck, onConnected }: Pick<NeedsPr
   const navigate = useNavigate()
   const projectId = 'project_id' in scope ? scope.project_id : null
   const workspaceId = 'workspace_id' in scope ? scope.workspace_id : null
-  const active = useActiveWorkspaceId()
   // The one connect list, for the accounts this scope's agents spend; and its server's Test server.
   const connect = useConnectProvider({ projectId, workspaceId, onProviders: onRecheck })
   // GitHub never asks for a project: connect the GitHub this agent will use.
   const whose: 'project' | Runs = projectId !== null ? 'project' : runs
   const [place, setPlace] = useState<Place | null>(null)
   const open = (p: Place) => () => setPlace(p)
-  const mine = workspaceId ?? active ?? undefined
-  const github = open(whose === 'project' ? { title: 'Connect GitHub', section: 'github', projectId }
-    : whose === 'computer' && mine !== undefined ? { title: 'Your GitHub on this computer', projectId: null, mine }
-      : { title: 'Connect GitHub', section: 'github', projectId: null })
+  const github = open({ title: 'Connect GitHub', section: 'github', projectId })
   /** `label`: the need in words, which may name the tracker. */
   const run: Record<TemplateNeed, (label?: string) => void> = {
     provider: () => void connect.connectAny().then(onConnected),
@@ -75,13 +69,12 @@ export function useNeedFix({ scope, runs, onRecheck, onConnected }: Pick<NeedsPr
 }
 
 export function Needs({ needs, missing, gap, scope, picker, repoPicker, onRecheck }: NeedsProps) {
-  const { navigate, projectId, workspaceId, connect, whose, run, dialog } = useNeedFix({ scope, runs: onBox() ? 'cloud' : 'computer', onRecheck, onConnected: onRecheck })
+  const { navigate, projectId, connect, whose, run, dialog } = useNeedFix({ scope, runs: onBox() ? 'cloud' : 'computer', onRecheck, onConnected: onRecheck })
   const action = (label: string, run: () => void) => <Button size="sm" onClick={() => run()}>{label}</Button>
   const ai = gap === 'untested' ? action('Test your server', () => void connect.test().then(onRecheck))
     : gap === 'choose' ? (projectId === null ? picker : action('Choose the AI', () => navigate(providersHref(scope))))
       : action('Connect an AI provider', () => void connect.connectAny())
-  // This computer's GitHub in a workspace is pasted in place (below), not connected elsewhere.
-  const connectGithub = whose === 'computer' && workspaceId !== null ? null : action('Connect GitHub', run.github)
+  const connectGithub = action('Connect GitHub', run.github)
   const detail: Record<TemplateNeed, string> = {
     provider: gap ? AI[gap][projectId === null ? 0 : 1] : '',
     slack: 'The agent talks through your Slack workspace.',
@@ -93,14 +86,13 @@ export function Needs({ needs, missing, gap, scope, picker, repoPicker, onRechec
     provider: ai, slack: action('Set up Slack', run.slack), github: repoPicker ? null : connectGithub,
     source: action('Connect a source', run.source), tracker: action('Connect a tracker', run.tracker),
   }
-  // Wide fixes sit under the words: the repo picker, and the paste field for this computer's GitHub.
-  const below = (n: TemplateNeed, absent: boolean) => n !== 'github' ? null
-    : repoPicker || (absent && whose === 'computer' && workspaceId !== null && <MyGitHub inline workspaceId={workspaceId} onChange={onRecheck} />)
+  // The repo picker sits under the words: it is wider than a button.
+  const below = (n: TemplateNeed) => n === 'github' ? repoPicker : null
   return <Box borderWidth="1px" borderColor="border.default" borderRadius="14px" overflow="hidden" bg="bg.canvas">
     <Text px="16px" pt="12px" pb="4px" fontSize="11px" fontWeight={600} letterSpacing="0.07em" textTransform="uppercase" color="fg.subtle">Needs</Text>
     {needs.map(n => {
       const absent = missing.includes(n)
-      const fix = below(n, absent)
+      const fix = below(n)
       return <Flex key={n} data-need={n} align="center" gap="12px" wrap="wrap" px="16px" py="10px" borderTopWidth="1px" borderColor="border.subtle">
         <Box color={absent ? 'warning.solid' : 'accent.solid'} flexShrink={0}>{absent ? <TriangleAlert size={16} aria-label="Missing" /> : <Check size={16} aria-label="Ready" />}</Box>
         <Box flex="1" minW="200px">

@@ -43,6 +43,7 @@ from ..factories import (
     give_anthropic,
     give_github,
     mkproject,
+    repos_listed,
     workspace_for,
 )
 from ..models import HostWork, Project, RunnerToken, Workspace
@@ -66,10 +67,10 @@ class _Base(TestCase):
     def setUp(self):
         # Every credential PUT revalidates what resolves; hermetic, so no vendor is asked.
         for name, verdict in (
-            ('_validate_github_token', _gh_ok()),
+            ('devtools.code_hosts.github.repo_access', _gh_ok()),
             ('_validate_anthropic_key', _anthropic_ok()),
         ):
-            patcher = patch(f'devtools.api.{name}', return_value=verdict)
+            patcher = patch(name if '.' in name else f'devtools.api.{name}', return_value=verdict)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.user = User.objects.create_user('ma', 'ma@test.com', 'pw')
@@ -121,6 +122,10 @@ class _Base(TestCase):
 
 @tag('desktop')
 class TheChoiceIsStoredAtCreate(_Base):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def create(self, **extra):
         return self.json('post', '/api/devtools/projects/', {'name': 'p', **extra})
 

@@ -52,10 +52,10 @@ async function create(...args) {
   h.unmount()
   return res
 }
-// name, repo, githubToken, anthropicKey, rulebook, harnessId, oauthToken, folder,
-// appEnv, providerKeys, githubConnectId, setup, modelAccess, myModel, aiScope, workspaceId
-const desktopClaude = () => { desktop = true; return create('demo', '', undefined, undefined, false, 'claude', 'sk-ant-oat-tok', '/x',
-  undefined, undefined, undefined, false, 'subscription', undefined, 'workspace', 9) }
+// name, repo, anthropicKey, rulebook, harnessId, oauthToken, folder,
+// appEnv, providerKeys, setup, modelAccess, myModel, aiScope, workspaceId
+const desktopClaude = () => { desktop = true; return create('demo', '', undefined, false, 'claude', 'sk-ant-oat-tok', '/x',
+  undefined, undefined, false, 'subscription', undefined, 'workspace', 9) }
 
 beforeEach(() => { calls.length = 0; desktop = false })
 
@@ -72,8 +72,8 @@ test('desktop: a sign-in the workspace holds makes Claude the workspace AI, ther
 })
 
 test('web: the keys go to the workspace the project was created in, not the one the wizard named', async () => {
-  await create('demo', 'acme/demo', undefined, undefined, false, 'codex', undefined, undefined,
-    undefined, { openai: 'sk-o' }, undefined, false, '', undefined, 'workspace', 9)
+  await create('demo', 'acme/demo', undefined, false, 'codex', undefined, undefined,
+    undefined, { openai: 'sk-o' }, false, '', undefined, 'workspace', 9)
   assert.deepEqual(calls.filter(c => c[0] !== 'putCredentials'), [
     ['saveWorkspaceKeys', 4, { openai: 'sk-o' }], ['setDefaultHarness', 4, 'codex'],
   ])

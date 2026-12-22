@@ -7,7 +7,7 @@ from credentials_core import VALIDATED_AT, VALIDATION_ERROR
 
 from ..credresolve import anthropic_key_for, github_token_for, preferred_rows
 from ..credresolve.write import rung_for
-from ..factories import workspace_for
+from ..factories import repos_listed, workspace_for
 from ..models import Project, ProjectCredential
 
 
@@ -24,6 +24,7 @@ class CreateProjectCredentialTest(TestCase):
     """
 
     def setUp(self):
+        repos_listed(self)
         self.user = User.objects.create_user('cp_user', 'cp@test.com', 'pw123456')
         workspace_for(self.user)
         self.client.force_login(self.user)
@@ -62,12 +63,6 @@ class CreateProjectCredentialTest(TestCase):
         self.assertIsNone(self._stamp(project_id, 'anthropic')[VALIDATED_AT])
         self.assertIn('rejected', self._stamp(project_id, 'anthropic')[VALIDATION_ERROR])
 
-    def test_a_github_token_on_create_is_refused(self):
-        """GitHub is the workspace's (R617): connected in Integrations, never by a project."""
-        resp = self._create(github_token='ghp_token')
-        self.assertEqual(resp.status_code, 422, resp.content)
-        self.assertFalse(Project.objects.filter(name='Proj').exists())
-
     @patch('devtools.api._validate_anthropic_key')
     def test_validation_exception_never_blocks_creation(self, mock_anth):
         """Network down / validator throws: create_project must still return 200
@@ -82,7 +77,7 @@ class CreateProjectCredentialTest(TestCase):
         self.assertNotIn(VALIDATED_AT, self._stamp(project_id, 'anthropic'))
 
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_no_credentials_skips_validation_and_creates_no_row(self, mock_gh, mock_anth):
         """No secrets provided -> cred stays None -> no validation, no row."""
         resp = self._create()
@@ -93,7 +88,7 @@ class CreateProjectCredentialTest(TestCase):
         mock_anth.assert_not_called()
 
     @patch('devtools.api._validate_anthropic_key')
-    @patch('devtools.api._validate_github_token')
+    @patch('devtools.code_hosts.github.repo_access')
     def test_a_whitespace_only_token_writes_nothing_at_all(self, mock_gh, mock_anth):
         """EDGE: `github_token='   '` is truthy, so a writer that only checked truthiness
         would mint a connection holding whitespace — an identity that authenticates nothing

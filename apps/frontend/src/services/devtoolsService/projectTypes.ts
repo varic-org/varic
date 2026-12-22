@@ -2,7 +2,6 @@ import type { Harness, HarnessModel } from './harnessTypes'
 
 export interface ProjectUpdate {
   name?: string
-  github_repo?: string
   intelligence_level?: string
   // Harness id ('fast'/'balanced'/'quality' or a custom hex id); '' clears back
   // to the tier fallback.
@@ -38,6 +37,8 @@ export interface Project {
   id: number
   name: string
   github_repo: string
+  /** The code host of `github_repo` ('github'), or '' with none. */
+  repo_host?: string
   // The repo's default branch (ProjectOut emits it on both backends).
   default_branch?: string
   // Deprecated tier ('low' | 'medium' | 'high') — kept for pre-harness backends.

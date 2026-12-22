@@ -14,12 +14,12 @@ export function ProjectModal({
 }: ProjectModalProps) {
   const s = useProjectModalState({ isOpen, onClose, onSubmit, initialValues })
   const f = buildFields(s)
-  const { projectStep, configureStep, connBanner, submitBanner } = buildSteps(s, f)
+  const { projectStep, repositoryStep, configureStep, connBanner, submitBanner } = buildSteps(s, f)
   const {
     isEditMode, isValid, submitting, handleSubmit, steps, stepIdx, setStepIdx, currentStep,
     isLastStep, canAdvance, nextButtonRef,
   } = s
-  const { nameField, editRepoField } = f
+  const { nameField } = f
 
   // ── Edit mode: simple single-panel modal ─────────────────────────────────
   if (isEditMode) {
@@ -31,10 +31,7 @@ export function ProjectModal({
         <Modal.Body>
           <Flex direction="column" gap="16px">
             {nameField(false)}
-            {/* The picker when this project's grant can list repositories, today's free-text
-                box otherwise — `fields.tsx`. It used to be an inline `<Input>` here, which is
-                why none of Connect GitHub ever reached editing. */}
-            {editRepoField}
+            {/* The repository changes in project Settings › Repository. */}
             {submitBanner}
           </Flex>
         </Modal.Body>
@@ -49,7 +46,8 @@ export function ProjectModal({
   }
 
   // ── Create mode: stepped wizard ───────────────────────────────────────────
-  const stepBody = currentStep === 'Project' ? projectStep : configureStep
+  const stepBody = currentStep === 'Project' ? projectStep
+    : currentStep === 'Repository' ? repositoryStep : configureStep
 
   return (
     <Modal open={isOpen} onOpenChange={(open) => { if (!open) onClose() }} size="3xl" aria-label="Create New Project">

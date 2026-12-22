@@ -84,6 +84,12 @@ def resolved_github(project, *, connection_id=None, workspace=None):
     return _resolve(project, GITHUB, connection_id, workspace=workspace)
 
 
+def token_for(project, integration, *, workspace=None):
+    """The acting secret for `integration` in `project`, else its workspace; None to refuse."""
+    resolved = _resolve(project, integration, workspace=workspace)
+    return resolved.value if resolved else None
+
+
 def github_token_for(project, *, connection_id=None, workspace=None):
     """The acting GitHub token, or None to refuse. `project` None: `workspace`'s."""
     resolved = resolved_github(project, connection_id=connection_id, workspace=workspace)

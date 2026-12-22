@@ -1,15 +1,7 @@
 // WHERE the GitHub consent screen opens, decided once for both planes.
 //
-// A LEAF beside `useGitHubConnect`, and the reason is the defect it replaces: the hook did
-// `window.location.href = url` on web. That is a full-page navigation, and the callback returns
-// to /devtools/projects — where `modalOpen` is plain `useState(false)` and nothing reopens it.
-// So "click Connect GitHub WHILE CREATING A PROJECT", the flow this feature exists for, came
-// back to a closed modal and an empty form. Every other part of the hook already assumed the
-// surface survives the round trip (that is what the poll is for); only web did not.
-//
-// A POPUP is what makes the assumption true. The click is user-initiated, so it is permitted;
-// the modal never unmounts, exactly as it already survives on desktop via `openExternal`; and
-// the poll that was dead code on web starts doing the job it was written for.
+// A popup, so the page that pressed Connect (the create wizard included) stays mounted and
+// `useGitHubRoundTrip` can finish the trip in place. The desktop app opens the system browser.
 //
 // Blocked pop-ups are the one thing that must not be silent — `window.open` answers `null` and
 // nothing else happens, which is a button that appears broken. So this returns WHICH of the

@@ -18,8 +18,8 @@ from django.test import TestCase, override_settings
 
 from devtools.models import GitHubAccount
 
-from .test_github_oauth import _CFG, BASE, _state_in
-from .test_github_oauth_callback import _CallbackHarness
+from .test_github_oauth import _CFG, _state_in
+from .test_github_oauth_callback import _CallbackHarness, _use_grant
 
 
 @override_settings(**_CFG)
@@ -156,7 +156,7 @@ class InstallChainTests(_CallbackHarness, TestCase):
         too, that row WINS: `_account_by_connect` is `.first()` under
         `Meta.ordering = ['-created_at']`, so the newest answers. The create wizard has no
         project and therefore no other handle, so it would read `pending` with no login while
-        the identity it just connected sat invisible beside it — and `link-repo` would resolve
+        the identity it just connected sat invisible beside it — and use-grant would resolve
         to the same empty row.
 
         Asserted THROUGH THE SURFACE, not through the queryset: what is broken is what the
@@ -172,8 +172,7 @@ class InstallChainTests(_CallbackHarness, TestCase):
         self.assertEqual([r.connect_id for r in rows], ['', 'c1'])
 
         with patch('agentbuilder.github_app.user_installation_ids', return_value=[]):
-            body = self.client.get(f'{BASE}/github/repos/?connect_id=c1').json()
-        self.assertEqual(body['account_login'], 'octocat')
+            body = _use_grant(self, 'c1')
         # `incomplete` is a connected row with nothing installed — it has a door on it. The bug
         # served `pending` with no login, which has no door and names nobody.
         self.assertEqual(body['status'], 'incomplete')

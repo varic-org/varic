@@ -134,10 +134,6 @@ def put_credentials(request, project_id: int, data: CredentialWriteIn):
     _refuse_refused_gateway_keys(data.provider_keys)
     cred, _ = ProjectCredential.objects.get_or_create(project=project)
 
-    if data.github_repo is not None:
-        project.github_repo = data.github_repo
-        project.save(update_fields=['github_repo'])
-
     # Revocation runs BEFORE the partial writes, so a request that both clears and sets the
     # same credential ends up SET. That is the honest reading of "clear this, and here is the
     # new one"; the reverse order would silently discard a secret the user just typed.

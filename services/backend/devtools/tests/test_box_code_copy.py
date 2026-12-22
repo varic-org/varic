@@ -30,7 +30,14 @@ from django.utils import timezone
 
 from devtools import box_cutover, box_move, boxes
 from devtools import host_work as hw
-from devtools.factories import attach_box, give_anthropic, mint_host, mkproject, workspace_for
+from devtools.factories import (
+    attach_box,
+    give_anthropic,
+    mint_host,
+    mkproject,
+    repos_listed,
+    workspace_for,
+)
 from devtools.models import HostWork, Project, ProjectSetupRecipe
 
 Kind, State = HostWork.Kind, HostWork.State
@@ -75,6 +82,10 @@ class CopyTestCase(TestCase):
 
 
 class TestEveryWayAProjectGainsABoxCopiesTheCode(CopyTestCase):
+    def setUp(self):
+        super().setUp()
+        repos_listed(self)
+
     def test_a_new_cloud_project_s_box_is_sent_its_code(self):
         r = self.client.post(
             '/api/devtools/projects/',

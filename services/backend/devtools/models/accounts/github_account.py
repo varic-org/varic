@@ -1,21 +1,8 @@
-"""A GitHub grant: one App installation + the user token it minted.
+"""A GitHub App grant: the installation and the user token one Connect GitHub minted.
 
-USER-SCOPED, NOT PROJECT-SCOPED, and that is the entire reason this model exists
-rather than another `agentbuilder.Connection` row. The create-project wizard offers
-"Connect GitHub" *before* a project exists, and `Connection.project` is non-nullable —
-so the grant cannot live there. Repo choice stays per project.
-
-**MANY PER PERSON, NOT ONE (D2, answered 2026-09-09).** This was a `OneToOneField` when
-the plan still assumed connect-once-reuse-everywhere. D2 was answered the other way:
-each project has its own connect, even for the same repository on the same account, and
-a user may want to connect a second GitHub account entirely. The second half of that is
-what changes the table — a person may hold a work account and a personal
-one, and a one-to-one row makes the second permanently unreachable. So a user has as many
-rows as they have authorized GitHub accounts, and every surface names WHICH one it means.
-
-The token is a bearer credential to the user's own GitHub account, so it follows
-`Connection.secret_config` exactly: Fernet at rest via `devtools.crypto`, decrypted on
-access, never cached in the clear on the instance.
+User-scoped: a person may hold one per GitHub account. The workspace's GitHub connection
+(`agentbuilder.Connection`) holds a copy of the token once an admin uses the grant there;
+`connect_id` names the round trip that produced it. The token is Fernet-encrypted at rest.
 """
 
 from django.db import models
@@ -45,15 +32,7 @@ class GitHubAccount(TimestampedModel):
     account_type = models.CharField(max_length=20, blank=True)  # 'User' | 'Organization'
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     token_enc = models.BinaryField(null=True, blank=True)
-    #: The browser round trip that produced this grant — a uuid minted by
-    #: `github/oauth/start/`, signed into the OAuth `state`, and stamped back on here by the
-    #: callback.
-    #:
-    #: IT EXISTS FOR THE CREATE WIZARD, which has no project. Every other surface names the
-    #: grant it means by the project spending it; the wizard cannot, because the project does
-    #: not exist until Create. So the wizard holds this id in its own state and asks for
-    #: "the grant MY consent screen just produced" — never "whatever account this user has",
-    #: which is the implicit resolution D2 was answered against.
+    #: The Connect GitHub round trip that produced this grant (`github/oauth/start/`).
     connect_id = models.CharField(max_length=64, blank=True, db_index=True)
 
     class Meta:

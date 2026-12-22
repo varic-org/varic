@@ -21,6 +21,7 @@ import { fieldLabel, help as helpText, noteBox, parseActionMeta, sec as secProps
 import type { NodeStep } from './inspectorMeta'
 import { useInspectorForm } from './inspectorState'
 import type { InspectorCtx } from './inspectorCtx'
+import { useCodeHost } from '../../../hooks/useCodeHost'
 import { applyStep } from './inspectorApply'
 import type { Flags } from './inspectorApply'
 import type { ConnectionsStatus } from './sourcesMode'
@@ -80,6 +81,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const flabel = (t: string) => fieldLabel(pal, t)
   const lref = (t: string, refs: RefOpt[], onPick: (token: string) => void) => labelWithRef(pal, t, refs, onPick)
   const f = useInspectorForm(step, projectId, agentPrefill)
+  const gh = useCodeHost('github', undefined, !!step && parseActionMeta(step)[0] === 'github')
   const {
     connId, dirty, editDraft, editIdx, genPrompt, optDraft, options, setDirty,
     setEditDraft, setEditIdx, setGenBusy, setGenMsg, setOptDraft, setOptions, setQuery,
@@ -167,6 +169,8 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
     tools, refs, models, connectedProviders, projectId, connect, isLocal, onManageSkills, onApply,
     connections, connectionsStatus, projectRepo,
     dbConns, ghConns, actIntg, actCap, isGithubComment, isGithubRead, readIsDiff,
+    ghRepos: gh.host?.connected && gh.host.enabled !== false ? gh.host.repos : [],
+    ghLoading: gh.loading,
     runsWithoutForm, agentRunnableRuntimes, addOption, removeOption, startEdit,
     commitEdit, runGenerate,
   }

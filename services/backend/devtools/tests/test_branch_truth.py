@@ -15,7 +15,7 @@ from django.contrib.auth.models import User
 from django.test import Client, TestCase
 
 from .. import branch_truth, repo_branches
-from ..factories import attach_box, give_anthropic, mkproject
+from ..factories import _gh_ok, attach_box, give_anthropic, give_github, mkproject, repos_listed
 from ..models import Project, Workspace, WorkspaceMembership
 
 
@@ -82,6 +82,7 @@ class LearnTest(TestCase):
 
 class CreateAndPatchTest(TestCase):
     def setUp(self):
+        repos_listed(self)
         self.user = User.objects.create_user('o', 'o@example.com', 'pw')
         self.ws = Workspace.objects.create(name='w', slug='w', created_by=self.user)
         WorkspaceMembership.objects.create(
@@ -125,10 +126,17 @@ class CreateAndPatchTest(TestCase):
     def test_a_repo_change_rearms_and_learns_the_new_default(self):
         with _token(), _github('develop'):
             p = self._create(default_branch='develop')
-        with _token(), _github('trunk'):
-            r = self.client.patch(
-                f'/api/devtools/projects/{p.id}/',
-                data={'github_repo': 'acme/other'},
+        give_github(p)
+        listed = [{'full_name': 'acme/other', 'private': True, 'push': True}]
+        with (
+            _token(),
+            _github('trunk'),
+            mock.patch('devtools.code_hosts.github.repos', return_value=listed),
+            mock.patch('devtools.code_hosts.github.repo_access', return_value=_gh_ok()),
+        ):
+            r = self.client.put(
+                f'/api/devtools/projects/{p.id}/repository/',
+                data={'host': 'github', 'full_name': 'acme/other'},
                 content_type='application/json',
             )
         self.assertEqual(r.status_code, 200, r.content)

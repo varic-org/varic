@@ -12,7 +12,6 @@ from __future__ import annotations
 import httpx
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 
 from agents_core import login as logins
 from agents_core import models as agent_models
@@ -20,27 +19,17 @@ from credentials_core import (
     ANTHROPIC,
     ANTHROPIC_API_KEY,
     ANTHROPIC_SUBSCRIPTION,
-    GITHUB,
-    GITHUB_PAT,
-    UNCHECKED,
-    record_state,
-    stamps,
-    unasked,
     vendor_keys,
 )
-from credentials_core.provenance import VALIDATION_ERROR
 
-from . import github_probe, providers
+from . import providers
 from .credresolve import (
     WORKSPACE,
     clear_one_secret,
-    clear_secret,
-    github_token_for,
     resolved_keys,
     subscription_token_for,
     write_secret,
 )
-from .credresolve.store import preferred_rows
 from .models import WorkspaceCredential, WorkspaceMembership
 
 KEYED = providers.keyed()
@@ -166,88 +155,3 @@ def remove(user, workspace, provider: str) -> dict:
         }
         row.save()
     return out(user, workspace)
-
-
-#: Hosted keeps the team's GitHub only (Integrations); a person's own stays on their computer.
-MY_GITHUB_HERE = ('Your own GitHub is kept on your own computer: connect it in the Varic '
-                  'desktop app under Settings, This computer.')  # fmt: skip
-
-
-#: Seconds GitHub gets while the person waits, under the app's own 10 s limit on a request.
-READ_S, SAVE_S = 4, 8
-
-
-def my_github(user, workspace) -> dict:
-    """The person's own GitHub on this computer: connected or not, its check `state` as an
-    Integrations row has it, and the `error` of a refusal; never the token. One not checked yet
-    is asked again here; `error` then says what GitHub answered, '' when it could not be reached."""
-    _mine(user, workspace)
-    return _my_github(workspace)
-
-
-def _my_github(workspace, ask=True) -> dict:
-    token = github_token_for(None, workspace=workspace)
-    if not token:
-        return {'connected': False, 'state': '', 'error': ''}
-    rows = preferred_rows(None, GITHUB, workspace)
-    config, unsaid = (rows[0].public_config if rows else None) or {}, ''
-    if ask and rows and record_state(config) == UNCHECKED:
-        config, unsaid = _asked_again(workspace, rows[0], token)
-    return {'connected': True, 'state': record_state(config),
-            'error': unsaid or config.get(VALIDATION_ERROR) or ''}  # fmt: skip
-
-
-#: GitHub answered with neither a yes nor a no: a 403 (a rate limit, an organization's approval
-#: missing) or an error of its own. The token is kept, and not called refused.
-NOT_SAID = ('GitHub answered, but would not check the token. It may be busy, or the token may need '
-            'your organization’s approval.')  # fmt: skip
-
-
-def _asked_again(workspace, row, token) -> tuple[dict, str]:
-    """(the row's config, NOT_SAID or ''). Recorded: a yes, GitHub no longer knowing the token, and
-    a token without the access it needs, as a save refuses it."""
-    verdict = github_probe.probe(workspace.id, GITHUB_PAT, token, repo_optional=True, within=READ_S)
-    if verdict.unreached:
-        return row.public_config or {}, ''
-    said = verdict.ok or verdict.expired or verdict.denied or verdict.scopes
-    if not (said or verdict.scopes is None):
-        return row.public_config or {}, NOT_SAID
-    with transaction.atomic():
-        now = type(row).objects.select_for_update().filter(pk=row.pk).first()
-        # GitHub took its time: a token replaced or removed meanwhile is not the one asked about.
-        if now is None or github_token_for(None, workspace=workspace) != token:
-            return (now.public_config if now else None) or {}, ''
-        now.public_config = {**(now.public_config or {}), **stamps(verdict, timezone.now().isoformat())}  # fmt: skip
-        now.save(update_fields=['public_config'])
-    return now.public_config, ''
-
-
-def save_my_github(user, workspace, token: str) -> dict:
-    _mine(user, workspace)
-    token = str(token or '').strip()
-    if not token:
-        raise ValueError('Paste a GitHub token.')
-    verdict = github_probe.probe(workspace.id, GITHUB_PAT, token, repo_optional=True, within=SAVE_S)
-    if verdict is not None and not verdict.unreached and not verdict.ok:
-        raise ValueError(f'GitHub refused that token. {verdict.error}'.strip())
-    row = write_secret(None, GITHUB, token, workspace=workspace, owner=user)
-    # Kept unasked (GitHub could not be reached) reads as not checked, never as refused.
-    row.public_config = (
-        unasked(row.public_config)
-        if verdict is None or verdict.unreached
-        else {**(row.public_config or {}), **stamps(verdict, timezone.now().isoformat())}
-    )
-    row.save(update_fields=['public_config'])
-    return _my_github(workspace, ask=False)
-
-
-def remove_my_github(user, workspace) -> dict:
-    _mine(user, workspace)
-    clear_secret(None, GITHUB, workspace=workspace)
-    return my_github(user, workspace)
-
-
-def _mine(user, workspace):
-    if not settings.PERSONAL_LOGINS_STORE:
-        raise ValueError(MY_GITHUB_HERE)
-    _guard(user, workspace)

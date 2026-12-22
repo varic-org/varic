@@ -260,12 +260,14 @@ class CouldNotAskIsNotRefused(_Base):
 
         from devtools.api import _revalidate_credential
 
-        row = self._conn(secrets={'token': 'ghp_x'}, public=dict(self._STALE))
+        self._conn(secrets={'token': 'ghp_x'})
+        self.project.repo_reachable, self.project.repo_check_error = False, 'was refused'
+        self.project.save()
         self.assertFalse(_credential_status_out(self.project).github_valid)
         with patch('httpx.get', Mock(side_effect=httpx.ConnectError('no route'))):
             _revalidate_credential(self.project)
-        row.refresh_from_db()
-        self.assertNotIn(VALIDATED_AT, row.public_config)
+        self.project.refresh_from_db()
+        self.assertIsNone(self.project.repo_checked_at)
         status = _credential_status_out(self.project)
         self.assertEqual((status.github_valid, status.last_validation_error), (True, ''))
 

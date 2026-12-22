@@ -241,20 +241,11 @@ class ValidateGitHubTests(Case):
         row.refresh_from_db()
         return r.json(), row.public_config
 
-    def test_a_fine_grained_token_is_proven_on_a_workspace_projects_repo(self):
-        self.two.github_repo = 'o/r'
-        self.two.save(update_fields=['github_repo'])
-        self.one.github_repo = 'o/gone'
-        self.one.save(update_fields=['github_repo'])
+    def test_a_fine_grained_token_is_proven_on_its_account_with_no_repo(self):
         body, config = self.validate()
         self.assertFalse(body['unreached'])
         self.assertFalse(config.get('validation_error'), config)
         self.assertTrue(config.get('validated_at'), config)
-
-    def test_with_no_repo_in_the_workspace_nothing_was_asked_and_nothing_is_refused(self):
-        body, config = self.validate()
-        self.assertTrue(body['unreached'])
-        self.assertFalse(config.get('validation_error'), config)
 
 
 @tag('desktop')

@@ -49,10 +49,10 @@ TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
 class _Base(TestCase):
     def setUp(self):
         for name, verdict in (
-            ('_validate_github_token', _gh_ok()),
+            ('devtools.code_hosts.github.repo_access', _gh_ok()),
             ('_validate_anthropic_key', _anthropic_ok()),
         ):
-            patcher = patch(f'devtools.api.{name}', return_value=verdict)
+            patcher = patch(name if '.' in name else f'devtools.api.{name}', return_value=verdict)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.user = User.objects.create_user('here', 'here@example.com', 'pw')

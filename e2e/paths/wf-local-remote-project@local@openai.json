@@ -9,29 +9,40 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Settings"
+   "name": "{persona.owner.workspace}"
+  },
+  {
+   "action": "press",
+   "arg": [
+    "Escape"
+   ]
   },
   {
    "action": "click",
    "role": "button",
-   "name": "This computer"
-  },
-  {
-   "action": "click",
-   "role": "button",
-   "name": "Connect GitHub",
+   "name": "Integrations",
    "shot": true
   },
   {
+   "action": "click",
+   "role": "button",
+   "name": "Use a token instead"
+  },
+  {
    "action": "fill",
-   "role": "textbox",
-   "name": "ghp_\u2026 or github_pat_\u2026",
+   "label": "Personal access token",
    "value_from": "secret.TESTING_AGENTS_GITHUB_TOKEN"
   },
   {
    "action": "click",
    "role": "button",
-   "name": "Connect GitHub",
+   "name": "Connect",
+   "exact": true
+  },
+  {
+   "action": "wait",
+   "text": "Connected as",
+   "timeout": 30000.0,
    "shot": true
   },
   {
@@ -45,14 +56,8 @@
    "name": "+ New Project"
   },
   {
-   "action": "click",
-   "role": "button",
-   "name": "Next \u2192"
-  },
-  {
    "action": "fill",
-   "role": "textbox",
-   "name": "Name",
+   "label": "Name",
    "value": "remote-{run.id}"
   },
   {
@@ -69,46 +74,37 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Next \u2192",
-   "shot": true
+   "name": "Next \u2192"
   },
   {
    "action": "click",
    "role": "button",
-   "name": "Create project",
-   "shot": true
+   "name": "Create project"
   },
   {
    "action": "click",
    "role": "button",
-   "name": "Workspace",
+   "name": "Settings",
    "within": "navigation:Project"
   },
   {
    "action": "click",
    "role": "button",
-   "name": "Projects"
+   "name": "Repository"
   },
   {
    "action": "click",
    "role": "button",
-   "name": "Project actions for remote-{run.id}"
+   "name": "Choose"
   },
   {
    "action": "click",
-   "role": "menuitem",
-   "name": "Edit"
+   "label": "{fixture.repo-remote.full_name} on GitHub"
   },
   {
-   "action": "fill",
-   "role": "textbox",
-   "name": "GitHub repository",
-   "value": "{fixture.repo-remote.full_name}"
-  },
-  {
-   "action": "click",
-   "role": "button",
-   "name": "Save",
+   "action": "wait",
+   "text": "Varic can push here",
+   "timeout": 30000.0,
    "shot": true
   }
  ]

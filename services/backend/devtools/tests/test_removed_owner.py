@@ -1,6 +1,6 @@
 """An owner removed from the workspace keeps the project row and nothing of the workspace: its
 team key is neither shown nor spent, its agents are neither listed, deleted nor detached, and
-its boxes are not chosen, and its agentbuilder routes (link-repo, gate approve, cancel) 404. The
+its boxes are not chosen, and its routes (repository, gate approve, cancel) 404. The
 project's runner is the team's, not the person's: removal keeps its token row but rotates it, so
 the copy the person could read stops (R619). A project delete that fails keeps the project's agents.
 
@@ -91,9 +91,9 @@ class RemovedOwnerTest(_Removed):
                 self.assertIn(b'Project not found', r.content)
 
     def test_link_repo_is_404_and_the_repo_is_kept(self):
-        r = self.client.post(
-            f'{AB}/github/link-repo/',
-            {'project_id': self.project.id, 'connect_id': '1', 'full_name': 'evil/repo'},
+        r = self.client.put(
+            f'/api/devtools/projects/{self.project.id}/repository/',
+            {'host': 'github', 'full_name': 'evil/repo'},
             content_type='application/json',
         )
         self.assertEqual(r.status_code, 404, r.content)
