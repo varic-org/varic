@@ -99,6 +99,46 @@ test.describe('Workspace chat', () => {
   )
 
   test(
+    "Leaving a project as its chat list lands, the workspace chat opens the workspace's latest chat",
+    { tag: ['@smoke'] },
+    async ({ chat }) => {
+      // A person who leaves the project in the very moment its chat list arrives must not find
+      // the project's latest chat open in the workspace chat. Workspace is pressed from inside
+      // the page, as the next thing it handles after the list: a press sent from here cannot
+      // be timed to land before the page renders again.
+      const pg = chat.page
+      const workspace = `reply with pong [[stub:pong]] ${chat.unique('tick')}`
+      await chat.connectMyModel('workspace')
+      await chat.workspaceChat()
+      await chat.send(workspace)
+      await chat.answers(1)
+
+      await pg.addInitScript(() => {
+        const send = XMLHttpRequest.prototype.send
+        let pressed = false
+        XMLHttpRequest.prototype.send = function (...args) {
+          this.addEventListener('loadend', () => {
+            if (pressed || !/\/api\/devtools\/conversations\/\?project_id=/.test(this.responseURL))
+              return
+            pressed = true
+            const rail = document.querySelector('nav[aria-label="Project"]')
+            const buttons = [...(rail?.querySelectorAll('button') ?? [])]
+            buttons.find((b) => b.textContent?.trim() === 'Workspace')?.click()
+          })
+          return send.apply(this, args as [])
+        }
+      })
+      await chat.goto('/devtools?tab=chat')
+      await pg
+        .getByRole('navigation', { name: 'Workspace' })
+        .getByRole('button', { name: 'AI Chat' })
+        .click()
+      await expect(chat.chatRow(workspace)).toHaveAttribute('aria-current', 'page')
+      await expect(chat.transcript.getByText(workspace, { exact: true })).toBeVisible()
+    },
+  )
+
+  test(
     'With nothing connected a workspace chat opens on its start page and cannot send',
     { tag: ['@smoke'], annotation: caseId('CHAT-NO-PROVIDER-CONNECTED-001') },
     async ({ chat }) => {

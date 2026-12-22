@@ -53,8 +53,10 @@ export default function DevToolsPage() {
   const [pendingOpen, setPendingOpen] = useState<{ id: string; room: string } | null>(null)
   const pendingOpenConv = pendingOpen?.room === roomKey ? pendingOpen.id : null
   const setPendingOpenConv = useCallback((next: SetStateAction<string | null>) => {
+    // The room is read when the target is set: React may run the updater in a later render,
+    // by which time the page can be in another room.
+    const room = roomKeyRef.current
     setPendingOpen(prev => {
-      const room = roomKeyRef.current
       const id = typeof next === 'function' ? next(prev?.room === room ? prev.id : null) : next
       return id ? { id, room } : null
     })
