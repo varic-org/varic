@@ -43,10 +43,14 @@ def harness_for(provider):
     return {'anthropic': 'claude', 'openai': 'codex'}.get(provider, 'pi')
 
 
+#: Said wherever a run is refused for having no model.
+NO_MODEL = "No model chosen yet: pick one in the agent's settings (Model)."
+
+
 def check_model(harness, model):
-    """Pi's CLI refuses a provider without a model, so a Pi turn never starts without one."""
-    if harness == 'pi' and not model:
-        raise ValueError("Pi needs a model: pick one in the agent's settings (Model).")
+    """A turn never starts without a model somebody picked, on any harness."""
+    if not model:
+        raise ValueError(NO_MODEL)
 
 
 def from_key(provider, key, base_url=''):

@@ -172,7 +172,7 @@ def catalogue() -> str:
         f'- triggers: [{{kind, config}}], kind one of {", ".join(TRIGGER_KINDS)}. '
         f'schedule: {{prompt, time "HH:MM", days [{days}], tz}} or {{prompt, every minutes '
         f'({shared_triggers.MIN_EVERY}..{shared_triggers.MAX_EVERY})}} or {{prompt, cron}}. '
-        f'webhook: {{prompt?, github?: {{event: {events}, repo}}}}. '
+        f'webhook: {{prompt?, github?: {{event: {events}, repo, label (only with labeled)}}}}. '
         f'{"/".join(SLACK_KINDS)} are Slack (need Slack): mention = when someone @mentions it, '
         'match = {words: [..]}: a message in a channel has any of them, watch = {prompt: what to look '
         'for, own_chats?: bool}: every new message there goes to it, in one chat that remembers the '

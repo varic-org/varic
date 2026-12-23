@@ -13,7 +13,7 @@ from credentials_core import private_reach
 from setup_core import cage_argv
 from setup_engine import container
 
-from . import memory, proxy
+from . import git_identity, memory, proxy
 from .login import OPENROUTER, Login
 from .proc import FLAGS
 
@@ -30,7 +30,7 @@ WRITES = {'write', 'edit', 'bash', 'powershell'}
 BOX_ENV = ('HOME', 'CODEX_HOME', 'NO_COLOR', 'TERM', 'PI_CODING_AGENT_DIR', 'PI_SKIP_VERSION_CHECK',
            'CLAUDE_CONFIG_DIR', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'VARIC_ENDPOINT_KEY', 'VARIC_TURN_TOKEN',
            'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'VARIC_GATE_URL', 'MCP_TOOL_TIMEOUT',
-           'VARIC_TOOLS_URL')  # fmt: skip
+           'VARIC_TOOLS_URL', 'MCP_CONNECTION_NONBLOCKING')  # fmt: skip
 GIT_HELPER_KEY = 'credential.https://github.com.helper'
 GIT_HELPER = '!f() { echo username=x-access-token; echo "password=$VARIC_GITHUB_TOKEN"; }; f'
 CLI_ENV = ('PATH', 'SYSTEMROOT', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP',
@@ -357,6 +357,8 @@ class Box:
             inner['VARIC_GITHUB_TOKEN'] = agent['git_token']
             config.append((GIT_HELPER_KEY, GIT_HELPER))
             argv += ['--env', 'GIT_TERMINAL_PROMPT=0']
+        for key, value in git_identity.env(mount, own_only=True).items():
+            argv += ['--env', f'{key}={value}']
         if config:
             argv += ['--env', f'GIT_CONFIG_COUNT={len(config)}']
             for i, (key, value) in enumerate(config):

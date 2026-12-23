@@ -16,6 +16,9 @@ export const agentsTriggerService = {
   remove: (id: number): Promise<void> => api.delete(`/api/agents/triggers/${id}/`).then(() => undefined),
   test: (id: number, payload?: unknown): Promise<{ turn_id: number }> =>
     api.post(`/api/agents/triggers/${id}/test/`, payload === undefined ? {} : { payload }).then(r => r.data),
+  /** A person starts a webhook trigger's run, its prompt filled from `inputs` (field -> text). */
+  runWith: (id: number, inputs: Record<string, string>): Promise<{ turn_id: number }> =>
+    api.post(`/api/agents/triggers/${id}/run/`, { inputs }).then(r => r.data),
   newUrl: (id: number): Promise<{ url: string }> => api.post(`/api/agents/triggers/${id}/url/`).then(r => r.data),
   tryRouter: (agentId: number, config: TriggerConfig, message: string): Promise<{ route: number | null; confidence: number; model: string; via: RouterVia }> =>
     api.post(`/api/agents/triggers/router/try/`, { agent_id: agentId, config, message }, { timeout: 180000 }).then(r => r.data),

@@ -18,6 +18,7 @@ from . import (
     agents_issues,
     agents_jobs,
     agents_login,
+    agents_pr_branch,
     agents_slack_in,
     agents_slack_tools,
     agents_sources,
@@ -242,6 +243,7 @@ def spec(work: HostWork) -> dict:
         + ['sources'] * bool(sources)
         + ['web'] * (agents_web.enabled(agent) and agents_web.box_knows(ctx.box))
         + agents_issues.groups(agent, ctx, repos)
+        + agents_pr_branch.groups(fields['tools'], github, ctx.box)
         + extension_agent.groups(turn, ctx.box)
         + ['jobs', 'chats', 'memory']
     )

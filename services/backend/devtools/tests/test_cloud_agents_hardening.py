@@ -265,13 +265,13 @@ class HardeningTests(AgentCase):
         full = self.client.get('/api/devtools/host/next-work/?kinds=agents', **_bearer(self.box))
         self.assertEqual(full.status_code, 204)
 
-    def test_a_pi_turn_needs_a_model(self):
+    def test_a_turn_needs_a_model_somebody_picked(self):
         self.client.patch(
             f'/api/agents/{self.agent["id"]}/', {'model': ''}, content_type='application/json'
         )
         r = self.post(f'/api/agents/{self.agent["id"]}/turns/', {'prompt': 'hi'})
         self.assertEqual(r.status_code, 400)
-        self.assertIn('Pi needs a model', r.json()['detail'])
+        self.assertIn('No model chosen yet', r.json()['detail'])
 
 
 class ScheduleContinuityTests(AgentCase):

@@ -193,6 +193,27 @@ GROUPS['pull_requests'] = [
         },
     },
 ]
+# A pull request that is already open (`devtools/agents_pr_branch.py`): its branch brought into the
+# agent's folder, and the agent's commits pushed to it, by the worker (`host_agent/agent_pr.py`).
+_PR = {'pull_request': {**_S, 'description': 'Its number, or its link on github.com.'}, 'repo': _S}
+GROUPS['pull_request_branch'] = [
+    {
+        'name': 'fetch_pull_request',
+        'description': "Bring an open pull request's branch into your folder, as "
+        'origin/<branch>, and learn its name. Use it instead of git fetch or git pull, which may '
+        'have no GitHub login here. It changes none of your files: check the branch out '
+        'afterwards with the git command it answers.',
+        'input_schema': {'type': 'object', 'properties': _PR, 'required': ['pull_request']},
+    },
+    {
+        'name': 'push_to_pull_request',
+        'description': 'Push the commits in your folder (HEAD; commit first) to an open pull '
+        "request's own branch. Use it instead of git push. Never forced: when the branch moved, "
+        'fetch_pull_request, rebase onto it and call this again. The person is asked first. '
+        'Answers the commit it pushed.',
+        'input_schema': {'type': 'object', 'properties': _PR, 'required': ['pull_request']},
+    },
+]
 # A Chrome extension build's outcome per mark (`devtools/extension/agent.py`): offered only to the
 # turn that runs a build.
 GROUPS['build_report'] = [

@@ -65,10 +65,11 @@ class VaricToolsTests(unittest.TestCase):
 
         claude = Claude(['claude'])
         claude.tools_url, claude.tool_groups = URL, ('github',)
-        args, _ = claude.spawn_args(AGENT, Login('claude', 'anthropic', {}), self.home)
+        args, env = claude.spawn_args(AGENT, Login('claude', 'anthropic', {}), self.home)
         mcp = json.loads(args[args.index('--mcp-config') + 1])['mcpServers']['varic']
         self.assertEqual((mcp['command'], mcp['env']), ('node', {'VARIC_TOOLS_URL': URL}))
         self.assertIn('--strict-mcp-config', args)
+        self.assertEqual(env['MCP_CONNECTION_NONBLOCKING'], '0')  # its first call has the tools
 
         codex = Codex(['codex'])
         codex.tools_url, codex.tool_groups = URL, ('slack',)

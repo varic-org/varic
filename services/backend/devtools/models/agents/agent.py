@@ -39,7 +39,7 @@ class Agent(TimestampedModel):
     )
     name = models.CharField(max_length=200)
     instructions = models.TextField(blank=True, default='')
-    #: Blank = the provider's default model / the project's first connected provider.
+    #: Blank = nobody picked one yet: no run starts until someone does (`agents.refusal`).
     model = models.CharField(max_length=200, blank=True, default='')
     provider = models.CharField(max_length=60, blank=True, default='')
     effort = models.CharField(max_length=20, blank=True, default='')

@@ -9,6 +9,8 @@ from agents_core import triggers as shared
 
 GITHUB = {
     'pull_request': 'a pull request opened',
+    'labeled': 'a label added to a pull request',
+    'review_requested': 'its own review asked for on a pull request',
     'issues': 'an issue opened',
     'push': 'a push to main',
 }
@@ -21,7 +23,9 @@ KINDS = {
     'watch': 'a watched Slack channel',
     **GITHUB,
 }
-BAD_GITHUB = 'Pick a pull request, an issue or a push to main, and its repo as owner/name.'
+BAD_GITHUB = (
+    'Pick a pull request, a review, an issue or a push to main, and its repo as owner/name.'
+)
 BAD_TIMES = 'Its times could not be read.'
 #: Cron weekdays: 0 and 7 are Sunday.
 WEEK = ('sun', *shared.DAYS)

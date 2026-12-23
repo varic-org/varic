@@ -287,7 +287,7 @@ class DraftTurnTests(DraftCase):
             ({'kind': 'pull_request', 'config': {'repo': 'o/r'}}, "Skipped a trigger the agent "
              "can't use: a pull request opened."),
             ({'kind': 'webhook', 'config': {'github': {'event': 'release', 'repo': 'o/r'}}},
-             'Skipped a webhook: Pick a pull request, an issue or a push to main, and its repo as '
+             'Skipped a webhook: Pick a pull request, a review, an issue or a push to main, and its repo as '
              'owner/name.'),
             ({'kind': 'schedule', 'config': {'cron': '0 99 * * *', 'prompt': 'x'}},
              'Skipped a schedule: Its times could not be read.'),
@@ -341,7 +341,7 @@ class DraftTurnTests(DraftCase):
                 'Rules left as it is: one does not say allow, ask or block.',
                 'Skipped a repo that could not be read.',
                 'Skipped a source that could not be read.',
-                'Skipped a webhook: Pick a pull request, an issue or a push to main, and its repo as '
+                'Skipped a webhook: Pick a pull request, a review, an issue or a push to main, and its repo as '
                 'owner/name.',
             ],
         )

@@ -16,6 +16,7 @@ from . import agents_inbox_keys as keys
 from .models import AgentEvent, AgentTrigger, AgentTurn
 
 Source = AgentEvent.Source
+MAX_INPUT = 2000
 DELIVERY_HEADERS = ('Idempotency-Key', 'X-GitHub-Delivery', 'webhook-id')
 EVENT_HEADER = 'X-GitHub-Event'
 
@@ -94,6 +95,8 @@ def out(t: AgentTrigger, token: str = '') -> dict:
     row = {'id': t.id, 'agent_id': t.agent_id, 'agent_name': t.agent.name, 'kind': t.kind,
            'config': config, 'enabled': t.enabled, 'last_fired_at': iso(t.last_fired_at),
            'next_fire_at': iso(t.next_fire_at), 'created_at': iso(t.created_at)}  # fmt: skip
+    if t.kind == 'webhook':
+        row['fields'] = shared.fields(shared.template(t.config))
     return {**row, 'url': hook_url(t, token)} if token else row
 
 
@@ -168,6 +171,25 @@ def fire(t: AgentTrigger, prompt: str = '', origin: str = '') -> AgentTurn | Non
     if e.status in (AgentEvent.Status.DROPPED, AgentEvent.Status.FAILED):
         raise ValueError(e.error or 'It did not run.')
     return e.turn
+
+
+def run_with(t: AgentTrigger, inputs) -> AgentTurn:
+    """A person starts a webhook trigger's run by hand: its prompt filled from `inputs`
+    (field -> text), on or paused, past its filter."""
+    wanted = shared.fields(shared.template(t.config)) if t.kind == 'webhook' else []
+    if not wanted:
+        raise ValueError('This trigger’s prompt takes no inputs.')
+    if not isinstance(inputs, dict) or set(inputs) - set(wanted):
+        raise ValueError(f'Give inputs for any of: {", ".join(wanted)}.')
+    if any(not isinstance(v, str) or len(v) > MAX_INPUT for v in inputs.values()):
+        raise ValueError(f'Each box takes text, up to {MAX_INPUT:,} characters.')
+    given = {k: v.strip() for k, v in inputs.items() if v.strip()}
+    if not given:
+        raise ValueError('Fill in at least one field.')
+    if why := agents.refusal(t.agent, agents.resolve(t.agent, {}), unattended=True):
+        raise why
+    prompt = shared.render(shared.template(t.config), shared.filled(given))
+    return _hook(t, '', prompt, f'Run with {", ".join(given.values())}').turn
 
 
 def _hook(t, delivery, prompt, origin='webhook'):
@@ -337,8 +359,11 @@ def receive(trigger_id: int, token: str, body: str, wait: bool = False,
     if github := t.config.get('github'):
         if not shared.github_accepts(github, event, payload):
             return 200, {'skipped': 'Not the GitHub event or repository this trigger listens to.'}
-        origin, default = shared.github_run(github, payload)
-        template = template.strip() and template or default
+        from . import agents_gh_own
+
+        if github['event'] == shared.ASKED and not agents_gh_own.asked(t.agent, payload):
+            return 200, {'skipped': 'The reviewer asked is not the account this agent acts as.'}
+        origin, template = shared.github_run(github, payload)[0], shared.template(t.config)
     try:
         turn = _hook(t, delivery, shared.render(template, payload), origin).turn
     except ValueError as exc:

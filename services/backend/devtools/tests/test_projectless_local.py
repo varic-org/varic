@@ -28,7 +28,9 @@ class ProjectlessHereTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw')
         self.ws = workspace_for(self.user)
-        self.agent = Agent.objects.create(workspace=self.ws, name='Solo', provider='anthropic')
+        self.agent = Agent.objects.create(
+            workspace=self.ws, name='Solo', provider='anthropic', model='m'
+        )
 
     def mint(self):
         r = self.client.post(

@@ -35,6 +35,13 @@ test('a GitHub trigger’s run says what GitHub reported, as Usage does', () => 
   assert.deepEqual(rows.map(r => r.by), ['GitHub PR #482', 'GitHub · pull request opened in acme/web'])
 })
 
+test('a run a person started by hand from a webhook trigger says Run with, not Webhook', () => {
+  const hook = { ...schedule, id: 9, kind: 'webhook', config: { prompt: 'Fix {{pull_request.html_url}}' } }
+  const rows = runRows([turn(1, { source: 'trigger', trigger_id: 9, origin: 'Run with https://github.com/acme/web/pull/7' }),
+    turn(2, { source: 'trigger', trigger_id: 9, origin: 'webhook' })], [hook], [])
+  assert.deepEqual(rows.map(r => r.by), ['Run with https://github.com/acme/web/pull/7', 'Webhook'])
+})
+
 test('a run a person started outside the app names them with what they started it from', () => {
   const rows = runRows([turn(1, { source: 'trigger', origin: 'Chrome extension build #3', by: 'Asha' }),
     turn(2, { source: 'trigger', trigger_id: 7, origin: 'schedule', by: 'Asha' })], [schedule], [])

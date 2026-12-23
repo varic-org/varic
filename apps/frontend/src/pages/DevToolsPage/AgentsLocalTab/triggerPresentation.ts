@@ -84,12 +84,27 @@ export function cronRuns(expr: string, count = 3, after = new Date()): Date[] {
 
 export const GITHUB_EVENTS = [
   { value: 'pull_request', label: 'a pull request opened', said: 'pull request opened' },
+  { value: 'labeled', label: 'a label added', said: 'label added' },
+  { value: 'review_requested', label: 'its review asked for', said: 'its review asked for' },
   { value: 'issues', label: 'an issue opened', said: 'issue opened' },
   { value: 'push', label: 'a push to main', said: 'push to main' },
 ] as const
 
-export function githubLabel(g: { event: string; repo: string }): string {
-  return `GitHub · ${GITHUB_EVENTS.find(e => e.value === g.event)?.said ?? g.event} in ${g.repo || 'a repo'}`
+const FIELD_LABELS: Record<string, string> = {
+  number: 'Pull request number', 'pull_request.number': 'Pull request number', 'pull_request.html_url': 'Pull request link',
+  'pull_request.title': 'Pull request title', 'issue.number': 'Issue number', 'issue.title': 'Issue title', 'issue.html_url': 'Issue link',
+  'repository.full_name': 'Repository (owner/name)', 'review.html_url': 'Review link', 'review.user.login': 'Reviewer',
+  'pusher.name': 'Who pushed', compare: 'Compare link', action: 'Action',
+}
+/** A name as an owner: "Maya’s", "Release notes’". */
+export const owned = (name: string): string => `${name}’${/s$/i.test(name) ? '' : 's'}`
+
+/** A prompt field as a form label: GitHub's common ones in words, any other as written. */
+export const fieldLabel = (field: string): string => FIELD_LABELS[field] ?? field
+
+export function githubLabel(g: { event: string; repo: string; label?: string }): string {
+  const said = GITHUB_EVENTS.find(e => e.value === g.event)?.said ?? g.event
+  return `GitHub · ${g.label ? `label “${g.label}” added` : said} in ${g.repo || 'a repo'}`
 }
 
 /** `bot`: the handle people write in Slack -- the page's kind's (`SlackConnect/useSlack.pageHandle`). */

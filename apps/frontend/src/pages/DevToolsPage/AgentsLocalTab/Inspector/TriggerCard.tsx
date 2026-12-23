@@ -1,7 +1,7 @@
 // One card makes and edits a trigger, in the inspector's Starts when and on the Triggers page: its
 // kind said as a sentence with blanks, saved by one rule (triggerConfig). New: Test it runs a paused
 // draft (deleted unless added), Add turns it on and shows a webhook's URL once. Existing: Save, Pause
-// or Resume, Test it, Delete after a confirm.
+// or Resume, Test it, Run with… (a webhook whose prompt takes fields), Delete after a confirm.
 import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Input, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, OptionSelect, Switch, Text } from '@varic/ui'
 import { onBox } from '../../../../services/agentsLocalService'
@@ -15,11 +15,12 @@ import { APPROVALS, APPROVALS_SAID } from '../RulesCard'
 import { SAMPLE, webhookReach } from '../WebhookFields'
 import { cardKind, triggerBody, triggerValid, wireKind, type CardKind } from '../triggerConfig'
 import { agentScope } from '../agentScope'
-import { CLASH_RULE, clashes, scheduleLabel, triggerLabel, triggerName } from '../triggerPresentation'
+import { CLASH_RULE, clashes, scheduleLabel, triggerLabel, triggerName, owned } from '../triggerPresentation'
 import { useTriggerSlack } from '../triggerSlack'
 import { KIND_ICON, KINDS, KindMenu } from './triggerKinds'
 import { DAYS, FIELD, TriggerFields, oftenOf, whenOf } from './TriggerFields'
 import { githubSample } from './GitHubFields'
+import { RunWith } from './RunWith'
 import { SMALL } from './parts'
 
 interface TriggerCardProps {
@@ -60,6 +61,7 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [runWith, setRunWith] = useState(false)
   const [every, setEvery] = useState<AgentTrigger[]>([])
   const workspaceId = agents[0]?.workspace_id
   useEffect(() => { service.list(workspaceId).then(setEvery).catch(() => setEvery([])) }, [workspaceId])
@@ -85,7 +87,10 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
   const set = (patch: Partial<TriggerConfig>) => setConfig(c => ({ ...c, ...patch }))
   const draft = { kind, agentId, config, when: whenOf(often) }
   const valid = triggerValid({ ...draft, slackReady: slack.ready })
-  const testBody = (): unknown => payloadOf(kind === 'github' && config.github ? githubSample(config.github.event, config.github.repo) : sample)
+  // Run with… fills the saved prompt, so it waits for a changed card to be saved.
+  const saved = useRef(trigger ? JSON.stringify(triggerBody(draft)) : '')
+  const unsaved = !!trigger && JSON.stringify(triggerBody(draft)) !== saved.current
+  const testBody = (): unknown => payloadOf(kind === 'github' && config.github ? githubSample(config.github.event, config.github.repo, config.github.label) : sample)
   const others = clashes(every, wireKind(kind), config.channel_id, trigger?.id ?? made?.id)
   const title = KINDS.find(k => k.kind === kind)!.name
   const Icon = KIND_ICON[kind]
@@ -143,17 +148,18 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
       {kind !== 'router' && <Flex align="center" gap="6px" fontSize="13.5px" color="fg.muted">Runs<Box flex="1"><OptionSelect size="sm" aria-label="Agent"
         placeholder="Choose agent" value={agentId ? String(agentId) : ''} items={agents.map(a => ({ value: String(a.id), label: a.name }))}
         onValueChange={v => setAgentId(Number(v))} /></Box></Flex>}
-      {wireKind(kind) !== 'webhook' && <Text {...SMALL}>Lands in {selected?.name ?? 'the agent'}’s chat as “{lands}”. If it’s still running, the new task queues.</Text>}
+      {wireKind(kind) !== 'webhook' && <Text {...SMALL}>Lands in {owned(selected?.name ?? 'the agent')} chat as “{lands}”. If it’s still running, the new task queues.</Text>}
       <Flex align="center" gap="6px" fontSize="13.5px" color="fg.muted">Before risky steps<Box flex="1"><OptionSelect size="sm" aria-label="Permissions for these runs"
         value={config.approvals ?? 'agent'} items={[{ value: 'agent', label: 'Agent’s setting' }, ...APPROVALS]}
         onValueChange={v => set({ approvals: v === 'agent' ? undefined : v as Approvals })} /></Box></Flex>
-      <Text {...SMALL}>{config.approvals ? APPROVALS_SAID[config.approvals] : `${selected?.name ?? 'The agent'}’s own setting: ${APPROVALS_SAID[selected?.approvals ?? 'ask']}`}
+      <Text {...SMALL}>{config.approvals ? APPROVALS_SAID[config.approvals] : `${owned(selected?.name ?? 'The agent')} own setting: ${APPROVALS_SAID[selected?.approvals ?? 'ask']}`}
         {' '}Nobody may be watching a triggered run, so Ask me pauses it until someone answers.</Text>
       {others.length > 0 && <Box role="note" p="8px 10px" borderRadius="8px" bg="warning.subtle" borderWidth="1px" borderColor="warning.solid/30" fontSize="12.5px">
         <Text fontWeight={600} color="warning.solid">{others.length === 1 ? 'Another trigger catches' : `${others.length} other triggers catch`} the same messages</Text>
         <Text>{others.map(o => `${o.agent_name} (${o.kind === 'router' ? 'router, ' : ''}${o.config.channel_id === '*' ? 'any channel' : `#${o.config.channel_name || o.config.channel_id}`})`).join(', ')}.</Text>
         <Text color="fg.muted">{CLASH_RULE}</Text></Box>}
     </>}
+    {unsaved && !!trigger?.fields?.length && <Text {...SMALL}>Save your changes to use Run with…: it fills the saved prompt.</Text>}
     {(error || slack.error) && <Text role="alert" fontSize="12.5px" color="danger.solid">{error || slack.error}</Text>}
     <Flex align="center" gap="8px" wrap="wrap" pt="10px" borderTopWidth="1px" borderColor="border.subtle">
       {made ? <><Box flex="1" /><Button size="sm" variant="outline" disabled={busy} onClick={() => void testMade()}>Test it</Button>
@@ -161,10 +167,12 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
         : <>{trigger ? <Button size="sm" variant="ghost" color="danger.solid" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete trigger</Button>
           : <Text {...SMALL} truncate>Starts: {starts}</Text>}<Box flex="1" />
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void cancel()}>Cancel</Button>
+          {!!trigger?.fields?.length && <Button size="sm" variant="outline" disabled={busy || unsaved} onClick={() => setRunWith(true)}>Run with…</Button>}
           <Button size="sm" variant="outline" disabled={busy || !valid} onClick={() => void save(true)}>Test it</Button>
           {trigger && !enabled && <Button size="sm" variant="outline" disabled={busy || !valid} onClick={() => void save(false, true)}>Save and turn on</Button>}
           <Button size="sm" disabled={busy || !valid} onClick={() => void save(false, !trigger)}>{trigger ? 'Save' : 'Add'}</Button></>}
     </Flex>
+    {trigger && runWith && <RunWith trigger={trigger} onClose={() => setRunWith(false)} onRun={onRun} />}
     {trigger && <Modal open={confirmDelete} onOpenChange={o => { if (!o) setConfirmDelete(false) }} size="sm" initialFocusEl={() => keep.current}>
       <ModalHeader><ModalTitle>Delete this trigger?</ModalTitle></ModalHeader>
       <ModalBody><Text fontSize="13.5px" color="fg.muted">{triggerLabel(trigger, bot)} stops starting {trigger.agent_name}. Its past runs stay.</Text></ModalBody>

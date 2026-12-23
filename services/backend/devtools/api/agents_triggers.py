@@ -62,12 +62,17 @@ def test_trigger(request, trigger_id: int, data: dict = Body(default={})):
     t = _trigger(request, trigger_id)
     prompt = ''
     if t.kind == 'webhook':
-        payload, template = (data or {}).get('payload') or {}, t.config.get('prompt', '')
-        if not template.strip() and t.config.get('github'):
-            template = shared_triggers.github_run(t.config['github'], payload)[1]
-        prompt = shared_triggers.render(template, payload)
+        payload = (data or {}).get('payload') or {}
+        prompt = shared_triggers.render(shared_triggers.template(t.config), payload)
     turn = call(agents_triggers.fire, t, prompt, 'test')
     return {'turn_id': turn and turn.id}
+
+
+@router.post('/triggers/{trigger_id}/run/')
+def run_trigger(request, trigger_id: int, data: dict = Body(default={})):
+    """Start its run now, its prompt filled from `inputs` (field -> text)."""
+    turn = call(agents_triggers.run_with, _trigger(request, trigger_id), (data or {}).get('inputs'))
+    return {'turn_id': turn.id}
 
 
 @router.post('/hooks/{trigger_id}/{token}/', auth=None)

@@ -235,45 +235,98 @@ def render(template, payload):
     return FIELD.sub(field, template)
 
 
-#: A GitHub webhook trigger's events: GitHub's event name, what the payload must hold, how a run
-#: reads in its list, and the prompt when the trigger names none.
+def fields(template):
+    """The `{{field}}` names a prompt template takes, in order; `{{body}}` is not one."""
+    return list(dict.fromkeys(f for f in FIELD.findall(template or '') if f != 'body'))
+
+
+def filled(inputs):
+    """The JSON body that holds `inputs`: {'issue.title': 'x'} -> {'issue': {'title': 'x'}}."""
+    body = {}
+    for path, value in inputs.items():
+        node, *rest = body, *path.split('.')
+        for key in rest[:-1]:
+            node = node.setdefault(key, {})
+            if not isinstance(node, dict):
+                raise ValueError(f'"{path}" is inside another field.')
+        if isinstance(node.get(rest[-1]), dict):
+            raise ValueError(f'"{path}" holds other fields.')
+        node[rest[-1]] = value
+    return body
+
+
+#: A GitHub webhook trigger's events: GitHub's event name, what the payload must hold (a field
+#: by its dotted path), how a run reads in its list, and the prompt when the trigger names none.
+#: A label added runs for the trigger's own label; a review asked for runs when the reviewer
+#: asked is the account the workspace acts as (`ASKED`, read by the server).
 GITHUB = {
     'pull_request': ('pull_request', {'action': 'opened'}, 'PR #{{number}}',
                      'GitHub: pull request #{{number}} "{{pull_request.title}}" was opened in '
                      '{{repository.full_name}}: {{pull_request.html_url}}'),
+    'labeled': ('pull_request', {'action': 'labeled'}, 'PR #{{number}} labeled',
+                'GitHub: the label "{{label.name}}" was added to pull request #{{number}} '
+                '"{{pull_request.title}}" in {{repository.full_name}}: '
+                '{{pull_request.html_url}}. A person asks for it now, even when it was done '
+                'for this commit before.'),
+    'review_requested': ('pull_request', {'action': 'review_requested'}, 'PR #{{number}} review asked',
+                         'GitHub: your review was asked for on pull request #{{number}} '
+                         '"{{pull_request.title}}" in {{repository.full_name}}: '
+                         '{{pull_request.html_url}}. A person asks for it now, even when it was '
+                         'done for this commit before.'),
     'issues': ('issues', {'action': 'opened'}, 'issue #{{issue.number}}',
                'GitHub: issue #{{issue.number}} "{{issue.title}}" was opened in '
                '{{repository.full_name}}: {{issue.html_url}}'),
     'push': ('push', {'ref': 'refs/heads/main'}, 'push to main',
              'GitHub: {{pusher.name}} pushed to main in {{repository.full_name}}: {{compare}}'),
 }  # fmt: skip
+ASKED = 'review_requested'
 REPO = re.compile(r'[\w-][\w.-]*/(?!\.{1,2}$)[\w.-]+')
+LABEL_MAX = 50
 
 
 def check_github(kind, github):
-    """`config.github` = {event, repo}: a webhook that runs only for that event in that repo."""
+    """`config.github` = {event, repo}, and `label` for a label added: a webhook that runs only
+    for that event in that repo."""
     if kind != 'webhook':
         raise ValueError('Only a webhook listens to GitHub.')
-    if (not isinstance(github, dict) or set(github) != {'event', 'repo'}
-            or github['event'] not in GITHUB):  # fmt: skip
+    if not isinstance(github, dict) or github.get('event') not in GITHUB:
         raise ValueError(f'Pick a GitHub event: one of {", ".join(GITHUB)}.')
+    labeled = github['event'] == 'labeled'
+    if set(github) != {'event', 'repo'} | ({'label'} if labeled else set()):
+        raise ValueError(
+            'Name the label to listen for.' if labeled else 'Give an event and a repo.'
+        )
     if not isinstance(github['repo'], str) or not REPO.fullmatch(github['repo']):
         raise ValueError('Pick a repository, as owner/name.')
+    label = github.get('label')
+    if labeled and not (isinstance(label, str) and 0 < len(label.strip()) <= LABEL_MAX):
+        raise ValueError(f'Name the label to listen for, up to {LABEL_MAX} characters.')
 
 
 def github_accepts(github, event, payload):
     """Whether a GitHub delivery (`event` is its X-GitHub-Event header) is the trigger's event in
-    its repo. A ping, and any other event or repo, is not."""
+    its repo, with its label when it names one. A ping, and any other event or repo, is not."""
     name, needs, _, _ = GITHUB[github['event']]
-    repo = ((payload.get('repository') or {}) if isinstance(payload, dict) else {}).get('full_name')
+    body = payload if isinstance(payload, dict) else {}
+    repo = (body.get('repository') or {}).get('full_name')
+    label = str((body.get('label') or {}).get('name') or '').strip().lower()
     return (event == name and str(repo or '').lower() == github['repo'].lower()
-            and all(payload.get(k) == v for k, v in needs.items()))  # fmt: skip
+            and accepts({k: (v,) for k, v in needs.items()}, payload)
+            and ('label' not in github or label == github['label'].strip().lower()))  # fmt: skip
 
 
 def github_run(github, payload):
     """(origin, default prompt) of a GitHub delivery's run."""
     _, _, said, prompt = GITHUB[github['event']]
     return f'GitHub {render(said, payload)}', prompt
+
+
+def template(config):
+    """A webhook's prompt template: its own, else its GitHub event's."""
+    own = config.get('prompt') or ''
+    if not own.strip() and config.get('github'):
+        return GITHUB[config['github']['event']][3]
+    return own
 
 
 def parse(body):

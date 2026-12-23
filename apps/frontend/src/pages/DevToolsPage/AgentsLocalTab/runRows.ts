@@ -48,6 +48,7 @@ function startedBy(t: AgentTurn, triggers: AgentTrigger[] | null, bot: string): 
   if (slack) return slack.who ? `${slack.who} in ${slack.channel}` : `Slack ${slack.channel}`
   const trigger = triggers?.find(x => x.id === t.trigger_id)
   if (trigger?.config.github && t.origin.startsWith('GitHub ')) return t.origin
+  if (t.origin.startsWith('Run with ')) return t.origin  // a person started the trigger by hand
   if (t.by && !trigger) return t.origin ? `${t.by} · ${t.origin}` : t.by
   return trigger ? triggerLabel(trigger, bot) : t.origin ? `Trigger · ${t.origin}` : 'A trigger'
 }

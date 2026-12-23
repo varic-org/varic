@@ -173,7 +173,7 @@ class TemplateApiTests(AgentCase):
         listed = self.client.get('/api/agents/triggers/').json()
         self.assertNotIn('url', [t for t in listed if t['id'] == made['triggers'][0]['id']][0])
 
-    def test_the_pr_reviewer_starts_a_turn_only_for_the_actions_worth_reviewing(self):
+    def test_the_pr_reviewer_starts_a_turn_only_for_a_pull_request_that_opens(self):
         with GITHUB:
             made = self.make('pr-reviewer').json()
         path = '/' + made['triggers'][0]['url'].split('://', 1)[1].split('/', 1)[1]
@@ -181,16 +181,15 @@ class TemplateApiTests(AgentCase):
         pr = {'number': 7, 'pull_request': {'title': 'T', 'html_url': 'u'}}
         started = mock.Mock(turn=mock.Mock(id=1))
         with mock.patch.object(agents_triggers, '_hook', return_value=started) as fire:
-            for body in ({'zen': 'Keep it logically awesome.'}, {**pr, 'action': 'labeled'}):
+            for body in ({'zen': 'Keep it logically awesome.'}, {**pr, 'action': 'labeled'},
+                         {**pr, 'action': 'synchronize'}):  # fmt: skip
                 with self.subTest(body=body):
                     r = self.post(path, body)
                     self.assertEqual(r.status_code, 200, r.content)
                     self.assertIn('skipped', r.json())
             fire.assert_not_called()
-            for action in ('opened', 'reopened', 'synchronize'):
-                with self.subTest(action=action):
-                    self.assertEqual(self.post(path, {**pr, 'action': action}).status_code, 202)
-            self.assertEqual(fire.call_count, 3)
+            self.assertEqual(self.post(path, {**pr, 'action': 'opened'}).status_code, 202)
+            self.assertEqual(fire.call_count, 1)
 
     def test_saving_the_pr_reviewer_trigger_from_its_form_keeps_its_filter(self):
         with GITHUB:

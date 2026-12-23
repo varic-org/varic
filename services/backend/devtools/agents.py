@@ -321,8 +321,8 @@ def refusal(agent: Agent, settings: dict, unattended=False) -> Exception | None:
     A box that is offline refuses a person only: an unattended run's work waits for the box."""
     ctx = execution.of_agent(agent)
     try:
+        check_model(harness_for(agent.provider), settings['model'])
         if provider := agents_login.pick(ctx, agent.provider):
-            check_model(harness_for(provider), settings['model'])
             # The agent's own model passed this at save; a chat's pick for one turn has not.
             if 'model' in settings.get('picked', ()):
                 agents_login.check_gateway_id(provider, settings['model'])

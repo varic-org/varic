@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .. import agents_box, agents_login, execution, local_box
 from ..factories import mkproject
-from ..models import HostWork, Project, WorkerHost
+from ..models import Agent, HostWork, Project, WorkerHost
 
 APP_TOKEN = getattr(settings, 'VARIC_HOST_TOKEN', '')
 FOLDER = '/Users/me/code/mine'
@@ -50,6 +50,7 @@ class LocalAgentTests(TestCase):
             agents_login.available(execution.of_project(self.project))[0]['id'], 'anthropic'
         )
         agent = self.post('/api/agents/', {'name': 'Helper', 'project_id': self.project.id}).json()
+        Agent.objects.filter(pk=agent['id']).update(model='m')
         r = self.post(f'/api/agents/{agent["id"]}/turns/', {'prompt': 'hi'})
         self.assertEqual(r.status_code, 200, r.content)
         r = self.client.get('/api/devtools/host/next-work/?kinds=agents&protocol=2',

@@ -119,7 +119,7 @@ class ProjectlessWorkTests(TestCase):
         project = mkproject(name='P', owner=self.user, workspace=self.ws)
         ProjectCredential.objects.create(project=project, extra_provider_keys={'openai': 'sk-p'})
         agent = Agent.objects.create(
-            workspace=self.ws, name='O', provider='openai', box=self.runs_on
+            workspace=self.ws, name='O', provider='openai', model='m', box=self.runs_on
         )
         with self.assertRaisesMessage(ValueError, 'no OpenAI login'):
             self.turn(agent)

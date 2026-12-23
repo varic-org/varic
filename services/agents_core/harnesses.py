@@ -208,7 +208,8 @@ class Claude:
                 json.dumps({'mcpServers': {'varic': mcp}}),
                 '--strict-mcp-config',
             ]
-            env['MCP_TOOL_TIMEOUT'] = '7200000'  # ms
+            # ms; the first model call waits for these tools.
+            env.update(MCP_TOOL_TIMEOUT='7200000', MCP_CONNECTION_NONBLOCKING='0')
         if agent.get('effort') not in ('', None, 'off'):  # 'off' is Pi's; claude has no 'minimal'
             args += ['--effort', {'minimal': 'low'}.get(agent['effort'], agent['effort'])]
         return args, env

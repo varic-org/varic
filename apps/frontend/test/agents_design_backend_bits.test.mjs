@@ -51,7 +51,7 @@ test('the GitHub card adds a webhook for its event and repo; Test it sends a Git
   assert.equal(tested[0][1].repository.full_name, 'acme/web')
 })
 
-test('the GitHub fields offer the three events and the repos its GitHub reaches, the first picked', async () => {
+test('the GitHub fields offer its events and the repos its GitHub reaches, the first picked', async () => {
   const { GitHubFields } = await load(`${DIR}Inspector/GitHubFields.tsx`, {
     '../../../../services/agentsLocalService': { agentsLocalService: { githubRepos: async () => ({ connected: true, repos: [{ full_name: 'acme/web' }, { full_name: 'acme/api' }] }) } },
     '../../../../utils/apiError': { extractError: (_e, f) => f },
@@ -64,7 +64,7 @@ test('the GitHub fields offer the three events and the repos its GitHub reaches,
   const h = mount(GitHubFields, { scope: { project_id: 2 }, config: {}, set: p => sets.push(p), cloud: true })
   await h.settle()
   const [event, repo] = all(h.tree, 'OptionSelect')
-  assert.deepEqual(event.props.items.map(i => i.label), ['a pull request opened', 'an issue opened', 'a push to main'])
+  assert.deepEqual(event.props.items.map(i => i.label), ['a pull request opened', 'a label added', 'its review asked for', 'an issue opened', 'a push to main'])
   assert.deepEqual(repo.props.items.map(i => i.value), ['acme/web', 'acme/api'])
   assert.deepEqual(sets.at(-1), { github: { event: 'pull_request', repo: 'acme/web' } })
   assert.match(text(h.tree), /Settings → Webhooks/)

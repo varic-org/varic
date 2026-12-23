@@ -16,7 +16,7 @@ from pathlib import Path
 
 from llm_core.runtime.scrub import sanitize_error
 
-from . import browser, events, harnesses, memory, proxy, sandbox, varic_tools
+from . import browser, events, git_identity, harnesses, memory, proxy, sandbox, varic_tools
 from . import gate as gates
 from .proc import Proc
 from .trace import NULL
@@ -122,6 +122,8 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
         if not box and agent.get('mount'):  # in a worktree: the bare tools its hooks call
             tools_bin = os.path.join(agent['mount'], 'node_modules', '.bin')
             env = {**env, 'PATH': os.pathsep.join([tools_bin, env.get('PATH', '')])}
+        if not box:
+            env = {**env, **git_identity.env(agent['workdir'], env)}
         if box:
             args, env = box.wrap(args, {**env, **box.login.env}, agent, home, f'varic-agent-{name}')
             sink.step('status', 'sandbox', {'message': f'Running in a {box.rt.name} sandbox.'})

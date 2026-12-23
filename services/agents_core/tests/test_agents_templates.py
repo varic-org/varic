@@ -1,5 +1,6 @@
 import unittest
 
+from agents_core import triggers
 from agents_core.templates import (
     EXTENSION_BUILDER,
     TEMPLATES,
@@ -47,6 +48,17 @@ class MaterializeTests(unittest.TestCase):
         t = TEMPLATES['slack-helper']
         parsed = parse_inputs(t, {'channel': {'id': ' C1 ', 'name': ' general '}})
         self.assertEqual(parsed, {'channel': CHANNEL})
+
+    def test_a_reviewer_run_needs_only_the_pull_request_link(self):
+        config = materialize(TEMPLATES['pr-reviewer'], {}).triggers[0]['config']
+        self.assertEqual(triggers.fields(config['prompt']), ['pull_request.html_url'])
+
+    def test_the_reviewer_reviews_a_commit_once(self):
+        said = materialize(TEMPLATES['pr-reviewer'], {}).agent['instructions']
+        self.assertIn('First read github GET /pulls/<number>/reviews', said)
+        self.assertIn('post nothing and say it is already reviewed', said)
+        self.assertIn('review only what changed since it', said)
+        self.assertIn('ending with the line "Reviewed at <head.sha>."', said)
 
     def test_a_ref_is_filled_whole_and_a_look_alike_string_is_not(self):
         t = Template('t', 1, 'T', '', 'schedule', {}, (TriggerSpec('schedule', {

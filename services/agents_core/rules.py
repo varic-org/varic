@@ -98,6 +98,9 @@ def _subjects(tool, args):
     if varic == 'github':
         text = f'github: {str(args.get("method") or "GET").upper()} {args.get("path") or ""}'
         return kind, text, [text]
+    if varic == 'push_to_pull_request':
+        text = f'github: push to pull request {args.get("pull_request") or ""}'
+        return kind, text, [text]
     if varic == 'run_in_background' and (args.get('action') or 'start') == 'start':
         return _subjects('bash', {'command': str(args.get('command') or '')})
     if varic == 'schedule_run':
