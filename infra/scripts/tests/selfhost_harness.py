@@ -39,7 +39,7 @@ case "$*" in
   *"manage.py migrate"*) exit "${MIGRATE_RC:-0}" ;;
   *execution_mode*) printf '%b' "${LOCAL_PROJECTS:-}"; exit "${LOCAL_RC:-0}" ;;
   *pg_database_size*) echo "${DB_BYTES:-1048576}" ;;
-  *"--entrypoint du"*) printf '1\t/app/joblogs\n%s\ttotal\n' "${VOL_KB:-1024}" ;;
+  *"--entrypoint du"*) printf '1\t/app/chat_attachments\n%s\ttotal\n' "${VOL_KB:-1024}" ;;
   *pg_dump*) echo '-- dump' ;;
   *"--entrypoint tar"*) printf 'volume-bytes' ;;
   *"nginx -t"*) printf '%b' "${NGINX_OUT:-}" >&2 ;;

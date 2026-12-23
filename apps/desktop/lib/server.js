@@ -238,7 +238,7 @@ function forget(baseDir, server, raw) {
 }
 
 /** The server's own version facts (`GET <origin>/api/version/`), each checked:
- *  `{ version, min_app_version, api_contract, shell_contract, runner_contract }` (a field it did
+ *  `{ version, min_app_version, api_contract, shell_contract }` (a field it did
  *  not send, or sent malformed, is null), or `{ offline: true }` when it cannot be reached. */
 const known = new Map(); // origin -> what it answered, for this launch (the chip mounts per page)
 const VERSION_TEXT = /^[\w.+-]{1,40}$/;
@@ -265,7 +265,6 @@ async function version(origin, fetchFn = fetch, { fresh = false } = {}) {
     min_app_version: text(b.min_app_version),
     api_contract: contract(b.api_contract),
     shell_contract: contract(b.shell_contract),
-    runner_contract: contract(b.runner_contract),
   };
   if (facts.version) known.set(origin, facts);
   return facts;

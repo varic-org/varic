@@ -104,11 +104,11 @@ class LlmProxyTestCase(TransactionTestCase):
         cred = ProjectCredential.objects.create(project=self.project)
         cred.extra_provider_keys = {'openai': 'sk-openai-real'}
         cred.save()
-        self.host = attach_box(self.project, work_kinds=['setup', 'tickets'])
+        self.host = attach_box(self.project, work_kinds=['setup', 'agents'])
         self.work = HostWork.objects.create(
             project=self.project,
             workspace_id=self.project.workspace_id,
-            kind=HostWork.Kind.TICKETS,
+            kind=HostWork.Kind.AGENTS,
             state=HostWork.State.RUNNING,
             host=self.host,
             claimed_at=timezone.now(),

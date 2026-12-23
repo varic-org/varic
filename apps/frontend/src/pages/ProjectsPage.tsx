@@ -78,9 +78,6 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
     .then(() => { fetchProjects(); return '' }, e => extractError(e, 'Failed to update project'))
   const deleteProject = (id: number, agents?: AgentsChoice): Promise<Removal> => devtoolsService.deleteProject(id, agents)
     .then(() => {
-      // Desktop shell only (bridge absent on web): the shell stops that project's runner.
-      // Fire-and-forget — a bridge failure must never break the delete UX.
-      window.varic?.projectDeleted?.(id)?.catch(() => {})
       fetchProjects()
       return { sentence: '', agents: null }
     }, e => agentsAsked(e) ?? { sentence: 'Failed to delete project', agents: null })

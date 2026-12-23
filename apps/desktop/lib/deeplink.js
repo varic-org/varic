@@ -224,7 +224,7 @@ function installDeepLinks({ app, navigate, showWindow, connect = () => {}, githu
   }
 
   // A deep link must reach the RUNNING app, never boot a second copy: two instances would
-  // contend on one SQLite WAL and supervise two sets of runner children. On Windows and
+  // contend on one SQLite WAL and supervise two sets of children. On Windows and
   // Linux the OS launches a new process and hands it the url in argv, so the lock is what
   // turns that launch into a message to the instance already up.
   const isPrimary = app.requestSingleInstanceLock();

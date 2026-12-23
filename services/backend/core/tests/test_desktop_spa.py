@@ -277,7 +277,6 @@ class TheBackendsOwnRoutesAreUntouched(DistCase):
             '/api/devtools/me/',
             '/api/devtools/projects/',
             '/api/devtools/projects/1/credentials/',
-            '/api/devtools/runner/credentials/',
             '/api/devtools/host/next-work/',
             '/api/agent/workflow/runs/',
             '/api/docs',

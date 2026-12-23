@@ -3,21 +3,16 @@ from django.test import TestCase, tag
 
 from ..factories import mkproject
 from ..harness.no_chat import without_chat
-from ..models import DevToolsTicket, RunnerToken, RunSession
 
 
 @tag('desktop')
 class StreamTargetBranchTest(TestCase):
-    """A workstream's target and work branch at creation, and which runner may claim its
-    lane."""
+    """A workstream's target and work branch at creation."""
 
     def setUp(self):
-
         self.user = User.objects.create_superuser('fb3_user', 'fb3@test.com', 'pw')
         # default_branch 'main'
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
-        self.token = RunnerToken.objects.create(project=self.project).token
-        self.RunSession = RunSession
         self.client.force_login(self.user)
         without_chat(self)
 
@@ -26,29 +21,7 @@ class StreamTargetBranchTest(TestCase):
             f'{path}?project_id={self.project.id}', data=data, content_type='application/json'
         )
 
-    def _runner_get(self, path):
-        return self.client.get(path, HTTP_AUTHORIZATION=f'Bearer {self.token}')
-
-    def _runner_post(self, path, data):
-        return self.client.post(
-            path,
-            data=data,
-            content_type='application/json',
-            HTTP_AUTHORIZATION=f'Bearer {self.token}',
-        )
-
-    def _stream(self, name, target=''):
-        return self.RunSession.objects.create(
-            owner=self.user,
-            project=self.project,
-            name=name,
-            auto_close=False,
-            status=self.RunSession.Status.ACTIVE,
-            base_branch=f'runner/stream-{name}',
-            target_branch=target,
-        )
-
-    # ── FB-27/FB-30: a stream on a branch the user already owns ──────────────────
+    # ── a workstream on a branch the user already owns ──────────────────────────
     def test_work_branch_becomes_the_streams_branch(self):
         r = self._post('/api/devtools/streams/', {'name': 'A', 'work_branch': 'feat/mine'})
         self.assertEqual(r.status_code, 200, r.content)
@@ -62,9 +35,8 @@ class StreamTargetBranchTest(TestCase):
         self.assertEqual(body['base_branch'], f'runner/feat/checkout-redesign-s{body["id"]}')
         self.assertFalse(body['user_owned_branch'])
 
-    def test_an_unsluggable_stream_name_keeps_the_legacy_minted_name(self):
-        """Emoji/blank/non-latin names slug to '' — those streams keep byte-for-byte the
-        name they got before readable naming, so an untitled session is a zero diff."""
+    def test_an_unsluggable_stream_name_mints_the_id_only_name(self):
+        """Emoji/blank/non-latin names slug to '': the branch is named by the id alone."""
         r = self._post('/api/devtools/streams/', {'name': '🎉'})
         body = r.json()
         self.assertEqual(body['base_branch'], f'runner/stream-{body["id"]}')
@@ -86,26 +58,15 @@ class StreamTargetBranchTest(TestCase):
         self.assertEqual(r.status_code, 422, r.content)
 
     def test_work_branch_that_is_an_existing_varic_branch_is_refused(self):
-        """REPLACES `test_work_branch_in_the_runner_namespace_is_refused` (FB-5 Phase 3 D4).
-
-        The old test asserted that any `runner/`-prefixed name was refused. That rule cannot
-        survive `branch_template`: once a project can mint into `ENG/`, a prefix test refuses
-        names varic has VACATED and waves through names varic is about to take — it stops
-        answering the question it was asked. This is the check it was always approximating,
-        and the collision it catches is a data-loss one rather than a namespace one:
-        `git worktree add -B` force-moves the ref, so two sessions on one name rewinds one
-        session's commits away on a throwaway clone with no reachable reflog, and
-        `gh pr view <branch>` then hands the second session the first's pull request.
-        """
+        """`git worktree add -B` force-moves the ref, so two sessions on one name would rewind
+        one session's commits and share one pull request."""
         taken = self._post('/api/devtools/streams/', {'name': 'Checkout redesign'}).json()
         r = self._post('/api/devtools/streams/', {'name': 'E', 'work_branch': taken['base_branch']})
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn(taken['base_branch'], r.json()['detail'])
 
-    def test_a_free_runner_prefixed_branch_is_no_longer_refused(self):
-        """The other half of D4: the guard kept a USER from claiming
-        varic's namespace, and a template is varic vacating it. A name nothing has minted is
-        the user's to pick, whatever it starts with."""
+    def test_a_free_runner_prefixed_branch_is_accepted(self):
+        """A name nothing has minted is the user's to pick, whatever it starts with."""
         r = self._post(
             '/api/devtools/streams/', {'name': 'E', 'work_branch': 'runner/mine-by-hand'}
         )
@@ -114,69 +75,11 @@ class StreamTargetBranchTest(TestCase):
         self.assertTrue(r.json()['user_owned_branch'])
 
     def test_a_work_branch_git_would_reject_is_refused(self):
-        """D4 also closed three git rules this path always missed — each of them used to pass
-        here and then kill the run at `git worktree add`, after the claim, with nobody
-        watching and the model already paid for."""
+        """A name git rejects would fail at `git worktree add`, after the work started."""
         for bad in ('has space', 'feat.lock', 'trailing.', '-leading', 'a//b'):
             with self.subTest(branch=bad):
                 r = self._post('/api/devtools/streams/', {'name': 'E', 'work_branch': bad})
                 self.assertEqual(r.status_code, 422, r.content)
-
-    def _attached_stream(self, name='att', work='feat/mine'):
-        return self.RunSession.objects.create(
-            owner=self.user,
-            project=self.project,
-            name=name,
-            auto_close=False,
-            status=self.RunSession.Status.ACTIVE,
-            base_branch=work,
-            target_branch='',
-            user_owned_branch=True,
-        )
-
-    def test_claim_withholds_a_user_owned_lane_without_the_capability(self):
-        """The safety mechanism. A runner that doesn't advertise `user-branch` would run
-        `git worktree add -B <the user's branch>` and rewind it, so it gets 204 instead."""
-        stream = self._attached_stream()
-        DevToolsTicket.objects.create(
-            id='UB-1',
-            agent='',
-            type='feature',
-            status='queued',
-            prerequisites=[],
-            what_to_do='do',
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user,
-            project=self.project,
-            stream=stream,
-        )
-        r = self._runner_get('/api/devtools/runner/next-job-v2/')
-        self.assertEqual(r.status_code, 204, r.content)
-        r = self._runner_get('/api/devtools/runner/next-job-v2/?caps=user-branch')
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertTrue(r.json()['base_branch_is_user_owned'])
-        self.assertEqual(r.json()['base_branch'], 'feat/mine')
-
-    def test_a_varic_owned_lane_still_claims_without_the_capability(self):
-        """Withholding must be scoped: an old runner keeps serving everything else."""
-        stream = self._stream('normal')
-        DevToolsTicket.objects.create(
-            id='UB-2',
-            agent='',
-            type='feature',
-            status='queued',
-            prerequisites=[],
-            what_to_do='do',
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user,
-            project=self.project,
-            stream=stream,
-        )
-        r = self._runner_get('/api/devtools/runner/next-job-v2/')
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertFalse(r.json()['base_branch_is_user_owned'])
 
     # ── create + StreamOut fields ────────────────────────────────────────────────
     def test_create_persists_target_and_streamout(self):

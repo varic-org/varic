@@ -44,7 +44,7 @@ test('body continuation lines re-source too (per-line prefix)', () => {
 test('non-llm lines pass through by reference, prefix mid-line ignored', () => {
   const plain = { source: 'backend', stream: 'stdout', line: 'INFO ready', ts: 4 };
   assert.equal(resolveLlmSource(plain), plain);
-  const midline = { source: 'runner:3', stream: 'stdout', line: 'saw [llm] token', ts: 5 };
+  const midline = { source: 'box:3', stream: 'stdout', line: 'saw [llm] token', ts: 5 };
   assert.equal(resolveLlmSource(midline), midline);
 });
 

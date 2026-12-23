@@ -21,11 +21,13 @@ from django.utils import timezone
 
 from credentials_core import Verdict, stamps
 from devtools.crypto import encrypt
-from devtools.factories import builtin_harness, mkproject, workspace_for
+from devtools.factories import mkproject_at, workspace_for
 from devtools.models import Project
 
 BEFORE = [('agentbuilder', '0022_skill_workspace')]
 AFTER = [('agentbuilder', '0023_connection_workspace_only')]
+#: The devtools tables as they stand under BEFORE.
+TABLES = ('devtools', '0216_drop_lessons')
 
 
 @tag('desktop')
@@ -59,8 +61,8 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
         ws = workspace_for(self.user)
-        one = mkproject(name='One', owner=self.user)
-        two = mkproject(name='Two', owner=self.user)
+        one = mkproject_at(TABLES, name='One', owner=self.user)
+        two = mkproject_at(TABLES, name='Two', owner=self.user)
         old_github = self.row(project=one, age=3, public_config={'repo': 'acme/one'})
         new_github = self.row(project=two, age=1, public_config={'repo': 'acme/two'})
         live_t1 = self.row(project=one, integration='slack', age=5, public_config={'team_id': 'T1'})
@@ -71,9 +73,7 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         docs = self.row(project=one, integration='mcp', name='Docs')
         wiki = self.row(project=two, integration='mcp', name='Wiki')
         db = self.row(project=one, integration='database', name='prod-db')
-        nowhere = Project.objects.create(
-            name='Nowhere', owner=self.user, workspace=None, harness=builtin_harness('claude')
-        )
+        nowhere = mkproject_at(TABLES, name='Nowhere', owner=self.user, workspace_id=None)
         lost = self.row(project=nowhere, integration='mcp', name='Lost')
         own_ai = self.row(project=one, integration='anthropic')
 
@@ -97,7 +97,7 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
     def test_a_soft_deleted_projects_rows_are_purged_not_moved(self):
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
-        gone = mkproject(name='Gone', owner=self.user)
+        gone = mkproject_at(TABLES, name='Gone', owner=self.user)
         Project.objects.filter(pk=gone.pk).update(deleted_at=timezone.now())
         github = self.row(project=gone)
         docs = self.row(project=gone, integration='mcp', name='Docs')
@@ -109,8 +109,8 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
     def test_a_node_naming_a_removed_row_points_at_the_kept_one(self):
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
-        one = mkproject(name='One', owner=self.user)
-        two = mkproject(name='Two', owner=self.user)
+        one = mkproject_at(TABLES, name='One', owner=self.user)
+        two = mkproject_at(TABLES, name='Two', owner=self.user)
         old = self.row(project=one, age=5)
         new = self.row(project=two, age=1)
         db = self.row(project=one, integration='database', name='prod-db')
@@ -135,14 +135,17 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
 
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
-        one = mkproject(name='One', owner=self.user)
-        two = mkproject(name='Two', owner=self.user)
+        one = mkproject_at(TABLES, name='One', owner=self.user)
+        two = mkproject_at(TABLES, name='Two', owner=self.user)
         old = self.row(project=one, age=5)
         new = self.row(project=two, age=1)
         node = {'id': 'r', 'type': 'action', 'config': {'cfg': {'connection': str(old.pk)}}}
         runs = {
             status: WorkflowRun.objects.create(
-                owner=self.user, project=one, status=status, spec={'nodes': [node], 'edges': []}
+                owner=self.user,
+                project_id=one.pk,
+                status=status,
+                spec={'nodes': [node], 'edges': []},
             )
             for status in ('awaiting_approval', 'running', 'done')
         }
@@ -158,9 +161,9 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
     def test_one_github_row_per_workspace_whatever_the_tokens(self):
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
-        one = mkproject(name='One', owner=self.user)
-        two = mkproject(name='Two', owner=self.user)
-        three = mkproject(name='Three', owner=self.user)
+        one = mkproject_at(TABLES, name='One', owner=self.user)
+        two = mkproject_at(TABLES, name='Two', owner=self.user)
+        three = mkproject_at(TABLES, name='Three', owner=self.user)
 
         def github(project, token, age):
             row = self.row(project=project, age=age)

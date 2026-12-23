@@ -36,7 +36,7 @@ from ..factories import (
     mkproject,
     repos_listed,
 )
-from ..models import Project, RunnerToken
+from ..models import Project
 from .test_box_inproc import _git
 
 TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
@@ -93,12 +93,6 @@ class _Base(TestCase):
         body = self.client.get(f'/api/devtools/projects/{project.id}/credentials/').json()
         return {k: body[k] for k in NO}
 
-    def c4(self, project):
-        token, _ = RunnerToken.objects.get_or_create(project=project)
-        return self.client.get(
-            '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
-        )
-
     def refused(self, resp):
         self.assertEqual(resp.status_code, 409, resp.content)
         self.assertEqual(resp.json()['detail'], SENTENCE)
@@ -130,10 +124,6 @@ class _TeamNeverSpendsASubscription:
         self.assertFalse(api._spends_subscription(project))
         self.assertEqual(model_access.ModelCall(project).kind, model_access.NONE)
         self.assertFalse(subscription_llm.available(project, MODEL))
-        resp = self.c4(project)
-        body = resp.json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('api_key', None))
-        self.assertNotIn(TOKEN, resp.content.decode())
         switched = self.json(
             'patch', f'/api/devtools/projects/{project.id}/', {'model_access': 'api_key'}
         )
@@ -205,7 +195,7 @@ class OnTheDesktopAProjectThatRunsHereMayUseEither(_Base):
             self.assertEqual(resp.status_code, 200, resp.content)
             self.assertEqual(resp.json()['model_access'], named.get('model_access', 'subscription'))
 
-    def test_it_switches_stores_a_token_and_is_served_it(self):
+    def test_it_switches_stores_a_token_and_spends_it(self):
         here = self.project(here=True)
         self.assertEqual(self.status(here), YES)
         self.assertEqual(self.client.get(OPTIONS).json(), YES)
@@ -215,5 +205,3 @@ class OnTheDesktopAProjectThatRunsHereMayUseEither(_Base):
         self.assertTrue(api._spends_subscription(here))
         self.assertEqual(model_access.ModelCall(here).kind, model_access.SUBSCRIPTION)
         self.assertTrue(subscription_llm.available(here, MODEL))
-        body = self.c4(here).json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('subscription', TOKEN))

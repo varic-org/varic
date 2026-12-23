@@ -38,7 +38,6 @@ from . import (
     otel,
     probe,
     ref_clone,
-    runner_child,
     scan_unit,
     setup_unit,
     work,
@@ -54,15 +53,12 @@ PROBE_S = 24 * 60 * 60
 
 
 class Agent:
-    def __init__(self, cfg, client=None, runtime=None, channel=None, launcher=None, local=False):
+    def __init__(self, cfg, client=None, runtime=None, channel=None, local=False):
         self.cfg = cfg
         self.local = local
         self.client = client or Client(cfg)
         self.runtime = runtime
         self.channel = channel
-        self.supervisor = runner_child.Supervisor(
-            cfg, self.client, launcher or (None if local else runner_child.launcher_for(cfg))
-        )
         self._setups: dict = {}
         self._agents: set = set()
         self._scans: set = set()
@@ -80,7 +76,6 @@ class Agent:
             'disk_free_gb': config.free_gb(self.cfg.workspace_root),
             'workspace_root': self.cfg.workspace_root,
             'last_error': '',
-            'runner_version': config.runner_version(),
             'host_protocol': 2,
             'public_ip': self.cfg.public_ip,
             'allow_digest': self.cfg.reach.digest,
@@ -103,12 +98,10 @@ class Agent:
     def in_flight(self) -> int:
         self._setups = {t: w for t, w in self._setups.items() if t.is_alive()}
         working = [w for w in self._setups.values() if not setup_unit.resting(w)]
-        return len(working) + self.supervisor.busy
+        return len(working)
 
     def tick(self) -> bool:
         if not self.settings.get('enabled', True):
-            if self.supervisor.busy:
-                self.supervisor.stop_all()
             log.info(
                 'This worker is switched off in varic (Settings -> Workers), so it is not '
                 'claiming work. Nothing is wrong with the worker.'
@@ -157,9 +150,6 @@ class Agent:
             claimed['project_id'],
             claimed.get('github_repo') or '?',
         )
-        if claimed['kind'] in runner_child.PROCESS_KINDS:
-            self.supervisor.spawn(claimed)
-            return True
         if claimed['kind'] in check_unit.KINDS:
             threading.Thread(target=self._run_check, args=(claimed,), daemon=True).start()
             return True
@@ -184,7 +174,7 @@ class Agent:
             elif self.local:
                 work.run_unit(self.cfg, self.client, claimed, runtime=None, local=True)
             elif claimed['kind'] in ref_clone.KINDS:
-                ref_clone.run(self.cfg, self.client, claimed, self.supervisor.launcher)
+                ref_clone.run(self.cfg, self.client, claimed)
             else:
                 work.run_unit(
                     self.cfg,
@@ -203,10 +193,6 @@ class Agent:
             check_unit.run(self.cfg, self.client, claimed)
         except Exception:
             log.exception('check %s ended badly', claimed['work_id'])
-
-    def _refused(self, exc: Refused) -> None:
-        if exc.status in (401, 403):
-            self.supervisor.stop_all()
 
     def run(self) -> int:
         self.runtime = self.runtime or container.detect()
@@ -237,7 +223,6 @@ class Agent:
                 'runtime. The systemd unit is what protects the worker; do not remove its '
                 'MemoryMax/CPUQuota/TasksMax.'
             )
-        self.supervisor.adopt()
         log.info('sweeping %s leftovers from a previous run', work.sweep(self.cfg, self.runtime))
         setup_unit.gc_store(self.cfg, 'cage')
         self.channel = self.channel or Channel(self.cfg, self.client)
@@ -255,21 +240,19 @@ class Agent:
             if now >= next_observed:
                 try:
                     self.report(isolation=fresh)
-                except Refused as exc:
-                    self._refused(exc)
+                except Refused:
+                    pass
                 fresh = None
                 next_observed = time.monotonic() + self._observed_s
             try:
-                self.supervisor.poll()
                 busy = self.tick()
-            except Refused as exc:
-                self._refused(exc)
+            except Refused:
                 busy = False
             except Exception:
                 log.exception('poll failed')
                 busy = False
             if not busy:
-                time.sleep(min(self._poll_s, runner_child.BEAT_S))
+                time.sleep(self._poll_s)
         self.channel.stop()
         return 0
 
@@ -335,7 +318,7 @@ def cli(argv=None) -> int:
     agent = Agent(cfg)
 
     def stop(_signum, _frame):
-        log.info('stopping after the current setup; runner children keep going')
+        log.info('stopping after the current setup')
         agent.stopping = True
 
     signal.signal(signal.SIGTERM, stop)

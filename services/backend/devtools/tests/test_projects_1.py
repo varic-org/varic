@@ -3,16 +3,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from ..factories import attach_box, mkproject
-from ..models import (
-    DevToolsConversation,
-    DevToolsTicket,
-    HostWork,
-    Project,
-    ProjectCredential,
-    Run,
-    RunJob,
-    RunnerToken,
-)
+from ..models import DevToolsConversation, HostWork, Project, ProjectCredential
 
 
 class DeleteProjectTest(TestCase):
@@ -37,38 +28,11 @@ class DeleteProjectTest(TestCase):
         )
 
         # Create related records for project_a to test cascade deletion
-        self.ticket = DevToolsTicket.objects.create(
-            id='GE-001',
-            agent='',
-            type='feature',
-            status='ready',
-            prerequisites=[],
-            what_to_do='Test task',
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user_a,
-            project=self.project_a,
-        )
-
         self.conv = DevToolsConversation.objects.create(
             title='Test Conversation',
             model='claude-haiku-5-5',
             owner=self.user_a,
             project=self.project_a,
-        )
-
-        self.run = Run.objects.create(
-            owner=self.user_a,
-            project=self.project_a,
-            status='done',
-        )
-
-        self.run_job = RunJob.objects.create(
-            run=self.run,
-            ticket=self.ticket,
-            owner=self.user_a,
-            project=self.project_a,
-            status='done',
         )
 
     def test_delete_project_returns_204_on_success(self):
@@ -108,28 +72,6 @@ class DeleteProjectTest(TestCase):
         # Verify project is NOT deleted
         self.assertTrue(Project.objects.filter(id=self.project_a.id).exists())
 
-    def test_delete_project_cascades_to_tickets(self):
-        """A deleted project's tickets are out of reach at once (the rows go with the later purge)."""
-        self.client.force_login(self.user_a)
-
-        # Verify ticket exists before delete
-        self.assertTrue(DevToolsTicket.objects.filter(id=self.ticket.id).exists())
-
-        response = self.client.delete(f'/api/devtools/projects/{self.project_a.id}/')
-        self.assertEqual(response.status_code, 204)
-
-        self.assertEqual(
-            self.client.get(f'/api/devtools/projects/{self.project_a.id}/tickets/').status_code, 404
-        )
-        self.assertEqual(
-            self.client.patch(
-                f'/api/devtools/projects/{self.project_a.id}/tickets/{self.ticket.id}/',
-                data={'title': 'x'},
-                content_type='application/json',
-            ).status_code,
-            404,
-        )
-
     def test_delete_project_cascades_to_conversations(self):
         """A deleted project's conversations are out of reach at once."""
         self.client.force_login(self.user_a)
@@ -145,21 +87,6 @@ class DeleteProjectTest(TestCase):
                 f'/api/devtools/projects/{self.project_a.id}/conversations/'
             ).status_code,
             404,
-        )
-
-    def test_delete_project_cascades_to_runs_and_jobs(self):
-        """A deleted project's runs are out of reach at once."""
-        self.client.force_login(self.user_a)
-
-        # Verify run and job exist before delete
-        self.assertTrue(Run.objects.filter(id=self.run.id).exists())
-        self.assertTrue(RunJob.objects.filter(id=self.run_job.id).exists())
-
-        response = self.client.delete(f'/api/devtools/projects/{self.project_a.id}/')
-        self.assertEqual(response.status_code, 204)
-
-        self.assertEqual(
-            self.client.get(f'/api/devtools/projects/{self.project_a.id}/runs/').status_code, 404
         )
 
     def test_project_patch_schema_has_optional_fields(self):
@@ -196,19 +123,17 @@ class ProjectSoftDeleteTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_superuser('sd_user', 'sd@test.com', 'pw')
         self.project = mkproject(name='doomed', github_repo='o/r', owner=self.user)
-        self.RunnerToken = RunnerToken
-        self.token = RunnerToken.objects.create(project=self.project).token
         self.client.force_login(self.user)
 
     def _delete(self):
         return self.client.delete(f'/api/devtools/projects/{self.project.id}/')
 
     def _unit(self, state=HostWork.State.RUNNING):
-        host = self.project.box or attach_box(self.project, work_kinds=['setup', 'tickets'])
+        host = self.project.box or attach_box(self.project)
         return HostWork.objects.create(
             project=self.project,
             workspace_id=self.project.workspace_id,
-            kind=HostWork.Kind.TICKETS,
+            kind=HostWork.Kind.SETUP,
             state=state,
             host=host,
             claimed_at=timezone.now(),
@@ -246,49 +171,19 @@ class ProjectSoftDeleteTest(TestCase):
         self.assertEqual(r.status_code, 404, r.content)
         self.assertEqual(self._delete().status_code, 404, 'a second delete must not find it')
 
-    def test_a_deleted_project_is_handed_no_more_work(self):
-        """The runner token stays valid on purpose until the unit is down, so 'the token works'
-        must not be readable as 'this project should get work'."""
-        DevToolsTicket.objects.create(
-            id='SD-1',
-            agent='',
-            type='feature',
-            status='queued',
-            prerequisites=[],
-            what_to_do='do',
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user,
-            project=self.project,
-        )
-        r = self.client.get(
-            '/api/devtools/runner/next-job-v2/?caps=user-branch',
-            HTTP_AUTHORIZATION=f'Bearer {self.token}',
-        )
-        self.assertEqual(r.status_code, 200, 'precondition: claimable before the delete')
-        self._delete()
-        DevToolsTicket.objects.filter(id='SD-1').update(status='queued')
-        r = self.client.get(
-            '/api/devtools/runner/next-job-v2/?caps=user-branch',
-            HTTP_AUTHORIZATION=f'Bearer {self.token}',
-        )
-        self.assertEqual(r.status_code, 204, 'a deleted project must claim nothing')
-
     def test_purge_keeps_secrets_while_a_unit_runs_and_revokes_them_once_it_ends(self):
-        """A 30-day recovery window must not mean a 30-day-old live GitHub token — but a runner
-        still mid-ticket must not start failing its credential fetch either."""
+        """A 30-day recovery window must not mean a 30-day-old live GitHub token — but a unit
+        still running must not start failing its credential fetch either."""
         from devtools.tasks import purge_deleted_projects
 
         ProjectCredential.objects.create(project=self.project)
         unit = self._unit()
         self._delete()
         purge_deleted_projects()
-        self.assertTrue(self.RunnerToken.objects.filter(project=self.project).exists())
         self.assertTrue(ProjectCredential.objects.filter(project=self.project).exists())
 
         self._unit_ends(unit)
         purge_deleted_projects()
-        self.assertFalse(self.RunnerToken.objects.filter(project=self.project).exists())
         self.assertFalse(ProjectCredential.objects.filter(project=self.project).exists())
         self.assertTrue(
             Project.objects.filter(id=self.project.id).exists(),
@@ -298,15 +193,14 @@ class ProjectSoftDeleteTest(TestCase):
     def test_purge_revokes_at_once_when_no_unit_ever_ran(self):
         from devtools.tasks import purge_deleted_projects
 
+        ProjectCredential.objects.create(project=self.project)
         self._delete()
         purge_deleted_projects()
-        self.assertFalse(self.RunnerToken.objects.filter(project=self.project).exists())
+        self.assertFalse(ProjectCredential.objects.filter(project=self.project).exists())
 
     def test_purge_revokes_integration_connections_too(self):
-        """Connections were the one secret store stage 1 forgot — a Slack bot token, a
-        GitHub token and database passwords all sat live in `Connection.secret_config`
-        for the whole 30-day window, which is exactly what this stage exists to prevent.
-        Revoking here also releases the Slack workspace binding the row was squatting."""
+        """A connection holds secrets too (a Slack bot token, a GitHub token, database
+        passwords). Revoking it also releases the Slack workspace binding the row holds."""
         from agentbuilder.models import Connection
         from devtools.tasks import purge_deleted_projects
 
@@ -340,10 +234,6 @@ class ProjectSoftDeleteTest(TestCase):
         self.assertEqual(out['purged'], 0)
         self.assertEqual(out['blocked'], 1)
         self.assertTrue(Project.objects.filter(id=self.project.id).exists())
-        self.assertTrue(
-            self.RunnerToken.objects.filter(project=self.project).exists(),
-            'the running unit keeps its token',
-        )
 
     def test_purge_hard_deletes_once_the_grace_period_passes_and_nothing_runs(self):
         from devtools.tasks import purge_deleted_projects

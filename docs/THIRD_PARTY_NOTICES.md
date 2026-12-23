@@ -18,8 +18,7 @@ in the same change.
 
 | Our file | qm source | What was copied |
 |---|---|---|
-| `services/runner/main.py` (`CLAUDE_ENV_PASSTHROUGH`) | `src/harness/claude-harness.ts` (`CLAUDE_ENV_PASSTHROUGH`) | The jailed-child env allowlist, near-verbatim |
-| `services/runner/runtime/codex.py` (`CODEX_ENV_PASSTHROUGH`, `prepare_codex_home`, `_NON_RETRYABLE`) | `src/harness/codex-harness.ts` | The env allowlist, the `auth.json` apikey recipe (0600), and the non-retryable failure regex seed |
+| `services/llm_core/harnesses/codex/env.py` (`CODEX_ENV_PASSTHROUGH`, `prepare_codex_home`, `_NON_RETRYABLE`) | `src/harness/codex-harness.ts` | The env allowlist, the `auth.json` apikey recipe (0600), and the non-retryable failure regex seed |
 
 Interface **ports** (source comments in-module, no entry owed, listed for completeness):
 `services/runner/runtime/__init__.py` (harness.ts profile/registry shape),

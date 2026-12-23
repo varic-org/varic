@@ -3,28 +3,25 @@
 `orchestrator/tests/test_branch_naming_templates.py` pins the RENDERER and that both copies
 agree. This file pins the wiring on the backend: that the settings round-trip through the
 PATCH, that a refusal names its field, that a stream created after the template is set is
-named by it, that an already-minted name is never rewritten, that the claim carries the
-rendered PR title, and that the preview endpoint answers.
+named by it, that an already-minted name is never rewritten, and that the preview endpoint
+answers.
 
 The local twin is `orchestrator/tests/test_naming_settings.py` — the two must stay in step,
 because a plane that accepts what the other refuses is the divergence D4 exists to prevent.
 """
 
-from unittest.mock import patch
-
 from django.contrib.auth.models import User
-from django.test import TestCase, tag
+from django.test import TestCase
 
-from ..factories import attach_box, mkproject
+from ..factories import mkproject
 from ..harness.no_chat import without_chat
-from ..models import DevToolsTicket, Run, RunnerToken, RunSession
+from ..models import RunSession
 
 
 class NamingSettingsTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_superuser('nm_user', 'nm@test.com', 'pw')
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
-        self.token = RunnerToken.objects.create(project=self.project).token
         self.client.force_login(self.user)
         without_chat(self)
 
@@ -46,23 +43,6 @@ class NamingSettingsTest(TestCase):
             data={'name': name, **extra},
             content_type='application/json',
         )
-
-    def _ticket(self, tid, what_to_do):
-        return DevToolsTicket.objects.create(
-            id=tid,
-            agent='a',
-            type='feature',
-            status='queued',
-            prerequisites=[],
-            what_to_do=what_to_do,
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user,
-            project=self.project,
-        )
-
-    def _claim(self, path='/api/devtools/runner/next-job-v2/'):
-        return self.client.get(path, HTTP_AUTHORIZATION=f'Bearer {self.token}')
 
     # ── the setting itself ────────────────────────────────────────────────────
     def test_the_templates_round_trip_through_the_patch(self):
@@ -113,78 +93,19 @@ class NamingSettingsTest(TestCase):
         body = self._create_stream('Checkout redesign').json()
         self.assertEqual(body['base_branch'], f'ENG/checkout-redesign-s{body["id"]}')
 
-    def test_an_empty_template_mints_exactly_what_it_did_before(self):
-        """The safety story for every project that never opens the pane."""
+    def test_an_empty_template_mints_the_default_name(self):
+        """The default name, for every project that never opens the pane."""
         body = self._create_stream('Checkout redesign').json()
         self.assertEqual(body['base_branch'], f'runner/feat/checkout-redesign-s{body["id"]}')
 
     def test_an_already_minted_branch_is_never_rewritten(self):
-        """R224 — the property most likely to be broken by a well-meaning refactor. Every mint
-        site is guarded on the branch being unset and Phase 1 made every consumer read the
-        stored value, so editing the template affects the NEXT stream and nothing else."""
+        """R224: every mint site is guarded on the branch being unset and every consumer
+        reads the stored value, so editing the template affects the NEXT stream only."""
         before = self._create_stream('Checkout redesign').json()
         self._patch(branch_template='ENG/{slug}-{id}')
         stream = RunSession.objects.get(id=before['id'])
         self.assertEqual(stream.base_branch, before['base_branch'])
         self.assertTrue(stream.base_branch.startswith('runner/'))
-
-    def test_the_claim_mints_the_general_lane_with_the_template(self):
-        """The General lane has no human present at mint — it is one of the seven sites that
-        can never be shown a refusal, which is why validation lives at save time."""
-        self._patch(branch_template='ENG/{slug}-{id}')
-        self._ticket('GE-NM1', 'Checkout redesign')
-        resp = self._claim()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        session = Run.objects.get(id=resp.json()['run_id']).session
-        self.assertEqual(session.base_branch, f'ENG/checkout-redesign-r{session.id}')
-        self.assertEqual(resp.json()['base_branch'], session.base_branch)
-
-    @tag('desktop')
-    @patch('devtools.api._credentials_valid', return_value=True)
-    def test_a_general_ticket_on_this_computer_is_not_handed_a_run_branch(self, _gate):
-        """R24: with no base branch on the claim the runner names the branch itself,
-        `feat|fix/<slug>-j<job id>`. A workstream ticket still runs on the workstream's."""
-        attach_box(self.project, this_computer=True)
-        self._ticket('GE-NM2', 'Checkout redesign')
-        resp = self._claim()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertIsNone(resp.json()['base_branch'])
-        self.assertEqual(Run.objects.get(id=resp.json()['run_id']).session.base_branch, '')
-        stream = self._create_stream('Math ops').json()
-        DevToolsTicket.objects.filter(id='GE-NM2').update(status='done')
-        self._ticket('ST-NM2', 'Add subtract')
-        DevToolsTicket.objects.filter(id='ST-NM2').update(stream_id=stream['id'])
-        resp = self._claim()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['base_branch'], f'runner/feat/math-ops-s{stream["id"]}')
-
-    # ── the claim ─────────────────────────────────────────────────────────────
-    def test_the_claim_carries_the_rendered_pr_title(self):
-        """D5: a finished STRING crosses the runner seam, never a template — the runner has
-        neither the variables nor any business learning a template language."""
-        self._patch(pr_title_template='{type}: {title}')
-        self._ticket('GE-NM2', 'Checkout redesign')
-        self.assertEqual(self._claim().json()['pr_title'], 'feat: Checkout redesign')
-
-    def test_the_claim_carries_no_pr_title_when_no_template_is_set(self):
-        self._ticket('GE-NM3', 'Checkout redesign')
-        self.assertEqual(self._claim().json()['pr_title'], '')
-
-    def test_the_v1_claim_carries_it_too(self):
-        """The production runner defaults to v2, but v1 is still served and both compose the
-        same PR — a title on one and not the other is the same run named two ways."""
-        self._patch(pr_title_template='{type}: {title}')
-        self._ticket('GE-NM4', 'Checkout redesign')
-        resp = self._claim('/api/devtools/runner/next-job/')
-        self.assertEqual(resp.json()['pr_title'], 'feat: Checkout redesign')
-
-    def test_the_contract_version_does_not_bump_for_pr_title(self):
-        """`pr_title` is additive and safe to ignore, so the CLOUD counter stays put — the
-        ticket_titles precedent. The SHELL trio is what moves, because the desktop's bundled
-        orchestrator has to be able to serve it. api.py's own comment forbids forcing the two
-        integers equal."""
-        self._ticket('GE-NM5', 'Checkout redesign')
-        self.assertEqual(self._claim().json()['contract_version'], 3)
 
     # ── the preview ───────────────────────────────────────────────────────────
     def test_the_preview_endpoint_renders_both_fields(self):

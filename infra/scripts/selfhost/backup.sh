@@ -1,12 +1,11 @@
 # shellcheck shell=bash
 # varic backup / restore-backup: everything needed to rebuild this server (R449) in one owner-only archive,
-#   $VARIC_BACKUP_DIR/<UTC ts>.tar.gz = db.sql (pg_dump) + volumes.tar.gz (job logs, chat attachments,
-#   extension crops) + env.prod (holds CREDENTIAL_ENCRYPTION_KEY: without it every stored
+#   $VARIC_BACKUP_DIR/<UTC ts>.tar.gz = db.sql (pg_dump) + volumes.tar.gz (chat attachments, extension crops) + env.prod (holds CREDENTIAL_ENCRYPTION_KEY: without it every stored
 #   credential is unreadable) + COMMIT (the release's VERSION). The newest KEEP are kept.
 # Sourced by infra/selfhost/varic (and migrate_clone.sh, for a checkout's last backup); uses lib.sh.
 
 KEEP=7
-VOLUMES=(joblogs chat_attachments extension_assets)
+VOLUMES=(chat_attachments extension_assets)
 
 # Refuse before writing: a backup that fills the disk takes postgres down with it. The staged
 # copy plus the archive is at most 2x the data (compression only shrinks it), +1 GB headroom.

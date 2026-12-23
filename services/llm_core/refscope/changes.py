@@ -2,8 +2,8 @@
 
 LOCAL ONLY (the cloud half of these routes proxies to varic.ai, which answers from the
 GitHub compare API). In desktop/local mode a stream's work branch usually exists on the
-user's disk and NOWHERE else: the runner pushes only when it has GitHub credentials
-(services/runner/main.py:5566-5584) and a local project typically has none. So there is no
+user's disk and NOWHERE else: a push needs GitHub credentials and a local project
+typically has none. So there is no
 remote to consult and no compare page to link to — `compare_url` is always '' here, because
 a github.com/compare URL for a branch GitHub has never seen is a 404 with extra steps.
 
@@ -92,11 +92,9 @@ def _blank(state: str, detail: str, **over) -> dict:
 def _resolve_ref(repo: str, name: str) -> tuple:
     """A branch name → `(ref, sha)` that actually exists in this clone, or `('', '')`.
 
-    Mirror of the runner's `_resolve_default_target` (main.py:3469-3478) with ONE deliberate
-    departure: no `git fetch`. That runs inside a job and may spend network time; this is a
-    GET on the UI's critical path, and a local project frequently has no remote to fetch from
-    at all. Local heads win first — exactly as `_resolve_default_target` does on its
-    LOCAL_REPO path — and `origin/<name>` is the fallback for a clone that tracks a remote.
+    No `git fetch`: it may spend network time, this is a GET on the UI's critical path, and
+    a local project frequently has no remote to fetch from at all. Local heads win first,
+    and `origin/<name>` is the fallback for a clone that tracks a remote.
     """
     if not name:
         return '', ''

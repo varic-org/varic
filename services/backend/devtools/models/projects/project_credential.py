@@ -18,8 +18,7 @@ class ProjectCredential(ModelSecrets):
     onto the connection that acts — because a gate reading "is set" off one record and "was
     validated" off another is the two-store defect wearing a different hat.
 
-    Secrets are Fernet-encrypted (see devtools.crypto) — NEVER plaintext (do not copy the
-    RunnerToken pattern). ``github_repo`` is intentionally NOT duplicated here;
+    Secrets are Fernet-encrypted (see devtools.crypto) — NEVER plaintext. ``github_repo`` is intentionally NOT duplicated here;
     Project.github_repo is the single source of truth.
     """
 

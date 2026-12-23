@@ -62,7 +62,7 @@ class _Folder(TestCase):
         _git(repo, 'add', '-A')
         _git(repo, 'commit', '-q', '-m', 'first')
 
-        # The workstream's branch, as the runner leaves it: commits on a branch the folder
+        # The workstream's branch, as its work leaves it: commits on a branch the folder
         # is NOT checked out on.
         _git(repo, 'checkout', '-q', '-b', WORK)
         (repo / 'app' / 'pricing.py').write_text('PRICE = 1\nTAX = 5\nFEE = 3\nTIP = 4\n')
@@ -91,7 +91,6 @@ class _Folder(TestCase):
             owner=self.user,
             project=self.project,
             name='S',
-            auto_close=False,
             status=RunSession.Status.ACTIVE,
             base_branch=WORK,
         )

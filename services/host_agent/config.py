@@ -15,9 +15,6 @@ ROOT_ENV = 'VARIC_WORKSPACE_ROOT'
 MIN_FREE_ENV = 'VARIC_HOST_MIN_FREE_GB'
 IMAGE_ENV = 'VARIC_HOST_IMAGE'
 KINDS_ENV = 'VARIC_HOST_WORK_KINDS'
-LAUNCHER_ENV = 'VARIC_BOX_LAUNCHER'
-RUNNER_CMD_ENV = 'VARIC_BOX_RUNNER_CMD'
-RUNNER_STATE_ENV = 'VARIC_BOX_RUNNER_STATE'
 ALLOW_HOST_AGENTS_ENV = 'VARIC_ALLOW_HOST_AGENTS'
 #: The runtime store (plan R743): box /var/lib/varic-host/runtimes (install_host_agent.sh),
 #: Mac ~/Library/Application Support/varic-runtimes (children.js). Empty: no pre-step.
@@ -49,9 +46,6 @@ class Config:
     min_free_gb: int = DEFAULT_MIN_FREE_GB
     image: str = ''
     kinds: tuple = ('setup',)
-    launcher: str = 'systemd'
-    runner_cmd: str = 'varic-runner'
-    runner_state: str = '/var/lib/varic-host/runners'
     allow_host_agents: bool = False
     runtime_store: str = ''
     mise_bin: str = ''
@@ -93,10 +87,6 @@ def from_env(env=None) -> Config:
         min_free_gb=int(env.get(MIN_FREE_ENV) or DEFAULT_MIN_FREE_GB),
         image=(env.get(IMAGE_ENV) or '').strip(),
         kinds=kinds or ('setup',),
-        launcher=(env.get(LAUNCHER_ENV) or '').strip()
-        or ('systemd' if os.path.isdir('/run/systemd/system') else 'subprocess'),
-        runner_cmd=(env.get(RUNNER_CMD_ENV) or 'varic-runner').strip(),
-        runner_state=(env.get(RUNNER_STATE_ENV) or '/var/lib/varic-host/runners').strip(),
         allow_host_agents=(env.get(ALLOW_HOST_AGENTS_ENV) or '').strip() == '1',
         runtime_store=(env.get(RUNTIME_STORE_ENV) or '').strip(),
         mise_bin=(env.get(MISE_BIN_ENV) or '').strip(),
@@ -129,10 +119,6 @@ def _installed(name: str, path: str) -> str:
     except OSError:
         pass
     return ''
-
-
-def runner_version(path: str = VERSIONS_FILE) -> str:
-    return _installed('runner', path)
 
 
 #: The repo's VERSION two levels above this package: a checkout's root, and the packaged

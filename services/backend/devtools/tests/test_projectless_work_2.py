@@ -82,7 +82,7 @@ class ProjectlessWorkTests(TestCase):
         job = AgentTrigger.objects.create(agent=self.agent, kind='schedule',
                                           config={'check': reviewed(self.agent, 'gh pr checks 7')})  # fmt: skip
         agents_jobs._ask_box(job)
-        work = host_work.claim(self.box, ['check'], protocol=2, caps=['projectless'])
+        work = host_work.claim(self.box, ['check'], caps=['projectless'])
         self.assertEqual(work.kind, HostWork.Kind.CHECK)
         with mock.patch('devtools.credresolve.github_token_for', return_value='ghp_ws') as gh:
             got = self.client.get(f'/api/devtools/host/work/{work.pk}/credential/',
@@ -101,7 +101,7 @@ class ProjectlessWorkTests(TestCase):
         job = AgentTrigger.objects.create(agent=self.agent, kind='schedule',
                                           config={'check': reviewed(self.agent, 'gh repo list')})  # fmt: skip
         agents_jobs._ask_box(job)
-        work = host_work.claim(self.box, ['check'], protocol=2, caps=['projectless'])
+        work = host_work.claim(self.box, ['check'], caps=['projectless'])
         with mock.patch('devtools.credresolve.github_token_for', return_value='ghp_ws'):
             got = self.client.get(f'/api/devtools/host/work/{work.pk}/credential/',
                                   HTTP_AUTHORIZATION=f'Bearer {self.bearer}')  # fmt: skip

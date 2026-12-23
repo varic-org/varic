@@ -95,7 +95,7 @@ class GitTokenTest(unittest.TestCase):
         _git(root, 'init', '-q')
         _git(root, 'remote', 'add', 'origin', f'https://x-access-token:{TOKEN}@github.com/o/a')
         self.argvs.clear()
-        payload = ref_clone.run(self.cfg, client, self.unit('clone', ref='main'), None)
+        payload = ref_clone.run(self.cfg, client, self.unit('clone', ref='main'))
         self.assertTrue(payload['ok'], payload)
         self.assertTokenNowhere()
 

@@ -27,10 +27,10 @@ from credentials_core import (
     unasked,
 )
 
+from ..boxes import ADMIN_ROLES
 from ..credresolve import token_for, write_secret
 from ..credresolve.store import preferred_rows
 from ..models import Project, Workspace, WorkspaceMembership
-from ..runner_tokens import ADMIN_ROLES
 from . import HOSTS, HostRefused, HostUnreached
 
 #: Seconds the host gets while a person waits.

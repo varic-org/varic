@@ -1,12 +1,12 @@
 import { memo } from 'react'
 import { Flex, Text, Code } from '@varic/ui'
-import { runnerLabel } from './StatusStrip'
+import { sourceLabel } from './StatusStrip'
 
-// Cycle of *.solid hues used to color-code runner tags by id hash. accent is
+// Cycle of *.solid hues used to color-code source tags by name hash. accent is
 // reserved for the backend, info for the llm transparency log; system uses
 // fg.muted. These are semantic scale tokens (no raw hex). Picked for contrast on
 // the dark terminal surface.
-const RUNNER_HUES = [
+const SOURCE_HUES = [
   'success.solid',
   'warning.solid',
   'type.frontend.solid',
@@ -18,10 +18,10 @@ function hueForSource(source: string): string {
   if (source === 'backend') return 'accent.solid'
   if (source === 'llm') return 'info.solid'
   if (source === 'system') return 'fg.muted'
-  // runner:<id> — hash the id portion to a stable hue.
+  // Any other source: hash its name to a stable hue.
   let h = 0
   for (let i = 0; i < source.length; i++) h = (h * 31 + source.charCodeAt(i)) >>> 0
-  return RUNNER_HUES[h % RUNNER_HUES.length]
+  return SOURCE_HUES[h % SOURCE_HUES.length]
 }
 
 function fmtTime(ts?: number): string {
@@ -70,7 +70,7 @@ export function isDimmedBodyLine(line: string): boolean {
 // One terminal line. Error level is NOT color-only: it gets a danger left border,
 // a leading '!' marker, AND danger-colored text. Other levels keep a transparent
 // 2px border so rows don't shift horizontally relative to error rows.
-export const LogRow = memo(function LogRow({ entry, fg, names }: { entry: RenderEntry; fg: string; names?: Record<string, string> }) {
+export const LogRow = memo(function LogRow({ entry, fg }: { entry: RenderEntry; fg: string }) {
   const dimmed = isDimmedBodyLine(entry.line)
   const level = dimmed ? 'normal' : levelForLine(entry.line, entry.stream)
   const isErr = level === 'error'
@@ -87,7 +87,7 @@ export const LogRow = memo(function LogRow({ entry, fg, names }: { entry: Render
         {fmtTime(entry.ts)}
       </Text>
       <Text as="span" w="110px" flexShrink={0} color={hueForSource(entry.source)} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={entry.source}>
-        {runnerLabel(entry.source, names)}
+        {sourceLabel(entry.source)}
       </Text>
       <Code flex="1" minW="0" bg="transparent" color={color} whiteSpace="pre-wrap" css={{ wordBreak: 'break-word' }}>
         {isErr ? '! ' : ''}{entry.line}

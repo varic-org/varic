@@ -43,36 +43,15 @@ logger = logging.getLogger('varic.devtools')
 # a worker that died, and is reclaimed rather than parking the build forever.
 ENQUEUE_LEASE = timedelta(minutes=5)
 
-# How stale a project's runner check-in may be before it reads as gone. Liveness is RunnerToken.last_seen_at, stamped by
-# RunnerTokenAuth with 5-minute coarsening — so 10 minutes means "missed two polls",
-# not "one coarsened write behind".
-RUNNER_OFFLINE_AFTER = timedelta(minutes=10)
-
 
 def _reject(status: int, message: str):
     raise HttpError(status, message)
 
 
 def _assert_extension_run_allowed(project) -> None:
-    """The early rejects (memo §2.2). A twenty-minute agent run that ends with "no GitHub
-    credential" is the worst available failure shape, and services/runner/main.py already
-    demonstrates the correct instinct by hard-failing a creds-less cloud run rather than
-    proceeding. These cost a millisecond at accept time.
-
-    NOT `api._assert_run_allowed`: that gate is behind CREDENTIAL_RUN_GATE_ENFORCED,
-    which is off by default so local dev and CI can run without an encryption key. A
-    build submitted from a browser has no second chance to be told why nothing happened,
-    so the credential check here is unconditional and checks only the one thing that is
-    always required (a GitHub token) rather than the harness-provider matrix.
-
-    The execution-mode reject is GONE (D-A1's pre-authorized reversal, 2026-08-29). It
-    existed because a build accepted for a local project would strand — nothing on that
-    plane would ever move it. The 24h extension reaper (`tasks_extension`) now owns the
-    unclaimed case, and the local project's own varic-runner claims the envelope through
-    the ordinary claim endpoints, so a local build is accepted like a cloud one. The
-    credential 403 stays: a creds-less local run never pushes (runner/main.py hard-fails
-    it), so accepting one would promise a PR that cannot exist.
-    """
+    """The early rejects, at accept time: a build with no GitHub credential cannot open a
+    pull request, so it is refused before any model runs. Unconditional, and checks only the
+    one thing every build needs."""
     # PRESENCE is the question here, and `has_github` is the presence question — it never
     # hands this endpoint a plaintext token, and it cannot raise on a box with no encryption
     # key (the resolver reads an unreadable secret as absent). That is the same intent the
@@ -353,8 +332,7 @@ def _enqueue_once(build) -> None:
             if row.status != ExtensionBuild.Status.ACCEPTED:
                 return  # already picked up by whoever reclaimed the lease
             # ON_COMMIT, never inline: the task looks the build up by id and would race
-            # this transaction's INSERT. The same idiom api_runner_jobs.py uses for the
-            # workflow resume, and for the same reason.
+            # this transaction's INSERT.
             logger.info(
                 'extension build %s accepted for project %s (%d route(s))',
                 row.build_id,

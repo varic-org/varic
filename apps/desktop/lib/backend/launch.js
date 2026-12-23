@@ -87,7 +87,7 @@ function serverEnv({ env, servicesDir, dataDir, pycacheDir, port, installSecret,
     VARIC_SHELL_VERSION: String(shellVersion || ''),
     // The hosted server's shared voice/feedback token (lib/buildconfig.js): sent as
     // X-Voice-Token with forwarded feedback, and popped from the environment at boot. The
-    // server alone gets it — never a runner, never the box agent, never a log line. It is the
+    // server alone gets it — never the box agent, never a log line. It is the
     // build's default server's token: on any other server it is not passed at all, and the
     // server checks the same again before it forwards (settings_desktop.py).
     ...(voiceToken && apiUrl && hostedOrigin(apiUrl) === voiceTokenOrigin ? { VOICE_TOKEN: voiceToken, VOICE_TOKEN_ORIGIN: voiceTokenOrigin } : {}),
@@ -97,8 +97,8 @@ function serverEnv({ env, servicesDir, dataDir, pycacheDir, port, installSecret,
   };
 }
 
-// The PATH of everything that may start `claude` — the server (a chat turn), the box agent
-// and the runners: the bundled CLI first, so one CLI serves all three.
+// The PATH of everything that may start `claude` — the server (a chat turn) and the box
+// agent: the bundled CLI first, so one CLI serves both.
 function cliPath(ctx, existingPath) {
   return childPath({ existingPath, claudeBinDir: hostenv.claudeBinDir(ctx.packaged), userPathDeps: hostenv.userPathDeps(ctx.packaged) });
 }

@@ -300,8 +300,7 @@ class SubscriptionToken(str):
 #: in its subprocess transport), so a variable cannot be left out -- only overridden. Every
 #: other variable is therefore handed over EMPTY: an inherited Claude login or session
 #: (`ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, a `VARIC_*` secret) reaches the CLI as
-#: nothing, and the key in the slot is the only credential it has. Shape of the runner's
-#: `CLAUDE_ENV_PASSTHROUGH`.
+#: nothing, and the key in the slot is the only credential it has.
 _API_KEY_PASSTHROUGH = frozenset(
     {
         'PATH',

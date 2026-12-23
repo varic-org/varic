@@ -19,7 +19,7 @@ async function checkSurface(check) {
   const sealing = main.handle.filter((channel) => /^(set-project-(key|provider-key|app-env|endpoint)|seal-|dispose-|persist-cloud|clear-cloud|generate-codex|enable-bridge)/.test(channel));
   check('bridge: main.js registers no handler that seals one', sealing.length === 0, sealing.join(','));
   check(`bridge: every method that is offered has a handler, and no handler is without one (${main.handle.length} channels)`,
-    JSON.stringify([...main.handle].sort()) === JSON.stringify([...offered].sort()) && main.handle.includes('project-deleted'),
+    JSON.stringify([...main.handle].sort()) === JSON.stringify([...offered].sort()),
     `${main.handle.join(',')} vs ${offered.join(',')}`);
   check('bridge: the window is built with the preload and context isolation alone', JSON.stringify(main.webPreferences) === '["preload","contextIsolation"]');
 }

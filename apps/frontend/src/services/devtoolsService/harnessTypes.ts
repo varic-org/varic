@@ -1,7 +1,6 @@
 // The harness wire shapes (`/api/devtools/harnesses/`): split out of projectTypes.ts at the
 // file-size ceiling; `HarnessList`, the list's own answer, stays there with the rosters it carries.
-// User-configurable harness: which models run each agent on a ticket run.
-// Replaces the fixed intelligence-level tiers in Settings.
+// User-configurable harness: which models run each agent.
 export type HarnessAgentKey = 'sherlock' | 'bughunter' | 'architect' | 'auditor'
 
 export interface HarnessModel {

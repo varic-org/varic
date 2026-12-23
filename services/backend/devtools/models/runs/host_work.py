@@ -23,7 +23,6 @@ class HostWork(TimestampedModel):
 
     class Kind(models.TextChoices):
         SETUP = 'setup', 'Work out how to run this project'
-        TICKETS = 'tickets', 'Work the queued tickets'
         RULEBOOK_SCAN = 'rulebook_scan', "Learn this repo's conventions"
         #: A move's two halves (`box_move`): copy the code onto the new box, then remove it
         #: from the old one. Both are pinned to one box (`pinned_to`).

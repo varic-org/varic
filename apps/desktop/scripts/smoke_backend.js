@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Smoke for the app's backend WITHOUT Electron: the real adapter (lib/backend/django.js),
-// the real Supervisor, the real Django backend and the real runner, driven the way main.js
+// the real Supervisor, the real Django backend and the real box agent, driven the way main.js
 // drives them, with a recording stand-in for the window and a stub `claude`.
 //
 //   VARIC_BACKEND_PYTHON=/path/to/venv/bin/python node apps/desktop/scripts/smoke_backend.js
@@ -56,7 +56,6 @@ for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
 const BASE_DIR = path.join(RUN, packagedLayout.baseName || 'varic-desktop-dev-backend');
 const [APP_DIR, DATA_DIR] = [`${BASE_DIR}-s-000000000000`, require('../lib/devdata').personalDir(BASE_DIR)];
 for (const d of [APP_DIR, DATA_DIR]) fs.mkdirSync(d, { recursive: true });
-const TAG = `-smoke-${process.pid}`;
 
 for (const key of Object.keys(process.env)) delete process.env[key];
 Object.assign(process.env, {
@@ -65,20 +64,11 @@ Object.assign(process.env, {
   TMPDIR: dirs.tmp,
   LANG: 'en_US.UTF-8',
   PYTHONDONTWRITEBYTECODE: '1',
-  // Packaged, neither is read: both name a Python that is not there.
+  // Packaged, it is not read: it names a Python that is not there.
   VARIC_BACKEND_PYTHON: FAIL_MODE === 'migrate' || RESOURCES ? path.join(RUN, 'no-such-python') : python,
-  VARIC_PYTHON: RESOURCES ? path.join(RUN, 'no-such-python') : python,
-  // The stub below must be the `claude` the runner finds, never a staged bundle.
+  // The stub below must be the `claude` the box agent finds, never a staged bundle.
   VARIC_USE_SYSTEM_CLIS: '1',
-  // What infra/scripts/e2e_desktop_backend.py gives its runner (the first is the runner's
-  // own batch planner, services/runner/main.py). The runner inherits this process's
-  // environment (lib/spawnargs.js), exactly as it inherits Electron's.
-  VARIC_ORCHESTRATOR: 'python',
-  VARIC_BARE_WORKER: '0',
-  VARIC_CONTEXT_PACK: '0',
-  VARIC_TAG: TAG,
-  E2E_WORKER_SAW: path.join(RUN, 'worker_saw.txt'),
-  // A developer's shell. None reaches the server or the box agent; no runner gets the four.
+  // A developer's shell. None reaches the server or the box agent.
   SMOKE_CANARY: CANARY,
   VARIC_OTHER_CANARY: CANARY,
   ...Object.fromEntries(MODEL_ENV.map((name) => [name, CANARY])),
@@ -154,8 +144,8 @@ function makeApp({ signInToken = null, holdPort = false } = {}) {
       app.held = net.createServer((sock) => { app.heldSockets.add(sock); sock.on('error', () => {}); });
       await new Promise((r) => app.held.listen(port, '127.0.0.1', r));
     }
-    const { serverSpec, runnerSpecs } = app.backend.buildSpecs(ctx, { port });
-    app.supervisor = new Supervisor({ serverSpec, runnerSpecs, spawnFn: recordingSpawn });
+    const { serverSpec } = app.backend.buildSpecs(ctx, { port });
+    app.supervisor = new Supervisor({ serverSpec, spawnFn: recordingSpawn });
     app.supervisor.on('log', (e) => app.logs.push(`[${e.source}] ${e.line}`));
     app.supervisor.start();
     app.runtime = { port, token: null, baseUrl: `http://127.0.0.1:${port}` };
@@ -190,15 +180,8 @@ function setUpRepoAndStub() {
   fs.writeFileSync(path.join(dirs.repo, 'README.md'), 'seed\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
-  // The stub worker is the e2e's own, read out of it so there is one definition.
-  const stub = execFileSync(python, ['-c',
-    'import sys; sys.path.insert(0, sys.argv[1]); import e2e_desktop_backend as m; sys.stdout.write(m.STUB_CLAUDE)',
-    path.join(REPO_ROOT, 'infra', 'scripts')], { env: { PATH: process.env.PATH, HOME: dirs.home, PYTHONDONTWRITEBYTECODE: '1' } }).toString();
-  fs.writeFileSync(path.join(dirs.bin, canSetup ? 'claude-print' : 'claude'), stub, { mode: 0o755 });
-  if (!canSetup) return;
-  // The SDK's stand-in is `claude`; anything that is not an SDK call it hands to the worker stub.
-  fs.writeFileSync(path.join(dirs.bin, 'claude'), fs.readFileSync(SDK_STUB), { mode: 0o755 });
-  process.env.E2E_STUB_FALLBACK = path.join(dirs.bin, 'claude-print');
+  // The Agent SDK's stand-in is `claude`: setup is the one thing here that starts it.
+  if (canSetup) fs.writeFileSync(path.join(dirs.bin, 'claude'), fs.readFileSync(SDK_STUB), { mode: 0o755 });
 }
 // Every path under the folder, `.git` included, and every file's bytes, as one digest.
 const folderSum = () => execFileSync('/bin/sh', ['-c', '(find . | sort; find . -type f -exec shasum {} + | sort) | shasum'], { cwd: dirs.repo }).toString().trim();
@@ -251,7 +234,7 @@ function checkNothingLeaked(app, label) {
   const logs = app.logs.join('\n');
   check(`${label}: host token and install secret are in no argv`, values.length === 2 && values.every((v) => !argv.includes(v)));
   check(`${label}: ... and in no log line or window URL`, values.every((v) => !logs.includes(v) && !app.win.loads.join('\n').includes(v)));
-  check(`${label}: ... and not in this process's environment (the runners inherit it)`,
+  check(`${label}: ... and not in this process's environment`,
     values.every((v) => !JSON.stringify(process.env).includes(v)));
 }
 
@@ -307,12 +290,12 @@ async function journey() {
   // An installed app also names its own Chromium.
   const allowed = [...kit.ALLOWED, ...(RESOURCES ? ['PLAYWRIGHT_BROWSERS_PATH'] : [])].sort();
   check('env: the server process got exactly the allowlist', JSON.stringify(Object.keys(server.env).sort()) === JSON.stringify(allowed), Object.keys(server.env).sort().join(','));
-  check('env: the voice token is in the server\'s environment and in no runner\'s, the box agent\'s, or a log line',
+  check('env: the voice token is in the server\'s environment and not in the box agent\'s or a log line',
     server.env.VOICE_TOKEN === VOICE
-    && spawned.filter((s) => s.args.includes('runner.main') || s.args.includes('host_agent.main') || s.args.includes('runner.clear_worktrees')).every((s) => !JSON.stringify(s.env).includes(VOICE))
+    && spawned.filter((s) => s.args.includes('host_agent.main')).every((s) => !JSON.stringify(s.env).includes(VOICE))
     && !app.logs.join('\n').includes(VOICE));
-  check('env: no canary from this process reached the server or migrate',
-    spawned.filter((s) => !s.args.includes('runner.main')).every((s) => !JSON.stringify(s.env).includes(CANARY)));
+  check('env: no canary from this process reached the server, migrate or the box agent',
+    spawned.every((s) => !JSON.stringify(s.env).includes(CANARY)) && MODEL_ENV.every((n) => process.env[n] === CANARY));
   check('secret: backend-install.enc is 0600 and does not contain the secret',
     (fs.statSync(secretPath(DATA_DIR)).mode & 0o777) === 0o600 && !fs.readFileSync(secretPath(DATA_DIR), 'utf8').includes(server.env.VARIC_INSTALL_SECRET));
   check('data: the database is under <personal dir>/backend', fs.existsSync(path.join(DATA_DIR, 'backend', 'varic.sqlite3')));
@@ -327,11 +310,6 @@ async function journey() {
   if (!added.ok) return app;
   const pid = added.project.id;
   await sleep(2500);
-  const runner = app.supervisor.snapshot().runners[pid];
-  check('4. its runner is up, and still up 2.5s later', !!runner && runner.status === 'up', JSON.stringify(runner));
-  const runnerEnv = spawned.find((s) => s.args.includes('runner.main'));
-  check('4. the runner is under proc_core.tether and got none of the shell\'s four model variables',
-    runnerEnv.args[1] === 'proc_core.tether' && MODEL_ENV.every((n) => !(n in runnerEnv.env)) && MODEL_ENV.every((n) => process.env[n] === CANARY));
   const boxToken = checkBox(app, '4. the first project');
   const creds = await call('GET', `/projects/${pid}/credentials/`);
   check('4. the token was stored by the server (subscription_set), and nothing was sealed per project',
@@ -345,7 +323,7 @@ async function journey() {
   await stopAndVerify(app, '6. after stop', port);
   if (untouched) untouched();
 
-  console.log('\n== start again on the same data: same secret, runner from the server\'s list ==');
+  console.log('\n== start again on the same data: same secret, a box agent again ==');
   const firstSecret = server.env.VARIC_INSTALL_SECRET;
   const sealedBefore = fs.readFileSync(secretPath(DATA_DIR), 'utf8');
   spawned.length = 0;
@@ -359,8 +337,6 @@ async function journey() {
   check('7. the install secret is the same one, and its file was not rewritten',
     server2.env.VARIC_INSTALL_SECRET === firstSecret && fs.readFileSync(secretPath(DATA_DIR), 'utf8') === sealedBefore);
   check('7. a new host token and a new port', again.hostToken !== app.hostToken && again.win.loads[again.win.loads.length - 1] === `${again.runtime.baseUrl}/`);
-  const runner2 = again.supervisor.snapshot().runners[pid];
-  check('7. the project\'s runner was started from the host route', !!runner2 && runner2.status === 'up', JSON.stringify(again.supervisor.snapshot()));
   await sleep(2500);
   const boxToken2 = checkBox(again, '7. the second start');
   check('7. the box agent was given a NEW token', !!boxToken && !!boxToken2 && boxToken !== boxToken2);
@@ -390,8 +366,8 @@ async function failToken() {
   check('a wrong host token: the window shows one sentence', /refused the app's sign-in \(HTTP 403\)/.test(shown(app.win)), shown(app.win));
   check('the UI was never loaded and no cookie was set', !app.win.loads.includes(`${baseUrl}/`) && app.win.cookies.length === 0);
   await app.afterStart;
-  check('no runner was started, and the log says why', Object.keys(app.supervisor.snapshot().runners).length === 0
-    && app.logs.some((l) => l.includes('could not list local projects')));
+  check('no box agent was started, and the log says why', Object.keys(app.supervisor.snapshot().runners).length === 0
+    && app.logs.some((l) => l.includes('its agent was not started (HTTP 403)')));
   check('the wrong token is in no log line or window URL', !app.logs.join('\n').includes('w'.repeat(64)) && !app.win.loads.join('').includes('w'.repeat(64)));
   await stopAndVerify(app, 'after stop', port);
   return app;
@@ -456,10 +432,6 @@ async function main() {
     const open = [];
     for (const p of ports) if (await listening(p)) open.push(p);
     check(`teardown: none of its ports is open (${ports.join(', ') || 'none used'})`, open.length === 0, `open: ${open}`);
-    // The runner's scratch outside TMPDIR is named by VARIC_TAG, which only this run used.
-    for (const name of fs.readdirSync('/tmp')) {
-      if (name.startsWith('varic-') && name.includes(TAG)) fs.rmSync(path.join('/tmp', name), { recursive: true, force: true });
-    }
     if (RESOURCES) fs.rmSync(path.dirname(dirs.bin), { recursive: true, force: true }); // the stand-in CLIs
     if (!keep) fs.rmSync(RUN, { recursive: true, force: true });
     clearInterval(keepAlive);

@@ -133,7 +133,7 @@ class TestRefusalsAreSpoken(unittest.TestCase):
         self.assertIn('switched off', ' '.join(caught.output))
 
     def test_a_kind_the_control_plane_will_not_grant_is_named(self):
-        agent, _ = self._agent(enabled=True, work_kinds=['tickets'])
+        agent, _ = self._agent(enabled=True, work_kinds=['builds'])
         with self.assertLogs('varic.host_agent', level='INFO') as caught:
             self.assertFalse(agent.tick())
         self.assertIn('does not let this worker serve', ' '.join(caught.output))
@@ -150,7 +150,7 @@ class TestRefusalsAreSpoken(unittest.TestCase):
     def test_the_kinds_asked_for_are_the_intersection_of_both_sides(self):
         cfg = config.Config(url='https://x', token='y', name='b', kinds=('setup', 'builds'))
         agent = Agent(cfg, client=FakeClient(), runtime=DOCKER)
-        agent.settings = {'enabled': True, 'work_kinds': ['builds', 'tickets']}
+        agent.settings = {'enabled': True, 'work_kinds': ['builds', 'agents']}
         self.assertEqual(agent.kinds(), ['builds'])
 
     def test_a_box_with_no_runtime_refuses_and_says_which_to_install(self):
@@ -187,9 +187,8 @@ class TestReporting(unittest.TestCase):
                 fh.write('1.5.1\n')
             self.assertEqual(config.release_version(record, tree), '1.5.1')
             with open(record, 'w') as fh:
-                fh.write('runner=abc\nrelease=1.5.2\n')
+                fh.write('release=1.5.2\n')
             self.assertEqual(config.release_version(record, tree), '1.5.2')
-            self.assertEqual(config.runner_version(record), 'abc')
 
     def test_a_heartbeat_with_no_probe_does_not_restate_a_stale_measurement(self):
         client = FakeClient()

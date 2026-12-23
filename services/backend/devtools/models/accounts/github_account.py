@@ -17,7 +17,7 @@ class GitHubAccount(TimestampedModel):
     PENDING is a first-class state, not an error: a non-admin installing on an
     organisation gets `setup_action=request` — GitHub creates no installation and
     mints no token until an org admin approves. That must read as *waiting*, never as
-    connected, or the wizard promises a grant the runner does not have (plan §8 R-1).
+    connected, or the wizard promises a grant nobody holds (plan §8 R-1).
     """
 
     class Status(models.TextChoices):

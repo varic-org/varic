@@ -15,6 +15,7 @@ Three rules the routes enforce rather than document:
   blesses. The owner's recipe is untouched until they accept.
 """
 
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from .. import api
@@ -117,14 +118,14 @@ def put_setup_recipe(request, project_id: int, payload: SetupRecipeIn):
         # question, so the reach is everyone in it.
         row.proposed_recipe = recipe
         row.proposed_by = request.user
-        row.proposed_at = api.timezone.now()
+        row.proposed_at = timezone.now()
         row.save(update_fields=['proposed_recipe', 'proposed_by', 'proposed_at', 'updated_at'])
         return _out(row)
 
     row.recipe = recipe
     row.schema_version = int(recipe.get('schema_version') or 1)
     row.verified_status = ProjectSetupRecipe.VerifiedStatus.OK
-    row.verified_at = api.timezone.now()
+    row.verified_at = timezone.now()
     row.verified_commit = verified.get('commit') or ''
     row.verified_by = request.user
     row.verified_machine = verified.get('machine') or {}
@@ -183,7 +184,7 @@ def record_replay(request, project_id: int, payload: SetupReplayIn):
         raise HttpError(404, 'This project has no recorded setup.')
     entry = {
         'user': getattr(request.user, 'email', '') or '',
-        'at': api.timezone.now().isoformat(),
+        'at': timezone.now().isoformat(),
         'result': payload.result or 'unknown',
         'first_failed_step': payload.first_failed_step or '',
     }

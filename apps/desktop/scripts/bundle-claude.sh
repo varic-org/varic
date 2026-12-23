@@ -3,7 +3,7 @@
 # desktop/build/claude-cli/. `npm install @anthropic-ai/claude-code` ships a
 # wrapper whose postinstall copies the platform-native, self-contained Mach-O
 # executable over bin/claude.exe — no Node runtime is required to run it.
-# We copy that binary out to bin/claude (the shim the runner invokes via PATH).
+# We copy that binary out to bin/claude (the shim the worker invokes via PATH).
 # Invoked by electron-builder beforePack (see before-pack.js) and runnable directly.
 set -euo pipefail
 
@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESKTOP_DIR="$(dirname "$SCRIPT_DIR")"
 
 # The pin is $CLAUDE_VERSION from infra/scripts/cli_versions.env — the file every plane reads,
-# so desktop, cloud and boxes run one claude. It must accept the runner's exact invocation:
+# so desktop, cloud and boxes run one claude. It must accept the worker's invocation:
 #   claude -p <prompt> --model <m> --bare --tools '' --output-format stream-json \
 #          --verbose --dangerously-skip-permissions
 # and read ANTHROPIC_API_KEY (apiKeySource=ANTHROPIC_API_KEY).

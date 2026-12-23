@@ -63,7 +63,7 @@ class _Here(TestCase):
         return getattr(self.client_class(), method)(f'/api/devtools/host/{path}', **kwargs)
 
     def claim(self, bearer=None):
-        return self.box('get', 'next-work/?kinds=setup&protocol=2', bearer)
+        return self.box('get', 'next-work/?kinds=setup', bearer)
 
     def setup(self, verb, body=None, project=None):
         path = f'/api/devtools/setup/{verb}/?project_id={(project or self.local).id}'
@@ -110,11 +110,10 @@ class TheCredentialIsHandedToThisComputerOnly(_Here):
         server = attach_box(cloud, name='web-01')
         work = host_work.enqueue(self.local)
         self.claim()
-        for path in (f'work/{work.id}/credential/', f'work/{work.id}/runner-token/'):
-            res = self.box('get', path, server.bearer)
-            self.assertEqual(res.status_code, 409)
-            for leak in (OAUTH, FOLDER, 'oauth_token', 'repo_path'):
-                self.assertNotIn(leak, res.content.decode())
+        res = self.box('get', f'work/{work.id}/credential/', server.bearer)
+        self.assertEqual(res.status_code, 409)
+        for leak in (OAUTH, FOLDER, 'oauth_token', 'repo_path'):
+            self.assertNotIn(leak, res.content.decode())
 
     def test_a_server_boxs_own_unit_never_carries_a_folder_or_a_token(self):
         # Even for a project that chose its subscription and has a token stored.

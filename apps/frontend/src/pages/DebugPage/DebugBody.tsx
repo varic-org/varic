@@ -2,8 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Box, Flex, Text, Button, Input, SearchSelect, Badge } from '@varic/ui'
 import { Filter } from '@varic/ui/icons'
 import { LogRow, levelForLine, isDimmedBodyLine, type RenderEntry } from './LogRow'
-import { StatusStrip, chipsFromSnapshot, exitSuffix, runnerLabel } from './StatusStrip'
-import { devtoolsService } from '../../services'
+import { StatusStrip, chipsFromSnapshot, exitSuffix, sourceLabel } from './StatusStrip'
 import { feedbackService } from '../../services/feedbackService'
 
 // Terminal surface stays dark in BOTH color modes (terminal convention). Scale
@@ -44,8 +43,6 @@ export default function DebugBody({ onDebugConfig, searchRef }: DebugBodyProps) 
 
   const [entries, setEntries] = useState<RenderEntry[]>([])
   const [snapshot, setSnapshot] = useState<StatusSnapshot | null>(null)
-  // projectId -> name, so runners read "runner · <name>" instead of "runner:<id>".
-  const [projectNames, setProjectNames] = useState<Record<string, string>>({})
 
   // Controls.
   const [sourceFilter, setSourceFilter] = useState('all')
@@ -102,15 +99,6 @@ export default function DebugBody({ onDebugConfig, searchRef }: DebugBodyProps) 
     }
   }, [bridge, pushEntries, onDebugConfig])
 
-  // Resolve runner project names once (the strip + filter + log tags show "runner · <name>").
-  useEffect(() => {
-    let active = true
-    devtoolsService.listProjects()
-      .then((ps) => { if (active) setProjectNames(Object.fromEntries(ps.map((p) => [String(p.id), p.name]))) })
-      .catch(() => {})
-    return () => { active = false }
-  }, [])
-
   // Debounce the search box (~120ms).
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput), 120)
@@ -126,10 +114,10 @@ export default function DebugBody({ onDebugConfig, searchRef }: DebugBodyProps) 
     }
   }, [paused, pushEntries])
 
-  // Source options = backend + runners from the snapshot ∪ sources actually seen.
+  // Source options = backend + the snapshot's children ∪ sources actually seen.
   const sourceOptions = useMemo(() => {
     const set = new Set<string>(['backend'])
-    for (const id of Object.keys(snapshot?.runners ?? {})) set.add(`runner:${id}`)
+    for (const id of Object.keys(snapshot?.runners ?? {})) set.add(id)
     for (const e of entries) set.add(e.source)
     return Array.from(set)
   }, [snapshot, entries])
@@ -232,7 +220,7 @@ export default function DebugBody({ onDebugConfig, searchRef }: DebugBodyProps) 
     }
   }, [bridge, logSend])
 
-  const chips = chipsFromSnapshot(snapshot, projectNames)
+  const chips = chipsFromSnapshot(snapshot)
   const allStopped =
     !!snapshot &&
     snapshot.orchestrator?.status !== 'up' &&
@@ -262,7 +250,7 @@ export default function DebugBody({ onDebugConfig, searchRef }: DebugBodyProps) 
             size="sm"
             items={[
               { value: 'all', label: 'All sources' },
-              ...sourceOptions.map((s) => ({ value: s, label: runnerLabel(s, projectNames) })),
+              ...sourceOptions.map((s) => ({ value: s, label: sourceLabel(s) })),
             ]}
             value={sourceFilter}
             onValueChange={(v) => setSourceFilter(v || 'all')}
@@ -361,7 +349,7 @@ export default function DebugBody({ onDebugConfig, searchRef }: DebugBodyProps) 
               )}
             </Flex>
           ) : (
-            rendered.map((e) => <LogRow key={e.seq} entry={e} fg={TERM_FG} names={projectNames} />)
+            rendered.map((e) => <LogRow key={e.seq} entry={e} fg={TERM_FG} />)
           )}
         </Box>
         {!pinned && newCount > 0 && (

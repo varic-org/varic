@@ -17,12 +17,10 @@ from .core_credentials import (
     _stamp,
 )
 
-#: How the runner's Claude classifier opens the message of a run the vendor refused to
-#: authenticate (`runner/runtime/claude.py`: an explicit 401/403, and a refusal the CLI
-#: printed as its answer). The completion carries a kind and a message; the kind for both is
-#: `infra`, shared with every other infrastructure failure, so the message is where the
-#: runner keeps the difference. `devtools/tests/test_run_vouches_for_token.py` builds both
-#: from the runner's own classifier, so a reworded sentence there fails here.
+#: How the message of a run opens when the vendor refused to authenticate (an explicit
+#: 401/403, and a refusal the CLI printed as its answer). A failure carries a kind and a
+#: message; the kind for both is `infra`, shared with every other infrastructure failure, so
+#: the message is where the difference is kept.
 RUN_AUTH_REFUSED = (
     'Anthropic rejected the API key',
     'the model answered with a credential failure',
@@ -81,7 +79,7 @@ def _vouch_from_run(project, *, ok, since, model, error_kind='', error_message='
     """Record what a finished run proved about the project's Claude subscription token.
 
     `ok`: the run did its work, so its model calls authenticated -> working, as of now.
-    Failed with the runner's credential-refused message -> needs attention, with a sentence.
+    Failed with a credential-refused message (`RUN_AUTH_REFUSED`) -> needs attention, with a sentence.
     Any other failure says nothing about the token and changes nothing.
 
     `model` is the model the run worked on: a run on another vendor's model never used the

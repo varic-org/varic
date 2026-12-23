@@ -10,14 +10,10 @@ three packages away from anything the bundle listed):
   2. RESOLVE every `import` statement in the source, the ones inside functions included, whose
      top-level name is one of this repo's packages OR a third-party distribution (anything
      that is not the standard library). A lazy import runs only on the path that needs it --
-     often the path a person is waiting on -- so it is checked by name, not run. The runner's
-     venv held `requests` alone while llm_core reaches for httpx inside a function: the first
-     self-hosted rulebook scan died in "No module named 'httpx'" (2026-11-30) with this check
-     green, because it only resolved the repo's own names. A line marked `HOST HOOK` is a
-     seam the host plane fills (the orchestrator) and is the one declared exception.
+     often the path a person is waiting on -- so it is checked by name, not run. A line
+     marked `HOST HOOK` is a seam the host plane fills and is the one declared exception.
 
-    python box_bundle_check.py agent  <repo-packages,csv>
-    python box_bundle_check.py runner <repo-packages,csv> <runner-src/services>
+    python box_bundle_check.py <repo-packages,csv>
 """
 
 from __future__ import annotations
@@ -37,8 +33,7 @@ STDLIB = frozenset(sys.stdlib_module_names) | {'__future__'}
 def _files(root: str):
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in ('tests', '__pycache__')]
-        # main.py first: runner's siblings bind `sys.modules['runner.main']` at import.
-        for f in sorted(fn, key=lambda f: (f != 'main.py', f)):
+        for f in sorted(fn):
             if f.endswith('.py') and not f.startswith('test_'):
                 yield os.path.join(dp, f)
 
@@ -86,17 +81,12 @@ def check(packages, repo_pkgs, base_of) -> list:
 
 
 def main(argv) -> int:
-    role, repo_pkgs = argv[1], set(argv[2].split(','))
-    if role == 'agent':
-        dist = importlib.metadata.distribution('varic-host-agent')
-        packages = sorted({str(f).split('/')[0] for f in dist.files if str(f).endswith('.py')})
-        packages = [p for p in packages if p in repo_pkgs]
-        failures = check(packages, repo_pkgs, lambda p: str(dist.locate_file('')))
-    else:
-        src = argv[3]
-        packages = sorted(d for d in os.listdir(src) if os.path.isdir(os.path.join(src, d)))
-        failures = check(packages, repo_pkgs, lambda p: src)
-    print(f'{role}: {len(packages)} packages checked: {", ".join(packages)}')
+    repo_pkgs = set(argv[1].split(','))
+    dist = importlib.metadata.distribution('varic-host-agent')
+    packages = sorted({str(f).split('/')[0] for f in dist.files if str(f).endswith('.py')})
+    packages = [p for p in packages if p in repo_pkgs]
+    failures = check(packages, repo_pkgs, lambda p: str(dist.locate_file('')))
+    print(f'agent: {len(packages)} packages checked: {", ".join(packages)}')
     for f in failures:
         print(f'  FAIL {f}')
     return 1 if failures else 0

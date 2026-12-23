@@ -1,13 +1,12 @@
 """The box agent on this computer has a token and checks in. It is still not a server.
 
-Until setup ran here, "This computer" had no token, no work kinds and never called. Every
-place that leaned on that is pinned below for a box that now polls every few seconds:
+Pinned below for a box that polls every few seconds:
 
   * its token comes only from `POST /host/local-box/` (the app's own token), a new mint
     kills the old one and ends what the old agent held;
   * a check-in never moves the workspace onto boxes, and it is never the default box;
-  * it is handed setup for its own projects and nothing else -- no ticket or scan unit,
-    no copy or purge, no other project's or other workspace's work;
+  * it is handed setup for its own projects and nothing else -- no copy or purge, no
+    other project's or other workspace's work;
   * it is not in any list a person manages servers from, and cannot be removed like one.
 
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_local_box_agent
@@ -16,7 +15,6 @@ place that leaned on that is pinned below for a box that now polls every few sec
 
 from datetime import timedelta
 from unittest import skipIf, skipUnless
-from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -29,7 +27,6 @@ from ..models import (
     HostWork,
     Project,
     ProjectSetupRecipe,
-    RunnerToken,
     WorkerHost,
     Workspace,
 )
@@ -67,8 +64,8 @@ class _Here(TestCase):
             kwargs.update(data=body, content_type='application/json')
         return send(path, **kwargs)
 
-    def claim(self, bearer=None, kinds='setup', protocol=2):
-        return self.call('get', f'{NEXT}?kinds={kinds}&protocol={protocol}', bearer)
+    def claim(self, bearer=None, kinds='setup'):
+        return self.call('get', f'{NEXT}?kinds={kinds}', bearer)
 
 
 @tag('desktop')
@@ -165,7 +162,7 @@ class TheMint(_Here):
         theirs = host_work.enqueue(self.cloud)
         self.claim()
         self.claim(self.server.bearer)
-        self.assertEqual(local_box.release_abandoned_work(timezone.now())['setups'], 1)
+        self.assertEqual(local_box.end_abandoned_setups(), 1)
         mine.refresh_from_db()
         theirs.refresh_from_db()
         self.assertEqual((mine.state, theirs.state), ('failed', 'running'))
@@ -187,11 +184,9 @@ class ACheckInChangesNothing(_Here):
         return Workspace.objects.get(pk=self.workspace.pk).runs_on
 
     def test_a_healthy_check_in_never_moves_the_workspace_onto_boxes(self):
-        token = RunnerToken.objects.create(project=self.cloud).token
         for _ in range(3):
             self.assertEqual(self.check_in()['work_kinds'], local_box.LOCAL_KINDS)
         self.assertEqual(self.runs_on(), 'fleet')
-        self.assertEqual(RunnerToken.objects.get(project=self.cloud).token, token)
         # The control: the same check-in from a server does move it.
         self.check_in(self.server.bearer)
         self.assertEqual(self.runs_on(), 'box')
@@ -205,19 +200,6 @@ class ACheckInChangesNothing(_Here):
         self.assertIsNone(Workspace.objects.get(pk=self.workspace.pk).default_box_id)
         picked = boxes.ensure_workspace_box(self.workspace)
         self.assertFalse(picked.this_computer)
-
-    def test_it_is_never_handed_a_ticket_unit_even_on_a_box_workspace(self):
-        Workspace.objects.filter(pk=self.workspace.pk).update(runs_on='box')
-        WorkerHost.objects.filter(pk=self.here.pk).update(
-            work_kinds=['setup', 'tickets', 'rulebook_scan']
-        )
-        # Whatever the ticket table says: the project's own runner claims its tickets.
-        with patch('devtools.ticket_claimability.tickets_claimable', return_value=True):
-            res = self.claim(kinds='setup,tickets,rulebook_scan')
-            self.assertEqual(res.status_code, 204, res.content)
-            self.assertFalse(HostWork.objects.filter(project=self.local).exists())
-            # The control: a server box on the same workspace is handed one.
-            self.assertEqual(self.claim(self.server.bearer, 'tickets').json()['kind'], 'tickets')
 
     def test_its_stamp_is_fresh_to_ten_seconds_and_a_minute_of_silence_is_gone(self):
         old = timezone.now() - timedelta(seconds=30)

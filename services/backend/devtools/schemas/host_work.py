@@ -2,8 +2,7 @@
 
 `NextWorkOut` carries NO SECRET, deliberately and structurally. The claim holds a
 per-deployment advisory lock, so it is the worst place in the system to do a credential
-resolution — and the repo already says so in `runner_rulebook`: *"the blob is served
-out-of-band, NOT on the claim"*. The box fetches `HostCredentialOut` per unit, `no-store`.
+resolution. The box fetches `HostCredentialOut` per unit, `no-store`.
 """
 
 from ninja import Schema
@@ -26,11 +25,6 @@ class NextWorkOut(Schema):
     #: cadence stays the control plane's decision.
     lease_seconds: int
     host_protocol: int
-    #: Protocol 2, process units only: which runner lanes to serve (`['tickets']`),
-    #: that the runner ends once its lanes are quiet, and how many runs it may hold at once.
-    lanes: list[str] = []
-    exit_when_idle: bool = False
-    max_concurrency: int = 2
     #: Setup only: what the person typed into the composer, and the commands they said yes to
     #: (the text of a `needs_you` permission ask). The box passes both to the agent.
     note: str = ''
@@ -69,10 +63,8 @@ class WorkProgressIn(Schema):
 
     seq: int
     phase: str = ''
-    #: A process unit: redacted stdout tail. Setup: capture frames.
+    #: Setup: capture frames.
     frames: list[dict] = []
-    #: Whether the process the agent supervises is still running.
-    alive: bool = True
     #: Setup: the highest inbox id the box has handed its conversation (at-least-once).
     inbox_ack: int = 0
     #: Setup: a verified result mid-conversation, in `WorkResultIn`'s ok shape. Recorded
@@ -88,7 +80,7 @@ class WorkProgressIn(Schema):
 
 class WorkProgressOut(Schema):
     """`cancel` costs zero new endpoints and is the channel the Stop button rides: a setup box
-    sets the agent's cancel Event off it, a process unit's box stops its runner."""
+    sets the agent's cancel Event off it."""
 
     cancel: bool = False
     lease_seconds: int
@@ -119,10 +111,6 @@ class WorkResultIn(Schema):
     #: the identical place.
     blocked: bool = False
     error_kind: str = ''
-    #: How a process unit's runner ended. `idle` = it ran out of work and left on its own.
-    exit_code: int | None = None
-    signal: str = ''
-    idle: bool = False
     #: Setup: the run's terminal frame, in the shape the laptop's stream ends on
     #: (`setup_core.frames.done_frame`), so the thread ends a box run the same way.
     frame: dict = {}
@@ -181,15 +169,3 @@ class HostCredentialOut(Schema):
     #: The setup model's window from its gateway's listing (OpenRouter's `context_length`),
     #: None where nobody said: the box's own loop trims to it before the gateway refuses.
     setup_window: int | None = None
-
-
-class HostRunnerTokenOut(Schema):
-    """H7: the project's runner token, for ONE held `tickets` unit, `no-store`. It is the
-    token the runner already speaks `/runner/*` with -- the box token never reaches the runner,
-    and the runner token never opens `/host/*`."""
-
-    project_id: int
-    runner_token: str
-    #: Who the runner's commits are by (`credresolve.commit_author`); empty when unknown.
-    git_name: str = ''
-    git_email: str = ''

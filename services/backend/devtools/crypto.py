@@ -6,9 +6,8 @@ the primary (first) key encrypts, any key in the list decrypts. Key material liv
 in ``settings.CREDENTIAL_ENCRYPTION_KEY`` — a comma-separated list of Fernet keys,
 SEPARATE from ``SECRET_KEY``.
 
-This is deliberately NOT the plaintext ``RunnerToken`` pattern: those are internal
-platform tokens; these are bearer credentials to the user's external GitHub/Anthropic
-accounts and must never be stored or logged in the clear.
+These are bearer credentials to the user's external GitHub/Anthropic accounts and must
+never be stored or logged in the clear.
 """
 
 from cryptography.fernet import Fernet, MultiFernet

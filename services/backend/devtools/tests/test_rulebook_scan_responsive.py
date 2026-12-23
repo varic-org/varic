@@ -1,16 +1,15 @@
 """The rulebook scan — the responsive profile's trip through the backend.
 
 A scan's answer is parsed for the responsive labels, persisted as responsive_profile and
-the export re-rendered with the conformance/decline rule; GET /runner/rulebook/ then serves
-the STRUCTURED profile (not just the markdown) so the runner's idiom gate has method and
-in_scope. The parser and the gate themselves are the test_responsive_profile_* family.
+the export re-rendered with the conformance/decline rule. The parser and the gate themselves
+are the test_responsive_profile_* family.
 """
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 
 from ..factories import mkproject, scan_answers
-from ..models import ProjectRulebook, RunnerToken
+from ..models import ProjectRulebook
 
 
 class ScanResultResponsiveProfileTest(TestCase):
@@ -55,43 +54,3 @@ class ScanResultResponsiveProfileTest(TestCase):
         self.rb.refresh_from_db()
         self.assertIsNone(self.rb.responsive_profile)
         self.assertNotIn('Responsive idiom', self.rb.export_cache)
-
-
-class RunnerRulebookServesProfileTest(TestCase):
-    """GET /runner/rulebook/ must return the structured responsive_profile so the runner's
-    idiom-conformance gate has the method/in_scope/confidence (not just the rendered markdown)."""
-
-    def setUp(self):
-        self.user = User.objects.create_user('rr_u', 'rr@t.com', 'pw')
-        self.project = mkproject(name='RR', github_repo='o/r', owner=self.user)
-        self.token = RunnerToken.objects.create(project=self.project).token
-
-    def _get(self):
-        return self.client.get(
-            '/api/devtools/runner/rulebook/', HTTP_AUTHORIZATION=f'Bearer {self.token}'
-        )
-
-    def test_profile_present_in_payload(self):
-        prof = {
-            'styling_stack': 'tailwind',
-            'responsive_method': 'tailwind-breakpoint-classes',
-            'in_scope': True,
-            'confidence': 'HIGH',
-        }
-        ProjectRulebook.objects.create(
-            project=self.project,
-            scan_state='ready',
-            system_md='## x\n\n### y\n\nz',
-            responsive_profile=prof,
-        )
-        body = self._get().json()
-        self.assertEqual(
-            body['responsive_profile']['responsive_method'], 'tailwind-breakpoint-classes'
-        )
-        self.assertTrue(body['responsive_profile']['in_scope'])
-
-    def test_null_profile_when_absent(self):
-        ProjectRulebook.objects.create(
-            project=self.project, scan_state='ready', system_md='## x\n\n### y\n\nz'
-        )
-        self.assertIsNone(self._get().json()['responsive_profile'])

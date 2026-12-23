@@ -6,8 +6,8 @@ folder; a team server never does.
 
   * NotHere -- a project with no such box does not run here, and its scan gate is its run gate.
   * OnThisComputer -- the same routes read this computer: a four-step checklist with the
-    folder where a cloud project has its box, a runner pane that follows the runner's own
-    polling, and a rulebook scan that needs the scan's model and no GitHub at all.
+    folder where a cloud project has its box, and a rulebook scan that needs the scan's
+    model and no GitHub at all.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_runs_here
@@ -22,7 +22,6 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
-from django.utils import timezone
 
 from .. import api, local_box, rulebook_scan
 from ..api import core_rulebook
@@ -35,7 +34,7 @@ from ..factories import (
     give_github,
     mkproject,
 )
-from ..models import Project, ProjectRulebook, RunnerToken
+from ..models import Project, ProjectRulebook
 from .scan_claims import claim_scan, worker_seen
 from .test_box_inproc import _git
 
@@ -140,11 +139,6 @@ class _Here(_Base):
         res = self.get(project or self.project, 'readiness/')
         self.assertEqual(res.status_code, 200, res.content)
         return res.json(), {s['key']: s for s in res.json()['steps']}
-
-    def polled(self, ago=timedelta(seconds=5)):
-        RunnerToken.objects.update_or_create(
-            project=self.project, defaults={'last_seen_at': timezone.now() - ago}
-        )
 
 
 @tag('desktop')
@@ -331,10 +325,10 @@ class OnThisComputer(_Here):
     def test_the_rulebook_status_reads_this_computers_worker(self):
         self.store_subscription(self.project)
         rulebook_scan.queue(self.project)
-        self.assertEqual(core_rulebook._rulebook_runner_liveness(self.project), 'never')
+        self.assertEqual(core_rulebook._rulebook_worker_liveness(self.project), 'never')
         self.worker_seen()
         self.project.refresh_from_db()
-        self.assertEqual(core_rulebook._rulebook_runner_liveness(self.project), 'live')
+        self.assertEqual(core_rulebook._rulebook_worker_liveness(self.project), 'live')
         body = self.get(self.project, 'rulebook/').json()
         self.assertEqual((body['scan_status'], body['pending_stale']), ('Queued', False))
 

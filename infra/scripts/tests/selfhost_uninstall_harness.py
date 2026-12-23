@@ -46,7 +46,7 @@ case "$1" in
     case "$*" in
       *pg_isready*|*" up -d db redis"*) ;;
       *pg_database_size*) echo 1048576 ;;
-      *"--entrypoint du"*) printf '1\t/app/joblogs\n1024\ttotal\n' ;;
+      *"--entrypoint du"*) printf '1\t/app/chat_attachments\n1024\ttotal\n' ;;
       *pg_dump*) [ -z "${BACKUP_FAIL:-}" ] || exit 1; echo '-- dump' ;;
       *"--entrypoint tar"*) printf 'volume-bytes' ;;
       *" down "*) [ -z "${DOWN_FAIL:-}" ] || exit 1; F=containers; keep '$NF != "varic"' ;;
@@ -99,9 +99,7 @@ NOT_OURS = (
     'opt/maestro/x',
 )
 FOREIGN_CONTAINER = 'f1 /srv/other other'
-VOLUMES = (
-    'varic_postgres_data varic\nvaric_static_volume varic\nvaric_job_logs varic\nother_data other\n'
-)
+VOLUMES = 'varic_postgres_data varic\nvaric_static_volume varic\nvaric_chat_attachments varic\nother_data other\n'
 NETWORKS = 'varic_core varic\nother_net other\n'
 IMAGES = (
     'ghcr.io/varic-org/varic-backend <none> sha256:b\n'

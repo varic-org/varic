@@ -57,7 +57,7 @@ def require_browser_deps():
 # `window.varic` under this backend: every name `apps/desktop/preload.js` leaves on the
 # bridge once it has deleted the ones only the old local server answered, and none of
 # those. Each answers what main answers when nothing is happening: no update staged, no
-# folder picked, no runner started by this page. A method a journey needs to behave
+# folder picked, nothing started by this page. A method a journey needs to behave
 # differently is overridden by that journey (`page.add_init_script` after this one).
 VARIC_BRIDGE = """
 (() => {
@@ -85,11 +85,9 @@ VARIC_BRIDGE = """
     setDebug: ok,
     revealLogFile: ok,
     getLogBundle: async () => ({ ok: false, error: 'not available in a test' }),
-    runnerControl: async () => ({ ok: true, snapshot: snap }),
     onLog: off, onStatus: off,
     getShellUpdate: nothing, onShellUpdate: () => {}, openDownloadPage: async () => {},
     getUiUpdate: nothing, onUiUpdate: off,
-    projectDeleted: ok,
     openCloudWindow: ok,
     teamWorkspaces: async () => ({ origin: null, host: '', state: 'none', ever: false, email: '', workspaces: [] }),
     onCloudChanged: off,

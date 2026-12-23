@@ -15,10 +15,12 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, tag
 
-from devtools.factories import mkproject
+from devtools.factories import mkproject_at
 
 BEFORE = [('agentbuilder', '0031_workflows_without_slack')]
 AFTER = [('agentbuilder', '0032_workflows_without_defaults')]
+#: The devtools tables as they stand under BEFORE.
+TABLES = ('devtools', '0216_drop_lessons')
 REAPER = 'agentbuilder.tasks.reap_stale_launch_callbacks'
 ENDED = 'This workflow was removed in an update, so the run could not finish.'
 STEP_GONE = 'A step of this run was removed in an update, so the run could not finish.'
@@ -52,7 +54,7 @@ class WorkflowsWithoutDefaults(TransactionTestCase):
         Interval = apps.get_model('django_celery_beat', 'IntervalSchedule')
         Task = apps.get_model('django_celery_beat', 'PeriodicTask')
         user = User.objects.create_user('own', 'own@t.com', 'pw')
-        own = {'owner_id': user.pk, 'project_id': mkproject(name='One', owner=user).pk}
+        own = {'owner_id': user.pk, 'project_id': mkproject_at(TABLES, name='One', owner=user).pk}
 
         built_in = Definition.objects.create(
             **own, name='Review PR', kind='default', seed_key='pr_review'
@@ -102,7 +104,7 @@ class WorkflowsWithoutDefaults(TransactionTestCase):
         Run = apps.get_model('agentbuilder', 'WorkflowRun')
         Node = apps.get_model('agentbuilder', 'NodeRun')
         user = User.objects.create_user('own', 'own@t.com', 'pw')
-        own = {'owner_id': user.pk, 'project_id': mkproject(name='One', owner=user).pk}
+        own = {'owner_id': user.pk, 'project_id': mkproject_at(TABLES, name='One', owner=user).pk}
 
         land = _node('land', 'action', integration='github', capability='land_fix')
         mine = Definition.objects.create(

@@ -90,7 +90,7 @@ test('appender only reads the entry line/stream/source — never process.env', (
   lf.init(dir);
   process.env.VARIC_FAKE_SECRET = 'sk-supersecret-should-never-appear';
   // A line that merely CONTAINS a fake secret string still only writes the line text.
-  lf.appendLog({ source: 'runner:1', stream: 'stdout', line: 'token=sk-printed-by-child', ts: 0 });
+  lf.appendLog({ source: 'box:1', stream: 'stdout', line: 'token=sk-printed-by-child', ts: 0 });
   const out = fs.readFileSync(lf.logFilePath(), 'utf8');
   assert.ok(out.includes('token=sk-printed-by-child'), 'the literal line text is written');
   assert.ok(!out.includes('sk-supersecret-should-never-appear'), 'env is never serialized into the log');

@@ -30,8 +30,7 @@ from .env import CODEX_OFF
 from .ns import cx
 
 # Filename extension per image media type, for the `-i` spill. Codex reads the type
-# off the NAME, so this table is correctness, not tidiness. Mirrors the runner's
-# mark_assets._EXT_BY_TYPE. Lives here with its one
+# off the NAME, so this table is correctness, not tidiness. Lives here with its one
 # consumer, `_call`.
 #
 # There is deliberately NO .png fallback:

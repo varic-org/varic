@@ -95,7 +95,7 @@ def target(project, provider, *, needs_tools=False, model='', workspace=None, ga
     `model` is the model about to run, and THIS is the one gate (G3, D2) every backend call
     that dials a project's own server passes through: a model there that has not passed Test
     server is refused with its sentence, whichever surface asked."""
-    # `gated` False: the caller already holds the run to D2 (a runner's credential gate) and
+    # `gated` False: the caller already holds the run to D2 (its own credential gate) and
     # names `model` only so the server that serves it is the one dialled.
     if gated and (refusal := untested(project, model, workspace)):
         raise vendor_complete.VendorRefused(provider, refusal)

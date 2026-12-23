@@ -9,11 +9,11 @@
 # Run ON the box as a sudo-capable user:
 #   bash install_host_agent.sh install --url https://uat.varic.ai --token <BOX_TOKEN> --name box-1
 #   bash install_host_agent.sh verify        # "is this box complete?"
-#   bash install_host_agent.sh upgrade       # re-install agent, runner + CLIs, keep the config
-#   bash install_host_agent.sh software      # the agent and runner code only (box_bundle_smoke.sh)
+#   bash install_host_agent.sh upgrade       # re-install agent + CLIs, keep the config
+#   bash install_host_agent.sh software      # the agent code only (box_bundle_smoke.sh)
 #   add --allow-host-agents to install/upgrade to let agents with the sandbox off run on this
-#   box as varic-host, which can read every project's secrets here: the box token, runner
-#   env files, clones, other agents' chats (docs/RUNNER_SETUP.md). Off by default.
+#   box as varic-host, which can read every project's secrets here: the box token, clones,
+#   other agents' chats (docs/RUNNER_SETUP.md). Off by default.
 #   add --otel-endpoint URL to install/upgrade to send one OpenTelemetry trace per agent turn
 #   to that OTLP/HTTP collector: it installs the agent's `otel` extra and writes the URL to
 #   host.env. Off by default; once set, upgrade keeps the extra.
@@ -24,7 +24,7 @@
 #   sees this worker connect from a private one; empty removes it.
 #
 # Run it FROM A CHECKOUT (or the /box/install.sh bundle) of the release this varic runs: the
-# box runner is installed from that tree's services/runner, never from PyPI.
+# agent is installed from that tree's services/host_agent, never from PyPI.
 #
 # Every phase is IDEMPOTENT — re-running is how you upgrade and how you repair a box someone
 # changed by hand. UNPROVEN, and say it out loud: `upgrade` has never run against a live box.
@@ -40,16 +40,16 @@
 set -euo pipefail
 
 # ── Pins. The ONE place versions live. ────────────────────────────────────────
-# Every CLI pin (and the Agent SDK's) is SOURCED from cli_versions.env, the file the runner
-# boxes, the cloud images and the desktop app read. No fallback: a second copy of a version is
+# Every CLI pin (and the Agent SDK's) is SOURCED from cli_versions.env, the file the cloud
+# images and the desktop app read. No fallback: a second copy of a version is
 # how two boxes quietly run different agents, the exact drift the pin exists to prevent. The
 # box bundle (box_bundle.sh) always carries the file beside this script.
 _HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 . "$_HERE/cli_versions.env"
 CLAUDE_PKG="@anthropic-ai/claude-code@${CLAUDE_VERSION}"
 # The other CLIs a project can build with (R531): setup runs on the provider that writes
-# the project's code, so a box needs the CLI for each. Same pins as the runner boxes. pi (Gemini,
-# the user's own server) is the agent CLIs' copy (agent_clis), which the runner unit points at.
+# the project's code, so a box needs the CLI for each. pi (Gemini, the user's own server) is
+# the agent CLIs' copy (agent_clis).
 CODEX_PKG="@openai/codex@${CODEX_VERSION}"
 NODE_MAJOR=22
 NODE_MIN=22.19.0  # Pi, an agent harness, needs it
@@ -59,17 +59,6 @@ ETC_DIR="/etc/varic-host"
 ENV_FILE="$ETC_DIR/host.env"
 VENV="/opt/varic-host/venv"
 UNIT="/etc/systemd/system/varic-host-agent.service"
-# Ticket and scan units: `varic-box-runner@<work_id>` as its own user, in its own slice.
-RUNNER_USER="varic-runner"
-RUNNER_HOME="/var/lib/varic-runner"
-RUNNER_ROOT="/opt/varic-box/runner"
-# The runner and its import closure: llm_core imports these three at module load or on a path a
-# ticket takes (credentials_core.private_reach imports setup_core.netguard, R797).
-# box_bundle_smoke.sh fails when one is missing.
-RUNNER_PKGS="runner proc_core llm_core credentials_core setup_core integrations plans_core"
-BOX_ENV_DIR="/etc/varic-box-runner"
-BOX_LOG_DIR="/var/log/varic-box"
-SUDOERS="/etc/sudoers.d/varic-host"
 # Present only when a varic server runs on this same machine (selfhost/box_isolation.sh apply).
 ISOLATION="/usr/local/sbin/varic-box-isolation"
 _SRC="$(cd "$_HERE/../.." && pwd)"
@@ -112,11 +101,6 @@ as_agent() {
     sudo -u "$AGENT_USER" -- "$@"
   fi
 }
-as_user() {  # user, command... — as_agent for any user
-  local who="$1"; shift
-  if [ "$(id -u)" -eq 0 ]; then runuser -u "$who" -- "$@"; else sudo -u "$who" -- "$@"; fi
-}
-refused() { local rc=0; "$@" >/dev/null 2>&1 || rc=$?; [ "$rc" -eq 2 ]; }  # a helper's refusal
 quiet() {  # run a command; print its output only when it fails
   local out="" rc=0
   out="$("$@" 2>&1)" || rc=$?
@@ -198,8 +182,8 @@ phase_runtime() {
   ok "docker installed"
 }
 
-# ── node + the agent CLIs on PATH, one per provider family (setup and the runner run the one
-#    the project's model needs) + the agent turns' CLIs + gh (the runner opens PRs) ──
+# ── node + the agent CLIs on PATH, one per provider family (setup runs the one the project's
+#    model needs) + the agent turns' CLIs + gh ──
 phase_clis() {
   say "node $NODE_MAJOR + claude $CLAUDE_VERSION + codex $CODEX_VERSION + agent CLIs (pi $AGENT_PI_VERSION) + gh"
   if ! node_ok; then
@@ -227,7 +211,7 @@ phase_clis() {
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gh
     ok "gh $(gh --version | head -1)"
   else
-    warn "no apt-get — install gh yourself; the runner opens pull requests with it"
+    warn "no apt-get — install gh yourself"
   fi
 }
 
@@ -241,7 +225,7 @@ ensure_cli() {  # name, npm-spec, wanted-version — idempotent, pinned, never @
   ok "$name -> $want"
 }
 
-# codex is installed twice on purpose, both at CODEX_VERSION: on PATH (ensure_cli, the runner's)
+# codex is installed twice on purpose, both at CODEX_VERSION: on PATH (ensure_cli, setup's)
 # and in $AGENT_CLIS (agent turns run as varic-host off VARIC_CODEX_BIN, never PATH).
 agent_pins() {  # the sandbox image's pinned harness CLIs, one npm spec each
   echo "@earendil-works/pi-coding-agent@$AGENT_PI_VERSION @openai/codex@$CODEX_VERSION @anthropic-ai/claude-code@$CLAUDE_VERSION"
@@ -438,115 +422,53 @@ phase_agent() {
   traced && pkg="$pkg[otel]"
   $SUDO "$VENV/bin/pip" install -q --upgrade "$pkg"
   $SUDO bash "$_HERE/drop_sdk_bundled_cli.sh" "$VENV/bin/python"
-  # The release this tree is, not what the agent answers: the agent reads
-  # /etc/varic-host/versions, which phase_runner (re)writes after this.
-  ok "varic-host $(src_release)"
+}
+
+# status, restart and uninstall, from the box itself (docs/RUNNER_SETUP.md), and the release
+# they print.
+phase_ctl() {
+  $SUDO install -m 755 -o root -g root "$_SRC/services/host_agent/varic_box.sh" /usr/local/bin/varic-box
+  write_versions
 }
 
 # The release this tree was built from (box_bundle.sh puts VERSION in the bundle).
 src_release() { cat "$_SRC/VERSION" 2>/dev/null || echo unknown; }
 
-# One value from /etc/varic-host/versions (runner | release), '?' when it names none.
-installed_version() {
-  local v
-  v="$(sed -n "s/^$1=//p" "$ETC_DIR/versions" 2>/dev/null | head -1)"
-  echo "${v:-?}"
-}
-
-# runner=<commit> and release=<VERSION>: what the agent reports and `varic-box status` prints.
-# The agent reads it when it starts, so a running agent reports a new release once restarted:
-# phase_unit restarts it on install and upgrade. `software` only lays code down (for
-# box_bundle_smoke.sh, where no agent runs), so it restarts nothing.
+# release=<VERSION>: what the agent reports and `varic-box status` prints. The agent reads it
+# when it starts, so a running agent reports a new release once restarted: phase_unit restarts
+# it on install and upgrade. `software` only lays code down (for box_bundle_smoke.sh, where no
+# agent runs), so it restarts nothing.
 write_versions() {
-  local sha
-  sha="$(git -C "$_SRC" rev-parse HEAD 2>/dev/null || cat "$_SRC/RUNNER_VERSION" 2>/dev/null || echo unknown)"
   $SUDO mkdir -p "$ETC_DIR"
-  printf 'runner=%s\nrelease=%s\n' "$sha" "$(src_release)" | $SUDO tee "$ETC_DIR/versions" >/dev/null
+  printf 'release=%s\n' "$(src_release)" | $SUDO tee "$ETC_DIR/versions" >/dev/null
   $SUDO chmod 644 "$ETC_DIR/versions"
-  ok "varic-runner at $sha, release $(src_release)"
+  ok "varic-host, release $(src_release)"
 }
 
-# ── runner: the ticket/scan runner, from THIS tree, in its own venv ───────────
-# Laid out as the repo is (services/runner, services/llm_core, .claude/agents) because the
-# runner finds its personas and data files relative to itself; a wheel would drop them.
-# The same shape as the fleet's `maestro` wrapper, pinned to the tree this script ran from.
-phase_runner() {
-  say "the worker runner"
-  [ -f "$_SRC/services/runner/main.py" ] || {
-    bad "no services/runner beside this script — run it from a checkout of the release"; exit 2; }
-  local new="$RUNNER_ROOT/src.new" sha=""
-  $SUDO mkdir -p "$RUNNER_ROOT/bin"
-  $SUDO rm -rf "$new"
-  $SUDO mkdir -p "$new/services" "$new/.claude/agents"
-  local pkg
-  for pkg in $RUNNER_PKGS; do $SUDO cp -R "$_SRC/services/$pkg" "$new/services/"; done
-  $SUDO cp "$_SRC"/.claude/agents/*.md "$new/.claude/agents/" 2>/dev/null \
-    || warn "no .claude/agents — the runner's review personas will be skipped"
-  $SUDO rm -rf "$RUNNER_ROOT/src"
-  $SUDO mv "$new" "$RUNNER_ROOT/src"
-  [ -d "$RUNNER_ROOT/venv" ] || $SUDO python3 -m venv "$RUNNER_ROOT/venv"
-  # Everything the runner's package set reaches for, the LAZY imports included: llm_core
-  # completes every HTTP wire over httpx, its sources speak MCP, and its SDK wire needs the
-  # anthropic client. The first self-hosted box had `requests` alone, so the rulebook scan
-  # died in "No module named 'httpx'" (first stranger install, 2026-11-30); the bundle check
-  # imports modules and never ran the lazy paths. Same pins as the agent's pyproject.
-  $SUDO "$RUNNER_ROOT/venv/bin/pip" install -q --upgrade requests "httpx>=0.28,<1" "mcp>=1.30.0,<2" "anthropic>=2.8.0,<3.0.0"
-  $SUDO tee "$RUNNER_ROOT/bin/varic-runner" >/dev/null <<EOF
-#!/bin/sh
-PYTHONPATH=$RUNNER_ROOT/src/services exec $RUNNER_ROOT/venv/bin/python $RUNNER_ROOT/src/services/runner/main.py "\$@"
-EOF
-  $SUDO chmod 755 "$RUNNER_ROOT/bin/varic-runner"
-  # A move's purge of the runner's own clone: root-owned so the runner user cannot rewrite what
-  # sudo lets the agent run as it (sudoers.d-varic-host).
-  $SUDO install -m 755 -o root -g root "$_SRC/services/host_agent/varic_box_purge.sh" "$RUNNER_ROOT/bin/varic-box-purge"
-  # The one door to systemd: start/stop/reset-failed of one varic-box-runner@<id>. Laid down
-  # here, before phase_boxrunner installs the sudoers that names it.
-  $SUDO install -m 755 -o root -g root "$_SRC/services/host_agent/varic_box_unit.sh" "$RUNNER_ROOT/bin/varic-box-unit"
-  # status, restart and uninstall, from the box itself (docs/RUNNER_SETUP.md).
-  $SUDO install -m 755 -o root -g root "$_SRC/services/host_agent/varic_box.sh" /usr/local/bin/varic-box
-  write_versions
-}
-
-# ── box runner units: user, directories, slice, template, sudoers ─────────────
-# Every runner together gets what this box's RAM leaves after the agent's own MEMORY_MAX and a
-# reserve for the OS (1/8 of RAM, at least 1G). A fixed 5G OOM-killed a ticket's build on a
-# 15G box with 14G free. Floor: the old 5G, so a small box is never tighter than before --
-# but never more than RAM less 1G, and never under 512M. VARIC_BOX_MEMORY_MAX overrides it.
-MEMINFO="/proc/meminfo"
-SLICE_DROPIN="/etc/systemd/system/varic-box.slice.d"
-RUNNER_DROPIN="/etc/systemd/system/varic-box-runner@.service.d"
-# A size systemd's MemoryMax= reads. The agent's cap may also be a share of RAM.
-BOX_SIZE_RE='[0-9]+(\.[0-9]+)?[KMGT]?|infinity'
+# A size systemd's MemoryMax= reads; the agent's cap may also be a share of RAM.
 AGENT_SIZE_RE='[0-9]+(\.[0-9]+)?[KMGT%]?|infinity'
 
 # A value in host.env; empty when it, or the file, is not there.
 stored() { $SUDO sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 || true; }
 
-# MEMORY_MAX (the agent's) and BOX_MEMORY_MAX (the runners', empty = sized from RAM): the env
-# var when given, else what an earlier install kept in host.env, so a plain `upgrade` keeps it.
+# MEMORY_MAX (the agent's): the env var when given, else what an earlier install kept in
+# host.env, so a plain `upgrade` keeps it.
 memory_settings() {
   MEMORY_MAX="${VARIC_HOST_MEMORY_MAX:-$(stored VARIC_HOST_MEMORY_MAX)}"
   MEMORY_MAX="${MEMORY_MAX:-3G}"
-  BOX_MEMORY_MAX="${VARIC_BOX_MEMORY_MAX:-$(stored VARIC_BOX_MEMORY_MAX)}"
   if ! printf '%s' "$MEMORY_MAX" | grep -Eqx "$AGENT_SIZE_RE"; then
     bad "VARIC_HOST_MEMORY_MAX=$MEMORY_MAX is not a memory size (like 3G, 1536M or 25%)"; exit 2
   fi
-  if [ -n "$BOX_MEMORY_MAX" ] && ! printf '%s' "$BOX_MEMORY_MAX" | grep -Eqx "$BOX_SIZE_RE"; then
-    bad "VARIC_BOX_MEMORY_MAX=$BOX_MEMORY_MAX is not a memory size (like 8G, 1536M or infinity)"; exit 2
-  fi
 }
 
-# Writes an explicitly given VARIC_HOST_MEMORY_MAX / VARIC_BOX_MEMORY_MAX into host.env.
-# Rewritten through tee, so the file keeps its mode and owner.
+# Writes an explicitly given VARIC_HOST_MEMORY_MAX into host.env. Rewritten through tee, so the
+# file keeps its mode and owner.
 keep_memory_settings() {
-  local key val rest
-  for key in VARIC_HOST_MEMORY_MAX VARIC_BOX_MEMORY_MAX; do
-    val="${!key:-}"
-    [ -n "$val" ] || continue
-    rest="$($SUDO grep -v "^$key=" "$ENV_FILE" || true)"
-    { [ -z "$rest" ] || printf '%s\n' "$rest"; printf '%s=%s\n' "$key" "$val"; } \
-      | $SUDO tee "$ENV_FILE" >/dev/null
-  done
+  local val="${VARIC_HOST_MEMORY_MAX:-}" rest
+  [ -n "$val" ] || return 0
+  rest="$($SUDO grep -v "^VARIC_HOST_MEMORY_MAX=" "$ENV_FILE" || true)"
+  { [ -z "$rest" ] || printf '%s\n' "$rest"; printf 'VARIC_HOST_MEMORY_MAX=%s\n' "$val"; } \
+    | $SUDO tee "$ENV_FILE" >/dev/null
 }
 
 # One host.env line: $1 the key, $2 the value (empty removes it).
@@ -567,79 +489,6 @@ keep_network_settings() {
   # The cage firewall reads the list from host.env too; it ran before this phase.
   if [ -f "$EGRESS_UNIT" ]; then
     $SUDO systemctl restart varic-cage-egress || warn "the cage firewall did not apply: sudo journalctl -u varic-cage-egress"
-  fi
-}
-
-# A systemd size in MiB ($2: RAM in MiB, for a percentage); empty for infinity.
-size_mib() {
-  awk -v s="$1" -v t="$2" 'BEGIN {
-    if (s == "infinity") exit
-    u = toupper(substr(s, length(s))); n = s + 0
-    m = u == "T" ? 1048576 : u == "G" ? 1024 : u == "M" ? 1 : u == "K" ? 1 / 1024 : u == "%" ? t / 100 : 1 / 1048576
-    printf "%d\n", n * m }'
-}
-
-box_memory_max() {
-  if [ -n "$BOX_MEMORY_MAX" ]; then echo "$BOX_MEMORY_MAX"; return; fi
-  local total agent reserve cap floor
-  total=$(( $(awk '/^MemTotal:/ {print $2}' "$MEMINFO") / 1024 ))
-  agent="$(size_mib "$MEMORY_MAX" "$total")"
-  agent="${agent:-3072}"  # an unlimited agent: count the default it would otherwise have
-  reserve=$(( total / 8 )); [ "$reserve" -lt 1024 ] && reserve=1024
-  cap=$(( total - agent - reserve ))
-  floor=5120; [ "$floor" -gt $(( total - 1024 )) ] && floor=$(( total - 1024 ))
-  [ "$cap" -lt "$floor" ] && cap=$floor
-  [ "$cap" -lt 512 ] && cap=512
-  echo "${cap}M"
-}
-
-phase_boxrunner() {
-  say "the runner's user, slice, unit template and sudoers"
-  memory_settings
-  # The agent's group owns the env directory below, so it must exist first.
-  id "$AGENT_USER" >/dev/null 2>&1 || $SUDO useradd --system --create-home --shell /usr/sbin/nologin "$AGENT_USER"
-  id "$RUNNER_USER" >/dev/null 2>&1 || $SUDO useradd --system --create-home --home-dir "$RUNNER_HOME" \
-    --shell /usr/sbin/nologin "$RUNNER_USER"
-  # NEVER in the docker group: it is root-equivalent, and this user runs an agent with
-  # --dangerously-skip-permissions over a customer's repository.
-  if id -nG "$RUNNER_USER" | tr ' ' '\n' | grep -qx docker; then
-    $SUDO gpasswd -d "$RUNNER_USER" docker >/dev/null
-  fi
-  $SUDO mkdir -p "$RUNNER_HOME/repos" "$BOX_ENV_DIR" "$BOX_LOG_DIR"
-  $SUDO chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME"
-  $SUDO chmod 700 "$RUNNER_HOME"
-  # The agent writes each unit's env file itself (setgid dir, its group) — no secret transits
-  # sudo — and systemd reads it as root. The runner user can read neither directory.
-  $SUDO chown root:"$AGENT_USER" "$BOX_ENV_DIR" "$BOX_LOG_DIR"
-  $SUDO chmod 2770 "$BOX_ENV_DIR"
-  $SUDO chmod 2750 "$BOX_LOG_DIR"
-  $SUDO install -m 644 "$_HERE/../deploy/varic-box.slice" /etc/systemd/system/varic-box.slice
-  $SUDO install -m 644 "$_HERE/../deploy/varic-box-runner@.service" /etc/systemd/system/varic-box-runner@.service
-  # Drop-ins, not an edited copy: the static files stay what is in the repo. The runner unit
-  # gets the slice's cap, so neither can hold memory the other cannot use.
-  local box_mem=""
-  box_mem="$(box_memory_max)"
-  $SUDO mkdir -p "$SLICE_DROPIN" "$RUNNER_DROPIN"
-  printf '[Slice]\nMemoryMax=%s\n' "$box_mem" | $SUDO tee "$SLICE_DROPIN/memory.conf" >/dev/null
-  printf '[Service]\nMemoryMax=%s\n' "$box_mem" | $SUDO tee "$RUNNER_DROPIN/memory.conf" >/dev/null
-  local tmp=""
-  tmp="$(mktemp)"
-  cp "$_HERE/../deploy/sudoers.d-varic-host" "$tmp"
-  if $SUDO visudo -cf "$tmp" >/dev/null; then
-    $SUDO install -m 440 -o root -g root "$tmp" "$SUDOERS"
-    ok "$SUDOERS"
-  else
-    rm -f "$tmp"; bad "sudoers.d-varic-host does not parse — not installed"; exit 1
-  fi
-  rm -f "$tmp"
-  # daemon-reload re-applies a loaded unit's cgroup limits, so a live slice takes the new cap.
-  $SUDO systemctl daemon-reload
-  ok "varic-box-runner@ template + varic-box.slice (runners share $box_mem)"
-  # The varic server shares this machine: its guard (selfhost/box_isolation.sh) now covers
-  # the two users just made, not only the containers.
-  if [ -x "$ISOLATION" ]; then
-    if $SUDO "$ISOLATION" rules >/dev/null; then ok "this worker reaches the server here only through its front door"
-    else warn "could not wall the server off from this worker: sudo $ISOLATION check"; fi
   fi
 }
 
@@ -710,15 +559,11 @@ VARIC_HOST_TOKEN=$BOX_TOKEN
 VARIC_HOST_NAME=${BOX_NAME:-$(hostname)}
 VARIC_WORKSPACE_ROOT=$WORKSPACE_ROOT
 VARIC_HOST_MIN_FREE_GB=10
-VARIC_HOST_WORK_KINDS=setup,tickets,rulebook_scan,agents
+VARIC_HOST_WORK_KINDS=setup,rulebook_scan,agents
 EOF
     $SUDO chmod 600 "$ENV_FILE"; $SUDO chown "$AGENT_USER:$AGENT_USER" "$ENV_FILE"
     ok "$ENV_FILE (600)"
   else
-    # A box installed before it could run tickets (or agents) asked for less. Widen those exact
-    # stock lines; a hand-narrowed list is the operator's and is left alone.
-    $SUDO sed -i -e 's/^VARIC_HOST_WORK_KINDS=setup$/VARIC_HOST_WORK_KINDS=setup,tickets,rulebook_scan,agents/' \
-      -e 's/^VARIC_HOST_WORK_KINDS=setup,tickets,rulebook_scan$/VARIC_HOST_WORK_KINDS=setup,tickets,rulebook_scan,agents/' "$ENV_FILE"
     ok "$ENV_FILE kept as it is"
   fi
   if [ "$ALLOW_HOST_AGENTS" = 1 ]; then
@@ -763,9 +608,6 @@ MemorySwapMax=0
 CPUQuota=$CPU_QUOTA
 TasksMax=$TASKS_MAX
 
-# NO NoNewPrivileges here, deliberately: with it, sudo cannot start a runner unit
-# (sudoers.d-varic-host grants varic-box-unit: start/stop of varic-box-runner@<id> only). The
-# runner units keep it.
 PrivateTmp=yes
 # Where the agent leaves the server's last answer for varic-box status (client.note_contact).
 RuntimeDirectory=varic-host
@@ -782,6 +624,12 @@ EOF
   # terminated while waiting for jobs") — seen on a fresh 26.04 box, 2026-10-03.
   sysd_retry restart varic-host-agent
   ok "varic-host-agent enabled"
+  # The varic server shares this machine: its guard (selfhost/box_isolation.sh) covers the
+  # agent's user, not only the containers.
+  if [ -x "$ISOLATION" ]; then
+    if $SUDO "$ISOLATION" rules >/dev/null; then ok "this worker reaches the server here only through its front door"
+    else warn "could not wall the server off from this worker: sudo $ISOLATION check"; fi
+  fi
 }
 
 # ── probe: MEASURE what this box can do ───────────────────────────────────────
@@ -865,7 +713,7 @@ phase_verify() {
   _need codex   "codex --version"    "agent CLI — runs work on OpenAI models"
   agent_cli_version pi >/dev/null \
     || { bad "$(printf '%-14s MISSING — %s' pi "agent CLI — runs work on Google models and your own server; re-run upgrade")"; fail=1; }
-  _need gh      "gh --version"       "the runner opens pull requests with it"
+  _need gh      "gh --version"       "GitHub's CLI"
   verify_agent_clis || fail=1
   verify_runtime_store || fail=1
   if $SUDO grep -q '^VARIC_ALLOW_HOST_AGENTS=1' "$ENV_FILE" 2>/dev/null; then
@@ -904,66 +752,6 @@ phase_verify() {
     if $SUDO "$ISOLATION" check >/dev/null 2>&1; then ok "the server on this machine is walled off from this worker"
     else bad "this worker can reach the server's database here — sudo $ISOLATION check"; fail=1; fi
   fi
-  # ── the runner half: tickets and scans ──
-  [ -x "$RUNNER_ROOT/bin/varic-runner" ] && ok "runner $(installed_version runner), release $(installed_version release)" \
-    || { bad "runner not installed — re-run install"; fail=1; }
-  [ -f /etc/systemd/system/varic-box-runner@.service ] && ok "varic-box-runner@ template" \
-    || { bad "varic-box-runner@.service missing"; fail=1; }
-  [ -f /etc/systemd/system/varic-box.slice ] && ok "varic-box.slice" \
-    || { bad "varic-box.slice missing"; fail=1; }
-  if [ -f "$SLICE_DROPIN/memory.conf" ] && [ -f "$RUNNER_DROPIN/memory.conf" ]; then
-    ok "runners share $(sed -n 's/^MemoryMax=//p' "$SLICE_DROPIN/memory.conf") of memory"
-  else
-    bad "the runners' memory cap is not sized for this worker — re-run upgrade"; fail=1
-  fi
-  if $SUDO test -f "$SUDOERS" && $SUDO visudo -cf "$SUDOERS" >/dev/null 2>&1; then
-    ok "$SUDOERS parses"
-  else
-    bad "$SUDOERS missing or broken — the agent cannot start a runner"; fail=1
-  fi
-  local unit_helper="$RUNNER_ROOT/bin/varic-box-unit" purge_helper="$RUNNER_ROOT/bin/varic-box-purge"
-  if [ "$(stat -c '%U:%G %a' "$unit_helper" 2>/dev/null)" = "root:root 755" ] \
-    && [ "$(stat -c '%U:%G %a' "$purge_helper" 2>/dev/null)" = "root:root 755" ]; then
-    ok "sudo helpers are root-owned"
-  else
-    bad "$unit_helper or $purge_helper missing or not root:root 755 — re-run install"; fail=1
-  fi
-  if as_agent sudo -n -l "$unit_helper" start 1 >/dev/null 2>&1; then
-    ok "agent may start a runner unit"
-  else
-    bad "the agent may not run varic-box-unit — check $SUDOERS"; fail=1
-  fi
-  # The helper is the gate: it must refuse a second unit before it reaches systemctl.
-  if as_agent sudo -n -l /usr/bin/systemctl start ssh.service >/dev/null 2>&1 \
-    || ! refused as_agent "$unit_helper" start 1 ssh.service; then
-    bad "the agent may start OTHER units through sudo — $SUDOERS or varic-box-unit is too wide"; fail=1
-  else
-    ok "agent may start nothing else"
-  fi
-  if as_agent sudo -n -l -u "$RUNNER_USER" "$purge_helper" o-r >/dev/null 2>&1 \
-    && refused as_agent "$purge_helper" o-r x \
-    && ! as_agent sudo -n -l "$purge_helper" o-r >/dev/null 2>&1; then
-    ok "agent may purge a repo as $RUNNER_USER, one name, never as root"
-  else
-    bad "the purge rule in $SUDOERS is missing or too wide — a move leaves code on this worker"; fail=1
-  fi
-  if grep -q '^NoNewPrivileges=yes' "$UNIT" 2>/dev/null; then
-    bad "the agent unit still sets NoNewPrivileges — sudo cannot start a runner under it"; fail=1
-  fi
-  if id "$RUNNER_USER" >/dev/null 2>&1; then
-    if id -nG "$RUNNER_USER" | tr ' ' '\n' | grep -qx docker; then
-      bad "$RUNNER_USER is in the docker group — that is root on this worker"; fail=1
-    else
-      ok "$RUNNER_USER is not in the docker group"
-    fi
-    if as_user "$RUNNER_USER" test -r "$ENV_FILE"; then
-      bad "$RUNNER_USER can read $ENV_FILE — the worker token must stay the agent's"; fail=1
-    else
-      ok "$RUNNER_USER cannot read $ENV_FILE"
-    fi
-  else
-    bad "no $RUNNER_USER user — re-run install"; fail=1
-  fi
   if [ "$fail" -ne 0 ]; then
     printf '\n\033[31mIncomplete worker.\033[0m Re-run: bash %s install --url ... --token ...\n' "$0"
     return 1
@@ -993,11 +781,10 @@ phase_help() {
 }
 
 case "$CMD" in
-  install) phase_base; phase_runtime; phase_clis; phase_agent; phase_runner; phase_boxrunner; phase_cagenet; phase_setupbox; phase_unit; phase_images; phase_probe; phase_verify ;;
-  # phase_unit keeps host.env, rewrites the unit and restarts the agent. Runner units are not
-  # in the agent's cgroup, so a running ticket survives it and the new agent adopts it.
-  upgrade) phase_clis; phase_agent; phase_runner; phase_boxrunner; phase_cagenet; phase_setupbox; phase_unit; phase_verify ;;
-  software) phase_agent; phase_runner ;;
+  install) phase_base; phase_runtime; phase_clis; phase_agent; phase_ctl; phase_cagenet; phase_setupbox; phase_unit; phase_images; phase_probe; phase_verify ;;
+  # phase_unit keeps host.env, rewrites the unit and restarts the agent.
+  upgrade) phase_clis; phase_agent; phase_ctl; phase_cagenet; phase_setupbox; phase_unit; phase_verify ;;
+  software) phase_agent; phase_ctl ;;
   probe)   phase_probe ;;
   verify)  phase_verify ;;
   help)    phase_help ;;

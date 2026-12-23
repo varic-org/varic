@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The API surface the backend must serve: every path the UI calls, every endpoint the
-runner contract names.
+worker contract names.
 
 `apps/frontend` is compiled once and served by the one backend (`services/backend`, hosted
 and desktop profiles). A feature that calls a route nothing serves is a button that 404s
-with CI green, because lint + typecheck + build cannot see a runtime 404. And the runner
+with CI green, because lint + typecheck + build cannot see a runtime 404. And the worker
 deploys on its own schedule, so an endpoint `docs/CONTRACT.md` promises and the backend no
 longer declares is found by a box in the field.
 
@@ -15,7 +15,7 @@ Two checks:
      backend declares. Method-blind: the scan reads URL strings and cannot
      reliably attribute a verb to them.
   B. CONTRACT SURFACE — every `METHOD /api/...` row in the tables of `docs/CONTRACT.md`
-     (C1-C12, the pull-request token, the box contract) is declared, ON THAT METHOD.
+     (the worker contract and the tables beside it) is declared, ON THAT METHOD.
 
 What this cannot see: response shape, request bodies, query params, status codes, auth.
 A route the UI builds by string concatenation is invisible to the scan; single-file
@@ -50,7 +50,7 @@ DJANGO_ROUTES = (DJANGO, *_fam(os.path.join(DJANGO_DIR, 'api'), r'(?!__init__\.p
 DJANGO_WORKFLOW = _fam(os.path.join('services', 'backend', 'agentbuilder'), r'api_workflow\w*\.py')
 DJANGO_URLS = os.path.join('services', 'backend', 'config', 'urls.py')
 
-#: The contract tables must still parse to at least this many rows (21 today).
+#: The contract tables must still parse to at least this many rows (30 today).
 MIN_CONTRACT_ROWS = 18
 
 
@@ -112,7 +112,7 @@ _DECORATOR_RE = re.compile(
     r'@(?:app|router|api)\.(?:(get|post|put|patch|delete)\(|api_operation\(\s*\[([^\]]*)\]\s*,)'
     r'\s*[\'"]([^\'"]+)[\'"]'
 )
-# A contract table row's endpoint cell: `| C1 | `GET /api/devtools/runner/next-job-v2/` | …`.
+# A contract table row's endpoint cell: `| H3 | `GET /api/devtools/host/next-work/` | …`.
 _CONTRACT_ROW_RE = re.compile(r'^\|[^\n`]*`(GET|POST|PUT|PATCH|DELETE) (/api/[^`\s]+)`', re.M)
 
 # A quoted/template string body. Template literals are taken first so a `${...}` hole containing
@@ -330,7 +330,7 @@ def main(argv=None) -> int:
     for path in sorted(set(DECLARED_UNSERVED) - called):
         failures.append(f'[declared] {path} is declared unserved, and the UI no longer calls it')
 
-    # B: the runner/box contract.
+    # B: the worker contract.
     for problem in check_contract_surface():
         failures.append(f'[contract] {problem}')
     print(f'[contract] {len(contract_rows())} endpoint rows of {CONTRACT} checked')

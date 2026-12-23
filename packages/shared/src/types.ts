@@ -44,7 +44,6 @@ export interface Box {
   agent_version: string
   /** core.release.skew against the server: 'unknown' until the box has reported. */
   version_state: 'match' | 'differs' | 'incompatible' | 'unknown'
-  runner_version: string
   isolation_ok: boolean
   disk_free_gb: number
   max_concurrent: number

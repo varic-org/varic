@@ -1,14 +1,9 @@
-"""Cloud-side harness RESOLUTION — the layer migration 0086 recorded as missing.
+"""Cloud-side harness RESOLUTION.
 
-0086's comment states the bug plainly: 0083 seeded placeholder Claude ids on the
-theory that "every read path resolves per vendor", which was true on desktop
-only. Cloud `_harness_config` returned the harness columns RAW, so the
-placeholders WERE cloud behavior — codex/gemini projects were handed Claude ids
-at claim. 0086 papered over it by seeding each vendor row with its own vendor's
-explicit ids, and named the cost: "a catalog move now needs a data migration;
-this migration is itself the proof."
+A built-in row's columns are one vendor's explicit ids (`builtins.py`); served RAW they
+are the answer whatever the project's provider, and a catalog move needs a data migration.
 
-This module is the missing half, so the columns stop being the answer. It is the
+This module resolves per vendor, so the columns stop being the answer. It is the
 resolution logic of `services/orchestrator/harness.py` (`BUILTIN_TIERS`,
 `_persona_tier`, `resolve_for_providers`, `_row_for_providers`) plus the provider
 gate of `services/orchestrator/preview.py` (`connected_providers_for`), ported to
@@ -145,11 +140,10 @@ def _on_server(row: dict, model: str) -> dict:
 
 
 def row_for_providers(row: dict, connected_providers=None, server: str = '') -> dict:
-    """The claim path's provider gate: re-point a built-in ROW at its provider.
+    """The provider gate: re-point a built-in ROW at its provider.
 
     The Anthropic-lead short-circuit is not an optimisation — it is what keeps the wire dict
-    byte-identical for every existing Claude project, so this change moves
-    nothing for them.
+    byte-identical for every Claude project.
     """
     # A vendor harness decides its own provider, so the connected set gets no vote.
     if HARNESS_PROVIDER.get(row.get('id')):

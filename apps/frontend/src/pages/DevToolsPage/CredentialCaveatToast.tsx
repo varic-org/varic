@@ -37,8 +37,8 @@ export function CredentialCaveatToast(
         <Box position="fixed" bottom="24px" left="24px" zIndex={9999} maxW="380px"
           bg="bg.surface" border="1px solid" borderColor="border.default"
           borderRadius="8px" p="10px" boxShadow="md">
-          {/* GENERIC, because the producers differ (a credential, a variable, a GitHub repo, a
-              runner): the body says which, the title only how many. */}
+          {/* GENERIC, because the producers differ (a credential, a variable, a GitHub
+              repo): the body says which, the title only how many. */}
           <WarningBox
             title={caveat.parts.length === 1 ? 'Created — one thing didn’t finish' : 'Created — some things didn’t finish'}
             body={caveat.parts.join(' ')} />

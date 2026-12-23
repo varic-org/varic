@@ -14,9 +14,6 @@ const api = {
   // Init a git repo in an already-picked non-repo folder (init + empty commit).
   initGitRepo: (path) => ipcRenderer.invoke('init-git-repo', path),
   addProject: (payload) => ipcRenderer.invoke('add-project', payload),
-  // After the page's DELETE of a project is confirmed: main stops that project's runner, once
-  // the server no longer lists the project.
-  projectDeleted: (projectId) => ipcRenderer.invoke('project-deleted', { projectId }),
   // After the page creates a personal workspace: main starts the process its agents run in.
   workspaceCreated: () => ipcRenderer.invoke('workspace-created'),
   setProjectToken: (projectId, oauth_token) =>
@@ -103,10 +100,8 @@ const api = {
   revealLogFile: () => ipcRenderer.invoke('reveal-log-file'),
   // Gzip+base64 the on-disk log bundle for the feedback "Attach app logs" flow.
   getLogBundle: () => ipcRenderer.invoke('get-log-bundle'),
-  // Per-project runner lifecycle for the in-app Runner panel (start|stop|restart).
-  runnerControl: (projectId, action) => ipcRenderer.invoke('runner-control', { projectId, action }),
-  // onLog/onStatus RETURN an unsubscribe fn so a remounting renderer (Debug panel,
-  // Runner panel switching projects) doesn't leak listeners across React remounts.
+  // onLog/onStatus RETURN an unsubscribe fn so a remounting renderer (Debug panel)
+  // doesn't leak listeners across React remounts.
   onLog: (cb) => {
     const handler = (_e, entry) => cb(entry);
     ipcRenderer.on('log', handler);

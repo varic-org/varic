@@ -3,8 +3,7 @@
 Same seam as _AgentSDKRunner (run_turn / run_completion -> TurnResult), served
 by a per-call `codex exec --json` subprocess instead of the Claude Agent SDK.
 Events are decoded by codex_events.CodexStream (pure, fixture-tested); the env
-jail / auth-file recipe / failure taxonomy come from codex_env (mirrored from
-services/runner/runtime/codex.py — the services never import each other).
+jail / auth-file recipe / failure taxonomy come from codex_env.
 
 THE SIGNATURES ARE FROZEN — byte-for-byte _AgentSDKRunner's. _LoggedRunner
 forwards *args positionally and _pick_arg reads HARDCODED indices (model=args[2],

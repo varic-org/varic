@@ -58,9 +58,9 @@ export function isAppBackendHost(): boolean {
   return typeof window !== 'undefined' && (window.varic?.backend === 'django' || isFixedUserHost())
 }
 
-// A personal workspace's page inside the desktop app, whose runner the shell supervises: the
-// narrow one — it means "the supervisor IPC bridge is reachable", which an ordinary browser on
-// the app's backend does not have. Everything else goes through the HTTP path.
+// A personal workspace's page inside the desktop app: the narrow one — it means "the shell's
+// IPC bridge is reachable", which an ordinary browser on the app's backend does not have.
+// Everything else goes through the HTTP path.
 export function isLocalDesktopRunner(): boolean {
   return isAppBackendHost() && !!window.varic
 }

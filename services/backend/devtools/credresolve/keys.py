@@ -7,7 +7,7 @@ work with no project (an agent, a chat) spends the workspace's keys alone.
 Anthropic is resolved through `facade` (it is an identity on a `Connection`); the other
 providers come out of the `ProjectCredential` / `WorkspaceCredential` blobs. Both layers are
 read the same way, so "which key acts" has one answer for the model picker, the claim gate,
-the runner's credential fetch, the LLM proxy and an agent's login.
+a box's credential fetch, the LLM proxy and an agent's login.
 
 Every read degrades to "absent" rather than raising: this is on the claim-gate path (R127),
 and a key that cannot be read is a key the project does not effectively have.
@@ -90,7 +90,7 @@ def key_sources(project=None, workspace=None) -> dict[str, str]:
 
 def model_keys(project=None, *, workspace=None) -> dict[str, str]:
     """{provider: key} the work spends: the project's own per provider, else the workspace's.
-    The shape the runner and the box consume (D7: a provider needs no schema change)."""
+    The shape the box consumes (D7: a provider needs no schema change)."""
     found = resolved_keys(project, workspace=workspace)
     return {p: key for p, (key, _) in found.items()}
 
@@ -118,14 +118,13 @@ def chatgpt_holder(project=None, *, workspace=None):
 ANY_MODEL = ''
 
 
-def servers_for(project=None, *, workspace=None, own_only=False) -> list[tuple[dict, str]]:
+def servers_for(project=None, *, workspace=None) -> list[tuple[dict, str]]:
     """EVERY connected server the work may dial, in the order it is tried, each with whose it is
-    ('project' | 'workspace'): the project's own, then its workspace's. `own_only`: the
-    project's own alone (hosted with no box unit: a team key never leaves)."""
+    ('project' | 'workspace'): the project's own, then its workspace's."""
     return [
         (stored, source)
         for source, row, _ in reversed(list(_layers(project, workspace)))
-        if (stored := _connected(row)) and (not own_only or source == PROJECT)
+        if (stored := _connected(row))
     ]
 
 
@@ -146,13 +145,13 @@ def pick_server(servers: list[dict], model: str) -> dict:
     return servers[0] if servers else {}
 
 
-def server_for(project=None, *, workspace=None, model: str, own_only=False) -> dict:
+def server_for(project=None, *, workspace=None, model: str) -> dict:
     """The model server the work dials (`ModelSecrets.endpoint`), picked from `servers_for` by
     `pick_server`; {} when none is connected. A whole connection, never a mix: the address and
     its key live and die together. A blob of the wrong shape reads as none (fail closed).
     `model` is REQUIRED -- a model only the workspace's server serves runs there, though the
     project has one of its own. `ANY_MODEL`: the first."""
-    servers = servers_for(project, workspace=workspace, own_only=own_only)
+    servers = servers_for(project, workspace=workspace)
     return pick_server([s for s, _ in servers], model)
 
 

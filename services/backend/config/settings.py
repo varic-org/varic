@@ -3,7 +3,6 @@
 
 from .env import config
 from .settings_common import *  # noqa: F403
-from .settings_common import CREDENTIAL_RUN_GATE_ENFORCED
 
 SECRET_KEY = config('DJANGO_SECRET_KEY')
 
@@ -25,23 +24,12 @@ _SHIPPED_SECRET_KEYS = frozenset({'build-time-placeholder', 'change-me-in-produc
 # Empty by default; devtools.crypto fails fast with a clear error if used while unset.
 CREDENTIAL_ENCRYPTION_KEY = config('CREDENTIAL_ENCRYPTION_KEY', default='')
 
-# Fail at startup, not on the first credential save, if the gate is enforced but no
-# encryption key is configured (enforcement is the production path).
-if CREDENTIAL_RUN_GATE_ENFORCED and not CREDENTIAL_ENCRYPTION_KEY:
-    from django.core.exceptions import ImproperlyConfigured
-
-    raise ImproperlyConfigured(
-        'CREDENTIAL_RUN_GATE_ENFORCED=True requires CREDENTIAL_ENCRYPTION_KEY to be set.'
-    )
-
 DEBUG = config('DJANGO_DEBUG', default=False, cast=bool)
 
 # Whether this server stores a project's Claude SUBSCRIPTION token and hands it to that
-# project's runner. Off here: holding a customer's subscription token server-side is a
-# vendor-terms question nobody has signed off, so hosted answers exactly as it did before
-# `Project.model_access` existed (no token accepted, none served). The owner flips this to
-# True when that is settled. On in `settings_desktop`, where the token never leaves the
-# user's own machine.
+# project's runs. Off here: holding a customer's subscription token server-side is a
+# vendor-terms question nobody has signed off, so hosted accepts no token and serves none.
+# On in `settings_desktop`, where the token never leaves the user's own machine.
 MODEL_ACCESS_SUBSCRIPTION_STORE = False
 # Whether this server keeps a person's ChatGPT sign-in. Off here: like the subscription it is
 # "just me, on this computer", so only the desktop app stores it.
@@ -86,11 +74,10 @@ CELERY_TIMEZONE = 'Asia/Kolkata'
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 # The default queue is 'default' (NOT Celery's built-in 'celery') so it matches the
 # prod worker's `-Q default,provisioning`. Without this, unrouted tasks (workflow
-# scheduler/runner, reap_expired_runs) land on 'celery' which no prod worker consumes.
+# scheduler/runner) land on 'celery' which no prod worker consumes.
 CELERY_TASK_DEFAULT_QUEUE = 'default'
 # Provisioning tasks land on a dedicated 'provisioning' queue. The single worker
-# MUST consume both: `celery -A config worker -Q default,provisioning`. reap_expired_runs
-# stays on the default queue.
+# MUST consume both: `celery -A config worker -Q default,provisioning`.
 CELERY_TASK_ROUTES = {
     # The worker-box lease reclaim: it runs on the control plane, which is the one place
     # with a broker.

@@ -48,4 +48,4 @@ class EveryExportedNameExists(SimpleTestCase):
     def test_the_models_package_survives_a_star_import(self):
         namespace = {}
         exec('from devtools.models import *', namespace)  # noqa: S102
-        self.assertIn('DevToolsTicket', namespace)
+        self.assertIn('Project', namespace)

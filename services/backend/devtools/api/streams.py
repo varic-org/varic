@@ -20,13 +20,9 @@ router = api.router
 @router.get('/streams/', response=list[StreamOut])
 def list_streams(request, project_id: int):
     project = api.get_project_or_404(request, project_id)
-    # Only workstreams built by chatting: a ticket run's session is not one.
-    streams = RunSession.objects.filter(
-        project=project,
-        auto_close=False,
-        status=RunSession.Status.ACTIVE,
-        build_session__isnull=False,
-    ).order_by('-created_at')
+    streams = RunSession.objects.filter(project=project, status=RunSession.Status.ACTIVE).order_by(
+        '-created_at'
+    )
     return [api._stream_to_out(s) for s in streams]
 
 
@@ -54,7 +50,6 @@ def create_stream(request, payload: StreamCreate, project_id: int):
             owner=project.owner,
             project=project,
             name=name,
-            auto_close=False,
             status=RunSession.Status.ACTIVE,
             target_branch=target_branch,
             user_owned_branch=bool(work_branch),
@@ -93,8 +88,6 @@ def update_stream(request, stream_id: int, payload: StreamUpdate, project_id: in
     if not name and (payload.name is not None or payload.approvals is None):
         raise HttpError(400, 'Workstream name is required')
     if payload.approvals is not None:
-        if stream.build_session is None:
-            raise HttpError(400, 'Only a workstream built by chatting has this setting.')
         try:
             workstream_chat.ask_as(stream, payload.approvals)
         except ValueError as e:

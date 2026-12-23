@@ -1,15 +1,5 @@
 # The worker box's daemon, packaged as ONE wheel that carries the engine with it.
 #
-# It is a separate distribution from `varic-runner` for two MECHANICAL reasons, neither a
-# preference: `services/runner/pyproject.toml` declares `dependencies = ["requests"]` and
-# packages `include = ["runner*"]`, and the agent needs setup_engine -> llm_core, which is a
-# cross-service import the rulebook forbids; and `services/runner/main.py` is 4450 lines and
-# a SHRINK-ONLY entry in `infra/scripts/file_size_baseline.txt`, so it cannot grow at all.
-#
-# The exit is named rather than hand-waved: when `main.py` is split into importable modules,
-# this package absorbs them and `services/runner/` becomes a library rather than a second
-# deploy artifact.
-#
 # requires-python is 3.10 and that is MEASURED, not guessed: a worker box (Ubuntu 22.04)
 # byte-compiled all 110 modules of setup_engine/setup_core/llm_core on its own python3.10
 # with 0 failures. A self-hoster must not need an interpreter upgrade to run this.
@@ -47,8 +37,8 @@ where = [".."]
 # proves the closure on a clean 22.04; add a package here when it names one.
 include = ["host_agent*", "setup_engine*", "setup_core*", "llm_core*", "credentials_core*", "integrations*", "plans_core*", "agents_core*", "proc_core*"]
 
-# The purge helper the installer lays down as /opt/varic-box/runner/bin/varic-box-purge, and the
-# subprocess launcher runs from here. setup_engine's is `varic-service`, copied into each cage.
+# `varic-box` (status, restart, uninstall) and the scan persona. setup_engine's script is
+# `varic-service`, copied into each cage.
 [tool.setuptools.package-data]
 host_agent = ["*.sh", "*.md"]
 setup_engine = ["*.sh"]

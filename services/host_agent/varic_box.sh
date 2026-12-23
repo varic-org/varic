@@ -21,7 +21,6 @@
 set -euo pipefail
 
 AGENT_USER="varic-host"
-RUNNER_USER="varic-runner"
 AGENT_UNIT="varic-host-agent"
 EGRESS_UNIT="varic-cage-egress"
 CAGE_NET="varic-setup-cage"
@@ -38,25 +37,16 @@ BOX_CONTAINER='^varic-(setup-[0-9]+-[0-9]+|setup-p[a-z0-9-]+-w[0-9]+|agent-.+|re
 # The software and its config. Gone on every uninstall.
 PROGRAM_PATHS="
 /etc/systemd/system/varic-host-agent.service
-/etc/systemd/system/varic-box-runner@.service
-/etc/systemd/system/varic-box-runner@.service.d
-/etc/systemd/system/varic-box.slice
-/etc/systemd/system/varic-box.slice.d
 /etc/systemd/system/varic-cage-egress.service
 /usr/local/sbin/varic-cage-egress
-/etc/sudoers.d/varic-host
 /run/varic-cage-egress.ok
 /run/varic-host
 /opt/varic-host
-/opt/varic-box
 /etc/varic-host
-/etc/varic-box-runner
 "
-# What the work left behind: clones, agent chats, logs. Kept with --keep-data.
+# What the work left behind: clones and agent chats. Kept with --keep-data.
 DATA_PATHS="
-/var/log/varic-box
 /var/lib/varic-host
-/var/lib/varic-runner
 "
 SELF="/usr/local/bin/varic-box"
 # The server's, not the box's (infra/scripts/selfhost/box_isolation.sh): never removed here.
@@ -125,7 +115,7 @@ contact() {  # url — did the server answer lately, and did it accept this box
 cmd_status() {
   installed || die "No varic worker is installed on this machine."
   [ -r "$ROOT$ENV_FILE" ] || need_root status
-  local rc=0 state enabled url name min free runners version
+  local rc=0 state enabled url name min free version
   state="$(systemctl is-active "$AGENT_UNIT" 2>/dev/null || true)"
   enabled="$(systemctl is-enabled "$AGENT_UNIT" 2>/dev/null || true)"
   url="$(setting VARIC_URL)"; name="$(setting VARIC_HOST_NAME)"
@@ -138,8 +128,6 @@ cmd_status() {
   fi
   [ -n "$url" ] && ok "linked to $url" || { bad "not linked to a varic server ($ENV_FILE)"; rc=1; }
   if [ "$state" = active ] && [ -n "$url" ]; then contact "$url" || rc=1; fi
-  runners="$(systemctl list-units --no-legend --state=active 'varic-box-runner@*' 2>/dev/null | grep -c . || true)"
-  ok "$runners ticket or scan run(s) in progress"
   free="$(df -Pk "$ROOT/" 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}' || true)"
   if [ -n "$free" ] && [ "$free" -lt "$min" ]; then
     bad "$free GB free — the worker stops taking work below $min GB"; rc=1
@@ -148,15 +136,12 @@ cmd_status() {
   fi
   version="$(sed -n 's/^release=//p' "$ROOT/etc/varic-host/versions" 2>/dev/null | head -1 || true)"
   if [ -n "$version" ]; then ok "varic v$version"; fi
-  version="$(sed -n 's/^runner=//p' "$ROOT/etc/varic-host/versions" 2>/dev/null | head -1 || true)"
-  if [ -n "$version" ]; then ok "runner version $(printf '%s' "$version" | cut -c1-12)"; fi
   [ "$rc" -eq 0 ] || printf '\nLogs: sudo journalctl -u %s -n 50\n' "$AGENT_UNIT"
   return "$rc"
 }
 
 # ── restart ───────────────────────────────────────────────────────────────────
-# Ticket and scan runs are their own units, outside the agent's cgroup: they keep running and
-# the restarted agent adopts them. A setup or an agent turn in progress is cut off.
+# A setup, a scan or an agent turn in progress is cut off.
 cmd_restart() {
   need_root restart
   installed || die "No varic worker is installed on this machine."
@@ -234,9 +219,8 @@ cmd_uninstall() {
 
   say "stopping the worker"
   stop_unit "$AGENT_UNIT"
-  systemctl stop 'varic-box-runner@*' >/dev/null 2>&1 || true
   stop_unit "$EGRESS_UNIT"
-  ok "agent and runs stopped"
+  ok "agent stopped"
 
   say "removing its containers and network"
   if command -v docker >/dev/null 2>&1; then
@@ -263,14 +247,13 @@ cmd_uninstall() {
       if [ -e "$ROOT$path" ]; then warn "left $path"; fi
     done
   else
-    say "removing clones, chats and logs"
+    say "removing clones and chats"
     for path in $DATA_PATHS; do remove "$path"; done
   fi
-  remove_user "$RUNNER_USER" "$keep"
   remove_user "$AGENT_USER" "$keep"
-  # A varic server on this machine keeps its own guard; only this box's users leave it.
+  # A varic server on this machine keeps its own guard; only this box's user leaves it.
   if [ -x "$ROOT$ISOLATION" ]; then
-    if "$ROOT$ISOLATION" rules >/dev/null 2>&1; then ok "the server's guard no longer names this worker's users"
+    if "$ROOT$ISOLATION" rules >/dev/null 2>&1; then ok "the server's guard no longer names this worker's user"
     else warn "could not refresh the server's guard: sudo $ISOLATION rules"; fi
   fi
   [ -z "$custom" ] || warn "left $custom — this worker's workspaces were moved there; remove it by hand"

@@ -147,7 +147,7 @@ def key_missing(project, provider: str) -> str:
 def reaches_a_box(provider: str) -> bool:
     """Whether a server box can be handed a credential for `provider`. With Varic's LLM proxy
     on, only the vendors the proxy carries (`llm_tokens.PROXIED`) -- a box never holds a key
-    then, the same rule a ticket run on that box follows. With it off, the key itself."""
+    then, the same rule every unit on that box follows. With it off, the key itself."""
     from django.conf import settings
 
     from . import llm_tokens

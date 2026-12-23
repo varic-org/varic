@@ -18,7 +18,7 @@ function layout(resources) {
   if (!fs.existsSync(python) || !fs.existsSync(path.join(resources, 'py', 'backend', 'manage.py'))) {
     return { error: `smoke: ${resources} is not an assembled Resources folder (no py-runtime or no py/backend).` };
   }
-  // A project on its own server runs its tickets on pi: an app without it cannot.
+  // Agents on a model pi serves run on it: an app without it cannot run them.
   const pi = path.join(resources, 'pi-cli', process.platform === 'win32' ? 'pi.exe' : 'pi');
   if (!fs.existsSync(pi)) {
     return { error: `smoke: ${resources} ships no pi (pi-cli/). Run scripts/bundle-pi.sh before assembling.` };
@@ -34,39 +34,34 @@ function layout(resources) {
 const PROBE = [
   'import json, sys, django',
   'django.setup()',
-  'import config, core, devtools, agentbuilder, runner.main, host_agent.main, llm_core, credentials_core, gunicorn, faster_whisper',
-  'mods = [config, core, devtools, agentbuilder, runner, host_agent, llm_core, credentials_core, django, gunicorn, faster_whisper]',
+  'import config, core, devtools, agentbuilder, host_agent.main, llm_core, credentials_core, gunicorn, faster_whisper',
+  'mods = [config, core, devtools, agentbuilder, host_agent, llm_core, credentials_core, django, gunicorn, faster_whisper]',
   'import host_agent.scan_unit',
-  'personas = {n: bool(getattr(runner.main, "_%s_PERSONA" % n.upper())) for n in ("sherlock", "bughunter", "architect")}',
-  'personas["auditor"] = bool(host_agent.scan_unit.persona())',
-  'print(json.dumps({"path": sys.path, "files": [m.__file__ for m in mods], "exe": sys.executable, "personas": personas}))',
+  'print(json.dumps({"path": sys.path, "files": [m.__file__ for m in mods], "exe": sys.executable, "auditor": bool(host_agent.scan_unit.persona())}))',
 ].join('\n');
 
 // Every child came from the Resources folder, and so did every module the server imports.
 function checkPackaged({ check, spawned, resources, repoRoot }) {
   const inside = (p) => typeof p === 'string' && (p === resources || p.startsWith(resources + path.sep));
-  const children = spawned.filter((s) => s.args.some((a) => ['gunicorn', 'runner.main', 'host_agent.main', 'desktop_migrate'].includes(a)));
+  const children = spawned.filter((s) => s.args.some((a) => ['gunicorn', 'host_agent.main', 'desktop_migrate'].includes(a)));
   check(`packaged: all ${children.length} children run the bundled Python, from the bundle, with the bundle as PYTHONPATH`,
-    children.length >= 4 && children.every((s) => inside(s.command) && inside(s.env.PYTHONPATH) && (inside(s.cwd) || s.args.includes('runner.main'))),
+    children.length >= 3 && children.every((s) => inside(s.command) && inside(s.env.PYTHONPATH) && inside(s.cwd)),
     JSON.stringify(children.map((s) => [s.command, s.cwd, s.env.PYTHONPATH])));
-  const runner = spawned.find((s) => s.args.includes('runner.main'));
-  check('packaged: the runner finds the bundled pi on its PATH',
-    (runner?.env.PATH || '').split(path.delimiter).includes(path.join(resources, 'pi-cli')), runner?.env.PATH);
+  const agent = spawned.find((s) => s.args.includes('host_agent.main'));
+  check('packaged: the box agent finds the bundled pi on its PATH',
+    (agent?.env.PATH || '').split(path.delimiter).includes(path.join(resources, 'pi-cli')), agent?.env.PATH);
   const server = spawned.find((s) => s.args.includes('gunicorn'));
   const seen = JSON.parse(execFileSync(server.command, ['-c', PROBE], { cwd: server.cwd, env: { ...server.env, PYTHONDONTWRITEBYTECODE: '1' } }).toString().trim().split('\n').pop());
   const entries = seen.path.filter(Boolean);
   check(`packaged: nothing on the server's sys.path is outside the bundle (${entries.length} entries)`,
     inside(seen.exe) && entries.every(inside) && !entries.some((p) => p.startsWith(repoRoot)), entries.join(' '));
-  check(`packaged: the server's own code, the runner, the box agent, Django and the speech package are all imported from the bundle (${seen.files.length} modules)`,
+  check(`packaged: the server's own code, the box agent, Django and the speech package are all imported from the bundle (${seen.files.length} modules)`,
     seen.files.every(inside), seen.files.filter((f) => !inside(f)).join(' '));
-  // A runner that cannot read a persona skips that stage: tickets are delivered unreviewed.
-  // The box agent carries the auditor's itself: without it no rulebook scan runs.
-  const absent = Object.keys(seen.personas).filter((n) => !seen.personas[n]);
-  check('packaged: the runner finds its three personas (sherlock, bughunter, architect) and the box agent its auditor',
-    Object.keys(seen.personas).length === 4 && absent.length === 0, `not found: ${absent.join(' ')}`);
+  // The box agent carries the auditor's persona itself: without it no rulebook scan runs.
+  check('packaged: the box agent finds its auditor persona', seen.auditor === true);
   check('packaged: the UI served is the bundle\'s', server.env.VARIC_FRONTEND_DIST === path.join(resources, 'py', 'frontend', 'dist'));
-  check('packaged: the Python the shell named was not used (VARIC_BACKEND_PYTHON, VARIC_PYTHON)',
-    spawned.every((s) => s.command !== process.env.VARIC_BACKEND_PYTHON && s.command !== process.env.VARIC_PYTHON));
+  check('packaged: the Python the shell named was not used (VARIC_BACKEND_PYTHON)',
+    spawned.every((s) => s.command !== process.env.VARIC_BACKEND_PYTHON));
 }
 
 const NEWER = 'Varic cannot start because its data was last used by a newer version of the app; install the newest Varic to open it (nothing was changed).';

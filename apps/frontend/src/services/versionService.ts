@@ -6,7 +6,6 @@ export interface ServerRelease {
   min_app_version: string
   api_contract: number | null
   shell_contract: number
-  runner_contract: number
 }
 
 export const versionService = {

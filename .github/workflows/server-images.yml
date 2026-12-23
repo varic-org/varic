@@ -120,7 +120,6 @@ jobs:
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           SUFFIX: ${{ steps.plan.outputs.suffix }} # appended to each image name; empty for a release
-          RUNNER_VERSION: ${{ github.sha }}
           # The desktop feed the web image's /download links.
           DESKTOP_RELEASES_URL: ${{ vars.VARIC_LANE_PRODUCTION_OTA_BASE || vars.VARIC_LANE_UAT_OTA_BASE }}
         run: |
@@ -157,7 +156,7 @@ jobs:
           }
           build_one varic-backend services/backend/Dockerfile.prod
           build_one varic-renderer services/renderer/Dockerfile
-          build_one varic-web Dockerfile.web --build-arg RUNNER_VERSION="$RUNNER_VERSION" --build-arg DESKTOP_RELEASES_URL="$DESKTOP_RELEASES_URL"
+          build_one varic-web Dockerfile.web --build-arg DESKTOP_RELEASES_URL="$DESKTOP_RELEASES_URL"
 
       # What a server will run, the way it will run it: proves the signatures on every push.
       - name: verify the signatures

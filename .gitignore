@@ -25,9 +25,6 @@ venv
 build
 staticfiles/
 
-# Runtime cost-metrics JSONL written by the runner during a run (not source).
-services/runner/metrics/
-
 # Local personal feedback mirror (pulled from the cloud via /sync-feedback; not source).
 docs/FEEDBACK.md
 # App-log bundles pulled from feedback items with attached logs (gunzipped locally).

@@ -1,10 +1,8 @@
 import type { Harness } from '../../../services/devtoolsService'
 
 /**
- * The model that reviews each ticket on this crew. The runner runs the per-ticket review
- * on the bughunter's own model when the crew pins one, and on the crew's review model
- * only when it does not — so a crew whose bughunter is pinned to Claude is reviewed by
- * Claude, whatever its review model is. A LEAF: type-only imports.
+ * The model that reviews on this crew: the bughunter's own model when the crew pins one,
+ * else the crew's review model. A LEAF: type-only imports.
  */
 export function reviewerModel(h: Pick<Harness, 'review_model' | 'agent_models'>): string {
   return h.agent_models.bughunter || h.review_model

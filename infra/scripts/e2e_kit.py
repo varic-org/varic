@@ -1,10 +1,7 @@
 """What every `e2e_desktop_*.py` shares: the stub `claude`, the PASS/FAIL tally, a free port.
 
-The stub makes a real commit, because the runner's outcome is git-authoritative. Its payload
-carries its own pid, so EVERY `claude` invocation in a tier (pre-map, implementer, re-roll,
-review) leaves a real diff -- a fixed payload makes the implementer's call a no-op after the
-pre-map already committed it, and the runner correctly blocks the ticket with "no changes
-produced".
+The stub makes a real commit. Its payload carries its own pid, so every `claude` invocation
+leaves a real diff.
 """
 
 import os
@@ -22,7 +19,7 @@ printf 'hello from the e2e stub worker (call %s)\\n' "$$" > HELLO_E2E.txt
 mkdir -p docs
 printf 'e2e stub note (call %s)\\n' "$$" > docs/e2e_stub.md
 git add -A
-git commit -q -m "ticket: stub worker commit" || true
+git commit -q -m "stub worker commit" || true
 echo '{"type":"result","total_cost_usd":0.0,"num_turns":1}'
 """
 

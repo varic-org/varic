@@ -9,11 +9,11 @@
 # `integrations`, which llm_core imports at module load. Every local box ran from the checkout
 # with PYTHONPATH=services/, where every package is always there, so nothing local could see it.
 #
-# It installs with `install_host_agent.sh software` — the installer's own agent and runner
-# phases — then, as the box would run them:
-#   - `varic-host version` and `varic-runner session --help`
-#   - box_bundle_check.py in the agent's venv and in the runner's: every module imports, and
-#     every import statement naming one of this repo's packages resolves (lazy ones included).
+# It installs with `install_host_agent.sh software` — the installer's own agent phase — then,
+# as the box would run them:
+#   - `varic-host version`
+#   - box_bundle_check.py in the agent's venv: every module imports, and every import
+#     statement naming one of this repo's packages resolves (lazy ones included).
 # Needs docker and network (apt, PyPI). Exit 0 = the bundle is complete.
 set -euo pipefail
 
@@ -47,14 +47,7 @@ PKGS="$(cd "$ROOT/services" && for d in */__init__.py; do printf '%s,' "${d%/__i
   rc=0
   echo "==> the agent"
   env -i PATH=/usr/bin:/bin /opt/varic-host/venv/bin/varic-host version || rc=1
-  env -i PATH=/usr/bin:/bin /opt/varic-host/venv/bin/python /in/box_bundle_check.py agent "$PKGS" || rc=1
-  echo "==> the runner"
-  env -i PATH=/usr/bin:/bin /opt/varic-box/runner/bin/varic-runner session --help >/dev/null \
-    && echo "varic-runner session --help: ok" || rc=1
-  test -x /opt/varic-box/runner/bin/varic-box-purge && echo "varic-box-purge: laid down" || rc=1
-  test -x /opt/varic-box/runner/bin/varic-box-unit && echo "varic-box-unit: laid down" || rc=1
-  env -i PATH=/usr/bin:/bin PYTHONPATH=/opt/varic-box/runner/src/services \
-    /opt/varic-box/runner/venv/bin/python /in/box_bundle_check.py runner "$PKGS" /opt/varic-box/runner/src/services || rc=1
+  env -i PATH=/usr/bin:/bin /opt/varic-host/venv/bin/python /in/box_bundle_check.py "$PKGS" || rc=1
   exit $rc
 '
 echo "✓ the bundle installs and imports on a clean ubuntu:22.04"

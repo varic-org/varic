@@ -20,9 +20,6 @@ State = HostWork.State
 
 log = logging.getLogger('varic.devtools')
 
-#: The runner process died without saying why -- the sentence the unit carries.
-RUNNER_EXITED = 'The work on your worker stopped before it was finished.'
-
 BOX_LOST = 'The worker running this stopped answering.'
 
 
@@ -169,61 +166,6 @@ def _setup_lost(work: HostWork) -> None:
     )
 
 
-# -- process units: a runner the box supervises (tickets) --------------------------------
-# The work's own truth lives on its own rows (RunJob/ticket), written by the runner over
-# `/runner/*`. What the unit decides is only what happens to that work when the process
-# under it goes away.
-
-
-def _release(work: HostWork, reason: str, *, memory_limit: str | None = None) -> None:
-    """`memory_limit` set (even '') = the runner was killed for memory: its tickets block."""
-    from .tasks.runs import release_project_jobs
-
-    release_project_jobs(work.project, reason, memory_limit=memory_limit)
-
-
-def _process_result(work: HostWork, payload):
-    """Idle or clean: DONE. A non-zero exit, a signal or a cancel: FAILED, and whatever the
-    runner was holding is released rather than left RUNNING until its own lease runs out."""
-    exit_info = {'idle': payload.idle, 'exit_code': payload.exit_code, 'signal': payload.signal}
-    abnormal = (
-        not payload.ok
-        or payload.exit_code not in (None, 0)
-        or bool(payload.signal)
-        or payload.error_kind == 'cancelled'
-    )
-    if not abnormal:
-        host_work.finish(work, state=State.DONE, reason='', result=exit_info)
-        return _out(stored=True, state=State.DONE)
-    reason = payload.error or RUNNER_EXITED
-    kind = payload.error_kind or 'exited'
-    log.log(
-        logging.INFO if kind == 'cancelled' else logging.WARNING,
-        'work %s (%s, project %s) ended: %s, exit %s, signal %s',
-        work.id,
-        work.kind,
-        work.project_id,
-        kind,
-        payload.exit_code,
-        payload.signal or '-',
-    )
-    host_work.finish(work, state=State.FAILED, reason=reason, error_kind=kind, result=exit_info)
-    oom = str((payload.detail or {}).get('memory_limit') or '') if kind == 'oom' else None
-    _release(work, reason, memory_limit=oom)
-    return _out(stored=False, state=State.FAILED, reason=reason)
-
-
-def _process_lost(work: HostWork) -> None:
-    log.warning(
-        'work %s (%s, project %s) lost: its box stopped answering',
-        work.id,
-        work.kind,
-        work.project_id,
-    )
-    host_work.finish(work, state=State.FAILED, reason=BOX_LOST, error_kind='host_lost')
-    _release(work, BOX_LOST)
-
-
 def _agents_result(work: HostWork, payload):
     from . import agents_box
 
@@ -265,7 +207,6 @@ _HANDLERS = {
     HostWork.Kind.AGENTS: Handler(on_result=_agents_result, on_lost=_agents_lost),
     HostWork.Kind.CHECK: Handler(on_result=_check_result, on_lost=_check_lost),
     HostWork.Kind.SETUP: Handler(on_result=_setup_result, on_lost=_setup_lost),
-    HostWork.Kind.TICKETS: Handler(on_result=_process_result, on_lost=_process_lost),
     HostWork.Kind.RULEBOOK_SCAN: Handler(on_result=_scan_result, on_lost=_scan_lost),
     HostWork.Kind.CLONE: Handler(
         on_result=box_move.on_clone_result, on_lost=box_move.on_clone_lost

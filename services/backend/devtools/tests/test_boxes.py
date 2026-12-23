@@ -95,7 +95,7 @@ class TestAutoMint(BoxesTestCase):
         self.assertIsNone(self.ws.default_box_id, 'not the default until a server connects it')
         self.assertEqual(project.box_id, box.id)
         self.assertEqual(box.max_concurrent, 2)
-        self.assertEqual(box.work_kinds, ['setup', 'tickets', 'rulebook_scan', 'agents'])
+        self.assertEqual(box.work_kinds, ['setup', 'rulebook_scan', 'agents'])
         self.assertIsNone(box.token_hash, 'a minted box opens nothing until a server enrolls')
 
     def test_second_cloud_project_reuses_the_default_box(self):

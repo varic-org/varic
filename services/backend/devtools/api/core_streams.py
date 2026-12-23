@@ -1,24 +1,23 @@
-"""Stream lookup, lane rules and branch normalisation.
+"""Workstream lookup and branch normalisation.
 
 `api.py` re-exports everything defined here. Shared
 names are read as `api.<name>` - one address per helper, and never a by-value
 import, so a test that patches it on `devtools.api` reaches the real call site.
 """
 
-from django.utils import timezone
 from ninja.errors import HttpError
 
 from .. import branch_naming, issue_keys, workstream_chat
-from ..models import DevToolsTicket, RetiredBranch, RunSession
+from ..models import RetiredBranch, RunSession
 from ..schemas import StreamOut
 
 # ── Streams (UI) ─────────────────────────────────────────────────────────────
-# A Stream is a durable RunSession(auto_close=False).
+# A workstream is a RunSession row.
 
 
 def get_stream_or_404(request, project, stream_id: int) -> RunSession:
     try:
-        return RunSession.objects.get(id=stream_id, project=project, auto_close=False)
+        return RunSession.objects.get(id=stream_id, project=project)
     except RunSession.DoesNotExist:
         raise HttpError(404, 'Workstream not found')
 
@@ -51,36 +50,17 @@ def _normalize_work_branch(project, raw, target_branch: str) -> str:
     (varic mints its own from the project's `branch_template`, defaulting to
     `runner/<type>/<slug>-s<id>`; an unsluggable name falls back to `runner/stream-<id>`).
 
-    Three refusals, each with a reason the UI shows verbatim:
+    Refusals, each with a reason the UI shows verbatim:
 
     * **Same ref on both sides.** A workstream whose work branch IS its target has nothing
       to open a pull request from. Compared against the RESOLVED target (blank target ⇒ the
       project default).
-    * **Ref-name shape** — `branch_naming.ref_shape_error`, the same function the settings
-      template's rendered sample is checked with. FB-5 Phase 3 D4: it now also catches the
-      three git rules this path always missed (a `.lock` segment, a trailing '.', a leading
-      '-'), each of which used to pass here and then kill the run at `git worktree add`,
-      after the claim, with nobody watching. Existence is deliberately NOT verified (the
-      picker lists real branches; the runner fails loud at claim time if the ref has since
-      gone), so a valid-but-absent branch is a runner-time error, not a 422.
-    * **A branch varic already minted for this project.** THIS REPLACES THE `runner/` PREFIX
-      REFUSAL (D4). Once `branch_template` lets a project mint outside `runner/`, a prefix
-      test no longer knows what varic owns — it would refuse names varic has vacated and
-      wave through names varic is about to take. The lookup is what the prefix was always
-      approximating, and it is strictly stronger: it catches the REAL collision, which is
-      not a namespace question but a data-loss one. `git worktree add -B` force-moves the
-      ref, so two sessions on one name means one session's commits are rewound away on a
-      throwaway clone with no reachable reflog, and `gh pr view <branch>` then hands the
-      second session the first's pull request.
-    * **A branch varic COULD mint for this project** — `branch_naming.is_mintable_name`.
-      The lookup above only sees rows that ALREADY EXIST, while the prefix refusal it
-      replaced blocked the whole namespace, unminted names included; replacing one with the
-      other quietly dropped that half. A user can otherwise nominate `runner/feat/rebrand-s2`
-      a moment before varic mints exactly that name for the next stream — both calls
-      succeed, the second is varic-owned, and it force-moves the ref the first has been
-      committing to. The name is fully predictable: the template is a visible setting and
-      `s<id>` is sequential. Asked of the TEMPLATE rather than of a prefix, so it moves
-      when the project's naming does.
+    * **Ref-name shape** — `branch_naming.ref_shape_error`, the function the settings
+      template's rendered sample is checked with. Existence is not verified.
+    * **A branch varic already minted for this project.** Two workstreams on one name means
+      one's commits are rewound away, and a pull request is found by bare branch name.
+    * **A branch varic COULD mint for this project** — `branch_naming.is_mintable_name`,
+      asked of the project's template, so it moves when the project's naming does.
     """
     w = (raw or '').strip()
     if not w:
@@ -163,37 +143,3 @@ def _stream_to_out(s: RunSession) -> StreamOut:
         issue=issue_keys.issue_out(s),
         build=workstream_chat.out(s),
     )
-
-
-def _close_drained_sessions(project) -> None:
-    """Close the project's AUTO-CLOSE run-sessions once its queue is fully drained (no more
-    queued tickets to claim). A new 'run all' then starts a fresh session/base branch.
-    Keeping it open across dependency levels is what lets dependents see prereq code.
-
-    Streams (RunSession with auto_close=False) are durable and are NEVER auto-closed here —
-    a Stream stays ACTIVE across drains until the user archives it. Without this exemption
-    the first drained stream would bulk-close every other stream in the project."""
-    if not DevToolsTicket.objects.filter(project=project, status='queued').exists():
-        RunSession.objects.filter(
-            project=project,
-            status=RunSession.Status.ACTIVE,
-            auto_close=True,
-        ).update(status=RunSession.Status.CLOSED, closed_at=timezone.now())
-
-
-USER_BRANCH_CAP = 'user-branch'
-
-
-def _runner_caps(raw: str | None) -> set[str]:
-    """FB-27/FB-30: the capabilities a claiming runner advertises, as `?caps=a,b`.
-
-    WHY A HANDSHAKE AND NOT A VERSION CHECK: the control plane already sends
-    `contract_version` on every claim, but the runner never reads it (grep `contract_version`
-    in services/runner/main.py — no hits), so it cannot refuse work it doesn't understand.
-    A user-owned work branch is the first payload field that is genuinely UNSAFE to ignore:
-    an older runner would run `git worktree add -B <that branch>`, which resets the ref to the
-    fork base and orphans the user's commits. So the direction is inverted — the runner states
-    what it can do, and work that needs a capability is withheld from claimants that don't
-    claim it. An out-of-date runner idles on those lanes instead of destroying a branch.
-    """
-    return {c.strip() for c in (raw or '').split(',') if c.strip()}

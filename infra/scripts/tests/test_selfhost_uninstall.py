@@ -96,7 +96,7 @@ class Uninstall(Case):
         self.assertIn('--domain varic.example.com --email', r.stdout)
         drop = r.stdout.partition('To drop the kept data')[2]
         for cmd in (
-            'sudo docker volume rm varic_postgres_data varic_static_volume varic_job_logs\n',
+            'sudo docker volume rm varic_postgres_data varic_static_volume varic_chat_attachments\n',
             'sudo rm -r /etc/varic /var/lib/varic',
             'sudo certbot delete --cert-name varic.example.com',
         ):

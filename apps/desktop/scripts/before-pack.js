@@ -74,7 +74,7 @@ exports.builderConfig = builderConfig;
 
 // The agent CLIs the packaged app must be able to spawn. All land in the SAME
 // bundled bin dir, which extraResources ships and lib/spawnargs.js PREPENDS to
-// every child's PATH — so the runner resolves them without the user having node,
+// every child's PATH — so the worker resolves them without the user having node,
 // claude or codex installed at all.
 //
 // This is a HARD gate, not a warning. A .dmg that ships without `claude` cannot

@@ -1,21 +1,19 @@
-"""A run is the only check a Claude subscription token ever gets -- so a run stamps it.
+"""A run is the only check a Claude subscription token ever gets, so a run stamps it.
 
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_run_vouches_for_token
 
-Nothing can ask the vendor about a subscription token, so on a project that runs on this
-computer the saved token read "Saved -- no check for this one" for ever, after the dialog had
-promised "checked on the first run". Pinned:
+Nothing can ask the vendor about a subscription token. Work that ran on it says what it
+proved (`api._vouch_from_run`):
 
-  * a job that completes, and a rulebook scan that completes, stamp the token WORKING; the
+  * work that finished, and a rulebook scan that completes, stamp the token WORKING; the
     credential status and the Integrations row (`ConnectionRow.state`) both say so;
-  * a job that failed with the runner's credential-refused message stamps it REJECTED with
-    a sentence -- and the project can still run (a later success clears it);
-  * any other failure, a run on another vendor's model, and a token saved after the run was
-    claimed change nothing;
+  * work the vendor refused to authenticate stamps it REJECTED with a sentence, and the
+    project can still run (a later success clears it);
+  * any other failure, work on another vendor's model, and a token saved after the work
+    started change nothing;
   * saving a new token forgets what the last run said about the old one;
-  * the two message prefixes are the ones the runner's own classifier writes;
-  * hosted semantics are untouched: an API key's stamps are never written from a run, and a
-    project that does not run here is never stamped.
+  * an API key's stamps are never written from a run, and a project that does not run here
+    is never stamped.
 """
 
 import json
@@ -30,7 +28,7 @@ from .. import api, local_box
 from ..api import core_token_run
 from ..credresolve import write_secret
 from ..factories import project_connections, scan_answers
-from ..models import DevToolsTicket, Project, ProjectRulebook, Run, RunJob, RunnerToken
+from ..models import Project, ProjectRulebook
 from .test_runs_here import TOKEN, _Base
 
 CLAUDE, GPT = 'claude-sonnet-5-5', 'gpt-6.2-sol'
@@ -43,43 +41,16 @@ class _Here(_Base):
         self.project = self.local_project()
         local_box.attach(self.project, '/nonexistent/never-read')
         self.store_subscription(self.project)
-        self.token = RunnerToken.objects.get_or_create(project=self.project)[0].token
-        self.n = 0
 
-    def job(self, project=None, model=CLAUDE, claimed=None):
-        project = project or self.project
-        self.n += 1
-        run = Run.objects.create(
-            owner=self.user,
-            project=project,
-            status=Run.Status.RUNNING,
-            harness_config={'worker_model': model},
+    def ran(self, project=None, model=CLAUDE, since=None, **outcome):
+        """Work on `model` that started at `since` finished: fine, or as `outcome` says."""
+        api._vouch_from_run(
+            Project.objects.get(pk=(project or self.project).pk),
+            ok=not outcome,
+            since=since or timezone.now(),
+            model=model,
+            **outcome,
         )
-        ticket = DevToolsTicket.objects.create(
-            id=f'T-{self.n}',
-            project=project,
-            owner=self.user,
-            status='in_progress',
-            what_to_do='do',
-            acceptance_criteria='ac',
-        )
-        return RunJob.objects.create(
-            run=run,
-            ticket=ticket,
-            owner=self.user,
-            project=project,
-            status=RunJob.Status.RUNNING,
-            claimed_at=claimed or timezone.now(),
-        )
-
-    def complete(self, job, token=None, **payload):
-        res = self.client.post(
-            f'/api/devtools/runner/jobs/{job.id}/complete/',
-            data=json.dumps(payload),
-            content_type='application/json',
-            HTTP_AUTHORIZATION=f'Bearer {token or self.token}',
-        )
-        self.assertEqual(res.status_code, 200, res.content)
 
     def status(self, project=None):
         return self.get(project or self.project, 'credentials/').json()
@@ -97,8 +68,8 @@ class ARunVouchesForTheToken(_Here):
         self.assertIsNone(self.status()['anthropic_validated_at'])
         self.assertEqual(self.row()['state'], 'stored')
 
-    def test_a_completed_job_stamps_it_working(self):
-        self.complete(self.job(), status='done')
+    def test_finished_work_stamps_it_working(self):
+        self.ran()
         status = self.status()
         self.assertTrue(status['anthropic_validated_at'])
         self.assertEqual(status['last_validation_error'], '')
@@ -112,8 +83,8 @@ class ARunVouchesForTheToken(_Here):
         self.assertTrue(scan_answers(self.project, system_md='# Rules\n- one\n').stored)
         self.assertEqual(self.row()['state'], 'valid')
 
-    def test_a_job_the_vendor_refused_marks_it_with_a_sentence_and_the_project_still_runs(self):
-        self.complete(self.job(), status='failed', error_kind='infra', error_message=REFUSED_401)
+    def test_work_the_vendor_refused_marks_it_with_a_sentence_and_the_project_still_runs(self):
+        self.ran(error_kind='infra', error_message=REFUSED_401)
         status = self.status()
         self.assertIsNone(status['anthropic_validated_at'])
         self.assertEqual(status['last_validation_error'], core_token_run.TOKEN_REFUSED)
@@ -123,7 +94,7 @@ class ARunVouchesForTheToken(_Here):
         # The gate asks whether a token is stored, not what the last run said: one wrong
         # diagnosis must not lock the project until a token is pasted again.
         self.assertTrue(api._credentials_valid(self.project))
-        self.complete(self.job(), status='done')
+        self.ran()
         self.assertEqual(self.row()['state'], 'valid')
         self.assertEqual(self.status()['last_validation_error'], '')
 
@@ -135,68 +106,31 @@ class ARunVouchesForTheToken(_Here):
             ('agent', REFUSED_401),
             ('', ''),
         ):
-            self.complete(self.job(), status='failed', error_kind=kind, error_message=message)
+            self.ran(error_kind=kind, error_message=message)
             self.assertEqual(self.row()['state'], 'stored', (kind, message))
-        self.complete(self.job(), status='done')
-        self.complete(self.job(), status='failed', error_kind='infra', error_message='disk full')
+        self.ran()
+        self.ran(error_kind='infra', error_message='disk full')
         self.assertEqual(self.row()['state'], 'valid')
 
     def test_a_run_on_another_vendors_model_never_used_it(self):
         # An id no catalog names is no vendor's either -- least of all Claude's.
         for model in (GPT, 'my-own-model-7b'):
-            self.complete(self.job(model=model), status='done')
-            self.complete(
-                self.job(model=model),
-                status='failed',
-                error_kind='infra',
-                error_message=REFUSED_401,
-            )
+            self.ran(model=model)
+            self.ran(model=model, error_kind='infra', error_message=REFUSED_401)
             self.assertEqual(self.row()['state'], 'stored', model)
 
-    def test_a_token_saved_after_the_run_was_claimed_is_not_the_one_it_proved(self):
-        job = self.job(claimed=timezone.now() - timedelta(minutes=5))
+    def test_a_token_saved_after_the_run_started_is_not_the_one_it_proved(self):
+        started = timezone.now() - timedelta(minutes=5)
         project_connections(self.project).update(updated_at=timezone.now())
-        self.complete(job, status='done')
+        self.ran(since=started)
         self.assertEqual(self.row()['state'], 'stored')
 
     def test_saving_a_new_token_forgets_what_the_last_run_said(self):
-        self.complete(self.job(), status='failed', error_kind='infra', error_message=REFUSED_401)
+        self.ran(error_kind='infra', error_message=REFUSED_401)
         self.assertEqual(self.row()['state'], 'invalid')
         self.store_subscription(self.project)
         self.assertEqual(self.row()['state'], 'stored')
         self.assertEqual(self.status()['last_validation_error'], '')
-
-    def test_the_prefixes_are_the_ones_the_runners_classifier_writes(self):
-        from runner.runtime import claude
-
-        explicit = json.dumps(
-            {
-                'type': 'result',
-                'is_error': True,
-                'api_error_status': 401,
-                'result': 'Invalid bearer token',
-            }
-        )
-        answered = json.dumps(
-            {'type': 'result', 'is_error': False, 'result': 'Invalid API key · Please run /login'}
-        )
-        for lines in ([explicit], [answered]):
-            kind, message = claude.classify_worker_result_event(lines)
-            self.assertEqual(kind, 'infra', lines)
-            self.assertTrue(message.startswith(core_token_run.RUN_AUTH_REFUSED), message)
-        kind, message = claude.classify_result_event(
-            [
-                json.dumps(
-                    {
-                        'type': 'result',
-                        'is_error': True,
-                        'api_error_status': 529,
-                        'result': 'overloaded',
-                    }
-                )
-            ]
-        )
-        self.assertFalse(message.startswith(core_token_run.RUN_AUTH_REFUSED), message)
 
 
 @tag('desktop')
@@ -209,8 +143,8 @@ class NothingElseIsStamped(_Here):
         )
         self.assertEqual(res.status_code, 200, res.content)
         before = Connection.objects.get(project=self.project, integration='anthropic').public_config
-        self.complete(self.job(), status='failed', error_kind='infra', error_message=REFUSED_401)
-        self.complete(self.job(), status='done')
+        self.ran(error_kind='infra', error_message=REFUSED_401)
+        self.ran()
         after = Connection.objects.get(project=self.project, integration='anthropic').public_config
         # The key's stamps are the key's; what the runs said about the token sits beside them.
         own = (core_token_run.TOKEN_RUN_AT, core_token_run.TOKEN_RUN_ERROR)
@@ -218,7 +152,7 @@ class NothingElseIsStamped(_Here):
         self.assertTrue(after[core_token_run.TOKEN_RUN_AT])
 
     def test_a_token_that_worked_still_says_so_after_a_switch_to_a_key_and_back(self):
-        self.complete(self.job(), status='done')
+        self.ran()
         worked_at = self.status()['subscription_validated_at']
         self.assertTrue(worked_at)
         url = f'/api/devtools/projects/{self.project.id}/'
@@ -237,7 +171,7 @@ class NothingElseIsStamped(_Here):
         self.assertIsNone(self.status()['subscription_validated_at'])
 
     def test_a_refusal_is_the_tokens_own_too(self):
-        self.complete(self.job(), status='failed', error_kind='infra', error_message=REFUSED_401)
+        self.ran(error_kind='infra', error_message=REFUSED_401)
         status = self.status()
         self.assertIsNone(status['subscription_validated_at'])
         self.assertEqual(status['subscription_error'], core_token_run.TOKEN_REFUSED)
@@ -250,7 +184,7 @@ class NothingElseIsStamped(_Here):
                 'Claude subscription · Claude did not accept this token on the last run',
             ],
         )
-        self.complete(self.job(), status='done')
+        self.ran()
         steps = {s['key']: s for s in self.get(self.project, 'readiness/').json()['steps']}
         self.assertEqual(
             (steps['credentials']['state'], steps['credentials']['detail']),
@@ -259,22 +193,15 @@ class NothingElseIsStamped(_Here):
 
     def test_a_project_on_an_api_key_is_not_stamped(self):
         Project.objects.filter(pk=self.project.pk).update(model_access=Project.ModelAccess.API_KEY)
-        self.complete(self.job(), status='done')
-        self.complete(self.job(), status='failed', error_kind='infra', error_message=REFUSED_401)
+        self.ran()
+        self.ran(error_kind='infra', error_message=REFUSED_401)
         self.assertEqual(Connection.objects.get(project=self.project).public_config, {})
 
     def test_a_local_project_that_does_not_run_here_is_not_stamped(self):
         twin = self.local_project(name='Twin')
         # Stored before a subscription was only for a project that runs here.
         write_secret(twin, 'anthropic', TOKEN, kind='anthropic_subscription')
-        token = RunnerToken.objects.get_or_create(project=twin)[0].token
-        self.complete(self.job(project=twin), token=token, status='done')
-        self.complete(
-            self.job(project=twin),
-            token=token,
-            status='failed',
-            error_kind='infra',
-            error_message=REFUSED_401,
-        )
+        self.ran(project=twin)
+        self.ran(project=twin, error_kind='infra', error_message=REFUSED_401)
         self.assertEqual(Connection.objects.get(project=twin).public_config, {})
         self.assertIsNone(self.status(twin)['anthropic_validated_at'])

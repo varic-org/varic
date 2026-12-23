@@ -166,14 +166,12 @@ def ref_refusal(name: str, why: str) -> str:
 
 # ── The FORWARD half of the work-branch collision guard ──────────────────────
 #
-# The `runner/` prefix refusal that FB-5 Phase 3 D4 replaced blocked the whole NAMESPACE,
-# names varic had not minted yet included. The lookup that replaced it asks the database,
-# which only knows rows that ALREADY EXIST — so a user could nominate `runner/feat/
-# rebrand-s2` a moment before varic minted exactly that name for the next stream, and both
-# requests would succeed. The second stream is varic-owned, so `attach.py` runs
-# `git worktree add -B` and force-moves the ref the first has been committing to, on a
-# throwaway clone with no reachable reflog; the runner then dedupes
-# the pull request by bare name and land the second's work in the first's PR. The name is
+# The lookup of minted names asks the database, which only knows rows that ALREADY EXIST —
+# so a user could nominate `runner/feat/rebrand-s2` a moment before varic mints exactly
+# that name for the next stream, and both requests would succeed. The second stream is
+# varic-owned, so `attach.py` runs `git worktree add -B` and force-moves the ref the first
+# has been committing to, on a throwaway clone with no reachable reflog, and the second's
+# work lands in the first's pull request. The name is
 # entirely predictable: `branch_template` is a visible setting and `s<id>` is sequential.
 #
 # So the namespace question is asked of the TEMPLATE instead of the table: could this
@@ -194,8 +192,7 @@ _SENTINEL_SPLIT = re.compile('(' + '|'.join(re.escape(s) for s in _SLOT_SENTINEL
 # `{type}`, `{date}` and `{id}` are EXACT, because they are varic's own: `naming_type`
 # returns one of two words, a date is a date, and the id token comes from a closed set of
 # shapes the mint sites produce — `s<session>` (streams), `r<session>` (the General lane),
-# `j<job>` (the runner's per-job branch and the PR title rendered to match it) and
-# `wf<run>-<seq>` (a workflow launch_run node), optionally carrying the `-2`…`-99` suffix
+# `j<n>` and `wf<run>-<seq>` (a workflow launch_run node), optionally carrying the `-2`…`-99` suffix
 # `branch_naming._free` adds when a name is taken. Matching the real grammar rather than
 # "some token" is what keeps a project whose template is `{type}/{slug}` from being refused
 # `feat/my-branch`: varic can never mint that name, and a guard that claims otherwise takes

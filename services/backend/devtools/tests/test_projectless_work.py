@@ -47,7 +47,7 @@ class ProjectlessWorkTests(TestCase):
         return agents_inbox.post(agents_inbox.Source.APP, agent=agent, text='hi').turn
 
     def next_work(self, host, caps='projectless'):
-        url = f'/api/devtools/host/next-work/?kinds=agents&protocol=2&caps={caps}'
+        url = f'/api/devtools/host/next-work/?kinds=agents&caps={caps}'
         return self.client.get(url, HTTP_AUTHORIZATION=f'Bearer {host.bearer}')
 
     def test_a_turn_is_queued_for_its_workspace_with_no_project(self):
@@ -71,8 +71,8 @@ class ProjectlessWorkTests(TestCase):
     def test_a_box_that_does_not_say_projectless_never_claims_it(self):
         self.turn()
         self.assertEqual(self.next_work(self.runs_on, caps='').status_code, 204)
-        self.assertIsNone(host_work.claim(self.runs_on, ['agents'], protocol=2))
-        self.assertIsNotNone(host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS))
+        self.assertIsNone(host_work.claim(self.runs_on, ['agents']))
+        self.assertIsNotNone(host_work.claim(self.runs_on, ['agents'], caps=CAPS))
 
     def test_slots_are_counted_per_box_across_project_and_projectless_work(self):
         project = mkproject(name='P', owner=self.user, workspace=self.ws)
@@ -83,16 +83,14 @@ class ProjectlessWorkTests(TestCase):
         HostWork.objects.create(workspace=self.ws, kind='agents', host=self.runs_on, state=RUNNING)
         turn = self.turn()
         self.assertTrue(agents.waits(turn))
-        self.assertIsNone(host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS))
+        self.assertIsNone(host_work.claim(self.runs_on, ['agents'], caps=CAPS))
         HostWork.objects.filter(state=RUNNING).first().delete()
         self.assertFalse(agents.waits(AgentTurn.objects.get(pk=turn.pk)))
-        self.assertEqual(
-            host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS).pk, turn.work_id
-        )
+        self.assertEqual(host_work.claim(self.runs_on, ['agents'], caps=CAPS).pk, turn.work_id)
 
     def test_the_turn_works_in_a_scratch_folder_and_names_no_repo(self):
         work = self.turn().work
-        host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS)
+        host_work.claim(self.runs_on, ['agents'], caps=CAPS)
         spec = agents_box.spec(HostWork.objects.get(pk=work.pk))
         self.assertEqual(
             {k: spec[k] for k in ('project_id', 'folder', 'github_repo', 'github_token')},
@@ -105,15 +103,13 @@ class ProjectlessWorkTests(TestCase):
     def test_with_no_workspace_key_it_stays_queued_no_credential(self):
         work = self.turn().work
         WorkspaceCredential.objects.filter(workspace=self.ws).delete()
-        self.assertIsNone(host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS))
+        self.assertIsNone(host_work.claim(self.runs_on, ['agents'], caps=CAPS))
         work.refresh_from_db()
         self.assertEqual((work.state, work.error_kind), ('queued', 'no_credential'))
         WorkspaceCredential.objects.create(
             workspace=self.ws, extra_provider_keys={'openrouter': 'sk-or-ws'}
         )
-        self.assertEqual(
-            host_work.claim(self.runs_on, ['agents'], protocol=2, caps=CAPS).pk, work.pk
-        )
+        self.assertEqual(host_work.claim(self.runs_on, ['agents'], caps=CAPS).pk, work.pk)
 
     def test_a_projects_key_is_never_spent_by_projectless_work(self):
         project = mkproject(name='P', owner=self.user, workspace=self.ws)
@@ -156,5 +152,5 @@ class ProjectlessWorkTests(TestCase):
         self.assertEqual(execution.of_agent(agent).box, box)
         work = self.turn(agent).work
         self.assertEqual((work.project_id, work.pinned_to_id), (project.id, None))
-        self.assertEqual(host_work.claim(box, ['agents'], protocol=1).pk, work.pk)
+        self.assertEqual(host_work.claim(box, ['agents']).pk, work.pk)
         self.assertEqual(agents_box.spec(work)['github_repo'], 'o/r')

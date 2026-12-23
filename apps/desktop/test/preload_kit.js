@@ -35,7 +35,7 @@ async function channelsOf(api) {
 // subscribe; they invoke nothing.
 const SURFACE = {
   pickFolder: 'pick-folder', pickProjectFolder: 'pick-project-folder', initGitRepo: 'init-git-repo',
-  addProject: 'add-project', projectDeleted: 'project-deleted', workspaceCreated: 'workspace-created', setProjectToken: 'set-project-token',
+  addProject: 'add-project', workspaceCreated: 'workspace-created', setProjectToken: 'set-project-token',
   generateSubscriptionToken: 'generate-subscription-token', cancelSubscriptionToken: 'cancel-subscription-token',
   generateWorkspaceSubscriptionToken: 'generate-workspace-subscription-token', cancelWorkspaceSubscriptionToken: 'cancel-workspace-subscription-token',
   generateSubscriptionTokenPending: 'generate-subscription-token-pending', cancelPendingToken: 'cancel-pending-token',
@@ -44,7 +44,6 @@ const SURFACE = {
   getConfig: 'get-config', saveTeamNudge: 'save-team-nudge',
   appVersion: 'app-version', server: 'server', servers: 'servers', serverVersion: 'server-version', switchServer: 'switch-server', chooseServer: 'choose-server', forgetServer: 'forget-server', installHosted: 'install-hosted', start: 'start', stop: 'stop', restart: 'restart', status: 'status',
   recentLogs: 'recent-logs', setDebug: 'set-debug', revealLogFile: 'reveal-log-file', getLogBundle: 'get-log-bundle',
-  runnerControl: 'runner-control',
   getShellUpdate: 'get-shell-update', openDownloadPage: 'open-download-page', installShellUpdate: 'install-shell-update', getUiUpdate: 'get-ui-update',
 };
 const SUBSCRIBERS = ['onWorkspaceMenu', 'onLog', 'onStatus', 'onShellUpdate', 'onUiUpdate', 'onCloudChanged', 'onServerVersion'];
@@ -54,7 +53,7 @@ const GONE = [
   'persistCloudSession', 'clearCloudSession',                   // the cloud view signs in by itself
   'openCloudWindow',                                            // no second window: `openCloud`
   'setProjectKey', 'setProjectProviderKey',                     // PUT  /projects/{id}/credentials/
-  'disposeProjectSecrets',                                      // nothing sealed; `projectDeleted`
+  'disposeProjectSecrets',                                      // nothing sealed
   'setProjectAppEnv', 'sealProjectAppEnv',                      // PUT  /projects/{id}/app-env/
   'setProjectEndpoint', 'clearProjectEndpoint',                 // PUT, DELETE /projects/{id}/endpoint/
   'getPushState',                                               // GET  /projects/{id}/credentials/

@@ -146,10 +146,10 @@ def _has_code(project, box_id) -> bool:
 
 def _may_hold_code(project, box_id) -> bool:
     """Whether ANY copy of the project's code may be on `box_id` since its last finished
-    cleanup: a reference copy that landed or was cut off mid-way, or a setup, ticket or scan the
-    box ran (setup's mirror, the runner's clone). A copy that failed cleans up after itself, so
-    it leaves nothing to purge -- a purge for it waited forever on boxes that never came back
-    (real box, 2026-09-27)."""
+    cleanup: a reference copy that landed or was cut off mid-way, or any other unit the box
+    ran (setup's mirror, a unit's clone). A copy that failed cleans up after itself, so it
+    leaves nothing to purge -- a purge for it would wait forever on a box that never comes
+    back."""
     units = HostWork.objects.filter(project=project)
     purged = (
         units.filter(pinned_to_id=box_id, kind=Kind.PURGE, state=State.DONE)
@@ -204,7 +204,7 @@ def ensure_code(project, *, missing: bool = False) -> HostWork | None:
 
 def purge_everywhere(project) -> list:
     """The project was deleted: nothing it queued is worth running, and every box that holds a
-    copy of its code -- the reference clone, setup's mirror, the runner's clone -- removes it.
+    copy of its code -- the reference clone, setup's mirror, a unit's clone -- removes it.
     Returns the purge units. An offline box removes its copy when it reconnects, provided it
     does so before the delete's grace period hard-deletes the row (and its units).
 

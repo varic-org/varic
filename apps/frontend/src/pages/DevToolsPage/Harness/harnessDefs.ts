@@ -4,7 +4,7 @@
 // nothing from the harness family, so the three modules sharing it cannot form a cycle.
 
 import { defaultEffort } from '../../../components/ModelPicker'
-import { TICKET_RUN_RUNTIMES } from '../../../components/runnableRuntimes'
+import { HARNESS_RUNTIMES } from '../../../components/runnableRuntimes'
 import { REGISTRY, providerLabel } from '../../../providers/registry'
 import { serverId, withShortNames } from '../../../components/ModelPicker/shortName'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
@@ -150,9 +150,9 @@ function draftFromHarness(models: HarnessModel[], h: Harness, opts: { duplicate?
   }
 }
 
-// What a harness SLOT may hold: every runtime a ticket runs, the project's own server included
+// What a harness SLOT may hold: every runtime, the project's own server included
 // (pi runs it; setup and the rulebook scan read the writer and the auditor from here too).
-const HARNESS_SLOT_RUNTIMES = TICKET_RUN_RUNTIMES
+const HARNESS_SLOT_RUNTIMES = HARNESS_RUNTIMES
 
 /** Whether a harness names a model on the project's own server, in any role. */
 /** Whether Settings → AI offers "Use My model" (R579): the project has a tested server
@@ -197,9 +197,9 @@ function myModelHarness(modelId: string, label: string): HarnessInput {
 // Declarations that cross a module boundary are exported in a trailing block rather
 // than by putting `export` on the declaration, so each body stays byte-identical to
 // what the compiler-API guard captured. (WorkflowsTab/context.ts uses the same shape.)
-// TICKET_RUN_RUNTIMES is re-exported rather than re-declared: this module is the
+// HARNESS_RUNTIMES is re-exported rather than re-declared: this module is the
 // harness vocabulary, and the editor reaches its roster through it — but the roster
 // itself lives in components/runnableRuntimes.ts with the other four and is pinned
 // against the server there.
-export { AGENTS, agentEnabled, draftFromHarness, firstHeldModel, HARNESS_SLOT_RUNTIMES, harnessProviders, leadsWithNew, missingProviders, offersMyModel, modelName, myModelHarness, ownHarnessOn, testedServerModel, TICKET_RUN_RUNTIMES, vendorName }
+export { AGENTS, agentEnabled, draftFromHarness, firstHeldModel, HARNESS_SLOT_RUNTIMES, harnessProviders, leadsWithNew, missingProviders, offersMyModel, modelName, myModelHarness, ownHarnessOn, testedServerModel, HARNESS_RUNTIMES, vendorName }
 export type { AgentDef, Draft }

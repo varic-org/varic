@@ -21,7 +21,7 @@ const STATUS_KEY: Record<BoxStatus, StatusKey> = {
  *  another minor or major. A box that never reported shows a dash. */
 function version(b: BoxRow, server: string): { text: string; color: string; flagged: boolean; title?: string } {
   if (b.observed_at === null) return { text: '—', color: colors.muted, flagged: false }
-  if (b.version_state === 'match') return { text: `v${b.agent_version}`, color: colors.muted, flagged: false, title: b.runner_version || undefined }
+  if (b.version_state === 'match') return { text: `v${b.agent_version}`, color: colors.muted, flagged: false }
   const runs = server ? `server runs v${server}` : undefined
   if (b.version_state === 'unknown') return { text: 'unknown', color: colors.warn, flagged: true, title: runs }
   const incompatible = b.version_state === 'incompatible'

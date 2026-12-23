@@ -235,9 +235,7 @@ test('the page is offered exactly this surface, each method on its channel', asy
   const api = loadPreload();
   assert.deepEqual(sorted(Object.keys(api)), sorted([...Object.keys(SURFACE), ...SUBSCRIBERS, 'backend']));
   assert.deepEqual(await channelsOf(api), SURFACE);
-  assert.deepEqual(await api.projectDeleted(7), { channel: 'project-deleted', payload: { projectId: 7 } });
   assert.deepEqual(await api.setProjectToken(7, 't'), { channel: 'set-project-token', payload: { projectId: 7, oauth_token: 't' } });
-  assert.deepEqual(await api.runnerControl(7, 'stop'), { channel: 'runner-control', payload: { projectId: 7, action: 'stop' } });
 });
 
 // The page keys "inside the desktop app's own stack" on this value.

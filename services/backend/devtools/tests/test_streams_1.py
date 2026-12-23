@@ -9,7 +9,7 @@ from ..models import RunSession
 
 
 class ClosedStreamTest(TestCase):
-    """The list holds only active chat-built workstreams."""
+    """The list holds only active workstreams."""
 
     def setUp(self):
 
@@ -19,7 +19,6 @@ class ClosedStreamTest(TestCase):
             owner=self.user,
             project=self.project,
             name='Shipped',
-            auto_close=False,
             status=RunSession.Status.CLOSED,
             base_branch='runner/stream-1',
             closed_at=timezone.now(),
@@ -28,16 +27,15 @@ class ClosedStreamTest(TestCase):
             owner=self.user,
             project=self.project,
             name='Active',
-            auto_close=False,
             status=RunSession.Status.ACTIVE,
             base_branch='runner/stream-2',
         )
         self.client.force_login(self.user)
 
-    def test_the_list_holds_only_active_chat_built_workstreams(self):
+    def test_the_list_holds_only_active_workstreams(self):
         built = RunSession.objects.create(
-            owner=self.user, project=self.project, name='Built', auto_close=False, build_session=7
+            owner=self.user, project=self.project, name='Built', build_session=7
         )
         resp = self.client.get(f'/api/devtools/streams/?project_id={self.project.id}')
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual([s['id'] for s in resp.json()], [built.id])
+        self.assertEqual({s['id'] for s in resp.json()}, {built.id, self.active.id})

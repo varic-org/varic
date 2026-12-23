@@ -5,7 +5,6 @@ succeeded and never on a pick.
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_provider_models
 """
 
-import json
 from datetime import timedelta
 from unittest import mock
 
@@ -17,7 +16,7 @@ from django.utils import timezone
 
 from .. import provider_models
 from ..factories import mkproject, workspace_for
-from ..models import DevToolsTicket, Run, RunJob, RunnerToken, WorkspaceModelUse
+from ..models import WorkspaceModelUse
 
 LIVE = 'openrouter'
 LISTED = 'openai'
@@ -223,39 +222,14 @@ class UsedBeforeTest(TestCase):
 
 
 @tag('desktop')
-class RunWritesUsedBeforeTest(TestCase):
-    """The runner's job result: a run that finished on a gateway model records it."""
+class WorkWritesUsedBeforeTest(TestCase):
+    """Work that ran on a gateway model records it in the workspace it ran for."""
 
     def setUp(self):
         self.user = User.objects.create_user('o', 'o@t.com', 'pw')
         self.project = mkproject(name='P', owner=self.user, harness=None, github_repo='o/r')
-        self.token = RunnerToken.objects.create(project=self.project)
 
-    def _finish(self, status, model, tid='T-1'):
-        run = Run.objects.create(owner=self.user, project=self.project, status=Run.Status.RUNNING,
-                                 harness_config={'worker_model': model})  # fmt: skip
-        ticket = DevToolsTicket.objects.create(
-            id=tid, project=self.project, owner=self.user, status='in_progress',
-            what_to_do='do', acceptance_criteria='ac',
-        )  # fmt: skip
-        job = RunJob.objects.create(run=run, ticket=ticket, owner=self.user, project=self.project,
-                                    status=RunJob.Status.RUNNING)  # fmt: skip
-        r = self.client.post(
-            f'/api/devtools/runner/jobs/{job.id}/complete/',
-            data=json.dumps({'status': status, 'error_kind': '', 'error_message': ''}),
-            content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {self.token.token}',
-        )  # fmt: skip
-        self.assertEqual(r.status_code, 200, r.content)
-
-    def _used(self):
-        return [(u.model, u.last_used_by) for u in WorkspaceModelUse.objects.all()]
-
-    def test_a_run_that_succeeded_records_its_model(self):
-        self._finish('done', f'{LIVE}/anthropic/claude-sonnet-4.5')
-        self.assertEqual(self._used(), [('anthropic/claude-sonnet-4.5', self.user)])
-        self.assertEqual(WorkspaceModelUse.objects.get().workspace, self.project.workspace)
-
-    def test_a_ticket_a_workflow_step_and_an_agent_turn_each_record_in_their_workspace(self):
+    def test_a_workflow_step_and_an_agent_turn_each_record_in_their_workspace(self):
         from agentbuilder import agent_vendor
 
         from .. import agents_box
@@ -266,7 +240,6 @@ class RunWritesUsedBeforeTest(TestCase):
         )
         ws = self.project.workspace_id
 
-        self._finish('done', f'{LIVE}/acme/ticket')
         with mock.patch.object(agent_vendor, '_run', return_value='ok'):
             agent_vendor.run_agent(self.project, LIVE, f'{LIVE}/acme/step', '', [], {})
         agent = Agent.objects.create(
@@ -274,13 +247,4 @@ class RunWritesUsedBeforeTest(TestCase):
             provider=LIVE, model='acme/agent',
         )  # fmt: skip
         agents_box.remember_model(AgentTurn(agent=agent, settings={}, sent_by=self.user))
-        self.assertEqual(rows(), [('acme/ticket', ws), ('acme/step', ws), ('acme/agent', ws)])
-
-    def test_a_run_that_failed_records_nothing(self):
-        self._finish('failed', f'{LIVE}/anthropic/claude-sonnet-4.5')
-        self.assertEqual(self._used(), [])
-
-    def test_a_catalog_model_records_nothing(self):
-        self._finish('done', 'claude-sonnet-4-5')
-        self._finish('done', 'anthropic/claude-x', tid='T-2')
-        self.assertEqual(self._used(), [])
+        self.assertEqual(rows(), [('acme/step', ws), ('acme/agent', ws)])

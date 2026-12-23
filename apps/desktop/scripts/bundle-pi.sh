@@ -2,8 +2,8 @@
 # Bundle the pi CLI into desktop/build/pi-cli/ (shipped as Resources/pi-cli via extraResources;
 # lib/spawnargs.js childPath puts that dir on every child's PATH, after claude-cli/bin).
 #
-# WHY: a project on the user's own server runs its tickets on pi (services/runner/runtime/pi.py),
-# and agents run on it too. Without it on the machine those fail with "'pi' not found".
+# WHY: agents on a model pi serves run on it. Without it on the machine those fail with
+# "'pi' not found".
 #
 # WHY A RELEASE ARCHIVE AND NOT npm: the npm package is a Node program that needs Node >= 22.19,
 # which the app does not ship. Upstream publishes a self-contained build per platform
@@ -13,8 +13,7 @@
 # release, which whoever could swap the archive could swap too), and run once with a clean PATH.
 #
 # The pin is $AGENT_PI_VERSION from infra/scripts/cli_versions.env -- the one the boxes' agent
-# CLIs and the agent sandbox image install -- so every plane runs the same pi. A bump means
-# re-recording services/runner/tests/fixtures/pi_<version>_*.jsonl.
+# CLIs and the agent sandbox image install -- so every plane runs the same pi.
 #
 # pi's `grep` and `find` tools run ripgrep (rg) and fd, which pi looks for in its own bin dir and
 # then on PATH. Varic runs it with PI_OFFLINE=1, so it never downloads them: both are staged here

@@ -13,7 +13,7 @@ const os = require('os');
 
 // The app's own Python: the bundled relocatable CPython under resourcesPath/py-runtime
 // (built by desktop/scripts/bundle-python.sh, shipped via extraResources), with the
-// backend's and the runner's deps and NO dependency on system Python. A source run names
+// backend's and the worker's deps and NO dependency on system Python. A source run names
 // its interpreter itself (lib/backend/launch.js `python`).
 //
 // python-build-standalone lays Windows out differently: `python.exe` at the root of the
@@ -34,7 +34,7 @@ function devCliBinDir() {
 
 // Dir holding the bundled `claude`/`codex` binaries (built by
 // desktop/scripts/bundle-*.sh, shipped via extraResources). Prepended to the
-// runner's PATH so a bundled CLI wins over whatever the host has installed.
+// children's PATH so a bundled CLI wins over whatever the host has installed.
 //
 // DEV USES THE SAME DIR ON PURPOSE. It used to return undefined, so a source
 // checkout drove whatever `claude`/`codex` happened to be on the developer's PATH —
@@ -90,7 +90,7 @@ function browsersPath(packaged) {
 }
 
 // Resolve the user's login-shell PATH at most ONCE per process. It's identical
-// across the server + every runner spawn, and each probe runs the login
+// across the server + every child spawn, and each probe runs the login
 // shell synchronously on the main thread (up to a 5s timeout). Without caching,
 // booting N projects costs N+1 probes — and a slow/hung shell rc costs N×5s of
 // frozen UI. Cache the single result (success or failure) so it's paid once; a

@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { bakeBuildConfig } = require('../scripts/before-pack');
 const { readBakedVoiceToken, resolveVoiceToken } = require('../lib/buildconfig');
-const { runnerSpawn } = require('../lib/spawnargs');
+const { boxSpec } = require('../lib/backend/children');
 
 // The bake needs the lane's hosts in the build env — example hosts, never a deployment's.
 const UAT = {
@@ -16,7 +16,7 @@ const UAT = {
 
 // before-pack.js bakes the shared voice/feedback token into a bundled module so the PACKAGED
 // app (launched from Finder with a stripped env) can hand it to its server, which presents it
-// to the hosted server with forwarded feedback. It must NOT reach the runner.
+// to the hosted server with forwarded feedback. It must NOT reach the box agent.
 
 test('bakeBuildConfig writes a requireable module carrying the token', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-'));
@@ -130,13 +130,13 @@ test('readBakedVoiceToken: "" when the generated module is absent (dev), else it
   assert.equal(readBakedVoiceToken(() => ({ voiceToken: 'baked-xyz' })), 'baked-xyz');
 });
 
-// ── the runner never gets the hosted server's voice token ──
+// ── the box agent never gets the hosted server's voice token ──
 
-test('runnerSpawn NEVER carries VOICE_TOKEN, even if the parent env has it', () => {
+test('boxSpec NEVER carries VOICE_TOKEN, even if the parent env has it', () => {
   const prev = process.env.VOICE_TOKEN;
   process.env.VOICE_TOKEN = 'must-not-leak';
   try {
-    const s = runnerSpawn({ python: 'python3', port: 8787, token: 't', repoRoot: '/repo', sourceRoot: '/src' });
+    const s = boxSpec({ env: process.env, python: 'python3', servicesDir: '/src', appDir: '/data', boxId: 1, port: 8787, boxToken: 'b', hostToken: 'h' });
     assert.equal(s.env.VOICE_TOKEN, undefined);
   } finally {
     if (prev === undefined) delete process.env.VOICE_TOKEN;

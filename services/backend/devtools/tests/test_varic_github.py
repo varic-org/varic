@@ -1,5 +1,5 @@
-"""Varic opens a project's pull requests: who may have a token, for which repository, and what
-is said when there is none.
+"""Varic acts on a project's repository: who may have a token, for which repository, and why
+there is none.
 
 GitHub is a fake at `requests`' own edge, so the calls asserted are the ones that would be
 sent. The App's key is generated here, per run.
@@ -17,19 +17,10 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
-from django.utils import timezone
 
 from .. import local_box, varic_github
 from ..factories import give_github, mkproject
-from ..models import (
-    DevToolsTicket,
-    Project,
-    Run,
-    RunJob,
-    RunnerToken,
-    Workspace,
-    WorkspaceMembership,
-)
+from ..models import Project, WorkspaceMembership
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
@@ -45,7 +36,6 @@ def _pem(key=KEY):
 PEM = _pem()
 OWN, APP = 'ghp_the-projects-own', 'ghs_minted-for-one-pull-request'
 APP_ON = {'GITHUB_APP_ID': '4242', 'GITHUB_APP_PRIVATE_KEY': PEM}
-TOKEN_URL = '/api/devtools/runner/pull-request-token/'
 WRITE = {'pull_requests': 'write', 'contents': 'write', 'metadata': 'read'}
 
 
@@ -104,7 +94,7 @@ class FakeGitHub:
 class VaricGitHubTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('ada@acme.test', 'ada@acme.test', 'pw')
-        self.project = self.make('acme/web', 'tok-a')
+        self.project = self.make('acme/web')
         self.hub = FakeGitHub()
         edge = patch('requests.sessions.Session.request', lambda _s, **kw: self.hub.request(**kw))
         edge.start()
@@ -113,45 +103,26 @@ class VaricGitHubTests(TestCase):
         here = patch.object(local_box, 'on_this_computer', return_value=False)
         here.start()
         self.addCleanup(here.stop)
-        self.job = self.running_job(self.project)
         self.client.force_login(self.user)
 
-    def make(self, repo, token, owner=None):
-        project = mkproject(owner=owner or self.user, name=token, github_repo=repo)
+    def make(self, repo):
+        project = mkproject(owner=self.user, name=repo, github_repo=repo)
         give_github(project, OWN)
-        RunnerToken.objects.create(project=project, token=token)
         return project
 
-    def running_job(self, project, tid='T-001', status='running'):
-        ticket = DevToolsTicket.objects.create(
-            id=tid, type='feature', status='in_progress', prerequisites=[], notes='',
-            what_to_do='Add subtract', acceptance_criteria=[], owner=project.owner, project=project,
-        )  # fmt: skip
-        run = Run.objects.create(owner=project.owner, project=project, status=status)
-        return RunJob.objects.create(
-            run=run, ticket=ticket, owner=project.owner, project=project, status=status
-        )
-
-    def ask(self, body=None, token='tok-a'):
-        return self.client.post(
-            TOKEN_URL,
-            data=json.dumps({'job_id': self.job.id} if body is None else body),
-            content_type='application/json',
-            HTTP_AUTHORIZATION=f'Bearer {token}',
-        )
+    def ask(self):
+        return varic_github.token_for(Project.objects.get(pk=self.project.pk))
 
     def refused(self, state):
-        answer = self.ask()
-        self.assertEqual(answer.status_code, 200, answer.content)
-        self.assertEqual(answer.json(), {'token': '', 'note': varic_github.SAID[state]})
-        return answer
+        with self.assertRaises(varic_github.Unavailable) as refused:
+            self.ask()
+        self.assertEqual(refused.exception.state, state)
+        return refused.exception
 
     # ── the token ────────────────────────────────────────────────────────────
 
     def test_a_token_is_minted_for_that_one_repository_and_nothing_more(self):
-        answer = self.ask()
-        self.assertEqual(answer.json(), {'token': APP, 'note': ''})
-        self.assertEqual(answer['Cache-Control'], 'no-store')
+        self.assertEqual(self.ask(), APP)
         proof, push, installed, mint = self.hub.calls
         self.assertEqual(proof[:3], ('GET', '/repos/acme/web', OWN))
         self.assertEqual(push[:3], ('GET', 'https://github.com/acme/web.git/info/refs', OWN))
@@ -182,7 +153,7 @@ class VaricGitHubTests(TestCase):
 
     def test_a_key_on_one_line_with_escaped_newlines_works(self):
         with override_settings(GITHUB_APP_PRIVATE_KEY=PEM.replace('\n', '\\n')):
-            self.assertEqual(self.ask().json()['token'], APP)
+            self.assertEqual(self.ask(), APP)
 
     # ── another customer's repository ────────────────────────────────────────
 
@@ -200,7 +171,8 @@ class VaricGitHubTests(TestCase):
             with self.subTest(repo):
                 self.hub.calls.clear()
                 Project.objects.filter(id=self.project.id).update(github_repo=repo)
-                self.assertEqual(self.ask().json()['token'], '')
+                with self.assertRaises(varic_github.Unavailable):
+                    self.ask()
                 self.assertEqual(self.hub.mints(), [])
                 for call in self.hub.calls:
                     self.assertNotIn('secret', call[1])
@@ -227,27 +199,6 @@ class VaricGitHubTests(TestCase):
                 self.refused(state)
         self.assertEqual(self.hub.mints(), [])
 
-    def test_the_caller_cannot_name_a_repository_or_a_project(self):
-        self.ask({'job_id': self.job.id, 'repo': 'other/secret', 'project_id': 1})
-        self.assertTrue(all('secret' not in c[1] for c in self.hub.calls))
-        self.assertEqual(self.hub.mints()[0][3]['repository_ids'], [11])
-
-    def test_a_job_of_another_project_is_refused(self):
-        other = User.objects.create_user('eve', 'eve@evil.test', 'pw')
-        self.make('other/secret', 'tok-eve', owner=other)
-        self.assertEqual(self.ask(token='tok-eve').status_code, 409)
-        self.assertEqual(self.ask(token='nobody').status_code, 401)
-        self.assertEqual(self.hub.calls, [])
-
-    def test_only_work_being_delivered_gets_one(self):
-        self.assertEqual(self.ask({}).status_code, 409)
-        RunJob.objects.filter(id=self.job.id).update(status='done')
-        self.assertEqual(self.ask().status_code, 409)
-        RunJob.objects.filter(id=self.job.id).update(status='running')
-        Project.objects.filter(id=self.project.id).update(deleted_at=timezone.now())
-        self.assertEqual(self.ask().status_code, 409)
-        self.assertEqual(self.hub.calls, [])
-
     # ── every reason there is none ───────────────────────────────────────────
 
     def test_not_installed_or_suspended(self):
@@ -269,9 +220,10 @@ class VaricGitHubTests(TestCase):
                 self.refused(varic_github.NOT_CONFIGURED)
         self.assertEqual(self.hub.calls, [])
 
-    def test_this_computer_uses_the_connected_account_and_says_nothing(self):
+    def test_this_computer_never_acts_as_varic(self):
+        self.assertTrue(varic_github.acts(self.project))
         with patch.object(local_box, 'on_this_computer', return_value=True):
-            self.assertEqual(self.ask().json(), {'token': '', 'note': ''})
+            self.assertFalse(varic_github.acts(self.project))
         self.assertEqual(self.hub.calls, [])
 
     def test_every_github_error_is_a_reason_and_never_a_failure(self):
@@ -292,7 +244,7 @@ class VaricGitHubTests(TestCase):
     def test_nothing_secret_is_logged_or_said(self):
         self.hub.down = True
         with self.assertLogs('varic', 'DEBUG') as logs:
-            said = self.refused(varic_github.UNKNOWN).content.decode()
+            said = self.refused(varic_github.UNKNOWN).said
         self.hub.down = False
         with self.assertLogs(level='DEBUG') as more:
             logging.getLogger().debug('ran')
@@ -300,11 +252,6 @@ class VaricGitHubTests(TestCase):
         text = said + ''.join(logs.output + more.output)
         for secret in (OWN, APP, PEM.splitlines()[1], self.hub.calls[-2][2]):
             self.assertNotIn(secret, text)
-
-    def test_the_connected_account_setting_never_asks_github(self):
-        Workspace.objects.update(github_identity='account')
-        self.assertEqual(self.ask().json(), {'token': '', 'note': ''})
-        self.assertEqual(self.hub.calls, [])
 
     # ── settings ─────────────────────────────────────────────────────────────
 
@@ -317,7 +264,7 @@ class VaricGitHubTests(TestCase):
 
     def test_the_workspace_chooses_once_for_every_project(self):
         self.assertEqual(self.project.workspace.github_identity, 'varic')
-        second = self.make('acme/api', 'tok-b')
+        second = self.make('acme/api')
         self.assertEqual(second.workspace_id, self.project.workspace_id)
         self.assertEqual(self.choose('account').json(), {'identity': 'account'})
         self.assertEqual(self.choose('bot').status_code, 400)
@@ -359,51 +306,3 @@ class VaricGitHubTests(TestCase):
         self.assertEqual(self.client.get(url).json()['state'], 'not_installed')
         self.client.force_login(User.objects.create_user('eve', 'eve@evil.test', 'pw'))
         self.assertEqual(self.client.get(url).status_code, 404)
-
-    # ── the note, and who asked ──────────────────────────────────────────────
-
-    def test_the_runs_note_reaches_the_ticket(self):
-        note = 'Opened from the connected account. Varic isn’t installed on this repository.'
-        answer = self.client.post(
-            f'/api/devtools/runner/jobs/{self.job.id}/complete/',
-            data=json.dumps(
-                {
-                    'status': 'done',
-                    'pr_url': 'https://github.com/acme/web/pull/7',
-                    'pr_note': f'{note} https://x:{OWN}@github.com',
-                }
-            ),
-            content_type='application/json',
-            HTTP_AUTHORIZATION='Bearer tok-a',
-        )
-        self.assertEqual(answer.status_code, 200, answer.content)
-        rows = self.client.get(
-            '/api/devtools/runner/tickets/', HTTP_AUTHORIZATION='Bearer tok-a'
-        ).json()
-        self.assertEqual(rows[0]['delivery_state'], 'delivered')
-        self.assertIn(note, rows[0]['delivery_note'])
-        self.assertNotIn(OWN, rows[0]['delivery_note'])
-
-    def test_the_claim_names_who_asked_without_their_email(self):
-        ticket = self.job.ticket
-        RunJob.objects.filter(id=self.job.id).update(status='done')
-        Run.objects.filter(id=self.job.run_id).update(status='done')
-        DevToolsTicket.objects.filter(id=ticket.id).update(status='queued', requested_by=self.user)
-        with patch('devtools.api._credentials_valid', return_value=True):
-            claim = self.client.get(
-                '/api/devtools/runner/next-job-v2/', HTTP_AUTHORIZATION='Bearer tok-a'
-            )
-        self.assertEqual(claim.status_code, 200, claim.content)
-        self.assertEqual(claim.json()['requested_by'], 'ada')
-        self.assertNotIn(APP, claim.content.decode())
-        self.assertNotIn('PRIVATE KEY', claim.content.decode())
-
-    def test_names(self):
-        from ..requester import names
-
-        sam = User.objects.create_user('sam@acme.test', first_name='Sam', last_name='Rivera')
-        mail = User.objects.create_user('kim@acme.test', first_name='kim@acme.test')
-        asked = [DevToolsTicket(requested_by=u) for u in (sam, None, mail, sam)]
-        self.assertEqual(names(asked), 'Sam Rivera, kim')
-        with patch.object(local_box, 'on_this_computer', return_value=True):
-            self.assertEqual(names(asked), 'Sam Rivera')

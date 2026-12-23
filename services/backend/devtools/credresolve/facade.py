@@ -25,7 +25,8 @@ and it cannot work, it fails. A caller that needs to explain the refusal to a us
 
 THE PLANE IS CLOUD, whatever the workspace kind. `kind_for` asks where a credential is HELD,
 and everything this store can serve is held here, where the only Anthropic credential that
-exists is a metered API key. The subscription/api_key split is `runner_host`'s `auth_mode`.
+exists is a metered API key. The subscription/api_key split is `Project.model_access`, read where a unit's
+credential is served (`api/host_work.py`).
 """
 
 from credentials_core import ANTHROPIC, CLOUD, GITHUB, SUBSCRIPTION, resolve
@@ -113,7 +114,8 @@ def anthropic_key_for(project=None, *, workspace=None):
     A metered API key for every project, whatever its `model_access` — this is what chat,
     the model picker and the provider map spend, and a subscription token is not billable
     API access and must never be poured into any of them. The token has its own question
-    below, asked only by the runner's credential fetch and the gates that vouch for it.
+    below, asked only where a run's credential is handed over and by the gates that vouch
+    for it.
     One chain with every other provider's (`keys.model_key`): project, then workspace.
     """
     from .keys import model_key

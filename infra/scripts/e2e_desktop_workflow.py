@@ -6,8 +6,8 @@ on this computer:
     for a slot -- while another request writes, and no transaction is held meanwhile;
     a step with tools is refused by name;
     app-env, a provider key, the GitHub token and a model server saved through the same
-    routes Settings uses reach what uses them: the runner's claim and credential fetch, and
-    (the model server) the backend's own calls. Names only: no value is printed.
+    routes Settings uses are stored and never echoed, and the model server reaches the
+    backend's own calls. Names only: no value is printed.
 
 Not run on its own: `e2e_desktop_backend.py` boots the server and calls these.
 """
@@ -19,7 +19,6 @@ import threading
 import time
 
 import e2e_desktop_sse as sse
-import e2e_desktop_ui as ui
 import e2e_kit as base
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'services'))
@@ -191,9 +190,9 @@ def journey(api, pid, token, stub_dir, log_path):
     )
 
 
-def stored_reaches_the_job(api, runner_api, pid, port, host_token):
+def stored_is_kept(api, pid, port):
     """`pid` runs here on an API key. Everything is saved the way Settings saves it."""
-    print('\n== What Settings stores reaches the job (HTTP only; names, never values) ==')
+    print('\n== What Settings stores is kept (HTTP only; names, never values) ==')
     s, env = api.call(
         'PUT', f'/projects/{pid}/app-env/', {'env': {'E2E_APP_FLAG': 'on', 'E2E_DB_URL': 'x://y'}}
     )
@@ -256,17 +255,3 @@ def stored_reaches_the_job(api, runner_api, pid, port, host_token):
         'endpoint/stub-model' in ids,
         f'{s} {[i for i in ids if "endpoint" in str(i)]}',
     )
-    bearer = ui.runner_token(runner_api.origin, host_token, pid)
-    s, handed = runner_api.call('GET', '/runner/credentials/', bearer=bearer)
-    base.check(
-        "the runner's credential fetch carries the GitHub token and the provider key",
-        s == 200 and handed['github_token'] == FAKE['github']
-        and handed['provider_keys'].get('openai') == FAKE['openai']
-        and (handed['auth_mode'], handed['oauth_token']) == ('api_key', None),
-        f'{s} {sorted(handed) if s == 200 else handed}',
-    )  # fmt: skip
-    leaked = FAKE['server'] in json.dumps(handed) or str(port) in json.dumps(handed)
-    base.check("and neither the model server's address nor its key", s == 200 and not leaked)
-    if s == 200:
-        names = {k: sorted(v) if isinstance(v, dict) else bool(v) for k, v in handed.items()}
-        print(f'        (credentials, names only: {names})')

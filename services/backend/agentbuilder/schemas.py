@@ -93,8 +93,7 @@ class WorkflowDefRow(Schema):
 
 
 class NodeMetrics(Schema):
-    """What a step spent on its model, every pass summed (R334) — the runner's vocabulary,
-    so a runner ticket and a workflow step read the same. A count the API did not report
+    """What a step spent on its model, every pass summed (R334). A count the API did not report
     and a price the seam does not know are null, never zero."""
 
     passes: int

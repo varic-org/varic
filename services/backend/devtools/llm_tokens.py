@@ -1,7 +1,6 @@
 """Job LLM tokens: what a box job holds instead of a model key (R435).
 
-Minted per held unit when the box asks for its credential (H6, or `/runner/credentials/` for
-the runner a box supervises) -- not on the claim, which holds the advisory lock and carries no
+Minted per held unit when the box asks for its credential (H6) -- not on the claim, which holds the advisory lock and carries no
 secret. Revoked when the unit ends (`host_work._end`, both the result and the lost path).
 boxlink resolves them (`resolve`) and records each call's spend (`record`).
 """
@@ -98,15 +97,3 @@ def base_urls(vendors=PROXIED) -> dict:
     key."""
     root = settings.PUBLIC_APP_URL
     return {v: f'{root}/llm/{_PATHS[v]}' for v in vendors}
-
-
-def box_unit_for(project):
-    """The runner unit a box is running for this project right now, or None (the fleet)."""
-    from .host_demand import LANES
-
-    return (
-        HostWork.objects.filter(project=project, kind__in=list(LANES), state=HostWork.State.RUNNING)
-        .exclude(host=None)
-        .order_by('-claimed_at')
-        .first()
-    )

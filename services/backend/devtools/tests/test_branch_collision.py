@@ -104,7 +104,7 @@ class BranchCollisionTest(TestCase):
         """WIDER than "did varic make this": two sessions on one ref is a collision whoever
         owns it, because the pull-request dedupe is by bare branch name."""
         squatter = RunSession.objects.create(
-            owner=self.user, project=self.project, user_owned_branch=True, auto_close=True
+            owner=self.user, project=self.project, user_owned_branch=True
         )
         # The next stream created takes the id after this row's, so its name is knowable.
         nxt = squatter.id + 1

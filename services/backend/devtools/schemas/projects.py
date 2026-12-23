@@ -71,11 +71,8 @@ class ProjectCreate(Schema):
     # set later go to exactly one place. BOTH surfaces post here: the web app, and
     # the desktop app whenever the project's execution mode is cloud.
     provider_keys: dict | None = None
-    # WHICH AI BUILDS THIS PROJECT, chosen at create. Absent here until 2026-09-25, which
-    # meant a cloud project was ALWAYS born with harness=NULL however the form was filled
-    # in — and NULL read as `claude` at claim time (since retired), so a project set
-    # up for ChatGPT was refused for a missing ANTHROPIC key. `ProjectPatch` has always
-    # carried the field; only the create path could not express it.
+    # WHICH AI BUILDS THIS PROJECT, chosen at create: without it a project is born with
+    # harness=NULL however the form was filled in.
     # None = not provided (fall back to the tier mapping); a value is validated against the
     # caller's visible harnesses in `create_project`.
     harness_id: str | None = None

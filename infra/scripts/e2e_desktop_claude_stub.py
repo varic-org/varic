@@ -28,7 +28,7 @@ WHICH TURN it plays is read off the tools it is offered and the words in the pro
         `STUB-SLOW-STEP` in the prompt: answers after 2.5 seconds.
 
 `claude -v` prints a version. Anything that is not the SDK's streaming call is handed to
-`$E2E_STUB_FALLBACK` (the runner's print-mode stub) unchanged. Its three variables are
+`$E2E_STUB_FALLBACK` (the print-mode stub) unchanged. Its three variables are
 set by the wrapper script that is `claude` on PATH, not by whoever starts it: a caller
 that hands its CLI an allow-listed environment hands this one nothing of the e2e's.
 """

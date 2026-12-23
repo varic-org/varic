@@ -4,7 +4,7 @@ THE NUMBERS WERE ALWAYS THERE. Every Anthropic response carries `usage`; until t
 module nothing in `agentbuilder/` read it, `NodeRun.cost_usd` was None on every run, and
 "which run cost how much" was unanswerable after three uat runs burned real credit.
 This is the cloud capture: one `{'kind': 'metrics'}`
-trace event per PASS, the runner's vocabulary (`services/runner/main.py`), summed into the
+trace event per PASS, summed into the
 node's row at node end and rolled up into the run.
 
 IN `trace`, NEVER IN `outputs`. `outputs` is what downstream `{{ }}` binds; a metric that
@@ -134,11 +134,10 @@ class Usage:
         self.tokens = got if self.tokens is None else _add(self.tokens, got)
 
     def event(self, model, calls=0, provider=''):
-        """The pass's trace event. `turns` is how many times the model was asked (the
-        runner's word for it); `calls` is what the pass called BESIDES the model — tool
-        reads and source calls — and is what the panel prints as "N calls".
-        They were one number for a day, and a bare single-turn step then read as having
-        made "1 call" to nothing."""
+        """The pass's trace event. `turns` is how many times the model was asked;
+        `calls` is what the pass called BESIDES the model — tool reads and source calls —
+        and is what the panel prints as "N calls". Kept apart: as one number, a bare
+        single-turn step reads as having made "1 call" to nothing."""
         tokens = self.tokens or dict.fromkeys(TOKEN_FIELDS)
         cost = cost_usd(model, tokens, provider)
         if cost is None and self.round_trips and self.billed is not None:

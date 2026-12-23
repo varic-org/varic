@@ -1,86 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { MODEL_ENV, runnerSpawn, resolveUserPath, mergePath, childPath } = require('../lib/spawnargs');
-
-const BASE = { python: 'python3', port: 8787, token: 'tok', repoRoot: '/repo', sourceRoot: '/src' };
-
-test('runnerSpawn builds local-mode runner argv + env, under the runner\'s own tether', () => {
-  const s = runnerSpawn(BASE);
-  assert.deepEqual(s.args, [
-    '-m', 'proc_core.tether', 'runner.main', 'start', '--token', 'tok', '--base-url', 'http://127.0.0.1:8787',
-    // Two workstreams at once, like a box (host_demand.MAX_CONCURRENCY); an own model server
-    // still serves one run at a time (ticket_claimability.pick_lane).
-    '--max-concurrency', '2',
-  ]);
-  assert.equal(s.command, 'python3');
-  assert.equal(s.env.VARIC_LOCAL_REPO, '/repo');
-  assert.equal(s.env.VARIC_RUN_DB, '0');
-  assert.equal(s.env.PYTHONPATH, '/src');
-  assert.equal(s.cwd, '/src');
-});
-
-// The runner starts from the whole of process.env and runs the user's repository. A model
-// credential exported in the shell that launched the app would pay for a local project's
-// ticket; the project's own arrives through the runner's credential fetch.
-test('runnerSpawn carries no model credential, and no voice token, of the launching shell', () => {
-  const names = [...MODEL_ENV, 'VOICE_TOKEN'];
-  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
-  for (const n of names) process.env[n] = 'from-the-shell';
-  try {
-    const s = runnerSpawn(BASE);
-    for (const n of names) assert.equal(n in s.env, false, `${n} reached the runner`);
-    assert.deepEqual(MODEL_ENV, ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN']);
-  } finally {
-    for (const n of names) { if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; }
-  }
-});
-
-test('runnerSpawn does not mutate process.env', () => {
-  const before = JSON.stringify(process.env);
-  runnerSpawn({ ...BASE, debug: true, claudeBinDir: '/x' });
-  assert.equal(JSON.stringify(process.env), before);
-});
-
-test('runnerSpawn without claudeBinDir leaves PATH untouched (dev: system claude)', () => {
-  const s = runnerSpawn({ python: 'python3', port: 8787, token: 'tok', repoRoot: '/repo', sourceRoot: '/src' });
-  assert.equal(s.env.PATH, process.env.PATH);
-});
-
-test('runnerSpawn with claudeBinDir prepends it to PATH (packaged: bundled claude)', () => {
-  const s = runnerSpawn({
-    python: 'python3', port: 8787, token: 'tok', repoRoot: '/repo', sourceRoot: '/src',
-    claudeBinDir: '/Resources/claude-cli/bin',
-  });
-  const segs = s.env.PATH.split(':');
-  assert.equal(segs[0], '/Resources/claude-cli/bin', s.env.PATH);
-  for (const d of (process.env.PATH || '').split(':').filter(Boolean)) {
-    assert.ok(segs.includes(d), `${d} missing from ${s.env.PATH}`);
-  }
-});
-
-test('runnerSpawn requires all fields', () => {
-  const base = { python: 'py', port: 1, token: 't', repoRoot: '/r', sourceRoot: '/s' };
-  for (const k of Object.keys(base)) {
-    const bad = { ...base };
-    delete bad[k];
-    assert.throws(() => runnerSpawn(bad), TypeError, `missing ${k} should throw`);
-  }
-});
-
-test('debug=false leaves VARIC_DEBUG unset', () => {
-  const prev = process.env.VARIC_DEBUG;
-  delete process.env.VARIC_DEBUG;
-  try {
-    assert.equal(runnerSpawn(BASE).env.VARIC_DEBUG, undefined);
-  } finally {
-    if (prev !== undefined) process.env.VARIC_DEBUG = prev;
-  }
-});
-
-test('runnerSpawn debug=true sets VARIC_DEBUG=1', () => {
-  const r = runnerSpawn({ python: 'py', port: 1, token: 't', repoRoot: '/r', sourceRoot: '/s', debug: true });
-  assert.equal(r.env.VARIC_DEBUG, '1');
-});
+const { resolveUserPath, mergePath, childPath } = require('../lib/spawnargs');
 
 // ─── resolveUserPath ────────────────────────────────────────────────────────
 
@@ -165,34 +85,6 @@ test('childPath: claudeBinDir stays first, user PATH appended, deduped', () => {
   assert.ok(segs.includes('/opt/homebrew/bin'), out);
   // no dir appears twice
   assert.equal(new Set(segs).size, segs.length, out);
-});
-
-// ─── spawn wiring: userPathDeps appends the user PATH ────────────────────────
-
-test('runnerSpawn with userPathDeps appends the login-shell PATH after existing PATH', () => {
-  const execFileSync = () => '__VARIC_PATH__:/opt/homebrew/bin:/Users/x/.nvm/versions/node/v20.11.1/bin\n';
-  const s = runnerSpawn({
-    python: 'py', port: 1, token: 't', repoRoot: '/r', sourceRoot: '/s',
-    userPathDeps: { shell: '/bin/zsh', execFileSync, platform: 'darwin' },
-  });
-  const segs = s.env.PATH.split(':');
-  assert.ok(segs.includes('/opt/homebrew/bin'), s.env.PATH);
-  assert.ok(segs.includes('/Users/x/.nvm/versions/node/v20.11.1/bin'), s.env.PATH);
-});
-
-test('runnerSpawn: claudeBinDir wins over a system claude that appears in the user PATH', () => {
-  // user PATH contains /opt/homebrew/bin/claude's dir; bundled dir must still be first
-  const execFileSync = () => '__VARIC_PATH__:/opt/homebrew/bin:/usr/bin\n';
-  const s = runnerSpawn({
-    ...BASE,
-    claudeBinDir: '/Resources/claude-cli/bin',
-    userPathDeps: { shell: '/bin/zsh', execFileSync, platform: 'darwin' },
-  });
-  assert.equal(s.env.PATH.split(':')[0], '/Resources/claude-cli/bin');
-});
-
-test('spawn without userPathDeps or claudeBinDir still leaves PATH untouched', () => {
-  assert.equal(runnerSpawn(BASE).env.PATH, process.env.PATH);
 });
 
 // ─── adversarial PATH-helper probes (bughunter) ──────────────────────────────

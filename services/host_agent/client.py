@@ -107,9 +107,6 @@ class Client:
     def credential(self, work_id: int) -> dict:
         return self._call('GET', f'/host/work/{work_id}/credential/')
 
-    def runner_token(self, work_id: int) -> dict:
-        return self._call('GET', f'/host/work/{work_id}/runner-token/')
-
     def agent_turn(self, work_id: int) -> dict:
         return self._call('GET', f'/host/work/{work_id}/agent/')
 
@@ -134,13 +131,12 @@ class Client:
         seq: int,
         frames,
         phase: str = '',
-        alive: bool = True,
         inbox_ack: int = 0,
         checkpoint: dict | None = None,
         secrets: dict | None = None,
         status: dict | None = None,
     ) -> dict:
-        body = {'seq': seq, 'frames': list(frames), 'phase': phase, 'alive': alive}
+        body = {'seq': seq, 'frames': list(frames), 'phase': phase}
         if status:
             body['status'] = status
         if inbox_ack:

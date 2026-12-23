@@ -228,10 +228,10 @@ def reader_for(project):
 
 def online(box) -> bool:
     """THE rule for "online" wherever a person reads it -- the picker, Settings › Box, the
-    checklist, the runner pane, the ops console. Online means the box can answer now: its
-    channel is up. `last_seen_at` (a work poll, coarsened to minutes, trusted for fifteen) kept
-    a stopped box "Online" for up to fifteen minutes while the checklist already said offline
-    (real box, 2026-09-27). It is only the fallback for when the channel cannot be asked."""
+    checklist, the ops console. Online means the box can answer now: its channel is up.
+    `last_seen_at` (a work poll, coarsened to minutes, trusted for fifteen) would keep a
+    stopped box "Online" for up to fifteen minutes, so it is only the fallback for when the
+    channel cannot be asked."""
     if box is None or not box.enabled:
         return False
     try:

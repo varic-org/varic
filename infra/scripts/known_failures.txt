@@ -28,13 +28,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-# ── (6) NOT YET DIAGNOSED ─────────────────────────────────────────────────────
-# These two were surfaced by the first discovery run and have not been read yet.
-# They are listed so the gate can go green WITHOUT pretending they are understood.
-# Whoever picks them up should replace this block with a real explanation.
-#   run them with:  infra/scripts/test_gate.py --suite runner
-runner.tests.test_local_mode_integration.TestLocalModeIntegration.test_local_with_creds_attempts_push_and_stays_done
-
 # ── (7) FIXED 2026-08-20 — four entries removed, none of them a real code bug ──
 # All four were STALE TESTS, and this list is the reason they were found: the gate
 # refuses an entry that no longer fails, so fixing them forced the list to shrink.

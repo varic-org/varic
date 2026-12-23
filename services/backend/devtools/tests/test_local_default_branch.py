@@ -2,8 +2,7 @@
 
 `POST /projects/` for a project that runs on this computer asks the folder -- through the
 read-only box transport, with the real `host_agent` git executor on a real repository --
-which branch new work starts from, and stores it on `Project.default_branch`: the field the
-runner is handed as `default_branch` on `GET /runner/credentials/` (C4) and forks from.
+which branch new work starts from, and stores it on `Project.default_branch`.
 
   * origin's recorded HEAD wins; else the branch checked out -- never a guessed `master` or
     `main` (setup then confirms what is checked out: `setup_branch`);
@@ -29,7 +28,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
 from .. import branch_truth
-from ..models import DevToolsTicket, Project, RunnerToken
+from ..models import Project
 from .test_box_inproc import _git
 
 
@@ -114,35 +113,6 @@ class TheFoldersDefaultBranchIsRecorded(_Folder):
             (_git(repo, 'status', '--porcelain'), _git(repo, 'rev-parse', 'HEAD')), before
         )
         self.assertEqual((repo / 'notes.txt').read_text(), 'edited, not committed\n')
-
-    def test_the_runner_is_handed_master_as_the_branch_to_start_from(self):
-        project = self.create(self.repo('master'))
-        saved = self.client.put(
-            f'/api/devtools/projects/{project.id}/credentials/',
-            {'claude_oauth_token': 'sk-ant-oat-FAKE-not-a-real-token'},
-            content_type='application/json',
-        )
-        self.assertEqual(saved.status_code, 200, saved.content)
-        DevToolsTicket.objects.create(
-            id='T-1',
-            agent='a',
-            type='feature',
-            status='queued',
-            prerequisites=[],
-            what_to_do='say hello',
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user,
-            project=project,
-        )
-        auth = {'HTTP_AUTHORIZATION': f'Bearer {RunnerToken.objects.create(project=project).token}'}
-        claim = self.client.get('/api/devtools/runner/next-job-v2/', **auth)
-        self.assertEqual(claim.status_code, 200, claim.content)
-        # No delivery base of its own, so the runner forks from the credentials' branch.
-        self.assertEqual(claim.json()['delivery_base_branch'], '')
-        creds = self.client.get('/api/devtools/runner/credentials/', **auth)
-        self.assertEqual(creds.status_code, 200, creds.content)
-        self.assertEqual(creds.json()['default_branch'], 'master')
 
 
 class HostedNeverAsksAFolder(_Folder):

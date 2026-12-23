@@ -5,7 +5,7 @@ class StaffSessionAuth(SessionAuth):
     """Staff-only Django session auth for the ops console.
 
     Fail-closed: only an authenticated staff user passes. This namespace must
-    NEVER accept a project runner_token or host provision token — it deliberately
+    NEVER accept a worker or extension token — it deliberately
     does not extend HttpBearer, so a bearer credential cannot authenticate here.
     """
 

@@ -92,9 +92,7 @@ function LibraryView({ where, harnesses, models, assignedId, pendingId, connecte
         borderLeftColor={picked ? 'accent.solid' : 'transparent'}
         cursor="pointer"
         _hover={{ bg: picked ? 'accent.subtle' : 'bg.hover' }}
-        // The whole row picks. Safe only because picking is now a DRAFT — when
-        // this persisted on click, a row-click to read would have changed what
-        // the next ticket runs on, and the radio had to be the only target.
+        // The whole row picks: picking is a draft until saved.
         onClick={() => onPick(h.id)}
       >
         <Radio
@@ -168,7 +166,7 @@ function LibraryView({ where, harnesses, models, assignedId, pendingId, connecte
         <Box flex="1" minW="220px">
           <Text textStyle="bodySmall" color="fg.muted" lineHeight="1.5">
             {team ? `Which models run each agent for everyone in ${where}, on the AI your team holds. A harness made here is the team’s: every member sees it and can change it.`
-              : <>Which models run each agent on {where}{'’'}s tickets. One library for your
+              : <>Which models run each agent on {where}. One library for your
             whole account — the workspace default runs every project that picks none.</>}
           </Text>
         </Box>

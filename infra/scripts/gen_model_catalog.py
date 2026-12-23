@@ -23,7 +23,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SOURCE = os.path.join(ROOT, 'services', 'model_catalog.json')
 TARGETS = [
     os.path.join(ROOT, 'services', 'backend', 'devtools', 'model_catalog_gen.py'),
-    os.path.join(ROOT, 'services', 'runner', 'model_catalog_gen.py'),
     os.path.join(ROOT, 'services', 'llm_core', 'catalog', 'model_catalog_gen.py'),
 ]
 
@@ -43,7 +42,7 @@ import re
 #: generated from a checked-in JSON. So the three shape functions below route it by its
 #: PREFIX, and the per-project rows that make it selectable are appended at the API layer
 #: (`devtools/api/harnesses.py`, via `llm_core.endpoint_rows`) where a project is in scope.
-#: Nothing may write rows for it here — this module is byte-identical across three trees
+#: Nothing may write rows for it here — this module is byte-identical across two trees
 #: and `--check` compares them, so a stateful catalog would fail the build on the next
 #: machine.
 ENDPOINT_PROVIDER = 'endpoint'
@@ -464,7 +463,7 @@ def render() -> str:
 def main() -> int:
     check = '--check' in sys.argv
     # Invariants first, and they fail BOTH modes: writing generated copies from a
-    # catalog that violates them would just spread the violation to three files.
+    # catalog that violates them would just spread the violation to two files.
     with open(SOURCE) as f:
         errors = validate(json.load(f)['models'])
     if errors:

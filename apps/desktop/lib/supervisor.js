@@ -1,4 +1,4 @@
-// Process supervision for the backend server + runners. No Electron — uses
+// Process supervision for the backend server + the worker agents beside it. No Electron — uses
 // child_process, with an injectable spawn so the lifecycle/shutdown logic is
 // testable under `node --test` with a fake spawn. Electron main wires the real
 // child_process.spawn and forwards log lines to the renderer.
@@ -8,8 +8,8 @@ const { EventEmitter } = require('events');
 const RING = 400; // log lines kept in memory per child for the dashboard tail
 
 // Windows has no SIGTERM. `proc.kill()` there is TerminateProcess whatever signal it is
-// handed: the one process ends at once, no handler runs in it, and everything IT started — a
-// runner's model CLI, the server's Chromium — lives on, because a Windows child does not die
+// handed: the one process ends at once, no handler runs in it, and everything IT started — an
+// agent's model CLI, the server's Chromium — lives on, because a Windows child does not die
 // with its parent and there is no process group to signal. So the tree is ended by name while
 // its root is still there to be found: `taskkill /T` walks parent ids, and a root that is
 // already gone has no tree. services/proc_core/tether.py does the same when the app dies
@@ -122,21 +122,19 @@ class Child extends EventEmitter {
   }
 }
 
-// Manages a DYNAMIC set: ONE backend server (serves all projects) + ONE runner
-// child per LOCAL project, keyed by integer projectId, + the box agent ('box:<id>').
-// Start order: the server THEN every runner (runners need the port up). Shutdown is
-// the reverse: ALL runners (reverse insertion order) THEN the server. Runners can be
-// added (addRunner) or removed (removeRunner) live, without restarting the set.
+// Manages a DYNAMIC set: ONE backend server + the children beside it, keyed by name
+// ('box:<id>' — a worker agent, lib/backend/children.js). Shutdown is the reverse of start:
+// ALL children (reverse insertion order) THEN the server. Children are added (addChild)
+// or removed (removeChild) live, without restarting the set.
 class Supervisor extends EventEmitter {
-  constructor({ serverSpec, runnerSpecs = [], spawnFn = realSpawn }) {
+  constructor({ serverSpec, spawnFn = realSpawn }) {
     super();
     this._spawnFn = spawnFn;
     this.server = new Child('backend', serverSpec, spawnFn);
     this._wire(this.server);
-    this.runners = new Map(); // projectId -> Child
-    this._order = []; // projectId insertion order, for reverse teardown
+    this.children = new Map(); // key -> Child
+    this._order = []; // key insertion order, for reverse teardown
     this.stopping = false; // a child added from here on would outlive the stop
-    for (const { projectId, spec } of runnerSpecs) this._addRunnerChild(projectId, spec);
   }
 
   _wire(child) {
@@ -146,76 +144,49 @@ class Supervisor extends EventEmitter {
     child.on('status', () => this.emit('status', this.snapshot()));
   }
 
-  _addRunnerChild(projectId, spec) {
-    // A numeric id is a per-project runner ('runner:7'); a string key names
-    // itself ('box:1' — the box agent, lib/backend/children.js).
-    const name = typeof projectId === 'string' ? projectId : `runner:${projectId}`;
-    const child = new Child(name, spec, this._spawnFn);
+  // Spawn a child without restarting the set. Idempotent.
+  addChild(key, spec) {
+    if (this.children.has(key)) return this.children.get(key);
+    const child = new Child(String(key), spec, this._spawnFn);
     this._wire(child);
-    this.runners.set(projectId, child);
-    this._order.push(projectId);
-    return child;
-  }
-
-  // Spawn a new project's runner without restarting the set. Idempotent.
-  addRunner(projectId, spec) {
-    if (this.runners.has(projectId)) return this.runners.get(projectId);
-    const child = this._addRunnerChild(projectId, spec);
+    this.children.set(key, child);
+    this._order.push(key);
     child.start();
     return child;
   }
 
-  async removeRunner(projectId, opts) {
-    const child = this.runners.get(projectId);
+  async removeChild(key, opts) {
+    const child = this.children.get(key);
     if (!child) return;
     await child.stop(opts);
-    this.runners.delete(projectId);
-    // GUARD THE SPLICE. child.stop() awaits a real SIGTERM→exit (hundreds of ms for a
-    // Python runner), so two overlapping removals of the SAME key both pass the
-    // `!child` guard above; the loser then finds indexOf === -1, and splice(-1, 1)
-    // would evict the LAST entry — some OTHER project's live runner, which keeps
-    // running while vanishing from snapshot()/recentLogs()/stop() (orphaned on quit).
-    const i = this._order.indexOf(projectId);
+    this.children.delete(key);
+    // GUARD THE SPLICE. child.stop() awaits a real SIGTERM→exit, so two overlapping
+    // removals of the SAME key both pass the `!child` guard above; the loser then finds
+    // indexOf === -1, and splice(-1, 1) would evict the LAST entry — some OTHER live
+    // child, which keeps running while vanishing from snapshot()/recentLogs()/stop().
+    const i = this._order.indexOf(key);
     if (i >= 0) this._order.splice(i, 1);
     this.emit('status', this.snapshot()); // child.stop() doesn't emit on its own
   }
 
-  // Per-project lifecycle for the in-app Runner panel. Operates on the EXISTING
-  // Child (kept in the map) so it can re-spawn from its stored spec — distinct
-  // from the global start/stop/restart, which also bounce the server. No-op
-  // (returns false) when the project has no runner child.
-  startRunner(projectId) {
-    const child = this.runners.get(projectId);
-    if (!child) return false;
-    child.start();
-    return true;
-  }
-
-  async stopRunner(projectId, opts) {
-    const child = this.runners.get(projectId);
+  // Stops a child and keeps it in the set.
+  async stopChild(key, opts) {
+    const child = this.children.get(key);
     if (!child) return false;
     await child.stop(opts);
     this.emit('status', this.snapshot()); // child.stop() doesn't emit on its own
-    return true;
-  }
-
-  async restartRunner(projectId, opts) {
-    const child = this.runners.get(projectId);
-    if (!child) return false;
-    await child.stop(opts);
-    child.start();
     return true;
   }
 
   start() {
     this.stopping = false;
     this.server.start();
-    for (const id of this._order) this.runners.get(id).start();
+    for (const id of this._order) this.children.get(id).start();
   }
 
   async stop(opts) {
     this.stopping = true;
-    for (const id of [...this._order].reverse()) await this.runners.get(id).stop(opts);
+    for (const id of [...this._order].reverse()) await this.children.get(id).stop(opts);
     await this.server.stop(opts);
   }
 
@@ -227,11 +198,11 @@ class Supervisor extends EventEmitter {
   snapshot() {
     const runners = {};
     for (const id of this._order) {
-      const c = this.runners.get(id);
+      const c = this.children.get(id);
       runners[id] = { status: c.status, exitCode: c.exitCode, exitSignal: c.exitSignal };
     }
-    // The server's key is still `orchestrator`: the Debug page reads `snapshot.orchestrator`
-    // (apps/frontend StatusStrip, DebugBody). Rename both sides together or not at all.
+    // The keys are `orchestrator` (the server) and `runners` (the children): the Debug page
+    // reads both (apps/frontend StatusStrip, DebugBody). Rename both sides together or not at all.
     return {
       orchestrator: {
         status: this.server.status,
@@ -246,7 +217,7 @@ class Supervisor extends EventEmitter {
     const tag = (c) =>
       c.logs.map((e) => ({ source: c.name, stream: e.stream, line: e.line, ts: e.ts }));
     let all = tag(this.server);
-    for (const id of this._order) all = all.concat(tag(this.runners.get(id)));
+    for (const id of this._order) all = all.concat(tag(this.children.get(id)));
     return all.slice(-limit);
   }
 }

@@ -1,21 +1,17 @@
-"""Who Varic acts as on GitHub: the workspace's choice, whether each project's repository lets
-it, and the runner's token for one pull request.
+"""Who Varic acts as on GitHub: the workspace's choice, and whether each project's repository
+lets it.
 
 `router` IS api.py's router, so the routes register on import.
 """
 
 from django.core import signing
-from django.http import HttpResponse
 from ninja.errors import HttpError
 
 from .. import api, varic_github
-from ..api import RunnerTokenAuth
-from ..models import RunJob, Workspace
+from ..models import Workspace
 from ..schemas import (
     GitHubIdentityOut,
     InstallPageOut,
-    PullRequestTokenIn,
-    PullRequestTokenOut,
     VaricOnGitHubOut,
 )
 from ..slugs import repo_path
@@ -69,31 +65,3 @@ def varic_install_page(request, project_id: int):
         return InstallPageOut(url=varic_github.install_page(project, state))
     except varic_github.Unavailable as exc:
         raise HttpError(409, exc.said) from None
-
-
-def _delivering(project, data: PullRequestTokenIn) -> bool:
-    """Whether the caller's own project is running the job it
-    names: a token is for a pull request about to open, never for the asking."""
-    if project.deleted_at is not None:
-        return False
-    return RunJob.objects.filter(
-        id=data.job_id, project=project, status=RunJob.Status.RUNNING
-    ).exists()
-
-
-@router.post('/runner/pull-request-token/', response=PullRequestTokenOut, auth=RunnerTokenAuth())
-def runner_pull_request_token(request, response: HttpResponse, data: PullRequestTokenIn):
-    """A token to open ONE pull request as Varic, asked for right before it opens. The project
-    comes from the runner token and the repository from the project; the body names neither.
-    Empty with a `note` when Varic cannot, empty without one when the workspace chose
-    the connected account. Never logged."""
-    project = request.auth.project
-    if not _delivering(project, data):
-        raise HttpError(409, 'Nothing is being delivered under that id.')
-    response['Cache-Control'] = 'no-store'
-    if not varic_github.acts(project):
-        return PullRequestTokenOut()
-    try:
-        return PullRequestTokenOut(token=varic_github.token_for(project))
-    except varic_github.Unavailable as exc:
-        return PullRequestTokenOut(note=exc.said)

@@ -282,7 +282,7 @@ def github_oauth_callback(
         # An org install a non-admin requested: GitHub created NO installation and minted
         # NO token, and may never — the admin has to approve. It must never read as
         # connected (plan §8 R-1); a globally "connected" badge over a grant that does not
-        # exist is a lie the runner discovers at clone time.
+        # exist is a lie a box discovers at clone time.
         #
         # NO ORGANISATION IS STORED, because GitHub does not send one. This redirect carries
         # `setup_action` and the `state` we minted and nothing else — no account, no login,

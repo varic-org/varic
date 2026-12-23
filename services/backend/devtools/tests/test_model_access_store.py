@@ -1,6 +1,6 @@
 """`MODEL_ACCESS_SUBSCRIPTION_STORE` off on a team server: the hosted setting.
 
-No Claude subscription token is accepted or served, and no project can choose the
+No Claude subscription token is accepted, and no project can choose the
 subscription. `test_model_access.py` is the same surface on the desktop with it on.
 
 Run:
@@ -16,7 +16,7 @@ from .test_model_access import API_KEY, KEY, SUBSCRIPTION, TOKEN, _Base
 
 
 @override_settings(MODEL_ACCESS_SUBSCRIPTION_STORE=False, BOX_RPC_TRANSPORT='redis')
-class WithTheStoreOffNoTokenIsAcceptedOrServed(_Base):
+class WithTheStoreOffNoTokenIsAccepted(_Base):
     MESSAGE = 'does not store Claude subscription tokens'
     HERE = False
 
@@ -40,7 +40,6 @@ class WithTheStoreOffNoTokenIsAcceptedOrServed(_Base):
     def test_a_stored_token_alone_is_no_credential_at_all(self):
         project = self.project('cloud', SUBSCRIPTION, repo='octo/hello')
         self.stuffed(project)
-        self.assertEqual(self.c4(project).status_code, 404)
         self.assertFalse(self.status(project)['subscription_set'])
         self.assertFalse(api._credentials_valid(project))
 

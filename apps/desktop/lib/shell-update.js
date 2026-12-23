@@ -9,7 +9,7 @@
 //
 // Contract gate semantics DIFFER from the UI channel: a UI bundle runs against
 // the shell's bundled server, so it refuses a contract_version NEWER than
-// the shell. A shell update brings its OWN whole stack (server + runner +
+// the shell. A shell update brings its OWN whole stack (server + worker +
 // UI), so it RAISES the ceiling — we refuse a contract DOWNGRADE instead (never
 // move the user to an older-contract shell) and accept newer contracts.
 const fs = require('fs');

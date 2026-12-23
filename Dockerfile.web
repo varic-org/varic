@@ -24,17 +24,14 @@ RUN VITE_API_BASE_URL="" npm run build --workspace apps/frontend
 RUN VITE_API_BASE_URL="" npm run build --workspace apps/control-panel
 
 # Stage 2: the box host-agent bundle /box/install.sh fetches, from the one builder
-# (infra/scripts/box_bundle.sh). The context has no .git, so the commit comes in as a build arg
-# (server-images.yml passes the commit). Served from the image: the server needs no checkout to hand a box
+# (infra/scripts/box_bundle.sh). Served from the image: the server needs no checkout to hand a box
 # its agent. The hosted BACKEND image never carries host_agent; this one only serves its bytes.
 FROM --platform=$BUILDPLATFORM node:20-slim AS box
 # git only to apply the tree's own .gitignore rules (box_bundle.sh): no .git ever enters here.
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
-# No default: a build that names no commit fails here rather than shipping "unknown".
-ARG RUNNER_VERSION
 COPY . /src
-RUN RUNNER_VERSION="$RUNNER_VERSION" bash /src/infra/scripts/box_bundle.sh /box
+RUN bash /src/infra/scripts/box_bundle.sh /box
 
 # Stage 3: serve both bundles — the one target-platform stage
 FROM nginx:1.25-alpine

@@ -65,9 +65,8 @@ class Workspace(TimestampedModel):
     default_box = models.ForeignKey(
         'WorkerHost', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
     )
-    # Where tickets and scans run. 'box' hands them to each project's box
-    # (`devtools/host_demand.py`); nothing but a healthy box check-in flips it
-    # (`devtools/box_cutover.py`).
+    # Where a project's work runs. 'box' hands it to each project's box; nothing but a
+    # healthy box check-in flips it (`devtools/box_cutover.py`).
     runs_on = models.CharField(max_length=8, choices=RunsOn.choices, default=RunsOn.FLEET)
     # The harness a project with none of its own runs with, and what work with no project
     # runs with (`Project.harness` overrides it). SET_NULL: a deleted harness leaves no default.
@@ -80,13 +79,13 @@ class Workspace(TimestampedModel):
     # variables, validated at save; '' = the built-in default. Editing one affects the NEXT
     # workstream only — a branch already minted is never renamed.
     branch_template = models.CharField(max_length=200, default='', blank=True)
-    # Rendered at claim and shipped to the runner as a finished string, never a template.
+    # Rendered by `branch_naming.render_pr_title`; a caller gets a finished string.
     pr_title_template = models.CharField(max_length=200, default='', blank=True)
     # A commit message's head over {ticket} {type}; the subject follows it. '' = `{ticket}:`,
     # which is nothing without a key — the commit is then its subject (`commit_naming.py`).
     commit_template = models.CharField(max_length=200, default='', blank=True)
     # "Require an issue key" (`issue_key_rule.py`), off by default. On: work whose branch,
-    # PR title or commits (`issue_key_required_in`) would lack a match is held at claim.
+    # PR title or commits (`issue_key_required_in`) would lack a match is held.
     require_issue_key = models.BooleanField(default=False)
     issue_key_pattern = models.CharField(max_length=120, default='', blank=True)
     issue_key_required_in = models.JSONField(default=list, blank=True)

@@ -185,9 +185,8 @@ def compose(build) -> str:
 def body_of(build) -> str:
     """`compose`, plus — when the build did not finish — the fact that it did not.
 
-    FIRST LINE, not last: the runner caps this text on its way onto the pull request
-    (`runner/pr_naming.py`), and the one sentence that must survive the cap is the one
-    saying the rest of the body is not the whole story.
+    FIRST LINE, not last: a reader may see only the top of a long body, and the one sentence
+    that must be there is the one saying the rest of the body is not the whole story.
     """
     body = compose(build)
     reason = (build.failure_reason or '').strip()

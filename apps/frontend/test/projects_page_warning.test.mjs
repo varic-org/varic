@@ -210,10 +210,9 @@ test('each thing a create can leave unfinished opens the page that fixes it', ()
   })
   assert.equal(extrasCaveat(false, false), null)
 
-  // The desktop shell says which it was. A runner that did not start is fixed nowhere in the
-  // app (its sentence says "Restart Varic"), so it gets no button.
+  // The desktop shell says which it was; only a credential warning gets a button.
   assert.deepEqual(shellCaveat('w', 'credential', false), { parts: ['w'], doors: ['providers'] })
-  assert.deepEqual(shellCaveat('w', 'runner', true), { parts: ['w'], doors: [] })
+  assert.deepEqual(shellCaveat('w', 'other', true), { parts: ['w'], doors: [] })
   // A shell older than the field: only a create that sent a credential can have lost one.
   assert.deepEqual(shellCaveat('w', undefined, true), { parts: ['w'], doors: ['providers'] })
   assert.deepEqual(shellCaveat('w', undefined, false), { parts: ['w'], doors: [] })

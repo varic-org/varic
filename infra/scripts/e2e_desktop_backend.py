@@ -11,9 +11,8 @@ will start it:
       -> the interface: `/` carries the globals the UI reads, an asset is served, an unknown
          `/api/` path is a JSON 404
       -> WEB API: login -> create a personal project from a folder (`repo_path`)
-      -> the app's own question, "what runs here?": the project, its folder, its runner token
       -> store a (fake) Claude subscription token for it
-      -> the folder is on a feature branch with uncommitted work: the real runner claims the
+      -> the folder is on a feature branch with uncommitted work: the app's box agent runs the
          rulebook scan, the rulebook goes `ready`, and nothing under the folder changed;
          kill -9 the box agent mid-scan and the scan runs again (`e2e_desktop_scan.py`)
       -> assert: the scan's CLI was handed the stored token and no API key, with the
@@ -35,7 +34,7 @@ calls out.
 
 Usage:
     python infra/scripts/e2e_desktop_backend.py
-Python for the server and the runner: BACKEND_PY, else ./.venv, else this interpreter --
+Python for the server and the box agent: BACKEND_PY, else ./.venv, else this interpreter --
 the first that has django + gunicorn + cryptography + requests. None is RED, never a skip.
 """
 
@@ -69,15 +68,8 @@ TOKEN = 'sk-ant-oat01-e2e-desktop-FAKE-not-a-real-token'
 EMAIL, PASSWORD = 'e2e@example.com', 'e2e-Passw0rd-not-real'
 QUIT_WITHIN_S = 5.0
 
-# e2e_kit's stub: started as the rulebook auditor it answers as one; otherwise it first
-# writes down the credentials it was started with.
-STUB_CLAUDE = base.FAKE_CLAUDE.replace(
-    'set -e\n',
-    'set -e\n' + scan.STUB_AUDITOR + "printf '%s\\n%s\\n' "
-    '"${CLAUDE_CODE_OAUTH_TOKEN:-}" "${ANTHROPIC_API_KEY:-}" '
-    '> "$E2E_WORKER_SAW"\n',
-    1,
-)
+# e2e_kit's stub: started as the rulebook auditor it answers as one.
+STUB_CLAUDE = base.FAKE_CLAUDE.replace('set -e\n', 'set -e\n' + scan.STUB_AUDITOR, 1)
 
 
 def backend_python():
@@ -180,11 +172,10 @@ def main():
     saw, scan_saw = os.path.join(tmp, 'worker_saw.txt'), os.path.join(tmp, 'scan_saw.txt')
     stub_dir = os.path.join(tmp, 'stub')
     os.makedirs(stub_dir)
-    tag = f'-e2e-desktop-{os.getpid()}'
     port, vendor_port, openai_port = base.free_port(), base.free_port(), base.free_port()
     origin = f'http://127.0.0.1:{port}'
-    # Built from nothing: the developer's shell (keys, proxies, a stray LOG_STORE_ROOT)
-    # reaches neither the server nor the runner.
+    # Built from nothing: the developer's shell (keys, proxies)
+    # reaches neither the server nor the box agent.
     clean = {
         'PATH': os.pathsep.join([os.path.dirname(py), '/usr/local/bin', '/usr/bin', '/bin']),
         'HOME': home,
@@ -216,7 +207,7 @@ def main():
         'PATH': binhome + os.pathsep + clean['PATH'],
         'ANTHROPIC_API_KEY': 'sk-ant-api03-AMBIENT-in-the-apps-environment',
     }
-    server = runner = None
+    server = None
     server_log = open(os.path.join(tmp, 'server.log'), 'w')  # noqa: SIM115 -- closed in finally
     try:
         # --- 1. The folder the project is created from: a real repo, no remote ---------
@@ -294,54 +285,9 @@ def main():
             s == 200 and status.get('subscription_set') is True and TOKEN not in json.dumps(status),
             f'{s} {status}',
         )
-        runner_token = ui.runner_token(origin, server_env['VARIC_HOST_TOKEN'], pid)
-        base.check('the app is given the project runner token', bool(runner_token))
-        ui.app_is_told_what_runs_here(
-            origin, server_env['VARIC_HOST_TOKEN'], pid, repo, runner_token
-        )
-        s, creds = Api(origin).call('GET', '/runner/credentials/', bearer=runner_token)
-        base.check(
-            'runner/credentials/ -> auth_mode subscription + the stored token, no API key',
-            s == 200
-            and (creds['auth_mode'], creds['oauth_token'], creds['anthropic_key'])
-            == ('subscription', TOKEN, None),
-            f'{s}',
-        )
+        ui.a_master_folder_is_recorded_as_master(api, os.path.join(tmp, 'master-repo'), git_env)
 
-        ui.a_master_folder_is_recorded_as_master(
-            api,
-            Api(origin),
-            os.path.join(tmp, 'master-repo'),
-            git_env,
-            server_env['VARIC_HOST_TOKEN'],
-        )
-        # --- 5. The real runner, with the environment the desktop shell gives it
-        # (`apps/desktop/lib/spawnargs.js` `runnerSpawn`); the dev ambient-login escape is
-        # deliberately absent ---
-        runner_env = {
-            **clean,
-            'PATH': binhome + os.pathsep + clean['PATH'],
-            'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),
-            'VARIC_LOCAL_REPO': repo,
-            'VARIC_RUN_DB': '0',
-            'VARIC_ORCHESTRATOR': 'python',
-            'VARIC_BARE_WORKER': '0',
-            'VARIC_CONTEXT_PACK': '0',
-            'VARIC_TAG': tag,
-            'E2E_WORKER_SAW': saw,
-        }
-
-        def start_runner(extra):
-            return subprocess.Popen(
-                [py, '-m', 'runner.main', 'start', '--token', runner_token, '--base-url', origin],
-                cwd=tmp,
-                env={**runner_env, **extra},
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                start_new_session=True,  # so a kill takes the stub it started with it
-            )
-
+        # --- 5. The rulebook scan, on the app's box agent ---
         def start_scan_agent():
             """The app's box agent, started as the app starts it: a fresh token each time."""
             _, rows = setup.mint(origin, server_env['VARIC_HOST_TOKEN'])
@@ -373,9 +319,7 @@ def main():
         # --- 5a'. Workflow steps on the subscription; what Settings stores reaches a job --
         if keyed:
             workflow.journey(api, pid, TOKEN, os.path.join(tmp, 'stub'), server_log.name)
-            workflow.stored_reaches_the_job(
-                api, Api(origin), keyed, base.free_port(), server_env['VARIC_HOST_TOKEN']
-            )
+            workflow.stored_is_kept(api, keyed, base.free_port())
 
         # --- 5b. An outbound request does not cost the worker its life (macOS) ----------
         ui.worker_survives_an_outbound_request(api, data, os.path.join(tmp, 'server.log'))
@@ -405,8 +349,6 @@ def main():
             listening = False
         base.check('nothing is listening on the port any more', not listening)
     finally:
-        if runner is not None and runner.poll() is None:
-            scan.stop(runner, signal.SIGKILL)
         if server is not None:
             try:
                 os.killpg(server.pid, signal.SIGKILL)
@@ -422,11 +364,6 @@ def main():
             print('---- server log (last 40 lines) ----')
             with open(os.path.join(tmp, 'server.log')) as f:
                 print(''.join(f.readlines()[-40:]))
-        # The runner's own scratch is keyed by VARIC_TAG, which only this run used.
-        for name in os.listdir('/tmp'):
-            if name.startswith('varic-') and tag in name:
-                path = os.path.join('/tmp', name)
-                shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
         shutil.rmtree(tmp, ignore_errors=True)
 
     print(f'\n==== {base.PASS} passed, {base.FAIL} failed ====')

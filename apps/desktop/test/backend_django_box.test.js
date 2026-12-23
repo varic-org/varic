@@ -21,7 +21,6 @@ const BOX_ALLOWED = [
 ];
 const SERVICES = path.resolve(__dirname, '..', '..', '..', 'services');
 const BOX = 'POST /api/devtools/host/local-box/';
-const PROJECTS = 'GET /api/devtools/host/local-projects/';
 const ticks = () => new Promise((r) => setTimeout(r, 20));
 const until = async (met) => { while (!met()) await new Promise((r) => setImmediate(r)); };
 
@@ -70,7 +69,7 @@ function realSupervisor() {
 
 test('afterStart starts the box agent with exactly the contract\'s argv and an env built from nothing', async () => {
   const { minted, route } = minting();
-  const { ctx, server } = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: route });
+  const { ctx, server } = await started({ 'GET /': () => [200, UI], [BOX]: route });
   try {
     // The three names it may inherit are set here, so the list below is the same on a CI box
     // with no TMPDIR as on a laptop.
@@ -102,6 +101,12 @@ test('afterStart starts the box agent with exactly the contract\'s argv and an e
   } finally { await server.close(); }
 });
 
+test('the debug toggle reaches the box agent as VARIC_DEBUG, and is absent when off', () => {
+  const base = { env: {}, python: 'p', servicesDir: '/s', appDir: '/a', boxId: 1, port: 1, boxToken: 'b', hostToken: 'h' };
+  assert.equal(children.boxSpec({ ...base, debug: true }).env.VARIC_DEBUG, '1');
+  assert.ok(!('VARIC_DEBUG' in children.boxSpec(base).env));
+});
+
 test('the runtime store is one per machine, per platform', () => {
   assert.equal(children.runtimeStore({ HOME: '/Users/a' }, 'darwin'), '/Users/a/Library/Application Support/varic-runtimes');
   assert.equal(children.runtimeStore({ HOME: '/home/a' }, 'linux'), '/home/a/.local/share/varic-runtimes');
@@ -112,7 +117,7 @@ test('the runtime store is one per machine, per platform', () => {
 test('a server that answers with the app\'s own token gets no agent, and the token is not logged', async () => {
   for (const token of [HOST_TOKEN, '', undefined]) {
     const { ctx, server } = await started({
-      'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: () => [200, [{ box_id: 9, token }]],
+      'GET /': () => [200, UI], [BOX]: () => [200, [{ box_id: 9, token }]],
     });
     try {
       assert.deepEqual(await django.afterStart(ctx), { ok: true }, 'the app still starts');
@@ -125,8 +130,8 @@ test('a server that answers with the app\'s own token gets no agent, and the tok
 });
 
 test('no box route, or no box yet: the app starts, with no agent and one line in the log', async () => {
-  const none = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: () => [200, []] });
-  const old = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []] });
+  const none = await started({ 'GET /': () => [200, UI], [BOX]: () => [200, []] });
+  const old = await started({ 'GET /': () => [200, UI] });
   try {
     assert.deepEqual(await django.afterStart(none.ctx), { ok: true });
     assert.deepEqual(none.ctx.supervisor.added, []);
@@ -140,7 +145,7 @@ test('no box route, or no box yet: the app starts, with no agent and one line in
 test('a live agent is never given a second token; one that exits is replaced on its own, with a new token', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const { minted, route } = minting();
-  const { ctx, server } = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: route });
+  const { ctx, server } = await started({ 'GET /': () => [200, UI], [BOX]: route });
   const { supervisor, agents } = realSupervisor();
   ctx.supervisor = supervisor;
   try {
@@ -173,7 +178,7 @@ test('a live agent is never given a second token; one that exits is replaced on 
 test('a workspace created while the app is open gets its own agent, and the first keeps its own', async () => {
   const boxes = [9];
   const { minted, route } = minting(boxes);
-  const { ctx, server } = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: route });
+  const { ctx, server } = await started({ 'GET /': () => [200, UI], [BOX]: route });
   const { supervisor, agents } = realSupervisor();
   ctx.supervisor = supervisor;
   try {
@@ -205,7 +210,7 @@ test('a stop while the server is handing out tokens: no agent is started behind 
 
 test('two starts at once ask for one token and start one agent', async () => {
   const { minted, route } = minting();
-  const { ctx, server } = await started({ 'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: route });
+  const { ctx, server } = await started({ 'GET /': () => [200, UI], [BOX]: route });
   const { supervisor, agents } = realSupervisor();
   ctx.supervisor = supervisor;
   try {
@@ -215,17 +220,16 @@ test('two starts at once ask for one token and start one agent', async () => {
   } finally { await supervisor.stop(); await server.close(); }
 });
 
-test('the server dying stops the box agent with the runners, and a stop takes it down too', async () => {
+test('the server dying stops the box agent, and a stop takes it down too', async () => {
   const { route } = minting();
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-django-repo-'));
-  const routes = { 'GET /': () => [200, UI], [PROJECTS]: () => [200, [{ id: 3, repo_path: repo, runner_token: 'rt-3' }]], [BOX]: route };
+  const routes = { 'GET /': () => [200, UI], [BOX]: route };
   const died = await started(routes);
   const stopped = await started(routes);
   try {
     let { supervisor, procs, agents } = realSupervisor();
     died.ctx.supervisor = supervisor;
     assert.deepEqual(await django.afterStart(died.ctx), { ok: true });
-    assert.deepEqual(Object.keys(supervisor.snapshot().runners), ['3', 'box:9']);
+    assert.deepEqual(Object.keys(supervisor.snapshot().runners), ['box:9']);
     procs[0].emit('exit', null, 'SIGKILL');
     await ticks();
     assert.equal(agents()[0].killedWith, 'SIGTERM', 'an agent must not go on polling a dead server');
@@ -237,7 +241,7 @@ test('the server dying stops the box agent with the runners, and a stop takes it
     assert.deepEqual(await django.afterStart(stopped.ctx), { ok: true });
     await supervisor.stop();
     assert.equal(agents()[0].killedWith, 'SIGTERM');
-    assert.equal(procs.indexOf(agents()[0]), 2, 'started after the runners');
+    assert.equal(procs.indexOf(agents()[0]), 1, 'started after the server');
   } finally { await died.server.close(); await stopped.server.close(); }
 });
 
@@ -254,7 +258,6 @@ test('add-project: how the project pays for Claude goes to the server, its key i
     'POST /api/devtools/auth/local-session/': signInOk,
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
     'PUT /api/devtools/projects/7/credentials/': () => [200, { anthropic_set: true, subscription_set: false }],
-    [PROJECTS]: () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
     [BOX]: route,
   });
   try {
@@ -263,7 +266,7 @@ test('add-project: how the project pays for Claude goes to the server, its key i
     const create = server.seen.find((r) => r.method === 'POST' && r.url === '/api/devtools/projects/');
     assert.deepEqual(JSON.parse(create.body), { name: 'p', repo_path: repo, model_access: 'api_key' });
     assert.deepEqual(JSON.parse(server.seen.find((r) => r.method === 'PUT').body), { anthropic_key: 'sk-ant-PROJECT' });
-    assert.deepEqual(ctx.supervisor.added.map((a) => a.id), [7, 'box:9']);
+    assert.deepEqual(ctx.supervisor.added.map((a) => a.id), ['box:9']);
     assert.equal(minted.length, 1);
     assert.ok(!ctx.logs.join('\n').includes('sk-ant-'));
     assert.ok(!JSON.stringify(ctx.supervisor.added.map((a) => a.spec)).includes('sk-ant-PROJECT'), 'the key is the server\'s to hand out, per job');
@@ -276,7 +279,6 @@ test('add-project: a key the server did not store is a warning naming the key, n
     'POST /api/devtools/auth/local-session/': signInOk,
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
     'PUT /api/devtools/projects/7/credentials/': () => [200, { anthropic_set: false }],
-    [PROJECTS]: () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
   });
   try {
     const res = await django.ipc.addProject(ctx, { folderPath: repo, model_access: 'api_key', anthropic_key: 'sk-ant-PROJECT' });
@@ -287,27 +289,11 @@ test('add-project: a key the server did not store is a warning naming the key, n
   } finally { await server.close(); }
 });
 
-test('add-project: a runner that did not start is a warning of its own kind, with no page to fix it on', async () => {
-  const repo = gitRepo();
-  const { ctx, server } = await started({
-    'POST /api/devtools/auth/local-session/': signInOk,
-    'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
-    [PROJECTS]: () => [200, []],
-  });
-  try {
-    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo });
-    assert.equal(res.ok, true);
-    assert.match(res.warning, /^Project created, but its runner could not be started \(.+\)\. Restart Varic to start it\.$/);
-    assert.equal(res.warning_kind, 'runner');
-  } finally { await server.close(); }
-});
-
 test('add-project with no choice named sends none: the server keeps its own default', async () => {
   const repo = gitRepo();
   const { ctx, server } = await started({
     'POST /api/devtools/auth/local-session/': signInOk,
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
-    [PROJECTS]: () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
   });
   try {
     await django.ipc.addProject(ctx, { folderPath: repo });
@@ -330,7 +316,7 @@ test('a fresh install: no workspace at start, so no agent — the window\'s sign
   };
   const signIn = (req) => { const out = signInOk(req); signedIn = out[0] === 200; return out; };
   const { ctx, server } = await started({
-    'GET /': () => [200, UI], [PROJECTS]: () => [200, []], [BOX]: box,
+    'GET /': () => [200, UI], [BOX]: box,
     'POST /api/devtools/auth/local-session/': signIn,
   });
   try {

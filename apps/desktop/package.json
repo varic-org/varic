@@ -3,7 +3,7 @@
   "version": "2.0.1",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "varic Local Mode — Electron shell that supervises the local backend + runner.",
+  "description": "varic Local Mode — Electron shell that supervises the local backend + worker.",
   "main": "main.js",
   "scripts": {
     "dev": "electron .",
@@ -64,13 +64,6 @@
           "!**/tests/**",
           "!**/test_*.py",
           "!**/conformance/**"
-        ]
-      },
-      {
-        "from": "../../.claude/agents",
-        "to": "py/.claude/agents",
-        "filter": [
-          "*.md"
         ]
       },
       {
@@ -172,18 +165,6 @@
       {
         "from": "../../services/proc_core",
         "to": "py/proc_core",
-        "filter": [
-          "**/*",
-          "!**/__pycache__/**",
-          "!**/*.pyc",
-          "!**/tests/**",
-          "!**/test_*.py",
-          "!**/conformance/**"
-        ]
-      },
-      {
-        "from": "../../services/runner",
-        "to": "py/runner",
         "filter": [
           "**/*",
           "!**/__pycache__/**",

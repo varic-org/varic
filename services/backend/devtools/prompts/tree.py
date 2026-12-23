@@ -162,7 +162,7 @@ def build_file_tree(project_root=_UNSET) -> str:
 def invalidate_file_tree_cache() -> None:
     """Force the next call to build_file_tree() to regenerate the tree.
 
-    Useful after major file changes (e.g. after a ticket run) to avoid
+    Useful after major file changes (e.g. after a run changed the repo) to avoid
     surfacing stale context to the planning chat.
     """
     prompts._tree_cache.clear()

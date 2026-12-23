@@ -187,17 +187,11 @@ def run(now=None, tasks=None) -> dict:
     try:
         from devtools import local_box
 
-        released = local_box.release_abandoned_work(now)
-        if any(released.values()):
-            log.info(
-                'boot %s: released %d ticket job(s) whose runner is gone, and ended %d unit(s) '
-                'the box agent held',
-                mine,
-                released['jobs'],
-                released['setups'],
-            )
+        ended = local_box.end_abandoned_setups()
+        if ended:
+            log.info('boot %s: ended %d unit(s) the box agent held', mine, ended)
     except Exception:
-        log.exception('boot sweep: could not release the work a dead runner held')
+        log.exception('boot sweep: could not end the work the box agent held')
     log.info(
         'boot %s: %d workflow run(s) failed as interrupted; background jobs: %d re-driven, '
         '%d failed, %d old row(s) deleted',

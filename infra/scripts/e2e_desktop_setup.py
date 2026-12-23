@@ -171,7 +171,7 @@ def hermetic(py) -> bool:
 
 def pressure(log_path, db_path, seconds):
     """The setup follower polls twice a second while the agent posts about once a second,
-    beside the runner's heartbeats: what that cost the one writer SQLite has."""
+    beside its heartbeats: what that cost the one writer SQLite has."""
     with open(log_path) as fh:
         log = fh.read()
     busy, held = log.count('503 busy'), log.count('varic.txwatch')

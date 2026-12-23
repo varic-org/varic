@@ -13,9 +13,8 @@ keeps it from ever being a server. Every workspace has one from the app's first 
   (`POST /host/local-box/`, opened by the app's own token) and by nothing else: no install
   command, no enroll, no `rotate`, no prefix on any screen. A new mint replaces the old one
   outright, so a child the app lost cannot post again.
-- It accepts ONE work kind, `setup`, and only for projects that run here (`project.box` is
-  this row). It is never handed a ticket or scan unit (`host_demand.derive`): tickets and
-  scans are claimed by each project's own runner, with the runner's token.
+- It accepts work only for projects that run here (`project.box` is this row), and agent
+  turns with no project.
 - It CHECKS IN, every few seconds, and that changes nothing else: a check-in never cuts the
   workspace over to `runs_on='box'` (`api/host.py::host_observed`), the row is never a
   workspace's default box (`boxes._servers`), never a move target or source
@@ -38,32 +37,23 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import boxes
-from .models import Project, RunnerToken, WorkerHost, WorkerHostProject
+from .models import Project, WorkerHost, WorkerHostProject
 
 NAME = 'This computer'
 
-# The runner beside this backend calls it every 5 seconds when idle, every 12 while a
-# ticket runs (the merge poll) and every 30 while a ticket and a merge both run (the scan
-# poll): `runner/session_mode.py`. So its token is stamped at most every RUNNER_SEEN_EVERY
-# (`api.RunnerTokenAuth`), and a stamp older than RUNNER_GONE_AFTER is two of the slowest
-# of those polls missed: the runner is gone, said within a minute and not flapping while
-# it works. (A hosted fleet runner keeps its five-minute stamp and ten-minute window:
-# `extension_builds.RUNNER_OFFLINE_AFTER`. Not this: a stamp per poll is a write per poll.)
-# The one gap: a ticket, a scan AND a merge all in flight leave only the five-minute
-# heartbeats, and the pane reads "not running" between them.
 #: What a surface that calls the API with a KEY answers for a project that runs here on its
-#: Claude subscription and has no key. Chat, its summaries, ticket extraction and a
-#: workflow's tool-free steps run on the subscription (`subscription_llm`,
-#: `agentbuilder.model_access`); the council and extension builds do not yet, and say so
-#: by name rather than "add a key in project settings".
+#: Claude subscription and has no key. Chat, its summaries and a workflow's tool-free
+#: steps run on the subscription (`subscription_llm`, `agentbuilder.model_access`).
 NEEDS_API_KEY = (
     '{what} calls Claude with an Anthropic API key and does not run on a Claude '
     'subscription on this computer yet. Add an API key in Settings → AI providers to use it; chat, '
-    'tickets, the rulebook and setup keep running on your subscription.'
+    'the rulebook and setup keep running on your subscription.'
 )
 
-RUNNER_SEEN_EVERY = timedelta(seconds=10)
-RUNNER_GONE_AFTER = timedelta(seconds=60)
+#: The box agent here polls every five seconds: its stamp is rewritten at most this often,
+#: and one older than AGENT_GONE_AFTER means it is not running.
+AGENT_SEEN_EVERY = timedelta(seconds=10)
+AGENT_GONE_AFTER = timedelta(seconds=60)
 
 
 def on_this_computer() -> bool:
@@ -83,7 +73,7 @@ def plane() -> str:
 
 
 def runs_here(project) -> bool:
-    """Whether this project's code and runner are on the machine this backend runs on: it
+    """Whether this project's code is on the machine this backend runs on: it
     is assigned to the box marked `this_computer`. A fact about the rows, never a settings
     read -- hosted creates no such box, so every caller keeps its hosted answer, and a local
     project created without a folder has no box and keeps its refusals."""
@@ -100,82 +90,6 @@ def needs_api_key(project, what: str, otherwise: str) -> str:
     return otherwise
 
 
-def runner_seen_at(project):
-    """When the runner on this computer last called for `project`, or None if never."""
-    token = RunnerToken.objects.filter(project=project).only('last_seen_at').first()
-    return token.last_seen_at if token is not None else None
-
-
-def runner_live(project) -> bool:
-    """Whether the runner on this computer is running `project` now."""
-    seen = runner_seen_at(project)
-    return seen is not None and seen >= timezone.now() - RUNNER_GONE_AFTER
-
-
-def runner_process_alive(project) -> bool:
-    """Whether a runner process for `project` is running on this computer right now.
-
-    Asked of the kernel, not of a timestamp: a runner holds an exclusive `flock` on
-    `/tmp/varic-runner-<token[:16]>.lock` for its whole life (`runner/session_mode.py::_lock`,
-    one runner per project) and the lock goes when the process does, however it went. That
-    covers the app's own runner and one the owner started by hand with the same token.
-    A lock file that cannot be read counts as alive: the answer releases work. Windows has no
-    runner (it is POSIX-only), so none is alive there."""
-    try:
-        import fcntl
-    except ImportError:
-        return False
-    for token in RunnerToken.objects.filter(project=project).values_list('token', flat=True):
-        try:
-            fd = os.open(f'/tmp/varic-runner-{token[:16]}.lock', os.O_RDWR)
-        except FileNotFoundError:
-            continue
-        except OSError:
-            return True
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return True
-        finally:
-            os.close(fd)
-    return False
-
-
-def release_abandoned_work(now) -> dict:
-    """At boot: put back every ticket a runner on this computer was holding, if that runner
-    is gone, and end every unit the box agent held (it died with the app; a rulebook scan
-    goes back on the queue). Returns the counts.
-
-    The app owns its runners and they die with it, so after a quit mid-ticket the job sat
-    `running` for its whole 30-minute lease with nothing working on it. Here the lease is
-    treated as expired and the ordinary reapers do the rest (attempt cap included). A
-    project whose runner IS alive is skipped untouched: that runner still holds the job,
-    and a second claim would run the ticket twice."""
-    from . import ticket_stop
-    from .models import RunJob
-    from .tasks import runs
-
-    past = now - timedelta(seconds=1)
-    alive: dict = {}
-
-    def gone(project) -> bool:
-        if project.pk not in alive:
-            alive[project.pk] = runner_process_alive(project)
-        return not alive[project.pk]
-
-    jobs = 0
-    for job in RunJob.objects.filter(
-        status=RunJob.Status.RUNNING, project__box__this_computer=True
-    ).select_related('project'):
-        if gone(job.project):
-            RunJob.objects.filter(pk=job.pk, status=RunJob.Status.RUNNING).update(
-                lease_expires_at=past
-            )
-            jobs += runs._requeue_expired(job, now)
-    ticket_stop.settle_orphan_runs(now)  # a run whose ticket was deleted has no job left
-    return {'jobs': jobs, 'setups': end_abandoned_setups()}
-
-
 def repo_path(project) -> str:
     """The folder a project that runs here was created from, or ''."""
     edge = WorkerHostProject.objects.filter(host_id=project.box_id, project=project).first()
@@ -190,14 +104,13 @@ def folder_problem(path: str) -> str:
 
     THE definition, read by the create check below and by the checklist's folder step
     (`readiness_local._folder`), so the two cannot disagree with each other -- and written
-    to be no wider than what the runner starts on (`runner/session_mode.py`: the folder
+    to be no wider than what a worker runs in (the folder
     exists and its `.git` is a DIRECTORY). So:
 
     - `LINKED`: `.git` is a file. That is a linked worktree (`git worktree add`) or a
-      submodule; the repository itself is elsewhere and the runner refuses the folder.
+      submodule; the repository itself is elsewhere.
     - `NOT_GIT`: no `.git`, or a `.git` directory that is not a repository (git's own
-      test: `HEAD`, `objects/` and `refs/`). The runner would start on an empty `.git`
-      folder and then fail every ticket.
+      test: `HEAD`, `objects/` and `refs/`).
 
     Read from the disk each time: a folder can be moved, deleted or stop being a
     repository after the project was created."""
@@ -323,10 +236,6 @@ def branches(project) -> list[str]:
         return []
     return list((reply.get('data') or {}).get('branches') or []) if reply.get('ok') else []
 
-
-#: How stale the box agent's stamp may be before it counts as not running. It polls every
-#: five seconds and its token is stamped every RUNNER_SEEN_EVERY, the runner's rule.
-AGENT_GONE_AFTER = RUNNER_GONE_AFTER
 
 #: A setup press with no agent to take it: it waits, and says whose move it is.
 AGENT_DOWN = (

@@ -36,8 +36,6 @@ services:
     restart: always
     volumes:
       - static_volume:/app/staticfiles
-      # Externalized RunJob logs (logstore.py, LOG_STORE_BACKEND=file)
-      - job_logs:/app/joblogs
       # Chrome-extension crop bytes (devtools/extension/asset_store.py). The API writes
       # them and streams them back; it is the only writer, and every other service below
       # is mounted because it READS or DELETES them.
@@ -274,10 +272,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.web
-      args:
-        # The commit stamped into the box bundle the image serves (server-images.yml passes the commit).
-        # Empty fails the build; not `:?`, which would fail every compose command, not a build.
-        RUNNER_VERSION: ${VARIC_RUNNER_VERSION:-}
     restart: always
     ports:
       - "80:80"
@@ -334,7 +328,6 @@ services:
 volumes:
   postgres_data:
   static_volume:
-  job_logs:
   extension_assets:
   chat_attachments:
   # The render sidecar's unix socket and nothing else: tmpfs, owned by the sidecar's uid,

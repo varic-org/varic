@@ -33,7 +33,7 @@ test('main.js registers these channels, in this order', () => {
     'generate-workspace-subscription-token', 'cancel-workspace-subscription-token', 'open-external', 'open-folder', 'workspace-menu-done', 'open-cloud', 'cloud-sign-out', 'team-workspaces', 'open-team-workspace',
     'get-config', 'app-version', 'server', 'servers', 'server-version', 'switch-server', 'choose-server', 'forget-server', 'install-hosted', 'get-shell-update', 'open-download-page', 'install-shell-update', 'get-ui-update',
     'start', 'stop', 'restart', 'status', 'recent-logs', 'set-debug', 'save-team-nudge', 'reveal-log-file', 'get-log-bundle',
-    'runner-control', 'pick-project-folder', 'init-git-repo', 'add-project', 'project-deleted', 'workspace-created',
+    'pick-project-folder', 'init-git-repo', 'add-project', 'workspace-created',
   ]);
   assert.deepEqual(main.on, ['get-palette-sync']);
   assert.deepEqual(main.webPreferences, ['preload', 'contextIsolation']);

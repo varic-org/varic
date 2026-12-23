@@ -27,20 +27,11 @@ Endpoints are referenced by **symbol**, not line number — line numbers drift; 
 
 | # | Method + path | Runner caller | Kind | Request | Response |
 |---|---|---|---|---|---|
-| C1 | `GET /api/devtools/runner/next-job-v2/` | poll loop | **dynamic** (queue/claim) | — | `204` idle · `200 NextJobOut` · `401` bad token |
-| C2 | `POST /api/devtools/runner/jobs/{id}/complete/` | completion | **dynamic** (status) | `{status, log_text}` (`CompleteJobRequest`) | `200` |
-| C3 | `POST /api/devtools/runner/jobs/{id}/heartbeat/` | `_heartbeat_loop` | **dynamic** (liveness) | — | `200` |
-| C4 | `GET /api/devtools/runner/credentials/` | `_fetch_credentials` | **dynamic** (secrets) | — | `200 RunnerCredentialsOut` · `404` none |
 | C5 | *retired* — `/api/devtools/runner/agent-context/` | — | — | — | No runner calls it and the backend never served it; the number is kept so C6–C12 do not shift. |
-| C6 | `GET /api/devtools/runner/rulebook/` | `_fetch_rulebook` | **static-ish** (rulebook export) | — | `200 RunnerRulebookOut` |
-| C7 | `GET /api/devtools/runner/tickets/` | `_fetch_tickets` | **dynamic** (ticket bodies) | — | `200 {ticket_id: {…}}` |
-| C8 | `PATCH /api/devtools/runner/tickets/{id}/` | branch/status stamp | **dynamic** | `{runner_branch?, status?, …}` | `200` |
 | C9 | *retired* — `/api/devtools/runner/next-scan/` | — | — | — | The rulebook scan is a worker unit (H3–H5, H9); the number is kept so C12 does not shift. |
 | C10 | *retired* — `/api/devtools/runner/scan-heartbeat/` | — | — | — | The rulebook scan is a worker unit (H3–H5, H9); the number is kept so C12 does not shift. |
 | C11 | *retired* — `/api/devtools/runner/scan-result/` | — | — | — | The rulebook scan is a worker unit (H3–H5, H9); the number is kept so C12 does not shift. |
-| C12 | `POST /api/devtools/runner/jobs/{id}/log/` | log upload | **dynamic** | log body | `200` |
 
-| C13 | `GET /api/devtools/runner/jobs/stop-requests/?jobs=<id,id,…>` | `runner/stop.py::_watch` (every `VARIC_STOP_POLL_S`, default 3 s, while a cell runs) | **dynamic**, read-only | — | `200 {stop: [job ids]}` · `400` a malformed list · `401` bad token |
 
 **C13 is additive, NO bump (2026-10-07).** A runner that predates it never calls it; a runner that has it and gets `404`/`405` from an older backend stops asking for that cell. `stop` lists the asked ids the runner must stop working on: a job somebody asked to stop (`RunJob.cancel_requested`, still `running`), and a job that no longer exists for the token's project (its ticket was deleted, the row cascaded). The runner ends that ticket's CLI process tree, PATCHes the ticket `blocked` with the reason (C8) and completes the job `failed` with `error_kind: "stopped"` (C2). The capability is `?caps=stop` on the claim (C1, and accepted on the legacy `next-job/`): the backend records it per job (`RunJob.can_stop`), and a Stop for a job claimed WITHOUT it is settled server-side at once, because nothing would ever report it. `TicketRow` gained `stop_requested` (defaulted `false`): the stop was asked for and the runner has not reported yet.
 
@@ -52,7 +43,6 @@ Asked outside the per-job C1–C12 cycle.
 
 | Method + path | Runner caller | Kind | Request | Response |
 |---|---|---|---|---|
-| `POST /api/devtools/runner/pull-request-token/` | right before `gh pr create` | **dynamic** (secrets) | `{job_id}` or `{stream_id}` | `200 {token, note}` · `409` nothing being delivered under that id |
 
 **Additive, NO bump (2026-12-15): issue keys.** `NextJobOut` (C1, v1 and v2) gained **`issue_lines`** (default `[]`): the claimed workstream's issue links, `[{key, url, role}]` with `role ∈ implements | relates | parent`; the runner appends `Implements [KEY](url)` lines to the pull request body. Safe to ignore: an older runner opens the same PR without the lines. `pr_title` is now rendered from the WORKSPACE's `pr_title_template` and may carry the workstream's key via `{ticket}`; with no template and a key, it is `{type}: {title} ({ticket})` rendered, else `''`. The runner's own composed title no longer carries a ticket id (`feat: <title>`). Customer API: `GET/PUT /workspaces/{id}/naming/`, `POST /workspaces/{id}/naming/preview/` (replaces `/projects/{id}/naming/preview/`), `PUT/DELETE /streams/{id}/issue/`, `POST /branch-preview/`, `StreamCreate.issue_key`, `StreamOut.issue`; `ProjectPatch` lost `branch_template` / `pr_title_template` (a project reads its workspace's).
 
@@ -173,7 +163,6 @@ The runner's delivery fork keys off **github-creds-presence** (`has_github_creds
 | H4 | `POST /api/devtools/host/work/{work_id}/progress/` | ≤10s while running | `WorkerHostAuth` | `WorkProgressIn` → `WorkProgressOut` · `409` stale |
 | H5 | `POST /api/devtools/host/work/{work_id}/result/` | terminal, once | `WorkerHostAuth` | `WorkResultIn` (additive `commit`: the checkout a setup ran on) → `WorkResultOut` · `409` stale |
 | H6 | `GET /api/devtools/host/work/{work_id}/credential/` | once per unit | `WorkerHostAuth` | → `HostCredentialOut`, `Cache-Control: no-store` · `409` not yours |
-| H7 | `GET /api/devtools/host/work/{work_id}/runner-token/` | once per `tickets` unit | `WorkerHostAuth` | → `HostRunnerTokenOut {project_id, runner_token, git_name, git_email}` (additive: who the runner commits as; empty when unknown), `Cache-Control: no-store` · `409` not yours, or a kind that runs no runner (setup, agents, rulebook_scan) |
 | H8 | `GET /api/devtools/host/work/{work_id}/agent/` | once per `agents` unit | `WorkerHostAuth` | → the turn spec `{turn_id, agent_id, project_id, session, prompt, fresh, background, history, agent, login, github_repo, default_branch, github_token, folder, varic_tools, memory, files}` (`login` may carry `base_url`, additive), `Cache-Control: no-store` · `409` not yours, not an agent turn, or no login |
 | H9 | `GET /api/devtools/host/work/{work_id}/scan/` | once per `rulebook_scan` unit | `WorkerHostAuth` | → the scan spec `{project_id, agent: {model, provider, effort}, login, folder, github_repo, default_branch, github_token}`, `Cache-Control: no-store` · `409` not yours, or not a scan |
 

@@ -28,7 +28,7 @@ function save(dir, fields) {
   return merged;
 }
 
-// Takes effect on the NEXT (re)start: the runners are spawned with VARIC_DEBUG=1.
+// Takes effect on the NEXT (re)start: the box agents are spawned with VARIC_DEBUG=1.
 const setDebug = (dir, enabled) => save(dir, { debug: !!enabled });
 
 // The page's own record (components/TeamNudge/schedule.ts): its known fields, of their types.

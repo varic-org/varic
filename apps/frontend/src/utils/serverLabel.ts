@@ -33,7 +33,7 @@ export function forgettable(row: ShellServerRow, bridge: { forgetServer?: unknow
 
 /** The server's own version, from the shell: none when it names none, or unreachable. */
 export type ServerVersion =
-  | { version: string | null; min_app_version: string | null; api_contract: number | null; shell_contract: number | null; runner_contract: number | null }
+  | { version: string | null; min_app_version: string | null; api_contract: number | null; shell_contract: number | null }
   | { offline: true }
 
 export function serverLabel(server: Pick<ShellServer, 'host'>): string {

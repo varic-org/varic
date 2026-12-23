@@ -62,10 +62,6 @@ class ServerImagesWorkflow(unittest.TestCase):
         self.assertNotIn('VARIC_IMAGES_PUSH', WORKFLOW)
         self.assertIn('--password-stdin', WORKFLOW)
 
-    def test_web_stamps_the_commit_the_box_bundle_names(self):
-        self.assertIn('--build-arg RUNNER_VERSION=', WORKFLOW)
-        self.assertIn('RUNNER_VERSION: ${{ github.sha }}', WORKFLOW)
-
     def test_images_carry_source_revision_and_version(self):
         for label in ('source=https://github.com/varic-org/varic', 'revision=', 'version='):
             self.assertIn(f'org.opencontainers.image.{label}', WORKFLOW)

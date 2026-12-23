@@ -1,7 +1,7 @@
 """A project on this computer, for all five AIs a project can choose: the rulebook scan is
-claimed once that AI's credential is there and waits until then, and the runner beside this
-backend is handed that AI's credential and no other. Keys in this process's environment never
-stand in for a project's own, and a project that chose nothing is refused by name.
+claimed once that AI's credential is there and waits until then. Keys in this process's
+environment never stand in for a project's own, and a project that chose nothing is refused
+by name.
 
 Run:
     SQLITE_LANE_ALL=1 infra/scripts/backend_tests_sqlite.sh devtools.tests.test_vendor_matrix_local
@@ -14,7 +14,7 @@ from django.test import override_settings, tag
 from .. import api, local_box
 from .. import vendor_matrix_harness as vm
 from ..api.core_harness import NO_MODEL
-from ..models import HostWork, Project, ProjectRulebook, RunnerToken
+from ..models import HostWork, Project, ProjectRulebook
 from . import test_runs_here as base
 
 
@@ -31,12 +31,6 @@ class _OnThisComputer(base._Here):
         local_box.attach(project, str(self.repo))
         ProjectRulebook.objects.create(project=project, scan_state='pending')
         return Project.objects.get(pk=project.pk)
-
-    def runner_creds(self, project):
-        token = RunnerToken.objects.get_or_create(project=project)[0].token
-        return self.client.get(
-            '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token}'
-        )
 
 
 class RunsOnTheChosenAI(_OnThisComputer):
@@ -59,35 +53,6 @@ class RunsOnTheChosenAI(_OnThisComputer):
                 self.assertFalse(api._credentials_valid(project))
                 self.assertFalse(api.scan_claimable(project))
                 self.assertEqual(self.next_scan(project).status_code, 204)
-
-    def test_the_runner_beside_it_gets_that_ais_credential_and_no_other(self):
-        for v in vm.VENDORS:
-            with self.subTest(vendor=v.key):
-                project = self.mine(v)
-                for other in vm.VENDORS:
-                    if other.provider != v.provider:
-                        vm.give_key(project, other)
-                if v.on_server:
-                    vm.serve(project, v)
-                body = self.runner_creds(project).json()
-                env_keys = set(vm.OPERATOR_ENV.values())
-                self.assertFalse(env_keys & set(json.dumps(body).split('"')))
-                if v.on_server:
-                    self.assertEqual((body['endpoint']['token'], body['endpoint']['wire']),
-                                     (vm.SERVER_KEY, v.wire))  # fmt: skip
-                else:
-                    self.assertEqual(body['provider_keys'].get(v.provider),
-                                     vm.PROJECT_KEY[v.provider])  # fmt: skip
-                    self.assertEqual(body['endpoint'], {})
-
-    def test_the_environments_keys_are_never_handed_to_the_runner(self):
-        for v in vm.VENDORS:
-            if v.on_server:
-                continue
-            with self.subTest(vendor=v.key):
-                res = self.runner_creds(self.mine(v, paid=False))
-                for secret in vm.OPERATOR_ENV.values():
-                    self.assertNotIn(secret.encode(), res.content)
 
 
 class AWorkspaceKeyPays(_OnThisComputer):

@@ -1,7 +1,7 @@
 import { Box } from '@varic/ui'
 import { colors } from '../design-system'
 
-/** The glance tables' shared cell: one density for runners, boxes and the work queue. */
+/** The glance tables' shared cell: one density for boxes and the work queue. */
 export const cell = {
   px: '14px',
   py: '0',

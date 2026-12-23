@@ -302,7 +302,7 @@ def _rulebook(project, box) -> dict:
         )
     # A connected worker that takes scans claims this one on its next poll, seconds away: the
     # step says what the worker is about to do, not that it is waiting in line.
-    liveness = core_rulebook._rulebook_runner_liveness(project)
+    liveness = core_rulebook._rulebook_worker_liveness(project)
     if liveness == 'live' and project.rulebook_enabled and api.scan_claimable(project):
         return _step(
             'rulebook',

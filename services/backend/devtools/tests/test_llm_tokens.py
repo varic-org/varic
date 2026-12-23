@@ -1,10 +1,8 @@
 """What a box is handed instead of a model key (R435): a job token and Varic's LLM base URLs.
 
-H6 (`/host/work/{id}/credential/`, the setup agent) and `/runner/credentials/` for a runner
-the box supervises both serve a `vjt_…` token scoped to the unit, never the project's key;
-`VARIC_BOX_LLM_PROXY=False` is the way back to serving the key. A runner NOT under a box --
-the fleet -- is unchanged. The plane decides: a project on the relay with no unit running is
-refused, never handed the key.
+H6 (`/host/work/{id}/credential/`, the setup agent) serves a `vjt_…` token scoped to the
+unit, never the project's key; `VARIC_BOX_LLM_PROXY=False` is the way back to serving the key.
+The token dies with its unit, finished or lost.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_llm_tokens
@@ -24,9 +22,8 @@ from django.utils import timezone
 
 from devtools import host_work as hw
 from devtools import llm_tokens
-from devtools.api.runner_host import NO_BOX_UNIT
 from devtools.factories import attach_box, give_anthropic, mkproject
-from devtools.models import HostWork, JobLlmToken, RunnerToken, Workspace
+from devtools.models import HostWork, JobLlmToken, Workspace
 
 URLS = {
     'anthropic': 'https://varic.test/llm/anthropic',
@@ -46,7 +43,7 @@ class TokenServingTestCase(TestCase):
             github_repo='o/acme',
         )
         give_anthropic(self.project, key='sk-ant-real')
-        self.host = attach_box(self.project, work_kinds=['setup', 'tickets'])
+        self.host = attach_box(self.project, work_kinds=['setup'])
         Workspace.objects.filter(pk=self.project.workspace_id).update(runs_on=Workspace.RunsOn.BOX)
 
     def running(self, kind):
@@ -64,12 +61,6 @@ class TokenServingTestCase(TestCase):
         return self.client.get(
             f'/api/devtools/host/work/{work.id}/credential/',
             HTTP_AUTHORIZATION=f'Bearer {self.host.bearer}',
-        )
-
-    def runner_creds(self):
-        token, _ = RunnerToken.objects.get_or_create(project=self.project)
-        return self.client.get(
-            '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
         )
 
 
@@ -102,39 +93,16 @@ class TestSetupCredential(TokenServingTestCase):
         self.assertFalse(JobLlmToken.objects.exists())
 
 
-class TestRunnerUnderABox(TokenServingTestCase):
-    def test_a_runner_the_box_supervises_gets_tokens_and_base_urls(self):
-        work = self.running(HostWork.Kind.TICKETS)
-        body = self.runner_creds().json()
-        self.assertNotIn('sk-ant-real', str(body))
-        self.assertTrue(body['anthropic_key'].startswith('vjt_'))
-        self.assertEqual(body['provider_keys'], {'anthropic': body['anthropic_key']})
-        self.assertEqual(body['llm_base_urls'], URLS)
-        self.assertEqual(JobLlmToken.objects.get().host_work_id, work.id)
-
-    def test_a_fleet_runner_is_unchanged(self):
-        Workspace.objects.filter(pk=self.project.workspace_id).update(
-            runs_on=Workspace.RunsOn.FLEET
-        )
-        body = self.runner_creds().json()
-        self.assertEqual(body['anthropic_key'], 'sk-ant-real')
-        self.assertEqual(body['llm_base_urls'], {})
-
-    def test_a_boxed_project_with_no_unit_running_gets_no_model_credentials(self):
-        got = self.runner_creds()
-        self.assertEqual((got.status_code, got.json()['detail']), (409, NO_BOX_UNIT))
-        self.assertNotIn('sk-ant-real', got.content.decode())
-        self.assertFalse(JobLlmToken.objects.exists())
-
-    def test_ending_the_unit_revokes_the_runner_token(self):
-        work = self.running(HostWork.Kind.TICKETS)
-        plain = self.runner_creds().json()['anthropic_key']
+class TestUnitEnd(TokenServingTestCase):
+    def test_ending_the_unit_revokes_its_token(self):
+        work = self.running(HostWork.Kind.SETUP)
+        plain = self.h6(work).json()['llm_token']
         hw.finish(work, state=HostWork.State.DONE, reason='')
         self.assertIsNone(llm_tokens.resolve(plain))
 
     def test_a_lost_unit_revokes_its_tokens_too(self):
-        work = self.running(HostWork.Kind.TICKETS)
-        plain = self.runner_creds().json()['anthropic_key']
+        work = self.running(HostWork.Kind.SETUP)
+        plain = self.h6(work).json()['llm_token']
         HostWork.objects.filter(pk=work.pk).update(
             lease_expires_at=timezone.now() - timedelta(seconds=1)
         )

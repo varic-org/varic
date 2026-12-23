@@ -91,10 +91,10 @@ class PreflightNamesResolveTest(unittest.TestCase):
         named = sorted(_unittest_modules(text))
         # Guard the guard: if the parse finds nothing, the regex has rotted
         # against a rewritten preflight and this test would pass vacuously.
-        # 33 today: the journeys, the live database engines, agents_core and the runtime batch.
+        # 17 today: the journeys, the live database engines, agents_core and the runtime batch.
         self.assertGreater(
             len(named),
-            20,
+            10,
             f'parsed only {len(named)} module names from preflight.sh — regex rotted?',
         )
         # `services/` is the import root; the journeys are named from the repo root.

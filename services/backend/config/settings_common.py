@@ -54,10 +54,6 @@ for _shared_lib in (
     if (BASE_DIR.parent / _shared_lib / '__init__.py').is_file() and _services_dir not in sys.path:
         sys.path.append(_services_dir)
 
-# D2 run gate. When True, a run can only start if the project has VALID GitHub +
-# Anthropic credentials; when False (default), runs fall back to the ambient server
-# credentials. Ship False, have the operator set creds via the UI, THEN flip True.
-CREDENTIAL_RUN_GATE_ENFORCED = config('CREDENTIAL_RUN_GATE_ENFORCED', default=False, cast=bool)
 
 # Who may create an account. `open` (varic.ai): anyone. `invite` (self-host): only the
 # address an unexpired, unredeemed WorkspaceInvite was sent to (`devtools/api/auth.py`).
@@ -87,12 +83,11 @@ except _reach.BadEntry as _exc:
 
     raise ImproperlyConfigured(str(_exc)) from None
 
-# Boxes run a workspace's tickets and scans (`devtools/host_demand.py`). OFF: a box serves
-# setup only, and with the fleet gone nothing in the cloud runs a ticket.
+# A healthy box check-in moves its workspace's work onto its boxes (`devtools/box_cutover.py`).
 VARIC_BOX_EXECUTION = config('VARIC_BOX_EXECUTION', default=False, cast=bool)
 # Box jobs reach their model through boxlink's /llm/ proxy with a per-job token, so no model
-# key ever lands on a box (`devtools/llm_tokens.py`). OFF = the rollback: H6 and a box's
-# runner are served the project's key again.
+# key ever lands on a box (`devtools/llm_tokens.py`). OFF = the rollback: H6 serves the
+# project's key again.
 VARIC_BOX_LLM_PROXY = config('VARIC_BOX_LLM_PROXY', default=True, cast=bool)
 
 # Slack "Add to Slack" OAuth (client_id/secret from the Slack app's Basic Information;
@@ -143,11 +138,11 @@ GITHUB_OAUTH_SUCCESS_URL = config('GITHUB_OAUTH_SUCCESS_URL', default='')
 # The same App's private key (PEM; `\n` may stand for a newline), which lets Varic open and
 # comment on pull requests as itself (`devtools/varic_github.py`). Empty = the connected account
 # does. Its tokens last an hour, shorter than a run can, so one is minted right before it is
-# used and never at claim. The key stays in this process: no runner, log or response gets it.
+# used and never at claim. The key stays in this process: no log or response gets it.
 GITHUB_APP_PRIVATE_KEY = config('GITHUB_APP_PRIVATE_KEY', default='')
 
-# Days a soft-deleted project is recoverable before it is hard-deleted. Credentials and
-# runner tokens are destroyed much earlier — once no box unit runs for it — so this
+# Days a soft-deleted project is recoverable before it is hard-deleted. Credentials
+# are destroyed much earlier — once no box unit runs for it — so this
 # window is recovery time, never secret-retention time. See tasks.purge_deleted_projects.
 PROJECT_PURGE_GRACE_DAYS = config('PROJECT_PURGE_GRACE_DAYS', default=30, cast=int)
 
@@ -334,15 +329,11 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Where job logs and extension assets land. Read from the process environment with the
-# defaults `devtools/logstore.py` and `devtools/extension/asset_store.py` have always
-# used, so hosted resolves to exactly the directory it does today.
-LOG_STORE_ROOT = os.environ.get('LOG_STORE_ROOT', '/app/joblogs')
+# Where extension assets land (`devtools/extension/asset_store.py`).
 EXTENSION_ASSETS_ROOT = os.environ.get('VARIC_EXTENSION_ASSET_ROOT') or '/app/extension_assets'
 
-# What differs by profile and is not a location. Hosted values; desktop overrides all three.
+# What differs by profile and is not a location. Hosted values; desktop overrides both.
 BACKGROUND_BACKEND = 'celery'  # how a task leaves the request: celery | threads
-PER_RUN_DATABASES = True  # a run gets its own Postgres database, dropped by the reaper
 BOX_RPC_TRANSPORT = 'redis'  # how the backend reaches a box's agent: redis | inproc
 
 # Logging

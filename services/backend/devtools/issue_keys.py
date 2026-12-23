@@ -1,4 +1,4 @@
-"""Workspace naming and a workstream's issue key, as every mint and claim site reads them.
+"""Workspace naming and a workstream's issue key, as every mint site reads them.
 
 Naming is the WORKSPACE's (owner, 2026-12-15): a project inherits its workspace's branch and
 pull request title templates and overrides nothing. A workstream may carry ONE implementing
@@ -98,19 +98,3 @@ def issue_out(session):
 def in_branch(key: str, branch: str) -> bool:
     """`key` written in `branch` as itself: `UF-1` is not in `feat/UF-12-x`."""
     return bool(re.search(rf'(?<![A-Za-z0-9]){re.escape(key)}(?![0-9])', branch or '', re.I))
-
-
-def batch_session(tickets):
-    """The one workstream a claimed batch belongs to, or None for a mixed / General batch."""
-    ids = {t.stream_id for t in tickets}
-    return tickets[0].stream if len(ids) == 1 and None not in ids else None
-
-
-def pr_lines(session) -> list:
-    """`issue_lines` on the claim: what the runner adds to the pull request body."""
-    if session is None:
-        return []
-    return [
-        {'key': r.key, 'url': link_url(r, session.project), 'role': r.role}
-        for r in session.issue_links.all()
-    ]

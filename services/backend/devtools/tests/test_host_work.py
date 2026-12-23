@@ -151,12 +151,11 @@ class TestNextWork(HostWorkTestCase):
 
     def test_a_kind_the_box_does_not_accept_is_not_served(self):
         hw.enqueue(self.project)
-        WorkerHost.objects.filter(pk=self.host.pk).update(work_kinds=['tickets'])
+        WorkerHost.objects.filter(pk=self.host.pk).update(work_kinds=['agents'])
         self.assertEqual(self._claim().status_code, 204)
 
     def test_the_claim_carries_no_secret(self):
-        """The claim holds the advisory lock, so the credential rides a SEPARATE call — the
-        repo's own precedent, and the reason `/runner/credentials/` is not on `next-job`."""
+        """The claim holds the advisory lock, so the credential rides a SEPARATE call."""
         hw.enqueue(self.project)
         body = self._claim().json()
         blob = str(body).lower()

@@ -54,12 +54,8 @@ def _credentials_valid(project, harness_override=None) -> bool:
     GitHub token PLUS a credential for EVERY provider the project's resolved
     harness actually bills to — Claude models need the validated Anthropic key,
     any other provider needs its key stored (extra provider keys have no
-    validator yet, so presence is the gate). Single source of truth shared by
-    the UI run gate (_assert_run_allowed) and the runner claim gates
-    (next_job*, the scan unit's claim). Widened with RUNNABLE_RUNTIMES (2026-08-06): a
-    project connected only to OpenAI running a GPT-only harness must be
-    executable — demanding an Anthropic key it never uses made that a
-    configuration that could never run.
+    validator yet, so presence is the gate). A project connected only to OpenAI
+    running a GPT-only harness is usable: no Anthropic key is asked of it.
 
     `status` reads `credresolve`, so this answers for whichever credential acts: an
     Integrations GitHub connection or a workspace key."""
@@ -68,8 +64,8 @@ def _credentials_valid(project, harness_override=None) -> bool:
     status = _credential_status_out(project)
     on_subscription = _spends_subscription(project)
     if local_box.runs_here(project):
-        # The runner beside this backend is handed its credentials from this database
-        # (C4) and delivers a branch in the folder: no GitHub is needed, and the model
+        # Work on this computer is handed its credentials from this database
+        # (C4) and leaves a branch in the folder: no GitHub is needed, and the model
         # credential is, for every provider the harness bills -- the same test the
         # checklist's first step and the scan gate apply. A key whose check failed is not
         # one (`credentials_core.state`: a recorded error refuses, as it does on hosted).
@@ -118,7 +114,7 @@ def scan_claimable(project) -> bool:
     A scan of a folder on this computer (`local_box.runs_here`) clones nothing, so it needs
     no GitHub at all -- only the credential for the model the auditor runs on, and that one
     for real: a local run's "GitHub is enough" would claim a scan with no model to run it.
-    Everywhere else it is the run gate, unchanged.
+    Everywhere else it is `_credentials_valid`.
 
     No auditor (no AI selected) is never claimable. One on the project's own server is, once
     that model passed Test server (`_provider_credential_ok`): it runs on pi."""
@@ -135,8 +131,7 @@ def scan_claimable(project) -> bool:
 def _on_llm_proxy(project) -> bool:
     """Whether this project's model calls go through Varic's LLM proxy (R435): the proxy is
     on, the project is assigned to a box, and its workspace runs on boxes. Those are the
-    projects whose runner a box supervises, which is who `runner_host._through_the_proxy`
-    hands job tokens to instead of keys."""
+    projects whose units are handed job tokens instead of keys (`host_work.work_credential`)."""
     boxed = project.box_id is not None
     return bool(settings.VARIC_BOX_LLM_PROXY and boxed and api._runs_on_box(project))
 
@@ -170,8 +165,8 @@ def _spends_subscription(project) -> bool:
     may not -- a cloud project from before the rule -- spends nothing, whatever token is
     stored: it is a project with no credential until it is switched to an API key. A box
     project is on API keys through the proxy whatever it chose before its workspace cut
-    over -- the one rule the runner's credential fetch and the run gate share, so the gate
-    never vouches for a credential the runner will not be handed."""
+    over -- the one rule the credential fetch and the credential gate share, so the gate
+    never vouches for a credential a run will not be handed."""
     chose = model_access_of(project) == Project.ModelAccess.SUBSCRIPTION
     return chose and _may_use_subscription(project) and not _on_llm_proxy(project)
 
@@ -248,24 +243,11 @@ def _set_model_access(project, value) -> None:
     project.model_access = value
 
 
-def _run_gate_enforced(project=None) -> bool:
-    """Whether a run of `project` must pass `_credentials_valid` first: where the setting
-    says so (hosted production), and always for a project that runs on this computer. Its
-    checklist says "connect model access" and its scan refuses without it; a ticket that
-    started anyway was the third answer to one question."""
-    from .. import local_box
-
-    # getattr fallback is purely defensive — the setting is always defined in settings.py.
-    if getattr(settings, 'CREDENTIAL_RUN_GATE_ENFORCED', False):
-        return True
-    return project is not None and local_box.runs_here(project)
-
-
 # ── Per-project credentials (MULTI_TENANT_CREDENTIALS_PLAN.md) ──────────────────
 # Secrets are write-only and Fernet-encrypted at rest (see devtools.crypto). They
-# are NEVER echoed in any response, logged, or written to RunJob.log_text.
+# are NEVER echoed in any response or logged.
 # github_repo is NOT stored on ProjectCredential — Project.github_repo is the
-# single source of truth (returned in status, used by the runner).
+# single source of truth.
 
 
 def _validate_anthropic_key(key: str) -> tuple[bool | None, str]:

@@ -7,8 +7,7 @@
 # the 500-line ceiling must be removed from this list (`--update`). Nothing may be added
 # here by hand — a NEW file over the ceiling is a file that needs splitting, not an entry.
 #
-# 3 entries. Every one is a file a new engineer will have to read in full to change
+# 2 entries. Every one is a file a new engineer will have to read in full to change
 # one line of it.
-3847 services/runner/main.py
 731 services/llm_core/harnesses/claude/agent_sdk.py
 504 infra/scripts/gate_audit.py

@@ -50,21 +50,9 @@ def render_knowledge_block(rows) -> tuple[str, list]:
     """(block, injected_ids) from plain rows — the pair every injection surface needs.
 
     The ids are the ids whose text actually reached the block, never the ids that merely
-    existed: they are stamped as RunJob.injected_context, and a provenance field that
-    records availability rather than injection is the shadow-mode bug wearing a new hat.
+    existed.
     """
     return render_knowledge(rows), injected_ids(rows)
-
-
-# injected_stamp + INJECTED_TEXT_CAP are RE-EXPORTED from knowledge_core above, not
-# reimplemented here. This module used to carry a byte-equivalent copy; two copies of the
-# provenance rule is the same drift the renderer moved out of this file to prevent, and the
-# copy would have gone stale the first time the stamp's shape changed on one stack only.
-
-
-def project_injected_stamp(project) -> tuple[str, dict]:
-    """injected_stamp for a project — what the claim path calls."""
-    return injected_stamp(knowledge_rows(project))
 
 
 def knowledge_rows(project) -> list:

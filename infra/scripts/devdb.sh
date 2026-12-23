@@ -93,7 +93,7 @@ devtools-push() {
 
     echo "=== Clearing prod devtools tables ==="
     ssh "$SSH_ALIAS" "cd ${PROD_DIR} && ${PROD_COMPOSE} run --rm backend python manage.py shell -c \
-        \"from devtools.models import DevToolsAgent, DevToolsTicket; DevToolsTicket.objects.all().delete(); DevToolsAgent.objects.all().delete()\""
+        \"from devtools.models import DevToolsAgent; DevToolsAgent.objects.all().delete()\""
 
     echo "=== Loading fixture into prod ==="
     ssh "$SSH_ALIAS" "cd ${PROD_DIR} && cat /tmp/devtools_push.json | ${PROD_COMPOSE} run --rm -i backend python manage.py loaddata --format=json -"
@@ -120,27 +120,6 @@ devtools-pull() {
     scp "${SSH_ALIAS}:/tmp/devtools_pull.json" "$TMPFILE"
     echo "Local copy: $TMPFILE ($(wc -l < "$TMPFILE") lines)"
 
-    PROD_TICKET_IDS=$(python3 -c "
-import json
-with open('$TMPFILE') as f:
-    data = json.load(f)
-ids = [item['pk'] for item in data if item['model'] == 'devtools.devtoolsticket']
-print(' '.join(ids))
-" 2>/dev/null || echo "")
-
-    echo "=== Checking for local-only tickets ==="
-    $LOCAL_COMPOSE run --rm backend python manage.py shell -c "
-from devtools.models import DevToolsTicket
-prod_ids = set(filter(None, '$PROD_TICKET_IDS'.split()))
-local_only = list(DevToolsTicket.objects.exclude(id__in=prod_ids)) if prod_ids else list(DevToolsTicket.objects.all())
-if local_only:
-    print(f'Preserving {len(local_only)} local-only ticket(s) not on prod:')
-    for t in local_only:
-        print(f'  {t.id} [{t.status}]: {t.what_to_do[:60]}')
-else:
-    print('No local-only tickets.')
-" 2>/dev/null
-
     echo "=== Merging prod fixture into local (no wipe) ==="
     cat "$TMPFILE" | $LOCAL_COMPOSE run --rm -i backend python manage.py loaddata --format=json -
 
@@ -162,8 +141,8 @@ case "${1:-}" in
         echo "  logs [service]     — tail logs (e.g. logs backend)"
         echo "  dump               — export local DB to dumps/ (run locally)"
         echo "  restore <file.gz>  — import dump into prod DB (run on VM)"
-        echo "  devtools-push      — push local devtools agents+tickets → prod (run locally)"
-        echo "  devtools-pull      — pull prod devtools agents+tickets → local (run locally)"
+        echo "  devtools-push      — push local devtools data → prod (run locally)"
+        echo "  devtools-pull      — pull prod devtools data → local (run locally)"
         exit 1
         ;;
 esac

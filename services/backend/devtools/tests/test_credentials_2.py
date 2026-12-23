@@ -1,8 +1,7 @@
-import json as _json
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings, tag
+from django.test import TestCase, override_settings
 
 from agentbuilder.models import Connection
 
@@ -12,16 +11,11 @@ from ..factories import (
     _anthropic_ok,
     _gh_fail,
     _gh_ok,
-    give_anthropic,
     give_github,
     mkproject,
     project_connections,
 )
-from ..models import (
-    Project,
-    ProjectCredential,
-    RunnerToken,
-)
+from ..models import Project, ProjectCredential
 
 
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY)
@@ -239,86 +233,4 @@ class CredentialApiTest(TestCase):
     def test_unauthenticated_get_credentials_401(self):
         self.client.logout()
         resp = self.client.get(self._url())
-        self.assertEqual(resp.status_code, 401)
-
-
-@override_settings(CREDENTIAL_ENCRYPTION_KEY=_PRIMARY_KEY)
-@tag('desktop')
-class RunnerCredentialsTest(TestCase):
-    """GET /runner/credentials/ — bearer-token-auth, project derived SOLELY from
-    the token, no project_id param, returns decrypted values + no-store, isolates
-    projects."""
-
-    def setUp(self):
-        self.user_a = User.objects.create_user('rc_a', 'a@test.com', 'pwA')
-        self.user_b = User.objects.create_user('rc_b', 'b@test.com', 'pwB')
-        self.project_a = mkproject(
-            name='A',
-            github_repo='ownerA/repoA',
-            default_branch='develop',
-            owner=self.user_a,
-        )
-        self.project_b = mkproject(
-            name='B',
-            github_repo='ownerB/repoB',
-            owner=self.user_b,
-        )
-        self.token_a = RunnerToken.objects.create(project=self.project_a).token
-        self.token_b = RunnerToken.objects.create(project=self.project_b).token
-
-    def _get(self, token):
-        return self.client.get(
-            '/api/devtools/runner/credentials/',
-            HTTP_AUTHORIZATION=f'Bearer {token}',
-        )
-
-    def test_404_when_no_row(self):
-        resp = self._get(self.token_a)
-        self.assertEqual(resp.status_code, 404)
-
-    def test_returns_decrypted_values_and_no_store(self):
-        give_github(self.project_a, 'ghp_runner')
-        give_anthropic(self.project_a, 'sk-ant-runner')
-
-        resp = self._get(self.token_a)
-        self.assertEqual(resp.status_code, 200, resp.content)
-        body = resp.json()
-        self.assertEqual(body['github_token'], 'ghp_runner')
-        self.assertEqual(body['anthropic_key'], 'sk-ant-runner')
-        self.assertEqual(body['github_repo'], 'ownerA/repoA')
-        self.assertEqual(body['default_branch'], 'develop')
-        self.assertEqual(resp['Cache-Control'], 'no-store')
-
-    def test_token_for_project_a_cannot_read_project_b(self):
-        # Store distinct secrets on both projects.
-        give_github(self.project_a, 'ghp_AAA')
-        give_github(self.project_b, 'ghp_BBB')
-
-        # Token A must only ever see project A's secret.
-        body_a = self._get(self.token_a).json()
-        self.assertEqual(body_a['github_token'], 'ghp_AAA')
-        self.assertNotIn('ghp_BBB', _json.dumps(body_a))
-
-        body_b = self._get(self.token_b).json()
-        self.assertEqual(body_b['github_token'], 'ghp_BBB')
-
-    def test_endpoint_takes_no_project_id_param(self):
-        """Passing ?project_id=B must NOT redirect token A to project B's creds.
-        The project is derived solely from the bearer token."""
-        give_github(self.project_a, 'ghp_AAA')
-        give_github(self.project_b, 'ghp_BBB')
-
-        resp = self.client.get(
-            f'/api/devtools/runner/credentials/?project_id={self.project_b.id}',
-            HTTP_AUTHORIZATION=f'Bearer {self.token_a}',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['github_token'], 'ghp_AAA')  # still A
-
-    def test_no_token_is_401(self):
-        resp = self.client.get('/api/devtools/runner/credentials/')
-        self.assertEqual(resp.status_code, 401)
-
-    def test_bad_token_is_401(self):
-        resp = self._get('deadbeef-not-a-real-token')
         self.assertEqual(resp.status_code, 401)

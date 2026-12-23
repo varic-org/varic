@@ -63,8 +63,7 @@ class WorkflowRun(TimestampedModel):
     """One execution of a workflow graph (one trigger fire = one WorkflowRun).
 
     `spec` snapshots the resolved nodes+edges at trigger time so editing the
-    definition later never rewrites how an in-flight run behaved (same provenance
-    rationale as devtools.Run.rulebook_export_hash). A run parks
+    definition later never rewrites how an in-flight run behaved. A run parks
     at AWAITING_APPROVAL when it reaches a gate node; resuming continues from the
     paused NodeRun.
     """

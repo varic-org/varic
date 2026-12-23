@@ -1,7 +1,7 @@
 """One mark, in a sentence. A LEAF module: imports nothing from this family.
 
-Both the ticket the runner executes and the PR body a human reads describe the same mark,
-and they must not describe it differently — a ticket that says "padding 16 → 24" beside a
+Both the objective the agent works from and the PR body a human reads describe the same mark,
+and they must not describe it differently — an objective that says "padding 16 → 24" beside a
 PR body that says "spacing tweak" is two accounts of one change and a reviewer has to
 guess which one the diff implements.
 

@@ -458,7 +458,7 @@ def check_idiom_conformance(diff_text, profile, ticket_requested_method=None) ->
 
 
 def format_conformance_violation(v: dict) -> str:
-    """A human/agent-readable fail string for the runner's fix→block ladder."""
+    """A human/agent-readable fail string for a fix→block ladder."""
     return (
         f"Wrong responsive idiom: added {v['found']}, but this repo's idiom is "
         f'{v["expected"]}. Rewrite the responsive code to use {v["expected"]}. '

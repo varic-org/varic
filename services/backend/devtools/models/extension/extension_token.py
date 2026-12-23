@@ -7,8 +7,7 @@ from django.utils import timezone
 
 from core.models import TimestampedModel
 
-# 90 days. A runner token is a server-side secret on a box we operate and lives
-# forever; this one sits in chrome.storage on a laptop that travels, gets resold and
+# 90 days. Unlike a box's token, a server-side secret, this one sits in chrome.storage on a laptop that travels, gets resold and
 # gets stolen, and its holder can spend money with it. A finite life is the only
 # control that keeps working after the laptop stops being ours to reason about.
 TOKEN_TTL = timedelta(days=90)
@@ -72,11 +71,8 @@ def generate_extension_token() -> str:
 class ExtensionToken(TimestampedModel):
     """A browser-held bearer credential, scoped to a USER (memo §2.1).
 
-    NOT modelled on RunnerToken's storage. RunnerToken is plaintext, unrotatable and
-    unexpiring, and that is defensible for a secret we generate onto a machine we
-    operate, distributed by our own converger. This one is copied into a browser
-    extension on a customer's laptop, so it gets the three things that token lacks and
-    the reason each is here is written down rather than inherited by default:
+    Copied into a browser extension on a customer's laptop, so it is hashed, expiring and
+    rotatable, and the reason each is here is written down:
 
       * `token_hash` instead of the plaintext — see hash_token above.
       * `revoked_at` — the designer whose laptop was stolen needs a kill switch that is
@@ -90,7 +86,7 @@ class ExtensionToken(TimestampedModel):
         reads: an absolute TTL alone bounds the count by how long people have been
         customers, which is not a bound at all.
 
-    NO one-per-user unique constraint, unlike RunnerToken's one-per-project. The design
+    NO one-per-user unique constraint. The design
     is one token per browser PROFILE (work Chrome, personal Chrome, a second laptop) and
     the profile is not something the server can identify — `label` is cosmetic text the
     client supplies, so making it an identity would either fail a legitimate re-mint or

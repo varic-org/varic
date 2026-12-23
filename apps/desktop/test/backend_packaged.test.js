@@ -126,9 +126,9 @@ test('the update checks are scheduled by a start that got through, and by no oth
 
 const SERVICES = path.resolve(__dirname, '..', '..', '..', 'services');
 
-test('the bundle carries every package the desktop backend, its box agent and its runner import', () => {
+test('the bundle carries every package the desktop backend and its box agent import', () => {
   const bundled = entries().map((e) => e.to);
-  for (const name of ['backend', 'host_agent', 'runner', 'proc_core', 'llm_core', 'credentials_core', 'resolver_core', 'setup_core',
+  for (const name of ['backend', 'host_agent', 'agents_core', 'proc_core', 'llm_core', 'credentials_core', 'resolver_core', 'setup_core',
     'setup_engine', 'integrations', 'plans_core', 'knowledge_core', 'rulebook_core', 'frontend/dist']) {
     assert.ok(bundled.includes(`py/${name}`), `py/${name} is not in extraResources`);
   }
@@ -169,21 +169,6 @@ test('what the backend needs to boot is packed; tests, caches and local files ar
   // By rule and not by luck: a developer's real `.env` sits exactly here in a checkout.
   for (const local of ['.env', '.env.prod', 'devtools/.env.local', 'media/upload.png', 'varic.sqlite3-wal', 'Dockerfile.prod', 'core/tests/test_x.py']) {
     assert.equal(backend.packs(local), false, local);
-  }
-});
-
-// The runner reads each reviewer's persona from `.claude/agents/<name>.md`, one or two
-// folders above its own (`runner/main.py::_load_persona`). Without the file that stage is
-// skipped: a ticket is delivered unreviewed.
-test('the bundle carries the personas the runner reviews with, where the packaged runner looks', () => {
-  const runner = entries().find((e) => e.to === 'py/runner');
-  const agents = entries().find((e) => e.to === 'py/.claude/agents');
-  assert.ok(agents, '.claude/agents is not in extraResources');
-  assert.equal(agents.to, path.posix.join(path.posix.dirname(runner.to), '.claude', 'agents'), 'the personas are not one folder above the packaged runner');
-  const files = packed(agents);
-  for (const name of ['sherlock', 'bughunter', 'architect']) {
-    assert.ok(files.includes(`${name}.md`), `${name}.md is not packed`);
-    assert.ok(fs.readFileSync(path.join(agents.from, `${name}.md`), 'utf8').trim(), `${name}.md is empty`);
   }
 });
 

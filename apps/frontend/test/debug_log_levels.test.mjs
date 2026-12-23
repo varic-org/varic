@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { load } from '../test-support/hook_runtime.mjs'
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url))
-const { levelForLine } = await load(`${SRC}pages/DebugPage/LogRow.tsx`, { './StatusStrip': { runnerLabel: () => '' } })
+const { levelForLine } = await load(`${SRC}pages/DebugPage/LogRow.tsx`, { './StatusStrip': { sourceLabel: () => '' } })
 
 test('a level after a timestamp or bracket prefix is the line’s level, on stderr too', () => {
   const lines = {

@@ -1,8 +1,6 @@
-"""The installer records the release a box runs and says it once, correctly.
+"""The installer records the release a box runs and says it once.
 
-`write_versions` (phase_runner) writes runner=<commit> and release=<VERSION> to
-/etc/varic-host/versions; `installed_version` reads one of them back for `verify`; phase_agent
-names the release from the tree it installs, not from a file a later phase rewrites. The real
+`write_versions` (phase_ctl) writes release=<VERSION> to /etc/varic-host/versions. The real
 functions run in bash against a temporary directory.
 
     python3 -m unittest discover -s infra/scripts/tests -p test_box_installer_versions.py -v
@@ -33,41 +31,26 @@ class VersionsTest(unittest.TestCase):
         script = '\n'.join([
             f'SUDO= _SRC={tmp}/src ETC_DIR={tmp}/etc',
             'say() { :; }; ok() { echo "ok $*"; }',
-            *(_function(n) for n in ('src_release', 'installed_version', 'write_versions')),
+            *(_function(n) for n in ('src_release', 'write_versions')),
             *body,
         ])  # fmt: skip
         return subprocess.run(['bash', '-c', script], capture_output=True, text=True, check=True)
 
-    def test_the_record_names_the_commit_and_the_release_and_reads_back_one_each(self):
+    def test_the_record_names_the_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp, 'src')
             src.mkdir()
             (src / 'VERSION').write_text('1.5.2\n')
-            (src / 'RUNNER_VERSION').write_text('0123abc\n')
-            out = self.run_sh(
-                tmp,
-                'write_versions',
-                'echo "[$(installed_version runner)|$(installed_version release)]"',
-            ).stdout
-            self.assertEqual(
-                Path(tmp, 'etc/versions').read_text(), 'runner=0123abc\nrelease=1.5.2\n'
-            )
-            self.assertIn('ok varic-runner at 0123abc, release 1.5.2', out)
-            self.assertIn('[0123abc|1.5.2]', out)
+            out = self.run_sh(tmp, 'write_versions').stdout
+            self.assertEqual(Path(tmp, 'etc/versions').read_text(), 'release=1.5.2\n')
+            self.assertIn('ok varic-host, release 1.5.2', out)
 
-    def test_a_record_without_a_release_says_so_rather_than_printing_the_wrong_line(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, 'etc').mkdir()
-            Path(tmp, 'etc/versions').write_text('runner=0123abc\n')
-            out = self.run_sh(
-                tmp, 'echo "[$(installed_version runner)|$(installed_version release)]"'
-            )
-            self.assertEqual(out.stdout.strip(), '[0123abc|?]')
-
-    def test_the_agent_phase_names_the_release_of_the_tree_it_installs(self):
-        phase = _function('phase_agent')
-        self.assertIn('ok "varic-host $(src_release)"', phase)
-        self.assertNotIn('/etc/varic-host/versions', phase.split('ok "varic-host')[1])
+    def test_every_path_that_lays_code_down_writes_it(self):
+        self.assertIn('write_versions', _function('phase_ctl'))
+        text = SCRIPT.read_text()
+        for mode in ('install', 'upgrade', 'software'):
+            line = next(ln for ln in text.splitlines() if ln.startswith(f'  {mode}) '))
+            self.assertIn('phase_ctl', line)
 
 
 if __name__ == '__main__':

@@ -23,10 +23,6 @@ class Project(TimestampedModel):
         WORKSPACE = 'workspace', 'Workspace AI'
         OWN = 'own', "This project's own keys"
 
-    class DeliveryMode(models.TextChoices):
-        PR = 'pr', 'Pull request'
-        BRANCH = 'branch', 'Branch only'
-
     @staticmethod
     def access_q(user, prefix: str = '') -> Q:
         """The ONE definition of "this user may reach this project".
@@ -57,8 +53,7 @@ class Project(TimestampedModel):
                 # `_base_manager`, which is what resolves forward FKs — so `session.project` would
                 # start raising DoesNotExist for a soft-deleted project, breaking the reaper and
                 # every audit path that legitimately needs to see one. Paths that bypass access_q
-                # (runner-token endpoints resolve the project from the token) carry their own
-                # explicit guard; see next_job_v2 and runner_desired_state.
+                # carry their own explicit guard.
                 f'{prefix}deleted_at__isnull': True,
             }
         )
@@ -90,14 +85,10 @@ class Project(TimestampedModel):
     repo_reachable = models.BooleanField(default=True, db_default=True)
     # Soft delete (2026-08-13). Set by delete_project, which asks the project's active box
     # units to stop. Purged for real by devtools.tasks.purge_deleted_projects, and never while a
-    # unit is still RUNNING; credentials and runner tokens are destroyed as soon as none is, NOT
+    # unit is still RUNNING; credentials are destroyed as soon as none is, NOT
     # at purge time, so a long recovery window never means a long-lived secret.
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
-    # General-lane ticket counter (§2.1). THIS ROW IS THE ALLOCATION LOCK: an
-    # allocator select_for_update()s the project, bumps this, and mints
-    # G{project.pk}-{seq:03d} — dense and gap-free per project.
-    general_ticket_seq = models.PositiveIntegerField(default=0)
-    # Default branch the runner clones/branches off for this project (Epic B repo independence).
+    # The branch work on this project starts from.
     default_branch = models.CharField(max_length=200, default='main')
     # Where `default_branch` came from: 'github' (the repo's own default), 'folder' (the local
     # folder's), 'user' (picked by a person), or '' -- never learned, so the column's 'main'
@@ -105,19 +96,18 @@ class Project(TimestampedModel):
     branch_from = models.CharField(max_length=10, blank=True, default='')
     # When a person confirmed `default_branch` is the one setup runs on (`setup_branch`).
     branch_confirmed_at = models.DateTimeField(null=True, blank=True)
-    # Per-project intelligence tier controlling runner model selection (PR 1: foundation).
-    # DEPRECATED by `harness` — kept as claim-time fallback for projects that predate
-    # harnesses (low→fast, medium→balanced, high→quality). Do not remove.
+    # Per-project intelligence tier: the fallback for a project with no `harness`
+    # (low→fast, medium→balanced, high→quality). Do not remove.
     intelligence_level = models.CharField(
         max_length=20,
         choices=IntelligenceLevel.choices,
         default=IntelligenceLevel.LOW,
     )
-    # The user-configurable model bundle driving runner model selection. RESTRICT: a
+    # The user-configurable model bundle driving the project's model selection. RESTRICT: a
     # harness assigned to any project cannot be deleted directly — but unlike PROTECT
     # it lets deleting a User cascade through both Project.owner and DevToolsHarness.owner
     # in one operation (a user's own harness on their own project must not block account
-    # deletion). null ⇒ fall back to the intelligence_level→builtin mapping at claim time.
+    # deletion). null ⇒ fall back to the intelligence_level→builtin mapping.
     harness = models.ForeignKey(
         'DevToolsHarness', null=True, blank=True, on_delete=models.RESTRICT, related_name='projects'
     )
@@ -127,7 +117,7 @@ class Project(TimestampedModel):
         'WorkerHost', null=True, blank=True, on_delete=models.SET_NULL, related_name='projects'
     )
     # How this project pays for Claude: a metered API key or the owner's Claude subscription
-    # token (personal workspaces only). It IS `auth_mode` on the runner's credential fetch (C4).
+    # token (personal workspaces only). Read where a unit's credential is served (C4).
     # `db_default`: the deploy migrates before the new code is up, and the code still
     # running then inserts rows without naming this column.
     model_access = models.CharField(
@@ -151,9 +141,8 @@ class Project(TimestampedModel):
     # a field the API accepts must round-trip, never be silently dropped
     # (the web_schemas.py workspace_id precedent). Validated against the model
     # catalog's provider set at the API layer.
-    # RESOLVED 2026-08-12 (parity §5.1) — this is now READ, not just stored.
     # `devtools/harness_resolve.connected_providers_for` turns it into the provider
-    # list every cloud resolution path takes: the claim (`api._harness_config`,
+    # list every cloud resolution path takes: the harness config (`api._harness_config`,
     # which re-points the harness row per vendor instead of shipping its columns
     # raw), the no-harness-FK fallback (the vendor builtin matching the pin, not
     # always `claude`), and cloud chat's empty-model default. A pin beats credential
@@ -168,7 +157,7 @@ class Project(TimestampedModel):
     decision_model = models.CharField(max_length=120, default='', blank=True)
     # Codebase-rulebook epic (M2): is auto-generation of the per-project rulebook on?
     # On → a ProjectRulebook(pending) row is created and the credential-gated scan fires.
-    # Off → the runner injects nothing (_fetch_rulebook empty path); existing rows are kept.
+    # Off → no scan is started; existing rows are kept.
     rulebook_enabled = models.BooleanField(default=True)
     # Setup-recipe epic: does this project work out how to run itself?
     # On  → a capture starts in the background when the project is created, and the recipe it
@@ -176,17 +165,6 @@ class Project(TimestampedModel):
     # Off → the How to run page offers to start one; nothing runs unasked.
     # Default ON, matching the rulebook checkbox it sits under in the create modal.
     setup_enabled = models.BooleanField(default=True)
-    # Per-project cloud delivery: after the runner pushes a run's branch, does it also
-    #   pr     → open a GitHub PR (default; current behavior).
-    #   branch → stop at the pushed branch — no PR. For teams that run their own review /
-    #            PR process or just want the branch.
-    # Only meaningful when the runner pushes to a remote (all cloud runs; a local project
-    # only pushes with the github-creds opt-in). Pure-local runs never push, so it's a no-op.
-    delivery_mode = models.CharField(
-        max_length=10,
-        choices=DeliveryMode.choices,
-        default=DeliveryMode.PR,
-    )
     # Route hints, `name=route` / bare route, comma/newline separated — the same format
     # the desktop orchestrator reads. Capped at 4 extra screens per extraction (D3).
 

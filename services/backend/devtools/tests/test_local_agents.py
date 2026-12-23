@@ -53,7 +53,7 @@ class LocalAgentTests(TestCase):
         Agent.objects.filter(pk=agent['id']).update(model='m')
         r = self.post(f'/api/agents/{agent["id"]}/turns/', {'prompt': 'hi'})
         self.assertEqual(r.status_code, 200, r.content)
-        r = self.client.get('/api/devtools/host/next-work/?kinds=agents&protocol=2',
+        r = self.client.get('/api/devtools/host/next-work/?kinds=agents',
                             HTTP_AUTHORIZATION=f'Bearer {self.bearer}')  # fmt: skip
         self.assertEqual(r.status_code, 200, r.content)
         spec = agents_box.spec(HostWork.objects.get(pk=r.json()['work_id']))

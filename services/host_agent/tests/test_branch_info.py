@@ -88,7 +88,7 @@ class BranchInfoTest(unittest.TestCase):
         self.assertEqual(facts['default'], 'develop')
 
     def test_a_reference_clone_with_no_branch_takes_the_remotes_default(self):
-        payload = ref_clone.run(self.cfg, FakeClient(), self.unit(kind='clone'), None)
+        payload = ref_clone.run(self.cfg, FakeClient(), self.unit(kind='clone'))
         self.assertTrue(payload['ok'], payload)
         self.assertEqual(payload['detail']['head'], _git(self.origin, 'rev-parse', 'trunk'))
 

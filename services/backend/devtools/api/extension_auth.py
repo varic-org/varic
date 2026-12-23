@@ -5,10 +5,8 @@ and that SESSION is exchanged here for a bearer token the extension stores. Sess
 is the router default, so these routes need no `auth=` — and that is the point: the only
 way to get an extension token is to already be signed in as the human it will act as.
 
-RunnerToken has no minting endpoint (it is created lazily, server-side, when a runner or box
-first needs it). That model does not transfer: nothing on our side knows when a designer
-installs a browser extension, so the mint has to be a route the human's own session
-drives.
+Nothing on our side knows when a designer installs a browser extension, so the mint is a
+route the human's own session drives.
 """
 
 import logging
@@ -44,8 +42,8 @@ def mint_extension_token(request, payload: ExtensionTokenMintRequest, response: 
     """Mint a token for the signed-in user. The plaintext is in this response and
     NOWHERE else — the server keeps only a SHA-256 of it.
 
-    `Cache-Control: no-store` and never logged, following runner_credentials in
-    api_runner_host.py: a secret that a proxy or a browser may cache is a secret with an
+    `Cache-Control: no-store` and never logged, like a unit's credential
+    (`host_work.work_credential`): a secret that a proxy or a browser may cache is a secret with an
     unbounded number of copies.
     """
     # NO CAP (MAX_ACTIVE_PER_USER is None). Signing in again always works. The guard is kept

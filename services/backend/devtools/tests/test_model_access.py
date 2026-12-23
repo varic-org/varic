@@ -8,12 +8,10 @@ What this file pins:
     are refused, and a row that already says so spends nothing;
   * the Claude subscription token is stored encrypted on the Anthropic connection beside the
     API key, each revocable without the other, and no read response ever carries it;
-  * the runner's credential fetch (C4) answers `auth_mode` from the stored choice for all
-    four combinations, serves the token only to a project that chose it, and 404s when
-    nothing at all resolves;
-  * a project whose calls go through the box LLM proxy is never handed a token, whatever is stored;
+  * a project whose calls go through the box LLM proxy cannot choose the subscription or
+    store a token;
   * the run gate lets a project that runs here with a subscription token run without GitHub;
-  * with `MODEL_ACCESS_SUBSCRIPTION_STORE` off (a team server) no token is accepted or served
+  * with `MODEL_ACCESS_SUBSCRIPTION_STORE` off (a team server) no token is accepted
     (`test_model_access_store.py`); every class here runs on the desktop profile with it on,
     and a `local` project here runs on this computer.
 
@@ -21,12 +19,10 @@ Run:
     infra/scripts/backend_tests.sh devtools.tests.test_model_access
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
-from django.utils import timezone
 
 from .. import api
 from ..credresolve import (
@@ -46,7 +42,7 @@ from ..factories import (
     repos_listed,
     workspace_for,
 )
-from ..models import HostWork, Project, RunnerToken, Workspace
+from ..models import Project, Workspace
 
 TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
 KEY = 'sk-ant-api-FAKE-not-a-real-key'
@@ -90,7 +86,7 @@ class _Base(TestCase):
         return project
 
     def stuffed(self, project):
-        """A token on the row by a road the API no longer offers: stored before the rule."""
+        """A token on the row by a road the API does not offer."""
         write_secret(project, 'anthropic', TOKEN, kind='anthropic_subscription')
         return project
 
@@ -106,18 +102,12 @@ class _Base(TestCase):
     def status(self, project):
         return self.client.get(f'/api/devtools/projects/{project.id}/credentials/').json()
 
-    def c4(self, project):
-        token, _ = RunnerToken.objects.get_or_create(project=project)
-        return self.client.get(
-            '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
-        )
-
     def on_a_box(self, project):
         """The shape whose model calls go through the proxy: assigned to a box, in a
         workspace that runs on boxes."""
         Workspace.objects.filter(pk=project.workspace_id).update(runs_on='box')
         project.workspace.refresh_from_db()
-        return attach_box(project, work_kinds=['setup', 'tickets'])
+        return attach_box(project)
 
 
 @tag('desktop')
@@ -242,90 +232,6 @@ class TheTokenIsNeverReadBack(_Base):
         self.assertEqual(listed.status_code, 200, listed.content)
         self.assertEqual(listed.json()[0]['secret_keys'], ['oauth_token'])
 
-    def test_another_projects_runner_token_cannot_fetch_it(self):
-        project = self.project()
-        self.put_credentials(project, claude_oauth_token=TOKEN)
-        other = self.project(access=SUBSCRIPTION)
-        give_github(other, 'ghp_other')
-        self.assertNotIn(TOKEN, self.c4(other).content.decode())
-
-
-@tag('desktop')
-class TheRunnerIsServedTheStoredChoice(_Base):
-    """C4, for local/cloud x api_key/subscription."""
-
-    def test_local_subscription_with_a_token_needs_nothing_else(self):
-        project = self.project('local', SUBSCRIPTION)
-        self.put_credentials(project, claude_oauth_token=TOKEN)
-        resp = self.c4(project)
-        self.assertEqual(resp.status_code, 200, resp.content)
-        body = resp.json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('subscription', TOKEN))
-        self.assertIsNone(body['anthropic_key'])
-        self.assertIsNone(body['github_token'])
-        self.assertEqual(resp['Cache-Control'], 'no-store')
-
-    def test_local_subscription_with_no_token_and_nothing_else_is_a_404(self):
-        self.assertEqual(self.c4(self.project('local', SUBSCRIPTION)).status_code, 404)
-
-    def test_local_subscription_with_no_token_but_github_says_so_with_a_null(self):
-        project = self.project('local', SUBSCRIPTION)
-        give_github(project, 'ghp_x')
-        body = self.c4(project).json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('subscription', None))
-        self.assertEqual(body['github_token'], 'ghp_x')
-
-    def test_local_api_key_is_served_the_key_and_never_a_stored_token(self):
-        project = self.project('local', API_KEY)
-        give_anthropic(project, KEY)
-        self.put_credentials(project, claude_oauth_token=TOKEN)
-        body = self.c4(project).json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('api_key', None))
-        self.assertEqual(body['anthropic_key'], KEY)
-        self.assertEqual(body['provider_keys'], {'anthropic': KEY})
-
-    def test_local_api_key_with_only_a_token_stored_is_a_404(self):
-        project = self.project('local', API_KEY)
-        self.put_credentials(project, claude_oauth_token=TOKEN)
-        self.assertEqual(self.c4(project).status_code, 404)
-
-    def test_cloud_api_key_is_what_it_always_was(self):
-        project = self.project('cloud', API_KEY, repo='octo/hello')
-        give_github(project, 'ghp_x')
-        give_anthropic(project, KEY)
-        self.assertEqual(
-            self.c4(project).json(),
-            {
-                'github_token': 'ghp_x',
-                'anthropic_key': KEY,
-                'provider_keys': {'anthropic': KEY},
-                'github_repo': 'octo/hello',
-                'default_branch': 'main',
-                'auth_mode': 'api_key',
-                'oauth_token': None,
-                'llm_base_urls': {},
-                'endpoint': {},
-                'codex_auth': '',
-            },
-        )
-
-    def test_a_cloud_row_on_the_subscription_is_never_served_its_token(self):
-        project = self.stuffed(self.project('cloud', SUBSCRIPTION, repo='octo/hello'))
-        give_github(project, 'ghp_x')
-        resp = self.c4(project)
-        body = resp.json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('api_key', None))
-        self.assertIsNone(body['anthropic_key'])
-        self.assertNotIn(TOKEN, resp.content.decode())
-
-    def test_a_cloud_row_on_the_subscription_is_served_its_api_key(self):
-        project = self.project('cloud', SUBSCRIPTION, repo='octo/hello')
-        give_github(project, 'ghp_x')
-        give_anthropic(project, KEY)
-        body = self.c4(project).json()
-        self.assertEqual((body['auth_mode'], body['oauth_token']), ('api_key', None))
-        self.assertEqual(body['anthropic_key'], KEY)
-
 
 @override_settings(PUBLIC_APP_URL='https://varic.test', BOX_RPC_TRANSPORT='redis')
 class TheProxyNeverCarriesASubscription(_Base):
@@ -379,48 +285,8 @@ class TheProxyNeverCarriesASubscription(_Base):
         self.on_a_box(project)
         self.assertEqual(self.patch(project, model_access='subscription').status_code, 200)
 
-    def test_a_runner_under_a_box_is_never_handed_a_stored_token(self):
-        # Stored before the workspace cut over to its box; the refusal above could not
-        # have caught it, so the fetch itself must.
-        project = self.project('cloud', SUBSCRIPTION, repo='octo/hello')
-        give_anthropic(project, KEY)
-        self.stuffed(project)
-        host = self.on_a_box(project)
-        HostWork.objects.create(
-            project=project,
-            workspace_id=project.workspace_id,
-            kind=HostWork.Kind.TICKETS,
-            state=HostWork.State.RUNNING,
-            host=host,
-            claimed_at=timezone.now(),
-            lease_expires_at=timezone.now() + timedelta(minutes=10),
-        )
-        resp = self.c4(project)
-        self.assertEqual(resp.status_code, 200, resp.content)
-        body = resp.json()
-        self.assertIsNone(body['oauth_token'])
-        self.assertNotIn(TOKEN, resp.content.decode())
-        self.assertTrue(body['anthropic_key'].startswith('vjt_'))
-        self.assertTrue(body['llm_base_urls'])
-        # 'subscription' here makes the runner drop the job token and skip the proxy.
-        self.assertEqual(body['auth_mode'], 'api_key')
-
-    def test_a_box_project_gets_no_model_credentials_before_any_unit_runs(self):
-        # Cut over, nothing running yet: no job token to scope, so nothing is handed out --
-        # neither the subscription nor the raw key (R435).
-        project = self.project('cloud', SUBSCRIPTION, repo='octo/hello')
-        give_github(project, 'ghp_x')
-        give_anthropic(project, KEY)
-        self.stuffed(project)
-        self.on_a_box(project)
-        resp = self.c4(project)
-        self.assertEqual(resp.status_code, 409)
-        self.assertNotIn(TOKEN, resp.content.decode())
-        self.assertNotIn(KEY, resp.content.decode())
-
     def test_the_run_gate_asks_a_box_project_for_the_api_key_it_will_be_served(self):
-        # The gate and the fetch share one rule: a stored token must not vouch for a run
-        # that will be handed an API key.
+        # A stored token must not vouch for a project that runs on an API key.
         project = self.stuffed(self.project('cloud', SUBSCRIPTION, repo='octo/hello'))
         give_github(project, 'ghp_x')
         self.assertFalse(api._credentials_valid(Project.objects.get(pk=project.pk)))
@@ -432,7 +298,7 @@ class TheProxyNeverCarriesASubscription(_Base):
 
 @tag('desktop')
 class TheRunGate(_Base):
-    """`api._credentials_valid`: the claim and run gates' one answer."""
+    """`api._credentials_valid`: whether what the project runs on is connected."""
 
     def test_a_local_project_with_a_subscription_token_runs_without_github(self):
         project = self.project('local', SUBSCRIPTION)
@@ -458,26 +324,3 @@ class TheRunGate(_Base):
         project = self.stuffed(self.project('cloud', API_KEY, repo='octo/hello'))
         give_github(project, 'ghp_x')
         self.assertFalse(api._credentials_valid(Project.objects.get(pk=project.pk)))
-
-    @override_settings(CREDENTIAL_RUN_GATE_ENFORCED=True)
-    def test_the_enforced_claim_hands_such_a_project_its_ticket(self):
-        from ..models import DevToolsTicket
-
-        project = self.project('local', SUBSCRIPTION)
-        DevToolsTicket.objects.create(
-            id='T-MA1',
-            project=project,
-            owner=self.user,
-            status='queued',
-            what_to_do='do',
-            acceptance_criteria='ac',
-        )
-        token = RunnerToken.objects.create(project=project).token
-        claim = lambda: self.client.get(  # noqa: E731
-            '/api/devtools/runner/next-job-v2/', HTTP_AUTHORIZATION=f'Bearer {token}'
-        )
-        self.assertNotEqual(claim().status_code, 200)
-        self.put_credentials(project, claude_oauth_token=TOKEN)
-        resp = claim()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['execution_mode'], 'local')

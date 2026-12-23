@@ -31,9 +31,7 @@ class ExtensionTokenAuth(HttpBearer):
     """Scoped to a USER, not a project (memo §2.1) — one designer marks up several
     products, so the token identifies the human and `site.origin` selects the project.
 
-    `request.auth` is an ExtensionToken and DOES NOT HAVE `.project`. That is the one
-    structural difference from RunnerTokenAuth and the source of every mistake available
-    here: a handler that FILES WORK — a build, an asset, an answer — must resolve the
+    `request.auth` is an ExtensionToken and DOES NOT HAVE `.project`: a handler that FILES WORK — a build, an asset, an answer — must resolve the
     project through `resolve_origin` below, which applies Project.access_q, and must
     never take a project id from the request body. There the origin IS the authorization
     subject, and a body-supplied project id would route around it.

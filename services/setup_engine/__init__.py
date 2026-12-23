@@ -11,8 +11,8 @@ a precondition of importing or running the engine. The box always containerises;
 laptop never does.
 
 It lives outside `orchestrator/` because it has two callers now — the desktop
-(`orchestrator/web_setup.py`) and the worker box (`host_agent/`) — and `services/runner/`
-and `services/orchestrator/` may not import each other. It lives outside `setup_core/`
+(`orchestrator/web_setup.py`) and the worker box (`host_agent/`) — and `host_agent/`
+may not import `orchestrator/`. It lives outside `setup_core/`
 because `llm.py` imports `llm_core`, which `setup_core/tests/test_oneway.py` forbids by
 AST walk: `setup_core` is a stdlib leaf and stays one.
 """

@@ -22,7 +22,6 @@ SYSTEMCTL = (
     + 'case "$1" in\n'
     + '  is-active) echo "$STUB_ACTIVE"; [ "$STUB_ACTIVE" = active ] ;;\n'
     + '  is-enabled) echo enabled ;;\n'
-    + '  list-units) printf \'%s\' "$STUB_RUNNERS" ;;\n'
     + 'esac\n'
 )
 DOCKER = (
@@ -56,25 +55,14 @@ HOST_ENV = (
 )
 PROGRAM = (
     'etc/systemd/system/varic-host-agent.service',
-    'etc/systemd/system/varic-box-runner@.service',
-    'etc/systemd/system/varic-box.slice',
-    'etc/systemd/system/varic-box-runner@.service.d/memory.conf',
-    'etc/systemd/system/varic-box.slice.d/memory.conf',
     'etc/systemd/system/varic-cage-egress.service',
     'usr/local/sbin/varic-cage-egress',
-    'etc/sudoers.d/varic-host',
     'opt/varic-host/venv/bin/varic-host',
-    'opt/varic-box/runner/bin/varic-runner',
     'etc/varic-host/versions',
-    'etc/varic-box-runner/12.env',
     'usr/local/bin/varic-box',
     'run/varic-host/last-contact',
 )
-DATA = (
-    'var/log/varic-box/12.log',
-    'var/lib/varic-host/workspaces/7/repo/README.md',
-    'var/lib/varic-runner/repos/7/README.md',
-)
+DATA = ('var/lib/varic-host/workspaces/7/repo/README.md',)
 # Things on the same machine that are not the box's, some with names that look close.
 NOT_OURS = (
     'opt/varic/docker-compose.yml',
@@ -102,7 +90,7 @@ class BoxCtlCase(unittest.TestCase):
         self.root = self.tmp / 'root'
         self.log = self.tmp / 'calls.log'
         self.users = self.tmp / 'users'
-        self.users.write_text('varic-host\nvaric-runner\nubuntu\n')
+        self.users.write_text('varic-host\nubuntu\n')
         stubs = self.tmp / 'bin'
         stubs.mkdir()
         for name, body in (
@@ -138,7 +126,6 @@ class BoxCtlCase(unittest.TestCase):
         *args,
         uid='0',
         active='active',
-        runners='',
         docker_down=False,
         reachable=True,
         curl_fail='6',
@@ -151,7 +138,6 @@ class BoxCtlCase(unittest.TestCase):
             'STUB_USERS': str(self.users),
             'STUB_UID': uid,
             'STUB_ACTIVE': active,
-            'STUB_RUNNERS': runners,
             'STUB_REACHABLE': '1' if reachable else '0',
             'STUB_CURL_FAIL': curl_fail,
             'STUB_CONTAINERS': CONTAINERS,
@@ -197,7 +183,6 @@ class Uninstall(BoxCtlCase):
         )
         self.assertLess(stop, first_removal)
         self.assertIn('systemctl disable varic-host-agent', calls)
-        self.assertIn('systemctl stop varic-box-runner@*', calls)
 
     def test_run_a_second_time_it_finishes_cleanly(self):
         self.run_box('uninstall')
@@ -212,7 +197,7 @@ class Uninstall(BoxCtlCase):
         self.assertEqual(self.left(PROGRAM + DATA), [])
         self.assertEqual(self.users.read_text().split(), ['ubuntu'])
 
-    def test_keep_data_keeps_clones_chats_and_logs(self):
+    def test_keep_data_keeps_clones_and_chats(self):
         done = self.run_box('uninstall', '--keep-data')
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.left(PROGRAM), [])
@@ -248,21 +233,17 @@ class Uninstall(BoxCtlCase):
 
 class Status(BoxCtlCase):
     def test_a_working_box_says_so_and_never_prints_its_token(self):
-        done = self.run_box('status', runners='varic-box-runner@12.service loaded active running\n')
+        done = self.run_box('status')
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('agent running', done.stdout)
         self.assertIn('linked to https://varic.example', done.stdout)
         self.assertIn('web-03', done.stdout)
-        self.assertIn('1 ticket or scan run(s) in progress', done.stdout)
         self.assertNotIn('vbh_secret_token', done.stdout + done.stderr)
 
-    def test_it_names_the_release_and_the_runner_commit_the_installer_recorded(self):
-        (self.root / 'etc/varic-host/versions').write_text(
-            'runner=0123456789abcdef\nrelease=1.5.2\n'
-        )
+    def test_it_names_the_release_the_installer_recorded(self):
+        (self.root / 'etc/varic-host/versions').write_text('release=1.5.2\n')
         done = self.run_box('status')
         self.assertIn('varic v1.5.2', done.stdout)
-        self.assertIn('runner version 0123456789ab', done.stdout)
 
     def contact(self, seconds_ago, code):
         path = self.root / 'run/varic-host/last-contact'
@@ -334,7 +315,6 @@ class Restart(BoxCtlCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('systemctl restart varic-host-agent', self.calls())
         self.assertIn('agent running', done.stdout)
-        self.assertFalse([c for c in self.calls() if 'varic-box-runner' in c and 'stop' in c])
 
     def test_it_re_applies_the_setup_container_firewall_so_a_host_env_edit_lands(self):
         self.assertTrue((self.root / 'etc/systemd/system/varic-cage-egress.service').exists())
@@ -372,24 +352,14 @@ class InStepWithTheInstaller(unittest.TestCase):
     def test_every_path_uninstall_removes_is_one_the_installer_names(self):
         installer = INSTALLER.read_text()
         named = {
-            '/etc/systemd/system/varic-box-runner@.service',
-            '/etc/systemd/system/varic-box.slice',
-            'SLICE_DROPIN="/etc/systemd/system/varic-box.slice.d"',
-            'RUNNER_DROPIN="/etc/systemd/system/varic-box-runner@.service.d"',
             '/usr/local/sbin/varic-cage-egress',
             '/usr/local/bin/varic-box',
             'UNIT="/etc/systemd/system/varic-host-agent.service"',
             'EGRESS_UNIT="/etc/systemd/system/varic-cage-egress.service"',
-            'SUDOERS="/etc/sudoers.d/varic-host"',
             'VENV="/opt/varic-host/venv"',
-            'RUNNER_ROOT="/opt/varic-box/runner"',
             'ETC_DIR="/etc/varic-host"',
-            'BOX_ENV_DIR="/etc/varic-box-runner"',
-            'BOX_LOG_DIR="/var/log/varic-box"',
-            'RUNNER_HOME="/var/lib/varic-runner"',
             'WORKSPACE_ROOT_DEFAULT="/var/lib/varic-host/workspaces"',
             'AGENT_USER="varic-host"',
-            'RUNNER_USER="varic-runner"',
             'CAGE_NET="varic-setup-cage"',
             'RuntimeDirectory=varic-host',
         }

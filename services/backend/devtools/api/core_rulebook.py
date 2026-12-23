@@ -12,7 +12,7 @@ from ..models import HostWork
 # ── Owner-facing codebase rulebook (M3 menu/editing + M4 rescan/staleness) ──────
 # SessionAuth + owner-scoped via get_project_or_404 (same as credentials).
 # Every rule mutation touches ONLY layer='user' rows, then re-renders the export cache
-# (render_and_cache) so /runner/rulebook/ never serves stale bytes. The scanned layer is
+# (render_and_cache) so the export is never stale. The scanned layer is
 # scan-owned and never mutated here. While scan_state=='scanning' the UI is read-only
 # (mutations → 409).
 
@@ -20,7 +20,7 @@ from ..models import HostWork
 _rulebook_drift_cache: dict = {}
 
 
-def _rulebook_runner_liveness(project) -> str:
+def _rulebook_worker_liveness(project) -> str:
     """'never' | 'stale' | 'idle' | 'live' -- can the project's worker run its scan?
 
     'never': the project has no worker, or its worker has never connected. 'live': the worker
@@ -61,7 +61,7 @@ def _rulebook_scan_status_label(rb) -> str:
         # No AI chosen: nothing would scan whatever connects, so that is what it says.
         if refused := api._scan_refusal(rb.project):
             return refused
-        liveness = _rulebook_runner_liveness(rb.project)
+        liveness = _rulebook_worker_liveness(rb.project)
         if liveness == 'idle':
             return readiness.NOT_RUNNING_SCANS
         box = api._runs_on_box(rb.project)

@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from .. import box_move, boxes, host_work, local_box
 from ..factories import mkproject
-from ..models import HostWork, Project, RunnerToken, WorkerHost
+from ..models import HostWork, Project, ProjectCredential, WorkerHost
 from ..tasks import purge_deleted_projects
 from .test_box_inproc import _git
 from .test_local_box import _Create
@@ -70,9 +70,9 @@ class DeletingALocalProject(_Create):
         self.delete(self.local)
         self.assertFalse(HostWork.objects.filter(project=self.local).exists())
         # Both stages of the purge behind the delete: revoke, then the hard delete.
-        RunnerToken.objects.get_or_create(project=self.local)
+        ProjectCredential.objects.get_or_create(project=self.local)
         purge_deleted_projects()
-        self.assertFalse(RunnerToken.objects.filter(project=self.local).exists())
+        self.assertFalse(ProjectCredential.objects.filter(project=self.local).exists())
         self.assertEqual(snapshot(self.repo), before)
         Project.objects.filter(pk=self.local.pk).update(
             deleted_at=timezone.now() - timedelta(days=365)

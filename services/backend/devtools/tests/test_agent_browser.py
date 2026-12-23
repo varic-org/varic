@@ -26,7 +26,7 @@ class AgentBrowserTests(Case):
 
         def claim():
             response = self.client.get(
-                '/api/devtools/host/next-work/?kinds=agents&protocol=2&caps=projectless', **worker
+                '/api/devtools/host/next-work/?kinds=agents&caps=projectless', **worker
             )
             self.assertEqual(response.status_code, 200, response.content)
             return HostWork.objects.get(id=response.json()['work_id'])

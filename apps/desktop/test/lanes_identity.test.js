@@ -28,7 +28,7 @@ test('uat is a different app on every key the OS uses', () => {
   assert.equal(uat.scheme, 'varic-uat');
 });
 
-test('the lanes keep their own data, keychain item and runner scratch paths', () => {
+test('the lanes keep their own data, keychain item and tag', () => {
   const prod = identityFor('production');
   const uat = identityFor('uat');
   // Production's Electron app name is package.json's `name` (no productName ships in it): what

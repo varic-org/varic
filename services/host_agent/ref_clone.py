@@ -47,46 +47,21 @@ def _remote_default(root: Path, auth) -> str:
     raise executor_git.GitError('notfound', 'The repository names no default branch.')
 
 
-def repo_slug(github_repo: str) -> str:
-    s = github_repo.strip().removesuffix('.git')
-    if 'github.com' in s:
-        s = s.split('github.com', 1)[1].lstrip('/:')
-    return s.strip('/').replace('/', '-') or 'project'
-
-
-def _serves_repo_elsewhere(ws: Path, project_id: int, github_repo: str) -> bool:
-    want = _remote(github_repo)
-    for ref in (ws / 'projects').glob('*/ref'):
-        if ref.parent.name == str(project_id):
-            continue
-        try:
-            got = executor_git._git(ref, ['config', '--get', 'remote.origin.url'], 30)
-        except executor_git.GitError:
-            continue
-        if got.decode('utf-8', 'replace').strip() == want:
-            return True
-    return False
-
-
-def purge(cfg, launcher, work: dict) -> list:
+def purge(cfg, work: dict) -> list:
     pid = int(work['project_id'])
     ws = Path(cfg.workspace_root)
     mirror = Path(container.mirror_path(str(ws), project_id=pid))
     mine = [ws / 'projects' / str(pid), mirror.parent]
     for path in mine:
         shutil.rmtree(path, ignore_errors=True)
-    left = [str(p) for p in mine if p.exists()]
-    repo = work.get('github_repo') or ''
-    if repo and not _serves_repo_elsewhere(ws, pid, repo):
-        left += launcher.purge_repo(repo_slug(repo))
-    return left
+    return [str(p) for p in mine if p.exists()]
 
 
-def run(cfg, client, work: dict, launcher) -> dict:
+def run(cfg, client, work: dict) -> dict:
     work_id = work['work_id']
     root = executor.ref_root(cfg.workspace_root)(work['project_id'])
     if work['kind'] == 'purge':
-        left = purge(cfg, launcher, work)
+        left = purge(cfg, work)
         payload = {'ok': not left}
         if left:
             payload['error'] = f'This worker could not remove {", ".join(left)}.'

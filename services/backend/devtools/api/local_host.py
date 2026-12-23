@@ -1,57 +1,28 @@
-"""What the desktop app needs to start a runner for each project on this computer, and the
-one box agent beside them.
+"""The box agent's token for "This computer", for the desktop app that starts the agent.
 
-    GET  /api/devtools/host/local-projects/     header `X-Varic-Host-Token`
-      -> [{id, repo_path, runner_token}]
     POST /api/devtools/host/local-box/          header `X-Varic-Host-Token`, {live: [box_id]}
       -> [{box_id, token}]
 
-`local-box` makes a "This computer" box for any workspace without one, then mints a NEW token
-for each box not in `live` and ends what its last agent held (`local_box.mint_local_token`).
-`live` is the boxes whose agent the app has running: they keep their token. The token exists in clear in that one response and in the agent's environment.
+Makes a "This computer" box for any workspace without one, then mints a NEW token for each
+box not in `live` and ends what its last agent held (`local_box.mint_local_token`). `live` is
+the boxes whose agent the app has running: they keep their token. The token exists in clear
+in that one response and in the agent's environment.
 
-The app supervises one runner per local project and starts each with the project's folder
-and its runner token. It asks at launch and after it creates a project or a
-workspace.
-
-Opened by the token the app started the server with (`auth.require_host_token`, the same
-gate as `local-session`), because the app asks before anybody is signed in and asks for
-EVERY local project at once, with the folder each runs in. Registered only where that
-token exists; on hosted there is no such path. Not a box route (`host.py`): nothing here is a `WorkerHost` credential.
+Opened by the token the app started the server with (`auth.require_host_token`, the gate
+`local-session` uses), because the app asks before anybody is signed in. Registered only
+where that token exists; on hosted there is no such path. Not a box route (`host.py`):
+nothing here is a `WorkerHost` credential.
 """
 
 from django.conf import settings
-from django.db.models import F
 from django.http import HttpResponse
 
 from .. import api, local_box
-from ..models import RunnerToken, WorkerHost, WorkerHostProject, Workspace
-from ..schemas import LocalBoxAsk, LocalBoxRow, LocalProjectRow
+from ..models import WorkerHost, Workspace
+from ..schemas import LocalBoxAsk, LocalBoxRow
 from .auth import require_host_token
 
 router = api.router
-
-
-def _local_projects(request):
-    require_host_token(request)
-    # `local_box.runs_here`, as one query: the project's box is the one marked
-    # `this_computer`, and the edge between them carries the folder.
-    edges = (
-        WorkerHostProject.objects.filter(
-            host__this_computer=True,
-            project__box_id=F('host_id'),
-            project__deleted_at__isnull=True,
-        )
-        .exclude(repo_path='')
-        .order_by('project_id')
-    )
-    rows = []
-    for edge in edges:
-        token, _ = RunnerToken.objects.get_or_create(project_id=edge.project_id)
-        rows.append(
-            LocalProjectRow(id=edge.project_id, repo_path=edge.repo_path, runner_token=token.token)
-        )
-    return rows
 
 
 def _local_box(request, response: HttpResponse, data: LocalBoxAsk):
@@ -68,4 +39,3 @@ def _local_box(request, response: HttpResponse, data: LocalBoxAsk):
 
 if getattr(settings, 'VARIC_HOST_TOKEN', ''):
     router.post('/host/local-box/', response=list[LocalBoxRow], auth=None)(_local_box)
-    router.get('/host/local-projects/', response=list[LocalProjectRow], auth=None)(_local_projects)

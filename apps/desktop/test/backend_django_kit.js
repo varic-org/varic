@@ -21,7 +21,7 @@ const SHELL = {
   PATH: '/usr/bin:/bin', HOME: '/tmp/somehome', TMPDIR: '/tmp/sometmp', LANG: 'en_US.UTF-8',
   ANTHROPIC_API_KEY: 'sk-ant-SHELL', OPENAI_API_KEY: 'sk-SHELL', SOME_HOST_TOKEN: 'other-host',
   SOME_OAUTH_TOKENS: '{"1":"tok"}', SOME_SESSION: '{"sessionid":"x"}',
-  DJANGO_SETTINGS_MODULE: 'config.settings', POSTGRES_PASSWORD: 'pg', LOG_STORE_ROOT: '/elsewhere',
+  DJANGO_SETTINGS_MODULE: 'config.settings', POSTGRES_PASSWORD: 'pg',
   VARIC_BACKEND_PYTHON: '/venv/bin/python', VARIC_BACKEND: 'django', PYTHONPATH: '/somewhere/else',
   HTTP_PROXY: 'http://proxy', VARIC_INSTALL_SECRET: 'from-the-shell', VARIC_HOST_TOKEN: 'from-the-shell',
   VOICE_TOKEN: 'voice-from-the-shell',
@@ -61,14 +61,14 @@ function shown(win) {
 function fakeSupervisor() {
   return {
     server: Object.assign(new EventEmitter(), { status: 'up', logs: [] }),
-    runners: new Map(), added: [],
-    addRunner(id, spec) {
+    children: new Map(), added: [],
+    addChild(id, spec) {
       this.added.push({ id, spec });
       const child = Object.assign(new EventEmitter(), { proc: {}, status: 'up', spec });
-      this.runners.set(id, child);
+      this.children.set(id, child);
       return child;
     },
-    async removeRunner(id) { this.runners.delete(id); },
+    async removeChild(id) { this.children.delete(id); },
   };
 }
 

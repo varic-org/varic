@@ -1,10 +1,8 @@
 """The head of a commit message varic writes: the workspace's `commit_template`, rendered.
 
 The subject is implied and follows the head (`<head> <subject>`). '' renders `{ticket}:`, the
-workstream's ticket key — and with no key, no head: just the subject. Rendered HERE at
-claim and shipped as finished strings (`commit_prefix` on the claim), for the reason
-`_claimed_pr_title` is: the runner never learns a template language. Django-free at import,
-like `branch_naming`: the preview twins load it without a settings module.
+workstream's ticket key — and with no key, no head: just the subject. Django-free at import,
+like `branch_naming`.
 """
 
 import re
@@ -39,16 +37,3 @@ def render_head(template: str, title: str, issue: str = '') -> str:
     if not text.strip(':-| '):
         return ''
     return text[:HEAD_MAX_LEN].strip()
-
-
-def claim_prefixes(project, tickets) -> dict:
-    """`commit_prefix` on the claim: Varic ticket id → head, for each one that has a head.
-    Absent = the runner writes the subject alone."""
-    from . import api, issue_keys
-
-    template = issue_keys.naming(project).commit_template
-    heads = {
-        t.id: render_head(template, api._ticket_title(t), issue_keys.key_of(t.stream))
-        for t in tickets
-    }
-    return {tid: head for tid, head in heads.items() if head}

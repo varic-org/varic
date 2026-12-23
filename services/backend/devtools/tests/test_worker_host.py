@@ -1,7 +1,6 @@
 """The worker box exists: WorkerHost, its token, and the two endpoints it speaks.
 
-A box is one machine that may serve many repos. It is NOT a RunnerToken (one per
-project, by constraint). The properties asserted here are the ones that are expensive to get wrong later:
+A box is one machine that may serve many repos. The properties asserted here are the ones that are expensive to get wrong later:
 
   * the token IS the box — no X-varic-Host header, and an unauthenticated non-ASCII
     token must 401 rather than 500 (compare_digest raises TypeError on codepoints >127);
@@ -50,7 +49,7 @@ class TestWorkerHostAuth(TestCase):
         self.host.refresh_from_db()
         self.assertIsNotNone(self.host.last_seen_at, 'the poll left no liveness trace')
 
-        # Coarsened exactly like RunnerTokenAuth: a 5s poll loop must not write a row
+        # Coarsened: a 5s poll loop must not write a row
         # per request for a field nobody reads at that resolution.
         fresh = timezone.now() - timedelta(minutes=2)
         WorkerHost.objects.filter(pk=self.host.pk).update(last_seen_at=fresh)
@@ -100,9 +99,7 @@ class TestWorkerHostAuth(TestCase):
         self.assertEqual(r['Cache-Control'], 'no-store')
         ids = [row['project_id'] for row in r.json()['projects']]
         self.assertEqual(ids, [self.project.id], 'an excluded, deleted or unassigned project')
-        # No secret rides this response — the derived per-project RunnerToken is fetched
-        # out of band by the ticket work kind, and minting one here for every project in
-        # the deployment would be a write on a 60s poll.
+        # No secret rides this response.
         self.assertNotIn('runner_token', r.json()['projects'][0])
 
     def test_observed_writes_only_host_owned_columns(self):
@@ -122,7 +119,7 @@ class TestWorkerHostAuth(TestCase):
                 # them, whatever it sends.
                 'name': 'i-renamed-myself',
                 'enabled': False,
-                'work_kinds': ['tickets', 'setup', 'builds'],
+                'work_kinds': ['agents', 'setup', 'builds'],
                 'max_concurrent': 99,
             },
             content_type='application/json',

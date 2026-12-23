@@ -28,11 +28,12 @@ from .models import BoxInstallToken, HostWork, Project, WorkerHost, Workspace, W
 #: turns too: a cloud project's agents run on its box (`devtools/agents.py`).
 AUTO_KINDS = [
     HostWork.Kind.SETUP,
-    HostWork.Kind.TICKETS,
     HostWork.Kind.RULEBOOK_SCAN,
     HostWork.Kind.AGENTS,
 ]
 AUTO_MAX_CONCURRENT = 2
+
+ADMIN_ROLES = (WorkspaceMembership.Role.OWNER, WorkspaceMembership.Role.ADMIN)
 
 PREFIX_LEN = 12
 
@@ -281,8 +282,6 @@ def ctl_script(verb: str) -> str:
 
 
 def _issuer_admin(row: BoxInstallToken) -> bool:
-    from .runner_tokens import ADMIN_ROLES
-
     return WorkspaceMembership.objects.filter(
         workspace_id=row.workspace_id,
         user_id=row.created_by_id,
@@ -394,3 +393,16 @@ def remove_box(workspace, host: WorkerHost) -> None:
             workspace.save(update_fields=['default_box'])
         host.delete()
     repoint_default(workspace)
+
+
+def seat_lost(membership: WorkspaceMembership) -> int:
+    """`membership` is going, suspended or demoted: an install command that seat copied
+    enrolls nothing (`enroll` checks the issuer too). Returns the commands ended."""
+    if membership.status != WorkspaceMembership.Status.ACTIVE:
+        return 0
+    return BoxInstallToken.objects.filter(
+        workspace_id=membership.workspace_id,
+        created_by_id=membership.user_id,
+        used_at__isnull=True,
+        replaced_at__isnull=True,
+    ).update(replaced_at=timezone.now(), sealed=None)

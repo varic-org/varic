@@ -172,11 +172,6 @@ def create_project(request, data: ProjectCreate):
     full_name, repo_check = picked(workspace, repo_host, full_name) if full_name else ('', None)
     repo_path = local_box.repo_path_for(data)
     # THE HARNESS THE CALLER ASKED FOR, applied at create rather than accepted and ignored.
-    # `ProjectCreate` has carried `harness_id` all along and nothing ever read it, so a
-    # cloud project was always born with harness=NULL — and the claim-time fallback read
-    # NULL as `claude` (since retired). The effect was a project that demanded an
-    # ANTHROPIC key however the form was filled in: pick ChatGPT, paste a ChatGPT key, and
-    # the run gate still refused you for a missing Anthropic credential.
     #
     # Same visibility rule as PATCH: a builtin, or one of this user's own customs, never
     # somebody else's. Validated BEFORE the transaction so an unknown id is a 400 rather
@@ -256,7 +251,7 @@ def create_project(request, data: ProjectCreate):
     # inside the atomic block. Secrets are already persisted; validation only flags status,
     # it never rejects creation. Guarded so a validation error never propagates out of create.
     # Known M0 tradeoff: this adds up to ~20s of synchronous validation to the response;
-    # M1 moves it to a background task (see TODO.md runner auto-provisioning epic).
+    # M1 moves it to a background task.
     if identities or cred is not None:
         try:
             api._revalidate_credential(project)
@@ -358,8 +353,7 @@ def patch_project(request, project_id: int, data: ProjectPatch):
         project.save(update_fields=[*changed, 'updated_at'])
     # Codebase-rulebook M2: turning rulebook ON later creates the ProjectRulebook if
     # missing (pending) and fires the credential-gated scan trigger. Turning it OFF
-    # leaves rows intact — the runner injects nothing via _fetch_rulebook's empty path —
-    # so re-enabling restores prior rules. Never delete rules on toggle-off.
+    # leaves rows intact, so re-enabling restores prior rules. Never delete rules on toggle-off.
     if rulebook_turned_on:
         ProjectRulebook.objects.get_or_create(project=project, defaults={'scan_state': 'pending'})
         api._maybe_enqueue_rulebook_scan(project)

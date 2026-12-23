@@ -23,7 +23,6 @@ class BoxOut(Schema):
     observed_at: str | None = None
     agent_version: str = ''
     version_state: str = 'unknown'  # match | differs | incompatible | unknown (core.release.skew)
-    runner_version: str = ''
     isolation_ok: bool = False
     disk_free_gb: int = 0
     max_concurrent: int

@@ -13,7 +13,7 @@ from datetime import timedelta
 from django.db import transaction
 from ninja.errors import HttpError
 
-from .. import api, runner_tokens
+from .. import api, boxes
 from ..models import Workspace, WorkspaceInvite, WorkspaceMembership
 from ..schemas import (
     InviteBatchOut,
@@ -108,7 +108,7 @@ def remove_member(request, workspace_id: int, user_id: int):
     ):
         raise HttpError(409, 'Transfer ownership before removing the last owner.')
     with transaction.atomic():
-        runner_tokens.seat_lost(m)  # the runners are the team's; the copies this person read die
+        boxes.seat_lost(m)
         m.delete()
     return 200, None
 
@@ -369,7 +369,7 @@ def suspend_member(request, workspace_id: int, user_id: int):
     ):
         raise HttpError(409, 'The last owner cannot be suspended.')
     with transaction.atomic():
-        runner_tokens.seat_lost(m)
+        boxes.seat_lost(m)
         m.status = WorkspaceMembership.Status.SUSPENDED
         m.save(update_fields=['status', 'updated_at'])
     return api._membership_out(m)

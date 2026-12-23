@@ -1,11 +1,7 @@
 """Codex env/auth/failure helpers for the orchestrator's CodexRunner.
 
-MIRRORED from services/runner/runtime/codex.py (the source of truth) — the
-orchestrator and the runner are separate services that never import each other
-(the same reason model_catalog_gen is generated into each service instead of
-shared). Keep these four helpers byte-equivalent to their runtime_codex.py
-originals when either side changes; drift here means the runner and the
-orchestrator jail codex differently, which is a credential-isolation bug.
+How codex is jailed: which variables it inherits, where its auth file sits, and how its
+failures are named. A slip here is a credential-isolation bug.
 """
 
 import json

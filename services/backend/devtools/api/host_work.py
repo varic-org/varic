@@ -1,4 +1,4 @@
-"""H3–H7 — a box claims a unit of work, says it is alive, and reports what happened.
+"""H3–H9 — a box claims a unit of work, says it is alive, and reports what happened.
 
 `router` IS api.py's router, so these routes register on import; `api/__init__.py` imports
 the split modules last and that import order is the route-registration order.
@@ -11,8 +11,7 @@ module is the door, and its job is to be thin enough that nothing can hide in it
 repo's own rule is explicit — the credential blob is served out of band. H6 is that call:
 one unit, one project, `Cache-Control: no-store`, derived from the WORK ROW rather than
 from a parameter, so a box token is not a licence to read every project's key one id at a
-time. H7 is the same shape for the one secret a ticket runner needs: its project's
-`RunnerToken`, for a unit the box HOLDS. H9 is the rulebook scan a held unit runs.
+time. H9 is the rulebook scan a held unit runs.
 """
 
 from django.http import HttpResponse
@@ -21,11 +20,10 @@ from ninja import Body
 from agents_core.rules import varic_name
 from agents_core.varic_tools import read_input
 
-from .. import api, execution, host_demand, host_work, host_work_kinds, setup_inbox
-from ..models import HostWork, ProjectSetupRecipe, RunnerToken
+from .. import api, execution, host_work, host_work_kinds, setup_inbox
+from ..models import HostWork, ProjectSetupRecipe
 from ..schemas import (
     HostCredentialOut,
-    HostRunnerTokenOut,
     NextWorkOut,
     WorkProgressIn,
     WorkProgressOut,
@@ -74,14 +72,13 @@ def _owned(work) -> bool:
 
 
 @router.get('/host/next-work/', response={200: NextWorkOut, 204: None}, auth=WorkerHostAuth())
-def next_work(request, kinds: str = 'setup', protocol: int = 1, caps: str = ''):
-    """Claim the oldest queued unit this box may serve -- or, for a protocol-2 box, a ticket
-    or scan unit derived from its projects' state. 204 = nothing to do, and that is a
+def next_work(request, kinds: str = 'setup', caps: str = ''):
+    """Claim the oldest queued unit this box may serve. 204 = nothing to do, and that is a
     perfectly ordinary answer on a 5-second poll. `caps`: what the box agent can do beyond
     its protocol (`projectless`: work with no project, `project_id` null)."""
     wanted = [k.strip() for k in kinds.split(',') if k.strip()]
     said = [c.strip() for c in caps.split(',') if c.strip()]
-    work = host_work.claim(request.auth, wanted, protocol=protocol, caps=said)
+    work = host_work.claim(request.auth, wanted, caps=said)
     if work is None or not _owned(work):
         return 204, None
     project = work.project
@@ -96,9 +93,6 @@ def next_work(request, kinds: str = 'setup', protocol: int = 1, caps: str = ''):
         image=work.image,
         lease_seconds=host_work.LEASE_S,
         host_protocol=HOST_PROTOCOL_VERSION,
-        lanes=host_demand.lanes_for(work.kind),
-        exit_when_idle=work.kind in host_demand.LANES,
-        max_concurrency=host_demand.MAX_CONCURRENCY,
         note=str((work.params or {}).get('note') or ''),
         approve=[str(a) for a in (work.params or {}).get('approve') or []],
         echo=bool((work.params or {}).get('echo')),
@@ -166,7 +160,7 @@ def _here(host, project, *, secret: bool) -> dict:
             # processes on one machine.
             out['endpoint'] = setup_models.endpoint_for(project, with_address=True)
         elif chosen['provider'] == 'openai' and agents_chatgpt.spends(project):
-            # The ChatGPT sign-in, and not the OpenAI key beside it (`runner_host`).
+            # The ChatGPT sign-in, and not the OpenAI key beside it .
             out['codex_auth'] = agents_chatgpt.fresh(project)
         else:
             # The project's own key for the provider that writes its code, and no other:
@@ -238,30 +232,6 @@ def work_credential(request, work_id: int, response: HttpResponse):
         github_repo=project.github_repo or '',
         default_branch=_branch(project),
         app_env=user_app_env(project),
-    )
-
-
-@router.get(
-    '/host/work/{work_id}/runner-token/', response=HostRunnerTokenOut, auth=WorkerHostAuth()
-)
-def work_runner_token(request, work_id: int, response: HttpResponse):
-    """H7: the project's runner token, for ONE held ticket unit, never cached.
-
-    Derived from the work row like H6, so a box token is not a way to collect every project's
-    runner token one id at a time. A setup unit gets 409: it never runs the runner.
-    """
-    from ninja.errors import HttpError
-
-    work = _held_or_409(request, work_id)
-    if work.kind not in host_demand.LANES:
-        raise HttpError(409, 'This unit of work does not run a runner.')
-    from ..credresolve.facade import commit_author
-
-    response['Cache-Control'] = 'no-store'
-    token, _ = RunnerToken.objects.get_or_create(project=work.project)
-    name, email = commit_author(work.project)
-    return HostRunnerTokenOut(
-        project_id=work.project_id, runner_token=token.token, git_name=name, git_email=email
     )
 
 

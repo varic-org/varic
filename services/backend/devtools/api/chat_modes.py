@@ -8,9 +8,8 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 from ninja.errors import HttpError
 
 # ── Harnesses (user-configurable model bundles) ────────────────────────────────
-# Replaces the fixed intelligence_level tiers. Built-ins (fast/balanced/quality)
-# are seeded by migration 0073 and read-only; customs belong to the request user.
-# The runner receives the RESOLVED harness dict on the claim (see _harness_config).
+# Built-ins (fast/balanced/quality) are seeded by migration 0073 and read-only; customs
+# belong to the request user. Readers take the RESOLVED harness dict (see _harness_config).
 # The only model ids a harness may reference. Loaded from the GENERATED catalog
 # module (source of truth: services/model_catalog.json — Slice 3);
 # the old hand-maintained lockstep with the

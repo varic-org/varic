@@ -422,9 +422,9 @@ test('nothing connected but the gateway: the picker opens on it, it does not ask
   assert.equal(trigger(h.tree).props['aria-label'], 'Model: Choose a model')
 })
 
-test('a role on a ticket run offers the gateway: the ticket-run roster names it', async () => {
-  const { TICKET_RUN_RUNTIMES } = await loadTs('../src/components/runnableRuntimes.ts')
-  const h = picker({ runnableRuntimes: TICKET_RUN_RUNTIMES })
+test('a harness role offers the gateway: the harness roster names it', async () => {
+  const { HARNESS_RUNTIMES } = await loadTs('../src/components/runnableRuntimes.ts')
+  const h = picker({ runnableRuntimes: HARNESS_RUNTIMES })
   await open(h)
   assert.equal(text(gwRow(h.tree)).replace('›', ''), NAME)
   gwRow(h.tree).props.onHover(); h.flush()

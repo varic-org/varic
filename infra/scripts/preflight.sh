@@ -17,13 +17,13 @@
 #                                        (`gap_accepted:` in the shard) pass; NEW gaps block.
 #   - API surface                        STATIC, over /api/devtools AND /api/agent/workflow:
 #                                        every path the frontend calls exists on the backend,
-#                                        and so does every runner endpoint docs/CONTRACT.md
+#                                        and so does every worker endpoint docs/CONTRACT.md
 #                                        names. Catches the endpoint nobody served — invisible
 #                                        to lint/typecheck/build. Response SHAPE is not
 #                                        compared here.
 #   - live database engines          the integrations executor against a real Postgres /
 #                                        MySQL (test_gate.py skips these two by name)
-#   - runtime seam batch                 runner + llm_core runtime modules in ONE process
+#   - runtime seam batch                 llm_core runtime modules in ONE process
 #                                        (catches the two-import-spellings defect)
 #   - desktop-profile backend e2e        the Django backend as the app starts it (SQLite, no
 #                                        Postgres/Redis/celery): classic run, kill -9, upgrade
@@ -31,10 +31,10 @@
 #                                        (needs playwright + chromium + a built
 #                                        apps/frontend/dist; missing deps go RED)
 #   - desktop suite + backend smoke      the shell's own tests, then the shell starting its
-#                                        backend and its runner without Electron
+#                                        backend and its worker without Electron
 #
 # ── UNIT SUITES LIVE IN test_gate.py, NOT HERE ─────────────────────────────
-# infra/scripts/test_gate.py DISCOVERS every hermetic suite (runner, llm_core, the *_core
+# infra/scripts/test_gate.py DISCOVERS every hermetic suite (llm_core, the *_core
 # packages, infra/scripts/tests, the Django apps on Postgres and SQLite) and holds the
 # failing set against infra/scripts/known_failures.txt. It is the `tests` CI job, and the
 # release gate runs it beside this file. A hermetic unit module named here would only run
@@ -114,7 +114,7 @@ export PYTHONWARNINGS="ignore::ResourceWarning"
 # credentials by design, so it opts into the dev ambient path explicitly.
 #
 # The refusal itself is proven by targeted unit tests that UNSET this
-# (runner/tests/test_claude_auth.py::NoCredentialIsARefusalTest), so opting in here keeps
+# (llm_core/harnesses/claude/tests/test_completion_auth.py), so opting in here keeps
 # the gate runnable without weakening the thing it is guarding.
 export VARIC_ALLOW_AMBIENT_AUTH=1
 
@@ -136,8 +136,8 @@ run "requirement registry audit (strict, ratcheted)"  "$PY" infra/scripts/gate_a
 # `apps/frontend` is compiled once and served by the one backend on both profiles, so a path
 # the UI calls and nothing serves ships a button that 404s with CI green, because
 # lint/typecheck/build cannot see a runtime 404. Static and sub-second. Covers /api/devtools +
-# /api/agent/workflow, and the runner endpoints docs/CONTRACT.md names.
-run "API surface: every path the UI and the runner call exists on the backend"  "$PY" infra/scripts/check_api_parity.py
+# /api/agent/workflow, and the worker endpoints docs/CONTRACT.md names.
+run "API surface: every path the UI and the worker call exists on the backend"  "$PY" infra/scripts/check_api_parity.py
 
 # services/agents_core is not a test_gate.py suite, so this line is its only gate.
 run "only ready sandboxed agents see the browser tool" "$PY" -m unittest \
@@ -168,18 +168,9 @@ fi
 # package per process; here they run as ONE batch on purpose: split into separate
 # processes they hid a real defect where the two import spellings produced two adapter
 # registries.
-# runner.test_runtime_dispatch was 930 lines and is now topic modules (route / outcome /
-# refusal) over a leaf harness. All are listed because this batch names its modules rather
-# than discovering them: a sibling left out stops being gated while the step stays green.
-# test_codex_routing and test_codex_runner were over the ceiling too and are now topic
-# FAMILIES; the same rule applies, so every sibling is enumerated — a line naming a module
-# that no longer exists keeps passing and stops checking.
+# This batch names its modules rather than discovering them: a sibling left out stops being
+# gated while the step stays green, so every member of a topic family is enumerated.
 run "runtime seam + adapters + dispatch"  "$PY" -m unittest \
-  runner.tests.test_runtime runner.tests.test_runtime_codex \
-  runner.tests.test_runtime_pi runner.tests.test_runtime_pi_spawn runner.tests.test_runtime_pi_hosted \
-  runner.tests.test_runtime_dispatch_route runner.tests.test_runtime_dispatch_outcome \
-  runner.tests.test_runtime_dispatch_refusal \
-  runner.tests.test_claude_auth \
   llm_core.runtime.tests.test_tape llm_core.runtime.tests.test_tape_completion \
   llm_core.harnesses.codex.tests.test_codex_runner_contract \
   llm_core.harnesses.codex.tests.test_codex_runner_spawn \
@@ -195,8 +186,8 @@ run "real-stack any-model e2e (ChatGPT, Gemini, own server on both wires)"  "$PY
 # started as the app starts it (`gunicorn -c config/gunicorn_desktop.py`, SQLite, no
 # Postgres/Redis/celery). A local project created from a folder, a stored subscription token,
 # the rulebook learned from that folder on a feature branch with uncommitted work (nothing under
-# it changes; a runner killed mid-scan is queued again) with the real runner and the stub
-# worker -- with the ambient-login escape UNSET, so the stored token is what ran it -- then
+# it changes; a box agent killed mid-scan has it queued again) with the real worker and the stub
+# model -- with the ambient-login escape UNSET, so the stored token is what ran it -- then
 # SIGTERM and gone inside 5 seconds.
 run "desktop-profile backend e2e (local project, rulebook from the folder, stored subscription token, clean quit)"  \
   env -u VARIC_ALLOW_AMBIENT_AUTH "$PY" "$ROOT/infra/scripts/e2e_desktop_backend.py"
@@ -351,7 +342,7 @@ if command -v node >/dev/null 2>&1; then
   # the shell's secret sealing, IPC surface and git-repo handling were unguarded here
   # even though preflight is what release.sh and CI both run. Cheap (~7s) and it is
   # the only gate those files have.
-  run "desktop suite (runner env parity, the backend adapter, IPC surface)" \
+  run "desktop suite (the backend adapter, IPC surface)" \
     bash -c "cd '$ROOT/apps/desktop' && npm test"
   # THE FRONTEND HAS AN npm SUITE TOO, and nothing ran it. `apps/frontend/test/` holds the
   # chat trace's pairing/settling logic — out-of-order tool results paired by hint rather
@@ -363,10 +354,10 @@ if command -v node >/dev/null 2>&1; then
   run "frontend suite (chat trace pairing + settling, R138)" \
     bash -c "cd '$ROOT/apps/frontend' && npm test"
   # G10. The app's backend as the shell starts it, without Electron: the real adapter, the real
-  # supervisor, the real backend and runner, and everything it started
+  # supervisor, the real backend and worker, and everything it started
   # gone afterwards. The packaged import layout is `backend_packaged.test.js` in the desktop
   # suite above.
-  run "the desktop shell starts its backend and its runner (smoke, no Electron)" \
+  run "the desktop shell starts its backend and its worker (smoke, no Electron)" \
     env VARIC_BACKEND_PYTHON="${BACKEND_PY:-$PY}" node "$ROOT/apps/desktop/scripts/smoke_backend.js"
   # apps/extension is a STANDALONE package with its own lockfile, so its deps are only
   # present after `npm ci --prefix apps/extension` (README first-time setup). Skipped

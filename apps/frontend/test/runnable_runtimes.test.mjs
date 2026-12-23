@@ -2,21 +2,9 @@
  * WHICH DIALECTS RUN — asserted against the servers that decide it, not against a
  * comment claiming the copies were kept in step.
  *
- * There were four hand-maintained answers to one question. Two of them were already
- * wrong when this was written:
- *
- *   - `harnessDefs.ts` carried the ticket-run roster under a comment saying Gemini
- *     rows "stay visible but disabled — the API rejects them" while the array on the
- *     very next line enabled them. The sentence had outlived its value.
- *   - `WorkflowsTab/Inspector.tsx` carried `isLocal ? ['claude', 'codex'] : ['claude']`,
- *     which went stale when `workflow_models._RUNNABLE_DIALECTS` gained Gemini's dialect.
- *     A Google project is SEEDED with a Gemini model in every agent node
- *     (`workflow_store_seed.seed_agent_model`), and the inspector then drew that row
- *     disabled — refusing the configuration it had just written.
- *
  * Every roster the frontend states that a server module owns is read back out of it.
  * Chat's and the workflow agent step's are SERVED (`GET /harnesses/` `chat_runtimes`,
- * `agent_runtimes`); the ticket-run roster has no endpoint, so a pin is the honest mechanism.
+ * `agent_runtimes`); the harness roster has no endpoint, so a pin is the honest mechanism.
  * A gateway is named in a roster by its own id, the catalog's (`namespaces`).
  *
  *     cd apps/frontend && npm test
@@ -68,7 +56,7 @@ const set = xs => new Set(xs)
 
 /** Every roster the frontend states, and the server constant that owns it. */
 const PINS = [
-  ['ticketRun', 'services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES'],
+  ['harness', 'services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES'],
 ]
 
 /** The rosters the server SERVES (`chat_runtimes`, pinned by `chat_plane_roster.test.mjs`;
@@ -105,13 +93,13 @@ test('the selectors hand back the plane the caller asked for', () => {
   assert.deepEqual(ui.chatRuntimes(['claude']), ['claude'])
   assert.deepEqual(ui.workflowAgentRuntimes(undefined), ui.ROSTERS.workflowAgentUnserved)
   assert.deepEqual(ui.workflowAgentRuntimes(['claude', NAMESPACES[0]]), ['claude', NAMESPACES[0]], 'the server’s answer, as served')
-  assert.deepEqual(ui.TICKET_RUN_RUNTIMES, ui.ROSTERS.ticketRun)
+  assert.deepEqual(ui.HARNESS_RUNTIMES, ui.ROSTERS.harness)
 })
 
-test('a ticket run serves every gateway; a surface the server has not answered for serves none', () => {
+test('a harness slot serves every gateway; a surface the server has not answered for serves none', () => {
   assert.ok(NAMESPACES.length > 0)
   for (const ns of NAMESPACES) {
-    assert.ok(ui.TICKET_RUN_RUNTIMES.includes(ns), ns)
+    assert.ok(ui.HARNESS_RUNTIMES.includes(ns), ns)
     for (const key of EVERY_RUNTIME) assert.ok(!ui.ROSTERS[key].includes(ns), `${key} ${ns}`)
   }
 })

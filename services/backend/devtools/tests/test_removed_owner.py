@@ -1,8 +1,7 @@
 """An owner removed from the workspace keeps the project row and nothing of the workspace: its
 team key is neither shown nor spent, its agents are neither listed, deleted nor detached, and
-its boxes are not chosen, and its routes (repository, gate approve, cancel) 404. The
-project's runner is the team's, not the person's: removal keeps its token row but rotates it, so
-the copy the person could read stops (R619). A project delete that fails keeps the project's agents.
+its boxes are not chosen, and its routes (repository, gate approve, cancel) 404. A project
+delete that fails keeps the project's agents.
 
     infra/scripts/backend_tests.sh devtools.tests.test_removed_owner
 """
@@ -17,7 +16,7 @@ from credentials_core import vendor_keys
 
 from .. import box_move, boxes
 from ..factories import mkproject, workspace_for
-from ..models import Agent, Project, RunnerToken, WorkspaceCredential, WorkspaceMembership
+from ..models import Agent, Project, WorkspaceCredential, WorkspaceMembership
 
 AB = '/api/agent/workflow'
 
@@ -116,38 +115,11 @@ class RemovedOwnerTest(_Removed):
         run.refresh_from_db()
         self.assertEqual(run.status, WorkflowRun.Status.AWAITING_APPROVAL)
 
-    def test_the_runner_token_still_authenticates(self):
-        token = RunnerToken.objects.create(project=self.project)
-        r = self.client.get(
-            '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
-        )
-        self.assertNotEqual(r.status_code, 401, r.content)  # the seat went by hand, not removal
-
-
-class RemoveMemberTest(_Removed):
-    def test_removal_keeps_the_projects_runner_tokens_and_rotates_theirs(self):
-        mine = RunnerToken.objects.create(project=self.project)
-        kept = RunnerToken.objects.create(
-            project=mkproject(name='Q', owner=self.admin, workspace=self.ws)
-        )
-        self.client.force_login(self.admin)
-        r = self.client.delete(f'/api/devtools/workspaces/{self.ws.id}/members/{self.alice.id}/')
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertNotEqual(RunnerToken.objects.get(pk=mine.pk).token, mine.token)
-        self.assertEqual(RunnerToken.objects.get(pk=kept.pk).token, kept.token)
-
 
 class ActiveOwnerTest(_Removed):
     def test_an_active_owner_still_reads_the_credentials(self):
         self.assertEqual(self.client.get(f'{self.url}credentials/').status_code, 200)
         self.assertEqual(self.client.get(f'{self.url}endpoint/').status_code, 200)
-
-    def test_an_active_owners_runner_token_authenticates(self):
-        token = RunnerToken.objects.create(project=self.project)
-        r = self.client.get(
-            '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
-        )
-        self.assertNotEqual(r.status_code, 401, r.content)
 
     def test_a_failed_delete_keeps_the_agents(self):
         with mock.patch.object(box_move, 'purge_everywhere', side_effect=RuntimeError('db')):

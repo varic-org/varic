@@ -1,7 +1,7 @@
 """A single, uniform trace of one extension build's journey — for WATCHING it work.
 
 WHY THIS EXISTS AND WHY IT IS NOT logger.info EVERYWHERE. The extension pipeline
-crosses four processes (browser -> django -> celery -> runner) and each already logs
+crosses four processes (browser -> django -> celery -> box worker) and each already logs
 in its own idiom, so following ONE build meant reading four log shapes and joining
 them by eye. These emit one greppable line per hop, in a fixed order, always naming
 the build:

@@ -24,7 +24,7 @@ def known(project) -> str:
 
 def of(project) -> str:
     """The branch a project's work runs on: learned or chosen, else GitHub's default learned
-    now (one call, then stored); '' when nobody can say -- the box or runner then takes the
+    now (one call, then stored); '' when nobody can say -- the box then takes the
     remote's own HEAD. Never the column's 'main' placeholder."""
     return known(project) or learn(project)
 

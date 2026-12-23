@@ -1,8 +1,8 @@
 """Slice 3 (QM_SLICE_3_CATALOG.md): the lockstep, and the values it freezes.
 
-`services/model_catalog.json` is the single source; three generated copies are
+`services/model_catalog.json` is the single source; two generated copies are
 written from it. This module is the gate that says so: `gen_model_catalog.py
---check` runs for real (the lockstep is ENFORCED, not hoped), all three copies are
+--check` runs for real (the lockstep is ENFORCED, not hoped), both copies are
 compared row for row, and the ids/names/order stored harnesses reference are
 pinned as literals so a drift is a red test rather than an unresolvable harness.
 The per-row invariants `--check` also enforces — every laddered row declares a
@@ -19,7 +19,7 @@ import subprocess
 import sys
 import unittest
 
-from model_catalog_harness import ROOT, SERVICES, _load_backend_gen
+from model_catalog_harness import ROOT, _load_backend_gen
 
 from llm_core.catalog import model_catalog_gen as gen
 
@@ -40,11 +40,6 @@ class LockstepTest(unittest.TestCase):
     def test_all_sides_carry_identical_rows(self):
         backend = _load_backend_gen()
         self.assertEqual(backend.MODEL_CATALOG, gen.MODEL_CATALOG)
-        runner_path = os.path.join(SERVICES, 'runner', 'model_catalog_gen.py')
-        spec = importlib.util.spec_from_file_location('runner_model_catalog_gen', runner_path)
-        runner_mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner_mod)
-        self.assertEqual(runner_mod.MODEL_CATALOG, gen.MODEL_CATALOG)
 
 
 class NamespaceTest(unittest.TestCase):

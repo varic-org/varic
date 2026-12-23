@@ -27,7 +27,7 @@ ETC="$R/etc/varic"
 STATE="$ETC/migrated-from"
 GET="${VARIC_GET_URL:-https://get.varic.ai}"
 # Every named volume docker-compose.prod.yml declares, minus renderer_sock (a tmpfs).
-VOLS=(postgres_data static_volume job_logs extension_assets chat_attachments)
+VOLS=(postgres_data static_volume extension_assets chat_attachments)
 
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!! %s\033[0m\n' "$*" >&2; }

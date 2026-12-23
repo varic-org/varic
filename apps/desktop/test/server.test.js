@@ -368,8 +368,8 @@ test('the version: the server\'s own, none when it names none, offline when it c
     assert.equal(opts.redirect, 'error');
     return new Response(JSON.stringify(body), { status });
   };
-  const none = { version: null, min_app_version: null, api_contract: null, shell_contract: null, runner_contract: null };
-  const full = { version: '1.5.2', min_app_version: '1.4.0', api_contract: 7, shell_contract: 21, runner_contract: 3 };
+  const none = { version: null, min_app_version: null, api_contract: null, shell_contract: null };
+  const full = { version: '1.5.2', min_app_version: '1.4.0', api_contract: 7, shell_contract: 21 };
   assert.deepEqual(await server.version('https://v1.example', answer(200, { ...full, extra: 'dropped' })), full);
   // Remembered whole for the launch: the chip mounts per page, and the version checks reuse it.
   assert.deepEqual(await server.version('https://v1.example', async () => { throw new Error('not asked'); }), full);
@@ -377,7 +377,7 @@ test('the version: the server\'s own, none when it names none, offline when it c
   assert.deepEqual(await server.version('https://v3.example', answer(200, { version: '<script>' })), none);
   // Each field checked on its own: a malformed one is null, the rest stand.
   assert.deepEqual(
-    await server.version('https://v7.example', answer(200, { version: '2.0.0', min_app_version: 'x y', api_contract: -1, shell_contract: '21', runner_contract: 1.5 })),
+    await server.version('https://v7.example', answer(200, { version: '2.0.0', min_app_version: 'x y', api_contract: -1, shell_contract: '21' })),
     { ...none, version: '2.0.0' },
   );
   assert.deepEqual(await server.version('https://v8.example', answer(200, [1, 2])), none);
@@ -390,7 +390,7 @@ test('the version: the server\'s own, none when it names none, offline when it c
 
 // A server that streams forever (or says it will send a lot) is cut off, never buffered whole.
 test('the version: a body over 16 KB is not read, and one that never ends is cut off', async () => {
-  const none = { version: null, min_app_version: null, api_contract: null, shell_contract: null, runner_contract: null };
+  const none = { version: null, min_app_version: null, api_contract: null, shell_contract: null };
   let pulled = 0;
   let cancelled = false;
   const endless = new ReadableStream({

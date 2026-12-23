@@ -1,5 +1,5 @@
 // Plain-text, terminal-like log file for the desktop app. Captures everything the
-// debug panel sees (server/runner stdout+stderr + main.js diagnostics) so a
+// debug panel sees (server/worker stdout+stderr + main.js diagnostics) so a
 // crash is visible after the fact. Size-based ring (active + 2 rolled, ≈15MB:
 // KEEP×MAX_BYTES plus at most one oversized in-flight line) + a 7-day age prune on
 // init. Append-only, synchronous, never throws —

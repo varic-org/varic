@@ -48,7 +48,7 @@ class CredentialStatusOut(Schema):
     # The project's own server, as a credential: stored, and every model its AI names there
     # passed Test server. No deployment key ever stands in for a project's own (R577).
     endpoint_ready: bool = False
-    # The providers the project's resolved AI runs on (the run gate's own set; `endpoint` is
+    # The providers the project's resolved AI runs on (the credential gate's own set; `endpoint` is
     # its own server). Empty: no AI selected. The room bar draws one chip per entry.
     harness_providers: list[str] = []
     # What the last run on this computer said about that token: when it worked, or the
@@ -78,33 +78,6 @@ class ModelAccessOptionsOut(Schema):
 
     subscription_available: bool
     subscription_unavailable_reason: str = ''
-
-
-class RunnerCredentialsOut(Schema):
-    github_token: str | None = None
-    anthropic_key: str | None = None
-    # Every provider key, {provider: key}, INCLUDING anthropic — the shape the
-    # runner picks a per-stage credential from, so a mixed harness (codezilla on
-    # Claude, bughunter on GPT) resolves without a per-vendor field here.
-    # `anthropic_key` above stays for older runners; both carry the same value.
-    provider_keys: dict = {}
-    github_repo: str = ''
-    # '' when nobody could learn it: the runner takes its clone's `origin/HEAD`.
-    default_branch: str = ''
-    # v2: auth_mode is the project's stored `model_access`; oauth_token is its Claude
-    # subscription token when that is 'subscription' and one is stored, else None.
-    auth_mode: str = 'api_key'
-    oauth_token: str | None = None
-    # A runner a box supervises: the keys above are job tokens good only at Varic's /llm/
-    # proxy, and these are the {vendor: base URL} its CLIs point at. Empty everywhere else.
-    llm_base_urls: dict = {}
-    # The project's own server for a model on it (`runner_endpoint.for_runner`): `base_url`
-    # (pi's base on `wire`), `token`, `wire`, `windows` {model: tokens}. Under a box, Varic's
-    # relay and a job token. {} when the AI names no model on a server.
-    endpoint: dict = {}
-    # A project on this computer signed in with ChatGPT: codex's whole `auth.json`, which its
-    # OpenAI models spend in place of the key (then absent from `provider_keys`). '' elsewhere.
-    codex_auth: str = ''
 
 
 class AppEnvStatusOut(Schema):

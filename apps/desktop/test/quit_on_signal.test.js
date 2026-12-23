@@ -1,5 +1,5 @@
 // SIGTERM to the app stops its children the way Cmd+Q does (e2e 2026-09-28: `kill <electron>`
-// left the server and runner reparented to PID 1, still listening).
+// left the server and its children reparented to PID 1, still listening).
 //
 // A real parent process holding a real Supervisor over a real child; the test signals the
 // PARENT and asserts the CHILD is gone.

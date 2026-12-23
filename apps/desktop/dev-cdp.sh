@@ -299,9 +299,6 @@ fi
 
 # ── What the app reads ───────────────────────────────────────────────────────────────
 export VARIC_BACKEND_PYTHON="$PY"
-# The runners (services/runner) need only what this venv already has. An explicit
-# VARIC_PYTHON still wins.
-export VARIC_PYTHON="${VARIC_PYTHON:-$PY}"
 
 echo "    data:   <Electron userData>${VARIC_DEV_DATA_SUFFIX:--dev}-backend"
 echo "==> Launching varic (VARIC_BACKEND_PYTHON=$VARIC_BACKEND_PYTHON, lane=$VARIC_ENV)"

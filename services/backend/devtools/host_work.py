@@ -224,14 +224,12 @@ AGENT_SLOTS = 4
 UNSLOTTED = (HostWork.Kind.AGENTS, HostWork.Kind.CHECK, HostWork.Kind.RULEBOOK_SCAN)
 
 
-def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
+def claim(host: WorkerHost, kinds, caps=()):
     """The oldest queued unit this box may serve, moved to RUNNING. None means nothing to do.
 
     Everything that could let a box take more than it should -- the enabled check, the disk
     floor, the in-flight count -- happens INSIDE the advisory lock with the transition, so a
-    second poller cannot read a stale count between the check and the write. With nothing
-    queued, a protocol-2 box may be handed a ticket unit derived from its projects' own
-    state (`host_demand`). Work with no project goes only to a box whose agent says it
+    second poller cannot read a stale count between the check and the write. Work with no project goes only to a box whose agent says it
     runs it (`caps`): an older agent reads the project of everything it claims.
     """
     mine = set(host.work_kinds or []) | (set() if host.this_computer else HOUSEKEEPING)
@@ -322,9 +320,7 @@ def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
 
                 rulebook_scan.claimed(work)
             return work
-        from . import host_demand
-
-        return host_demand.derive(host, wanted, protocol)
+        return None
 
 
 # -- the run ---------------------------------------------------------------------------

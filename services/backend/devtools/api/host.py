@@ -1,9 +1,6 @@
 """The worker-box surface: a box says what it measured, and asks what it may serve.
 
-A SECOND CLIENT CLASS, and the namespace says so. `/host/*` is not `/runner/*` because a
-box is not a runner process: mixing them invites the next person to hand a box a
-`RunnerToken` "since it's already there", and that token is one project's secret by
-construction. `docs/CONTRACT.md` §"The worker-box surface" is the freeze.
+`docs/CONTRACT.md` §"The worker-box surface" is the freeze.
 
 `router` IS api.py's router, so these routes register on import; `api/__init__.py` imports
 the split modules last, and that import order is the route-registration order.
@@ -14,6 +11,7 @@ so the two halves of "what is a box" cannot drift apart.
 """
 
 import secrets
+from datetime import timedelta
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -45,18 +43,12 @@ from .members import _workspace_member_or_403
 
 router = api.router
 
-# The box↔control-plane protocol version, carried on every host response.
-#
-# DELIBERATELY NOT SPELLED `CONTRACT_VERSION`. This repo already has two counters with
-# that name (the cloud runner surface at 3, the desktop shell trio at 18) and conflating
-# them is worse than a stale number; the way a third becomes a fourth kind of confusion is
-# by sharing the name. NEITHER existing counter moves for this surface: no runner-facing
-# endpoint and no desktop shape changes.
-#
-# 2: a box may claim ticket and scan units as supervised runner processes (`host_demand`),
-# fetch the project's runner token for one (H7), and report how the process exited. A v1
-# agent never sends `protocol=2`, so it is never handed a process unit.
+# The box↔control-plane protocol version, carried on every host response. Its own counter:
+# the desktop shell's contract version is a different thing.
 HOST_PROTOCOL_VERSION = 2
+
+# A server's `last_seen_at` is a write on the poll path, so it is coarsened to this.
+_SEEN_GRANULARITY = timedelta(minutes=5)
 
 # How often a box should come back. Sent on every H1 so the cadence is the control
 # plane's decision and not a constant compiled into an installed agent.
@@ -67,8 +59,7 @@ OBSERVED_INTERVAL_S = 60
 class WorkerHostAuth(HttpBearer):
     """Box-level auth. Resolves to a HOST, never to a project.
 
-    No `X-varic-Host` header: the token IS the box. Two DISJOINT secret spaces — a
-    RunnerToken does not open this door, and this token does not open `/runner/*`.
+    No `X-varic-Host` header: the token IS the box.
 
     It lives here rather than beside the other auth classes for one measured reason:
     `api/__init__.py` is at 474 of the 500-line hard wall (`services/backend` has zero
@@ -93,7 +84,7 @@ class WorkerHostAuth(HttpBearer):
         if host is None:
             return None
         now = timezone.now()
-        # Coarsened exactly like RunnerTokenAuth: a 5s poll must not write a row per
+        # Coarsened: a 5s poll must not write a row per
         # request for a field nobody reads at that resolution.
         if host.last_seen_at is None or host.last_seen_at < now - _seen_every(host):
             WorkerHost.objects.filter(pk=host.pk).update(last_seen_at=now)
@@ -107,11 +98,11 @@ class WorkerHostAuth(HttpBearer):
 
 
 def _seen_every(host):
-    """How often a box's stamp is rewritten: minutes for a server, and the local runner's
-    ten seconds for the agent on this computer, whose liveness a setup press reads."""
-    from ..local_box import RUNNER_SEEN_EVERY
+    """How often a box's stamp is rewritten: minutes for a server, ten seconds for the agent
+    on this computer, whose liveness a setup press reads."""
+    from ..local_box import AGENT_SEEN_EVERY
 
-    return RUNNER_SEEN_EVERY if host.this_computer else api._RUNNER_SEEN_GRANULARITY
+    return AGENT_SEEN_EVERY if host.this_computer else _SEEN_GRANULARITY
 
 
 class InFlightHostAuth(WorkerHostAuth):
@@ -145,7 +136,7 @@ def _public(raw) -> str | None:
 
 def _healthy(host: WorkerHost, payload: HostObservedIn) -> bool:
     """A check-in that may move its workspace off the fleet: a probe that ran and passed, from an
-    agent that can run tickets, on an enabled box that belongs to a workspace."""
+    agent that takes work, on an enabled box that belongs to a workspace."""
     return bool(
         settings.VARIC_BOX_EXECUTION
         # "This computer" checks in too, and is not a server: it never moves a workspace.
@@ -175,7 +166,7 @@ def host_observed(request, payload: HostObservedIn):
     # What a box measured is free text of whatever length its tools print (`docker --version`
     # from a distro package is 52 characters). Cut to the column: an over-long one was a 500
     # on every report, so the box never recorded a probe and never took its workspace's work.
-    for name in ('agent_version', 'runner_version', 'container_runtime', 'runtime_version'):
+    for name in ('agent_version', 'container_runtime', 'runtime_version'):
         width = WorkerHost._meta.get_field(name).max_length
         setattr(host, name, getattr(payload, name)[:width])
     host.disk_free_gb = payload.disk_free_gb
@@ -214,10 +205,7 @@ def host_observed(request, payload: HostObservedIn):
 def host_assignments(request, response: HttpResponse):
     """Which projects this box may serve: the ones assigned to it, minus explicit exclusions.
 
-    NO SECRET RIDES THIS RESPONSE. The per-project `RunnerToken` a ticket unit needs is
-    fetched out of band, per unit, from `/runner/credentials/` — minting one here for
-    every project in the deployment would put a write and a new secret on a 60s poll for
-    boxes that do no ticket work at all.
+    NO SECRET RIDES THIS RESPONSE: a unit's credential is fetched out of band, per unit.
     """
     host: WorkerHost = request.auth
     response['Cache-Control'] = 'no-store'

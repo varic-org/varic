@@ -2,17 +2,17 @@
 person; `{ticket}` puts it in the branch and pull request title in place of the unique id; the
 pull request body says it implements it; naming is set once per workspace.
 
-The renderer rules are pinned in `runner/tests/test_branch_naming_twins.py`; this file pins
-the product behaviour through the API a person and a runner actually use.
+This file pins the product behaviour through the API a person actually uses.
 """
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import TestCase, tag
 
+from .. import issue_key_rule
 from ..factories import mkproject
 from ..harness.no_chat import without_chat
-from ..models import DevToolsTicket, IssueLink, RunnerToken, RunSession
+from ..models import IssueLink, RunSession
 
 TEMPLATE = '{type}/{ticket}-{slug}'
 
@@ -163,20 +163,9 @@ class IssueKeyTests(TestCase):
         out = self._issue(stream['id']).json()
         self.assertEqual(out['base_branch'], stream['base_branch'])
         self.assertFalse(out['issue']['in_branch'])
-        DevToolsTicket.objects.create(
-            id='LF-001', agent='a', type='feature', status='queued', prerequisites=[],
-            what_to_do='Fix login', acceptance_criteria=[], notes='', owner=self.user,
-            project=self.project, stream_id=stream['id'],
-        )  # fmt: skip
-        token = RunnerToken.objects.create(project=self.project).token
-        claim = self.client.get(
-            '/api/devtools/runner/next-job-v2/', HTTP_AUTHORIZATION=f'Bearer {token}'
-        ).json()
-        self.assertEqual(claim['pr_title'], 'fix: Fix login (UF-1394)')
-        self.assertEqual(claim['commit_prefix'], {'LF-001': 'UF-1394:'})
-        self.assertEqual(
-            claim['issue_lines'], [{'key': 'UF-1394', 'url': '', 'role': 'implements'}]
-        )
+        names = issue_key_rule.chat_names(RunSession.objects.get(pk=stream['id']))
+        self.assertEqual(names['pr_title'], 'fix: Login fix (UF-1394)')
+        self.assertEqual(names['commits'], 'UF-1394:')
 
     def _get(self, stream_id):
         r = self.client.get(f'/api/devtools/streams/?project_id={self.project.id}')

@@ -15,10 +15,10 @@ so a regression in that door fails here with its own message.
 
 NO MODEL RUNS. `claude` on PATH is the desktop e2e's protocol stub
 (`infra/scripts/e2e_desktop_claude_stub.py`): a chat turn is a scripted answer, or the
-vendor's refusal when the message says `STUB-AUTHFAIL`; the runner's print-mode calls fall
+vendor's refusal when the message says `STUB-AUTHFAIL`; print-mode calls fall
 through to the worker stub (`e2e_kit.FAKE_CLAUDE`), which makes a real commit.
 
-Python for the SERVER and the RUNNER: BACKEND_PY, else ./.venv, else this interpreter -- the
+Python for the SERVER and its children: BACKEND_PY, else ./.venv, else this interpreter -- the
 first that has django + gunicorn + cryptography + requests (the rule `e2e_desktop_backend.py`
 uses). The interpreter running the tests need not be the same one.
 """
@@ -151,8 +151,7 @@ def orm(state, code: str):
     prelude = (
         'import json\n'
         'from django.utils import timezone\n'
-        'from devtools.models import (DevToolsConversation, DevToolsMessage, DevToolsTicket,'
-        ' Project, RunSession)\n'
+        'from devtools.models import DevToolsConversation, DevToolsMessage, Project, RunSession\n'
         f'pid = {int(state["pid"])}\n'
         'project = Project.objects.get(pk=pid)\n'
         'out = None\n'
@@ -250,14 +249,14 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
         stub_dir=stub_dir,
     )
 
-    # `claude`: the protocol stub for the Agent SDK's calls; the runner's print-mode calls
+    # `claude`: the protocol stub for the Agent SDK's calls; print-mode calls
     # fall through to the worker stub. What the stub needs is written into the wrapper, so
     # it does not depend on its caller's environment.
     worker = os.path.join(binhome, 'claude-worker')
     with open(worker, 'w') as f:
         f.write(e2e_kit.FAKE_CLAUDE)
     os.chmod(worker, 0o755)
-    if fallback is None and not WIN:  # the worker stub is bash, and no runner runs on Windows
+    if fallback is None and not WIN:  # the worker stub is bash
         fallback = worker
     stub_env = {'E2E_STUB_DIR': stub_dir, **({'E2E_STUB_FALLBACK': fallback} if fallback else {})}
     write_cli(binhome, 'claude', py, STUB_CLI, stub_env)
@@ -338,69 +337,14 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
 VENDOR_URLS = ('ANTHROPIC', 'OPENAI', 'GOOGLE', 'OPENROUTER')
 
 
-def start_runner(state):
-    """The real runner for the project, with the environment the desktop shell gives it
-    (`apps/desktop/lib/spawnargs.js` `runnerSpawn`). No model
-    credential is in it: the project's own arrives through the runner's credential fetch."""
-    rows = session(state).call(
-        'GET',
-        '/api/devtools/host/local-projects/',
-        headers={'X-Varic-Host-Token': state['env']['VARIC_HOST_TOKEN']},
-    )
-    token = next(r['runner_token'] for r in rows if r['id'] == state['pid'])
-    closed = f'http://127.0.0.1:{free_port()}'
-    tag = f'-journey-{os.getpid()}-{state["port"]}'
-    state['runner_tag'] = tag
-    return subprocess.Popen(
-        [
-            state['py'],
-            '-m',
-            'runner.main',
-            'start',
-            '--token',
-            token,
-            '--base-url',
-            state['origin'],
-        ],
-        cwd=state['tmp'],
-        env={
-            # Nothing leaves this machine: Varic's own loop dials a closed port for every
-            # vendor unless the journey points one at its fake (in `clean`, which wins).
-            **{f'VARIC_{v}_BASE_URL': closed for v in VENDOR_URLS},
-            **state['clean'],
-            'PATH': state['binhome'] + os.pathsep + state['clean']['PATH'],
-            'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),
-            'VARIC_LOCAL_REPO': state['repo'],
-            'VARIC_RUN_DB': '0',
-            'VARIC_ORCHESTRATOR': 'python',
-            'VARIC_BARE_WORKER': '0',
-            'VARIC_CONTEXT_PACK': '0',
-            'VARIC_TAG': tag,
-        },
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True,  # so stopping it takes the stub it started with it
-    )
-
-
-def stop_runner(runner) -> str:
-    """Stop the runner's whole process group; returns what it printed."""
-    stop_group(runner, timeout=10)
-    try:
-        return runner.communicate(timeout=10)[0] or ''
-    except (subprocess.TimeoutExpired, ValueError):
-        return ''
-
-
-def poll(fn, timeout, runner=None):
-    """`fn()` until truthy, the timeout, or the runner's death. The truthy value, or None."""
+def poll(fn, timeout, proc=None):
+    """`fn()` until truthy, the timeout, or `proc`'s death. The truthy value, or None."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         val = fn()
         if val:
             return val
-        if runner is not None and runner.poll() is not None:
+        if proc is not None and proc.poll() is not None:
             return fn() or None
         time.sleep(1)
     return None
@@ -430,12 +374,5 @@ def shutdown(state) -> None:
         if keep and os.path.isdir(keep):
             shutil.copy(os.path.join(state['tmp'], 'server.log'), keep)
     _SESSIONS.pop(state.get('port'), None)
-    # The runner's own scratch is keyed by VARIC_TAG, which only this stack used.
-    tag = state.get('runner_tag')
-    if tag:
-        for name in os.listdir('/tmp'):
-            if name.startswith('varic-') and tag in name:
-                path = os.path.join('/tmp', name)
-                shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else os.remove(path)
     if state.get('tmp'):
         rmtree(state['tmp'])

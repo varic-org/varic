@@ -1,7 +1,7 @@
 """The boxes half of the ops console: every workspace's boxes, and the work queued for them.
 
 Read-only, on `api.router` (staff session, fail-closed), imported at the bottom of `api.py` so
-these routes register after the runner ones. Like the fleet rollup, the needs-attention set is
+its routes register on that router. Like the fleet rollup, the needs-attention set is
 derived HERE, once, so the console renders a verdict rather than re-deriving thresholds.
 
 No token of any kind leaves this module: `BoxOut` has no field that could carry one.
@@ -170,7 +170,6 @@ def list_boxes(request):
             observed_at=_iso(host.observed_at),
             agent_version=host.agent_version,
             version_state=_version_state(host, server),
-            runner_version=host.runner_version,
             isolation_ok=bool(host.isolation.get('ok')),
             disk_free_gb=host.disk_free_gb,
             max_concurrent=host.max_concurrent,

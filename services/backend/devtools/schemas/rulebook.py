@@ -1,21 +1,9 @@
-"""The owner-facing codebase-rulebook view-model + mutation schemas (M3/M4),
-plus the runner-facing scan lifecycle (claim / heartbeat / result).
+"""The owner-facing codebase-rulebook view-model and mutation schemas.
 
-Moved verbatim out of devtools/api/__init__.py; re-exported from devtools.schemas.
+Re-exported from devtools.schemas.
 """
 
 from ninja import Schema
-
-
-class RunnerRulebookOut(Schema):
-    export: str = ''  # rendered CODEBASE_RULEBOOK.md text (empty when no rulebook/rules)
-    export_hash: str = ''
-    scan_state: str = 'none'
-    last_scan_commit: str = ''
-    # The structured responsive idiom profile (null when not detected) — the runner's hard
-    # idiom-conformance gate needs the STRUCTURED shape (method/in_scope/confidence), not the
-    # rendered markdown. Additive/defaulted → older runners ignore it (byte-behaviour-unchanged).
-    responsive_profile: dict | None = None
 
 
 class RulebookOut(Schema):

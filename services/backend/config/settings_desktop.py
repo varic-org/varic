@@ -84,18 +84,15 @@ DATABASES = {
     }
 }
 
-LOG_STORE_ROOT = str(_DATA_DIR / 'joblogs')
 CHAT_ATTACHMENTS_ROOT = str(_DATA_DIR / 'chat-attachments')
 EXTENSION_ASSETS_ROOT = str(_DATA_DIR / 'extension_assets')
 # Voice input's speech model (`devtools/api/attachments.py`): fetched here on first use,
 # not into the person's `~/.cache/huggingface`.
 WHISPER_MODEL_DIR = str(_DATA_DIR / 'whisper')
-# `devtools/logstore.py` and `devtools/extension/asset_store.py` read these from the
-# environment at call time, ahead of the settings above (a hosted operator repoints them
-# without a restart). Here the data dir is the answer, so a value inherited from the shell
-# that launched the app is dropped: a stray one would put job logs outside the data dir.
-for _inherited in ('LOG_STORE_ROOT', 'LOG_STORE_BACKEND', 'VARIC_EXTENSION_ASSET_ROOT'):
-    os.environ.pop(_inherited, None)
+# `devtools/extension/asset_store.py` reads this from the environment at call time, ahead of
+# the setting above. Here the data dir is the answer, so a value inherited from the shell
+# that launched the app is dropped.
+os.environ.pop('VARIC_EXTENSION_ASSET_ROOT', None)
 
 # This server also serves the app's interface (`core/desktop_spa.py`); hosted leaves that
 # to nginx. Both locations are optional: with neither, the dist beside the code is served.
@@ -137,10 +134,9 @@ FEEDBACK_FORWARD_TOKEN = (
 
 BACKGROUND_BACKEND = 'threads'
 # The user's Claude subscription token is kept in this machine's own database and given
-# only to the runner on this machine. (Off on hosted; see `settings.py`.)
+# only to work on this machine. (Off on hosted; see `settings.py`.)
 MODEL_ACCESS_SUBSCRIPTION_STORE = True
 PERSONAL_LOGINS_STORE = True
-PER_RUN_DATABASES = False
 BOX_RPC_TRANSPORT = 'inproc'
 
 # SQLite has one writer. `core.desktop_http` answers a request that timed out waiting for

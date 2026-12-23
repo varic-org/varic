@@ -11,7 +11,7 @@ restart; a memo would serve the old answer.
 `index.html` goes out with three globals ahead of the module bundle:
 
 - `__VARIC_API_BASE__ = ''`: requests are same-origin, so the session and CSRF cookies ride
-  along, and the UI knows it is inside the desktop app's stack (`runnerStatus.isDesktopStack`).
+  along, and the UI knows it is inside the desktop app's stack.
 - `__VARIC_UI_VERSION__`: the active bundle's version, '' for the other two sources.
 - `__VARIC_FIXED_USER__ = true`: the app signed this install's one user in and there is no
   sign-in form that could do it again, so the UI offers no "Log out".

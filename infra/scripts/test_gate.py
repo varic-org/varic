@@ -2,7 +2,7 @@
 """The unit-test gate: DISCOVER everything, tolerate only a declared list of known failures.
 
     infra/scripts/test_gate.py                 # run every suite
-    infra/scripts/test_gate.py --suite runner  # one suite
+    infra/scripts/test_gate.py --suite llm_core  # one suite
     infra/scripts/test_gate.py --list          # what would run, and where
     infra/scripts/test_gate.py --write-known   # rewrite known_failures.txt from this run
 
@@ -48,7 +48,6 @@ KNOWN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'known_failures
 # (unittest) or the app labels (django, django-sqlite). Adding a suite here is the ONLY
 # bookkeeping step left — adding a test MODULE or a test METHOD requires none.
 SUITES = [
-    ('runner', 'unittest', 'runner', ()),
     # Missing from this table until 2026-08-26, and the omission was the silent kind: 97
     # deterministic tests ran in no gate at all — not here, not in preflight.sh, not in CI —
     # while the rulebook read as though "the *_core packages" were covered.
@@ -57,7 +56,7 @@ SUITES = [
     # Missing until 2026-09-12: the shared credential brain both planes import had six
     # hermetic modules that no gate ran (bughunter, owned-MCP-client PR-1 review).
     ('credentials_core', 'unittest', 'credentials_core', ()),
-    # The process helpers the desktop server, the worker and the runner are started through.
+    # The process helpers the desktop server and the worker are started through.
     ('proc_core', 'unittest', 'proc_core', ()),
     # The connectors both planes run — one file per database engine and per MCP preset,
     # the catalog, and the executor. `database/test_live_postgres` boots a REAL Postgres
@@ -71,7 +70,7 @@ SUITES = [
     ('knowledge_core', 'unittest', 'knowledge_core', ()),
     ('setup_core', 'unittest', 'setup_core', ()),
     # The shared setup engine and the worker-box daemon. Both are plain unittest packages
-    # with no Django and no broker, so this gate can run them exactly as it runs runner/.
+    # with no Django and no broker, so this gate can run them exactly as it runs llm_core/.
     ('setup_engine', 'unittest', 'setup_engine', ()),
     ('host_agent', 'unittest', 'host_agent', ()),
     # The render sidecar (services/renderer): its server against a fake render function,

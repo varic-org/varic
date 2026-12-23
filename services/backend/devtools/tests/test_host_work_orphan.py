@@ -40,14 +40,14 @@ class OrphanedUnitTest(TestCase):
     def test_the_claim_refuses_a_unit_whose_job_is_gone(self):
         self.job.delete()
         got = self.client.get(
-            '/api/devtools/host/next-work/?kinds=check&protocol=2&caps=projectless', **self.auth
+            '/api/devtools/host/next-work/?kinds=check&caps=projectless', **self.auth
         )
         self.assertEqual(got.status_code, 204, got.content)
         work = HostWork.objects.get(kind=HostWork.Kind.CHECK)
         self.assertEqual((work.state, work.error_kind), (HostWork.State.FAILED, 'orphaned'))
 
     def test_a_held_unit_whose_job_went_is_409_not_signed_out_credentials(self):
-        work = host_work.claim(self.box, ['check'], protocol=2, caps=['projectless'])
+        work = host_work.claim(self.box, ['check'], caps=['projectless'])
         self.job.delete()
         got = self.client.get(f'/api/devtools/host/work/{work.pk}/credential/', **self.auth)
         self.assertEqual(got.status_code, 409, got.content)

@@ -125,9 +125,8 @@ function resolveEnvironment(name, env = process.env) {
 // Each published lane is its OWN app, so "Varic UAT" and "Varic" install side by side: every
 // name the OS keys an app on comes from here — the bundle id, the bundle name (`productName`),
 // Electron's app name (`appName`: userData, the single-instance lock, the "<appName> Safe
-// Storage" keychain item), the URL scheme, the artifact names and `tag`, the VARIC_TAG suffix
-// the runner puts on its scratch paths and compose names (~/.varic/stream-worktrees<tag>,
-// /tmp/varic-worktrees<tag>-<repo>/varic-worktree<tag>-<job>, …) so two apps' job 1 never meet.
+// Storage" keychain item), the URL scheme, the artifact names and `tag`, the suffix on
+// the lane's install and uninstall paths.
 // Production keeps the identity package.json names, so existing installs keep updating in place.
 // A source run has no baked lane and keeps production's (scripts/before-pack.js `builderConfig`,
 // main.js; the install pages: infra/scripts/render-distribution.sh).

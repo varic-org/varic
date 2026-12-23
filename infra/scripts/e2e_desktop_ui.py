@@ -1,5 +1,5 @@
 """The part of `e2e_desktop_backend.py` that is the desktop app's own view of the server:
-the interface it loads, and the question it asks to start its runners.
+the interface it loads.
 
 Not run on its own: `e2e_desktop_backend.py` boots the server and calls these.
 """
@@ -57,32 +57,8 @@ def interface_is_served(origin, dist):
     )
 
 
-def runner_token(origin, host_token, pid) -> str:
-    """The project's runner token, as the app is given it."""
-    s, _, raw = fetch(
-        origin, '/api/devtools/host/local-projects/', {'X-Varic-Host-Token': host_token}
-    )
-    rows = json.loads(raw) if s == 200 else []
-    return next((r['runner_token'] for r in rows if r['id'] == pid), '')
-
-
-def app_is_told_what_runs_here(origin, host_token, pid, repo, runner_token):
-    s, _, raw = fetch(origin, '/api/devtools/host/local-projects/')
-    base.check('GET /host/local-projects/ without the app token -> 403', s == 403, f'{s}')
-    s, _, raw = fetch(
-        origin, '/api/devtools/host/local-projects/', {'X-Varic-Host-Token': host_token}
-    )
-    rows = json.loads(raw) if s == 200 else []
-    base.check(
-        'GET /host/local-projects/ -> the project, its folder and its runner token',
-        rows == [{'id': pid, 'repo_path': repo, 'runner_token': runner_token}],
-        f'{s} {[{**r, "runner_token": "…"} for r in rows]}',
-    )
-
-
-def a_master_folder_is_recorded_as_master(api, new_api, folder, git_env, host_token):
-    """R1: a folder whose default branch is not `main` is recorded as what it is, and the
-    runner is told the same."""
+def a_master_folder_is_recorded_as_master(api, folder, git_env):
+    """R1: a folder whose default branch is not `main` is recorded as what it is."""
     os.makedirs(folder)
     for args in (
         ('init', '-q', '-b', 'master'),
@@ -102,23 +78,6 @@ def a_master_folder_is_recorded_as_master(api, new_api, folder, git_env, host_to
         'POST /projects/ on a `master` folder -> default_branch master',
         recorded == 'master',
         f'{s} {proj}',
-    )
-    if s != 200:
-        return
-    api.call(
-        'PUT',
-        f'/projects/{proj["id"]}/credentials/',
-        {'claude_oauth_token': 'sk-ant-oat01-e2e-FAKE'},
-    )
-    s, creds = new_api.call(
-        'GET',
-        '/runner/credentials/',
-        bearer=runner_token(new_api.origin, host_token, proj['id']),
-    )
-    base.check(
-        'runner/credentials/ for it -> default_branch master',
-        s == 200 and creds.get('default_branch') == 'master',
-        f'{s} {creds if s != 200 else creds.get("default_branch")}',
     )
 
 

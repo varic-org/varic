@@ -19,9 +19,6 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 
-[project.scripts]
-varic = "runner.main:cli"
-
 [tool.setuptools.packages.find]
 where = ["."]
 
@@ -116,7 +113,7 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = [
-    "runner", "llm_core", "rulebook_core", "knowledge_core",
+    "llm_core", "rulebook_core", "knowledge_core",
     "setup_core", "setup_engine", "host_agent", "renderer", "agents_core",
     "plans_core", "credentials_core", "proc_core", "integrations", "devtools", "agentbuilder", "opsconsole", "config",
     "core", "boxlink",

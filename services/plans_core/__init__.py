@@ -356,43 +356,13 @@ def substitute_fence(text: str, tag: str, replacement: str) -> str:
     return '\n'.join(kept)
 
 
-# ── the RUNNER handoff block (§7) — one wording, both planes ────────────────
-#
-# Rendered server-side AT CLAIM and shipped in the claim payload beside `knowledge_block`,
-# which the runner injects verbatim. Self-headed for the same reason the knowledge block is:
-# the runner must stay dumb, and a block that carries its own frame cannot be double-headed
-# by whatever slot it lands in.
-#
-# Deliberately NOT the extraction wording. The extractor is being told "turn this into
-# tickets"; the worker is being told "here is why your ticket exists" — and the worker has
-# ONE scoped, human-approved ticket. A block that read as an instruction would invite it to
-# implement the whole plan, which is the opposite of the approval gate.
-#
-# The bytes are always the SNAPSHOT taken at Build (`built_content`), never the plan's
-# current content — see each plane's `approved_bytes`.
-#
-# It lives HERE rather than in either host because both planes render it: the cloud claim
-# (devtools/api/__init__.py) and the local claim (orchestrator/app.py) hand the SAME runner the same
-# payload, and a wording that drifted between them would be a different prompt depending on
-# which control plane a box happened to claim from.
-RUNNER_PLAN_BLOCK = """## The approved plan (background for this ticket)
-This ticket was created from the plan below, which a human reviewed and approved at
-revision {revision}. It is CONTEXT, not your assignment: implement the ticket you were
-given, not the whole plan. Where the ticket and the plan disagree, the TICKET wins — it is
-the scoped unit of work a human actually approved.
-
-{plan}
-## End of the approved plan"""
-
-
 # ── the twinned PROMPT text (§4/§5) ──────────────────────────────────────────
 #
 # These five constants are read by BOTH planes and were, until 2026-08-17, pasted verbatim
 # into each — policed only by a byte-equality test. That test is a good tripwire and a poor
 # mechanism: it only functions where cross-import is possible, and a wording edit on one side
 # means plan mode issues literally different instructions depending on where the user runs.
-# The fence parser in this module was already shared for exactly that reason; so is the
-# runner's plan block (`RUNNER_PLAN_BLOCK`). The prompts had simply not followed yet.
+# The fence parser in this module is shared for exactly that reason.
 #
 # THEY LIVE HERE, in the package both planes already import, and each plane re-exports them so
 # every existing importer keeps working. The parity test stays — it now asserts both planes

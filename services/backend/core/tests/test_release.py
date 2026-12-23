@@ -19,7 +19,6 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings, tag
 
 from core import release
-from devtools.api import CONTRACT_VERSION
 
 REPO_VERSION = release.version_path().read_text().strip()
 
@@ -46,7 +45,6 @@ class VersionEndpoint(TestCase):
                 'min_app_version': f'{major}.{minor}.0',
                 'api_contract': None,
                 'shell_contract': release.SHELL_CONTRACT_VERSION,
-                'runner_contract': CONTRACT_VERSION,
                 'extension_contract': release.EXTENSION_CONTRACT,
             },
         )

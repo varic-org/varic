@@ -175,7 +175,7 @@ test('the surface’s roster not answered yet: a neutral closed button and a row
 
   // The same for a workflow step's roster; a roster that ANSWERED without the gateway says so.
   assert.equal(rosters.rosterUnserved(rosters.workflowAgentRuntimes(undefined)), true)
-  assert.equal(rosters.rosterUnserved(rosters.TICKET_RUN_RUNTIMES), false)
+  assert.equal(rosters.rosterUnserved(rosters.HARNESS_RUNTIMES), false)
   const answered = picker({ runnableRuntimes: rosters.chatRuntimes(['claude', 'codex', 'pi', 'endpoint']) })
   await answered.settle()
   assert.equal(trigger(answered.tree).props['aria-label'], `Model: glm-5.3 · via ${NAME}, ${NAME} not available here`)

@@ -110,27 +110,14 @@ def rulebook(api, pid) -> dict:
     return body if s == 200 else {}
 
 
-def wait_state(api, pid, wanted, budget_s, runner=None) -> dict:
+def wait_state(api, pid, wanted, budget_s, proc=None) -> dict:
     deadline, body = time.time() + budget_s, {}
-    while time.time() < deadline and (runner is None or runner.poll() is None):
+    while time.time() < deadline and (proc is None or proc.poll() is None):
         body = rulebook(api, pid)
         if body.get('scan_state') == wanted:
             break
         time.sleep(0.5)
     return body
-
-
-def stop(runner, sig=signal.SIGTERM) -> str:
-    """End the runner and everything it started (it has its own process group)."""
-    try:
-        os.killpg(runner.pid, sig)
-    except ProcessLookupError:
-        pass
-    try:
-        return runner.communicate(timeout=15)[0]
-    except Exception:
-        os.killpg(runner.pid, signal.SIGKILL)
-        return runner.communicate()[0]
 
 
 def scan_leaves_the_folder_alone(api, pid, repo, git, start_agent, saw, budget_s):

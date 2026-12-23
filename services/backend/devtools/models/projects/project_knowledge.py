@@ -13,8 +13,8 @@ class ProjectKnowledge(TimestampedModel):
     assert intent, never mechanics.
 
     Prompt-only — an entry is NEVER written to a customer worktree.
-    Blessed entries are ALWAYS injected (D7: no retrieval layer in v1) at three surfaces:
-    chat→ticket extraction, the preview build brief, and the runner worker prompt. The
+    Blessed entries are ALWAYS injected (D7: no retrieval layer in v1) into every prompt
+    that takes the project's block (`knowledge.project_knowledge_block`). The
     caps that keep that safe live in knowledge.py, not in prose."""
 
     class Status(models.TextChoices):

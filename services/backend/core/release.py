@@ -14,8 +14,7 @@ to run outside that range is the app's job, not this module's.
 
 `shell_contract` is the desktop shell contract this server's UI is built for. It must equal
 `SHELL_CONTRACT_VERSION` in `apps/desktop/main.js` (and so `release-ui.mjs`):
-`infra/scripts/tests/test_contract_surface.py` holds the three equal. `runner_contract` is the
-runner counter, `devtools.api.CONTRACT_VERSION`. There is no `api_contract`: nothing versions
+`infra/scripts/tests/test_contract_surface.py` holds the three equal. There is no `api_contract`: nothing versions
 the customer API apart from the release itself, so the field is null rather than a number that
 never moves.
 
@@ -96,15 +95,12 @@ def min_app_version(release: str) -> str:
 
 
 def facts() -> dict:
-    from devtools.api import CONTRACT_VERSION
-
     release = version()
     return {
         'version': release,
         'min_app_version': min_app_version(release),
         'api_contract': None,
         'shell_contract': SHELL_CONTRACT_VERSION,
-        'runner_contract': CONTRACT_VERSION,
         'extension_contract': EXTENSION_CONTRACT,
     }
 

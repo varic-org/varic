@@ -1,8 +1,8 @@
 """Model calls on the project's Claude subscription, for a project on this computer.
 
-A subscription is not API access: it only works through the Claude CLI. The runner drives
-that CLI for tickets and scans; this module drives it for the calls the backend makes
-itself -- a chat turn (`run_rounds`) and a tool-free completion (`complete`).
+A subscription is not API access: it only works through the Claude CLI. The worker
+(`services/host_agent`) drives that CLI for the units it runs; this module drives it for the
+calls the backend makes itself -- a chat turn (`run_rounds`) and a tool-free completion (`complete`).
 
 THE ONLY BACKEND IMPORTER OF `llm_core.harnesses`, and only inside the functions that run
 a turn: the hosted image has no `claude_agent_sdk`, hosted never has a project that

@@ -1,7 +1,7 @@
 """Who may read the ops console, what they see there, and that nothing may be written.
 
 The auth boundary is the critical seam: this namespace exposes EVERY workspace's
-boxes and work, so anonymous, non-staff and the per-project RunnerToken must all bounce off it — while a staff user genuinely does see
+boxes and work, so anonymous, non-staff and a bearer token must all bounce off it — while a staff user genuinely does see
 across project lines. The read-only invariant is the same boundary from the other
 side: an ops route that accepted a write would be a cross-project mutation surface.
 """
@@ -9,7 +9,7 @@ side: an ops route that accepted a write would be a cross-project mutation surfa
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from devtools.models import RunnerToken
+from devtools.models import ExtensionToken
 
 from ..harness_ops import ALL_OPS_PATHS, make_project
 
@@ -24,7 +24,7 @@ class OpsAuthBoundaryTest(TestCase):
         self.normal = User.objects.create_user('joe', 'joe@x.com', 'pw', is_staff=False)
         self.owner = User.objects.create_user('owner', 'o@x.com', 'pw')
         self.project = make_project(self.owner, name='Acme')
-        self.token = RunnerToken.objects.create(project=self.project).token
+        _row, self.token = ExtensionToken.mint(self.owner, 'Work Chrome')
 
     # ── 1. anonymous ──────────────────────────────────────────────────────────
     def test_anonymous_rejected_on_every_endpoint(self):
@@ -52,18 +52,17 @@ class OpsAuthBoundaryTest(TestCase):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, f'{path}: staff got {r.status_code}: {r.content}')
 
-    # ── 4. runner token must NOT authenticate against /ops/ ──────────────────────
-    def test_runner_token_rejected(self):
-        """The per-project RunnerToken authenticates devtools runner endpoints.
-        It must be worthless against /ops/."""
+    # ── 4. a bearer token must NOT authenticate against /ops/ ────────────────────
+    def test_bearer_token_rejected(self):
+        """A token that opens the extension routes is worthless against /ops/."""
         hdr = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
         for path in ALL_OPS_PATHS:
             r = self.client.get(path, **hdr)
             self.assertIn(
-                r.status_code, (401, 403), f'{path}: RUNNER TOKEN got {r.status_code} — AUTH BYPASS'
+                r.status_code, (401, 403), f'{path}: BEARER TOKEN got {r.status_code} — AUTH BYPASS'
             )
             self.assertNotEqual(
-                r.status_code, 200, f'{path}: RUNNER TOKEN LEAKED data — AUTH BYPASS'
+                r.status_code, 200, f'{path}: BEARER TOKEN LEAKED data — AUTH BYPASS'
             )
 
 

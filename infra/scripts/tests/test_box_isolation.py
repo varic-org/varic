@@ -73,12 +73,11 @@ case "$*" in
 esac
 """
 
-# varic-host is uid 998, varic-runner 997 — unless BOX_GONE says the box was uninstalled.
+# varic-host is uid 998 — unless BOX_GONE says the box was uninstalled.
 ID = r"""#!/bin/bash
 case "$*" in
   ''|-u) echo 0 ;;
   '-u varic-host') [ -z "${BOX_GONE:-}" ] && echo 998 || exit 1 ;;
-  '-u varic-runner') [ -z "${BOX_GONE:-}" ] && echo 997 || exit 1 ;;
   *) exit 1 ;;
 esac
 """
@@ -156,10 +155,7 @@ class BoxIsolationTest(unittest.TestCase):
         )
         self.assertCountEqual(
             st['OUTPUT'],
-            [
-                f'-d {SERVER} -m owner --uid-owner 998 -j VARIC-SERVER',
-                f'-d {SERVER} -m owner --uid-owner 997 -j VARIC-SERVER',
-            ],
+            [f'-d {SERVER} -m owner --uid-owner 998 -j VARIC-SERVER'],
         )
         self.assertNotIn('VARIC-SERVER-NEW', st)
 
@@ -202,7 +198,7 @@ class BoxIsolationTest(unittest.TestCase):
         self.assertNotIn(SERVER, json.dumps(st))
         self.assertIn(f'! -s {SERVER2} -d {SERVER2} -j VARIC-SERVER', st['DOCKER-USER'])
         self.assertIn('! -s 172.20.0.0/16 -d 172.20.0.0/16 -j VARIC-SERVER', st['DOCKER-USER'])
-        self.assertEqual(len(st['OUTPUT']), 4)
+        self.assertEqual(len(st['OUTPUT']), 2)
 
     def test_a_box_uninstalled_later_leaves_the_server_guard_but_not_its_users(self):
         self.ok('apply')

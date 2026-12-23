@@ -28,8 +28,8 @@ NATIVE = ('Read', 'Bash', 'mcp__orch_chat_tools__read_file')
 
 
 def install_stub(binhome, py, worker_text, stub_dir):
-    """`claude` on PATH: the Agent SDK's calls go to the protocol stub, the runner's
-    print-mode calls fall through to the worker stub it has always had. What the stub
+    """`claude` on PATH: the Agent SDK's calls go to the protocol stub, print-mode
+    calls fall through to the worker stub. What the stub
     needs is written into the wrapper, so it does not depend on its caller's environment."""
     worker = os.path.join(binhome, 'claude-worker')
     stub = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'e2e_desktop_claude_stub.py')

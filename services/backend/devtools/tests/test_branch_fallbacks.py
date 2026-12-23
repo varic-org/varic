@@ -2,9 +2,9 @@
 
 `Project.default_branch` holds 'main' as a placeholder until the branch is learned
 (`branch_from` ''). Every place that hands the branch on -- the agent turn, the box's
-assignments, a rulebook scan, the runner's credentials, the project row, the branch picker,
-the ticket path check, the rulebook drift -- reads `branch_truth`: the learned branch, GitHub's
-default learned on the spot, or '' (the box or runner takes the remote's own HEAD).
+assignments, a rulebook scan, the project row, the branch picker, the rulebook drift -- reads
+`branch_truth`: the learned branch, GitHub's default learned on the spot, or '' (the box takes
+the remote's own HEAD).
 
 Run: infra/scripts/backend_tests.sh devtools.tests.test_branch_fallbacks
 """
@@ -16,8 +16,7 @@ from django.test import TestCase
 
 from .. import agents_box, branch_truth, repo_branches
 from ..api import core_projects, core_rulebook
-from ..factories import give_anthropic, give_github, mkproject
-from ..models import RunnerToken
+from ..factories import mkproject
 from .test_branch_truth import _github, _token
 
 
@@ -85,20 +84,3 @@ class ReadersTest(_Unlearned):
         ):
             self.assertIsNone(core_rulebook._commits_behind(self.project, rb))
         self.asked_only_for_the_repo(get)
-
-    def test_the_runner_is_sent_the_learned_branch_or_empty(self):
-        give_github(self.project)
-        give_anthropic(self.project)
-        token = RunnerToken.objects.create(project=self.project)
-
-        def creds():
-            return self.client.get(
-                '/api/devtools/runner/credentials/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
-            )
-
-        with _github(None):
-            r = creds()
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()['default_branch'], '')
-        with _github('trunk'):
-            self.assertEqual(creds().json()['default_branch'], 'trunk')

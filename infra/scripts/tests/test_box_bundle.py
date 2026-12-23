@@ -3,8 +3,7 @@
 Dockerfile.web builds it with infra/scripts/box_bundle.sh from a build context with no .git,
 so the script cannot `git archive HEAD` there: it indexes the tree in a throwaway repo and
 archives that, letting the tree's own .gitignore rules decide what ships. A plain tar of the
-tree (the first cut) shipped what lies around a real checkout — the main checkout's bundle
-carried services/runner/metrics/ticket_costs.jsonl and a .pytest_cache (bughunter, 2026-10-30).
+tree ships what lies around a real checkout (a .pytest_cache, a local .env).
 
 Every tree here is HEAD's box paths with the files PLANTED beside them; nothing reads or
 writes the real checkout. The docker class runs the real Dockerfile.web box stage (skipped
@@ -26,11 +25,10 @@ GIT_ENV = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM':
 #: What lies around a real checkout under the box paths: names .gitignore ignores, and two
 #: (.env.local, debug.log) it does not, which box_bundle.sh refuses itself.
 PLANTED = (
-    'services/runner/metrics/ticket_costs.jsonl',
     'services/host_agent/.pytest_cache/v/cache/lastfailed',
-    'services/runner/.env',
+    'services/host_agent/.env',
     'services/llm_core/.env.local',
-    'services/runner/debug.log',
+    'services/host_agent/debug.log',
     'services/host_agent/varic_host.egg-info/PKG-INFO',
     'services/agents_core/.venv/bin/python',
 )
@@ -50,7 +48,7 @@ def head_tree(test, plant=False):
         check=True,
     ).stdout.split()
     archive = subprocess.run(
-        ['git', '-C', str(ROOT), 'archive', '--format=tar', 'HEAD', '--', *paths, '.claude/agents'],
+        ['git', '-C', str(ROOT), 'archive', '--format=tar', 'HEAD', '--', *paths],
         capture_output=True,
         check=True,
     ).stdout
@@ -70,12 +68,12 @@ def bundle_files(out):
         return {m.name for m in tar.getmembers() if not m.isdir()}
 
 
-def runner_version(out, name='RUNNER_VERSION'):
+def release(out):
     with tarfile.open(Path(out, 'varic-host.tar.gz')) as tar:
-        return tar.extractfile(name).read()
+        return tar.extractfile('VERSION').read()
 
 
-#: The release the bundle names beside RUNNER_VERSION: the tree's root VERSION file.
+#: The release the bundle names: the tree's root VERSION file.
 RELEASE = (ROOT / 'VERSION').read_bytes()
 
 
@@ -85,32 +83,16 @@ class NoCheckoutBundle(unittest.TestCase):
         out, from_git = Path(tree.parent, 'out'), Path(tree.parent, 'git')
         run = subprocess.run(['bash', str(ROOT / SCRIPT), str(from_git)], capture_output=True)
         self.assertEqual(run.returncode, 0, run.stderr)
-        env = {**GIT_ENV, 'RUNNER_VERSION': 'abc123'}
-        run = subprocess.run(['bash', str(tree / SCRIPT), str(out)], capture_output=True, env=env)
+        run = subprocess.run(
+            ['bash', str(tree / SCRIPT), str(out)], capture_output=True, env=GIT_ENV
+        )
         self.assertEqual(run.returncode, 0, run.stderr)
         got = bundle_files(out)
         self.assertEqual(got & set(PLANTED), set())
         self.assertFalse([n for n in got if 'SECRET' in n or '/.env' in n])
         self.assertEqual(got, bundle_files(from_git))
         self.assertFalse([n for n in got if '/tests/' in n])
-        self.assertTrue([n for n in got if n.startswith('.claude/agents/')])
-        self.assertEqual(runner_version(out), b'abc123\n')
-        self.assertEqual(runner_version(out, 'VERSION'), RELEASE)
-
-    def test_it_refuses_without_a_version(self):
-        tree = head_tree(self)
-        env = {k: v for k, v in GIT_ENV.items() if k != 'RUNNER_VERSION'}
-        for version in (None, ''):
-            if version is not None:
-                env['RUNNER_VERSION'] = version
-            run = subprocess.run(
-                ['bash', str(tree / SCRIPT), str(Path(tree.parent, 'out'))],
-                capture_output=True,
-                text=True,
-                env=env,
-            )
-            self.assertNotEqual(run.returncode, 0, version)
-            self.assertIn('set RUNNER_VERSION', run.stderr)
+        self.assertEqual(release(out), RELEASE)
 
 
 def docker_ok():
@@ -135,7 +117,7 @@ class WebImageBoxStage(unittest.TestCase):
     def test_the_image_bundle_carries_none_of_the_planted_files(self):
         tree = head_tree(self, plant=True)
         tag = f'varic-box-stage-test:{os.getpid()}'
-        r = self.build(tree, '--build-arg', 'RUNNER_VERSION=abc123', '-t', tag)
+        r = self.build(tree, '-t', tag)
         self.assertEqual(r.returncode, 0, r.stderr[-3000:])
         self.addCleanup(subprocess.run, ['docker', 'rmi', '-f', tag], capture_output=True)
         blob = subprocess.run(
@@ -149,18 +131,7 @@ class WebImageBoxStage(unittest.TestCase):
         got = bundle_files(img)
         self.assertEqual(got & set(PLANTED), set())
         self.assertTrue([n for n in got if n.startswith('services/host_agent/')])
-        self.assertTrue([n for n in got if n.startswith('.claude/agents/')])
-        self.assertEqual(runner_version(img), b'abc123\n')
-        self.assertEqual(runner_version(img, 'VERSION'), RELEASE)
-
-    def test_a_build_that_names_no_commit_fails(self):
-        # compose passes ${VARIC_RUNNER_VERSION:-}: empty is what a forgotten one looks like,
-        # and no arg at all is the Dockerfile's own (default-less) ARG.
-        tree = head_tree(self)
-        for args in (('--build-arg', 'RUNNER_VERSION='), ()):
-            r = self.build(tree, *args)
-            self.assertNotEqual(r.returncode, 0, args)
-            self.assertIn('set RUNNER_VERSION', r.stdout + r.stderr, args)
+        self.assertEqual(release(img), RELEASE)
 
 
 if __name__ == '__main__':

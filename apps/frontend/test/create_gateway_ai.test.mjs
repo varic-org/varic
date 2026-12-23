@@ -142,7 +142,7 @@ async function wizard({ held = [GATEWAY], mine = [], editing = null } = {}) {
   ])
   const harnessDefs = await load(src('pages/DevToolsPage/Harness/harnessDefs.ts'), {
     '../../../providers/registry': R, '../../../components/ModelPicker/gateway': gateway,
-    '../../../components/ModelPicker/shortName': shortName, '../../../components/runnableRuntimes': { TICKET_RUN_RUNTIMES: [] },
+    '../../../components/ModelPicker/shortName': shortName, '../../../components/runnableRuntimes': { HARNESS_RUNTIMES: [] },
   })
   const { useProjectModalState } = await load(src(`${MODAL}state.tsx`), {
     '../../../hooks/useProviderConnections': connections,

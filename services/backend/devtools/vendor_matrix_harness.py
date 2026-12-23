@@ -51,7 +51,7 @@ class Vendor:
     provider: str
     #: The built-in a person picks, '' for "My model" (a custom harness on the server model).
     harness: str
-    #: The CLI / loop a ticket run of this vendor executes on (`runner` `dialect_for`).
+    #: The CLI / loop a run of this vendor executes on (`model_catalog_gen.dialect_for`).
     dialect: str
     wire: str = ''
 

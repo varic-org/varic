@@ -31,7 +31,6 @@ from devtools.models import (
     Agent,
     AgentEvent,
     AgentTurn,
-    DevToolsTicket,
     ExtensionAsset,
     ExtensionBuild,
     ExtensionToken,
@@ -192,11 +191,10 @@ class AcceptTests(BuildCase):
         with mock.patch.object(box_code, 'online', side_effect=AssertionError):
             self.assertEqual(self.post().status_code, 202)
 
-    def test_a_build_starts_one_chat_of_the_builder_and_no_ticket(self):
+    def test_a_build_starts_one_chat_of_the_builder_and_no_workflow(self):
         with mock.patch('agentbuilder.tasks.run_workflow_task.delay') as workflow:
             build, turn = self.started()
         workflow.assert_not_called()
-        self.assertFalse(DevToolsTicket.objects.exists())
         self.assertEqual(build.status, Status.RUNNING)
         self.assertEqual(turn.agent.template, 'extension-builder')
         self.assertEqual(turn.origin, f'Chrome extension build #{build.pk}')

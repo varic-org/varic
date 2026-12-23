@@ -145,7 +145,6 @@ class TestALocalAgentIsNotABox(unittest.TestCase):
             mock.patch('host_agent.main.probe.run', never),
             mock.patch('host_agent.main.work.sweep', never),
             mock.patch('host_agent.main.Channel', never),
-            mock.patch('host_agent.main.runner_child.launcher_for', never),
         ):
             agent = Agent(self.cfg, client=client, local=True)
             agent.tick = lambda: setattr(agent, 'stopping', True)
@@ -165,12 +164,8 @@ class TestALocalAgentIsNotABox(unittest.TestCase):
         kept = local.local_config(self.cfg, environ={config.MIN_FREE_ENV: '7'})
         self.assertIs(kept, self.cfg)
 
-    def test_without_the_flag_the_agent_is_built_exactly_as_before(self):
-        with mock.patch('host_agent.main.runner_child.launcher_for', return_value='L') as made:
-            agent = Agent(self.cfg, client=FakeClient())
-        made.assert_called_once()
-        self.assertFalse(agent.local)
-        self.assertEqual(agent.supervisor.launcher, 'L')
+    def test_without_the_flag_the_agent_is_not_local(self):
+        self.assertFalse(Agent(self.cfg, client=FakeClient()).local)
 
 
 class TestTheCredentialIsTheProjects(unittest.TestCase):

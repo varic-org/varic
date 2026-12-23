@@ -17,7 +17,6 @@ body:
         If you genuinely cannot tell, pick "Not sure" and describe what you were doing.
       options:
         - Backend (Django API / celery; also the desktop app's local server — services/backend)
-        - Runner (services/runner — ticket → PR jobs, the cage)
         - Desktop app (Electron shell — apps/desktop)
         - Frontend (browser UI / DevTools — apps/frontend)
         - Chrome extension (apps/extension)
@@ -56,7 +55,7 @@ body:
     attributes:
       label: Model provider
       description: >
-        Only if a model was involved (chat, preview loop, a runner job, the coding agent).
+        Only if a model was involved (chat, an agent run, the coding agent).
         Leave as "Not applicable" otherwise.
       options:
         - Not applicable — no model involved

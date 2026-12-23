@@ -51,7 +51,6 @@ docker compose exec backend python manage.py createsuperuser
 ```bash
 docker compose up -d                          # the web stack
 bash apps/desktop/dev.sh                      # the desktop app — NOT `npm run dev`; starts the stack if it is down
-bash infra/scripts/local_runner.sh            # a runner for the newest cloud project (--check first: says what is missing)
 docker compose stop                           # when you are done (`start` brings it back)
 ```
 

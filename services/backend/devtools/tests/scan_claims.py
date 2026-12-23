@@ -20,7 +20,7 @@ def claim_scan(test, project):
     project = Project.objects.select_related('box').get(pk=project.pk)
     rulebook_scan.queue(project)
     return test.client.get(
-        '/api/devtools/host/next-work/?kinds=rulebook_scan&protocol=2',
+        '/api/devtools/host/next-work/?kinds=rulebook_scan',
         HTTP_AUTHORIZATION=f'Bearer {_bearer(test, project.box)}',
     )
 

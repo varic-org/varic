@@ -94,7 +94,7 @@ class TestBoxRows(BoxesTestCase):
         self.assertEqual(body['needs_attention'], [])
 
     def test_running_and_queued_work_is_counted_on_its_box(self):
-        self._unit(host=self.box, state='running', kind='tickets')
+        self._unit(host=self.box, state='running', kind='agents')
         self._unit(state='queued', kind='setup')
         row = self._boxes()['boxes'][0]
         self.assertEqual((row['running'], row['queued']), (1, 1))
@@ -223,14 +223,14 @@ class TestHostWorkQueue(BoxesTestCase):
         return resp
 
     def test_active_units_by_default(self):
-        running = self._unit(host=self.box, state='running', kind='tickets')
+        running = self._unit(host=self.box, state='running', kind='agents')
         self._unit(state='done', kind='setup', ended_at=timezone.now())
         rows = self._queue().json()
         self.assertEqual([r['id'] for r in rows], [running.id])
         self.assertEqual((rows[0]['box'], rows[0]['project_name']), ('box-a', 'acme'))
 
     def test_filter_by_state(self):
-        self._unit(host=self.box, state='running', kind='tickets')
+        self._unit(host=self.box, state='running', kind='agents')
         done = self._unit(state='done', kind='setup', ended_at=timezone.now())
         self.assertEqual([r['id'] for r in self._queue(state='done').json()], [done.id])
 

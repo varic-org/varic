@@ -1,6 +1,6 @@
 #!/bin/bash
 # Bundle a relocatable standalone CPython + the deps of everything the app runs on it
-# (services/backend on its desktop profile, the runner, the box agent) into
+# (services/backend on its desktop profile, the box agent) into
 # desktop/build/py-runtime/. The result runs with NO dependency on system Python.
 # Invoked by electron-builder beforePack (see package.json) and runnable directly.
 set -euo pipefail
@@ -103,7 +103,7 @@ mv "$TEMP_DIR/python" "$RUNTIME_DIR"
 
 echo "Installing deps into bundled runtime ..."
 "$PYBIN" -m pip install --upgrade pip
-# ONE resolve: the backend's desktop file (the runner and the *_core packages import nothing
+# ONE resolve: the backend's desktop file (the box agent and the *_core packages import nothing
 # it does not already name), plus the two packages no requirements file names — playwright
 # (services/llm_core/browser.py; hosted renders in a sidecar image) and websockets
 # (services/host_agent, which has no requirements file of its own).

@@ -6,7 +6,7 @@
 //
 //   prepare(ctx)                 before the port and the host token are minted;
 //                                `{ ok:false, error }` stops the start.
-//   buildSpecs(ctx, { port })    -> { serverSpec, runnerSpecs } for the Supervisor.
+//   buildSpecs(ctx, { port })    -> { serverSpec } for the Supervisor.
 //   cancelStart()                a stop or quit while `prepare` is still at work.
 //   afterStart(ctx)              fire-and-forget once the server is spawned.
 //   loadUi(ctx, { path })        put the web UI at `path`, else its home (or one sentence saying why not) in the window.
@@ -14,7 +14,7 @@
 //                                'generate-subscription-token', 'cancel-subscription-token',
 //                                'generate-workspace-subscription-token',
 //                                'cancel-workspace-subscription-token',
-//                                'project-deleted', 'workspace-created'.
+//                                'workspace-created'.
 //
 // What is here rather than in main.js, and why:
 //
@@ -26,11 +26,10 @@
 //     shell that launched the app reaches it unless it is named there.
 //   * Every key the server uses derives from the install secret (./install-secret.js),
 //     which this module keeps in memory and hands over in that environment only — never
-//     argv, never a log line, never process.env (the runners inherit that).
+//     argv, never a log line, never process.env.
 //   * The app signs itself in (./session.js); the page never sees a login screen.
-//   * Runners are started from what the SERVER says its local projects are (`afterStart`),
-//     not from a registry file; the box agent that runs setup is started beside them
-//     (./children.js).
+//   * The box agent that runs agents and setup is started beside the server
+//     (`afterStart`, ./children.js).
 //
 // Every failure a person would see ends as ONE SENTENCE in the window (`fail`), with the
 // detail in the log, and never as a blank window or a hang.
@@ -172,8 +171,6 @@ function buildSpecs(ctx, { port }) {
         PATH: cliPath(ctx, process.env.PATH),
       },
     },
-    // Started in afterStart, from the server's own answer.
-    runnerSpecs: [],
   };
 }
 
@@ -267,32 +264,17 @@ function detail(res) {
   return `HTTP ${res.status}${typeof d === 'string' && d ? ` — ${d}` : ''}`;
 }
 
-// The server's local projects with what a runner needs: [{ id, repo_path, runner_token }].
-async function hostProjects(ctx) {
-  const res = await fetch(`${ctx.runtime.baseUrl}/api/devtools/host/local-projects/`, {
-    headers: { 'X-Varic-Host-Token': ctx.hostToken },
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const rows = await res.json();
-  if (!Array.isArray(rows)) throw new Error('not a list');
-  return rows;
-}
-
-const startRunner = (ctx, row) => children.startRunner(ctx, row, state.python, hostProjects);
-
 const SERVER_GONE = 'Varic\'s local server stopped unexpectedly, so the work it was running has been stopped. Restart Varic to carry on.';
 
 // The server dying AFTER it was ready (a crash, a kill, out of memory). Nothing else
-// notices: the window stays on a dead address and every runner polls a closed port. Its
-// runners are stopped, the window says so with a Restart button, and the runtime descriptor
+// notices: the window stays on a dead address and every box agent polls a closed port. They
+// are stopped, the window says so with a Restart button, and the runtime descriptor
 // is made to say what is true — main.js's `start` answers `{ ok: true, ...runtime }` while
 // its supervisor is set, so `ok: false` and no address here is what the UI is told, and
 // every IPC body that reads `baseUrl` answers "Services not running." main.js replaces the
 // whole descriptor on the next start or restart.
 function serverGone(ctx, sup) {
-  // Every child beside the server: the runners and the box agent ('box:<id>').
-  for (const id of sup.runners.keys()) sup.stopRunner(id).catch(() => {});
+  for (const id of sup.children.keys()) sup.stopChild(id).catch(() => {});
   Object.assign(ctx.runtime, { port: null, baseUrl: null, ok: false, error: SERVER_GONE });
   state.session = null;
   state.ready = null;
@@ -321,14 +303,6 @@ async function afterStart(ctx, opts) {
   const ready = await whenReady(ctx, opts);
   if (!ready.ok) return ready; // loadUi is the one that says so
   watchServer(ctx);
-  let rows;
-  try {
-    rows = await hostProjects(ctx);
-  } catch (e) {
-    ctx.log({ stream: 'stderr', line: `[varic] could not list local projects, so no runner was started: ${e && e.message}` });
-    return { ok: false };
-  }
-  for (const row of rows) startRunner(ctx, row);
   await children.ensureBox(ctx, state.python);
   return { ok: true };
 }
@@ -415,17 +389,8 @@ async function addProject(ctx, { name, harness_id, oauth_token, model_access, an
     else if (refused) warning = `Saved for this project only — the workspace write failed: ${refused}`;
     if (warning) warning_kind = 'credential';
   }
-  try {
-    const row = (await hostProjects(ctx)).find((r) => r.id === project.id);
-    if (!row || !startRunner(ctx, row)) throw new Error('the server did not list it with a folder');
-  } catch (e) {
-    if (!warning) {
-      warning = `Project created, but its runner could not be started (${e && e.message}). Restart Varic to start it.`;
-      warning_kind = 'runner';
-    }
-  }
   await children.ensureBox(ctx, state.python);
-  // `warning_kind` is which door fixes it on the page: 'credential' has one, 'runner' has none.
+  // `warning_kind` is which door fixes it on the page.
   return { ok: true, project, warning, warning_kind };
 }
 
@@ -457,30 +422,6 @@ async function generateWorkspaceSubscriptionToken(ctx, { workspaceId: wid } = {}
 }
 const cancelWorkspaceSubscriptionToken = async (_ctx, { workspaceId: wid } = {}) => signin.cancel(`w${wid}`);
 
-// The page deleted a project over HTTP; its runner is still this app's child. The page is
-// not taken at its word: the runner is stopped only once the SERVER no longer lists the
-// project, so a wrong id stops nothing. The id is never reused and was listed before any
-// runner was started for it, so "not listed" can only mean deleted — no start can race this.
-// The runner ends what it started (services/proc_core/proctree.py) inside the Supervisor's grace.
-// The box agent stays up: the box outlives its projects. Last, the worktrees the stopped runner left in the user's repository are
-// removed (./children.js `clearWorktrees`); `opts` is the tests' and never the page's.
-async function projectDeleted(ctx, { projectId: raw } = {}, opts) {
-  const pid = projectId(raw);
-  if (!pid) return { ok: false, error: 'Invalid projectId.' };
-  const sup = ctx.supervisor;
-  if (!sup || !ctx.runtime.baseUrl) return { ok: false, error: 'Services not running.' };
-  let rows;
-  try {
-    rows = await hostProjects(ctx);
-  } catch (e) {
-    return { ok: false, error: `Could not confirm the project is gone, so its runner was left running: ${e && e.message}` };
-  }
-  if (rows.some((row) => row.id === pid)) return { ok: false, error: 'That project still exists, so its runner was left running.' };
-  if (ctx.supervisor === sup) await sup.removeRunner(pid);
-  await children.clearWorktrees(ctx, pid, state.python, opts);
-  return { ok: true };
-}
-
 module.exports = {
   prepare,
   cancelStart,
@@ -489,7 +430,7 @@ module.exports = {
   loadUi,
   ipc: {
     addProject, setProjectToken, generateSubscriptionToken, cancelSubscriptionToken,
-    generateWorkspaceSubscriptionToken, cancelWorkspaceSubscriptionToken, projectDeleted,
+    generateWorkspaceSubscriptionToken, cancelWorkspaceSubscriptionToken,
     // Its agents run on a box agent of their own.
     workspaceCreated: async (ctx) => ({ ok: await children.ensureBox(ctx, state.python) }),
   },

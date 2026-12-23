@@ -128,7 +128,7 @@ def _run_agent(
     """One inline LLM agent step: applies its skills + instruction to the input and
     returns free-form text. `images` (optional list of {media_type, data:base64}) are
     attached as vision content — e.g. a screenshot a user dropped in Slack. Not a
-    code-editing runner agent — that's a separate (async) integration.
+    code-editing agent — that's a separate (async) integration.
 
     `tools` (a `_Runtime` — the step's catalog tools and its sources runtime, from
     `cfg.tools` and `cfg.use_project_sources`) turns the one call into a tool-use loop.

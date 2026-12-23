@@ -12,8 +12,8 @@
 # but for the front door, nginx's published 80/443 (a DNAT'd connection to port 80 or 443):
 #   DOCKER-USER  any container NOT on that network: setup cages, the agent relay, sandboxes,
 #                anything else docker runs here. The server's own containers are untouched.
-#   OUTPUT       the box's users (varic-host, varic-runner): an agent with the sandbox off and
-#                every ticket run on the host itself, which would otherwise dial 172.x:5432.
+#   OUTPUT       the box's user (varic-host): an agent with the sandbox off runs on the host
+#                itself, which would otherwise dial 172.x:5432.
 # Replies (ESTABLISHED,RELATED) pass, and so does the internet: neither chain matches it.
 #
 # What it does NOT do, on purpose (docs/SELF_HOSTING.md, Boxes): stop a user in the docker
@@ -32,7 +32,7 @@ UNIT_NAME=varic-box-isolation
 ROOT="${VARIC_ISOLATION_ROOT:-}"
 BIN="/usr/local/sbin/varic-box-isolation"
 UNIT="/etc/systemd/system/$UNIT_NAME.service"
-BOX_USERS="${VARIC_BOX_USERS:-varic-host varic-runner}"
+BOX_USERS="${VARIC_BOX_USERS:-varic-host}"
 FRONT_DOOR="80,443"
 
 say()  { printf '==> %s\n' "$*"; }

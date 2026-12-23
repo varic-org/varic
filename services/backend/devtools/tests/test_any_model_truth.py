@@ -75,7 +75,6 @@ class NothingSelected(_Project):
         self.assertEqual(api._harness_providers(project), set())
         self.assertFalse(api._credentials_valid(project))
         self.assertFalse(api.scan_claimable(project))
-        self.assertEqual(api._ticket_refusal(project), NO_MODEL)
         self.assertEqual(self.setup(project).json()['detail'], NO_MODEL)
 
     def test_the_checklist_asks_for_an_ai_and_never_for_claude(self):
@@ -96,7 +95,7 @@ class NothingSelected(_Project):
 
 class OnItsOwnServer(_Project):
     """A My model project: its server is a provider, it is never asked for Claude, and
-    tickets, setup and the scan all run on the server model once it passed Test server."""
+    setup and the scan both run on the server model once it passed Test server."""
 
     def setUp(self):
         super().setUp()
@@ -129,8 +128,7 @@ class OnItsOwnServer(_Project):
         self.assertNotIn('Claude', json.dumps(steps))
         self.assertNotIn('Anthropic', json.dumps(steps))
 
-    def test_tickets_and_the_scan_run_on_the_server_model_once_it_passed_test_server(self):
-        self.assertEqual(api._ticket_refusal(self.project), '')
+    def test_the_scan_runs_on_the_server_model_once_it_passed_test_server(self):
         self.assertTrue(api.scan_claimable(self.project))
         self.serve(self.project, verdict='not_ready')
         project = Project.objects.get(pk=self.project.pk)

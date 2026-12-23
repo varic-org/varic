@@ -19,12 +19,10 @@ and 0086 keep their own frozen copies. This file says what the world should look
 The two agree today by inspection, and tomorrow because `HarnessParityTest` compares this
 table to what the orchestrator resolves for the same ids.
 
-WHY THE VENDOR ROWS CARRY EXPLICIT IDS. 0083 seeded placeholder Claude ids on the theory that
-every read path re-resolves per vendor. That is true on desktop and false here: cloud's
-`_harness_config` returns these columns RAW, so codex and gemini projects were handed Claude
-ids at claim. 0086 replaced them with each vendor's own ids and accepted the known cost — a
-catalog move now needs a data migration. Keep that property: a vendor row names its OWN
-vendor's models.
+WHY THE VENDOR ROWS CARRY EXPLICIT IDS. A row read without per-vendor resolution hands out
+its columns as they are, so a placeholder Claude id on a codex or gemini row would reach that
+vendor's project. Keep that property: a vendor row names its OWN vendor's models, at the cost
+that a catalog move needs a data migration.
 """
 
 #: Persona pins per row. Split out because three rows share the Claude crew verbatim and a
@@ -36,10 +34,10 @@ _CLAUDE_CREW = {
     'auditor': 'claude-sonnet-5-5',
 }
 
-#: The two-vendor crews: Claude maps and arbitrates, and the per-ticket review is NOT pinned,
-#: so it runs on the row's own review model -- the other vendor, which is what "Claude
-#: writes, X reviews" says. Pinning the bughunter to Claude here (as 0086 did, until 0143)
-#: left the review model reviewing nothing: the runner prefers a persona's pin.
+#: The two-vendor crews: Claude maps and arbitrates, and the review is NOT pinned, so it
+#: runs on the row's own review model -- the other vendor, which is what "Claude writes, X
+#: reviews" says. A bughunter pinned to Claude here would leave the review model reviewing
+#: nothing: a persona's pin wins.
 _CLAUDE_LEADS = {k: v for k, v in _CLAUDE_CREW.items() if k != 'bughunter'}
 
 #: Every built-in, in the order a fresh database should hold them — which is the order the

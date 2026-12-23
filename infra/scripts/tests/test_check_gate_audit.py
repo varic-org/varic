@@ -61,7 +61,7 @@ class WholeFileSuiteLink(unittest.TestCase):
     def test_a_python_file_without_a_method_is_still_malformed(self):
         """Python links keep their stricter contract — a whole-module link hides which journey
         is actually covered, and the per-method checks (skip, empty body) depend on it."""
-        ok, reason = gate.check_test('services/runner/tests/test_preview.py')
+        ok, reason = gate.check_test('services/host_agent/tests/test_agent.py')
         self.assertFalse(ok)
         self.assertIn('malformed', reason)
 
@@ -138,7 +138,7 @@ class PlaywrightExpectAsserts(unittest.TestCase):
     def test_a_body_that_really_asserts_nothing_is_still_refused(self):
         import tempfile
 
-        d = os.path.join(gate.ROOT, 'services', 'runner', 'tests')
+        d = os.path.join(gate.ROOT, 'services', 'host_agent', 'tests')
         fd, path = tempfile.mkstemp(suffix='.py', dir=d)
         try:
             with os.fdopen(fd, 'w') as fh:

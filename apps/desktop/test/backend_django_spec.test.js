@@ -29,11 +29,10 @@ test('migrate and the server are started with exactly the contract\'s argv, from
   // migrate opens the database, so its folder must exist by then — owner-only.
   assert.equal(fs.statSync(path.join(ctx.dataDir, 'backend')).mode & 0o777, 0o700);
 
-  const { serverSpec, runnerSpecs } = django.buildSpecs(ctx, { port: 54321 });
+  const { serverSpec } = django.buildSpecs(ctx, { port: 54321 });
   assert.equal(serverSpec.command, '/venv/bin/python');
   assert.deepEqual(serverSpec.args, ['-m', 'proc_core.tether', 'gunicorn', '-c', 'config/gunicorn_desktop.py', 'config.wsgi']);
   assert.equal(serverSpec.cwd, backendDir);
-  assert.deepEqual(runnerSpecs, []);
 });
 
 // The hosted server's shared voice/feedback token: the server sends it as X-Voice-Token when
@@ -115,7 +114,7 @@ test('the server env is the same allowlist when the app\'s own process.env is fu
   assert.equal(spec.env.VARIC_HOST_TOKEN, HOST_TOKEN);
 });
 
-test('the server finds `claude` where the box agent and the runners do: the bundled CLI first', async () => {
+test('the server finds `claude` where the box agent does: the bundled CLI first', async () => {
   const ctx = makeCtx();
   await prepared(ctx);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-cli-bin-'));
@@ -146,7 +145,7 @@ test('the install secret and the host token are in the env only: never argv, a l
   for (const value of [secret, HOST_TOKEN, migrate.calls[0].opts.env.VARIC_HOST_TOKEN]) {
     assert.ok(!argv.includes(value));
     assert.ok(!ctx.logs.join('\n').includes(value));
-    assert.ok(!JSON.stringify(process.env).includes(value), 'the runners inherit process.env');
+    assert.ok(!JSON.stringify(process.env).includes(value));
     assert.ok(!ctx.win.loads.join('\n').includes(value));
   }
   assert.ok(!fs.readFileSync(secretPath(ctx.dataDir), 'utf8').includes(secret));
@@ -296,63 +295,6 @@ test('a failed start is still what the window shows when it is reopened', async 
   assert.match(shown(ctx.win), /preparing its local database failed/);
 });
 
-// ── runners ────────────────────────────────────────────────────────────────
-
-test('afterStart starts one runner per project the server lists, through runnerSpawn', async () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-django-repo-'));
-  const { ctx, server } = await started({
-    'GET /': () => [200, UI],
-    'GET /api/devtools/host/local-projects/': (req) => (req.headers['x-varic-host-token'] === HOST_TOKEN
-      ? [200, [
-        { id: 3, repo_path: repo, runner_token: 'rt-3' },
-        { id: 4, repo_path: path.join(repo, 'gone'), runner_token: 'rt-4' },
-        { id: 5, repo_path: '', runner_token: 'rt-5' },
-      ]]
-      : [403, { detail: 'Forbidden' }]),
-  });
-  try {
-    assert.deepEqual(await django.afterStart(ctx), { ok: true });
-    assert.deepEqual(ctx.supervisor.added.map((a) => a.id), [3], 'a folder that is gone gets no runner');
-    const spec = ctx.supervisor.added[0].spec;
-    assert.deepEqual(spec.args, ['-m', 'proc_core.tether', 'runner.main', 'start', '--token', 'rt-3', '--base-url', server.baseUrl, '--max-concurrency', '2']);
-    assert.equal(spec.args[1], 'proc_core.tether');
-    assert.equal(spec.env.VARIC_LOCAL_REPO, repo);
-    assert.ok(!('VARIC_INSTALL_SECRET' in spec.env) && !('VARIC_HOST_TOKEN' in spec.env), 'the runner runs the repo\'s code');
-    assert.ok(ctx.logs.some((l) => /project 4: its folder .* is not there/.test(l)));
-    assert.ok(!ctx.logs.join('\n').includes('rt-'));
-  } finally { await server.close(); }
-});
-
-test('a model credential in the app\'s own environment never reaches a runner', async () => {
-  const ambient = { ANTHROPIC_API_KEY: 'sk-ant-AMBIENT', ANTHROPIC_AUTH_TOKEN: 'AMBIENT-auth', ANTHROPIC_BASE_URL: 'http://ambient.invalid', CLAUDE_CODE_OAUTH_TOKEN: 'AMBIENT-oauth' };
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'varic-django-repo-'));
-  const { ctx, server } = await started({
-    'GET /': () => [200, UI],
-    'GET /api/devtools/host/local-projects/': () => [200, [{ id: 3, repo_path: repo, runner_token: 'rt-3' }]],
-  });
-  const before = { ...process.env };
-  Object.assign(process.env, ambient);
-  try {
-    assert.deepEqual(await django.afterStart(ctx), { ok: true });
-    const env = ctx.supervisor.added[0].spec.env;
-    for (const name of Object.keys(ambient)) assert.ok(!(name in env), `${name} reached the runner`);
-    assert.ok(!Object.values(env).some((v) => /AMBIENT|ambient/.test(v)));
-    assert.equal(env.VARIC_LOCAL_REPO, repo);
-  } finally {
-    for (const name of Object.keys(ambient)) { if (name in before) process.env[name] = before[name]; else delete process.env[name]; }
-    await server.close();
-  }
-});
-
-test('afterStart with a refused host route starts nothing and does not throw', async () => {
-  const { ctx, server } = await started({ 'GET /': () => [200, UI] });
-  try {
-    assert.deepEqual(await django.afterStart(ctx), { ok: false });
-    assert.deepEqual(ctx.supervisor.added, []);
-    assert.ok(ctx.logs.some((l) => l.includes('could not list local projects')));
-  } finally { await server.close(); }
-});
-
 // ── the three swapped IPC bodies ────────────────────────────────────────────
 
 function gitRepo() {
@@ -361,14 +303,13 @@ function gitRepo() {
   return repo;
 }
 
-test('add-project: create as the signed-in user, store the captured token, start the runner', async () => {
+test('add-project: create as the signed-in user, store the captured token', async () => {
   const repo = gitRepo();
   pendingToken.set('tok-CAPTURED');
   const { ctx, server } = await started({
     'POST /api/devtools/auth/local-session/': signInOk,
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
     'PUT /api/devtools/projects/7/credentials/': () => [200, { subscription_set: true }],
-    'GET /api/devtools/host/local-projects/': () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
   });
   try {
     const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', rulebook_enabled: false, oauth_token: 'tok-PASTED' });
@@ -380,7 +321,6 @@ test('add-project: create as the signed-in user, store the captured token, start
     assert.equal(create.headers.origin, server.baseUrl);
     const put = server.seen.find((r) => r.method === 'PUT');
     assert.deepEqual(JSON.parse(put.body), { claude_oauth_token: 'tok-CAPTURED' }, 'the captured token wins over the pasted one');
-    assert.deepEqual(ctx.supervisor.added.map((a) => a.id), [7]);
     assert.equal(pendingToken.has(), false);
     assert.deepEqual(fs.readdirSync(ctx.dataDir).sort(), ['backend', 'backend-install.enc'], 'nothing is sealed per project');
     assert.ok(!ctx.logs.join('\n').includes('tok-'));
@@ -409,7 +349,6 @@ test('add-project with a workspace_id creates the project IN that workspace and 
     'POST /api/devtools/auth/local-session/': signInOk,
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
     'PUT /api/devtools/workspaces/3/ai-keys/': () => [200, { keys: [{ provider: 'subscription', label: 'Claude subscription' }] }],
-    'GET /api/devtools/host/local-projects/': () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
   });
   try {
     const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', workspace_id: 3 });
@@ -433,7 +372,6 @@ test('add-project with a workspace_id: a workspace refusal lands the sign-in on 
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
     'PUT /api/devtools/workspaces/3/ai-keys/': () => [400, { detail: 'This server does not store Claude subscription tokens.' }],
     'PUT /api/devtools/projects/7/credentials/': () => [200, { subscription_set: true }],
-    'GET /api/devtools/host/local-projects/': () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
   });
   try {
     const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', workspace_id: 3 });
@@ -453,7 +391,6 @@ test('add-project with a workspace_id: refused on both, it says to connect again
     'POST /api/devtools/projects/': () => [200, { id: 7, name: 'p' }],
     'PUT /api/devtools/workspaces/3/ai-keys/': () => [500, {}],
     'PUT /api/devtools/projects/7/credentials/': () => [500, {}],
-    'GET /api/devtools/host/local-projects/': () => [200, [{ id: 7, repo_path: repo, runner_token: 'rt-7' }]],
   });
   try {
     const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', workspace_id: 3 });

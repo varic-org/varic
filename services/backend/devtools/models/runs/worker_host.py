@@ -13,13 +13,6 @@ def generate_worker_host_token():
 class WorkerHost(TimestampedModel):
     """One box. A laptop that happens to be remote, serving many repos.
 
-    This is the object the schema did not have. `RunnerToken` carries
-    `UniqueConstraint(fields=['project'])` and `RunnerTokenAuth` resolves token →
-    token.project, so the per-project token IS the box's identity today and a box
-    cannot be authorised for two repos. WorkerHost makes the box the identity and
-    leaves the per-project token as a derived, internal work credential — nothing
-    about RunnerToken or /runner/* changes.
-
     Ownership contract: the CONTROL PLANE writes
     name/token/enabled/work_kinds/max_concurrent; the BOX writes only the observed
     columns below, and only through POST /host/observed/. Neither side writes the
@@ -55,7 +48,7 @@ class WorkerHost(TimestampedModel):
     # work against THIS column, so N>1 stays a config change rather than a rewrite.
     max_concurrent = models.PositiveIntegerField(default=1)
     # Stamped by WorkerHostAuth on every authenticated call, coarsened to 5 minutes
-    # (the RunnerTokenAuth pattern). NULL = this box has never checked in, which the
+    # NULL = this box has never checked in, which the
     # console must SAY rather than render as a blank row.
     last_seen_at = models.DateTimeField(null=True, blank=True)
     # "This computer" on the desktop profile (`devtools/local_box.py`): the row that lets a
@@ -67,8 +60,6 @@ class WorkerHost(TimestampedModel):
     # OBSERVED — box-written, only through POST /host/observed/.
     observed_at = models.DateTimeField(null=True, blank=True)
     agent_version = models.CharField(max_length=40, blank=True, default='')
-    # The runner the agent starts for ticket and scan units, as the agent reports it.
-    runner_version = models.CharField(max_length=40, blank=True, default='')
     container_runtime = models.CharField(max_length=20, blank=True, default='')
     runtime_version = models.CharField(max_length=40, blank=True, default='')
     # The PROBE result — measured on the box, never configured here. It answers

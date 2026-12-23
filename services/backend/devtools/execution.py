@@ -2,7 +2,7 @@
 credentials it spends.
 
 - With a project: the project's box and the project's repo, its keys then its workspace's
-  (CONTRACT.md D3). A queued unit follows `project.box` at claim time, as it always has.
+  (CONTRACT.md D3). A queued unit follows `project.box` at claim time.
 - With none (an agent with no project): the agent's own box ("Runs on"), else its workspace's
   default box, else -- on the desktop -- this computer; a scratch folder of its own on that
   box (`host_agent.agent_unit._workdir`); the workspace's keys alone. The unit is pinned to

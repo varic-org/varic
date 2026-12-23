@@ -36,19 +36,12 @@ export interface Chip {
   exitCode?: number | null
 }
 
-// Map a raw source key ('backend' | 'runner:<projectId>' | other) to a friendly
-// label. A runner is shown by its PROJECT NAME (e.g. "runner · todo") instead of the
-// opaque numeric id, falling back to the raw "runner:<id>" until names are known.
-export function runnerLabel(source: string, names?: Record<string, string>): string {
-  if (source === 'llm') return 'LLM' // the model-exchange transparency log (R34)
-  if (source.startsWith('runner:')) {
-    const name = names?.[source.slice('runner:'.length)]
-    return name ? `runner · ${name}` : source
-  }
-  return source
+// A log source's label: 'backend', a child's own name ('box:1'), or 'LLM'.
+export function sourceLabel(source: string): string {
+  return source === 'llm' ? 'LLM' : source // the model-exchange transparency log (R34)
 }
 
-export function chipsFromSnapshot(snap?: StatusSnapshot | null, names?: Record<string, string>): Chip[] {
+export function chipsFromSnapshot(snap?: StatusSnapshot | null): Chip[] {
   if (!snap) return []
   const out: Chip[] = [
     // The snapshot's key for the backend server is still `orchestrator` (apps/desktop supervisor).
@@ -56,7 +49,7 @@ export function chipsFromSnapshot(snap?: StatusSnapshot | null, names?: Record<s
   ]
   for (const id of Object.keys(snap.runners ?? {})) {
     const r = snap.runners[id]
-    out.push({ key: `runner:${id}`, label: runnerLabel(`runner:${id}`, names), status: r?.status ?? 'down', exitCode: r?.exitCode })
+    out.push({ key: id, label: sourceLabel(id), status: r?.status ?? 'down', exitCode: r?.exitCode })
   }
   return out
 }

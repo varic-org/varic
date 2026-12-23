@@ -18,8 +18,8 @@ function readBakedVoiceToken(requireFn = require) {
 // The token the server sends as X-Voice-Token when it forwards in-app feedback to the hosted
 // server. A shell VOICE_TOKEN (dev) WINS over the baked file (packaged); '' when neither is
 // present. Returned to main.js and passed ONLY into the server's env (lib/backend/launch.js)
-// — never hydrated into the global process.env, so it can't leak into the runner + the
-// untrusted customer-repo subprocesses the runner spawns.
+// — never hydrated into the global process.env, so it can't leak into the worker + the
+// untrusted customer-repo subprocesses the worker spawns.
 function resolveVoiceToken(env = process.env, readBaked = readBakedVoiceToken) {
   return (env && env.VOICE_TOKEN) || readBaked() || '';
 }

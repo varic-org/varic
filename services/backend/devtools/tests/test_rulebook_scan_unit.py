@@ -61,7 +61,7 @@ class _Scan(TestCase):
         )
 
     def claim(self, kinds='setup,rulebook_scan'):
-        return self.as_box('get', f'next-work/?kinds={kinds}&protocol=2')
+        return self.as_box('get', f'next-work/?kinds={kinds}')
 
     def unit(self):
         return HostWork.objects.filter(project=self.project, kind=SCAN).order_by('-id').first()
@@ -90,7 +90,6 @@ class QueueAndClaim(_Scan):
 
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual((res.json()['kind'], res.json()['work_id']), (SCAN, first.id))
-        self.assertEqual(res.json()['lanes'], [])
         self.assertEqual(self.state(), 'scanning')
         self.assertEqual(self.claim().status_code, 204)
 

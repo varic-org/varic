@@ -1,8 +1,8 @@
-"""The workspace's "Require an issue key" rule: validated at save, enforced at claim.
+"""The workspace's "Require an issue key" rule: validated at save, enforced before work.
 
-Enforced BEFORE any model runs: a run whose branch, pull request title or commits would
-lack the key the repo insists on is refused at push, after the money is spent. So a ticket
-whose names would not match stays queued (`claimable`) and says why (`held_reason`).
+Enforced BEFORE any model runs: work whose branch, pull request title or commits would
+lack the key the repo insists on is refused at push, after the money is spent. So a
+workstream whose names would not match is held and says why (`chat_held`).
 """
 
 import re
@@ -13,8 +13,6 @@ from .branch_naming import InvalidTemplateError
 PLACES = ('branch', 'pr_title', 'commits')
 _LABEL = {'branch': 'branch name', 'pr_title': 'PR title', 'commits': 'commit messages'}
 PATTERN_MAX_LEN = 120
-#: A runner that writes the claim's `commit_prefix` into its commits.
-COMMIT_PREFIX_CAP = 'commit-prefix'
 _KEY = re.compile(r'\b([A-Z][A-Z0-9_]{0,30})-\d{1,12}\b')
 _BAD = 'Use a pattern like [A-Z]+-\\d+ — it’s checked on every name this workspace makes.'
 
@@ -49,47 +47,6 @@ def validate(on: bool, pattern: str, required_in) -> tuple[str, list]:
     if on and not places:
         raise InvalidTemplateError('Choose where the key is required.', 'issue_key_required_in')
     return p, places
-
-
-def _names(ws, ticket) -> dict:
-    """What this ticket's run would be named: its workstream's branch if it has one."""
-    from . import api
-
-    session = ticket.stream
-    key = issue_keys.key_of(session)
-    title = api._ticket_title(ticket)
-    branch = (session.base_branch if session else '') or branch_naming.mint_branch(
-        title, 'j0', 'runner/job-0', template=ws.branch_template, issue=key
-    )
-    pr = branch_naming.render_pr_title(
-        title, 'j0', ws.pr_title_template or branch_naming.DEFAULT_PR_TITLE_TEMPLATE, issue=key
-    )
-    head = commit_naming.render_head(ws.commit_template, title, key)
-    return {'key': key, 'branch': branch, 'pr_title': pr, 'commits': head}
-
-
-def held_reason(ws, ticket) -> str:
-    if not ws.require_issue_key:
-        return ''
-    rx = re.compile(ws.issue_key_pattern)
-    names = _names(ws, ticket)
-    missing = [p for p in ws.issue_key_required_in if not rx.search(names[p] or '')]
-    if not missing:
-        return ''
-    where = ' and '.join(_LABEL[p] for p in missing)
-    verb = 'need' if len(missing) > 1 else 'needs'
-    if not names['key']:
-        fix = 'Link a ticket to its workstream.'
-    elif all(_carries(ws, p) for p in missing):
-        fix = (
-            'Its branch was named before the ticket was linked and work has run on it: start a '
-            'new workstream with this ticket for the work still to do — its branch will carry the key.'
-        )
-    else:
-        fix = 'Change Workspace settings › Branches & PRs so they carry {ticket}.'
-    return f'Held before running: the {where} {verb} a ticket key matching {ws.issue_key_pattern}. {fix}'[
-        :300
-    ]
 
 
 def chat_names(stream) -> dict:
@@ -137,21 +94,14 @@ def _carries(ws, place: str) -> bool:
 
 def on_link(stream) -> None:
     """After a key is linked or unlinked: the branch named again when it may be
-    (`rename_for_key`), and the queued tickets' held reasons said again now, not at the next
-    claim."""
-    ws = issue_keys.naming(stream.project)
-    rename_for_key(stream, ws)
-    for t in stream.tickets.filter(status='queued'):
-        reason = held_reason(ws, t)
-        if t.held_reason != reason:
-            t.held_reason = reason
-            t.save(update_fields=['held_reason'])
+    (`rename_for_key`)."""
+    rename_for_key(stream, issue_keys.naming(stream.project))
 
 
 def rename_for_key(stream, ws) -> bool:
     """A key linked after creation, while the rule wants it in the branch and Naming places it:
-    a workstream nothing has run on yet is minted its branch again, with the key. One with work
-    keeps its branch (its held reason offers to push it under another name)."""
+    a workstream with no saved step yet is minted its branch again, with the key. One with work
+    keeps its branch."""
     from . import api, branch_claim
 
     key = issue_keys.key_of(stream)
@@ -161,7 +111,7 @@ def rename_for_key(stream, ws) -> bool:
         or stream.user_owned_branch
         or not _carries(ws, 'branch')
         or issue_keys.in_branch(key, stream.base_branch)
-        or stream.runs.exists()
+        or bool(stream.build_changes)
     ):
         return False
     project, old = stream.project, stream.base_branch
@@ -180,56 +130,9 @@ def rename_for_key(stream, ws) -> bool:
     return True
 
 
-def claimable(project, tickets, caps) -> list:
-    """`tickets` minus the ones the rule holds, each one's `held_reason` brought up to date."""
-    from . import api
-
-    ws = issue_keys.naming(project)
-    if (
-        ws.require_issue_key
-        and 'commits' in ws.issue_key_required_in
-        and COMMIT_PREFIX_CAP not in caps
-    ):
-        api.logger.warning(
-            '[devtools] project %s: withholding work from a runner without the %r capability '
-            '— its workspace requires a ticket key in commits. Update the runner.',
-            project.id,
-            COMMIT_PREFIX_CAP,
-        )
-        return []
-    out = []
-    for t in tickets:
-        reason = held_reason(ws, t)
-        if t.held_reason != reason:
-            t.held_reason = reason
-            t.save(update_fields=['held_reason'])
-        if not reason:
-            out.append(t)
-    return out
-
-
-def suggestion(kind: str, server_text: str) -> dict:
-    """What a refused push says the repo wants: a key like the one in its example, in the
-    place it refused. {} for a refusal that is not about a key."""
-    text = server_text or ''
-    if kind == 'commit_refused':
-        places = ['commits']
-    elif kind == 'branch_refused' and _KEY.search(text):
-        places = ['branch']
-    else:
-        return {}
-    m = _KEY.search(text)
-    return {'pattern': f'{m.group(1)}-\\d+' if m else '[A-Z][A-Z0-9]+-\\d+', 'required_in': places}
-
-
-def note_refusal(project, kind: str, server_text: str) -> None:
-    """Keep the suggestion for Workspace settings › Naming while the rule is off."""
-    _suggest(project, suggestion(kind, server_text))
-
-
 def note_found(project, found) -> None:
     """What setup read in the repository's own files (`setup_core.naming_rules`): a suggestion
-    like a refusal's, kept only when it is one this workspace could save."""
+    for Workspace settings › Naming, kept only when it is one this workspace could save."""
     if not isinstance(found, dict) or not found:
         return
     try:

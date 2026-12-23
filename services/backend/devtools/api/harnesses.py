@@ -17,14 +17,10 @@ from credentials_core.checks import readiness
 from llm_core import endpoint_rows
 
 # ── Harnesses (user-configurable model bundles) ────────────────────────────────
-# Replaces the fixed intelligence_level tiers. Built-ins (fast/balanced/quality)
-# are seeded by migration 0073 and read-only; customs belong to the request user.
-# The runner receives the RESOLVED harness dict on the claim (see _harness_config).
-# The only model ids a harness may reference. Loaded from the GENERATED catalog
-# module (source of truth: services/model_catalog.json — Slice 3);
-# the old hand-maintained lockstep with the
-# orchestrator's copy is now enforced by gen_model_catalog.py --check in tests.
-# Same (id, label) tuple shape as before — API responses are byte-identical.
+# Built-ins (fast/balanced/quality) are seeded and read-only; customs belong to the request
+# user. Work receives the RESOLVED harness dict (see _harness_config).
+# The only model ids a harness may reference come from the GENERATED catalog module
+# (source of truth: services/model_catalog.json; `gen_model_catalog.py --check` pins it).
 # Cloud-side provider resolution (parity §5.1). The rows live in the DB here; this
 # module is only the tier/re-pointing logic, mirrored from the orchestrator and
 # pinned against it by test_harness_resolution_2.py.
@@ -150,12 +146,10 @@ LISTED_BUILTIN_IDS = (
 )
 
 
-# Runtimes a ticket run can actually execute: the runner routes every ticket-lifecycle model
-# call through run_model dispatch (runner/main.py), which picks the CLI per model and delivers
-# the matching credential -- `endpoint` (a model on the project's own server) on pi since
-# 2026-10-19 -- and a gateway's models (named here by the gateway's own id, as every served
-# roster names one) on pi too. Mirrored in frontend `components/runnableRuntimes.ts`
-# (TICKET_RUN_RUNTIMES), pinned equal by `apps/frontend/test/runnable_runtimes.test.mjs`.
+# Runtimes a model call can execute on: the CLI is picked per model and handed the matching
+# credential; `endpoint` (a model on the project's own server) and a gateway's models (named by
+# the gateway's own id) run on pi. Mirrored in frontend `components/runnableRuntimes.ts`
+# (HARNESS_RUNTIMES), pinned equal by `apps/frontend/test/runnable_runtimes.test.mjs`.
 RUNNABLE_RUNTIMES = frozenset({'claude', 'codex', 'pi', 'endpoint', *_CATALOG_NAMESPACES})
 #: The longest typed model id, the picker's `MODEL_ID_MAX` (chat's `model` field holds 100).
 TYPED_MAX = 100
@@ -169,8 +163,8 @@ def _assert_runnable(model_id):
         raise HttpError(
             400,
             (
-                f"{row['name']} runs on {row['dialect']}, which ticket runs can't "
-                f'execute yet — pick another model for this slot.'
+                f"{row['name']} runs on {row['dialect']}, which can't run here "
+                f'yet — pick another model for this slot.'
             ),
         )
 
@@ -191,8 +185,8 @@ def _known(model_id) -> bool:
 
 
 def _validate_harness_models(worker_model, review_model, agent_models):
-    """Every model id must be one we know AND be executable by a runtime the runner routes
-    to or held for the project's own server; agent_models keys must be known personas.
+    """Every model id must be one we know AND be executable by a runtime in `RUNNABLE_RUNTIMES`
+    or held for the project's own server; agent_models keys must be known personas.
     None worker/review means "field not being updated" (PUT partial)."""
     for model_id in (worker_model, review_model):
         if model_id is not None:

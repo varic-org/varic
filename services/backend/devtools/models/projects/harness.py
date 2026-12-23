@@ -4,10 +4,10 @@ from core.models import TimestampedModel
 
 
 class DevToolsHarness(TimestampedModel):
-    """A named model-configuration bundle driving runner model selection. Built-ins
+    """A named model-configuration bundle driving a project's model selection. Built-ins
     (fast/balanced/quality) are owned by no one and read-only; a custom one belongs to a
     user (theirs alone) or to a workspace (a TEAM harness: every member sees and changes it).
-    Replaces the fixed intelligence_level tiers (kept as deprecated fallback)."""
+    `Project.intelligence_level` is the fallback for a project with none."""
 
     # Slug for builtins ('claude'/'codex'/'gemini'), uuid4 hex for customs.
     id = models.CharField(max_length=64, primary_key=True)

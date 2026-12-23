@@ -1,5 +1,5 @@
 """R736: Varic UAT installs beside Varic, so each lane's install.sh and uninstall.sh touch only
-their own app — its bundle, data folders, bundle-id files, keychain item and runner scratch.
+their own app — its bundle, data folders, bundle-id files, keychain item and scratch.
 
 Hermetic: render-distribution.sh renders both lanes in a temp tree; uninstall.sh then runs on a
 fake HOME and TMPDIR with every macOS tool stubbed, and `rm` stubbed to LOG what it would remove
@@ -46,12 +46,8 @@ BOTH = (
     f'{LIB}/Preferences/ai.varic.desktop.uat.plist',
     f'{LIB}/Caches/ai.varic.desktop',
     f'{LIB}/Caches/ai.varic.desktop.uat',
-    '.varic/stream-worktrees',
-    '.varic/stream-worktrees-uat',
-    'tmp/varic-worktree-1',
-    'tmp/varic-worktree-uat-1',
-    'tmp/varic-worktrees-1a2b3c4d',
-    'tmp/varic-worktrees-uat-1a2b3c4d',
+    'tmp/varic-run-1',
+    'tmp/varic-run-uat-1',
 )
 
 

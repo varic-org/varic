@@ -14,7 +14,7 @@ import re
 #: generated from a checked-in JSON. So the three shape functions below route it by its
 #: PREFIX, and the per-project rows that make it selectable are appended at the API layer
 #: (`devtools/api/harnesses.py`, via `llm_core.endpoint_rows`) where a project is in scope.
-#: Nothing may write rows for it here — this module is byte-identical across three trees
+#: Nothing may write rows for it here — this module is byte-identical across two trees
 #: and `--check` compares them, so a stateful catalog would fail the build on the next
 #: machine.
 ENDPOINT_PROVIDER = 'endpoint'

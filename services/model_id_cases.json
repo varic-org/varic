@@ -1,5 +1,5 @@
 {
-  "_comment": "How a stored model id parses, asserted by all three planes so they cannot disagree: services/backend/devtools/tests/test_typed_model_ids.py, services/runner/tests/test_typed_model_ids.py and apps/frontend/test/typed_model_ids.test.mjs. Test data only; nothing reads it at runtime. A namespace id's own part is visible ASCII only (the catalog's `namespace_id` pattern): any whitespace or control character, anywhere, makes it no id on every plane.",
+  "_comment": "How a stored model id parses, asserted by both planes so they cannot disagree: services/backend/devtools/tests/test_typed_model_ids.py and apps/frontend/test/typed_model_ids.test.mjs. Test data only; nothing reads it at runtime. A namespace id's own part is visible ASCII only (the catalog's `namespace_id` pattern): any whitespace or control character, anywhere, makes it no id on every plane.",
   "_fields": {
     "provider": "the vendor the id names (catalog provider_for); null = it names none and no plane runs it",
     "model": "the id the vendor itself knows (catalog vendor_model); the id unchanged when no prefix is taken off",

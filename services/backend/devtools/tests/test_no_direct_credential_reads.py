@@ -120,7 +120,7 @@ class NoDirectCredentialReads(unittest.TestCase):
         files = list(_production_files())
         self.assertGreater(len(files), 300, 'the production-file walk found almost nothing')
         names = {rel.as_posix() for rel, _ in files}
-        self.assertIn('devtools/api/runner_host.py', names)
+        self.assertIn('devtools/api/host_work.py', names)
         self.assertIn('agentbuilder/rb_github.py', names)
         self.assertNotIn('devtools/test_credresolve.py', names)
         # The file a `*_harness.py` pattern used to drop: production, imported by

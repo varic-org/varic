@@ -8,5 +8,4 @@ class VersionOut(Schema):
     min_app_version: str
     api_contract: int | None
     shell_contract: int
-    runner_contract: int
     extension_contract: int

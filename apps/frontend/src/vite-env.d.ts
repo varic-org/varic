@@ -5,7 +5,7 @@
 declare const __APP_VERSION__: string
 
 // A single captured log line surfaced to the Debug panel. `source` is
-// 'backend' | 'runner:<id>' | absent (render as 'system'); `stream` is
+// 'backend' | a child's name ('box:1') | absent (render as 'system'); `stream` is
 // 'stdout' | 'stderr'; `ts` is epoch-ms. Entries may be missing source/ts.
 interface LogEntry {
   source?: string
@@ -14,8 +14,8 @@ interface LogEntry {
   ts?: number
 }
 
-// Live supervisor snapshot (desktop). runners is keyed by projectId (string keys
-// in JS), each child status ∈ down|starting|up|exited. Mirrors supervisor.snapshot().
+// Live supervisor snapshot (desktop). `runners` is keyed by the child's name ('box:1'),
+// each child status ∈ down|starting|up|exited. Mirrors supervisor.snapshot().
 interface RunnerChildState {
   status: string
   exitCode?: number | null
@@ -52,7 +52,7 @@ interface VaricBridge {
   // backend keeps every one, over HTTP — so the bridge has no channel for one.
   backend: 'django'
   pickFolder: () => Promise<unknown>
-  // Installed shell version (the bundled backend+runner+UI all ship at this one version).
+  // Installed shell version (the bundled backend, worker and UI all ship at this one version).
   appVersion: () => Promise<string>
   // The Varic server this app talks to, the ones this computer has used, that server's own
   // version, and a switch to one of those (the shell asks natively, then relaunches). Absent on
@@ -84,12 +84,11 @@ interface VaricBridge {
   // `workspace_id`: the Claude sign-in parked in the shell is stored for that workspace (just
   // me, on this computer) instead of on the new project (R616).
   addProject: (payload: { name: string; harness_id?: string; intelligence_level?: string; anthropic_key?: string; model_access?: string; oauth_token?: string; folderPath?: string; app_env?: Record<string, string>; provider_keys?: Record<string, string>; rulebook_enabled?: boolean; setup_enabled?: boolean; workspace_id?: number }) =>
-    Promise<{ ok: boolean; canceled?: boolean; error?: string; warning?: string; warning_kind?: 'credential' | 'runner'; project?: { id: number } }>
+    Promise<{ ok: boolean; canceled?: boolean; error?: string; warning?: string; warning_kind?: 'credential'; project?: { id: number } }>
   // Claude SUBSCRIPTION token (local projects), handed to the backend.
   setProjectToken: (projectId: number, oauth_token: string) =>
     Promise<CredentialPushResult>
-  // After a confirmed DELETE, the shell stops the runner it started for that project.
-  projectDeleted: (projectId: number) => Promise<unknown>
+  // After a confirmed DELETE, the shell is told the project is gone.
   // After a personal workspace is created, the shell starts the process its agents run in.
   workspaceCreated: () => Promise<unknown>
   // The team server's workspaces, asked by the shell with the team page's sign-in

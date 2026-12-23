@@ -1,60 +1,31 @@
-"""How varic names the branches it mints. AUTHORITATIVE copy.
+"""How varic names the branches it mints.
 
-Every branch varic pushes used to be an internal id — `runner/stream-58`, `runner/run-412`,
-`codeagent/wf-31-1`. The user reading their own branch list could not tell what any of them
-was, and their CI filters and CODEOWNERS rules had nothing to key on. The minted default is
-now readable:
-
-    runner/feat/checkout-redesign-s58      a stream
-    runner/fix/login-timeout-r412          the General / ad-hoc lane
-    runner/feat/dark-mode-toggle-wf31-1    a workflow `launch_run` node
-
-…and since FB-5 Phase 3 that shape is a DEFAULT,
-not a decree: a project states its own `branch_template` / `pr_title_template` once and
-every mint site honours it. `ENG/{slug}-{id}` is as valid as the built-in.
+The minted default is readable (`runner/feat/checkout-redesign-s58` for a workstream), and it
+is a DEFAULT: a workspace states its own `branch_template` / `pr_title_template` once and
+every mint site honours it.
 
 Four properties are load-bearing, in this order:
 
-1. **The id token is MANDATORY, whatever the user wrote.** Nothing enforces branch
-   uniqueness: `base_branch` has no unique constraint in Postgres
-   (`models/runs/run_session.py`) or in the orchestrator's SQLite, `services/runner/
-   attach.py` creates worktrees with `git worktree add -B` (which FORCE-MOVES an existing
-   ref, on a throwaway clone with no reflog the user can reach), and the runner
-   dedupes pull requests by BARE branch name. Two sessions landing on one
-   name is therefore silent commit loss plus two unrelated changes adopting each other's
-   PR — no error anywhere, and the person who loses the work is frequently not the person
-   who edited the setting. So a template that omits `{id}` gets it APPENDED (D3): the user
-   may move the token, never remove it.
+1. **The id token is MANDATORY, whatever the user wrote.** Two workstreams landing on one
+   name is silent commit loss plus two unrelated changes adopting each other's pull request
+   (it is found by bare branch name). So a template that omits `{id}` gets it APPENDED: the
+   user may move the token, never remove it.
 
-2. **An empty template renders BYTE-IDENTICALLY to what shipped before it.** '' is what
-   every existing project has and keeps unless a human types something, so this equality is
-   the whole safety story for the feature being invisible until it is used. It holds on
-   both surfaces: `mint_branch` with no template is Phase 2 exactly, and
-   `DEFAULT_PR_TITLE_TEMPLATE` reproduces `pr_naming._pr_naming`'s single-ticket title byte
-   for byte. Both are pinned, never assumed.
+2. **An empty template renders the built-in shape.** `mint_branch` with no template and
+   `DEFAULT_PR_TITLE_TEMPLATE` are both pinned by tests.
 
-3. **A naming title that says nothing falls back to TODAY'S EXACT NAME**, byte for byte.
-   Blank, emoji-only and non-latin titles all collapse to '', and the caller's `fallback`
-   is returned — so an untitled session's branch is a zero diff. Phase 3 generalises the
-   trigger from "the slug is empty" to "every content variable the template names is
-   empty", which is one deterministic rule rather than eight site-specific ones.
+3. **A naming title that says nothing falls back to the caller's `fallback`.** Blank,
+   emoji-only and non-latin titles all collapse to '': when every content variable the
+   template names is empty, the fallback is the name.
 
-4. **The rendered name is always a legal git ref, and always fits the narrower plane.**
-   Seven of the eight mint sites have no human to show a refusal to, so an illegal
-   character in a user's literal text is MADE legal here rather than raised: a name git
-   rejects is a run that dies at `worktree add` after the model has already been paid for.
-   `validate_branch_template` is where the typist gets told, at save time.
+4. **The rendered name is always a legal git ref.** An illegal character in a user's literal
+   text is MADE legal here rather than raised. `validate_branch_template` is where the typist
+   gets told, at save time.
 
-This module holds what goes IN a name — the type word, the slug, the id token, the
-fallback. Its leaf `branch_naming_shape.py` holds the name's SHAPE (the template grammar,
-what git will accept, and whether a name is one varic could mint) and is imported at the
-top and RE-EXPORTED, so every call site keeps reading `branch_naming.<name>`. Between them
-they import `re`, `datetime`, `difflib` and `functools` and nothing else, because the whole
-point is that both can be hand-copied to a plane that cannot import this package. The
-mirror is `services/orchestrator/branch_naming/__init__.py`; `services/runner/pr_naming.py` holds
-the originals of `naming_type`/`branch_slug` for per-job branches and PR titles. All three
-are pinned together by `services/orchestrator/tests/test_branch_naming_twins.py`, and the
-collision rules by its `test_branch_naming_collision.py` sibling.
+This module holds what goes IN a name: the type word, the slug, the id token, the fallback.
+Its leaf `branch_naming_shape.py` holds the name's SHAPE (the template grammar, what git will
+accept, and whether a name is one varic could mint) and is imported at the top and
+RE-EXPORTED, so every call site reads `branch_naming.<name>`.
 """
 
 import difflib
@@ -85,7 +56,7 @@ from .branch_naming_shape import (  # noqa: F401
 )
 
 # Long enough to read, short enough that the rendered name stays comfortably inside the
-# 200-char Postgres column. Same value as `pr_naming._branch_slug`'s default.
+# 200-char Postgres column.
 SLUG_MAX_LEN = 40
 
 # `Workspace.branch_template` / `pr_title_template` are CharField(max_length=200); the
@@ -97,8 +68,7 @@ TEMPLATE_MAX_LEN = 200
 # pushed with no pull request — work delivered with its review surface missing.
 PR_TITLE_MAX_LEN = 256
 
-# What `pr_naming._pr_naming` already truncates a title to. Same number here so
-# DEFAULT_PR_TITLE_TEMPLATE reproduces it byte for byte.
+# The longest `{title}` a template renders.
 TITLE_MAX_LEN = 120
 
 # A workstream's ticket key (`PROJ-123`), already shape-checked by `issue_keys.clean_key`.
@@ -116,13 +86,12 @@ PR_TITLE_ONLY_VARS = ('title',)
 # The two surfaces differ on exactly one variable, and the difference is not cosmetic.
 # `ENG-1234-s58` is a perfectly good BRANCH for a session with no name — readable, unique,
 # in the user's namespace — so a ticket key counts as content there. `feat: (ENG-1234)` is
-# not a PR title; today's `_pr_naming` gates its conventional title on the TITLE alone and
-# falls back to a plain title (no ids), and that pairing (conventional branch with
-# conventional title, legacy with legacy — never one of each) is what R24 is about.
+# not a PR title: a rendered title is gated on the TITLE alone, and the caller falls back
+# to the plain title (no ids) (R24).
 BRANCH_CONTENT_VARS = ('slug', 'title', 'ticket')
 PR_TITLE_CONTENT_VARS = ('slug', 'title')
 
-# The widest id token the mint sites produce. `s<session>` / `r<session>` / `j<job>` stay
+# The widest id token the mint sites produce. `s<session>` / `r<session>` / `a<turn>` stay
 # well inside it; `wf<run>-<seq>` is the shape that grows two numbers at once. Named rather
 # than spelled `'x' * 12` inline because it is a GUESS about ids other modules allocate —
 # which is why `mint_branch` also clamps the RENDERED name against BRANCH_MAX_LEN. A wider
@@ -163,11 +132,8 @@ class BranchCollisionError(ValueError):
 
 
 def naming_type(title: str) -> str:
-    """'fix' when the title reads like a bug ticket, else 'feat'.
-
-    Twin of `runner/pr_naming.py:_naming_type` — the runner types PR titles and per-job
-    branches with it, so a stream branch that says `feat` under a PR titled `fix:` is drift.
-    """
+    """'fix' when the title reads like a bug ticket, else 'feat'. Branches and pull request
+    titles are both typed with it, so a branch never says `feat` under a PR titled `fix:`."""
     if not title or not title.strip():
         return 'feat'
     keywords = r'\b(fix|fixes|fixed|bug|broken|crash|crashes|crashed|error|regression|500|fails|failing|failed|failure)\b'
@@ -180,8 +146,6 @@ def branch_slug(title: str, max_len: int = SLUG_MAX_LEN) -> str:
     """Kebab-case slug safe for git refs: lowercase, non-[a-z0-9] runs → '-',
     no leading/trailing '-', truncated without leaving a trailing dash.
     Unicode/emoji-only or empty titles collapse to '' (caller falls back).
-
-    Twin of `runner/pr_naming.py:_branch_slug`.
     """
     if not title or not title.strip():
         return ''
@@ -192,9 +156,7 @@ def branch_slug(title: str, max_len: int = SLUG_MAX_LEN) -> str:
 def _first_line(title: str) -> str:
     """The naming title of a possibly multi-line source.
 
-    `launch_run` mints from an OBJECTIVE, which carries an appended "Notes:" block; the same
-    rule `api_runner_payload._ticket_title` already applies to a ticket's `what_to_do` — the
-    first non-empty line — is the right one here, and it is a no-op for a session name.
+    The first non-empty line; a no-op for a workstream's name.
     """
     for line in (title or '').splitlines():
         line = line.strip()
@@ -206,10 +168,8 @@ def _first_line(title: str) -> str:
 def _values(title: str, id_token: str, today, issue: str = '') -> dict:
     """Every variable but `{slug}`, whose budget depends on what the rest rendered to.
 
-    `{title}` is empty exactly when `{slug}` is, gated on the same `branch_slug` predicate
-    `_pr_naming` already uses — so a template can never produce a half-legacy pairing (a
-    conventional PR title over a legacy `runner/job-<id>` branch), which is the invariant
-    R24's closing bullet is about.
+    `{title}` is empty exactly when `{slug}` is, gated on the same `branch_slug` predicate —
+    so a template can never pair a conventional PR title with a fallback branch (R24).
 
     `{ticket}` is the workstream's ticket key (`issue`), VERBATIM: a CI filter or a tracker
     link keyed on one is case-sensitive.
@@ -258,7 +218,7 @@ def _free(name: str, taken) -> str:
     setting and `s<id>` is sequential — so "is this name free" has to be asked again at the
     moment the name is STORED. Nothing downstream tolerates the answer being wrong: a branch
     name is an identity to `attach.py` (`worktree add -B`, which force-moves the ref) and to
-    the runner's delivery (which finds the pull request by bare name).
+    the pull request opened on it.
 
     `taken=None` — the default, and every caller with no project to ask about — is Phase 2
     exactly: the first candidate is returned unasked.
@@ -328,8 +288,7 @@ def mint_branch(
 def branch_type(branch: str) -> str:
     """'fix' or 'feat' when `branch` starts `fix/` or `feat/`, else ''. A pull request titled
     from its work's branch says what the branch says: a workstream named "Fix negate" whose
-    first task reads like a feature is still a `fix/` branch, and its title must agree.
-    Twin of `runner/pr_naming.py:_branch_type`."""
+    first task reads like a feature is still a `fix/` branch, and its title must agree."""
     head = (branch or '').split('/', 1)[0].lower()
     return head if '/' in (branch or '') and head in ('fix', 'feat') else ''
 
@@ -337,12 +296,11 @@ def branch_type(branch: str) -> str:
 def render_pr_title(
     title: str, id_token: str, template: str = '', today=None, issue: str = '', branch: str = ''
 ) -> str:
-    """The project's `pr_title_template`, RENDERED. '' ⇒ '' ⇒ the runner composes its own
-    title exactly as it does today (`pr_naming._pr_naming`).
+    """The project's `pr_title_template`, RENDERED. '' ⇒ '' ⇒ the caller uses the plain
+    title.
 
-    D5: this crosses the runner seam as a finished string, never as a template. Shipping
-    the template instead would mean a third renderer inside the runner, holding variables
-    it does not have. `branch`, when given, is the work's branch: its `fix/`/`feat/` is `{type}`.
+    D5: a caller is handed a finished string, never a template, so this is the one renderer.
+    `branch`, when given, is the work's branch: its `fix/`/`feat/` is `{type}`.
     """
     tpl = (template or '').strip()
     if not tpl:
@@ -351,14 +309,10 @@ def render_pr_title(
     values = _values(naming_title, id_token, today, issue)
     values['type'] = branch_type(branch) or said or values['type']
     values['slug'] = branch_slug(naming_title)
-    # R24's pairing, and why this is NOT `_said_nothing`: the runner gates its per-job
-    # BRANCH (`pr_naming._job_branch`) and its composed TITLE (`_pr_naming`) on one
-    # predicate — a non-empty `_branch_slug(first_title)` — so an unsluggable title means
-    # the legacy `runner/job-<id>` branch AND the plain legacy title. A
-    # rendered title REPLACES the composed one unconditionally there, so a template naming
-    # neither `{title}` nor `{slug}` (`{type}: {ticket}`) would put a conventional title
-    # over that legacy branch — the half-and-half `_pr_naming` deliberately prevents. The
-    # gate is therefore on the TITLE itself, whatever the template happens to name.
+    # R24's pairing, and why this is NOT `_said_nothing`: an unsluggable title means a
+    # fallback branch, and a template naming neither `{title}` nor `{slug}`
+    # (`{type}: {ticket}`) would put a conventional title over it. The gate is therefore on
+    # the TITLE itself, whatever the template happens to name.
     if not any(values[v] for v in PR_TITLE_CONTENT_VARS):
         return ''
     # An empty variable leaves its brackets or a dangling `: ` / ` - ` behind; tidy them.
@@ -416,8 +370,8 @@ def template_note(template: str):
 
 def _check_shared(template: str, field: str) -> str:
     """The refusals both template kinds share. Each one costs the user a run or a setting;
-    none of them is about our conventions — a template may take any shape, any prefix, and
-    `runner/` is no longer reserved against it (D4)."""
+    none of them is about our conventions — a template may take any shape and any prefix,
+    `runner/` included (D4)."""
     t = (template or '').strip()
     if not t:
         return ''

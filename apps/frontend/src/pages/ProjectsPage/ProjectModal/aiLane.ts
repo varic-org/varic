@@ -99,6 +99,6 @@ export function accessNotice(a: { harnessId: string; harnessesFailed: boolean; m
   }
   if (a.missing.length === 0) return null
   const [verb, it] = a.missing.length > 1 ? ['aren’t', 'them'] : ['isn’t', 'it']
-  return `${a.missing.join(' and ')} ${verb} connected yet. You can still create the project, but tickets `
-    + `won’t run until you connect ${it} in Settings → AI providers.`
+  return `${a.missing.join(' and ')} ${verb} connected yet. You can still create the project, but nothing `
+    + `will run until you connect ${it} in Settings → AI providers.`
 }

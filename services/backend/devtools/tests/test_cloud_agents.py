@@ -67,9 +67,7 @@ class AgentCase(TestCase):
         return r.json()
 
     def claim(self):
-        r = self.client.get(
-            '/api/devtools/host/next-work/?kinds=agents&protocol=2', **_bearer(self.box)
-        )
+        r = self.client.get('/api/devtools/host/next-work/?kinds=agents', **_bearer(self.box))
         self.assertEqual(r.status_code, 200, r.content)
         return r.json()['work_id']
 

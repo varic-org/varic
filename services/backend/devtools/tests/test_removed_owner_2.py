@@ -117,7 +117,7 @@ class AgentKeepsRunningTest(_OwnerLeft):
         )
         self.assertEqual(r.status_code, 200, r.content)
         bearer = {'HTTP_AUTHORIZATION': f'Bearer {box.bearer}'}
-        claim = self.client.get('/api/devtools/host/next-work/?kinds=agents&protocol=2', **bearer)
+        claim = self.client.get('/api/devtools/host/next-work/?kinds=agents', **bearer)
         self.assertEqual(claim.status_code, 200, claim.content)
         work_id = claim.json()['work_id']
         self.assertEqual(HostWork.objects.get(pk=work_id).state, HostWork.State.RUNNING)

@@ -79,7 +79,6 @@ services:
       - ./services/resolver_core:/app/resolver_core
       - ./.claude:/app/.claude
       - ./apps/frontend/src:/app/frontend/src
-      - job_logs:/opt/joblogs
       # Chrome-extension crop bytes (devtools/extension/asset_store.py). Mounted on EVERY
       # service that touches an asset — the API writes and streams them, and the celery
       # resolver reads them; a service without this mount sees an empty directory and
@@ -97,8 +96,6 @@ services:
     environment:
       - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:${VARIC_FRONT_PORT:-5175}}
       - DJANGO_SETTINGS_MODULE=config.settings
-      - LOG_STORE_BACKEND=file
-      - LOG_STORE_ROOT=/opt/joblogs
       - VARIC_EXTENSION_ASSET_ROOT=/opt/extension-assets
       - CHAT_ATTACHMENTS_ROOT=/opt/chat-attachments
       # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
@@ -435,7 +432,6 @@ services:
 volumes:
   postgres_data:
   mysql_data:
-  job_logs:
   extension_assets:
   chat_attachments:
   # The render sidecar's unix socket and nothing else: tmpfs, owned by the sidecar's uid,

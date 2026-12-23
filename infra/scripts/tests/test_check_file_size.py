@@ -112,7 +112,7 @@ class RatchetTest(unittest.TestCase):
         """Same exclusions as ruff. A generated file is byte-compared to its generator,
         so 'split it' is not an available action."""
         for rel in (
-            'services/runner/model_catalog_gen.py',
+            'services/llm_core/catalog/model_catalog_gen.py',
             'services/backend/devtools/migrations/0001_initial.py',
             'node_modules/pkg/index.js',
             'apps/desktop/build/py-runtime/lib/thing.py',

@@ -1,13 +1,10 @@
 """R432: a workspace's first working box moves its projects onto its boxes.
 
-  * a healthy check-in (probe ok, protocol 2) flips the workspace and rotates each project's
-    runner token -- the old token is refused by the runner claim;
+  * a healthy check-in (probe ok, protocol 2) flips the workspace and points a project with
+    no box at the workspace's default box;
   * an unhealthy probe, a protocol-1 agent, a heartbeat with no probe and the flag off flip nothing;
   * of two concurrent check-ins exactly one cuts over;
-  * a LOCAL project in the workspace keeps its token;
-  * ANOTHER workspace is untouched -- its token keeps working;
-  * the owner's runner-status route answers from the box, and the four old control routes are
-    shape-stable no-ops that say why.
+  * ANOTHER workspace is untouched.
 
 DB-GATED: Django TestCases needing Postgres.
 
@@ -30,13 +27,9 @@ from django.test import TestCase, TransactionTestCase, override_settings
 
 from devtools import box_cutover
 from devtools.factories import attach_box, give_anthropic, give_github, mkproject
-from devtools.models import (
-    RunnerToken,
-    Workspace,
-)
+from devtools.models import Workspace
 
 OBSERVED = '/api/devtools/host/observed/'
-CLAIM = '/api/devtools/runner/next-job-v2/'
 HEALTHY = {'isolation': {'ok': True}, 'host_protocol': 2, 'agent_version': '1.0.0'}
 
 
@@ -44,7 +37,6 @@ def _fleet_project(owner, name, **kw):
     project = mkproject(owner=owner, name=name, github_repo=f'o/{name}', **kw)
     give_anthropic(project, validated=True)
     give_github(project, validated=True)
-    RunnerToken.objects.create(project=project)
     return project
 
 
@@ -53,8 +45,7 @@ class CutoverTestCase(TestCase):
     def setUp(self):
         self.user = User.objects.create(username='dev')
         self.project = _fleet_project(self.user, 'acme')
-        self.host = attach_box(self.project, name='box-a', work_kinds=['setup', 'tickets'])
-        self.old_token = RunnerToken.objects.get(project=self.project).token
+        self.host = attach_box(self.project, name='box-a', work_kinds=['setup'])
 
     def _check_in(self, host=None, **payload):
         body = {**HEALTHY, **payload}
@@ -68,37 +59,15 @@ class CutoverTestCase(TestCase):
     def _runs_on(self, project=None):
         return Workspace.objects.get(pk=(project or self.project).workspace_id).runs_on
 
-    def _token(self, project=None):
-        return RunnerToken.objects.get(project=project or self.project).token
-
 
 class TestHealthyCheckIn(CutoverTestCase):
-    def test_the_token_works_before(self):
-        claim = self.client.get(CLAIM, HTTP_AUTHORIZATION=f'Bearer {self.old_token}')
-        self.assertEqual(claim.status_code, 204)  # authenticated; nothing queued
-
     def test_a_healthy_check_in_moves_the_workspace_to_its_boxes(self):
         self.assertEqual(self._check_in().status_code, 200)
 
         self.assertEqual(self._runs_on(), 'box')
-        self.assertNotEqual(self._token(), self.old_token)
-
-    def test_the_old_runner_token_stops_working(self):
-        self._check_in()
-
-        old = self.client.get(CLAIM, HTTP_AUTHORIZATION=f'Bearer {self.old_token}')
-        self.assertEqual(old.status_code, 401)
-        new = self.client.get(CLAIM, HTTP_AUTHORIZATION=f'Bearer {self._token()}')
-        self.assertEqual(new.status_code, 204)
-
-    def test_a_second_check_in_rotates_nothing(self):
-        self._check_in()
-        rotated = self._token()
-        self._check_in()
-        self.assertEqual(self._token(), rotated)
 
     def test_a_project_from_before_boxes_gets_the_default_box(self):
-        old = _fleet_project(self.user, 'legacy')
+        old = _fleet_project(self.user, 'unboxed')
         Workspace.objects.filter(pk=self.project.workspace_id).update(default_box=self.host)
         self._check_in()
         old.refresh_from_db()
@@ -108,7 +77,6 @@ class TestHealthyCheckIn(CutoverTestCase):
 class TestUnhealthyCheckIns(CutoverTestCase):
     def _assert_untouched(self):
         self.assertEqual(self._runs_on(), 'fleet')
-        self.assertEqual(self._token(), self.old_token)
 
     def test_a_failed_probe_does_not_flip(self):
         self._check_in(isolation={'ok': False, 'why': 'no runtime'})
@@ -137,15 +105,11 @@ class TestBlastRadius(CutoverTestCase):
     def test_an_unrelated_workspace_is_untouched(self):
         other = User.objects.create(username='otherteam')
         theirs = _fleet_project(other, 'otherteam')
-        token = self._token(theirs)
 
         self._check_in()
 
         self.assertNotEqual(theirs.workspace_id, self.project.workspace_id)
         self.assertEqual(self._runs_on(theirs), 'fleet')
-        self.assertEqual(self._token(theirs), token)
-        claim = self.client.get(CLAIM, HTTP_AUTHORIZATION=f'Bearer {token}')
-        self.assertEqual(claim.status_code, 204)
 
 
 @override_settings(VARIC_BOX_EXECUTION=True)

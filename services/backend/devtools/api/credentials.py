@@ -207,7 +207,7 @@ def put_credentials(request, project_id: int, data: CredentialWriteIn):
 @router.post('/projects/{project_id}/credentials/revalidate/', response=CredentialStatusOut)
 def revalidate_credentials(request, project_id: int):
     project = api.get_owned_project_or_404(request, project_id)
-    # SEMANTIC, like the runner's: the 404 means "nothing to validate", and a project can
+    # SEMANTIC: the 404 means "nothing to validate", and a project can
     # have plenty to validate and no `ProjectCredential` row at all — its identities live on
     # connections. A row check here would 404 the Revalidate button for exactly the projects
     # this phase creates. Nothing is created either: the stamps go on the connection that

@@ -1,4 +1,4 @@
-"""Workspaces: CRUD, search, domain suggestions, runner token.
+"""Workspaces: CRUD, search, domain suggestions.
 
 Lifted verbatim out of `api.py`. `router` IS api.py's router, so these routes
 register on import; api.py imports the split modules last, and that import order

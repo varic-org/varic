@@ -58,7 +58,7 @@ class ProjectlessHereTests(TestCase):
         work = agents_inbox.post(agents_inbox.Source.APP, agent=Agent.objects.get(pk=self.agent.pk),
                                  text='hi').turn.work  # fmt: skip
         self.assertEqual((work.project_id, work.pinned_to.this_computer), (None, True))
-        r = self.client.get('/api/devtools/host/next-work/?kinds=agents&protocol=2&caps=projectless',
+        r = self.client.get('/api/devtools/host/next-work/?kinds=agents&caps=projectless',
                             HTTP_AUTHORIZATION=f'Bearer {bearer}')  # fmt: skip
         self.assertEqual(r.status_code, 200, r.content)
         spec = agents_box.spec(HostWork.objects.get(pk=r.json()['work_id']))

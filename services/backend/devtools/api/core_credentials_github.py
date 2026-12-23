@@ -1,7 +1,7 @@
 """A project's repository verdict: can its workspace's code host connection push there.
 
 The account verdict lives on the workspace's `Connection` (`code_hosts.workspace`); this one
-lives on the `Project`. The run gate reads both (`core_credentials._credential_status_out`).
+lives on the `Project`. The credential gate reads both (`core_credentials._credential_status_out`).
 """
 
 from django.utils import timezone

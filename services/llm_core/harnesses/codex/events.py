@@ -109,8 +109,7 @@ class CodexStream:
         elif kind == 'turn.completed':
             usage = ev.get('usage')
             if isinstance(usage, dict) and usage:
-                # ACCUMULATE across turn.completed events, mirroring the runner's
-                # extract_codex_usage. Every recorded exec stream shows exactly one
+                # ACCUMULATE across turn.completed events. Every recorded exec stream shows exactly one
                 # per invocation, but the wire format doesn't forbid more — and
                 # last-wins would silently drop earlier turns' tokens from usage
                 # and cost. Only the counters tokens()/cached_input() read are

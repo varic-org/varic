@@ -27,8 +27,6 @@ class HostObservedIn(Schema):
     disk_free_gb: int = 0
     workspace_root: str = ''
     last_error: str = ''
-    #: The runner this agent starts for ticket and scan units (a git sha or a tag).
-    runner_version: str = ''
     #: The highest box protocol this agent speaks.
     host_protocol: int = 1
     #: R797: this box's VARIC_PUBLIC_IP from its own host.env, '' for none.
@@ -182,14 +180,6 @@ class BoxEnrollOut(Schema):
     token: str
     box_name: str
     host_protocol: int
-
-
-class LocalProjectRow(Schema):
-    """One project that runs on this computer, for the app that starts its runner."""
-
-    id: int
-    repo_path: str
-    runner_token: str
 
 
 class LocalBoxAsk(Schema):

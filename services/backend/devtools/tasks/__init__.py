@@ -5,13 +5,13 @@ imports, so no call site changed and `autodiscover_tasks()` still finds one
 `devtools.tasks` to import.
 
   - `tasks_rulebook`  — `scan_rulebook` and the scan-lease reclaim
-  - `tasks_runs`      — expired-run requeue and the two-stage project purge
+  - `tasks_projects`  — the two-stage project purge
   - `tasks_extension` — the 24h unclaimed-extension-build reaper
   - `tasks_host_work` — the worker-box lease reclaim (`host_lost` / `no_host`)
 
 THE ONE EDIT THAT IS NOT RELOCATION, and why it had to be. Celery names a task after
-the module that DEFINES it, so a `@shared_task` that moves to `tasks_runs.py` is
-registered as `devtools.tasks.runs.reap_expired_runs`. Nothing raises: the
+the module that DEFINES it, so a `@shared_task` in `tasks/projects.py` is
+registered as `devtools.tasks.projects.purge_deleted_projects`. Nothing raises: the
 app boots, `settings.CELERY_TASK_ROUTES` (keyed by the OLD names) stops matching, the
 task lands on the `celery` queue no prod worker consumes, and the beat rows in
 `django_celery_beat` — which name tasks by string — enqueue something that is no longer
@@ -67,12 +67,11 @@ from .feedback import (
 from .host_work import (
     reclaim_stale_work,  # noqa: F401  (re-exported: task, beat row 0126 names it)
 )
+from .projects import (
+    purge_deleted_projects,  # noqa: F401  (re-exported: task, imported by test_projects_1)
+)
 from .rulebook import (
     scan_rulebook,  # noqa: F401  (re-exported: imported by test_rulebook_scan_layers)
-)
-from .runs import (
-    purge_deleted_projects,  # noqa: F401  (re-exported: task, imported by test_projects_1)
-    reap_expired_runs,  # noqa: F401  (re-exported: task)
 )
 from .trackers import (
     fetch_issue_title,  # noqa: F401  (re-exported: task, submitted by trackers.py)

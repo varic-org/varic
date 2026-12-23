@@ -1,6 +1,6 @@
 """Issue keys, phase 2: the workspace's commit-message format, its "Require an issue key"
-rule, the hold at claim that enforces it before any model runs, and what a push refused for
-a commit message leaves behind.
+rule, the hold that enforces it before any model runs, and the branch named again when a key
+is linked.
 
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_issue_key_rule
 """
@@ -10,18 +10,7 @@ from django.test import SimpleTestCase, TestCase, tag
 
 from .. import commit_naming, issue_key_rule
 from ..factories import mkproject
-from ..models import DevToolsTicket, IssueLink, Run, RunnerToken, RunSession
-from .test_delivery_truth import _Base
-
-COMMIT_HOOK = (
-    'remote: [commit-msg] Commit message does not contain a JIRA issue key\n'
-    ' ! [remote rejected] feat/x -> feat/x (pre-receive hook declined)\n'
-)
-BRANCH_HOOK = (
-    'remote: Branch name "feat/x" is not allowed.\n'
-    'remote: Example: feat/UF-1234-add-login-button\n'
-    ' ! [remote rejected] feat/x -> feat/x (pre-receive hook declined)\n'
-)
+from ..models import IssueLink, RunSession
 
 
 @tag('desktop')
@@ -77,18 +66,6 @@ class RuleValidationTests(SimpleTestCase):
         )
         self.assertEqual(issue_key_rule.validate(False, '', []), ('', []))
 
-    def test_a_refusal_suggests_the_rule_in_the_place_it_refused(self):
-        self.assertEqual(
-            issue_key_rule.suggestion('commit_refused', COMMIT_HOOK),
-            {'pattern': '[A-Z][A-Z0-9]+-\\d+', 'required_in': ['commits']},
-        )
-        self.assertEqual(
-            issue_key_rule.suggestion('branch_refused', BRANCH_HOOK),
-            {'pattern': 'UF-\\d+', 'required_in': ['branch']},
-        )
-        self.assertEqual(issue_key_rule.suggestion('branch_refused', 'Branch name too long'), {})
-        self.assertEqual(issue_key_rule.suggestion('push_refused', COMMIT_HOOK), {})
-
 
 @tag('desktop')
 class RequireAnIssueKeyTests(TestCase):
@@ -97,16 +74,9 @@ class RequireAnIssueKeyTests(TestCase):
         self.project = mkproject(name='X', github_repo='o/r', owner=self.user)
         self.ws = self.project.workspace
         self.client.force_login(self.user)
-        self.token = RunnerToken.objects.create(project=self.project).token
         self.stream = RunSession.objects.create(
-            owner=self.user, project=self.project, name='Login', auto_close=False,
-            base_branch='feat/login-fix-s1',
-        )  # fmt: skip
-        self.ticket = DevToolsTicket.objects.create(
-            id='S1-001', agent='a', type='feature', status='queued', prerequisites=[],
-            what_to_do='Fix login', acceptance_criteria=[], notes='', owner=self.user,
-            project=self.project, stream=self.stream,
-        )  # fmt: skip
+            owner=self.user, project=self.project, name='Login', base_branch='feat/login-fix-s1'
+        )
 
     def _naming(self, **fields):
         return self.client.put(
@@ -114,11 +84,8 @@ class RequireAnIssueKeyTests(TestCase):
             content_type='application/json',
         )  # fmt: skip
 
-    def _claim(self, caps='user-branch,commit-prefix'):
-        return self.client.get(
-            f'/api/devtools/runner/next-job-v2/?caps={caps}',
-            HTTP_AUTHORIZATION=f'Bearer {self.token}',
-        )
+    def _held(self):
+        return issue_key_rule.chat_held(RunSession.objects.get(pk=self.stream.pk))
 
     def _require(self, *places, pattern='UF-\\d+', **more):
         r = self._naming(
@@ -145,14 +112,11 @@ class RequireAnIssueKeyTests(TestCase):
         self.assertEqual(r.status_code, 422, r.content)
         self.assertEqual(r.json()['field'], 'issue_key_pattern')
 
-    def test_work_without_a_key_is_held_before_any_run_and_says_why(self):
+    def test_work_without_a_key_is_held_and_says_why(self):
         self._require('branch')
-        self.assertEqual(self._claim().status_code, 204)
-        self.ticket.refresh_from_db()
-        self.assertEqual(self.ticket.status, 'queued')
-        self.assertIn('branch name needs a ticket key matching UF-\\d+', self.ticket.held_reason)
-        self.assertIn('Link a ticket', self.ticket.held_reason)
-        self.assertFalse(Run.objects.filter(session=self.stream).exists())
+        held = self._held()
+        self.assertIn('requires a ticket key matching UF-\\d+: the branch name needs one', held)
+        self.assertIn('Link a ticket', held)
 
     def _link(self, key='UF-12'):
         url = f'/api/devtools/streams/{self.stream.id}/issue/?project_id={self.project.id}'
@@ -160,66 +124,55 @@ class RequireAnIssueKeyTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         return r.json()
 
-    def test_a_key_linked_before_any_run_renames_the_branch_with_it(self):
+    def test_a_key_linked_before_any_work_renames_the_branch_with_it(self):
         self._require('branch', branch_template='{type}/{ticket}-{slug}')
-        self.assertEqual(self._claim().status_code, 204)  # held: no key yet
+        self.assertNotEqual(self._held(), '')
         out = self._link()
         self.assertEqual(out['base_branch'], 'feat/UF-12-login')
-        self.ticket.refresh_from_db()
-        self.assertEqual(self.ticket.held_reason, '')  # said at once, not at the next claim
-        claim = self._claim()
-        self.assertEqual(claim.status_code, 200, claim.content)
+        self.assertEqual(self._held(), '')
 
     def test_a_key_linked_after_work_keeps_the_branch_and_says_to_start_anew(self):
-        Run.objects.create(owner=self.user, project=self.project, session=self.stream)
+        RunSession.objects.filter(pk=self.stream.pk).update(build_changes={'files': []})
         self._require('branch', branch_template='{type}/{ticket}-{slug}')
         out = self._link()
         self.assertEqual(out['base_branch'], 'feat/login-fix-s1')
-        self.ticket.refresh_from_db()
-        self.assertIn('start a new workstream with this ticket', self.ticket.held_reason)
-        self.assertNotIn('Change Naming', self.ticket.held_reason)
+        held = self._held()
+        self.assertIn('start a new workstream with this ticket', held)
+        self.assertNotIn('Workspace settings', held)
 
     def test_a_linked_key_in_the_pr_title_releases_the_hold(self):
         self._require('pr_title', pr_title_template='{type}: {title} ({ticket})')
-        self.assertEqual(self._claim().status_code, 204)
+        self.assertIn('PR title needs one', self._held())
         IssueLink.objects.create(session=self.stream, key='UF-12')
-        claim = self._claim()
-        self.assertEqual(claim.status_code, 200, claim.content)
+        self.assertEqual(self._held(), '')
         # The workstream's branch is `feat/…`: the title says what the branch says.
-        self.assertEqual(claim.json()['pr_title'], 'feat: Fix login (UF-12)')
-        self.ticket.refresh_from_db()
-        self.assertEqual(self.ticket.held_reason, '')
+        names = issue_key_rule.chat_names(RunSession.objects.get(pk=self.stream.pk))
+        self.assertEqual(names['pr_title'], 'feat: Login (UF-12)')
 
     def test_a_key_the_commit_format_leaves_out_says_to_change_the_format(self):
         IssueLink.objects.create(session=self.stream, key='UF-12')
         self._require('commits', commit_template='{type}:')
-        self.assertEqual(self._claim().status_code, 204)
-        self.ticket.refresh_from_db()
-        self.assertIn('commit messages', self.ticket.held_reason)
-        self.assertIn('{ticket}', self.ticket.held_reason)
+        held = self._held()
+        self.assertIn('commit messages', held)
+        self.assertIn('{ticket}', held)
 
-    def test_the_claim_carries_each_tickets_rendered_commit_head(self):
+    def test_each_steps_commit_head_carries_the_key(self):
         IssueLink.objects.create(session=self.stream, key='UF-12')
         self._require('commits', commit_template='{ticket} {type}:')
-        claim = self._claim().json()
-        self.assertEqual(claim['commit_prefix'], {'S1-001': 'UF-12 fix:'})
-
-    def test_the_default_commit_format_sends_nothing(self):
-        self.assertEqual(self._claim().json()['commit_prefix'], {})
-
-    def test_a_runner_that_cannot_write_the_head_gets_no_key_required_work(self):
-        IssueLink.objects.create(session=self.stream, key='UF-12')
-        self._require('commits', commit_template='{ticket}:')
-        self.assertEqual(self._claim(caps='user-branch').status_code, 204)
-        self.assertEqual(self._claim().status_code, 200)
+        names = issue_key_rule.chat_names(RunSession.objects.get(pk=self.stream.pk))
+        self.assertEqual(names['commits'], 'UF-12 feat:')
+        self.assertEqual(self._held(), '')
 
     def test_turning_the_rule_off_releases_held_work(self):
         self._require('branch')
-        self._claim()
+        self.assertNotEqual(self._held(), '')
         self._naming(require_issue_key=False)
-        self.assertEqual(self._claim().status_code, 200)
-        self.ticket.refresh_from_db()
-        self.assertEqual(self.ticket.held_reason, '')
+        self.assertEqual(self._held(), '')
+
+    def test_turning_the_rule_on_clears_the_suggestion(self):
+        self.ws.issue_key_suggestion = {'pattern': 'UF-\\d+', 'required_in': ['commits']}
+        self.ws.save(update_fields=['issue_key_suggestion'])
+        self.assertEqual(self._require('commits')['issue_key_suggestion'], {})
 
     def test_the_preview_renders_a_whole_commit_message(self):
         r = self.client.post(
@@ -229,38 +182,3 @@ class RequireAnIssueKeyTests(TestCase):
         self.assertEqual(r['commit']['rendered'], 'feat: Checkout redesign')
         self.assertEqual(r['commit']['rendered_with_issue'], 'PROJ-123 feat: Checkout redesign')
         self.assertEqual(r['defaults']['commit'], '{ticket}:')
-
-
-@tag('desktop')
-class ACommitRefusalSuggestsTheRuleTests(_Base):
-    def _complete(self, kind, text):
-        job = self.job(self.ticket('S1-001', status='in_progress'), 'running')
-        r = self.runner(
-            'post', f'/api/devtools/runner/jobs/{job.id}/complete/',
-            {'status': 'failed', 'error_kind': 'delivery', 'error_message': 'git push failed',
-             'delivery_failure_kind': kind, 'delivery_server_text': text},
-        )  # fmt: skip
-        self.assertEqual(r.status_code, 200, r.content)
-        self.project.workspace.refresh_from_db()
-        return self.project.workspace
-
-    def test_a_commit_refusal_is_kept_as_a_suggestion_while_the_rule_is_off(self):
-        ws = self._complete('commit_refused', COMMIT_HOOK)
-        self.assertEqual(ws.issue_key_suggestion['required_in'], ['commits'])
-
-    def test_turning_the_rule_on_clears_the_suggestion(self):
-        ws = self._complete('commit_refused', COMMIT_HOOK)
-        r = self.client.put(
-            f'/api/devtools/workspaces/{ws.id}/naming/',
-            data={'require_issue_key': True, 'issue_key_pattern': 'UF-\\d+',
-                  'issue_key_required_in': ['commits']},
-            content_type='application/json',
-        )  # fmt: skip
-        self.assertEqual(r.json()['issue_key_suggestion'], {})
-
-    def test_a_refusal_with_the_rule_on_suggests_nothing(self):
-        ws = self.project.workspace
-        ws.require_issue_key, ws.issue_key_pattern = True, 'UF-\\d+'
-        ws.issue_key_required_in = ['branch']
-        ws.save()
-        self.assertEqual(self._complete('commit_refused', COMMIT_HOOK).issue_key_suggestion, {})

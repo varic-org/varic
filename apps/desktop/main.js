@@ -47,7 +47,6 @@ const hostctx = require('./lib/hostctx');
 const connect = require('./lib/ipc-connect');
 const logsIpc = require('./lib/ipc-logs');
 const projectsIpc = require('./lib/ipc-projects');
-const runnerIpc = require('./lib/ipc-runner');
 const hostedIpc = require('./lib/ipc-hosted');
 const deeplink = require('./lib/deeplink');
 const linuxdesktop = require('./lib/linuxdesktop');
@@ -79,10 +78,8 @@ const SHELL_UI_VERSION = app.getVersion();
 // shell-update.js verify them against the pinned key) and its download page are ONE row,
 // so the app can never talk to one server and update from another.
 const LANE = buildconfig.resolveLane({ packaged: app.isPackaged });
-// The lane's own app (lib/environments.js): its URL scheme, and the VARIC_TAG its runners inherit
-// from this process.env so Varic UAT's scratch paths never meet Varic's. A source run keeps its own.
+// The lane's own app (lib/environments.js): its URL scheme. A source run keeps its own.
 const IDENTITY = identityFor(app.isPackaged ? LANE.env : null);
-if (app.isPackaged) process.env.VARIC_TAG = IDENTITY.tag;
 
 // --- locations -------------------------------------------------------------
 // Dev isolation: `npm run dev` must NEVER share state with the installed app.
@@ -196,7 +193,7 @@ function showWindow() {
   win.focus();
 }
 
-// Real quit: stop the supervisor (all runners in reverse order, then the server)
+// Real quit: stop the supervisor (all children in reverse order, then the server)
 // then exit. before-quit owns the teardown; we just flip the flag and trigger it.
 function quitApp() {
   isQuitting = true;
@@ -303,7 +300,7 @@ ctx.visibleContents = () => cloud.contents() || (win && !win.isDestroyed() ? win
 // `hadTeam`: signed in to this server before, known without asking it.
 ipcMain.handle('get-config', async () => ({ ...cfg.loadConfig(PERSONAL_DIR), hadTeam: cloudgate.everSignedIn(APP_DIR) }));
 
-// The installed shell version (the bundled server+runner+UI all ship at this one
+// The installed shell version (the bundled server+worker+UI all ship at this one
 // version — see shell-update.js). Surfaced in the UI so the user can see what they're on.
 ipcMain.handle('app-version', () => app.getVersion());
 
@@ -389,7 +386,7 @@ ipcMain.handle('recent-logs', () =>
 );
 
 // Persist the debug toggle. Takes effect on the NEXT (re)start — startServices/restart
-// re-reads config and threads it into the runners' spawn specs (VARIC_DEBUG=1). Returns { ok } regardless so the UI can show "restart to apply".
+// re-reads config and threads it into the box agents' spawn specs (VARIC_DEBUG=1). Returns { ok } regardless so the UI can show "restart to apply".
 ipcMain.handle('set-debug', (_e, enabled) => {
   cfg.setDebug(PERSONAL_DIR, !!enabled);
   return { ok: true };
@@ -399,30 +396,15 @@ ipcMain.handle('save-team-nudge', (_e, state) => { cfg.setTeamNudge(PERSONAL_DIR
 ipcMain.handle('reveal-log-file', () => logsIpc.revealLogFile(ctx));
 ipcMain.handle('get-log-bundle', () => logsIpc.getLogBundle());
 
-// --- IPC: per-project runner lifecycle -------------------------------------
-// For the in-app Runner panel. action ∈ start|stop|restart, scoped to ONE project's
-// runner child (not the global start/stop/restart). Body in lib/ipc-runner.js; the
-// `lastSnapshot` WRITE and the tray/status fan-out it drives stay here.
-ipcMain.handle('runner-control', async (_e, args) => {
-  const res = await runnerIpc.runnerControl(ctx, args);
-  if (!res.ok) return res;
-  lastSnapshot = res.snapshot;
-  menus.refreshTray(ctx);
-  send('status', res.snapshot);
-  return res;
-});
-
 // --- IPC: add a project ----------------------------------------------------
 ipcMain.handle('pick-project-folder', () => projectsIpc.pickProjectFolder(ctx));
 ipcMain.handle('init-git-repo', (_e, folderPath) => projectsIpc.initGitRepo(ctx, folderPath));
 ipcMain.handle('add-project', (_e, args) => backend.ipc.addProject(ctx, args));
-// The page deleted a project over HTTP, and its runner is still this app's child.
-ipcMain.handle('project-deleted', (_e, args) => backend.ipc.projectDeleted(ctx, args));
 // The page created a personal workspace over HTTP: start its box agent.
 ipcMain.handle('workspace-created', () => backend.ipc.workspaceCreated(ctx));
 
 // --- supervision -----------------------------------------------------------
-// Spawn the server under the supervisor (its runners follow in afterStart). Idempotent: a
+// Spawn the server under the supervisor (its box agents follow in afterStart). Idempotent: a
 // no-op if already running. Returns the runtime descriptor or an {ok:false} error.
 async function startServices() {
   if (supervisor) return { ok: true, ...runtime };
@@ -437,9 +419,9 @@ async function startServices() {
   hostToken = crypto.randomBytes(32).toString('hex');
   const port = await freePort();
 
-  const { serverSpec, runnerSpecs } = backend.buildSpecs(ctx, { port });
+  const { serverSpec } = backend.buildSpecs(ctx, { port });
 
-  supervisor = new Supervisor({ serverSpec, runnerSpecs, spawnFn: spawn });
+  supervisor = new Supervisor({ serverSpec, spawnFn: spawn });
   supervisor.on('log', forwardLog);
   supervisor.on('status', (snap) => {
     lastSnapshot = snap;
@@ -450,15 +432,14 @@ async function startServices() {
   lastSnapshot = supervisor.snapshot();
   menus.refreshTray(ctx);
 
-  // `token` stays null: auth is per-project (each runner's own token) and the page is signed
-  // in by cookie. The web UI talks to the server on 127.0.0.1 directly.
+  // `token` stays null: the page is signed in by cookie. The web UI talks to the server on 127.0.0.1 directly.
   runtime = { port, token: null, baseUrl: `http://127.0.0.1:${port}` };
-  backend.afterStart(ctx).catch(() => {}); // runners + box agent, once the server answers
+  backend.afterStart(ctx).catch(() => {}); // the box agents, once the server answers
   return { ok: true, ...runtime };
 }
 
 // --- lifecycle: clean shutdown of children on quit -------------------------
-// Real quit only: tear down the supervisor (all runners in reverse order, then the
+// Real quit only: tear down the supervisor (all children in reverse order, then the
 // server) before exiting. The close-to-tray handler already guards normal window
 // closes, so reaching here means an actual quit was requested.
 app.on('before-quit', async (e) => {
@@ -489,7 +470,7 @@ app.whenReady().then(() => {
 // Menu-bar app: closing every window must NOT quit, even on non-mac. The app
 // lives in the tray and keeps supervising until the user explicitly quits.
 app.on('window-all-closed', () => {
-  // intentionally no app.quit() — tray keeps the process (and runners) alive.
+  // intentionally no app.quit() — tray keeps the process (and its children) alive.
 });
 
 app.on('activate', () => {

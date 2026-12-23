@@ -310,15 +310,12 @@ class TheLaptopBoxIsABoxInNameOnly(_Laptop):
         self.assertIsNone(ws.default_box_id)
         self.assertEqual(ws.runs_on, Workspace.RunsOn.FLEET)
 
-    def test_nothing_is_queued_for_it_and_no_job_reads_as_box_run(self):
-        from .. import host_demand, host_work, llm_tokens
+    def test_nothing_is_queued_for_it(self):
+        from .. import host_work
         from ..models import HostWork
 
         self.assertFalse(HostWork.objects.filter(project=self.project).exists())
-        self.assertIsNone(llm_tokens.box_unit_for(self.project))
         self.assertFalse(host_work.live_host_exists(self.project, 'setup'))
-        with override_settings(VARIC_BOX_EXECUTION=True):
-            self.assertIsNone(host_demand.derive(self.box, [HostWork.Kind.TICKETS], 2))
 
     def test_a_second_project_shares_the_one_row(self):
         other = mkproject(name='Other', owner=self.user)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run a worker box on THIS machine against THIS checkout's stack — the customer's server step,
-# locally, so a team project's setup / tickets / rulebook scan run the way they do on uat.
+# locally, so a team project's setup / agents / rulebook scan run the way they do on uat.
 #
 #   bash infra/scripts/local_box.sh '<install command copied from the app>'   # enroll, then run
 #   bash infra/scripts/local_box.sh                                           # run the last box again
@@ -16,18 +16,14 @@
 # /llm/ proxy instead of the job token (seen in the 2026-09-27 local e2e).
 #
 # The SOFTWARE is the box's too: the bundle is built from HEAD, fetched from the front door and
-# installed the way install_host_agent.sh installs it -- the agent as a wheel in its own venv,
-# the runner laid out with its RUNNER_PKGS in a venv holding only `requests` -- and run with no
-# PYTHONPATH and not from inside the checkout. A module the bundle forgot fails here as it
+# installed the way install_host_agent.sh installs it -- the agent as a wheel in its own venv --
+# and run with no PYTHONPATH and not from inside the checkout. A module the bundle forgot fails here as it
 # would on a customer's server (2026-09-27: setup died on every real box, never on a local one,
 # because PYTHONPATH=services/ supplied the missing package). So an edit reaches this box when
 # it is COMMITTED and the box restarted, as it reaches a real one on the next release.
 #
-# WHAT IS NOT. The launcher is `subprocess` (runner children as processes, pid and log files
-# under .local-box/) because a Mac has no systemd.
-#
 # Everything it keeps is under .local-box/ (gitignored): the installed software and its venvs,
-# and per box its token (600), workspaces, runner state and CLI config.
+# and per box its token (600), workspaces and CLI config.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -104,19 +100,10 @@ PIP="-q --disable-pip-version-check --upgrade"
 "$STATE/venv/bin/pip" install $PIP "$SW/services/host_agent" || die "pip install of the bundle's agent failed"
 bash "$SW/infra/scripts/drop_sdk_bundled_cli.sh" "$STATE/venv/bin/python" \
   || die "the bundle's agent venv is not on the pinned claude-agent-sdk"
-RUNNER="$STATE/runner"
-RUNNER_PKGS="$(sed -n 's/^RUNNER_PKGS="\(.*\)"$/\1/p' "$SW/infra/scripts/install_host_agent.sh")"
-[ -n "$RUNNER_PKGS" ] || die "the bundle's installer names no RUNNER_PKGS"
-rm -rf "$RUNNER/src"; mkdir -p "$RUNNER/src/services"
-for pkg in $RUNNER_PKGS; do cp -R "$SW/services/$pkg" "$RUNNER/src/services/"; done
-cp -R "$SW/.claude" "$RUNNER/src/"
-[ -x "$RUNNER/venv/bin/python" ] || python3 -m venv "$RUNNER/venv"
-# shellcheck disable=SC2086
-"$RUNNER/venv/bin/pip" install $PIP requests "httpx>=0.28,<1" || die "pip install requests httpx (the runner's venv) failed"
 
 # ── PATH: what a box has — git, docker, the claude CLI — and nothing personal ──────────
 BIN="$BOX/bin"
-mkdir -p "$BIN" "$BOX/ws" "$BOX/runners" "$BOX/claude"
+mkdir -p "$BIN" "$BOX/ws" "$BOX/claude"
 DIRS=""
 for tool in docker git claude; do
   t="$(command -v "$tool" || true)"
@@ -137,11 +124,10 @@ else
   rm -f "$BIN/podman"
 fi
 
-say "==> box $NAME → $URL (log below; Ctrl-C stops it, runner children keep going)"
+say "==> box $NAME → $URL (log below; Ctrl-C stops it)"
 # Not the checkout: a cwd of services/ would put every package on sys.path again.
 cd "$BOX"
-# host.env's keys (install_host_agent.sh writes the same six), then the subprocess launcher's
-# three. Exported and the rest UNSET, rather than `env -i KEY=…`, so the box token never sits in
+# host.env's keys (install_host_agent.sh writes the same six). Exported and the rest UNSET, rather than `env -i KEY=…`, so the box token never sits in
 # a process list.
 set -a
 . "$BOX/box.env"
@@ -149,13 +135,9 @@ PATH="$P" LANG="${LANG:-en_US.UTF-8}" TMPDIR="${TMPDIR:-/tmp}"
 CLAUDE_CONFIG_DIR="$BOX/claude"
 VARIC_WORKSPACE_ROOT="$BOX/ws"
 VARIC_HOST_MIN_FREE_GB="${VARIC_HOST_MIN_FREE_GB:-10}"
-VARIC_HOST_WORK_KINDS=setup,tickets,rulebook_scan,agents
-VARIC_BOX_LAUNCHER=subprocess
-# The installer's /opt/varic-box/runner/bin/varic-runner wrapper, word for word.
-VARIC_BOX_RUNNER_CMD="env PYTHONPATH=$RUNNER/src/services $RUNNER/venv/bin/python $RUNNER/src/services/runner/main.py"
-VARIC_BOX_RUNNER_STATE="$BOX/runners"
+VARIC_HOST_WORK_KINDS=setup,rulebook_scan,agents
 set +a
-KEEP=" PATH HOME LANG TMPDIR CLAUDE_CONFIG_DIR VARIC_URL VARIC_HOST_TOKEN VARIC_HOST_NAME VARIC_WORKSPACE_ROOT VARIC_HOST_MIN_FREE_GB VARIC_HOST_WORK_KINDS VARIC_BOX_LAUNCHER VARIC_BOX_RUNNER_CMD VARIC_BOX_RUNNER_STATE "
+KEEP=" PATH HOME LANG TMPDIR CLAUDE_CONFIG_DIR VARIC_URL VARIC_HOST_TOKEN VARIC_HOST_NAME VARIC_WORKSPACE_ROOT VARIC_HOST_MIN_FREE_GB VARIC_HOST_WORK_KINDS "
 for v in $(compgen -e); do
   case "$KEEP" in *" $v "*) ;; *) unset "$v" 2>/dev/null || true ;; esac
 done

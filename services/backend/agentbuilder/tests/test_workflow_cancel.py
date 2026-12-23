@@ -10,8 +10,6 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from devtools.models import RunnerToken
-
 from ..fixtures import project_for
 from ..models import NodeRun, WorkflowDefinition, WorkflowRun
 from ..run_builder import run_definition
@@ -25,7 +23,6 @@ class _Base(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='dev', password='pw')
         self.project = project_for(self.user, name='varic', github_repo='o/r')
-        self.token = RunnerToken.objects.create(project=self.project)
         self.client = Client()
         self.client.force_login(self.user)
 
