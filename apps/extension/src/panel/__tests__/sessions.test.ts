@@ -260,13 +260,13 @@ describe('what a build actually did', () => {
     const queued = session({ sent_at: new Date().toISOString(), status: 'done', changed: 2 })
     // NOT `done` — done means delivered, and the pull request is not open yet.
     expect(outcomeOf(queued)).toBe('delivering')
-    expect(explain(queued)).toMatch(/2 changes queued\. The pull request appears here/)
+    expect(explain(queued)).toMatch(/2 changes made\. The pull request appears here/)
   })
 
   it('and says it is NOT coming once nothing has claimed the tickets', () => {
     const stale = session({ sent_at: '2026-08-24T10:05:00.000Z', status: 'done', changed: 1 })
     // isSettled uses the real clock here, and this build was sent well over PR_WAIT_MS ago.
-    expect(explain(stale)).toMatch(/no runner has opened a pull request/)
+    expect(explain(stale)).toMatch(/no pull request was opened/)
   })
 
   it('says nothing once the pull request is actually there', () => {
@@ -303,12 +303,24 @@ describe('the way back to the build', () => {
     )
   })
 
-  it('opens the Workflows tab with no run selected when the build has none', () => {
-    // Either the run does not exist YET, or it never will: with no active Pointer workflow
-    // the build runs down the arc's own celery task and no WorkflowRun row is ever written.
-    expect(linkFor('http://localhost:5175', session({ project_id: 1 }))).toBe(
-      'http://localhost:5175/open?project_id=1&tab=workflows',
+  it("opens the agent's chat at the run that built it", () => {
+    expect(linkFor('http://localhost:5175', session({ project_id: 1, agent_id: 12, turn_id: 40 }))).toBe(
+      'http://localhost:5175/open?tab=agents&agent=12&turn=40',
     )
+  })
+
+  it('opens the Agents tab while the agent has not started yet', () => {
+    expect(linkFor('http://localhost:5175', session({ project_id: 1 }))).toBe(
+      'http://localhost:5175/open?tab=agents',
+    )
+  })
+
+  it('keeps the agent and its run once a poll has named them', () => {
+    const before = [session({ sent_at: 'x', status: 'running', project_id: 1 })]
+    const after = applyStatus(before, {
+      ok: true, build_id: before[0].id, status: 'running', failure_reason: '', agent_id: 12, turn_id: 40,
+    })
+    expect([after[0].agent_id, after[0].turn_id]).toEqual([12, 40])
   })
 
   it('refuses to invent a link before anything has been polled', () => {

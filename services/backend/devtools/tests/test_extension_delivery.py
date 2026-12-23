@@ -60,9 +60,9 @@ class PointerRunLookupTests(PointerWorkflowTestCase):
         second = self.make_build(second_packet)
         self.assertIsNone(extension_trigger.run_for(second))
 
-    def test_the_poll_hands_the_extension_both_halves_of_the_link(self):
+    def test_the_poll_names_no_workflow_run(self):
         build = self.make_build()
-        run = self.run_graph(build)
+        self.run_graph(build)
         _row, token = ExtensionToken.mint(self.user, 'Work Chrome')
         resp = self.client.get(
             f'{BUILDS_URL}{build.build_id}/',
@@ -71,7 +71,9 @@ class PointerRunLookupTests(PointerWorkflowTestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         body = resp.json()
         self.assertEqual(body['project_id'], self.project.id)
-        self.assertEqual(body['run_id'], run.id)
+        # The link is to the agent's chat; a workflow run of the same build is not it.
+        self.assertIsNone(body['run_id'])
+        self.assertIsNone(body['agent_id'])
 
     def test_a_workflow_layer_that_cannot_answer_never_takes_the_status_with_it(self):
         # The poll is what tells a designer their build FAILED. A lookup that raised would

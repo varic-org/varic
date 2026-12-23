@@ -193,6 +193,40 @@ GROUPS['pull_requests'] = [
         },
     },
 ]
+# A Chrome extension build's outcome per mark (`devtools/extension/agent.py`): offered only to the
+# turn that runs a build.
+GROUPS['build_report'] = [
+    {
+        'name': 'report_results',
+        'description': 'Report what you did with every mark of the Chrome extension build you '
+        'were given, once, after your last change. Each mark key from the message, with outcome '
+        'placed (a commit of yours carries the change; give its sha as commit) or '
+        'could_not_place (give the reason), or noted for a mark that is a note only. An answer '
+        'that names a problem: fix it and call again.',
+        'input_schema': {
+            'type': 'object',
+            'properties': {
+                'results': {
+                    'type': 'array',
+                    'items': {
+                        'type': 'object',
+                        'properties': {
+                            'key': _S,
+                            'outcome': {
+                                'type': 'string',
+                                'enum': ['placed', 'could_not_place', 'noted'],
+                            },
+                            'reason': _S,
+                            'commit': _S,
+                        },
+                        'required': ['key', 'outcome'],
+                    },
+                }
+            },
+            'required': ['results'],
+        },
+    },
+]
 # Search the web and read public pages, run by Varic (`llm_core.web`), never the harness's own.
 GROUPS['web'] = list(llm_web.SPECS)
 _DECLARED = {t['name']: t for group in GROUPS.values() for t in group}

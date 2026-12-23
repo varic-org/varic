@@ -17,13 +17,11 @@ from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from core import background
-
 from .. import api
 from ..credresolve import has_github
+from ..extension import agent as extension_agent
 from ..extension import assets as extension_assets
 from ..extension import ingest as extension_ingest
-from ..extension import tasks as extension_tasks
 from ..extension.auth import ExtensionTokenAuth, resolve_origin
 from ..extension.trace import trace
 from ..models import ExtensionBuild, Project
@@ -188,6 +186,8 @@ def submit_extension_build(request):
         return _accepted(existing)
 
     _assert_extension_run_allowed(project)
+    if why := extension_agent.refusal(project, token.user):
+        _reject(403, why)
 
     routes = extension_ingest.split_routes(packet)
     if len(routes) > extension_ingest.MAX_ROUTES:
@@ -309,12 +309,9 @@ def get_extension_build(request, build_id: str):
     )
     if build is None:
         raise HttpError(404, 'No such build.')
-    from agentbuilder import extension_trigger
-
     from ..extension import pr as extension_pr
     from ..extension import verdicts as extension_verdicts
 
-    run = extension_trigger.run_for(build)
     did = extension_pr.outcome(build)
     return ExtensionBuildStatusOut(
         build_id=build.build_id,
@@ -326,7 +323,7 @@ def get_extension_build(request, build_id: str):
         pr_body=build.pr_body,
         failure_reason=build.failure_reason,
         project_id=build.project_id,
-        run_id=None if run is None else run.id,
+        **extension_agent.link(build),
         changed=did['changed'],
         asked=did['asked'],
         skipped=did['skipped'],
@@ -379,34 +376,13 @@ def _enqueue_once(build) -> None:
 
 
 def _dispatch(pk: int) -> None:
-    """Hand an accepted build to the Pointer WORKFLOW if the project has an active one,
-    else straight to the arc's own celery task.
+    """Hand an accepted build to the project's Extension builder agent.
 
-    Both paths end in `extension_arc.run_build`, so this is a wrapper choice and never a
-    second implementation. Deactivating the workflow definition row is the rollback.
-
-    Runs inside `transaction.on_commit`, so the row is committed and visible to whichever
-    worker picks it up — the reason the enqueue was on_commit in the first place.
+    Runs inside `transaction.on_commit`, so the row is committed and visible to whoever
+    picks it up.
     """
-    from agentbuilder import extension_trigger
-
     build = ExtensionBuild.objects.filter(pk=pk).select_related('project').first()
     if build is None:
         return  # deleted between commit and dispatch; nothing to do and nothing wrong
-    if extension_trigger.fire(build):
-        trace(
-            '04',
-            'dispatch.workflow',
-            build=build.build_id,
-            project=build.project_id,
-            via='pointer-workflow',
-        )
-        return
-    trace(
-        '04',
-        'dispatch.arc',
-        build=build.build_id,
-        project=build.project_id,
-        via='celery:resolve_extension_build',
-    )
-    background.submit(extension_tasks.resolve_extension_build, pk)
+    trace('04', 'dispatch.agent', build=build.build_id, project=build.project_id)
+    extension_agent.start(build)

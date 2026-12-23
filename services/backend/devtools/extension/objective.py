@@ -43,9 +43,10 @@ RULES = f"""RULES — these govern every mark above:
   back to its mark.
 - When you are torn between candidate code locations, pick the best-supported one and
   NAME the runner-up and why you ruled it out in the commit message.
-- When a change could mean one element or every element like it, decide from the
-  change's nature (content -> this one instance; style -> usually the component) and SAY
-  which you chose in the commit message.
+- When a mark says what it applies to, follow it: "only this element" means that one
+  instance even when its siblings share the rule; "all N matching elements" means the
+  shared rule. When it does not say, decide from the change's nature (content -> this one
+  instance; style -> usually the component) and SAY which you chose in the commit message.
 - A mark you cannot place: do NOT commit for it. Instead include in your final output a
   line of exactly this form:
   {RESULT_PREFIX} <mark key> could_not_place — <short reason>
@@ -224,7 +225,34 @@ def _devtools_capture(entry) -> list:
     return []
 
 
-def _block(packet, entry, ref: str, n: int, total: int, page: str) -> list:
+NOTE_ONLY = (
+    'This mark is a note only: make no code change for it. Put the note in the pull request '
+    'description under "Notes from the designer".'
+)
+
+
+def _scope(entry) -> list:
+    """Whether the designer meant this one element or every one like it, when they said."""
+    intent = entry.intent if isinstance(entry.intent, dict) else {}
+    scope = intent.get('scope')
+    if not isinstance(scope, dict):
+        return []
+    count = scope.get('sibling_count')
+    count = count if isinstance(count, int) and not isinstance(count, bool) else 0
+    if scope.get('applies_to') == 'all' and count > 1:
+        return [f'Applies to: all {count} matching elements.']
+    if scope.get('applies_to') == 'one' and count > 1:
+        return [f'Applies to: only this element, not the other {count - 1} like it.']
+    return []
+
+
+def note_only(entry) -> bool:
+    """The designer marked this as a note, not a change."""
+    intent = entry.intent if isinstance(entry.intent, dict) else {}
+    return intent.get('disposition') == 'note'
+
+
+def _block(packet, entry, n: int, total: int, page: str) -> list:
     """One mark's evidence block. Everything read here is open payload — defensive."""
     where = page or entry.page_url or entry.page_path
     lines = [f'MARK {n} of {total} — {entry.mode}, on {where or "(page not captured)"}']
@@ -239,6 +267,9 @@ def _block(packet, entry, ref: str, n: int, total: int, page: str) -> list:
     if facts:
         lines.append(f'What the designer measured on the page ({extension_marks.UNITS}):')
         lines += [f'  - {f}' for f in facts]
+    lines += _scope(entry)
+    if note_only(entry):
+        lines.append(NOTE_ONLY)
     lines += _devtools_capture(entry)
     targets = packet.entry_targets(entry)
     salience = _salience_labels(_ranked_coverage(entry, len(targets)))
@@ -254,26 +285,30 @@ def _block(packet, entry, ref: str, n: int, total: int, page: str) -> list:
     if blind:
         lines.append('What the capture could NOT see:')
         lines += [f'  - {b}' for b in blind]
-    lines.append(f'Commit trailer for this mark: {TRAILER_PREFIX} {ref}')
     return lines
 
 
-def _fallback_block(ref: str, n: int, total: int) -> list:
+def _fallback_block(n: int, total: int) -> list:
     """A mark whose payload defeated the renderer still SHIPS — minimally, with its key,
     so the agent can attempt it or report `could_not_place` against the right mark."""
     return [
         f'MARK {n} of {total} — the capture for this mark could not be rendered; work from '
         'the marks around it, or report it as could_not_place.',
-        f'Commit trailer for this mark: {TRAILER_PREFIX} {ref}',
     ]
 
 
-def compose(packet, pages: dict | None = None, default_page: str = '') -> str:
+#: How a mark's block names its key: the line a commit carries.
+KEY_LINE = f'Commit trailer for this mark: {TRAILER_PREFIX} {{}}'
+
+
+def compose(packet, pages: dict | None = None, default_page: str = '', *,
+            rules: str = RULES, key_line: str = KEY_LINE) -> str:  # fmt: skip
     """The whole objective: header, one evidence block per ACTIVE mark, standing rules.
 
     `pages` maps `id(entry)` -> the path/url the mark was made on (the arc builds it
     from the build's own routes, keyed by identity for the same reason `_page_by_entry`
-    is); `default_page` is the fallback when a mark's page is unknown.
+    is); `default_page` is the fallback when a mark's page is unknown; `rules` closes it and
+    `key_line` ends each block with the mark's key.
     """
     pages = pages or {}
     active = {id(e) for e in packet.active_entries()}
@@ -307,13 +342,12 @@ def compose(packet, pages: dict | None = None, default_page: str = '') -> str:
             block = _block(
                 packet,
                 entry,
-                ref,
                 n,
                 total,
                 pages.get(id(entry)) or entry.page_url or entry.page_path or default_page,
             )
         except Exception:
-            block = _fallback_block(ref, n, total)
-        lines += block + ['']
-    lines.append(RULES)
+            block = _fallback_block(n, total)
+        lines += block + [key_line.format(ref), '']
+    lines.append(rules)
     return '\n'.join(lines)

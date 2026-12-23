@@ -28,6 +28,7 @@ from .harness_cli import (  # noqa: F401
     BOX_HOME,
     INSTALL,
     NPM,
+    claude_settings,
     command,
     gate_file,
     gate_hooks,
@@ -197,8 +198,8 @@ class Claude:
             args += ['--system-prompt' if lean else '--append-system-prompt', agent['instructions']]
         if self.gate:
             script = gate_file(self, home, 'varic-gate.js', 'gate.js')
-            args += ['--settings', json.dumps(gate_hooks(f'node "{script}"'))]
             env['VARIC_GATE_URL'] = self.gate
+        args += ['--settings', json.dumps(claude_settings(self.gate and f'node "{script}"'))]
         if self.tools_url:  # strict: a repo's own .mcp.json stays off
             mcp = {'command': 'node', 'args': [tools_file(self, home, 'varic-tools.js', 'varic-tools-mcp.js')],
                    'env': {'VARIC_TOOLS_URL': self.tools_url}}  # fmt: skip

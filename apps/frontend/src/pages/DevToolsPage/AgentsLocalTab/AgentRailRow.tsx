@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { LocalAgent, TurnStatus } from '../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { pageHandle } from '../../../components/SlackConnect/useSlack'
+import { isExtensionBuilder } from './extensionBuilder'
 import { triggerLabel } from './triggerPresentation'
 import { proactiveLabel } from './proactiveSchedule'
 import { SCHEDULED_CHECK } from './threadParts'
@@ -32,10 +33,11 @@ function railLabel(turn: LocalAgent['last_turn'], now: number): string {
 }
 
 /** What starts it, in a line: its first trigger (and how many more), else only you. */
-export function startsWhen(agent: Pick<LocalAgent, 'name' | 'proactive' | 'proactive_tz'>, triggers: AgentTrigger[], bot = 'varic'): string {
+export function startsWhen(agent: Pick<LocalAgent, 'name' | 'proactive' | 'proactive_tz'> & Partial<Pick<LocalAgent, 'template' | 'project_id'>>, triggers: AgentTrigger[], bot = 'varic'): string {
   const first = triggers[0]
   if (first) return `${triggerLabel(first, bot)}${first.enabled ? '' : ' · paused'}${triggers.length > 1 ? ` · +${triggers.length - 1}` : ''}`
   if (agent.proactive) return `${SCHEDULED_CHECK} · ${proactiveLabel(agent.proactive, agent.proactive_tz)}`
+  if (isExtensionBuilder(agent)) return 'Build in the Chrome extension · or when you message it'
   return agent.name === 'General' ? 'Answers anything · only when you message it' : 'Only when you message it'
 }
 

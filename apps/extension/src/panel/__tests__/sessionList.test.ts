@@ -333,10 +333,12 @@ describe('the archive after a renew', () => {
 })
 
 describe('a sent build gets its ↗', () => {
-  it('offers the per-row ↗, keyed project_id', () => {
+  it("offers the per-row ↗, to the agent's chat once its run is known", () => {
     const html = renderSession(session({ sent_at: 'x', status: 'accepted', project_id: 1 }), opts)
     expect(html).toContain('Open this build in Varic')
-    expect(html).toContain('data-open="http://localhost:5175/open?project_id=1&amp;tab=workflows"')
+    expect(html).toContain('data-open="http://localhost:5175/open?tab=agents"')
+    const running = renderSession(session({ sent_at: 'x', status: 'running', project_id: 1, agent_id: 12, turn_id: 40 }), opts)
+    expect(running).toContain('data-open="http://localhost:5175/open?tab=agents&amp;agent=12&amp;turn=40"')
   })
 
   it('offers the PR ↗ once there is one', () => {

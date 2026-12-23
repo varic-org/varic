@@ -429,7 +429,7 @@ def attach(home, files, *, boxed) -> str:
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name) or 'file'
         by_id = f' (or slack_read_file with {f["file_id"]})' if f.get('file_id') else ''
         if f.get('error'):
-            said.append(f'{name} (Slack did not give it: {f["error"]}{by_id})')
+            said.append(f'{name} (not sent: {f["error"]}{by_id})')
             continue
         Path(folder, name).write_bytes(base64.b64decode(f.get('data') or ''))
         said.append(

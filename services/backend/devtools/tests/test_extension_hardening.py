@@ -42,6 +42,7 @@ from devtools.models import (
     WorkspaceMembership,
 )
 from devtools.models.extension.extension_token import IDLE_TTL, MAX_ACTIVE_PER_USER
+from devtools.tests.extension_builder_case import setUpModule  # noqa: F401
 
 from .test_extension_ingest import BUILDS_URL, ORIGIN, packet
 
@@ -271,10 +272,7 @@ class PollTests(_Base):
         self.assertEqual(body['project_id'], self.project.id)
 
     def test_a_build_with_no_workflow_run_answers_run_id_None_rather_than_omitting_it(self):
-        # THE FALLBACK PATH IS A REAL ONE. With no active Pointer workflow the build runs
-        # down the arc's own celery task and no WorkflowRun row is ever written. `None` is
-        # the answer that says so, and the link degrades to the Workflows tab with no run
-        # selected — never to a link that 404s.
+        # No workflow runs a build, and the field is still there: `None`, never missing.
         self._post()
         body = self._poll(packet()['build_id']).json()
         self.assertIn('run_id', body)

@@ -41,6 +41,12 @@ def _first_value(declaration: dict, names: tuple):
     return None
 
 
+def _named(prop: str, side) -> str:
+    """A spacing property with the one side the designer changed, when it was one side."""
+    side = str(side or '').strip()
+    return f'{prop} ({side} side only)' if prop and side and side != 'all' else prop
+
+
 def change_lines(entry) -> list:
     """['padding: 16px → 24px', …]. Empty when the mark carries no style diff."""
     intent = entry.intent if isinstance(entry.intent, dict) else {}
@@ -58,6 +64,7 @@ def change_lines(entry) -> list:
         before = _first_value(declaration, ('before', 'from'))
         if not prop:
             continue
+        prop = _named(prop, declaration.get('side'))
         # A DELETION IS NOT A MISSING VALUE, and the client says which is which rather than
         # leaving it to be inferred: `declarationDiff.ts:46` emits
         # `{kind: 'removed', from, to: ''}`, its interface comment reading "Empty string on
@@ -101,8 +108,7 @@ def change_lines(entry) -> list:
             lines.append(f'text: “{before}” → “{after}”')
         elif kind == 'style':
             prop = intent.get('property') or ''
-            side = intent.get('side')
-            named = f'{prop} ({side})' if side and side != 'all' else prop
+            named = _named(prop, intent.get('side'))
             if named and after not in (None, ''):
                 lines.append(
                     f'{named}: {before} → {after}'

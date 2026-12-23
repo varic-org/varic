@@ -73,17 +73,14 @@ export async function buildOnActiveTab(): Promise<BuildOutcome> {
  * marks and press Build more than once" — and this line used to print `Failed: http_400`
  * instead, discarding all of it. A code is for a log; a designer needs the sentence.
  *
- * The code is still appended when it adds anything, because "which 4xx" is the first thing
- * anyone reading a screenshot of this asks.
+ * The code shows only when the server sent no sentence.
  */
 function refused(result: Extract<SubmitResult, { ok: false }>): string {
   // `?? ''`, not `=== ''`: the panel and the worker are separately loaded bundles, so a
   // reply may come from a worker built before `detail` existed. Rendering the string
   // "undefined" at a designer is the exact class of failure this function was fixing.
   const detail = result.detail ?? ''
-  if (detail === '') return `Failed: ${result.error}`
-  const code = result.error.startsWith('http_') ? ` (${result.error})` : ''
-  return `${detail}${code}`
+  return detail === '' ? `Failed: ${result.error}` : detail
 }
 
 /**

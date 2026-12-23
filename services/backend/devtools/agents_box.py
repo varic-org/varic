@@ -29,6 +29,7 @@ from . import (
     provider_models,
     workstream_chat,
 )
+from .extension import agent as extension_agent
 from .models import AgentStep, AgentTurn, HostWork
 
 Status = AgentTurn.Status
@@ -241,6 +242,7 @@ def spec(work: HostWork) -> dict:
         + ['sources'] * bool(sources)
         + ['web'] * (agents_web.enabled(agent) and agents_web.box_knows(ctx.box))
         + agents_issues.groups(agent, ctx, repos)
+        + extension_agent.groups(turn, ctx.box)
         + ['jobs', 'chats', 'memory']
     )
     via = CODEX_VIA if harness_for(fields['provider']) == 'codex' else ''
@@ -291,7 +293,7 @@ def spec(work: HostWork) -> dict:
         'prompt': prompt, 'fresh': fresh, 'background': (work.params or {}).get('background'),
         'history': [] if fresh else [{'prompt': t.prompt, 'final_text': t.final_text} for t in past],
         'agent': fields, 'login': login, **_repo(project, agent, ctx), 'folder': execution.folder(ctx),
-        'varic_tools': groups, 'memory': agent.memory, 'files': agents_slack_in.files(turn),
+        'varic_tools': groups, 'memory': agent.memory, 'files': agents_slack_in.files(turn) or extension_agent.files(turn),
     }  # fmt: skip
 
 

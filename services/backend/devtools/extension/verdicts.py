@@ -241,33 +241,52 @@ def find_build_for_stream(stream_id):
     return ExtensionBuild.objects.filter(stream_id=stream_id).order_by('-id').first()
 
 
+def _entries(build) -> dict:
+    """The build's packet entries by mark key; {} when the stored packet cannot be read."""
+    from resolver_core import parse_packet
+
+    from .ingest import entry_ref
+
+    try:
+        packet = parse_packet(build.packet)
+        return {entry_ref(e.entry_id, i): e for i, e in enumerate(packet.entries)}
+    except Exception:
+        return {}
+
+
+def note_keys(build) -> set:
+    """The keys of the marks the designer made as a note, not a change."""
+    from .objective import note_only
+
+    return {key for key, entry in _entries(build).items() if note_only(entry)}
+
+
 def marks_for_status(build) -> list:
     """The ledger as the panel poll renders it: one `{key, mode, label, outcome, reason,
     commit}` per mark, in ledger (packet) order. `label` is the designer's own note, or
     the mark described (`extension_marks.describe`), truncated to ~80 chars."""
-    from resolver_core import parse_packet
-
     from . import marks as extension_marks
-    from .ingest import entry_ref
+    from .objective import note_only
 
-    entries = {}
-    try:
-        packet = parse_packet(build.packet)
-        entries = {entry_ref(e.entry_id, i): e for i, e in enumerate(packet.entries)}
-    except Exception:  # a stored packet must never take the poll down
-        pass
+    entries = _entries(build)
     out = []
     for row in build.verdicts.all():
         entry = entries.get(row.entry_id)
         label = ''
         if entry is not None:
             label = (entry.note or '').strip() or extension_marks.describe(entry)
+        # A note left alone is what was asked: the panel draws it without a warning.
+        noted = (
+            entry is not None
+            and note_only(entry)
+            and row.decision == ExtensionVerdict.Decision.COULD_NOT_PLACE
+        )
         out.append(
             {
                 'key': row.entry_id,
                 'mode': row.mode,
                 'label': label[:80],
-                'outcome': row.decision,
+                'outcome': 'noted' if noted else row.decision,
                 'reason': row.outcome_reason or (row.note or ''),
                 'commit': row.commit_sha,
             }

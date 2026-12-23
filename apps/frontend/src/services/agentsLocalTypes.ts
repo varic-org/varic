@@ -161,6 +161,10 @@ export interface AgentTurn {
   trigger_id: number | null
   reply_to?: string | Record<string, unknown> | null
   origin: string
+  /** The person who started a run from outside the app (a build from the Chrome extension). */
+  by?: string
+  /** Set when this run was a Chrome extension build that failed: "Build failed: why". */
+  build_failed?: string
   /** `quiet`: it posts nothing in its Slack thread. */
   settings?: TurnSettings & { quiet?: boolean; approvals?: Approvals }
   /** The messages this run answers, when it answers several (they waited together); else `prompt`. */
@@ -251,10 +255,14 @@ export interface AgentSession {
   turns: number
   source: AgentTurn['source']
   origin: string
+  /** Who started it from outside the app ("You" for the reader), by no trigger of the agent's; else ''. */
+  by?: string
   trigger_id: number | null
   /** The latest turn's: what the chat is doing now. */
   status: TurnStatus
   waiting?: boolean
+  /** Set when the chat is a Chrome extension build that failed: "Build failed: why". */
+  build_failed?: string
   steps: number
   answer: string
   error: string | null

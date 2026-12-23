@@ -76,11 +76,12 @@ class ExtensionBuildStatusOut(Schema):
     # show. Neither is on the 202 and neither could be — at that instant the run does not
     # exist yet; it is created in `_dispatch`, after the response has gone.
     project_id: int = 0
-    # None is a REAL ANSWER, not a missing one, and it has two causes that the link treats
-    # identically: the run has not been created yet (poll again), or the project has no
-    # active Pointer workflow, so the build ran down the arc's own celery task and no
-    # WorkflowRun row was ever written. Both mean "open the Workflows tab, no run selected".
+    # The workflow run that ran the build; null when no workflow ran it.
     run_id: int | None = None
+    # The agent that ran the build and its run, once it has started: where the app opens the
+    # chat the work was done in.
+    agent_id: int | None = None
+    turn_id: int | None = None
     # WHAT THE BUILD DID, which is not the same question as whether it ran. A build whose
     # every mark came back class C is `done` with five green nodes — the arc skipped
     # honestly — and a designer watching only the status sees success and receives nothing.

@@ -4,18 +4,35 @@ from itertools import chain
 
 from django.db.models import Count, Q
 
-from . import agents_slack_read
+from . import agent_usage, agents_slack_read
 from .agents import _iso
 from .models import Agent
 
 
-def sessions(agent: Agent, q: str = '') -> list[dict]:
-    turns = agent.turns.order_by('id').annotate(
-        tools=Count('steps', filter=Q(steps__kind='tool_call'))
+def _by(first, viewer_id) -> str:
+    """The person who started a chat from outside the app, by no trigger of the agent's."""
+    who = first.sent_by if first.source == 'trigger' and not first.trigger_id else None
+    if who is None:
+        return ''
+    return 'You' if who.pk == viewer_id else who.get_full_name() or who.username
+
+
+def _lost(turns, why: dict) -> str:
+    """Why a chat's Chrome extension build failed, as "Build failed: why"; '' when it did not."""
+    found = next((why[t.id] for t in turns if t.id in why), None)
+    return '' if found is None else agent_usage.build_outcome(found)
+
+
+def sessions(agent: Agent, q: str = '', viewer_id: int | None = None) -> list[dict]:
+    turns = (
+        agent.turns.select_related('sent_by')
+        .order_by('id')
+        .annotate(tools=Count('steps', filter=Q(steps__kind='tool_call')))
     )
     chats: dict = {}
     for t in turns:
         chats.setdefault(t.session, []).append(t)
+    lost = agent_usage.failed_builds([t.id for ts in chats.values() for t in ts])
     titles, needle, out = agent.titles or {}, q.strip().lower(), []
     for session, ts in chats.items():
         first, last, title = ts[0], ts[-1], titles.get(str(session), '')
@@ -28,8 +45,9 @@ def sessions(agent: Agent, q: str = '') -> list[dict]:
             if not match:
                 continue
         out.append({'session': session, 'title': shown, 'renamed': bool(title), 'turns': len(ts),
-                    'source': first.source, 'origin': first.origin, 'trigger_id': first.trigger_id, 'status': last.status,
-                    'waiting': last.waiting,
+                    'source': first.source, 'origin': first.origin, 'by': _by(first, viewer_id),
+                    'trigger_id': first.trigger_id, 'status': last.status,
+                    'waiting': last.waiting, 'build_failed': _lost(ts, lost),
                     'steps': last.tools, 'answer': last.final_text, 'error': last.error,
                     'started_at': _iso(first.started_at),
                     'last_at': _iso(last.ended_at or last.started_at), 'match': match})  # fmt: skip

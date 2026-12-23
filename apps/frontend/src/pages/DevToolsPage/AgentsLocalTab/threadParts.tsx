@@ -68,16 +68,20 @@ export function chatTitle(c: Pick<AgentSession, 'title' | 'renamed' | 'source' |
   return t ? `${triggerLabel(t, pageHandle())} · ${c.title}` : c.title
 }
 
-/** Who started a run nobody typed: "your scheduled check", the trigger by its condition, else "a trigger". */
-export function startedBy(turn: Pick<AgentTurn, 'origin' | 'trigger_id'>, triggers: AgentTrigger[] | null): string {
+/** Who started a run nobody typed: "your scheduled check", the trigger by its condition, the person
+ *  who started it elsewhere, else "a trigger". */
+export function startedBy(turn: Pick<AgentTurn, 'origin' | 'trigger_id' | 'by'>, triggers: AgentTrigger[] | null): string {
   if (turn.origin === 'proactive') return 'your scheduled check'
   const t = triggers?.find(x => x.id === turn.trigger_id)
+  if (turn.by && !t) return turn.origin ? `${turn.by} · ${turn.origin}` : turn.by
   return t ? `your trigger "${triggerLabel(t, pageHandle())}"` : 'a trigger'
 }
 
-export function sourceLabel(source: AgentTurn['source'], origin: string) {
+/** `by`: the person who started it from outside the app, by no trigger of the agent's. */
+export function sourceLabel(source: AgentTurn['source'], origin: string, by = '') {
   const slack = slackOrigin(origin)
   if (origin === 'proactive') return 'Suggestion'
+  if (source === 'trigger' && by && !slack) return origin ? `${by} · ${origin}` : by
   return source === 'ui' ? 'You' : source === 'cli' ? 'CLI' : slack ? `Slack · ${slack.channel}` : `Trigger · ${origin || 'schedule'}`
 }
 

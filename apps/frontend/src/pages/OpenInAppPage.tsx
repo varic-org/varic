@@ -24,6 +24,7 @@ function destination(params: URLSearchParams): string | null {
       ? `Taking you to Settings › Site origins with ${origin} ready to claim.`
       : 'Taking you to Settings › Site origins.'
   }
+  if (params.get('tab') === 'agents' && displayableRun(params.get('turn'))) return 'Taking you to the agent that ran this build.'
   const run = displayableRun(params.get('run'))
   return run ? `Taking you to Workflows, run #${run}.` : null
 }

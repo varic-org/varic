@@ -20,6 +20,7 @@ class AgentEvent(TimestampedModel):
         PROACTIVE = 'proactive', 'Proactive check'
         REVIEW = 'review', 'Memory review'
         APPROVAL = 'approval', 'An answer to a paused tool call'
+        EXTENSION = 'extension', 'A build from the Chrome extension'
 
     class Status(models.TextChoices):
         RECEIVED = 'received', 'Received'  # nobody has said whom it is for yet

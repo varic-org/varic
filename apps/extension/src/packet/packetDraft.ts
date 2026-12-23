@@ -157,7 +157,10 @@ export function fingerprint(capture: TargetCapture): string | null {
   // `|| null`, not `?? null`: an EMPTY selector is not a selector. The schema's own rule is
   // that an unbuildable selector is absent rather than '' — a '' fingerprint would collapse
   // every unidentifiable element on the page into one target.
-  return s.css_stable || s.css || s.xpath || null
+  const css = s.css_stable || s.css
+  // Siblings of one component share a selector; the xpath is what tells them apart.
+  if (css && s.xpath) return `${css} @ ${s.xpath}`
+  return css || s.xpath || null
 }
 
 /**

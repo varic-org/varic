@@ -42,9 +42,7 @@ describe('pressing Build', () => {
         }),
       },
     })
-    expect((await buildOnActiveTab()).line).toBe(
-      'This capture covers 11 pages; the limit is 10. (http_400)',
-    )
+    expect((await buildOnActiveTab()).line).toBe('This capture covers 11 pages; the limit is 10.')
   })
 
   it('falls back to the code when there is no sentence', async () => {

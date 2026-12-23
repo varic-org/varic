@@ -42,6 +42,12 @@ def gate_hooks(command, events=('PreToolUse',)):
     return {'hooks': {e: [{'matcher': '.*', 'hooks': [hook]}] for e in events}}
 
 
+def claude_settings(gate=''):
+    """What every claude turn starts with: no line naming another tool on its commits or
+    pull requests, and the gate (`gate`, its hook command) when there is one."""
+    return {'attribution': {'commit': '', 'pr': ''}, **(gate_hooks(gate) if gate else {})}
+
+
 def command(name):
     path = shutil.which(os.environ.get(f'VARIC_{name.upper()}_BIN') or name)
     if not path:

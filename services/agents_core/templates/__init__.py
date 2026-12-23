@@ -1,3 +1,4 @@
+from .extension_builder import EXTENSION_BUILDER
 from .model import (
     Input,
     Made,
@@ -16,6 +17,7 @@ from .slack_helper import SLACK_HELPER
 TEMPLATES: dict[str, Template] = {t.key: t for t in (SLACK_HELPER, RELEASE_NOTES, PR_REVIEWER)}
 
 __all__ = [
+    'EXTENSION_BUILDER',
     'TEMPLATES',
     'Input',
     'Made',

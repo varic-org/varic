@@ -1,5 +1,6 @@
 // What the inspector says about an agent, in words, from its settings alone.
 import type { LocalAgent } from '../../../../services/agentsLocalTypes'
+import { EXTENSION_STARTS, isExtensionBuilder } from '../extensionBuilder'
 import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
 import { ISSUE_TOOLS, TOOL_GROUPS } from '../agentOptions'
 import { triggerLabel } from '../triggerPresentation'
@@ -16,6 +17,7 @@ const list = (xs: string[]) => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} an
 export function startsLine(agent: Agent, triggers: AgentTrigger[], bot = 'varic'): string {
   const on = triggers.filter(t => t.enabled).map(t => t.kind === 'schedule' ? lower(triggerLabel(t, bot)) : `on ${triggerLabel(t, bot)}`)
   if (agent.proactive) on.push(`on its scheduled check (${proactiveLabel(agent.proactive, agent.proactive_tz)})`)
+  if (isExtensionBuilder(agent)) return `Starts when ${list([EXTENSION_STARTS, ...on, 'when you message it'])}.`
   return on.length ? `Starts ${list(on)}.` : 'Starts only when you message it.'
 }
 

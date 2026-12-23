@@ -7,6 +7,7 @@ import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
 import { pageHandle } from '../../../../components/SlackConnect/useSlack'
 import { startsWhen } from '../AgentRailRow'
 import { setupNeeded } from '../AgentSetup'
+import { EXTENSION_LABEL, isExtensionBuilder } from '../extensionBuilder'
 import { GetAgentsRunning } from '../GetAgentsRunning'
 import { flagOf, homeSummary, nowLine, outcomeLine, waitsOnYou } from '../homeRows'
 import { firstLine } from '../runRows'
@@ -43,7 +44,7 @@ export function Home({ agents, triggers, health, scope, triggerCount, triggerFai
   const mine: (HomeRowData & { id: number })[] = sorted.map(a => {
     const steps = data.stepsOf(a)
     const setup = setupNeeded(a, data.providersOf(a), health)
-    return { id: a.id, name: a.name, builtIn: a.name === 'General', when: startsWhen(a, startedBy(a.id), bot), does: does(a),
+    return { id: a.id, name: a.name, builtIn: a.name === 'General', label: isExtensionBuilder(a) ? EXTENSION_LABEL : undefined, when: startsWhen(a, startedBy(a.id), bot), does: does(a),
       outcome: outcomeLine(a, steps && nowLine(steps)), working: a.working, last: a.last_turn,
       flag: flagOf(a, setup, !!steps && waitsOnYou(steps)), usage: data.usage[a.id] ?? null }
   })

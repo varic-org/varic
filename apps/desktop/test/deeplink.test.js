@@ -99,6 +99,11 @@ test('an unknown query key is dropped, not forwarded', () => {
   assert.equal(dest, '/devtools?project_id=3');
 });
 
+test('an agent and its run open on the workspace Agents tab', () => {
+  assert.equal(parseDeepLink('varic://open?tab=agents&agent=12&turn=40'), '/devtools?tab=agents&agent=12&turn=40');
+  assert.equal(parseDeepLink('varic://open?tab=agents&agent=x&turn=0'), '/devtools?tab=agents');
+});
+
 test('a param that fails its validator is dropped, and the rest survives', () => {
   // tab is an allowlist: it chooses what the app DISPLAYS on arrival.
   assert.equal(parseDeepLink('varic://open?project_id=3&tab=../../etc'), '/devtools?project_id=3');

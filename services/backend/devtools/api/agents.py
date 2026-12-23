@@ -7,6 +7,7 @@ from ninja import Body, Router
 from ninja.errors import HttpError
 
 from .. import (
+    agent_usage,
     agents,
     agents_browser,
     agents_chats,
@@ -19,6 +20,7 @@ from .. import (
     workstream_chat,
 )
 from .. import workspace_keys as ws_keys
+from ..extension import agent as extension_agent
 from ..models import AgentEvent, AgentTurn
 from . import devtools_auth, get_project_or_404
 
@@ -209,7 +211,7 @@ def chatgpt_sign_out(request, project_id: int):
 
 @router.get('/turns/{turn_id}/')
 def get_turn(request, turn_id: int):
-    return agents.turn_out(_turn(request, turn_id))
+    return agent_usage.with_builds([agents.turn_out(_turn(request, turn_id))])[0]
 
 
 @router.get('/turns/{turn_id}/steps/')
@@ -236,7 +238,8 @@ def turn_stream(request, turn_id: int, after: int = 0):
                 live = fresh.live
                 yield f'event: live\ndata: {json.dumps({"text": live})}\n\n'
             if fresh.status not in agents.ACTIVE:
-                yield f'event: done\ndata: {json.dumps(agents.turn_out(fresh))}\n\n'
+                done = agent_usage.with_builds([agents.turn_out(fresh)])[0]
+                yield f'event: done\ndata: {json.dumps(done)}\n\n'
                 return
             quiet += TICK_S
             if quiet >= HEARTBEAT_S:
@@ -361,7 +364,7 @@ def update_agent(request, agent_id: int, data: dict = Body(...)):
     """A changed `project_id` moves an agent nothing has used yet (`agents.move_untouched`);
     the rest is saved as it is. Both or neither: a failing rest leaves it where it was."""
     agent = _agent(request, agent_id)
-    if why := workstream_chat.fixed(agent, data):
+    if why := workstream_chat.fixed(agent, data) or extension_agent.kept(agent, data):
         raise HttpError(400, why)
     with transaction.atomic():
         if 'project_id' in data and data['project_id'] != agent.project_id:
@@ -375,7 +378,7 @@ def delete_agent(request, agent_id: int):
     """-> {kept: [{path, branch}]}: on this computer, the worktrees with work in them, left in the
     person's repo. On a box an agent's folder is its own clone, so nothing is kept to point at."""
     agent = _agent(request, agent_id)
-    if why := workstream_chat.fixed(agent):
+    if why := workstream_chat.fixed(agent) or extension_agent.kept(agent):
         raise HttpError(400, why)
     project, sandbox = agent.project, agent.sandbox
     call(agents.delete, agent)
@@ -385,7 +388,7 @@ def delete_agent(request, agent_id: int):
 
 @router.get('/{agent_id}/sessions/')
 def list_sessions(request, agent_id: int, q: str = ''):
-    return agents_chats.sessions(_agent(request, agent_id), q)
+    return agents_chats.sessions(_agent(request, agent_id), q, request.user.pk)
 
 
 @router.patch('/{agent_id}/sessions/{session}/')
@@ -410,7 +413,7 @@ def list_turns(request, agent_id: int, session: int | None = None, limit: int | 
         turns = turns.filter(id__lt=before)
     if limit is not None:
         turns = turns[: min(max(limit, 1), 200)]
-    return [agents.turn_out(t) for t in turns]
+    return agent_usage.with_builds([agents.turn_out(t) for t in turns])
 
 
 def _sent(e) -> dict:

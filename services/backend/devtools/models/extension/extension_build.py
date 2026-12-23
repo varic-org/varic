@@ -79,6 +79,13 @@ class ExtensionBuild(TimestampedModel):
     # Why a build ended without opening anything. Plain language, shown on the poll — a
     # designer whose Build did nothing must never have to ask a developer why.
     failure_reason = models.TextField(blank=True, default='')
+    #: The Extension builder's run of this build (`extension/agent.py`): its chat is where the
+    #: work can be read and continued.
+    agent_turn = models.ForeignKey(
+        'AgentTurn', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    #: The pull request the agent opened for it; '' until it has.
+    pr_url = models.CharField(max_length=500, blank=True, default='')
     # In-flight CAS lease on the enqueue step, exactly the discipline
     # devtools/preview/__init__.py::seed_build uses: claim by conditional UPDATE, re-assert under
     # the row lock, clear in `finally`. A lease older than the timeout is reclaimed, so a

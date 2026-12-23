@@ -80,6 +80,7 @@ from .branch_naming_shape import (  # noqa: F401
     ref_refusal,
     ref_shape_error,
     template_vars,
+    typed,
     without_key,
 )
 
@@ -229,8 +230,9 @@ def _said_nothing(template: str, values: dict, content_vars) -> bool:
 
 
 def _render_branch(template, title, id_token, today, issue='') -> str:
-    naming_title = _first_line(title)
+    said, naming_title = typed(template, _first_line(title))
     values = _values(naming_title, id_token, today, issue)
+    values['type'] = said or values['type']
     # Budget the slug against the template's FIXED part, measured before normalisation —
     # normalisation only ever shortens, so the rendered name cannot outgrow the column.
     fixed = len(_fill(template, values))
@@ -345,9 +347,9 @@ def render_pr_title(
     tpl = (template or '').strip()
     if not tpl:
         return ''
-    naming_title = _first_line(title)
+    said, naming_title = typed(tpl, _first_line(title))
     values = _values(naming_title, id_token, today, issue)
-    values['type'] = branch_type(branch) or values['type']
+    values['type'] = branch_type(branch) or said or values['type']
     values['slug'] = branch_slug(naming_title)
     # R24's pairing, and why this is NOT `_said_nothing`: the runner gates its per-job
     # BRANCH (`pr_naming._job_branch`) and its composed TITLE (`_pr_naming`) on one

@@ -36,6 +36,7 @@ from devtools.models import (
     Workspace,
     WorkspaceMembership,
 )
+from devtools.tests.extension_builder_case import setUpModule  # noqa: F401
 from devtools.tests.test_extension_ingest import BUILDS_URL, ORIGIN, packet
 
 

@@ -13,15 +13,18 @@ export function groupsFor(where: Where): Groups {
   return { mine: where === 'app' }
 }
 
-/** What the app asked the hosted page to open: a team agent, or the new-team-agent form (on a
- *  ready-made agent's setup, `template`). */
-export function hostedAsk(search: string): { newTeam: boolean; agent: number | null; template: string | null } {
+/** What the app asked the hosted page to open: a team agent (at one of its runs, `turn`), or the
+ *  new-team-agent form (on a ready-made agent's setup, `template`). */
+export function hostedAsk(search: string): { newTeam: boolean; agent: number | null; turn: number | null; template: string | null } {
   const q = new URLSearchParams(search)
   const id = Number(q.get('agent'))
+  const turn = Number(q.get('turn'))
   const newTeam = q.get('new') === 'team'
+  const agent = Number.isSafeInteger(id) && id > 0 ? id : null
   return {
     newTeam,
-    agent: Number.isSafeInteger(id) && id > 0 ? id : null,
+    agent,
+    turn: agent !== null && Number.isSafeInteger(turn) && turn > 0 ? turn : null,
     template: newTeam ? q.get('template') || null : null,
   }
 }

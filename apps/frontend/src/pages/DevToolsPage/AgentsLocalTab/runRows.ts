@@ -48,6 +48,7 @@ function startedBy(t: AgentTurn, triggers: AgentTrigger[] | null, bot: string): 
   if (slack) return slack.who ? `${slack.who} in ${slack.channel}` : `Slack ${slack.channel}`
   const trigger = triggers?.find(x => x.id === t.trigger_id)
   if (trigger?.config.github && t.origin.startsWith('GitHub ')) return t.origin
+  if (t.by && !trigger) return t.origin ? `${t.by} · ${t.origin}` : t.by
   return trigger ? triggerLabel(trigger, bot) : t.origin ? `Trigger · ${t.origin}` : 'A trigger'
 }
 
@@ -74,8 +75,10 @@ export function runRows(turns: AgentTurn[], triggers: AgentTrigger[] | null, rec
   const byTurn = new Map(recent.filter(r => r.turn_id !== null).map(r => [r.turn_id, r]))
   return turns.map(t => {
     const u = t.usage ?? {}
-    return { id: t.id, session: t.session, status: t.status, by: startedBy(t, triggers, bot),
-      trigger: t.source === 'trigger' || t.origin === 'proactive', outcome: outcome(t),
+    // A build that failed is a failed run, whatever the agent's own turn ended as.
+    const lost = !!t.build_failed && t.status === 'done'
+    return { id: t.id, session: t.session, status: lost ? 'failed' : t.status, by: startedBy(t, triggers, bot),
+      trigger: t.source === 'trigger' || t.origin === 'proactive', outcome: lost ? t.build_failed! : outcome(t),
       input: u.input ?? null, output: u.output ?? null,
       cachedPct: u.cached !== undefined && u.input ? Math.round(u.cached / u.input * 100) : null,
       ...priced(t, byTurn.get(t.id)), started_at: t.started_at, ended_at: t.ended_at, stopping: t.stopping }

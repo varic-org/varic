@@ -2,7 +2,7 @@
 // place in the same card that makes one), its Scheduled check, and Add trigger.
 import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Switch, Text } from '@varic/ui'
-import { ChevronDown, ChevronRight, MessageSquare, Plus } from '@varic/ui/icons'
+import { ChevronDown, ChevronRight, MessageSquare, Puzzle, Plus } from '@varic/ui/icons'
 import type { AgentInput, LocalAgent } from '../../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
 import { cardKind, type CardKind } from '../triggerConfig'
@@ -13,6 +13,7 @@ import { browserTz, proactiveLabel } from '../proactiveSchedule'
 import { stamp, triggerLabel, triggerName } from '../triggerPresentation'
 import { SCHEDULED_CHECK } from '../threadParts'
 import { ROW, Section } from './parts'
+import { EXTENSION_STARTS_ROW, isExtensionBuilder } from '../extensionBuilder'
 import { KIND_ICON, KindMenu } from './triggerKinds'
 import type { Choice } from './triggerKinds'
 import { TriggerCard } from './TriggerCard'
@@ -81,7 +82,10 @@ export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, o
     onDeleted: () => { opener.current = 'add'; setEditing(null); void onChanged() },
     onDraft: (id: number, draft: boolean) => setDrafts(ds => draft ? [...ds, id] : ds.filter(d => d !== id)) }
   const CheckIcon = KIND_ICON.check
-  return <Section title="Starts when" aside={on ? `${on} automatic` : 'Only when you ask'}>
+  const builds = isExtensionBuilder(agent)
+  return <Section title="Starts when" aside={on ? `${on} automatic` : builds ? 'On Build, or when you ask' : 'Only when you ask'}>
+    {builds && <Flex align="center" gap="10px" px="8px" py="4px"><Box {...ICON}><Puzzle size={14} /></Box>
+      <Text flex="1" fontSize="13.5px" fontWeight={500}>{EXTENSION_STARTS_ROW}</Text><Text fontSize="12px" color="fg.muted">Always</Text></Flex>}
     <Flex align="center" gap="10px" px="8px" py="4px"><Box {...ICON}><MessageSquare size={14} /></Box>
       <Text flex="1" fontSize="13.5px" fontWeight={500}>You message it</Text><Text fontSize="12px" color="fg.muted">Always</Text></Flex>
     {!!agent.proactive && <Button {...ROW} aria-expanded={!!check}

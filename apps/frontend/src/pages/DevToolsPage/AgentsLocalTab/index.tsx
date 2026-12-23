@@ -139,6 +139,13 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
     else if (id !== setupId && hasSaved(id)) { setSetupId(id); setVisit(n => n + 1) }
     setSelectedId(id); setFocusTurn(turn); setPage('agent')
   }
+  // An address that names a run opens that agent's chat at it, once; the names then leave the address.
+  const askedRun = ask.agent !== null && ask.turn !== null ? `${ask.agent}:${ask.turn}` : ''
+  useEffect(() => {
+    if (ask.agent === null || ask.turn === null) return
+    open(ask.agent, ask.turn)
+    setSearch(q => { const next = new URLSearchParams(q); next.delete('agent'); next.delete('turn'); return next }, { replace: true })
+  }, [askedRun])
   const home = () => { setSelectedId(null); setPage('home') }
   const back = () => setPage(selected ? 'agent' : 'home')
   // Made at once, where it was asked for, and opened on its setup with the inspector beside it.

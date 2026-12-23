@@ -115,6 +115,7 @@ test('a rail row says what starts the agent, in one line', async () => {
   assert.equal(startsWhen(agent(), [sched(1)]), 'Every weekday at 09:00')
   assert.equal(startsWhen(agent(), [sched(1, false), sched(2)]), 'Every weekday at 09:00 · paused · +1')
   assert.match(startsWhen(agent({ proactive: '0 * * * *' }), []), /^Scheduled check · hourly/)
+  assert.equal(startsWhen(agent({ template: 'extension-builder', project_id: 4 }), []), 'Build in the Chrome extension · or when you message it')
 })
 
 test('the header: Activity, Chats and Usage tabs, Message, and More only for an agent you made', async () => {
@@ -176,6 +177,23 @@ test('a search shows the line with the word, and a chat found by its name keeps 
   }
   assert.deepEqual(await find('cart', row.title), [row.title, 'Needs approval'])
   assert.deepEqual(await find('older', 'an older message'), [row.title, 'an older message'])
+})
+
+test('a chat whose build failed reads failed, and one that built reads as its answer', async () => {
+  const chat = (session, more) => ({ session, title: `Chrome extension build #${session}`, renamed: true, turns: 1, source: 'trigger',
+    origin: `Chrome extension build #${session}`, trigger_id: null, status: 'done', steps: 0, answer: 'Changed the title.', error: null,
+    started_at: '2026-12-19T00:00:00Z', last_at: '2026-12-19T00:00:00Z', match: '', ...more })
+  const rows = [chat(1, { build_failed: 'Build failed: The agent changed code but did not open a pull request.' }), chat(2, { build_failed: '' })]
+  const { ChatList } = await load(`${DIR}ChatList.tsx`, shared({ sessions: async () => rows }))
+  const h = mount(ChatList, { agent: agent({ id: 79 }), blocked: '', triggers: [], onOpen() {}, onStarted() {}, onCount() {} })
+  try {
+    await new Promise(r => setTimeout(r, 10))
+    await h.settle()
+    const named = name => [...walk(h.tree)].filter(n => (typeof n.type === 'function' ? n.type.name : String(n.type)) === name).map(n => n.props)
+    assert.deepEqual(named('StatusDot').map(d => [d.status, d.done]), [['failed', false], [undefined, true]])
+    assert.deepEqual(named('Marked').map(m => m.text).filter(t => !t.startsWith('Chrome')),
+      ['Build failed: The agent changed code but did not open a pull request.', 'Changed the title.'])
+  } finally { h.unmount() }
 })
 
 test('a failed turn has one Retry, and one step is singular', async () => {

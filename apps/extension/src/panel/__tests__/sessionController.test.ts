@@ -385,8 +385,8 @@ describe('footerFor on a sent session', () => {
   })
 
   it('a cloud session keeps the go-button', () => {
-    expect(footerFor(base, true, 0)).toEqual({
-      kind: 'see-build', url: expect.stringContaining('project_id=1'),
+    expect(footerFor({ ...base, agent_id: 12, turn_id: 40 }, true, 0)).toEqual({
+      kind: 'see-build', url: expect.stringContaining('tab=agents&agent=12&turn=40'),
     })
   })
 })

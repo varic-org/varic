@@ -63,8 +63,11 @@ const PARAMS = {
   // The tab names the SPA routes to. An allowlist rather than a pattern, because this is
   // the one field that chooses what the app DISPLAYS on arrival. Every entry here is a screen
   // that only DISPLAYS on arrival — none of them acts on a project by being routed to.
-  tab: (v) => ['workflows', 'chat', 'settings', 'changes', 'integrations'].includes(v),
+  tab: (v) => ['workflows', 'chat', 'settings', 'changes', 'integrations', 'agents'].includes(v),
   run: (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v),
+  // An agent and one of its runs: the Agents tab opens that agent's chat at the run.
+  agent: (v) => /^[1-9]\d{0,11}$/.test(v),
+  turn: (v) => /^[1-9]\d{0,11}$/.test(v),
   section: (v) => /^[a-z][a-z0-9-]{0,40}$/.test(v),
   origin: isOrigin,
 };
@@ -78,7 +81,7 @@ const GITHUB_PARAMS = {
 };
 
 // The tabs above that the WORKSPACE has: with no project named they open the workspace shell.
-const WORKSPACE_TABS = ['chat', 'integrations'];
+const WORKSPACE_TABS = ['chat', 'integrations', 'agents'];
 
 /** The parsed `<scheme>:` url when its verb is `verb`, else null. */
 function linkFor(raw, verb, scheme) {

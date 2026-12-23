@@ -34,6 +34,15 @@ class VaricToolsTests(unittest.TestCase):
     def test_the_web_group_is_search_and_fetch(self):
         self.assertEqual(varic_tools.names(['web']), ['web_search', 'web_fetch'])
 
+    def test_the_build_report_group_is_report_results_with_an_outcome_per_mark(self):
+        self.assertEqual(varic_tools.names(['build_report']), ['report_results'])
+        (tool,) = varic_tools.GROUPS['build_report']
+        row = tool['input_schema']['properties']['results']['items']
+        self.assertEqual(row['required'], ['key', 'outcome'])
+        self.assertEqual(
+            row['properties']['outcome']['enum'], ['placed', 'could_not_place', 'noted']
+        )
+
     def test_a_group_this_box_does_not_know_is_offered_as_nothing(self):
         self.assertEqual(varic_tools.names(['github', 'from-a-newer-server']), ['github'])
         varic_tools.write_tools(self.home, ['from-a-newer-server'])

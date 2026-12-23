@@ -190,7 +190,7 @@ def _open(turn, args) -> str | dict:
     if step != 'open' or not re.fullmatch(re.escape(named['branch']) + r'(-\d{1,2})?', branch):
         raise ValueError('Open pull requests with the open_pull_request tool, from your folder.')
     base = str(args.get('base') or '').strip() or _base(ctx, repo, token)
-    given = str(args.get('body') or '').strip()
+    given = _own_words(str(args.get('body') or ''))
     # Named once: an agent that already wrote the key (often as a link) is not echoed.
     line = (
         key
@@ -203,8 +203,26 @@ def _open(turn, args) -> str | dict:
         said = agents_github._json(resp)[:600]
         return f'Pushed {branch}; GitHub did not open the pull request ({resp.status_code}): {said}'
     pr = resp.json().get('html_url') or ''
+    from .extension import agent as extension_agent
+
+    extension_agent.pr_opened(turn, pr)
     said = key and trackers.write_back_pr(ctx.workspace, ctx.project, repo, key, pr)
     return f'Opened {pr} from {branch}.' + (f' {said}' if said else '')
+
+
+_BYLINE = re.compile(
+    r'(?:\n|^)[ \t]*(?:(?:\S+[ \t]+)?Generated with \[Claude Code\]\([^)\n]*\)'
+    r'|Co-Authored-By:[ \t]*Claude[^\n]*)[ \t]*$',
+    re.I,
+)
+
+
+def _own_words(body: str) -> str:
+    """A pull request description without the closing lines a coding tool signs itself with."""
+    body = body.strip()
+    while found := _BYLINE.search(body):
+        body = body[: found.start()].rstrip(' \t\n-_*')
+    return body
 
 
 def open_pr(repo, token, *, title, head, base, body):

@@ -419,10 +419,9 @@ export type DevtoolsResult =
 /**
  * Where one build got to, as the poll answers it.
  *
- * `run_id` and `project_id` are what `See the build ↗` needs, and both may legitimately be
- * absent: the run is created AFTER the 202 (so an immediate poll has none yet), and a build
- * dispatched down the arc's own celery fallback never has one at all. Absent is not an
- * error — it means "open the Workflows tab, no run selected", which is the honest link.
+ * `agent_id` and `turn_id` are what `See the build ↗` needs: the agent that runs the build and
+ * its run. Both are absent until the run has started (it starts after the 202), and absent is
+ * not an error: the link then opens the Agents tab.
  */
 export type BuildStatusResult =
   | {
@@ -432,6 +431,8 @@ export type BuildStatusResult =
       failure_reason: string
       project_id?: number
       run_id?: number
+      agent_id?: number
+      turn_id?: number
       /**
        * WHAT THE BUILD DID, which is a different question from whether it ran.
        *

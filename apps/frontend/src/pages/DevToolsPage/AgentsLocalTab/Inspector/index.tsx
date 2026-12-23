@@ -20,6 +20,7 @@ import { agentScope } from '../agentScope'
 import { CanTouch } from './CanTouch'
 import { ModelSection } from './ModelSection'
 import { RunsOn } from './RunsOn'
+import { isExtensionBuilder } from '../extensionBuilder'
 import { StartsWhen } from './StartsWhen'
 import { LABEL, ROW, SMALL, Section } from './parts'
 import { canLine, plainText, sourcesLine, startsLine } from './summary'
@@ -126,6 +127,8 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
       <Button {...ROW} onClick={onMemory}><Brain size={14} /><Text flex="1" fontSize="13.5px">Notes, people and skills it keeps</Text><ChevronRight size={14} /></Button>
     </Section>
     {!general && <Box pt="16px" borderTopWidth="2px" borderColor="fg.muted/40">
-      <Button size="sm" variant="ghost" color="danger.solid" disabled={agent.working > 0} onClick={onDelete}>Delete agent</Button></Box>}
+      {isExtensionBuilder(agent)
+        ? <Text px="8px" {...SMALL}>The Chrome extension builds with this agent, so it cannot be deleted. You can change its instructions, model and skills.</Text>
+        : <Button size="sm" variant="ghost" color="danger.solid" disabled={agent.working > 0} onClick={onDelete}>Delete agent</Button>}</Box>}
   </Box>
 }

@@ -9,6 +9,8 @@ REVIEW_EVERY = 10
 REVIEW_STEPS = 40
 #: A chat-built workstream's agent, and how many of its turns one review reads.
 BUILT, SHIP_TURNS = 'workstream', 40
+#: The Chrome extension's builder: its chats are builds, never reviewed.
+BUILDS = 'extension-builder'
 SAVING = ('memory', 'skill')
 SOURCE = 'review'
 FILE_TOOLS = ('read', 'ls', 'find', 'grep')
@@ -39,6 +41,7 @@ def maybe(turn: AgentTurn) -> None:
         or turn.origin == 'proactive'
         or 'job' in turn.settings
         or agent.template == BUILT  # reviewed when it ships
+        or agent.template == BUILDS
     ):
         return
     done = agent.turns.filter(session=turn.session, status=AgentTurn.Status.DONE)

@@ -4,9 +4,10 @@
 // words, so it never grows past two lines.
 // The name is a focus target (tabIndex -1, never a tab stop): opening an agent lands there.
 import type { Ref } from 'react'
-import { Box, Button, Flex, Menu, MenuContent, MenuItem, MenuTrigger, SegmentedControl, Text } from '@varic/ui'
+import { Badge, Box, Button, Flex, Menu, MenuContent, MenuItem, MenuTrigger, SegmentedControl, Text } from '@varic/ui'
 import { ChevronLeft, MessageSquare, MoreHorizontal, PanelRight } from '@varic/ui/icons'
 import type { LocalAgent } from '../../../services/agentsLocalTypes'
+import { EXTENSION_LABEL, isExtensionBuilder } from './extensionBuilder'
 import { StatusChip } from './threadParts'
 import { NEEDS_APPROVAL } from './runRows'
 
@@ -64,6 +65,7 @@ export function AgentHeader({ agent, view, chats, details, headingRef, sub, onVi
       <Flex align="center" gap="10px" minW="0" flex="1 1 0" minH="56px" css={{ [WIDE]: { flex: '0 1 auto' } }}>
         <Text as="h1" ref={headingRef} tabIndex={-1} outline="none" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" truncate minW="0" maxW="280px"
           title={agent.name}>{agent.name}</Text>
+        {isExtensionBuilder(agent) && <Badge size="sm">{EXTENSION_LABEL}</Badge>}
         {state && <StatusChip tone={state.tone}>{state.label}</StatusChip>}
       </Flex>
       <Box order={3} flexBasis="100%" flexShrink={0} alignSelf="stretch" display="flex" css={{ [WIDE]: { order: 0, flexBasis: 'auto', ml: '10px' } }}>
@@ -78,7 +80,7 @@ export function AgentHeader({ agent, view, chats, details, headingRef, sub, onVi
             {onOpenFolder && <MenuItem value="folder" onClick={onOpenFolder}>Open folder</MenuItem>}
             <MenuItem value="instructions" onClick={onInstructions}>Edit instructions</MenuItem>
             <MenuItem value="memory" onClick={onMemory}>Memory</MenuItem>
-            <MenuItem value="delete" tone="danger" disabled={agent.working > 0} onClick={onDelete}>Delete agent</MenuItem>
+            {!isExtensionBuilder(agent) && <MenuItem value="delete" tone="danger" disabled={agent.working > 0} onClick={onDelete}>Delete agent</MenuItem>}
           </MenuContent>
         </Menu>}
         {general && onOpenFolder && <Button size="sm" variant="ghost" onClick={onOpenFolder}>Open folder</Button>}

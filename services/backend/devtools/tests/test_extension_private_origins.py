@@ -35,6 +35,7 @@ from devtools.models import (
     Project,
     ProjectSiteOrigin,
 )
+from devtools.tests.extension_builder_case import setUpModule  # noqa: F401
 
 from .test_extension_ingest import BUILDS_URL, ORIGIN, packet
 from .test_extension_origins import _Base, _workspace

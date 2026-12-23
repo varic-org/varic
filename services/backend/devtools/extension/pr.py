@@ -239,8 +239,8 @@ def outcome(build) -> dict:
 
     rows = list(ExtensionVerdict.objects.filter(build=build).values('decision', 'ticket_id'))
     tickets = [r['ticket_id'] for r in rows if r['ticket_id']]
-    pr_url = ''
-    if tickets:
+    pr_url = build.pr_url
+    if tickets and not pr_url:
         pr_url = (
             RunJob.objects.filter(ticket_id__in=tickets)
             .exclude(pr_url='')

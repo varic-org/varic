@@ -226,6 +226,8 @@ export async function fetchBuildStatus(
     failure_reason?: string
     project_id?: number
     run_id?: number
+    agent_id?: number
+    turn_id?: number
     changed?: number
     asked?: number
     skipped?: number
@@ -273,6 +275,8 @@ export async function fetchBuildStatus(
     // a claim the panel puts in front of a designer.
     ...(typeof body.project_id === 'number' ? { project_id: body.project_id } : {}),
     ...(typeof body.run_id === 'number' ? { run_id: body.run_id } : {}),
+    ...(typeof body.agent_id === 'number' ? { agent_id: body.agent_id } : {}),
+    ...(typeof body.turn_id === 'number' ? { turn_id: body.turn_id } : {}),
     ...(num(body.changed) ? { changed: body.changed } : {}),
     ...(num(body.asked) ? { asked: body.asked } : {}),
     ...(num(body.skipped) ? { skipped: body.skipped } : {}),

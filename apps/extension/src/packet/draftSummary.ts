@@ -92,9 +92,15 @@ function scopeOf(entry: PacketEntry): string | null {
   return `all ${count}`
 }
 
+/** A spacing property with the one side that was changed, when it was one side. */
+function named(prop: string, side: unknown): string {
+  const one = str(side)
+  return prop !== '' && one !== '' && one !== 'all' ? `${prop} (${one} side only)` : prop
+}
+
 /** A property change reads as the property, not as two bare numbers. */
 function property(entry: PacketEntry): [string, string] {
-  const prop = str(entry.intent.property)
+  const prop = named(str(entry.intent.property), entry.intent.side)
   const from = str(entry.intent.from)
   const to = str(entry.intent.to)
   if (prop === '') return [from, to]
@@ -204,10 +210,10 @@ function detailsOf(entry: PacketEntry): string[] {
   const out: string[] = []
   for (const item of raw) {
     if (typeof item !== 'object' || item === null) continue
-    const d = item as { property?: string; from?: string; to?: string; value?: string }
-    const property = d.property ?? ''
+    const d = item as { property?: string; side?: string; from?: string; to?: string; value?: string }
     const to = d.to ?? d.value ?? ''
-    if (property === '' || to === '') continue
+    if ((d.property ?? '') === '' || to === '') continue
+    const property = named(d.property ?? '', d.side)
     // A hand-typed property has no `from`: the element had no such value, and printing an
     // empty one would read as "it was blank" rather than "it was not set".
     out.push(d.from ? `${property}: ${d.from} → ${to}` : `${property}: ${to}`)

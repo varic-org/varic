@@ -343,20 +343,17 @@ class PointerFallbackTests(PointerWorkflowTestCase):
         ):
             self.assertEqual(extension_trigger.fire(build), [])
 
-    def test_the_dispatcher_prefers_the_workflow_and_falls_back_when_there_is_none(self):
+    def test_the_dispatcher_hands_the_build_to_the_agent_and_fires_no_workflow(self):
         from devtools.api import extension_builds as api_extension_builds
+        from devtools.extension import agent as extension_agent
 
         build = self.make_build()
-        with mock.patch.object(extension_trigger, 'fire', return_value=[1]) as fire:
-            with mock.patch('devtools.extension.tasks.resolve_extension_build.delay') as celery:
+        with mock.patch.object(extension_trigger, 'fire') as fire:
+            with mock.patch.object(extension_agent, 'start') as start:
                 api_extension_builds._dispatch(build.pk)
-        fire.assert_called_once()
-        celery.assert_not_called()
-
-        with mock.patch.object(extension_trigger, 'fire', return_value=[]):
-            with mock.patch('devtools.extension.tasks.resolve_extension_build.delay') as celery:
-                api_extension_builds._dispatch(build.pk)
-        celery.assert_called_once_with(build.pk)
+        fire.assert_not_called()
+        start.assert_called_once()
+        self.assertEqual(start.call_args[0][0].pk, build.pk)
 
 
 class PointerHttpEndToEndTests(TestCase):
@@ -391,35 +388,18 @@ class PointerHttpEndToEndTests(TestCase):
             HTTP_AUTHORIZATION=f'Bearer {self.token}',
         )
 
-    def test_a_real_submit_reaches_the_pointer_workflow(self):
-        with mock.patch('agentbuilder.tasks.run_workflow_task.delay') as fired:
-            with mock.patch('devtools.extension.tasks.resolve_extension_build.delay') as celery:
-                with self.captureOnCommitCallbacks(execute=True):
-                    resp = self._post()
-
-        self.assertEqual(resp.status_code, 202)
-        fired.assert_called_once()
-        definition_id, payload = fired.call_args[0]
-        self.assertEqual(
-            definition_id,
-            WorkflowDefinition.objects.get(project=self.project, seed_key=POINTER_KEY).id,
-        )
-        self.assertEqual(payload['via'], extension_trigger.VIA)
-        self.assertEqual(payload['build_id'], ExtensionBuild.objects.get().build_id)
-        # The arc's own task must NOT also run — that would queue the packet twice.
-        celery.assert_not_called()
-
-    def test_a_real_submit_still_builds_when_the_workflow_is_off(self):
-        ensure_default_workflows(self.project)
-        WorkflowDefinition.objects.filter(project=self.project, seed_key=POINTER_KEY).update(
-            is_active=False
-        )
+    def test_a_real_submit_reaches_the_agent_and_no_workflow(self):
+        from devtools.extension import agent as extension_agent
 
         with mock.patch('agentbuilder.tasks.run_workflow_task.delay') as fired:
             with mock.patch('devtools.extension.tasks.resolve_extension_build.delay') as celery:
-                with self.captureOnCommitCallbacks(execute=True):
-                    resp = self._post()
+                with mock.patch.object(extension_agent, 'refusal', return_value=''):
+                    with mock.patch.object(extension_agent, 'start') as start:
+                        with self.captureOnCommitCallbacks(execute=True):
+                            resp = self._post()
 
         self.assertEqual(resp.status_code, 202)
+        start.assert_called_once()
+        self.assertEqual(start.call_args[0][0].pk, ExtensionBuild.objects.get().pk)
         fired.assert_not_called()
-        celery.assert_called_once_with(ExtensionBuild.objects.get().pk)
+        celery.assert_not_called()

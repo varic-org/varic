@@ -14,6 +14,8 @@ import { stamp } from '../triggerPresentation'
 export interface HomeRowData {
   name: string
   builtIn?: boolean
+  /** What it is for, when Varic made it for one job. */
+  label?: string
   /** "what starts it · what it does"; absent for a team row read through the shell. */
   when?: string
   does?: string
@@ -44,6 +46,7 @@ export function HomeRow({ row, onOpen }: { row: HomeRowData; onOpen: () => void 
       <Flex align="center" gap="8px" minW="0">
         <Text fontSize="14px" fontWeight={600} truncate>{row.name}</Text>
         {row.builtIn && <Text as="span" fontSize="11px" fontWeight={500} color="fg.muted">Built in</Text>}
+        {row.label && <Badge size="sm">{row.label}</Badge>}
         {row.flag && !waiting && <Badge tone={row.flag.tone} size="sm">{row.flag.label}</Badge>}
       </Flex>
       {row.when && <Text fontSize="15px" lineHeight="1.4" mt="3px" truncate><Text as="span" fontWeight={600}>{row.when}</Text>

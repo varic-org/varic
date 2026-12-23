@@ -20,6 +20,7 @@ def runner(name: str):
         agents_sources_call,
         agents_web,
     )
+    from .extension import agent as extension_agent
 
     if name.startswith('slack_'):
         return agents_slack_tools.tool
@@ -30,6 +31,7 @@ def runner(name: str):
         'github': agents_github.tool,
         agents_issues.CREATE: agents_issues.tool,
         agents_issues.OPEN: agents_issues.tool,
+        extension_agent.TOOL: extension_agent.tool,
         **{n: agents_memory.tool for n in agents_memory.TOOLS},
         **{n: agents_sources_call.run for n in SOURCE_TOOLS},
         # `sources` (the list) is answered from the turn's brief, never dialled: after the doors.

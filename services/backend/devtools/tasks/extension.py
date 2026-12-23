@@ -125,6 +125,9 @@ def reap_stale_extension_builds():
             continue  # younger than the TTL (or a ticket with no build behind it)
         if _reap_one(ticket, build):
             reaped += 1
+    from ..extension import agent as extension_agent
+
+    reaped += extension_agent.reap(cutoff)
     return f'reaped {reaped} unclaimed extension build(s)'
 
 

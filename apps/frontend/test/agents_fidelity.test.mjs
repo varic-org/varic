@@ -26,6 +26,12 @@ test('the Instructions preview is plain text: headings, lists, emphasis and code
   assert.equal(S.plainText(''), '')
 })
 
+test('the Chrome extension\u2019s builder says a build starts it, beside a message', () => {
+  const builder = { template: 'extension-builder', project_id: 4, proactive: '' }
+  assert.equal(S.startsLine(builder, []), 'Starts when someone presses Build in the Chrome extension and when you message it.')
+  assert.equal(S.startsLine({ ...builder, template: '' }, []), 'Starts only when you message it.')
+})
+
 test('a chat is one someone had: app, CLI, a Slack thread, or a run someone replied to; a trigger’s one-off run is not', async () => {
   const { isChat } = await load(`${DIR}ChatList.tsx`, { '../../../services/agentsLocalService': { agentsLocalService: {} }, ...teamModules() })
   assert.equal(isChat({ source: 'ui', origin: '', turns: 1 }), true)
@@ -34,6 +40,7 @@ test('a chat is one someone had: app, CLI, a Slack thread, or a run someone repl
   assert.equal(isChat({ source: 'trigger', origin: 'webhook', turns: 2 }), true)
   assert.equal(isChat({ source: 'trigger', origin: 'webhook', turns: 1 }), false)
   assert.equal(isChat({ source: 'trigger', origin: 'proactive', turns: 1 }), false)
+  assert.equal(isChat({ source: 'trigger', origin: 'Chrome extension build #3', turns: 1, renamed: true }), true, 'a run with a name of its own is a chat')
 })
 
 test('the Chats list and its tab count agree: both leave out a trigger’s one-off runs', async () => {

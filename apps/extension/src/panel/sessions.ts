@@ -39,6 +39,9 @@ export interface PanelSession {
   /** For `See the build ↗`. Absent until the poll answers — see `linkFor`. */
   project_id?: number
   run_id?: number
+  /** The agent that runs the build, and its run. */
+  agent_id?: number
+  turn_id?: number
   /**
    * What the build DID. Absent until a poll answers — and absent is not zero: "no
    * changes" is a claim the panel makes to a designer's face, and it may only make it
@@ -145,19 +148,16 @@ export function explain(session: PanelSession): string {
       'on an element with a stable selector is what becomes a diff.'
     )
   }
-  // CHANGED, BUT NO PULL REQUEST YET — and the row was silent about it, so pressing it
-  // opened the workflow run and looked like the PR link was simply missing. The build ends
-  // at "tickets queued"; a runner claims them and opens the PR minutes later, and if no
-  // runner is running it never comes. Both cases have to say so.
+  // CHANGED, BUT NO PULL REQUEST YET: the row says so, or a missing PR link reads as a bug.
   const changed = session.changed ?? 0
-  // `delivering` while the wait is live; `done` once it has lapsed with nothing claiming
-  // the tickets — both need the sentence, and they need a different one.
+  // `delivering` while the build is live; `done` once it ended with none. A different
+  // sentence each.
   if ((outcome === 'delivering' || outcome === 'done') && changed > 0 && !session.pr_url) {
     const n = `${changed} change${changed === 1 ? '' : 's'}`
     return isSettled(session)
-      ? `${n} queued, but no runner has opened a pull request for them. Start one and it ` +
-        'will pick them up.'
-      : `${n} queued. The pull request appears here as soon as a runner opens it.`
+      ? `${n} made, but no pull request was opened for them. Open the build in Varic to ` +
+        'see why.'
+      : `${n} made. The pull request appears here as soon as it is opened.`
   }
   return ''
 }
@@ -319,6 +319,8 @@ export function applyStatus(
     failure_reason: answer.failure_reason || before.failure_reason,
     ...(answer.project_id !== undefined ? { project_id: answer.project_id } : {}),
     ...(answer.run_id !== undefined ? { run_id: answer.run_id } : {}),
+    ...(answer.agent_id !== undefined ? { agent_id: answer.agent_id } : {}),
+    ...(answer.turn_id !== undefined ? { turn_id: answer.turn_id } : {}),
     ...(answer.changed !== undefined ? { changed: answer.changed } : {}),
     ...(answer.asked !== undefined ? { asked: answer.asked } : {}),
     ...(answer.skipped !== undefined ? { skipped: answer.skipped } : {}),
@@ -369,31 +371,32 @@ export function newestFirst(sessions: PanelSession[]): PanelSession[] {
 /**
  * Where `See the build ↗` goes — or `null` when there is nowhere honest to send anyone yet.
  *
- * THREE CASES, and the middle one is the whole reason this returns a string rather than
- * building the URL at the call site:
+ * FOUR CASES:
  *
- *   run known      -> the workflow run, opened at the run
- *   project known  -> the Workflows tab, no run selected. Either the run does not exist yet
- *                     (it is created after the 202) or it never will — with no active Pointer
- *                     workflow the build runs down the arc's own celery task and no
- *                     WorkflowRun row is written at all (§3.2c). Both are the same link.
- *   neither        -> null. Nothing has been polled successfully yet; the button says so
- *                     rather than opening a page about somebody else's project.
+ *   agent's run known -> the Agents tab, on the chat of the agent that ran the build
+ *   workflow run known -> that run, on the project's Workflows tab
+ *   project known     -> the Agents tab. The agent's run starts after the 202, so an early
+ *                        poll has none yet.
+ *   nothing           -> null. Nothing has been polled successfully yet; the button says so
+ *                        rather than opening a page about somebody else's project.
  */
 export function linkFor(appBase: string, session: PanelSession): string | null {
   if (session.project_id === undefined) return null
-  // `/open`, NOT `/devtools`. Since the desktop-only pivot the browser app no longer has a
-  // DevTools page to land on — that route folds into the download page — so this points at
-  // the hand-off interstitial, which fires `varic://open?…` at the installed app and offers
-  // the download when nothing answers. ONE VOCABULARY (project_id / tab / run)
-  // spans this link, the interstitial and the desktop's lib/deeplink.js parser, so there
-  // is no translation step to drift.
+  // `/open` is the hand-off page: it fires `varic://open?…` at the installed app and offers
+  // the download when nothing answers. ONE VOCABULARY (tab / agent / turn / project_id / run)
+  // spans this link, that page and the desktop's lib/deeplink.js parser.
   //
-  // Note the caller prefers `pr_url` when the build has opened one (panel.ts), so this is
-  // reached mainly for a run still in flight — the case where the app is the only place
-  // with anything to show.
-  const base = `${appBase}/open?project_id=${session.project_id}&tab=workflows`
-  return session.run_id === undefined ? base : `${base}&run=${session.run_id}`
+  // The caller prefers `pr_url` when the build has opened one (panel.ts), so this is reached
+  // mainly for a build still in flight or one that failed.
+  //
+  // The agent's link names no project: the Agents tab is the workspace's.
+  if (session.agent_id !== undefined && session.turn_id !== undefined) {
+    return `${appBase}/open?tab=agents&agent=${session.agent_id}&turn=${session.turn_id}`
+  }
+  if (session.run_id !== undefined) {
+    return `${appBase}/open?project_id=${session.project_id}&tab=workflows&run=${session.run_id}`
+  }
+  return `${appBase}/open?tab=agents`
 }
 
 /**
@@ -421,6 +424,8 @@ export function reviveSessions(value: unknown[]): PanelSession[] {
       failure_reason: typeof r.failure_reason === 'string' ? r.failure_reason : '',
       ...(typeof r.project_id === 'number' ? { project_id: r.project_id } : {}),
       ...(typeof r.run_id === 'number' ? { run_id: r.run_id } : {}),
+      ...(typeof r.agent_id === 'number' ? { agent_id: r.agent_id } : {}),
+      ...(typeof r.turn_id === 'number' ? { turn_id: r.turn_id } : {}),
       ...(typeof r.changed === 'number' ? { changed: r.changed } : {}),
       ...(typeof r.asked === 'number' ? { asked: r.asked } : {}),
       ...(typeof r.skipped === 'number' ? { skipped: r.skipped } : {}),

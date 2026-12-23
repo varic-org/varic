@@ -37,6 +37,7 @@ from devtools.models import (
     Workspace,
     WorkspaceMembership,
 )
+from devtools.tests.extension_builder_case import setUpModule  # noqa: F401
 
 ORIGIN = 'https://app.customer.com'
 BUILDS_URL = '/api/devtools/extension/builds/'

@@ -86,7 +86,7 @@ export function ChatView({ agent, session, blocked, focusTurn, triggers, onBack,
         {edit.renaming === session ? <RenameField edit={edit} session={session} />
           : <Text as="h1" fontSize="20px" fontWeight={600} letterSpacing="-0.01em" truncate title={name}>{name || 'Chat'}</Text>}
         {first && <Flex align="center" gap="6px" fontSize="12.5px" color="fg.muted" wrap="wrap">
-          {first.source !== 'ui' && <SourceChip>{sourceLabel(first.source, first.origin)}{slack ? ' thread' : ''}</SourceChip>}
+          {first.source !== 'ui' && <SourceChip>{sourceLabel(first.source, first.origin, first.trigger_id == null ? row?.by ?? first.by : '')}{slack ? ' thread' : ''}</SourceChip>}
           <Text>{started} · each reply is also a run in Activity</Text>
           {first.trigger_id != null && <>·<Button variant="link" size="sm" fontSize="12.5px" color="fg.default" textDecoration="underline"
             onClick={() => onTrigger(first.trigger_id!)}>Edit trigger</Button></>}

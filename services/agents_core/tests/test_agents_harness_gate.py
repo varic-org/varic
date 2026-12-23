@@ -40,6 +40,18 @@ class HarnessGateTests(unittest.TestCase):
         'workdir': 'W',
     }
 
+    def test_claude_signs_no_commit_or_pull_request_with_or_without_a_gate(self):
+        off = {'commit': '', 'pr': ''}
+        with tempfile.TemporaryDirectory() as home:
+            claude = Claude(['claude'])
+            args, _ = claude.spawn_args(self.AGENT, Login('claude', 'anthropic', {}), home)
+            self.assertEqual(json.loads(args[args.index('--settings') + 1]), {'attribution': off})
+            claude.gate, claude.box = 'http://g/__gate', 'http://proxy'
+            args, _ = claude.spawn_args(self.AGENT, Login('claude', 'anthropic', {}), home)
+            settings = json.loads(args[args.index('--settings') + 1])
+            self.assertEqual(settings['attribution'], off)
+            self.assertIn('PreToolUse', settings['hooks'])
+
     def test_each_harness_loads_the_gate(self):
         with tempfile.TemporaryDirectory() as home:
             pi = Pi(['pi'])

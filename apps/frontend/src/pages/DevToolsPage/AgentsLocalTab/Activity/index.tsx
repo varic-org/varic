@@ -1,4 +1,5 @@
 // An agent's Activity tab: how its last 7 days went, what it is doing now, and every run.
+import { EXTENSION_NO_RUNS, isExtensionBuilder } from '../extensionBuilder'
 import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, SegmentedControl, Text } from '@varic/ui'
 import { TriangleAlert, Zap } from '@varic/ui/icons'
@@ -128,6 +129,7 @@ export function ActivityView({ agent, triggers, blocked, runId, onRun, onChat, o
       <Text fontSize="15px" fontWeight={600}>No runs yet</Text>
       <Text fontSize="13.5px" color="fg.muted">{schedule ? `It runs ${triggerLabel(schedule, pageHandle()).toLowerCase()}, or run it now to check your instructions.`
         : triggers.length ? 'Its triggers start it, or run it now to check your instructions.'
+          : isExtensionBuilder(agent) ? EXTENSION_NO_RUNS
           : 'Nothing starts it yet. Run it now to check your instructions, or add a trigger on the right.'}</Text>
       <Flex align="center" gap="10px" wrap="wrap">
         <Button size="sm" disabled={!!blocked} aria-describedby={blocked ? 'run-now-blocked' : undefined} onClick={runNow}><Zap size={13} />Run it now</Button>

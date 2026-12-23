@@ -61,6 +61,14 @@ test('the page reads the triggers of the workspace it shows, and drops another w
   } finally { h.unmount() }
 })
 
+test('a chat a person started from outside the app names them on its chip', async () => {
+  const { sourceLabel } = await load(`${DIR}threadParts.tsx`)
+  assert.equal(sourceLabel('trigger', 'Chrome extension build #3', 'You'), 'You · Chrome extension build #3')
+  assert.equal(sourceLabel('trigger', 'Chrome extension build #3'), 'Trigger · Chrome extension build #3')
+  assert.equal(sourceLabel('trigger', 'Slack #support · @alice', 'Asha'), 'Slack · #support')
+  assert.equal(sourceLabel('ui', '', 'Asha'), 'You')
+})
+
 test('a chat nobody typed says what started it', async () => {
   const { startedBy } = await load(`${DIR}threadParts.tsx`)
   const daily = { id: 6, kind: 'schedule', enabled: true, config: { days: [], time: '09:00' } }

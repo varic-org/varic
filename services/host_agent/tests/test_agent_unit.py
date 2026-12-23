@@ -325,7 +325,7 @@ class AttachTests(unittest.TestCase):
             {'name': 'big.zip', 'error': 'too large'},
             {'name': '../../etc/.passwd', 'data': base64.b64encode(b'x').decode()},
         ], boxed=True)  # fmt: skip
-        self.assertIn('big.zip (Slack did not give it: too large)', said)
+        self.assertIn('big.zip (not sent: too large)', said)
         self.assertEqual(os.listdir(Path(self.home.name, 'files')), ['passwd'])
         self.assertIn('/agent/home/files/passwd', said)
 

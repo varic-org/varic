@@ -70,7 +70,7 @@ class StandingRulesTests(unittest.TestCase):
         self.assertIn('Varic-Mark:', text)
         self.assertIn('VARIC-MARK-RESULT: <mark key> could_not_place — <short reason>', text)
         self.assertIn('NAME the runner-up', text)
-        self.assertIn('one element or every element like it', text)
+        self.assertIn('When a mark says what it applies to, follow it', text)
         self.assertIn('Never widen beyond the marks', text)
 
     def test_region_draw_marks_carry_the_primary_element_rule(self):

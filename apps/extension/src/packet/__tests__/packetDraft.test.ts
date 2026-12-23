@@ -153,6 +153,15 @@ describe('target map', () => {
     expect(Object.keys(toPacket(d).targets)).toHaveLength(2)
   })
 
+  it('keeps two siblings that share a selector as two targets', () => {
+    const d = draft()
+    const css = 'ul.cards > li.card'
+    const second = internTarget(d, capture({ selectors: { css, xpath: '/ul[1]/li[2]' } }))
+    const third = internTarget(d, capture({ selectors: { css, xpath: '/ul[1]/li[3]' } }))
+    expect(third).not.toBe(second)
+    expect(internTarget(d, capture({ selectors: { css, xpath: '/ul[1]/li[3]' } }))).toBe(third)
+  })
+
   it('fills fields the first capture lacked without overwriting what it saw', () => {
     const d = draft()
     const id = internTarget(d, capture({ computed: { padding: '28px 22px' } }))

@@ -35,6 +35,22 @@ test('a GitHub trigger’s run says what GitHub reported, as Usage does', () => 
   assert.deepEqual(rows.map(r => r.by), ['GitHub PR #482', 'GitHub · pull request opened in acme/web'])
 })
 
+test('a run a person started outside the app names them with what they started it from', () => {
+  const rows = runRows([turn(1, { source: 'trigger', origin: 'Chrome extension build #3', by: 'Asha' }),
+    turn(2, { source: 'trigger', trigger_id: 7, origin: 'schedule', by: 'Asha' })], [schedule], [])
+  assert.deepEqual(rows.map(r => r.by), ['Asha · Chrome extension build #3', 'Every weekday at 09:00'])
+})
+
+test('a build that failed is a failed run, with why, and counts as one', () => {
+  const why = 'Build failed: The agent changed code but did not open a pull request.'
+  const rows = runRows([turn(1, { source: 'trigger', final_text: 'All done', build_failed: why }),
+    turn(2, { source: 'trigger', final_text: 'All done' }),
+    turn(3, { status: 'cancelled', build_failed: 'Build failed: This build was stopped before it finished.' })], [], [])
+  assert.deepEqual(rows.map(r => [r.status, r.outcome]), [['failed', why], ['done', 'All done'], ['cancelled', 'Stopped']])
+  assert.equal(runCounts(rows).failed, 1)
+  assert.deepEqual(filterRuns(rows, 'failed').map(r => r.id), [1])
+})
+
 test('the outcome is the answer’s first plain line, else what happened', () => {
   const said = s => runRows([turn(1, s)], [], [])[0].outcome
   assert.equal(said({ final_text: '\n## **Posted** the notes\nmore' }), 'Posted the notes')

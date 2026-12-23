@@ -3,7 +3,7 @@
  * writes code.
  *
  * Without this split the agent earnestly attempts "make this look better" and produces a diff
- * nobody asked for. With it, a scribble becomes a PR comment and a measurement becomes a
+ * nobody asked for. With it, a scribble becomes a note on the pull request and a measurement becomes a
  * change, which is what each of them actually is.
  *
  * THE DEFAULT IS DERIVED, NOT CHOSEN. The mock defaults every area capture to Instruction;
@@ -22,7 +22,7 @@ export const INSTRUCTION = {
 export const NOTE = {
   value: 'note' as const,
   title: 'Note only',
-  subtitle: 'becomes a PR comment with the crop',
+  subtitle: 'goes in the pull request description',
 }
 
 export const DISPOSITION_LABEL = 'What should happen to this mark'

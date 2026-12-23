@@ -27,6 +27,16 @@ describe('a draft entry, as a list row', () => {
     expect(row).toMatchObject({ kind: 'Spacing', glyph: '↔', from: 'gap: 16px', to: 'gap: 24px' })
   })
 
+  it('says which side a spacing pick changed, and nothing for all sides', () => {
+    const top = { kind: 'style', property: 'margin', side: 'top', from: '80px', to: '60px' }
+    const row = toRow(
+      entry({ intent: { ...top, declarations: [{ property: 'margin', side: 'top', from: '80px', to: '60px' }] } }),
+    )
+    expect(row).toMatchObject({ from: 'margin (top side only): 80px', to: 'margin (top side only): 60px' })
+    expect(row.details).toEqual(['margin (top side only): 80px → 60px'])
+    expect(toRow(entry({ intent: { ...top, side: 'all' } })).from).toBe('margin: 80px')
+  })
+
   it('tags a pick that was widened to every sibling', () => {
     const wide = entry({
       intent: { kind: 'text', from: 'a', to: 'b', scope: { applies_to: 'all', sibling_count: 3 } },

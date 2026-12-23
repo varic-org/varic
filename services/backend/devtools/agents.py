@@ -117,7 +117,7 @@ def turn_out(t: AgentTurn) -> dict:
     out = {'id': t.id, 'agent_id': t.agent_id, 'session': t.session, 'source': t.source,
            'prompt': t.prompt, 'status': t.status, 'waiting': t.waiting, 'final_text': t.final_text, 'error': t.error,
            'trigger_id': t.trigger_id, 'reply_to': t.reply_to or None, 'origin': t.origin, 'settings': t.settings,
-           'usage': t.usage, 'checkpoint': without_patches(t.checkpoint), 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at),
+           **({'by': t.sent_by.get_full_name() or t.sent_by.username} if t.source == 'trigger' and t.sent_by_id else {}), 'usage': t.usage, 'checkpoint': without_patches(t.checkpoint), 'started_at': _iso(t.started_at), 'ended_at': _iso(t.ended_at),
            'stopping': t.status == Status.RUNNING and t.work_id is not None and t.work.cancel_requested}  # fmt: skip
     if len(asked := agents_inbox.asked(t)) > 1:
         out['messages'] = [event_out(e) for e in asked]
@@ -388,7 +388,8 @@ def settle(turn: AgentTurn, status, final='', error=None, usage=None) -> None:
     if found and not _busy(settled.agent, turn.session):
         delete_chat(turn.agent, turn.session)
         return
-    from . import agents_review
+    from . import agents_jobs, agents_review
+    from .extension import agent as extension_agent
 
     if turn.source == agents_review.SOURCE:
         delete_chat(turn.agent, turn.session)
@@ -397,10 +398,9 @@ def settle(turn: AgentTurn, status, final='', error=None, usage=None) -> None:
         from .tasks.agents import post_agent_reply
 
         transaction.on_commit(lambda: background.submit(post_agent_reply, turn.pk))
-    from . import agents_jobs
-
     agents_jobs.report(settled)
     agents_review.maybe(settled)
+    extension_agent.settled(settled)
     agents_inbox.settled(settled)
 
 

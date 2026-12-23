@@ -295,3 +295,13 @@ def without_key(text: str, key: str) -> str:
         return text
     found = rf'[\[(]?(?<![A-Za-z0-9]){re.escape(key)}(?!\d)[\])]?:?'
     return re.sub(found, ' ', text, flags=re.IGNORECASE).strip()
+
+
+_TYPED = re.compile(r'(feat|fix)(\([^)]*\))?!?:\s+(?=\S)', re.IGNORECASE)
+
+
+def typed(template: str, title: str) -> tuple[str, str]:
+    """(the type `title` opens with, the title without it) when `template` writes `{type}`
+    itself, so a name is never given its type twice; else ('', title)."""
+    said = _TYPED.match(title) if '{type}' in template else None
+    return (said.group(1).lower(), title[said.end() :]) if said else ('', title)

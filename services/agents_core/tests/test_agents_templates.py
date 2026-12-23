@@ -1,6 +1,7 @@
 import unittest
 
 from agents_core.templates import (
+    EXTENSION_BUILDER,
     TEMPLATES,
     Input,
     Ref,
@@ -62,6 +63,17 @@ class MaterializeTests(unittest.TestCase):
         made.agent['tools'].append('bash')
         self.assertEqual(t.triggers[0].config, {'time': Ref('time')})
         self.assertEqual(t.memory, {'MEMORY.md': 'a'})
+
+
+class ExtensionBuilderTests(unittest.TestCase):
+    def test_it_is_made_for_a_project_and_never_offered_in_the_gallery(self):
+        self.assertNotIn(EXTENSION_BUILDER.key, TEMPLATES)
+
+    def test_it_edits_code_in_its_own_worktree_and_opens_pull_requests(self):
+        agent = EXTENSION_BUILDER.agent
+        self.assertTrue({'edit', 'bash', 'issues'} <= set(agent['tools']))
+        self.assertTrue(agent['worktree'])
+        self.assertNotIn('model', agent)
 
 
 if __name__ == '__main__':

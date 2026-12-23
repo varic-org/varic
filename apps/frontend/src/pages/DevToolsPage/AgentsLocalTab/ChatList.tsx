@@ -32,19 +32,23 @@ function Marked({ text, q }: { text: string; q: string }) {
   return <>{parts.map((p, i) => i % 2 ? <Box key={i} as="mark" bg="warning.subtle" color="inherit" borderRadius="3px" px="2px">{p}</Box> : p)}</>
 }
 
+/** A build that failed is a failed chat, whatever the agent's own turn ended as. */
+const lost = (c: AgentSession) => !!c.build_failed && c.status === 'done'
+
 function summary(c: AgentSession): { text: string; color?: string } {
   if (c.waiting) return { text: NEEDS_APPROVAL, color: 'fg.default' }
   if (c.status === 'running') return { text: 'Working', color: 'accent.solid' }
   if (c.status === 'queued') return { text: 'Queued, waiting to start', color: 'fg.default' }
   if (c.status === 'failed') return { text: `Failed · ${firstLine(c.error || 'the task stopped')} — open to retry`, color: 'danger.solid' }
   if (c.status === 'cancelled') return { text: 'Stopped' }
+  if (lost(c)) return { text: c.build_failed!, color: 'danger.solid' }
   return { text: firstLine(c.answer) || 'No answer' }
 }
 
-/** A chat someone had with it: started from the app or the CLI, a Slack thread, or a run someone
- *  replied to. A trigger's one-off run is not a chat; it lists in Activity. */
-export const isChat = (c: Pick<AgentSession, 'source' | 'origin' | 'turns'>) =>
-  c.source !== 'trigger' || c.turns > 1 || !!slackOrigin(c.origin)
+/** A chat someone had with it: started from the app or the CLI, a Slack thread, a run someone
+ *  replied to, or one that has a name. A trigger's one-off run is not a chat; it lists in Activity. */
+export const isChat = (c: Pick<AgentSession, 'source' | 'origin' | 'turns' | 'renamed'>) =>
+  c.source !== 'trigger' || c.turns > 1 || !!c.renamed || !!slackOrigin(c.origin)
 
 interface ChatListProps {
   agent: LocalAgent
@@ -109,13 +113,13 @@ export function ChatList({ agent, triggers, blocked, onOpen, onStarted, onCount 
     rows.push(<Flex key={c.session} align="center" role="group" aria-label={name} borderRadius="10px" borderWidth="1px" borderColor="transparent" _hover={{ borderColor: 'border.default' }}>
       <Button variant="ghost" flex="1" minW="0" h="auto" display="grid" gridTemplateColumns="14px minmax(0, 1fr) auto" gap="14px"
         alignItems="center" px="12px" py="10px" borderRadius="10px" textAlign="left" fontWeight="normal" _hover={{ bg: 'transparent' }} onClick={() => onOpen(c.session)}>
-        <StatusDot status={c.status === 'done' || c.status === 'cancelled' ? undefined : c.status} done={c.status === 'done'} waiting={c.waiting} />
+        <StatusDot status={lost(c) ? 'failed' : c.status === 'done' || c.status === 'cancelled' ? undefined : c.status} done={c.status === 'done' && !lost(c)} waiting={c.waiting} />
         <Flex direction="column" minW="0">
           <Text fontSize="14px" fontWeight={500} truncate><Marked text={name} q={q} /></Text>
           <Text fontSize="12.5px" truncate color={s.color ?? 'fg.muted'}><Marked text={q && c.match && c.match !== c.title ? c.match : s.text} q={q} /></Text>
         </Flex>
         <Flex align="center" gap="12px" fontSize="12px" color="fg.muted">
-          <SourceChip>{sourceLabel(c.source, c.origin)}</SourceChip>
+          <SourceChip>{sourceLabel(c.source, c.origin, c.by)}</SourceChip>
           <Text minW="52px" textAlign="right">{c.turns} {c.turns === 1 ? 'turn' : 'turns'}</Text>
           <Text minW="64px" textAlign="right">{when(c.last_at)}</Text>
         </Flex>

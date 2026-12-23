@@ -7,12 +7,12 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Avg, Count, F, Q, Sum
+from django.db.models import Avg, Count, Exists, F, OuterRef, Q, Sum
 from django.db.models.functions import TruncDate
 
 from llm_core.catalog.pricing import compute_cost_usd
 
-from .models import AgentTurn, AgentUsage
+from .models import AgentTurn, AgentUsage, ExtensionBuild
 
 log = logging.getLogger(__name__)
 PricedBy = AgentUsage.PricedBy
@@ -107,7 +107,8 @@ def outcome(turn: AgentTurn | None, status: str) -> str:
 
 
 def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None) -> str:
-    """Who or what started a run: You (or the person), CLI, a Slack person, or its trigger."""
+    """Who or what started a run: You (or the person), CLI, a Slack person, or its trigger; a
+    person with what they started it from, when that was not the app."""
     origin = turn.origin if turn else ''
     if origin == 'proactive':
         return 'Scheduled check'
@@ -119,6 +120,10 @@ def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None) -> st
     if slack := SLACK.match(origin):
         channel, who = slack[1].strip(), (slack[2] or '').strip()
         return f'{who} in {channel}' if who else f'Slack {channel}'
+    if turn and turn.sent_by and not turn.trigger:  # a person started it outside the app
+        who = turn.sent_by
+        name = 'You' if who.pk == viewer_id else who.get_full_name() or who.username
+        return f'{name} · {origin}' if origin else name
     kind = turn.trigger.kind if turn and turn.trigger else ''
     if kind == 'schedule':
         return f'Schedule · {origin}' if origin else 'Schedule'
@@ -131,13 +136,35 @@ def _f(value) -> float:
     return float(value or 0)
 
 
+def failed_builds(turn_ids=None):
+    """Chrome extension builds that failed: a run that ended without one is not a success.
+    With turn ids, {turn id: why}; without, the subquery a usage row tests itself against."""
+    rows = ExtensionBuild.objects.filter(status=ExtensionBuild.Status.FAILED)
+    if turn_ids is None:
+        return rows.filter(agent_turn=OuterRef('turn_id'))
+    return dict(rows.filter(agent_turn__in=turn_ids).values_list('agent_turn', 'failure_reason'))
+
+
+def build_outcome(why: str) -> str:
+    return f'Build failed: {why}'[:OUTCOME]
+
+
+def with_builds(turns: list[dict]) -> list[dict]:
+    """Turns as the app reads them (`agents.turn_out`), each failed build's run saying so."""
+    why = failed_builds([t['id'] for t in turns])
+    for t in turns:
+        if t['id'] in why:
+            t['build_failed'] = build_outcome(why[t['id']])
+    return turns
+
+
 def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict:
     today = datetime.now(tz).date()
     first = today - timedelta(days=days - 1)
     rows = AgentUsage.objects.filter(
         agent=agent, ended_at__gte=datetime.combine(first, time.min, tzinfo=tz)
-    )
-    failed = Count('id', filter=Q(status=AgentTurn.Status.FAILED))
+    ).annotate(build_failed=Exists(failed_builds()))
+    failed = Count('id', filter=Q(status=AgentTurn.Status.FAILED) | Q(build_failed=True))
     spend = {'cost': Sum('cost_usd'), 'tokens': Sum(F('input_tokens') + F('output_tokens'))}
     t = rows.aggregate(
         runs=Count('id'), failed=failed, cost=Sum('cost_usd'), priced=Count('cost_usd'),
@@ -160,7 +187,10 @@ def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict
                 'tokens': g['tokens'] or 0} for g in found]  # fmt: skip
         return sorted(out, key=lambda g: -(g['cost_usd'] or 0))
 
-    recent = rows.select_related('turn__trigger', 'turn__sent_by').order_by('-ended_at')[:RECENT]
+    recent = list(
+        rows.select_related('turn__trigger', 'turn__sent_by').order_by('-ended_at')[:RECENT]
+    )
+    why = failed_builds([u.turn_id for u in recent if u.turn_id])
     return {
         'days': days, 'tz': str(tz),
         'totals': {'runs': runs, 'failed': t['failed'], 'cost_usd': _f(t['cost']),
@@ -178,12 +208,15 @@ def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict
         'by_model': group('model'),
         'by_source': group('source'),
         'recent': [
-            {'turn_id': u.turn_id, 'session': u.session, 'source': u.source, 'status': u.status,
+            {'turn_id': u.turn_id, 'session': u.session, 'source': u.source,
+             'status': AgentTurn.Status.FAILED if u.turn_id in why else u.status,
              'model': u.model, 'input_tokens': u.input_tokens, 'cached_input_tokens': u.cached_input_tokens,
              'output_tokens': u.output_tokens,
              'cost_usd': None if u.cost_usd is None else float(u.cost_usd),
              'priced_by': u.priced_by, 'duration_ms': u.duration_ms, 'ended_at': u.ended_at,
-             'chat_exists': u.turn_id is not None, 'outcome': outcome(u.turn, u.status),
+             'chat_exists': u.turn_id is not None,
+             'outcome': build_outcome(why[u.turn_id]) if u.turn_id in why
+             else outcome(u.turn, u.status),
              'started_by': started_by(u.turn, u.source, viewer_id)}
             for u in recent
         ],
