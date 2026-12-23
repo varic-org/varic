@@ -6,7 +6,7 @@ by two stacks that share no database:
   services/backend/devtools/plans.py  — cloud host (Django ORM + Postgres, ROW-canonical)
   services/orchestrator/plans/__init__.py      — local/desktop host (SQLite, FILE-canonical)
 
-This is the arrangement `knowledge_core` and `lessons_core` already use, and for the same
+This is the arrangement `knowledge_core` already uses, and for the same
 reason: the orchestrator cannot import a Django app module (the desktop ships
 `services/orchestrator` + the shared libs and NO backend), so the pure half lives here
 exactly once and both sides are thin storage adapters over it. Two parsers reading one

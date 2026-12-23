@@ -8,7 +8,6 @@ never collects it as a suite of its own.
 from devtools.models import Project
 
 ALL_OPS_PATHS = [
-    '/ops/runs',
     '/ops/boxes',
     '/ops/host-work',
 ]

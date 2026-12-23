@@ -342,9 +342,12 @@ def start_runner(state):
     """The real runner for the project, with the environment the desktop shell gives it
     (`apps/desktop/lib/spawnargs.js` `runnerSpawn`). No model
     credential is in it: the project's own arrives through the runner's credential fetch."""
-    token = session(state).call('GET', f'/api/devtools/runner-token/?project_id={state["pid"]}')[
-        'token'
-    ]
+    rows = session(state).call(
+        'GET',
+        '/api/devtools/host/local-projects/',
+        headers={'X-Varic-Host-Token': state['env']['VARIC_HOST_TOKEN']},
+    )
+    token = next(r['runner_token'] for r in rows if r['id'] == state['pid'])
     closed = f'http://127.0.0.1:{free_port()}'
     tag = f'-journey-{os.getpid()}-{state["port"]}'
     state['runner_tag'] = tag

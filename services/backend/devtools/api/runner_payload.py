@@ -164,7 +164,7 @@ def _claimed_stream_name(tickets) -> str:
 
     v2 claims are lane-scoped so this is always unambiguous there; v1 drains every
     queued ticket regardless of lane, and a name that is only true for some of the
-    batch is worse than no name — the runner would tag another lane's lessons.
+    batch is worse than no name.
     """
     stream_ids = {t.stream_id for t in tickets}
     if len(stream_ids) != 1:

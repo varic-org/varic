@@ -15,13 +15,6 @@ import _desktop_stack as stack  # noqa: E402
 
 BUDGET_S = int(os.environ.get('E2E_BUDGET_S') or 120)
 
-TICKET = {
-    'what_to_do': 'add a subtract() function to calc',
-    'acceptance_criteria': [],
-    'prerequisites': [],
-    'notes': '',
-}
-
 
 class DesktopJourney(unittest.TestCase):
     def setUp(self):
@@ -64,26 +57,6 @@ class DesktopJourney(unittest.TestCase):
             f'\n--- runner ---\n{self.runner_out[-4000:]}'
             f'\n--- server log (tail) ---\n{stack.server_log(self.S)[-3000:]}'
         )
-
-    # -- the steps a person takes ---------------------------------------------------------
-    def ticket_status(self, ticket_id):
-        status, rows = self.api('GET', '/tickets/')
-        if status != 200 or not isinstance(rows, list):
-            return {}
-        return next((r for r in rows if r['id'] == ticket_id), {})
-
-    def run_to_terminal(self, ticket_id):
-        """Press Run, let the runner take it, and return the status it ended on."""
-        status, out = self.api('POST', f'/tickets/{ticket_id}/run/')
-        self.assertEqual(status, 200, f'Run was refused: {status} {out}')
-        if self.runner is None:
-            self.start_runner()
-
-        def terminal():
-            st = self.ticket_status(ticket_id).get('status')
-            return st if st in ('done', 'blocked') else None
-
-        return stack.poll(terminal, BUDGET_S, self.runner)
 
     def branches(self, *patterns):
         out = self.git('branch', '--list', '--format=%(refname:short)', *patterns)

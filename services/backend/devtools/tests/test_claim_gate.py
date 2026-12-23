@@ -1,6 +1,6 @@
 """H1: the credential run-gate must also block the RUNNER CLAIM path.
 
-`_assert_run_allowed` only gates the three UI run-creation paths. A ticket can reach
+A ticket can reach
 'queued' by non-UI paths (direct status patch, seed/import, admin); when
 CREDENTIAL_RUN_GATE_ENFORCED is on, next_job / next_job_v2 must refuse to claim it
 (return 204, never start compute) if the project's creds aren't valid.

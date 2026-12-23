@@ -23,20 +23,14 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 django.setup()
 
 import threading
-from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
-from django.utils import timezone
 
 from devtools import box_cutover
 from devtools.factories import attach_box, give_anthropic, give_github, mkproject
 from devtools.models import (
-    DevToolsTicket,
-    HostWork,
-    Run,
-    RunJob,
     RunnerToken,
     Workspace,
 )
@@ -152,136 +146,6 @@ class TestBlastRadius(CutoverTestCase):
         self.assertEqual(self._token(theirs), token)
         claim = self.client.get(CLAIM, HTTP_AUTHORIZATION=f'Bearer {token}')
         self.assertEqual(claim.status_code, 204)
-
-
-class TestRunnerStatusFromTheBox(CutoverTestCase):
-    def _status(self):
-        self.client.force_login(self.user)
-        resp = self.client.get(f'/api/devtools/projects/{self.project.id}/runner/')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        return resp.json()
-
-    def test_an_online_box_reports_itself(self):
-        self._check_in()
-        body = self._status()
-        self.assertEqual(
-            (body['host'], body['up'], body['status_label']), ('box-a', True, 'Online')
-        )
-        self.assertEqual(body['activity'], 'Idle')
-        self.assertEqual(body['desired'], 'absent')
-        self.assertIsNotNone(body['last_status_at'])
-
-    def test_a_running_ticket_on_the_box_is_the_activity(self):
-        self._check_in()
-        HostWork.objects.create(
-            project=self.project,
-            workspace_id=self.project.workspace_id,
-            kind='tickets',
-            state='running',
-            host=self.host,
-            claimed_at=timezone.now(),
-        )
-        ticket = DevToolsTicket.objects.create(
-            id='CUT-1', type='fix', what_to_do='x', owner=self.user, project=self.project
-        )
-        run = Run.objects.create(owner=self.user, project=self.project)
-        RunJob.objects.create(
-            run=run,
-            ticket=ticket,
-            owner=self.user,
-            project=self.project,
-            status=RunJob.Status.RUNNING,
-            claimed_at=timezone.now(),
-        )
-        body = self._status()
-        self.assertEqual(body['activity'], 'Running ticket CUT-1')
-        self.assertTrue(body['serving'])
-
-    def test_the_project_says_where_it_runs(self):
-        # Settings keeps the machine token off a box project: the box connects itself.
-        self.client.force_login(self.user)
-        url = f'/api/devtools/projects/{self.project.id}/'
-        self.assertEqual(self.client.get(url).json()['runs_on'], 'fleet')
-        self._check_in()
-        self.assertEqual(self.client.get(url).json()['runs_on'], 'box')
-
-    def test_a_finished_ticket_is_not_the_activity_while_the_session_idles(self):
-        # Real box e2e: a killed runner's job sat RUNNING on its lease after the requeued
-        # run finished the ticket, and Your box said "Running ticket S2-001" beside "Done".
-        self._check_in()
-        HostWork.objects.create(
-            project=self.project,
-            workspace_id=self.project.workspace_id,
-            kind='tickets',
-            state='running',
-            host=self.host,
-            claimed_at=timezone.now(),
-        )
-        ticket = DevToolsTicket.objects.create(
-            id='CUT-2',
-            type='fix',
-            what_to_do='x',
-            owner=self.user,
-            project=self.project,
-            status='done',
-        )
-        run = Run.objects.create(owner=self.user, project=self.project)
-        RunJob.objects.create(
-            run=run,
-            ticket=ticket,
-            owner=self.user,
-            project=self.project,
-            status=RunJob.Status.RUNNING,
-            claimed_at=timezone.now(),
-        )
-        self.assertEqual(self._status()['activity'], 'Idle')
-
-    def test_last_heartbeat_is_the_freshest_stamp(self):
-        self._check_in()
-        fresh = timezone.now()
-        self.host.__class__.objects.filter(pk=self.host.pk).update(
-            last_seen_at=fresh, observed_at=fresh - timedelta(minutes=4)
-        )
-        self.assertEqual(self._status()['last_status_at'], fresh.isoformat())
-
-    def test_a_silent_box_reads_offline(self):
-        self._check_in()
-        self.host.__class__.objects.filter(pk=self.host.pk).update(
-            last_seen_at=timezone.now() - timedelta(hours=2)
-        )
-        body = self._status()
-        self.assertEqual((body['up'], body['status_label']), (False, 'Offline'))
-
-    def test_the_shape_is_unchanged(self):
-        self.client.force_login(self.user)
-        fleet = set(self.client.get(f'/api/devtools/projects/{self.project.id}/runner/').json())
-        self._check_in()
-        self.assertEqual(set(self._status()), fleet)
-
-
-class TestNoOpControls(CutoverTestCase):
-    """Installed desktops still POST these four; each answers the status shape, changes nothing,
-    and says why in `status_label`."""
-
-    def test_each_old_control_is_a_shape_stable_no_op(self):
-        self._check_in()
-        self.client.force_login(self.user)
-        base = f'/api/devtools/projects/{self.project.id}/runner/'
-        shape = set(self.client.get(base).json())
-        for verb in ('retry', 'stop', 'start', 'restart'):
-            resp = self.client.post(f'{base}{verb}/')
-            self.assertEqual(resp.status_code, 200, (verb, resp.content))
-            body = resp.json()
-            self.assertEqual(set(body), shape, verb)
-            self.assertIn('nothing to retry, stop, start or restart', body['status_label'])
-            self.assertEqual((body['host'], body['up']), ('box-a', True), verb)
-        self.assertEqual(self._runs_on(), 'box')
-
-    def test_a_stranger_gets_404(self):
-        stranger = User.objects.create(username='stranger')
-        self.client.force_login(stranger)
-        resp = self.client.post(f'/api/devtools/projects/{self.project.id}/runner/stop/')
-        self.assertEqual(resp.status_code, 404)
 
 
 @override_settings(VARIC_BOX_EXECUTION=True)

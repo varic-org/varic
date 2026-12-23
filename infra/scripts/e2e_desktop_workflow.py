@@ -19,6 +19,7 @@ import threading
 import time
 
 import e2e_desktop_sse as sse
+import e2e_desktop_ui as ui
 import e2e_kit as base
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'services'))
@@ -190,7 +191,7 @@ def journey(api, pid, token, stub_dir, log_path):
     )
 
 
-def stored_reaches_the_job(api, runner_api, pid, port):
+def stored_reaches_the_job(api, runner_api, pid, port, host_token):
     """`pid` runs here on an API key. Everything is saved the way Settings saves it."""
     print('\n== What Settings stores reaches the job (HTTP only; names, never values) ==')
     s, env = api.call(
@@ -255,8 +256,7 @@ def stored_reaches_the_job(api, runner_api, pid, port):
         'endpoint/stub-model' in ids,
         f'{s} {[i for i in ids if "endpoint" in str(i)]}',
     )
-    s, tok = api.call('GET', f'/runner-token/?project_id={pid}')
-    bearer = tok['token'] if s == 200 else ''
+    bearer = ui.runner_token(runner_api.origin, host_token, pid)
     s, handed = runner_api.call('GET', '/runner/credentials/', bearer=bearer)
     base.check(
         "the runner's credential fetch carries the GitHub token and the provider key",
@@ -270,22 +270,3 @@ def stored_reaches_the_job(api, runner_api, pid, port):
     if s == 200:
         names = {k: sorted(v) if isinstance(v, dict) else bool(v) for k, v in handed.items()}
         print(f'        (credentials, names only: {names})')
-    ticket = {
-        'type': 'feature',
-        'prerequisites': [],
-        'what_to_do': 'nothing: this job is claimed by hand',
-        'acceptance_criteria': ['-'],
-        'notes': '',
-    }
-    s, made = api.call('POST', f'/tickets/?project_id={pid}', ticket)
-    s2, _ = api.call('POST', f'/tickets/{(made or {}).get("id")}/run/?project_id={pid}')
-    s3, claim = runner_api.call('GET', '/runner/next-job/', bearer=bearer)
-    base.check(
-        "the runner's claim of a job carries the app-env",
-        (s, s2, s3) == (200, 200, 200)
-        and sorted(claim.get('app_env') or {}) == ['E2E_APP_FLAG', 'E2E_DB_URL']
-        and claim.get('execution_mode') == 'local',
-        f'{s} {s2} {s3} {str(claim)[:300]}',
-    )  # fmt: skip
-    if s3 == 200:
-        print(f'        (claim app_env names: {sorted(claim.get("app_env") or {})})')

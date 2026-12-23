@@ -121,18 +121,6 @@
         ]
       },
       {
-        "from": "../../services/lessons_core",
-        "to": "py/lessons_core",
-        "filter": [
-          "**/*",
-          "!**/__pycache__/**",
-          "!**/*.pyc",
-          "!**/tests/**",
-          "!**/test_*.py",
-          "!**/conformance/**"
-        ]
-      },
-      {
         "from": "../../services/knowledge_core",
         "to": "py/knowledge_core",
         "filter": [

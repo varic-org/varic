@@ -40,9 +40,8 @@ import both: the cloud modules are Django apps, and `services/` is on `sys.path`
 (config.settings) so the orchestrator and
 `llm_core` resolve too.
 
-WHAT THIS DELIBERATELY DOES NOT COVER. The next rows are the dev CONSUL
-(`devtools/api/consul.py` against the desktop council) and the workflow CLASSIFY node
-(`agentbuilder` against the orchestrator's classifier) — each is one row and one
+WHAT THIS DELIBERATELY DOES NOT COVER. The next row is the workflow CLASSIFY node
+(`agentbuilder` against the orchestrator's classifier) — one row and one
 probe per plane. Also not covered: per-route HTTP depth (that is
 `test_provider_gate_cloud`'s job — this file probes the shared seams those routes
 call), and every real-model quality comparison (D12 corpus, real spend).

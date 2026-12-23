@@ -1,10 +1,9 @@
-// Leaf module for the settings tab: the nav section ids and the three radio-card
-// option sets. It imports nothing from the family, so every sibling can reach it
-// without a cycle (CODEBASE_RULEBOOK.md, "File size & structure").
+// Leaf module for the settings tab: the nav section ids. It imports nothing from the
+// family, so every sibling can reach it without a cycle (CODEBASE_RULEBOOK.md, "File size & structure").
 
-type Section = 'repository' | 'providers' | 'harness' | 'knowledge' | 'rulebook' | 'reasoningbank' | 'delivery' | 'naming' | 'environment' | 'box' | 'runner' | 'workers' | 'siteorigins'
+type Section = 'repository' | 'providers' | 'harness' | 'knowledge' | 'rulebook' | 'naming' | 'environment' | 'box' | 'workers' | 'siteorigins'
 
-const SECTIONS: Section[] = ['repository', 'providers', 'harness', 'knowledge', 'rulebook', 'reasoningbank', 'delivery', 'naming', 'environment', 'box', 'runner', 'workers', 'siteorigins']
+const SECTIONS: Section[] = ['repository', 'providers', 'harness', 'knowledge', 'rulebook', 'naming', 'environment', 'box', 'workers', 'siteorigins']
 
 /**
  * The section a `?section=` deep link asked for, or the default when it named nothing this
@@ -25,84 +24,14 @@ const resolveSection = (requested: string | undefined): Section =>
   SECTIONS.includes(requested as Section) ? requested as Section : 'box'
 
 /**
- * Whether a section is listed in the nav. `onBox` is null until the project has said where it
- * runs: the machine-token pane stays out until then, because a box project's token is its
- * box's own and must never reach a screen, not even for the moment before the project loads.
- * `workers` is the deployment-wide staff view: it lists only when a deployment is connected AND
- * it answered the fleet read (`fleet`), so a workspace owner is never shown a page that refuses them.
- * `appRunner`: the app itself starts this project's runner (a local project in the
- * desktop app). The token and a start command there invite a second runner beside
- * the app's own, and one project takes one runner.
+ * Whether a section is listed in the nav. `workers` is the deployment-wide staff view: it
+ * lists only when a deployment is connected AND it answered the fleet read (`fleet`), so a
+ * workspace owner is never shown a page that refuses them.
  */
 const navLists = (
   id: Section,
-  { hasDeployment, onBox, fleet = false, appRunner = false }: {
-    hasDeployment: boolean; onBox: boolean | null; fleet?: boolean
-    appRunner?: boolean
-  },
-): boolean =>
-  (id !== 'workers' || (hasDeployment && fleet))
-  && (id !== 'runner' || (onBox === false && !appRunner))
+  { hasDeployment, fleet = false }: { hasDeployment: boolean; fleet?: boolean },
+): boolean => id !== 'workers' || (hasDeployment && fleet)
 
-interface TierOption {
-  value: string
-  label: string
-  description: string
-  soon: boolean
-}
-
-const REASONINGBANK_MODES: TierOption[] = [
-  {
-    value: 'off',
-    label: 'Off',
-    description:
-      'Disabled. The dev agents learn nothing from past runs and use no past lessons.',
-    soon: false,
-  },
-  {
-    value: 'shadow',
-    label: 'Shadow',
-    description:
-      'Default. Learns lessons from every run and records what it would recall — but never injects them, so produced PRs are unchanged. Lets you observe what it learns before turning it on.',
-    soon: false,
-  },
-  {
-    value: 'on',
-    label: 'On',
-    description:
-      'Active. Recalled lessons are fed to the implementer and reviewers on every run, so the agents stop repeating past mistakes.',
-    soon: false,
-  },
-]
-
-const REASONINGBANK_LABEL: Record<string, string> = Object.fromEntries(REASONINGBANK_MODES.map(m => [m.value, m.label]))
-
-const DELIVERY_MODES: TierOption[] = [
-  {
-    value: 'pr',
-    label: 'Pull request',
-    description:
-      'Default. After a run finishes, varic pushes its branch and opens a GitHub pull request for review.',
-    soon: false,
-  },
-  {
-    value: 'branch',
-    label: 'Branch only',
-    description:
-      'varic pushes the branch but opens no pull request. For teams that run their own review process — pick the branch up yourself when you’re ready.',
-    soon: false,
-  },
-]
-
-const DELIVERY_LABEL: Record<string, string> = Object.fromEntries(DELIVERY_MODES.map(m => [m.value, m.label]))
-
-export type { Section, TierOption }
-export {
-  SECTIONS,
-  resolveSection,
-  navLists,
-  REASONINGBANK_MODES,
-  REASONINGBANK_LABEL,
-  DELIVERY_MODES,
-  DELIVERY_LABEL,
-}
+export type { Section }
+export { SECTIONS, resolveSection, navLists }

@@ -5,21 +5,10 @@ from core.admin_auto import auto_register
 from .models import (
     DevToolsConversation,
     DevToolsMessage,
-    DevToolsTicket,
     Project,
-    RunJob,
     Workspace,
     WorkspaceMembership,
 )
-
-
-@admin.register(DevToolsTicket)
-class DevToolsTicketAdmin(admin.ModelAdmin):
-    list_display = ('id', 'domain_tag', 'type', 'status', 'owner', 'started_at', 'created_at')
-    list_filter = ('status', 'type', 'domain_tag')
-    search_fields = ('id', 'domain_tag', 'what_to_do')
-    readonly_fields = ('created_at', 'updated_at', 'started_at')
-    ordering = ('id',)
 
 
 @admin.register(DevToolsConversation)
@@ -71,14 +60,6 @@ class WorkspaceAdmin(admin.ModelAdmin):
     search_fields = ('name', 'slug', 'created_by__username', 'created_by__email')
     prepopulated_fields = {'slug': ('name',)}
     inlines = (WorkspaceMembershipInline,)
-
-
-@admin.register(RunJob)
-class RunJobAdmin(admin.ModelAdmin):
-    list_display = ('ticket', 'owner', 'status', 'created_at')
-    list_filter = ('status',)
-    readonly_fields = ('created_at', 'updated_at', 'claimed_at', 'completed_at')
-    ordering = ('-created_at',)
 
 
 # Everything above is hand-tuned and wins. This picks up the rest of the app — and

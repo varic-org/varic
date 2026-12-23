@@ -187,7 +187,7 @@ function BoxSection({ projectId, workspaceId }: { projectId: number; workspaceId
             state="active"
             label={`Copying the code to ${targetName}`}
           />
-          <Step state="todo" label="Switching chat and queued tickets" />
+          <Step state="todo" label="Switching chat and queued work" />
           {status.reason && (
             <Text textStyle="caption" fontSize="12px" color="fg.muted" mt="8px" lineHeight="1.5">
               {status.reason}
@@ -214,7 +214,7 @@ function BoxSection({ projectId, workspaceId }: { projectId: number; workspaceId
         <Box>
           <Text textStyle="label" color="fg.muted" mb="6px">Move to another worker</Text>
           <Text textStyle="bodySmall" color="fg.muted" mb="14px" lineHeight="1.5">
-            Copies this project's code to the other worker, then moves chat and queued tickets to it.
+            Copies this project's code to the other worker, then moves chat and queued work to it.
             Work already running finishes where it is. Nothing is lost.
           </Text>
           {others.length === 0

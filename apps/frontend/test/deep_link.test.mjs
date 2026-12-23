@@ -134,35 +134,21 @@ test('the section a deep link asked for is KEPT, not silently swapped', () => {
   // project's siteorigins pane is ExtensionBridgeSection rather than a cloud-only
   // notice, so it is not cloud-gated.
   assert.equal(resolveSection('siteorigins'), 'siteorigins')
-  const ctx = { hasDeployment: false, onBox: false }
+  const ctx = { hasDeployment: false }
   assert.equal(navLists('siteorigins', ctx), true)
   assert.equal(navLists('environment', ctx), true)
 })
 
 test('every project lists Box: a local one\u2019s box is this computer', () => {
   assert.equal(resolveSection('box'), 'box')
-  assert.equal(navLists('box', { hasDeployment: false, onBox: false, appRunner: true }), true)
-  assert.equal(navLists('box', { hasDeployment: true, onBox: true }), true)
-})
-
-test('a box project never lists the machine token: its token is the box\u2019s own', () => {
-  // Real box e2e: Settings showed a box project's token and a start command for it.
-  const ctx = { isLocal: false, hasDeployment: true }
-  assert.equal(navLists('runner', { ...ctx, onBox: true }), false)
-  // Not before the project has said where it runs either: no flash of the token.
-  assert.equal(navLists('runner', { ...ctx, onBox: null }), false)
-  assert.equal(navLists('runner', { ...ctx, onBox: false }), true)
-  assert.equal(navLists('runner', { isLocal: true, hasDeployment: false, onBox: false }), true)
-  // The app starts that project's runner itself: a token and a start command there invite a second.
-  assert.equal(navLists('runner', { isLocal: true, hasDeployment: false, onBox: false, appRunner: true }), false)
-  assert.equal(navLists('box', { ...ctx, onBox: true }), true)
-  assert.equal(navLists('workers', { ...ctx, hasDeployment: false, onBox: true }), false)
+  assert.equal(navLists('box', { hasDeployment: false }), true)
+  assert.equal(navLists('box', { hasDeployment: true }), true)
 })
 
 test('All boxes is the deployment-wide staff view: listed only when the deployment lets you read it', () => {
   // Real box e2e #2: a workspace OWNER was told "Only an admin can see every box" — they are
   // an admin, of their workspace. The fleet is varic staff's, so a non-staff user never sees it.
-  const ctx = { isLocal: false, hasDeployment: true, onBox: true }
+  const ctx = { hasDeployment: true }
   assert.equal(navLists('workers', { ...ctx, fleet: false }), false)
   assert.equal(navLists('workers', { ...ctx, fleet: true }), true)
   assert.equal(navLists('workers', { ...ctx, hasDeployment: false, fleet: true }), false)

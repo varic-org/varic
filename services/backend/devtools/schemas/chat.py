@@ -202,10 +202,5 @@ class ChatStopOut(Schema):
     stopped: bool
 
 
-class DevConsulRequest(Schema):
-    conversation_id: str
-    decision_statement: str | None = None
-
-
 class TranscribeOut(Schema):
     text: str

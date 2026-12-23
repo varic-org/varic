@@ -61,7 +61,6 @@ READING_TOO_LARGE = (
 NOT_SUMMARISED = 'The conversation could not be summarised just now. Try again in a moment.'
 
 _ROLE_LABELS = {
-    'dev-consul': '**[Dev Consul]**\n\n',
     'success': '**[System]** ',
     'system': '**[System]** ',
 }

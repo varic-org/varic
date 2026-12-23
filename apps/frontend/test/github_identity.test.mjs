@@ -69,7 +69,7 @@ test('it is chosen in workspace settings only, by admins, and not for a workspac
   const page = read(`${PAGE}WorkspaceSettings/index.tsx`)
   assert.match(page, /!groups\.mine && <GitHubIdentity key=\{workspace\.id\} workspaceId=\{workspace\.id\} readOnly=\{!admin\}/)
   assert.ok(!existsSync(join(here, `${PAGE}SettingsTab/ReviewIdentitySection.tsx`)))
-  for (const f of ['index.tsx', 'options.ts', 'DeliverySection.tsx']) {
+  for (const f of ['index.tsx', 'options.ts']) {
     assert.doesNotMatch(read(`${PAGE}SettingsTab/${f}`), /review_identity|pr_author|varic-bot|REVIEW_IDENTIT/)
   }
 })

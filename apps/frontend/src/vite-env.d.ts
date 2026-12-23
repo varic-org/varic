@@ -70,14 +70,11 @@ interface VaricBridge {
   forgetServer?: (origin: string) => Promise<{ ok: boolean; error?: string }>
   // Download a server Varic runs for a connection ('mongodb'), once (desktop lib/hosted.js).
   installHosted?: (id: string) => Promise<{ ok: boolean; reason: string }>
-  // Live process supervision (desktop Runner panel + Debug panel).
+  // Live process supervision (desktop Debug panel).
   status: () => Promise<RunnerSnapshot>
   // onStatus/onLog return an unsubscribe fn (call it in effect cleanup).
   onStatus: (cb: (snap: RunnerSnapshot) => void) => () => void
   onLog: (cb: (entry: LogEntry) => void) => () => void
-  // Per-project runner lifecycle (start|stop|restart) over the supervised child.
-  runnerControl: (projectId: number, action: 'start' | 'stop' | 'restart') =>
-    Promise<{ ok: boolean; error?: string; snapshot?: RunnerSnapshot }>
   // 5e: open the native folder picker + validate it's a git repo, WITHOUT creating.
   pickProjectFolder: () =>
     Promise<{ canceled?: boolean; path?: string; isGitRepo?: boolean }>

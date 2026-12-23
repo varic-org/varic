@@ -53,34 +53,11 @@ class APatchSavesOnlyWhatItChanged(TestCase):
     def set(self, **columns):
         return lambda: Project.objects.filter(pk=self.project.pk).update(**columns)
 
-    def new_ticket(self):
-        body = {
-            'type': 'feature',
-            'prerequisites': [],
-            'what_to_do': 'do',
-            'acceptance_criteria': ['x'],
-            'notes': '',
-        }
-        url = f'/api/devtools/tickets/?project_id={self.project.id}'
-        resp = self.client.post(url, body, content_type='application/json')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        return resp.json()['id']
-
     def test_a_rename_does_not_put_back_a_choice_made_meanwhile(self):
         resp = self.patch_while({'name': 'after'}, self.set(model_access='api_key'))
         self.assertEqual(resp.status_code, 200, resp.content)
         self.project.refresh_from_db()
         self.assertEqual((self.project.name, self.project.model_access), ('after', 'api_key'))
-
-    def test_a_rename_does_not_rewind_the_ticket_counter(self):
-        first = self.new_ticket()
-        made = []
-        resp = self.patch_while({'name': 'after'}, lambda: made.append(self.new_ticket()))
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.project.refresh_from_db()
-        self.assertEqual((self.project.name, self.project.general_ticket_seq), ('after', 2))
-        # The next id is a new one. Rewound, it was the second ticket's again: a 500.
-        self.assertEqual(len({first, made[0], self.new_ticket()}), 3)
 
     def test_the_change_itself_is_saved_and_stamps_the_row(self):
         old = timezone.now() - timedelta(days=1)

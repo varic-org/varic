@@ -30,6 +30,8 @@ STUB_AUDITOR = (
     '  here="$(cd "$(dirname "$0")/.." && pwd)"\n'
     '  { pwd; for a in "$@"; do case "$a" in --*|Glob,Grep,Read) echo "$a";; esac; done; }'
     ' > "$here/scan_saw.txt"\n'
+    '  printf \'%s\\n%s\\n\' "${CLAUDE_CODE_OAUTH_TOKEN:-}" "${ANTHROPIC_API_KEY:-}"'
+    ' > "$here/worker_saw.txt"\n'
     '  cat > /dev/null\n'
     '  while [ "$(cat "$here/scan_hold" 2>/dev/null)" = "$(pwd)" ]; do sleep 1; done\n'
     '  echo \'{"type":"assistant","message":{"content":[{"type":"text","text":'

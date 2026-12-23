@@ -1,7 +1,7 @@
 """A project's runner token is the team's, so a person who read it does not keep it.
 
-Whoever `api.owned_q` admits can read a project's token (`GET /runner-token/`): its owner and
-the workspace's owners and admins. When one of them stops being one -- removed, suspended or
+A project's token is within reach of its owner and the workspace's owners and admins
+(`api.owned_q`). When one of them stops being one -- removed, suspended or
 demoted -- every token they could have read is rotated. A box fetches the token per unit
 (`api/host_work.py::work_runner_token`) and the desktop per runner start
 (`api/local_host.py`), so the team's runners pick the new one up; a copy anyone kept is dead.

@@ -52,7 +52,3 @@ class StreamUpdate(Schema):
 class BranchesOut(Schema):
     default_branch: str
     branches: list[str]  # default first, then the rest
-
-
-class AssignStreamRequest(Schema):
-    stream_id: int | None = None  # null = no workstream

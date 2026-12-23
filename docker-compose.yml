@@ -66,12 +66,11 @@ services:
       # The release this server is (core/release.py reads it two levels above /app).
       - ./VERSION:/VERSION:ro
       # The bind mount above shadows the image's /app — mount the shared cores
-      # next to it so `import rulebook_core` / `import lessons_core` work in dev.
+      # next to it so `import rulebook_core` / `import knowledge_core` work in dev.
       - ./services/credentials_core:/app/credentials_core
       - ./services/integrations:/app/integrations
       - ./services/llm_core:/app/llm_core
       - ./services/rulebook_core:/app/rulebook_core
-      - ./services/lessons_core:/app/lessons_core
       - ./services/knowledge_core:/app/knowledge_core
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
@@ -132,7 +131,6 @@ services:
       - ./services/integrations:/app/integrations
       - ./services/llm_core:/app/llm_core
       - ./services/rulebook_core:/app/rulebook_core
-      - ./services/lessons_core:/app/lessons_core
       - ./services/knowledge_core:/app/knowledge_core
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
@@ -176,7 +174,6 @@ services:
       - ./services/integrations:/app/integrations
       - ./services/llm_core:/app/llm_core
       - ./services/rulebook_core:/app/rulebook_core
-      - ./services/lessons_core:/app/lessons_core
       - ./services/knowledge_core:/app/knowledge_core
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
@@ -210,12 +207,11 @@ services:
       # The release this server is (core/release.py reads it two levels above /app).
       - ./VERSION:/VERSION:ro
       # The bind mount above shadows the image's /app — mount the shared cores
-      # next to it so `import rulebook_core` / `import lessons_core` work in dev.
+      # next to it so `import rulebook_core` / `import knowledge_core` work in dev.
       - ./services/credentials_core:/app/credentials_core
       - ./services/integrations:/app/integrations
       - ./services/llm_core:/app/llm_core
       - ./services/rulebook_core:/app/rulebook_core
-      - ./services/lessons_core:/app/lessons_core
       - ./services/knowledge_core:/app/knowledge_core
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core
@@ -258,12 +254,11 @@ services:
       # The release this server is (core/release.py reads it two levels above /app).
       - ./VERSION:/VERSION:ro
       # The bind mount above shadows the image's /app — mount the shared cores
-      # next to it so `import rulebook_core` / `import lessons_core` work in dev.
+      # next to it so `import rulebook_core` / `import knowledge_core` work in dev.
       - ./services/credentials_core:/app/credentials_core
       - ./services/integrations:/app/integrations
       - ./services/llm_core:/app/llm_core
       - ./services/rulebook_core:/app/rulebook_core
-      - ./services/lessons_core:/app/lessons_core
       - ./services/knowledge_core:/app/knowledge_core
       - ./services/plans_core:/app/plans_core
       - ./services/setup_core:/app/setup_core

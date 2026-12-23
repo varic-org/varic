@@ -179,7 +179,7 @@ class EveryAnthropicReaderNamesTheSameWinner(_Base):
     same screen, same two tables, opposite winners, and only the GitHub direction ever got a
     warning banner. Step 4 inverted Anthropic to match; Step 6b removed the loser. These
     four readers fan out to chat, chat-stream, preview, preview-twin, extract, streams,
-    consul, the workflow LLM node and the runner's provider map, and they must not diverge.
+    the workflow LLM node and the runner's provider map, and they must not diverge.
     """
 
     def setUp(self):

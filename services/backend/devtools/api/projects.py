@@ -24,7 +24,6 @@ from ..models import (
     Project,
     ProjectCredential,
     ProjectRulebook,
-    RunJob,
     WorkspaceMembership,
 )
 from ..schemas import BranchesOut, ProjectCreate, ProjectOut, ProjectPatch
@@ -335,10 +334,6 @@ def patch_project(request, project_id: int, data: ProjectPatch):
         if data.ai_source not in Project.AISource.values:
             raise HttpError(400, f'Invalid ai_source: {data.ai_source}')
         project.ai_source = data.ai_source
-    if data.delivery_mode is not None:
-        if data.delivery_mode not in Project.DeliveryMode.values:
-            raise HttpError(400, f'Invalid delivery_mode: {data.delivery_mode}')
-        project.delivery_mode = data.delivery_mode
     if data.provider_pin is not None:
         # '' = explicit clear back to credential inference (desktop contract).
         project.provider_pin = _check_provider_pin(data.provider_pin)
@@ -357,8 +352,7 @@ def patch_project(request, project_id: int, data: ProjectPatch):
         project.setup_enabled = data.setup_enabled
     # ONLY what this request changed. A whole-row save writes back every column as it was
     # when this request read it, so a rename racing another PATCH reverted that one's
-    # choice, and racing a ticket create it rewound `general_ticket_seq` -- the next ticket
-    # then took an id that exists and failed on the unique constraint.
+    # choice.
     changed = [name for name, value in before.items() if getattr(project, name) != value]
     if changed:
         project.save(update_fields=[*changed, 'updated_at'])
@@ -421,10 +415,6 @@ def delete_project(request, project_id: int, agents: str = ''):
             project.id,
             released,
         )
-    # Ticket runs on this computer or a runner box: asked to stop the same way a person does.
-    RunJob.objects.filter(project=project, status=RunJob.Status.RUNNING).update(
-        cancel_requested=True
-    )
     stopping = HostWork.objects.filter(
         project=project, state__in=[HostWork.State.QUEUED, HostWork.State.RUNNING]
     ).update(cancel_requested=True)

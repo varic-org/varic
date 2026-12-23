@@ -5,8 +5,7 @@ from core.models import TimestampedModel
 
 class ProjectSettingChange(TimestampedModel):
     """Audit trail of owner-driven changes to a Project setting (one row per change).
-    Currently used by the ReasoningBank-mode endpoint; generic by design (field +
-    old/new value) so other settings can log here too."""
+    Generic by design (field + old/new value): `app_env` logs here."""
 
     project = models.ForeignKey('Project', on_delete=models.CASCADE, related_name='setting_changes')
     field = models.CharField(max_length=64)

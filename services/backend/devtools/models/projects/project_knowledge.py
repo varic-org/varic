@@ -12,7 +12,7 @@ class ProjectKnowledge(TimestampedModel):
     ProjectRulebook; if it is "how to boot the app" it belongs in the run recipe. Entries
     assert intent, never mechanics.
 
-    Prompt-only, like ProjectLesson — an entry is NEVER written to a customer worktree.
+    Prompt-only — an entry is NEVER written to a customer worktree.
     Blessed entries are ALWAYS injected (D7: no retrieval layer in v1) at three surfaces:
     chat→ticket extraction, the preview build brief, and the runner worker prompt. The
     caps that keep that safe live in knowledge.py, not in prose."""

@@ -277,28 +277,6 @@ class OnThisComputer(_Here):
             ('failed', 'scan timed out', 'retry_rulebook'),
         )
 
-    # ── the runner pane ──────────────────────────────────────────────────────────
-    def test_the_runner_pane_follows_the_runner_on_this_computer(self):
-        down = self.get(self.project, 'runner/').json()
-        self.assertEqual(
-            (down['up'], down['state'], down['status_label'], down['last_status_at']),
-            (False, 'pending', 'Not running on this computer', None),
-        )
-        self.polled()
-        up = self.get(self.project, 'runner/').json()
-        self.assertEqual(
-            (up['up'], up['state'], up['status_label'], up['activity'], up['host']),
-            (True, 'up', 'Running on this computer', 'Idle', local_box.NAME),
-        )
-        self.assertEqual(up['desired'], 'absent')
-        # A runner that stopped is said to have stopped within a minute, not ten.
-        self.polled(ago=timedelta(seconds=61))
-        gone = self.get(self.project, 'runner/').json()
-        self.assertEqual(
-            (gone['up'], gone['healthy'], gone['status_label']),
-            (False, False, 'Not running on this computer'),
-        )
-
     # ── the scan ─────────────────────────────────────────────────────────────────
     def test_a_scan_is_claimed_on_the_subscription_with_no_github_at_all(self):
         self.assertEqual(self.next_scan(self.project).status_code, 204)
@@ -371,11 +349,3 @@ class OnThisComputer(_Here):
         with patch('requests.get', return_value=answer) as get:
             self.assertEqual(core_rulebook._commits_behind(self.project, self.rb), 3)
         self.assertTrue(get.call_args.args[0].endswith('/repos/acme/web/compare/abc123...main'))
-
-    # ── lessons ──────────────────────────────────────────────────────────────────
-    def test_lessons_follow_the_projects_own_setting(self):
-        self.assertEqual(
-            self.project.effective_reasoningbank_mode(), self.project.reasoningbank_mode
-        )
-        self.project.reasoningbank_mode = 'on'
-        self.assertEqual(self.project.effective_reasoningbank_mode(), 'on')

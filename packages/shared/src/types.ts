@@ -23,46 +23,6 @@ export interface AttentionItem {
   can_retry: boolean
 }
 
-export interface Run {
-  id: number
-  project_id: number
-  project_name: string
-  client: string
-  status: string
-  // Deprecated tier — kept while pre-harness backends still emit it.
-  intelligence_level: string
-  // The harness the run executed under (replaces intelligence_level). String ids
-  // ('fast'/'balanced'/'quality' or custom hex) — NOT numeric. NOTE: no ops endpoint
-  // emits these yet (opsconsole RunOut still sends only intelligence_level).
-  harness_id?: string | null
-  harness_name?: string | null
-  started_at: string | null
-  completed_at: string | null
-  created_at: string
-  job_count: number
-}
-
-export interface RunJobSummary {
-  id: number
-  status: string
-  ticket_id: string // DevToolsTicket PK is a CharField (e.g. 'BUG-42')
-  claimed_at: string | null
-  completed_at: string | null
-  heartbeat_at: string | null
-  lease_expires_at: string | null
-  created_at: string
-}
-
-export interface RunJobDetail extends RunJobSummary {
-  run_id: number | null
-  project_id: number
-  project_name: string
-  has_log: boolean
-  log_uri: string
-  log_size_bytes: number | null
-  log_stored_at: string | null
-}
-
 // ── Boxes (/ops/boxes, /ops/host-work) ─────────────────────────────────────
 // A box carries no token field of any kind, by construction on the backend.
 

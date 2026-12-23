@@ -2,7 +2,7 @@ import api from '../axios'
 import type { ModelAccessOptions } from './credentialTypes'
 import type { VaricOnGitHub } from './githubIdentityTypes'
 import type { Harness, HarnessInput } from './harnessTypes'
-import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, Project, ReasoningBankStats, RulebookOut, SiteOrigin } from './projectTypes'
+import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, Project, RulebookOut, SiteOrigin } from './projectTypes'
 
 const credentialStatus = (r: { data: unknown }) => r.data as CredentialStatus
 
@@ -47,7 +47,7 @@ export const projectsApi = {
   // ── Knowledge (product intent, §2.4) ───────────────────────────────────────
   // Per-project path — the cloud contract (devtools/api/__init__.py list/create/patch/
   // reorder/delete), which also matches every other per-project resource here
-  // (rulebook, reasoningbank).
+  // (rulebook).
   // Mutations return the row, but this client ignores every mutation body and
   // refetches — one response shape to keep in sync instead of five.
   getKnowledge: (projectId: number): Promise<KnowledgeEntry[]> =>
@@ -111,17 +111,10 @@ export const projectsApi = {
     api.delete(`/api/devtools/harnesses/${id}/`, { params: projectId == null ? {} : { project_id: projectId } }).then(() => undefined),
   updateProjectHarness: (projectId: number, harnessId: string): Promise<Project> =>
     api.patch(`/api/devtools/projects/${projectId}/`, { harness_id: harnessId }).then(r => r.data as Project),
-  updateDeliveryMode: (id: number, mode: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${id}/`, { delivery_mode: mode }).then(r => r.data as Project),
   varicInstallPage: (id: number): Promise<string> =>
     api.get(`/api/devtools/projects/${id}/varic-on-github/install/`).then(r => r.data.url as string),
   checkVaricOnGitHub: (id: number): Promise<VaricOnGitHub> =>
     api.get(`/api/devtools/projects/${id}/varic-on-github/`).then(r => r.data as VaricOnGitHub),
-  // UX preview: the per-project route hints (extraction boots the repo — cage-only).
-  updateReasoningBankMode: (id: number, mode: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${id}/reasoningbank-mode/`, { mode }).then(r => r.data as Project),
-  getReasoningBankStats: (id: number): Promise<ReasoningBankStats> =>
-    api.get(`/api/devtools/projects/${id}/reasoningbank/stats/`).then(r => r.data as ReasoningBankStats),
   /** `agents`: what its agents do — required (else 409 naming them) when it has any. */
   deleteProject: (id: number, agents?: 'delete' | 'detach'): Promise<void> =>
     api.delete(`/api/devtools/projects/${id}/`, { params: agents ? { agents } : {} }).then(() => undefined),

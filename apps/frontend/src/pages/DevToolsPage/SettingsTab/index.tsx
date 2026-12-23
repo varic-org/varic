@@ -5,21 +5,13 @@ import { useState, useEffect } from 'react'
 import { Box, Flex, Text, Heading } from '@varic/ui'
 import { devtoolsService } from '../../../services'
 import { useCloudSession } from '../../../auth/CloudSessionContext'
-import RunnerPanel from '../RunnerTab/RunnerPanel'
+import { ThisComputerStatus } from '../WorkspaceBoxes'
 import KnowledgeTab from '../KnowledgeTab'
 import RulebookTab from '../RulebookTab'
 import type { Section } from './options'
-import {
-  resolveSection,
-  navLists,
-  REASONINGBANK_LABEL,
-  DELIVERY_LABEL,
-} from './options'
-import { ReasoningBankSection } from './ReasoningBankSection'
-import { DeliverySection } from './DeliverySection'
+import { resolveSection, navLists } from './options'
 import { NamingInherited } from './NamingInherited'
 import { EnvironmentSection } from './EnvironmentSection'
-import { RunnerSection } from './RunnerSection'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
 import { BoxSection } from './BoxSection'
 import { WorkersSection } from './WorkersSection'
@@ -33,7 +25,7 @@ import type { SectionNavItem } from './SectionNav'
 interface SettingsTabProps {
   projectId: number
   // A LOCAL desktop project (runnerStatus.isLocalDesktopRunner): EnvironmentSection needs it
-  // to say where the values are used, and Box shows this computer's runner for it.
+  // to say where the values are used, and Worker shows this computer for it.
   isLocal: boolean
   // Deep-link target (e.g. ?section=environment).
   initialSection?: string
@@ -47,17 +39,12 @@ export default function SettingsTab({
   projectId, isLocal, initialSection, open,
 }: SettingsTabProps) {
   const [section, setSection] = useState<Section>(resolveSection(initialSection))
-  const [currentMode, setCurrentMode] = useState<string | null>(null)
-  const [currentDelivery, setCurrentDelivery] = useState<string | null>(null)
   // The workspace's naming, which this project inherits (read-only here). null = not loaded.
   const [naming, setNaming] = useState<{ branch: string; prTitle: string; commit: string } | null>(null)
   const [currentEnvCount, setCurrentEnvCount] = useState<number | null>(null)
   const [loadError, setLoadError] = useState(false)
-  // A box project's box connects itself: its token is the box's, so it never reaches a screen.
-  // null until the project loads, so the token pane cannot flash up for a box project.
-  const [onBox, setOnBox] = useState<boolean | null>(null)
   const [workspaceId, setWorkspaceId] = useState<number | null>(null)
-  // The project's harness (which models run its tickets): null until it loads, '' = none of
+  // The project's harness (which models it runs on): null until it loads, '' = none of
   // its own (the workspace default runs it). The wizard promises it can be changed here.
   const [harnessId, setHarnessId] = useState<string | null>(null)
   const [harnessName, setHarnessName] = useState<string | null>(null)
@@ -66,14 +53,10 @@ export default function SettingsTab({
   useEffect(() => {
     let active = true
     setLoadError(false)
-    setOnBox(null)
     devtoolsService.getProject(projectId)
       .then(p => {
         if (!active) return
-        setCurrentMode(p.reasoningbank_mode ?? 'shadow')
-        setCurrentDelivery(p.delivery_mode ?? 'pr')
         setNaming({ branch: p.branch_template ?? '', prTitle: p.pr_title_template ?? '', commit: p.commit_template ?? '' })
-        setOnBox(p.runs_on === 'box')
         setWorkspaceId(p.workspace_id ?? null)
         setHarnessId(p.harness_id ?? '')
         setHarnessName(p.harness_name ?? null)
@@ -92,17 +75,13 @@ export default function SettingsTab({
     { id: 'repository', label: 'Repository', caption: project?.repo || undefined },
     { id: 'providers', label: 'AI' },
     { id: 'harness', label: 'Harness', caption: harnessName || undefined },
-    // The three memories, together: what you told it (Knowledge), how the repo is written
-    // (Rulebook), what the agents learned (ReasoningBank). Knowledge and Rulebook were rail
-    // capabilities until they moved here; their old `?tab=` addresses redirect (navigation.ts).
+    // What you told it (Knowledge) and how the repo is written (Rulebook). Their `?tab=`
+    // addresses redirect here (navigation.ts).
     { id: 'knowledge', label: 'Knowledge' },
     { id: 'rulebook', label: 'Rulebook' },
-    { id: 'reasoningbank', label: 'ReasoningBank', caption: currentMode ? REASONINGBANK_LABEL[currentMode] ?? currentMode : undefined },
-    { id: 'delivery', label: 'Delivery', caption: currentDelivery ? DELIVERY_LABEL[currentDelivery] ?? currentDelivery : undefined },
     // Inherited from the workspace, never set here.
     { id: 'naming', label: 'Branches & PRs', caption: 'From workspace' },
     { id: 'environment', label: 'Environment', caption: currentEnvCount ? `${currentEnvCount} set` : undefined },
-    { id: 'runner', label: 'Machine token' },
     // DEPLOYMENT scope, not this project's: what decides whether it exists is whether a
     // deployment is connected, NOT whether this project is local. Dropped below when it
     // is not — an absent deployment has no boxes, and that is a real absence.
@@ -123,21 +102,17 @@ export default function SettingsTab({
       .catch(() => { if (active) setFleet(false) })
     return () => { active = false }
   }, [hasDeployment])
-  const appRunner = isLocal
-  const nav: NavItem[] = allNav.filter(item => navLists(item.id, { hasDeployment, onBox, fleet, appRunner }))
+  const nav: NavItem[] = allNav.filter(item => navLists(item.id, { hasDeployment, fleet }))
 
   const paneTitle =
     section === 'repository' ? 'Repository'
     : section === 'providers' ? 'AI'
     : section === 'harness' ? 'Harness'
     : section === 'siteorigins' ? 'Site origins'
-    : section === 'reasoningbank' ? 'ReasoningBank'
-    : section === 'delivery' ? 'Delivery'
     : section === 'naming' ? 'Branches & PRs'
     : section === 'environment' ? 'Environment variables'
     : section === 'workers' ? 'All workers'
-    : section === 'box' ? 'Worker'
-    : 'Machine token'
+    : 'Worker'
 
   return (
     <Flex h="100%" overflow="hidden">
@@ -149,7 +124,6 @@ export default function SettingsTab({
         <KnowledgeTab
           projectId={projectId}
           onOpenRulebook={() => setSection('rulebook')}
-          onOpenMemory={() => setSection('reasoningbank')}
         />
       ) : section === 'rulebook' ? (
         <RulebookTab projectId={projectId} />
@@ -168,18 +142,6 @@ export default function SettingsTab({
               : <HarnessSection projectId={projectId} workspaceId={workspaceId} savedHarnessId={harnessId || null}
                   onAssigned={(id, name) => { setHarnessId(id); setHarnessName(name || null) }}
                   onOpenProviders={() => setSection('providers')} />)
-          : section === 'reasoningbank'
-          ? (loadError
-              ? <Text textStyle="bodySmall" color="danger.solid">
-                  Couldn't load this project's settings. Refresh to try again.
-                </Text>
-              : <ReasoningBankSection projectId={projectId} savedMode={currentMode} onSaved={setCurrentMode} />)
-          : section === 'delivery'
-          ? (loadError
-              ? <Text textStyle="bodySmall" color="danger.solid">
-                  Couldn't load this project's settings. Refresh to try again.
-                </Text>
-              : <DeliverySection projectId={projectId} savedMode={currentDelivery} onSaved={setCurrentDelivery} />)
           : section === 'naming'
           ? (loadError
               ? <Text textStyle="bodySmall" color="danger.solid">
@@ -190,9 +152,6 @@ export default function SettingsTab({
               : <NamingInherited branch={naming.branch} prTitle={naming.prTitle} commit={naming.commit} />)
           : section === 'environment'
           ? <EnvironmentSection projectId={projectId} isLocal={isLocal} onCount={setCurrentEnvCount} />
-          : section === 'box'
-          // A local project runs on this computer: its box is this computer's runner.
-          ? (isLocal ? <RunnerPanel projectId={projectId} /> : <BoxSection projectId={projectId} workspaceId={workspaceId} />)
           : section === 'workers'
           // A `?section=workers` deep link resolves even with no deployment (resolveSection
           // deliberately does not rewrite it). The pane still renders and `fleetMessage`
@@ -207,7 +166,8 @@ export default function SettingsTab({
                   computer, so the extension is not available here.
                 </Text>
               : <SiteOriginsSection projectId={projectId} />)
-          : <RunnerSection projectId={projectId} onBox={onBox} appRunner={appRunner} onOpenYourBox={() => setSection('box')} />}
+          // A local project runs on this computer: its worker is this computer's row.
+          : (isLocal ? <ThisComputerStatus /> : <BoxSection projectId={projectId} workspaceId={workspaceId} />)}
       </Box>
       )}
     </Flex>

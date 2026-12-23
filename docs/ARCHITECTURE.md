@@ -127,7 +127,7 @@ ships on its own schedule:
    endpoint a deployed runner still calls — both invisible to lint, typecheck and build.
 3. **`infra/scripts/e2e_desktop_backend.py`** — boots the desktop profile the way the app
    does and runs the real runner against it.
-4. **Shared code.** `llm_core`, `lessons_core`, `knowledge_core`, `plans_core` and the other
+4. **Shared code.** `llm_core`, `knowledge_core`, `plans_core` and the other
    `*_core` packages are imported by the backend, the runner and the box agent. Reach for
    extraction before a second copy.
 

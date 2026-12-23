@@ -377,21 +377,18 @@ class VaricGitHubTests(TestCase):
             HTTP_AUTHORIZATION='Bearer tok-a',
         )
         self.assertEqual(answer.status_code, 200, answer.content)
-        rows = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()
+        rows = self.client.get(
+            '/api/devtools/runner/tickets/', HTTP_AUTHORIZATION='Bearer tok-a'
+        ).json()
         self.assertEqual(rows[0]['delivery_state'], 'delivered')
         self.assertIn(note, rows[0]['delivery_note'])
         self.assertNotIn(OWN, rows[0]['delivery_note'])
 
-    def test_the_claim_names_who_pressed_run_without_their_email(self):
+    def test_the_claim_names_who_asked_without_their_email(self):
         ticket = self.job.ticket
         RunJob.objects.filter(id=self.job.id).update(status='done')
         Run.objects.filter(id=self.job.run_id).update(status='done')
-        DevToolsTicket.objects.filter(id=ticket.id).update(status='ready')
-        with patch('devtools.api._assert_run_allowed'):
-            run = self.client.post(
-                f'/api/devtools/tickets/{ticket.id}/run/?project_id={self.project.id}'
-            )
-        self.assertEqual(run.status_code, 200, run.content)
+        DevToolsTicket.objects.filter(id=ticket.id).update(status='queued', requested_by=self.user)
         with patch('devtools.api._credentials_valid', return_value=True):
             claim = self.client.get(
                 '/api/devtools/runner/next-job-v2/', HTTP_AUTHORIZATION='Bearer tok-a'

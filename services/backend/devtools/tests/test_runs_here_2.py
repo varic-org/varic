@@ -14,8 +14,8 @@ from unittest.mock import patch
 from django.test import tag
 from django.utils import timezone
 
-from .. import api, local_box, rulebook_scan
-from ..factories import give_anthropic, give_github, mkproject
+from .. import local_box, rulebook_scan
+from ..factories import give_anthropic, mkproject
 from ..models import DevToolsTicket, Project, ProjectRulebook, RunnerToken
 from . import test_runs_here as base
 
@@ -40,9 +40,6 @@ class ChecklistAndActionsAgree(base._Here):
             project=project,
             status='ready',
         )
-
-    def press_run(self, project, tid):
-        return self.client.post(f'/api/devtools/tickets/{tid}/run/?project_id={project.id}')
 
     def claim(self, project):
         token = RunnerToken.objects.get_or_create(project=project)[0].token
@@ -98,15 +95,11 @@ class ChecklistAndActionsAgree(base._Here):
         self.assertEqual(step['detail'], f'API key · Rejected — {REJECTED}')
         self.assertEqual(self.next_scan(project).status_code, 204)
         self.assertEqual(self.post(project, 'rulebook/rescan/').status_code, 409)
-        blocked = self.press_run(project, 'T-1')
-        self.assertEqual(blocked.status_code, 403, blocked.content)
-        self.assertIn('connect the model access', blocked.json()['detail'])
-        self.assertNotIn('GitHub', blocked.json()['detail'])
-        # A ticket queued some other way is not handed to the runner either.
+        # A queued ticket is not handed to the runner either.
         DevToolsTicket.objects.filter(pk='T-1').update(status='queued')
         self.assertEqual(self.claim(project).status_code, 204)
 
-    def test_once_the_key_passes_its_check_all_three_proceed_with_no_github(self):
+    def test_once_the_key_passes_its_check_the_claim_and_scan_proceed_with_no_github(self):
         project = self.keyed()
         give_anthropic(project, validated=True)
         self.ticket(project)
@@ -115,25 +108,9 @@ class ChecklistAndActionsAgree(base._Here):
             (steps['credentials']['state'], steps['credentials']['detail']),
             ('done', 'API key · Working'),
         )
-        self.assertEqual(self.press_run(project, 'T-1').status_code, 200)
+        DevToolsTicket.objects.filter(pk='T-1').update(status='queued')
         self.assertEqual(self.claim(project).status_code, 200)
         self.assertEqual(self.next_scan(project).status_code, 200)
-
-    def test_with_no_model_access_a_ticket_does_not_start(self):
-        self.ticket(self.project)
-        self.assertEqual(self.press_run(self.project, 'T-1').status_code, 403)
-        self.store_subscription(self.project)
-        self.assertEqual(self.press_run(self.project, 'T-1').status_code, 200)
-        self.assertEqual(self.claim(self.project).status_code, 200)
-
-    def test_the_hosted_twin_keeps_its_ungated_run(self):
-        # No box marked this computer: the gate is the setting's alone, off here as on any
-        # server that has not turned it on.
-        twin = mkproject(owner=self.user, name='Twin', model_access='api_key')
-        give_github(twin, validated=True)
-        self.assertFalse(api._run_gate_enforced(twin))
-        self.ticket(twin, 'T-2')
-        self.assertEqual(self.press_run(twin, 'T-2').status_code, 200)
 
     # ── the runner pane ──────────────────────────────────────────────────────────
     def test_a_runner_here_is_stamped_often_enough_to_be_missed_within_a_minute(self):

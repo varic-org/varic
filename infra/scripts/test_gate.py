@@ -66,7 +66,6 @@ SUITES = [
     # browser gates above. The fake-driver, node, registry, catalog and purity suites are
     # hermetic. Nested packages: `_modules` walks them.
     ('integrations', 'unittest', 'integrations', ('test_live_postgres', 'test_live_mysql')),
-    ('lessons_core', 'unittest', 'lessons_core', ()),
     # The fence parsers against the corpus the client shares (services/plans_core/fence_corpus.json).
     ('plans_core', 'unittest', 'plans_core', ()),
     ('knowledge_core', 'unittest', 'knowledge_core', ()),

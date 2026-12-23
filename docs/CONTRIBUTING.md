@@ -29,8 +29,6 @@ pip install -r requirements-dev.txt # ruff, pinned — the pre-commit hook needs
 
 docker compose up --build           # web stack (browser app, team workspaces); migrations run on boot
 docker compose exec backend python manage.py createsuperuser
-# optional: seed .claude/tickets/*.md into a project you already created
-docker compose exec backend python manage.py seed_devtools --project-id <id>
 
 bash apps/desktop/dev.sh            # the desktop app — NOT `npm run dev`; starts the stack above if it is down
 ```

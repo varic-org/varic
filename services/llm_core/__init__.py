@@ -14,7 +14,7 @@ defers), not a convenience — the source-scan test pins this.
 import importlib as _importlib
 
 #: Public module surface. The package is organised by SEAM — `providers/` (HTTP vendors),
-#: `harnesses/` (CLI/SDK agents), plus prompts/tools/refscope/catalog/consul/runtime — but
+#: `harnesses/` (CLI/SDK agents), plus prompts/tools/refscope/catalog/runtime — but
 #: call sites name a capability, not a location: `from llm_core import agent_sdk`. That
 #: indirection is the point: moving a module inside
 #: the package is not a breaking change for anyone importing it from here.
@@ -45,14 +45,14 @@ _ALIASES = {
     'fileclass': 'runtime.fileclass',
 }
 
-#: `consul`, `prompts`, `refscope`, `sources` and `tools` are real subpackages and resolve on
+#: `prompts`, `refscope`, `sources` and `tools` are real subpackages and resolve on
 #: their own.
-__all__ = sorted(set(_ALIASES) | {'consul', 'prompts', 'refscope', 'sources', 'tools'})
+__all__ = sorted(set(_ALIASES) | {'prompts', 'refscope', 'sources', 'tools'})
 
 
 def __getattr__(name):
     # An alias resolves to its new home; a real subpackage resolves to itself, so that
-    # `llm_core.consul` works on attribute access and not only through an import statement.
+    # `llm_core.prompts` works on attribute access and not only through an import statement.
     target = _ALIASES.get(name) or (name if name in __all__ else None)
     if target is None:
         raise AttributeError(f'module {__name__!r} has no attribute {name!r}')

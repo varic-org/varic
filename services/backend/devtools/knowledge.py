@@ -6,8 +6,7 @@ business constraints, deliberate non-goals. Codebase conventions belong in the r
 
 The storage-free half — the renderer, the two caps, the blessed filter, the cap message —
 lives in `knowledge_core` (services/knowledge_core/), so the local orchestrator's SQLite
-store runs the SAME logic instead of a drifting copy. That is the arrangement lessons_core
-already uses for the ReasoningBank, and the reason is identical: two adapters computing
+store runs the SAME logic instead of a drifting copy: two adapters computing
 "the block" two ways is exactly the drift this feature cannot afford, because the block is
 injected into three prompts on two stacks.
 

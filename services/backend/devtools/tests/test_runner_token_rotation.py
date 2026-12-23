@@ -2,8 +2,7 @@
 
 Removing or suspending an owner or admin of the workspace rotates every project's token there;
 a plain member's removal rotates only the projects they own. The copy they kept is refused;
-the box's held unit gets the new token (H7) and its runner claims with it. An owner or admin
-can rotate a project's token by hand.
+the box's held unit gets the new token (H7) and its runner claims with it.
 
     infra/scripts/backend_tests.sh devtools.tests.test_runner_token_rotation
 """
@@ -23,9 +22,7 @@ class _Seated(DemandTestCase):
         self.ws = self.project.workspace
         self.carol = self._seat('carol', WorkspaceMembership.Role.ADMIN)
         self.client.force_login(self.carol)
-        self.copied = self.client.get(
-            f'/api/devtools/runner-token/?project_id={self.project.id}'
-        ).json()['token']
+        self.copied = RunnerToken.objects.get_or_create(project=self.project)[0].token
         self.assertEqual(self._creds(self.copied), 200)
 
     def _seat(self, name, role):
@@ -90,21 +87,4 @@ class RotationTest(_Seated):
             status=WorkspaceMembership.Status.REQUESTED,
         )
         self._as_owner('delete', erin)
-        self.assertEqual(self._creds(self.copied), 200)
-
-
-class RotateRouteTest(_Seated):
-    def _rotate(self):
-        return self.client.post(f'/api/devtools/runner-token/rotate/?project_id={self.project.id}')
-
-    def test_an_admin_rotates_and_the_old_copy_dies(self):
-        r = self._rotate()
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertNotEqual(r.json()['token'], self.copied)
-        self.assertEqual(self._creds(self.copied), 401)
-        self.assertEqual(self._creds(r.json()['token']), 200)
-
-    def test_a_plain_member_cannot(self):
-        self.client.force_login(self._seat('bob', WorkspaceMembership.Role.MEMBER))
-        self.assertEqual(self._rotate().status_code, 404)
         self.assertEqual(self._creds(self.copied), 200)

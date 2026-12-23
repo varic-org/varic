@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The backend's DESKTOP profile, end to end: a rulebook learned from the folder as it is,
-one ticket to `done` on a stored subscription token, then a clean quit.
+"""The backend's DESKTOP profile, end to end: a rulebook learned from the folder as it is
+on a stored subscription token, chat, setup and workflow steps, then a clean quit.
 
 `e2e_local.py` drives the orchestrator the desktop app runs today. This drives what replaces
 it -- the Django backend itself under `config.settings_desktop`, started the way the app
@@ -16,11 +16,9 @@ will start it:
       -> the folder is on a feature branch with uncommitted work: the real runner claims the
          rulebook scan, the rulebook goes `ready`, and nothing under the folder changed;
          kill -9 the box agent mid-scan and the scan runs again (`e2e_desktop_scan.py`)
-      -> create a ticket, press Run
-      -> the real runner subprocess, with the stub `claude` from e2e_kit.py
-      -> assert: ticket done; the worker was handed the stored token and no API key, with
-         the ambient-login escape hatch OFF; a branch is left; the folder itself is untouched
-      -> chat and ticket extraction on the subscription: the backend starts the CLI for
+      -> assert: the scan's CLI was handed the stored token and no API key, with the
+         ambient-login escape hatch OFF
+      -> chat on the subscription: the backend starts the CLI for
          one turn, sandboxed; an API-key project still goes to the vendor (`e2e_desktop_chat.py`)
       -> chat on a ChatGPT model and on a connected server, over HTTP with the project's
          own key (`e2e_desktop_chat_vendors.py`)
@@ -28,8 +26,6 @@ will start it:
       -> a workflow's classify and review steps on the subscription; app-env, a provider
          key, the GitHub token and a model server stored over HTTP reach what uses them
          (`e2e_desktop_workflow.py`)
-      -> Stop a running ticket; delete one mid-run and restart the server (`e2e_desktop_stop.py`)
-      -> a review that could not run: done, and it says so (`e2e_desktop_review.py`)
       -> SIGTERM the server and assert every process of it is gone inside 5 seconds
          (the desktop app SIGKILLs at 5)
 
@@ -46,7 +42,6 @@ the first that has django + gunicorn + cryptography + requests. None is RED, nev
 import http.cookiejar
 import json
 import os
-import re
 import secrets
 import shutil
 import signal
@@ -61,10 +56,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import e2e_desktop_chat as chat  # noqa: E402 -- chat on the subscription (stub CLI)
 import e2e_desktop_chat_vendors as vendors  # noqa: E402 -- chat on ChatGPT / a connected server
-import e2e_desktop_review as review  # noqa: E402 -- a ticket whose review could not run
 import e2e_desktop_scan as scan  # noqa: E402 -- the rulebook-scan half of this journey
 import e2e_desktop_setup as setup  # noqa: E402 -- setup with the real box-agent child
-import e2e_desktop_stop as stopping  # noqa: E402 -- Stop, and delete mid-run; the server's start
+import e2e_desktop_stop as stopping  # noqa: E402 -- the server's start
 import e2e_desktop_ui as ui  # noqa: E402 -- the interface and what the app asks the server
 import e2e_desktop_workflow as workflow  # noqa: E402 -- workflow steps; stored secrets
 import e2e_kit as base  # noqa: E402 -- the stub worker and the check/port/git helpers
@@ -81,7 +75,7 @@ STUB_CLAUDE = base.FAKE_CLAUDE.replace(
     'set -e\n',
     'set -e\n' + scan.STUB_AUDITOR + "printf '%s\\n%s\\n' "
     '"${CLAUDE_CODE_OAUTH_TOKEN:-}" "${ANTHROPIC_API_KEY:-}" '
-    '> "$E2E_WORKER_SAW"\n' + stopping.STUB_HOLD + review.STUB_REFUSED,
+    '> "$E2E_WORKER_SAW"\n',
     1,
 )
 
@@ -245,7 +239,6 @@ def main():
         git('add', '-A')
         git('commit', '-q', '-m', 'init')
         scan.work_in_progress(repo, git)
-        base_head, base_status = git('rev-parse', 'HEAD'), git('status', '--porcelain')
 
         chat.install_stub(binhome, py, STUB_CLAUDE, stub_dir)
 
@@ -301,9 +294,8 @@ def main():
             s == 200 and status.get('subscription_set') is True and TOKEN not in json.dumps(status),
             f'{s} {status}',
         )
-        s, tok = api.call('GET', f'/runner-token/?project_id={pid}')
-        runner_token = tok['token'] if s == 200 else ''
-        base.check('GET /runner-token/ -> the project runner token', bool(runner_token), f'{s}')
+        runner_token = ui.runner_token(origin, server_env['VARIC_HOST_TOKEN'], pid)
+        base.check('the app is given the project runner token', bool(runner_token))
         ui.app_is_told_what_runs_here(
             origin, server_env['VARIC_HOST_TOKEN'], pid, repo, runner_token
         )
@@ -317,7 +309,11 @@ def main():
         )
 
         ui.a_master_folder_is_recorded_as_master(
-            api, Api(origin), os.path.join(tmp, 'master-repo'), git_env
+            api,
+            Api(origin),
+            os.path.join(tmp, 'master-repo'),
+            git_env,
+            server_env['VARIC_HOST_TOKEN'],
         )
         # --- 5. The real runner, with the environment the desktop shell gives it
         # (`apps/desktop/lib/spawnargs.js` `runnerSpawn`); the dev ambient-login escape is
@@ -361,73 +357,12 @@ def main():
         scan.killed_scan_is_requeued(
             api, pid, repo, git, start_scan_agent, os.path.join(tmp, 'scan_hold'), before, budget
         )
-
-        print('\n== Ticket (real runner subprocess, stub claude worker, no ambient login) ==')
-        s, ticket = api.call(
-            'POST',
-            f'/tickets/?project_id={pid}',
-            {
-                'type': 'feature',
-                'prerequisites': [],
-                'what_to_do': 'add a hello file',
-                'acceptance_criteria': ['HELLO_E2E.txt exists'],
-                'notes': '',
-            },
-        )
-        base.check('POST /tickets/ -> ready', s == 200 and ticket.get('status') == 'ready', f'{s}')
-        tid = ticket['id']
-        s, _ = api.call('POST', f'/tickets/{tid}/run/?project_id={pid}')
-        base.check('POST /tickets/{id}/run/ -> queued', s == 200, f'{s}')
-
-        runner = start_runner({})
-        terminal, row = None, {}
-        deadline = time.time() + budget
-        while time.time() < deadline and runner.poll() is None:
-            s, rows = api.call('GET', f'/tickets/?project_id={pid}')
-            row = next((r for r in rows if r['id'] == tid), {}) if s == 200 else {}
-            if row.get('status') in ('done', 'blocked'):
-                terminal = row['status']
-                break
-            time.sleep(1)
-        rout = scan.stop(runner)
-        base.check(
-            f'ticket status == done within {budget}s',
-            terminal == 'done',
-            f'got {terminal} last_run_note={row.get("last_run_note")!r}',
-        )
-        if terminal != 'done':
-            print('---- runner output (last 60 lines) ----')
-            print('\n'.join(rout.splitlines()[-60:]))
         seen = open(saw).read().split('\n') if os.path.exists(saw) else ['', '']
         base.check(
-            'the worker was handed the STORED token and no API key',
+            'the scan was handed the STORED token and no API key',
             seen[:2] == [TOKEN, ''],
-            f'worker saw oauth={bool(seen[0])} api_key={bool(seen[1:] and seen[1])}',
+            f'scan saw oauth={bool(seen[0])} api_key={bool(seen[1:] and seen[1])}',
         )
-        branches = [b.strip('* ').strip() for b in git('branch').splitlines() if b.strip()]
-        left = [b for b in branches if re.fullmatch(r'(feat|fix)/.+-j\d+', b)]
-        base.check(
-            'a job branch (feat|fix/<slug>-j<n>) is left in the folder, and no run branch',
-            len(left) == 1 and not [b for b in branches if b.startswith('runner/')],
-            f'{branches}',
-        )
-        base.check(
-            'the folder itself is untouched: same HEAD, same uncommitted edit',
-            (git('rev-parse', 'HEAD'), git('status', '--porcelain')) == (base_head, base_status),
-            git('status', '--porcelain'),
-        )
-
-        # --- 5-stop. Stop a running ticket; delete one mid-run, then restart the server ---
-        def reboot():
-            os.killpg(server.pid, signal.SIGTERM)
-            server.wait(timeout=15)
-            again = stopping.boot(py, server_env, server_log)
-            base.check('the server is back after a restart', stopping.wait_up(api, again))
-            return again
-
-        db = os.path.join(data, 'varic.sqlite3')
-        server = stopping.journey(api, pid, start_runner, db, tmp, budget, reboot)
-        review.journey(api, pid, start_runner, db, budget, tid)
 
         # --- 5a. Chat on the subscription, then setup with the real box agent -----------
         keyed = setup.chat_and_setup(
@@ -438,7 +373,9 @@ def main():
         # --- 5a'. Workflow steps on the subscription; what Settings stores reaches a job --
         if keyed:
             workflow.journey(api, pid, TOKEN, os.path.join(tmp, 'stub'), server_log.name)
-            workflow.stored_reaches_the_job(api, Api(origin), keyed, base.free_port())
+            workflow.stored_reaches_the_job(
+                api, Api(origin), keyed, base.free_port(), server_env['VARIC_HOST_TOKEN']
+            )
 
         # --- 5b. An outbound request does not cost the worker its life (macOS) ----------
         ui.worker_survives_an_outbound_request(api, data, os.path.join(tmp, 'server.log'))

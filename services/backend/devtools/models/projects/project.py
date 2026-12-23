@@ -23,11 +23,6 @@ class Project(TimestampedModel):
         WORKSPACE = 'workspace', 'Workspace AI'
         OWN = 'own', "This project's own keys"
 
-    class ReasoningBankMode(models.TextChoices):
-        OFF = 'off', 'Off'
-        SHADOW = 'shadow', 'Shadow'
-        ON = 'on', 'On'
-
     class DeliveryMode(models.TextChoices):
         PR = 'pr', 'Pull request'
         BRANCH = 'branch', 'Branch only'
@@ -181,18 +176,6 @@ class Project(TimestampedModel):
     # Off → the How to run page offers to start one; nothing runs unasked.
     # Default ON, matching the rulebook checkbox it sits under in the create modal.
     setup_enabled = models.BooleanField(default=True)
-    # Per-project ReasoningBank gating (safe-rollout slice):
-    #   off    → no recall, no capture (no /runner/lessons/ calls at all).
-    #   shadow → CAPTURE lessons + COMPUTE recall (record the "would-have-injected" set),
-    #            but NEVER inject into worker/reviewer prompts. The produced PR/diff is
-    #            byte-identical to off — the fleet learns invisibly and is measured.
-    #   on     → full behavior (inject + capture + distill).
-    # Default SHADOW: a freshly-merged ReasoningBank observes before it ever changes a PR.
-    reasoningbank_mode = models.CharField(
-        max_length=10,
-        choices=ReasoningBankMode.choices,
-        default=ReasoningBankMode.SHADOW,
-    )
     # Per-project cloud delivery: after the runner pushes a run's branch, does it also
     #   pr     → open a GitHub PR (default; current behavior).
     #   branch → stop at the pushed branch — no PR. For teams that run their own review /
@@ -206,10 +189,6 @@ class Project(TimestampedModel):
     )
     # Route hints, `name=route` / bare route, comma/newline separated — the same format
     # the desktop orchestrator reads. Capped at 4 extra screens per extraction (D3).
-
-    def effective_reasoningbank_mode(self) -> str:
-        """Single source of truth for the per-run ReasoningBank mode, mirrored by the runner."""
-        return self.reasoningbank_mode
 
     def save(self, *args, **kwargs):
         host = (self.repo_host or DEFAULT_REPO_HOST) if self.github_repo else ''

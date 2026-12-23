@@ -64,7 +64,9 @@ class NotReviewedTests(TestCase):
         return self.report(tid, **body)
 
     def row(self, tid):
-        rows = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()
+        rows = self.client.get(
+            '/api/devtools/runner/tickets/', HTTP_AUTHORIZATION='Bearer tok-nr'
+        ).json()
         return next(r for r in rows if r['id'] == tid)
 
     def test_the_runners_reason_is_kept_whole_and_served_on_a_done_ticket(self):
@@ -91,18 +93,6 @@ class NotReviewedTests(TestCase):
         DevToolsTicket.objects.filter(id=ticket.id).update(review_note='stale')
         self.assertEqual(self.row('S1-001')['review_note'], '')
 
-    def test_reset_clears_it_with_the_block_reason(self):
-        ticket = self.ticket('S1-001', status='blocked')
-        DevToolsTicket.objects.filter(id=ticket.id).update(review_note='stale', last_run_note='⚠')
-        resp = self.client.patch(
-            f'/api/devtools/tickets/S1-001/?project_id={self.project.id}',
-            data=json.dumps({'current_status': 'blocked', 'new_status': 'ready'}),
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 200)
-        ticket.refresh_from_db()
-        self.assertEqual((ticket.review_note, ticket.last_run_note), ('', ''))
-
     def test_a_note_longer_than_the_column_is_cut_not_refused(self):
         self.ticket('S1-001')
         resp = self.done('S1-001', review_note='x' * 900, last_run_note='y' * 900)
@@ -119,9 +109,4 @@ class WhatToPressTests(TestCase):
         self.assertEqual(
             ticket_stop.note(ticket_stop.STOPPED_MESSAGE),
             '⚠ Stopped by you. Reset, then Run, to try again.',
-        )
-        self.assertTrue(
-            ticket_stop.note(ticket_stop.OLD_RUNNER_MESSAGE).endswith(
-                'is recorded. Reset, then Run, to try again.'
-            )
         )

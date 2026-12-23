@@ -55,6 +55,23 @@ def mkproject(**kwargs):
     return Project.objects.create(**kwargs)
 
 
+def mkproject_at(migration, **kwargs):
+    """`mkproject` for a test that rolled the schema back: the row is written through the
+    model as `migration` (app, name) left it, which names the columns the database holds."""
+    from django.db import connection
+    from django.db.migrations.loader import MigrationLoader
+
+    owner = kwargs.pop('owner')
+    kwargs.setdefault('workspace_id', workspace_for(owner).pk)
+    kwargs.setdefault('harness_id', builtin_harness('claude').pk)
+    kwargs.setdefault('branch_from', 'user')
+    kwargs.setdefault('branch_confirmed_at', timezone.now())
+    model = (
+        MigrationLoader(connection).project_state([migration]).apps.get_model('devtools', 'Project')
+    )
+    return model.objects.create(owner_id=owner.pk, **kwargs)
+
+
 def builtin_harness(harness_id):
     """A built-in harness row, seeded first where a TransactionTestCase flushed the ones the
     migrations wrote."""

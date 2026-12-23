@@ -57,6 +57,15 @@ def interface_is_served(origin, dist):
     )
 
 
+def runner_token(origin, host_token, pid) -> str:
+    """The project's runner token, as the app is given it."""
+    s, _, raw = fetch(
+        origin, '/api/devtools/host/local-projects/', {'X-Varic-Host-Token': host_token}
+    )
+    rows = json.loads(raw) if s == 200 else []
+    return next((r['runner_token'] for r in rows if r['id'] == pid), '')
+
+
 def app_is_told_what_runs_here(origin, host_token, pid, repo, runner_token):
     s, _, raw = fetch(origin, '/api/devtools/host/local-projects/')
     base.check('GET /host/local-projects/ without the app token -> 403', s == 403, f'{s}')
@@ -71,7 +80,7 @@ def app_is_told_what_runs_here(origin, host_token, pid, repo, runner_token):
     )
 
 
-def a_master_folder_is_recorded_as_master(api, new_api, folder, git_env):
+def a_master_folder_is_recorded_as_master(api, new_api, folder, git_env, host_token):
     """R1: a folder whose default branch is not `main` is recorded as what it is, and the
     runner is told the same."""
     os.makedirs(folder)
@@ -101,9 +110,10 @@ def a_master_folder_is_recorded_as_master(api, new_api, folder, git_env):
         f'/projects/{proj["id"]}/credentials/',
         {'claude_oauth_token': 'sk-ant-oat01-e2e-FAKE'},
     )
-    s, tok = api.call('GET', f'/runner-token/?project_id={proj["id"]}')
     s, creds = new_api.call(
-        'GET', '/runner/credentials/', bearer=tok.get('token') if s == 200 else ''
+        'GET',
+        '/runner/credentials/',
+        bearer=runner_token(new_api.origin, host_token, proj['id']),
     )
     base.check(
         'runner/credentials/ for it -> default_branch master',

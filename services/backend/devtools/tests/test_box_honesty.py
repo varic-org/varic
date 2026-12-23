@@ -42,20 +42,18 @@ class OneRuleForOnline(MoveBoxTestCase):
         moved = self.client.get(self._url()).json()
         with _creds(), _cage_on():
             ready = self.client.get(f'/api/devtools/projects/{self.project.id}/readiness/').json()
-        runner = self.client.get(f'/api/devtools/projects/{self.project.id}/runner/').json()
         return (
             next(b['online'] for b in listed if b['id'] == self.old.id),
             moved['box']['online'],
             ready['box']['online'],
-            runner['up'],
         )
 
     def test_a_box_that_stopped_is_offline_everywhere_at_once(self):
-        self.assertEqual(self._surfaces(), (False, False, False, False))
+        self.assertEqual(self._surfaces(), (False, False, False))
 
     def test_a_box_with_its_channel_up_is_online_everywhere(self):
         box_rpc._client.set(box_rpc.LIVE.format(self.old.id), 'conn', ex=45)
-        self.assertEqual(self._surfaces(), (True, True, True, True))
+        self.assertEqual(self._surfaces(), (True, True, True))
 
     def test_the_ops_console_agrees(self):
         from opsconsole.boxes import _status

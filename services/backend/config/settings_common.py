@@ -26,8 +26,8 @@ for _name in VENDOR_KEY_ENV:
     os.environ.pop(_name, None)
 
 # Shared-library import bootstrap:
-# lessons_core (docs/MEMORY_LOCAL_SPEC.md §S4.1) and knowledge_core (the product-intent KB
-# renderer + caps). All live at services/<name> — SIBLINGS
+# knowledge_core (the product-intent KB renderer + caps) and the other shared cores
+# below. All live at services/<name> — SIBLINGS
 # of this backend package — so in the repo layout (manage.py / gunicorn / celery run from
 # services/backend) they aren't importable without help. Settings load first on every
 # Django entrypoint, so this is the single chokepoint: append the repo-layout parent
@@ -42,7 +42,6 @@ for _shared_lib in (
     'integrations',
     'llm_core',
     'rulebook_core',
-    'lessons_core',
     'knowledge_core',
     'plans_core',
     'resolver_core',

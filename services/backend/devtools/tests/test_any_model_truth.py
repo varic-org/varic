@@ -19,7 +19,7 @@ from llm_core.providers import vendor_http
 from .. import api, setup_models
 from ..api.core_harness import NO_MODEL
 from ..factories import give_anthropic, mkproject
-from ..models import DevToolsHarness, DevToolsTicket, Project, ProjectCredential, ProjectRulebook
+from ..models import DevToolsHarness, Project, ProjectCredential, ProjectRulebook
 from . import test_runs_here as base
 
 SERVER = 'https://gpu-01.acme.example'
@@ -31,16 +31,6 @@ OPERATOR_KEY = 'sk-ant-api03-OPERATOR-key-in-this-process'
 @tag('desktop')
 @override_settings(SETUP_CAGE_ENABLED=True)
 class _Project(base._Here):
-    def ticket(self, project):
-        return DevToolsTicket.objects.create(
-            id='T-1', type='feature', prerequisites=[], what_to_do='do',
-            acceptance_criteria=[], owner=self.user, project=project, status='ready',
-        )  # fmt: skip
-
-    def press_run(self, project):
-        self.ticket(project)
-        return self.client.post(f'/api/devtools/tickets/T-1/run/?project_id={project.id}')
-
     def setup(self, project):
         return self.client.post(
             f'/api/devtools/setup/capture/?project_id={project.id}',
@@ -86,9 +76,6 @@ class NothingSelected(_Project):
         self.assertFalse(api._credentials_valid(project))
         self.assertFalse(api.scan_claimable(project))
         self.assertEqual(api._ticket_refusal(project), NO_MODEL)
-        res = self.press_run(project)
-        self.assertEqual(res.status_code, 409, res.content)
-        self.assertEqual(res.json()['detail'], NO_MODEL)
         self.assertEqual(self.setup(project).json()['detail'], NO_MODEL)
 
     def test_the_checklist_asks_for_an_ai_and_never_for_claude(self):
@@ -144,8 +131,6 @@ class OnItsOwnServer(_Project):
 
     def test_tickets_and_the_scan_run_on_the_server_model_once_it_passed_test_server(self):
         self.assertEqual(api._ticket_refusal(self.project), '')
-        res = self.press_run(self.project)
-        self.assertLess(res.status_code, 300, res.content)
         self.assertTrue(api.scan_claimable(self.project))
         self.serve(self.project, verdict='not_ready')
         project = Project.objects.get(pk=self.project.pk)

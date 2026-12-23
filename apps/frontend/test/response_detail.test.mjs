@@ -1,11 +1,7 @@
 // The server's own sentence, off a raw-fetch stream that came back non-2xx (D4).
 //
-// The bug this pins: `streamDevConsul` answered EVERY non-2xx with 'Dev Consul request
-// failed. Please try again.' The two failures that matter are raised by the server as
-// non-2xx — 503 'The council cannot convene… This is a deployment problem, not something
-// to retry' (the .claude mount is missing on this deploy) and 400 'No <vendor>
-// credential…' — so the one state the council was built to make visible rendered as a
-// transient blip, and the advice was to do the one thing that can never work.
+// What this pins: a non-2xx stream shows the server's `detail`, and falls back to the
+// caller's generic sentence only when there is none to show.
 //
 // Pure on purpose, in this app's `node --test test/` convention (see
 // credential_live.test.mjs): esbuild strips the types off the leaf and node's built-in
@@ -34,14 +30,14 @@ const load = async (src, name) => {
 
 const { responseDetail } = await load('../src/utils/apiError.ts', 'apiError.mjs')
 
-const FALLBACK = 'Dev Consul request failed. Please try again.'
+const FALLBACK = 'Request failed. Please try again.'
 const res = (body) => ({ json: async () => body })
 const notJson = () => ({ json: async () => { throw new SyntaxError('Unexpected token <') } })
 
-// ── the two sentences the council actually raises ────────────────────────────
+// ── a server sentence reaches the person ─────────────────────────────────────
 
 test('the 503 deployment failure reaches the person, not "try again"', async () => {
-  const sentence = 'The council cannot convene: no .claude directory is mounted. '
+  const sentence = 'The model is not reachable from this server. '
     + 'This is a deployment problem, not something to retry.'
   assert.equal(await responseDetail(res({ detail: sentence }), FALLBACK), sentence)
 })

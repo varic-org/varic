@@ -28,7 +28,6 @@ from ninja.security import HttpBearer, SessionAuth
 from ..credresolve import anthropic_key_for
 from ..logstore import get_log_store  # noqa: F401  (siblings reach it as api.get_log_store)
 from ..models import Project, RunnerToken
-from ..schemas import RunnerInstanceOut  # noqa: F401  (siblings reach it as api.RunnerInstanceOut)
 from .credential_source import (  # noqa: F401  (siblings reach it as api._anthropic_source)
     anthropic_source as _anthropic_source,
 )
@@ -117,7 +116,7 @@ class NextJobOut(Schema):
     # intelligence_level. Additive/defaulted — no CONTRACT_VERSION bump.
     harness: dict | None = None
     execution_mode: str = 'cloud'  # snapshot of the workspace kind (local = personal, cloud = team); drives runner local-delivery
-    reasoningbank_mode: str = 'off'  # snapshot of EFFECTIVE ReasoningBank mode (off|shadow|on); drives recall/capture/inject. Default off = back-compat-safe
+    reasoningbank_mode: str = 'off'  # Read by the runner; always 'off'.
     delivery_mode: str = 'pr'  # snapshot of the project's delivery_mode (pr|branch); drives whether the runner opens a PR after pushing. Default pr = back-compat-safe
     delivery_base_branch: str = ''  # R11: the branch a coding-agent node forks off / opens its PR into. '' ⇒ the repo default. Additive/defaulted — no CONTRACT_VERSION bump.
     ticket_titles: list[
@@ -214,39 +213,6 @@ def get_owned_project_or_404(request, project_id: int):
         raise HttpError(404, 'Project not found')
 
 
-class BatchProblemError(HttpError):
-    """One reason a batch would be refused, addressed to a FIELD OF ONE TICKET rather than to
-    the batch as a whole.
-
-    Still an HttpError with the same status and the same message it always raised, so every
-    existing caller and test sees no change. The extra attributes are what let the pre-flight
-    validator (`_batch_problems`) point at the offending chip in the drafts UI instead of
-    printing one sentence under the button after the user has already pressed it.
-
-    Twin of orchestrator/queue/__init__.py:BatchProblem."""
-
-    kind = 'invalid'
-
-    def __init__(
-        self, message, *, kind=None, ticket_index=None, field='prerequisites', value='', status=400
-    ):
-        super().__init__(status, message)
-        if kind:
-            self.kind = kind
-        self.ticket_index = ticket_index
-        self.field = field
-        self.value = value
-
-    def as_dict(self) -> dict:
-        return {
-            'ticket_index': self.ticket_index,
-            'field': self.field,
-            'value': self.value,
-            'message': self.message,
-            'kind': self.kind,
-        }
-
-
 def _resolve_anthropic_key(project) -> str:
     """The Anthropic API key for a project-scoped LLM call: the project's OWN credential —
     its Integrations connection, or (until the columns retire) the key still in Settings, in
@@ -256,7 +222,7 @@ def _resolve_anthropic_key(project) -> str:
 
     NO DEPLOYMENT KEY, ON ANY PLANE (R577, Ashwani 2026-10-19: "My key should not be used
     from any user"). A key in this process's environment is the operator's, and it never
-    pays for a project: chat, chat-stream, extract, streams and consul all bill here."""
+    pays for a project: chat, chat-stream and streams all bill here."""
     from .. import local_box
 
     here = local_box.runs_here(project)
@@ -300,7 +266,6 @@ from . import core_streams as api_core_streams  # noqa: E402, F401
 from . import core_tickets as api_core_tickets  # noqa: E402, F401
 from . import runner_payload as api_runner_payload  # noqa: E402, F401
 from . import auth as api_auth  # noqa: E402, F401
-from . import tickets as api_tickets  # noqa: E402, F401
 from . import streams as api_streams  # noqa: E402, F401
 from . import delivery as api_delivery  # noqa: E402, F401
 from . import projects as api_projects  # noqa: E402, F401
@@ -317,13 +282,10 @@ from . import members as api_members  # noqa: E402, F401
 from . import knowledge as api_knowledge  # noqa: E402, F401
 from . import credentials as api_credentials  # noqa: E402, F401
 from . import runner_host as api_runner_host  # noqa: E402, F401
-from . import provision as api_provision  # noqa: E402, F401
 from . import rulebook as api_rulebook  # noqa: E402, F401
 from . import setup_recipe as api_setup_recipe  # noqa: E402, F401
 from . import runner_scan as api_runner_scan  # noqa: E402, F401
-from . import runner_lessons as api_runner_lessons  # noqa: E402, F401
 from . import chat_messages as api_chat_messages  # noqa: E402, F401
-from . import consul as api_consul  # noqa: E402, F401
 from . import feedback as api_feedback  # noqa: E402, F401
 from . import extension_assets as api_extension_assets  # noqa: E402, F401
 from . import extension_auth as api_extension_auth  # noqa: E402, F401
@@ -414,27 +376,13 @@ from .core_rulebook import _rulebook_drift_cache  # noqa: E402, F401
 from .core_rulebook import _rulebook_pending_stale  # noqa: E402, F401
 from .core_rulebook import _rulebook_scan_status_label  # noqa: E402, F401
 from .core_runner import _maybe_enqueue_rulebook_scan, _runs_on_box  # noqa: E402, F401
-from .core_streams import CrossLaneHttpError, USER_BRANCH_CAP  # noqa: E402, F401
-from .core_streams import _STREAM_NEW_CHAT_DETAIL  # noqa: E402, F401
-from .core_streams import _assert_prereqs_same_lane  # noqa: E402, F401
-from .core_streams import _branch_taken, _retire_branch  # noqa: E402, F401
-from .core_streams import _close_drained_sessions, _cross_lane_message  # noqa: E402, F401
-from .core_streams import _cross_lane_offenders, _lane_label  # noqa: E402, F401
+from .core_streams import USER_BRANCH_CAP, _branch_taken, _retire_branch  # noqa: E402, F401
+from .core_streams import _close_drained_sessions, _runner_caps  # noqa: E402, F401
 from .core_streams import _normalize_target_branch, _normalize_work_branch  # noqa: E402, F401
-from .core_streams import _resolve_stream, _runner_caps  # noqa: E402, F401
 from .core_streams import _stream_to_out  # noqa: E402, F401
 from .core_streams import MINTABLE_BRANCH_DETAIL, _varic_minted_here  # noqa: E402, F401
 from .core_streams import get_stream_or_404  # noqa: E402, F401
-from .core_tickets import _ARTIFACT_QUAL, _BLOCK_ARTIFACT, _BLOCK_FILE  # noqa: E402, F401
-from .core_tickets import _BLOCK_HISTORY, _DESTRUCTIVE_VERB  # noqa: E402, F401
-from .core_tickets import _DROP_SCHEMA_PATTERN, _GAP, _GENERIC_VERB  # noqa: E402, F401
-from .core_tickets import _HISTORY_VERB, _MIGRATION_BLOCK_MSG  # noqa: E402, F401
-from .core_tickets import _MIGRATION_SAFETY_CONSTRAINT  # noqa: E402, F401
-from .core_tickets import _MIGRATION_VIOLATION_MSGS, _MIGRATION_WARN_MSG  # noqa: E402, F401
-from .core_tickets import _WARN_BARE, _allocate_ticket_id  # noqa: E402, F401
-from .core_tickets import _create_ticket_with_unique_id  # noqa: E402, F401
-from .core_tickets import _latest_pr_urls, _notes_with_guardrail, _ticket_to_row  # noqa: E402, F401
-from .core_tickets import lint_ticket_spec  # noqa: E402, F401
+from .core_tickets import _latest_pr_urls, _ticket_to_row  # noqa: E402, F401
 from .feedback import FEEDBACK_LOGS_MAX_CHARS, VALID_FEEDBACK_STATUSES  # noqa: E402, F401
 from .feedback import VALID_FEEDBACK_TYPES  # noqa: E402, F401
 from .harnesses import AGENT_MODEL_PERSONAS, HARNESS_PROVIDER  # noqa: E402, F401
@@ -447,8 +395,6 @@ from .runner_payload import _claimed_pr_title  # noqa: E402, F401
 from .runner_payload import _claimed_stream_name, _rulebook_snapshot  # noqa: E402, F401
 from .runner_payload import _select_disjoint_file_subset  # noqa: E402, F401
 from .runner_payload import _ticket_target_files, _ticket_title  # noqa: E402, F401
-from .tickets import _assert_run_allowed, _augment_notes, _path_warning  # noqa: E402, F401
-from .tickets import _repo_file_set, _repo_tree_cache  # noqa: E402, F401
 from .workspaces import PUBLIC_EMAIL_DOMAINS, RESERVED_SLUGS  # noqa: E402, F401
 from .workspaces import SEARCH_MIN_CHARS, WORKSPACE_SLUG_RE  # noqa: E402, F401
 from ..repo_branches import _repo_branch_cache  # noqa: E402, F401

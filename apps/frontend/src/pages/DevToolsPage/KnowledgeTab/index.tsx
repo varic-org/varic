@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, Brain, Plus } from '@varic/ui/icons'
+import { BookOpen, Plus } from '@varic/ui/icons'
 import { Box, Flex, Text, Heading, Button } from '@varic/ui'
 import { EmptyState } from '../../../design-system/components/EmptyState'
 import { devtoolsService } from '../../../services'
@@ -39,17 +39,12 @@ function Pointer({
  * Knowledge v1 — maintainer-authored product intent (VERTICALS_TO_KNOWLEDGE_PLAN §2.4).
  *
  * What is STORED lives here.
- *
- * Lessons are NOT surfaced here in v1 (D14) — a lesson's confidence is earned from
- * run history, so editing its text would leave a score attached to something that no
- * longer exists. The Memory pointer below is read-only on purpose.
  */
 export default function KnowledgeTab({
-  projectId, onOpenRulebook, onOpenMemory,
+  projectId, onOpenRulebook,
 }: {
   projectId: number
   onOpenRulebook: () => void
-  onOpenMemory: () => void
 }) {
   const [rows, setRows] = useState<KnowledgeEntry[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -144,7 +139,7 @@ export default function KnowledgeTab({
             explains. What stays is the ROUTING rule — this tab's boundary. */}
         What only you know about this product — who it&apos;s for, what it must never do, the
         business constraints the code can&apos;t reveal. Keep it to intent: conventions belong
-        in the Rulebook, and lessons the agents learn belong in Memory.
+        in the Rulebook.
       </Text>
 
       <Box maxW="880px" display="flex" flexDirection="column" gap="16px">
@@ -232,10 +227,9 @@ export default function KnowledgeTab({
           </>
         )}
 
-        {/* The three memories, discoverable from one place. Read-only pointers by
-            design — consolidating those views into this tab is a follow-up, not v1. */}
+        {/* The Rulebook, reachable from here. A read-only pointer by design. */}
         <Box>
-          <Text textStyle="label" color="fg.muted" mb="8px">The other two memories</Text>
+          <Text textStyle="label" color="fg.muted" mb="8px">The other memory</Text>
           <Flex direction="column" gap="8px">
             <Pointer
               icon={<BookOpen size={18} strokeWidth={1.5} />}
@@ -243,13 +237,6 @@ export default function KnowledgeTab({
               body="How this repo is written — conventions scanned from the code itself. Anything derivable from the repo belongs there, not here."
               action="Open Rulebook"
               onOpen={onOpenRulebook}
-            />
-            <Pointer
-              icon={<Brain size={18} strokeWidth={1.5} />}
-              title="Memory (ReasoningBank)"
-              body="Lessons the agents earned from past runs, with confidence scored by run history. Read-only here: an edited lesson would keep a score it no longer earned."
-              action="Open Memory"
-              onOpen={onOpenMemory}
             />
           </Flex>
         </Box>

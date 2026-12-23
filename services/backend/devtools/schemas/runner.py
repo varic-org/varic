@@ -1,32 +1,9 @@
-"""Runner-facing run/job lifecycle plus the host-converger provisioning
-shapes. NextJobOut deliberately stays in api.py (see its comment there).
+"""Runner-facing run/job lifecycle. NextJobOut deliberately stays in api.py (see its comment there).
 
 Moved verbatim out of devtools/api/__init__.py; re-exported from devtools.schemas.
 """
 
 from ninja import Schema
-
-
-class RunJobOut(Schema):
-    id: int
-    status: str
-    created_at: str
-
-
-class RunStatusOut(Schema):
-    id: int
-    status: str
-    completed_at: str | None
-    # §2.4 per-run visibility: {"kb_ids": [...], "kb_texts": [...], "lesson_ids": [...]}
-    # exactly as stamped on the job. Read-only provenance — stamping it and never
-    # surfacing it would leave R113 unmet, since "the run names its injected entries" is
-    # a claim about what a human can SEE, not about what a column contains. {} for jobs
-    # claimed before this shipped.
-    injected_context: dict = {}
-
-
-class RunnerTokenOut(Schema):
-    token: str
 
 
 class RunnerTicketPatch(Schema):
@@ -60,7 +37,6 @@ class CompleteJobRequest(Schema):
     log_text: str = ''
     # Accepted from the runner and not acted on.
     mark_results: list[MarkResult] = []
-    recalled_lesson_ids: list[int] = []  # ReasoningBank provenance (additive; back-compat)
     pr_url: str = ''  # structural PR link (additive; back-compat — old runners omit it)
     pr_note: str = ''  # why the connected account opened it and not Varic (additive)
     # Structured failure reason (additive; back-compat — old runners omit them).
@@ -89,31 +65,3 @@ class PullRequestTokenOut(Schema):
 
 class JobLogRequest(Schema):
     log_text: str
-
-
-class RunnerInstanceOut(Schema):
-    state: str
-    up: bool
-    desired: str
-    desired_generation: int
-    observed_generation: int
-    systemd_active: bool
-    healthy: bool
-    last_status_at: str | None = None
-    last_error: str
-    host: str
-    slug: str
-    attempt: int = 0
-    max_attempts: int = 0
-    next_retry_at: str | None = None
-    status_label: str = ''
-    #: The project's box is online and holds a running unit for it.
-    serving: bool = False
-    can_retry: bool = False
-    # The fleet's operator-stop fields, kept only so the shape installed desktops read is
-    # unchanged. Always empty.
-    override: str = ''
-    override_by: str = ''
-    override_at: str | None = None
-    # Human one-liner for what the box is doing for this project RIGHT NOW.
-    activity: str = ''

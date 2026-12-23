@@ -267,7 +267,7 @@ class CodexRunner(CodexSpawnMixin):
         # auth.json takes {"OPENAI_API_KEY": ...} and the pinned CLI runs on it —
         # proven by a real `codex exec` run 2026-09-05. Without this, a local project
         # holding the SAME key that drives cloud and the owned loop was refused on
-        # every local codex CLI stage (extract, consul votes, ...) — the asymmetry a
+        # every local codex CLI stage (extract, ...) — the asymmetry a
         # product-level E2E surfaced the same day.
         api_key = (
             (getattr(self._project, 'provider_keys', None) or {}).get('openai') or ''

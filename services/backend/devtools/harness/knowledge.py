@@ -10,7 +10,7 @@ surface at a time:
 
 Split out of `test_knowledge.py` (599 lines). This module is the LEAF: it imports nothing
 from its own family, so no sibling can form a cycle, and it is not named `test_*`, so
-Django's discovery never collects it — the arrangement `harness_lessons.py` and
+Django's discovery never collects it — the arrangement
 `harness_chat_modes.py` already use. Neither builder carries a test of its own.
 """
 

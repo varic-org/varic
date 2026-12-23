@@ -24,9 +24,9 @@ class DevToolsAuthTest(TestCase):
         self.assertEqual(response.status_code, 401)
 
     @tag('desktop')
-    def test_unauthenticated_tickets_returns_401(self):
-        """GET /tickets/ without a valid session must return 401."""
-        response = self.client.get('/api/devtools/tickets/')
+    def test_unauthenticated_streams_returns_401(self):
+        """GET /streams/ without a valid session must return 401."""
+        response = self.client.get('/api/devtools/streams/')
         self.assertEqual(response.status_code, 401)
 
     @tag('desktop')
@@ -71,11 +71,11 @@ class DevToolsAuthTest(TestCase):
         self.assertEqual(data['email'], 'auth@test.com')
         self.assertEqual(data['id'], self.user.id)
 
-    def test_tickets_accessible_after_login(self):
-        """GET /tickets/ for the user's project is accessible once they have a valid session."""
+    def test_streams_accessible_after_login(self):
+        """GET /streams/ for the user's project is accessible once they have a valid session."""
         project = mkproject(name='P', github_repo='o/r', owner=self.user)
         self.client.force_login(self.user)
-        response = self.client.get(f'/api/devtools/tickets/?project_id={project.id}')
+        response = self.client.get(f'/api/devtools/streams/?project_id={project.id}')
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json(), [])
 

@@ -84,7 +84,6 @@ COPY services/credentials_core /app/credentials_core
 COPY services/integrations /app/integrations
 COPY services/llm_core /app/llm_core
 COPY services/rulebook_core /app/rulebook_core
-COPY services/lessons_core /app/lessons_core
 COPY services/knowledge_core /app/knowledge_core
 COPY services/plans_core /app/plans_core
 COPY services/resolver_core /app/resolver_core

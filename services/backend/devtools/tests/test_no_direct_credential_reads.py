@@ -2,7 +2,7 @@
 
 The first survey of the consolidation listed six readers of `ProjectCredential`. The second
 found ELEVEN more, including `devtools/api/__init__.py`'s `_resolve_anthropic_key`, which fans
-out to chat, chat-stream, preview, preview-twin, extract, streams and consul. A missed reader
+out to chat, chat-stream, preview, preview-twin, extract and streams. A missed reader
 is not a cosmetic miss: it is a live code path resolving a credential by a rule nobody else
 uses, which is the entire defect this phase deletes. Two careful surveys disagreed by eleven,
 so a third would not have settled it either — this test is what makes the count checkable

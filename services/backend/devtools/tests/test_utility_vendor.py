@@ -1,6 +1,6 @@
 """The calls Varic makes for itself run on the AI the project selected (R5xx, slice 4).
 
-A summary, an extraction and the council follow the selection where it is made — the
+A summary and an extraction follow the selection where it is made — the
 conversation's model — and the project default (its harness writer's vendor) where nothing
 is selected: OpenAI on an OpenAI project, the user's own server on a My model project, Claude
 only on a Claude project, and an honest refusal naming "an AI provider" when nothing is
@@ -80,16 +80,6 @@ class _Base(TestCase):
     def extract(self, project, conv):
         return utility_call.ask(project, conv.model, 1024)
 
-    def consul(self, project, conv):
-        res = self.client.post(
-            f'/api/devtools/chat/dev-consul/?project_id={project.id}',
-            data=json.dumps({'conversation_id': str(conv.id), 'decision_statement': 'Ship?'}),
-            content_type='application/json',
-        )
-        if res.status_code == 200:
-            b''.join(res.streaming_content)
-        return res
-
     def served(self, model):
         return {(c['provider'], c['model']) for c in self.calls} == {model}
 
@@ -110,12 +100,6 @@ class AnOpenAIProject(_Base):
     def test_a_summary_runs_on_openai_at_its_cheap_tier(self):
         core_chat._summarise(self.p, 'sum', 'the chat', model='')
         self.assertTrue(self.served(('openai', 'gpt-6-luna')), self.calls)
-
-    def test_the_council_votes_and_synthesises_on_openai(self):
-        res = self.consul(self.p, self.chat(self.p))
-        self.assertEqual(res.status_code, 200)
-        self.assertTrue(self.calls)
-        self.assertTrue(self.served(('openai', 'gpt-6.1-terra')), self.calls)
 
 
 class TheSelectionWins(_Base):
@@ -192,9 +176,9 @@ class NothingSelected(_Base):
 
     def test_every_utility_refuses_honestly_and_spends_nothing(self):
         conv = self.chat(self.p)
-        for res in (self.extract(self.p, conv), self.consul(self.p, conv)):
-            self.assertEqual(res.status_code, 400)
-            self.assertEqual(res.json()['detail'], NO_AI)
+        res = self.extract(self.p, conv)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()['detail'], NO_AI)
         with self.assertRaisesMessage(Exception, NO_AI):
             core_chat._summarise(self.p, 'sum', 'the chat')
         self.assertNotIn('Anthropic', NO_AI)

@@ -137,11 +137,11 @@ test('a subscription the server rules out carries the server\'s sentence', () =>
   assert.equal(A.subscriptionUnavailable({ subscription_available: false }), 'This project can’t use a Claude subscription.')
 })
 
-test('removing what is in use says tickets stop; removing the other does not', () => {
-  assert.match(A.removeConfirm('api_key', true), /tickets will not run/)
-  assert.match(A.removeConfirm('subscription', true), /tickets will not run/)
-  assert.doesNotMatch(A.removeConfirm('api_key', false), /tickets/)
-  assert.doesNotMatch(A.removeConfirm('subscription', false), /tickets/)
+test('removing what is in use says work stops; removing the other does not', () => {
+  assert.match(A.removeConfirm('api_key', true), /nothing will run/)
+  assert.match(A.removeConfirm('subscription', true), /nothing will run/)
+  assert.doesNotMatch(A.removeConfirm('api_key', false), /nothing will run/)
+  assert.doesNotMatch(A.removeConfirm('subscription', false), /nothing will run/)
 })
 
 test('no internal name reaches the screen', () => {

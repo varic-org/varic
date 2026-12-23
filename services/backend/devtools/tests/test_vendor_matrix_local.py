@@ -1,8 +1,7 @@
-"""A project on this computer, for all five AIs a project can choose (ANY_MODEL_PLAN slice 10):
-pressing Run starts a ticket on its chosen AI once that AI's credential is there and refuses
-by name until then, the rulebook scan is claimed on the same rule, and the runner beside this
+"""A project on this computer, for all five AIs a project can choose: the rulebook scan is
+claimed once that AI's credential is there and waits until then, and the runner beside this
 backend is handed that AI's credential and no other. Keys in this process's environment never
-stand in for a project's own, and a project that chose nothing is refused on every press.
+stand in for a project's own, and a project that chose nothing is refused by name.
 
 Run:
     SQLITE_LANE_ALL=1 infra/scripts/backend_tests_sqlite.sh devtools.tests.test_vendor_matrix_local
@@ -15,7 +14,7 @@ from django.test import override_settings, tag
 from .. import api, local_box
 from .. import vendor_matrix_harness as vm
 from ..api.core_harness import NO_MODEL
-from ..models import DevToolsTicket, HostWork, Project, ProjectRulebook, RunnerToken
+from ..models import HostWork, Project, ProjectRulebook, RunnerToken
 from . import test_runs_here as base
 
 
@@ -33,14 +32,6 @@ class _OnThisComputer(base._Here):
         ProjectRulebook.objects.create(project=project, scan_state='pending')
         return Project.objects.get(pk=project.pk)
 
-    def press_run(self, project):
-        tid = f'T-{project.pk}'
-        DevToolsTicket.objects.create(
-            id=tid, type='feature', prerequisites=[], what_to_do='do', acceptance_criteria=[],
-            owner=self.user, project=project, status='ready',
-        )  # fmt: skip
-        return self.client.post(f'/api/devtools/tickets/{tid}/run/?project_id={project.id}')
-
     def runner_creds(self, project):
         token = RunnerToken.objects.get_or_create(project=project)[0].token
         return self.client.get(
@@ -49,29 +40,23 @@ class _OnThisComputer(base._Here):
 
 
 class RunsOnTheChosenAI(_OnThisComputer):
-    def test_paid_run_starts_and_the_scan_is_claimable(self):
+    def test_paid_scan_is_claimable(self):
         for v in vm.VENDORS:
             with self.subTest(vendor=v.key):
                 project = self.mine(v)
                 self.assertTrue(local_box.runs_here(project))
                 self.assertTrue(api._credentials_valid(project))
-                res = self.press_run(project)
-                self.assertLess(res.status_code, 300, res.content)
                 self.assertTrue(api.scan_claimable(project))
                 scan = self.next_scan(project)
                 self.assertEqual(scan.status_code, 200, scan.content)
                 # A worker runs one scan at a time: this one ends before the next vendor's.
                 HostWork.objects.filter(pk=scan.json()['work_id']).update(state='done')
 
-    def test_unpaid_run_is_refused_and_the_scan_waits(self):
+    def test_unpaid_scan_waits(self):
         for v in vm.VENDORS:
             with self.subTest(vendor=v.key):
                 project = self.mine(v, paid=False)
                 self.assertFalse(api._credentials_valid(project))
-                res = self.press_run(project)
-                self.assertGreaterEqual(res.status_code, 400, res.content)
-                if v.provider != 'anthropic':
-                    self.assertNotIn('Claude', json.dumps(res.json()))
                 self.assertFalse(api.scan_claimable(project))
                 self.assertEqual(self.next_scan(project).status_code, 204)
 
@@ -115,11 +100,9 @@ class AWorkspaceKeyPays(_OnThisComputer):
 
 
 class NothingChosenOnThisComputer(_OnThisComputer):
-    def test_every_press_is_refused_by_name_and_no_scan_is_claimed(self):
+    def test_setup_is_refused_by_name_and_no_scan_is_claimed(self):
         project = self.mine(None, paid=False)
         self.assertIsNone(api._harness_config(project))
-        res = self.press_run(project)
-        self.assertEqual((res.status_code, res.json()['detail']), (409, NO_MODEL))
         setup = self.client.post(
             f'/api/devtools/setup/capture/?project_id={project.id}',
             data=json.dumps({}),

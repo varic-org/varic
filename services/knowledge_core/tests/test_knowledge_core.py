@@ -148,9 +148,7 @@ class InjectedStampTest(unittest.TestCase):
         rows = [_row(1, 'first', position=0), _row(2, 'second', position=1)]
         block, stamp = core.injected_stamp(rows)
         self.assertEqual(block, core.render_knowledge(rows))
-        self.assertEqual(
-            stamp, {'kb_ids': [1, 2], 'kb_texts': ['first', 'second'], 'lesson_ids': []}
-        )
+        self.assertEqual(stamp, {'kb_ids': [1, 2], 'kb_texts': ['first', 'second']})
 
     def test_retired_and_proposed_entries_are_not_in_the_stamp(self):
         rows = [
@@ -170,9 +168,7 @@ class InjectedStampTest(unittest.TestCase):
         self.assertLess(kept, core.KB_MAX_ENTRIES)
 
     def test_empty_kb_stamps_empty_lists_not_a_missing_key(self):
-        self.assertEqual(
-            core.injected_stamp([])[1], {'kb_ids': [], 'kb_texts': [], 'lesson_ids': []}
-        )
+        self.assertEqual(core.injected_stamp([])[1], {'kb_ids': [], 'kb_texts': []})
 
 
 class NormalizeEntryTextTest(unittest.TestCase):

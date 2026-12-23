@@ -22,6 +22,7 @@ from credentials_core import ENDPOINT_SERVER_CLOUD, ENDPOINT_SERVER_LOCAL
 from .. import endpoint_checks, host_work, vendor_route
 from ..endpoint_checks_harness import finished_run, tested
 from ..factories import _gh_ok, give_github, mkproject
+from ..models import DevToolsTicket, RunnerToken
 from .test_local_setup import _Here
 
 GH = 'ghp_FAKE_stored_reaches_the_job'
@@ -42,30 +43,25 @@ class StoredOverHttp(_Here):
         )
 
     def runner(self, path):
-        token = self.client.get(f'/api/devtools/runner-token/?project_id={self.local.id}')
+        token = RunnerToken.objects.get_or_create(project=self.local)[0].token
         return self.client_class().get(
-            f'/api/devtools/runner/{path}', HTTP_AUTHORIZATION=f'Bearer {token.json()["token"]}'
+            f'/api/devtools/runner/{path}', HTTP_AUTHORIZATION=f'Bearer {token}'
         )
 
     def test_app_env_reaches_the_runners_claim_and_the_setup_units_credential(self):
         res = self.put('app-env', {'env': {'DATABASE_URL': 'postgres://x', 'FLAG': 'on'}})
         self.assertEqual(sorted(res.json()['keys']), ['DATABASE_URL', 'FLAG'])
         self.store_token()
-        ticket = self.client.post(
-            f'/api/devtools/tickets/?project_id={self.local.id}',
-            {
-                'type': 'feature',
-                'prerequisites': [],
-                'what_to_do': 'x',
-                'acceptance_criteria': ['y'],
-                'notes': '',
-            },
-            content_type='application/json',
-        ).json()
-        ran = self.client.post(
-            f'/api/devtools/tickets/{ticket["id"]}/run/?project_id={self.local.id}'
+        DevToolsTicket.objects.create(
+            id='T-1',
+            type='feature',
+            prerequisites=[],
+            what_to_do='x',
+            acceptance_criteria=['y'],
+            owner=self.local.owner,
+            project=self.local,
+            status='queued',
         )
-        self.assertEqual(ran.status_code, 200, ran.content)
         claim = self.runner('next-job/')
         self.assertEqual(claim.status_code, 200, claim.content)
         self.assertEqual(

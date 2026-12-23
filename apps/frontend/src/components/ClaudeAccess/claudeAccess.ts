@@ -70,8 +70,8 @@ export const COPY = {
   title: { subscription: 'Claude subscription', api_key: 'Anthropic API key' } as Record<Access, string>,
   short: { subscription: 'Claude subscription', api_key: 'API key' } as Record<Access, string>,
   cost: {
-    subscription: 'Uses your Pro or Max plan. No charge per ticket.',
-    api_key: 'Billed per use by Anthropic. Tickets show real cost.',
+    subscription: 'Uses your Pro or Max plan. No charge per use.',
+    api_key: 'Billed per use by Anthropic.',
   } as Record<Access, string>,
   closeLabel: 'Close Claude settings',
   // The desktop app: its backend keeps them, in its own store on this computer, and a key
@@ -131,8 +131,8 @@ export const COPY = {
     subscription: 'Switch to Claude subscription', api_key: 'Switch to API key',
   } as Record<Access, string>,
   switchNote: {
-    api_key: 'Tickets already running finish on your subscription. New ones use the API key.',
-    subscription: 'Tickets already running finish on the API key. New ones use your subscription.',
+    api_key: 'Work already running finishes on your subscription. New work uses the API key.',
+    subscription: 'Work already running finishes on the API key. New work uses your subscription.',
   } as Record<Access, string>,
   switchFailed: 'Couldn’t switch — try again.',
   loadFailed: 'Couldn’t load how this project pays for Claude.',
@@ -148,11 +148,11 @@ export const COPY = {
 export function removeConfirm(opt: Access, inUse: boolean): string {
   if (opt === 'subscription') {
     return inUse
-      ? 'Remove the subscription token? This project is using it — tickets will not run until you connect again or switch to an API key.'
+      ? 'Remove the subscription token? This project is using it — nothing will run until you connect again or switch to an API key.'
       : 'Remove the subscription token? You would have to connect again to use it.'
   }
   return inUse
-    ? 'Remove the API key? This project is using it — tickets will not run until you add a key or switch to your subscription.'
+    ? 'Remove the API key? This project is using it — nothing will run until you add a key or switch to your subscription.'
     : 'Remove the API key? You would have to paste it again to use it.'
 }
 

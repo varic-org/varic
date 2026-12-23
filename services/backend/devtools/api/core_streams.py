@@ -1,6 +1,6 @@
 """Stream lookup, lane rules and branch normalisation.
 
-Lifted verbatim out of `api.py`, which re-exports everything defined here. Shared
+`api.py` re-exports everything defined here. Shared
 names are read as `api.<name>` - one address per helper, and never a by-value
 import, so a test that patches it on `devtools.api` reaches the real call site.
 """
@@ -8,27 +8,9 @@ import, so a test that patches it on `devtools.api` reaches the real call site.
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, branch_naming, issue_keys, workstream_chat
-from ..api import BatchProblemError
+from .. import branch_naming, issue_keys, workstream_chat
 from ..models import DevToolsTicket, RetiredBranch, RunSession
 from ..schemas import StreamOut
-
-
-class CrossLaneHttpError(BatchProblemError):
-    """A prerequisite is in a different lane (stream) than its dependent ticket — the 422
-    `_assert_prereqs_same_lane` has always raised.
-
-    `offenders` — [(prereq_id, the lane it is actually in)] — is carried so a per-chip problem
-    can be regrouped into the one multi-offender sentence the refusal raises, without a second
-    cross-lane implementation to disagree with the first.
-    Twin of orchestrator/queue/__init__.py:CrossLaneError."""
-
-    kind = 'cross_lane'
-
-    def __init__(self, message, *, offenders=(), **kw):
-        super().__init__(message, status=422, **kw)
-        self.offenders = list(offenders)
-
 
 # ── Streams (UI) ─────────────────────────────────────────────────────────────
 # A Stream is a durable RunSession(auto_close=False).
@@ -39,101 +21,6 @@ def get_stream_or_404(request, project, stream_id: int) -> RunSession:
         return RunSession.objects.get(id=stream_id, project=project, auto_close=False)
     except RunSession.DoesNotExist:
         raise HttpError(404, 'Workstream not found')
-
-
-def _resolve_stream(project, stream_id):
-    """Resolve a stream_id to its (active) Stream RunSession, or None for General. Never raises."""
-    if not stream_id:
-        return None
-    return RunSession.objects.filter(
-        id=stream_id,
-        project=project,
-        auto_close=False,
-        status=RunSession.Status.ACTIVE,
-    ).first()
-
-
-_STREAM_NEW_CHAT_DETAIL = 'This workstream shipped — new chats go in General or a new workstream.'
-
-
-def _lane_label(lane_id) -> str:
-    """How a lane is named to a human. ONE vocabulary for the extraction prompt, the
-    refusal, and the board — a prompt that says "General" while the refusal says "stream 3"
-    makes the user reconcile two names for one thing. NULL = General.
-    Twin of orchestrator/queue/__init__.py:lane_label."""
-    return f'workstream {lane_id}' if lane_id is not None else 'General'
-
-
-def _cross_lane_message(offenders, lane_id) -> str:
-    """The sentence a person reads when a prerequisite is in the wrong lane.
-
-    It NAMES the offender and says what to do, because the only fix is a human decision.
-    The alternative — silently dropping the bad prereq and creating the rest — throws away
-    a dependency the model believed was real, which is a worse failure than refusing: the
-    tickets would then run in parallel and the user would never be told why.
-
-    Twin of orchestrator/queue/__init__.py:cross_lane_message. Keep the two byte-identical."""
-    offenders = sorted(offenders)
-    here = _lane_label(lane_id)
-    named = ', '.join(f'{pid} is in {_lane_label(sid)}' for pid, sid in offenders)
-    other = {sid for _, sid in offenders}
-    move = (
-        f', or create these tickets in {_lane_label(other.pop())} instead'
-        if len(other) == 1
-        else ''
-    )
-    if len(offenders) == 1:
-        pid, sid = offenders[0]
-        return (
-            f"{pid} can't be a prerequisite here: it's in {_lane_label(sid)}, and these "
-            f'tickets are being created in {here}. A prerequisite has to be in the same lane '
-            f"as the ticket that depends on it. Either remove {pid} from that ticket's "
-            f'prerequisites and record the dependency in Notes{move}.'
-        )
-    ids = ', '.join(pid for pid, _ in offenders)
-    return (
-        f'These prerequisites are in another lane: {named}. The tickets are being created '
-        f'in {here}, and a prerequisite has to be in the same lane as the ticket that '
-        f'depends on it. Either remove {ids} from the prerequisites and record the '
-        f'dependencies in Notes{move}.'
-    )
-
-
-def _cross_lane_offenders(project, prereq_ids, lane_id, lanes=None):
-    """The prerequisites that are NOT in `lane_id`, as [(ticket_id, the lane it IS in)].
-
-    THE cross-lane rule, in one place. The refusal at write time and the warning the drafts
-    UI shows before anyone presses anything are both derived from this list, so "what counts
-    as cross-lane" cannot come to mean two different things depending on which one you asked.
-
-    Only prereqs that ALREADY exist as tickets are checked; unknown ids are ignored (they may
-    be created later in the same plan/batch — the run-time gate blocks them if they never
-    become same-lane+done). Twin of orchestrator/queue/__init__.py:cross_lane_offenders.
-
-    `lanes` is an optional {ticket_id: stream_id} map a caller has ALREADY fetched. The
-    batch validator asks this question once per draft, and one query per draft is how a
-    15-draft Build came to pay ~30 Postgres round trips for a rule answerable in one. The
-    rule itself stays here, in one place, either way — only the fetch moves. (PR #451)"""
-    ids = list(prereq_ids or [])
-    if not ids:
-        return []
-    if lanes is not None:
-        # Unknown ids are IGNORED, exactly as the query path ignores rows that do not
-        # exist — a prereq absent from the map is absent from the table.
-        return [(tid, lanes[tid]) for tid in ids if tid in lanes and lanes[tid] != lane_id]
-    return [
-        (t.id, t.stream_id)
-        for t in DevToolsTicket.objects.filter(project=project, id__in=ids).only('id', 'stream_id')
-        if t.stream_id != lane_id
-    ]
-
-
-def _assert_prereqs_same_lane(project, prereq_ids, lane_id):
-    """Reject cross-lane prerequisites (HttpError 422). A prereq must be in the SAME lane
-    as its dependent — lane = stream_id, NULL = General."""
-    offenders = _cross_lane_offenders(project, prereq_ids, lane_id)
-    if offenders:
-        raise CrossLaneHttpError(api._cross_lane_message(offenders, lane_id), offenders=offenders)
 
 
 def _normalize_target_branch(project, raw) -> str:

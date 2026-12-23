@@ -8,7 +8,7 @@
 #
 # "Done" must mean RAN AND PASSED — not "the code looks right". Each check boots
 # the real local stack against a throwaway fixture repo and asserts OUTCOMES (which
-# branch moved, which tickets ran), never `200 OK`. Any red => exit 1 => do not ship.
+# branch moved, which runs finished), never `200 OK`. Any red => exit 1 => do not ship.
 #
 #
 # Checks:
@@ -31,7 +31,7 @@
 #                                        (needs playwright + chromium + a built
 #                                        apps/frontend/dist; missing deps go RED)
 #   - desktop suite + backend smoke      the shell's own tests, then the shell starting its
-#                                        backend and running a ticket without Electron
+#                                        backend and its runner without Electron
 #
 # ── UNIT SUITES LIVE IN test_gate.py, NOT HERE ─────────────────────────────
 # infra/scripts/test_gate.py DISCOVERS every hermetic suite (runner, llm_core, the *_core
@@ -187,7 +187,7 @@ run "runtime seam + adapters + dispatch"  "$PY" -m unittest \
   llm_core.harnesses.codex.tests.test_codex_events \
   llm_core.harnesses.tests.test_vendor_auth_copy
 # The classic journey on every AI that is not Claude (ANY_MODEL_PLAN slice 10, R596): ChatGPT on
-# codex, Gemini on pi and the user's own server on both wires, setup -> ticket -> scan, no
+# codex, Gemini on pi and the user's own server on both wires, setup -> scan, no
 # model spent. About a minute a cell.
 run "real-stack any-model e2e (ChatGPT, Gemini, own server on both wires)"  "$PY" -m unittest \
   infra.scripts.journeys.test_e2e_desktop_any_model
@@ -195,9 +195,9 @@ run "real-stack any-model e2e (ChatGPT, Gemini, own server on both wires)"  "$PY
 # started as the app starts it (`gunicorn -c config/gunicorn_desktop.py`, SQLite, no
 # Postgres/Redis/celery). A local project created from a folder, a stored subscription token,
 # the rulebook learned from that folder on a feature branch with uncommitted work (nothing under
-# it changes; a runner killed mid-scan is queued again), one ticket to `done` with the real
-# runner and the stub worker -- with the ambient-login escape UNSET, so the stored token is
-# what ran it -- then SIGTERM and gone inside 5 seconds.
+# it changes; a runner killed mid-scan is queued again) with the real runner and the stub
+# worker -- with the ambient-login escape UNSET, so the stored token is what ran it -- then
+# SIGTERM and gone inside 5 seconds.
 run "desktop-profile backend e2e (local project, rulebook from the folder, stored subscription token, clean quit)"  \
   env -u VARIC_ALLOW_AMBIENT_AUTH "$PY" "$ROOT/infra/scripts/e2e_desktop_backend.py"
 # The same server across a kill -9: a workflow committed but not started runs exactly once
@@ -363,10 +363,10 @@ if command -v node >/dev/null 2>&1; then
   run "frontend suite (chat trace pairing + settling, R138)" \
     bash -c "cd '$ROOT/apps/frontend' && npm test"
   # G10. The app's backend as the shell starts it, without Electron: the real adapter, the real
-  # supervisor, the real backend and runner, one ticket to done, and everything it started
+  # supervisor, the real backend and runner, and everything it started
   # gone afterwards. The packaged import layout is `backend_packaged.test.js` in the desktop
   # suite above.
-  run "the desktop shell starts its backend and runs a ticket (smoke, no Electron)" \
+  run "the desktop shell starts its backend and its runner (smoke, no Electron)" \
     env VARIC_BACKEND_PYTHON="${BACKEND_PY:-$PY}" node "$ROOT/apps/desktop/scripts/smoke_backend.js"
   # apps/extension is a STANDALONE package with its own lockfile, so its deps are only
   # present after `npm ci --prefix apps/extension` (README first-time setup). Skipped

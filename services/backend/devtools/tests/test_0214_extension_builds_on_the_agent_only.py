@@ -15,7 +15,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, tag
 
-from devtools.factories import mkproject
+from devtools.factories import mkproject_at
 
 BEFORE = [('devtools', '0213_extension_build_on_agent')]
 AFTER = [('devtools', '0214_extension_builds_on_the_agent_only')]
@@ -40,7 +40,7 @@ class ExtensionBuildsOnTheAgentOnly(TransactionTestCase):
         Verdict = apps.get_model('devtools', 'ExtensionVerdict')
         Session = apps.get_model('devtools', 'RunSession')
         user = User.objects.create_user('own', 'own@t.com', 'pw')
-        project = mkproject(name='One', owner=user)
+        project = mkproject_at(BEFORE[0], name='One', owner=user)
         own = {'project_id': project.pk, 'created_by_id': user.pk, 'origin': 'https://a.test'}
 
         def build(n, **kw):

@@ -46,9 +46,6 @@ export interface Project {
   // The assigned harness (replaces intelligence_level). Older backends omit both.
   harness_id?: string | null
   harness_name?: string | null
-  reasoningbank_mode?: string
-  // 'pr' (open a PR after pushing) | 'branch' (push the branch only). Cloud backend may omit.
-  delivery_mode?: string
   // UX preview (web backend only — older/desktop backends omit it): optional route
   // hints ('name=/route' / bare '/route', comma/newline separated). Extraction itself
   // boots the connected repo (cage-only — no URL setting anymore).
@@ -178,8 +175,8 @@ export interface NamingPreview {
 
 // ── Knowledge base v1 — product intent (VERTICALS_TO_KNOWLEDGE_PLAN §2.4) ─────
 // Maintainer-authored knowledge: what the product is, who it's for, deliberate
-// non-goals. Conventions live in the Rulebook; run-learned lessons live in
-// ReasoningBank. Per project (D13); v1 entries are blessed at create (D6).
+// non-goals. Conventions live in the Rulebook. Per project (D13); v1 entries are
+// blessed at create (D6).
 
 /** Cap defaults. The server owns the real numbers and returns them on the list
  *  response; these are the fallback for a backend that doesn't send them yet. */
@@ -372,35 +369,6 @@ export interface AppEnvStatus {
   count: number
 }
 
-export interface RunnerInstanceOut {
-  state: string
-  up: boolean
-  // backend emits the string 'up' | 'absent' (was mistyped boolean).
-  desired: string
-  desired_generation: number
-  observed_generation: number
-  systemd_active: boolean
-  healthy: boolean
-  last_status_at: string | null
-  last_error: string
-  host: string
-  slug: string
-  attempt: number
-  max_attempts: number
-  next_retry_at: string | null
-  status_label: string
-  can_retry: boolean
-  // A human's standing instruction: '' = follow policy, 'stopped' = someone stopped it and
-  // it stays stopped. Optional because the LOCAL runner snapshot is normalised into this
-  // same shape by runnerStatus.ts and has no such concept.
-  override?: string
-  override_by?: string
-  override_at?: string | null
-  // Live one-liner of what the runner is doing now (idle / running ticket /
-  // merge-op). Owner-facing only — '' on fleet/observed responses + older payloads.
-  activity?: string
-}
-
 export interface RulebookOut {
   system_md: string
   user_md: string
@@ -416,33 +384,6 @@ export interface RulebookOut {
   // NOT derived here — the client clock is not the server's, and the gate that accepts the
   // press lives on the server.
   pending_stale?: boolean
-}
-
-export interface ReasoningBankTopLesson {
-  title: string
-  kind: string
-  agent: string
-  confidence: number
-  hit_count: number
-  helped_count: number
-  miss_count: number
-}
-
-export interface ReasoningBankStats {
-  mode: string
-  active: number
-  retired: number
-  total: number
-  avg_confidence: number
-  hit_total: number
-  helped_total: number
-  miss_total: number
-  usefulness: number
-  recurred_rate: number
-  created_last_7d: number
-  created_last_30d: number
-  by_kind: Record<string, number>
-  top_lessons: ReasoningBankTopLesson[]
 }
 
 // ── Chrome-extension site origins (CHROME_EXTENSION_ARCHITECTURE §2.1) ───────

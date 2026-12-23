@@ -15,7 +15,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from .. import agents_box, branch_truth, repo_branches
-from ..api import core_projects, core_rulebook, tickets
+from ..api import core_projects, core_rulebook
 from ..factories import give_anthropic, give_github, mkproject
 from ..models import RunnerToken
 from .test_branch_truth import _github, _token
@@ -75,15 +75,6 @@ class ReadersTest(_Unlearned):
     def asked_only_for_the_repo(self, get):
         urls = [c.args[0] for c in get.call_args_list]
         self.assertEqual(urls, ['https://api.github.com/repos/acme/app'])
-
-    def test_the_ticket_path_check_never_reads_a_guessed_main(self):
-        with (
-            _token(),
-            _github(None) as get,
-            mock.patch.object(tickets, 'github_token_for', return_value='ghp_x'),
-        ):
-            self.assertIsNone(tickets._repo_file_set(self.project))
-        self.asked_only_for_the_repo(get)
 
     def test_the_rulebook_drift_is_unknown_when_the_branch_is(self):
         rb = mock.Mock(last_scan_commit='abc1234')

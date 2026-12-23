@@ -77,7 +77,9 @@ class _Base(TestCase):
         )
 
     def row(self, tid):
-        rows = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()
+        rows = self.client.get(
+            '/api/devtools/runner/tickets/', HTTP_AUTHORIZATION='Bearer tok-dt'
+        ).json()
         return next(r for r in rows if r['id'] == tid)
 
     def runner(self, method, path, body=None, **params):

@@ -3,7 +3,6 @@ import { Navigate, Routes, Route } from 'react-router-dom'
 import { Box, Flex, Text } from '@varic/ui'
 import { colors } from './design-system'
 import GlancePage from './glance/GlancePage'
-import JobLogPage from './detail/JobLogPage'
 import LoginPage from './auth/LoginPage'
 import NotAuthorizedPage from './auth/NotAuthorizedPage'
 import { authClient, type MeOut } from './auth/authClient'
@@ -65,7 +64,6 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<GlancePage />} />
-      <Route path="/jobs/:jobId" element={<JobLogPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

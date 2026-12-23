@@ -1,62 +1,12 @@
-// Project settings panes that store one choice: ReasoningBank, Delivery, Naming.
-// Each test puts the project back the way the boot left it, so no other spec sees its choice.
+// Naming: the workspace's branch and PR templates, read-only on a project.
+// Each test puts the workspace back the way the boot left it, so no other spec sees its choice.
 import type { Page } from '@playwright/test'
 import { test, expect } from 'e2e-engine'
-import { type Goto, cleanups, openSection, pick, pickLater, save, section } from './helpers/settings'
+import { type Goto, cleanups, openSection, section } from './helpers/settings'
 
 const later = cleanups()
 
 test.describe('ProjectSettings', () => {
-  test('ReasoningBank mode is kept', {
-    tag: ['@regression'],
-    annotation: { type: 'case', description: 'SETTINGS-REASONINGBANK-MODE-001' },
-  }, async ({ page, goto }) => {
-    // Picking On shows "unsaved changes", Save shows "Saved ✓", the section caption moves from
-    // "Shadow" to "On", and leaving and reopening Settings keeps On selected.
-    pickLater(later, page, goto, 'ReasoningBank', 'ReasoningBank mode', 'Shadow')
-    await openSection(page, goto, 'ReasoningBank')
-    await expect(section(page, 'ReasoningBank')).toHaveAccessibleName('ReasoningBank Shadow')
-    const mode = page.getByRole('radiogroup', { name: 'ReasoningBank mode' })
-    await expect(mode.getByRole('radio', { name: /^Shadow / })).toBeChecked()
-
-    await pick(page, 'ReasoningBank mode', 'On')
-    await expect(page.getByText('unsaved changes', { exact: true })).toBeVisible()
-    await save(page)
-    await expect(section(page, 'ReasoningBank')).toHaveAccessibleName('ReasoningBank On')
-
-    await goto('/devtools?tab=chat')
-    await openSection(page, goto, 'ReasoningBank')
-    await expect(
-      page
-        .getByRole('radiogroup', { name: 'ReasoningBank mode' })
-        .getByRole('radio', { name: /^On / }),
-    ).toBeChecked({ timeout: 15_000 })
-    await expect(section(page, 'ReasoningBank')).toHaveAccessibleName('ReasoningBank On')
-  })
-
-  test('Delivery is saved', {
-    tag: ['@regression'],
-    annotation: { type: 'case', description: 'SETTINGS-DELIVERY-AND-REVIEWS-001' },
-  }, async ({ page, goto }) => {
-    // Delivery → Branch only shows "Saved ✓" after Save and its caption reads "Branch only";
-    // Delivery explains that a local project with no GitHub credentials opens no PR either way.
-    // Who Varic acts as on GitHub is a workspace setting now: no Reviews pane is left here.
-    pickLater(later, page, goto, 'Delivery', 'Delivery mode', 'Pull request')
-
-    await openSection(page, goto, 'Delivery')
-    await expect(
-      page.getByText(
-        'A project on this computer with no GitHub credentials keeps its branch here and ' +
-          'opens no PR either way.',
-      ),
-    ).toBeVisible()
-    await pick(page, 'Delivery mode', 'Branch only')
-    await save(page)
-    await expect(section(page, 'Delivery')).toHaveAccessibleName('Delivery Branch only')
-
-    await expect(section(page, 'Reviews')).toHaveCount(0)
-  })
-
   test('Naming templates are checked and saved', {
     tag: ['@regression'],
     annotation: { type: 'case', description: 'SETTINGS-NAMING-TEMPLATES-001' },

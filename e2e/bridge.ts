@@ -26,7 +26,6 @@ export const VARIC_BRIDGE = `
     setDebug: ok,
     revealLogFile: ok,
     getLogBundle: async () => ({ ok: false, error: 'not available in a test' }),
-    runnerControl: async () => ({ ok: true, snapshot: snap }),
     onLog: off, onStatus: off,
     getShellUpdate: nothing, onShellUpdate: () => {}, openDownloadPage: async () => {},
     getUiUpdate: nothing, onUiUpdate: off,

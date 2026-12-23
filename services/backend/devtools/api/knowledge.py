@@ -1,4 +1,4 @@
-"""Knowledge base v1 and the reasoningbank toggle.
+"""Knowledge base v1.
 
 Lifted verbatim out of `api.py`. `router` IS api.py's router, so these routes
 register on import; api.py imports the split modules last, and that import order
@@ -24,51 +24,16 @@ from ..knowledge import (
     normalize_entry_text,
     project_knowledge_block,
 )
-from ..models import Project, ProjectKnowledge, ProjectSettingChange
+from ..models import ProjectKnowledge
 from ..schemas import (
     KnowledgeCreate,
     KnowledgeLimitsOut,
     KnowledgeOut,
     KnowledgePatch,
     KnowledgeReorder,
-    ProjectOut,
-    ReasoningBankModeIn,
-    ReasoningBankStatsOut,
 )
 
 router = api.router
-
-
-@router.patch('/projects/{project_id}/reasoningbank-mode/', response=ProjectOut)
-def set_reasoningbank_mode(request, project_id: int, data: ReasoningBankModeIn):
-    """Owner-authed: set the per-project ReasoningBank mode (off|shadow|on) and record an
-    audit row (old→new, changed_by). The recall/capture/inject behavior for a given run is
-    resolved at claim time by Project.effective_reasoningbank_mode() — a mode change here
-    affects only the NEXT claim, never an in-flight run (snapshotted on Run)."""
-    project = api.get_owned_project_or_404(request, project_id)
-    if data.mode not in Project.ReasoningBankMode.values:
-        raise HttpError(400, f'Invalid reasoningbank_mode: {data.mode}')
-    old = project.reasoningbank_mode
-    if data.mode != old:
-        ProjectSettingChange.objects.create(
-            project=project,
-            field='reasoningbank_mode',
-            old_value=old,
-            new_value=data.mode,
-            changed_by=request.user,
-        )
-        project.reasoningbank_mode = data.mode
-        project.save(update_fields=['reasoningbank_mode'])
-    return api._project_out(project, request.user)
-
-
-@router.get('/projects/{project_id}/reasoningbank/stats/', response=ReasoningBankStatsOut)
-def reasoningbank_stats(request, project_id: int):
-    """Owner-authed memory-health aggregates for the ReasoningBank insights panel."""
-    from ..lessons import project_stats
-
-    project = api.get_project_or_404(request, project_id)
-    return ReasoningBankStatsOut(mode=project.reasoningbank_mode, **project_stats(project))
 
 
 # ── Knowledge base v1 — per-project product intent (§2.4) ────────────────────

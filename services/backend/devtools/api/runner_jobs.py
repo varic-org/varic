@@ -194,21 +194,6 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
             job.log_stored_at = None
         update_fields += ['log_text', 'log_uri', 'log_size_bytes', 'log_stored_at']
 
-    # ReasoningBank provenance: which lessons this job's worker saw at recall time.
-    if data.recalled_lesson_ids:
-        job.recalled_lesson_ids = data.recalled_lesson_ids
-        update_fields.append('recalled_lesson_ids')
-        # §2.4 injected-context, lesson half. Recalled ≠ injected: under shadow/off the
-        # runner recalls for observation and the lessons never enter the prompt (§2.5),
-        # so copying recalled ids in unconditionally would rebuild the shadow bug inside
-        # the field that exists to expose it. The run snapshot is the authority — it was
-        # stamped at claim precisely so a mid-flight toggle cannot rewrite history.
-        mode = (job.run.reasoningbank_mode if job.run else '') or 'off'
-        ctx = dict(job.injected_context or {})
-        ctx['lesson_ids'] = list(data.recalled_lesson_ids) if mode == 'on' else []
-        job.injected_context = ctx
-        update_fields.append('injected_context')
-
     # Structural PR link (additive; old runners omit it). Stored per-job, denormalized
     # onto the Run at the terminal transition below.
     if data.pr_url:

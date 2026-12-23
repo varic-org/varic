@@ -1,17 +1,16 @@
 """A pinned project never spends an Anthropic credential — on ANY cloud route.
 
-Cloud chat has refused a project pinned to another vendor since parity §5.1. Three
-neighbouring surfaces that execute on the same client, with the same key resolution
-(project credential → Connection → the box's `ANTHROPIC_API_KEY`, which on the
-hosted plane is the platform's own metered key), did not:
+Cloud chat refuses a project pinned to another vendor. Two neighbouring surfaces
+execute on the same client, with the same key resolution (project credential →
+Connection → the box's `ANTHROPIC_API_KEY`, which on the hosted plane is the platform's
+own metered key), and refuse the same way:
 
 - **the four extract routes** — reachable from the same conversation, one button
   over from the chat that just refused;
-- **the workflow classify node** (`agentbuilder/test_classify_pin_gate.py`);
-- **the dev consul** (`devtools/test_consul.py`), added with parity D4 — the wording
-  test below is the reason it is named here: `SURFACES` is the roster of every surface
-  the tree passes, so a new one that is not added leaves this file asserting a subset
-  of the sentences it exists to check.
+- **the workflow classify node** (`agentbuilder/test_classify_pin_gate.py`).
+
+`SURFACES` is the roster of every surface the tree passes, so a new one that is not added
+leaves this file asserting a subset of the sentences it exists to check.
 
 The assertion that matters in every case is the same, and it is not the status
 code: the Anthropic client is NEVER CONSTRUCTED. A refusal that still built the
@@ -86,14 +85,10 @@ class OneWordingThatFitsEverySurfaceTest(TestCase):
 
     # Every `surface` the tree actually passes today —
     # `grep -rn 'anthropic_only_refusal(\|assert_anthropic_only(' services/backend`.
-    # 'cloud preview' left on 2026-09-20 with the preview feature itself
-    # (docs/PREVIEW_REMOVAL_PLAN.md) — no caller passes that surface any more, so a row
-    # for it would have this file proving wording nothing can reach. Six to five is the
-    # only shrink allowed without a caller disappearing: re-run the grep before you take
-    # anything else out, because a surface missing for any other reason is a hole.
+    # Re-run the grep before taking a row out: a surface missing while a caller still
+    # passes it is a hole.
     SURFACES = (
         'cloud chat',
-        'cloud consul',
         'cloud ticket extraction',
         'cloud workflow agent steps',
         'cloud workflow classify steps',
@@ -126,7 +121,7 @@ class OneWordingThatFitsEverySurfaceTest(TestCase):
         preview" — a refusal degraded into a shrug. That filter went with preview on
         2026-09-20 and no surviving path truncates. The ceiling stays because every
         surface left in the roster renders this sentence VERBATIM in a one-line surface:
-        a 400 `detail` in the UI's error banner (chat, consul, extract) and a
+        a 400 `detail` in the UI's error banner (chat, extract) and a
         `NodeFailure` message on the run panel's failed node (both workflow surfaces).
         Dropping it is how the wording grows past what those surfaces show, which is the
         same silent loss by a slower route — and the longest surface, at 198, is the

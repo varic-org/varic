@@ -6,11 +6,10 @@ SAME block has to reach a prompt from two stacks that share no database:
   services/backend/devtools/knowledge.py — cloud host (Django ORM + Postgres)
   services/orchestrator/knowledge.py     — local/desktop host (SQLite)
 
-§2.4 says "one function, both stacks (parity like `lessons_core.assemble_stats`)". The plan
+§2.4 says "one function, both stacks". The plan
 put the renderer in `devtools/knowledge.py`, but the orchestrator cannot import a Django app
 module (the desktop ships `services/orchestrator` + the shared libs and NO backend), so the
-pure half lives here exactly once — the identical arrangement `lessons_core` already uses
-for the ReasoningBank — and both sides are thin adapters over it. Two adapters computing the
+pure half lives here exactly once, and both sides are thin adapters over it. Two adapters computing the
 same block two ways is the failure this module exists to make impossible.
 
 Rows cross this boundary as PLAIN DICTS — never Django model instances, never sqlite3.Row.
@@ -23,7 +22,7 @@ Row dict contract (only the keys a given function reads are required):
   position : int   (maintainer ordering, ascending)
 Extra keys are ignored and preserved, so an adapter may carry its own row object along.
 
-Import contexts (all must keep working — same four as preview_core / lessons_core):
+Import contexts (all must keep working — four):
   1. repo dev/tests:  cwd=services/ or PYTHONPATH=services → top-level `knowledge_core`
   2. backend Django:  config/settings.py appends services/ to sys.path when needed
   3. backend Docker:  images build from the REPO ROOT and COPY this dir to /app/knowledge_core
@@ -172,20 +171,17 @@ INJECTED_TEXT_CAP = 300
 
 
 def injected_stamp(rows) -> tuple:
-    """(block, {'kb_ids': [...], 'kb_texts': [...], 'lesson_ids': []}) — the block to inject
+    """(block, {'kb_ids': [...], 'kb_texts': [...]}) — the block to inject
     plus the provenance to stamp on every job of a claim.
 
     The texts are COPIED, not referenced. Ids alone stop naming anything the moment an entry
     is reworded or deleted, and "which entries did this run see" is a question asked AFTER the
-    run, usually because something went wrong — precisely when the KB has since been edited.
-    `lesson_ids` starts empty: lessons are recalled after the claim, and only enter the prompt
-    when the run's mode is 'on'."""
+    run, usually because something went wrong — precisely when the KB has since been edited."""
     ids = injected_ids(rows)
     by_id = {r.get('id'): (r.get('text') or '') for r in rows}
     return render_knowledge(rows), {
         'kb_ids': ids,
         'kb_texts': [by_id.get(i, '')[:INJECTED_TEXT_CAP] for i in ids],
-        'lesson_ids': [],
     }
 
 

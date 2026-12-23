@@ -68,7 +68,7 @@ function claudeAccountRedirect(params: URLSearchParams): URLSearchParams | null 
  * `?tab=knowledge` and `?tab=rulebook` REDIRECT to their Settings sections, and do not 404.
  *
  * Same shape and same reason as `modelsTabRedirect` above, read the other way:
- * both were rail capabilities until they moved INTO Settings, beside ReasoningBank. They
+ * both were rail capabilities until they moved INTO Settings. They
  * left the `Tab` union in that change, so the old address falls back to Chat — a plausible
  * wrong page, and no warning anywhere. Knowledge's own pointers, bookmarks and support
  * replies still spell it.

@@ -1,4 +1,4 @@
-// Knowledge and Rulebook left the rail and became Settings sections, beside ReasoningBank.
+// Knowledge and Rulebook are Settings sections, not rail items.
 // Two things have to stay true for that move not to strand anyone:
 //
 //   1. `?tab=knowledge` / `?tab=rulebook` REDIRECT to `?tab=settings&section=<same>`. Both

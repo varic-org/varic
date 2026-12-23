@@ -10,7 +10,6 @@
 //                           on an assembled `Resources/` (scripts/smoke_install.js)
 //   SMOKE_ROOT=<dir>   where the throwaway run dir is made (default: the OS temp dir)
 //   SMOKE_KEEP=1       leave the run dir behind
-//   SMOKE_BUDGET_S     seconds a ticket may take (default 90)
 //
 // NOTHING OF YOURS IS TOUCHED. Before any app code is loaded, this process's environment
 // is replaced: HOME, TMPDIR, the app dir and the repo are all inside one fresh run dir, and
@@ -49,7 +48,6 @@ if (FAIL_MODE && (!['migrate', 'token', 'second', 'port', 'newer'].includes(FAIL
 // ── the throwaway world, and an environment that knows nothing else ──────────
 const smokeRoot = path.resolve(process.env.SMOKE_ROOT || os.tmpdir());
 const keep = process.env.SMOKE_KEEP === '1';
-const budgetS = Number(process.env.SMOKE_BUDGET_S) || 90;
 fs.mkdirSync(smokeRoot, { recursive: true });
 const RUN = fs.realpathSync(fs.mkdtempSync(path.join(smokeRoot, 'run-')));
 const dirs = Object.fromEntries(['home', 'tmp', 'bin', 'repo'].map((n) => [n, path.join(RUN, n)]));
@@ -59,7 +57,6 @@ const BASE_DIR = path.join(RUN, packagedLayout.baseName || 'varic-desktop-dev-ba
 const [APP_DIR, DATA_DIR] = [`${BASE_DIR}-s-000000000000`, require('../lib/devdata').personalDir(BASE_DIR)];
 for (const d of [APP_DIR, DATA_DIR]) fs.mkdirSync(d, { recursive: true });
 const TAG = `-smoke-${process.pid}`;
-const SAW = path.join(RUN, 'worker_saw.txt');
 
 for (const key of Object.keys(process.env)) delete process.env[key];
 Object.assign(process.env, {
@@ -80,7 +77,7 @@ Object.assign(process.env, {
   VARIC_BARE_WORKER: '0',
   VARIC_CONTEXT_PACK: '0',
   VARIC_TAG: TAG,
-  E2E_WORKER_SAW: SAW,
+  E2E_WORKER_SAW: path.join(RUN, 'worker_saw.txt'),
   // A developer's shell. None reaches the server or the box agent; no runner gets the four.
   SMOKE_CANARY: CANARY,
   VARIC_OTHER_CANARY: CANARY,
@@ -108,8 +105,7 @@ function check(label, cond, detail = '') {
   return !!cond;
 }
 const { sleep, processTable, descendants, alive, listening, goneWithin } = require('./smoke_procs');
-const { holdLine, checkSurface, deleteMidTicket } = require('./smoke_delete');
-const HOLD = path.join(RUN, 'hold'); // while it exists, the worker stub stops where it starts
+const { checkSurface } = require('./smoke_delete');
 
 // ── stand-ins for Electron ───────────────────────────────────────────────────
 const safeStorage = {
@@ -197,8 +193,7 @@ function setUpRepoAndStub() {
   // The stub worker is the e2e's own, read out of it so there is one definition.
   const stub = execFileSync(python, ['-c',
     'import sys; sys.path.insert(0, sys.argv[1]); import e2e_desktop_backend as m; sys.stdout.write(m.STUB_CLAUDE)',
-    path.join(REPO_ROOT, 'infra', 'scripts')], { env: { PATH: process.env.PATH, HOME: dirs.home, PYTHONDONTWRITEBYTECODE: '1' } }).toString()
-    .replace('set -e\n', () => `set -e\n${holdLine(HOLD)}`); // a function: the line holds a `$$`
+    path.join(REPO_ROOT, 'infra', 'scripts')], { env: { PATH: process.env.PATH, HOME: dirs.home, PYTHONDONTWRITEBYTECODE: '1' } }).toString();
   fs.writeFileSync(path.join(dirs.bin, canSetup ? 'claude-print' : 'claude'), stub, { mode: 0o755 });
   if (!canSetup) return;
   // The SDK's stand-in is `claude`; anything that is not an SDK call it hands to the worker stub.
@@ -322,7 +317,7 @@ async function journey() {
     (fs.statSync(secretPath(DATA_DIR)).mode & 0o777) === 0o600 && !fs.readFileSync(secretPath(DATA_DIR), 'utf8').includes(server.env.VARIC_INSTALL_SECRET));
   check('data: the database is under <personal dir>/backend', fs.existsSync(path.join(DATA_DIR, 'backend', 'varic.sqlite3')));
 
-  console.log('\n== add-project (the IPC body), then a ticket the way the UI queues it ==');
+  console.log('\n== add-project (the IPC body) ==');
   await app.afterStart;
   // Sign-in makes "This computer" (box 1); loadUi starts its agent, unawaited: project-less agents run there.
   for (let i = 0; i < 40 && !boxKeys(app).length; i += 1) await sleep(250);
@@ -342,31 +337,8 @@ async function journey() {
   check('4. the token was stored by the server (subscription_set), and nothing was sealed per project',
     creds.status === 200 && creds.data.subscription_set === true && fs.readdirSync(DATA_DIR).filter((n) => /\.\d+\.enc$/.test(n)).length === 0);
 
-  const made = await call('POST', `/tickets/?project_id=${pid}`, {
-    type: 'feature', prerequisites: [], what_to_do: 'add a hello file', acceptance_criteria: ['HELLO_E2E.txt exists'], notes: '',
-  });
-  check('5. POST /tickets/ -> ready', made.status === 200 && made.data.status === 'ready', `${made.status} ${JSON.stringify(made.data)}`);
-  if (made.status !== 200) return app;
-  const tid = made.data.id;
-  const queued = await call('PATCH', `/tickets/${tid}/?project_id=${pid}`, { current_status: 'ready', new_status: 'queued' });
-  check('5. PATCH ready -> queued (never /run/)', queued.status === 200 && queued.data.status === 'queued', `${queued.status} ${JSON.stringify(queued.data)}`);
-  let row = {};
-  const deadline = Date.now() + budgetS * 1000;
-  while (Date.now() < deadline) {
-    const rows = await call('GET', `/tickets/?project_id=${pid}`);
-    row = (rows.data || []).find((r) => r.id === tid) || {};
-    if (['done', 'blocked'].includes(row.status)) break;
-    await sleep(1000);
-  }
-  check(`5. the ticket is done within ${budgetS}s`, row.status === 'done', `status=${row.status} note=${JSON.stringify(row.last_run_note)}`);
-  if (row.status !== 'done') console.log(app.logs.filter((l) => l.startsWith('[runner')).slice(-40).join('\n'));
-  const saw = fs.existsSync(SAW) ? fs.readFileSync(SAW, 'utf8').split('\n') : ['', ''];
-  check('5. the worker was handed the STORED token and no API key', saw[0] === TOKEN && saw[1] === '', `oauth=${!!saw[0]} api_key=${!!saw[1]}`);
   checkNothingLeaked(app, 'secrets');
   if (RESOURCES) install.checkPackaged({ check, spawned, resources: RESOURCES, repoRoot: REPO_ROOT });
-  const repo2 = path.join(RUN, 'repo2');
-  execFileSync('git', ['clone', '-q', dirs.repo, repo2], { env: { PATH: process.env.PATH, HOME: dirs.home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
-  await deleteMidTicket({ app, call, check, spawned, repo: repo2, holdFile: HOLD, token: TOKEN, budgetS, keepPid: pid });
   const untouched = canSetup ? await setupMidCommand(app, pid, asWindow) : console.log('  SKIP  setup: no claude_agent_sdk in this Python');
 
   console.log('\n== stop ==');

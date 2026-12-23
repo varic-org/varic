@@ -1,45 +1,9 @@
 """The ops console's response DTOs — the cross-project view's wire shape.
 
-Split out of `api.py` at the 500-line ceiling. They are a clean seam: a leaf that
-imports nothing from this package, so `api.py` keeps its whole surface by importing
-them back and no caller has to know they moved.
+A leaf: it imports nothing from this package.
 """
 
 from ninja import Schema
-
-
-class RunOut(Schema):
-    id: int
-    project_id: int
-    project_name: str
-    client: str
-    status: str
-    intelligence_level: str
-    started_at: str | None = None
-    completed_at: str | None = None
-    created_at: str
-    job_count: int
-
-
-class RunJobSummaryOut(Schema):
-    id: int
-    status: str
-    ticket_id: str  # DevToolsTicket PK is a CharField (e.g. 'BUG-42'), never an int
-    claimed_at: str | None = None
-    completed_at: str | None = None
-    heartbeat_at: str | None = None
-    lease_expires_at: str | None = None
-    created_at: str
-
-
-class RunJobDetailOut(RunJobSummaryOut):
-    run_id: int | None = None
-    project_id: int
-    project_name: str
-    has_log: bool = False
-    log_uri: str = ''
-    log_size_bytes: int | None = None
-    log_stored_at: str | None = None
 
 
 class BoxOut(Schema):

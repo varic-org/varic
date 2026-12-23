@@ -14,16 +14,14 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from ninja.errors import HttpError
 
-from .. import api, local_box, runner_tokens
+from .. import api, local_box
 from ..harness import scope
 from ..models import (
-    RunnerToken,
     Workspace,
     WorkspaceDomain,
     WorkspaceMembership,
 )
 from ..schemas import (
-    RunnerTokenOut,
     WorkspaceCreate,
     WorkspaceOut,
     WorkspacePatch,
@@ -31,22 +29,6 @@ from ..schemas import (
 )
 
 router = api.router
-
-
-@router.get('/runner-token/', response=RunnerTokenOut)
-def get_runner_token(request, project_id: int):
-    project = api.get_owned_project_or_404(request, project_id)
-    rt, _ = RunnerToken.objects.get_or_create(project=project)
-    return RunnerTokenOut(token=rt.token)
-
-
-@router.post('/runner-token/rotate/', response=RunnerTokenOut)
-def rotate_runner_token(request, project_id: int):
-    """A new token for the project; every copy of the old one stops (`runner_tokens`)."""
-    project = api.get_owned_project_or_404(request, project_id)
-    RunnerToken.objects.get_or_create(project=project)
-    runner_tokens.rotate([project])
-    return RunnerTokenOut(token=RunnerToken.objects.get(project=project).token)
 
 
 # ── Workspaces ────────────────────────────────────────────────────────────────

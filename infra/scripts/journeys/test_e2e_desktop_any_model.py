@@ -4,18 +4,16 @@ either of its wires.
 
 One run per AI, all through the app's own routes, as a person goes:
 
-    a project with no AI chosen     -> the checklist asks for one; Run and Set up refuse by name
+    a project with no AI chosen     -> the checklist asks for one
     choose the AI (Settings → AI) -> the checklist asks for THAT vendor's key (or Test server)
     connect it                      -> the checklist is done
     Set up                          -> the app's box agent runs setup on that AI, verified
-    a ticket, Run                   -> the real runner runs it on that AI, `done`, a branch left
     turn the rulebook on            -> the box agent scans the folder on that AI, `ready`
 
 NO MODEL RUNS. `codex` and `pi` on PATH are `e2e_desktop_vendor_stub.py`; `pi`
 dials the journey's fake server (`fake_servers_harness.OverHttp`), the server the project
-connected and tested. The pre-map and a Gemini setup run on Varic's own HTTP loop on the
-project's key, so OpenAI and Google are fakes on loopback too. The scan is one turn of the
-project's own CLI.
+connected and tested. A Gemini setup runs on Varic's own HTTP loop on the project's key, so
+Google is a fake on loopback too. The scan is one turn of the project's own CLI.
 `claude` on PATH only writes down that it was started: nothing here may
 start it, and the project's stored Claude token is never what pays.
 
@@ -33,7 +31,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # siblings, by bare name
 
 import _desktop_stack as stack  # noqa: E402
-from _journey_case import BUDGET_S, TICKET, DesktopJourney  # noqa: E402
+from _journey_case import BUDGET_S, DesktopJourney  # noqa: E402
 from _platform import WIN, write_cli  # noqa: E402
 
 sys.path.insert(0, os.path.join(stack.REPO_ROOT, 'services'))
@@ -44,7 +42,6 @@ import e2e_kit  # noqa: E402
 from credentials_core.checks import fake_servers_harness as fsh  # noqa: E402
 
 VENDOR_STUB = os.path.join(stack.SCRIPTS, 'e2e_desktop_vendor_stub.py')
-NO_MODEL = 'No AI chosen for this project'
 KEYS = {'openai': 'sk-e2e-FAKE-openai-own', 'google': 'e2e-FAKE-gemini-own'}
 SERVED, SERVER_KEY = 'stub-model', 'tok-e2e-own-server'
 #: The words the stubbed CLIs (or, for pi, the fake server) answer a scan and a setup with.
@@ -62,18 +59,13 @@ NOTE_CLAUDE = (
 )
 
 
-PREMAP = 'CODEBASE MAP\n\nThe change belongs in calc.'
-
-
 def kind_of(said):
-    """Which read-only stage, or setup, a request to a vendor is -- '' for anything else."""
-    if 'pre-mapping the codebase' in said:
-        return 'premap'
+    """Whether a request to a vendor is a scan or a setup -- '' for anything else."""
     return 'scan' if '<<<RULEBOOK>>>' in said else 'setup' if 'setup-result' in said else ''
 
 
 def answer_for(kind):
-    return {'scan': f'<<<RULEBOOK>>>\n{RULEBOOK}\n<<<END>>>', 'setup': RUNBOOK}.get(kind, PREMAP)
+    return {'scan': f'<<<RULEBOOK>>>\n{RULEBOOK}\n<<<END>>>', 'setup': RUNBOOK}.get(kind, '')
 
 
 class OwnServer:
@@ -104,32 +96,9 @@ class OwnServer:
         return self.fake(request)
 
 
-class OpenAI:
-    """OpenAI's API for a ChatGPT project's pre-map and scan, which run on Varic's own loop
-    (not on codex): the answer each is waiting for, on the project's own key."""
-
-    def __init__(self):
-        self.asked = []  # (kind, key)
-
-    def __call__(self, request):
-        if request.method == 'POST' and request.url.path.endswith('/chat/completions'):
-            body = json.loads(request.content or b'{}')
-            kind = kind_of(json.dumps(body))
-            key = (request.headers.get('authorization') or '').removeprefix('Bearer ')
-            self.asked.append((kind, key))
-            text = answer_for(kind)
-            if body.get('stream'):
-                sse_body = ''.join(fsh._sse(text, [], True, body)).encode()
-                return fsh.httpx.Response(
-                    200, headers={'content-type': 'text/event-stream'}, content=sse_body
-                )
-            return fsh.httpx.Response(200, json=fsh._reply(text, [], True, body))
-        return fsh.httpx.Response(404, json={'error': {'message': 'not found'}})
-
-
 class Google:
-    """Google's API for a Gemini setup, pre-map and scan, which run on Varic's own loop (not on
-    pi): the answer each is waiting for, on the project's own key."""
+    """Google's API for a Gemini setup, which runs on Varic's own loop (not on pi): the
+    answer it is waiting for, on the project's own key."""
 
     def __init__(self):
         self.keys, self.asked = [], []
@@ -148,7 +117,7 @@ class Google:
         return fsh.httpx.Response(404, json={'error': {'message': 'not found'}})
 
 
-@unittest.skipIf(WIN, 'the runner and the box agent do not run on Windows')
+@unittest.skipIf(WIN, 'the box agent does not run on Windows')
 class TestE2EDesktopAnyModel(DesktopJourney):
     def setUp(self):
         super().setUp()
@@ -192,15 +161,8 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                 cell()
 
     def chatgpt(self):
-        openai = OpenAI()
-        with fsh.OverHttp(openai) as http:
-            self.S['clean']['VARIC_OPENAI_BASE_URL'] = http.url
-            try:
-                self.journey('openai', choose=lambda: self.choose_builtin('codex', 'openai'),
-                             cli='codex', asks='Connect OpenAI', title='OpenAI')  # fmt: skip
-            finally:
-                self.S['clean'].pop('VARIC_OPENAI_BASE_URL', None)
-        self.assertEqual({key for _, key in openai.asked}, {KEYS['openai']}, openai.asked)
+        self.journey('openai', choose=lambda: self.choose_builtin('codex', 'openai'),
+                     cli='codex', asks='Connect OpenAI', title='OpenAI')  # fmt: skip
 
     def gemini(self):
         google = Google()
@@ -221,19 +183,12 @@ class TestE2EDesktopAnyModel(DesktopJourney):
             self.journey('endpoint', choose=lambda: self.choose_server(http.url), cli='pi',
                          asks='Connect your server', title='Your server')  # fmt: skip
         self.assertEqual({k for k, _ in server.asked}, {'setup', 'scan'}, server.asked)
-        dialled = [n['dialled'] for n in self.notes('pi')]
-        asked = {p for _, p in server.asked}
-        self.assertTrue(dialled and all(d['url'].endswith(tuple(asked)) for d in dialled), dialled)
-        return asked
+        return {p for _, p in server.asked}
 
     # -- one person's way through ---------------------------------------------------------
     def journey(self, provider, *, choose, cli, asks, title):
         nothing = self.credentials_step()
         self.assertEqual(nothing['title'], 'Choose this project’s AI', nothing)
-        ticket = self.ok('POST', '/tickets/', {'type': 'feature', **TICKET})
-        status, refused = self.api('POST', f'/tickets/{ticket["id"]}/run/')
-        self.assertEqual(status, 409, refused)
-        self.assertIn(NO_MODEL, str(refused))
 
         connect = choose()
         before = self.credentials_step()
@@ -249,15 +204,6 @@ class TestE2EDesktopAnyModel(DesktopJourney):
             self.assertTrue(setups, f'setup never started {cli}{self.evidence()}')
             self.assertOwnKey(setups, provider)
 
-        terminal = self.run_to_terminal(ticket['id'])
-        self.assertEqual(terminal, 'done', f'{self.ticket_status(ticket["id"])}{self.evidence()}')
-        job = [b for b in self.branches() if b != 'main']
-        self.assertEqual(len(job), 1, job)
-        self.assertIn(f'{cli} stub commit', self.git('log', '--oneline', job[0]))
-        work = [n for n in self.notes(cli) if n['kind'] == 'work']
-        self.assertTrue(work, self.evidence())
-        self.assertOwnKey(work, provider)
-
         rulebook = self.scan()
         self.assertIn('Tests live beside the code', rulebook.get('system_md') or '', rulebook)
         # The scan is one turn of the project's own CLI, in the person's folder, on its key.
@@ -265,7 +211,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
         self.assertTrue(scans, f'the scan never started {cli}{self.evidence()}')
         self.assertEqual({os.path.realpath(n['cwd']) for n in scans},
                          {os.path.realpath(self.S['repo'])})  # fmt: skip
-        self.assertOwnKey(scans, provider, by_agent=True)
+        self.assertOwnKey(scans, provider)
         self.assertEqual(self.notes('claude'), [], 'claude was started for a project not on it')
 
     # -- the steps --------------------------------------------------------------------------
@@ -329,7 +275,9 @@ class TestE2EDesktopAnyModel(DesktopJourney):
             return rb if status == 200 and rb.get('scan_state') in ('ready', 'failed') else None
 
         rb = stack.poll(ready, BUDGET_S, self.agent.proc) or {}
-        self.assertEqual(rb.get('scan_state'), 'ready', f'{rb}{self.evidence()}')
+        self.assertEqual(
+            rb.get('scan_state'), 'ready', f'{rb}\n{self._agent_log()}{self.evidence()}'
+        )
         return rb
 
     # -- what is read back ----------------------------------------------------------------
@@ -346,20 +294,16 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                 out.append(json.load(f))
         return out
 
-    def assertOwnKey(self, notes, provider, by_agent=False):
-        """Every start held the project's own credential for this AI, and no Claude one. A start
-        by the agent engine gives pi a Gemini key as Google's own variable."""
+    def assertOwnKey(self, notes, provider):
+        """Every start held the project's own credential for this AI, and no Claude one."""
         for n in notes:
             cred = n['credential']
             if provider == 'openai':
                 self.assertEqual(
                     cred.get('auth.json') or cred.get('OPENAI_API_KEY'), KEYS['openai'], n
                 )
-            elif provider == 'google' and by_agent:
-                self.assertEqual(cred.get('GEMINI_API_KEY'), KEYS['google'], n)
             elif provider == 'google':
-                self.assertEqual(cred.get('VARIC_ENDPOINT_KEY'), KEYS['google'], n)
-                self.assertNotIn('GEMINI_API_KEY', cred, n)
+                self.assertEqual(cred.get('GEMINI_API_KEY'), KEYS['google'], n)
             else:
                 self.assertEqual(cred.get('VARIC_ENDPOINT_KEY'), SERVER_KEY, n)
             self.assertNotIn('ANTHROPIC_API_KEY', cred, n)

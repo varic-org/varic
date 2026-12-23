@@ -44,7 +44,7 @@ def anthropic_only_refusal(project, surface: str) -> str:
     which is not a refusal. That filter left with preview (2026-09-20) and nothing
     truncates today; the ceiling stays because every caller renders this sentence
     VERBATIM in a one-line surface — a 400 `detail` in the UI's error banner (chat,
-    consul, extract) or a `NodeFailure` message on the run panel's failed node
+    extract) or a `NodeFailure` message on the run panel's failed node
     (both workflow surfaces). `test_provider_gate_cloud` asserts it per surface.
     """
     pin = pin_for(project)

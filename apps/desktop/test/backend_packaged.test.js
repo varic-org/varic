@@ -129,7 +129,7 @@ const SERVICES = path.resolve(__dirname, '..', '..', '..', 'services');
 test('the bundle carries every package the desktop backend, its box agent and its runner import', () => {
   const bundled = entries().map((e) => e.to);
   for (const name of ['backend', 'host_agent', 'runner', 'proc_core', 'llm_core', 'credentials_core', 'resolver_core', 'setup_core',
-    'setup_engine', 'integrations', 'plans_core', 'lessons_core', 'knowledge_core', 'rulebook_core', 'frontend/dist']) {
+    'setup_engine', 'integrations', 'plans_core', 'knowledge_core', 'rulebook_core', 'frontend/dist']) {
     assert.ok(bundled.includes(`py/${name}`), `py/${name} is not in extraResources`);
   }
   assert.ok(bundled.includes('py-runtime'));

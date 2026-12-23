@@ -281,10 +281,7 @@ class CustomerApiCsrfTest(TestCase):
         none of the axios xsrf handling and must add the header by hand. Pinned
         here because forgetting it silently breaks chat while
         every backend test still passes."""
-        for path in (
-            '/api/devtools/chat/stream/',
-            '/api/devtools/chat/dev-consul/',
-        ):
+        for path in ('/api/devtools/chat/stream/',):
             with self.subTest(path=path):
                 resp = self.csrf_client.post(
                     f'{path}?project_id={self.project.id}',

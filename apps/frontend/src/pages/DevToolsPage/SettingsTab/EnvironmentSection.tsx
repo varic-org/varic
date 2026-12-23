@@ -121,14 +121,11 @@ function EnvironmentSection({
         Environment variables
       </Text>
       {isLocal ? (
-        /* A project on this computer: a ticket builds from
-           the folder's own env files (runner `_materialise_local_env_files`) and never reads
-           these; setup is what is handed them (`host_agent/setup_unit_local`). */
+        /* A project on this computer: setup is what is handed these
+           (`host_agent/setup_unit_local`). */
         <Text textStyle="bodySmall" color="fg.muted" mb="18px" lineHeight="1.5">
           The variables setup uses to get your app running on this computer — database URLs, API
-          keys, feature flags. Tickets don{'’'}t read them: they use the{' '}
-          <Code textStyle="codeSmall">.env</Code> files already in your project{'’'}s folder.
-          They{'’'}re stored encrypted on this computer and never shown again after you save, so
+          keys, feature flags. They{'’'}re stored encrypted on this computer and never shown again after you save, so
           keep your own copy.
         </Text>
       ) : (

@@ -11,7 +11,7 @@ import json
 
 from django.test import tag
 
-from ..models import DevToolsTicket, Project, ProjectCredential
+from ..models import Project, ProjectCredential
 from .test_runs_here import _Here
 
 
@@ -75,26 +75,3 @@ class AChatGptProjectOnThisComputer(_Here):
     def test_a_claude_project_created_the_same_way_still_is(self):
         Project.objects.all().delete()
         self.assertEqual(self.create(harness_id='claude')['model_access'], 'subscription')
-
-
-@tag('desktop')
-class TheLightTicketListTests(_Here):
-    def test_the_board_can_ask_for_tickets_without_their_markdown(self):
-        DevToolsTicket.objects.create(
-            id='S1-001',
-            agent='',
-            type='feature',
-            status='todo',
-            prerequisites=[],
-            what_to_do='do',
-            acceptance_criteria=[],
-            notes='',
-            owner=self.user,
-            project=self.project,
-        )
-        url = f'/api/devtools/tickets/?project_id={self.project.id}'
-        (full,) = self.client.get(url).json()
-        (light,) = self.client.get(url + '&light=true').json()
-        self.assertIn('## What to do', full['raw_markdown'])
-        self.assertEqual(light['raw_markdown'], '')
-        self.assertEqual({**full, 'raw_markdown': ''}, light)

@@ -1,10 +1,7 @@
-"""A running ticket can be stopped, and a deleted ticket takes its run with it.
+"""A ticket job that was asked to stop: what its runner is told, and how it is settled.
 
-A real run (2026-10-06): the card of a running ticket offered only Delete. Delete removed
-the ticket, the Run stayed `running`, and the model CLI went on working. Now Stop marks the
-job, the runner asks which of its jobs to stop and ends them, and the ticket ends blocked
-with "Stopped by you". Deleting a ticket (or its project) mid-run stops the run the same
-way, and a Run left with no job is settled, never left `running`.
+A job marked `cancel_requested` is one the runner asks about and ends; the ticket ends
+blocked with "Stopped by you". A Run left with no job is settled, never left `running`.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_ticket_stop
@@ -68,9 +65,13 @@ class _Case(TestCase):
         )
         return ticket, run, job
 
-    def stop(self, tid='T-1', project=None):
-        project = project or self.project
-        return self.client.post(f'/api/devtools/tickets/{tid}/stop/?project_id={project.id}')
+    def stop(self, tid='T-1'):
+        RunJob.objects.filter(ticket_id=tid, status=RunJob.Status.RUNNING).update(
+            cancel_requested=True
+        )
+
+    def rows(self):
+        return self.client.get('/api/devtools/runner/tickets/', **self.runner()).json()
 
     def ask(self, *job_ids):
         resp = self.client.get(ASK, {'jobs': ','.join(str(j) for j in job_ids)}, **self.runner())
@@ -83,19 +84,6 @@ class _Case(TestCase):
 
 
 class StopARunningTicket(_Case):
-    def test_stop_marks_the_job_and_the_ticket_says_it_is_stopping(self):
-        ticket, run, job = self.running()
-        resp = self.stop()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()['status'], 'in_progress')
-        self.assertTrue(resp.json()['stop_requested'])
-        self.reload(ticket, run, job)
-        self.assertTrue(job.cancel_requested)
-        # Nothing is settled until the runner says the CLI is gone.
-        self.assertEqual(
-            (ticket.status, job.status, run.status), ('in_progress', 'running', 'running')
-        )
-
     def test_the_runner_is_told_which_of_its_jobs_to_stop(self):
         _t1, run, stopped = self.running('T-1')
         _t2, _run, other = self.running('T-2', run=run)
@@ -103,12 +91,12 @@ class StopARunningTicket(_Case):
         self.stop('T-1')
         self.assertEqual(self.ask(stopped.id, other.id), [stopped.id])
 
-    def test_the_board_row_carries_the_stopping_state(self):
+    def test_the_ticket_row_carries_the_stopping_state(self):
         self.running()
-        rows = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()
+        rows = self.rows()
         self.assertFalse(rows[0]['stop_requested'])
         self.stop()
-        rows = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()
+        rows = self.rows()
         self.assertTrue(rows[0]['stop_requested'])
 
     def test_the_runners_report_ends_it_blocked_with_the_reason_and_runnable_again(self):
@@ -137,54 +125,11 @@ class StopARunningTicket(_Case):
         self.assertEqual((ticket.status, job.status, run.status), ('blocked', 'failed', 'failed'))
         self.assertEqual(ticket.last_run_note, '⚠ Stopped by you.')
         self.assertEqual((run.error_kind, run.error_message), ('stopped', 'Stopped by you.'))
-        row = self.client.get(f'/api/devtools/tickets/?project_id={self.project.id}').json()[0]
+        row = self.rows()[0]
         self.assertFalse(row['stop_requested'])
         # Reset, then run: the ordinary way back for a blocked ticket.
         self.assertTrue(DevToolsTicket.is_legal_transition('blocked', 'ready'))
         self.assertEqual(self.ask(job.id), [], 'a finished job is not asked to stop again')
-
-    def test_a_runner_that_never_said_it_can_stop_is_settled_here_at_once(self):
-        ticket, run, job = self.running(can_stop=False)
-        resp = self.stop()
-        self.assertEqual(resp.json()['status'], 'blocked')
-        self.reload(ticket, run, job)
-        self.assertEqual((job.status, job.error_kind, run.status), ('failed', 'stopped', 'failed'))
-        self.assertIn('Stopped by you', ticket.last_run_note)
-        self.assertIn('older runner', ticket.last_run_note)
-        # Its completion, whenever it comes, changes nothing.
-        late = self.client.post(
-            f'/api/devtools/runner/jobs/{job.id}/complete/',
-            {'status': 'done'},
-            content_type='application/json',
-            **self.runner(),
-        )
-        self.assertEqual(late.status_code, 200)
-        self.reload(ticket, job)
-        self.assertEqual((ticket.status, job.status), ('blocked', 'failed'))
-
-    def test_a_queued_ticket_goes_back_to_ready(self):
-        ticket = self.ticket(status='queued')
-        self.assertEqual(self.stop().json()['status'], 'ready')
-        ticket.refresh_from_db()
-        self.assertEqual(ticket.status, 'ready')
-
-    def test_a_ticket_marked_running_with_no_job_is_blocked_not_left(self):
-        ticket = self.ticket()
-        self.assertEqual(self.stop().json()['status'], 'blocked')
-        ticket.refresh_from_db()
-        self.assertEqual(ticket.last_run_note, STOPPED_NOTE)
-
-    def test_a_ticket_that_is_not_running_cannot_be_stopped(self):
-        for status in ('ready', 'done', 'blocked'):
-            self.ticket(f'T-{status}', status=status)
-            self.assertEqual(self.stop(f'T-{status}').status_code, 409, status)
-
-    def test_somebody_elses_ticket_is_not_found(self):
-        other = mkproject(owner=User.objects.create(username='other'), name='o')
-        _ticket, _run, job = self.running('X-1', project=other)
-        self.assertEqual(self.stop('X-1', other).status_code, 404)
-        job.refresh_from_db()
-        self.assertFalse(job.cancel_requested)
 
     def test_a_claim_records_whether_the_runner_can_stop(self):
         self.ticket('T-1', status='queued')
@@ -214,61 +159,6 @@ class TheRunnersQuestion(_Case):
         self.assertEqual(self.client.get(ASK, {'jobs': '1'}).status_code, 401)
         self.assertEqual(self.client.get(ASK, {'jobs': 'x,1'}, **self.runner()).status_code, 400)
         self.assertEqual(self.ask(), [])
-
-
-class DeleteMidRun(_Case):
-    def test_deleting_a_running_ticket_ends_its_run_and_stops_the_runner(self):
-        ticket, run, job = self.running()
-        resp = self.client.delete(
-            f'/api/devtools/tickets/{ticket.id}/?project_id={self.project.id}'
-        )
-        self.assertEqual(resp.status_code, 204)
-        self.assertFalse(DevToolsTicket.objects.filter(pk='T-1').exists())
-        run.refresh_from_db()
-        self.assertEqual((run.status, run.error_kind), ('failed', 'cancelled'))
-        self.assertEqual(run.error_message, 'Its ticket was deleted.')
-        self.assertIsNotNone(run.completed_at)
-        # The job row went with the ticket; "gone" is how the runner hears of it.
-        self.assertEqual(self.ask(job.id), [job.id])
-
-    def test_a_run_with_another_ticket_still_working_keeps_running(self):
-        ticket, run, _job = self.running('T-1')
-        _other, _run, other_job = self.running('T-2', run=run)
-        self.client.delete(f'/api/devtools/tickets/{ticket.id}/?project_id={self.project.id}')
-        self.reload(run, other_job)
-        self.assertEqual((run.status, other_job.status), ('running', 'running'))
-
-    def test_the_requeued_run_a_deleted_ticket_left_behind_is_settled_too(self):
-        """Quit mid-ticket, relaunch (the old run goes back to `queued` and a new one is
-        claimed), then delete: both runs lose their only job."""
-        ticket = self.ticket()
-        old = Run.objects.create(owner=self.user, project=self.project, status=Run.Status.QUEUED)
-        RunJob.objects.create(
-            run=old,
-            ticket=ticket,
-            owner=self.user,
-            project=self.project,
-            status=RunJob.Status.QUEUED,
-        )
-        new = Run.objects.create(owner=self.user, project=self.project, status=Run.Status.RUNNING)
-        RunJob.objects.create(
-            run=new,
-            ticket=ticket,
-            owner=self.user,
-            project=self.project,
-            status=RunJob.Status.RUNNING,
-        )
-        self.client.delete(f'/api/devtools/tickets/{ticket.id}/?project_id={self.project.id}')
-        self.reload(old, new)
-        self.assertEqual((old.status, new.status), ('failed', 'failed'))
-        self.assertEqual((old.error_kind, new.error_kind), ('cancelled', 'cancelled'))
-
-    def test_deleting_a_project_asks_its_running_jobs_to_stop(self):
-        _ticket, _run, job = self.running()
-        resp = self.client.delete(f'/api/devtools/projects/{self.project.id}/')
-        self.assertEqual(resp.status_code, 204)
-        job.refresh_from_db()
-        self.assertTrue(job.cancel_requested)
 
 
 class RunsNobodyOwns(_Case):
@@ -312,9 +202,7 @@ class RunsNobodyOwns(_Case):
 
 @tag('desktop')
 class TheCrewThatSaysItReviews(TestCase):
-    """ "Claude writes, Gemini reviews" reached Done with no Gemini call (2026-10-07): the
-    row pinned every reviewing persona to Claude, so its review model reviewed nothing. The
-    runner runs the bughunter review, on every ticket, on the persona's pin or else on the
+    """The runner runs the bughunter review, on every ticket, on the persona's pin or else on the
     review model (`runner/chainsteps.review_passes`)."""
 
     def _reviewer(self, row):

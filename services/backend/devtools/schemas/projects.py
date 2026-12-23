@@ -25,8 +25,6 @@ class ProjectOut(Schema):
     harness_name: str | None = None
     rulebook_enabled: bool
     setup_enabled: bool = True
-    reasoningbank_mode: str = 'shadow'
-    delivery_mode: str = 'pr'
     # Its WORKSPACE's naming, read-only here: a project inherits it and overrides nothing.
     # '' = the built-in default; see Workspace.branch_template.
     branch_template: str = ''
@@ -121,7 +119,6 @@ class ProjectPatch(Schema):
     harness_id: str | None = None
     rulebook_enabled: bool | None = None
     setup_enabled: bool | None = None
-    delivery_mode: str | None = None
     # None = not being updated; '' = explicit clear back to inference.
     provider_pin: str | None = None
     # '' = automatic (devtools/decide.py); None = not being updated.

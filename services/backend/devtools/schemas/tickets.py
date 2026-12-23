@@ -1,4 +1,4 @@
-"""A ticket's REST shape. Serves /tickets/*."""
+"""A ticket's REST shape, as the runner reads it (`/runner/tickets/`)."""
 
 from ninja import Schema
 
@@ -55,31 +55,3 @@ class TicketRow(Schema):
     # What `last_cost_usd` is: 'plan' (Claude subscription usage, not money) or 'spend'
     # (billed per use to a key) -- by the vendor that RAN, not the project's Claude setting.
     cost_basis: str = ''
-
-
-class NewTicketForm(Schema):
-    id: str | None = None
-    type: str
-    prerequisites: list[str]
-    what_to_do: str
-    acceptance_criteria: list[str]
-    notes: str
-    conversation_id: str | None = None
-    stream_id: int | None = (
-        None  # Streams: the manual board "+ New ticket" path stamps the active stream.
-    )
-
-
-class TicketStatusPatch(Schema):
-    current_status: str
-    new_status: str
-
-
-class TicketContentUpdate(Schema):
-    what_to_do: str
-    acceptance_criteria: list[str]
-    notes: str
-    prerequisites: list[str]
-    runner_branch: str = ''
-    status: str | None = None
-    type: str | None = None

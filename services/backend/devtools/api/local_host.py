@@ -16,12 +16,8 @@ workspace.
 
 Opened by the token the app started the server with (`auth.require_host_token`, the same
 gate as `local-session`), because the app asks before anybody is signed in and asks for
-EVERY local project at once, with the folder each runs in. It is not a secret kept from the
-signed-in session: `GET /runner-token/?project_id=` hands whoever can open a project its
-runner token, as it does on hosted, and a page in the app's window is that person. What the
-host token adds is the whole list in one unauthenticated-by-session call, not a stronger
-wall around any one token. Registered only where that token exists; on hosted there is no
-such path. Not a box route (`host.py`): nothing here is a `WorkerHost` credential.
+EVERY local project at once, with the folder each runs in. Registered only where that
+token exists; on hosted there is no such path. Not a box route (`host.py`): nothing here is a `WorkerHost` credential.
 """
 
 from django.conf import settings
