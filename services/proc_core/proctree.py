@@ -1,24 +1,23 @@
-"""What the runner started ends when the runner ends.
+"""What a process started ends when that process ends.
 
-The runner used to die on SIGTERM with nothing said to its children: the model CLI of a ticket
-in flight (and whatever that had started) was reparented to init and went on editing the
-user's folder after the app had quit (QA, 2026-10-05).
+Used by the desktop backend and the box agent, so a model CLI they started does not outlive
+them and go on editing a folder after the app has quit.
 
 ONE mechanism for every child, however it was spawned (`subprocess.run`, `Popen`, its own
-session or not): at the end -- SIGTERM, SIGINT, SIGHUP, or an ordinary exit -- the runner lists
-its descendants and hands the list to a reaper process, then ends exactly as it did before
-(by the same signal, at once). The reaper waits for the runner to be gone, sends SIGTERM,
-and SIGKILLs what is left after `GRACE_S`.
+session or not): at the end -- SIGTERM, SIGINT, SIGHUP, or an ordinary exit -- the process lists
+its descendants and hands the list to a reaper process, then ends by the same signal, at once.
+The reaper waits for the parent to be gone, sends SIGTERM, and SIGKILLs what is left after
+`GRACE_S`.
 
-WHY A SEPARATE PROCESS, NOT A LOOP IN THE HANDLER. Cells run on worker threads. A handler that
-killed the children and then waited would leave those threads running through the grace, and
-they would report the ticket of a killed CLI as failed. A stop must leave the job as it always
-has: unreported, for the lease to return. So the runner is dead before any child is signalled.
+WHY A SEPARATE PROCESS, NOT A LOOP IN THE HANDLER. Work runs on threads. A handler that killed
+the children and then waited would leave those threads running through the grace, and they
+would report the work of a killed CLI as failed. So the parent is dead before any child is
+signalled.
 
-SIGKILL of the runner runs none of this. Nothing in-process can; see docs/RUNNER_SETUP.md.
+SIGKILL of the parent runs none of this. Nothing in-process can.
 
 None of it runs on Windows either (`install`): there is no signal to handle and no process
-group there. What ends the runner ends its whole tree instead (`taskkill /T`, from
+group there. What ends the parent ends its whole tree instead (`taskkill /T`, from
 `proc_core/tether.py` and the desktop supervisor).
 """
 

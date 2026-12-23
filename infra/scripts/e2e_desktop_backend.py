@@ -2,9 +2,7 @@
 """The backend's DESKTOP profile, end to end: a rulebook learned from the folder as it is
 on a stored subscription token, chat, setup and workflow steps, then a clean quit.
 
-`e2e_local.py` drives the orchestrator the desktop app runs today. This drives what replaces
-it -- the Django backend itself under `config.settings_desktop`, started the way the app
-will start it:
+The Django backend under `config.settings_desktop`, started the way the app starts it:
 
     python -m proc_core.tether gunicorn -c config/gunicorn_desktop.py config.wsgi
                                               (SQLite file, no Postgres/Redis/celery)

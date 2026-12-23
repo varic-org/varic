@@ -25,6 +25,7 @@ body:
       label: Which plane would this touch
       options:
         - Backend (Django API / celery; also the desktop app's local server — services/backend)
+        - Agents and boxes (services/agents_core, services/host_agent — workstream agents, setup, the cage)
         - Desktop app (Electron shell — apps/desktop)
         - Frontend (browser UI / DevTools — apps/frontend)
         - Chrome extension (apps/extension)

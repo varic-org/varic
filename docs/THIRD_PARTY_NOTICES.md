@@ -21,13 +21,10 @@ in the same change.
 | `services/llm_core/harnesses/codex/env.py` (`CODEX_ENV_PASSTHROUGH`, `prepare_codex_home`, `_NON_RETRYABLE`) | `src/harness/codex-harness.ts` | The env allowlist, the `auth.json` apikey recipe (0600), and the non-retryable failure regex seed |
 
 Interface **ports** (source comments in-module, no entry owed, listed for completeness):
-`services/runner/runtime/__init__.py` (harness.ts profile/registry shape),
-`services/runner/model_catalog_gen.py` via `infra/scripts/gen_model_catalog.py`
-(pi-models.ts `modelSupportedByHarness`/auxiliary-model shapes),
-`services/llm_core/runtime/tape.py` (the tape record/shadow/serve rollout idea),
+`infra/scripts/gen_model_catalog.py` and the two catalog copies it generates,
 `services/backend/devtools/model_catalog_gen.py` and `services/llm_core/catalog/model_catalog_gen.py`
-(byte-identical copies of the runner's generated
-catalog, the same pi-models.ts shapes).
+(pi-models.ts `modelSupportedByHarness`/auxiliary-model shapes),
+`services/llm_core/runtime/tape.py` (the tape record/shadow/serve rollout idea).
 
 ## Trademarks — vendor marks in the UI
 

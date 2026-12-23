@@ -75,7 +75,7 @@ Nothing here is optional for a code change; a PR that skipped it gets one reply 
 npm run check                       # eslint + tsc + palettes
 ruff check . && ruff format .       # python
 infra/scripts/test_gate.py          # every unit test (~15m; needs Postgres for the Django apps)
-infra/scripts/test_gate.py --suite runner    # one suite while iterating
+infra/scripts/test_gate.py --suite llm_core  # one suite while iterating
 infra/scripts/preflight-docker.sh   # the real-stack gate, pinned — REQUIRED for anything under apps/ or services/
 infra/scripts/preflight.sh          # the same gate on YOUR python/node/chromium (see below)
 ```
@@ -104,7 +104,7 @@ recent; if you find a doc telling you to wire a module into `preflight.sh`, that
 stale for unit tests. Golden journeys still go in `preflight.sh`, because a booted stack
 cannot be discovered.
 
-Where the file goes: a `tests/` package beside the code it tests — `services/runner/tests/`,
+Where the file goes: a `tests/` package beside the code it tests — `services/agents_core/tests/`,
 `services/llm_core/**/tests/`, `services/backend/<app>/tests/`, `infra/scripts/tests/`.
 Browser journeys live in `infra/scripts/journeys/` and are named in `preflight.sh`.
 
@@ -126,12 +126,12 @@ Capture the shape first, split, then prove nothing changed:
 
 ```bash
 # BEFORE you touch it
-infra/scripts/refactor_guard.py capture --out /tmp/sig.json services/runner/main.py
+infra/scripts/refactor_guard.py capture --out /tmp/sig.json services/agents_core/harnesses.py
 
 # ... split the file ...
 
 # AFTER — point it at every file the code could have landed in
-infra/scripts/refactor_guard.py verify --sig /tmp/sig.json services/runner/ \
+infra/scripts/refactor_guard.py verify --sig /tmp/sig.json services/agents_core/ \
     --scope services infra
 ```
 
@@ -222,8 +222,7 @@ cannot form a cycle. Precedents: `WorkflowsTab/` (2,218 → 51), `SettingsTab/` 
 ## 4. Branches, commits, PRs
 
 - **Branches:** `feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `bless/`, `release/` + a
-  kebab-case slug. (`feat/<slug>-j<jobid>` is the *runner's* naming for branches it
-  generates — not yours.)
+  kebab-case slug.
 - **Commits:** conventional-commit style, `type(scope): imperative subject`. Keep the
   subject under ~72 chars. Body only when it earns its place — explain *why*, since the
   diff already shows *what*.

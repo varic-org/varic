@@ -1,12 +1,12 @@
 # varic Desktop
 
-Electron shell around the app's own backend. It starts three kinds of child process on
+Electron shell around the app's own backend. It starts two kinds of child process on
 `127.0.0.1` and shows the web UI the backend serves:
 
 - the **server** — `services/backend` on its desktop profile (`config.settings_desktop`:
   one SQLite file, no Docker, no Redis);
-- one **runner** per project on this computer (`services/runner`);
-- the **box agent** that runs setup for those projects (`services/host_agent`).
+- one **box agent** per personal workspace (`services/host_agent`), which runs setup,
+  rulebook scans and agent turns for the projects on this computer.
 
 One window, one project list. The page lists the hosted server's projects beside the ones
 on this computer, and opening one shows the hosted server's own web UI in a view laid over
@@ -24,9 +24,9 @@ apps/desktop/
   preload.js       contextBridge → window.varic (the only renderer surface).
   lib/             PURE logic (no Electron) — unit-tested under node --test:
     backend/       the backend: start (django.js), where it comes from (launch.js), its
-                   migration, sign-in, install secret, and the runners + box agent
+                   migration, sign-in, install secret, and the box agents
     supervisor.js  Child + Supervisor: start/stop, log capture, graceful shutdown
-    spawnargs.js   the runner's spawn spec, and every child's PATH
+    spawnargs.js   every child's PATH
     cloudview.js   the hosted server's UI in a locked-down view over the window
     ota.js, shell-update.js, updates.js   the two signed update channels (OTA.md)
     devdata.js     which data dir this run uses
@@ -56,7 +56,6 @@ shows on the next launch.
 | Variable | What it does |
 | --- | --- |
 | `VARIC_BACKEND_PYTHON` | The Python the server runs on (set by `dev.sh`). A packaged app ignores it and uses its own. |
-| `VARIC_PYTHON` | Another Python for the runners. Defaults to the one above. |
 | `VARIC_DEV_DATA_SUFFIX` | The data dir is `<userData><suffix>-backend`; default suffix `-dev`. A worktree sets its own so two apps can run at once. |
 | `VARIC_ENV` | Which hosted server the app signs in to and cloud projects come from (`local`, or a lane from `apps/desktop/.env`). Default `local`. |
 | `VARIC_USE_SYSTEM_CLIS=1` | Use the `claude`/`codex`/`pi` on `PATH` instead of the staged pins. |
@@ -70,7 +69,7 @@ npm test                                   # node --test test/*.test.js — head
 VARIC_BACKEND_PYTHON=/path/to/venv/bin/python node scripts/smoke_backend.js
 ```
 
-The smoke drives the real adapter, Supervisor, backend, box agent and runner end to end
+The smoke drives the real adapter, Supervisor, backend and box agent end to end
 without Electron, in a throwaway home (see the header of the file).
 
 ## Build

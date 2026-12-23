@@ -35,8 +35,7 @@ docs/feedback-logs/
 # licence without their notices — but the CLI still writes this path if anyone runs it.
 .agents/
 
-# Generated domain/vertical agent definitions — written by `export_agents` before each
-# /run-tickets run. The DB (DevToolsAgent.body) is the source of truth; these .md files are
+# Generated domain/vertical agent definitions — written by `export_agents`. The DB (DevToolsAgent.body) is the source of truth; these .md files are
 # disposable projections and must never be committed (esp. into a customer's repo). Persona
 # files (.claude/agents/architect.md etc.) are NOT matched and stay tracked.
 .claude/agents/domain-*.md
@@ -72,7 +71,6 @@ services/backend/.claude/
 services/backend/frontend/
 services/backend/integrations/
 services/backend/knowledge_core/
-services/backend/lessons_core/
 services/backend/llm_core/
 services/backend/plans_core/
 services/backend/resolver_core/

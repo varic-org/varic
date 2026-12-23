@@ -1,6 +1,6 @@
 # varic
 
-varic is the shared AI workspace for your whole team: it answers from your code and data, makes changes as pull requests and runs agents for routine work, on hardware you control. You create agents for your organization's processes, chat with it about a connected codebase, chain steps into workflows, and queue tickets that a runner turns into pull requests. Any git repository can be registered as a Project; the runner clones it, reads its `CODEBASE_RULEBOOK.md`, and executes tickets against it autonomously.
+varic is the shared AI workspace for your whole team: it answers from your code and data, makes changes as pull requests and runs agents for routine work, on hardware you control. You create agents for your organization's processes, chat with it about a connected codebase, work on changes in workstreams that end as pull requests, and chain steps into workflows. Any git repository can be registered as a Project; Varic scans it into the project's rulebook (starting from its `CODEBASE_RULEBOOK.md`, if it has one).
 
 In development since 2025, open source since 2026: the history here starts at the open-source
 release, not at the first line of code.
@@ -22,7 +22,7 @@ release, not at the first line of code.
 
 Three parts, and you only need the ones you are working on: the **web stack** (the browser app
 and the server that cloud projects live on), the **desktop app** (which runs its own backend, no
-Docker), and a **runner** (which executes a cloud project's tickets).
+Docker), and a **local box** (where a cloud project's setup, agents and rulebook scans run).
 
 ### First-time setup
 
@@ -51,6 +51,7 @@ docker compose exec backend python manage.py createsuperuser
 ```bash
 docker compose up -d                          # the web stack
 bash apps/desktop/dev.sh                      # the desktop app — NOT `npm run dev`; starts the stack if it is down
+bash infra/scripts/local_box.sh --check       # a local box for cloud projects: says what is missing, starts nothing
 docker compose stop                           # when you are done (`start` brings it back)
 ```
 
@@ -61,8 +62,8 @@ docker compose stop                           # when you are done (`start` bring
 Two things that catch everyone: run `apps/desktop/dev.sh`, not a reconstructed command (it makes
 the backend's Python venv, rebuilds the web UI when stale and stages the pinned agent CLIs); and
 the desktop app starts **its own** backend on one SQLite file, then signs in to the compose stack,
-which is where its cloud projects live. A cloud project runs nothing until a runner polls it —
-that is what `local_runner.sh` is for. The rest — the ops console, what `dev.sh` does and why,
+which is where its cloud projects live. A cloud project runs nothing until a box is enrolled —
+that is what `local_box.sh` is for. The rest — the ops console, what `dev.sh` does and why,
 lanes, two checkouts side by side — is in [docs/LOCAL_DEV.md](docs/LOCAL_DEV.md).
 
 ### Host ports

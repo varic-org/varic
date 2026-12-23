@@ -1,6 +1,6 @@
 ---
 status: live
-summary: The local development loop past the README's one screen — the ops console and runner in detail, what apps/desktop/dev.sh does and why, which hosted server a build talks to (lanes), running two checkouts side by side, and every configuration value a deployment sets.
+summary: The local development loop past the README's one screen — the ops console in detail, what apps/desktop/dev.sh does and why, which hosted server a build talks to (lanes), running two checkouts side by side, and every configuration value a deployment sets.
 ---
 
 # Local development, in detail
@@ -32,39 +32,22 @@ keeps `always` — a server should recover unconditionally.)
 > it without sudo. Worth knowing because `docker info` then fails in a way that reads exactly like a
 > daemon that is down.
 
-**The ops console** (the fleet view — runners, runs, job logs; `control.<your domain>` on a server):
+**The ops console** (the fleet view — boxes and their work; `control.<your domain>` on a server):
 
 ```bash
 npm run dev -w apps/control-panel      # http://localhost:5273
 ```
 
 It is staff-only, so sign in with an account that has `is_staff`. If every panel reads as empty or
-errors, check `/ops/runners` through **:5273** rather than the page: `401` is Django refusing an
+errors, check `/ops/boxes` through **:5273** rather than the page: `401` is Django refusing an
 unauthenticated call and means the proxy works; a `200` full of HTML means it does not.
 
-## 2. A runner
-
-```bash
-bash infra/scripts/local_runner.sh --check    # what is missing; starts nothing
-bash infra/scripts/local_runner.sh            # mint a token for the stack's newest project, run it
-```
-
-A **cloud** project created in the desktop app is created, credentialed and visible — and nothing
-executes it until a runner polls. On a server its tickets run on its workspace's box, and no box
-is pointed at your machine, so no job is ever claimed. This script closes that gap locally. It
-never invents a credential: it uses what the project already has and asks for
-`VARIC_LOCAL_GITHUB_TOKEN` / `VARIC_LOCAL_ANTHROPIC_KEY` only for what is genuinely absent.
-
-A process rather than a compose service, on purpose: a server runs the runner as a systemd unit
-on a host, and `services/runner` must not import the other services. **Local** projects need none
-of this — the desktop app supervises their runner itself.
-
-## 3. The desktop app
+## 2. The desktop app
 
 `bash apps/desktop/dev.sh` is **the** command — not `npm run dev`, not `electron .`. `dev.sh`
 creates/validates the backend's Python venv (`~/.varic-backend-venv`, or `$VARIC_BACKEND_VENV`;
 Python 3.12+, `services/backend/requirements-desktop.txt`), exports `VARIC_BACKEND_PYTHON` (the
-Electron shell starts the backend with it) and `VARIC_PYTHON` (the runners), rebuilds
+Electron shell starts the backend with it), rebuilds
 `apps/frontend/dist` whenever it is missing **or stale** — any tracked source newer than the bundle —
 and stages the pinned `claude`/`codex` CLIs into `apps/desktop/build/claude-cli/bin` and `pi` into
 `apps/desktop/build/pi-cli`. Skipping it opens a window that then fails in a way that looks
@@ -113,7 +96,7 @@ a backend into a `.dmg`, and it sets the release lane for that purpose. Sourcing
 that choice into dev runs, so a machine set up to cut releases could not run dev at all. The lane is
 now yours: nothing set means `local`, and `VARIC_ENV=<lane> bash apps/desktop/dev.sh` opts out.
 
-## 4. Which hosted server a build talks to
+## 3. Which hosted server a build talks to
 
 One symbol picks a whole row — see [`apps/desktop/lib/environments.js`](../apps/desktop/lib/environments.js).
 Each lane fixes the API host *and* the OTA feed together, so a build cannot talk to one environment
@@ -134,7 +117,7 @@ In dev, `VARIC_ENV` chooses the lane. A **packaged** build bakes its lane at bui
 ambient state, and a Finder launch has a stripped env anyway. Packaging with `VARIC_ENV` unset,
 unknown, or `local` fails the build rather than guessing.
 
-## 5. Running two checkouts at once
+## 4. Running two checkouts at once
 
 Each checkout is already its own compose project — the project name is the directory basename — so
 a second clone or a git worktree gets its own containers and **its own volumes**, and a migration
@@ -143,7 +126,7 @@ claim a set, give the second checkout its own `.env` with every `VARIC_*_PORT` m
 (offset 10 is Postgres 5444, backend 8011, browser app 5184 — the README's table is offset 0),
 rewrite `CORS_ALLOWED_ORIGINS`/`CSRF_TRUSTED_ORIGINS` to match (leave them and the browser blocks
 the login POST, which reads as a CSRF bug rather than a port bug), and give its desktop app its own
-profile with `VARIC_DEV_DATA_SUFFIX` and its own runner scratch paths with `VARIC_TAG`.
+profile with `VARIC_DEV_DATA_SUFFIX`.
 
 Two things to expect: a second checkout's **database is empty**, so sign up again in that stack;
 and a fresh worktree has **no `.env`** until you make one, because `.env` is gitignored and
@@ -168,7 +151,7 @@ VARIC_DATA_DIR / VARIC_NGINX_EXTRAS                    (empty on a self-host)
 VARIC_WEB_OPERATOR                                     (1 = web app works without the desktop app)
 VARIC_SIGNUP                                           (invite | open)
 PUBLIC_APP_URL                                         (your public origin)
-VARIC_BOX_EXECUTION                                    (1 = boxes run tickets)
+VARIC_BOX_EXECUTION                                    (1 = a workspace's work runs on its boxes)
 POSTGRES_DB / POSTGRES_USER / POSTGRES_PASSWORD
 DJANGO_SECRET_KEY / DJANGO_ALLOWED_HOSTS
 CREDENTIAL_ENCRYPTION_KEY                              (decrypts every stored credential)

@@ -91,7 +91,7 @@ the checklist's *Connect a server* command and run it on the box VM:
 curl -fsSL https://varic.example.com/box/install.sh | sudo sh -s -- --token vbx_...
 ```
 
-**6. File a ticket** → setup runs on the box, then the agent opens a pull request.
+**6. Start a workstream** → setup runs on the box, then the agent makes the change and opens a pull request.
 
 ### What is where
 
@@ -228,7 +228,7 @@ Setup writes these from `.env.prod.example`; change them by editing `.env.prod`,
 | `VARIC_TRIAL` | empty | `1` = trial mode: plain HTTP on the IP in `VARIC_DOMAIN`, not secure (`setup --trial`; `set-domain` clears it). |
 | `VARIC_SIGNUP` | `invite` | `invite`: signup only through an invite from a server admin, or for a workspace a server admin created. `open`: anyone. |
 | `VARIC_WEB_OPERATOR` | `1` | The web app works without the desktop app. Read when nginx starts: after a change, `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d nginx` (no rebuild). |
-| `VARIC_BOX_EXECUTION` | `1` | Boxes run tickets and scans, not only setup. |
+| `VARIC_BOX_EXECUTION` | `1` | A workspace's work runs on its boxes, not only setup. |
 | `VARIC_DATA_DIR` | empty | Desktop updates, site roots, extras; empty = `.varic-data/` inside the clone. |
 | `VARIC_NGINX_EXTRAS` | empty | A directory of extra nginx server blocks. Leave empty. |
 | `RESEND_API_KEY`, `DEFAULT_FROM_EMAIL` | empty | Optional email via Resend; set both or neither. |
@@ -272,9 +272,9 @@ nginx's 80/443. Two doors are closed:
 - **Every other container** (setup cages, the agent relay, sandboxes, anything else docker runs
   there): `DOCKER-USER` drops what they send to the server's network, except a connection to the
   published 80/443 and replies.
-- **The box's users on the host** (`varic-host`, `varic-runner`): an agent with the sandbox off
-  and every ticket run on the host itself. `OUTPUT` drops the same, by uid. Without this, a ticket
-  could open `172.x.x.x:5432` directly.
+- **The box's user on the host** (`varic-host`): an agent with the sandbox off runs on the host
+  itself. `OUTPUT` drops the same, by uid. Without this, an agent could open `172.x.x.x:5432`
+  directly.
 
 The internet stays open. `varic-box-isolation.service` puts the rules back after a reboot or a
 docker restart; `varic update` refreshes them (a re-created network has a new subnet). A box
@@ -364,7 +364,7 @@ only prints those commands (for debugging a failed update in place).
 It ends with a line like:
 
 ```
-box protocol 2 → 3, runner CONTRACT_VERSION 3 → 3 (a1b2c3d → e4f5a6b)
+box protocol 2 → 3 (a1b2c3d → e4f5a6b)
 !! contract changed: reinstall every box ...
 ```
 
