@@ -31,7 +31,7 @@ import type { PanelSession } from './sessions'
  * sessions being written over another's.
  */
 
-/** Live enough to be worth asking about; matched to the workflow builder's own 5s cadence. */
+/** Live enough to be worth asking about. */
 const POLL_MS = 5000
 
 export interface SessionsController {

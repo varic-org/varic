@@ -23,7 +23,6 @@ import { useCanvasPalette, edgeBranch } from './workflowCanvas'
 import { loopBands } from './workflowGeometry'
 import { declaredInputs } from './workflowRunInputs'
 import { isLiveStatus } from './workflowFormat'
-import { defDisplayName, isPointerDef } from './workflowPointer'
 import { runCost, repeatTargetsFor, linkProblems, upstreamRefsFor } from './workflowShapes'
 import type { AddCtxVal, AddFn, InsertFn } from './context'
 import { duplicateNode, flowFromDef, buildTemplate, toWfNode, useOnConnect } from './builderGraph'
@@ -35,13 +34,8 @@ import { useProjectRepo } from './useProjectRepo'
 
 const NO_SKILLS: Skill[] = []
 
-function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, initialRunId, readOnly = false, onDefsRefresh, onExit }: { projectId: number; isLocal: boolean; def?: WorkflowDef; allDefs?: WorkflowDef[]; initialView?: 'build' | 'runs'; initialRunId?: number; readOnly?: boolean; onDefsRefresh: () => void; onExit: () => void }) {
+function WorkflowBuilder({ projectId, isLocal, def, initialView, initialRunId, onDefsRefresh, onExit }: { projectId: number; isLocal: boolean; def?: WorkflowDef; initialView?: 'build' | 'runs'; initialRunId?: number; onDefsRefresh: () => void; onExit: () => void }) {
   const cp = useCanvasPalette()
-  // Pointer-ness drives the WORDS (display name, "Waiting for runner"); `readOnly`
-  // drives the CHROME (hidden Save/Activate/Run, read-only inspector). They coincide
-  // today, but each reads from its own source so neither borrows the other's meaning.
-  const pointer = def !== undefined && isPointerDef(def)
-  const displayName = def !== undefined ? defDisplayName(def) : 'Untitled workflow'
   const initial = useMemo(() => def ? flowFromDef(def) : buildTemplate('blank'), [def])
   const [nodes, setNodes, onNodesChange] = useNodesState<StageNodeT>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges)
@@ -80,7 +74,10 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
   }, [initialRunId, openRun])
   // poll a live run's detail every 5s while its panel is open; on the flip to terminal, sync the listing once
   const activeRunId = activeRun?.id
-  const activeRunLive = activeRun != null && isLiveStatus(activeRun.status)
+  // A stopped run's step in flight settles a moment after the run does, so the run is
+  // followed until no step still reads running.
+  const activeRunLive = activeRun != null
+    && (isLiveStatus(activeRun.status) || activeRun.node_runs.some(nr => nr.status === 'running'))
   useEffect(() => {
     if (activeRunId == null || !activeRunLive) return
     const t = setInterval(() => {
@@ -171,35 +168,10 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
     }).catch(() => {})
   }, [projectId])
 
-  const { addStep, applyPatch, closePal, del, loadTemplate, tidy, stampDefault } = graphEdits({
+  const { addStep, applyPatch, closePal, del, loadTemplate, tidy } = graphEdits({
     nodes, edges, setNodes, setEdges, setSelId, setTmpl, setPal, pendingEdge,
     setPendingEdge, pendingFrom, setPendingFrom, models, agentPrefill,
-    // WHAT HAPPENED, in the one place a copy can be checked. Five steps arriving silently
-    // is the same event as five steps arriving wrong: the counts are how a reader learns
-    // that the trigger was dropped, that the ids were prefixed, and — the one that matters
-    // — that no link was left unresolved.
-    onStamped: r => setNotice(
-      `Copied ${r.copied} step${r.copied === 1 ? '' : 's'} from ${r.stamp.split('@')[0]}`
-      + ` · dropped its trigger “${r.droppedTrigger}”`
-      + ` · ids prefixed ${r.prefix}`
-      + ` · ${r.bindings + r.triggerBindings} link${r.bindings + r.triggerBindings === 1 ? '' : 's'} rewritten`
-      + (r.unresolved.length
-        ? ` · ${r.unresolved.length} link${r.unresolved.length === 1 ? '' : 's'} could not be remapped and will show as unresolved`
-        : ' · none left unresolved'),
-    ),
   })
-  // The defaults whose steps can be copied in — never this workflow itself, which would
-  // offer somebody the chance to stamp a graph into itself.
-  const stampSources = useMemo(
-    () => allDefs
-      .filter(d => d.kind === 'default' && d.id !== def?.id && (d.nodes || []).length > 1)
-      .map(d => ({ id: d.id, name: d.name, steps: (d.nodes || []).length })),
-    [allDefs, def?.id],
-  )
-  const onStamp = (id: number) => {
-    const found = allDefs.find(d => d.id === id)
-    if (found) stampDefault(found)
-  }
   const onConnect = useOnConnect(setEdges)
   // A step may fan out to many steps and fan in from many, so the only connections
   // worth refusing are the two that mean nothing: a step wired to itself, and the
@@ -255,7 +227,6 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
   // unless you're typing in a field. A ref keeps del() fresh without re-binding.
   const delRef = useRef(del); delRef.current = del
   useEffect(() => {
-    if (readOnly) return // a view-only canvas has nothing to delete
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       const el = document.activeElement as HTMLElement | null
@@ -266,7 +237,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selId, selEdgeId, setEdges, readOnly])
+  }, [selId, selEdgeId, setEdges])
   // A parallel copy: same step, same inputs, same outputs — which is exactly what a
   // fourth review lens is. Placed directly under the original, nudged clear like any
   // other add, so duplicating never re-arranges the graph either (R164).
@@ -276,8 +247,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
     hasOut: (id: string, handle?: string) => edges.some(e => e.source === id && (handle ? edgeBranch(e) === handle : true)),
     dup: duplicate,
     del,
-    readOnly,
-  }), [addFromNode, edges, nodes, readOnly])   // duplicate/del close over the same nodes+edges
+  }), [addFromNode, edges, nodes])   // duplicate/del close over the same nodes+edges
 
   // "▶ Run" asks for the PR number first (anchored popover) whenever the run needs
   // one. The rule itself lives in workflowNeedsPr — shared with the listing row's
@@ -293,7 +263,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
   const { approveRun, persist, runNow, stopRun } = builderActions({
     projectId, name, nodes, edges, activeRun, setActiveRun, setRunning, setStopping,
     setSaving, setNotice, setSelId, setSelEdgeId, setBuilderView, defIdRef, activeRef,
-    refreshActiveRun, closeRunPop, onExit, onDefsRefresh,
+    refreshActiveRun, openRun, closeRunPop, onExit, onDefsRefresh,
   })
   const onRunClick = (e: ReactMouseEvent) => {
     if (!asksPrOnRun) { runNow(); return }
@@ -320,7 +290,6 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
   }
 
   return renderBuilder({
-    readOnly, pointer, displayName,
     cp, projectId, isLocal, onExit, onDefsRefresh, nodes, edges, displayNodes,
     displayEdges, onNodesChange, onEdgesChange, onConnect, onConnectEnd,
     isValidConnection, droppedOnPane, name, setName, tmpl, loadTemplate, openPalette,
@@ -329,7 +298,7 @@ function WorkflowBuilder({ projectId, isLocal, def, allDefs = [], initialView, i
     addCtxVal, insertOnEdge, runStatus, selId, setSelId, setSelEdgeId, selStep, skills,
     connections, connectionsStatus, projectRepo, upstreamRefs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders,
     connectProvider, agentPrefill, applyPatch, del, pal, palQ, setPalQ, closePal,
-    addStep, stampSources, onStamp, liveIntegrations, runPop, runInputs, trigNode, runNow, closeRunPop,
+    addStep, liveIntegrations, runPop, runInputs, trigNode, runNow, closeRunPop,
     skillsModal, setSkillsModal, loadSkills, runRefreshing, refreshActiveRun, approveRun,
     stopping, stopRun, dockNodeId, selectDockNode, editStep, closeRun,
   })

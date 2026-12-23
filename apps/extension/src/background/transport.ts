@@ -225,11 +225,9 @@ export async function fetchBuildStatus(
     status?: string
     failure_reason?: string
     project_id?: number
-    run_id?: number
     agent_id?: number
     turn_id?: number
     changed?: number
-    asked?: number
     skipped?: number
     pr_url?: string
     marks?: unknown
@@ -239,8 +237,8 @@ export async function fetchBuildStatus(
   if (body.status !== _lastPolled[buildId]) {
     _lastPolled[buildId] = body.status
     trace('09', 'panel.poll', {
-      build: buildId, status: body.status, run: body.run_id,
-      changed: body.changed, asked: body.asked, pr: body.pr_url,
+      build: buildId, status: body.status, turn: body.turn_id,
+      changed: body.changed, pr: body.pr_url,
       reason: body.failure_reason,
     })
   }
@@ -269,16 +267,13 @@ export async function fetchBuildStatus(
     build_id: buildId,
     status: typeof body.status === 'string' ? body.status : '',
     failure_reason: typeof body.failure_reason === 'string' ? body.failure_reason : '',
-    // FORWARDED ONLY WHEN REAL. A backend that predates §3.2(b) sends neither, and a link
-    // built from `undefined` would land on a Workflows tab for project NaN. The same rule
+    // FORWARDED ONLY WHEN REAL: a link is never built from `undefined`. The same rule
     // covers the tallies: a missing count is "not known", never zero — and zero changes is
     // a claim the panel puts in front of a designer.
     ...(typeof body.project_id === 'number' ? { project_id: body.project_id } : {}),
-    ...(typeof body.run_id === 'number' ? { run_id: body.run_id } : {}),
     ...(typeof body.agent_id === 'number' ? { agent_id: body.agent_id } : {}),
     ...(typeof body.turn_id === 'number' ? { turn_id: body.turn_id } : {}),
     ...(num(body.changed) ? { changed: body.changed } : {}),
-    ...(num(body.asked) ? { asked: body.asked } : {}),
     ...(num(body.skipped) ? { skipped: body.skipped } : {}),
     ...(typeof body.pr_url === 'string' && body.pr_url !== '' ? { pr_url: body.pr_url } : {}),
     ...(markRows !== null ? { marks: markRows } : {}),

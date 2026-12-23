@@ -1,9 +1,7 @@
 """Tests for the workflow API (WS-C) — registry, definition CRUD, runs, gate.
 
-Session-auth endpoints under /api/agent/workflow/. The live PR-review trigger
-(real GitHub + model) isn't exercised here — these pin the wire surface + the
-ownership/credential guards. The graph behavior itself is covered end-to-end in
-test_pr_review_graph.py.
+Session-auth endpoints under /api/agent/workflow/. These pin the wire surface and the
+ownership guards.
 """
 
 from django.contrib.auth import get_user_model
@@ -49,18 +47,6 @@ class RegistryTests(_Base):
         self.assertTrue(any(t['id'] == 'pr.opened' for t in body['triggers']))
 
 
-class TemplatesTests(_Base):
-    def test_templates_return_real_seed_graphs(self):
-        resp = self.client.get(f'{BASE}/templates/')
-        self.assertEqual(resp.status_code, 200)
-        body = resp.json()
-        keys = {t['key'] for t in body}
-        self.assertEqual(keys, {'pr_review', 'db_triage'})
-        pr = next(t for t in body if t['key'] == 'pr_review')
-        self.assertTrue(any(n['type'] == 'review' for n in pr['nodes']))
-        self.assertTrue(pr['edges'])
-
-
 class DefinitionCrudTests(_Base):
     def _create(self, **over):
         return self.client.post(
@@ -80,11 +66,7 @@ class DefinitionCrudTests(_Base):
     def test_list_and_get(self):
         wid = self._create().json()['id']
         lst = self.client.get(f'{BASE}/definitions/?project_id={self.project.id}').json()
-        # the list also auto-materializes the predefined default(s); the user's
-        # created workflow is the only non-default row.
-        user_rows = [r for r in lst if r.get('kind') != 'default']
-        self.assertEqual(len(user_rows), 1)
-        self.assertEqual(user_rows[0]['id'], wid)
+        self.assertEqual([r['id'] for r in lst], [wid])
         got = self.client.get(f'{BASE}/definitions/{wid}/').json()
         self.assertEqual(got['id'], wid)
 
@@ -144,6 +126,21 @@ class RunViewTests(_Base):
         lst = self.client.get(f'{BASE}/runs/?project_id={self.project.id}').json()
         self.assertEqual(len(lst), 1)
 
+    def test_a_run_whose_workflow_was_deleted_is_still_fetched_for_its_project(self):
+        d = WorkflowDefinition.objects.create(owner=self.user, project=self.project, name='gone')
+        run = self._run(definition=d, status=WorkflowRun.Status.FAILED, error='it broke')
+        d.delete()
+        body = self.client.get(f'{BASE}/runs/{run.id}/?project_id={self.project.id}').json()
+        self.assertEqual(
+            (body['definition_id'], body['status'], body['error']), (None, 'failed', 'it broke')
+        )
+
+    def test_a_run_is_not_found_under_another_project(self):
+        run = self._run()
+        elsewhere = project_for(self.user, name='elsewhere', github_repo='o/e')
+        resp = self.client.get(f'{BASE}/runs/{run.id}/?project_id={elsewhere.id}')
+        self.assertEqual(resp.status_code, 404)
+
     def test_other_user_cannot_fetch_run(self):
         run = self._run()
         self.client.force_login(self.other)
@@ -151,62 +148,6 @@ class RunViewTests(_Base):
 
 
 class GuardTests(_Base):
-    def test_trigger_without_github_token_409(self):
-        resp = self.client.post(
-            f'{BASE}/pr-review/?project_id={self.project.id}&repo=o/r&pr_number=42'
-        )
-        self.assertEqual(resp.status_code, 409)
-
-    def _machine_parked_run(self, node_type):
-        """A definition-backed run parked on a MACHINE, not on a human."""
-        from ..models import NodeRun, WorkflowDefinition
-
-        d = WorkflowDefinition.objects.create(
-            owner=self.user, project=self.project, name='wf', nodes=[], edges=[]
-        )
-        run = WorkflowRun.objects.create(
-            owner=self.user,
-            project=self.project,
-            definition=d,
-            spec={'nodes': [], 'edges': []},
-            status=WorkflowRun.Status.AWAITING_APPROVAL,
-        )
-        NodeRun.objects.create(
-            run=run,
-            node_id='deliver',
-            node_type=node_type,
-            status=NodeRun.Status.AWAITING_APPROVAL,
-        )
-        return run
-
-    def test_gate_approve_refuses_an_await_tickets_park(self):
-        """`await_tickets` parks on the RUNNER, exactly as `launch_run` does, but the guard
-        named only `launch_run` — so a human could settle it from the UI.
-
-        That is not merely premature: it bypasses the exactly-once CAS on the NodeRun's
-        AWAITING_APPROVAL -> DONE transition, which is the only thing making a multi-ticket
-        wait resume once. Settling it by hand leaves every WorkflowRunCallback still PENDING
-        with no parked node left to find, so the runner's real completions land on nothing
-        and the node publishes a pull request nobody delivered.
-        """
-        run = self._machine_parked_run('await_tickets')
-        resp = self.client.post(
-            f'{BASE}/runs/{run.id}/gate/approve/',
-            data={'approved_indices': [0]},
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 409)
-        self.assertIn('runner', resp.json()['detail'].lower())
-
-    def test_gate_approve_still_refuses_a_launch_run_park(self):
-        run = self._machine_parked_run('launch_run')
-        resp = self.client.post(
-            f'{BASE}/runs/{run.id}/gate/approve/',
-            data={'approved_indices': [0]},
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 409)
-
     def test_gate_approve_on_non_awaiting_run_409(self):
         run = WorkflowRun.objects.create(
             owner=self.user,
@@ -267,44 +208,6 @@ class VerdictValidationTests(_Base):
             content_type='application/json',
         )
         self.assertNotEqual(resp.status_code, 400)
-
-
-class DefaultWorkflowProtectionTests(_Base):
-    """A 'default' (system-seeded) workflow — e.g. the Slack '@varic …' handler —
-    is shown but cannot be deleted; a normal 'user' workflow deletes freely."""
-
-    def _make(self, kind):
-        return WorkflowDefinition.objects.create(
-            owner=self.user,
-            project=self.project,
-            name='wf',
-            nodes=[{'id': 'trigger', 'type': 'trigger'}],
-            edges=[],
-            kind=kind,
-            seed_key='pr_review' if kind == 'default' else '',
-        )
-
-    def test_default_workflow_delete_is_403(self):
-        d = self._make('default')
-        resp = self.client.delete(f'{BASE}/definitions/{d.id}/')
-        self.assertEqual(resp.status_code, 403)
-        self.assertTrue(WorkflowDefinition.objects.filter(id=d.id).exists())
-
-    def test_user_workflow_deletes(self):
-        d = self._make('user')
-        self.assertEqual(self.client.delete(f'{BASE}/definitions/{d.id}/').status_code, 200)
-        self.assertFalse(WorkflowDefinition.objects.filter(id=d.id).exists())
-
-    def test_row_exposes_deletable_flag(self):
-        default_d = self._make('default')
-        user_d = self._make('user')
-        rows = {
-            r['id']: r
-            for r in self.client.get(f'{BASE}/definitions/?project_id={self.project.id}').json()
-        }
-        self.assertEqual(rows[default_d.id]['kind'], 'default')
-        self.assertFalse(rows[default_d.id]['deletable'])
-        self.assertTrue(rows[user_d.id]['deletable'])
 
 
 class SkillReturnsRoundTripTests(_Base):

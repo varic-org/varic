@@ -86,9 +86,8 @@ export function isRetried(nr: Pick<NodeRunRow, 'metrics'>): boolean {
  *  makes it a link. */
 export type NumberSegment = { text: string; tone?: 'warning'; tip?: string; href?: string; sep?: string }
 
-const TYPE_WORD: Record<string, string> = { launch_run: 'launch' }
 // Steps that never call a model: "no model calls" on a trigger is noise, not information.
-const NEVER_MODEL = new Set(['trigger', 'gate', 'launch_run', 'await_tickets'])
+const NEVER_MODEL = new Set(['trigger', 'gate'])
 // Steps that ALWAYS call a model. For these a null `metrics` can only mean the call was not
 // metered — a run recorded before the capture shipped, or a stub — never that no call was
 // made. "no model calls" on run 28's Investigate step would be a false sentence.
@@ -102,7 +101,7 @@ export function rowNumbers(
   nr: Pick<NodeRunRow, 'node_type' | 'status' | 'latency_ms' | 'metrics'>,
   opts?: { withCached?: boolean },
 ): NumberSegment[] {
-  const out: NumberSegment[] = [{ text: TYPE_WORD[nr.node_type] ?? nr.node_type }]
+  const out: NumberSegment[] = [{ text: nr.node_type }]
   if (nr.latency_ms != null) out.push({ text: fmtDuration(nr.latency_ms) })
   const m = nr.metrics
   if (m) {
@@ -116,7 +115,7 @@ export function rowNumbers(
   return out
 }
 
-type RunSlice = Pick<WorkflowRunDetail, 'node_runs' | 'started_at' | 'completed_at' | 'cost_usd' | 'coding' | 'coding_cost_usd'>
+type RunSlice = Pick<WorkflowRunDetail, 'node_runs' | 'started_at' | 'completed_at' | 'cost_usd'>
 
 const metricsOf = (run: Pick<WorkflowRunDetail, 'node_runs'>) => run.node_runs.filter(nr => nr.metrics).map(nr => nr.metrics!)
 
@@ -127,54 +126,10 @@ const isNotional = (run: Pick<WorkflowRunDetail, 'node_runs'>) => {
   return m.length > 0 && m.every(x => x.notional)
 }
 
-/** `github.com/o/checkout-sim/pull/2` → `checkout-sim#2`; anything else drops the scheme. */
-export function prLabel(url: string): string {
-  const m = /\/([^/]+)\/pull\/(\d+)/.exec(url)
-  return m ? `${m[1]}#${m[2]}` : url.replace(/^https?:\/\//, '')
-}
-
-/** The ticket a launch step points at. TWO places hold it and both are load-bearing:
- *  the resume writes `outputs.ticket_id` when the coding run finishes, but while the step
- *  is PARKED — which is the whole time anyone is watching — outputs is only the park's
- *  `{proposals: [...]}` and the id lives on the proposal's params. Reading one of the two
- *  is how the pointer came to say "ticket —" for the entire life of a run. Null on any
- *  shape that does not carry a string id: this feeds render paths, it never throws. */
-export function ticketIdOf(nr: Pick<NodeRunRow, 'outputs'>): string | null {
-  const out = nr.outputs as { ticket_id?: unknown; proposals?: unknown } | undefined
-  if (typeof out?.ticket_id === 'string' && out.ticket_id) return out.ticket_id
-  if (typeof out?.ticket_id === 'number') return String(out.ticket_id)
-  const first = Array.isArray(out?.proposals) ? out.proposals[0] : undefined
-  const id = (first as { params?: { ticket_id?: unknown } } | null | undefined)?.params?.ticket_id
-  return typeof id === 'string' && id ? id : null
-}
-
-/** The launch row's second line: `ticket WF-31-1 · est. $1.24 · PR checkout-sim#2 ↗`. The
- *  key falls back to `#<id>`; the cost is `—` until the runner has priced the ticket; a
- *  plane that predates `coding` shows the id alone and claims no figure. Null on any other
- *  step. There is no ticket route in this app, so the key is text, not a link. */
-export function ticketLine(
-  nr: Pick<NodeRunRow, 'node_type' | 'outputs'>,
-  run: Pick<WorkflowRunDetail, 'node_runs' | 'coding'>,
-): NumberSegment[] | null {
-  const id = nr.node_type === 'launch_run' ? ticketIdOf(nr) : null
-  if (id == null) return null
-  const entry = run.coding?.find(c => c.ticket_id === id)
-  if (!entry) return [{ text: `ticket ${id}` }]
-  const out: NumberSegment[] = [
-    { text: `ticket ${entry.key ?? `#${entry.ticket_id}`}` },
-    { text: fmtCost(entry.cost_usd, { notional: isNotional(run) }) },
-  ]
-  if (entry.pr_url) out.push({ text: `PR ${prLabel(entry.pr_url)} ↗`, href: entry.pr_url })
-  return out
-}
-
-/** The header's second line: `1m 04s · 1 model pass · 9 calls · 12.4k tok · est. $0.184`,
- *  then on its own line `+ est. $1.24 coding ↗` once every launched ticket is priced.
+/** The header's second line: `1m 04s · 1 model pass · 9 calls · 12.4k tok · est. $0.184`.
  *  Wall time is the run's own clock (waves run steps in parallel, so summed latencies lie);
  *  a live run measures to `now`. Cost is the run row's `cost_usd` verbatim — the server
- *  already nulls it when any step is unpriced, and a launched ticket's spend is not in it:
- *  the coding figure is a separate segment, never added (decision 4), and breaks the line
- *  because `$0.184 + $1.24` on one line reads as a sum. */
+ *  already nulls it when any step is unpriced. */
 export function runNumbers(run: RunSlice, now = Date.now()): NumberSegment[] {
   const out: NumberSegment[] = []
   const t0 = run.started_at ? Date.parse(run.started_at) : NaN
@@ -193,16 +148,6 @@ export function runNumbers(run: RunSlice, now = Date.now()): NumberSegment[] {
     out.push({ text: `${calls} call${calls === 1 ? '' : 's'}` })
     out.push({ text: tokens == null ? '— tok' : `${fmtTokens(tokens)} tok` })
     out.push({ text: run.cost_usd == null ? 'cost —' : fmtCost(run.cost_usd, { notional: isNotional(run) }) })
-  }
-  if (run.coding_cost_usd != null) {
-    const prs = (run.coding ?? []).filter(c => c.pr_url)
-    const href = prs.length === 1 ? prs[0].pr_url : undefined
-    out.push({
-      sep: '\n',
-      text: `+ ${fmtCost(run.coding_cost_usd, { notional: isNotional(run) })} coding${href ? ' ↗' : ''}`,
-      tip: "the coding ticket's own spend — kept separate, never summed",
-      href,
-    })
   }
   return out
 }

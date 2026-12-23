@@ -94,15 +94,6 @@ export function workflowNeedsPr(nodes: WorkflowNode[]): boolean {
   })
 }
 
-// R11: launch_run node subtitle reflecting the chosen delivery. A bound base
-// ({{ … }}) in branch mode is the fix-in-place shape — name it honestly.
-export const isBoundBase = (base: string) => base.trimStart().startsWith('{{')
-export function launchRunSub(mode: 'pr' | 'branch', base: string, defaultBranch: string): string {
-  if (mode === 'branch' && isBoundBase(base)) return `agent · fix in place → ${base.trim()}`
-  const b = base || defaultBranch
-  if (mode === 'branch') return `agent · objective → branch off ${b || 'base'}`
-  return b ? `agent · objective → PR → ${b}` : 'agent · objective → PR'
-}
 
 // ─── "Run for a PR" popover — a manual.pr run asks for the PR number ─────────
 // A pinned PR (trigger cfg.pr) or a pasted github.com/…/pull/N URL both work.
@@ -128,5 +119,4 @@ export const TRIGGER_OPTIONS: { key: string; opt: string; label: string; sub: st
   { key: 'cron', opt: 'On a schedule (cron)', label: 'On a schedule', sub: 'Schedule · cron' },
   { key: 'manual', opt: 'Manually', label: 'Run manually', sub: 'Manual' },
   { key: 'manual.pr', opt: 'Manually, for a PR', label: 'Run manually · PR #', sub: 'Manual · pr_number' },
-  { key: 'extension.build', opt: 'A page is marked up in the browser', label: 'A page was marked up', sub: 'Extension · Build' },
 ]

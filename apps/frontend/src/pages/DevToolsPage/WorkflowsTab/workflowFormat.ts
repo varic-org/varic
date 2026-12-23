@@ -3,7 +3,6 @@
  */
 import type { WorkflowDef } from '../../../services/workflowService'
 import { TRIGGER_OPTIONS } from './workflowRunInputs'
-import { pointerStatusLabel } from './workflowPointer'
 
 // relative time + duration helpers for run rows
 export function relTime(iso: string | null | undefined): string {
@@ -27,10 +26,8 @@ export function durationOf(a: string | null | undefined, b: string | null | unde
 export function triggerChip(def: WorkflowDef): { ic: string; label: string } {
   const t = def.nodes.find(n => n.type === 'trigger')
   // A saved definition nests the builder's cfg under `config.cfg` (the backend's own
-  // `_trigger_key` reads it there) — reading `config.trigger` found undefined on EVERY
-  // saved workflow, so this column fell through to its 'Manual' default and reported
-  // the wrong trigger for every row, including the pr.opened ones that fire on their
-  // own. Same tolerant read as `workflowNeedsPr`: nested first, then flat.
+  // `_trigger_key` reads it there). Same tolerant read as `workflowNeedsPr`: nested
+  // first, then flat.
   const tc = (t?.config ?? {}) as Record<string, unknown>
   const tInner = (tc.cfg && typeof tc.cfg === 'object' ? tc.cfg : {}) as Record<string, unknown>
   const kind = String(tInner.trigger ?? tc.trigger
@@ -38,25 +35,12 @@ export function triggerChip(def: WorkflowDef): { ic: string; label: string } {
   if (kind === 'cron') return { ic: '⏰', label: 'Cron' }
   if (kind === 'sentry') return { ic: '🔴', label: 'Sentry' }
   if (kind === 'manual.pr') return { ic: '▶', label: 'Manual · PR' }
-  // Adding a key to TRIGGER_OPTIONS is NOT enough to make it render here — this chain is a
-  // second, independent map, and an unknown key silently reads as 'Manual'. Caught only by
-  // opening the page: "Varic Pointer" shipped showing a Manual trigger it does not have,
-  // which is the same defect the comment above this function already records once.
-  if (kind === 'extension.build') return { ic: '🎯', label: 'Extension' }
   if (kind.startsWith('pr.') || kind === 'comment') return { ic: '🐙', label: 'GitHub' }
   return { ic: '▶', label: 'Manual' }
 }
 
 // ─── list view ────────────────────────────────────────────────────────────────
-// `pointer` = this run belongs to the built-in "Extension builds" workflow, whose only
-// park is a machine park (await_tickets) — bare "Waiting" would read as waiting-for-you.
-// An option on the ONE label function, not a new status: the run panel and every color
-// map keep reading the raw status untouched.
-export function statusLabel(s: string, opts?: { pointer?: boolean }): string {
-  if (opts?.pointer) {
-    const over = pointerStatusLabel(s)
-    if (over !== null) return over
-  }
+export function statusLabel(s: string): string {
   switch (s) {
     case 'awaiting_approval': return 'Waiting'
     case 'done': return 'Succeeded'

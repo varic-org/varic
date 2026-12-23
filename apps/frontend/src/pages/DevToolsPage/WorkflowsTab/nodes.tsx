@@ -10,7 +10,7 @@ import { AddCtx, RunStatusCtx } from './context'
 function StageNode({ id, data, selected }: NodeProps<StageNodeT>) {
   const pal = useCanvasPalette()
   const st = pal.typeStyle[data.kind] ?? { head: pal.chipBg, text: pal.text, bb: pal.border }
-  const { add, hasOut, dup, del, readOnly } = useContext(AddCtx)
+  const { add, hasOut, dup, del } = useContext(AddCtx)
   const runStatus = useContext(RunStatusCtx)
   const rs = runStatus[id]
   const rsColor = rs ? (pal.runStatusColor[rs] ?? pal.muted) : null
@@ -46,16 +46,13 @@ function StageNode({ id, data, selected }: NodeProps<StageNodeT>) {
     ? { position: 'absolute' as const, inset: 0, width: '100%', height: '100%', borderRadius: 9,
         transform: 'none', border: 'none', background: 'transparent', opacity: 0, zIndex: 3 }
     : { background: pal.handle, width: 7, height: 7 }
-  const oColor = (i: number) => data.kind === 'launch_run' ? (i === 0 ? pal.successText : pal.dangerText)
-    : pal.outcomeColor(i)
-  const oLabel = (o: string) => (o === 'failure' ? '✗' : o)
+  const oColor = (i: number) => pal.outcomeColor(i)
   return (
     <Box position="relative" opacity={rs === 'skipped' ? 0.5 : 1} onMouseEnter={enter} onMouseLeave={leave}>
       {/* Actions live in a toolbar above the card rather than as controls floating off
           its edge — see the grace-period note above for why the floating ＋ could not
           be clicked once it was hover-gated. */}
-      {/* View-only canvas: no toolbar at all — absent beats disabled. */}
-      <NodeToolbar isVisible={!readOnly && (hovered || !!selected)} position={Position.Top} offset={6} align="end">
+      <NodeToolbar isVisible={hovered || !!selected} position={Position.Top} offset={6} align="end">
         <Flex className="nodrag nopan" onMouseEnter={enter} onMouseLeave={leave}
           bg={pal.surface} border={`1px solid ${pal.border}`} borderRadius="7px" overflow="hidden"
           boxShadow="0 2px 10px #1c202422">
@@ -104,14 +101,12 @@ function StageNode({ id, data, selected }: NodeProps<StageNodeT>) {
                 borderTop={i ? `1px solid ${pal.rowBorder}` : undefined}>
                 <Flex align="center" gap="6px" minW="0">
                   <Box w="7px" h="7px" borderRadius="50%" bg={oColor(i)} flexShrink={0} />
-                  <Text fontSize="10px" fontFamily={MONO} color={o === 'failure' ? pal.dangerText : pal.text} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">{oLabel(o)}</Text>
+                  <Text fontSize="10px" fontFamily={MONO} color={pal.text} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">{o}</Text>
                 </Flex>
-                {!readOnly && (
-                  <Flex as="button" aria-label={`Add a step on ${o}`} className="nodrag nopan" w="15px" h="15px" borderRadius="50%" bg={pal.accent} color={pal.onAccent} fontSize="10px"
-                    opacity={plusShown(o)} transition="opacity .12s" pointerEvents={plusShown(o) ? 'auto' : 'none'}
-                    align="center" justify="center" cursor="pointer" flexShrink={0} _hover={{ bg: pal.accentHover }} title={`Add another step for "${o}"`}
-                    onClick={e => { e.stopPropagation(); add(id, { x: e.clientX, y: e.clientY }, o) }}>+</Flex>
-                )}
+                <Flex as="button" aria-label={`Add a step on ${o}`} className="nodrag nopan" w="15px" h="15px" borderRadius="50%" bg={pal.accent} color={pal.onAccent} fontSize="10px"
+                  opacity={plusShown(o)} transition="opacity .12s" pointerEvents={plusShown(o) ? 'auto' : 'none'}
+                  align="center" justify="center" cursor="pointer" flexShrink={0} _hover={{ bg: pal.accentHover }} title={`Add another step for "${o}"`}
+                  onClick={e => { e.stopPropagation(); add(id, { x: e.clientX, y: e.clientY }, o) }}>+</Flex>
                 <Handle type="source" id={o} position={Position.Right} style={{ background: oColor(i), width: 7, height: 7, top: '50%', right: -4 }} />
               </Flex>
             ))}
@@ -131,7 +126,7 @@ function StageNode({ id, data, selected }: NodeProps<StageNodeT>) {
       {/* A dead end keeps its ＋ on show — it is the only exit, there is no edge beside
           it to crowd, and it never needed hovering to reach. Fan-out from a step that
           already feeds something is the toolbar's Add button. */}
-      {!readOnly && !multi && !hasOut(id) && (
+      {!multi && !hasOut(id) && (
         <Flex as="button" aria-label="Add a next step" className="nodrag nopan" position="absolute" top="50%" right="-26px" transform="translateY(-50%)"
           w="18px" h="18px" borderRadius="50%" bg={pal.accent} color={pal.onAccent} fontSize="12px" align="center" justify="center"
           cursor="pointer" boxShadow={`0 1px 5px ${pal.accent}66`} _hover={{ bg: pal.accentHover }} title="Add a next step"

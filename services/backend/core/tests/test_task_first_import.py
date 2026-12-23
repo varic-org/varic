@@ -2,10 +2,10 @@
 process touches.
 
 At desktop boot, and in a hosted celery child that has not run a workflow yet, nothing has
-imported `agentbuilder.run_builder`. The task modules themselves import cleanly; the cycle
-that broke `resume_workflow_from_run` was in an import INSIDE the task body, which only a
-process that starts with that task ever executes first. So each task's own imports are run
-here, in source order, in a fresh interpreter.
+imported `agentbuilder.run_builder`. A task module can import cleanly while an import
+INSIDE the task body forms a cycle, which only a process that starts with that task ever
+executes first. So each task's own imports are run here, in source order, in a fresh
+interpreter.
 
     infra/scripts/backend_tests_sqlite.sh core.tests.test_task_first_import
 """

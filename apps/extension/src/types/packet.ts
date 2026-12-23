@@ -21,8 +21,7 @@ export interface SchemaVersion {
 export const ENVELOPE_VERSION = 2
 
 /**
- * What this install can do. Declared, never feature-detected by field presence — that is
- * how the backend decides whether a question is even deliverable to this install.
+ * What this install can do. Declared, never feature-detected by field presence.
  *
  * The negotiation machinery is DEFERRED past the proof of concept (nothing reads this
  * yet). The FIELD is kept because it cannot be added later without a store release,
@@ -31,7 +30,6 @@ export const ENVELOPE_VERSION = 2
  * added at any time.
  */
 export type Capability =
-  | 'answer_questions'
   | 'crops'
   | 'devtools_diff'
   | 'recapture'

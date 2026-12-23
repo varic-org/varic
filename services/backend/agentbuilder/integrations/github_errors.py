@@ -82,11 +82,6 @@ def never_left(exc: Exception) -> bool:
     return isinstance(reason, (NewConnectionError, ConnectTimeoutError))
 
 
-class GitHubMergeConflict(GitHubError):
-    """merge_branches hit a 409 — the base branch moved; surfaced distinctly so
-    callers can tell 'PR moved, re-run' apart from an infra/auth failure."""
-
-
 class GitHubAccessError(GitHubError):
     """A 401/403/404 mapped to the ONE thing the user has to fix.
 

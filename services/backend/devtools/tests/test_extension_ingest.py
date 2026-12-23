@@ -388,8 +388,7 @@ class EntryRefTests(TestCase):
     marks, one verdict row, one outcome between them). The 64-character cap re-opened it by
     a different door: `entry_id` is open payload, so two ids that agree for 64 characters
     and differ afterwards were truncated onto ONE ref — and the ref is the identity key on
-    the verdict row, the key `sink.rows` holds, and the key `extension_rehydrate.pairs_for`
-    pairs on. The cap itself is not the bug: `ExtensionVerdict.entry_id` really is 64 wide.
+    the verdict row. The cap itself is not the bug: `ExtensionVerdict.entry_id` really is 64 wide.
     """
 
     def _long(self, tail):

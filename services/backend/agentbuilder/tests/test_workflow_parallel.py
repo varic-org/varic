@@ -125,32 +125,10 @@ class ParallelStepsTests(TransactionTestCase):
 
 
 class ParkingNodesAreNeverParallelTests(unittest.TestCase):
-    """Every node that can PARK the run must be excluded from parallel waves.
+    """A node that can park the run is excluded from parallel waves: beside a wave sibling,
+    its pause aborts the wave and the sibling's finished work is thrown away and re-run."""
 
-    Pinned as a RELATION rather than a literal list because the literal is what drifted:
-    `launch_run` was named by hand in `_NEVER_PARALLEL` and again in the approve guard, and
-    when `await_tickets` arrived — a second node that parks through the same PauseSignal —
-    both lists silently went on meaning only the first. Beside a wave sibling, that node's
-    pause aborts the wave and the sibling's finished work is thrown away and re-run.
-    """
-
-    def test_every_machine_parked_node_type_is_never_parallel(self):
-        # `run_builder` first: `exec_launch` reaches back through `rb_ns` and importing it
-        # cold is a circular import. Production always builds the graph via `run_builder`
-        # (and `api_workflow_trigger` imports the constant lazily inside its handler), so
-        # this is an artifact of importing it first, not a defect in the module.
-        from agentbuilder import run_builder  # noqa: F401
-        from agentbuilder.exec_launch import MACHINE_PARKED_NODE_TYPES
-        from agentbuilder.workflow.waves import _NEVER_PARALLEL
-
-        missing = MACHINE_PARKED_NODE_TYPES - _NEVER_PARALLEL
-        self.assertEqual(
-            missing,
-            set(),
-            f'{sorted(missing)} park the run but may still be scheduled into a wave',
-        )
-
-    def test_a_human_gate_is_never_parallel_either(self):
+    def test_a_human_gate_is_never_parallel(self):
         from agentbuilder.workflow.waves import _NEVER_PARALLEL
 
         self.assertIn('gate', _NEVER_PARALLEL)

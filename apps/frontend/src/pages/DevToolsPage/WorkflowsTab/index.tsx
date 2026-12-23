@@ -5,28 +5,24 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Box, Text } from '../../../design-system'
 import { workflowService } from '../../../services/workflowService'
-import type { WorkflowDef } from '../../../services/workflowService'
+import type { WorkflowDef, WorkflowRunDetail } from '../../../services/workflowService'
 import { useProjectRepo } from './useProjectRepo'
 import { WorkflowList } from './WorkflowListView'
-import { isPointerDef } from './workflowPointer'
 import { WorkflowBuilder } from './WorkflowBuilder'
+import { DetachedRun } from './DetachedRun'
 import type { View } from './WorkflowRunsView'
 
 export default function WorkflowsTab({ projectId, isLocal = false, initialRunId = null }: { projectId: number; isLocal?: boolean; initialRunId?: number | null }) {
   const [defs, setDefs] = useState<WorkflowDef[]>([])
   const [view, setView] = useState<View>({ mode: 'list' })
-  // A failed refresh must LEAVE the list alone. `setDefs([])` renders "No workflows yet"
-  // — telling someone with five workflows, who just ran one, that they have none. It was
-  // survivable while this only ran on mount; firing a run now refreshes on every settle,
-  // so a backend blip mid-run would blank the page under them.
-  //
-  // A project on this computer has no extension (Settings › Site origins says so): its
-  // built-in "Extension builds" row is a workflow nothing can trigger, so it is not listed.
+  // A failed refresh LEAVES the list alone: `setDefs([])` would tell someone with five
+  // workflows, mid-run, that they have none.
+  // `loaded` tells "no workflows" from "not answered yet": a `?run=` link is only judged
+  // against a list the server has actually sent.
+  const [loaded, setLoaded] = useState(false)
   const loadDefs = useCallback(() => {
-    workflowService.listDefinitions(projectId)
-      .then(ds => setDefs(isLocal ? ds.filter(d => !isPointerDef(d)) : ds))
-      .catch(() => {})
-  }, [projectId, isLocal])
+    workflowService.listDefinitions(projectId).then(d => { setDefs(d); setLoaded(true) }).catch(() => {})
+  }, [projectId])
   useEffect(() => { loadDefs() }, [loadDefs])
   // The project's repo, for the row popover's pasted-URL mismatch check.
   const connRepo = useProjectRepo(projectId)
@@ -42,12 +38,15 @@ export default function WorkflowsTab({ projectId, isLocal = false, initialRunId 
    * so without the latch a designer who navigated back to the list would be thrown into the
    * run again — a back button that does not go back.
    *
-   * WHAT HAPPENS WHEN IT CANNOT BE RESOLVED — a deleted run, a run in another project, a
-   * definition since deleted (the FK is SET_NULL): the LIST stays on screen and says so.
-   * The alternative, opening a blank builder, would look like the workflow had been emptied.
+   * A RUN WHOSE WORKFLOW IS GONE (the FK is SET_NULL) has no canvas to open on, so it is
+   * shown above the list, read-only. A blank builder would look like an emptied workflow.
+   *
+   * A RUN THAT CANNOT BE FETCHED — deleted, or another project's (the server answers 404
+   * for both): the list stays on screen and says so, with or without workflows in it.
    */
   const deepLinked = useRef(false)
   const [deepLinkNote, setDeepLinkNote] = useState('')
+  const [detached, setDetached] = useState<WorkflowRunDetail | null>(null)
   // Guarded on UNMOUNT, never on a re-run of the effect. The obvious `let live = true` +
   // `return () => { live = false }` is wrong HERE and it cost a browser run to find: the
   // effect depends on `defs`, `loadDefs` resolves more than once (StrictMode double-invokes
@@ -65,21 +64,21 @@ export default function WorkflowsTab({ projectId, isLocal = false, initialRunId 
     return () => { mounted.current = false }
   }, [])
   useEffect(() => {
-    if (deepLinked.current || initialRunId == null || defs.length === 0) return
+    if (deepLinked.current || initialRunId == null || !loaded) return
     deepLinked.current = true
     workflowService.getRun(initialRunId, projectId)
       .then(run => {
         if (!mounted.current) return
         const def = defs.find(d => d.id === run.definition_id)
         if (def) setView({ mode: 'builder', def, initialView: 'runs', initialRunId })
-        else setDeepLinkNote(`Run #${initialRunId} is not one of this project's workflows.`)
+        else setDetached(run)
       })
       .catch(() => {
         if (mounted.current) {
           setDeepLinkNote(`Run #${initialRunId} could not be opened — it may have been deleted.`)
         }
       })
-  }, [initialRunId, defs, projectId])
+  }, [initialRunId, defs, loaded, projectId])
 
   const setActive = async (d: WorkflowDef, active: boolean) => {
     await workflowService.updateDefinition(d.id, {
@@ -89,10 +88,7 @@ export default function WorkflowsTab({ projectId, isLocal = false, initialRunId 
   }
 
   if (view.mode === 'builder') {
-    // The built-in Pointer opens VIEW-ONLY: no Save/Activate/Run, read-only inspector
-    // (the graph ships with Varic; the stored copy is never edited from here).
-    return <WorkflowBuilder projectId={projectId} isLocal={isLocal} def={view.def} allDefs={defs} initialView={view.initialView} initialRunId={view.initialRunId}
-      readOnly={view.def !== undefined && isPointerDef(view.def)}
+    return <WorkflowBuilder projectId={projectId} isLocal={isLocal} def={view.def} initialView={view.initialView} initialRunId={view.initialRunId}
       onDefsRefresh={loadDefs} onExit={() => { setView({ mode: 'list' }); loadDefs() }} />
   }
   return (
@@ -102,6 +98,7 @@ export default function WorkflowsTab({ projectId, isLocal = false, initialRunId 
           <Text fontSize="13px" color="fg.muted">{deepLinkNote}</Text>
         </Box>
       )}
+      {detached && <DetachedRun run={detached} onClose={() => setDetached(null)} />}
       <WorkflowList defs={defs} projectId={projectId} connRepo={connRepo}
         onSetActive={setActive} onDefsRefresh={loadDefs}
         onCreate={() => setView({ mode: 'builder' })}

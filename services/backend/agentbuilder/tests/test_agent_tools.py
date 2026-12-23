@@ -39,6 +39,7 @@ from devtools.models import Project
 from .. import run_builder
 from ..contracts import NodeContext
 from ..models import Connection
+from .model_stream import Stream
 
 
 def _text(s):
@@ -71,7 +72,7 @@ class _FakeMessages:
         self.replies = list(replies)
         self.calls = []
 
-    def create(self, **kwargs):
+    def stream(self, **kwargs):
         self.calls.append(kwargs)
         # `tool_choice: none` forbids tool_use SERVER-SIDE — the fake honours that, or the
         # cap test would be proving something the real API never does.
@@ -81,11 +82,11 @@ class _FakeMessages:
         reply = self.replies.pop(0) if self.replies else _reply([_text('done')])
         if isinstance(reply, Exception):
             raise reply  # the vendor refused this request, in its own words
-        return reply
+        return Stream(reply)
 
 
 class _FakeAnthropic:
-    """Exactly the surface the loop uses: `messages.create`. No `.beta` — nothing in the
+    """Exactly the surface the loop uses: `messages.stream`. No `.beta` — nothing in the
     loop reaches the beta namespace since the connector left, and a fake that carried a
     namespace the code never calls would hide a call growing back
     (`TheFakeIsTheClientsSurfaceTests`, below)."""
@@ -336,7 +337,7 @@ class TheFakeIsTheClientsSurfaceTests(SimpleTestCase):
 
     def test_the_fake_carries_only_what_the_loop_calls(self):
         fake = _FakeAnthropic([])
-        self.assertTrue(callable(fake.messages.create))
+        self.assertTrue(callable(fake.messages.stream))
         self.assertFalse(hasattr(fake, 'beta'))
 
     def test_no_production_module_guards_on_a_client_attribute_existing(self):

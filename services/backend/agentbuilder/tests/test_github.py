@@ -10,7 +10,6 @@ from agentbuilder.integrations.github import (
     GitHubClient,
     GitHubConnector,
     GitHubError,
-    GitHubMergeConflict,
 )
 
 
@@ -229,7 +228,6 @@ class FixManifestTests(SimpleTestCase):
     def test_fix_capabilities_registered(self):
         gh = REGISTRY.get('github')
         self.assertIsNotNone(gh.source('pr.comments'))
-        self.assertEqual(gh.action('land_fix').blast_radius, BlastRadius.DESTRUCTIVE)
         self.assertEqual(gh.action('reply_comment').blast_radius, BlastRadius.REVERSIBLE)
 
 
@@ -289,45 +287,6 @@ class FixClientTests(SimpleTestCase):
         with self.assertRaises(GitHubError):
             client.list_review_comments('o/r', 8)
 
-    def test_compare_hits_base_dots_head(self):
-        sess = _FakeSession(get=_FakeResp(200, json_data={'files': []}))
-        client = GitHubClient('tok', session=sess)
-        out = client.compare('o/r', 'main', 'staging')
-        self.assertEqual(out, {'files': []})
-        self.assertIn('/repos/o/r/compare/main...staging', sess.get_calls[0]['url'])
-
-    def test_compare_raises_on_error(self):
-        client = GitHubClient('tok', session=_FakeSession(get=_FakeResp(404)))
-        with self.assertRaises(GitHubError):
-            client.compare('o/r', 'a', 'b')
-
-    def test_merge_branches_posts_and_returns_json(self):
-        sess = _FakeSession(post=_FakeResp(201, json_data={'sha': 'abc'}))
-        client = GitHubClient('tok', session=sess)
-        out = client.merge_branches('o/r', 'feature-x', 'codeagent/wf-1-1', message='land')
-        self.assertEqual(out['sha'], 'abc')
-        self.assertEqual(
-            sess.post_calls[0]['json'],
-            {'base': 'feature-x', 'head': 'codeagent/wf-1-1', 'commit_message': 'land'},
-        )
-        self.assertIn('/repos/o/r/merges', sess.post_calls[0]['url'])
-
-    def test_merge_branches_204_nothing_to_merge(self):
-        client = GitHubClient('tok', session=_FakeSession(post=_FakeResp(204)))
-        self.assertEqual(client.merge_branches('o/r', 'main', 'x'), {'sha': None, 'merged': False})
-
-    def test_merge_branches_conflict_raises_distinctly(self):
-        client = GitHubClient('tok', session=_FakeSession(post=_FakeResp(409, text='conflict')))
-        with self.assertRaises(GitHubMergeConflict):
-            client.merge_branches('o/r', 'main', 'x')
-        self.assertTrue(issubclass(GitHubMergeConflict, GitHubError))
-
-    def test_merge_branches_other_error_is_plain_github_error(self):
-        client = GitHubClient('tok', session=_FakeSession(post=_FakeResp(404, text='no branch')))
-        with self.assertRaises(GitHubError) as cm:
-            client.merge_branches('o/r', 'main', 'x')
-        self.assertNotIsInstance(cm.exception, GitHubMergeConflict)
-
     def test_reply_to_review_comment_posts_body(self):
         sess = _FakeSession(post=_FakeResp(201, json_data={'id': 2}))
         client = GitHubClient('tok', session=sess)
@@ -349,15 +308,6 @@ class FixConnectorDispatchTests(SimpleTestCase):
             GitHubClient('tok', session=_FakeSession(get=_FakeResp(200, json_data=[])))
         )
         self.assertEqual(conn.read_source('pr.comments', {'repo': 'o/r', 'number': 8}), [])
-
-    def test_execute_action_dispatches_land_fix(self):
-        sess = _FakeSession(post=_FakeResp(201, json_data={'sha': 'abc'}))
-        conn = GitHubConnector(GitHubClient('tok', session=sess))
-        out = conn.execute_action(
-            'land_fix', {'repo': 'o/r', 'base': 'feature-x', 'head': 'staging', 'message': 'm'}
-        )
-        self.assertEqual(out['sha'], 'abc')
-        self.assertIn('/merges', sess.post_calls[0]['url'])
 
     def test_execute_action_dispatches_reply_comment(self):
         sess = _FakeSession(post=_FakeResp(201, json_data={'id': 3}))

@@ -44,22 +44,10 @@ REDRIVE, FAIL = 'redrive', 'fail'
 # 2026-10-05; re-read it before changing a row.
 POLICY = {
     # Its first act is to create the WorkflowRun, so `queued` means nothing has happened:
-    # run it. `running` means nodes may have spent model calls, posted a PR review or
-    # queued tickets, and nothing in the task is idempotent against a second pass. The
+    # run it. `running` means nodes may have spent model calls or posted a PR review,
+    # and nothing in the task is idempotent against a second pass. The
     # WorkflowRun it left behind is failed by `fail_interrupted_runs`.
     'agentbuilder.tasks.run_workflow_task': (REDRIVE, FAIL),
-    # Every step is a conditional UPDATE (callback pending→fired, then the node's own
-    # awaiting→done/failed), so a second pass redoes nothing already settled. A pass that
-    # died between those two UPDATEs left a callback `fired` that nothing will ever act
-    # on: `_reopen_callbacks` puts it back to `pending` first, or the parked workflow
-    # waits out the 2h reaper for a coding run that finished long ago.
-    'agentbuilder.tasks.resume_workflow_from_run': (REDRIVE, REDRIVE),
-    # `run_build` starts with a conditional accepted→running claim, so `queued` re-drives
-    # safely — and must: the 24h reaper only sees a build that already has its envelope
-    # ticket, which a build that never started does not. After the claim a second pass is
-    # a no-op by that same claim, so there is nothing to re-drive; the reaper settles it
-    # once the ticket exists.
-    'devtools.extension.tasks.resolve_extension_build': (REDRIVE, FAIL),
     # Test server: a person is watching it, and its key was wiped or is about to be. A run
     # nobody finished is failed, its row too (`endpoint_checks.sweep`); they press Test again.
     'devtools.tasks.run_endpoint_checks': (FAIL, FAIL),
@@ -106,8 +94,8 @@ def _require_desktop(what):
 def fail_interrupted_runs(now) -> int:
     """Fail every workflow run still `running`, and its `running` steps. Returns the count.
 
-    `awaiting_approval` is left alone: a parked gate is waiting on a person and a parked
-    `launch_run` on the runner, and both are meant to outlive a restart. A step still
+    `awaiting_approval` is left alone: a parked gate is waiting on a person and is meant
+    to outlive a restart. A step still
     `running` UNDER such a run goes back to `pending`: nothing in this process is running
     it. That row is a wave sibling whose result was dropped when the gate beside it parked
     the run (`workflow/waves.py`), and the resume runs the step again. `failed` and
@@ -137,34 +125,6 @@ def fail_interrupted_runs(now) -> int:
         )
     log.info('workflows: failed %d run(s) interrupted by a restart', len(ids))
     return len(ids)
-
-
-def _reopen_callbacks(job) -> None:
-    """Before re-driving a `resume_workflow_from_run` that died mid-pass: every callback of
-    that coding run it had claimed (`fired`) whose node is still parked goes back to
-    `pending`, so the re-driven pass can claim it again."""
-    from agentbuilder.models import NodeRun, WorkflowRun, WorkflowRunCallback
-    from devtools.models import RunJob
-
-    tickets = list(RunJob.objects.filter(run_id=job.args[0]).values_list('ticket_id', flat=True))
-    for cb in WorkflowRunCallback.objects.filter(
-        ticket_id__in=tickets, state=WorkflowRunCallback.State.FIRED
-    ).select_related('workflow_run'):
-        parked = (
-            cb.workflow_run.status == WorkflowRun.Status.AWAITING_APPROVAL
-            and NodeRun.objects.filter(
-                run_id=cb.workflow_run_id,
-                node_id=cb.node_id,
-                status=NodeRun.Status.AWAITING_APPROVAL,
-            ).exists()
-        )
-        if parked:
-            WorkflowRunCallback.objects.filter(
-                pk=cb.pk, state=WorkflowRunCallback.State.FIRED
-            ).update(state=WorkflowRunCallback.State.PENDING, fired_at=None)
-
-
-_BEFORE_REDRIVE = {'agentbuilder.tasks.resume_workflow_from_run': _reopen_callbacks}
 
 
 def run(now=None, tasks=None) -> dict:
@@ -197,8 +157,6 @@ def run(now=None, tasks=None) -> dict:
                 )
                 counts['failed'] += 1
                 continue
-            if job.state == BackgroundJob.State.RUNNING and job.task in _BEFORE_REDRIVE:
-                _BEFORE_REDRIVE[job.task](job)
             BackgroundJob.objects.filter(pk=job.pk).update(
                 state=BackgroundJob.State.QUEUED, boot_id=mine, updated_at=now
             )

@@ -430,19 +430,16 @@ export type BuildStatusResult =
       status: string
       failure_reason: string
       project_id?: number
-      run_id?: number
       agent_id?: number
       turn_id?: number
       /**
        * WHAT THE BUILD DID, which is a different question from whether it ran.
        *
-       * A build whose every mark came back class C is `done`, with every workflow node
-       * green — the arc skipped honestly, and skipping honestly is a successful run of it.
-       * Without these three numbers the panel can only repeat the status, which is how a
+       * A build that placed no mark is still `done`.
+       * Without these two numbers the panel can only repeat the status, which is how a
        * designer ends up hunting for a pull request that was never opened.
        */
       changed?: number
-      asked?: number
       skipped?: number
       /** The pull request the changes ended in. Empty until the runner opens it, and
        *  empty forever for a build that queued nothing. */
@@ -459,8 +456,7 @@ export type BuildStatusResult =
 
 /**
  * One ledger row off the build-status poll. `outcome` is the ledger state — `pending`,
- * `placed`, `could_not_place`, `no_outcome` — plus the historical resolver-era decisions
- * (`applied`, `applied_flagged`, `asked`, `skipped`) old builds still hold. Every field is
+ * `placed`, `could_not_place`, `no_outcome`. Every field is
  * a string and every field may be '': the row must render on whatever the server said.
  */
 export interface BuildMarkStatus {

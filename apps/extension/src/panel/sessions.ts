@@ -38,7 +38,6 @@ export interface PanelSession {
   failure_reason: string
   /** For `See the build ↗`. Absent until the poll answers — see `linkFor`. */
   project_id?: number
-  run_id?: number
   /** The agent that runs the build, and its run. */
   agent_id?: number
   turn_id?: number
@@ -48,7 +47,6 @@ export interface PanelSession {
    * from a number the server actually sent.
    */
   changed?: number
-  asked?: number
   skipped?: number
   /** The pull request, once the runner has opened it. */
   pr_url?: string
@@ -65,9 +63,8 @@ export interface PanelSession {
 /**
  * What a row SAYS, once the status alone stops being enough.
  *
- * THE CASE THIS EXISTS FOR. A build whose every mark came back class C finishes `done`,
- * with every node in the workflow green, having changed nothing — the arc skipped
- * honestly, and skipping honestly is a successful run of the arc. A panel that renders
+ * THE CASE THIS EXISTS FOR. A build that placed no mark finishes `done`, having changed
+ * nothing. A panel that renders
  * the status verbatim tells that designer their build succeeded, and they go looking for
  * a pull request that was never opened. That is a real afternoon lost.
  */
@@ -75,14 +72,10 @@ export type Outcome =
   | 'draft'
   | 'sent'
   | 'building'
-  // Queued, and the runner has not opened the pull request yet. NOT `done`: the build's own
-  // status settles at the report step, minutes before the code is delivered, so a row that
-  // rendered the build status verbatim said "done" while the workflow run was still parked
-  // waiting — two surfaces telling one designer two different things.
+  // The changes are made and the pull request is not open yet. NOT `done`.
   | 'delivering'
   | 'done'
   | 'nothing'
-  | 'needs-you'
   | 'failed'
 
 export function outcomeOf(session: PanelSession): Outcome {
@@ -104,7 +97,6 @@ export function outcomeOf(session: PanelSession): Outcome {
     // row's own sentence says no runner took them.
     return session.pr_url || isSettled(session) ? 'done' : 'delivering'
   }
-  if ((session.asked ?? 0) > 0) return 'needs-you'
   return 'nothing'
 }
 
@@ -122,31 +114,19 @@ function placedIn(session: PanelSession): number | undefined {
 /**
  * The sentence under a row that did not simply work. '' when the status says it all.
  *
- * Says what happened AND what to do about it. "Nothing was changed" on its own is the
- * same dead end as a green tick — a designer cannot act on it without knowing that a
- * region scribble is always a question, never a diff.
+ * Says what happened, and how many marks it happened to.
  */
 export function explain(session: PanelSession): string {
   const outcome = outcomeOf(session)
   if (outcome === 'failed') return session.failure_reason
   const skipped = session.skipped ?? 0
-  const asked = session.asked ?? 0
-  if (outcome === 'needs-you') {
-    return `${asked} mark${asked === 1 ? '' : 's'} came back as a question — open the build to answer.`
-  }
   if (outcome === 'nothing') {
-    // With the per-mark ledger on the row, the marks themselves say why — repeating the
-    // old generality over them would bury the specific reasons under a paragraph. The
-    // long sentence survives for builds polled off a backend that sent no ledger.
+    // With the per-mark ledger on the row, the marks themselves say why; without one the
+    // count is all there is to say.
     if (session.ledger !== undefined && session.ledger.length > 0) {
       return 'Nothing was changed — each mark below says why.'
     }
-    return (
-      `Nothing was changed. ${skipped} mark${skipped === 1 ? '' : 's'} could not be ` +
-      'pinned to code with enough confidence to edit it, and this install cannot ask you ' +
-      "about them. Region and drawing marks are always questions; a text or spacing mark " +
-      'on an element with a stable selector is what becomes a diff.'
-    )
+    return `Nothing was changed. ${skipped} mark${skipped === 1 ? '' : 's'} could not be placed in the code.`
   }
   // CHANGED, BUT NO PULL REQUEST YET: the row says so, or a missing PR link reads as a bug.
   const changed = session.changed ?? 0
@@ -294,9 +274,9 @@ export function rename(sessions: PanelSession[], id: string, name: string): Pane
  *
  * A FAILED POLL CHANGES NOTHING. It is called on a timer, and a dead network or an expired
  * token must not rewrite a row that was fine a second ago — the row keeps the last thing the
- * server actually said. `project_id` and `run_id` are only ever written, never cleared: the
- * run is created after the 202, so the first poll legitimately has no run and a later one
- * does, and a build with no run at all keeps neither.
+ * server actually said. `project_id`, `agent_id` and `turn_id` are only ever written, never
+ * cleared: the agent's run starts after the 202, so the first poll legitimately has none and
+ * a later one does.
  */
 export function applyStatus(
   sessions: PanelSession[],
@@ -318,11 +298,9 @@ export function applyStatus(
     status: answer.status || before.status,
     failure_reason: answer.failure_reason || before.failure_reason,
     ...(answer.project_id !== undefined ? { project_id: answer.project_id } : {}),
-    ...(answer.run_id !== undefined ? { run_id: answer.run_id } : {}),
     ...(answer.agent_id !== undefined ? { agent_id: answer.agent_id } : {}),
     ...(answer.turn_id !== undefined ? { turn_id: answer.turn_id } : {}),
     ...(answer.changed !== undefined ? { changed: answer.changed } : {}),
-    ...(answer.asked !== undefined ? { asked: answer.asked } : {}),
     ...(answer.skipped !== undefined ? { skipped: answer.skipped } : {}),
     // NEVER CLEARED once seen. The PR is opened by the runner minutes after the
     // build settles, so the poll that first reports `done` legitimately has no url
@@ -371,10 +349,9 @@ export function newestFirst(sessions: PanelSession[]): PanelSession[] {
 /**
  * Where `See the build ↗` goes — or `null` when there is nowhere honest to send anyone yet.
  *
- * FOUR CASES:
+ * THREE CASES:
  *
  *   agent's run known -> the Agents tab, on the chat of the agent that ran the build
- *   workflow run known -> that run, on the project's Workflows tab
  *   project known     -> the Agents tab. The agent's run starts after the 202, so an early
  *                        poll has none yet.
  *   nothing           -> null. Nothing has been polled successfully yet; the button says so
@@ -383,7 +360,7 @@ export function newestFirst(sessions: PanelSession[]): PanelSession[] {
 export function linkFor(appBase: string, session: PanelSession): string | null {
   if (session.project_id === undefined) return null
   // `/open` is the hand-off page: it fires `varic://open?…` at the installed app and offers
-  // the download when nothing answers. ONE VOCABULARY (tab / agent / turn / project_id / run)
+  // the download when nothing answers. ONE VOCABULARY (tab / agent / turn)
   // spans this link, that page and the desktop's lib/deeplink.js parser.
   //
   // The caller prefers `pr_url` when the build has opened one (panel.ts), so this is reached
@@ -392,9 +369,6 @@ export function linkFor(appBase: string, session: PanelSession): string | null {
   // The agent's link names no project: the Agents tab is the workspace's.
   if (session.agent_id !== undefined && session.turn_id !== undefined) {
     return `${appBase}/open?tab=agents&agent=${session.agent_id}&turn=${session.turn_id}`
-  }
-  if (session.run_id !== undefined) {
-    return `${appBase}/open?project_id=${session.project_id}&tab=workflows&run=${session.run_id}`
   }
   return `${appBase}/open?tab=agents`
 }
@@ -423,11 +397,9 @@ export function reviveSessions(value: unknown[]): PanelSession[] {
       status: typeof r.status === 'string' ? r.status : '',
       failure_reason: typeof r.failure_reason === 'string' ? r.failure_reason : '',
       ...(typeof r.project_id === 'number' ? { project_id: r.project_id } : {}),
-      ...(typeof r.run_id === 'number' ? { run_id: r.run_id } : {}),
       ...(typeof r.agent_id === 'number' ? { agent_id: r.agent_id } : {}),
       ...(typeof r.turn_id === 'number' ? { turn_id: r.turn_id } : {}),
       ...(typeof r.changed === 'number' ? { changed: r.changed } : {}),
-      ...(typeof r.asked === 'number' ? { asked: r.asked } : {}),
       ...(typeof r.skipped === 'number' ? { skipped: r.skipped } : {}),
       ...(typeof r.pr_url === 'string' && r.pr_url !== '' ? { pr_url: r.pr_url } : {}),
       ...(Array.isArray(r.ledger) ? { ledger: reviveLedger(r.ledger) } : {}),

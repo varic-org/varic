@@ -1,13 +1,10 @@
-"""The ledger's second half: the run reported, and every audit surface follows.
+"""The ledger's second half: the agent reported, and the build's text follows.
 
-`record_mark_results` is the ONLY writer of the outcome states (EVIDENCE_THROUGH_PLAN
-§4): `placed` (+ the trailer-matched commit sha), `could_not_place` (+ the agent's own
-reason), and the flip of anything still pending to `no_outcome` — the visible state for
-"the run finished without reporting this mark", which is a bug surfaced rather than a
-mark swallowed. After stamping it recomposes `pr_body` and restamps the audit note, so
-the PR text and the panel poll always describe the ledger as it now stands.
-
-DB-GATED: Django TestCases needing Postgres.
+`record_mark_results` is the only writer of the outcome states: `placed` (with the
+commit sha), `could_not_place` (with the agent's own reason), and the flip of anything
+still pending to `no_outcome` — the visible state for "the run finished without reporting
+this mark". After stamping it recomposes `pr_body`, so the PR text and the panel poll
+describe the ledger as it stands.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_extension_ledger
@@ -21,7 +18,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 django.setup()
 
 from devtools.extension import verdicts as extension_verdicts
-from devtools.models import DevToolsTicket, ExtensionToken, ExtensionVerdict
+from devtools.models import ExtensionToken, ExtensionVerdict
 from devtools.tests.test_extension_arc import ArcTestCase, entry, packet
 
 
@@ -86,19 +83,6 @@ class RecordMarkResultsTests(ArcTestCase):
         self.assertIn('no such text in repo', build.pr_body)
         self.assertNotIn('awaiting the run', build.pr_body)
 
-    def test_the_audit_note_on_the_envelope_is_restamped(self):
-        build = self._build()
-        extension_verdicts.record_mark_results(
-            build, [{'key': 'e_1', 'outcome': 'placed', 'sha': 'abc1234'}]
-        )
-        notes = DevToolsTicket.objects.get(id=f'EXT-{build.build_id}').notes
-        self.assertIn('abc1234', notes)
-        self.assertEqual(
-            notes.count('PULL REQUEST DESCRIPTION (Varic extension build)'),
-            1,
-            'restamping appended a second audit note instead of replacing the first',
-        )
-
     def test_a_second_report_settles_only_what_it_names(self):
         """Results can arrive again (a retried completion). A later report must not
         resurrect pendings that no longer exist or clobber unnamed rows."""
@@ -113,16 +97,6 @@ class RecordMarkResultsTests(ArcTestCase):
         self.assertEqual(states['e_1'].decision, ExtensionVerdict.Decision.PLACED)
         self.assertEqual(states['e_1'].commit_sha, 'abc1234')
         self.assertEqual(states['e_2'].decision, ExtensionVerdict.Decision.PLACED)
-
-
-class FindBuildForStreamTests(ArcTestCase):
-    def test_the_stream_answers_with_its_build(self):
-        build = self.build_with(packet([entry('e_1', ['t_1'])], ['t_1']))
-        self.assertEqual(extension_verdicts.find_build_for_stream(build.stream_id).pk, build.pk)
-
-    def test_no_stream_is_no_build_not_an_error(self):
-        self.assertIsNone(extension_verdicts.find_build_for_stream(None))
-        self.assertIsNone(extension_verdicts.find_build_for_stream(999999))
 
 
 class StatusPollMarksTests(ArcTestCase):
@@ -155,7 +129,6 @@ class StatusPollMarksTests(ArcTestCase):
         self.assertEqual(len(mark['label']), 80)
 
     def test_the_poll_payload_carries_the_marks_field(self):
-        """Additive on the ninja Schema: an old client ignores it, the panel renders it."""
         build = self._build()
         _row, token = ExtensionToken.mint(self.user, 'Work Chrome')
         resp = self.client.get(

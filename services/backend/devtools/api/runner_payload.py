@@ -159,42 +159,6 @@ def _claimed_pr_title(project, tickets, job_ids) -> str:
         return ''
 
 
-def _claimed_audit_body(tickets) -> str:
-    """The control-plane-composed PR description for a claimed batch, or ''.
-
-    Today exactly one producer: the Chrome-extension arc. §3.3 of
-    CHROME_EXTENSION_ARCHITECTURE ships v1 with NO automated verification on this plane
-    (`/preview/verify/` is desktop-only, `verify_supported` is false here by design), so
-    `ExtensionBuild.pr_body` is the entire audit surface — and until this field existed it
-    reached the build row and the ticket notes but never the pull request it audits.
-
-    Keyed off the STREAM, which is the same join the arc itself uses (OQ-5: one build =
-    one stream = one branch = one reused PR). A batch spanning two streams, or none, gets
-    '' rather than one build's body attached to another's diff. Fails CLOSED and never
-    raises: an audit body is worth a great deal, but not a 500 on the claim path.
-    """
-    stream_ids = {t.stream_id for t in tickets}
-    if len(stream_ids) != 1:
-        return ''
-    stream_id = stream_ids.pop()
-    if stream_id is None:
-        return ''
-    try:
-        from ..models import ExtensionBuild
-
-        build = (
-            ExtensionBuild.objects.filter(stream_id=stream_id)
-            .exclude(pr_body='')
-            .order_by('-id')
-            .only('pr_body')
-            .first()
-        )
-        return (build.pr_body if build else '') or ''
-    except Exception:  # noqa: BLE001 — a claim must not die on the audit surface
-        api.logger.warning('audit body unavailable for stream %s', stream_id, exc_info=True)
-        return ''
-
-
 def _claimed_stream_name(tickets) -> str:
     """The one Stream name shared by a claimed batch, else '' (§2.5 recall tag).
 

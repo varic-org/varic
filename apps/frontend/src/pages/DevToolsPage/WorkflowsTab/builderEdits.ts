@@ -14,9 +14,6 @@ import { layout, COL, freeSpot, makeRoom } from './workflowGeometry'
 import { agentPrefillFor } from './agentPrefill'
 import { buildTemplate, edge, mkNode, presetNode } from './builderGraph'
 import { modelLabel } from './inspectorMeta'
-import { stampSteps } from './stampSteps'
-import type { StampReport } from './stampSteps'
-import type { WorkflowDef } from '../../../services/workflowTypes'
 
 interface EditDeps {
   nodes: StageNodeT[]
@@ -32,31 +29,12 @@ interface EditDeps {
   setPendingFrom: Dispatch<SetStateAction<{ source: string; opt?: string } | null>>
   models: HarnessModel[]
   agentPrefill: { base: string; review: string }
-  onStamped?: (report: StampReport) => void
 }
 
 function graphEdits({
   nodes, edges, setNodes, setEdges, setSelId, setTmpl, setPal, pendingEdge,
-  setPendingEdge, pendingFrom, setPendingFrom, models, agentPrefill, onStamped,
+  setPendingEdge, pendingFrom, setPendingFrom, models, agentPrefill,
 }: EditDeps) {
-  // "ADD ITS STEPS" — one default's steps copied into this graph. The transform is a
-  // React-free leaf (`stampSteps`) because every answer in it is invisible when wrong;
-  // this closure is only the canvas half: place the copies, wire them, say what happened.
-  //
-  // The copies land through `layout()` rather than beside the ＋ source: five steps
-  // arriving one column apart would overlap whatever is already there, and a re-layout is
-  // what the canvas already does for a definition whose nodes have no positions.
-  const stampDefault = (def: WorkflowDef) => {
-    const from = pendingFrom?.source ?? pendingEdge?.source ?? null
-    const got = stampSteps(def, { from, nodes, edges })
-    if (!got.nodes.length) return
-    const nextEdges = edges.concat(got.edges)
-    setEdges(nextEdges)
-    setNodes(layout(nodes.concat(got.nodes), nextEdges))
-    setSelId(got.nodes[0].id)
-    closePal()
-    onStamped?.(got.report)
-  }
   const loadTemplate = (which: string) => {
     if (!which) return
     setTmpl(which)
@@ -176,18 +154,6 @@ function graphEdits({
         }
       }
     }
-    // reconcile the coding node's ✗ port: turning continue-on-failure ON brands the
-    // existing plain outgoing edge as the ✓ branch; turning it OFF drops the failure
-    // branch and un-brands ✓ (so the node goes back to a single output).
-    if (patch.cfg && 'on_failure' in patch.cfg && nodes.find(n => n.id === id)?.data.kind === 'launch_run') {
-      if (patch.cfg.on_failure === 'continue') {
-        setEdges(es => es.map(e => e.source === id && edgeBranch(e) === undefined ? { ...e, label: '✓', sourceHandle: '✓' } : e))
-      } else {
-        setEdges(es => es
-          .filter(e => !(e.source === id && edgeBranch(e) === 'failure'))
-          .map(e => e.source === id && edgeBranch(e) === '✓' ? { ...e, label: undefined, sourceHandle: undefined } : e))
-      }
-    }
     setNodes(ns => ns.map(n => n.id === id ? { ...n, data: { ...n.data, ...(patch.label !== undefined ? { label: patch.label } : {}), ...(patch.sub !== undefined ? { sub: patch.sub } : {}), ...(patch.cfg !== undefined ? { cfg: patch.cfg } : {}) } } : n))
   }
   const del = (id: string) => {
@@ -240,7 +206,7 @@ function graphEdits({
   const tidy = () => setNodes(ns => layout(ns, edges))
 
   return {
-    stampDefault, addStep, applyPatch, closePal, del, loadTemplate, tidy }
+    addStep, applyPatch, closePal, del, loadTemplate, tidy }
 }
 
 export { graphEdits }

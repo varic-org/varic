@@ -99,14 +99,6 @@ export interface PacketDraft {
  * `crops` joined on 2026-08-22, with `activeTab` and the pixel path. It is the same narrow
  * claim as the others: this install can TAKE a crop of a region. It says nothing about whether
  * the bytes have reached storage — that is per-asset and lives on `ImageEvidence.delivery`.
- *
- * `answer_questions` is STILL DELIBERATELY ABSENT, and the reason is worth reading before
- * anybody adds it. The backend uses this flag to decide whether a question is deliverable to
- * this install; declaring it would make a build park, waiting on an answer, behind a UI that
- * does not exist. What has to exist first: a surface in the panel that renders a pending
- * question, a message on the content↔worker protocol that carries the answer back, and a poll
- * or push that notices a question arrived after the build was submitted. None of the three is
- * built. Declaring none is a slower product; declaring one we cannot honour is a stuck one.
  */
 export const CAPABILITIES: Capability[] = ['crops', 'devtools_diff', 'recapture', 'region']
 

@@ -271,12 +271,10 @@ class HarnessConfigClaimTest(TestCase):
         self.assertIsNone(_harness_config(self.project))
 
     def test_a_session_override_is_resolved_too(self):
-        """A workflow launch_run node stamps `quick_fix` on every comment-fix ticket.
-        Unresolved, that per-ticket override bypassed the provider gate entirely and
-        handed a codex-pinned project claude-* ids at claim."""
+        """A per-session override goes through the provider gate like the project's own
+        harness: unresolved, it would hand a codex-pinned project claude-* ids at claim."""
         self._pin('openai')
-        # Seeded by migration 0075. Not skip-guarded: if it is missing, the
-        # comment-fix lane has no harness and that is a failure worth seeing.
+        # Seeded by migration 0075.
         override = DevToolsHarness.objects.get(pk='quick_fix')
         cfg = _harness_config(self.project, override=override)
         self.assertEqual(catalog.provider_for(cfg['worker_model']), 'openai')

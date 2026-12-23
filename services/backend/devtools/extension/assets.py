@@ -21,7 +21,10 @@ lets every branch be tested without a database.
 """
 
 import hashlib
+import logging
 import re
+
+logger = logging.getLogger('varic.devtools')
 
 # Per asset. The client caps the longest edge at 1600px and encodes WebP q0.8, which is
 # 40–300KB typical and about 1.5 MiB for a pathological full-width photographic crop — so
@@ -217,3 +220,37 @@ def claim_for_build(build, packet: dict, user) -> tuple[int, list[str]]:
         )
     )
     return claimed, [name for name in declared if name not in found]
+
+
+# The largest crop sent on to an agent.
+MAX_SHOT_BYTES = 2 * 1024 * 1024
+
+
+def mark_assets(build) -> list:
+    """`(mark key, asset_id)` for every delivered, sendable crop of the build's ACTIVE marks,
+    in mark order, each asset listed once under the first mark that names it. A packet that
+    defeats the parser answers an empty list."""
+    from resolver_core import parse_packet
+    from resolver_core.packet import declared_shot_ids
+
+    from .ingest import entry_ref
+
+    try:
+        packet = parse_packet(build.packet)
+        active = {id(e) for e in packet.active_entries()}
+        rows = {a.asset_id: a for a in build.assets.all()}
+        out, seen = [], set()
+        for i, entry in enumerate(packet.entries):
+            if id(entry) not in active:
+                continue
+            key = entry_ref(entry.entry_id, i)
+            for asset_id in declared_shot_ids(entry, packet.entry_targets(entry)):
+                row = rows.get(asset_id)
+                if row is None or asset_id in seen or row.size > MAX_SHOT_BYTES:
+                    continue
+                seen.add(asset_id)
+                out.append((key, asset_id))
+        return out
+    except Exception:
+        logger.exception('build %s: mark-asset listing failed — answering none', build.build_id)
+        return []

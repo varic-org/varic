@@ -27,5 +27,4 @@ from .models_workflow import (  # noqa: F401  (re-exported: the graph lifecycle)
     NodeRun,
     WorkflowDefinition,
     WorkflowRun,
-    WorkflowRunCallback,
 )

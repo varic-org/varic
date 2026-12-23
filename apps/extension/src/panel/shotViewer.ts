@@ -91,8 +91,7 @@ export async function paintShots(root: HTMLElement, onMissing: (n: number) => vo
       // Not a spinner and not a broken image: the picture is genuinely not there.
       button.classList.add('lost')
       // Says what is actually missing: the PREVIEW, not the screenshot. The bytes that
-      // reach the build are the content script's, not this shelf copy — and nothing is
-      // "asked about" any more (`answer_questions` is deliberately not in CAPABILITIES).
+      // reach the build are the content script's, not this shelf copy.
       button.setAttribute('title', 'No preview kept for this mark — its screenshot still goes with the build')
       missing++
       continue

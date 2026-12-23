@@ -198,7 +198,6 @@ class AcceptTests(BuildCase):
         workflow.assert_not_called()
         self.assertFalse(DevToolsTicket.objects.exists())
         self.assertEqual(build.status, Status.RUNNING)
-        self.assertIsNone(build.stream_id)
         self.assertEqual(turn.agent.template, 'extension-builder')
         self.assertEqual(turn.origin, f'Chrome extension build #{build.pk}')
         event = AgentEvent.objects.get(source=AgentEvent.Source.EXTENSION)
@@ -290,11 +289,10 @@ class AcceptTests(BuildCase):
                          'The agent could not finish this build: No login is saved.')  # fmt: skip
         self.assertEqual(self.poll(build)['turn_id'], build.agent_turn_id)
 
-    def test_the_poll_names_the_agent_and_its_run(self):
+    def test_the_poll_names_the_agent_and_its_turn(self):
         build, turn = self.started()
         body = self.poll(build)
         self.assertEqual((body['agent_id'], body['turn_id']), (turn.agent_id, turn.id))
-        self.assertIsNone(body['run_id'])
         self.assertEqual(body['status'], 'running')
 
 

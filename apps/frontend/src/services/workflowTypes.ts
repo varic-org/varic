@@ -40,19 +40,6 @@ export interface WorkflowDef {
   edges: WorkflowEdge[]
   last_run?: WorkflowLastRun | null
   recent_statuses?: string[]
-  // 'user' (deletable) or 'default' (system-seeded, protected). `deletable` is the derived flag any delete affordance
-  // must honor; `hidden` reserves a future show/hide toggle (false everywhere now).
-  kind?: 'user' | 'default'
-  deletable?: boolean
-  hidden?: boolean
-}
-
-export interface WorkflowTemplate {
-  key: string
-  name: string
-  description: string
-  nodes: WorkflowNode[]
-  edges: WorkflowEdge[]
 }
 
 /** What a step spent on its model, every pass summed (R334) — the runner's vocabulary.
@@ -115,38 +102,15 @@ export interface WorkflowRunRow {
   started_at?: string | null
   completed_at?: string | null
   /** The sum of the steps' model spend; null the moment any model-calling step cannot be
-      priced. A launched ticket's cost is NOT in it — linked beside, never added. Optional
-      for the same reason as `metrics`. */
+      priced. Optional for the same reason as `metrics`. */
   cost_usd?: number | null
-  /** One entry per launch_run step that named a ticket; `coding_cost_usd` is their sum,
-      null when there are none or any one is still unpriced. Optional for the same reason. */
-  coding?: CodingTicket[]
-  coding_cost_usd?: number | null
-}
-
-/** A coding ticket the run launched, with the ticket's OWN recorded spend — linked beside
-    the run's model cost, never summed into it (decision 4). `key` is the human id the
-    launch step prints (`WF-31-1`); `cost_usd` is null until the runner reports one. */
-export interface CodingTicket {
-  ticket_id: string
-  key: string | null
-  cost_usd: number | null
-  pr_url: string
 }
 
 export interface WorkflowRunDetail extends WorkflowRunRow {
   node_runs: NodeRunRow[]
 }
 
-// fix gates (kind='fix_diff'): the real PR-head...staging compare the human approves
-export interface FixDiffCompare {
-  files: { filename: string; additions: number; deletions: number; patch?: string; patch_truncated?: boolean }[]
-  commits: { sha: string; message: string }[]
-  additions: number
-  deletions: number
-  truncated: boolean
-}
-
+/** A review comment a reply gate proposes an answer to. */
 export interface FixComment {
   id?: number
   user?: string
@@ -154,7 +118,7 @@ export interface FixComment {
   line?: number | null
   body?: string
   html_url?: string
-  label?: string   // per-item classify: 'critical' | 'major' | 'minor' (addressed comments)
+  label?: string   // per-item classify: the label this comment was given
   reason?: string  // per-item classify: short justification for the label
 }
 
@@ -170,12 +134,6 @@ export interface GateProposal {
   path?: string | null
   line?: number | null
   body?: string
-  // fix gates (kind='fix_diff') carry the target PR + the real compare
-  target?: { repo?: string; pr_number?: number; head_branch?: string; pr_url?: string }
-  staging_branch?: string
-  compare?: FixDiffCompare
-  comments?: FixComment[]
-  comments_truncated?: boolean
   // reply gates (kind='reply_proposal') carry the invalid comment + the proposed reply
   comment?: FixComment
   reply?: string

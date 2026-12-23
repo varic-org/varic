@@ -26,27 +26,6 @@ def _parse_list(s):
         return []
 
 
-def _parse_delivery(raw):
-    """Normalize a launch_run node's `cfg.delivery` into (mode, base_branch).
-
-    mode ∈ {'pr','branch'} (default 'pr'); base_branch is a stripped string ('' = the
-    project's default branch). Tolerates a JSON string (older builder payloads) or a
-    dict; anything unparseable defaults to PR-into-default (preserves prior behavior).
-    """
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except Exception:
-            raw = {}
-    if not isinstance(raw, dict):
-        raw = {}
-    mode = raw.get('mode')
-    if mode not in ('pr', 'branch'):
-        mode = 'pr'
-    base_branch = (raw.get('base_branch') or '').strip()
-    return mode, base_branch
-
-
 def _as_dicts(outputs):
     """A node's outputs as a list of DICTS to scan.
 
@@ -54,17 +33,15 @@ def _as_dicts(outputs):
     on this plane used to call `.get()` straight onto `nr.outputs`, which was safe only
     while nothing repeated — the moment per-item repeat landed, the same call raised
     AttributeError inside the run-detail route and inside gate approval, i.e. AFTER the
-    run had already happened. Flattening here is what keeps those readers honest.
-    (KEEP IN LOCKSTEP with orchestrator/workflow_engine + workflow_store, which harden
-    the same three readers.)"""
+    run had already happened. Flattening here is what keeps those readers honest."""
     if isinstance(outputs, list):
         return [o for o in outputs if isinstance(o, dict)]
     return [outputs] if isinstance(outputs, dict) else []
 
 
-def _text_of(inp, limit=8000):
-    """Pull clean human text out of an upstream output (agent review, file content,
-    a plain string) for posting — falls back to a summary for structured data."""
+def _plain_text(inp, limit=8000):
+    """The human text an upstream output carries (an agent's reply, a file's content, a
+    plain string); '' when it carries none."""
     if isinstance(inp, str):
         return inp[:limit]
     if isinstance(inp, dict):
@@ -72,7 +49,13 @@ def _text_of(inp, limit=8000):
             v = inp.get(k)
             if isinstance(v, str) and v.strip():
                 return v[:limit]
-    return _summarize(inp, limit)
+    return ''
+
+
+def _text_of(inp, limit=8000):
+    """Pull clean human text out of an upstream output for a prompt — falls back to a
+    summary for structured data."""
+    return _plain_text(inp, limit) or _summarize(inp, limit)
 
 
 def _summarize(inp, limit=4000):

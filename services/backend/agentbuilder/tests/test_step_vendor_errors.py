@@ -37,15 +37,36 @@ _ANSWER = {
 }
 
 
+def _events(answer):
+    """`answer` as the vendor streams it: opened empty, its text in one delta, then its end."""
+    text = answer['content'][0]['text']
+    opened = {**answer, 'content': [], 'stop_reason': None}
+    opened['usage'] = {**answer['usage'], 'output_tokens': 1}
+    return [
+        {'type': 'message_start', 'message': opened},
+        {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'text', 'text': ''}},
+        {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': text}},
+        {'type': 'content_block_stop', 'index': 0},
+        {
+            'type': 'message_delta',
+            'delta': {'stop_reason': answer['stop_reason'], 'stop_sequence': None},
+            'usage': {'output_tokens': answer['usage']['output_tokens']},
+        },
+        {'type': 'message_stop'},
+    ]
+
+
 class _Vendor(BaseHTTPRequestHandler):
     seen = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         type(self).seen.append(body)
-        raw = json.dumps(_ANSWER).encode()
+        raw = ''.join(
+            f'event: {e["type"]}\ndata: {json.dumps(e)}\n\n' for e in _events(_ANSWER)
+        ).encode()
         self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Type', 'text/event-stream')
         self.send_header('Content-Length', str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -65,8 +86,8 @@ class TheToolLoopOnTheRealClientTests(_Base):
         self.addCleanup(self.server.shutdown)
 
     def test_a_step_with_tools_reaches_the_vendor_with_its_derived_budget(self):
-        """The loop's output budget is derived (up to `budget.CEILING`); the SDK refuses a
-        non-streaming request that large unless the call says how long it may take."""
+        """The loop's output budget is derived (up to `budget.CEILING`) and sent whole, on a
+        request that asks for a stream; the SDK reads the answer and its counts back."""
         real = anthropic.Anthropic
         url = f'http://127.0.0.1:{self.server.server_port}'
         ctx = self._ctx(
@@ -80,6 +101,7 @@ class TheToolLoopOnTheRealClientTests(_Base):
         self.assertEqual(out['output'], 'grouped')
         self.assertEqual(len(_Vendor.seen), 1)
         self.assertGreater(_Vendor.seen[0]['max_tokens'], 21_333, 'the budget was cut instead')
+        self.assertIs(_Vendor.seen[0]['stream'], True)
 
 
 @tag('desktop')

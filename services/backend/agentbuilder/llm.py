@@ -183,14 +183,14 @@ def _run_agent(
         return _tool_loop(client, model, system, content, tools)
     # The system prompt is the one part a shaped retry, and the next mention's step, send
     # again unchanged: it carries the breakpoint, the one-off user turn does not.
-    resp = vendor_http.create_message(
+    resp = metrics.one_pass(
+        vendor_http.create_message,
         client,
-        model=model,
+        model,
         max_tokens=1500,
         messages=[{'role': 'user', 'content': content}],
         **vendor_http.cached_prefix(system),
     )
-    metrics.record(resp, model)
     return _reply_text(resp)
 
 

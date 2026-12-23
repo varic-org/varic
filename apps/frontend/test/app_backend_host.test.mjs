@@ -101,9 +101,3 @@ test('Settings › Site origins says one sentence there and mounts no bridge pan
     'the sentence must be what that case renders, ahead of the pane with the controls')
   assert.equal(tab.includes('ExtensionBridgeSection'), false)
 })
-
-test('the built-in "Extension builds" workflow is not listed there', () => {
-  const tab = source('../src/pages/DevToolsPage/WorkflowsTab/index.tsx')
-  assert.match(tab, /isLocal \? ds\.filter\(d => !isPointerDef\(d\)\) : ds/)
-  assert.equal(tab.includes('getExtensionBridge'), false)
-})

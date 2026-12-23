@@ -388,7 +388,7 @@ def reap(cutoff) -> int:
     from .. import agents
 
     stale = ExtensionBuild.objects.filter(
-        status__in=(Status.ACCEPTED, Status.RUNNING), created_at__lt=cutoff, stream__isnull=True
+        status__in=(Status.ACCEPTED, Status.RUNNING), created_at__lt=cutoff
     ).select_related('agent_turn')
     n = 0
     for build in stale:
@@ -408,31 +408,30 @@ def files(turn: AgentTurn) -> list:
     """The build's screenshots for its turn, as a message's files are sent: [{name, data}]
     (base64), named after the mark. One past the caps is named with why it is not there."""
     from .. import agents_slack_in
-    from ..api.runner_assets import _mark_assets
-    from . import asset_store
+    from . import asset_store, assets
 
     build = build_of(turn)
     if build is None:
         return []
     rows = {a.asset_id: a for a in build.assets.all()}
     out, sent, left = [], 0, agents_slack_in.MAX_BYTES
-    for shot in _mark_assets(build):
-        row = rows[shot.asset_id]
+    for key, asset_id in assets.mark_assets(build):
+        row = rows[asset_id]
         ext = row.media_type.rsplit('/', 1)[-1].replace('jpeg', 'jpg')
-        n = sum(1 for f in out if f['mark'] == shot.key)
-        name = f'mark-{re.sub(r"[^A-Za-z0-9_-]", "_", shot.key)}{f"-{n + 1}" if n else ""}.{ext}'
+        n = sum(1 for f in out if f['mark'] == key)
+        name = f'mark-{re.sub(r"[^A-Za-z0-9_-]", "_", key)}{f"-{n + 1}" if n else ""}.{ext}'
         if sent >= agents_slack_in.MAX_FILES or row.size > left:
-            out.append({'name': name, 'mark': shot.key, 'error': 'too many or too large to send'})
+            out.append({'name': name, 'mark': key, 'error': 'too many or too large to send'})
             continue
         try:
             with asset_store.open_stream(row.storage_key) as stream:
                 raw = stream.read()
         except Exception as exc:
-            log.warning('build %s: screenshot %s not sent: %s', build.build_id, shot.asset_id, exc)
-            out.append({'name': name, 'mark': shot.key, 'error': 'not found'})
+            log.warning('build %s: screenshot %s not sent: %s', build.build_id, asset_id, exc)
+            out.append({'name': name, 'mark': key, 'error': 'not found'})
             continue
         sent, left = sent + 1, left - len(raw)
-        out.append({'name': name, 'mark': shot.key, 'data': base64.b64encode(raw).decode()})
+        out.append({'name': name, 'mark': key, 'data': base64.b64encode(raw).decode()})
     return [{k: v for k, v in f.items() if k != 'mark'} for f in out]
 
 

@@ -66,10 +66,14 @@ class ReadExec:
         integration = ctx.config.get('integration')
         capability = ctx.config.get('capability')
         inp = ctx.config.get('input') if isinstance(ctx.config.get('input'), dict) else {}
-        if integration != 'github' or capability not in ('pr.diff', 'pr.comments', 'repo'):
-            ctx.emit(
-                {'kind': 'skipped', 'reason': f'{capability or "this read"} not executable yet'}
+        if not capability:
+            raise rb.NodeFailure(
+                'this read step is not set up — it does not say what to read. Remove it and '
+                'add it again from the step list. Nothing was read.',
+                kind='infra',
             )
+        if integration != 'github' or capability not in ('pr.diff', 'pr.comments', 'repo'):
+            ctx.emit({'kind': 'skipped', 'reason': f'{capability} not executable yet'})
             return inp or {'value': ctx.config.get('input')}
         repo = (ctx.config.get('repo') or inp.get('repo') or '').strip()
         if not repo and capability in ('pr.diff', 'pr.comments'):

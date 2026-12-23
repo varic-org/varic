@@ -66,7 +66,8 @@ const built = (over: Partial<PanelSession> = {}): PanelSession =>
     sent_at: '2026-08-24T10:05:00.000Z',
     status: 'done',
     project_id: 7,
-    run_id: 41,
+    agent_id: 12,
+    turn_id: 41,
     changed: 1,
     pr_url: 'https://github.com/x/pull/9',
     ...over,
@@ -291,7 +292,7 @@ describe('viewing a sent session from the list', () => {
     w.ctrl.view('bld_2')
     expect(footerFor(w.ctrl.current(), true, 0)).toEqual({
       kind: 'see-build',
-      url: expect.stringContaining('/open?project_id=7&tab=workflows&run=41'),
+      url: expect.stringContaining('/open?tab=agents&agent=12&turn=41'),
     })
   })
 })

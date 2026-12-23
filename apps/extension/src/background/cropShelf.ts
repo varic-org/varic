@@ -16,9 +16,7 @@
  * panel draw the screenshot and what makes it survive a navigation. It is NOT the delivery
  * path — `shelveCrop` uploads from the content script's own copy of the bytes — so a
  * refusal here does not stop the pixels reaching the build. The mark loses its thumbnail in
- * the panel, and nothing else. (It is also not the difference between a mark being asked
- * about and reported: this client does not declare `answer_questions` at all — see
- * CAPABILITIES in packetDraft.ts — so nothing it sends is ever asked about either way.)
+ * the panel, and nothing else.
  */
 import { MAX_CROP_BYTES } from '../capture/cropRect'
 

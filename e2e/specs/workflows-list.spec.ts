@@ -1,10 +1,8 @@
-// Workflows list and builder on a local project: the defaults, Activate/Deactivate, a schedule
+// Workflows list and builder on a local project: the empty list, Activate/Deactivate, a schedule
 // saved and activated, and a palette that offers only steps that run.
 import { expect } from 'e2e-engine'
 import type { Page } from '@playwright/test'
 import { apply, definition, openBuilder, test } from './helpers/workflows'
-
-const DEFAULTS = ['Review PR', 'Fix PR comments', 'Debug a report']
 
 async function addGate(page: Page) {
   await apply(page)
@@ -58,31 +56,55 @@ test.describe('Workflows list', () => {
   )
 
   test(
-    "A local project's list has the four defaults, each with Deactivate, Run and Open, and no Extension builds row",
+    "A workflow's row offers Delete; Cancel keeps it, Delete removes the row and the stored workflow",
     {
       tag: ['@regression'],
-      annotation: { type: 'case', description: 'WORKFLOWS-WF-LIST-SHOWS-DEFAULTS-002' },
+      annotation: { type: 'case', description: 'WORKFLOWS-WF-DELETE-FROM-LIST-001' },
+    },
+    async ({ page, goto, api, app, unique, later }) => {
+      const name = unique('delete')
+      await openBuilder(page, goto, api, app, later, name, 'Manually')
+      await addGate(page)
+      await page.getByRole('button', { name: 'Save draft' }).click()
+      await expect(page.getByText('Saved draft ✓')).toBeVisible({ timeout: 15_000 })
+      await page.getByRole('button', { name: '← Workflows' }).click()
+      const row = page.getByRole('listitem', { name })
+      await expect(row).toBeVisible({ timeout: 15_000 })
+
+      await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click()
+      const ask = page.getByRole('dialog', { name: `Delete "${name}"?` })
+      await ask.getByRole('button', { name: 'Cancel' }).click()
+      await expect(ask).toHaveCount(0)
+      await expect(row).toBeVisible()
+      expect(await definition(api, app, name)).toHaveLength(1)
+
+      await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click()
+      await ask.getByRole('button', { name: 'Delete', exact: true }).click()
+      // The open dialog hides the page behind it, so the row is judged once it has closed.
+      await expect(ask).toHaveCount(0, { timeout: 15_000 })
+      await expect(row).toHaveCount(0, { timeout: 15_000 })
+      expect(await definition(api, app, name)).toEqual([])
+    },
+  )
+
+  test(
+    'A project with no workflows shows "No workflows yet" and a Create button, and no row',
+    {
+      tag: ['@regression'],
+      annotation: { type: 'case', description: 'WORKFLOWS-WF-LIST-STARTS-EMPTY-001' },
     },
     async ({ page, goto, api, app }) => {
+      const pid = app.state.project_id
+      const defs = (await api('GET', `/api/agent/workflow/definitions/?project_id=${pid}`)).json
+      expect(defs, 'nothing is stored for the project until a workflow is created').toEqual([])
+
       await goto('/devtools?tab=workflows')
       await expect(page.getByRole('heading', { name: 'Workflows', level: 2 })).toBeVisible({
         timeout: 15_000,
       })
+      await expect(page.getByText('No workflows yet')).toBeVisible({ timeout: 15_000 })
       await expect(page.getByRole('button', { name: '＋ Create workflow' }).first()).toBeVisible()
-      for (const name of DEFAULTS) {
-        await expect(page.getByText(name, { exact: true })).toBeVisible({ timeout: 15_000 })
-        await expect(page.getByRole('button', { name: `Deactivate ${name}` })).toBeVisible()
-        await expect(page.getByRole('button', { name: `Run ${name}` })).toBeVisible()
-        await expect(page.getByRole('button', { name: `Open ${name}` })).toBeVisible()
-      }
-      await expect(page.getByText('Extension builds')).toHaveCount(0)
-
-      const pid = app.state.project_id
-      const defs = (await api('GET', `/api/agent/workflow/definitions/?project_id=${pid}`)).json
-      const stored = defs.map((d: any) => d.name)
-      for (const name of DEFAULTS) {
-        expect(stored, 'defaults were materialised for the project').toContain(name)
-      }
+      await expect(page.getByRole('list', { name: 'Workflows' })).toHaveCount(0)
     },
   )
 
@@ -129,7 +151,7 @@ test.describe('Workflows list', () => {
       await page.getByRole('button', { name: 'Add a step after this one' }).click()
       const palette = page.getByRole('listbox', { name: 'Step palette' })
       await expect(palette.getByRole('option', { name: 'Agent', exact: true })).toHaveCount(1)
-      for (const name of ['Coding agent', 'Wait for tickets', 'Classify']) {
+      for (const name of ['Create ticket', 'Classify']) {
         await expect(palette.getByRole('option', { name, exact: true })).toHaveCount(1)
       }
       await expect(palette.getByText(/^soon$/i)).toHaveCount(0)

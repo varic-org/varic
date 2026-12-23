@@ -1,4 +1,4 @@
-"""The server-driven palette — seed templates, the connector/tool registry — and
+"""The server-driven palette — the connector/tool registry — and
 the Skill CRUD an agent step selects from.
 
 Lifted verbatim out of `api_workflow.py` (2026-08-22 file-size paydown).
@@ -15,9 +15,8 @@ reaches the real call site.
 from ninja.errors import HttpError
 
 from .api_workflow_ns import aw
-from .api_workflow_schemas import SkillIn, SkillRow, TemplateRow
+from .api_workflow_schemas import SkillIn, SkillRow
 from .default_skills import ensure_default_skills
-from .graphs import db_triage_graph, pr_review_graph
 from .integrations.registry import REGISTRY
 from .models import Skill
 from .schemas import RegistryOut
@@ -26,30 +25,6 @@ router = aw.router
 
 
 # --- registry (server-driven palette) ----------------------------------------
-
-
-@router.get('/templates/', response=list[TemplateRow])
-def list_templates(request):
-    """The seed graphs the builder offers — real graphs (the same ones the engine
-    runs), so the canvas renders something meaningful before anything is saved."""
-    pr_nodes, pr_edges = pr_review_graph()
-    db_nodes, db_edges = db_triage_graph()
-    return [
-        {
-            'key': 'pr_review',
-            'name': 'PR review',
-            'description': 'Read a PR diff → review it → propose comments → you approve.',
-            'nodes': pr_nodes,
-            'edges': pr_edges,
-        },
-        {
-            'key': 'db_triage',
-            'name': 'Stuck-job triage',
-            'description': 'Find stuck jobs → propose a reset per row → you approve.',
-            'nodes': db_nodes,
-            'edges': db_edges,
-        },
-    ]
 
 
 @router.get('/registry/', response=RegistryOut)
@@ -120,9 +95,9 @@ def _skill_workspace(request, workspace_id: int | None, project_id: int | None):
 @router.get('/skills/', response=list[SkillRow])
 def list_skills(request, workspace_id: int | None = None, project_id: int | None = None):
     workspace = aw._skill_workspace(request, workspace_id, project_id)
-    # Lazily materialize the default review skills once per workspace (same pattern as
-    # ensure_default_workflows on the list view) — the seed command is manual, so
-    # without this a new workspace shows "No skills yet" until someone remembers it.
+    # Lazily materialize the default review skills once per workspace — the seed command
+    # is manual, so without this a new workspace shows "No skills yet" until someone
+    # remembers it.
     ensure_default_skills(workspace, request.user)
     return [aw._skill_row(s) for s in Skill.objects.filter(workspace=workspace)]
 

@@ -1,47 +1,51 @@
-"""The PR body — and on the cloud plane it is the ONLY audit surface (memo §3.3).
+"""The PR body: the audit surface a reviewer who cannot see the designer's screen reads.
 
-There is no automated verification here, so the entire weight of "did it change the
-right thing" is on this text and the human reading it. It is written for a reviewer WHO
-CANNOT SEE THE DESIGNER'S SCREEN.
+It renders the per-mark ledger. Each mark is one of:
 
-WHAT IT RENDERS NOW (2026-08-27, EVIDENCE_THROUGH_PLAN §4): the per-mark LEDGER. The
-resolver's verdict vocabulary — bands, evidence classes, skips — is gone from this
-surface with the resolver itself. Each mark is one of:
-
-  * **pending**         — queued; the coding run has not reported on it yet;
-  * **placed**          — a commit carries it, named by sha (attributed by the
-                          `Varic-Mark` trailer, never by commit order);
+  * **pending**         — queued; the run has not reported on it yet;
+  * **placed**          — a commit carries it, named by sha;
   * **could not place** — the agent's own stated reason, verbatim;
   * **no outcome**      — the run finished without reporting it. A visible bug,
                           never a swallowed mark.
 
-THE SCREENSHOTS ARE LINKED, NOT EMBEDDED, AND THAT IS NOT A TODO. GitHub renders an
-image in a PR body only from a URL its own servers can fetch anonymously; the crops are
-served from Varic behind sign-in, so the body NAMES each delivered crop with its
-authenticated URL and says who can open it. Stating that beats pretending.
+Screenshots are linked, not embedded: GitHub renders an image in a PR body only from a
+URL its own servers can fetch anonymously; the crops are served from Varic behind
+sign-in, so the body names each delivered crop with its authenticated URL.
 
-WHERE IT ENDS UP: persisted on `ExtensionBuild.pr_body`, stamped on the stream's first
-ticket's notes (`stamp_audit_note`), and shipped to the runner on the claim payload as
-`audit_body` (`api_runner_payload._claimed_audit_body`), which the runner SANITIZES and
-CAPS on the way out — assume nothing about this text survives verbatim.
+Persisted on `ExtensionBuild.pr_body`.
 """
 
 from ..models import ExtensionVerdict
 from . import marks as extension_marks
 from .ingest import entry_ref
 
-#: Ledger decisions that mean "a commit carries this mark" — including the historical
-#: resolver-era applied states, so an old build's regenerated body still counts them.
-_CHANGED = (
-    ExtensionVerdict.Decision.PLACED,
-    ExtensionVerdict.Decision.APPLIED,
-    ExtensionVerdict.Decision.APPLIED_FLAGGED,
-)
 _UNPLACED = (
     ExtensionVerdict.Decision.COULD_NOT_PLACE,
     ExtensionVerdict.Decision.NO_OUTCOME,
-    ExtensionVerdict.Decision.SKIPPED,  # historical rows only
 )
+
+# `site.branch_source` values that mean A HUMAN CHOSE THIS BRANCH. Remembered counts: a
+# choice made once is still a choice. Everything else — `default`, absent, a value from a
+# client newer than this backend — does not.
+CHOSEN_BRANCH_SOURCES = frozenset({'user_selected', 'remembered_per_domain'})
+
+MAX_BRANCH_CHARS = 200
+
+
+def branch_for(build) -> str:
+    """The branch the designer chose for this build, or '' for the project default.
+
+    The packet's `site.branch` counts ONLY when `site.branch_source` says a human chose it:
+    a client that never offered a choice fills the field with a placeholder. The payload is
+    open, so a branch that is not a string is not a choice, and one is cut at
+    `MAX_BRANCH_CHARS`."""
+    site = (getattr(build, 'packet', None) or {}).get('site') or {}
+    if str(site.get('branch_source') or '').strip() not in CHOSEN_BRANCH_SOURCES:
+        return ''
+    raw = site.get('branch')
+    if not isinstance(raw, str):
+        return ''
+    return raw.strip()[:MAX_BRANCH_CHARS]
 
 
 def _mark_section(row, entry, targets) -> list:
@@ -58,22 +62,12 @@ def _mark_section(row, entry, targets) -> list:
     elif decision == ExtensionVerdict.Decision.COULD_NOT_PLACE:
         reason = row.outcome_reason or 'no reason was given.'
         lines.append(f'**Could not place.** The agent said: {reason}')
-    elif decision == ExtensionVerdict.Decision.NO_OUTCOME:
+    else:
         reason = row.outcome_reason or 'the run finished without reporting this mark'
         lines.append(
             f'**No outcome reported** — {reason}. That is a bug in the run, not a '
             'judgement about the mark; re-run the build to attempt it again.'
         )
-    else:
-        # A HISTORICAL row (resolver era: applied / applied_flagged / asked / skipped),
-        # rendered from what it recorded at the time. New builds never write these.
-        note = (row.note or '').strip()
-        outcome = str(decision).replace('_', ' ')
-        lines.append(f'**{outcome.capitalize()}** (recorded before 2026-08-27).')
-        if row.ticket_id:
-            lines.append(f'Commit `{row.ticket_id}`.')
-        if note:
-            lines.append(note)
     if row.route_path:
         lines.append(f'- Marked on `{row.route_path}`')
     blind = extension_marks.blind_spots(entry, targets) if entry else []
@@ -110,17 +104,14 @@ def _screenshots(build) -> list:
 
 
 def _tally(rows) -> str:
-    placed = sum(1 for r in rows if r.decision in _CHANGED)
+    placed = sum(1 for r in rows if r.decision == ExtensionVerdict.Decision.PLACED)
     pending = sum(1 for r in rows if r.decision == ExtensionVerdict.Decision.PENDING)
     unplaced = sum(1 for r in rows if r.decision in _UNPLACED)
-    asked = sum(1 for r in rows if r.decision == ExtensionVerdict.Decision.ASKED)
     bits = [f'{placed} placed']
     if pending:
         bits.append(f'{pending} awaiting the run')
     if unplaced:
         bits.append(f'{unplaced} not placed (each says why below)')
-    if asked:
-        bits.append(f'{asked} answered by the designer')
     return f'- {len(rows)} mark(s): ' + ', '.join(bits) + '.'
 
 
@@ -133,8 +124,6 @@ def compose(build) -> str:
     """
     from resolver_core import parse_packet
 
-    from . import resolve as extension_resolve
-
     packet = parse_packet(build.packet)
     # KEYED THE WAY THE ROW IS KEYED (`extension_ingest.entry_ref`). A row names its mark
     # by ref, so a map built on the parser's `entry_id` would fail to find the entry for
@@ -144,7 +133,7 @@ def compose(build) -> str:
 
     # WHAT THE CAPTURE ASKED FOR. Read through `branch_for` rather than off `site.branch`,
     # because the client fills that field with a placeholder it never chose.
-    packet_branch = extension_resolve.branch_for(build)
+    packet_branch = branch_for(build)
     # EVERY PAGE, not just the one the session began on. The route is what pins which
     # instance of a shared component a change was meant for.
     pages = []
@@ -205,55 +194,13 @@ def body_of(build) -> str:
     return f'**This build did not finish.** {reason}\n\n{body}' if reason else body
 
 
-def stamp_audit_note(build) -> None:
-    """Put the audit body where a human can actually reach it.
-
-    Belt and braces, on purpose. The claim payload carries this text to the runner
-    (`audit_body`, keyed off THIS build's stream) and it lands on the GitHub PR — but a
-    build that never gets claimed, or whose results arrive after the PR opened, still
-    has to be readable somewhere. The first ticket of the stream — the envelope — is the
-    place in the existing UI a reviewer already opens."""
-    from ..models import DevToolsTicket
-
-    if not build.stream_id or not build.pr_body:
-        return
-    first = DevToolsTicket.objects.filter(stream_id=build.stream_id).order_by('id').first()
-    if first is None:
-        return
-    marker = 'PULL REQUEST DESCRIPTION (Varic extension build)'
-    notes = first.notes or ''
-    head = notes.split(marker)[0].rstrip()
-    first.notes = f'{head}\n\n{marker}\n\n{build.pr_body}'.strip()
-    first.save(update_fields=['notes', 'updated_at'])
-
-
 def outcome(build) -> dict:
     """What this build actually DID, as numbers and a pull request — resolved on every
-    poll, because the PR arrives later than the build (the runner opens it on its own
-    clock after claiming the envelope).
-
-    build -> its ledger rows' tickets -> the RunJob that delivered them. One build is one
-    stream, one branch and one reused PR, so the first non-empty url is THE url.
-    """
-    from ..models import ExtensionVerdict, RunJob
-
-    rows = list(ExtensionVerdict.objects.filter(build=build).values('decision', 'ticket_id'))
-    tickets = [r['ticket_id'] for r in rows if r['ticket_id']]
-    pr_url = build.pr_url
-    if tickets and not pr_url:
-        pr_url = (
-            RunJob.objects.filter(ticket_id__in=tickets)
-            .exclude(pr_url='')
-            .order_by('-id')
-            .values_list('pr_url', flat=True)
-            .first()
-            or ''
-        )
-    changed = {str(d) for d in _CHANGED}
+    poll, because the PR arrives later than the build."""
+    rows = list(ExtensionVerdict.objects.filter(build=build).values('decision'))
     unplaced = {str(d) for d in _UNPLACED}
     return {
-        'changed': sum(1 for r in rows if r['decision'] in changed),
-        'asked': sum(1 for r in rows if r['decision'] == str(ExtensionVerdict.Decision.ASKED)),
+        'changed': sum(1 for r in rows if r['decision'] == ExtensionVerdict.Decision.PLACED),
         'skipped': sum(1 for r in rows if r['decision'] in unplaced),
-        'pr_url': pr_url,
+        'pr_url': build.pr_url,
     }

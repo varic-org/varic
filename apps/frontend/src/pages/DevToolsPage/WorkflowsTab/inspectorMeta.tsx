@@ -27,7 +27,7 @@ const sectionHead = (pal: CanvasPalette, label: string, meta?: ReactNode) => (
 )
 
 // Plain help under a control. A filled noteBox is for STATE only (empty, live,
-// destructive, retired, built-in, failed); an explainer is text.
+// destructive, failed); an explainer is text.
 const help = (pal: CanvasPalette, children: ReactNode, mt = '8px') => (
   <Text fontSize="12px" lineHeight="1.5" color={pal.muted2} mt={mt}>{children}</Text>
 )
@@ -110,16 +110,7 @@ function typeNote(pal: CanvasPalette, t: NType): ReactNode {
     case 'gate': return noteBox(pal, <>Pauses for Approve/Reject. Approving <b>resumes from here</b> — nothing before re-runs.</>, true)
     case 'loop': return h(<>Iterates the <b>rows</b> from the previous step. Steps <b>inside the band</b> (use the ＋ on the edge to End-loop) run <b>once per row</b>; steps after <b>End-loop</b> run once.</>)
     case 'loop_end': return h(<>Closes the loop. Steps after this run <b>once</b>, with the loop's results as input. Delete this or the For-each to remove the whole loop.</>)
-    case 'branch': return h(<>Routes to different next steps based on a condition. Label the outgoing connections.</>)
-    case 'launch_run': return h(<>Launches a real coding run (objective → code → PR) and <b>waits</b> for it. The workflow resumes automatically with the <b>PR link</b> when the run finishes — no approval needed.</>)
-    // The Pointer steps need NO configuration — each finds its build from the step
-    // before it — so the note is where a user learns what the step does. Two of the
-    // retired notes below are for nodes only a SAVED graph can still hold.
-    case 'resolve_marks': return noteBox(pal, <>This step has been <b>retired</b> and does nothing. It ran a server-side search that decided, per mark, whether the coding agent was <i>allowed</i> to make the change — and mostly decided no. The marks now ride their evidence straight to the coding agent via <b>Queue the changes</b>, which attempts <b>every</b> mark; one it cannot place is reported with its reason instead of being skipped. You can delete this step; the workflow behaves identically either way.</>)
-    case 'queue_changes': return h(<>Sends <b>every</b> mark — its note, page, selectors and screenshot — to the coding agent as one evidence objective: one coding run, one commit per mark, one branch, so the build ends in <b>one pull request</b>. A mark the agent cannot place comes back as a visible “could not place — here is why”, never a silent skip.</>)
-    case 'ask_questions': return noteBox(pal, <>This step has been <b>retired</b> and does nothing. It asked about marks it could not place, as a picture choice — but a question can only be delivered to an install that accepts one, and the Chrome extension has never accepted questions, so every question it raised was undeliverable. Those marks are now <b>reported in the pull request</b> by <b>Queue the changes</b>, with the evidence and the page they were made on. You can delete this step; the workflow behaves identically either way.</>)
     case 'create_issue': return h(<>Creates a ticket in the workspace’s tracker — or, when a finding with the same <b>fingerprint</b> was filed before, comments the new evidence on that ticket. Never searches, never changes a status.</>)
-    case 'report_build': return h(<>Writes the pull-request description a reviewer reads: the route, the branch, the evidence behind each change, and what the capture could not see. Publishes <b>summary</b> for later steps to use.</>)
     default: return null
   }
 }

@@ -1,13 +1,10 @@
 """The default skills are created once per project, whoever asks and however many at once.
 
-`ensure_default_skills` runs on every Skills-tab load and every default-workflow seed. It
-was a `get_or_create` on a lookup no constraint backs, so two first requests at once each
-created the row, and from then on every load raised `MultipleObjectsReturned` (a 500 on the
-Skills tab, for good). Pinned:
+`ensure_default_skills` runs on every Skills-tab load, so two first requests can arrive at
+once. Pinned:
 
   * two callers at once leave one row per default skill;
-  * a project that already has the duplicates lists its skills (200) and gains no more;
-  * a workflow step that names a duplicated skill gets the oldest row.
+  * a project that already has the duplicates lists its skills (200) and gains no more.
 
 Run:
     infra/scripts/backend_tests.sh agentbuilder.tests.test_default_skills_once
@@ -24,7 +21,6 @@ from django.test import TestCase, TransactionTestCase, tag
 from devtools.factories import mkproject
 
 from ..default_skills import DEFAULT_SKILLS, ensure_default_skills
-from ..default_workflows import _skill_ids_by_name
 from ..models import Skill, skills_for
 
 NAMES = sorted(s['name'] for s in DEFAULT_SKILLS)
@@ -62,7 +58,6 @@ class AProjectThatAlreadyHasDuplicates(TestCase):
         self.project = mkproject(name='P', owner=self.user)
         ensure_default_skills(self.project.workspace, self.project.owner)
         self.twice = NAMES[0]
-        self.oldest = skills_for(self.project).get(name=self.twice)
         Skill.objects.create(project=self.project, owner=self.user, name=self.twice, body='again')
         self.client.force_login(self.user)
 
@@ -72,8 +67,3 @@ class AProjectThatAlreadyHasDuplicates(TestCase):
         counts = Counter(row['name'] for row in res.json())
         self.assertEqual(counts, Counter({**dict.fromkeys(NAMES, 1), self.twice: 2}))
         self.assertEqual(ensure_default_skills(self.project.workspace, self.project.owner), 0)
-
-    def test_a_step_that_names_the_skill_gets_the_oldest_row(self):
-        self.assertEqual(
-            _skill_ids_by_name(self.project, {self.twice}), {self.twice: self.oldest.id}
-        )

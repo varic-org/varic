@@ -3,9 +3,9 @@ an honest failure for every PR that is not one (closed, merged, forked, comment-
 un-numbered) — plus the truncation flag that keeps the gate card from claiming
 completeness it does not have."""
 
-from ..comment_fix_harness import _COMMENTS, _DIFF, _META, _Base, _gh
 from ..integrations.github import ADDRESSED, REPLY_MARK
 from ..models import WorkflowDefinition, WorkflowRun
+from ..pr_comments_harness import _COMMENTS, _DIFF, _META, _Base, _gh
 from ..run_builder import run_definition
 
 

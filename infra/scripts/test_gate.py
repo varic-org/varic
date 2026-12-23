@@ -51,9 +51,7 @@ SUITES = [
     ('runner', 'unittest', 'runner', ()),
     # Missing from this table until 2026-08-26, and the omission was the silent kind: 97
     # deterministic tests ran in no gate at all — not here, not in preflight.sh, not in CI —
-    # while the rulebook read as though "the *_core packages" were covered. `test_real_model`
-    # is the opt-in evidence tier and skips itself without RESOLVER_CORE_REAL_MODEL, so it
-    # costs this gate nothing.
+    # while the rulebook read as though "the *_core packages" were covered.
     ('resolver_core', 'unittest', 'resolver_core', ()),
     ('llm_core', 'unittest', 'llm_core', ()),
     # Missing until 2026-09-12: the shared credential brain both planes import had six

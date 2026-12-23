@@ -1,11 +1,8 @@
 """Run a builder-authored WorkflowDefinition through the generic engine.
 
 Bridges the visual builder's node shapes (type + config.cfg) to NodeExecutors and
-real connectors, then runs run_workflow. Nodes the engine can execute for real
-(trigger, query→DB, classify→LLM, action→GitHub post_comment, gate) run; the rest
-pass their input through as "not executable yet" so a mixed workflow still runs
-
-end-to-end and the run record shows what's live.
+real connectors, then runs run_workflow. A node type the registry does not name
+fails the run.
 
 Data flow: the builder doesn't capture {{ ref }} bindings, so we auto-bind each
 node's `input` to its single predecessor's whole output. Linear/branch flows work;
@@ -42,19 +39,10 @@ from .exec_agent import (
 from .exec_classify import (
     ClassifyExec,  # noqa: E402  (re-exported: tests and the registry use run_builder.ClassifyExec)
 )
-from .exec_extension import (
-    ExtensionNodeError,  # noqa: F401  (re-exported: the suite reaches it through here)
-    QueueChangesExec,
-    ReportBuildExec,
-)
 from .exec_gate import (
     GateExec,  # noqa: E402  (re-exported: tests and the registry use run_builder.GateExec)
 )
 from .exec_issue import CreateIssueExec
-from .exec_launch import (  # noqa: E402  (re-exported: tests + the registry read these here)
-    AwaitTicketsExec,
-    LaunchRunExec,
-)
 from .exec_read import (
     ReadExec,  # noqa: E402  (re-exported: tests and the registry use run_builder.ReadExec)
 )
@@ -67,7 +55,6 @@ from .findings import (  # noqa: F401
 # this module. ruff F401 strips them otherwise — that is what this block prevents.
 from .helpers import (  # noqa: F401
     _as_dicts,
-    _parse_delivery,
     _summarize,
 )
 from .integrations.db_live import DatabaseError, LiveDatabaseBackend
@@ -105,8 +92,6 @@ from .rb_github import (  # noqa: F401
 )
 from .rb_loop import LoopExec, _compute_loop_bodies, _run_body  # noqa: F401
 from .rb_nodes import (  # noqa: F401
-    _FILE_CAP,
-    _PATCH_CAP,
     DestExec,
     PassthroughExec,
     QueryExec,
@@ -192,42 +177,12 @@ def _registry(project, bodies=None):
         'action': ActionExec(project, github),
         'dest': DestExec(conns),
         'gate': GateExec(project, github),
-        'launch_run': LaunchRunExec(project),
         'create_issue': CreateIssueExec(project),
-        # The extension's Build arc. TYPES, never ActionExec capabilities: an unknown
-        # capability falls through to {'kind': 'skipped'} and a silently-skipped Build
-        # is the worst failure here. `resolve_marks` is NOT here any more — it joined
-        # the passthrough list below on 2026-08-27 (EVIDENCE_THROUGH_PLAN §2: the
-        # coding agent resolves; the server-side resolver pass is deleted from the arc).
-        'queue_changes': QueueChangesExec(project),
-        'report_build': ReportBuildExec(project),
-        'await_tickets': AwaitTicketsExec(project),
         # Deterministic primitives — no model, no credential, no network.
         'transform': TransformExec(),
         'condition': ConditionExec(),
     }
-    passthrough = PassthroughExec()
-    # `ask_questions` is RETIRED, not deleted from the registry (POINTER_REBUILD_PLAN
-    # §5.1). Its step is gone, but a definition saved before today may still hold the node —
-    # including a customer's `customized` copy, which the template resync deliberately skips.
-    # An unregistered type fails the whole run; a passthrough lets those graphs keep running
-    # with the node doing what it already did in production, which is nothing.
-    # `ask_questions` (2026-08-25) and `resolve_marks` (2026-08-27) are RETIRED, not
-    # deleted from the registry. Their steps are gone, but a definition saved before
-    # those dates may still hold the nodes — including a customer's `customized` copy,
-    # which the template resync deliberately skips. An unregistered type fails the whole
-    # run; a passthrough lets those graphs keep running with the node doing what it now
-    # does in production, which is nothing.
-    for t in (
-        'branch',
-        'loop_end',
-        'propose',
-        'propose_comments',
-        'propose_resets',
-        'ask_questions',
-        'resolve_marks',
-    ):
-        reg[t] = passthrough
+    reg['loop_end'] = PassthroughExec()
     reg['loop'] = LoopExec(bodies or {}, reg)  # reg refs itself so the body can run any node
     return reg
 
@@ -240,22 +195,17 @@ def _translate(definition):
     nodes = []
     for n in raw:
         cfg = dict((n.get('config') or {}).get('cfg') or {})
-        # DEDUPED, and that is the whole point: `preds` is built per EDGE, but this rule is
-        # about how many DISTINCT predecessors a node has. The comment-fix graph draws THREE
-        # labelled edges (critical/major/minor) from one classify step into one launch_run,
-        # so counting edges made len(p) == 3 and the single-predecessor bind was skipped —
-        # while the executor's fan-in counts distinct predecessors and so failed its own
-        # `> 1` test. The node fell between the two rules and was left with NO input at all.
+        # Deduped: `preds` is built per EDGE, but this rule is about how many DISTINCT
+        # predecessors a node has. Several labelled edges from one classify step into one
+        # node are one predecessor, exactly as the executor's fan-in counts them.
         p = list(dict.fromkeys(preds.get(n['id']) or []))
         # Auto-bind input to the single predecessor's whole output — UNLESS the author
         # set an explicit `input` binding (e.g. an agent reading the trigger
-        # via '{{ start.text }}' instead of the classify verdict it sits behind). The
-        # canvas never emits `input`, so existing/comment-fix graphs are unaffected.
+        # via '{{ start.text }}' instead of the classify verdict it sits behind).
         # ONE predecessor binds here, exactly as before. TWO OR MORE are left unbound for
         # the executor to fan in from live context — binding them here would name a
         # predecessor that may be SKIPPED, and a binding to a node with no context entry
         # raises BindingError and fails the whole run instead of leaving that lane out.
-        # (KEEP IN LOCKSTEP with orchestrator/workflow_engine._translate.)
         if p and 'input' not in cfg and len(p) == 1:
             cfg['input'] = '{{ %s }}' % p[0]  # whole upstream output, type preserved
         nodes.append({'id': n['id'], 'type': n['type'], 'config': cfg})
@@ -317,7 +267,6 @@ def run_definition(definition, *, owner, project, trigger_payload=None):
         node_registry=_registry(project, bodies),
         trigger_payload=payload,
         definition=definition,
-        # Independent steps run together: the seeded review fans out to three lenses, and
-        # walking them one at a time made the drawing parallel and the run serial.
+        # Independent steps run together.
         parallel=not _on_a_subscription(project),
     )

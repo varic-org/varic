@@ -173,13 +173,8 @@ function draw(): void {
   // Async and unawaited: a thumbnail arriving a frame later is fine, a list that waits for
   // pixels before showing the designer their own mark is not.
   void paintShots(view.el('listwrap'), (n) => {
-    // BOTH HALVES OF THE OLD SENTENCE WERE WRONG. It said the mark "lost its screenshot"
-    // and "will be reported rather than asked about". The worker shelf is the PREVIEW copy
-    // — delivery uploads from the content script's own bytes — so a shelf miss costs the
-    // thumbnail here and nothing that reaches the build. And nothing is ever "asked about":
-    // `packetDraft.CAPABILITIES` deliberately omits `answer_questions`, and the ask step was
-    // retired on 2026-08-25. Telling a designer their work is degraded when it is not is the
-    // same class of defect as the crop cap that produced this message in the first place.
+    // The worker shelf is the PREVIEW copy — delivery uploads from the content script's
+    // own bytes — so a shelf miss costs the thumbnail here and nothing that reaches the build.
     view.status(
       `${n} mark${n === 1 ? '' : 's'} could not keep ${n === 1 ? 'its' : 'their'} preview ` +
         `here — the screenshot still goes with the build.`,

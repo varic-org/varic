@@ -110,7 +110,7 @@ class _Sourced(_Base):
 
 
 class TheOwnedClientOnTheAnthropicLoopTests(_Sourced):
-    """The SDK client is an HTTP client for `messages.create` and nothing more (D2) —
+    """The SDK client is an HTTP client for `messages.stream` and nothing more (D2) —
     the sources are OUR tools, on the one path there is."""
 
     CFG = {

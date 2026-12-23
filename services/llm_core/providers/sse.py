@@ -65,6 +65,10 @@ STOPPED = 'Stopped.'
 class StreamStopped(VendorRefused):
     """The caller's Stop was heard mid-answer; the connection was hung up."""
 
+    #: What the answer had counted when it was left, shaped like the reply it would have
+    #: been (`.usage`); None when nothing was reported.
+    spent = None
+
 
 _STOP = contextvars.ContextVar('llm_stream_stop', default=None)
 
@@ -77,6 +81,18 @@ def stop_on(event):
         yield
     finally:
         _STOP.reset(token)
+
+
+def stop_event():
+    """The Stop the calls here listen for, or None."""
+    return _STOP.get()
+
+
+def check_stop(provider):
+    """Leave with `StreamStopped` when the caller's Stop is set: asked between calls."""
+    stop = _STOP.get()
+    if stop is not None and stop.is_set():
+        raise StreamStopped(provider, STOPPED)
 
 
 def cut_short(provider):

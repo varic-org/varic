@@ -1,7 +1,7 @@
 import api from './axios'
 
 export * from './workflowTypes'
-import type { ReviewVerdict, TraceEvent, WorkflowDef, WorkflowDefIn, WorkflowRegistry, WorkflowRunDetail, WorkflowRunRow, WorkflowTemplate } from './workflowTypes'
+import type { ReviewVerdict, TraceEvent, WorkflowDef, WorkflowDefIn, WorkflowRegistry, WorkflowRunDetail, WorkflowRunRow } from './workflowTypes'
 
 const BASE = '/api/agent/workflow'
 
@@ -21,9 +21,6 @@ export const workflowService = {
   getRegistry: (projectId?: number): Promise<WorkflowRegistry> =>
     api.get(`${BASE}/registry/`, projectId != null ? { params: { project_id: projectId } } : undefined)
       .then(r => r.data as WorkflowRegistry),
-
-  listTemplates: (): Promise<WorkflowTemplate[]> =>
-    api.get(`${BASE}/templates/`).then(r => r.data as WorkflowTemplate[]),
 
   listDefinitions: (projectId: number): Promise<WorkflowDef[]> =>
     api.get(`${BASE}/definitions/`, { params: { project_id: projectId } }).then(r => r.data as WorkflowDef[]),
@@ -68,11 +65,6 @@ export const workflowService = {
   generateQuery: (projectId: number, connectionId: number, prompt: string): Promise<{ sql: string; warning: string | null }> =>
     api.post(`${BASE}/generate-query/`, { project_id: projectId, connection_id: connectionId, prompt })
       .then(r => r.data as { sql: string; warning: string | null }),
-
-  triggerPrReview: (projectId: number, repo: string, prNumber: number, profile: string): Promise<WorkflowRunDetail> =>
-    api.post(`${BASE}/pr-review/`, null, {
-      params: { project_id: projectId, repo, pr_number: prNumber, profile },
-    }).then(r => r.data as WorkflowRunDetail),
 
   // Stop a non-terminal run. 409 when it already settled — the caller re-renders
   // the returned terminal status instead of overwriting it.

@@ -10,8 +10,7 @@ from django.test import TestCase
 
 from agentbuilder.contracts import NodeContext, NodeSpec
 from agentbuilder.models import NodeRun, WorkflowRun
-from agentbuilder.nodes import build_node_registry
-from agentbuilder.workflow import run_workflow
+from agentbuilder.workflow import STUB_NODES, run_workflow
 from devtools.models import Project
 
 
@@ -38,7 +37,7 @@ class _Base(TestCase):
         User = get_user_model()
         self.user = User.objects.create_user(username='dev', password='pw')
         self.project = Project.objects.create(name='varic', owner=self.user, github_repo='o/r')
-        self.registry = {**build_node_registry(), 'record': _RecordNode()}
+        self.registry = {**STUB_NODES, 'record': _RecordNode()}
 
     def _run(self, nodes, edges, trigger=None):
         return run_workflow(

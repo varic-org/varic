@@ -22,6 +22,7 @@ from ninja.errors import HttpError
 
 from agentbuilder import llm as step_llm
 from agentbuilder import model_access, review_claude
+from agentbuilder.tests.model_stream import Stream
 from credentials_core.checks.fake_servers_harness import FakeServer, serving
 from llm_core import vendor_complete, vendor_http
 from llm_core.providers.base import CompletionResult, VendorRefused
@@ -81,7 +82,10 @@ class _Calls(TestCase):
                 content=[block], usage=usage, model=model, stop_reason='end_turn'
             )
 
-        return SimpleNamespace(messages=SimpleNamespace(create=create))
+        def stream(**kw):
+            return Stream(create(**kw))
+
+        return SimpleNamespace(messages=SimpleNamespace(create=create, stream=stream))
 
     # ── the five calls, each the way its product entry point makes it ─────────────
     def summary(self, project):

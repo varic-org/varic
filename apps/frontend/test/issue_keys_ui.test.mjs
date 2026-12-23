@@ -344,16 +344,13 @@ test('with a tracker picked, Branches & PRs offers "Agents may create tickets"',
 })
 
 const { applyStep } = await load(`${SRC}WorkflowsTab/inspectorApply.ts`)
-test('the Create ticket step saves only the inputs it was given; a Coding agent keeps its issue', () => {
+test('the Create ticket step saves only the inputs it was given', () => {
   const applied = []
-  const base = { onApply: (id, patch) => applied.push(patch), setDirty() {}, name: '', issueKey: '', issueCfg: {} }
+  const base = { onApply: (id, patch) => applied.push(patch), setDirty() {}, name: '', issueCfg: {} }
   applyStep({ ...base, step: { id: 'file', cfg: {} }, isCreateIssue: true,
     issueCfg: { title: 'Login 500s', body: ' ', fingerprint: 'f1 ' } })
   assert.deepEqual(applied[0].cfg, { title: 'Login 500s', fingerprint: 'f1' })
   assert.equal(applied[0].label, 'Create ticket')
-  applyStep({ ...base, step: { id: 'fix', cfg: {} }, isLaunchRun: true, issueKey: '{{ file.key }}',
-    objective: 'x', notes: '', deliveryMode: 'pr', deliveryBase: '', harnessId: '', onFailure: 'stop' })
-  assert.equal(applied[1].cfg.issue_key, '{{ file.key }}')
 })
 
 // ── Branches & PRs: edit on the left, see on the right ───────────────────────

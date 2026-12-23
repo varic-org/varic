@@ -145,12 +145,7 @@ class NextJobOut(Schema):
     # reached the preview boot only, so a project could configure its credentials and have
     # every run still fail to authenticate with nothing saying why. Additive, no bump.
     app_env: dict = {}
-    # The control plane's OWN description for the PR the runner is about to open, APPENDED
-    # after the runner's ticket bullets (never substituted for them). Today one producer:
-    # the Chrome-extension arc, whose §3.3 audit body is the only verification v1 has on
-    # this plane. '' for every ordinary claim, which is byte-for-byte today's PR body.
-    # Additive/defaulted — no CONTRACT_VERSION bump (the ticket_titles precedent): an older
-    # runner never reads the key; a newer one gets '' and behaves exactly as before.
+    # Read by the runner; always ''.
     audit_body: str = ''
     # FB-5 Phase 3 D5: the project's `pr_title_template`, ALREADY RENDERED here. The runner
     # gets a finished string and never learns the template language — it has neither the
@@ -327,7 +322,6 @@ from . import rulebook as api_rulebook  # noqa: E402, F401
 from . import setup_recipe as api_setup_recipe  # noqa: E402, F401
 from . import runner_scan as api_runner_scan  # noqa: E402, F401
 from . import runner_lessons as api_runner_lessons  # noqa: E402, F401
-from . import runner_assets as api_runner_assets  # noqa: E402, F401
 from . import chat_messages as api_chat_messages  # noqa: E402, F401
 from . import consul as api_consul  # noqa: E402, F401
 from . import feedback as api_feedback  # noqa: E402, F401
@@ -337,7 +331,6 @@ from . import extension_branches as api_extension_branches  # noqa: E402, F401
 from . import extension_builds as api_extension_builds  # noqa: E402, F401
 from . import extension_origins as api_extension_origins  # noqa: E402, F401
 from . import extension_projects as api_extension_projects  # noqa: E402, F401
-from . import extension_questions as api_extension_questions  # noqa: E402, F401
 from . import naming as api_naming  # noqa: E402, F401
 from . import endpoint as api_endpoint  # noqa: E402, F401
 from . import integrations_catalog as api_integrations_catalog  # noqa: E402, F401
@@ -450,7 +443,7 @@ from .harnesses import LISTED_BUILTIN_IDS, MODEL_CATALOG, RUNNABLE_RUNTIMES  # n
 from .harnesses import _MODEL_IDS  # noqa: E402, F401
 from .runner_jobs import _NOTE_MAX, _blocked_note  # noqa: E402, F401
 from .runner_payload import _FILE_PATH_PATTERN  # noqa: E402, F401
-from .runner_payload import _claimed_app_env, _claimed_audit_body  # noqa: E402, F401
+from .runner_payload import _claimed_app_env  # noqa: E402, F401
 from .runner_payload import _claimed_pr_title  # noqa: E402, F401
 from .runner_payload import _claimed_stream_name, _rulebook_snapshot  # noqa: E402, F401
 from .runner_payload import _select_disjoint_file_subset  # noqa: E402, F401

@@ -1,13 +1,11 @@
-// Every field the inspector edits, plus the three effects that load and reset them.
+// Every field the inspector edits, plus the two effects that load and reset them.
 //
 // A custom hook, so the hooks below run at exactly the position they occupied in the
-// single-file component — the same useState list, the same useRef, the same three
+// single-file component — the same useState list, the same useRef, the same two
 // useEffect, in the same order, between useCanvasPalette() and the `if (!step)`
 // early return. Nothing here is conditional and nothing was reordered.
 
 import { useEffect, useRef, useState } from 'react'
-import { devtoolsService } from '../../../services'
-import type { Harness } from '../../../services/devtoolsService'
 import type { WorkflowNode } from '../../../services/workflowService'
 import { parseList } from './workflowCanvas'
 import type { RunInput } from './workflowRunInputs'
@@ -19,7 +17,7 @@ import { sourcesModeFrom } from './sourcesMode'
 import { DEFAULT_COMPARATOR, DEFAULT_OP } from './inspectorOptions'
 import type { SourcesMode } from './sourcesMode'
 
-function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill: string) {
+function useInspectorForm(step: NodeStep | null, agentPrefill: string) {
   const [name, setName] = useState('')
   const [trg, setTrg] = useState('')
   const [trgPr, setTrgPr] = useState('')  // manual.pr: optional pinned PR (number or URL)
@@ -47,18 +45,12 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
   const [limit, setLimit] = useState('')
   const [desc, setDesc] = useState(false)
   const [condField, setCondField] = useState('')
-  // Queue the changes — the one Pointer step with a form. Optional: '' means "use the
-  // default", which is what lets a step dragged from the palette run without ever being
-  // opened. Its siblings (model / step budget / screenshots / bands) died with the
-  // resolver on 2026-08-27 (EVIDENCE_THROUGH_PLAN §2-3).
-  const [ptrBranch, setPtrBranch] = useState('')
   const [condIs, setCondIs] = useState<string>(DEFAULT_COMPARATOR)
   const [condValue, setCondValue] = useState('')
   // What this step may DO. Default NONE: a step that can touch the world should be a
   // choice someone made, not something it arrived with.
   const [stepTools, setStepTools] = useState<string[]>([])
-  // The project's sources, as a MODE: off, every source — what every seeded step ships
-  // with — or only the connections ticked here, by id. A server that is offered is still
+  // The project's sources, as a MODE: off, every source, or only the connections ticked here, by id. A server that is offered is still
   // offered whole: it declares its tools at run time, so a per-TOOL list cannot be
   // drawn, and Integrations' own toggle still stops a connection everywhere. The ids
   // outlive a mode flip until Apply, so Off → Use only these shows the previous ticks.
@@ -83,20 +75,8 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
   const [body, setBody] = useState('')
   const [filePath, setFilePath] = useState('')
   const [fileRef, setFileRef] = useState('')
-  const [objective, setObjective] = useState('')
-  // R11: coding-node input + delivery
-  const [notes, setNotes] = useState('')
-  // The issue a coding run implements (bindable: `{{ file.key }}`), and the Create issue
-  // node's fields — every one a plain, bindable string.
-  const [issueKey, setIssueKey] = useState('')
+  // The Create issue node's fields — every one a plain, bindable string.
   const [issueCfg, setIssueCfg] = useState<Record<string, string>>({})
-  const [deliveryMode, setDeliveryMode] = useState<'pr' | 'branch'>('pr')
-  const [deliveryBase, setDeliveryBase] = useState('')  // '' ⇒ project default branch
-  const [harnessId, setHarnessId] = useState('')  // '' ⇒ project default harness
-  const [harnesses, setHarnesses] = useState<Harness[]>([])
-  const [onFailure, setOnFailure] = useState<'stop' | 'continue'>('stop')
-  const [branches, setBranches] = useState<string[]>([])
-  const [defaultBranch, setDefaultBranch] = useState('')
   const [dirty, setDirty] = useState(false)
   // A ref so the form-reset effect can read the prefill without re-running (and
   // wiping the user's edits) every time the registry answers.
@@ -121,7 +101,6 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
     setWhereValue(step.cfg?.where_value ?? ''); setLimit(step.cfg?.limit ?? '')
     setDesc(String(step.cfg?.desc ?? '') === 'true')
     setCondField(step.cfg?.field ?? ''); setCondIs(step.cfg?.is ?? DEFAULT_COMPARATOR)
-    setPtrBranch(step.cfg?.branch ?? '')
     setCondValue(step.cfg?.value ?? '')
     setFreq(step.cfg?.freq ?? 'daily'); setTime(step.cfg?.time ?? '09:00'); setDow(step.cfg?.dow ?? 'Mon'); setDom(step.cfg?.dom ?? '1')
     // '' is a LEGACY node saved before the model was required — show the resolved
@@ -135,40 +114,15 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
     setConnId(step.cfg?.connection ?? ''); setQuery(step.cfg?.query ?? step.cfg?.sql ?? ''); setReadOnly(step.cfg?.read_only !== 'false'); setGenPrompt(step.cfg?.prompt ?? ''); setGenBusy(false); setGenMsg(null)
     setRepo(step.cfg?.repo ?? ''); setPrNum(step.cfg?.number ?? ''); setBody(step.cfg?.body ?? '')
     setFilePath(step.cfg?.path ?? ''); setFileRef(step.cfg?.ref ?? '')
-    setObjective(step.cfg?.objective ?? '')
-    setNotes(step.cfg?.notes ?? '')
-    setIssueKey(step.cfg?.issue_key ?? '')
     setIssueCfg(Object.fromEntries(ISSUE_FIELDS.map(([k]) => [k, step.cfg?.[k] ?? ''])))
-    try {
-      const d = step.cfg?.delivery ? JSON.parse(step.cfg.delivery) : {}
-      setDeliveryMode(d.mode === 'branch' ? 'branch' : 'pr')
-      setDeliveryBase(typeof d.base_branch === 'string' ? d.base_branch : '')
-    } catch { setDeliveryMode('pr'); setDeliveryBase('') }
-    setHarnessId(step.cfg?.harness ?? '')
-    setOnFailure(step.cfg?.on_failure === 'continue' ? 'continue' : 'stop')
     setDirty(false)
   }, [step?.id])
-
-  // R11: lazily load the repo's branches for the delivery base picker (launch_run only);
-  // same for the harness list backing the Harness select.
-  useEffect(() => {
-    if (step?.type !== 'launch_run') return
-    let alive = true
-    devtoolsService.getBranches(projectId)
-      .then(r => { if (alive) { setBranches(r.branches); setDefaultBranch(r.default_branch) } })
-      .catch(() => { /* fall back to a free-text default; picker just shows "default branch" */ })
-    devtoolsService.listHarnesses(projectId)
-      .then(r => { if (alive) setHarnesses(r.harnesses) })
-      .catch(() => { /* select still offers "Project default" + any saved id */ })
-    return () => { alive = false }
-  }, [step?.type, projectId])
 
   return {
     name, setName, trg, setTrg, trgPr, setTrgPr, freq, setFreq, time, setTime,
     dow, setDow, dom, setDom, model, setModel, skillIds, setSkillIds, op, setOp,
     by, setBy, whereField, setWhereField, whereIs, setWhereIs, whereValue,
     setWhereValue, limit, setLimit, desc, setDesc, condField, setCondField,
-    ptrBranch, setPtrBranch,
     condIs, setCondIs, condValue, setCondValue, stepTools, setStepTools,
     sourcesMode, setSourcesMode, sourceIds, setSourceIds,
     trgInputs, setTrgInputs, repeatOver, setRepeatOver, mergeItem, setMergeItem,
@@ -176,10 +130,7 @@ function useInspectorForm(step: NodeStep | null, projectId: number, agentPrefill
     editIdx, setEditIdx, editDraft, setEditDraft, connId, setConnId, query,
     setQuery, readOnly, setReadOnly, genPrompt, setGenPrompt, genBusy, setGenBusy,
     genMsg, setGenMsg, repo, setRepo, prNum, setPrNum, body, setBody, filePath,
-    setFilePath, fileRef, setFileRef, objective, setObjective, notes, setNotes,
-    issueKey, setIssueKey, issueCfg, setIssueCfg,
-    deliveryMode, setDeliveryMode, deliveryBase, setDeliveryBase, harnessId,
-    setHarnessId, harnesses, onFailure, setOnFailure, branches, defaultBranch,
+    setFilePath, fileRef, setFileRef, issueCfg, setIssueCfg,
     dirty, setDirty,
   }
 }

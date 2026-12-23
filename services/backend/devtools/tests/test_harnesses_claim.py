@@ -118,7 +118,7 @@ class HarnessClaimTest(HarnessMixin, TestCase):
 
     def test_claim_v2_session_harness_overrides_project(self):
         # Same precedence shape as session.delivery_mode over project.delivery_mode
-        # (R11): the launch_run node's session harness wins over the project FK.
+        # (R11): a session's harness wins over the project FK.
         self.project.harness = DevToolsHarness.objects.get(id='gemini')
         self.project.save()
         self._lane(self._make_ticket('GE-H03'), harness=DevToolsHarness.objects.get(id='claude'))

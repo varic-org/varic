@@ -97,7 +97,7 @@ class GateOnAFixRun(_GateBase):
         for node_id, node_type, out in (
             ('fetch', 'action', _FETCH_OUT),
             ('classify', 'llm', _CLASSIFY_OUT),
-            ('fix', 'launch_run', _LAUNCH_OUT),
+            ('fix', 'agent', _LAUNCH_OUT),
         ):
             NodeRun.objects.create(
                 run=self.run,

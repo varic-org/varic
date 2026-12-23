@@ -1,15 +1,16 @@
 """Shared real-stack fixture for the workflow-canvas gates (R162).
 
 The canvas gates are split by behaviour across `test_browser_workflow_*.py`, but the
-thing they drive is expensive: a server serving the built SPA over a seeded fixture
-repo, plus a Chromium. Booting that per module would cost more than the tests do.
+thing they drive is expensive: a server serving the built SPA over a fixture repo, plus
+a Chromium. Booting that per module would cost more than the tests do.
 
 So the stack boots ONCE PER PROCESS. `setUpModule` is idempotent and every canvas
 module aliases it; teardown hangs off `atexit` rather than `tearDownModule`, because a
 per-module teardown would close the stack the next module still needs.
 
-`CanvasTest` restores the pristine seeded graph in `setUp`, so a test never inherits
-the graph the previous one drew — across modules as much as within one.
+`setUpModule` saves one graph (`_canvas_graph`) and `CanvasTest` restores it in `setUp`,
+so a test never inherits the graph the previous one drew — across modules as much as
+within one.
 """
 
 import atexit
@@ -20,6 +21,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # siblings, by bare name
 
 import _browser_harness as harness  # noqa: E402
+import _canvas_graph  # noqa: E402
 
 S = {}
 
@@ -28,8 +30,17 @@ def _put(path, body):
     return harness.api_put(S['port'], path, body)
 
 
-def _defs():
-    return harness.api_get(S['port'], f'/api/agent/workflow/definitions/?project_id={S["pid"]}')
+def _saved_graph():
+    """The canvas graph, saved as this project's own workflow."""
+    skills = harness.api_get(S['port'], f'/api/agent/workflow/skills/?project_id={S["pid"]}')
+    body = {
+        'project_id': S['pid'],
+        'name': _canvas_graph.NAME,
+        'nodes': _canvas_graph.graph({s['name']: s['id'] for s in skills}),
+        'edges': _canvas_graph.EDGES,
+        'is_active': True,
+    }
+    return harness.api_post(S['port'], '/api/agent/workflow/definitions/', body)
 
 
 def setUpModule():
@@ -42,11 +53,8 @@ def setUpModule():
     S.update(harness.boot_stack())
     S['pw'] = sync_playwright().start()
     S['browser'] = S['pw'].chromium.launch()
-    # The pristine seeded graph, kept so every test can start from it: the PR review, which
-    # is the graph these journeys name steps of. Found by a step only it has, not by its
-    # place in the list -- a project is seeded with several workflows and the order is not
-    # a promise.
-    d = next(d for d in _defs() if any(n.get('id') == 'anyleft' for n in d['nodes']))
+    # The pristine graph, kept so every test can start from it.
+    d = _saved_graph()
     S['def_id'] = d['id']
     S['pristine'] = {
         'project_id': S['pid'],
@@ -75,13 +83,12 @@ class CanvasTest(unittest.TestCase):
         self.ctx = harness.new_context(S['browser'], S, viewport={'width': 1700, 'height': 1000})
         self.page = self.ctx.new_page()
         self.page.set_default_timeout(15_000)
-        # Restore the seeded graph first: these tests save, and a test must not
-        # inherit the graph the previous one drew.
+        # Restore the graph first: these tests save, and a test must not inherit the
+        # graph the previous one drew.
         self.def_id = S['def_id']
         _put(f'/api/agent/workflow/definitions/{self.def_id}/', S['pristine'])
         self.page.goto(f'http://127.0.0.1:{S["port"]}/devtools?project_id={S["pid"]}&tab=workflows')
-        # Open it into the builder. The seeded default is what a user actually
-        # lands on, so this is the real starting canvas.
+        # Open it into the builder.
         self.page.get_by_text(S['pristine']['name'], exact=True).first.click()
         expect(self.page.locator('.react-flow__node').first).to_be_visible()
 
@@ -165,4 +172,4 @@ class CanvasTest(unittest.TestCase):
         for e in edges:
             if e.get('source') in node_ids and e.get('target') in node_ids:
                 return e['source']
-        self.fail('the seeded graph has no connected pair to fan out from')
+        self.fail('the graph has no connected pair to fan out from')

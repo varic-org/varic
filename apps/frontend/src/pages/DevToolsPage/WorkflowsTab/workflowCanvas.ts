@@ -8,69 +8,42 @@ import { DEFAULT_COMPARATOR, DEFAULT_OP } from './inspectorOptions'
 
 
 // ─── node taxonomy: presets (the palette) ─────────────────────────────────────
-export type NType = 'trigger' | 'read' | 'query' | 'action' | 'dest' | 'agent' | 'llm' | 'gate' | 'loop' | 'loop_end' | 'branch' | 'launch_run' | 'transform' | 'condition' | 'resolve_marks' | 'queue_changes' | 'ask_questions' | 'report_build' | 'await_tickets' | 'create_issue'
+export type NType = 'trigger' | 'read' | 'query' | 'action' | 'dest' | 'agent' | 'llm' | 'gate' | 'loop' | 'loop_end' | 'transform' | 'condition' | 'create_issue'
 
 export interface Preset { t: NType; ic: string; label: string; sub?: string; g: string; cfg?: Record<string, string> }
 
+// A GitHub read or action carries what it reads or does: the engine runs a step from its
+// `integration` and `capability`, so a step added and never opened must already hold them.
+const gh = (capability: string) => ({ integration: 'github', capability })
+
 export const PRESETS: Record<string, Preset> = {
-  prdiff: { t: 'read', ic: '👁', label: 'Fetch PR diff', sub: 'GitHub · pr.diff', g: '🐙 GitHub' },
-  fetchprcomments: { t: 'read', ic: '👁', label: 'Fetch review comments', sub: 'GitHub · pr.comments', g: '🐙 GitHub' },
-  repofile: { t: 'read', ic: '👁', label: 'Read repo file', sub: 'GitHub · repo', g: '🐙 GitHub' },
-  postcomment: { t: 'action', ic: '💬', label: 'Post review comments', sub: 'GitHub · post_comment', g: '🐙 GitHub' },
-  reply: { t: 'action', ic: '↩', label: 'Reply to comment', sub: 'GitHub · reply_comment', g: '🐙 GitHub' },
-  landfix: { t: 'action', ic: '🐙', label: 'Land fix on PR', sub: 'GitHub · land_fix', g: '🐙 GitHub' },
+  prdiff: { t: 'read', ic: '👁', label: 'Fetch PR diff', sub: 'GitHub · pr.diff', g: '🐙 GitHub', cfg: gh('pr.diff') },
+  fetchprcomments: { t: 'read', ic: '👁', label: 'Fetch review comments', sub: 'GitHub · pr.comments', g: '🐙 GitHub', cfg: gh('pr.comments') },
+  repofile: { t: 'read', ic: '👁', label: 'Read repo file', sub: 'GitHub · repo', g: '🐙 GitHub', cfg: gh('repo') },
+  postcomment: { t: 'action', ic: '💬', label: 'Post review comments', sub: 'GitHub · post_comment', g: '🐙 GitHub', cfg: gh('post_comment') },
+  reply: { t: 'action', ic: '↩', label: 'Reply to comment', sub: 'GitHub · reply_comment', g: '🐙 GitHub', cfg: gh('reply_comment') },
   dbquery: { t: 'query', ic: '🗄', label: 'Query database', sub: 'Database · returns rows', g: '🗄 Database' },
   dbreset: { t: 'dest', ic: '⚠', label: 'Reset DB row', sub: 'Database · reset_row · destructive', g: '🗄 Database' },
   // An `agent` preset carries NO cfg — `presetNode` builds every one of them from
-  // (kind, icon, label, sub) alone, so two agent presets differ only in the words on
-  // the card. AgentExec picks reviewer-vs-free-form from the INPUT SHAPE (a pr.diff
-  // upstream), never the label. So one generic Agent + the review journey is the
-  // whole honest set: 'Diagnose'/'Triage the alert' described log/alert flows that
-  // can no longer be built, and 'Fix the code · runner edit+test' promised runner
-  // work an agent node cannot do — that is 'Coding agent' (launch_run) below.
+  // (kind, icon, label, sub) alone. AgentExec picks reviewer-vs-free-form from the
+  // INPUT SHAPE (a pr.diff upstream), never the label, so one generic Agent is the
+  // whole set.
   agent: { t: 'agent', ic: '🧠', label: 'Agent', sub: 'LLM + tools + loop', g: '🧠 AI' },
-  launchrun: { t: 'launch_run', ic: '🤖', label: 'Coding agent', sub: 'agent · objective → PR', g: '🧠 AI' },
-  // DRAGGABLE, like every other node type. A node the product ships but a customer cannot
-  // build for themselves is a private extension of the graph language wearing the same
-  // clothes as the public one.
-  awaittickets: { t: 'await_tickets', ic: '🔗', label: 'Wait for tickets', sub: 'agent · tickets → PR', g: '🧠 AI' },
   // Files a finding in the workspace's tracker (or comments it on the issue Varic filed for
-  // the same fingerprint) and publishes `key` for a Coding agent to implement.
+  // the same fingerprint) and publishes `key` and `url`.
   createissue: { t: 'create_issue', ic: '🎫', label: 'Create ticket', sub: 'tracker · finding → ticket', g: '🧠 AI' },
   classify: { t: 'llm', ic: '⚖', label: 'Classify', sub: 'one-shot LLM', g: '🧠 AI' },
   // No 'Branch' step: branching is expressed by giving a Classify node its outcomes,
-  // which puts a labelled edge per outcome on the canvas. The `branch` NODE was a
-  // second way to say the same thing that no workflow used, and the run engine
-  // registers it as PassthroughExec ("not executable yet") — it routed nothing. The
-  // node TYPE stays supported so any graph already holding one still loads.
-  // Shaping data and deciding a branch used to cost a MODEL CALL each: the only way to
-  // sort a list on this canvas was to ask an LLM to sort it and hope, and the only way
-  // to ask "is this list empty" was a Classify node. Deterministic questions deserve
-  // deterministic answers, and they should be free.
+  // which puts a labelled edge per outcome on the canvas.
   //
-  // ONE transform preset with the operation in config, never a Dedupe node plus a Filter
-  // node plus a Sort node — the same lesson the Agent preset above already records.
-  // Both carry the operation their inspector opens on: a step added and never opened
-  // must run what the inspector says it will, not fail for want of an `op`.
+  // Transform and condition are deterministic and call no model. ONE transform preset
+  // with the operation in config, never a Dedupe node plus a Filter node plus a Sort
+  // node. Both carry the operation their inspector opens on: a step added and never
+  // opened must run what the inspector says it will, not fail for want of an `op`.
   transform: { t: 'transform', ic: '⚙', label: 'Transform', sub: 'dedupe · filter · sort · count', g: '⚙ Control', cfg: { op: DEFAULT_OP } },
   condition: { t: 'condition', ic: '◆', label: 'Only if…', sub: 'check a value — no model', g: '⚙ Control', cfg: { is: DEFAULT_COMPARATOR } },
   loop: { t: 'loop', ic: '⟲', label: 'For-each loop', g: '⚙ Control' },
   gate: { t: 'gate', ic: '🧑‍⚖️', label: 'Human gate', sub: 'approve before acting', g: '⚙ Control' },
-  // The Pointer steps. They carry NO cfg on purpose: each one finds its build from the
-  // step before it (every one returns `build_id`, and `input` auto-binds to the whole
-  // upstream output), so dragging these out in a chain just works. That is the whole
-  // reason they are palette entries and not one bespoke node.
-  //
-  // 'Ask about the rest' (ask_questions) WAS here and is gone (POINTER_REBUILD_PLAN §5.1),
-  // and 'Find the code' (resolve_marks) followed it on 2026-08-27 (EVIDENCE_THROUGH_PLAN
-  // §2-3): the server-side resolver is deleted whole — the coding agent resolves, riding
-  // the evidence objective Queue writes — so a resolve node would be a second, weaker
-  // judge deciding whether the stronger agent may run. Both stay in NType and in the
-  // style maps below so a graph saved with them still RENDERS — they just cannot be added
-  // any more. A palette entry for a node that does nothing is worse than either state: it
-  // reads as a feature and silently is not one.
-  queuechanges: { t: 'queue_changes', ic: '🧾', label: 'Queue the changes', sub: 'evidence → one coding run', g: '🎯 Pointer' },
-  auditbody: { t: 'report_build', ic: '📝', label: 'Write the audit body', sub: 'PR description', g: '🎯 Pointer' },
 }
 
 // palette group → backend integration id; groups absent here (AI, Control) are always runnable
@@ -84,19 +57,13 @@ export const GROUP_INTEGRATION: Record<string, string> = {
 // appears nowhere else in the product.
 export const TYPE_WORD: Record<NType, string> = {
   trigger: 'TRIGGER', read: 'READ', query: 'QUERY', action: 'ACTION', dest: 'DESTRUCTIVE',
-  agent: 'AGENT', llm: 'CLASSIFY', gate: 'GATE', branch: 'BRANCH', loop: 'FOR-EACH',
-  loop_end: 'END LOOP', launch_run: 'CODING AGENT', transform: 'TRANSFORM', condition: 'CONDITION',
-  // The extension's Build arc. Two RETIRED words, not one: `ask_questions` died on
-  // 2026-08-25 (POINTER_REBUILD_PLAN §5.1) and `resolve_marks` on 2026-08-27
-  // (EVIDENCE_THROUGH_PLAN §2-3) — the coding agent resolves now. Both types survive
-  // here so a saved graph still renders its cards.
-  resolve_marks: 'RETIRED', queue_changes: 'QUEUE', ask_questions: 'RETIRED', report_build: 'REPORT',
-  await_tickets: 'WAIT FOR TICKETS', create_issue: 'CREATE TICKET',
+  agent: 'AGENT', llm: 'CLASSIFY', gate: 'GATE', loop: 'FOR-EACH',
+  loop_end: 'END LOOP', transform: 'TRANSFORM', condition: 'CONDITION',
+  create_issue: 'CREATE TICKET',
 }
 export const KIND_ICON: Record<NType, string> = {
-  trigger: '⏰', read: '👁', query: '🔎', action: '✈', dest: '⚠', agent: '🧠', llm: '⚖', gate: '🧑‍⚖️', branch: '◇', loop: '⟲', loop_end: '⊟', launch_run: '🤖',
-  transform: '⚙', condition: '◆', resolve_marks: '🎯', queue_changes: '🧾', await_tickets: '🔗',
-  ask_questions: '❓', report_build: '📝', create_issue: '🎫',
+  trigger: '⏰', read: '👁', query: '🔎', action: '✈', dest: '⚠', agent: '🧠', llm: '⚖', gate: '🧑‍⚖️', loop: '⟲', loop_end: '⊟',
+  transform: '⚙', condition: '◆', create_issue: '🎫',
 }
 
 // ─── color-mode-aware canvas palette ──────────────────────────────────────────
@@ -160,33 +127,18 @@ export function useCanvasPalette(): CanvasPalette {
     gate: p<NodeStyle>({ head: '#effaf1', text: '#15803d', bb: '#bfe6c9' }, { head: '#122a1c', text: '#5fc27f', bb: '#26502f' }),
     loop: p<NodeStyle>({ head: '#f5f0ff', text: '#7c3aed', bb: '#dcc9fb' }, { head: '#231a3a', text: '#b79bff', bb: '#453563' }),
     loop_end: p<NodeStyle>({ head: '#f5f0ff', text: '#7c3aed', bb: '#dcc9fb' }, { head: '#231a3a', text: '#b79bff', bb: '#453563' }),
-    branch: p<NodeStyle>({ head: '#ecfbff', text: '#0891b2', bb: '#bae6f0' }, { head: '#0e2830', text: '#4bc6de', bb: '#1f4d59' }),
     // Deliberately NOT AI purple: a transform and a condition cost nothing and cannot be
     // wrong about the data. Colouring them like the model steps would hide the one thing
     // worth seeing at a glance on a metered plane — which steps call a model.
     condition: p<NodeStyle>({ head: '#ecfbff', text: '#0891b2', bb: '#bae6f0' }, { head: '#0e2830', text: '#4bc6de', bb: '#1f4d59' }),
     transform: p<NodeStyle>({ head: '#f2f4f7', text: '#475467', bb: '#d7dbe2' }, { head: '#1d2129', text: '#a9b2c2', bb: '#39404c' }),
-    // launch_run performs real external work (code → PR) — action amber, not AI purple
-    launch_run: p<NodeStyle>({ head: '#fdf6e9', text: '#b7791f', bb: '#f0debb' }, { head: '#2a2210', text: '#e0b35a', bb: '#54451f' }),
-    // Same amber as launch_run: it waits on the same runner and ends in the same PR.
-    await_tickets: p<NodeStyle>({ head: '#fdf6e9', text: '#b7791f', bb: '#f0debb' }, { head: '#2a2210', text: '#e0b35a', bb: '#54451f' }),
-    // Same amber as launch_run, and for the same reason: it ends in queued tickets and a
-    // pull request. It is not an AI step on this canvas even though a model runs inside it,
-    // because nothing about that model is configurable from here.
-    resolve_marks: p<NodeStyle>({ head: '#fdf6e9', text: '#b7791f', bb: '#f0debb' }, { head: '#2a2210', text: '#e0b35a', bb: '#54451f' }),
-    queue_changes: p<NodeStyle>({ head: '#fdf6e9', text: '#b7791f', bb: '#f0debb' }, { head: '#2a2210', text: '#e0b35a', bb: '#54451f' }),
-    // Asking is the one step that talks to a HUMAN, so it reads as a gate does — even
-    // though it never parks the run, which is the whole reason it is not a gate.
-    ask_questions: p<NodeStyle>({ head: '#effaf1', text: '#15803d', bb: '#bfe6c9' }, { head: '#122a1c', text: '#5fc27f', bb: '#26502f' }),
-    report_build: p<NodeStyle>({ head: '#f2f4f7', text: '#4a5568', bb: '#dfe3e8' }, { head: '#22262e', text: '#aab3c0', bb: '#3c424c' }),
     // Writes to the tracker, like an action does: action amber.
     create_issue: p<NodeStyle>({ head: '#fdf6e9', text: '#b7791f', bb: '#f0debb' }, { head: '#2a2210', text: '#e0b35a', bb: '#54451f' }),
   }
   const tintLight: Record<NType, string> = {
     read: '#eff5ff', query: '#eff5ff', action: '#fdf6e9', dest: '#fdeaea', agent: '#f5f0ff',
-    llm: '#f5f0ff', gate: '#effaf1', branch: '#ecfbff', loop: '#7c3aed14', loop_end: '#7c3aed14', trigger: '#0f17221a', launch_run: '#fdf6e9', await_tickets: '#fdf6e9',
-    condition: '#ecfbff', transform: '#f2f4f7', resolve_marks: '#fdf6e9',
-    queue_changes: '#fdf6e9', ask_questions: '#effaf1', report_build: '#f2f4f7', create_issue: '#fdf6e9',
+    llm: '#f5f0ff', gate: '#effaf1', loop: '#7c3aed14', loop_end: '#7c3aed14', trigger: '#0f17221a',
+    condition: '#ecfbff', transform: '#f2f4f7', create_issue: '#fdf6e9',
   }
   return {
     typeStyle,
@@ -239,9 +191,7 @@ export function useCanvasPalette(): CanvasPalette {
 
 export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
 export const parseList = (s?: string): string[] => { try { return s ? JSON.parse(s) : [] } catch { return [] } }
-// outcomes that turn a classify node into a multi-output decision node; a coding
-// node set to continue-on-failure grows a fixed ✓/✗ pair ('failure' = the ✗ port,
-// its id is the reserved edge branch label the engine routes on). A per-item
+// outcomes that turn a classify node into a multi-output decision node. A per-item
 // classify (cfg `items` bound) can run SEVERAL lanes in one execution — the
 // engine fans out on its `branches` output; the ports are the same options.
 export const nodeOutcomes = (data: { kind: NType; cfg?: Record<string, string> }) =>
@@ -250,7 +200,6 @@ export const nodeOutcomes = (data: { kind: NType; cfg?: Record<string, string> }
   // difference from Classify is only that nothing is asked of a model.
   data.kind === 'condition' ? ['yes', 'no']
   : data.kind === 'llm' ? parseList(data.cfg?.options)
-  : data.kind === 'launch_run' && data.cfg?.on_failure === 'continue' ? ['✓', 'failure']
   : []
 // MEASURED at scale 1, not estimated: 70 for a plain card, 89 for a two-outcome one. Dagre,
 // the loop bands and the free-slot search all size nodes through here, so a number that

@@ -145,7 +145,6 @@ test('row: a retried step shows "2 passes" in warning and is flagged retried', (
 
 test('row: a no-model step says so; a step that could never call a model does not', () => {
   assert.equal(text(F.rowNumbers(node({ node_type: 'action', latency_ms: 317, metrics: null }))), 'action · 317ms · no model calls')
-  assert.equal(text(F.rowNumbers(node({ node_type: 'launch_run', latency_ms: 1_200, metrics: null }))), 'launch · 1.2s')
   assert.equal(text(F.rowNumbers(node({ node_type: 'trigger', latency_ms: 0, metrics: null }))), 'trigger · 0ms')
   assert.equal(text(F.rowNumbers(node({ node_type: 'gate', latency_ms: 1_020_000, metrics: null }))), 'gate · 17m 00s')
 })
@@ -175,7 +174,6 @@ const run = (over = {}) => ({
     node({ node_type: 'trigger', latency_ms: 0, metrics: null }),
     node(),
     node({ node_type: 'action', latency_ms: 317, metrics: null }),
-    node({ node_type: 'launch_run', latency_ms: 1_200, metrics: null }),
   ],
   ...over,
 })
@@ -224,85 +222,9 @@ test('header: a run with no model step at all says so; a plane that predates met
     '1m 04s')
 })
 
-test('header: notional when every metered step is notional, and the ticket cost is never summed in', () => {
+test('header: notional when every metered step is notional', () => {
   const r = run({ node_runs: [node({ metrics: { ...INVESTIGATE, notional: true } })] })
   assert.equal(F.runNumbers(r).at(-1).text, '≈$0.184 notional')
-  // the roll-up reads the run row's cost_usd verbatim — it has no ticket to add
+  // the roll-up reads the run row's cost_usd verbatim
   assert.equal(F.runNumbers(run({ cost_usd: 0.184 })).at(-1).text, 'est. $0.184')
-})
-
-// ─── the coding ticket: linked beside the model spend, never summed (decision 4) ──
-const PR = 'https://github.com/o/checkout-sim/pull/2'
-const TICKET = { ticket_id: 'WF-31-1', key: 'WF-31-1', cost_usd: 1.24, pr_url: PR }
-const launch = (over = {}) => node({ node_type: 'launch_run', latency_ms: 1_200, metrics: null, outputs: { ticket_id: 'WF-31-1', pr_url: PR }, ...over })
-const coded = (over = {}) => run({ coding: [TICKET], coding_cost_usd: 1.24, node_runs: [node(), launch()], ...over })
-
-test('prLabel: repo#number off a GitHub PR url; anything else drops the scheme', () => {
-  assert.equal(F.prLabel(PR), 'checkout-sim#2')
-  assert.equal(F.prLabel('https://gitlab.example/o/r/-/merge_requests/7'), 'gitlab.example/o/r/-/merge_requests/7')
-})
-
-test('ticket line: the launch row reads like the mock, and its PR segment is the link', () => {
-  const segs = F.ticketLine(launch(), coded())
-  assert.equal(text(segs), 'ticket WF-31-1 · est. $1.24 · PR checkout-sim#2 ↗')
-  assert.equal(segs.at(-1).href, PR)
-  assert.equal(segs[0].href, undefined) // no ticket route in this app: the key is text
-  assert.equal(text(F.rowNumbers(launch())), 'launch · 1.2s') // the first line is unchanged
-})
-
-test('ticket id: while the step is PARKED it lives on the proposal, not on the outputs the resume writes', () => {
-  // The whole point of the pointer is to be readable WHILE the coding run is going. Until
-  // it resumes, `outputs` is `{proposals: [...]}` — reading `outputs.ticket_id` there
-  // printed "ticket —" for the entire life of the run, which is exactly when someone looks.
-  const parked = launch({ status: 'awaiting_approval', latency_ms: null, outputs: { proposals: [{ params: { ticket_id: 'WF-31-1' } }] } })
-  assert.equal(F.ticketIdOf(parked), 'WF-31-1')
-  assert.equal(text(F.ticketLine(parked, coded())), 'ticket WF-31-1 · est. $1.24 · PR checkout-sim#2 ↗')
-  // the finished shape still wins, and wins FIRST
-  assert.equal(F.ticketIdOf(launch()), 'WF-31-1')
-  assert.equal(F.ticketIdOf(launch({ outputs: { ticket_id: 'WF-31-2', proposals: [{ params: { ticket_id: 'WF-31-1' } }] } })), 'WF-31-2')
-})
-
-test('ticket id: a half-built proposal renders the placeholder, never a throw', () => {
-  // This is a render path. Any of these shapes reaching it must produce a sentence.
-  for (const outputs of [{}, { proposals: [] }, { proposals: [{}] }, { proposals: [{ params: {} }] },
-    { proposals: 'nope' }, { proposals: [null] }, { proposals: [{ params: { ticket_id: 7 } }] }]) {
-    assert.equal(F.ticketIdOf(launch({ outputs })), null, JSON.stringify(outputs))
-    assert.equal(F.ticketLine(launch({ outputs }), coded()), null, JSON.stringify(outputs))
-  }
-  assert.equal(F.ticketIdOf(node()), null) // a step with no outputs at all
-})
-
-test('ticket line: "—" while the runner has not priced the ticket; #<id> when the plane has no key', () => {
-  const r = coded({ coding: [{ ...TICKET, cost_usd: null, key: null }], coding_cost_usd: null })
-  assert.equal(text(F.ticketLine(launch(), r)), 'ticket #WF-31-1 · — · PR checkout-sim#2 ↗')
-  // branch mode: no PR, so no PR segment
-  assert.equal(text(F.ticketLine(launch(), coded({ coding: [{ ...TICKET, pr_url: '' }] }))), 'ticket WF-31-1 · est. $1.24')
-})
-
-test('ticket line: a plane that predates `coding` shows the id alone; a non-launch step has none', () => {
-  assert.equal(text(F.ticketLine(launch(), run())), 'ticket WF-31-1')
-  assert.equal(F.ticketLine(node(), coded()), null)
-  assert.equal(F.ticketLine(launch({ outputs: {} }), coded()), null)
-})
-
-test('ticket line: notional on desktop, from the metered steps', () => {
-  const r = coded({ node_runs: [node({ metrics: { ...INVESTIGATE, notional: true } }), launch()] })
-  assert.equal(text(F.ticketLine(launch(), r)), 'ticket WF-31-1 · ≈$1.24 notional · PR checkout-sim#2 ↗')
-})
-
-test('header: the coding spend is its own segment on its own line, after the model cost — never added', () => {
-  const segs = F.runNumbers(coded())
-  assert.equal(text(segs), '1m 04s · 1 model pass · 9 calls · 13.5k tok · est. $0.184\n+ est. $1.24 coding ↗')
-  assert.equal(segs.at(-1).href, PR)
-  assert.equal(segs.at(-1).sep, '\n')
-  assert.equal(segs.at(-2).text, 'est. $0.184') // the model cost is untouched by the ticket
-})
-
-test('header: no coding segment until every launched ticket is priced; no arrow without one PR to open', () => {
-  assert.equal(text(F.runNumbers(coded({ coding_cost_usd: null }))), '1m 04s · 1 model pass · 9 calls · 13.5k tok · est. $0.184')
-  const two = coded({ coding: [TICKET, { ...TICKET, ticket_id: 'WF-31-2', key: 'WF-31-2', pr_url: 'https://github.com/o/r/pull/3' }], coding_cost_usd: 2.48 })
-  assert.equal(F.runNumbers(two).at(-1).text, '+ est. $2.48 coding')
-  assert.equal(F.runNumbers(two).at(-1).href, undefined)
-  // a run with only a launch step made no model calls itself — and still shows what the ticket cost
-  assert.equal(text(F.runNumbers(coded({ cost_usd: null, node_runs: [launch()] }))), '1m 04s · no model calls\n+ est. $1.24 coding ↗')
 })

@@ -9,55 +9,42 @@ which it needs to understand:
     at `MAX_PARALLEL_STEPS`, with every database write left on the caller's thread.
 
 Split out of executor.py so `run_workflow` reads as the graph walk it is.
-(KEEP IN LOCKSTEP with orchestrator/workflow_engine.py, which mirrors all of this.)
 """
 
+import contextvars
 import time
 
 from agentbuilder import metrics
 from agentbuilder.contracts import NodeContext, resolve_binding
 
 from .gate import PauseSignal
+from .stop import mid_call
 
 # A step whose resolved `input` is a LIST runs once per item (GENERIC_AGENT_STEPS_PLAN
 # primitive B). The cap is a ceiling on one step's fan-out; whatever it does NOT run is
 # reported in the trace, never dropped silently — LoopExec below truncates at items[:500]
 # with no note, which is the defect this deliberately does not copy.
-# (KEEP IN LOCKSTEP with orchestrator/workflow_engine.MAX_ITEMS_PER_STEP.)
 MAX_ITEMS_PER_STEP = 200
 
 # Node types that never run per item, whatever they receive.
-# `launch_run` is here for a subtler reason than the other three: it creates a ticket and
-# then RAISES PauseSignal. Handed a list it would create a ticket for item 0, park, and
-# never reach items 1..n — and on resume the node is already terminal, so they are lost
-# silently. Parking is not compatible with per-item fan-out; a graph that wants one coding
-# run per item needs a loop, not a repeat.
-# `transform` and `condition` are here for the opposite reason to the rest: a LIST is
-# exactly what they are FOR. A transform repeated per item would dedupe each item against
-# itself and return the list it was given; a condition repeated per item would publish one
-# `branch` per item and route on none of them (`_selected_of` reads a repeated step's
-# outputs as no selection at all). Both would look like they worked.
-_NEVER_REPEAT = frozenset({'loop', 'loop_end', 'gate', 'launch_run', 'transform', 'condition'})
+# `transform` and `condition` because a LIST is exactly what they are FOR. A transform
+# repeated per item would dedupe each item against itself and return the list it was given;
+# a condition repeated per item would publish one `branch` per item and route on none of
+# them (`_selected_of` reads a repeated step's outputs as no selection at all). Both would
+# look like they worked.
+_NEVER_REPEAT = frozenset({'loop', 'loop_end', 'gate', 'transform', 'condition'})
 
 # How many INDEPENDENT steps may run at once. A graph draws a fan-out — three lenses off
 # one grouping step — and the engine used to walk it one node at a time, so the drawing was
 # parallel and the run was not. The cap exists because parallel steps multiply PEAK spend
 # and burst straight into provider rate limits.
-# (KEEP IN LOCKSTEP with orchestrator/workflow_engine.MAX_PARALLEL_STEPS.)
 MAX_PARALLEL_STEPS = 4
 
-# Steps that must never run beside another. `gate`, `launch_run` and `await_tickets` raise
-# PauseSignal to PARK the run — parking is a property of the whole run, not of one branch,
-# so a step that can park is run alone and in order. Loops carry their own body semantics
-# here and are left out for the same reason.
-#
-# `await_tickets` was missing until 2026-08-26, and the omission is the same drift that hit
-# `api_workflow_trigger`'s approve guard: `launch_run` was named by literal, a SECOND node
-# that parks the same way arrived, and every list of "the parking node" silently kept
-# meaning one of them. Beside a wave sibling its PauseSignal aborts the wave, so the
-# sibling's completed work is discarded and re-executed. `test_workflow_parallel` pins the
-# set against `exec_launch.MACHINE_PARKED_NODE_TYPES` so a third one cannot drift again.
-_NEVER_PARALLEL = frozenset({'gate', 'launch_run', 'await_tickets', 'loop', 'loop_end'})
+# Steps that must never run beside another. `gate` raises PauseSignal to PARK the run —
+# parking is a property of the whole run, not of one branch, so a step that can park is run
+# alone and in order. Loops carry their own body semantics here and are left out for the
+# same reason.
+_NEVER_PARALLEL = frozenset({'gate', 'loop', 'loop_end'})
 
 
 def _prefetch_wave(wave, node_registry, run, configs, flusher=None):
@@ -73,9 +60,6 @@ def _prefetch_wave(wave, node_registry, run, configs, flusher=None):
     `close_old_connections()` on both ends of a worker is not optional: Django opens a
     connection PER THREAD and hands it back to nobody, so a pool thread would accumulate
     one per wave and eventually exhaust the database's connection limit.
-    (KEEP IN LOCKSTEP with orchestrator/workflow_engine._prefetch_wave. Its only intended
-    difference is that SQLite needs an explicit per-worker connection, where the ORM does
-    this for itself.)
     """
     import concurrent.futures as _cf
 
@@ -114,7 +98,13 @@ def _prefetch_wave(wave, node_registry, run, configs, flusher=None):
             close_old_connections()
 
     with _cf.ThreadPoolExecutor(max_workers=min(len(wave), MAX_PARALLEL_STEPS)) as pool:
-        futures = {pool.submit(_one, n['id'], n['type'], configs[n['id']]): n['id'] for n in wave}
+        # Each worker runs in a copy of this thread's context: the run's Stop reaches it.
+        futures = {
+            pool.submit(
+                contextvars.copy_context().run, _one, n['id'], n['type'], configs[n['id']]
+            ): n['id']
+            for n in wave
+        }
         for fut in _cf.as_completed(futures):
             nid = futures[fut]
             try:
@@ -133,10 +123,8 @@ def _run_per_item(executor, ctx, items):
     shared trace list, so the run panel shows the whole step. A PauseSignal propagates — a
     gate inside a repeated step parks the run rather than being swallowed.
 
-    (KEEP IN LOCKSTEP with orchestrator/workflow_engine._run_per_item. The only intended
-    difference is `connection`, which exists on this plane's NodeContext and not on the
-    other's — dropping it would silently strip a node's credential handle on every
-    repeated run.)
+    `connection` is carried onto each item's context: dropping it would strip a node's
+    credential handle on every repeated run.
     """
     # `merge_into_item`: the step's result is laid OVER the item it ran on, rather than
     # replacing it. A verifier returns a verdict and a corrected severity; without this the
@@ -177,6 +165,8 @@ def _run_per_item(executor, ctx, items):
         except PauseSignal:
             raise
         except Exception as exc:
+            if mid_call(exc):
+                raise  # the run was stopped: no item after this one runs
             failures += 1
             kind = getattr(exc, 'error_kind', '') or 'infra'
             failed = {
@@ -187,6 +177,13 @@ def _run_per_item(executor, ctx, items):
             # because judging it failed is the silent drop this refuses.
             results.append({**item, **failed} if (merge and isinstance(item, dict)) else failed)
     return results, failures
+
+
+def wave_traces(results, errors):
+    """{node_id: trace} for every wave step whose result or error is still held."""
+    held = {nid: got[2] for nid, got in results.items()}
+    held.update({nid: getattr(exc, 'workflow_trace', []) for nid, exc in errors.items()})
+    return held
 
 
 def wave_from(order, idx, *, taken, skipped_ids, done_ids, prefetched, in_nodes, settled):

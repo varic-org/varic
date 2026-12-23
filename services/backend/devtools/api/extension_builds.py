@@ -325,7 +325,6 @@ def get_extension_build(request, build_id: str):
         project_id=build.project_id,
         **extension_agent.link(build),
         changed=did['changed'],
-        asked=did['asked'],
         skipped=did['skipped'],
         pr_url=did['pr_url'],
         marks=extension_verdicts.marks_for_status(build),

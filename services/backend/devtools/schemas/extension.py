@@ -71,26 +71,17 @@ class ExtensionBuildStatusOut(Schema):
     warnings: list[ExtensionWarningOut] = []
     created_at: str
     updated_at: str
-    # WHERE TO SEND THE DESIGNER. The extension's `See the build ↗` opens the workflow run
-    # in the app, and needs both halves: the project scopes the URL, the run selects what to
-    # show. Neither is on the 202 and neither could be — at that instant the run does not
-    # exist yet; it is created in `_dispatch`, after the response has gone.
+    # WHERE TO SEND THE DESIGNER: the project scopes the URL.
     project_id: int = 0
-    # The workflow run that ran the build; null when no workflow ran it.
-    run_id: int | None = None
     # The agent that ran the build and its run, once it has started: where the app opens the
     # chat the work was done in.
     agent_id: int | None = None
     turn_id: int | None = None
-    # WHAT THE BUILD DID, which is not the same question as whether it ran. A build whose
-    # every mark came back class C is `done` with five green nodes — the arc skipped
-    # honestly — and a designer watching only the status sees success and receives nothing.
+    # WHAT THE BUILD DID, which is not the same question as whether it ran: how many marks
+    # were placed, and how many were not.
     changed: int = 0
-    asked: int = 0
     skipped: int = 0
-    # The pull request the queued changes ended in, once the runner has opened it. Empty
-    # until then, and empty forever for a build that queued nothing: the arc finishes
-    # minutes before the PR exists, so this is resolved per poll rather than stamped once.
+    # The pull request the build opened; empty until it has.
     pr_url: str = ''
     # The audit surface (memo §3.3). On the poll because a designer who cannot open the
     # repo still has to be able to read what was changed and why.
@@ -101,36 +92,6 @@ class ExtensionBuildStatusOut(Schema):
     # THE LEDGER, one entry per mark. Additive: an old client that never reads it is
     # unaffected; the panel renders it as the per-mark outcome list.
     marks: list[ExtensionMarkOut] = []
-
-
-class ExtensionQuestionOut(Schema):
-    """One picture-based multiple choice (plan §8.4).
-
-    `options` is left as a raw list rather than a nested Schema on purpose — it is
-    plans_core's normalized shape plus a `preview`, and the preview's interior is the
-    packet's own open payload (asset ids, rects, whatever a later client adds).
-
-    THERE IS NO FREE-TEXT FIELD, here or on the way back in. The designer has left the
-    page; a question they cannot answer from a notification is one this API refuses to
-    carry."""
-
-    question_id: str
-    entry_id: str = ''
-    route_id: str = ''
-    text: str = ''
-    options: list = []
-    status: str = 'open'
-    # What happens if this is never answered — stated up front, so expiry has a defined
-    # behaviour that lands in the PR body instead of being a silent drop.
-    on_no_answer: str = ''
-    undeliverable_reason: str = ''
-    amend_ticket_id: str = ''
-
-
-class ExtensionAnswerIn(Schema):
-    """The whole answer: which option. Two fields would already be one too many."""
-
-    option_id: str
 
 
 class ExtensionTokenMintRequest(Schema):

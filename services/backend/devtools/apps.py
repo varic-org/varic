@@ -24,7 +24,6 @@ class DevtoolsConfig(AppConfig):
 
         from . import browser_renderer
         from .cage import browser as cage_browser
-        from .extension import tasks as extension_tasks  # noqa: F401
 
         # Not where the box is this computer (the desktop profile): the cage image is not
         # on a person's machine, and a `podman` they happen to have would be asked to pull

@@ -5,13 +5,15 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { Box, Flex, Text } from '../../../design-system'
 import { Button, Heading } from '@varic/ui'
-import { Workflow } from '@varic/ui/icons'
+import { Trash2, Workflow } from '@varic/ui/icons'
 import { EmptyState } from '../../../design-system/components/EmptyState'
+import { IconButton } from '../../../design-system/components/IconButton'
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
+import { extractError } from '../../../utils/apiError'
 import { workflowService } from '../../../services/workflowService'
 import type { WorkflowDef, WorkflowRunRow } from '../../../services/workflowService'
 import { useCanvasPalette, MONO } from './workflowCanvas'
 import { relTime, durationOf, triggerChip, statusLabel, isLiveStatus } from './workflowFormat'
-import { defDisplayName, isPointerDef } from './workflowPointer'
 import { declaredInputs } from './workflowRunInputs'
 import { RefreshButton, RunInputsPopover, RunConfirmPopover } from './WorkflowRunPopovers'
 
@@ -21,7 +23,7 @@ import { RefreshButton, RunInputsPopover, RunConfirmPopover } from './WorkflowRu
 // STATUS (the Active/Draft pill) and the actions cluster are separate columns: the
 // pill is a fact about the workflow, the buttons are things you do to it, and
 // sharing one 200px cell left ▶ Run nowhere to go.
-export const GRID_COLS = '1fr 110px 300px 96px 72px 196px'
+export const GRID_COLS = '1fr 110px 300px 96px 72px 230px'
 
 // R10: inline run-history drawer under a listing row — lazy-loaded on expand.
 // It is deliberately NOT a third place to read runs: the Runs view already lists
@@ -41,7 +43,6 @@ export function RecentRunsDrawer({ projectId, def, nonce, running, onOpen, onDef
   const [busy, setBusy] = useState(false)
   // `nonce` bumps when the row fires a run AND when that request ends, so an
   // ALREADY-open drawer refetches instead of sitting on the list it loaded on expand.
-  const pointer = isPointerDef(def)
   const load = useCallback(() => {
     setBusy(true)
     workflowService.listRuns(projectId, { definitionId: def.id, limit: 5 })
@@ -71,17 +72,15 @@ export function RecentRunsDrawer({ projectId, def, nonce, running, onOpen, onDef
       </Flex>
       <Text fontSize="11.5px" color="fg.muted" mb="4px">This workflow&apos;s last 5 runs — click one to open it.</Text>
       {runs == null ? <Text fontSize="12px" color="fg.muted" py="6px">Loading…</Text>
-        : runs.length === 0 ? <Text fontSize="12px" color="fg.muted" py="6px">{pointer ? 'No runs yet — builds sent from the extension land here.' : 'No runs yet — ▶ Run starts one.'}</Text>
+        : runs.length === 0 ? <Text fontSize="12px" color="fg.muted" py="6px">No runs yet — ▶ Run starts one.</Text>
         : runs.map(r => (
           <Flex key={r.id} align="center" gap="12px" px="12px" py="9px" borderRadius="8px" cursor="pointer"
             _hover={{ bg: 'bg.hover' }} title={`Open run #${r.id}`}
             onClick={() => onOpen(def, { view: 'runs', runId: r.id })}>
             <Text fontFamily={MONO} fontSize="12px" color="fg.muted" w="42px" flexShrink={0}>#{r.id}</Text>
-            {/* 150px, not 120: "Waiting to start" (the Pointer's machine-park label)
-                needs the room, and a wrapped status pill is worse than a wider cell. */}
             <Flex align="center" gap="6px" flexShrink={0} w="150px">
               <Box w="8px" h="8px" borderRadius="50%" style={{ background: pal.runStatusColor[r.status] ?? pal.muted }} />
-              <Text fontSize="12px" fontWeight={700} style={{ color: pal.runStatusColor[r.status] ?? pal.muted }}>{statusLabel(r.status, { pointer })}</Text>
+              <Text fontSize="12px" fontWeight={700} style={{ color: pal.runStatusColor[r.status] ?? pal.muted }}>{statusLabel(r.status)}</Text>
               {durationOf(r.started_at, r.completed_at) && <Text fontSize="11px" color="fg.muted">· {durationOf(r.started_at, r.completed_at)}</Text>}
             </Flex>
             <Text fontSize="11.5px" color="fg.muted" fontFamily={MONO} flex="1" minW="0" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={r.reason || r.error || undefined}>
@@ -101,10 +100,11 @@ export function RecentRunsDrawer({ projectId, def, nonce, running, onOpen, onDef
 // button instead of opening it off-screen
 export const RUN_POP_H = { pr: 176, confirm: 132 }
 
-export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSetActive, onDefsRefresh }: {
+export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSetActive, onDelete, onDefsRefresh }: {
   def: WorkflowDef; projectId: number; first: boolean; connRepo: string
   onOpen: (d: WorkflowDef, opts?: { view?: 'build' | 'runs'; runId?: number }) => void
   onSetActive: (d: WorkflowDef, active: boolean) => void
+  onDelete: (d: WorkflowDef) => void
   onDefsRefresh: () => void
 }) {
   const pal = useCanvasPalette()
@@ -119,11 +119,7 @@ export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSet
   // disabled button cannot hold focus, so focusing it drops the keyboard to <body>.
   const openBtnRef = useRef<HTMLButtonElement>(null)
   const steps = def.nodes.filter(n => n.type !== '_meta').length
-  // The built-in "Extension builds" row (Varic Pointer): display-renamed, marked
-  // "Built-in", VIEW-ONLY — Activate and ▶ Run are ABSENT (absent beats disabled; the
-  // extension fires it, a human never does), and opening it lands on the Runs view.
-  const pointer = isPointerDef(def)
-  const openSelf = () => onOpen(def, pointer ? { view: 'runs' } : undefined)
+  const openSelf = () => onOpen(def)
   const tc = triggerChip(def)
   const lr = def.last_run
   const rowInputs = declaredInputs(def.nodes)
@@ -231,14 +227,14 @@ export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSet
   const trigCfg = ((def.nodes.find(n => n.type === 'trigger')?.config ?? {}) as Record<string, unknown>)
   const pinnedPr = (((trigCfg.cfg ?? {}) as Record<string, unknown>).pr ?? trigCfg.pr)
   return (
-    <Box role="listitem" aria-label={defDisplayName(def)} borderTop={first ? undefined : '1px solid'} borderColor="border.subtle">
+    <Box role="listitem" aria-label={def.name} borderTop={first ? undefined : '1px solid'} borderColor="border.subtle">
       <Box style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: '14px', alignItems: 'center' }}
         px="20px" py="14px" _hover={{ bg: 'bg.hover' }}>
         <Box cursor="pointer" minW="0" onClick={openSelf}>
           {/* title: the actions column took 82px off this one, so a long name now
               truncates sooner and the full text has to stay recoverable on hover. */}
-          <Text fontSize="14px" fontWeight={700} color="fg.default" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={defDisplayName(def)}>{defDisplayName(def)}</Text>
-          <Text fontSize="12px" color="fg.muted" mt="2px" fontFamily={MONO}>{pointer ? 'Built-in · ' : ''}{steps} step{steps === 1 ? '' : 's'} · v{def.version}</Text>
+          <Text fontSize="14px" fontWeight={700} color="fg.default" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={def.name}>{def.name}</Text>
+          <Text fontSize="12px" color="fg.muted" mt="2px" fontFamily={MONO}>{steps} step{steps === 1 ? '' : 's'} · v{def.version}</Text>
         </Box>
         <Flex align="center" gap="6px" px="10px" py="4px" borderRadius="999px" border="1px solid" borderColor="border.default"
           bg="bg.subtle" fontSize="12px" fontWeight={600} color="fg.muted" style={{ width: 'fit-content' }}>
@@ -260,7 +256,7 @@ export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSet
                 // running" line surviving a collapse/expand forever.
                 onClick={() => { setMsg(null); setOpen(o => !o) }}>
                 <Box w="8px" h="8px" borderRadius="50%" flexShrink={0} style={{ background: pal.runStatusColor[lr.status] ?? pal.muted }} />
-                <Text fontSize="12.5px" fontWeight={700} flexShrink={0} whiteSpace="nowrap" style={{ color: pal.runStatusColor[lr.status] ?? pal.muted }}>{statusLabel(lr.status, { pointer })}</Text>
+                <Text fontSize="12.5px" fontWeight={700} flexShrink={0} whiteSpace="nowrap" style={{ color: pal.runStatusColor[lr.status] ?? pal.muted }}>{statusLabel(lr.status)}</Text>
                 {/* The one part allowed to give. Losing the tail of "· #4 · 4 d ago" costs
                     the least: the status, the counts and the affordance all still read. */}
                 <Text fontSize="11.5px" color="fg.muted" whiteSpace="nowrap" minW="0" overflow="hidden" textOverflow="ellipsis">· #{lr.id} · {relTime(lr.finished_at)}</Text>
@@ -294,7 +290,7 @@ export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSet
           {(def.recent_statuses ?? []).length === 0 ? (
             <Text fontSize="11px" color="fg.muted" style={{ opacity: 0.5 }}>—</Text>
           ) : (def.recent_statuses ?? []).map((s, i) => (
-            <Box key={i} w="9px" h="14px" borderRadius="3px" flexShrink={0} title={statusLabel(s, { pointer })}
+            <Box key={i} w="9px" h="14px" borderRadius="3px" flexShrink={0} title={statusLabel(s)}
               style={{
                 background: s === 'done' ? pal.successText : s === 'handled' ? pal.warnText : s === 'failed' ? pal.dangerText : pal.muted,
                 opacity: s === 'done' || s === 'handled' || s === 'failed' ? 0.85 : 0.35,
@@ -307,27 +303,26 @@ export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSet
             borderColor={def.is_active ? 'success.solid' : 'border.default'}>{def.is_active ? 'Active' : 'Draft'}</Box>
         </Flex>
         <Flex align="center" justify="flex-end" gap="8px">
-          {/* The built-in row keeps only › — Activate and ▶ Run are ABSENT, not
-              disabled: the extension fires it, and absent controls need no excuse. */}
-          {!pointer && (
-            <Button variant="ghost" color="fg.muted" fontSize="11px" fontWeight={600} px="10px" py="4px" h="auto"
-              aria-label={`${def.is_active ? 'Deactivate' : 'Activate'} ${def.name}`}
-              onClick={e => { e.stopPropagation(); onSetActive(def, !def.is_active) }}>{def.is_active ? 'Deactivate' : 'Activate'}</Button>
-          )}
+          <Button variant="ghost" color="fg.muted" fontSize="11px" fontWeight={600} px="10px" py="4px" h="auto"
+            aria-label={`${def.is_active ? 'Deactivate' : 'Activate'} ${def.name}`}
+            onClick={e => { e.stopPropagation(); onSetActive(def, !def.is_active) }}>{def.is_active ? 'Deactivate' : 'Activate'}</Button>
           {/* Draft rows get this too, never disabled: Activate only arms the GitHub
               webhook, and build → run → check → activate is the main path. */}
           {/* title on the WRAPPER, not the button: Chromium does not dispatch mouse
               events to a disabled control, so a title there never shows — and the
               disabled states are exactly the ones that have to explain themselves. */}
-          {!pointer && (
-            <Box as="span" display="inline-flex" title={runTitle}>
-              <Button ref={runBtnRef} variant="outline" color="accent.solid" fontSize="11px" fontWeight={700}
-                px="10px" py="4px" h="auto" minW="82px" loading={running} loadingText="Running"
-                disabled={running || liveNow || steps <= 1} aria-label={`Run ${def.name}`}
-                onClick={onRunClick}>▶ Run</Button>
-            </Box>
-          )}
-          <Button ref={openBtnRef} variant="plain" fontSize="16px" color="fg.muted" aria-label={`Open ${defDisplayName(def)}`}
+          <Box as="span" display="inline-flex" title={runTitle}>
+            <Button ref={runBtnRef} variant="outline" color="accent.solid" fontSize="11px" fontWeight={700}
+              px="10px" py="4px" h="auto" minW="82px" loading={running} loadingText="Running"
+              disabled={running || liveNow || steps <= 1} aria-label={`Run ${def.name}`}
+              onClick={onRunClick}>▶ Run</Button>
+          </Box>
+          <Box as="span" display="inline-flex" title={liveNow || running ? 'Running — stop it before you delete it.' : 'Delete workflow'}>
+            <IconButton aria-label={`Delete ${def.name}`} disabled={liveNow || running} onClick={() => onDelete(def)}>
+              <Trash2 size={14} />
+            </IconButton>
+          </Box>
+          <Button ref={openBtnRef} variant="plain" fontSize="16px" color="fg.muted" aria-label={`Open ${def.name}`}
             onClick={openSelf}>›</Button>
         </Flex>
       </Box>
@@ -369,11 +364,25 @@ export function WorkflowList({ defs, projectId, connRepo, onCreate, onOpen, onSe
   onSetActive: (d: WorkflowDef, active: boolean) => void
   onDefsRefresh: () => void
 }) {
-  // The built-in row is pinned LAST, below user workflows, stable across refreshes.
-  const ordered = [...defs.filter(d => !isPointerDef(d)), ...defs.filter(isPointerDef)]
-  const empty = ordered.length === 0
+  const empty = defs.length === 0
+  const [removing, setRemoving] = useState<WorkflowDef | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const remove = (d: WorkflowDef) => {
+    setBusy(true); setError('')
+    workflowService.deleteDefinition(d.id, projectId)
+      .then(() => { setRemoving(null); onDefsRefresh() })
+      .catch(e => setError(extractError(e, 'Could not delete the workflow.')))
+      .finally(() => setBusy(false))
+  }
   return (
     <Box h="100%" overflow="auto" p="28px 32px" bg="bg.canvas" layerStyle="ground" color="fg.default">
+      {removing && (
+        <ConfirmDialog title={`Delete "${removing.name}"?`}
+          consequence="It stops running, and its past runs can no longer be opened from here. This can’t be undone."
+          action="Delete" busy={busy} error={error}
+          onConfirm={() => remove(removing)} onCancel={() => { setRemoving(null); setError('') }} />
+      )}
       <Flex align="center" justify="space-between" mb="22px">
         <Box>
           <Heading level={2}>Workflows</Heading>
@@ -400,9 +409,9 @@ export function WorkflowList({ defs, projectId, connRepo, onCreate, onOpen, onSe
             <Box />
           </Box>
           <Box role="list" aria-label="Workflows">
-            {ordered.map((d, i) => (
+            {defs.map((d, i) => (
               <WorkflowListRow key={d.id} def={d} projectId={projectId} first={i === 0} connRepo={connRepo}
-                onOpen={onOpen} onSetActive={onSetActive} onDefsRefresh={onDefsRefresh} />
+                onOpen={onOpen} onSetActive={onSetActive} onDelete={setRemoving} onDefsRefresh={onDefsRefresh} />
             ))}
           </Box>
         </Box>

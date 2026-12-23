@@ -33,6 +33,7 @@ from contextlib import contextmanager
 from decimal import Decimal
 
 from llm_core.catalog import pricing
+from llm_core.providers.sse import StreamStopped
 
 KIND = 'metrics'
 TOKEN_FIELDS = ('input_tokens', 'cache_read', 'cache_write', 'output_tokens')
@@ -153,11 +154,29 @@ class Usage:
         }
 
 
-def record(resp, model):
-    """A single-call site: one response is the whole pass."""
+@contextmanager
+def stoppable(usage, model, calls=lambda: 0, provider=''):
+    """A pass a Stop may leave mid-call: what it had counted, with whatever the stopped
+    call's stream reported, is written to the step before the stop goes on."""
+    try:
+        yield
+    except StreamStopped as stopped:
+        if stopped.spent is not None:
+            usage.add(stopped.spent)
+        if usage.round_trips:
+            emit(usage.event(model, calls=calls(), provider=provider))
+        raise
+
+
+def one_pass(send, client, model, **kwargs):
+    """A single-call site: one response from `send` (`vendor_http.create_message` or
+    `stream_message`) is the whole pass."""
     usage = Usage()
+    with stoppable(usage, model):
+        resp = send(client, model=model, **kwargs)
     usage.add(resp)
     emit(usage.event(model))
+    return resp
 
 
 def summarize(trace):
@@ -221,8 +240,7 @@ _PLACES = Decimal('0.00000001')  # the cost columns' decimal_places=8
 def settle(node_run, trace):
     """Node end, on every exit path (a failed step still spent money): the trace goes on
     the row, the step's summed spend goes in its `cost_usd` column, and the run's column
-    becomes `run_total` — the coding ticket's cost is linked beside it, never added
-    (decision 4). Called BEFORE the row is saved, so this step's trace is passed in."""
+    becomes `run_total`. Called BEFORE the row is saved, so this step's trace is passed in."""
     node_run.trace = trace
     summed = summarize(trace)
     cost = None if summed is None else summed['cost_usd']

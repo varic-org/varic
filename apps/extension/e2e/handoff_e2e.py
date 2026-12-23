@@ -149,11 +149,11 @@ with sync_playwright() as pw:
             body(page)[:300],
         )
 
-        # ---- 2. /open WITH A RUN ------------------------------------------------------
-        page.goto(f'{APP}/open?project_id=1&tab=workflows&run=42', wait_until='domcontentloaded')
-        found = until(page, 'Taking you to Workflows, run #42', 2000)
+        # ---- 2. /open WITH AN AGENT RUN ------------------------------------------------------
+        page.goto(f'{APP}/open?tab=agents&agent=12&turn=42', wait_until='domcontentloaded')
+        found = until(page, 'Taking you to the agent that ran this build', 2000)
         check(
-            '/open names the run it is taking you to, and offers Open varic',
+            '/open names where it is taking you, and offers Open varic',
             found and buttons(page, 'Open varic') > 0,
             f'Open varic buttons={buttons(page, "Open varic")}; body {body(page)[:300]!r}',
         )

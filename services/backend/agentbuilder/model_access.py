@@ -124,13 +124,14 @@ class ModelCall:
         limit. `tools` is the subscription path's alone (a step's catalog reads); the key
         path's tool loop is `agent_tools._tool_loop`."""
         if self.key:
-            resp = vendor_http.anthropic_client(self.key).messages.create(
-                model=model,
+            resp = metrics.one_pass(
+                vendor_http.stream_message,
+                vendor_http.anthropic_client(self.key),
+                model,
                 max_tokens=max_tokens,
                 system=system,
                 messages=[{'role': 'user', 'content': prompt}],
             )
-            metrics.record(resp, model)
             used = metrics.usage_of(resp)
             text = ''.join(b.text for b in resp.content if getattr(b, 'type', '') == 'text')
             return text, used['input_tokens'], used['output_tokens']

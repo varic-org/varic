@@ -105,9 +105,9 @@ MAX_PACKET_DEPTH = 64
 MAX_ENTRY_ID = 64
 # HOW AN OVER-LONG ID IS CAPPED, and it is not a slice. Truncation re-created the exact
 # collision the positional namespace was introduced to close: two ids agreeing for their
-# first 64 characters became ONE ref, and the ref is an IDENTITY KEY — on the verdict row,
-# in `sink.rows`, in `extension_rehydrate.pairs_for`. So the front of the id is kept (a
-# human debugging a build reads this) and the tail is replaced by a digest of the WHOLE id,
+# first 64 characters became ONE ref, and the ref is an IDENTITY KEY on the verdict row.
+# So the front of the id is kept (a human debugging a build reads this) and the tail is
+# replaced by a digest of the WHOLE id,
 # which is what makes two ids that differ anywhere at all produce two refs.
 _DIGEST_BYTES = 6
 _DIGEST_KEEP = MAX_ENTRY_ID - 2 * _DIGEST_BYTES - 1
@@ -321,9 +321,9 @@ def entry_ref(entry_id, index: int) -> str:
     that", so an id repeated without it is the client contradicting itself and nothing here
     can tell which mark was meant. Naming the later one by its POSITION would be injective,
     but it cannot be done in this function — the ref is a pure function of one id and one
-    index, and a rule that has to see the sibling must be applied identically at all FIVE
-    ends that compute a ref (`split_routes`, `extension_resolve.route_marks`,
-    `extension_rehydrate.pairs_for`, `extension_arc._page_by_entry`, `extension_pr.compose`).
+    index, and a rule that has to see the sibling must be applied identically at every
+    end that computes a ref (`split_routes`, `extension_arc._page_by_entry`,
+    `extension_agent._queue`, `objective.compose`, `assets.mark_assets`, `extension_pr.compose`).
     An end that missed it would silently re-create the collapse, which is worse than the
     honest reading recorded here.
     """

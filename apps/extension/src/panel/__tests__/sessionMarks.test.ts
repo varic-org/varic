@@ -29,15 +29,6 @@ describe('what each outcome looks like', () => {
     expect(markLook('no_outcome')).toBe('attention')
   })
 
-  it('maps the resolver-era outcomes old builds still hold', () => {
-    // A finished old build must not read as broken: applied IS placed, and a skip is a
-    // could-not-place with its reason.
-    expect(markLook('applied')).toBe('placed')
-    expect(markLook('applied_flagged')).toBe('placed')
-    expect(markLook('skipped')).toBe('attention')
-    expect(markLook('asked')).toBe('neutral')
-  })
-
   it('makes no claim about an outcome it does not know', () => {
     // Amber would be a false alarm, green a false promise — a future state gets the dot.
     expect(markLook('some_future_state')).toBe('neutral')
@@ -49,7 +40,6 @@ describe('the reason a row shows', () => {
   it('is the server’s own sentence when there is one', () => {
     expect(markReason(mark({ outcome: 'could_not_place', reason: 'text matches nothing' })))
       .toBe('text matches nothing')
-    expect(markReason(mark({ outcome: 'skipped', reason: 'band C' }))).toBe('band C')
   })
 
   it('never renders "no outcome reported" as a blank', () => {
@@ -70,18 +60,13 @@ describe('the summary the row leads with', () => {
     expect(summaryLine(marks)).toBe('1 of 4 changed')
   })
 
-  it('counts the historical applied states as changed', () => {
-    expect(summaryLine([mark({ outcome: 'applied' }), mark({ outcome: 'applied_flagged' }), mark({ outcome: 'asked' })]))
-      .toBe('2 of 3 changed')
-  })
-
   it('says 0 of M out loud — a done build that placed nothing is not a success', () => {
-    expect(summaryLine([mark({ outcome: 'could_not_place' }), mark({ outcome: 'skipped' })]))
+    expect(summaryLine([mark({ outcome: 'could_not_place' }), mark({ outcome: 'no_outcome' })]))
       .toBe('0 of 2 changed')
   })
 
-  it('counts placed marks, resolver-era applied included', () => {
-    expect(placedOf([mark(), mark({ outcome: 'applied' }), mark({ outcome: 'pending' })])).toBe(2)
+  it('counts placed marks', () => {
+    expect(placedOf([mark(), mark({ outcome: 'placed' }), mark({ outcome: 'pending' })])).toBe(2)
     expect(placedOf([])).toBe(0)
   })
 })
@@ -96,7 +81,7 @@ describe('whether the build is still working through the marks', () => {
 
 describe('the closed accordion’s one line', () => {
   it('is the verdict once every mark has settled', () => {
-    expect(disclosureLine([mark(), mark({ outcome: 'skipped' })])).toBe('1 of 2 changed — see each mark')
+    expect(disclosureLine([mark(), mark({ outcome: 'could_not_place' })])).toBe('1 of 2 changed — see each mark')
   })
 
   it('is just the count while any mark is pending — "0 of 5 changed" over pending marks is a verdict nobody reached', () => {

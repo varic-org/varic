@@ -3,8 +3,7 @@
 Inputs (cfg, each bindable): `title`, `body` (blank = the upstream step's text), `type` (the
 tracker's issue type; blank = its default), `parent` (a key to file it under, when the tracker
 makes children) and `fingerprint` (what makes two findings the same one). Outputs `key`, `url`
-and `created` — bind a Coding agent's `issue_key` to `{{ <node>.key }}` and its branch and pull
-request carry it. A fingerprint filed before is commented on instead (`tracker_agents.file`).
+and `created`. A fingerprint filed before is commented on instead (`tracker_agents.file`).
 ACT tier, no approval gate (`integrations/tracker.py`).
 """
 

@@ -53,7 +53,7 @@ class ToMrkdwnTests(SimpleTestCase):
         self.assertEqual(to_mrkdwn('just a normal sentence.'), 'just a normal sentence.')
 
     def test_pr_link_survives(self):
-        # the launch_run PR-link body is a bare URL — must not be mangled
+        # a PR-link body is a bare URL — must not be mangled
         out = to_mrkdwn('Done — I opened a PR: https://github.com/o/r/pull/5')
         self.assertIn('https://github.com/o/r/pull/5', out)
 

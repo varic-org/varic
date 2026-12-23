@@ -20,11 +20,10 @@ from django.test import TestCase
 
 from agentbuilder.contracts import NodeSpec
 from agentbuilder.models import NodeRun, WorkflowRun
-from agentbuilder.nodes import build_node_registry
 from agentbuilder.rb_loop import LoopExec, _run_body
 from agentbuilder.rb_nodes import QueryExec
 from agentbuilder.transforms import TransformExec
-from agentbuilder.workflow import run_workflow
+from agentbuilder.workflow import STUB_NODES, run_workflow
 from agentbuilder.workflow.executor import NodeFailure
 from devtools.models import Project
 
@@ -130,7 +129,7 @@ class LoopRefusalRunTests(TestCase):
         ]
         edges = [{'source': 'start', 'target': 'L'}]
         registry = {
-            **build_node_registry(),
+            **STUB_NODES,
             'loop': LoopExec({'L': (body, [])}, {body_type: body_node}),
         }
         return run_workflow(
@@ -169,7 +168,7 @@ class LoopRefusalRunTests(TestCase):
             {'id': 'L', 'type': 'loop', 'config': {'input': rows}},
         ]
         registry = {
-            **build_node_registry(),
+            **STUB_NODES,
             'loop': LoopExec({'L': ([_PICK], [])}, _REGISTRY),
         }
         run = run_workflow(

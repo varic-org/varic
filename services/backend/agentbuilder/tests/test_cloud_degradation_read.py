@@ -72,9 +72,14 @@ class ReadDegradesHonestlyTests(_Base):
         # DELIBERATE product state ("not executable yet"), and the tripwire proving the change
         # did not widen past the integration != 'github' guard. test_comment_fix_classify's 'onbad' node
         # depends on exactly this.
-        run = self._run(self._read_wf({}), {'x': 1})
+        run = self._run(self._read_wf({'capability': 'later'}), {'x': 1})
         self.assertEqual(run.status, WorkflowRun.Status.DONE)
         self.assertEqual(run.node_runs.get(node_id='read').status, NodeRun.Status.DONE)
+
+    def test_a_read_that_names_nothing_to_read_fails(self):
+        run = self._run(self._read_wf({}), {'x': 1})
+        self.assertEqual(run.status, WorkflowRun.Status.FAILED)
+        self.assertIn('this read step is not set up', run.error)
 
 
 class AgentReviewDegradesHonestlyTests(_Base):
@@ -109,11 +114,9 @@ class AgentReviewDegradesHonestlyTests(_Base):
 class FreeFormAgentStillDegradesTests(_Base):
     """NARROWER THAN THE REVIEW BRANCH ON PURPOSE.
 
-    The Slack lane's `respond` and `summarize` are free-form agent nodes with no on_failure
-    route and no FAILED handler in tasks.run_workflow_task, so failing them would trade a junk
-    reply for total SILENCE in the thread — after `ackfix` already promised "On it".
-    test_default_workflows.SlackGraphFailurePathTests pins that invariant. So these keep
-    degrading; they just say so in `outputs` instead of only in the trace."""
+    A free-form agent node has no on_failure route of its own, so failing it would trade a
+    junk reply for no reply at all. So these keep degrading; they say so in `outputs`
+    instead of only in the trace."""
 
     def _agent_wf(self):
         return WorkflowDefinition.objects.create(

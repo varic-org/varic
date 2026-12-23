@@ -67,7 +67,7 @@ class LastRunSummary(Schema):
     summary: str
     # Honest-status fields: first failed node one-liner + node tallies. reason is ''
     # when nothing failed; a 'handled' run has failed_count ≥ 1 with a summary like
-    # 'coding node failed — handled'.
+    # '<node id> failed — handled'.
     reason: str = ''
     ok_count: int = 0
     failed_count: int = 0
@@ -82,12 +82,6 @@ class WorkflowDefRow(Schema):
     is_active: bool
     nodes: list[NodeSchema]
     edges: list[EdgeSchema]
-    # 'user' (deletable) or 'default' (system-seeded, protected). `deletable` is the
-    # derived flag the UI uses to hide the delete control; `hidden` reserves a future
-    # show/hide toggle (False everywhere today).
-    kind: str = 'user'
-    deletable: bool = True
-    hidden: bool = False
     # Populated only by the list view; null for a never-run workflow. get/create/update
     # leave it null (they don't compute it).
     last_run: LastRunSummary | None = None
@@ -145,19 +139,6 @@ class NodeRunRow(Schema):
         return data
 
 
-class CodingTicket(Schema):
-    """A coding ticket this run launched, with the ticket's OWN recorded spend — linked
-    beside the run's model cost, never summed into it (NODE_OBSERVABILITY decision 4).
-    `key` is the human id the launch step prints (`WF-31-1`); on this plane it IS the
-    ticket's primary key, so it equals `ticket_id`. `cost_usd` is null until the runner
-    reports one — never 0 for "unknown"."""
-
-    ticket_id: str
-    key: str | None = None
-    cost_usd: float | None = None
-    pr_url: str = ''
-
-
 class WorkflowRunRow(Schema):
     """A workflow run summary."""
 
@@ -179,13 +160,8 @@ class WorkflowRunRow(Schema):
     reason: str = ''
     ok_count: int = 0
     failed_count: int = 0
-    # The sum of the steps' model spend. A launched coding ticket's cost is NOT in it —
-    # linked beside it, never added (NODE_OBSERVABILITY_PLAN decision 4).
+    # The sum of the steps' model spend.
     cost_usd: float | None = None
-    # One entry per launch_run step that named a ticket; `coding_cost_usd` is their sum,
-    # null when there are none or any one is still unpriced.
-    coding: list[CodingTicket] = []
-    coding_cost_usd: float | None = None
 
 
 class WorkflowRunDetail(WorkflowRunRow):

@@ -15,7 +15,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from .api_workflow_ns import aw
-from .models import NodeRun, WorkflowRun, WorkflowRunCallback
+from .models import NodeRun, WorkflowRun
 from .schemas import WorkflowRunDetail, WorkflowRunRow
 
 router = aw.router
@@ -39,11 +39,16 @@ def list_workflow_runs(
 
 
 @router.get('/runs/{run_id}/', response=WorkflowRunDetail)
-def get_workflow_run(request, run_id: int, trace: str | None = None):
+def get_workflow_run(request, run_id: int, trace: str | None = None, project_id: int | None = None):
     """The run as always — plus, with `?trace=<node_id>`, that ONE step's trace on its
     row (every other row unchanged). The dock fetches a finished step once and polls a
-    live one; the run panel's 5 s poll never asks, so it never pays for traces."""
+    live one; the run panel's 5 s poll never asks, so it never pays for traces.
+
+    With `?project_id=`, a run of any other project is not found: a run whose workflow was
+    deleted has no workflow left to say which project it belongs to."""
     run = aw._owned_run(request, run_id)
+    if project_id is not None and run.project_id != project_id:
+        raise HttpError(404, 'Run not found')
     node_runs = list(run.node_runs.all())
     if trace is not None and not any(nr.node_id == trace for nr in node_runs):
         raise HttpError(404, f'no step {trace!r} in this run')
@@ -57,11 +62,7 @@ def get_workflow_run(request, run_id: int, trace: str | None = None):
 def cancel_workflow_run(request, run_id: int):
     """Stop a non-terminal run (running or awaiting_approval). Cancelled is
     terminal and honest (R12) — it never presents as succeeded, and resume paths
-    skip it. A run parked on a coding launch (launch_run wait) is
-    CANCEL-AND-DETACH: the pending WorkflowRunCallback is expired so the finishing
-    coding Run can't claim+resume this workflow, but the child devtools coding Run
-    keeps running and may still deliver its PR/branch — cancelling stops only this
-    workflow. 409 on an already-terminal run."""
+    skip it. 409 on an already-terminal run."""
     run = aw._owner_run(request, run_id)
     updated = WorkflowRun.objects.filter(
         id=run.id,
@@ -75,9 +76,5 @@ def cancel_workflow_run(request, run_id: int):
     run.node_runs.filter(status=NodeRun.Status.AWAITING_APPROVAL).update(
         status=NodeRun.Status.SKIPPED, completed_at=timezone.now()
     )
-    WorkflowRunCallback.objects.filter(
-        workflow_run=run,
-        state=WorkflowRunCallback.State.PENDING,
-    ).update(state=WorkflowRunCallback.State.EXPIRED, fired_at=timezone.now())
     run = aw._owned_run(request, run.id)
     return {**aw._run_row(run), 'node_runs': [aw._node_run_row(nr) for nr in run.node_runs.all()]}

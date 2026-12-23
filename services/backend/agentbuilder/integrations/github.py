@@ -32,7 +32,6 @@ from .base import Action, BlastRadius, IntegrationManifest, Source, Trigger
 from .github_errors import (  # noqa: F401
     GitHubAccessError,
     GitHubError,
-    GitHubMergeConflict,
     GitHubNotSent,
     _gh_message,
     _raise_status,
@@ -64,7 +63,6 @@ MANIFEST = IntegrationManifest(
     actions=(
         Action(id='post_comment', label='Post PR comment', blast_radius=BlastRadius.REVERSIBLE),
         Action(id='post_review', label='Post PR review', blast_radius=BlastRadius.REVERSIBLE),
-        Action(id='land_fix', label='Land fix on PR branch', blast_radius=BlastRadius.DESTRUCTIVE),
         Action(
             id='reply_comment', label='Reply to review comment', blast_radius=BlastRadius.REVERSIBLE
         ),
@@ -210,32 +208,6 @@ class GitHubClient(_RepoReads):
             for c in resp.json()
         ]
 
-    def compare(self, repo: str, base: str, head: str) -> dict:
-        """Compare base...head: files (w/ patch), commits, and totals."""
-        url = f'{self.base_url}/repos/{repo}/compare/{base}...{head}'
-        resp = self.session.get(url, headers=self._headers(), timeout=self.timeout)
-        if resp.status_code != 200:
-            _raise_status(f'compare {repo} {base}...{head}', resp, target=repo)
-        return resp.json()
-
-    def merge_branches(self, repo: str, base: str, head: str, message: str = '') -> dict:
-        """Merge `head` into `base` via the repo merges API. 409 (the base moved)
-        raises GitHubMergeConflict; 204 means base already contains head."""
-        url = f'{self.base_url}/repos/{repo}/merges'
-        payload = {'base': base, 'head': head}
-        if message:
-            payload['commit_message'] = message
-        resp = self.session.post(url, headers=self._headers(), json=payload, timeout=self.timeout)
-        if resp.status_code == 201:
-            return resp.json()
-        if resp.status_code == 204:
-            return {'sha': None, 'merged': False}  # base already contains head
-        if resp.status_code == 409:
-            raise GitHubMergeConflict(
-                f'merge_branches {repo} {head} -> {base}: conflict — the base branch has moved'
-            )
-        _raise_status(f'merge_branches {repo} {head} -> {base}', resp, target=repo)
-
     def reply_to_review_comment(self, repo: str, number: int, comment_id: int, body: str) -> dict:
         """Post a threaded reply to one inline review comment."""
         url = f'{self.base_url}/repos/{repo}/pulls/{number}/comments/{comment_id}/replies'
@@ -354,14 +326,6 @@ class GitHubConnector:
                 body=params.get('body', ''),
                 comments=params.get('comments') or None,
                 commit_id=params.get('commit_id'),
-            )
-        if action_id == 'land_fix':
-            return partial(
-                self.client.merge_branches,
-                params['repo'],
-                params['base'],
-                params['head'],
-                params.get('message', ''),
             )
         if action_id == 'reply_comment':
             return partial(

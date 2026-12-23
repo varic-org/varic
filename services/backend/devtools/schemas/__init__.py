@@ -57,7 +57,6 @@ from .endpoint import (
     EndpointWriteIn,
 )
 from .extension import (
-    ExtensionAnswerIn,
     ExtensionAssetOut,
     ExtensionBranchesOut,
     ExtensionBuildAcceptedOut,
@@ -65,7 +64,6 @@ from .extension import (
     ExtensionMarkOut,
     ExtensionOriginTakenOut,
     ExtensionProjectOut,
-    ExtensionQuestionOut,
     ExtensionRouteOut,
     ExtensionSiteOriginCreate,
     ExtensionSiteOut,
@@ -241,7 +239,6 @@ __all__ = [
     'EndpointCheckRunOut',
     'EndpointChecksIn',
     'EndpointChecksStartOut',
-    'ExtensionAnswerIn',
     'ExtensionAssetOut',
     'ExtensionBranchesOut',
     'ExtensionBuildAcceptedOut',
@@ -249,7 +246,6 @@ __all__ = [
     'ExtensionMarkOut',
     'ExtensionOriginTakenOut',
     'ExtensionProjectOut',
-    'ExtensionQuestionOut',
     'ExtensionRouteOut',
     'ExtensionSiteOriginCreate',
     'ExtensionSiteOut',

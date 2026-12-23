@@ -138,7 +138,7 @@ class TestAPendingImageIsAnAbsentImage(unittest.TestCase):
         # `image` and `declared_image_id` answer different questions and both are needed.
         # The stored packet says pending even for a crop that arrived — the client flips
         # that flag on its own copy after the upload, and the packet left minutes earlier —
-        # so the id has to be readable regardless, for a reader holding a ShotStore.
+        # so the id has to be readable regardless, for a reader that can ask the store.
         entry = self._entry({'available': True, 'asset_id': 'as_1', 'delivery': 'pending_upload'})
         assert entry.image == {}
         assert entry.declared_image_id == 'as_1'

@@ -52,7 +52,7 @@ let draft: PacketDraft | null = null
  *
  * PER BUILD, NOT PER DOMAIN. Nothing is remembered: this is reset when a build is accepted, so
  * the next session starts at the project default again. `branch_source` therefore only ever
- * says `user_selected` — see branchChoice.ts, and `extension_resolve.CHOSEN_BRANCH_SOURCES`.
+ * says `user_selected` — see branchChoice.ts, and `extension.pr.CHOSEN_BRANCH_SOURCES`.
  */
 const branch = createBranchState()
 

@@ -3,7 +3,7 @@ import type { BranchSource, SitePointer } from '../types/packet'
 /**
  * WHICH BRANCH THIS BUILD IS RESOLVED AGAINST, as the packet has to spell it.
  *
- * The pairing is the whole contract. `extension_resolve.branch_for` reads `site.branch` ONLY
+ * The pairing is the whole contract. `extension.pr.branch_for` reads `site.branch` ONLY
  * when `site.branch_source` is one of `CHOSEN_BRANCH_SOURCES`; anything else falls through to
  * the project default. So there are exactly two honest shapes — a name with a source that says
  * a human picked it, or no name at all — and this module is the only place either is built.
@@ -20,7 +20,7 @@ import type { BranchSource, SitePointer } from '../types/packet'
 
 /**
  * The source the backend reads as A HUMAN CHOSE THIS. Not invented here — it is a member of
- * `extension_resolve.CHOSEN_BRANCH_SOURCES`, and the only one this extension ever sends.
+ * `extension.pr.CHOSEN_BRANCH_SOURCES`, and the only one this extension ever sends.
  */
 const CHOSEN: BranchSource = 'user_selected'
 

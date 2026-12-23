@@ -12,7 +12,7 @@ from llm_core import effort as effort_mod
 from llm_core.providers import base
 
 from . import metrics
-from .agent_tools import MAX_TOOL_CALLS_PER_STEP
+from .agent_tools import MAX_TOOL_CALLS_PER_STEP, _calls
 
 #: The dark launch's surface key — the SAME key the local twin reads
 #: (`orchestrator.workflow_vendor._SURFACE`), so one flip lights the step on both planes.
@@ -131,6 +131,12 @@ def _tool_loop(provider, model, api_key, system, text, runtime, base_url=None, w
     (one message — google tolerates no two consecutive user turns), and the nudged round
     is the LAST round whatever the model asks for: a model that still calls tools after
     the budget is spent is stopped, not indulged."""
+    usage = metrics.Usage()
+    with metrics.stoppable(usage, model, lambda: _calls(runtime), provider):
+        return _rounds(provider, model, api_key, system, text, runtime, base_url, window, usage)
+
+
+def _rounds(provider, model, api_key, system, text, runtime, base_url, window, usage):
     messages = [{'role': 'user', 'content': text}]
     turn = budget.Turn(
         window, system, runtime.schemas(), messages, watch=provider_target.is_per_project(provider)
@@ -144,6 +150,7 @@ def _tool_loop(provider, model, api_key, system, text, runtime, base_url=None, w
         rounds += runtime.sources.call_cap
     nudged = asked_answer = False
     while rounds:
+        vendor_tools.check_stop(provider)
         rounds -= 1
         max_tokens, refusal = turn.max_tokens()
         if refusal:
@@ -194,10 +201,7 @@ def _tool_loop(provider, model, api_key, system, text, runtime, base_url=None, w
             )
         messages.append(msg)
         turn.after(result, messages[-2], messages[-1])
-    # `calls` is what the pass called BESIDES the model — catalog reads AND source calls,
-    # the same sum `agent_tools._finish` reports.
-    sourced = runtime.sources.report()['calls'] if runtime.sources is not None else 0
-    metrics.emit(usage.event(model, calls=runtime.step_calls + sourced, provider=provider))
+    metrics.emit(usage.event(model, calls=_calls(runtime), provider=provider))
     text = (result.text or '').strip()
     if not text:
         # Tools ran, but a step that writes nothing is not done — its output is the text.

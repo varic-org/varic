@@ -5,8 +5,6 @@ names on the run_builder module, and a by-value import would freeze them at
 import time and leave those patches invisible.
 """
 
-from devtools import connection_scope
-
 from .agent_tools import (
     _TOOL_FILE_LIMIT,  # noqa: F401  (re-exported: read by the suite)
     MAX_TOOL_CALLS_PER_STEP,  # noqa: F401  (re-exported: read by the suite)
@@ -16,9 +14,9 @@ from .agent_tools import (
 from .contracts import NodeSpec
 from .github_voice import byline
 from .helpers import (
-    _text_of,
+    _plain_text,
 )
-from .integrations.github import ADDRESSED, GitHubMergeConflict
+from .integrations.github import ADDRESSED
 from .llm import (
     _AGENT_DEFAULT_MODEL,  # noqa: F401  (re-exported: read by api_workflow + the suite)
     _AGENT_REVIEW_DEFAULT,  # noqa: F401  (re-exported: read by api_workflow + the suite)
@@ -27,6 +25,27 @@ from .llm import (
 )
 from .rb_github import no_github_access
 from .rb_ns import rb
+
+
+def _text_before(ctx):
+    """The text of the nearest step before this one that is not a gate; '' when none has any."""
+    spec = getattr(ctx.run, 'spec', None) or {}
+    kinds = {n['id']: n['type'] for n in spec.get('nodes', [])}
+    before = {}
+    for e in spec.get('edges', []):
+        before.setdefault(e['target'], []).append(e['source'])
+    outputs = {nr.node_id: nr.outputs for nr in ctx.run.node_runs.all()} if spec else {}
+    seen, queue = set(), list(before.get(ctx.node_id, []))
+    while queue:
+        node_id = queue.pop(0)
+        if node_id in seen:
+            continue
+        seen.add(node_id)
+        if kinds.get(node_id) == 'gate':
+            queue.extend(before.get(node_id, []))
+        elif text := _plain_text(outputs.get(node_id)):
+            return text
+    return ''
 
 
 class ActionExec:
@@ -52,11 +71,15 @@ class ActionExec:
             return self._github_comment(ctx)
         if integration == 'github' and capability == 'post_review':
             return self._github_review(ctx)
-        if integration == 'github' and capability == 'land_fix':
-            return self._github_land(ctx)
         if integration == 'github' and capability == 'reply_comment':
             return self._github_reply(ctx)
-        ctx.emit({'kind': 'skipped', 'reason': f'{capability or "this action"} not executable yet'})
+        if not capability:
+            raise rb.NodeFailure(
+                'this action step is not set up — it does not say what to do. Remove it and '
+                'add it again from the step list. Nothing was done.',
+                kind='infra',
+            )
+        ctx.emit({'kind': 'skipped', 'reason': f'{capability} not executable yet'})
         inp = ctx.config.get('input')
         return inp if isinstance(inp, dict) else {'value': inp}
 
@@ -162,23 +185,40 @@ class ActionExec:
         FAILS the node instead of reporting a green success.
         """
         inp = ctx.config.get('input') if isinstance(ctx.config.get('input'), dict) else {}
+        # A gate hands on its approvals, not the PR it sat on, so the run's own trigger
+        # is asked too.
+        trigger = getattr(ctx.run, 'trigger_payload', None) or {}
         cid = ctx.config.get('connection')
         repo = (
             ctx.config.get('repo')
             or inp.get('repo')
+            or trigger.get('repo')
             or getattr(self.project, 'github_repo', '')
             or ''
         ).strip()
-        number = ctx.config.get('number') or inp.get('number') or inp.get('pr_number')
+        number = (
+            ctx.config.get('number')
+            or inp.get('number')
+            or inp.get('pr_number')
+            or trigger.get('number')
+            or trigger.get('pr_number')
+        )
         if not (repo and number):
             raise rb.NodeFailure(
                 'cannot post the comment — there is no repo or PR/issue number '
                 'for it. Nothing was posted.',
                 kind='infra',
             )
-        # default body to the upstream output so "post the result" needs no config —
-        # prefer a clean text field (agent output / file content) over raw JSON
-        body = ctx.config.get('body') or _text_of(ctx.config.get('input')) or 'Workflow ran.'
+        # A blank body posts the text of the step before this one; behind a gate, the
+        # text the gate was approving. Never a dump of structured data.
+        body = ctx.config.get('body') or _plain_text(ctx.config.get('input')) or _text_before(ctx)
+        if not body:
+            raise rb.NodeFailure(
+                'cannot post the comment — its body is empty and the step before it '
+                'produced no text. Write the comment on this step, or insert the text of an '
+                'earlier step. Nothing was posted.',
+                kind='infra',
+            )
         connector = self.github(cid, posts_a_review=True)
         if connector is None:
             raise rb.NodeFailure(
@@ -207,77 +247,6 @@ class ActionExec:
                 no_github_access('cannot post the replies') + ' Then run this again.', kind='infra'
             )
         return connector
-
-    def _conn_id(self, need):
-        # `enabled=True`: this reads the row directly rather than through
-        # `credentials_core.resolve`, so a turned-off connection is skipped here or nowhere.
-        # The refusal is the honest outcome — a step that cannot reach GitHub must fail by
-        # name rather than act as some other identity.
-        conn = connection_scope.first(self.project, 'github', enabled=True)
-        if conn is None:
-            raise ValueError(f'{need} needs a GitHub connection that is turned on')
-        return str(conn.id)
-
-    def _github_land(self, ctx):
-        """Merge the staging branch into the PR head via the GitHub merge API — the
-        ONLY path fix commits reach the PR branch. A conflict fails the node honestly
-        (nothing landed, so the reply node downstream never runs)."""
-        inp = ctx.config.get('input') if isinstance(ctx.config.get('input'), dict) else {}
-        proposal = next(
-            (p for p in (inp.get('proposals') or []) if p.get('kind') == 'fix_diff'), {}
-        )
-        p = proposal.get('params') or {}
-        repo = (ctx.config.get('repo') or p.get('repo') or '').strip()
-        head_branch = (ctx.config.get('head_branch') or p.get('head_branch') or '').strip()
-        staging = (ctx.config.get('staging_branch') or p.get('staging_branch') or '').strip()
-        pr_number = ctx.config.get('pr_number') or p.get('pr_number')
-        if not (repo and head_branch and staging):
-            raise ValueError(
-                'land_fix needs the repo, PR head branch and staging branch '
-                '(from the fix gate upstream)'
-            )
-        results = inp.get('results')
-        if results is not None and not any(r.get('decision') == 'approved' for r in results):
-            raise ValueError('the fix was not approved — nothing to land')
-        cid = ctx.config.get('connection') or self._conn_id('land_fix')
-        try:
-            result = self.github(cid).execute_action(
-                'land_fix',
-                {
-                    'repo': repo,
-                    'base': head_branch,
-                    'head': staging,
-                    'message': f'Apply review fixes from {staging}',
-                },
-            )
-        except GitHubMergeConflict:
-            raise rb.NodeFailure(
-                f'could not land the fix — {head_branch} moved since the fix '
-                'was built (merge conflict). Nothing landed; re-run the workflow.',
-                kind='delivery',
-            )
-        sha = (result or {}).get('sha')
-        if not sha:
-            # 204: the PR head already contains the staging branch — THIS run landed
-            # nothing (typically the coding run produced zero commits). Failing here
-            # keeps the reply node honest: replies never claim a fix that didn't land.
-            raise rb.NodeFailure(
-                f'nothing landed — {head_branch} already contains {staging} '
-                '(no new commits to merge). No replies were sent.',
-                kind='delivery',
-            )
-        ctx.emit(
-            {'kind': 'action', 'integration': 'github', 'capability': 'land_fix', 'merge_sha': sha}
-        )
-        return {
-            'landed': True,
-            'merge_sha': sha,
-            'repo': repo,
-            'pr_number': pr_number,
-            'head_branch': head_branch,
-            'staging_branch': staging,
-            'posted_as': rb._posting_identity(self.project, cid),
-        }
 
     def _github_reply(self, ctx):
         """Threaded replies on inline comments. Two sources (node cfg `source`):

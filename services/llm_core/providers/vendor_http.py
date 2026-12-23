@@ -19,6 +19,9 @@ package). A missing SDK surfaces on first use, at the call site that needs it.
 """
 
 import logging
+import queue
+import threading
+from types import SimpleNamespace
 
 
 def anthropic_client(api_key, *, timeout=None, max_retries=None, base_url=None):
@@ -48,10 +51,7 @@ def anthropic_client(api_key, *, timeout=None, max_retries=None, base_url=None):
     return anthropic.Anthropic(**kwargs)
 
 
-#: The SDK refuses a non-streaming `messages.create` whose `max_tokens` COULD take over ten
-#: minutes (anything above ~21k) unless the call names its own timeout. A derived budget
-#: (`llm_core.budget`, ceiling 32k) is a circuit breaker a step's answer never approaches,
-#: so the call says ten minutes — the SDK's own default — and is let through.
+#: The read timeout a tool round names for itself: ten minutes, the SDK's own default.
 LONG_REQUEST_TIMEOUT_S = 600.0
 
 _log = logging.getLogger(__name__)
@@ -99,7 +99,7 @@ def cached_prefix(system, tools=None):
 
 
 def create_message(client, *, provider='anthropic', source=None, **kwargs):
-    """`client.messages.create(**kwargs)`, with the vendor's own refusals NAMED.
+    """`stream_message(client, **kwargs)`, with the vendor's own refusals NAMED.
 
     THE SEAM THE SDK PATH NEVER HAD. A vendor reached over raw HTTP goes through
     `base._refuse_http`, so an openai or google key that is rejected, rate-limited or out
@@ -120,9 +120,81 @@ def create_message(client, *, provider='anthropic', source=None, **kwargs):
     from .base import refuse_sdk
 
     try:
-        return client.messages.create(**kwargs)
+        return stream_message(client, **kwargs)
     except Exception as exc:
         refusal = refuse_sdk(provider, exc, source=source)
         if refusal is not None:
             raise refusal from exc
         raise
+
+
+def stream_message(client, **kwargs):
+    """One Messages reply, read as it is written so the caller's Stop (`sse.stop_on`) ends
+    it mid-answer: the whole message, or `StreamStopped`.
+
+    The SDK's stream is read on a daemon thread, which closes it at the first event after
+    the Stop; the waiting side leaves within `sse.TICK_S` whatever the server is doing. A
+    stopped answer carries what its stream had counted (`StreamStopped.spent`): the input
+    counts its first event reports, and no output count, which only the last event holds.
+    """
+    from . import sse
+
+    out: queue.Queue = queue.Queue()
+    hung_up = threading.Event()
+
+    def pump():
+        try:
+            with client.messages.stream(**kwargs) as stream:
+                for event in stream:
+                    if hung_up.is_set():
+                        return
+                    if getattr(event, 'type', '') == 'message_start':
+                        out.put(('start', event.message))
+                out.put(('done', stream.get_final_message()))
+        except BaseException as exc:  # noqa: BLE001 -- handed to the waiting thread to raise
+            out.put(('error', exc))
+
+    threading.Thread(target=pump, daemon=True, name='model-stream').start()
+    stop, started = sse.stop_event(), None
+    try:
+        while True:
+            if stop is not None and stop.is_set():
+                started = _first_event(out, started)
+                stopped = sse.StreamStopped('anthropic', sse.STOPPED)
+                stopped.spent = _spent(started)
+                raise stopped
+            try:
+                kind, item = out.get(timeout=sse.TICK_S)
+            except queue.Empty:
+                continue
+            if kind == 'error':
+                raise item
+            if kind == 'done':
+                return item
+            started = item
+    finally:
+        hung_up.set()
+
+
+def _first_event(out, started):
+    """The first event's message, if the stream had already handed it over."""
+    while started is None:
+        try:
+            kind, item = out.get_nowait()
+        except queue.Empty:
+            break
+        if kind == 'start':
+            started = item
+    return started
+
+
+def _spent(started):
+    """A reply left mid-answer, as far as its first event counted it."""
+    usage = getattr(started, 'usage', None)
+    if usage is None:
+        return None
+    counted = {
+        name: getattr(usage, name, None)
+        for name in ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
+    }
+    return SimpleNamespace(usage=SimpleNamespace(**counted, output_tokens=None))

@@ -36,7 +36,7 @@ from django.utils import timezone
 
 from agentbuilder import metrics
 from agentbuilder.contracts import NodeContext, resolve_binding, throttled
-from agentbuilder.models import NodeRun, WorkflowRun, WorkflowRunCallback
+from agentbuilder.models import NodeRun, WorkflowRun
 
 from .gate import PauseSignal, approve_gate  # noqa: F401  (re-exported: graphs, run_builder)
 from .resume import open_run
@@ -47,6 +47,9 @@ from .routing import (  # noqa: F401  (re-exported: run_builder imports RESERVED
     _skip_reason,
 )
 from .state import adjacency, topo_sort
+from .stop import cancel_requested as _cancel_requested
+from .stop import finish_cancelled as _finish_cancelled
+from .stop import heard, mid_call
 from .waves import (  # noqa: F401  (re-exported: test_workflow_parallel imports MAX_PARALLEL_STEPS)
     _NEVER_PARALLEL,
     _NEVER_REPEAT,
@@ -56,6 +59,7 @@ from .waves import (  # noqa: F401  (re-exported: test_workflow_parallel imports
     _run_per_item,
     resolve_wave_configs,
     wave_from,
+    wave_traces,
 )
 
 #: A live step's trace reaches its row at most this often (the run panel polls every 5 s).
@@ -64,8 +68,7 @@ TRACE_FLUSH_SECONDS = 2.0
 
 def _trace_flusher(node_run):
     """The throttled mid-step write: `trace` only, by id — safe from a wave worker's
-    thread, and the node-end save still writes the whole row. (KEEP IN LOCKSTEP with
-    orchestrator/workflow_executor._trace_flusher.)"""
+    thread, and the node-end save still writes the whole row."""
     return throttled(
         lambda trace: NodeRun.objects.filter(id=node_run.id).update(trace=trace),
         TRACE_FLUSH_SECONDS,
@@ -82,37 +85,6 @@ class NodeFailure(RuntimeError):
     def __init__(self, message, kind='infra'):
         super().__init__(message)
         self.error_kind = kind
-
-
-def _cancel_requested(run: WorkflowRun) -> bool:
-    """The cancel endpoint flips the run's status from another request/worker —
-    always RE-READ from the DB, never trust the in-memory instance."""
-    return (
-        WorkflowRun.objects.filter(id=run.id).values_list('status', flat=True).first()
-    ) == WorkflowRun.Status.CANCELLED
-
-
-def _finish_cancelled(run: WorkflowRun) -> WorkflowRun:
-    """Cooperative stop at a node boundary: create a SKIPPED NodeRun for every
-    spec node that has no NodeRun yet, then finalize the run as CANCELLED
-    (terminal + honest, R12 — never presents as succeeded). completed_at is kept
-    if the cancel endpoint already stamped it."""
-    spec = run.spec or {}
-    existing = set(run.node_runs.values_list('node_id', flat=True))
-    for n in spec.get('nodes', []):
-        if n['id'] not in existing:
-            NodeRun.objects.create(
-                run=run,
-                node_id=n['id'],
-                node_type=n['type'],
-                status=NodeRun.Status.SKIPPED,
-                completed_at=timezone.now(),
-            )
-    run.status = WorkflowRun.Status.CANCELLED
-    if run.completed_at is None:
-        run.completed_at = timezone.now()
-    run.save(update_fields=['status', 'completed_at'])
-    return run
 
 
 def run_workflow(
@@ -189,7 +161,6 @@ def run_workflow(
     # Independent steps run TOGETHER. Nothing below changes: the wave only pre-computes
     # `executor.run` for a set of steps whose predecessors have all settled, and the
     # per-node code beneath consumes the cached result instead of calling the executor.
-    # (KEEP IN LOCKSTEP with orchestrator/workflow_engine.run_workflow.)
     _prefetched: dict = {}
     _prefetch_errors: dict = {}
     _wave_rows: dict = {}  # node_id -> the RUNNING row created before dispatch
@@ -197,14 +168,18 @@ def run_workflow(
     def _settled(nid):
         return nid in context or nid in skipped_ids or nid in not_reached
 
+    def _stopped(more=None):
+        """The run was stopped: wave steps still running keep what they spent."""
+        traces = {**wave_traces(_prefetched, _prefetch_errors), **(more or {})}
+        return _finish_cancelled(run, traces)
+
     for _idx, node in enumerate(order):
         node_id = node['id']
         node_type = node['type']
         # Cooperative cancel: the stop endpoint can only write the DB — honor it
         # at every node boundary so a sync Test run stops at the next node.
-        # (KEEP IN LOCKSTEP with orchestrator/workflow_engine.run_workflow.)
         if _cancel_requested(run):
-            return _finish_cancelled(run)
+            return _stopped()
         if node_id in skipped_ids:
             continue  # skipped in a prior segment — stays skipped, propagates nothing
         if node_id in done_ids:
@@ -231,7 +206,6 @@ def run_workflow(
                 # expose `trace`, so a reason written only there is invisible to the run
                 # panel. Every reader of these outputs owes `_skip_reason`'s reading of
                 # them: a marker that the node did not run, never a result.
-                # (KEEP IN LOCKSTEP with orchestrator/workflow_engine.run_workflow.)
                 outputs={'not_reached': reason},
                 trace=[{'kind': 'not_reached', 'reason': reason}],
             )
@@ -276,13 +250,14 @@ def run_workflow(
                         started_at=timezone.now(),
                         inputs=_cfgs[_n['id']],
                     )
-                _prefetched, _prefetch_errors = _prefetch_wave(
-                    _wave,
-                    node_registry,
-                    run,
-                    _cfgs,
-                    flusher=lambda nid: _trace_flusher(_wave_rows[nid]),
-                )
+                with heard(run):
+                    _prefetched, _prefetch_errors = _prefetch_wave(
+                        _wave,
+                        node_registry,
+                        run,
+                        _cfgs,
+                        flusher=lambda nid: _trace_flusher(_wave_rows[nid]),
+                    )
 
         node_run = _wave_rows.pop(node_id, None) or NodeRun.objects.create(
             run=run,
@@ -322,7 +297,6 @@ def run_workflow(
             # already-resolved outputs, and re-running them through resolve_binding would
             # try to interpret a literal '{{ ... }}' inside upstream DATA (a finding body,
             # a diff hunk) as a binding and fail the node.
-            # (KEEP IN LOCKSTEP with orchestrator/workflow_engine.run_workflow.)
             _preds = in_nodes.get(node_id) or []
             if len(_preds) > 1 and 'input' not in (node.get('config') or {}):
                 resolved_config = {
@@ -354,7 +328,6 @@ def run_workflow(
         # `all` is how a fan converges again — a gate, a summary or a de-duplication pass
         # needs every item at once. A gate PARKS the run and a loop is a declared no-op, so
         # neither has a per-item meaning and both see the whole list however it arrives.
-        # (KEEP IN LOCKSTEP with orchestrator/workflow_engine.run_workflow.)
         _items = resolved_config.get('input')
         _mode = str(resolved_config.get('run_mode') or '').strip().lower()
         _repeat = isinstance(_items, list) and _mode != 'all' and node_type not in _NEVER_REPEAT
@@ -370,9 +343,10 @@ def run_workflow(
                 for _e in _wtrace:
                     ctx.emit(_e)
             elif _repeat:
-                outputs, _item_failures = _run_per_item(executor, ctx, _items)
+                with heard(run):
+                    outputs, _item_failures = _run_per_item(executor, ctx, _items)
             else:
-                with metrics.capturing(ctx):
+                with heard(run), metrics.capturing(ctx):
                     outputs = executor.run(ctx)
         except PauseSignal as pause:  # gate node — park the run for human approval
             node_run.status = NodeRun.Status.AWAITING_APPROVAL
@@ -381,10 +355,7 @@ def run_workflow(
             node_run.latency_ms = int((time.monotonic() - started) * 1000)
             node_run.save()
             # Conditional park: a cancel that landed while this node executed must
-            # not be overwritten. The node may even have created a fresh PENDING
-            # callback the cancel endpoint could not see (launch_run creates it
-            # just before pausing) — expire it and finish cancelled instead of
-            # resurrecting the run.
+            # not be overwritten — finish cancelled instead of resurrecting the run.
             parked = WorkflowRun.objects.filter(
                 id=run.id, status=WorkflowRun.Status.RUNNING
             ).update(status=WorkflowRun.Status.AWAITING_APPROVAL)
@@ -393,21 +364,22 @@ def run_workflow(
                     node_run.status = NodeRun.Status.SKIPPED
                     node_run.completed_at = timezone.now()
                     node_run.save(update_fields=['status', 'completed_at'])
-                    WorkflowRunCallback.objects.filter(
-                        workflow_run=run,
-                        state=WorkflowRunCallback.State.PENDING,
-                    ).update(state=WorkflowRunCallback.State.EXPIRED, fired_at=timezone.now())
-                    return _finish_cancelled(run)
+                    return _stopped()
                 run.refresh_from_db()
                 return run
             run.status = WorkflowRun.Status.AWAITING_APPROVAL
             return run
         except Exception as exc:  # node failed — route it (on_failure) or fail the run
+            for _e in getattr(
+                exc, 'workflow_trace', ()
+            ):  # a parallel step's trace rides its exception
+                ctx.emit(_e)
+            if mid_call(exc):  # the Stop ended this step's model call: not a failure
+                return _stopped({node_id: ctx.trace})
             node_run.status = NodeRun.Status.FAILED
             node_run.error = str(exc)
             # A kind-carrying failure (NodeFailure) persists structured outputs so
-            # the run panel can badge it (INFRA/AGENT/DELIVERY) + show its remedy —
-            # the same {'error': {...}} shape tasks.py writes for launch_run failures.
+            # the run panel can badge it (INFRA/AGENT/DELIVERY) + show its remedy.
             # A falsy kind on a NodeFailure defaults to 'infra' so the PERSIST path agrees
             # with the routing path below (which already does `kind or 'infra'`) — without
             # this, a NodeFailure(kind='') fails blankly with no badge and no remedy.
@@ -419,10 +391,6 @@ def run_workflow(
                 node_run.outputs = {
                     'error': {'kind': kind, 'message': str(exc), 'node': node_id, 'ticket_id': ''}
                 }
-            for _e in getattr(
-                exc, 'workflow_trace', ()
-            ):  # a parallel step's trace rides its exception
-                ctx.emit(_e)
             metrics.settle(node_run, ctx.trace)
             node_run.latency_ms = int((time.monotonic() - started) * 1000)
             node_run.completed_at = timezone.now()
@@ -435,7 +403,6 @@ def run_workflow(
         # A repeated step where SOME items failed is FAILED, not DONE — the run then
         # settles as HANDLED (the tri-state) instead of reading as a clean success. Its
         # outputs still carry EVERY item, errors in place, so the good results flow on.
-        # (KEEP IN LOCKSTEP with orchestrator/workflow_engine.run_workflow.)
         node_run.status = NodeRun.Status.FAILED if _item_failures else NodeRun.Status.DONE
         if _item_failures:
             node_run.error = f'{_item_failures} of {len(outputs)} items failed'

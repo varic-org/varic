@@ -2,11 +2,8 @@
 
 Three claims are load-bearing here and none is obvious from the code:
 
-  1. **Absent reads OFF; every shipped seed says ON.** An absent key is off, so a node
-     written by hand before the switch existed is unchanged — and every `type: 'agent'`
-     node in every shipped seed, on both planes, carries `'true'` (OWNED_MCP_CLIENT_PLAN
-     D3). Walked from the seed registries, never named by hand, so a
-     seed added later cannot ship off by omission.
+  1. **Absent reads OFF.** An absent key is off, so a node written by hand without the
+     switch is unchanged.
   2. **A source that is not used is NAMED, with a reason.** Nobody ticks a tool on this
      step, so the run's report is the only way a human learns which sources a diagnosis
      rests on. A source dropped in silence is indistinguishable from one that answered and
@@ -30,9 +27,8 @@ from django.test import SimpleTestCase, TestCase
 from credentials_core.sources import SOURCES_SELECTED
 from devtools.factories import public_dns
 
-from .. import default_workflows, tool_catalog
+from .. import tool_catalog
 from ..agent_sources import USE_PROJECT_SOURCES, project_sources, wants_sources
-from ..default_workflows import DEFAULT_WORKFLOWS
 from ..fixtures import project_for
 from ..models import Connection
 
@@ -54,52 +50,11 @@ class TheSwitchIsOffUnlessAskedTests(SimpleTestCase):
             self.assertFalse(wants_sources({USE_PROJECT_SOURCES: raw}), raw)
 
 
-class TheSwitchIsOnForEverySeededAgentStepTests(SimpleTestCase):
-    """R325 v2 (D3): on by default for EVERY agent step in every shipped seed."""
-
-    def _steps(self):
-        for tpl in DEFAULT_WORKFLOWS:
-            for n in tpl['nodes']:
-                yield f'{tpl["seed_key"]}/{n["id"]}', n
-
-    def test_every_seeded_agent_step_ships_with_sources_on(self):
-        agents = [(w, n) for w, n in self._steps() if n['type'] == 'agent']
-        # Investigate and the seven-step review panel: a walk that found fewer would be
-        # reading the wrong registry, not proving anything
-        self.assertGreaterEqual(len(agents), 8, [w for w, _n in agents])
-        for where, n in agents:
-            self.assertEqual(
-                n['config']['cfg'].get(USE_PROJECT_SOURCES),
-                'true',
-                f'{where} ships without the project sources — every seeded agent step is on',
-            )
-
-    def test_no_seeded_agent_step_restricts_itself_to_named_sources(self):
-        """Every source is the shipped default: a seed that named connection ids would ship ids
-        that exist in no customer's project. The key is a human's, written on the node
-        from the picker, never emitted by a seed — which is also what keeps the upgrade
-        machinery and the legacy pin lists untouched."""
-        for where, n in self._steps():
-            self.assertNotIn(SOURCES_SELECTED, n['config'].get('cfg') or {}, where)
-
+class TheSelectionKeyTests(SimpleTestCase):
     def test_the_selection_key_is_spelled_the_way_the_form_writes_it(self):
         """The form writes `sources_selected` on both planes; the one reader lives in
         `credentials_core.sources`, which both adapters import — one spelling, no twin."""
         self.assertEqual(SOURCES_SELECTED, 'sources_selected')
-
-    def test_no_other_step_carries_the_key(self):
-        """`classify` is an `llm` node, not an agent step; a trigger, a gate and an action
-        have no model to hand a tool to. The key on any of them is a seed lying about what
-        that step can reach."""
-        for where, n in self._steps():
-            if n['type'] == 'agent':
-                continue
-            self.assertNotIn(USE_PROJECT_SOURCES, n['config'].get('cfg') or {}, where)
-
-    def test_the_upgrade_spells_the_key_the_reader_reads(self):
-        """`default_workflows` carries its own literal so the list endpoint does not import
-        this package's resolver; one spelling drifting is an upgrade that flips nothing."""
-        self.assertEqual(default_workflows._USE_PROJECT_SOURCES, USE_PROJECT_SOURCES)
 
 
 class ItIsNotACatalogRowTests(SimpleTestCase):

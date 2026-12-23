@@ -1,15 +1,13 @@
-"""The PR BODY, which is the audit surface: this plane has no automated visual
-verification, so a reviewer who cannot see the designer's screen has only this text.
+"""The PR BODY, which is the audit surface: there is no automated visual verification,
+so a reviewer who cannot see the designer's screen has only this text.
 
-Rewritten with the ledger (EVIDENCE_THROUGH_PLAN §4): the body renders per-mark
-OUTCOMES — pending / placed with its commit / could-not-place with the agent's reason /
-no-outcome — and none of the resolver's vocabulary (bands, evidence classes, skips)
-survives on this surface for a new build.
+The body renders per-mark OUTCOMES: pending, placed with its commit, could-not-place
+with the agent's reason, no-outcome.
 """
 
 from devtools.extension import pr as extension_pr
 from devtools.extension import verdicts as extension_verdicts
-from devtools.models import ExtensionAsset, ExtensionVerdict
+from devtools.models import ExtensionAsset, ExtensionBuild
 
 from .test_extension_arc import ORIGIN, ArcTestCase, entry, packet  # noqa: F401
 
@@ -62,11 +60,6 @@ class PrBodyTests(ArcTestCase):
         self.assertIn('**Could not place.**', build.pr_body)
         self.assertIn('the text appears nowhere', build.pr_body)
 
-    def test_no_resolver_vocabulary_on_a_new_build(self):
-        build = self._build()
-        for banned in ('Confidence:', 'class A', 'class B', 'class C', 'Skipped, not guessed'):
-            self.assertNotIn(banned, build.pr_body)
-
     def test_the_screenshots_section_survives_with_delivered_assets_only(self):
         build = self._build()
         ExtensionAsset.objects.create(
@@ -99,17 +92,6 @@ class PrBodyTests(ArcTestCase):
         self.assertTrue(body.startswith('**This build did not finish.**'), body[:100])
         self.assertIn('Varic could not queue this build.', body)
 
-    def test_a_historical_resolver_row_still_renders(self):
-        """Old builds keep their resolver-era rows; a regenerated body (an answered
-        question, a late restamp) must render them rather than raising or lying."""
-        build = self._build()
-        ExtensionVerdict.objects.filter(build=build, entry_id='e_2').update(
-            decision=ExtensionVerdict.Decision.SKIPPED, note='The evidence was weak.'
-        )
-        body = extension_pr.compose(build)
-        self.assertIn('recorded before 2026-08-27', body)
-        self.assertIn('The evidence was weak.', body)
-
 
 class OutcomeTests(ArcTestCase):
     """`extension_pr.outcome` powers the poll tally — placed counts as changed, and the
@@ -132,22 +114,32 @@ class OutcomeTests(ArcTestCase):
         self.assertEqual(did['changed'], 1)
         self.assertEqual(did['skipped'], 1)
 
-    def test_the_pr_url_arrives_through_the_envelope_ticket(self):
-        from devtools.models import Run, RunJob
-
+    def test_the_pr_url_is_the_builds_own(self):
         build = self.build_with(packet([entry('e_1', ['t_1'])], ['t_1']))
-        run = Run.objects.create(
-            owner=self.user,
-            project=self.project,
-            status=Run.Status.DONE,
-            pr_url='https://github.com/o/r/pull/7',
-        )
-        RunJob.objects.create(
-            run=run,
-            ticket_id=f'EXT-{build.build_id}',
-            owner=self.user,
-            project=self.project,
-            status=RunJob.Status.DONE,
-            pr_url='https://github.com/o/r/pull/7',
-        )
+        self.assertEqual(extension_pr.outcome(build)['pr_url'], '')
+        build.pr_url = 'https://github.com/o/r/pull/7'
         self.assertEqual(extension_pr.outcome(build)['pr_url'], 'https://github.com/o/r/pull/7')
+
+
+class BranchForTests(ArcTestCase):
+    """The branch a build names: the one the designer chose or the panel remembered, and
+    nothing for a placeholder or a value that is not a string."""
+
+    def _build(self, site):
+        body = packet([entry('e_1', ['t_1'])], ['t_1'])
+        body['site'] = {'origin': ORIGIN, **site}
+        return ExtensionBuild(packet=body)
+
+    def test_a_chosen_or_remembered_branch_is_named(self):
+        for source in extension_pr.CHOSEN_BRANCH_SOURCES:
+            build = self._build({'branch': 'feat/pricing', 'branch_source': source})
+            self.assertEqual(extension_pr.branch_for(build), 'feat/pricing', source)
+
+    def test_a_branch_nobody_chose_is_not_named(self):
+        build = self._build({'branch': 'main', 'branch_source': 'default'})
+        self.assertEqual(extension_pr.branch_for(build), '')
+
+    def test_a_branch_that_is_not_a_string_is_not_named(self):
+        source = next(iter(extension_pr.CHOSEN_BRANCH_SOURCES))
+        build = self._build({'branch': ['main'], 'branch_source': source})
+        self.assertEqual(extension_pr.branch_for(build), '')

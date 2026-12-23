@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from ..comment_fix_harness import _OPTIONS, _Base
 from ..contracts import NodeContext
 from ..models import Connection, NodeRun, WorkflowDefinition, WorkflowRun
+from ..pr_comments_harness import _OPTIONS, _Base
 from ..run_builder import ClassifyExec, _parse_item_labels, run_definition
 
 
@@ -100,7 +100,7 @@ class SingleModeRegressionTests(_Base):
                     'type': 'llm',
                     'config': {'cfg': {'options': json.dumps(['good', 'bad'])}},
                 },
-                {'id': 'onbad', 'type': 'read', 'config': {'cfg': {}}},
+                {'id': 'onbad', 'type': 'read', 'config': {'cfg': {'capability': 'later'}}},
             ],
             edges=[
                 {'source': 'start', 'target': 'triage'},

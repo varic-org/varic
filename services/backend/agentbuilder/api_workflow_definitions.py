@@ -28,10 +28,7 @@ def _validate_agent_models(nodes):
     """Reject a definition whose agent step names no model, naming the step.
 
     WHY here and not only in the builder: this is the real gate — the frontend check
-    is a courtesy, and the API is reachable without it. Measured, not assumed: the
-    shipped "Review PR" default carried cfg {'skills': '[]'} with no model at all, so
-    every review fell to the cheap default and the same PR gave 0 findings one run and
-    3 the next.
+    is a courtesy, and the API is reachable without it.
 
     THE SCOPE THAT MATTERS: this validates WRITING a definition. It is never applied
     to executing one — a saved workflow whose agent node has no model still runs and
@@ -72,10 +69,6 @@ def create_definition(request, data: WorkflowDefIn):
 @router.get('/definitions/', response=list[WorkflowDefRow])
 def list_definitions(request, project_id: int):
     project = aw._get_project(request, project_id)
-    # Predefined system workflows materialize on first view, ungated.
-    from .default_workflows import ensure_default_workflows
-
-    ensure_default_workflows(project)
     defs = list(WorkflowDefinition.objects.filter(project=project))
     # Latest run per definition, one query: order by (definition, -created_at) and keep
     # the first row seen for each definition_id. node_runs are prefetched for the summary.
@@ -116,13 +109,7 @@ def update_definition(request, def_id: int, data: WorkflowDefIn):
     d.edges = [e.dict() for e in data.edges]
     d.is_active = data.is_active
     d.version = d.version + 1  # each save is a new version (provenance for in-flight runs)
-    fields = ['name', 'nodes', 'edges', 'is_active', 'version']
-    # A user editing a `default` workflow marks it customized so a future --resync
-    # won't clobber their changes.
-    if d.kind == WorkflowDefinition.Kind.DEFAULT and not d.customized:
-        d.customized = True
-        fields.append('customized')
-    d.save(update_fields=fields)
+    d.save(update_fields=['name', 'nodes', 'edges', 'is_active', 'version'])
     return aw._def_row(d)
 
 
@@ -134,9 +121,5 @@ def delete_definition(request, def_id: int):
     ).first()
     if not d:
         raise HttpError(404, 'Workflow not found')
-    # Default (system-seeded) workflows are
-    # protected: the UI hides delete for them, and this is the server-side backstop.
-    if not d.deletable:
-        raise HttpError(403, 'This is a default workflow and cannot be deleted.')
     d.delete()
     return 200, None

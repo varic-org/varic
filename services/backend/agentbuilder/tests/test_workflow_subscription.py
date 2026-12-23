@@ -33,6 +33,7 @@ from ..models import Skill, WorkflowDefinition, WorkflowRun
 from ..review_prompt import _SYSTEM
 from ..run_builder import AgentExec, ClassifyExec, run_definition
 from ..workflow.executor import NodeFailure
+from .model_stream import streamed
 
 HAIKU = 'claude-haiku-5-5'
 _DIFF = '--- a/v.py\n+++ b/v.py\n@@ -1,2 +1,3 @@\n a\n b\n+c\n'
@@ -146,21 +147,16 @@ class StepsThatMove(_Steps):
             generate_sql(ModelCall(self.project), HAIKU, 'one', 't(a int)'), 'SELECT 1'
         )
 
-    def test_the_hand_run_pr_review_gets_a_reviewer_on_the_subscription(self):
-        from ninja.errors import HttpError
+    def test_a_review_gets_a_reviewer_on_the_subscription(self):
+        from ..review_claude import reviewer_for
 
-        from ..api_workflow_rows import _reviewer
-
-        got = _reviewer(self.project).review(_DIFF, 'look')
+        got = reviewer_for(self.project).review(_DIFF, 'look')
         self.assertEqual(got.summary, 'one real bug')
         self.assertEqual(len(FakeSession.made), 1)
         twin = mkproject(owner=self.project.owner, name='Twin')
-        with self.assertRaises(HttpError) as refused:
-            _reviewer(twin)
-        self.assertEqual(
-            (refused.exception.status_code, str(refused.exception)),
-            (409, f'{model_access.NO_CREDENTIAL} The review node cannot run.'),
-        )
+        with self.assertRaises(model_access.VendorRefused) as refused:
+            reviewer_for(twin)
+        self.assertEqual(str(refused.exception), model_access.NO_CREDENTIAL)
 
     def test_a_whole_run_classifies_and_reviews_with_no_transaction_open(self):
         held = []
@@ -265,7 +261,7 @@ class OneStepAtATime(_Steps):
     def test_sibling_steps_on_an_api_key_still_run_side_by_side(self):
         write_secret(self.project, 'anthropic', KEY)
         calls = _InFlight()
-        client = MagicMock()
+        client = streamed(MagicMock())
         client.messages.create.side_effect = calls
         with patch('anthropic.Anthropic', return_value=client):
             self._run()
@@ -438,7 +434,7 @@ class WhoIsNotOnTheSubscription(_Steps):
         client.messages.create.return_value = SimpleNamespace(
             content=[SimpleNamespace(type='text', text=text)], usage=None
         )
-        return client
+        return streamed(client)
 
     def test_a_stored_key_pays_whatever_the_project_is_set_to(self):
         write_secret(self.project, 'anthropic', KEY)

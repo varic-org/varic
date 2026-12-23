@@ -43,6 +43,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from llm_core import budget
+from llm_core.providers.sse import STOPPED, StreamStopped, stop_event
 
 from . import api, chat_detach, local_box
 from .credresolve import subscription_token_for
@@ -71,6 +72,8 @@ ATTACHMENT = (
     'computer yet. Paste the text, or add an Anthropic API key in Settings → AI providers.'
 )
 FAILED = 'Claude stopped before it answered. Send the message again.'
+#: How often a `complete` that can be stopped looks for its Stop.
+WAKE_S = 0.25
 
 _slots = threading.BoundedSemaphore(LIMIT)
 
@@ -419,13 +422,24 @@ def run_rounds(
     return result.text or '', result.tokens_input, result.tokens_output
 
 
-def drain(turn):
-    """Run a `run_rounds`/`_turn` generator to its end for a caller with no stream."""
+def drain(turn, stop=None):
+    """Run a `run_rounds`/`_turn` generator to its end for a caller with no stream. Leaves
+    it, which ends its CLI, at the first frame after `stop` (a `threading.Event`) is set."""
     try:
         while True:
             next(turn)
-    except StopIteration as stop:
-        return stop.value
+            if stop is not None and stop.is_set():
+                turn.close()
+                raise StreamStopped('anthropic', STOPPED)
+    except StopIteration as done:
+        return done.value
+
+
+def _wake_on(stop, slot, over):
+    """Until `over`: once `stop` is set, keep waking the turn in `slot` so `drain` sees it."""
+    while not over.wait(WAKE_S):
+        if stop.is_set():
+            slot.interrupt()
 
 
 def complete(
@@ -442,14 +456,18 @@ def complete(
     that used `messages.create`. `sources` is the proxies a workflow step's turn may call
     (`agentbuilder.model_access.StepTools`), None for a tool-free one. Refuses when both
     slots are taken, after waiting `wait_s` for one. The caller must hold no transaction: on SQLite it would stop every
-    other write for as long as the wait and the CLI take."""
+    other write for as long as the wait and the CLI take. A Stop the caller set
+    (`llm_core.vendor_tools.stop_on`) ends the CLI and raises `StreamStopped`."""
     token = credential(project, workspace)
+    stop, over = stop_event(), threading.Event()
     lent = getattr(_lent, 'slot', None)
     slot = lent or reserve(wait_s)
     kept, slot.keep = slot.keep, slot.keep or lent is not None
     # A borrowed slot goes back to its turn as it was lent: this call's CLI gone, and the
     # turn's own worker and wake-up in place again.
     worker, interrupt = slot.worker, slot.interrupt
+    if stop is not None:
+        threading.Thread(target=_wake_on, args=(stop, slot, over), daemon=True).start()
     try:
         result = drain(
             _turn(
@@ -462,12 +480,14 @@ def complete(
                 effort='',
                 frames=_Frames(),
                 slot=slot,
-            )
+            ),
+            stop,
         )
         return result.text or '', result.tokens_input, result.tokens_output
     except Refused as exc:
         raise HttpError(502, str(exc)) from None
     finally:
+        over.set()
         slot.keep = kept
         if lent is None:
             slot.release()

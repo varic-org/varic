@@ -10,9 +10,8 @@ import type { WorkflowRunDetail, GateProposal, ReviewVerdict } from '../../../se
 import type { StageNodeT } from './workflowCanvas'
 import { useCanvasPalette, MONO } from './workflowCanvas'
 import { statusLabel } from './workflowFormat'
-import { isRetried, rowNumbers, runNumbers, ticketIdOf, ticketLine } from './nodeLogFormat'
+import { isRetried, rowNumbers, runNumbers } from './nodeLogFormat'
 import { NumberSegments } from './numberSegments'
-import { FixDiffGate } from '../FixDiffGate'
 import { RefreshButton } from './WorkflowRunPopovers'
 
 // ─── gate proposals: readable, per-item approval for ANY gate ─────────────────
@@ -119,24 +118,8 @@ export type GateOutcome = {
   note?: string
 }
 
-// PARKED ON A MACHINE, NOT A HUMAN. Both node types park through the same PauseSignal a
-// human gate uses, so without this they render as "AWAITING APPROVAL" with an approve
-// button — which the backend refuses with a 409, and which tells the person watching that
-// their build is waiting for them when it is waiting for the runner. `launch_run` was the
-// only one until `await_tickets` (the Pointer graph's tail) joined it; naming the set once
-// is what stops the third one shipping with the same wrong card.
-const MACHINE_PARKS = ['launch_run', 'await_tickets']
-
-/** The fix gate (kind='fix_diff') renders its real-diff card in a wider panel. */
-function fixGateOf(run: WorkflowRunDetail): GateProposal | null {
-  const gate = run.node_runs.find(nr => nr.status === 'awaiting_approval')
-  const proposals = (gate?.outputs?.proposals as GateProposal[] | undefined) ?? []
-  const machinePark = gate != null && MACHINE_PARKS.includes(gate.node_type)
-  return run.status === 'awaiting_approval' && !machinePark && proposals[0]?.kind === 'fix_diff' ? proposals[0] : null
-}
-
 /** The panel's width, exported so the step-log dock can end where the panel starts. */
-export const panelWidth = (run: WorkflowRunDetail) => (fixGateOf(run) ? 560 : 380)
+export const PANEL_WIDTH = 380
 
 // ─── run record (test-run result: per-node status + gate) ─────────────────────
 export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClose, refreshing, stopping, onStop, selectedNodeId, onSelect }: {
@@ -149,12 +132,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
   const pal = useCanvasPalette()
   const labelOf = (nodeId: string) => nodes.find(n => n.id === nodeId)?.data.label ?? nodeId
   const gate = run.node_runs.find(nr => nr.status === 'awaiting_approval')
-  const machinePark = gate != null && MACHINE_PARKS.includes(gate.node_type)
   const proposals = (gate?.outputs?.proposals as GateProposal[] | undefined) ?? []
-  // The parked step's ticket — the same one place the dock reads it from, so the panel and
-  // the dock can never name different tickets for one step.
-  const gateTicket = gate ? ticketIdOf(gate) : null
-  const fixGate = fixGateOf(run)
   // A settled review gate carries the posted GitHub review (url + state) — surface
   // it as the success confirmation + a jump-to-PR link.
   const postedReview = run.node_runs
@@ -173,22 +151,6 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
     postedAs: settledGate.posted_as,
     note: settledGate.note,
   } : undefined
-  // Landed-fix confirmation: the land node's outputs (landed + head_branch — the reply
-  // node's `landed:true` echo has no head_branch, so it can't false-positive here).
-  const landedFix = run.node_runs
-    .map(nr => nr.outputs as { landed?: boolean; head_branch?: string; repo?: string; pr_number?: number } | undefined)
-    .find(o => o?.landed === true && typeof o.head_branch === 'string')
-  const replyOut = run.node_runs
-    .map(nr => nr.outputs as { replied?: number; failed?: number } | undefined)
-    .find(o => typeof o?.replied === 'number')
-  const repliedCount = replyOut?.replied
-  const repliesFailed = replyOut?.failed ?? 0
-  // The pr.comments fetch output marks this as a fix workflow + carries the PR link.
-  const fetchOut = run.node_runs
-    .map(nr => nr.outputs as { pr_url?: string; comments?: unknown } | undefined)
-    .find(o => typeof o?.pr_url === 'string' && Array.isArray(o.comments))
-  const landedPrUrl = fetchOut?.pr_url
-    ?? (landedFix ? `https://github.com/${landedFix.repo}/pull/${landedFix.pr_number}` : '')
   // honest-status: the failed node + its structured error drive the failure banner
   const failedNr = run.node_runs.find(nr => nr.status === 'failed')
   const failedErr = failedNr && typeof failedNr.outputs?.error === 'object' && failedNr.outputs.error !== null
@@ -199,7 +161,6 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
   const kindBadge = (k: string) => {
     const s = k === 'infra' ? { bg: pal.bandLabelBg, color: pal.purpleText, border: pal.bandLabelBorder }
       : k === 'agent' ? { bg: pal.warnBg, color: pal.warnText, border: pal.warnBorder }
-      : k === 'delivery' ? { bg: pal.typeStyle.read.head, color: pal.typeStyle.read.text, border: pal.typeStyle.read.bb }
       : { bg: pal.chipBg, color: pal.muted2, border: pal.border }
     return (
       <Box as="span" px="7px" py="2px" borderRadius="5px" fontSize="10px" fontWeight={700} letterSpacing="0.08em" fontFamily={MONO}
@@ -212,7 +173,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
   )
   const runLine = runNumbers(run)
   return (
-    <Box position="absolute" top="0" right="0" bottom="0" w={`${panelWidth(run)}px`} bg={pal.surface} borderLeft={`1px solid ${pal.border}`} zIndex={50}
+    <Box position="absolute" top="0" right="0" bottom="0" w={`${PANEL_WIDTH}px`} bg={pal.surface} borderLeft={`1px solid ${pal.border}`} zIndex={50}
       boxShadow="-8px 0 24px #1c202714" display="flex" flexDirection="column" overflow="hidden" fontSize="14px" color={pal.text}>
       <Box px="18px" py="14px" borderBottom={`1px solid ${pal.border}`}>
       <Flex align="center" justify="space-between">
@@ -226,10 +187,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
               <Text as="span" style={{ color: run.failed_count > 0 ? pal.dangerText : pal.muted }}>✗{run.failed_count}</Text>
             </Text>
           )}
-          {/* Stop: any non-terminal run, PLUS a park on a coding launch (gate parks
-              keep Reject as their single abandon path — launch_run parks have no
-              Reject, so without Stop they'd be unabandonable). No confirm dialog. */}
-          {(run.status === 'running' || (run.status === 'awaiting_approval' && machinePark)) && (
+          {run.status === 'running' && (
             <Button variant='outline' fontSize='12px' px='10px' py='4px' h='auto' color='danger.solid'
               _hover={{ bg: 'danger.subtle' }} loading={stopping} disabled={stopping}
               onClick={onStop}>{stopping ? 'Stopping…' : 'Stop run'}</Button>
@@ -240,9 +198,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
           <IconButton aria-label="Close" onClick={onClose} color="fg.muted"><X size={16} /></IconButton>
         </Flex>
       </Flex>
-      {/* the roll-up: wall time · model passes · calls · tokens · the run row's own cost,
-          then the launched tickets' spend on its own line — linked beside, never summed
-          in (decision 4). */}
+      {/* the roll-up: wall time · model passes · calls · tokens · the run row's own cost */}
       {runLine.length > 0 && (
         <Text mt="6px" textStyle="codeSmall" color={pal.muted2}><NumberSegments segs={runLine} pal={pal} /></Text>
       )}
@@ -278,29 +234,10 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
             </Text>
           </Box>
         )}
-        {/* landed-fix confirmation + jump-to-PR link (mirrors the posted-review banner) */}
-        {landedFix && (
-          <Box mb="14px" p="12px 14px" borderRadius="11px" bg={pal.successBg} border={`1px solid ${pal.successBorder}`}>
-            <Flex align="center" justify="space-between" gap="10px" wrap="wrap">
-              <Text fontSize="13px" fontWeight={700} color={pal.noteGreenText}>✓ Fix landed on {landedFix.head_branch}</Text>
-              {landedPrUrl && (
-                <Link href={landedPrUrl} target="_blank" rel="noreferrer" fontSize="12.5px" fontWeight={700} color={pal.accent}>
-                  View on PR ↗
-                </Link>
-              )}
-            </Flex>
-            {repliedCount != null && (
-              <Text mt="4px" fontSize="12px" color={pal.noteGreenText}>
-                Replied to {repliedCount} review comment{repliedCount === 1 ? '' : 's'}.
-                {repliesFailed > 0 ? ` ${repliesFailed} repl${repliesFailed === 1 ? 'y' : 'ies'} failed to post.` : ''}
-              </Text>
-            )}
-          </Box>
-        )}
         {/* click feedback: whatever the approve/reject returned (incl. a GitHub rejection) */}
         {/* …unless a receipt already says it, in more detail and durably (the notice
             is transient state; the receipt survives a refresh because it's run data). */}
-        {notice && !postedReview && !landedFix && !receipt && (
+        {notice && !postedReview && !receipt && (
           <Box mb="14px" p="11px 13px" borderRadius="10px"
             bg={notice.startsWith('Could') || notice.startsWith('GitHub') ? pal.dangerBg : pal.successBg}
             border={`1px solid ${notice.startsWith('Could') || notice.startsWith('GitHub') ? pal.dangerBorder : pal.successBorder}`}>
@@ -326,27 +263,13 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
               {failKind ? kindBadge(failKind) : null}
             </Flex>
             {bannerMsg && <Text mt="7px" fontSize="12.5px" color={pal.text} lineHeight="1.55">{bannerMsg}</Text>}
-            {/* No blanket "fix it here" line for infra. It used to read "Fix in Project
-                Settings › Credentials" for EVERY infra failure, and sent people off to
-                check credentials that were already fine when the real cause was a missing
-                repo. Every infra message the engine raises already names its own fix
-                ("set a repo on this step…", "connect GitHub on this project…"), so the
-                generic pointer could only ever agree by luck. `delivery` keeps its line:
-                that one advice applies to every delivery failure. */}
-            {failKind === 'delivery' && (
-              <Text mt="8px" fontSize="12px" fontWeight={600} color={run.status === 'failed' ? pal.dangerText : pal.warnText}>
-                Re-run the workflow to rebuild the fix on the latest PR head.
-              </Text>
-            )}
+            {/* No blanket "fix it here" line: every infra message the engine raises names
+                its own fix ("set a repo on this step…", "connect GitHub on this project…"). */}
           </Box>
         ) : (
           run.error ? <Box mb="12px" p="9px 11px" borderRadius="8px" bg={pal.dangerBg} color={pal.errorText} fontSize="12.5px">{run.error}</Box> : null
         )}
         {run.node_runs.map(nr => {
-          // the launch step's ticket line carries the PR link when it has one, so the
-          // generic PR/branch line below yields to it
-          const ticket = ticketLine(nr, run)
-          const ticketHasPr = ticket?.some(s => s.href) ?? false
           const selected = selectedNodeId === nr.node_id
           // The row opens the step's log in the dock (the label is the real button, for the
           // keyboard); a link inside it keeps its own job and does not also switch the dock.
@@ -372,11 +295,6 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
                 {(nr.outputs as Record<string, unknown>)?.outcome ? ` · → ${String((nr.outputs as Record<string, unknown>).outcome)}` : ''}
                 {nr.error && nr.status !== 'failed' ? ` · ${nr.error.slice(0, 50)}` : ''}
               </Text>
-              {/* the launch step's ticket, the ticket's OWN spend, and its PR — the spend is
-                  the ticket's, linked here and never summed into the run's (decision 4) */}
-              {ticket && (
-                <Text fontSize="11.5px" fontFamily={MONO} color={pal.muted2}><NumberSegments segs={ticket} pal={pal} /></Text>
-              )}
               {/* WHICH GitHub credential acted. Emitted as `posted_as` on every write and
                   `read_as` on every read — a failed GitHub step is otherwise a guessing
                   game between the project's connection and Varic. */}
@@ -392,8 +310,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
                 const out = nr.outputs as Record<string, unknown>
                 const prUrl = typeof out?.pr_url === 'string' ? out.pr_url : ''
                 const branch = typeof out?.branch === 'string' ? out.branch : ''
-                // PR mode → PR link; branch mode (no PR) → the branch it landed on.
-                if (prUrl && !ticketHasPr) return <Link href={prUrl} target="_blank" rel="noreferrer" fontSize="11.5px" fontWeight={600} color={pal.accent}>View PR ↗</Link>
+                if (prUrl) return <Link href={prUrl} target="_blank" rel="noreferrer" fontSize="11.5px" fontWeight={600} color={pal.accent}>View PR ↗</Link>
                 if (branch) return <Text fontSize="11.5px" fontWeight={600} color={pal.muted2} fontFamily={MONO}>⎇ {branch}</Text>
                 return null
               })()}
@@ -417,34 +334,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
           </Flex>
           )
         })}
-        {run.status === 'awaiting_approval' && (machinePark ? (
-          // Parked on a coding run, not on a human: no Approve/Reject (the backend
-          // refuses them with a 409 anyway) — it resumes by itself.
-          <Box mt="16px" p="13px" border={`1px solid ${pal.warnBorder}`} borderRadius="10px" bg={pal.warnBg}>
-            <Text fontSize="11px" letterSpacing="0.06em" color={pal.warnText} fontWeight={700} mb="9px">⏳ {gate?.node_type === 'await_tickets' ? 'WAITING FOR THE PULL REQUEST' : 'WAITING FOR CODING RUN'}</Text>
-            <Text fontSize="11.5px" color={pal.muted2} mb="4px">No action needed — this resumes on its own.</Text>
-            {proposals.slice(0, 1).map((p, i) => (
-              <Text key={i} fontSize="11.5px" fontFamily={MONO} color={pal.text} mb="4px" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">{p.summary}</Text>
-            ))}
-            {/* fix workflow (a pr.comments fetch upstream): name the staging branch the fix builds on */}
-            {fetchOut && gateTicket && (
-              <Text fontSize="11px" fontFamily={MONO} color={pal.muted2} mb="4px">
-                building on codeagent/{gateTicket.toLowerCase()} (staged from the PR head)
-              </Text>
-            )}
-            <Text fontSize="11.5px" color={pal.muted2}>
-              {gate?.node_type === 'await_tickets'
-                ? 'The changes are queued. varic picks them up, opens the pull request, and this resumes with the link — nothing to approve. If nothing picks them up it times out after 2h.'
-                : 'Resumes automatically with the PR link when the run finishes (times out after 2h).'}
-            </Text>
-          </Box>
-        ) : fixGate ? (
-          // key: switching to a different run remounts the card, resetting its
-          // per-file expansion state (a useState initializer reads the proposal once)
-          <FixDiffGate key={run.id} proposal={fixGate} pal={pal} busy={busy} onApprove={onApprove} />
-        ) : (
-          <GateProposals proposals={proposals} busy={busy} onApprove={onApprove} />
-        ))}
+        {run.status === 'awaiting_approval' && <GateProposals proposals={proposals} busy={busy} onApprove={onApprove} />}
       </Box>
       <Box px="18px" py="12px" borderTop={`1px solid ${pal.border}`}>
         <Button variant="plain" fontSize="12.5px" color={pal.muted2} px="0" h="auto" onClick={onClose}>Close run</Button>

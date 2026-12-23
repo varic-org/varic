@@ -4,11 +4,8 @@ import type { Preset } from './workflowCanvas'
 import { PRESETS, GROUP_INTEGRATION, useCanvasPalette } from './workflowCanvas'
 
 // ─── palette popup ────────────────────────────────────────────────────────────
-/** A default whose steps can be copied in. `steps` is what the row shows, so the reader
- *  knows how much is about to arrive before they click. */
-interface StampSource { id: number; name: string; steps: number }
 
-function Palette({ x, y, q, onQ, onPick, onStamp, stamps, live }: { x: number; y: number; q: string; onQ: (v: string) => void; onPick: (k: string) => void; onStamp?: (id: number) => void; stamps?: StampSource[]; live: Set<string> }) {
+function Palette({ x, y, q, onQ, onPick, live }: { x: number; y: number; q: string; onQ: (v: string) => void; onPick: (k: string) => void; live: Set<string> }) {
   const pal = useCanvasPalette()
   const groups: Record<string, [string, Preset][]> = {}
   Object.entries(PRESETS).forEach(([k, p]) => { (groups[p.g] = groups[p.g] || []).push([k, p]) })
@@ -26,32 +23,6 @@ function Palette({ x, y, q, onQ, onPick, onStamp, stamps, live }: { x: number; y
         <Input autoFocus value={q} onChange={e => onQ(e.target.value)} placeholder="Search steps…" fontSize="12.5px" />
       </Box>
       <Box overflowY="auto">
-        {/* DEFAULTS FIRST, because "copy the steps of a thing that already works" is a
-            better answer than "assemble six steps" for anyone who has not built one
-            before — and it is the section this feature exists for.
-
-            THE WORDING IS "ADD ITS STEPS", NEVER "INHERIT". The user is choosing a COPY:
-            it does not follow its source when that source changes, and a label implying a
-            live link would be a promise this does not keep. */}
-        {Boolean(stamps?.length) && onStamp && (
-          <Box>
-            <Flex align="center" gap="6px" px="13px" pt="8px" pb="3px">
-              <Box fontSize="10px" letterSpacing="0.05em" textTransform="uppercase" color={pal.muted} fontWeight={800}>
-                Defaults — add their steps
-              </Box>
-            </Flex>
-            {(stamps ?? []).filter(d => d.name.toLowerCase().includes(ql)).map(d => (
-              <Flex key={d.id} role="option" aria-label={`Add its steps: ${d.name}`} align="center" gap="10px"
-                px="13px" py="7px" fontSize="12.5px" cursor="pointer" _hover={{ bg: pal.hover }}
-                onClick={() => onStamp(d.id)}>
-                <Flex w="23px" h="23px" borderRadius="7px" align="center" justify="center" fontSize="12px" flexShrink={0} bg={pal.tint('agent')}>⧉</Flex>
-                <Box>{d.name}<Box as="span" display="block" color={pal.muted} fontSize="10px">
-                  {d.steps} step{d.steps === 1 ? '' : 's'} · copies its steps in, drops its trigger
-                </Box></Box>
-              </Flex>
-            ))}
-          </Box>
-        )}
         {Object.entries(groups).map(([g, items]) => {
           const visible = items.filter(([, p]) => `${p.label} ${p.sub ?? ''}`.toLowerCase().includes(ql))
           if (!visible.length) return null
@@ -78,4 +49,3 @@ function Palette({ x, y, q, onQ, onPick, onStamp, stamps, live }: { x: number; y
 }
 
 export { Palette }
-export type { StampSource }

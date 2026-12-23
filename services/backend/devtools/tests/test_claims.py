@@ -109,13 +109,7 @@ class ClaimRecallTagFieldsTest(TestCase):
 
 @tag('desktop')
 class ClaimAuditBodyTest(TestCase):
-    """NextJobOut.audit_body — the control plane's own PR description reaching the runner.
-
-    CHROME_EXTENSION_ARCHITECTURE §3.3 ships v1 with no automated verification, so the
-    extension arc's composed body IS the audit. Before this field it stopped at the build
-    row: the runner composed the GitHub body from ticket ids alone. Additive/defaulted —
-    an ordinary ticket must still claim with '' (byte-identical PR bodies everywhere else).
-    """
+    """NextJobOut.audit_body is part of the claim's shape and is blank on every claim."""
 
     def setUp(self):
         self.user = User.objects.create_user('ab_user', 'ab@test.com', 'pw')
@@ -145,52 +139,19 @@ class ClaimAuditBodyTest(TestCase):
             stream=stream,
         )
 
-    def _build(self, stream, body):
-        from ..models import ExtensionBuild
-
-        return ExtensionBuild.objects.create(
-            project=self.project,
-            build_id=f'bld_{stream.id}',
-            idempotency_key=f'idem_{stream.id}',
-            origin='https://shop.example',
-            stream=stream,
-            packet={},
-            pr_body=body,
-        )
-
     def _claim(self, path='/api/devtools/runner/next-job-v2/'):
         return self.client.get(path, HTTP_AUTHORIZATION=f'Bearer {self.token}')
 
-    def test_extension_originated_claim_carries_the_audit_body(self):
-        stream = self._stream()
-        self._build(stream, 'Marked up in the browser on **https://shop.example/pricing**')
-        self._ticket(f'S{stream.id}-001', stream=stream)
-        resp = self._claim()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertIn('shop.example/pricing', resp.json()['audit_body'])
-
     def test_ordinary_ticket_claims_with_no_audit_body(self):
-        # The regression that matters: every non-extension PR body must be unchanged.
         self._ticket(f'G{self.project.id}-001')
         resp = self._claim()
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()['audit_body'], '')
 
-    def test_a_stream_with_no_extension_build_claims_blank(self):
+    def test_a_ticket_on_a_stream_claims_blank(self):
         stream = self._stream('Hand-made lane')
         self._ticket(f'S{stream.id}-001', stream=stream)
         self.assertEqual(self._claim().json()['audit_body'], '')
-
-    def test_v1_mixed_lane_batch_attaches_no_audit_body(self):
-        """v1 drains every queued ticket regardless of lane. One build's audit text
-        describing another lane's diff is worse than no text at all."""
-        stream = self._stream()
-        self._build(stream, 'audit surface')
-        self._ticket(f'S{stream.id}-001', stream=stream)
-        self._ticket(f'G{self.project.id}-001')
-        resp = self._claim('/api/devtools/runner/next-job/')
-        self.assertEqual(len(resp.json()['ticket_ids']), 2)
-        self.assertEqual(resp.json()['audit_body'], '')
 
     def test_audit_body_does_not_bump_the_contract_version(self):
         from ..api import CONTRACT_VERSION

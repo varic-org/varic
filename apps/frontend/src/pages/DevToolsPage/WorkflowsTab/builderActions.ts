@@ -10,6 +10,9 @@ import type { GateProposal, ReviewVerdict, WorkflowRunDetail } from '../../../se
 import type { StageNodeT } from './workflowCanvas'
 import { flowToPayload } from './builderGraph'
 
+/** How often ▶ Run looks for the run it just started. */
+const FOLLOW_MS = 1000
+
 interface ActionDeps {
   projectId: number
   name: string
@@ -27,6 +30,7 @@ interface ActionDeps {
   defIdRef: MutableRefObject<number | undefined>
   activeRef: MutableRefObject<boolean>
   refreshActiveRun: () => void
+  openRun: (id: number) => void
   closeRunPop: () => void
   onExit: () => void
   onDefsRefresh: () => void
@@ -35,7 +39,7 @@ interface ActionDeps {
 function builderActions({
   projectId, name, nodes, edges, activeRun, setActiveRun, setRunning, setStopping,
   setSaving, setNotice, setSelId, setSelEdgeId, setBuilderView, defIdRef, activeRef,
-  refreshActiveRun, closeRunPop, onExit, onDefsRefresh,
+  refreshActiveRun, openRun, closeRunPop, onExit, onDefsRefresh,
 }: ActionDeps) {
   const stopRun = async () => {
     if (!activeRun) return
@@ -90,9 +94,21 @@ function builderActions({
       let id = defIdRef.current
       if (id) await workflowService.updateDefinition(id, payload)
       else { const created = await workflowService.createDefinition(payload); id = created.id; defIdRef.current = id }
-      const run = await workflowService.runDefinition(id, projectId,
+      const defId = id
+      const latest = () => workflowService.listRuns(projectId, { definitionId: defId, limit: 1 }).then(rows => rows[0]?.id ?? 0)
+      const before = await latest().catch(() => 0)
+      const request = workflowService.runDefinition(defId, projectId,
         triggerPayload && Object.keys(triggerPayload).length ? { trigger_payload: triggerPayload } : undefined)
-      setActiveRun(run)
+      // The run executes inside that request, but its row exists within a second: open the
+      // run the moment it appears, so its steps and Stop run are there while it works.
+      closeRunPop()
+      const follow = setInterval(() => {
+        latest().then(runId => {
+          if (runId <= before) return
+          clearInterval(follow); openRun(runId); setBuilderView('runs')
+        }).catch(() => {})
+      }, FOLLOW_MS)
+      try { setActiveRun(await request) } finally { clearInterval(follow) }
       setBuilderView('runs')
     } catch (e) {
       // A TIMEOUT IS NOT A FAILURE. The run executes inside the request, so when the
@@ -115,16 +131,14 @@ function builderActions({
     if (!activeRun) return
     setRunning(true); setNotice('')
     try {
-      // A fix gate's reject copy names the untouched PR (read before the gate settles).
       const gp = (activeRun.node_runs.find(nr => nr.status === 'awaiting_approval')
         ?.outputs?.proposals as GateProposal[] | undefined)?.[0]
-      const fixPr = gp?.kind === 'fix_diff' ? (gp.target?.pr_number ?? (gp.params?.pr_number as number | undefined)) : undefined
       setActiveRun(await workflowService.approveGate(activeRun.id, indices, projectId, verdict))
       // Success feedback. A review post shows the posted-review banner instead (it
       // carries the PR link); this covers rejects and non-review gates.
       setNotice(indices.length === 0
         ? (gp?.kind === 'reply_proposal' ? 'Skipped — no replies posted. The rest of the run continues.'
-          : fixPr != null ? `Rejected — nothing landed. PR #${fixPr} is untouched.` : 'Rejected — nothing was posted.')
+          : 'Rejected — nothing was posted.')
         : 'Approved ✓')
     } catch (e) {
       // Never fail silently — surface the reason (e.g. GitHub rejecting the review).

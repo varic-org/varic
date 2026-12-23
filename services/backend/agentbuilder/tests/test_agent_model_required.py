@@ -1,23 +1,12 @@
 """The agent node's model is a REQUIRED field — on write, and only on write (cloud).
 
-Three things are proven here, and one of them matters more than the other two:
-
-1. The shipped defaults SEED a real model. "Review PR" used to materialize with
-   cfg {'skills': '[]'} — no model at all — so every review fell to the cheap
-   default. That is the measured bug (FB-16: the same PR gave 0 findings on one run
-   and 3 on the next).
-2. Writing a definition whose agent step names no model is REJECTED with a 400 that
+1. Writing a definition whose agent step names no model is REJECTED with a 400 that
    names the step. The API is reachable without the builder, so this is the real
    gate; the frontend check is a courtesy.
-3. **A LEGACY definition with no model STILL RUNS**, resolving the default exactly as
-   it did before. Validation applies to writing a definition, never to executing one.
-   Breaking someone's live PR-review workflow because a field became required later
-   would be a worse bug than the one this closes — so it is asserted directly, on the
-   node's real execution path, not argued for in a comment.
+2. A definition with no model STILL RUNS, resolving the default. Validation applies to
+   writing a definition, never to executing one.
 
-Hermetic: the model and GitHub are patched. Nothing here is evidence about REVIEW
-QUALITY (docs/BUILDING_SMART_FEATURES.md R1) — only about which model id the engine
-selects and which writes it refuses.
+Hermetic: the model and GitHub are patched.
 """
 
 import json
@@ -29,12 +18,6 @@ from django.test import Client, TestCase
 from devtools.factories import builtin_harness
 from devtools.models import Project
 
-from ..default_workflows import (
-    DEFAULT_WORKFLOWS,
-    PR_REVIEW_KEY,
-    _nodes_for_seed,
-    ensure_default_workflows,
-)
 from ..fixtures import project_for
 from ..models import Connection, Skill, WorkflowDefinition, WorkflowRun
 from ..review import Finding, ReviewResult
@@ -45,56 +28,6 @@ BASE = '/api/agent/workflow'
 
 def _agent_nodes(nodes):
     return [n for n in nodes if n.get('type') == 'agent']
-
-
-class SeededModelTests(TestCase):
-    """What ships in every project must not ship the hole this change closes."""
-
-    def setUp(self):
-        User = get_user_model()
-        self.user = User.objects.create_user(username='dev', password='pw')
-        self.project = project_for(self.user, name='p')
-
-    def test_review_pr_default_names_a_model(self):
-        """The bug, directly: the shipped reviewer names the flagship."""
-        ensure_default_workflows(self.project)
-        d = WorkflowDefinition.objects.get(project=self.project, seed_key=PR_REVIEW_KEY)
-        agents = _agent_nodes(d.nodes)
-        # The seed is a PANEL now — grouping, three lenses, agreement, refutation,
-        # summary — so the claim is about EVERY step, not the one that used to exist.
-        self.assertGreater(len(agents), 1)
-        for a in agents:
-            model = a['config']['cfg']['model']
-            self.assertTrue(model, f'{a["id"]} ships with no model')
-            self.assertEqual(model, _AGENT_REVIEW_DEFAULT)
-            # the flagship, not the cheap default that was silently running reviews
-            self.assertNotEqual(model, _AGENT_DEFAULT_MODEL)
-
-    def test_no_seeded_agent_node_ships_blank(self):
-        """Every template, not just the one that was reported."""
-        for tpl in DEFAULT_WORKFLOWS:
-            with self.subTest(seed_key=tpl['seed_key']):
-                for node in _agent_nodes(_nodes_for_seed(tpl['nodes'])):
-                    self.assertTrue(
-                        (node['config']['cfg'].get('model') or '').strip(),
-                        f'{tpl["seed_key"]}/{node["id"]} seeds a blank model',
-                    )
-
-    def test_seeding_never_mutates_the_shared_template(self):
-        """DEFAULT_WORKFLOWS is module-level: filling a cfg in place rewrites the template."""
-        tpl = next(t for t in DEFAULT_WORKFLOWS if t['seed_key'] == PR_REVIEW_KEY)
-        original = _agent_nodes(tpl['nodes'])[0]
-        self.assertNotIn('model', original['config']['cfg'])
-        seeded = _nodes_for_seed(tpl['nodes'])
-        self.assertTrue(_agent_nodes(seeded)[0]['config']['cfg']['model'])
-        self.assertNotIn('model', original['config']['cfg'])
-
-    def test_an_explicit_seeded_model_is_left_alone(self):
-        """The Slack lane already names 'sonnet' — seeding must not upgrade its spend."""
-        nodes = [
-            {'id': 'a', 'type': 'agent', 'config': {'label': 'Answer', 'cfg': {'model': 'sonnet'}}}
-        ]
-        self.assertEqual(_nodes_for_seed(nodes)[0]['config']['cfg']['model'], 'sonnet')
 
 
 class WriteValidationTests(TestCase):

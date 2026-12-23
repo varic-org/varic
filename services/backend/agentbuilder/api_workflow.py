@@ -69,11 +69,11 @@ from .api_workflow_github import _trigger_key, _verify_github_sig  # noqa: E402,
 from .api_workflow_rows import _def_row, _failure_reason, _get_owned_project  # noqa: E402, F401
 from .api_workflow_rows import _get_project, _last_run_summary, _node_run_row  # noqa: E402, F401
 from .api_workflow_rows import _node_tallies, _owned_def, _owned_run  # noqa: E402, F401
-from .api_workflow_rows import _owner_run, _project_access_q, _reviewer  # noqa: E402, F401
+from .api_workflow_rows import _owner_run, _project_access_q  # noqa: E402, F401
 from .api_workflow_rows import _run_row  # noqa: E402, F401
 from .api_workflow_schemas import ConnectionIn, ConnectionRow  # noqa: E402, F401
 from .api_workflow_schemas import GateDecision, GenerateQueryIn  # noqa: E402, F401
 from .api_workflow_schemas import GenerateQueryOut, RunDefinitionIn  # noqa: E402, F401
-from .api_workflow_schemas import SkillIn, SkillRow, TemplateRow  # noqa: E402, F401
+from .api_workflow_schemas import SkillIn, SkillRow  # noqa: E402, F401
 
 # isort: on

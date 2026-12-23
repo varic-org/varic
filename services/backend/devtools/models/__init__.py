@@ -29,7 +29,6 @@ from .conversations import DevToolsAttachment, DevToolsConversation, DevToolsMes
 from .extension import (
     ExtensionAsset,
     ExtensionBuild,
-    ExtensionQuestion,
     ExtensionToken,
     ExtensionVerdict,
 )
@@ -81,7 +80,6 @@ __all__ = [
     'EmailVerification',
     'ExtensionAsset',
     'ExtensionBuild',
-    'ExtensionQuestion',
     'ExtensionToken',
     'ExtensionVerdict',
     'Feedback',

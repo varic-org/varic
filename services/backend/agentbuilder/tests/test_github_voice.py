@@ -129,6 +129,6 @@ class GitHubVoiceTests(TestCase):
 
     def test_everything_that_is_not_a_post_is_the_projects_own(self):
         _github_connector(self.project).execute_action(
-            'land_fix', {'repo': 'acme/web', 'base': 'main', 'head': 'fix'}
+            'reply_comment', {'repo': 'acme/web', 'number': 7, 'comment_id': 9, 'body': 'ok'}
         )
         self.assertEqual([c[2] for c in self.hub.calls], [OWN])

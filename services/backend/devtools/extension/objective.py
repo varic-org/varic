@@ -1,10 +1,6 @@
-"""The ONE objective a build's coding run receives (EVIDENCE_THROUGH_PLAN §5).
-
-This replaces `extension_stream._what_to_do`, and the difference is the whole design:
-the old text carried a resolver's VERDICT (`WHERE: path:line — change ONLY this`); this
-carries the mark's raw EVIDENCE — note, page, selectors, on-page text, measured px,
-duplicate discriminators — and the coding agent, which has the repo and real tools,
-finds the code. Share the trace, not the verdict.
+"""The ONE objective a build's run receives: each mark's raw EVIDENCE — note, page,
+selectors, on-page text, measured px, duplicate discriminators. The agent, which has the
+repo and real tools, finds the code.
 
 A LEAF-ISH module: it reads the parsed packet (`resolver_core.packet`) and the two leaf
 helpers (`extension_marks`, `extension_ingest.entry_ref`) and touches no model, no DB,
@@ -13,47 +9,17 @@ down. Callers guard per-mark rendering anyway (`_block` is wrapped): a mark whos
 payload defeats the renderer still ships as a minimal block, because a build must never
 fail over the prose of one mark.
 
-NO IMAGE LINES, ON PURPOSE (§5's multi-model floor): the server cannot know the harness,
-and pi agents are image-blind today. Text evidence must always suffice
-alone; the RUNNER, which owns `RuntimeProfile` and the worktree, injects the
-screenshot-path lines beside this objective when the harness declares `images`.
+No image lines: text evidence must always suffice alone.
 
-NO SOURCEMAP ARCHAEOLOGY: the `Source hint` line reuses only what the PACKET carries
-(`identity.framework` — the same field that fed the old resolver's `framework_file`
-signal). There is no repo here to check it against, and the line says so ("via
-sourcemap") rather than asserting the file exists.
+The `Source hint` line reuses only what the PACKET carries (`identity.framework`). There
+is no repo here to check it against, and the line says so ("via sourcemap") rather than
+asserting the file exists.
 """
 
 from resolver_core.packet import DEVTOOLS, DRAWING, REGION
 
 from . import marks as extension_marks
 from .ingest import entry_ref
-
-# The standing rules — encoded once, not per-run prose. The trailer and the
-# VARIC-MARK-RESULT line are MACHINE-READ (the runner's completion payload and the
-# ledger stamping parse them), so their exact shapes are contract, not style.
-TRAILER_PREFIX = 'Varic-Mark:'
-RESULT_PREFIX = 'VARIC-MARK-RESULT:'
-
-RULES = f"""RULES — these govern every mark above:
-- Work the marks in order, top to bottom.
-- ONE COMMIT PER MARK. That is what lets a wrong change be dropped alone.
-- Every commit message MUST contain that mark's trailer line — `{TRAILER_PREFIX} <mark key>` —
-  on its own line. The trailer, never the commit order, is how each commit is matched
-  back to its mark.
-- When you are torn between candidate code locations, pick the best-supported one and
-  NAME the runner-up and why you ruled it out in the commit message.
-- When a mark says what it applies to, follow it: "only this element" means that one
-  instance even when its siblings share the rule; "all N matching elements" means the
-  shared rule. When it does not say, decide from the change's nature (content -> this one
-  instance; style -> usually the component) and SAY which you chose in the commit message.
-- A mark you cannot place: do NOT commit for it. Instead include in your final output a
-  line of exactly this form:
-  {RESULT_PREFIX} <mark key> could_not_place — <short reason>
-- For region/draw marks: the note is about the PRIMARY element the box wraps unless the
-  note itself names something else; containers listed as context are not the target.
-  When a mark has a screenshot, READ it before choosing what to change.
-- Never widen beyond the marks. Do not tidy neighbouring code."""
 
 
 def _one_line(value, cap: int = 200) -> str:
@@ -297,17 +263,11 @@ def _fallback_block(n: int, total: int) -> list:
     ]
 
 
-#: How a mark's block names its key: the line a commit carries.
-KEY_LINE = f'Commit trailer for this mark: {TRAILER_PREFIX} {{}}'
-
-
 def compose(packet, pages: dict | None = None, default_page: str = '', *,
-            rules: str = RULES, key_line: str = KEY_LINE) -> str:  # fmt: skip
+            rules: str, key_line: str) -> str:  # fmt: skip
     """The whole objective: header, one evidence block per ACTIVE mark, standing rules.
 
-    `pages` maps `id(entry)` -> the path/url the mark was made on (the arc builds it
-    from the build's own routes, keyed by identity for the same reason `_page_by_entry`
-    is); `default_page` is the fallback when a mark's page is unknown; `rules` closes it and
+    `pages` maps `id(entry)` -> the path/url the mark was made on (`arc._page_by_entry`); `default_page` is the fallback when a mark's page is unknown; `rules` closes it and
     `key_line` ends each block with the mark's key.
     """
     pages = pages or {}

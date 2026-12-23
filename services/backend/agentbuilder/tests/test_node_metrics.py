@@ -12,6 +12,7 @@ Run:
     bash infra/scripts/backend_tests.sh agentbuilder.tests.test_node_metrics
 """
 
+import json
 import types
 from decimal import Decimal
 from unittest.mock import patch
@@ -22,16 +23,14 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from .. import metrics, run_builder
 from ..api_workflow_rows import _node_run_row
 from ..contracts import NodeContext
-from ..debug_seed import DEBUG_LANE_KEY
-from ..default_workflows import ensure_default_workflows
+from ..default_skills import ensure_default_skills
 from ..fixtures import project_for
 from ..llm import _llm_classify
 from ..model_access import ModelCall
-from ..models import Connection, NodeRun, WorkflowDefinition, WorkflowRun
+from ..models import Connection, NodeRun, WorkflowDefinition, WorkflowRun, skills_for
 from ..workflow.executor import NodeFailure, run_workflow
 from .test_agent_owned_client import _Sourced
 from .test_agent_tools import _Base, _FakeAnthropic, _reply, _text, _usage, _use
-from .test_debug_seed import DebugRunReachesTheGateTests
 
 _FIELDS = ('input_tokens', 'cache_read', 'cache_write', 'output_tokens')
 
@@ -41,10 +40,17 @@ def _events(trace):
 
 
 class NodeMetricsTests(TestCase):
-    """Through the REAL executor over the REAL seeded debug graph — the run endpoint,
-    the executor's exit paths, the row serializer — with only the model faked."""
+    """Through the real executor over an agent step that declares an output shape, then a
+    gate, with only the model faked. DIAGNOSIS honours the `Postmortem` skill's shape."""
 
-    DIAGNOSIS = DebugRunReachesTheGateTests.DIAGNOSIS
+    DIAGNOSIS = (
+        '{"headline": "checkout 500s: an empty basket reaches compute_total", '
+        '"diagnosis": "cart.py:88 indexes items[0] on an empty basket", '
+        '"confidence": "confirmed", '
+        '"evidence": ["POST /checkout 500s from 14:02", "deploy abc123 touched cart.py"], '
+        '"suspected_files": ["cart.py:88"], '
+        '"not_reached": []}'
+    )
 
     def setUp(self):
         User = get_user_model()
@@ -57,9 +63,35 @@ class NodeMetricsTests(TestCase):
             name='a',
             secret_config={'api_key': 'x'},
         )
-        ensure_default_workflows(self.project)
-        self.definition = WorkflowDefinition.objects.get(
-            project=self.project, seed_key=DEBUG_LANE_KEY
+        ensure_default_skills(self.project.workspace, self.user, self.project)
+        skill = skills_for(self.project).get(name='Postmortem')
+        self.definition = WorkflowDefinition.objects.create(
+            owner=self.user,
+            project=self.project,
+            name='diagnose',
+            nodes=[
+                {'id': 'incident', 'type': 'trigger', 'config': {'cfg': {}}},
+                {
+                    'id': 'investigate',
+                    'type': 'agent',
+                    'config': {
+                        'cfg': {
+                            'model': run_builder._AGENT_DEFAULT_MODEL,
+                            'skills': json.dumps([skill.id]),
+                            'instructions': 'Find the root cause and report it.',
+                        }
+                    },
+                },
+                {
+                    'id': 'debuggate',
+                    'type': 'gate',
+                    'config': {'cfg': {'input': '{{ investigate.output }}'}},
+                },
+            ],
+            edges=[
+                {'source': 'incident', 'target': 'investigate'},
+                {'source': 'investigate', 'target': 'debuggate'},
+            ],
         )
         self.client.force_login(self.user)
 

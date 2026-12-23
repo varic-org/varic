@@ -15,7 +15,7 @@ that was ACTIVE when the panel refreshed (tabAction.ts), holding what `sync()` a
 `applyStatus` write and `reviveSessions` reads back. The seed is that shape, field for field,
 written through the worker; `id` IS the draft's `build_id`. `sent_at` sits twenty minutes back
 so `isSettled` holds and the 5s poll never asks the API about a build that does not exist. A
-second row rides along so each row is proven to carry its own project's link.
+second row rides along so each row is proven to carry its own run's link.
 
 NO TAB IS OPENED. The row's ↗ and the footer both call `chrome.tabs.create` from the panel
 document; that one function is replaced with a recorder before the presses, so the URL each
@@ -50,8 +50,8 @@ SITE = 'http://localhost:8899/'
 APP = os.environ.get('VARIC_E2E_APP', 'http://localhost:5175')
 SEED_ID = 'bld_seed'
 OTHER_ID = 'bld_other_seed'
-SEED_LINK = f'{APP}/open?project_id=33&tab=workflows&run=42'
-OTHER_LINK = f'{APP}/open?project_id=7&tab=workflows&run=9'
+SEED_LINK = f'{APP}/open?tab=agents&agent=33&turn=42'
+OTHER_LINK = f'{APP}/open?tab=agents&agent=7&turn=9'
 NAME = 'Pricing — Test Co'
 MARK_LABEL = 'Make the Team CTA green'
 
@@ -90,7 +90,8 @@ def seeded_rows():
         'status': 'done',
         'failure_reason': '',
         'project_id': 33,
-        'run_id': 42,
+        'agent_id': 33,
+        'turn_id': 42,
         'changed': 1,
         'ledger': [mark],
     }
@@ -102,7 +103,8 @@ def seeded_rows():
         'sent_at': minutes_ago(40),
         'pages': ['/demo.html'],
         'project_id': 7,
-        'run_id': 9,
+        'agent_id': 7,
+        'turn_id': 9,
     }
     return [seed, other]
 

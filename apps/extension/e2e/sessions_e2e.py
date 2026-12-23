@@ -351,10 +351,10 @@ with sync_playwright() as pw:
         print(f'\n  session row now: {panel.locator(".item.ses").first.inner_text()!r}')
         print(f'  link: {link}')
 
-        # ---- the pull request, when a runner is actually running --------------------------
-        # OPT-IN. The arc ends at "tickets queued"; the PR is opened by the runner minutes
-        # later, and most runs of this script have no runner. Asserting it unconditionally
-        # would fail for a reason that is not the extension's.
+        # ---- the pull request, when the build can actually run ----------------------------
+        # OPT-IN. The pull request opens minutes after the build is sent, and most runs of
+        # this script have nothing to build it. Asserting it unconditionally would fail for
+        # a reason that is not the extension's.
         if os.environ.get('VARIC_E2E_EXPECT_PR') == '1':
             pr = ''
             for _ in range(80):
@@ -364,7 +364,7 @@ with sync_playwright() as pw:
                     pr = button.first.get_attribute('data-open') or ''
                     break
             check(
-                'the row picks up the pull request the runner opened',
+                'the row picks up the pull request the build opened',
                 pr.startswith('http'),
                 f'pr={pr!r}',
             )

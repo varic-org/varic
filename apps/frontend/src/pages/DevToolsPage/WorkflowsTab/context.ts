@@ -9,9 +9,6 @@ interface AddCtxVal {
   hasOut: (id: string, handle?: string) => boolean
   dup: (id: string) => void
   del: (id: string) => void
-  /** View-only canvas (the built-in Pointer): every add/dup/delete affordance is
-   *  ABSENT — nodes.tsx and InsertEdge.tsx read this one flag. */
-  readOnly?: boolean
 }
 
 const AddCtx = createContext<AddCtxVal>({ add: () => {}, hasOut: () => false, dup: () => {}, del: () => {} })

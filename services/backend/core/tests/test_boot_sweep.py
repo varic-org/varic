@@ -13,16 +13,15 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, TestCase, override_settings, tag
 
-from agentbuilder.models import NodeRun, WorkflowRun, WorkflowRunCallback
+from agentbuilder.models import NodeRun, WorkflowRun
 from devtools.factories import mkproject
-from devtools.models import DevToolsTicket, Run, RunJob
 
 from .. import background, boot_sweep
 from ..models import BackgroundJob
 
 NOW = datetime(2026, 10, 5, 12, 0, tzinfo=UTC)
 RUN_WORKFLOW = 'agentbuilder.tasks.run_workflow_task'
-RESUME = 'agentbuilder.tasks.resume_workflow_from_run'
+DRAIN = 'devtools.tasks.drain_agent_events'
 SENTENCE = 'Interrupted by an app restart — the run did not finish. Run it again.'
 
 
@@ -32,10 +31,8 @@ class Decide(SimpleTestCase):
         expect = {
             (RUN_WORKFLOW, 'queued'): 'redrive',
             (RUN_WORKFLOW, 'running'): 'fail',
-            (RESUME, 'queued'): 'redrive',
-            (RESUME, 'running'): 'redrive',
-            ('devtools.extension.tasks.resolve_extension_build', 'queued'): 'redrive',
-            ('devtools.extension.tasks.resolve_extension_build', 'running'): 'fail',
+            (DRAIN, 'queued'): 'redrive',
+            (DRAIN, 'running'): 'redrive',
             ('some.task.added.later', 'queued'): 'fail',
             ('some.task.added.later', 'running'): 'fail',
         }
@@ -43,8 +40,8 @@ class Decide(SimpleTestCase):
         self.assertEqual(got, expect)
 
     def test_a_job_started_three_times_is_not_started_again(self):
-        self.assertEqual(boot_sweep.decide(RESUME, 'running', attempts=2)[0], 'redrive')
-        action, error = boot_sweep.decide(RESUME, 'running', attempts=3)
+        self.assertEqual(boot_sweep.decide(DRAIN, 'running', attempts=2)[0], 'redrive')
+        action, error = boot_sweep.decide(DRAIN, 'running', attempts=3)
         self.assertEqual(action, 'fail')
         self.assertIn('3 times', error)
 
@@ -65,7 +62,7 @@ class Sweep(TestCase):
         patcher = mock.patch.object(background, 'enqueue', lambda *call: self.enqueued.append(call))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.tasks = {RUN_WORKFLOW: 'RUN', RESUME: 'RESUME'}
+        self.tasks = {RUN_WORKFLOW: 'RUN', DRAIN: 'DRAIN'}
 
     def job(self, task, state, boot='the-last-boot', **kw):
         return BackgroundJob.objects.create(task=task, state=state, boot_id=boot, **kw)
@@ -114,9 +111,19 @@ class Sweep(TestCase):
         self.assertEqual(BackgroundJob.objects.get(pk=done.pk).state, 'done')
 
     def test_a_row_that_cannot_be_redriven_ends_failed_and_does_not_stop_the_rest(self):
-        bad = self.job(RESUME, 'running', args=[])  # no run id: the reopen step raises
+        bad = self.job(DRAIN, 'running')
         ok = self.job(RUN_WORKFLOW, 'queued')
-        with self.assertLogs('varic.boot_sweep', 'ERROR'):
+        decide = boot_sweep.decide
+
+        def refuses_one(task, state, attempts):
+            if task == DRAIN:
+                raise IndexError('list index out of range')
+            return decide(task, state, attempts)
+
+        with (
+            mock.patch.object(boot_sweep, 'decide', refuses_one),
+            self.assertLogs('varic.boot_sweep', 'ERROR'),
+        ):
             counts = boot_sweep.run(now=NOW, tasks=self.tasks)
         self.assertEqual([call[0] for call in self.enqueued], [ok.pk])
         bad.refresh_from_db()
@@ -198,63 +205,3 @@ class InterruptedRuns(TestCase):
             boot_sweep.fail_interrupted_runs(NOW)
         self.assertEqual(WorkflowRun.objects.get(pk=run.pk).status, 'running')
         self.assertEqual(BackgroundJob.objects.get(pk=job.pk).state, 'queued')
-
-
-@tag('desktop')
-@override_settings(BACKGROUND_BACKEND='threads')
-class ResumeThatDiedMidPass(TestCase):
-    """`resume_workflow_from_run` claims a callback (pending -> fired) and then settles the
-    parked node. A process killed between the two leaves a callback nothing will act on."""
-
-    def setUp(self):
-        self.enqueued = []
-        patcher = mock.patch.object(background, 'enqueue', lambda *call: self.enqueued.append(call))
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.user = get_user_model().objects.create_user('owner@example.com')
-        self.project = mkproject(owner=self.user, name='p')
-        self.coding = Run.objects.create(
-            owner=self.user, project=self.project, status=Run.Status.DONE
-        )
-
-    def parked(self, ticket_id, *, run_status='awaiting_approval', node_status='awaiting_approval'):
-        ticket = DevToolsTicket.objects.create(
-            id=ticket_id,
-            type='feature',
-            prerequisites=[],
-            what_to_do='do',
-            acceptance_criteria=[],
-            owner=self.user,
-            project=self.project,
-        )
-        RunJob.objects.create(run=self.coding, ticket=ticket, owner=self.user, project=self.project)
-        wf = WorkflowRun.objects.create(owner=self.user, project=self.project, status=run_status)
-        NodeRun.objects.create(run=wf, node_id='launch', node_type='launch_run', status=node_status)
-        return WorkflowRunCallback.objects.create(
-            workflow_run=wf, node_id='launch', ticket=ticket, state='fired', fired_at=NOW
-        )
-
-    def test_a_claimed_callback_whose_node_is_still_parked_is_reopened_then_redriven(self):
-        stuck = self.parked('T-1')
-        settled = self.parked('T-2', run_status='done', node_status='done')
-        job = BackgroundJob.objects.create(
-            task=RESUME, state='running', boot_id='the-last-boot', args=[self.coding.id], attempts=1
-        )
-        boot_sweep.run(now=NOW, tasks={RESUME: 'RESUME'})
-        stuck.refresh_from_db()
-        settled.refresh_from_db()
-        self.assertEqual((stuck.state, stuck.fired_at), ('pending', None))
-        self.assertEqual(settled.state, 'fired')
-        self.assertEqual(self.enqueued, [(job.pk, 'RESUME', [self.coding.id], {})])
-
-    def test_another_coding_runs_callbacks_are_not_touched(self):
-        other = self.parked('T-9')
-        elsewhere = Run.objects.create(
-            owner=self.user, project=self.project, status=Run.Status.DONE
-        )
-        BackgroundJob.objects.create(
-            task=RESUME, state='running', boot_id='the-last-boot', args=[elsewhere.id]
-        )
-        boot_sweep.run(now=NOW, tasks={RESUME: 'RESUME'})
-        other.refresh_from_db()
-        self.assertEqual(other.state, 'fired')

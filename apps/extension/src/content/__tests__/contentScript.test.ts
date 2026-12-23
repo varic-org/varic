@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
  * THE SITE POINTER MUST NOT ASSERT A BRANCH NOBODY CHOSE.
  *
  * `site()` filled `branch` with the literal `'main'` and set `branch_source: 'default'` to say
- * so honestly — but the backend's `extension_resolve.branch_for` ranked `site.branch` ABOVE
+ * so honestly — but the backend's `extension.pr.branch_for` ranked `site.branch` ABOVE
  * the project default and documented it as "the DESIGNER's answer". So a placeholder travelled
  * the wire as a choice, and a project whose default branch is `develop` had marks made on its
  * deployed site resolved against a second clone of `main` — a different tree, confident edits

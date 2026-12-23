@@ -12,7 +12,7 @@ import type { SitePointer } from '../types/packet'
  *
  * PER BUILD, NOT PER DOMAIN. Nothing is remembered across a build, so
  * `branch_source` only ever says `user_selected` (see branchChoice.ts, and the backend's
- * `extension_resolve.CHOSEN_BRANCH_SOURCES`).
+ * `extension.pr.CHOSEN_BRANCH_SOURCES`).
  */
 export type BranchState = {
   /** What `site()` should put on the packet right now. */

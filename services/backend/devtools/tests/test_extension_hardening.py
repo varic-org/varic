@@ -271,13 +271,6 @@ class PollTests(_Base):
         body = self._poll(packet()['build_id']).json()
         self.assertEqual(body['project_id'], self.project.id)
 
-    def test_a_build_with_no_workflow_run_answers_run_id_None_rather_than_omitting_it(self):
-        # No workflow runs a build, and the field is still there: `None`, never missing.
-        self._post()
-        body = self._poll(packet()['build_id']).json()
-        self.assertIn('run_id', body)
-        self.assertIsNone(body['run_id'])
-
 
 class EnqueueLeaseTests(_Base):
     """(G) — the finally cleared the lease unconditionally, including one it did not own."""

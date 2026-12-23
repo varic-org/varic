@@ -123,8 +123,8 @@ class Entry:
             client flips `delivery` on its in-page copy after the PUT succeeds, and the
             packet was submitted minutes earlier and is never rewritten server-side.
 
-        So a reader with a `seams.ShotStore` uses this and lets the store say no. A reader
-        without one uses `image` and treats a pending crop as absent, exactly as before.
+        So a reader that can ask the asset store uses this and lets the store say no. A
+        reader that cannot uses `image` and treats a pending crop as absent.
         """
         raw = self.intent.get('image')
         if not isinstance(raw, dict) or raw.get('available') is not True:

@@ -66,7 +66,6 @@ describe('the pills, which are the four that already exist', () => {
 
   it('does not draw a build that changed nothing as done', () => {
     expect(pillOf({ status: 'done', changed: 0, skipped: 2 })).toEqual(['st-question', 'no changes'])
-    expect(pillOf({ status: 'done', changed: 0, asked: 1 })).toEqual(['st-question', 'needs you'])
   })
 
   it('degrades an unknown status to "sent" — which is the part we still know', () => {
@@ -77,10 +76,10 @@ describe('the pills, which are the four that already exist', () => {
 
   it('offers the pull request when there is one, before the run link', () => {
     const html = renderSession(
-      session({ sent_at: 'x', status: 'done', changed: 1, project_id: 1, run_id: 4,
+      session({ sent_at: 'x', status: 'done', changed: 1, project_id: 1, agent_id: 12, turn_id: 4,
         pr_url: 'https://github.com/o/r/pull/2' }), opts)
     expect(html).toContain('data-open="https://github.com/o/r/pull/2"')
-    expect(html.indexOf('pull/2')).toBeLessThan(html.indexOf('tab=workflows'))
+    expect(html.indexOf('pull/2')).toBeLessThan(html.indexOf('tab=agents'))
   })
 })
 
@@ -90,12 +89,12 @@ describe('the link out', () => {
   })
 
   it('carries the run when the poll has answered with one', () => {
-    const html = renderSession(session({ sent_at: 'x', project_id: 1, run_id: 42 }), opts)
-    expect(html).toContain('data-open="http://localhost:5175/open?project_id=1&amp;tab=workflows&amp;run=42"')
+    const html = renderSession(session({ sent_at: 'x', project_id: 1, agent_id: 12, turn_id: 42 }), opts)
+    expect(html).toContain('data-open="http://localhost:5175/open?tab=agents&amp;agent=12&amp;turn=42"')
   })
 
   it('is never offered on a session that has not been sent', () => {
-    expect(renderSession(session({ project_id: 1, run_id: 42 }), opts)).not.toContain('data-open')
+    expect(renderSession(session({ project_id: 1, agent_id: 12, turn_id: 42 }), opts)).not.toContain('data-open')
   })
 })
 
@@ -316,7 +315,8 @@ describe('the archive after a renew', () => {
       sent_at: '2026-08-24T09:05:00.000Z',
       status: 'done',
       project_id: 7,
-      run_id: 41,
+      agent_id: 12,
+      turn_id: 41,
       changed: 1,
       pr_url: 'https://github.com/x/pull/9',
       ledger: [
@@ -328,7 +328,7 @@ describe('the archive after a renew', () => {
     expect(html).toContain('data-session="bld_srv"')
     expect(html).toContain('Widen the card')
     expect(html).toContain('data-open="https://github.com/x/pull/9"')
-    expect(html).toContain('run=41')
+    expect(html).toContain('turn=41')
   })
 })
 

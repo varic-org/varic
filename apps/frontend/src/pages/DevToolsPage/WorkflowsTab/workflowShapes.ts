@@ -16,7 +16,6 @@ export const OUTPUT_FIELDS: Partial<Record<NType, { key: string; label: string }
   llm: [{ key: 'outcome', label: 'outcome' }],
   action: [{ key: 'url', label: 'posted URL' }],
   loop: [{ key: 'iterations', label: 'iteration count' }],
-  launch_run: [{ key: 'pr_url', label: 'PR link' }, { key: 'branch', label: 'branch' }, { key: 'run_status', label: 'run status' }, { key: 'ticket_id', label: 'ticket' }],
 }
 export type RefOpt = { token: string; label: string }
 // refs available to a node = the output fields of every step that can reach it
@@ -63,9 +62,8 @@ export function declaredShape(skills: Skill[], cfgSkills?: string): { lists: str
 /** What one run of this graph will cost, in model calls.
  *
  *  On the desktop plane the model runs on a flat-rate subscription and this is only
- *  interesting; on cloud it is billed per token against the project's own key, and the
- *  seeded review went from ONE call to a panel of seven. A ten-fold cost change that a
- *  user discovers on their invoice is not a change we are allowed to make quietly.
+ *  interesting; on cloud it is billed per token against the project's own key, so the
+ *  canvas says the count before the run does.
  *
  *  Honest about what it cannot know: a repeating step's item count is decided at run time
  *  (how many groups the grouping step returns), so those steps are reported SEPARATELY as
@@ -177,8 +175,7 @@ export function upstreamRefsFor(nodeId: string | undefined, nodes: StageNodeT[],
     if (!anc.has(n.id)) return
     const fields = OUTPUT_FIELDS[n.data.kind] || []
     fields.forEach(f => refs.push({ token: `{{ ${n.id}.${f.key} }}`, label: `${n.data.label} · ${f.label}` }))
-    // What this step's SKILL says it returns — otherwise a shape the product itself seeds
-    // is invisible to anyone building the same graph by hand.
+    // What this step's SKILL says it returns.
     const shape = declaredShape(skills, n.data.cfg?.skills)
     shape.lists.forEach(k => refs.push({ token: `{{ ${n.id}.${k} }}`, label: `${n.data.label} · ${k}` }))
     shape.fields.forEach(k => refs.push({ token: `{{ ${n.id}.${k} }}`, label: `${n.data.label} · ${k}` }))
@@ -187,19 +184,12 @@ export function upstreamRefsFor(nodeId: string | undefined, nodes: StageNodeT[],
       parseList(n.data.cfg.options).forEach(o =>
         refs.push({ token: `{{ ${n.id}.groups_text.${o} }}`, label: `${n.data.label} · ${o} items` }))
     }
-    // failure outputs are only bindable when the coding node routes its ✗ path
-    if (n.data.kind === 'launch_run' && n.data.cfg?.on_failure === 'continue') {
-      refs.push({ token: `{{ ${n.id}.error.kind }}`, label: `${n.data.label} · failure kind` })
-      refs.push({ token: `{{ ${n.id}.error.message }}`, label: `${n.data.label} · failure message` })
-      refs.push({ token: `{{ ${n.id}.error.node }}`, label: `${n.data.label} · failed node` })
-      refs.push({ token: `{{ ${n.id}.error.ticket_id }}`, label: `${n.data.label} · failed ticket` })
-    }
   })
   return refs
 }
 
-// Coerced to numbers: skill ids compare against `Skill.id` (a number), and a row seeded
-// with '["25"]' would never match skill 25 — the chip rendered "Skill #25" with no name.
+// Coerced to numbers: skill ids compare against `Skill.id` (a number), and a row stored
+// as '["25"]' would never match skill 25 — the chip rendered "Skill #25" with no name.
 // Rows already stored as strings are fixed by this read, without a migration.
 /** A cfg list of STRING ids (tools). `parseIds` coerces to Number, which turns every
  *  tool id into NaN and silently returns [] — a step would then look like it had no tools

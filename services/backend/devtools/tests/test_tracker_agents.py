@@ -17,9 +17,7 @@ from integrations.tracker._fakes import jira_server
 from .. import issue_keys, tracker_agents, trackers
 from ..factories import mkproject
 from ..models import (
-    DevToolsTicket,
     IssueFingerprint,
-    IssueLink,
 )
 
 JIRA = tracker_for('jira')
@@ -113,18 +111,14 @@ class CreateIssueNode(Case):
                                               nodes=nodes, edges=edges)  # fmt: skip
         return run_definition(d, owner=self.user, project=self.project, trigger_payload=payload)
 
-    def test_the_node_files_an_issue_and_the_coding_run_carries_its_key(self):
+    def test_the_node_files_an_issue(self):
         run = self.run_graph(
             [{'id': 'start', 'type': 'trigger', 'config': {}},
-             {'id': 'file', 'type': 'create_issue', 'config': {'cfg': {'title': 'Login 500s', 'body': 'trace', 'fingerprint': 'f1'}}},
-             {'id': 'fix', 'type': 'launch_run', 'config': {'cfg': {'objective': 'Fix login', 'issue_key': '{{ file.key }}'}}}],
-            [{'source': 'start', 'target': 'file'}, {'source': 'file', 'target': 'fix'}],
+             {'id': 'file', 'type': 'create_issue', 'config': {'cfg': {'title': 'Login 500s', 'body': 'trace', 'fingerprint': 'f1'}}}],
+            [{'source': 'start', 'target': 'file'}],
         )  # fmt: skip
         out = NodeRun.objects.get(run=run, node_id='file').outputs
         self.assertEqual((out['key'], out['created']), ('UF-77', True))
-        session = DevToolsTicket.objects.get(id=f'WF-{run.id}-1').stream
-        self.assertEqual(session.base_branch, 'fix/UF-77-fix-login')
-        self.assertEqual(issue_keys.key_of(session), 'UF-77')
 
     def test_the_node_files_in_the_detected_tracker_with_nothing_chosen(self):
         self.ws.issue_tracker, self.ws.issue_tracker_scope = '', ''
@@ -150,12 +144,3 @@ class CreateIssueNode(Case):
         self.assertEqual(run.status, WorkflowRun.Status.FAILED)
         self.assertIn('may not create tickets', NodeRun.objects.get(run=run, node_id='file').error)
         self.assertEqual(self.server.calls, [])
-
-    def test_a_slack_thread_that_wrote_no_key_gets_a_new_issue_when_allowed(self):
-        run = self.run_graph(
-            [{'id': 'start', 'type': 'trigger', 'config': {}},
-             {'id': 'fix', 'type': 'launch_run', 'config': {'cfg': {'objective': 'Fix login'}}}],
-            [{'source': 'start', 'target': 'fix'}], payload={'create_issue': True},
-        )  # fmt: skip
-        link = IssueLink.objects.get(session=DevToolsTicket.objects.get(id=f'WF-{run.id}-1').stream)
-        self.assertEqual((link.key, link.created_by_varic), ('UF-77', True))

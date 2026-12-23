@@ -5,7 +5,7 @@ THERE IS NO CHECKOUT ON THIS PLANE — every tool here is served through the pro
 GitHub connector. Split out of run_builder.py; the executors import it back.
 """
 
-from llm_core import budget, vendor_http
+from llm_core import budget, vendor_http, vendor_tools
 from llm_core.sources import Composite
 
 from . import metrics, tool_catalog
@@ -27,9 +27,14 @@ def _reply_text(resp):
 def _finish(resp, usage, model, runtime):
     """The pass is over: write its numbers, hand back its text. `calls` is the step's
     own catalog reads plus every source call the owned runtime made."""
-    sourced = runtime.sources.report()['calls'] if runtime.sources is not None else 0
-    metrics.emit(usage.event(model, calls=runtime.step_calls + sourced))
+    metrics.emit(usage.event(model, calls=_calls(runtime)))
     return _reply_text(resp)
+
+
+def _calls(runtime):
+    """What a pass called BESIDES the model: catalog reads and source calls."""
+    sourced = runtime.sources.report()['calls'] if runtime.sources is not None else 0
+    return runtime.step_calls + sourced
 
 
 # How many tool calls ONE agent step may make. A model that keeps reading files must hit a
@@ -109,15 +114,23 @@ def _tool_loop(client, model, system, content, runtime):
     `runtime` is a `_Runtime`. Its sources are the OWNED client's tools: they ride in
     `tools=` beside the catalog and are executed through `runtime.call` like any other
     tool, and the runtime counts, caps, withdraws and reports its own calls. The Anthropic
-    SDK client is an HTTP client for `messages.create` and nothing more (D2) — no vendor
+    SDK client is an HTTP client for `messages.stream` and nothing more (D2) — no vendor
     dials a source on this step's behalf (`test_no_vendor_mcp_client.py`, R336).
+
+    A STOP ENDS IT between rounds and mid-answer (`vendor_tools.stop_on`).
     """
+    usage = metrics.Usage()
+    with metrics.stoppable(usage, model, lambda: _calls(runtime)):
+        return _rounds(client, model, system, content, runtime, usage)
+
+
+def _rounds(client, model, system, content, runtime, usage):
     messages = [{'role': 'user', 'content': content}]
     sourced = runtime.sources is not None
-    usage = metrics.Usage()
     rounds = MAX_TOOL_CALLS_PER_STEP + 2 + (runtime.sources.call_cap if sourced else 0)
     offered = None
     for _ in range(rounds):
+        vendor_tools.check_stop('anthropic')
         capped = runtime.step_calls >= MAX_TOOL_CALLS_PER_STEP
         # The composite withdraws the catalog at the cap (reporting it once). A capped
         # step with live source tools keeps asking THEM — the sources stay, no

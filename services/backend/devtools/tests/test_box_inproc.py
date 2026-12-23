@@ -38,7 +38,6 @@ from django.test import TestCase, override_settings, tag
 
 from .. import box_code, box_rpc, local_box
 from ..box_transport import inproc
-from ..extension import box_repo
 from ..factories import mkproject
 from ..models import WorkerHost, Workspace
 from . import test_box_rpc as rpc
@@ -213,16 +212,6 @@ class NeverChangesTheFolder(_Laptop):
 
         self.assertEqual(set(executor.OPS) - inproc.READ_OPS, {'sync', 'batch'})
         self.assertLessEqual(inproc.READ_OPS, set(executor.OPS))
-
-    def test_a_build_asking_for_a_checkout_fails_with_a_sentence(self):
-        class Unavailable(Exception):
-            pass
-
-        before = self.state()
-        with self.assertRaises(Unavailable) as caught:
-            box_repo.checkout(self.project, 'main', Unavailable)
-        self.assertIn('never changes it', str(caught.exception))
-        self.assertEqual(self.state(), before)
 
 
 @tag('desktop')

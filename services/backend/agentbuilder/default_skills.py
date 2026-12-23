@@ -4,11 +4,9 @@ Structure) — the bodies the workflow `agent` node offers out of the box.
 Extracted from the seed_skills management command so the API can materialize them
 LAZILY per workspace (ensure_default_skills, called from list_skills) — the command
 was manual-only, so projects created after its last hand-run, and every
-desktop-local project, had no skills at all. Same get-or-create-by-(workspace, name)
-pattern as default_workflows.ensure_default_workflows: an existing row — edited or
-not — is never overwritten on the lazy path; only the command's --refresh updates
-UNEDITED default bodies. Local mirror: services/orchestrator/default_skills.py —
-keep the two in lockstep.
+desktop-local project, had no skills at all. Get-or-create by (workspace, name): an
+existing row — edited or not — is never overwritten on the lazy path; only the command's
+--refresh updates UNEDITED default bodies.
 
 ## v2 bodies (2026-08-17)
 

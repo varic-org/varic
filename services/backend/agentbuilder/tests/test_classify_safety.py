@@ -26,6 +26,7 @@ from ..contracts import NodeContext
 from ..model_access import ModelCall
 from ..run_builder import GateExec, _llm_classify, _match_label, _run_agent, _summarize
 from ..workflow.gate import PauseSignal
+from .model_stream import streamed
 
 _OPTIONS = ['clarify', 'question', 'debug', 'fix', 'build']
 _KEYED = ModelCall(None, 'k')  # a bare API key, no project
@@ -67,7 +68,7 @@ class LlmClassifyBoundaryTests(SimpleTestCase):
         client.messages.create.return_value = SimpleNamespace(
             content=[SimpleNamespace(type='text', text=reply_text)]
         )
-        return client
+        return streamed(client)
 
     def test_untrusted_data_is_fenced_and_system_forbids_obeying_it(self):
         client = self._fake_anthropic('question')
@@ -108,7 +109,7 @@ class RunAgentVisionTests(SimpleTestCase):
         c.messages.create.return_value = SimpleNamespace(
             content=[SimpleNamespace(type='text', text='ok')]
         )
-        return c
+        return streamed(c)
 
     def test_images_become_content_blocks(self):
         c = self._client()

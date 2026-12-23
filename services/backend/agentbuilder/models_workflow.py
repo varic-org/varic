@@ -1,13 +1,7 @@
-"""The workflow-graph tables: the definition, a run of it, each node's record, and the
-coding-run callback that lets a parked run resume.
+"""The workflow-graph tables: the definition, a run of it, and each node's record.
 
-Lifted out of `models.py` unchanged, and the four classes are kept together because
-they are one lifecycle: a WorkflowDefinition fires a WorkflowRun, which leaves a
-NodeRun per node it reaches, and a `launch_run` node parks behind a
-WorkflowRunCallback. `NodeRun` and `WorkflowRunCallback` sat after `Connection`/`Skill`
-in the original file — definition ORDER is not identity for a Django model (every FK
-here is declared by string and resolved lazily), so grouping them by lifecycle costs
-nothing and `makemigrations --check` stays clean.
+The three classes are one lifecycle: a WorkflowDefinition fires a WorkflowRun, which
+leaves a NodeRun per node it reaches.
 
 A LEAF: it imports nothing from its siblings.
 """
@@ -39,13 +33,6 @@ class WorkflowDefinition(TimestampedModel):
     here.
     """
 
-    class Kind(models.TextChoices):
-        # A normal user-built workflow — freely editable and deletable.
-        USER = 'user', 'User'
-        # A system-seeded "default" workflow that ships with the project. Cannot be
-        # deleted; shown in the list today.
-        DEFAULT = 'default', 'Default'
-
     owner = models.ForeignKey(
         'auth.User', on_delete=models.CASCADE, related_name='workflow_definitions'
     )
@@ -60,18 +47,6 @@ class WorkflowDefinition(TimestampedModel):
     # [{"source": "n1", "target": "n2", "branch": "..."}, ...]
     edges = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
-    # 'user' (default) = deletable; 'default' = system-seeded and protected from
-    # deletion. A slug (max_length=40) identifying which seeded workflow this is,
-    # so re-seeding updates in place instead of creating a duplicate. Empty for
-    # user workflows.
-    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.USER)
-    seed_key = models.CharField(max_length=40, blank=True, default='')
-    # Reserved: hide a default workflow from the user's list without deleting it.
-    # Always shown for now (all seeds set hidden=False).
-    hidden = models.BooleanField(default=False)
-    # Set True when a user edits a `default` workflow, so `--resync` skips it and
-    # never clobbers their changes (a fresh materialize sets it False).
-    customized = models.BooleanField(default=False)
     # last time the scheduler fired this workflow's cron trigger (None = never seen).
     # Drives the once-per-window guard in agentbuilder.tasks.tick_workflow_schedules.
     last_scheduled_at = models.DateTimeField(null=True, blank=True)
@@ -79,25 +54,9 @@ class WorkflowDefinition(TimestampedModel):
     class Meta:
         ordering = ['-created_at']
         verbose_name_plural = 'workflow definitions'
-        constraints = [
-            # At most ONE predefined default per (project, seed_key) — makes the
-            # get_or_create in ensure_default_workflows() race-safe on the hot
-            # list/webhook paths. User workflows (kind='user', seed_key='') are
-            # unconstrained.
-            models.UniqueConstraint(
-                fields=['project', 'seed_key'],
-                condition=models.Q(kind='default'),
-                name='uniq_default_workflow_per_project',
-            ),
-        ]
 
     def __str__(self):
         return f'WorkflowDefinition {self.pk} {self.name!r} v{self.version}'
-
-    @property
-    def deletable(self) -> bool:
-        """Default (system-seeded) workflows are protected from deletion."""
-        return self.kind != self.Kind.DEFAULT
 
 
 class WorkflowRun(TimestampedModel):
@@ -199,47 +158,3 @@ class NodeRun(TimestampedModel):
 
     def __str__(self):
         return f'NodeRun {self.pk} [{self.status}] {self.node_id} ({self.node_type})'
-
-
-class WorkflowRunCallback(TimestampedModel):
-    """Correlation record between a coding-runner ticket and a parked WorkflowRun.
-
-    Written by the `launch_run` node right before it raises PauseSignal; consumed by
-    the resume task that devtools.complete_job enqueues when the coding Run flips
-    terminal. The `state` transition is the idempotency lock: the resume task (and the
-    TTL reaper) claim a callback with an atomic pending→fired/expired UPDATE, so a
-    double-fired complete_job (two jobs racing all_terminal, Slack-style retries later)
-    can never resume — or post back to — the same workflow twice.
-    """
-
-    class State(models.TextChoices):
-        PENDING = 'pending', 'Pending'  # workflow parked, coding run in flight
-        FIRED = 'fired', 'Fired'  # resume task claimed it (terminal)
-        EXPIRED = 'expired', 'Expired'  # TTL reaper claimed it (terminal)
-
-    workflow_run = models.ForeignKey(
-        'WorkflowRun', on_delete=models.CASCADE, related_name='run_callbacks'
-    )
-    # The parked launch_run node this callback resumes (NodeRun looked up by node_id).
-    node_id = models.CharField(max_length=100)
-    # The coding ticket whose Run completion fires this callback. CASCADE: deleting the
-    # ticket orphans the wait — the reaper's TTL is the backstop for the parked run.
-    ticket = models.ForeignKey(
-        'devtools.DevToolsTicket', on_delete=models.CASCADE, related_name='workflow_callbacks'
-    )
-    state = models.CharField(max_length=10, choices=State.choices, default=State.PENDING)
-    fired_at = models.DateTimeField(null=True, blank=True)
-
-    # Node-owned delivery override this launch requested (provenance + resume context). The
-    # runner's actual delivery is stamped on the Run at claim; these record what the node
-    # asked for. mode ∈ {'pr','branch'}; base_branch '' = the project's default branch.
-    delivery_mode = models.CharField(max_length=10, default='pr')
-    delivery_base_branch = models.CharField(max_length=200, blank=True, default='')
-
-    class Meta:
-        ordering = ['-created_at']
-        verbose_name_plural = 'workflow run callbacks'
-        indexes = [models.Index(fields=['state', 'ticket'])]
-
-    def __str__(self):
-        return f'WorkflowRunCallback {self.pk} [{self.state}] run={self.workflow_run_id} ticket={self.ticket_id}'

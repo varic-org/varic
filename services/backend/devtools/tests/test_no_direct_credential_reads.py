@@ -57,7 +57,7 @@ _CREDENTIAL_ATTRS = {
 #: invisible. A set cannot silently widen when someone names a new module `*_harness.py`.
 _TEST_FIXTURES = {
     'agentbuilder/cloud_degradation_harness.py',
-    'agentbuilder/comment_fix_harness.py',
+    'agentbuilder/pr_comments_harness.py',
     'devtools/factories.py',
 }
 

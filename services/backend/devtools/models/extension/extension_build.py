@@ -51,30 +51,11 @@ class ExtensionBuild(TimestampedModel):
     # What the 202 told the client. Persisted so "why did my build warn?" is answerable
     # after the fact, and so the version-distribution view (§5.1) has a source.
     warnings = models.JSONField(default=list)
-    # [{route_id, path, entry_ids}] — the work items the resolver will consume. v1 is
-    # always exactly one (plan §7: the engine has no fan-in).
+    # [{route_id, path, entry_ids}] — the pages this build covers and the marks on each.
     routes = models.JSONField(default=list)
-    # THE BRANCH THE RESOLVER ACTUALLY SEARCHED, resolved once by `extension_arc.resolve_step`
-    # and persisted because `extension_pr.compose` composes from PERSISTED STATE ONLY — an
-    # answer arriving three hours later must regenerate the same body. It cannot be derived
-    # afterwards: a workflow step may pin a branch in its own settings, which live nowhere on
-    # this row, and `site.branch` is the branch that was ASKED FOR, which is a different fact
-    # and is often a placeholder the client never chose. Blank means the build never got as
-    # far as resolving, and the body says so rather than naming a branch nobody read.
-    searched_branch = models.CharField(max_length=200, blank=True, default='')
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACCEPTED)
-    # OQ-5: one Build = one STREAM. A stream (RunSession, auto_close=False) is already one
-    # branch with one reused PR, which is exactly the shape plan §8.3 describes — confident
-    # marks open it, later answers amend it. No new concept was invented for this.
-    stream = models.ForeignKey(
-        'RunSession', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
-    )
-    # THE AUDIT SURFACE (memo §3.3): there is no automated verification on the cloud plane,
-    # so this text is the only thing standing between a wrong edit and a merge. Composed
-    # here and persisted, because a body that lives only in whatever the runner happened to
-    # push is a body nobody can re-read after the fact. See extension_pr.py for what it
-    # must always name. Shipped to the runner on the claim (`NextJobOut.audit_body`), which
-    # appends it — sanitized and capped — under its own ticket bullets in the GitHub PR.
+    # THE AUDIT SURFACE: what was asked and what became of each mark, composed by
+    # `extension/pr.py` and persisted so it can be re-read after the fact.
     pr_body = models.TextField(blank=True, default='')
     # Why a build ended without opening anything. Plain language, shown on the poll — a
     # designer whose Build did nothing must never have to ask a developer why.

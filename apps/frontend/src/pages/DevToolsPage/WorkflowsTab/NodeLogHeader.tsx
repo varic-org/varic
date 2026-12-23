@@ -1,5 +1,5 @@
 import { Box, Button, Flex, Text } from '@varic/ui'
-import type { NodeRunRow, WorkflowRunDetail } from '../../../services/workflowService'
+import type { NodeRunRow } from '../../../services/workflowService'
 import { useCanvasPalette, MONO } from './workflowCanvas'
 import { headerNumbers } from './nodeLogRows'
 import { NumberSegments } from './numberSegments'
@@ -10,8 +10,8 @@ const NO_MOTION = { '@media (prefers-reduced-motion: reduce)': { animation: 'non
 /** The dock's title bar: status dot · label · type · the numbers (cached suffix ON — this is
  *  where PR-3 §4 put it) · `following`/`paused` while live · Edit step · collapse · close.
  *  Collapsed, the bar itself is the expand target, as the debug drawer's is. */
-export function NodeLogHeader({ nr, run, label, nodeType, live, following, collapsed, onEdit, onToggle, onClose }: {
-  nr: NodeRunRow | undefined; run: WorkflowRunDetail; label: string; nodeType: string
+export function NodeLogHeader({ nr, label, nodeType, live, following, collapsed, onEdit, onToggle, onClose }: {
+  nr: NodeRunRow | undefined; label: string; nodeType: string
   live: boolean; following: boolean; collapsed: boolean
   onEdit: () => void; onToggle: () => void; onClose: () => void
 }) {
@@ -26,7 +26,7 @@ export function NodeLogHeader({ nr, run, label, nodeType, live, following, colla
       <Text fontSize="13px" fontWeight={600} whiteSpace="nowrap">{label}</Text>
       <Text fontFamily={MONO} fontSize="11px" color={pal.muted} whiteSpace="nowrap">{nodeType}</Text>
       <Text fontFamily={MONO} fontSize="11px" color={pal.text} flex="1" minW="0" whiteSpace="nowrap" overflow="hidden" textOverflow="ellipsis">
-        <NumberSegments segs={headerNumbers(nr, run)} pal={pal} />
+        <NumberSegments segs={headerNumbers(nr)} pal={pal} />
       </Text>
       <Flex align="center" gap="4px" ml="auto" flexShrink={0} onClick={stop}>
         {live && (

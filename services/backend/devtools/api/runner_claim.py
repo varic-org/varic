@@ -25,7 +25,6 @@ from .. import (
     ticket_claimability,
 )
 from ..api import NextJobOut, RunnerTokenAuth
-from ..extension.trace import trace
 from ..issue_key_rule import claimable
 from ..knowledge import project_injected_stamp
 from ..models import DevToolsTicket, Run, RunJob, RunSession
@@ -127,17 +126,6 @@ def next_job(request, caps: str | None = None):
             job.lease_expires_at = now + timedelta(minutes=30)
             job.save(update_fields=['status', 'claimed_at', 'heartbeat_at', 'lease_expires_at'])
             job_ids.append(job.id)
-    ext = [tk.id for tk in tickets if str(tk.id).startswith('EXT-')]
-    if ext:
-        trace(
-            '07',
-            'runner.claimed',
-            build=ext[0][4:],
-            ticket=ext[0],
-            job=job_ids[0],
-            run=run.id,
-            project=request.auth.project_id,
-        )
     return 200, api.NextJobOut(
         job_id=job_ids[0],
         ticket_id=tickets[0].id,
@@ -159,7 +147,6 @@ def next_job(request, caps: str | None = None):
         knowledge_block=knowledge_block,
         # §7: the approved plan for this batch, snapshot-verified. '' in every ordinary case.
         app_env=api._claimed_app_env(request.auth.project),
-        audit_body=api._claimed_audit_body(tickets),
         # FB-5 Phase 3 D5: the project's PR title, rendered HERE. '' ⇒ the runner composes
         # its own, byte-for-byte today's title.
         pr_title=api._claimed_pr_title(request.auth.project, tickets, job_ids),
@@ -323,17 +310,6 @@ def next_job_v2(request, caps: str | None = None):
             job.lease_expires_at = now + timedelta(minutes=30)
             job.save(update_fields=['status', 'claimed_at', 'heartbeat_at', 'lease_expires_at'])
             job_ids.append(job.id)
-    ext = [tk.id for tk in tickets if str(tk.id).startswith('EXT-')]
-    if ext:
-        trace(
-            '07',
-            'runner.claimed',
-            build=ext[0][4:],
-            ticket=ext[0],
-            job=job_ids[0],
-            run=run.id,
-            project=request.auth.project_id,
-        )
     return 200, api.NextJobOut(
         job_id=job_ids[0],
         ticket_id=tickets[0].id,
@@ -358,7 +334,6 @@ def next_job_v2(request, caps: str | None = None):
         knowledge_block=knowledge_block,
         # §7: the approved plan for this batch, snapshot-verified. '' in every ordinary case.
         app_env=api._claimed_app_env(request.auth.project),
-        audit_body=api._claimed_audit_body(tickets),
         # FB-5 Phase 3 D5: the project's PR title, rendered HERE. '' ⇒ the runner composes
         # its own, byte-for-byte today's title.
         pr_title=api._claimed_pr_title(request.auth.project, tickets, job_ids),

@@ -22,7 +22,7 @@ import { NodeLogRow } from './NodeLogRow'
 
 const NO_MOTION = { '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }
 /** Steps whose dock is a sentence, not a log: their story is in the run panel (mock). */
-const NO_TRACE_TYPES = new Set(['trigger', 'gate', 'launch_run', 'await_tickets'])
+const NO_TRACE_TYPES = new Set(['trigger', 'gate'])
 
 const storage = () => { try { return window.localStorage } catch { return undefined } }
 
@@ -177,7 +177,7 @@ function DockShell({ run, nodeId, nodes, edges, projectId, rightInset, collapsed
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerCancel={endResize} onLostPointerCapture={endResize} onKeyDown={onHandleKey} />
       )}
-      <NodeLogHeader nr={nr} run={run} label={label} nodeType={nodeType} live={live} following={follow.following}
+      <NodeLogHeader nr={nr} label={label} nodeType={nodeType} live={live} following={follow.following}
         collapsed={collapsed} onEdit={() => onEditStep(nodeId)} onToggle={onToggle} onClose={onClose} />
       {!collapsed && (
         <Box position="relative" flex="1" minH={0}>

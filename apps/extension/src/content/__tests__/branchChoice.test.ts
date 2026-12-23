@@ -4,7 +4,7 @@ import { chosenIn, normaliseBranch, sitePointer } from '../branchChoice'
 /**
  * THE ONE INVARIANT THIS FEATURE CANNOT GET WRONG.
  *
- * `extension_resolve.branch_for` reads `site.branch` ONLY when `site.branch_source` says a
+ * `extension.pr.branch_for` reads `site.branch` ONLY when `site.branch_source` says a
  * human chose it, and that pairing is the whole contract: a branch sent with
  * `branch_source: 'default'` is a placeholder the backend must ignore, and a branch sent with
  * `user_selected` is an instruction it must obey. Sending the first shape with a real name in
@@ -26,7 +26,7 @@ describe('the site pointer a draft is opened with', () => {
 
   it('carries the choice with the source the backend reads as a human choice', () => {
     // `user_selected` is not a name invented here — it is one of the two members of
-    // `extension_resolve.CHOSEN_BRANCH_SOURCES`. The other is `remembered_per_domain`, which
+    // `extension.pr.CHOSEN_BRANCH_SOURCES`. The other is `remembered_per_domain`, which
     // this extension never sends: the design is per-build, so nothing is remembered.
     expect(sitePointer('https://acme.com', 'release/2.0')).toEqual({
       origin: 'https://acme.com',

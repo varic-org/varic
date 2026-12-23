@@ -15,11 +15,8 @@ type View = { mode: 'list' } | { mode: 'builder'; def?: WorkflowDef; initialView
 //  Builder (React Flow canvas)
 // =============================================================================
 // R10: per-workflow Runs list inside the builder — click a run to reopen its RunPanel.
-function WorkflowRunsView({ projectId, defId, pointer = false, activeRunId, onOpenRun, onDefsRefresh }: {
+function WorkflowRunsView({ projectId, defId, activeRunId, onOpenRun, onDefsRefresh }: {
   projectId: number; defId?: number
-  /** The built-in "Extension builds" workflow — its machine-parks read "Waiting for
-   *  runner" and its empty state doesn't point at a ▶ Run it doesn't have. */
-  pointer?: boolean
   activeRunId?: number | null; onOpenRun: (id: number) => void
   onDefsRefresh: () => void
 }) {
@@ -57,7 +54,7 @@ function WorkflowRunsView({ projectId, defId, pointer = false, activeRunId, onOp
       ) : runs == null ? (
         <Text fontSize="13px" color="fg.muted">Loading…</Text>
       ) : runs.length === 0 ? (
-        <Text fontSize="13px" color="fg.muted">{pointer ? 'No runs yet — builds sent from the extension land here.' : 'No runs yet. Hit ▶ Run to start one.'}</Text>
+        <Text fontSize="13px" color="fg.muted">No runs yet. Hit ▶ Run to start one.</Text>
       ) : (
         <Box border="1px solid" borderColor="border.default" borderRadius="12px" overflow="hidden" bg="bg.surface" style={{ maxWidth: '780px' }}>
           {runs.map((r, i) => (
@@ -65,11 +62,9 @@ function WorkflowRunsView({ projectId, defId, pointer = false, activeRunId, onOp
               borderTop={i ? '1px solid' : undefined} borderColor="border.subtle"
               bg={activeRunId === r.id ? 'bg.hover' : undefined} _hover={{ bg: 'bg.hover' }} onClick={() => onOpenRun(r.id)}>
               <Text fontFamily={MONO} fontSize="13px" color="fg.muted" w="46px" flexShrink={0}>#{r.id}</Text>
-              {/* 150px, not 120: "Waiting to start" (the Pointer's machine-park
-                  label) needs the room — same widening as the listing drawer. */}
               <Flex align="center" gap="7px" w="150px" flexShrink={0}>
                 <Box w="9px" h="9px" borderRadius="50%" style={{ background: pal.runStatusColor[r.status] ?? pal.muted }} />
-                <Text fontSize="13px" fontWeight={700} style={{ color: pal.runStatusColor[r.status] ?? pal.muted }}>{statusLabel(r.status, { pointer })}</Text>
+                <Text fontSize="13px" fontWeight={700} style={{ color: pal.runStatusColor[r.status] ?? pal.muted }}>{statusLabel(r.status)}</Text>
               </Flex>
               <Text fontSize="12px" color="fg.muted" flex="1" minW="0" fontFamily={MONO} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={r.reason || r.error || undefined}>
                 {r.reason ? r.reason.slice(0, 80) : r.error ? r.error.slice(0, 80) : ''}

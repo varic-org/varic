@@ -35,7 +35,9 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         executor.loader.build_graph()
         executor.migrate(target)
         # The table as 0023 leaves it: later migrations add columns the live model carries.
-        self.C = executor.loader.project_state(AFTER).apps.get_model('agentbuilder', 'Connection')
+        state = executor.loader.project_state(AFTER).apps
+        self.C = state.get_model('agentbuilder', 'Connection')
+        self.W = state.get_model('agentbuilder', 'WorkflowDefinition')
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -105,8 +107,6 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         self.assertFalse(self.C.objects.filter(pk__in=[github.pk, docs.pk]).exists())
 
     def test_a_node_naming_a_removed_row_points_at_the_kept_one(self):
-        from ..models import WorkflowDefinition
-
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
         one = mkproject(name='One', owner=self.user)
@@ -114,8 +114,8 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         old = self.row(project=one, age=5)
         new = self.row(project=two, age=1)
         db = self.row(project=one, integration='database', name='prod-db')
-        wf = WorkflowDefinition.objects.create(
-            owner=self.user, project=one, name='wf',
+        wf = self.W.objects.create(
+            owner_id=self.user.pk, project_id=one.pk, name='wf',
             nodes=[
                 {'id': 'a', 'config': {'integration': 'github', 'connection': str(old.pk)}},
                 {'id': 'b', 'config': {'cfg': {'connection': old.pk}}},

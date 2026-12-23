@@ -29,7 +29,12 @@ from . import vendor_complete as _vc
 from .base import RoundResult, VendorRefused  # noqa: F401  (the public face)
 from .registry import PROVIDERS, REGISTRY
 from .resend import resent
-from .sse import StreamStopped, stop_on  # noqa: F401  (the public face: a caller's Stop)
+from .sse import (  # noqa: F401  (the public face: a caller's Stop)
+    StreamStopped,
+    check_stop,
+    stop_event,
+    stop_on,
+)
 from .vendor_http import log_cache
 
 

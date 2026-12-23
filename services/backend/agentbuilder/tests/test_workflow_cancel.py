@@ -3,9 +3,6 @@ between-node check.
 
 Cancelled is TERMINAL + HONEST (R12): it never presents as succeeded, resume
 paths skip it, and a real terminal status is never overwritten (409 instead).
-A run parked on a coding launch is CANCEL-AND-DETACH: its pending callback
-expires so the finishing coding Run cannot resume the workflow; the child Run
-keeps running and may still deliver its PR/branch.
 """
 
 from unittest.mock import patch
@@ -13,12 +10,11 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from devtools.models import DevToolsTicket, Run, RunJob, RunnerToken
+from devtools.models import RunnerToken
 
 from ..fixtures import project_for
-from ..models import NodeRun, WorkflowDefinition, WorkflowRun, WorkflowRunCallback
+from ..models import NodeRun, WorkflowDefinition, WorkflowRun
 from ..run_builder import run_definition
-from ..tasks import resume_workflow_from_run
 from ..workflow.executor import run_workflow
 from ..workflow.gate import PauseSignal
 
@@ -45,7 +41,7 @@ class _Base(TestCase):
         )
 
     def _parked_workflow(self):
-        """trigger -> launch_run -> propose: parks at the launch node with a PENDING callback."""
+        """trigger -> gate -> read: parks at the gate."""
         d = WorkflowDefinition.objects.create(
             owner=self.user,
             project=self.project,
@@ -53,15 +49,15 @@ class _Base(TestCase):
             nodes=[
                 {'id': 'start', 'type': 'trigger', 'config': {}},
                 {
-                    'id': 'launch',
-                    'type': 'launch_run',
-                    'config': {'cfg': {'objective': 'Fix the login bug'}},
+                    'id': 'gate',
+                    'type': 'gate',
+                    'config': {'cfg': {'require_approval': 'true', 'input': 'Ship it?'}},
                 },
-                {'id': 'after', 'type': 'propose', 'config': {}},
+                {'id': 'after', 'type': 'read', 'config': {'cfg': {}}},
             ],
             edges=[
-                {'source': 'start', 'target': 'launch'},
-                {'source': 'launch', 'target': 'after'},
+                {'source': 'start', 'target': 'gate'},
+                {'source': 'gate', 'target': 'after'},
             ],
         )
         wf_run = run_definition(d, owner=self.user, project=self.project)
@@ -104,40 +100,14 @@ class CancelEndpointTests(_Base):
         self.assertEqual(run.status, WorkflowRun.Status.RUNNING)
 
 
-class CancelParkedLaunchTests(_Base):
-    def test_cancel_parked_launch_detaches(self):
+class CancelParkedTests(_Base):
+    def test_cancel_parked_run_skips_the_parked_step(self):
         wf_run = self._parked_workflow()
         resp = self._cancel(wf_run.id)
         self.assertEqual(resp.status_code, 200)
         wf_run.refresh_from_db()
         self.assertEqual(wf_run.status, WorkflowRun.Status.CANCELLED)
-        launch = wf_run.node_runs.get(node_id='launch')
-        self.assertEqual(launch.status, NodeRun.Status.SKIPPED)
-        cb = WorkflowRunCallback.objects.get(workflow_run=wf_run)
-        self.assertEqual(cb.state, WorkflowRunCallback.State.EXPIRED)
-        self.assertIsNotNone(cb.fired_at)
-
-    def test_resume_after_cancel_is_a_noop(self):
-        """The coding run finishing later must not resurrect a stopped workflow."""
-        wf_run = self._parked_workflow()
-        self._cancel(wf_run.id)
-        ticket = DevToolsTicket.objects.get(id=f'WF-{wf_run.id}-1')
-        run = Run.objects.create(
-            owner=self.user,
-            project=self.project,
-            status=Run.Status.DONE,
-            pr_url='https://github.com/o/r/pull/7',
-        )
-        RunJob.objects.create(
-            run=run, ticket=ticket, owner=self.user, project=self.project, status=RunJob.Status.DONE
-        )
-        result = resume_workflow_from_run(run.id)
-        self.assertIn('resumed 0', result)
-        wf_run.refresh_from_db()
-        self.assertEqual(wf_run.status, WorkflowRun.Status.CANCELLED)
-        self.assertFalse(
-            wf_run.node_runs.filter(node_id='after', status=NodeRun.Status.DONE).exists()
-        )
+        self.assertEqual(wf_run.node_runs.get(node_id='gate').status, NodeRun.Status.SKIPPED)
 
     def test_gate_approve_409_on_cancelled_run(self):
         wf_run = self._parked_workflow()
@@ -182,29 +152,14 @@ class CooperativeCancelTests(_Base):
 
 class _CancelThenPark:
     """The dangerous interleave: the cancel endpoint's write lands while this node
-    is executing, THEN the node creates a fresh PENDING callback (as launch_run
-    does) and parks. The park must not resurrect the run, and the fresh callback —
-    which the endpoint could not see — must end EXPIRED."""
-
-    def __init__(self, user, project):
-        self.user = user
-        self.project = project
+    is executing, THEN the node parks. The park must not resurrect the run."""
 
     def run(self, ctx):
         WorkflowRun.objects.filter(
             id=ctx.run.id,
             status__in=WorkflowRun.NON_TERMINAL_STATUSES,
         ).update(status=WorkflowRun.Status.CANCELLED)
-        ticket = DevToolsTicket.objects.create(
-            id='T-race',
-            project=self.project,
-            owner=self.user,
-            status='in_progress',
-            what_to_do='do',
-            acceptance_criteria='ac',
-        )
-        WorkflowRunCallback.objects.create(workflow_run=ctx.run, node_id=ctx.node_id, ticket=ticket)
-        raise PauseSignal([{'summary': 'waiting on coding run'}])
+        raise PauseSignal([{'summary': 'waiting'}])
 
 
 class TerminalRaceTests(_Base):
@@ -214,7 +169,7 @@ class TerminalRaceTests(_Base):
 
     def test_cancel_during_parking_node_does_not_resurrect(self):
         run = run_workflow(
-            node_registry={'x': _CancelThenPark(self.user, self.project)},
+            node_registry={'x': _CancelThenPark()},
             owner=self.user,
             project=self.project,
             nodes=[{'id': 'a', 'type': 'x', 'config': {}}],
@@ -222,8 +177,6 @@ class TerminalRaceTests(_Base):
         )
         self.assertEqual(run.status, WorkflowRun.Status.CANCELLED)
         self.assertEqual(run.node_runs.get(node_id='a').status, NodeRun.Status.SKIPPED)
-        cb = WorkflowRunCallback.objects.get(workflow_run=run)
-        self.assertEqual(cb.state, WorkflowRunCallback.State.EXPIRED)
 
     def test_cancel_in_finalize_gap_is_not_clobbered(self):
         """A cancel landing between the loop's last cooperative check and the

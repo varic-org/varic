@@ -2,7 +2,7 @@
 // stores. Moved verbatim out of the inspector — the label and subtitle every branch
 // composes here are what the card on the canvas then shows.
 
-import { launchRunSub, parsePrRef, TRIGGER_OPTIONS } from './workflowRunInputs'
+import { parsePrRef, TRIGGER_OPTIONS } from './workflowRunInputs'
 import { cronSummary, modelLabel, resolveModelId } from './inspectorMeta'
 import type { InspectorCtx } from './inspectorCtx'
 import { COMPARATORS, needsValue, OPS } from './inspectorOptions'
@@ -10,14 +10,13 @@ import { applySourcesMode } from './sourcesMode'
 
 function applyStep({
   step, onApply, setDirty, isTransform, isCondition, isTrigger, isAgent, isLlm,
-  isLaunchRun, isQuery, isAction, isDest, isRead, isGithubComment, isGithubRead,
+  isQuery, isAction, isDest, isRead, isGithubComment, isGithubRead,
   readIsDiff, actIntg, actCap, dbConns, ghConns, models, name, op, by, desc, limit,
   whereField, whereIs, whereValue, condField, condIs, condValue, trg, freq, time,
   dow, dom, trgInputs, trgPr, skillIds, model, instructions, stepTools, sourcesMode, sourceIds, repeatOver,
-  mergeItem, options, objective, notes, issueKey, issueCfg, isCreateIssue, deliveryMode, deliveryBase, defaultBranch,
-  harnessId, onFailure, connId, query, readOnly, genPrompt, repo, prNum, body,
-  filePath, fileRef, isQueueChanges,
-  ptrBranch,
+  mergeItem, options, issueCfg, isCreateIssue,
+  connId, query, readOnly, genPrompt, repo, prNum, body,
+  filePath, fileRef,
 }: InspectorCtx & Flags) {
     if (isTransform) {
       const cfg: Record<string, string> = { ...step.cfg, op, by, desc: desc ? 'true' : '' }
@@ -32,17 +31,6 @@ function applyStep({
         sub: `${condField || 'value'} ${cmp}${needsValue(condIs) ? ` ${condValue}` : ''}`.trim(),
         cfg: { ...step.cfg, field: condField, is: condIs, value: needsValue(condIs) ? condValue : '' },
       })
-    } else if (isQueueChanges) {
-      // Only NON-EMPTY settings are written. A blank field must leave the key absent, not
-      // present-and-empty: the step treats '' as "use the default", and a stored '' would
-      // read as a deliberate choice to anyone opening the JSON later. `apply_bands` is
-      // ALWAYS dropped: the bands died with the resolver (EVIDENCE_THROUGH_PLAN §2-3), so
-      // Apply on a resolver-era node scrubs the key nothing reads any more.
-      const cfg: Record<string, string> = { ...step.cfg }
-      for (const k of ['branch', 'apply_bands']) delete cfg[k]
-      if (ptrBranch.trim()) cfg.branch = ptrBranch.trim()
-      const where = ptrBranch.trim() || 'designer’s branch'
-      onApply(step.id, { label: name, sub: `Varic · ${where}`, cfg })
     } else if (isTrigger) {
       if (trg === 'cron') { const { label, sub } = cronSummary(freq, time, dow, dom); onApply(step.id, { label, sub, cfg: { trigger: 'cron', freq, time, dow, dom } }) }
       else {
@@ -84,14 +72,11 @@ function applyStep({
     } else if (isLlm) {
       const sub = options.length ? options.join(' / ') : 'one-shot classify'
       // spread the existing cfg first: per-item bindings (`items`, `context`) are
-      // set by templates/seeds, not by this form — Apply must never strip them
+      // not set by this form — Apply must never strip them
       onApply(step.id, { label: name, sub, cfg: { ...step.cfg, kind: 'llm', model, instructions, options: JSON.stringify(options) } })
     } else if (isCreateIssue) {
       const cfg = Object.fromEntries(Object.entries(issueCfg).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]))
       onApply(step.id, { label: name || 'Create ticket', sub: cfg.fingerprint ? 'tracker · by fingerprint' : 'tracker · finding → ticket', cfg })
-    } else if (isLaunchRun) {
-      onApply(step.id, { label: name, sub: launchRunSub(deliveryMode, deliveryBase, defaultBranch),
-        cfg: { objective, notes, ...(issueKey.trim() ? { issue_key: issueKey.trim() } : {}), delivery: JSON.stringify({ mode: deliveryMode, base_branch: deliveryBase }), harness: harnessId, on_failure: onFailure } })
     } else if (isQuery) {
       const conn = dbConns.find(c => String(c.id) === connId)
       const sub = conn ? `${conn.name}${readOnly ? ' · read-only' : ''}` : 'Database · pick a connection'
@@ -126,7 +111,7 @@ function applyStep({
 }
 
 /** The per-type booleans the inspector derives once and this reads back. They are
-    not on InspectorCtx because only apply() branches on all ten at once. */
+    not on InspectorCtx because only apply() branches on all of them at once. */
 interface Flags {
   isTrigger: boolean
   isAgent: boolean
@@ -135,11 +120,9 @@ interface Flags {
   isAction: boolean
   isRead: boolean
   isDest: boolean
-  isLaunchRun: boolean
   isCreateIssue: boolean
   isTransform: boolean
   isCondition: boolean
-  isQueueChanges: boolean
 }
 
 export { applyStep }

@@ -10,20 +10,15 @@ import type { BuildMarkStatus } from '../types/messages'
  * pure and live here — not in the renderer — for the same reason sessions.ts is pure: the
  * panel has no test DOM, so anything that decides what a designer is told has to be
  * checkable without one.
- *
- * HISTORICAL OUTCOMES ARE STILL OUTCOMES. Old builds hold resolver-era decisions
- * (`applied`, `applied_flagged`, `asked`, `skipped`); a list that rendered them as
- * question marks would tell a designer their finished build broke. They map onto the new
- * vocabulary instead: applied is placed, skipped is could-not-place with its reason.
  */
 
-/** How a row is DRAWN — the four looks, not the eight outcome strings. */
+/** How a row is DRAWN — the four looks, not the outcome strings. */
 export type MarkLook =
   /** A commit carries it: green check. */
   | 'placed'
   /** Still being worked on: neutral pulsing dot. */
   | 'pending'
-  /** Settled without a change and without alarm (a question, an unknown word): static dot. */
+  /** Settled without a change and without alarm (an unknown word): static dot. */
   | 'neutral'
   /** Worth the designer's eyes: amber warning. */
   | 'attention'
@@ -31,17 +26,13 @@ export type MarkLook =
 export function markLook(outcome: string): MarkLook {
   switch (outcome) {
     case 'placed':
-    case 'applied':
-    case 'applied_flagged':
       return 'placed'
     case 'pending':
       return 'pending'
     case 'could_not_place':
     case 'no_outcome':
-    case 'skipped':
       return 'attention'
-    // `asked` (historical) and any outcome this build of the extension does not know:
-    // neutral. An unknown word makes no claim — amber would be a false alarm, green a
+    // Any outcome this build of the extension does not know: neutral. An unknown word makes no claim — amber would be a false alarm, green a
     // false promise — and the reason line still says whatever the server said.
     default:
       return 'neutral'

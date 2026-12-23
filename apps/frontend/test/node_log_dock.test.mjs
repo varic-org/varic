@@ -224,12 +224,13 @@ describe('NodeLogEmpty', () => {
     // no row at all is the same thing: the engine has not reached it
     assert.equal(E(undefined, [], ['Investigate']), "Hasn't started — waiting on Investigate.")
   })
-  test('skipped, trigger, gate, launch', () => {
+  test('skipped, trigger, gate', () => {
     assert.equal(E(row({ status: 'skipped' })), 'Skipped — never ran. No step upstream reached it.')
     assert.equal(
       E(row({ status: 'skipped', outputs: { not_reached: "`check` selected 'no', so the edge labelled 'yes' was not followed" } })),
       "Skipped — never ran. `check` selected 'no', so the edge labelled 'yes' was not followed",
     )
+    assert.equal(E(row({ status: 'skipped', outputs: { stopped: true } })), 'Stopped while it was running. It did not finish.')
     assert.equal(E(row({ node_type: 'trigger', metrics: null })), 'A trigger records the payload it received, in the run panel.')
     assert.equal(E(row({ node_type: 'gate', metrics: null })), 'A gate records one thing: who decided, and when.')
     assert.equal(E(row({ node_type: 'gate', metrics: null, status: 'awaiting_approval' })), 'Waiting for a decision — approve or reject it in the run panel.')
@@ -237,25 +238,6 @@ describe('NodeLogEmpty', () => {
       E(row({ node_type: 'gate', metrics: null, outputs: { proposals: [{}, {}, {}], results: [{ decision: 'approved' }, { decision: 'approved' }, { decision: 'rejected' }], posted_as: 'Varic' } })),
       'A gate records one thing: who decided, and when. Decided as Varic — 2 approved, 1 rejected.',
     )
-    assert.equal(
-      E(row({ node_type: 'launch_run', metrics: null, outputs: { ticket_id: 'WF-31-1' } })),
-      "This step launched a coding run. Its own log lives on ticket WF-31-1 — the number in the header is the ticket's, linked and not summed.",
-    )
-  })
-  test('a PARKED launch names the real ticket — the id is on the proposal until the run resumes', () => {
-    // While the coding run is going, outputs is {proposals: [...]}: the id the sentence
-    // needs is `proposals[0].params.ticket_id`. Reading `outputs.ticket_id` there said
-    // "lives on ticket —" for the whole time anybody was watching.
-    assert.equal(
-      E(row({ node_type: 'launch_run', metrics: null, status: 'awaiting_approval', outputs: { proposals: [{ params: { ticket_id: 'WF-31-1' } }] } })),
-      "This step launched a coding run. Its own log lives on ticket WF-31-1 — the number in the header is the ticket's, linked and not summed.",
-    )
-  })
-  test('a launch with no id yet, or a half-built proposal, says "—" and never throws', () => {
-    const dash = "This step launched a coding run. Its own log lives on ticket — — the number in the header is the ticket's, linked and not summed."
-    for (const outputs of [{}, { proposals: [] }, { proposals: [{}] }, { proposals: [null] }, { proposals: 'nope' }]) {
-      assert.equal(E(row({ node_type: 'launch_run', metrics: null, outputs })), dash, JSON.stringify(outputs))
-    }
   })
   test('a finished step with nothing in its trace: no model, or no trace', () => {
     assert.equal(E(row({ node_type: 'action', metrics: null })), 'This step calls no model. What it posted is in the run panel.')
@@ -277,23 +259,14 @@ describe('NodeLogEmpty', () => {
 
 // ─── the header's numbers ──────────────────────────────────────────────────────
 describe('NodeLogHeader', () => {
-  const run = { node_runs: [], coding: [{ ticket_id: 'WF-31-1', key: 'WF-31-1', cost_usd: 1.24, pr_url: 'https://github.com/o/checkout-sim/pull/2' }] }
   test('a model step: the row numbers without the type word, cached suffix on', () => {
-    assert.equal(text(R.headerNumbers(row(), run)), '1m 02s · 1 pass · 9 calls · 13.5k tok (11.9k cached) · est. $0.184')
+    assert.equal(text(R.headerNumbers(row())), '1m 02s · 1 pass · 9 calls · 13.5k tok (11.9k cached) · est. $0.184')
   })
-  test('pending / skipped / launch', () => {
-    assert.equal(text(R.headerNumbers(row({ status: 'pending', latency_ms: null, metrics: undefined }), run)), 'not started')
-    assert.equal(text(R.headerNumbers(undefined, run)), 'not started')
-    assert.equal(text(R.headerNumbers(row({ status: 'skipped', latency_ms: null, metrics: undefined }), run)), 'skipped — not reached')
-    assert.equal(
-      text(R.headerNumbers(row({ node_type: 'launch_run', latency_ms: 1200, metrics: null, outputs: { ticket_id: 'WF-31-1' } }), run)),
-      '1.2s · ticket WF-31-1 · est. $1.24 · PR checkout-sim#2 ↗',
-    )
-    // parked: the id is on the proposal, and the header line must not go missing
-    assert.equal(
-      text(R.headerNumbers(row({ node_type: 'launch_run', status: 'awaiting_approval', latency_ms: 1200, metrics: null, outputs: { proposals: [{ params: { ticket_id: 'WF-31-1' } }] } }), run)),
-      '1.2s · ticket WF-31-1 · est. $1.24 · PR checkout-sim#2 ↗',
-    )
+  test('pending / skipped', () => {
+    assert.equal(text(R.headerNumbers(row({ status: 'pending', latency_ms: null, metrics: undefined }))), 'not started')
+    assert.equal(text(R.headerNumbers(undefined)), 'not started')
+    assert.equal(text(R.headerNumbers(row({ status: 'skipped', latency_ms: null, metrics: undefined }))), 'skipped — not reached')
+    assert.equal(text(R.headerNumbers(row({ status: 'skipped', latency_ms: null, metrics: undefined, outputs: { stopped: true } }))), 'stopped')
   })
 })
 

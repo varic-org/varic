@@ -42,6 +42,7 @@ import workflow_parity_cases as parity  # noqa: E402
 
 from agentbuilder import run_builder  # noqa: E402
 from agentbuilder.models import Skill  # noqa: E402
+from agentbuilder.tests.model_stream import Stream  # noqa: E402
 from agentbuilder.workflow import run_workflow  # noqa: E402
 from devtools.models import Project  # noqa: E402
 
@@ -55,19 +56,19 @@ def _canned_review(*_args, **_kwargs):
 class _ScriptedClient:
     """The case's script, installed where the Anthropic SDK client sits
     (`vendor_http.anthropic_client` → `anthropic.Anthropic`) — BELOW `llm._run_agent`'s
-    metrics seam, so the real `_run_agent` runs and `metrics.record` reads the usage off
+    metrics seam, so the real `_run_agent` runs and `metrics.one_pass` reads the usage off
     the response it gets.
 
     This runner used to patch `run_builder._run_agent` itself. That faked the seam away:
     no cloud pass could ever write a metrics event under the harness, so the metrics
     parity cases were red here by construction while `test_node_metrics` (which fakes
-    at THIS level) was green. `messages.create` is the whole surface the loop uses."""
+    at THIS level) was green. `messages.stream` is the whole surface the loop uses."""
 
     def __init__(self, replies):
         self._next = parity.scripted_model(replies)
         self.messages = self
 
-    def create(self, **_kwargs):
+    def stream(self, **_kwargs):
         reply = self._next()
         usage = reply.usage and types.SimpleNamespace(
             # Anthropic's `input_tokens` EXCLUDES the two cache counts — PR-1 §9.
@@ -76,10 +77,12 @@ class _ScriptedClient:
             cache_read_input_tokens=reply.usage.cache_read,
             cache_creation_input_tokens=0,
         )
-        return types.SimpleNamespace(
-            content=[types.SimpleNamespace(type='text', text=reply.text)],
-            stop_reason='end_turn',
-            usage=usage,
+        return Stream(
+            types.SimpleNamespace(
+                content=[types.SimpleNamespace(type='text', text=reply.text)],
+                stop_reason='end_turn',
+                usage=usage,
+            )
         )
 
 

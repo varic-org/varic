@@ -27,17 +27,13 @@ import type { Flags } from './inspectorApply'
 import type { ConnectionsStatus } from './sourcesMode'
 import { triggerForm } from './formsTrigger'
 import { agentForm, llmForm } from './formsAgent'
-import { createIssueForm, launchRunForm } from './formsCoding'
+import { createIssueForm } from './formsCoding'
 import {
   actionForm, conditionForm, destForm, plainForm, queryForm, readForm, transformForm,
 } from './formsData'
-import { queueForm } from './formsPointer'
 
-function Inspector({ step, problems, skills, connections, connectionsStatus, projectRepo, projectId, refs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders, isLocal, connect, agentPrefill, readOnly = false, onManageSkills, onClose, onApply, onDelete }: {
+function Inspector({ step, problems, skills, connections, connectionsStatus, projectRepo, projectId, refs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders, isLocal, connect, agentPrefill, onManageSkills, onClose, onApply, onDelete }: {
   step: NodeStep | null
-  /** View-only (the built-in Pointer): the form renders inside a disabled fieldset so
-   *  every input is inert, and the Apply/Delete footer is ABSENT. */
-  readOnly?: boolean
   skills: Skill[]
   /** LIST fields the immediate predecessors hand on — what "once per …" can iterate. */
   repeatTargets: RefOpt[]
@@ -80,7 +76,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const sec = secProps(pal)
   const flabel = (t: string) => fieldLabel(pal, t)
   const lref = (t: string, refs: RefOpt[], onPick: (token: string) => void) => labelWithRef(pal, t, refs, onPick)
-  const f = useInspectorForm(step, projectId, agentPrefill)
+  const f = useInspectorForm(step, agentPrefill)
   const gh = useCodeHost('github', undefined, !!step && parseActionMeta(step)[0] === 'github')
   const {
     connId, dirty, editDraft, editIdx, genPrompt, optDraft, options, setDirty,
@@ -96,18 +92,9 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const isAction = step.type === 'action'
   const isRead = step.type === 'read'
   const isDest = step.type === 'dest'
-  const isLaunchRun = step.type === 'launch_run'
   const isCreateIssue = step.type === 'create_issue'
   const isTransform = step.type === 'transform'
   const isCondition = step.type === 'condition'
-  // `resolve_marks` has no branch here any more (EVIDENCE_THROUGH_PLAN §2-3): the node is
-  // retired exactly as `ask_questions` was — a saved graph's node falls through to the
-  // generic form, whose typeNote says the step is retired and does nothing.
-  //
-  // Queue used to own the band setting; the bands died with the resolver (same change).
-  // What Queue still reads off its node is `branch` — the delivery-branch override that
-  // lived on the resolve node — so it keeps a small form of its own.
-  const isQueueChanges = step.type === 'queue_changes'
   const dbConns = connections.filter(c => c.integration === 'database')
   const ghConns = connections.filter(c => c.integration === 'github')
   const [actIntg, actCap] = parseActionMeta(step)
@@ -116,18 +103,15 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const readIsDiff = actCap === 'pr.diff'
   // Executes at run time, but has no dedicated form below — it falls through to the
   // generic branch, which must NOT then claim the step will be skipped. Mirrors the
-  // run engine: ActionExec (github post_comment/post_review/land_fix/reply_comment)
+  // run engine: ActionExec (github post_comment/post_review/reply_comment)
   // and ReadExec (github pr.diff/pr.comments/repo).
   const runsWithoutForm =
-    (isAction && actIntg === 'github' && ['post_review', 'land_fix', 'reply_comment'].includes(actCap))
+    (isAction && actIntg === 'github' && ['post_review', 'reply_comment'].includes(actCap))
     || (isRead && actIntg === 'github' && actCap === 'pr.comments')
-  const title = step.type === 'loop' ? '⟲ For-each loop' : step.type === 'branch' ? `◇ ${step.label || 'Branch'}` : `${step.ic || '•'} ${step.label}`
+  const title = step.type === 'loop' ? '⟲ For-each loop' : `${step.ic || '•'} ${step.label}`
   const dirtify = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setDirty(true) }
   // Which runtimes can actually execute this project's agent node — the server's answer
-  // (GET /harnesses/ `agent_runtimes`, read off the gate a save runs). It used to be a
-  // ternary of dialect names written out here, and it had already gone stale: workflow_models
-  // runs Gemini now, so a Google project's SEEDED Gemini model was drawn disabled by the very
-  // form that seeded it.
+  // (GET /harnesses/ `agent_runtimes`, read off the gate a save runs).
   const agentRunnableRuntimes = workflowAgentRuntimes(agentRuntimes)
   // "Use only these" with nothing ticked is not a saveable state: the engine would offer
   // nothing and the node would say so only in the JSON.
@@ -159,8 +143,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   // One bag for the four form modules and applyStep. Built AFTER the early return, so
   // `step` is non-null for every one of them and no branch has to re-check it.
   const flags: Flags = {
-    isTrigger, isAgent, isLlm, isQuery, isAction, isRead, isDest, isLaunchRun,
-    isQueueChanges, isCreateIssue,
+    isTrigger, isAgent, isLlm, isQuery, isAction, isRead, isDest, isCreateIssue,
     isTransform, isCondition,
   }
   const c: InspectorCtx = {
@@ -198,21 +181,13 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
             ))}
           </Box>
         ) : null}
-        {/* View-only: a native disabled fieldset makes every form control inert in one
-            place — no per-form readOnly threading, and no control left half-armed. */}
-        {/* `disabled` through a spread: Box's props are typed as a div's, but the DOM
-            attribute is what does the disabling and Chakra forwards it untouched. */}
-        <Box as="fieldset" {...({ disabled: readOnly || undefined } as object)} border="none" p="0" m="0" minW="0">
-          {isQueueChanges ? (
-            queueForm(c)
-          ) : isTrigger ? (
+        <Box>
+          {isTrigger ? (
             triggerForm(c)
           ) : isAgent ? (
             agentForm(c)
           ) : isLlm ? (
             llmForm(c)
-          ) : isLaunchRun ? (
-            launchRunForm(c)
           ) : isCreateIssue ? (
             createIssueForm(c)
           ) : isQuery ? (
@@ -230,25 +205,19 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
           ) : (
             plainForm(c)
           )}
-          {/* Inside the fieldset, as siblings of the form's sections: `sec`'s last-of-type
-              rule only lands on the true last block when every block shares one parent. */}
+          {/* Siblings of the form's sections: `sec`'s last-of-type rule only lands on the
+              true last block when every block shares one parent. */}
           {isTrigger && <Box {...sec}>{help('The trigger picks which connector fires this workflow.', '0')}</Box>}
-          {readOnly && <Box {...sec}>{note('Built-in — this workflow ships with Varic and can’t be edited.')}</Box>}
         </Box>
 
-        {/* View-only: Apply/Delete are ABSENT, not disabled — there is nothing to excuse. */}
         {/* Apply sticks to the panel's bottom edge (builderView's 328px box is the scroll
             container) until the form ends, then settles in flow with Delete beneath it. */}
-        {!readOnly && (
-          <>
-            <Box position="sticky" bottom="0" zIndex={1} px="18px" py="12px" bg={pal.surface} borderTop={`1px solid ${pal.border}`}>
-              <Button variant="solid" w="100%" py="9px" h="auto" fontSize="13px" disabled={!dirty || sourcesInvalid} onClick={apply}>{dirty ? 'Apply changes' : 'Applied'}</Button>
-            </Box>
-            <Box px="18px" py="16px">
-              <Button variant="outline" w="100%" py="9px" h="auto" fontSize="13px" color={pal.dangerText} borderColor={pal.dangerBorder} onClick={() => onDelete(step.id)}>Delete this step</Button>
-            </Box>
-          </>
-        )}
+        <Box position="sticky" bottom="0" zIndex={1} px="18px" py="12px" bg={pal.surface} borderTop={`1px solid ${pal.border}`}>
+          <Button variant="solid" w="100%" py="9px" h="auto" fontSize="13px" disabled={!dirty || sourcesInvalid} onClick={apply}>{dirty ? 'Apply changes' : 'Applied'}</Button>
+        </Box>
+        <Box px="18px" py="16px">
+          <Button variant="outline" w="100%" py="9px" h="auto" fontSize="13px" color={pal.dangerText} borderColor={pal.dangerBorder} onClick={() => onDelete(step.id)}>Delete this step</Button>
+        </Box>
       </Box>
     </Box>
   )

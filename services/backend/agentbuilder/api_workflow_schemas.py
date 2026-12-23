@@ -3,7 +3,7 @@
 Lifted verbatim out of `api_workflow.py` (2026-08-22 file-size paydown) into a
 LEAF that imports nothing from this package, so the route modules sharing it
 cannot cycle. These are the one part of the family NOT read through the
-`aw` view: a Schema is named in a DECORATOR (`response=list[TemplateRow]`) and in
+`aw` view: a Schema is named in a DECORATOR (`response=list[SkillRow]`) and in
 parameter ANNOTATIONS, both evaluated at import time, so a view-routed read would
 edit a decorator and ask a half-built parent for a class it has not bound yet.
 
@@ -30,16 +30,6 @@ class RunDefinitionIn(Schema):
     node that consumes it, not here."""
 
     trigger_payload: dict = {}
-
-
-class TemplateRow(Schema):
-    """A pre-wired seed graph the builder lands on (never a blank canvas)."""
-
-    key: str
-    name: str
-    description: str
-    nodes: list[dict]
-    edges: list[dict]
 
 
 class SkillIn(Schema):

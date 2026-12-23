@@ -3,10 +3,10 @@
  *  NodeLogRow.tsx / NodeLogHeader.tsx renders the result generically, so the strings the
  *  dock shows are the strings this file is tested on.
  */
-import type { NodeMetrics, NodeRunRow, TraceEvent, WorkflowRunDetail } from '../../../services/workflowTypes'
+import type { NodeMetrics, NodeRunRow, TraceEvent } from '../../../services/workflowTypes'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import { notReachedLines, type ReasonLine } from './sourceReasons'
-import { fmtCost, rowNumbers, ticketIdOf, ticketLine, tokensLabel, type NumberSegment } from './nodeLogFormat'
+import { fmtCost, rowNumbers, tokensLabel, type NumberSegment } from './nodeLogFormat'
 
 export type LogTone = 'danger' | 'warning' | 'strong'
 /** `[+62.0s | kind | message | end]` — the four columns of one row. */
@@ -141,10 +141,15 @@ const notReached = (nr: Pick<NodeRunRow, 'outputs'>): string | null => {
   return typeof why === 'string' && why ? why : null
 }
 
+/** A step the run's Stop found running (`outputs.stopped`): it began, and was not let finish. */
+const stoppedMidStep = (nr: Pick<NodeRunRow, 'outputs'>): boolean =>
+  (nr.outputs as { stopped?: unknown } | undefined)?.stopped === true
+
 /** Why the dock has no rows — null when it should show rows (or, live, wait for them). A
  *  step the engine has not reached has no row at all, which reads the same as `pending`. */
 export function emptyState(nr: Row | undefined, events: TraceEvent[], waits: string[]): string | null {
   if (!nr || nr.status === 'pending') return waits.length ? `Hasn't started — waiting on ${waits.join(', ')}.` : "Hasn't started."
+  if (nr.status === 'skipped' && stoppedMidStep(nr)) return 'Stopped while it was running. It did not finish.'
   if (nr.status === 'skipped') return `Skipped — never ran. ${notReached(nr) ?? 'No step upstream reached it.'}`
   if (nr.node_type === 'trigger') return 'A trigger records the payload it received, in the run panel.'
   if (nr.node_type === 'gate') {
@@ -159,22 +164,18 @@ export function emptyState(nr: Row | undefined, events: TraceEvent[], waits: str
     if (out?.posted_as_note) s += ` ${out.posted_as_note}`
     return s
   }
-  if (nr.node_type === 'launch_run') {
-    const id = ticketIdOf(nr)
-    return `This step launched a coding run. Its own log lives on ticket ${id ?? '—'} — the number in the header is the ticket's, linked and not summed.`
-  }
   if (events.length > 0 || nr.status === 'running') return null
   if (nr.metrics === null) return 'This step calls no model. What it posted is in the run panel.'
   return 'No trace — recorded for runs after this shipped.'
 }
 
 /** The header's numbers: the row line without its type word (the header prints the type on
- *  its own), the cached suffix ON, plus the launch step's ticket line. */
+ *  its own), the cached suffix ON. */
 export function headerNumbers(
   nr: Pick<NodeRunRow, 'node_type' | 'status' | 'latency_ms' | 'metrics' | 'outputs'> | undefined,
-  run: Pick<WorkflowRunDetail, 'node_runs' | 'coding'>,
 ): NumberSegment[] {
   if (!nr || nr.status === 'pending') return [{ text: 'not started' }]
+  if (nr.status === 'skipped' && stoppedMidStep(nr)) return [{ text: 'stopped' }]
   if (nr.status === 'skipped') return [{ text: 'skipped — not reached' }]
-  return [...rowNumbers(nr, { withCached: true }).slice(1), ...(ticketLine(nr, run) ?? [])]
+  return rowNumbers(nr, { withCached: true }).slice(1)
 }

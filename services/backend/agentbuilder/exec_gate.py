@@ -7,8 +7,6 @@ import time and leave those patches invisible.
 
 import json
 
-from devtools import connection_scope
-
 from .agent_tools import (
     _TOOL_FILE_LIMIT,  # noqa: F401  (re-exported: read by the suite)
     MAX_TOOL_CALLS_PER_STEP,  # noqa: F401  (re-exported: read by the suite)
@@ -42,12 +40,6 @@ class GateExec:
 
     def run(self, ctx):
         inp = ctx.config.get('input')
-        # Fix gate: downstream of a launch_run whose upstream fetched PR comments —
-        # park with ONE proposal showing the REAL fix diff (PR-head...staging).
-        if isinstance(inp, dict) and 'ticket_id' in inp and 'run_status' in inp:
-            proposal = self._fix_diff_proposal(ctx, inp)
-            if proposal:
-                raise rb.PauseSignal([proposal])
         # Reply gate: downstream of a per-item classify — one approvable proposal per
         # 'invalid' comment, each carrying the proposed reply (the classifier's per-item
         # reason). Approval posts nothing here; the downstream reply node posts the
@@ -110,9 +102,8 @@ class GateExec:
         )
         if not items:
             if require:
-                # A gate marked require_approval MUST fail CLOSED: it is the human-in-
-                # the-loop before a paid coding run, so empty/thin upstream can never
-                # mean "proceed unapproved". Park with a best-effort summary instead.
+                # A gate marked require_approval MUST fail CLOSED: empty/thin upstream can
+                # never mean "proceed unapproved". Park with a best-effort summary instead.
                 summary = rb._summarize(inp, 200) if inp not in (None, '') else 'Approve this run?'
                 raise rb.PauseSignal([_checkpoint_proposal(summary or 'Approve this run?')])
             return {'proposals': []}
@@ -122,117 +113,3 @@ class GateExec:
                 for p in items[:25]
             ]
         )
-
-    def _staging_branch(self, inp):
-        """The branch the coding run pushed to — READ, never rebuilt from the ticket id.
-
-        The launch node publishes it (`exec_launch._outcome`, off `ticket.runner_branch`);
-        when it couldn't — a run that failed, or never pushed — the same column is the only
-        answer, and an absent one is FATAL. Recomputing `codeagent/<id>` here used to paper
-        over that: the fabricated ref compares clean, so the gate rendered a "no changes"
-        card and a human approved a fix nobody could see. Branch names are about to become
-        the project's to choose, which makes every such guess a wrong one."""
-        staging = (inp.get('branch') or '').strip()
-        if staging and staging != 'failure':
-            return staging
-        from devtools.models import DevToolsTicket
-
-        tid = str(inp.get('ticket_id') or '')
-        stored = (
-            DevToolsTicket.objects.filter(id=tid, project=self.project)
-            .values_list('runner_branch', flat=True)
-            .first()
-            or ''
-        )
-        stored = stored.strip()
-        if not stored:
-            raise rb.NodeFailure(
-                f'fix gate has no branch to compare: ticket {tid or "?"} never recorded one '
-                '(the coding run failed or pushed nothing). Showing a diff against a guessed '
-                'branch name would render an empty change set as success.',
-                kind='infra',
-            )
-        return stored
-
-    def _fix_diff_proposal(self, ctx, inp):
-        """One human-gate proposal showing the REAL fix diff (PR-head...staging
-        compare) — approval is consent on the actual change, not a description of
-        it. Payload capped honestly (per-file patches + file/commit counts, with a
-        `truncated` flag). Returns None when this isn't a comment-fix flow."""
-        fetch = None
-        for nr in ctx.run.node_runs.all():
-            for out in rb._as_dicts(nr.outputs or {}):
-                if (
-                    isinstance(out.get('comments'), list)
-                    and out.get('head_branch')
-                    and out.get('pr_number')
-                ):
-                    fetch = out
-                    break
-            if fetch:
-                break
-        if not fetch:
-            return None
-        repo, pr_number, head_branch = fetch['repo'], fetch['pr_number'], fetch['head_branch']
-        staging = self._staging_branch(inp)
-        conn = connection_scope.first(self.project, 'github')
-        if conn is None:
-            raise ValueError('fix gate needs a GitHub connection to show the real diff')
-        cmp = self.github(str(conn.id)).client.compare(repo, head_branch, staging)
-        raw_files = cmp.get('files') or []
-        raw_commits = cmp.get('commits') or []
-        files = [
-            {
-                'filename': f.get('filename'),
-                'additions': f.get('additions', 0),
-                'deletions': f.get('deletions', 0),
-                'patch': (f.get('patch') or '')[: rb._PATCH_CAP],
-                'patch_truncated': len(f.get('patch') or '') > rb._PATCH_CAP,
-            }
-            for f in raw_files[: rb._FILE_CAP]
-        ]
-        commits = [
-            {
-                'sha': (c.get('sha') or '')[:10],
-                'message': ((c.get('commit') or {}).get('message') or '').split('\n')[0],
-            }
-            for c in raw_commits[: rb._FILE_CAP]
-        ]
-        additions = sum(f['additions'] for f in files)
-        deletions = sum(f['deletions'] for f in files)
-        truncated = (
-            any(f['patch_truncated'] for f in files)
-            or len(raw_files) > rb._FILE_CAP
-            or len(raw_commits) > rb._FILE_CAP
-        )
-        # With a per-item classify upstream the fix addresses only the non-invalid
-        # groups — show those (label-tagged, in option order: critical → major →
-        # minor in the fix template) instead of everything fetched.
-        card_comments = fetch['comments']
-        classified = rb._classified_output(ctx.run)
-        if classified is not None:
-            card_comments = rb._addressed_items(classified)
-        return {
-            'integration': 'github',
-            'capability': 'land_fix',
-            'kind': 'fix_diff',
-            'blast_radius': 'destructive',
-            'summary': f'Land fix onto {head_branch} — {len(files)} file(s), +{additions}/-{deletions}',
-            'params': {
-                'repo': repo,
-                'pr_number': pr_number,
-                'head_branch': head_branch,
-                'staging_branch': staging,
-            },
-            'target': {'repo': repo, 'pr_number': pr_number, 'head_branch': head_branch},
-            'staging_branch': staging,
-            'compare': {
-                'files': files,
-                'commits': commits,
-                'additions': additions,
-                'deletions': deletions,
-                'truncated': truncated,
-            },
-            'comments': card_comments,
-            'comments_truncated': bool(fetch.get('comments_truncated')),
-        }

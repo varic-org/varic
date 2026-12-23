@@ -1,5 +1,5 @@
 """The builder node executors that carry no connector of their own: the trigger,
-the two database nodes, the not-executable-yet passthrough, and the gate's no-op
+the two database nodes, the structural passthrough, and the gate's no-op
 approval handler.
 
 Lifted verbatim out of `run_builder.py` (2026-08-22 file-size paydown), the same
@@ -49,19 +49,12 @@ class DestExec(db_nodes.DestExec):
         super().__init__(conns, _infra)  # conns: (connection_id) -> LiveDatabaseBackend
 
 
-# fix_diff proposal payload caps — the gate must stay renderable, not exhaustive.
-_PATCH_CAP = 3000
-_FILE_CAP = 50
-
-
 class PassthroughExec:
-    """Node types not executable yet (branch, propose presets):
-    emit a note and pass the input forward so a mixed workflow still completes."""
+    """A structural node (`loop_end`): passes its input forward."""
 
     spec = NodeSpec(type='noop')
 
     def run(self, ctx):
-        ctx.emit({'kind': 'skipped', 'reason': 'not executable yet'})
         inp = ctx.config.get('input')
         return inp if isinstance(inp, dict) else {'value': inp}
 

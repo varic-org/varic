@@ -123,8 +123,7 @@ export function enforceOutcomeOrder(nodes: StageNodeT[], edges: Edge[]): StageNo
     const children = outs
       .map(o => edges.find(e => e.source === n.id && edgeBranch(e) === o)?.target)
       .map(t => (t ? byId.get(t) : undefined))
-      // several outcomes can converge on ONE node (the fix template's three
-      // severity lanes) — reorder each distinct child once, not per edge
+      // several outcomes can converge on ONE node — reorder each distinct child once, not per edge
       .filter((c): c is StageNodeT => !!c && !seen.has(c.id) && (seen.add(c.id), true))
     if (children.length < 2) return
     // reassign the children's vertical slots in outcome order (top → bottom),

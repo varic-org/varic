@@ -188,46 +188,6 @@ def describe(entry) -> str:
     return f'{entry.mode} mark on {page}' if page else f'{entry.mode} mark'
 
 
-def skip_reason(resolution, bands: str, page: str = '') -> str:
-    """Why this mark did not become code, in words the pull request can print.
-
-    LIVES HERE because it is one mark in a sentence, which is this module’s whole job —
-    and because `extension_arc` is at its file-size ceiling and a sentence about a mark is
-    exactly the kind of thing that belongs in a leaf rather than in the policy module. The
-    POLICY it reports on (which bands are applied) still lives in the arc; this only puts
-    the arc’s decision into words.
-
-    Written from the RESOLUTION, not from the install's capabilities. The old reason said
-    "this install cannot receive questions", which is a fact about the client and told a
-    designer nothing about their own mark; the evidence the resolver actually found does.
-
-    IT NAMES THE PAGE, and that is not decoration. A build spans several pages of one
-    origin, so on a shared component the page is the only thing that pins WHICH instance
-    the designer meant — the same argument `_one_mark` makes for a queued change. That fact
-    used to live on the question row, which nothing creates any more, so without this a
-    two-page build reports two skips a reviewer cannot tell apart.
-    """
-    band = resolution.assessment.evidence_class
-    if resolution.verdict.refused:
-        why = (
-            resolution.verdict.refusal_reason or 'Varic could not identify the code for this mark.'
-        )
-    elif resolution.applies:
-        # It COULD have been made — the step's band setting is what declined it, and the
-        # corpus has to record the setting rather than imply the evidence was weak.
-        why = f'Applied bands were limited to {bands}, so this class {band} change was not made.'
-    else:
-        found = [str(r).strip() for r in (resolution.assessment.reasons or []) if str(r).strip()]
-        why = (
-            f'The evidence was class {band}: ' + '; '.join(found) + '.'
-            if found
-            else f'The evidence was class {band} — not strong enough to change code unasked.'
-        )
-    # ONE exit, so the page cannot be dropped by whichever branch someone edits next. It
-    # was: the refusal branch returned early and a refused mark lost its page silently.
-    return f'{why} Marked on {page}.' if page else why
-
-
 def blind_spots(entry, targets) -> list:
     """What the capture could NOT see. The reviewer cannot see the designer's screen, so
     an unread stylesheet or a truncated blast radius has to travel with the change.

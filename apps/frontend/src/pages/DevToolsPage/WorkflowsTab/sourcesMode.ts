@@ -6,9 +6,7 @@
 // The stored form is the engines' (`credentials_core.sources.selected_ids` reads it on
 // both planes): `use_project_sources: 'true'` is the on-bit exactly as before, and
 // `sources_selected` is a JSON array of NUMERIC connection ids, present only in the
-// only-these mode. Off and every-source DELETE the key — a present-and-empty value would
-// turn an unedited seeded node into a byte-mismatch every future upgrade skips
-// (default_workflows.py:290). Every seeded step ships with no key, i.e. every source.
+// only-these mode. Off and every-source DELETE the key, never store it empty.
 
 import type { Connection as Conn } from '../../../services/connectionService'
 // The resolver's own predicate (credentials_core/sources.py), shared with the Sources group

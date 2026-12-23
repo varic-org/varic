@@ -5,7 +5,7 @@ written because `Project not connected` was provably in `dist/panel/panel.js` wh
 screen showed something else: grepping a bundle answers whether a string COMPILED,
 not whether it RENDERS. This feature has a second half that a bundle grep is even worse at —
 the value the designer reads and the value the packet carries have to be the SAME value, and
-the whole class of bug this replaces (`extension_resolve.branch_for` reading a placeholder as
+the whole class of bug this replaces (`extension.pr.branch_for` reading a placeholder as
 the designer's answer) is exactly the two disagreeing.
 
 So every check here reads one of two live things:
@@ -249,7 +249,7 @@ with sync_playwright() as pw:
             (stored or {}).get('site', {}).get('branch') == target,
             f'stored site = {json.dumps(stored)}',
         )
-        # THE PAIRING IS THE CONTRACT. `extension_resolve.branch_for` reads `site.branch` ONLY
+        # THE PAIRING IS THE CONTRACT. `extension.pr.branch_for` reads `site.branch` ONLY
         # when the source says a human chose it — a name sent with `default` is a placeholder
         # the backend ignores, and that mismatch is what resolved a designer's marks against a
         # second clone of `main`.

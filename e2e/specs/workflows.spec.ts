@@ -16,7 +16,6 @@ test.describe('Workflows', () => {
       await page.getByRole('button', { name: '＋ Create workflow' }).first().click()
       const title = page.getByRole('textbox', { name: 'Workflow name' })
       await expect(title).toHaveValue('Untitled workflow', { timeout: 15_000 })
-      await expect(page.getByRole('combobox', { name: 'Template' })).toHaveValue('')
       await title.fill(name)
       later(() => deleteWorkflow(page, api, app, name))
 
@@ -48,7 +47,6 @@ test.describe('Workflows', () => {
       const wf = mine[0]
       expect(wf.is_active, 'saved as a draft, not active').toBe(false)
       expect(wf.version).toBe(1)
-      expect(wf.kind).toBe('user')
       expect(wf.nodes.map((n: any) => n.type)).toEqual(['trigger', 'gate'])
       expect(wf.nodes[0].config.cfg.trigger).toBe('manual')
       expect(wf.last_run).toBeNull()

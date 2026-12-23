@@ -41,12 +41,7 @@ class RunnerTicketPatch(Schema):
 
 
 class MarkResult(Schema):
-    """One extension mark's outcome as the runner collected it (EVIDENCE_THROUGH_PLAN §4):
-    `key` is the mark's ledger name (`extension_ingest.entry_ref`), `outcome` is
-    'placed' (with the trailer-matched commit `sha`) or 'could_not_place' (with the
-    agent's own `reason`). Everything defaulted — agent output is data, not schema,
-    and the server-side stamping (`extension_verdicts.record_mark_results`) ignores
-    what it cannot use rather than failing the completion."""
+    """One mark's outcome as a runner reports it. Accepted and not acted on."""
 
     key: str
     outcome: str
@@ -63,9 +58,7 @@ class StopRequestsOut(Schema):
 class CompleteJobRequest(Schema):
     status: str  # 'done' or 'failed'
     log_text: str = ''
-    # Per-mark outcomes for an extension-envelope run (additive; back-compat — old
-    # runners and every non-extension run omit it). Stamped onto the build's ledger
-    # by complete_job; safe to ignore for any control plane without the ledger.
+    # Accepted from the runner and not acted on.
     mark_results: list[MarkResult] = []
     recalled_lesson_ids: list[int] = []  # ReasoningBank provenance (additive; back-compat)
     pr_url: str = ''  # structural PR link (additive; back-compat — old runners omit it)
@@ -96,23 +89,6 @@ class PullRequestTokenOut(Schema):
 
 class JobLogRequest(Schema):
     log_text: str
-
-
-class RunnerExtensionAssetOut(Schema):
-    """One delivered crop the runner may materialise for an extension-envelope job
-    (EVIDENCE_THROUGH_PLAN §7): `key` is the mark it belongs to (`entry_ref`), `url`
-    is the runner-token-fetchable byte route. `size` lets the runner budget its
-    transfer before fetching a single byte."""
-
-    key: str
-    asset_id: str
-    media_type: str
-    size: int
-    url: str
-
-
-class RunnerExtensionAssetsOut(Schema):
-    assets: list[RunnerExtensionAssetOut] = []
 
 
 class RunnerInstanceOut(Schema):

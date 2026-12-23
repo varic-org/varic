@@ -16,7 +16,6 @@ import type { WorkflowDef, WorkflowNode, WorkflowEdge } from '../../../services/
 import type { NType, StageNodeT } from './workflowCanvas'
 import { PRESETS, KIND_ICON, nodeHeight } from './workflowCanvas'
 import { layout, GAP, freeSpot } from './workflowGeometry'
-import { launchRunSub } from './workflowRunInputs'
 
 // ─── ids + node builders ──────────────────────────────────────────────────────
 let SEQ = 0
@@ -29,10 +28,8 @@ const mkNode = (kind: NType, ic: string, label: string, sub?: string, cfg: Recor
 const presetNode = (key: string) => { const p = PRESETS[key]; return mkNode(p.t, p.ic, p.label, p.sub, { ...p.cfg }) }
 
 // A template step that reuses a generic preset under a journey-specific name. The agent
-// and Classify presets carry no cfg, so the node built here is IDENTICAL to the plain preset — only the
-// words on the card change. That keeps "Review the diff" / "Classify comments" as
-// NAMES for a step in a known flow, without a second palette entry that builds the
-// exact same node as Agent / Classify.
+// preset carries no cfg, so the node built here is IDENTICAL to the plain preset — only
+// the words on the card change.
 const namedNode = (key: string, label: string, sub?: string) => {
   const n = presetNode(key)
   n.data.label = label
@@ -57,78 +54,12 @@ function buildTemplate(which: string): { nodes: StageNodeT[]; edges: Edge[] } {
   if (which === 'blank') {
     add(triggerNode('Pick a trigger', '— configure —'))
   } else if (which === 'pr') {
-    // The trigger KEY must be seeded, not just its subtitle. The backend matches a
-    // webhook by `config.cfg.trigger` (_trigger_key), so a template trigger carrying
-    // only `sub: 'GitHub · pr.opened'` produced a workflow that could be activated,
-    // looked armed, and never fired — until someone happened to open the Inspector
-    // and re-apply the trigger, which is what actually wrote the key.
+    // The trigger KEY is set, not just its subtitle: the backend matches a webhook by
+    // `config.cfg.trigger`, so a trigger carrying only the subtitle would never fire.
     const prTrig = triggerNode('When a PR is opened', 'GitHub · pr.opened')
     prTrig.data.cfg = { trigger: 'pr.opened' }
     const t = add(prTrig)
-    chain(t, add(presetNode('prdiff')), add(namedNode('agent', 'Review the diff', 'agent · profile + model')), add(presetNode('postcomment')))
-  } else if (which === 'pointer') {
-    // The Pointer arc, exactly as the shipped default seeds it. NOTHING is configured:
-    // the trigger's payload carries build_id, every step returns it, and `input`
-    // auto-binds to the whole upstream output — so this template is pure structure and a
-    // user can equally drag the three out of the palette and chain them by hand.
-    const pt = triggerNode('A page was marked up', 'Extension · Build')
-    pt.data.cfg = { trigger: 'extension.build' }
-    const t = add(pt)
-    // Ends on the runner-wait, exactly as the seeded default does: the run stays open until
-    // the pull request exists, so the link lands in the run's own activity. `askpicture` sat
-    // between queue and audit until 2026-08-25 and is gone — the step never ran in
-    // production (no client declares `answer_questions`), and its palette preset was removed
-    // with it, so calling it here threw before the canvas could load. `findcode` followed it
-    // on 2026-08-27 (EVIDENCE_THROUGH_PLAN §2-3): the backend default
-    // (default_workflows_pointer.py) is trigger → queue → report → deliver now — the coding
-    // agent resolves, so there is no resolve step to seed and no preset left to call.
-    chain(t, add(presetNode('queuechanges')),
-      add(presetNode('auditbody')), add(presetNode('awaittickets')))
-  } else if (which === 'fix') {
-    // The real comment-fix flow — node cfgs mirror the backend seed (seed_fix_demo.py)
-    // so every step is executable, not decorative. The GENERIC per-item classify
-    // (llm node) fans out on its non-empty labels; an empty group's lane is skipped.
-    const tn = triggerNode('Run manually · PR #', 'Manual · pr_number'); tn.data.cfg = { trigger: 'manual.pr' }
-    const t = add(tn)
-    const f = presetNode('fetchprcomments'); f.data.cfg = { integration: 'github', capability: 'pr.comments' }
-    const fid = add(f)
-    const cl = namedNode('classify', 'Classify comments', 'invalid / critical / major / minor')
-    cl.data.cfg = {
-      options: JSON.stringify(['invalid', 'critical', 'major', 'minor']),
-      items: `{{ ${fid}.comments }}`,
-      context: `{{ ${fid}.diff }}`,
-      instructions: 'Each item is one inline review comment on a pull request; CONTEXT is the PR diff. Label a comment "invalid" when it is not an actionable code-change request or is wrong for this diff — its reason will be proposed as the reply to the reviewer. Otherwise label its severity: critical, major or minor.',
-    }
-    const cid = add(cl)
-    const lr = presetNode('launchrun'); lr.data.label = 'Build fix (staging)'
-    const baseRef = `{{ ${fid}.head_branch }}`
-    lr.data.cfg = { objective: `Address these PR review comments, most severe first. Each line is one comment (JSON with path/line/body).\n\nCritical:\n{{ ${cid}.groups_text.critical }}\n\nMajor:\n{{ ${cid}.groups_text.major }}\n\nMinor:\n{{ ${cid}.groups_text.minor }}`,
-      delivery: JSON.stringify({ mode: 'branch', base_branch: baseRef }),
-      harness: 'quick_fix' } // comment-fixes default to the lean Quick Fix crew (mirrors seed_fix_demo)
-    lr.data.sub = launchRunSub('branch', baseRef, '')
-    const lid = add(lr)
-    const g = presetNode('gate'); g.data.label = 'Review the fix'; const gid = add(g)
-    const ln = presetNode('landfix'); ln.data.cfg = { integration: 'github', capability: 'land_fix' }
-    const lnid = add(ln)
-    const rp = presetNode('reply'); rp.data.label = 'Reply · addressed'
-    rp.data.cfg = { integration: 'github', capability: 'reply_comment' }
-    const rpid = add(rp)
-    const rg = presetNode('gate'); rg.data.label = 'Review replies'; rg.data.sub = 'approve proposed replies'
-    const rgid = add(rg)
-    const ri = presetNode('reply'); ri.data.label = 'Reply · not actionable'
-    // A total invalid-reply post failure (transient GitHub outage) must NOT kill
-    // the run before the human reviews the already-built fix diff — continue past it.
-    ri.data.cfg = { integration: 'github', capability: 'reply_comment', source: 'approved_proposals', on_failure: 'continue' }
-    const riid = add(ri)
-    chain(t, fid, cid)
-    // invalid lane first — its gate parks before the coding launch (see the seed)
-    const inv = edge(cid, rgid, 'invalid'); inv.sourceHandle = 'invalid'; E.push(inv)
-    chain(rgid, riid)
-    // the three severity lanes CONVERGE on the one fix node (the executor unions
-    // followed edges; an empty group's edge simply never follows)
-    const sev = (s: string) => { const e = edge(cid, lid, s); e.sourceHandle = s; E.push(e) }
-    sev('critical'); sev('major'); sev('minor')
-    chain(lid, gid, lnid, rpid)
+    chain(t, add(presetNode('prdiff')), add(namedNode('agent', 'Review the diff', 'agent · profile + model')), add(presetNode('gate')), add(presetNode('postcomment')))
   }
   return { nodes: layout(N, E), edges: E }
 }

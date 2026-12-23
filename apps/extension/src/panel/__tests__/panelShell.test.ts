@@ -72,7 +72,7 @@ describe('the panel is the mock, structurally', () => {
     // initial value; the shipped panel has no picker. The name has to be honest for the same
     // reason the packet's `branch` had to stop being the literal `main`: a panel that says
     // `main` to a project defaulting to `develop` tells the designer their PR lands somewhere
-    // it will not, and `extension_resolve.branch_for` believed the claim. `main` may now be
+    // it will not, and `extension.pr.branch_for` believed the claim. `main` may now be
     // printed — but only ever the project's own default, as the server reported it.
     expect(SHELL_HTML).not.toContain('branchName')
     expect(destCard({ kind: 'checking' })).not.toContain('branchName')

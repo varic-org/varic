@@ -1,11 +1,10 @@
-"""The evidence objective (EVIDENCE_THROUGH_PLAN §5) — rendering, not resolution.
+"""The evidence objective — rendering, not resolution.
 
 PURE tests: `extension_objective.compose` reads a parsed packet and returns text, no DB
-and no model, so this module runs without Postgres. What it pins is the CONTRACT half of
-the objective — the trailer key per mark, the standing rules block, the could_not_place
-line — because the runner and the ledger parse those shapes; and the DEGRADATION half —
-old packets without the phase-1 `duplicates`/`elements` intent fields render cleanly,
-and a mark whose open payload defeats the renderer still ships with its key.
+and no model. What it pins is the CONTRACT half of the objective — the key line per mark
+and the rules block that closes it — and the DEGRADATION half: packets without the
+`duplicates`/`elements` intent fields render cleanly, and a mark whose open payload
+defeats the renderer still ships with its key.
 
 Run:
     cd services/backend && python -m unittest devtools.tests.test_extension_objective -v
@@ -21,12 +20,15 @@ django.setup()
 
 from resolver_core import parse_packet
 
+from devtools.extension import agent as extension_agent
 from devtools.extension import objective as extension_objective
 from devtools.tests.test_extension_arc import entry, packet, target
 
 
 def compose(body, **kw):
-    return extension_objective.compose(parse_packet(body), **kw)
+    return extension_objective.compose(
+        parse_packet(body), rules=extension_agent.RULES, key_line=extension_agent.KEY_LINE, **kw
+    )
 
 
 class MarksInOrderTests(unittest.TestCase):
@@ -42,13 +44,13 @@ class MarksInOrderTests(unittest.TestCase):
         self.assertLess(one, two)
         self.assertLess(two, three)
         for ref in ('e_1', 'e_2', 'e_3'):
-            self.assertIn(f'Varic-Mark: {ref}', text)
+            self.assertIn(f'Mark key: {ref}', text)
 
     def test_a_nameless_mark_gets_its_positional_ref(self):
         body = packet([entry('e_1', ['t_1'])], ['t_1'])
         del body['entries'][0]['entry_id']
         text = compose(body)
-        self.assertIn('Varic-Mark: e#0', text)
+        self.assertIn('Mark key: e#0', text)
 
     def test_a_superseded_mark_is_not_rendered(self):
         first = entry('e_1', ['t_1'])
@@ -56,37 +58,29 @@ class MarksInOrderTests(unittest.TestCase):
         again['supersedes'] = 'e_1'
         text = compose(packet([first, again], ['t_1']))
         self.assertIn('MARK 1 of 1', text)
-        self.assertNotIn('Varic-Mark: e_1\n', text + '\n')
-        self.assertIn('Varic-Mark: e_2', text)
+        self.assertNotIn('Mark key: e_1\n', text + '\n')
+        self.assertIn('Mark key: e_2', text)
 
 
 class StandingRulesTests(unittest.TestCase):
     def _text(self):
         return compose(packet([entry('e_1', ['t_1'])], ['t_1']))
 
-    def test_the_rules_block_is_present_and_machine_shapes_are_exact(self):
+    def test_the_rules_it_is_given_close_the_objective(self):
         text = self._text()
-        self.assertIn('ONE COMMIT PER MARK', text)
-        self.assertIn('Varic-Mark:', text)
-        self.assertIn('VARIC-MARK-RESULT: <mark key> could_not_place — <short reason>', text)
-        self.assertIn('NAME the runner-up', text)
+        self.assertTrue(text.rstrip().endswith(extension_agent.RULES.rstrip()))
+        self.assertIn('One commit per mark', text)
         self.assertIn('When a mark says what it applies to, follow it', text)
-        self.assertIn('Never widen beyond the marks', text)
 
     def test_region_draw_marks_carry_the_primary_element_rule(self):
         text = self._text()
-        self.assertIn(
-            'For region/draw marks: the note is about the PRIMARY element the box wraps', text
-        )
+        self.assertIn('the note is about the primary element the box wraps', text)
         self.assertIn('containers listed as context are not the target', text)
-        self.assertIn('READ it before choosing what to change', text)
 
-    def test_no_resolver_verdict_vocabulary(self):
-        """§9's structural assertion: no objective text contains a WHERE verdict."""
+    def test_no_verdict_about_where_the_code_is(self):
         text = self._text()
         self.assertNotIn('WHERE:', text)
         self.assertNotIn('Change ONLY this', text)
-        self.assertNotIn('evidence class', text.lower())
 
 
 class EvidenceBlockTests(unittest.TestCase):
@@ -177,7 +171,7 @@ class IntentExtrasTests(unittest.TestCase):
 
     def test_hostile_shapes_never_raise(self):
         text = self._with_intent({'duplicates': [7, None, {'x': object()}], 'elements': 'nope'})
-        self.assertIn('Varic-Mark: e_1', text)
+        self.assertIn('Mark key: e_1', text)
 
 
 class SalienceTests(unittest.TestCase):
@@ -259,7 +253,7 @@ class SalienceTests(unittest.TestCase):
                 if isinstance(rows, list) and len(rows) == 1
                 else ('t_1', 't_2', 't_3'),
             )
-            self.assertIn('Varic-Mark: e_1', text)
+            self.assertIn('Mark key: e_1', text)
             self.assertNotIn('primary —', text)
 
 

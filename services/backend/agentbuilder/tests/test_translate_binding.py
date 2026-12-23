@@ -44,7 +44,7 @@ def _bindings(nodes, edges):
 class TranslateBindsPerPredecessorTests(SimpleTestCase):
     def test_several_labelled_edges_from_ONE_source_bind_that_source(self):
         got = _bindings(
-            [_n('classify', 'llm'), _n('fix', 'launch_run')],
+            [_n('classify', 'llm'), _n('fix', 'agent')],
             [
                 {'source': 'classify', 'target': 'fix', 'branch': label}
                 for label in ('critical', 'major', 'minor')
@@ -74,10 +74,9 @@ class TranslateBindsPerPredecessorTests(SimpleTestCase):
         )
 
     def test_an_author_set_input_still_wins_over_the_repeated_source(self):
-        """The seeded launch_run has no `input` of its own, but the Slack lane's agent
-        does — an explicit binding is never overridden, however many edges arrive."""
+        """An explicit binding is never overridden, however many edges arrive."""
         got = _bindings(
-            [_n('classify', 'llm'), _n('fix', 'launch_run', input='{{ classify.groups }}')],
+            [_n('classify', 'llm'), _n('fix', 'agent', input='{{ classify.groups }}')],
             [
                 {'source': 'classify', 'target': 'fix', 'branch': label}
                 for label in ('critical', 'major')

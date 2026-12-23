@@ -133,14 +133,14 @@ describe('following a build', () => {
    * bytes — the comment above `moved` says why it is meant to be conditional.
    */
   it('returns the SAME array when the answer changed nothing', () => {
-    const before = [session({ sent_at: 'x', status: 'running', project_id: 3, run_id: 9 })]
+    const before = [session({ sent_at: 'x', status: 'running', project_id: 3, turn_id: 9 })]
     const answer = {
       ok: true as const,
       build_id: 'bld_1',
       status: 'running',
       failure_reason: '',
       project_id: 3,
-      run_id: 9,
+      turn_id: 9,
     }
     expect(applyStatus(before, answer)).toBe(before)
     // And twice in a row, because the poll runs on a timer.
@@ -166,14 +166,14 @@ describe('following a build', () => {
   })
 
   it('counts a first-time optional field as a change', () => {
-    // `run_id` arrives on a later poll than the first. A row that gains a key is not the row
+    // `turn_id` arrives on a later poll than the first. A row that gains a key is not the row
     // it was, even though every key it already had still matches.
     const before = [session({ sent_at: 'x', status: 'running' })]
     const after = applyStatus(before, {
-      ok: true, build_id: 'bld_1', status: 'running', failure_reason: '', run_id: 9,
+      ok: true, build_id: 'bld_1', status: 'running', failure_reason: '', turn_id: 9,
     })
     expect(after).not.toBe(before)
-    expect(after[0].run_id).toBe(9)
+    expect(after[0].turn_id).toBe(9)
   })
 
   it('does not repaint for a pr_url the poll stopped reporting', () => {
@@ -188,16 +188,16 @@ describe('following a build', () => {
     expect(before[0].pr_url).toBe('http://pr/1')
   })
 
-  it('never clears a run id it already has', () => {
-    // The run is created AFTER the 202, so the first poll legitimately has none and a later
+  it('never clears a run it already has', () => {
+    // The agent's run starts AFTER the 202, so the first poll legitimately has none and a later
     // one does. A poll that omits it must not un-link the build.
     const withRun = applyStatus([session({ sent_at: 'x' })], {
-      ok: true, build_id: 'bld_1', status: 'running', failure_reason: '', project_id: 3, run_id: 9,
+      ok: true, build_id: 'bld_1', status: 'running', failure_reason: '', project_id: 3, turn_id: 9,
     })
     const later = applyStatus(withRun, {
       ok: true, build_id: 'bld_1', status: 'done', failure_reason: '',
     })
-    expect(later[0].run_id).toBe(9)
+    expect(later[0].turn_id).toBe(9)
   })
 
   it('polls what is sent and unsettled, and nothing else', () => {
@@ -243,19 +243,15 @@ describe('what a build actually did', () => {
   })
 
   it('does NOT say done for a build that changed nothing', () => {
-    // THE REPORTED AFTERNOON. Two marks came back class C, both questions were
-    // undeliverable, the arc skipped honestly, the workflow went five-for-five green and
-    // the panel said `done`. They went looking for a pull request that never existed.
+    // A build that placed no mark is `done` on the server; the panel must not say so.
     const nothing = session({ ...sent, status: 'done', changed: 0, skipped: 2 })
     expect(outcomeOf(nothing)).toBe('nothing')
     expect(explain(nothing)).toMatch(/Nothing was changed/)
-    // And it says what to do about it, or it is the same dead end as a green tick.
-    expect(explain(nothing)).toMatch(/Region and drawing marks are always questions/)
+    expect(explain(nothing)).toMatch(/2 marks could not be placed in the code/)
   })
 
   it('says the pull request is still coming, rather than saying nothing', () => {
-    // The row was silent here, so pressing it opened the workflow run and read as a missing
-    // PR link. The build ends at "tickets queued"; the runner opens the PR minutes later.
+    // The changes are made; the pull request opens minutes later.
     // Sent JUST NOW: still inside the window where a runner is expected to claim it.
     const queued = session({ sent_at: new Date().toISOString(), status: 'done', changed: 2 })
     // NOT `done` — done means delivered, and the pull request is not open yet.
@@ -271,12 +267,6 @@ describe('what a build actually did', () => {
 
   it('says nothing once the pull request is actually there', () => {
     expect(explain(session({ ...sent, status: 'done', changed: 2, pr_url: 'http://pr/1' }))).toBe('')
-  })
-
-  it('says a question is waiting when one was actually raised', () => {
-    const asked = session({ ...sent, status: 'done', changed: 0, asked: 1 })
-    expect(outcomeOf(asked)).toBe('needs-you')
-    expect(explain(asked)).toMatch(/1 mark came back as a question/)
   })
 
   it('never claims "no changes" from a server that did not send the tallies', () => {
@@ -297,12 +287,6 @@ describe('the way back to the build', () => {
   // Since the desktop-only pivot these point at `/open`, the hand-off interstitial, because
   // the browser app no longer has a DevTools page to land on. The QUERY is unchanged on
   // purpose: the same vocabulary reaches the desktop's varic:// parser.
-  it('opens the run when there is one', () => {
-    expect(linkFor('http://localhost:5175', session({ project_id: 1, run_id: 42 }))).toBe(
-      'http://localhost:5175/open?project_id=1&tab=workflows&run=42',
-    )
-  })
-
   it("opens the agent's chat at the run that built it", () => {
     expect(linkFor('http://localhost:5175', session({ project_id: 1, agent_id: 12, turn_id: 40 }))).toBe(
       'http://localhost:5175/open?tab=agents&agent=12&turn=40',
@@ -449,8 +433,8 @@ describe('the per-mark ledger on the poll', () => {
     const nothing = session({ sent_at: 'x', status: 'done', changed: 0, skipped: 2 })
     expect(explain({ ...nothing, ledger: rows.map((r) => ({ ...r, outcome: 'could_not_place' })) }))
       .toBe('Nothing was changed — each mark below says why.')
-    // Without a ledger — an older backend — the long explanation still stands.
-    expect(explain(nothing)).toMatch(/could not be pinned to code/)
+    // Without a ledger the count is all there is to say.
+    expect(explain(nothing)).toMatch(/could not be placed in the code/)
   })
 })
 
@@ -470,7 +454,7 @@ describe('a fresh session leaves the sent one reachable', () => {
     list = markSent(list, 'bld_1', 'bld_srv', '2026-08-24T10:05:00.000Z')
     list = applyStatus(list, {
       ok: true, build_id: 'bld_srv', status: 'done', failure_reason: '',
-      project_id: 7, run_id: 41, changed: 3, asked: 0, skipped: 0,
+      project_id: 7, agent_id: 12, turn_id: 41, changed: 3, skipped: 0,
       pr_url: 'https://github.com/x/pull/9', marks: ledger,
     })
 
@@ -485,7 +469,7 @@ describe('a fresh session leaves the sent one reachable', () => {
     expect(sent?.marks).toBe(3)
     expect(sent?.ledger).toEqual(ledger)
     expect(sent?.pr_url).toBe('https://github.com/x/pull/9')
-    expect(linkFor('http://localhost:5175', sent as PanelSession)).toContain('run=41')
+    expect(linkFor('http://localhost:5175', sent as PanelSession)).toContain('turn=41')
     // The fresh row is a live draft: the list screen opens it as the work screen, not a tab.
     expect(renewed[0].sent_at).toBe('')
   })

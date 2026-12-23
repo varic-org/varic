@@ -43,12 +43,6 @@ describe('the declared capabilities match the seam', () => {
   it("does advertise 'region', which this build genuinely produces", () => {
     expect(CAPABILITIES).toContain('region')
   })
-
-  it("does NOT advertise 'answer_questions' — there is no UI that could answer one", () => {
-    // The backend uses this flag to decide whether a question is deliverable. Claiming it
-    // parks builds on questions nobody can see, let alone answer.
-    expect(CAPABILITIES).not.toContain('answer_questions')
-  })
 })
 
 describe('image evidence', () => {

@@ -13,11 +13,7 @@
 #   02  ingest.resolved   origin -> project (which plane, which repo)
 #   03  ingest.accepted   gates passed, row written, 202 returned
 #   01r panel.accepted    the panel got the 202                 [panel console]
-#   04  dispatch.*        pointer WORKFLOW or the arc's celery task
-#   05  arc.queued        EXT-<id> envelope minted + one PENDING row per mark
-#   06  arc.reported      build status settled
-#   07  runner.claimed    a runner took the envelope ticket
-#   08  runner.settled    completion stamped the per-mark ledger
+#   04  dispatch.agent    the build's message went to the Extension builder agent
 #   09  panel.poll        the panel sees the status move         [panel console]
 set -uo pipefail
 FILTER="${1:-}"

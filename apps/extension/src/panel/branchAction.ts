@@ -12,7 +12,7 @@ import type { SiteState } from './siteNotice'
  * page (`content/branchState.ts`), next to the packet it will ride on, and reaches this module
  * the same way the mark list and the origin do — on the next `draft-list`. A panel that kept its own copy would be a second
  * source of truth for the one field whose wrong value opens a pull request against a tree
- * nobody was looking at (R205, and `extension_resolve.branch_for`'s own history).
+ * nobody was looking at (R205, and `extension.pr.branch_for`'s own history).
  *
  * TWO HOPS, TO TWO PLACES. The LIST is bearer-authenticated, so the service worker fetches it
  * and the token never comes near here. The CHOICE goes to the content script, because that is

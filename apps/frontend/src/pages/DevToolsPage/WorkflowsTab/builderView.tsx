@@ -23,7 +23,7 @@ import { SkillsModal } from '../SkillsTab/SkillsManager'
 import type { CanvasPalette, StageData, StageNodeT } from './workflowCanvas'
 import type { RunInput } from './workflowRunInputs'
 import { RunInputsPopover } from './WorkflowRunPopovers'
-import { RunPanel, panelWidth } from './WorkflowRunPanel'
+import { RunPanel, PANEL_WIDTH } from './WorkflowRunPanel'
 import { NodeLogDock } from './NodeLogDock'
 import type { RefOpt, runCost } from './workflowShapes'
 import { edgeTypes } from './InsertEdge'
@@ -38,14 +38,6 @@ import type { NodeStep } from './inspectorMeta'
 import { nodeTypes } from './nodes'
 
 interface BuilderView {
-  /** View-only (the built-in Pointer): name is static text, template/add/tidy and
-   *  Run/Save/Activate are ABSENT, the inspector cannot apply or delete, and a
-   *  "Built-in" caption says why. */
-  readOnly: boolean
-  /** This IS the built-in "Extension builds" workflow — drives the words (display
-   *  name, "Waiting for runner" run labels), not the chrome. */
-  pointer: boolean
-  displayName: string
   cp: CanvasPalette
   projectId: number
   isLocal: boolean
@@ -109,8 +101,6 @@ interface BuilderView {
   setPalQ: Dispatch<SetStateAction<string>>
   closePal: () => void
   addStep: (key: string) => void
-  stampSources: { id: number; name: string; steps: number }[]
-  onStamp: (id: number) => void
   liveIntegrations: Set<string>
   runPop: { x: number; y: number } | null
   runInputs: RunInput[]
@@ -134,7 +124,6 @@ interface BuilderView {
 }
 
 function renderBuilder({
-  readOnly, pointer, displayName,
   cp, projectId, isLocal, onExit, onDefsRefresh, nodes, edges, displayNodes,
   displayEdges, onNodesChange, onEdgesChange, onConnect, onConnectEnd,
   isValidConnection, droppedOnPane, name, setName, tmpl, loadTemplate, openPalette,
@@ -143,7 +132,6 @@ function renderBuilder({
   addCtxVal, insertOnEdge, runStatus, selId, setSelId, setSelEdgeId, selStep, skills,
   connections, connectionsStatus, projectRepo, upstreamRefs, repeatTargets, feeders, tools, models, agentRuntimes, connectedProviders,
   connectProvider, agentPrefill, applyPatch, del, pal, palQ, setPalQ, closePal, addStep,
-  stampSources, onStamp,
   liveIntegrations, runPop, runInputs, trigNode, runNow, closeRunPop, skillsModal,
   setSkillsModal, loadSkills, runRefreshing, refreshActiveRun, approveRun, stopping,
   stopRun, dockNodeId, selectDockNode, editStep, closeRun,
@@ -160,26 +148,13 @@ function renderBuilder({
         {/* topbar */}
         <Flex align="center" gap="10px" px="20px" py="10px" bg="bg.surface" borderBottom="1px solid" borderColor="border.default" flexShrink={0}>
           <Button variant="plain" fontSize="13px" px="0" h="auto" color="accent.solid" onClick={onExit}>← Workflows</Button>
-          {readOnly ? (
-            // Static text, not a disabled input: view-only means the name is a fact here,
-            // and the caption (before the canvas in DOM order) says why nothing edits.
-            <>
-              <Text fontWeight={700} fontSize="14px" whiteSpace="nowrap">{displayName}</Text>
-              <Text fontSize="12px" color="fg.muted" whiteSpace="nowrap">Built-in — this workflow ships with Varic and can&apos;t be edited.</Text>
-            </>
-          ) : (
-            <>
-              <Input value={name} onChange={e => setName(e.target.value)} aria-label="Workflow name" w="200px" fontWeight={700} fontSize="14px" />
-              <Select value={tmpl} onChange={e => loadTemplate(e.target.value)} aria-label="Template" w="200px" fontSize="12.5px" fontWeight={600}>
-                <option value="">Start from a template…</option>
-                <option value="pr">Review others&apos; PRs</option>
-                <option value="fix">Fix PR comments</option>
-                <option value="pointer">Varic Pointer · marked-up page → PR</option>
-              </Select>
-              <Button variant="outline" fontSize="12px" px="10px" py="6px" h="auto" onClick={e => { e.stopPropagation(); openPalette(e) }}>＋ Add step</Button>
-              <Button variant="plain" fontSize="12px" px="6px" py="6px" h="auto" color="fg.muted" onClick={tidy} title="Auto-arrange">⤧ Tidy</Button>
-            </>
-          )}
+          <Input value={name} onChange={e => setName(e.target.value)} aria-label="Workflow name" w="200px" fontWeight={700} fontSize="14px" />
+          <Select value={tmpl} onChange={e => loadTemplate(e.target.value)} aria-label="Template" w="200px" fontSize="12.5px" fontWeight={600}>
+            <option value="">Start from a template…</option>
+            <option value="pr">Review others&apos; PRs</option>
+          </Select>
+          <Button variant="outline" fontSize="12px" px="10px" py="6px" h="auto" onClick={e => { e.stopPropagation(); openPalette(e) }}>＋ Add step</Button>
+          <Button variant="plain" fontSize="12px" px="6px" py="6px" h="auto" color="fg.muted" onClick={tidy} title="Auto-arrange">⤧ Tidy</Button>
           {/* R10: Build | Runs segmented toggle (mirrors the streams Chat|Board control) */}
           <Flex bg="bg.subtle" border="1px solid" borderColor="border.default" borderRadius="9px" p="2px" gap="2px" ml="4px">
             {(['build', 'runs'] as const).map(v => (
@@ -204,23 +179,17 @@ function renderBuilder({
                 {cost.repeating.length > 0 && ` + ${cost.repeating.length} × per item`}
               </Text>
             )}
-            {/* View-only: Run / Save / Activate are ABSENT, not disabled — the extension
-                fires the built-in, and a hidden control needs no tooltip excuse. */}
-            {!readOnly && (
-              <>
-                <Button ref={runBtnRef} variant="outline" color="accent.solid" fontWeight={700} minW="88px"
-                  fontSize="12px" px="12px" py="6px" h="auto" loading={running} loadingText="Running" disabled={running}
-                  title="Runs the workflow for real — it can post comments and open PRs." onClick={onRunClick}>▶ Run</Button>
-                <Button variant="outline" fontSize="12px" px="12px" py="6px" h="auto" loading={saving} disabled={saving} onClick={() => persist(false, true)}>Save draft</Button>
-                <Button variant="solid" fontSize="12px" px="12px" py="6px" h="auto" loading={saving} disabled={saving} onClick={() => persist(true, false)}>Activate</Button>
-              </>
-            )}
+            <Button ref={runBtnRef} variant="outline" color="accent.solid" fontWeight={700} minW="88px"
+              fontSize="12px" px="12px" py="6px" h="auto" loading={running} loadingText="Running" disabled={running}
+              title="Runs the workflow for real — it can post comments and write to a database." onClick={onRunClick}>▶ Run</Button>
+            <Button variant="outline" fontSize="12px" px="12px" py="6px" h="auto" loading={saving} disabled={saving} onClick={() => persist(false, true)}>Save draft</Button>
+            <Button variant="solid" fontSize="12px" px="12px" py="6px" h="auto" loading={saving} disabled={saving} onClick={() => persist(true, false)}>Activate</Button>
           </Flex>
         </Flex>
         {/* canvas — or the Runs view when toggled (R10) */}
         <Box flex="1" minH="0" position="relative">
           {builderView === 'runs' ? (
-            <WorkflowRunsView projectId={projectId} defId={defIdRef.current} pointer={pointer} activeRunId={activeRun?.id ?? null} onOpenRun={openRun} onDefsRefresh={onDefsRefresh} />
+            <WorkflowRunsView projectId={projectId} defId={defIdRef.current} activeRunId={activeRun?.id ?? null} onOpenRun={openRun} onDefsRefresh={onDefsRefresh} />
           ) : (
           <AddCtx.Provider value={addCtxVal}>
             <InsertCtx.Provider value={insertOnEdge}>
@@ -238,7 +207,7 @@ function renderBuilder({
                 onEdgeClick={(_, e) => { setSelEdgeId(e.id); setSelId(null) }}
                 onPaneClick={() => { setSelId(null); setSelEdgeId(null) }}
                 fitView fitViewOptions={{ maxZoom: 0.9, padding: 0.18 }} minZoom={0.2}
-                nodesConnectable={!readOnly} nodesDraggable={!readOnly} connectOnClick={false}
+                connectOnClick={false}
                 snapToGrid snapGrid={[16, 16]} deleteKeyCode={null}
                 proOptions={{ hideAttribution: true }} defaultEdgeOptions={{ type: 'insertable' }}>
                 <Background color={cp.bgDots} gap={22} />
@@ -252,7 +221,7 @@ function renderBuilder({
           )}
           {activeRun && (
             <NodeLogDock run={activeRun} nodeId={dockNodeId} nodes={nodes} edges={edges} projectId={projectId}
-              rightInset={panelWidth(activeRun)} onClose={() => selectDockNode(null)} onCloseRun={closeRun} onEditStep={editStep} />
+              rightInset={PANEL_WIDTH} onClose={() => selectDockNode(null)} onCloseRun={closeRun} onEditStep={editStep} />
           )}
         </Box>
       </Flex>
@@ -260,7 +229,7 @@ function renderBuilder({
       {/* inspector — never beside an open run: `Edit step` in the dock is the way back */}
       {selStep && !activeRun && (
         <Box w="328px" flexShrink={0} bg={cp.surface} borderLeft={`1px solid ${cp.border}`} overflow="auto" scrollPaddingBottom="64px">
-          <Inspector step={selStep} problems={selId ? problems[selId] : undefined} readOnly={readOnly}
+          <Inspector step={selStep} problems={selId ? problems[selId] : undefined}
             skills={skills} connections={connections} connectionsStatus={connectionsStatus} projectRepo={projectRepo} projectId={projectId} refs={upstreamRefs} repeatTargets={repeatTargets} feeders={feeders} tools={tools}
             models={models} agentRuntimes={agentRuntimes} connectedProviders={connectedProviders} isLocal={isLocal} connect={connectProvider}
             agentPrefill={selId ? agentPrefillFor(selId, nodes, edges, agentPrefill) : ''}
@@ -268,8 +237,7 @@ function renderBuilder({
         </Box>
       )}
 
-      {pal && <Palette x={pal.x} y={pal.y} q={palQ} onQ={setPalQ} onPick={addStep}
-        stamps={stampSources} onStamp={onStamp} live={liveIntegrations} />}
+      {pal && <Palette x={pal.x} y={pal.y} q={palQ} onQ={setPalQ} onPick={addStep} live={liveIntegrations} />}
       {runPop && <RunInputsPopover x={runPop.x} y={runPop.y} busy={running} label={`Run ${name}`} inputs={runInputs}
         connRepo={projectRepo}
         initial={trigNode?.data.cfg?.pr ? { pr_number: trigNode.data.cfg.pr } : undefined}

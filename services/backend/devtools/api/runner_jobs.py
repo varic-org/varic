@@ -11,16 +11,13 @@ import json
 import re
 from datetime import timedelta
 
-from django.db import transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from core import background
 from credentials_core.secret_shapes import SHAPE
 
 from .. import api, issue_key_rule, trackers
 from ..api import RunnerTokenAuth
-from ..extension.trace import trace
 from ..models import DevToolsTicket, Run, RunJob
 from ..schemas import CompleteJobRequest, JobLogRequest, RunnerTicketPatch, TicketRow
 
@@ -78,55 +75,6 @@ def _blocked_note(error_kind: str, error_message: str) -> str:
     head = f'⚠ Run failed ({kind}): ' if kind else '⚠ Run failed: '
     room = _NOTE_MAX - len(head)
     return head + (text if len(text) <= room else text[: room - 1].rstrip() + '…')
-
-
-def _stamp_extension_mark_results(job, mark_results) -> None:
-    """Settle an extension build's per-mark ledger from the completion payload
-    (EVIDENCE_THROUGH_PLAN §4 — the outcome channel's server half).
-
-    Fires only for a run that carries the build's envelope ticket (`EXT-<build_id>`)
-    or that explicitly reported results; every other completion is untouched. The
-    ledger is found through the tickets' STREAM (`find_build_for_stream` — one build
-    is one stream), so a run with no extension build behind it ignores the field.
-    An envelope run that reported NOTHING still stamps: `record_mark_results([])`
-    flips every pending row to the visible `no_outcome` state — a bug surfaced,
-    never a mark swallowed. The caller wraps this in a blanket except: stamping the
-    ledger must never break job completion.
-    """
-    from ..extension import verdicts as extension_verdicts
-
-    if job.run is not None:
-        ticket_ids = list(RunJob.objects.filter(run=job.run).values_list('ticket_id', flat=True))
-        tickets = list(DevToolsTicket.objects.filter(id__in=ticket_ids).only('id', 'stream_id'))
-    else:
-        tickets = [job.ticket]
-    envelope = next((t for t in tickets if str(t.id).startswith('EXT-')), None)
-    results = [
-        {'key': item.key, 'outcome': item.outcome, 'sha': item.sha, 'reason': item.reason}
-        for item in (mark_results or [])
-    ]
-    if envelope is None and not results:
-        return
-    ordered = ([envelope] if envelope is not None else []) + [t for t in tickets if t != envelope]
-    build = None
-    for ticket in ordered:
-        build = extension_verdicts.find_build_for_stream(ticket.stream_id)
-        if build is not None:
-            break
-    if build is None:
-        return  # mark_results on a run with no extension build behind it — ignored.
-    summary = extension_verdicts.record_mark_results(build, results)
-    trace(
-        '08',
-        'runner.settled',
-        build=build.build_id,
-        job=job.id,
-        reported=len(results),
-        summary=summary,
-    )
-    api.logger.info(
-        '[devtools] job %s stamped extension build %s marks: %s', job.id, build.build_id, summary
-    )
 
 
 @router.get('/runner/tickets/', response=list[TicketRow], auth=RunnerTokenAuth())
@@ -344,38 +292,6 @@ def complete_job(request, job_id: int, data: CompleteJobRequest):
             run.save(
                 update_fields=['status', 'completed_at', 'pr_url', 'error_kind', 'error_message']
             )
-            # Workflow launch_run resume: if a parked workflow is waiting on one of
-            # this run's tickets, fire the resume OUT OF BAND — a fire-and-forget
-            # task enqueued after this write commits, so a bad workflow node can
-            # never wedge the runner's completion path. Failed runs resume too
-            # (the node reports run_status='failed' instead of parking forever).
-            try:
-                from agentbuilder.models import WorkflowRunCallback
-
-                ticket_ids = list(
-                    RunJob.objects.filter(run=run).values_list('ticket_id', flat=True)
-                )
-                if WorkflowRunCallback.objects.filter(
-                    ticket_id__in=ticket_ids, state=WorkflowRunCallback.State.PENDING
-                ).exists():
-                    from agentbuilder.tasks import resume_workflow_from_run
-
-                    run_id = run.id
-                    transaction.on_commit(
-                        lambda: background.submit(resume_workflow_from_run, run_id)
-                    )
-            except Exception:
-                api.logger.exception('workflow resume enqueue failed for run %s', run.id)
-
-    # EVIDENCE_THROUGH_PLAN §4: an extension-envelope run's per-mark results settle
-    # the build's ledger. Defensive end to end — a ledger that cannot be stamped is
-    # logged and the completion still succeeds (the job lifecycle is the queue's
-    # spine; the ledger is an audit surface hanging off it).
-    try:
-        _stamp_extension_mark_results(job, data.mark_results)
-    except Exception:
-        api.logger.exception('extension mark stamping failed for job %s', job.id)
-
     # A project that runs here on a Claude subscription: this run is the only check its
     # token ever gets. Never in the way of the completion.
     try:

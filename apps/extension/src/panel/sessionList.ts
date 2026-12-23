@@ -18,7 +18,7 @@ import type { Outcome, PanelSession } from './sessions'
 /**
  * The four states a row can be in, in the four pills that already exist.
  *
- * `failed` borrows the question pill rather than getting a red one of its own, and that is
+ * `failed` borrows the warn pill rather than getting a red one of its own, and that is
  * not a compromise: warn is what "this one needs you" looks like everywhere else in the
  * panel, and a failed build is exactly that — its `failure_reason` is a sentence written for
  * the designer to act on.
@@ -40,7 +40,6 @@ const PILLS: Record<Outcome, { cls: string; label: string; live?: true }> = {
   // NOT `done`. A build that changed nothing succeeded as an arc and failed as an errand,
   // and the pill is the only part of a row most people read.
   nothing: { cls: 'st-question', label: 'no changes' },
-  'needs-you': { cls: 'st-question', label: 'needs you' },
   failed: { cls: 'st-question', label: 'failed' },
 }
 
@@ -119,7 +118,7 @@ export function renderSession(session: PanelSession, opts: SessionListOptions): 
       : session.ledger !== undefined
         ? renderMarkList(session.ledger, open)
         : renderLedgerStub(open, opts.ledgerNotes?.get(session.id))
-  const wrong = outcome === 'failed' || outcome === 'nothing' || outcome === 'needs-you'
+  const wrong = outcome === 'failed' || outcome === 'nothing'
   // `.tgl` marks a sent row with something to open: its whole surface opens the session
   // on the list screen (panel.ts), its disclosure line toggles the ledger in place — the
   // class only buys the pointer cursor that says so.

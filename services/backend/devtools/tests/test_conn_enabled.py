@@ -222,19 +222,6 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
             str(caught.exception), "engine 'oracle' is not supported yet (MySQL / Postgres only)"
         )
 
-    def test_the_github_action_node_refuses_rather_than_acting_as_somebody_else(self):
-        from agentbuilder.exec_action import ActionExec
-
-        gh = self._team_conn(secrets={'token': 'ghp_own'})
-        # `github` is the connector factory the node calls AFTER it has an id; `_conn_id` is
-        # the lookup under test and never touches it.
-        exec_ = ActionExec(self.project, lambda cid=None, **kw: None)
-        self.assertEqual(exec_._conn_id('a comment'), str(gh.pk))
-        self._toggle(gh, False)
-        with self.assertRaises(ValueError) as caught:
-            exec_._conn_id('a comment')
-        self.assertIn('turned on', str(caught.exception))
-
 
 class ATurnedOffConnectionIsNeverSpent(_Enabled):
     def test_the_resolver_refuses_a_project_whose_only_connection_is_off(self):
