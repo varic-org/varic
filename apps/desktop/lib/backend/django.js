@@ -461,7 +461,7 @@ const cancelWorkspaceSubscriptionToken = async (_ctx, { workspaceId: wid } = {})
 // not taken at its word: the runner is stopped only once the SERVER no longer lists the
 // project, so a wrong id stops nothing. The id is never reused and was listed before any
 // runner was started for it, so "not listed" can only mean deleted — no start can race this.
-// The runner ends what it started (services/runner/proctree.py) inside the Supervisor's grace.
+// The runner ends what it started (services/proc_core/proctree.py) inside the Supervisor's grace.
 // The box agent stays up: the box outlives its projects. Last, the worktrees the stopped runner left in the user's repository are
 // removed (./children.js `clearWorktrees`); `opts` is the tests' and never the page's.
 async function projectDeleted(ctx, { projectId: raw } = {}, opts) {

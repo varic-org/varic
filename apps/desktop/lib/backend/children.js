@@ -18,7 +18,7 @@ const hostenv = require('../hostenv');
 const { childPath, runnerSpawn } = require('../spawnargs');
 const { servicesRoot, WINDOWS_ENV } = require('./launch');
 
-const BOX_ARGS = ['-m', 'runner.tether', 'host_agent.main', 'run', '--local'];
+const BOX_ARGS = ['-m', 'proc_core.tether', 'host_agent.main', 'run', '--local'];
 const BOX_INHERITED = ['HOME', 'TMPDIR', 'LANG', ...(process.platform === 'win32' ? WINDOWS_ENV : [])];
 const inheritedEnv = (env) => ({
   ...Object.fromEntries(BOX_INHERITED.filter((name) => env[name]).map((name) => [name, env[name]])),
@@ -166,7 +166,7 @@ function boxSpec({ env, python, servicesDir, appDir, boxId, port, boxToken, host
       PYTHONPYCACHEPREFIX: hostenv.pycacheDir(appDir),
       VARIC_URL: `http://127.0.0.1:${port}`,
       VARIC_HOST_TOKEN: boxToken,
-      VARIC_HOST_WORK_KINDS: 'setup,agents',
+      VARIC_HOST_WORK_KINDS: 'setup,agents,rulebook_scan',
       // One folder per agent: at start an agent clears what it finds there.
       VARIC_WORKSPACE_ROOT: path.join(appDir, 'box', String(boxId)),
       VARIC_MISE_BIN: mise || miseBin(false),

@@ -1,6 +1,6 @@
 """R428: a queued ticket in a box workspace runs on that project's box, and only there.
 
-Ticket and scan units are derived at claim time (`devtools/host_demand.py`), never enqueued:
+Ticket units are derived at claim time (`devtools/host_demand.py`), never enqueued:
 
   * a queued ticket on a box project is claimed by ITS box, never by another box in the same
     workspace;
@@ -9,8 +9,7 @@ Ticket and scan units are derived at claim time (`devtools/host_demand.py`), nev
     runner that left idle is not restarted until a new ticket is queued;
   * two claims for one project give one unit;
   * H7 hands a held ticket unit the SAME runner token `/runner/next-job-v2/` accepts, no-store,
-    and 409s another box and a setup unit;
-  * a scan is derived exactly when `/runner/next-scan/` would hand it out.
+    and 409s another box and a setup unit.
 
 DB-GATED: Django TestCases needing Postgres.
 
@@ -42,7 +41,7 @@ from devtools.factories import (
     mkproject,
     project_connections,
 )
-from devtools.models import DevToolsTicket, HostWork, Project, ProjectRulebook, Workspace
+from devtools.models import DevToolsTicket, HostWork, Workspace
 
 KINDS = 'setup,tickets,rulebook_scan'
 _ids = count(1)
@@ -209,39 +208,3 @@ class TestRunnerToken(DemandTestCase):
             HTTP_AUTHORIZATION=f'Bearer {self.host.bearer}',
         )
         self.assertEqual(resp.status_code, 409)
-
-
-class TestScanDemand(DemandTestCase):
-    """Mirrors `/runner/next-scan/`'s refusals (`test_rulebook_scan_claim.py`)."""
-
-    def setUp(self):
-        super().setUp()
-        self.project.rulebook_enabled = True
-        self.project.save(update_fields=['rulebook_enabled'])
-        self.rulebook = ProjectRulebook.objects.create(project=self.project, scan_state='pending')
-
-    def _scan(self):
-        return self._claim(kinds='rulebook_scan')
-
-    def test_a_pending_scan_is_derived_with_the_scan_lane(self):
-        resp = self._scan()
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual((resp.json()['kind'], resp.json()['lanes']), ('rulebook_scan', ['scan']))
-
-    def test_a_scan_already_running_is_not_derived(self):
-        ProjectRulebook.objects.filter(pk=self.rulebook.pk).update(scan_state='scanning')
-        self.assertEqual(self._scan().status_code, 204)
-
-    def test_rulebook_off_is_not_derived(self):
-        Project.objects.filter(pk=self.project.pk).update(rulebook_enabled=False)
-        self.assertEqual(self._scan().status_code, 204)
-
-    def test_no_rulebook_is_not_derived(self):
-        self.rulebook.delete()
-        self.assertEqual(self._scan().status_code, 204)
-
-    def test_invalid_credentials_are_not_derived(self):
-        from credentials_core import GITHUB
-
-        project_connections(self.project).filter(integration=GITHUB).delete()
-        self.assertEqual(self._scan().status_code, 204)

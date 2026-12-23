@@ -45,11 +45,11 @@ where = [".."]
 # llm_core's own imports, not a choice: toolset.py and prompts/chat.py import integrations and
 # plans_core at module load, providers/ imports credentials_core. infra/scripts/box_bundle_smoke.sh
 # proves the closure on a clean 22.04; add a package here when it names one.
-include = ["host_agent*", "setup_engine*", "setup_core*", "llm_core*", "credentials_core*", "integrations*", "plans_core*", "agents_core*"]
+include = ["host_agent*", "setup_engine*", "setup_core*", "llm_core*", "credentials_core*", "integrations*", "plans_core*", "agents_core*", "proc_core*"]
 
 # The purge helper the installer lays down as /opt/varic-box/runner/bin/varic-box-purge, and the
 # subprocess launcher runs from here. setup_engine's is `varic-service`, copied into each cage.
 [tool.setuptools.package-data]
-host_agent = ["*.sh"]
+host_agent = ["*.sh", "*.md"]
 setup_engine = ["*.sh"]
 agents_core = ["*.cjs", "*.js", "*.ts", "*.Dockerfile", "*.json"]

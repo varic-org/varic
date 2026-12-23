@@ -1,5 +1,5 @@
 """The part of `e2e_desktop_backend.py` that is setup on this computer: the app's box agent
-as a real child process (`python -m runner.tether host_agent.main run --local`), started
+as a real child process (`python -m proc_core.tether host_agent.main run --local`), started
 the way the app starts it -- a token minted by `POST /host/local-box/`, an allow-listed
 environment -- against the same server, with the stub CLI as its model.
 
@@ -95,9 +95,9 @@ def sleepers(agent):
 
 
 class Agent:
-    def __init__(self, py, origin, clean, binhome, root, log_path):
+    def __init__(self, py, origin, clean, binhome, root, log_path, kinds='setup'):
         self.py, self.origin, self.clean, self.binhome = py, origin, clean, binhome
-        self.root, self.log_path, self.proc = root, log_path, None
+        self.root, self.log_path, self.proc, self.kinds = root, log_path, None, kinds
         os.makedirs(root, exist_ok=True)
 
     def start(self, token):
@@ -108,13 +108,13 @@ class Agent:
             'PYTHONPATH': os.path.join(base.REPO_ROOT, 'services'),
             'VARIC_URL': self.origin,
             'VARIC_HOST_TOKEN': token,
-            'VARIC_HOST_WORK_KINDS': 'setup',
+            'VARIC_HOST_WORK_KINDS': self.kinds,
             'VARIC_WORKSPACE_ROOT': self.root,
             # A journey's fake vendor (a Gemini setup runs on Varic's own loop, over HTTP).
             **{k: self.clean[k] for k in ('VARIC_GOOGLE_BASE_URL',) if k in self.clean},
         }
         self.proc = subprocess.Popen(
-            [self.py, '-m', 'runner.tether', 'host_agent.main', 'run', '--local'],
+            [self.py, '-m', 'proc_core.tether', 'host_agent.main', 'run', '--local'],
             cwd=self.root,
             env=env,
             stdin=subprocess.PIPE,
@@ -388,14 +388,15 @@ def journey(api, agent, pid, other_pid, repo, git, origin, host_token, db_path):
     finally:
         con.close()
     base.check(
-        'after all that checking in: still on the fleet, no default box, setup and agents',
-        set(runs_on) == {('fleet',)} and default == 0 and boxes == [(1, '["setup", "agents"]', '')],
+        'after all that checking in: still on the fleet, no default box, setup, agents and scans',
+        set(runs_on) == {('fleet',)}
+        and default == 0
+        and boxes == [(1, '["setup", "agents", "rulebook_scan"]', '')],
         f'{runs_on} default={default} {boxes}',
     )
     base.check(
-        'it was only ever given setup, and only for the project that asked',
-        bool(units)
-        and all(kind == 'setup' and project == pid for kind, project, _n, _s in units)
+        'the only setup it was ever given is for the project that asked',
+        [project for kind, project, _n, _s in units if kind == 'setup'] == [pid]
         and other_pid != pid,
         f'{units}',
     )

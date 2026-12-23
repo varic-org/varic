@@ -169,28 +169,17 @@ def _setup_lost(work: HostWork) -> None:
     )
 
 
-# -- process units: a runner the box supervises (tickets, rulebook scans) ----------------
-# The work's own truth lives on its own rows (RunJob/ticket, ProjectRulebook), written by the
-# runner over `/runner/*`. What the unit decides is only what happens to that work when the
-# process under it goes away.
+# -- process units: a runner the box supervises (tickets) --------------------------------
+# The work's own truth lives on its own rows (RunJob/ticket), written by the runner over
+# `/runner/*`. What the unit decides is only what happens to that work when the process
+# under it goes away.
 
 
 def _release(work: HostWork, reason: str, *, memory_limit: str | None = None) -> None:
     """`memory_limit` set (even '') = the runner was killed for memory: its tickets block."""
-    if work.kind == HostWork.Kind.TICKETS:
-        from .tasks.runs import release_project_jobs
+    from .tasks.runs import release_project_jobs
 
-        release_project_jobs(work.project, reason, memory_limit=memory_limit)
-        return
-    # Scans keep their own 5-attempt ladder: expire the lease and `reclaim_stale_scans`
-    # re-queues or fails it exactly as it would for a fleet runner.
-    from django.utils import timezone
-
-    from .models import ProjectRulebook
-
-    ProjectRulebook.objects.filter(project=work.project, scan_state='scanning').update(
-        scan_lease_expires_at=timezone.now()
-    )
+    release_project_jobs(work.project, reason, memory_limit=memory_limit)
 
 
 def _process_result(work: HostWork, payload):
@@ -260,12 +249,24 @@ def _check_lost(work: HostWork) -> None:
     agents_jobs.on_check(work, False, None, BOX_LOST)
 
 
+def _scan_result(work: HostWork, payload):
+    from . import rulebook_scan
+
+    return rulebook_scan.on_result(work, payload)
+
+
+def _scan_lost(work: HostWork) -> None:
+    from . import rulebook_scan
+
+    rulebook_scan.on_lost(work)
+
+
 _HANDLERS = {
     HostWork.Kind.AGENTS: Handler(on_result=_agents_result, on_lost=_agents_lost),
     HostWork.Kind.CHECK: Handler(on_result=_check_result, on_lost=_check_lost),
     HostWork.Kind.SETUP: Handler(on_result=_setup_result, on_lost=_setup_lost),
     HostWork.Kind.TICKETS: Handler(on_result=_process_result, on_lost=_process_lost),
-    HostWork.Kind.RULEBOOK_SCAN: Handler(on_result=_process_result, on_lost=_process_lost),
+    HostWork.Kind.RULEBOOK_SCAN: Handler(on_result=_scan_result, on_lost=_scan_lost),
     HostWork.Kind.CLONE: Handler(
         on_result=box_move.on_clone_result, on_lost=box_move.on_clone_lost
     ),

@@ -56,7 +56,7 @@ def _credentials_valid(project, harness_override=None) -> bool:
     any other provider needs its key stored (extra provider keys have no
     validator yet, so presence is the gate). Single source of truth shared by
     the UI run gate (_assert_run_allowed) and the runner claim gates
-    (next_job*/next_scan). Widened with RUNNABLE_RUNTIMES (2026-08-06): a
+    (next_job*, the scan unit's claim). Widened with RUNNABLE_RUNTIMES (2026-08-06): a
     project connected only to OpenAI running a GPT-only harness must be
     executable — demanding an Anthropic key it never uses made that a
     configuration that could never run.
@@ -111,8 +111,8 @@ def _provider_credential_ok(project, status, provider, harness_override=None) ->
 
 
 def scan_claimable(project) -> bool:
-    """THE credential gate for a rulebook scan: the claim (`next_scan`), the rescan route,
-    the create/credential-write nudge, the box's derived scan unit and the status sentences
+    """THE credential gate for a rulebook scan: the unit's claim, the rescan route,
+    the create/credential-write nudge and the status sentences
     all read it, so none can queue or promise a scan the claim would refuse.
 
     A scan of a folder on this computer (`local_box.runs_here`) clones nothing, so it needs

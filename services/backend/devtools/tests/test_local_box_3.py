@@ -23,7 +23,15 @@ from core import boot_sweep
 
 from .. import local_box
 from ..factories import mkproject
-from ..models import DevToolsTicket, Project, ProjectRulebook, Run, RunJob, RunnerToken
+from ..models import (
+    DevToolsTicket,
+    HostWork,
+    Project,
+    ProjectRulebook,
+    Run,
+    RunJob,
+    RunnerToken,
+)
 from .test_local_box import _Create
 
 
@@ -118,23 +126,32 @@ class AfterARelaunch(_Create):
     def test_a_project_that_does_not_run_here_keeps_its_lease(self):
         hosted = mkproject(owner=self.local.owner, name='Hosted twin')
         ticket, _run, job = self.held_job(hosted, 'S9-001')
-        self.assertEqual(
-            local_box.release_abandoned_work(self.now), {'jobs': 0, 'scans': 0, 'setups': 0}
-        )
+        self.assertEqual(local_box.release_abandoned_work(self.now), {'jobs': 0, 'setups': 0})
         ticket.refresh_from_db()
         job.refresh_from_db()
         self.assertEqual((ticket.status, job.status), ('in_progress', 'running'))
 
-    def test_a_scan_the_dead_runner_held_goes_back_to_pending(self):
+    def test_a_scan_the_dead_worker_held_goes_back_on_the_queue(self):
         rb, _ = ProjectRulebook.objects.get_or_create(project=self.local)
-        ProjectRulebook.objects.filter(pk=rb.pk).update(
-            scan_state='scanning', scan_lease_expires_at=self.now + timedelta(minutes=14)
+        ProjectRulebook.objects.filter(pk=rb.pk).update(scan_state='scanning')
+        held = HostWork.objects.create(
+            project=self.local,
+            workspace_id=self.local.workspace_id,
+            kind=HostWork.Kind.RULEBOOK_SCAN,
+            state=HostWork.State.RUNNING,
+            host=self.local.box,
+            claimed_at=self.now,
+            lease_expires_at=self.now + timedelta(minutes=9),
         )
-        self.assertEqual(
-            local_box.release_abandoned_work(self.now), {'jobs': 0, 'scans': 1, 'setups': 0}
-        )
+        self.assertEqual(local_box.release_abandoned_work(self.now), {'jobs': 0, 'setups': 1})
         rb.refresh_from_db()
-        self.assertEqual(rb.scan_state, 'pending')
+        held.refresh_from_db()
+        self.assertEqual((rb.scan_state, held.state), ('pending', HostWork.State.FAILED))
+        self.assertTrue(
+            HostWork.objects.filter(
+                project=self.local, kind=held.kind, state=HostWork.State.QUEUED, attempt=2
+            ).exists()
+        )
 
 
 @tag('desktop')

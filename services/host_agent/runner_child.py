@@ -19,7 +19,7 @@ from .launchers import (  # noqa: F401
 
 log = logging.getLogger('varic.host_agent')
 
-PROCESS_KINDS = frozenset({'tickets', 'rulebook_scan'})
+PROCESS_KINDS = frozenset({'tickets'})
 
 BEAT_S = 10
 

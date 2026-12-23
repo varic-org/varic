@@ -30,13 +30,13 @@ IMAGES = ('Dockerfile', 'Dockerfile.prod')
 # hosted image. `core/tests/test_host_agent_single_import.py` holds the backend to that one
 # module; this holds the exemption to it, so a second importer still needs a COPY line.
 #
-# `runner` is the same case, one file over: `config/gunicorn_desktop.py` is the gunicorn config
+# `proc_core` is the same case, one file over: `config/gunicorn_desktop.py` is the gunicorn config
 # the desktop app starts its own backend with (`-c config/gunicorn_desktop.py`), and its worker
-# hooks end the model CLI a chat turn started (`runner.proctree`). No hosted image names that
+# hooks end the model CLI a chat turn started (`proc_core.proctree`). No hosted image names that
 # config, so the import is never reached there.
 DESKTOP_ONLY = {
     'host_agent': {'services/backend/devtools/box_transport/inproc.py'},
-    'runner': {'services/backend/config/gunicorn_desktop.py'},
+    'proc_core': {'services/backend/config/gunicorn_desktop.py'},
 }
 
 _COPY = re.compile(r'^\s*COPY\s+services/([A-Za-z0-9_]+)\s+/app/', re.M)

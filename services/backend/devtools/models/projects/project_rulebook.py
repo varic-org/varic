@@ -5,8 +5,8 @@ from core.models import TimestampedModel
 
 class ProjectRulebook(TimestampedModel):
     """Per-project codebase rulebook (one per Project). DB is the source of truth;
-    CODEBASE_RULEBOOK.md is a rendered export, never the source.
-    Operational columns (scan_*) ship in M1 but are populated by the M2 scanner."""
+    CODEBASE_RULEBOOK.md is a rendered export, never the source. `scan_state` follows the
+    project's scan unit (`devtools/rulebook_scan.py`), which holds the lease and the attempts."""
 
     class ScanState(models.TextChoices):
         PENDING = 'pending', 'Pending'
@@ -25,18 +25,11 @@ class ProjectRulebook(TimestampedModel):
     export_rendered_at = models.DateTimeField(null=True, blank=True)
     export_hash = models.CharField(max_length=64, null=True, blank=True)
 
-    # Operational (added in M1, populated by the M2 scanner lifecycle).
-    scan_lease_expires_at = models.DateTimeField(null=True, blank=True)
-    scan_heartbeat_at = models.DateTimeField(null=True, blank=True)
-    scan_attempts = models.PositiveIntegerField(default=0)
-    scan_started_at = models.DateTimeField(null=True, blank=True)
-    scan_id = models.CharField(max_length=64, null=True, blank=True)
-
     system_md = models.TextField(blank=True, default='')
     user_md = models.TextField(blank=True, default='')
 
     # Responsive idiom-conformance profile. Structured detection of the repo's
-    # responsive idiom, derived at scan-result from the auditor's detected stack/mechanism/
+    # responsive idiom, derived from a finished scan from the auditor's detected stack/mechanism/
     # breakpoints/confidence via the code-owned static map (devtools/responsive_profile.py).
     # null = not detected (no responsive info in the scan). Shape:
     # {styling_stack, responsive_mechanism, responsive_method, breakpoints, confidence,

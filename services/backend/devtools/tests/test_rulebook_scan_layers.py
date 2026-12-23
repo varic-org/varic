@@ -9,8 +9,8 @@ those two feed is test_rulebook_scan_render.py.
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from ..factories import mkproject
-from ..models import ProjectRulebook, RunnerToken
+from ..factories import mkproject, scan_answers
+from ..models import ProjectRulebook
 from ..tasks import scan_rulebook
 
 
@@ -167,21 +167,13 @@ class ScanRulebookWritesSystemMdTest(TestCase):
         self.assertIn('## tests', md)
 
     def test_scan_updates_system_md_preserves_user_md(self):
-        """The runner's scan-result writes system_md and re-renders the export; user_md is
+        """A scan's answer writes system_md and re-renders the export; user_md is
         byte-identical across it."""
         self.rb.user_md = '## custom\n\nMy rules'
-        self.rb.scan_state, self.rb.scan_id = 'scanning', 'scan-1'
-        self.rb.save(update_fields=['user_md', 'scan_state', 'scan_id'])
-        token = RunnerToken.objects.create(project=self.project).token
+        self.rb.save(update_fields=['user_md'])
 
         rules = [{'section': 'api', 'key': 'style', 'body': 'REST', 'evidence': 'x'}]
-        resp = self.client.post(
-            '/api/devtools/runner/scan-result/',
-            data={'scan_id': 'scan-1', 'ok': True, 'system_md': scan_rulebook(rules)},
-            content_type='application/json',
-            HTTP_AUTHORIZATION=f'Bearer {token}',
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(scan_answers(self.project, system_md=scan_rulebook(rules)).stored)
 
         self.rb.refresh_from_db()
         self.assertEqual(self.rb.scan_state, 'ready')

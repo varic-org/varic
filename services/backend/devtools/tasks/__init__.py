@@ -68,7 +68,6 @@ from .host_work import (
     reclaim_stale_work,  # noqa: F401  (re-exported: task, beat row 0126 names it)
 )
 from .rulebook import (
-    reclaim_stale_scans,  # noqa: F401  (re-exported: task, called by test_rulebook_scan_claim)
     scan_rulebook,  # noqa: F401  (re-exported: imported by test_rulebook_scan_layers)
 )
 from .runs import (

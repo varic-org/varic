@@ -24,7 +24,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
-from .. import api, local_box
+from .. import api, local_box, rulebook_scan
 from ..api import core_rulebook
 from ..factories import (
     _PRIMARY_KEY,
@@ -36,6 +36,7 @@ from ..factories import (
     mkproject,
 )
 from ..models import Project, ProjectRulebook, RunnerToken
+from .scan_claims import claim_scan, worker_seen
 from .test_box_inproc import _git
 
 TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
@@ -69,10 +70,10 @@ class _Base(TestCase):
         return self.client.post(f'/api/devtools/projects/{project.id}/{path}')
 
     def next_scan(self, project):
-        token = RunnerToken.objects.get_or_create(project=project)[0].token
-        return self.client.get(
-            '/api/devtools/runner/next-scan/', HTTP_AUTHORIZATION=f'Bearer {token}'
-        )
+        return claim_scan(self, project)
+
+    def worker_seen(self, ago=timedelta(seconds=5)):
+        worker_seen(self, self.project, ago)
 
     def store_subscription(self, project):
         res = self.client.put(
@@ -260,10 +261,8 @@ class OnThisComputer(_Here):
     def test_a_queued_scan_says_whether_anything_here_will_pick_it_up(self):
         self.store_subscription(self.project)
         _, steps = self.steps()
-        self.assertEqual(
-            steps['rulebook']['detail'], 'Queued. Starts when varic is running this project here.'
-        )
-        self.polled()
+        self.assertEqual(steps['rulebook']['detail'], 'Queued. Starts when varic is running here.')
+        self.worker_seen()
         body, steps = self.steps()
         self.assertEqual(steps['rulebook']['detail'], 'Queued. Starts on its own on this computer.')
         self.assertEqual(body['poll_s'], 5)
@@ -307,8 +306,9 @@ class OnThisComputer(_Here):
         self.assertFalse(api._credential_status_out(self.project).github_set)
         res = self.next_scan(self.project)
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(res.json()['project_id'], self.project.id)
-        self.assertTrue(res.json()['agent_models']['auditor'])
+        self.assertEqual(
+            (res.json()['project_id'], res.json()['kind']), (self.project.id, 'rulebook_scan')
+        )
         self.rb.refresh_from_db()
         self.assertEqual(self.rb.scan_state, 'scanning')
         # Single-flight still holds.
@@ -350,10 +350,12 @@ class OnThisComputer(_Here):
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual(res.json()['scan_state'], 'pending')
 
-    def test_the_rulebook_status_reads_this_computers_runner(self):
+    def test_the_rulebook_status_reads_this_computers_worker(self):
         self.store_subscription(self.project)
+        rulebook_scan.queue(self.project)
         self.assertEqual(core_rulebook._rulebook_runner_liveness(self.project), 'never')
-        self.polled()
+        self.worker_seen()
+        self.project.refresh_from_db()
         self.assertEqual(core_rulebook._rulebook_runner_liveness(self.project), 'live')
         body = self.get(self.project, 'rulebook/').json()
         self.assertEqual((body['scan_status'], body['pending_stale']), ('Queued', False))

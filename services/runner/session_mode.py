@@ -1,6 +1,6 @@
 """One runner session: boot checks, the per-project lock, then the poll loop over the
-lanes it serves — `tickets` (the job poll) and `scan` (rulebook scans). `start` is a
-session on every lane that never exits on its own; a box runs one with fewer lanes and an idle window, so the process ends when its work does.
+lanes it serves — `tickets` (the job poll). `start` is a session that never exits on its
+own; a box runs one with an idle window, so the process ends when its work does.
 
 Lifted out of `main.start`; a sibling of main (see `main._seam_module`). Names are
 reached as `main.<name>` so every monkeypatch the tests apply to main still lands.
@@ -16,7 +16,7 @@ import requests
 
 main = sys.modules['runner.main']
 
-LANES = frozenset({'tickets', 'scan'})
+LANES = frozenset({'tickets'})
 
 # The server refused the token: it was rotated (a person who could read it left the team) or
 # the project is gone. Its own exit code, so whoever started this runner fetches the
@@ -74,8 +74,8 @@ def _boot(token: str, base_url: str):
             print(f'[varic-runner] VARIC_LOCAL_REPO does not exist: {main.LOCAL_REPO}', flush=True)
             sys.exit(1)
         # `.git` a DIRECTORY holding a repository. A `.git` FILE is a linked worktree or a
-        # submodule, refused on purpose; an empty `.git` folder used to pass, and the scan
-        # then read a folder that is no repository. (The backend refuses both when a
+        # submodule, refused on purpose, and so is an empty `.git` folder, which is no
+        # repository. (The backend refuses both when a
         # project is created: `devtools/local_box.py::folder_problem`. Keep them agreeing.)
         if not os.path.isfile(os.path.join(local_repo, '.git', 'HEAD')):
             print(f'[varic-runner] VARIC_LOCAL_REPO is not a git repo: {local_repo}', flush=True)
@@ -152,11 +152,6 @@ def run_session(
     )
     headers = {'Authorization': f'Bearer {token}'}
 
-    # Scans run on their own executor and cadence, off the run-capacity lane, so they never
-    # block the job poll. At most one in flight.
-    scan_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    scan_future = None
-    last_scan_poll = 0.0
     quiet: set[str] = set()
     idle_since = time.monotonic()
 
@@ -167,29 +162,18 @@ def run_session(
         futures: set[concurrent.futures.Future] = set()
         while True:
             # A claim this pass leaves a future; one that already finished still counts.
-            if futures or scan_future:
+            if futures:
                 quiet.clear()
                 idle_since = time.monotonic()
             futures = {f for f in futures if _reap(f, 'Run cell')}
-            scan_future = _reap(scan_future, 'Scan cell')
             if (
-                not (futures or scan_future)
+                not futures
                 and idle_exit_s is not None
                 and quiet >= lanes
                 and time.monotonic() - idle_since >= idle_exit_s
             ):
                 print(f'[varic-runner] Idle for {idle_exit_s}s — session done.', flush=True)
                 return 0
-
-            if (
-                'scan' in lanes
-                and scan_future is None
-                and (time.monotonic() - last_scan_poll) >= main.SCAN_POLL_INTERVAL
-            ):
-                last_scan_poll = time.monotonic()
-                scan_future = main._poll_and_dispatch_scan(scan_executor, token, base_url, headers)
-                if scan_future is None:
-                    quiet.add('scan')
 
             if 'tickets' not in lanes or len(futures) >= max_concurrency:
                 time.sleep(1)

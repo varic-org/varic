@@ -38,9 +38,9 @@ class LocalProjects(_Create):
         self.assertEqual((row['id'], row['repo_path']), (pid, str(self.repo)))
         self.assertEqual(row['runner_token'], RunnerToken.objects.get(project_id=pid).token)
         creds = self.client_class().get(
-            '/api/devtools/runner/next-scan/', HTTP_AUTHORIZATION=f'Bearer {row["runner_token"]}'
+            '/api/devtools/runner/rulebook/', HTTP_AUTHORIZATION=f'Bearer {row["runner_token"]}'
         )
-        self.assertIn(creds.status_code, (200, 204))
+        self.assertEqual(creds.status_code, 200)
         # Asked again: the same token, not a new one each launch.
         self.assertEqual(self.ask().json(), [row])
 

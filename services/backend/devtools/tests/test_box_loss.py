@@ -287,19 +287,14 @@ class TestRunnerExit(BoxLossTestCase):
 
 
 class TestScanLoss(BoxLossTestCase):
-    def test_a_lost_scan_unit_hands_the_scan_to_its_own_ladder(self):
-        from devtools.tasks import reclaim_stale_scans
-
-        rulebook = ProjectRulebook.objects.create(
-            project=self.project,
-            scan_state='scanning',
-            scan_id='s1',
-            scan_attempts=1,
-            scan_lease_expires_at=timezone.now() + timedelta(minutes=15),
-        )
-        self._unit('rulebook_scan')
+    def test_a_lost_scan_unit_puts_the_scan_back_on_the_queue(self):
+        rulebook = ProjectRulebook.objects.create(project=self.project, scan_state='scanning')
+        lost = self._unit('rulebook_scan')
         hw.reclaim()
-        reclaim_stale_scans()
 
         rulebook.refresh_from_db()
         self.assertEqual(rulebook.scan_state, 'pending')
+        lost.refresh_from_db()
+        self.assertEqual((lost.state, lost.error_kind), (HostWork.State.FAILED, 'host_lost'))
+        again = HostWork.objects.get(kind='rulebook_scan', state=HostWork.State.QUEUED)
+        self.assertEqual((again.project_id, again.attempt), (self.project.id, 2))

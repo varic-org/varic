@@ -39,6 +39,7 @@ from . import (
     probe,
     ref_clone,
     runner_child,
+    scan_unit,
     setup_unit,
     work,
 )
@@ -64,6 +65,7 @@ class Agent:
         )
         self._setups: dict = {}
         self._agents: set = set()
+        self._scans: set = set()
         self.stopping = False
         self.wake = threading.Event()
         self.settings = {'enabled': True, 'work_kinds': list(cfg.kinds), 'max_concurrent': 1}
@@ -135,7 +137,11 @@ class Agent:
         if any(k in agent_unit.KINDS for k in wanted):
             asked = [*asked, *check_unit.KINDS]
         if self.in_flight() >= int(self.settings.get('max_concurrent') or 1):
-            asked = [k for k in asked if k in (*agent_unit.KINDS, *check_unit.KINDS)]
+            free_of_slots = (*agent_unit.KINDS, *check_unit.KINDS, *scan_unit.KINDS)
+            asked = [k for k in asked if k in free_of_slots]
+        self._scans = {t for t in self._scans if t.is_alive()}
+        if self._scans:
+            asked = [k for k in asked if k not in scan_unit.KINDS]
         self._agents = {t for t in self._agents if t.is_alive()}
         if len(self._agents) >= agent_unit.SLOTS:
             asked = [k for k in asked if k not in agent_unit.KINDS]
@@ -162,6 +168,8 @@ class Agent:
         )
         if claimed['kind'] in agent_unit.KINDS:
             self._agents.add(thread)
+        elif claimed['kind'] in scan_unit.KINDS:
+            self._scans.add(thread)
         else:
             self._setups[thread] = claimed['work_id']
         thread.start()
@@ -171,6 +179,8 @@ class Agent:
         try:
             if claimed['kind'] in agent_unit.KINDS:
                 agent_unit.run(self.cfg, self.client, claimed, self.runtime, local=self.local)
+            elif claimed['kind'] in scan_unit.KINDS:
+                scan_unit.run(self.cfg, self.client, claimed, self.runtime, local=self.local)
             elif self.local:
                 work.run_unit(self.cfg, self.client, claimed, runtime=None, local=True)
             elif claimed['kind'] in ref_clone.KINDS:

@@ -14,7 +14,7 @@ from unittest.mock import patch
 from django.test import tag
 from django.utils import timezone
 
-from .. import api, local_box
+from .. import api, local_box, rulebook_scan
 from ..factories import give_anthropic, give_github, mkproject
 from ..models import DevToolsTicket, Project, ProjectRulebook, RunnerToken
 from . import test_runs_here as base
@@ -79,7 +79,7 @@ class ChecklistAndActionsAgree(base._Here):
 
     def test_a_scan_queued_before_it_was_turned_off_does_not_say_queued(self):
         self.store_subscription(self.project)
-        self.polled()
+        self.worker_seen()
         Project.objects.filter(pk=self.project.pk).update(rulebook_enabled=False)
         body = self.get(self.project, 'rulebook/').json()
         self.assertEqual(
@@ -139,7 +139,7 @@ class ChecklistAndActionsAgree(base._Here):
     def test_a_runner_here_is_stamped_often_enough_to_be_missed_within_a_minute(self):
         token = RunnerToken.objects.get_or_create(project=self.project)[0]
         url, auth = (
-            '/api/devtools/runner/next-scan/',
+            '/api/devtools/runner/rulebook/',
             {'HTTP_AUTHORIZATION': f'Bearer {token.token}'},
         )
         eleven_ago = timezone.now() - timedelta(seconds=11)
@@ -160,18 +160,18 @@ class ChecklistAndActionsAgree(base._Here):
         a_minute_ago = timezone.now() - timedelta(minutes=1)
         RunnerToken.objects.filter(pk=token.pk).update(last_seen_at=a_minute_ago)
         self.client.get(
-            '/api/devtools/runner/next-scan/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
+            '/api/devtools/runner/rulebook/', HTTP_AUTHORIZATION=f'Bearer {token.token}'
         )
         token.refresh_from_db()
         self.assertEqual(token.last_seen_at, a_minute_ago)
 
-    def test_the_rulebook_sentence_and_the_pane_stop_saying_live_together(self):
+    def test_the_rulebook_sentence_stops_saying_queued_within_a_minute_of_the_worker_going(self):
         self.store_subscription(self.project)
-        self.polled(ago=timedelta(seconds=30))
-        self.assertTrue(self.get(self.project, 'runner/').json()['up'])
+        rulebook_scan.queue(self.project)
+        self.worker_seen(ago=timedelta(seconds=30))
         self.assertEqual(self.get(self.project, 'rulebook/').json()['scan_status'], 'Queued')
-        self.polled(ago=timedelta(seconds=61))
-        self.assertFalse(self.get(self.project, 'runner/').json()['up'])
+        self.worker_seen(ago=timedelta(seconds=61))
         body = self.get(self.project, 'rulebook/').json()
-        self.assertTrue(body['pending_stale'])
         self.assertNotEqual(body['scan_status'], 'Queued')
+        # Its unit is still on the queue: queueing again would change nothing.
+        self.assertFalse(body['pending_stale'])

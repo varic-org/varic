@@ -11,8 +11,8 @@ module is the door, and its job is to be thin enough that nothing can hide in it
 repo's own rule is explicit — the credential blob is served out of band. H6 is that call:
 one unit, one project, `Cache-Control: no-store`, derived from the WORK ROW rather than
 from a parameter, so a box token is not a licence to read every project's key one id at a
-time. H7 is the same shape for the one secret a ticket or scan runner needs: its project's
-`RunnerToken`, for a unit the box HOLDS.
+time. H7 is the same shape for the one secret a ticket runner needs: its project's
+`RunnerToken`, for a unit the box HOLDS. H9 is the rulebook scan a held unit runs.
 """
 
 from django.http import HttpResponse
@@ -245,7 +245,7 @@ def work_credential(request, work_id: int, response: HttpResponse):
     '/host/work/{work_id}/runner-token/', response=HostRunnerTokenOut, auth=WorkerHostAuth()
 )
 def work_runner_token(request, work_id: int, response: HttpResponse):
-    """H7: the project's runner token, for ONE held ticket or scan unit, never cached.
+    """H7: the project's runner token, for ONE held ticket unit, never cached.
 
     Derived from the work row like H6, so a box token is not a way to collect every project's
     runner token one id at a time. A setup unit gets 409: it never runs the runner.
@@ -280,6 +280,25 @@ def work_agent_turn(request, work_id: int, response: HttpResponse):
     response['Cache-Control'] = 'no-store'
     try:
         return agents_box.spec(work)
+    except LookupError as exc:
+        raise HttpError(409, str(exc)) from None
+
+
+@router.get('/host/work/{work_id}/scan/', auth=WorkerHostAuth())
+def work_scan(request, work_id: int, response: HttpResponse):
+    """H9: the rulebook scan a held `rulebook_scan` unit runs -- the model the project names
+    for it, the login that model needs, and where the code is. Derived from the work row and
+    never cached, like H6."""
+    from ninja.errors import HttpError
+
+    from .. import rulebook_scan
+
+    work = _held_or_409(request, work_id)
+    if work.kind != HostWork.Kind.RULEBOOK_SCAN:
+        raise HttpError(409, 'This unit of work is not a rulebook scan.')
+    response['Cache-Control'] = 'no-store'
+    try:
+        return rulebook_scan.spec(work)
     except LookupError as exc:
         raise HttpError(409, str(exc)) from None
 

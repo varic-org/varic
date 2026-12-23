@@ -26,7 +26,7 @@ class NextWorkOut(Schema):
     #: cadence stays the control plane's decision.
     lease_seconds: int
     host_protocol: int
-    #: Protocol 2, process units only: which runner lanes to serve (`['tickets']`/`['scan']`),
+    #: Protocol 2, process units only: which runner lanes to serve (`['tickets']`),
     #: that the runner ends once its lanes are quiet, and how many runs it may hold at once.
     lanes: list[str] = []
     exit_when_idle: bool = False
@@ -184,7 +184,7 @@ class HostCredentialOut(Schema):
 
 
 class HostRunnerTokenOut(Schema):
-    """H7: the project's runner token, for ONE held ticket or scan unit, `no-store`. It is the
+    """H7: the project's runner token, for ONE held `tickets` unit, `no-store`. It is the
     token the runner already speaks `/runner/*` with -- the box token never reaches the runner,
     and the runner token never opens `/host/*`."""
 

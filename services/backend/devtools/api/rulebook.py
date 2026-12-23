@@ -60,23 +60,17 @@ def get_rulebook(request, project_id: int):
 
 @router.post('/projects/{project_id}/rulebook/rescan/', response=RulebookOut)
 def rescan_rulebook(request, project_id: int):
-    """M4 'Regenerate codebase rulebook' trigger (mirrors retry_runner — declarative only).
-    Gate: creds valid AND (scan_state in (ready,failed) OR a pending nothing can claim) AND
-    not scanning. Sets scan_state to 'pending' + clears scan_error; the runner's next-scan
-    poll claims it. Single-flight: a rescan while already scanning is a 409 no-op.
+    """'Regenerate codebase rulebook': the rulebook goes to `pending` and its scan unit onto
+    the queue. Admitted from `ready` or `failed`, and from a `pending` with no unit queued
+    (`_rulebook_pending_stale`); a scan already queued or running is a 409, as is a project
+    whose rulebook is off or whose scan has nothing to run on."""
+    from .. import rulebook_scan
 
-    A STALE pending is admitted because it is the wedge's only escape. Projects 45 and 47 sat
-    at pending with no RunnerToken row, unclaimable and unsweepable — and this gate answered
-    'not ready to regenerate yet', which left the owner with no action at all. A pending with
-    a LIVE runner is genuinely queued and still 409s: re-queueing a queued scan is a no-op
-    dressed as progress."""
     project = api.get_owned_project_or_404(request, project_id)
     rb = _get_rulebook_or_404(project)
     if rb.scan_state == 'scanning':
         raise HttpError(409, 'A scan is already in progress.')
-    if local_box.runs_here(project) and not project.rulebook_enabled:
-        # `next_scan` claims nothing while the rulebook is off: accepting this left it
-        # "Queued" for good.
+    if not project.rulebook_enabled:
         raise HttpError(
             409,
             'The rulebook is turned off for this project. Turn it on in the project’s '
@@ -98,6 +92,7 @@ def rescan_rulebook(request, project_id: int):
     rb.scan_state = 'pending'
     rb.scan_error = ''
     rb.save(update_fields=['scan_state', 'scan_error'])
+    rulebook_scan.queue(project)
     api.logger.info('[rulebook] rescan.triggered project=%s actor=%s', project.id, request.user.id)
     return _rulebook_out(rb)
 

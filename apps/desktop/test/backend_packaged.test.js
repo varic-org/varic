@@ -128,7 +128,7 @@ const SERVICES = path.resolve(__dirname, '..', '..', '..', 'services');
 
 test('the bundle carries every package the desktop backend, its box agent and its runner import', () => {
   const bundled = entries().map((e) => e.to);
-  for (const name of ['backend', 'host_agent', 'runner', 'llm_core', 'credentials_core', 'resolver_core', 'setup_core',
+  for (const name of ['backend', 'host_agent', 'runner', 'proc_core', 'llm_core', 'credentials_core', 'resolver_core', 'setup_core',
     'setup_engine', 'integrations', 'plans_core', 'lessons_core', 'knowledge_core', 'rulebook_core', 'frontend/dist']) {
     assert.ok(bundled.includes(`py/${name}`), `py/${name} is not in extraResources`);
   }
@@ -181,10 +181,16 @@ test('the bundle carries the personas the runner reviews with, where the package
   assert.ok(agents, '.claude/agents is not in extraResources');
   assert.equal(agents.to, path.posix.join(path.posix.dirname(runner.to), '.claude', 'agents'), 'the personas are not one folder above the packaged runner');
   const files = packed(agents);
-  for (const name of ['sherlock', 'bughunter', 'architect', 'auditor']) {
+  for (const name of ['sherlock', 'bughunter', 'architect']) {
     assert.ok(files.includes(`${name}.md`), `${name}.md is not packed`);
     assert.ok(fs.readFileSync(path.join(agents.from, `${name}.md`), 'utf8').trim(), `${name}.md is empty`);
   }
+});
+
+// The rulebook scan runs on the box agent, which reads the auditor's persona from its own folder.
+test('the bundle carries the auditor persona inside the box agent', () => {
+  const agent = entries().find((e) => e.to === 'py/host_agent');
+  assert.ok(packed(agent).includes('auditor.md'), 'host_agent/auditor.md is not packed');
 });
 
 test('the filter reads patterns the way electron-builder does', () => {

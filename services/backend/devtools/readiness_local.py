@@ -257,9 +257,7 @@ def _rulebook(project, folder_ok: bool) -> dict:
         return _step('rulebook', 'queued', title, 'Starts once model access is connected.')
     if core_rulebook._rulebook_runner_liveness(project) == 'live':
         return _step('rulebook', 'queued', title, 'Queued. Starts on its own on this computer.')
-    return _step(
-        'rulebook', 'queued', title, 'Queued. Starts when varic is running this project here.'
-    )
+    return _step('rulebook', 'queued', title, 'Queued. Starts when varic is running here.')
 
 
 #: What the agent on this computer is doing, by the phase it last reported. No clone: the

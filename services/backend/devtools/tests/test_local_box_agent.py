@@ -206,13 +206,13 @@ class ACheckInChangesNothing(_Here):
         picked = boxes.ensure_workspace_box(self.workspace)
         self.assertFalse(picked.this_computer)
 
-    def test_it_is_never_handed_a_ticket_or_scan_unit_even_on_a_box_workspace(self):
+    def test_it_is_never_handed_a_ticket_unit_even_on_a_box_workspace(self):
         Workspace.objects.filter(pk=self.workspace.pk).update(runs_on='box')
         WorkerHost.objects.filter(pk=self.here.pk).update(
             work_kinds=['setup', 'tickets', 'rulebook_scan']
         )
         # Whatever the ticket table says: the project's own runner claims its tickets.
-        with patch('devtools.host_demand._wanted', return_value=True):
+        with patch('devtools.ticket_claimability.tickets_claimable', return_value=True):
             res = self.claim(kinds='setup,tickets,rulebook_scan')
             self.assertEqual(res.status_code, 204, res.content)
             self.assertFalse(HostWork.objects.filter(project=self.local).exists())

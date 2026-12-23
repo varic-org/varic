@@ -12,7 +12,7 @@ const RING = 400; // log lines kept in memory per child for the dashboard tail
 // runner's model CLI, the server's Chromium — lives on, because a Windows child does not die
 // with its parent and there is no process group to signal. So the tree is ended by name while
 // its root is still there to be found: `taskkill /T` walks parent ids, and a root that is
-// already gone has no tree. services/runner/tether.py does the same when the app dies
+// already gone has no tree. services/proc_core/tether.py does the same when the app dies
 // without getting here. If taskkill cannot even be started, the root is ended the old way.
 function killTreeWindows(proc, spawnFn = realSpawn) {
   const taskkill = spawnFn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });

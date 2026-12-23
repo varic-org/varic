@@ -1,7 +1,7 @@
 """Unit tests for runner.apply_claude_auth / _have_claude_auth (M7 Phase 5a).
 
 apply_claude_auth centralizes the Claude-credential injection for the 3 `claude -p`
-child-env sites (auditor scan, _implement_batch worker, _run_cell). It must:
+child-env sites (_implement_batch worker, _run_cell). It must:
   - subscription → set CLAUDE_CODE_OAUTH_TOKEN, ensure ANTHROPIC_API_KEY is ABSENT
     (the api key takes precedence if both are set);
   - api_key (default; v1 control planes that send no auth_mode) → set ANTHROPIC_API_KEY,

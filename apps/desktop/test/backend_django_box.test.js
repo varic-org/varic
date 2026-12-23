@@ -79,11 +79,11 @@ test('afterStart starts the box agent with exactly the contract\'s argv and an e
     assert.deepEqual(ctx.supervisor.added.map((a) => a.id), ['box:9']);
     const spec = ctx.supervisor.added[0].spec;
     assert.equal(spec.command, '/venv/bin/python');
-    assert.deepEqual(spec.args, ['-m', 'runner.tether', 'host_agent.main', 'run', '--local']);
+    assert.deepEqual(spec.args, ['-m', 'proc_core.tether', 'host_agent.main', 'run', '--local']);
     assert.equal(spec.cwd, SERVICES);
     assert.deepEqual(Object.keys(spec.env).sort(), BOX_ALLOWED);
     assert.equal(spec.env.VARIC_URL, server.baseUrl);
-    assert.equal(spec.env.VARIC_HOST_WORK_KINDS, 'setup,agents');
+    assert.equal(spec.env.VARIC_HOST_WORK_KINDS, 'setup,agents,rulebook_scan');
     assert.equal(spec.env.VARIC_WORKSPACE_ROOT, path.join(ctx.dataDir, 'box', '9'));
     assert.equal(spec.env.PYTHONPATH, SERVICES);
     // R743: one runtime store for every profile, never under APP_DIR; mise beside claude-cli,

@@ -1,7 +1,7 @@
-"""M2 rulebook scan — the responsive profile's trip through the backend.
+"""The rulebook scan — the responsive profile's trip through the backend.
 
-POST /runner/scan-result/ parses the responsive labels, persists responsive_profile and
-re-renders the export with the conformance/decline rule; GET /runner/rulebook/ then serves
+A scan's answer is parsed for the responsive labels, persisted as responsive_profile and
+the export re-rendered with the conformance/decline rule; GET /runner/rulebook/ then serves
 the STRUCTURED profile (not just the markdown) so the runner's idiom gate has method and
 in_scope. The parser and the gate themselves are the test_responsive_profile_* family.
 """
@@ -9,29 +9,21 @@ in_scope. The parser and the gate themselves are the test_responsive_profile_* f
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from ..factories import mkproject
+from ..factories import mkproject, scan_answers
 from ..models import ProjectRulebook, RunnerToken
 
 
 class ScanResultResponsiveProfileTest(TestCase):
-    """Integration: POST /runner/scan-result/ parses the responsive labels → persists
+    """Integration: a scan's answer is parsed for the responsive labels → persists
     responsive_profile → the re-rendered export carries the conformance/decline rule."""
 
     def setUp(self):
         self.user = User.objects.create_user('rp_u', 'rp@t.com', 'pw')
         self.project = mkproject(name='RP', github_repo='o/r', owner=self.user)
-        self.rb = ProjectRulebook.objects.create(
-            project=self.project, scan_state='scanning', scan_id='sid'
-        )
-        self.token = RunnerToken.objects.create(project=self.project).token
+        self.rb = ProjectRulebook.objects.create(project=self.project, scan_state='pending')
 
     def _post(self, system_md):
-        return self.client.post(
-            '/api/devtools/runner/scan-result/',
-            data={'scan_id': 'sid', 'ok': True, 'head_commit': 'abc', 'system_md': system_md},
-            content_type='application/json',
-            HTTP_AUTHORIZATION=f'Bearer {self.token}',
-        )
+        return scan_answers(self.project, commit='abc', system_md=system_md).stored
 
     _TAILWIND = (
         '## components\n\n### responsive\n'
@@ -41,7 +33,7 @@ class ScanResultResponsiveProfileTest(TestCase):
     )
 
     def test_in_scope_profile_persisted_and_rendered(self):
-        self.assertEqual(self._post(self._TAILWIND).status_code, 200)
+        self.assertTrue(self._post(self._TAILWIND))
         self.rb.refresh_from_db()
         prof = self.rb.responsive_profile
         self.assertEqual(prof['styling_stack'], 'tailwind')
@@ -53,13 +45,13 @@ class ScanResultResponsiveProfileTest(TestCase):
 
     def test_out_of_scope_profile_renders_decline(self):
         md = self._TAILWIND.replace('css-toggle', 'component-swap')
-        self.assertEqual(self._post(md).status_code, 200)
+        self.assertTrue(self._post(md))
         self.rb.refresh_from_db()
         self.assertFalse(self.rb.responsive_profile['in_scope'])
         self.assertIn('responsive-decline', self.rb.export_cache)
 
     def test_no_responsive_detection_leaves_profile_null(self):
-        self.assertEqual(self._post('## api\n\n### style\nREST.').status_code, 200)
+        self.assertTrue(self._post('## api\n\n### style\nREST.'))
         self.rb.refresh_from_db()
         self.assertIsNone(self.rb.responsive_profile)
         self.assertNotIn('Responsive idiom', self.rb.export_cache)

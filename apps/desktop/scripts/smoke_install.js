@@ -36,7 +36,9 @@ const PROBE = [
   'django.setup()',
   'import config, core, devtools, agentbuilder, runner.main, host_agent.main, llm_core, credentials_core, gunicorn, faster_whisper',
   'mods = [config, core, devtools, agentbuilder, runner, host_agent, llm_core, credentials_core, django, gunicorn, faster_whisper]',
-  'personas = {n: bool(getattr(runner.main, "_%s_PERSONA" % n.upper())) for n in ("sherlock", "bughunter", "architect", "auditor")}',
+  'import host_agent.scan_unit',
+  'personas = {n: bool(getattr(runner.main, "_%s_PERSONA" % n.upper())) for n in ("sherlock", "bughunter", "architect")}',
+  'personas["auditor"] = bool(host_agent.scan_unit.persona())',
   'print(json.dumps({"path": sys.path, "files": [m.__file__ for m in mods], "exe": sys.executable, "personas": personas}))',
 ].join('\n');
 
@@ -58,8 +60,9 @@ function checkPackaged({ check, spawned, resources, repoRoot }) {
   check(`packaged: the server's own code, the runner, the box agent, Django and the speech package are all imported from the bundle (${seen.files.length} modules)`,
     seen.files.every(inside), seen.files.filter((f) => !inside(f)).join(' '));
   // A runner that cannot read a persona skips that stage: tickets are delivered unreviewed.
+  // The box agent carries the auditor's itself: without it no rulebook scan runs.
   const absent = Object.keys(seen.personas).filter((n) => !seen.personas[n]);
-  check('packaged: the runner finds the four personas it maps and reviews with (sherlock, bughunter, architect, auditor)',
+  check('packaged: the runner finds its three personas (sherlock, bughunter, architect) and the box agent its auditor',
     Object.keys(seen.personas).length === 4 && absent.length === 0, `not found: ${absent.join(' ')}`);
   check('packaged: the UI served is the bundle\'s', server.env.VARIC_FRONTEND_DIST === path.join(resources, 'py', 'frontend', 'dist'));
   check('packaged: the Python the shell named was not used (VARIC_BACKEND_PYTHON, VARIC_PYTHON)',

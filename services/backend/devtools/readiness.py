@@ -21,7 +21,6 @@ from . import (
     agents_chatgpt,
     box_code,
     box_move,
-    host_demand,
     host_work,
     local_box,
     setup_flag,
@@ -48,7 +47,7 @@ _ONE_LINE = 140
 #: runtime that would not start, a part of varic missing from its install.
 BOX_FAULTS = ('box_fault', 'box_incomplete')
 BOX_FAULT = 'A problem on the worker, not in your project'
-#: A pending scan on a connected box that is handed none (`host_demand.boxes_run_units`).
+#: A pending scan on a connected worker that takes no rulebook scans.
 NOT_RUNNING_SCANS = 'Your worker is connected but isn’t ready to run scans yet'
 
 _PHASES = {
@@ -301,11 +300,10 @@ def _rulebook(project, box) -> dict:
         return _step(
             'rulebook', 'failed', 'Rulebook didn’t finish', detail, action='retry_rulebook'
         )
-    # An online box derives the scan on its next poll (`host_demand`), seconds away: the step
-    # says what the box is about to do, not that it is waiting in line.
-    online = box is not None and box['online']
-    runs = host_demand.boxes_run_units(project.workspace_id)
-    if online and runs and project.rulebook_enabled and api.scan_claimable(project):
+    # A connected worker that takes scans claims this one on its next poll, seconds away: the
+    # step says what the worker is about to do, not that it is waiting in line.
+    liveness = core_rulebook._rulebook_runner_liveness(project)
+    if liveness == 'live' and project.rulebook_enabled and api.scan_claimable(project):
         return _step(
             'rulebook',
             'running',
@@ -321,8 +319,7 @@ def _rulebook(project, box) -> dict:
     if box is None or box['last_seen_at'] is None:
         # "…when your box is back" for a box that never came is a return that never happens.
         return _step('rulebook', 'queued', title, 'Starts automatically once your worker connects.')
-    if not runs and core_rulebook._rulebook_runner_liveness(project) == 'idle':
-        # "Starts when it is back" was false here too: nothing hands this box a scan.
+    if liveness == 'idle':
         return _step('rulebook', 'queued', title, NOT_RUNNING_SCANS + '.')
     return _step('rulebook', 'queued', title, _waiting(box))
 

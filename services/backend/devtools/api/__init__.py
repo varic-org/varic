@@ -413,7 +413,6 @@ from .core_projects import ADMIN_ROLES, _workspace_admin_or_403, admin_of, manag
 from .core_rulebook import _rulebook_drift_cache  # noqa: E402, F401
 from .core_rulebook import _rulebook_pending_stale  # noqa: E402, F401
 from .core_rulebook import _rulebook_scan_status_label  # noqa: E402, F401
-from .core_runner import SCAN_MAX_ATTEMPTS, SCAN_MIN_RULES  # noqa: E402, F401
 from .core_runner import _maybe_enqueue_rulebook_scan, _runs_on_box  # noqa: E402, F401
 from .core_streams import CrossLaneHttpError, USER_BRANCH_CAP  # noqa: E402, F401
 from .core_streams import _STREAM_NEW_CHAT_DETAIL  # noqa: E402, F401
@@ -448,7 +447,6 @@ from .runner_payload import _claimed_pr_title  # noqa: E402, F401
 from .runner_payload import _claimed_stream_name, _rulebook_snapshot  # noqa: E402, F401
 from .runner_payload import _select_disjoint_file_subset  # noqa: E402, F401
 from .runner_payload import _ticket_target_files, _ticket_title  # noqa: E402, F401
-from .runner_scan import SCAN_CLAIM_LOCK_KEY, SCAN_LEASE_MINUTES  # noqa: E402, F401
 from .tickets import _assert_run_allowed, _augment_notes, _path_warning  # noqa: E402, F401
 from .tickets import _repo_file_set, _repo_tree_cache  # noqa: E402, F401
 from .workspaces import PUBLIC_EMAIL_DOMAINS, RESERVED_SLUGS  # noqa: E402, F401

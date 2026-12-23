@@ -219,6 +219,9 @@ RESTING = (transcript.WAITING, transcript.DONE)
 #: Agent turns at once on one box, outside `max_concurrent`: one waiting on a person's approval
 #: must not hold up setup, tickets or other agents (host_agent/agent_unit.SLOTS).
 AGENT_SLOTS = 4
+#: Kinds that take no `max_concurrent` slot. A rulebook scan is one read-only model turn: it
+#: runs beside setup, one at a time on a box.
+UNSLOTTED = (HostWork.Kind.AGENTS, HostWork.Kind.CHECK, HostWork.Kind.RULEBOOK_SCAN)
 
 
 def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
@@ -227,8 +230,8 @@ def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
     Everything that could let a box take more than it should -- the enabled check, the disk
     floor, the in-flight count -- happens INSIDE the advisory lock with the transition, so a
     second poller cannot read a stale count between the check and the write. With nothing
-    queued, a protocol-2 box may be handed a ticket or scan unit derived from its projects'
-    own state (`host_demand`). Work with no project goes only to a box whose agent says it
+    queued, a protocol-2 box may be handed a ticket unit derived from its projects' own
+    state (`host_demand`). Work with no project goes only to a box whose agent says it
     runs it (`caps`): an older agent reads the project of everything it claims.
     """
     mine = set(host.work_kinds or []) | (set() if host.this_computer else HOUSEKEEPING)
@@ -249,14 +252,16 @@ def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
         # for follow-ups) keeps its container on the box but not a slot: only working counts.
         running = HostWork.objects.filter(host=host, state=State.RUNNING)
         in_flight = (
-            running.exclude(kind__in=[HostWork.Kind.AGENTS, HostWork.Kind.CHECK])
+            running.exclude(kind__in=UNSLOTTED)
             .exclude(kind=HostWork.Kind.SETUP, phase__in=RESTING)
             .count()
         )
         if in_flight >= host.max_concurrent:
-            wanted &= {HostWork.Kind.AGENTS, HostWork.Kind.CHECK}
+            wanted &= set(UNSLOTTED)
         if running.filter(kind=HostWork.Kind.AGENTS).count() >= AGENT_SLOTS:
             wanted -= {HostWork.Kind.AGENTS}
+        if running.filter(kind=HostWork.Kind.RULEBOOK_SCAN).exists():
+            wanted -= {HostWork.Kind.RULEBOOK_SCAN}
         if not wanted:
             return None
 
@@ -312,6 +317,10 @@ def claim(host: WorkerHost, kinds, protocol: int = 1, caps=()):
                 seed = {'transcript': list((work.params or {}).get('transcript') or [])}
                 if not setup_store.claim(work.project, origin='manual', detail=seed):
                     setup_store.touch(work.project)
+            if work.kind == HostWork.Kind.RULEBOOK_SCAN:
+                from . import rulebook_scan
+
+                rulebook_scan.claimed(work)
             return work
         from . import host_demand
 
@@ -427,8 +436,9 @@ def reclaim(now=None) -> dict:
     """Two clauses, and the difference between them is the whole point.
 
     A RUNNING unit whose lease expired is LOST, and its kind decides what that means
-    (`host_work_kinds`): setup fails `host_lost` -- the workspace went with the box -- and a
-    ticket unit releases its tickets, each re-queued once before it stops by name. A
+    (`host_work_kinds`): setup fails `host_lost` -- the workspace went with the box -- a
+    ticket unit releases its tickets, each re-queued once before it stops by name, and a
+    rulebook scan goes back on the queue. A
     QUEUED unit with no live box STAYS QUEUED and is merely NAMED -- flipping it to failed
     would throw away work nobody decided to abandon, and a box coming online tomorrow should
     still pick it up.

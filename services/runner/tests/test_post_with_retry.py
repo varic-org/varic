@@ -159,35 +159,6 @@ class PostWithRetryTests(unittest.TestCase):
             self.assertLess(p.sleeps[0], 2.01)
 
 
-class ResultsThatCannotBeRecomputedTests(unittest.TestCase):
-    """A scan result is a paid model run: one busy moment on the backend must not lose it
-    and buy the whole scan again."""
-
-    def test_a_scan_result_posted_into_a_busy_backend_is_delivered(self):
-        busy = _Resp(503, {'Retry-After': '2'})
-        with _Patch([requests.exceptions.ReadTimeout('held'), busy, 200]) as p:
-            rm._post_scan_result('http://b', {}, 's1', ok=True, head_commit='abc', system_md='# r')
-            self.assertEqual(p.post_calls, 3)
-            urls = {url for url, _ in p.sent}
-            self.assertEqual(urls, {'http://b/api/devtools/runner/scan-result/'})
-            bodies = [body for _, body in p.sent]
-            self.assertEqual(bodies[0], bodies[2])
-            self.assertEqual(
-                (bodies[2]['scan_id'], bodies[2]['ok'], bodies[2]['system_md']), ('s1', True, '# r')
-            )
-
-    def test_a_scan_result_the_backend_already_took_ends_the_retry(self):
-        # The first POST landed but its answer was lost; the repeat is answered 409.
-        with _Patch([requests.exceptions.ReadTimeout('held'), 409]) as p:
-            rm._post_scan_result('http://b', {}, 's1', ok=True, system_md='# r')
-            self.assertEqual(p.post_calls, 2)
-
-    def test_a_scan_result_that_never_lands_does_not_raise(self):
-        with _Patch([500] * 5) as p:
-            rm._post_scan_result('http://b', {}, 's1', ok=False, error='boom')
-            self.assertEqual(p.post_calls, 5)
-
-
 class _NoWaitStop:
     """A stop 'event' whose wait() returns immediately: False for `rounds` calls
     (keep looping, no real sleep), then True (stop)."""

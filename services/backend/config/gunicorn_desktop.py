@@ -15,7 +15,7 @@ ONE server per data folder, for the same reason: a second one on another port wo
 second scheduler and a second pool over the same SQLite file. `on_starting` takes an
 exclusive lock on `<VARIC_DATA_DIR>/server.lock` and refuses to start without it.
 
-macOS: the worker is a fork of a master that has a second thread (`runner.tether` watches
+macOS: the worker is a fork of a master that has a second thread (`proc_core.tether` watches
 the app's pipe on one). In such a child the Objective-C runtime aborts the process the first
 time a class it has not yet used is touched, and every HTTP client touches one: Python reads
 the system proxy settings (`urllib.request.getproxies` -> `_scproxy`) before it dials. So the
@@ -194,8 +194,8 @@ def _end_children(now=False):
     `now` (the server was told to stop) sends each SIGTERM at once: the turn is lost
     either way, and its request then ends instead of holding the worker for the whole
     grace period. Whatever is left is handed to a reaper that outlives the worker and
-    SIGKILLs it once the worker is gone, however it went (`runner.proctree`)."""
-    from runner import proctree
+    SIGKILLs it once the worker is gone, however it went (`proc_core.proctree`)."""
+    from proc_core import proctree
 
     try:
         if now:

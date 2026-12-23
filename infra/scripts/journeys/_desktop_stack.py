@@ -1,6 +1,6 @@
 """The backend's DESKTOP profile as the app starts it, for the journeys in this folder.
 
-    python -m runner.tether gunicorn -c config/gunicorn_desktop.py config.wsgi
+    python -m proc_core.tether gunicorn -c config/gunicorn_desktop.py config.wsgi
                                     (one SQLite file, no Postgres, Redis or celery)
 
 One throwaway directory holds everything -- HOME, the data dir, the project's folder (a real
@@ -230,7 +230,7 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
         'VARIC_PORT': str(port),
         'VARIC_INSTALL_SECRET': secrets.token_hex(32),
         'VARIC_HOST_TOKEN': secrets.token_urlsafe(32),  # minted per run, as the app does
-        'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),  # `runner.tether`
+        'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),  # `proc_core.tether`
         'VARIC_FRONTEND_DIST': frontend_dist or os.path.join(tmp, 'no-dist'),
         'PATH': binhome + os.pathsep + clean['PATH'],
         # Nothing leaves this machine: every vendor and GitHub call dials a closed port.
@@ -278,7 +278,7 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
         assert r.returncode == 0, f'desktop stack: manage.py {args[0]} failed: {r.stderr[-800:]}'
     state['log'] = open(os.path.join(tmp, 'server.log'), 'w')  # noqa: SIM115 -- closed in shutdown
     state['proc'] = subprocess.Popen(
-        [py, '-m', 'runner.tether', *SERVER],
+        [py, '-m', 'proc_core.tether', *SERVER],
         cwd=BACKEND,
         env=env,
         stdin=subprocess.PIPE,  # the tether: held open for as long as this process lives

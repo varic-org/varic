@@ -29,7 +29,7 @@ from agentbuilder.models import Connection
 from .. import api, local_box
 from ..api import core_token_run
 from ..credresolve import write_secret
-from ..factories import project_connections
+from ..factories import project_connections, scan_answers
 from ..models import DevToolsTicket, Project, ProjectRulebook, Run, RunJob, RunnerToken
 from .test_runs_here import TOKEN, _Base
 
@@ -108,21 +108,8 @@ class ARunVouchesForTheToken(_Here):
         self.assertNotIn(TOKEN, json.dumps([status, row]))
 
     def test_a_completed_scan_stamps_it_working(self):
-        ProjectRulebook.objects.update_or_create(
-            project=self.project,
-            defaults={
-                'scan_state': 'scanning',
-                'scan_id': 'scan-1',
-                'scan_started_at': timezone.now(),
-            },
-        )
-        res = self.client.post(
-            '/api/devtools/runner/scan-result/',
-            data=json.dumps({'scan_id': 'scan-1', 'ok': True, 'system_md': '# Rules\n- one\n'}),
-            content_type='application/json',
-            HTTP_AUTHORIZATION=f'Bearer {self.token}',
-        )
-        self.assertEqual(res.status_code, 200, res.content)
+        ProjectRulebook.objects.update_or_create(project=self.project)
+        self.assertTrue(scan_answers(self.project, system_md='# Rules\n- one\n').stored)
         self.assertEqual(self.row()['state'], 'valid')
 
     def test_a_job_the_vendor_refused_marks_it_with_a_sentence_and_the_project_still_runs(self):

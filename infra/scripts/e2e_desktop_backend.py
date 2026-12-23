@@ -6,7 +6,7 @@ one ticket to `done` on a stored subscription token, then a clean quit.
 it -- the Django backend itself under `config.settings_desktop`, started the way the app
 will start it:
 
-    python -m runner.tether gunicorn -c config/gunicorn_desktop.py config.wsgi
+    python -m proc_core.tether gunicorn -c config/gunicorn_desktop.py config.wsgi
                                               (SQLite file, no Postgres/Redis/celery)
       -> the interface: `/` carries the globals the UI reads, an asset is served, an unknown
          `/api/` path is a JSON 404
@@ -15,7 +15,7 @@ will start it:
       -> store a (fake) Claude subscription token for it
       -> the folder is on a feature branch with uncommitted work: the real runner claims the
          rulebook scan, the rulebook goes `ready`, and nothing under the folder changed;
-         kill -9 the runner mid-scan and the scan is queued again (`e2e_desktop_scan.py`)
+         kill -9 the box agent mid-scan and the scan runs again (`e2e_desktop_scan.py`)
       -> create a ticket, press Run
       -> the real runner subprocess, with the stub `claude` from e2e_kit.py
       -> assert: ticket done; the worker was handed the stored token and no API key, with
@@ -75,13 +75,13 @@ TOKEN = 'sk-ant-oat01-e2e-desktop-FAKE-not-a-real-token'
 EMAIL, PASSWORD = 'e2e@example.com', 'e2e-Passw0rd-not-real'
 QUIT_WITHIN_S = 5.0
 
-# e2e_kit's stub, which first writes down the credentials it was started with -- and,
-# started as the rulebook auditor, answers as one instead of committing anything.
+# e2e_kit's stub: started as the rulebook auditor it answers as one; otherwise it first
+# writes down the credentials it was started with.
 STUB_CLAUDE = base.FAKE_CLAUDE.replace(
     'set -e\n',
-    'set -e\n'
-    'printf \'%s\\n%s\\n\' "${CLAUDE_CODE_OAUTH_TOKEN:-}" "${ANTHROPIC_API_KEY:-}" '
-    '> "$E2E_WORKER_SAW"\n' + scan.STUB_AUDITOR + stopping.STUB_HOLD + review.STUB_REFUSED,
+    'set -e\n' + scan.STUB_AUDITOR + "printf '%s\\n%s\\n' "
+    '"${CLAUDE_CODE_OAUTH_TOKEN:-}" "${ANTHROPIC_API_KEY:-}" '
+    '> "$E2E_WORKER_SAW"\n' + stopping.STUB_HOLD + review.STUB_REFUSED,
     1,
 )
 
@@ -206,7 +206,7 @@ def main():
         'VARIC_PORT': str(port),
         'VARIC_INSTALL_SECRET': secrets.token_hex(32),
         'VARIC_HOST_TOKEN': secrets.token_urlsafe(32),  # minted per run, as the app does
-        'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),  # `runner.tether`
+        'PYTHONPATH': os.path.join(REPO_ROOT, 'services'),  # `proc_core.tether`
         'VARIC_FRONTEND_DIST': os.path.join(tmp, 'dist'),
         # A closed port: the one vendor call step 5b causes goes nowhere. The chat step
         # serves a fake vendor on it for one turn, then closes it again.
@@ -333,7 +333,6 @@ def main():
             'VARIC_CONTEXT_PACK': '0',
             'VARIC_TAG': tag,
             'E2E_WORKER_SAW': saw,
-            'E2E_SCAN_SAW': scan_saw,
         }
 
         def start_runner(extra):
@@ -347,12 +346,20 @@ def main():
                 start_new_session=True,  # so a kill takes the stub it started with it
             )
 
+        def start_scan_agent():
+            """The app's box agent, started as the app starts it: a fresh token each time."""
+            _, rows = setup.mint(origin, server_env['VARIC_HOST_TOKEN'])
+            box, log = os.path.join(tmp, 'scan-box'), os.path.join(tmp, 'scan-agent.log')
+            agent = setup.Agent(py, origin, clean, binhome, box, log, kinds='rulebook_scan')
+            agent.start(rows[0]['token'])
+            return agent
+
         budget = int(os.environ.get('E2E_BUDGET_S') or 90)
         before = scan.scan_leaves_the_folder_alone(
-            api, pid, repo, git, start_runner, scan_saw, budget
+            api, pid, repo, git, start_scan_agent, scan_saw, budget
         )
         scan.killed_scan_is_requeued(
-            api, pid, repo, git, start_runner, os.path.join(data, 'varic.sqlite3'), before, budget
+            api, pid, repo, git, start_scan_agent, os.path.join(tmp, 'scan_hold'), before, budget
         )
 
         print('\n== Ticket (real runner subprocess, stub claude worker, no ambient login) ==')

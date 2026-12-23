@@ -50,7 +50,6 @@ class SessionCase(unittest.TestCase):
         self.clock = _Clock(limit=100_000)
         self.calls = []
         self.jobs = []
-        self.scans = []
         self.ran = []
         for target, new in (
             ('runner.runtime.claude.shutil.which', mock.MagicMock(return_value='/bin/claude')),
@@ -58,9 +57,7 @@ class SessionCase(unittest.TestCase):
             ('runner.main.PER_PROJECT_REPO', '0'),
             ('runner.main.LOCAL_REPO', ''),
             ('runner.main.RUN_DB', '0'),
-            ('runner.main._AUDITOR_PERSONA', 'auditor'),
             ('runner.main._run_cell', lambda data, *a: self.ran.append(('job', data))),
-            ('runner.scan._run_scan_cell', lambda data, *a: self.ran.append(('scan', data))),
             ('requests.get', self._get),
         ):
             p = mock.patch(target, new)
@@ -71,8 +68,6 @@ class SessionCase(unittest.TestCase):
         self.calls.append(url)
         if url.endswith(main.NEXT_JOB_PATH):
             return self.jobs.pop(0) if self.jobs else _resp(204)
-        if url.endswith('/next-scan/'):
-            return self.scans.pop(0) if self.scans else _resp(204)
         return _resp(204)
 
     def run_session(self, **kw):
@@ -97,13 +92,6 @@ class IdleExitTest(SessionCase):
         self.assertEqual(self.ran, [('job', {'job_id': 7})])
         self.assertGreater(len(self.polled(main.NEXT_JOB_PATH)), 1)
 
-    def test_a_pending_scan_is_claimed_on_the_scan_lane(self):
-        self.scans = [_resp(200, {'scan_id': 'S1'})]
-        code = self.run_session(idle_exit_s=30, lanes=frozenset({'scan'}))
-        self.assertEqual(code, 0)
-        self.assertEqual(self.ran, [('scan', {'scan_id': 'S1'})])
-        self.assertEqual(self.polled(main.NEXT_JOB_PATH), [])
-
     def test_a_401_stops_the_session_with_the_token_message(self):
         self.jobs = [_resp(401)]
         with mock.patch('builtins.print') as out:
@@ -114,12 +102,11 @@ class IdleExitTest(SessionCase):
 
 
 class DefaultStartTest(SessionCase):
-    def test_plain_start_serves_every_lane_and_never_exits_on_its_own(self):
+    def test_plain_start_polls_for_tickets_only_and_never_exits_on_its_own(self):
         self.clock.limit = 10_000
         with self.assertRaises(_Stop):
             main.start(self.token, 'http://srv')
-        self.assertTrue(self.polled(main.NEXT_JOB_PATH))
-        self.assertTrue(self.polled('/next-scan/'))
+        self.assertEqual(set(self.calls), {f'http://srv{main.NEXT_JOB_PATH}'})
 
 
 class BootTest(SessionCase):
@@ -161,9 +148,9 @@ class CliTest(unittest.TestCase):
 
     def test_session_reads_lanes_and_idle_window_from_the_environment(self):
         run, _ = self._cli(
-            ['session'], {'VARIC_SESSION_LANES': 'scan', 'VARIC_EXIT_WHEN_IDLE': '20'}
+            ['session'], {'VARIC_SESSION_LANES': 'tickets', 'VARIC_EXIT_WHEN_IDLE': '20'}
         )
-        run.assert_called_once_with('tok', 'http://localhost:8000', 1, frozenset({'scan'}), 20)
+        run.assert_called_once_with('tok', 'http://localhost:8000', 1, frozenset({'tickets'}), 20)
 
     def test_unknown_lane_is_refused(self):
         with (

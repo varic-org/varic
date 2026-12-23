@@ -14,8 +14,7 @@ import threading
 import unittest
 from unittest import mock
 
-import runner.main as rm
-from runner import attach, scan
+from runner import attach
 
 TOKEN = 'the-projects-own-token'
 ALLOWED = 'Basic ' + base64.b64encode(f'x-access-token:{TOKEN}'.encode()).decode()
@@ -152,11 +151,6 @@ class FetchWithProjectTokenTest(unittest.TestCase):
         made, refused, path = self.attach(branch='feat/mine', owned=True)
         self.assertIsNone(refused)
         self.assertEqual(self.git(path, 'rev-parse', 'HEAD'), mine)
-
-    def test_a_scan_reads_the_branch_as_it_is_now(self):
-        moved = self.push('main', 'two')
-        with mock.patch.multiple(rm, LOCAL_REPO='', REPO_ROOT=self.clone):
-            self.assertEqual(scan._scan_baseline('main', TOKEN), moved)
 
     def test_the_token_is_the_only_login_asked_and_is_left_nowhere(self):
         work = self.push(BRANCH, 'ticket one')

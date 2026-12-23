@@ -25,8 +25,7 @@ as is a row naming a task that is not registered.
 
 `DESKTOP_PERIODIC_SKIP` is empty. `reclaim_stale_work` runs: the box agent on this
 computer holds setup units on a lease like any box (`devtools/local_box.py`), and one it
-stops extending must be ended by name. `reclaim_stale_scans` reclaims `ProjectRulebook`
-scan leases, which a local project's runner takes too.
+stops extending must be ended by name.
 
     infra/scripts/backend_tests_sqlite.sh core.tests.test_scheduler
 """

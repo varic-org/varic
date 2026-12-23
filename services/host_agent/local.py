@@ -123,7 +123,7 @@ def stop(kill_after_s: float = KILL_AFTER_S, exit_by_s: float = EXIT_BY_S) -> No
             conv.quit()
         subprocess.run(['taskkill', '/F', '/T', '/PID', str(os.getpid())], capture_output=True)
         return
-    from runner import proctree
+    from proc_core import proctree
 
     began = time.monotonic()
     own = os.getpgid(0)

@@ -15,7 +15,8 @@ def credential_missing(work) -> str:
     D3: the project's own key, else its workspace's (`credresolve`), else the unit stays
     queued -- never a sibling project's key, never a box-wide one. A project on this computer
     spends the credential it CHOSE (`model_access`), handed over direct. An agent turn needs
-    its own provider's login, not Anthropic's."""
+    its own provider's login, not Anthropic's. A rulebook scan needs the model the project
+    names for it, and off this computer the repository too (`rulebook_scan.waiting`)."""
     from . import setup_models
 
     project = work.project
@@ -23,6 +24,10 @@ def credential_missing(work) -> str:
         from . import agents_box
 
         return agents_box.login_refusal(work)
+    if work.kind == HostWork.Kind.RULEBOOK_SCAN:
+        from . import rulebook_scan
+
+        return rulebook_scan.waiting(work)
     # The credential is setup's model's provider's (`setup_models`: the pick, else the writer's),
     # never Claude's by default: a project that builds with ChatGPT was left queued forever on
     # "Claude is not connected".

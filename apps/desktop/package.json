@@ -182,6 +182,18 @@
         ]
       },
       {
+        "from": "../../services/proc_core",
+        "to": "py/proc_core",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/tests/**",
+          "!**/test_*.py",
+          "!**/conformance/**"
+        ]
+      },
+      {
         "from": "../../services/runner",
         "to": "py/runner",
         "filter": [

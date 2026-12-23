@@ -40,7 +40,15 @@ STUB_HOLD = (
 def boot(py, env, log):
     """The server, exactly as the app starts it."""
     return subprocess.Popen(
-        [py, '-m', 'runner.tether', 'gunicorn', '-c', 'config/gunicorn_desktop.py', 'config.wsgi'],
+        [
+            py,
+            '-m',
+            'proc_core.tether',
+            'gunicorn',
+            '-c',
+            'config/gunicorn_desktop.py',
+            'config.wsgi',
+        ],
         cwd=BACKEND,
         env=env,
         stdin=subprocess.PIPE,  # the tether: held open for as long as this script lives

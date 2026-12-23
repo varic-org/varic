@@ -144,12 +144,9 @@ from .projects import (
     WorkspaceNamingIn,
 )
 from .rulebook import (
-    NextScanOut,
     RulebookOut,
     RulebookUserPatch,
     RunnerRulebookOut,
-    ScanHeartbeatIn,
-    ScanResultIn,
 )
 from .runner import (
     CompleteJobRequest,
@@ -299,7 +296,6 @@ __all__ = [
     'StreamIssueIn',
     'WorkspaceNamingIn',
     'NewTicketForm',
-    'NextScanOut',
     'GitHubIdentityOut',
     'InstallPageOut',
     'VaricOnGitHubOut',
@@ -325,8 +321,6 @@ __all__ = [
     'RunnerRulebookOut',
     'RunnerTicketPatch',
     'RunnerTokenOut',
-    'ScanHeartbeatIn',
-    'ScanResultIn',
     'SignupOut',
     'SignupRequest',
     'SiteOriginCreate',

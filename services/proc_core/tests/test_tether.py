@@ -2,10 +2,10 @@
 
 Run 4: killing `npm run dev`, its node wrapper and Electron together left the orchestrator and
 five runners reparented to launchd, still listening 25 s later. Every child the desktop starts
-runs under a tether (`runner.tether`; the orchestrator keeps its own copy), which ends it
+runs under a tether (`proc_core.tether`), which ends it
 when the pipe to its parent closes.
 
-Run: PYTHONPATH=services python -m unittest runner.tests.test_tether -v
+Run: PYTHONPATH=services python -m unittest proc_core.tests.test_tether -v
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import time
 import unittest
 from unittest import mock
 
-from runner import tether
+from proc_core import tether
 
 _SERVICES = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -27,7 +27,7 @@ def _child(*module):
         [
             sys.executable,
             '-m',
-            *(module or ('runner.tether', 'http.server', '0', '-b', '127.0.0.1')),
+            *(module or ('proc_core.tether', 'http.server', '0', '-b', '127.0.0.1')),
         ],
         cwd=_SERVICES,
         env={**os.environ, 'PYTHONPATH': _SERVICES},
@@ -58,7 +58,7 @@ class TetherTest(unittest.TestCase):
             with self.subTest(module=module):
                 bare = _child(*module)
                 self.addCleanup(bare.kill)
-                tethered = _child('runner.tether', *module)
+                tethered = _child('proc_core.tether', *module)
                 self.addCleanup(tethered.kill)
                 self.assertEqual(tethered.wait(timeout=10), bare.wait(timeout=10))
         self.assertNotEqual(bare.returncode, 0)

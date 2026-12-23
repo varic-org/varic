@@ -25,7 +25,7 @@ A wall-clock `timeout` is NOT enforced here unless the adapter passes `deadline_
 stream closes, a caller's `subprocess.TimeoutExpired` handler means what it meant, and the
 CLI stays in the runner's process group (pi asks for its own).
 
-Pure stdlib plus `proctree`. The tests patch `subprocess.Popen` on the module the adapter
+Pure stdlib plus `proc_core.proctree`. The tests patch `subprocess.Popen` on the module the adapter
 names; that is this module's `subprocess` too.
 """
 
@@ -36,12 +36,12 @@ import subprocess
 import threading
 import time
 
+from proc_core import proctree as _proctree
+
 try:
     from .. import oomcheck as _oomcheck
-    from .. import proctree as _proctree
 except ImportError:
     import oomcheck as _oomcheck
-    import proctree as _proctree
 
 STOPPED, STALLED, PROVIDER, OOM = 'stopped', 'timeout', 'infra', 'oom'
 STOPPED_MESSAGE = 'Stopped by you.'

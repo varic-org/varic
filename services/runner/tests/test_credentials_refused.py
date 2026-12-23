@@ -40,24 +40,6 @@ class CredentialsRefused(unittest.TestCase):
         self.assertIsNone(self.fetch(_Resp(404)))
         self.assertIsNone(self.fetch(_Resp(500)))
 
-    def test_a_scan_reports_the_refusal_in_its_own_words(self):
-        from runner import scan
-
-        said = []
-        with (
-            mock.patch.object(main, '_AUDITOR_PERSONA', 'auditor'),
-            mock.patch.object(scan, '_scan_baseline', return_value='abc'),
-            mock.patch.object(scan, '_scan_heartbeat_loop', return_value=None),
-            mock.patch.object(main, '_fetch_credentials', side_effect=creds.Refused(SPLIT)),
-            mock.patch.object(
-                main, '_post_scan_result', side_effect=lambda *a, **k: said.append(k)
-            ),
-        ):
-            scan._run_scan_cell(
-                {'scan_id': 's1', 'agent_models': {'auditor': 'endpoint/a'}}, 'tok', 'http://cp', {}
-            )
-        self.assertEqual(said, [{'ok': False, 'error': SPLIT}])
-
     def test_a_runner_refused_at_start_asks_again_instead_of_crashing(self):
         from runner import session_mode
 

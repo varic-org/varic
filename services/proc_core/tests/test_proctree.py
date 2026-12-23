@@ -2,10 +2,10 @@
 
 A runner stopped mid-ticket (app quit, restart, project delete, the app dying) used to leave
 the model CLI -- and whatever that had started -- running in the user's folder. Real process
-trees here: a stand-in runner (`runner.proctree` installed, cells on worker threads, as
+trees here: a stand-in runner (`proc_core.proctree` installed, cells on worker threads, as
 `session_mode` runs them) whose children each start a grandchild that writes a heartbeat file.
 
-Run: PYTHONPATH=services python -m unittest runner.tests.test_proctree -v
+Run: PYTHONPATH=services python -m unittest proc_core.tests.test_proctree -v
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ grandchild.wait()
 # that REPORTS once its child returns. `exit` leaves by itself with a child still running.
 _RUNNER = """
 import os, subprocess, sys, threading, time
-from runner import proctree
+from proc_core import proctree
 
 out, stub, mode = os.environ['PT_OUT'], os.environ['PT_STUB'], os.environ['PT_MODE']
 proctree.install()
@@ -145,7 +145,7 @@ class StoppingTheRunnerStopsItsWorkTest(unittest.TestCase):
 
     def test_the_app_dying_ends_every_descendant(self):
         # The desktop app's children run under the tether: its death closes this pipe.
-        proc = self._start('serve', 'runner.tether')
+        proc = self._start('serve', 'proc_core.tether')
         pids = self._descendants()
         proc.stdin.close()
         self.assertEqual(proc.wait(timeout=2), -signal.SIGTERM)
@@ -159,26 +159,11 @@ class StoppingTheRunnerStopsItsWorkTest(unittest.TestCase):
         self._assert_all_ended(pids)
 
 
-class TheRunnerInstallsItTest(unittest.TestCase):
-    def test_the_cli_installs_the_handler_before_it_serves_anything(self):
-        from runner import main, proctree
-
-        with (
-            mock.patch.object(proctree, 'install') as install,
-            mock.patch.object(sys, 'argv', ['varic-runner']),
-            mock.patch('builtins.print'),
-            mock.patch('argparse.ArgumentParser.print_help'),
-            self.assertRaises(SystemExit),
-        ):
-            main.cli()
-        install.assert_called_once_with()
-
-
 class OnWindowsTest(unittest.TestCase):
     def test_nothing_is_installed_where_the_tree_is_ended_from_outside(self):
         # No SIGHUP to name, no `ps`, no process groups: the tether and the desktop supervisor
         # end the runner's whole tree there. The runner must still start.
-        from runner import proctree
+        from proc_core import proctree
 
         with (
             mock.patch.object(proctree.os, 'name', 'nt'),

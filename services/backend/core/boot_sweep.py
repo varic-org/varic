@@ -190,11 +190,10 @@ def run(now=None, tasks=None) -> dict:
         released = local_box.release_abandoned_work(now)
         if any(released.values()):
             log.info(
-                'boot %s: released %d ticket job(s) and %d rulebook scan(s) whose runner is '
-                'gone, and ended %d setup run(s) the box agent held',
+                'boot %s: released %d ticket job(s) whose runner is gone, and ended %d unit(s) '
+                'the box agent held',
                 mine,
                 released['jobs'],
-                released['scans'],
                 released['setups'],
             )
     except Exception:

@@ -99,7 +99,7 @@ forever — you edit a component, relaunch, and see the old one with nothing say
   in-app feedback goes. Default `local` (the compose stack); there is no fallback to a remote
   host. To use a deployed lane instead, `VARIC_ENV=<lane> bash apps/desktop/dev.sh` — you'll need
   an account there and the lane's hosts in `apps/desktop/.env`.
-- The backend is launched as `python -m runner.tether gunicorn -c config/gunicorn_desktop.py
+- The backend is launched as `python -m proc_core.tether gunicorn -c config/gunicorn_desktop.py
   config.wsgi`; the database is `varic.sqlite3` in the data folder.
 
 **`dev.sh` clears `ELECTRON_RUN_AS_NODE` for you.** Every terminal inside VS Code exports it, and

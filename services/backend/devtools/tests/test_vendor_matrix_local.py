@@ -15,7 +15,7 @@ from django.test import override_settings, tag
 from .. import api, local_box
 from .. import vendor_matrix_harness as vm
 from ..api.core_harness import NO_MODEL
-from ..models import DevToolsTicket, Project, ProjectRulebook, RunnerToken
+from ..models import DevToolsTicket, HostWork, Project, ProjectRulebook, RunnerToken
 from . import test_runs_here as base
 
 
@@ -60,6 +60,8 @@ class RunsOnTheChosenAI(_OnThisComputer):
                 self.assertTrue(api.scan_claimable(project))
                 scan = self.next_scan(project)
                 self.assertEqual(scan.status_code, 200, scan.content)
+                # A worker runs one scan at a time: this one ends before the next vendor's.
+                HostWork.objects.filter(pk=scan.json()['work_id']).update(state='done')
 
     def test_unpaid_run_is_refused_and_the_scan_waits(self):
         for v in vm.VENDORS:

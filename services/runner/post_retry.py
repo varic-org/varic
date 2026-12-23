@@ -1,5 +1,4 @@
-"""The runner→control-plane delivery comms: verified-delivery POST + job heartbeat,
-and the scan result that is delivered the same way.
+"""The runner→control-plane delivery comms: verified-delivery POST + job heartbeat.
 
 Lifted out of `main.py` (2026-08-29 — the file-size ratchet caps main.py at its
 baseline, and the 409 lease-lost handling would have grown it). Reached everywhere as
@@ -96,39 +95,3 @@ def _retry_after(resp) -> float:
         return max(0.0, float((getattr(resp, 'headers', None) or {}).get('Retry-After', 0)))
     except (TypeError, ValueError):
         return 0.0
-
-
-def _post_scan_result(
-    base_url: str,
-    headers: dict,
-    scan_id: str,
-    *,
-    ok: bool,
-    head_commit: str = '',
-    system_md: str = '',
-    cost_usd: float = 0.0,
-    error: str = '',
-) -> None:
-    """POST the terminal scan result with a job completion's delivery discipline.
-
-    The result is a paid model run. Sent once and unchecked, one busy or unreachable
-    moment on the backend dropped it: the rulebook sat `scanning` until the 15-minute
-    lease ran out and the whole scan was bought again. A repeat of a result the backend
-    already took is answered 409 (the scan is no longer in flight), which ends the retry.
-    Never raises: a result that cannot be delivered leaves the scan leased, and the
-    reclaim task recovers it."""
-    delivered = _post_with_retry(
-        f'{base_url}/api/devtools/runner/scan-result/',
-        json={
-            'scan_id': scan_id,
-            'ok': ok,
-            'head_commit': head_commit,
-            'cost_usd': cost_usd,
-            'error': error,
-            'system_md': system_md,
-        },
-        headers=headers,
-        base_timeout=30,
-    )
-    if not delivered:
-        print(f'[varic-runner] scan-result for {scan_id} was not confirmed', flush=True)

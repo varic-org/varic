@@ -39,30 +39,3 @@ class RulebookOut(Schema):
 
 class RulebookUserPatch(Schema):
     user_md: str
-
-
-class NextScanOut(Schema):
-    """Claimed codebase-rulebook scan job (M2). Empty `scan_id` ⇒ nothing to do."""
-
-    scan_id: str = ''
-    project_id: int = 0
-    github_repo: str = ''
-    default_branch: str = 'main'
-    # Per-persona model pins from the project's RESOLVED harness (same dict the
-    # job claim ships on NextJobOut.harness). The runner reads the 'auditor' slot
-    # for the scan's model; additive + defaulted, so an older runner reading only
-    # the four fields above is unaffected.
-    agent_models: dict[str, str] = {}
-
-
-class ScanResultIn(Schema):
-    scan_id: str
-    head_commit: str = ''
-    cost_usd: float = 0.0
-    ok: bool = True
-    error: str = ''
-    system_md: str = ''
-
-
-class ScanHeartbeatIn(Schema):
-    scan_id: str

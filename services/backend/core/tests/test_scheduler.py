@@ -56,10 +56,10 @@ class Plan(SimpleTestCase):
         rows = [row(1, 'a')]  # read before our own write landed: last_run_at still empty
         self.assertEqual(scheduler.plan(rows, {'a': 'A'}, NOW, {1: NOW})[0], [])
 
-    def test_the_box_work_reclaim_and_the_scan_reclaim_both_run(self):
-        # The box agent on this computer holds setup units on a lease, like any box.
+    def test_the_box_work_reclaim_runs(self):
+        # The box agent on this computer holds its units on a lease, like any box.
         self.assertEqual(scheduler.DESKTOP_PERIODIC_SKIP, frozenset())
-        names = ['devtools.tasks.reclaim_stale_work', 'devtools.tasks.reclaim_stale_scans']
+        names = ['devtools.tasks.reclaim_stale_work']
         rows = [row(i, name) for i, name in enumerate(names)]
         due, problems = scheduler.plan(rows, dict.fromkeys(names, 'task'), NOW, {})
         self.assertEqual([r.task for r, _ in due], names)

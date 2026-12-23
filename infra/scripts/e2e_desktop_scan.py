@@ -2,10 +2,11 @@
 from the folder as it is, and nothing in the folder changes.
 
 Not run on its own -- the driver boots the server and calls `scan_leaves_the_folder_alone`
-and `killed_scan_is_requeued` with what it already holds.
+and `killed_scan_is_requeued` with what it already holds. The scan runs on the app's box
+agent (`host_agent.scan_unit`), started the way the app starts it.
 
 The folder is put on a FEATURE branch with a stash, a staged edit, an unstaged edit and an
-untracked file. `snapshot` is taken before the runner starts and after the rulebook is
+untracked file. `snapshot` is taken before the agent starts and after the rulebook is
 `ready`, and every line of it must be identical: what git says, the bytes of `.git/config`
 and `.git/info/exclude`, one hash over the working tree and one over everything in `.git`.
 """
@@ -13,24 +14,27 @@ and `.git/info/exclude`, one hash over the working tree and one over everything 
 import hashlib
 import os
 import signal
-import sqlite3
 import time
 
 import e2e_kit as base
 
 RULEBOOK = '## tests\\n\\n### location\\n\\nTests live beside the code. Evidence: README.md'
 
-# Spliced into the stub `claude`: started the way the runner starts its auditor (read tools
-# only), it writes down its flags and where it ran, optionally holds (so the runner can be
-# killed mid-scan), prints a rulebook between the markers, and touches nothing.
+# Spliced into the stub `claude`: started the way the box agent starts a scan (read tools
+# only), it writes down its flags and where it ran, holds while `scan_hold` names its folder
+# (so the agent can be killed mid-scan), prints a rulebook between the markers, and touches
+# nothing.
+# The agent hands its CLI no environment of ours, so both files sit beside the stub's folder.
 STUB_AUDITOR = (
-    'case " $* " in *" --tools Read,Grep,Glob "*)\n'
-    '  { pwd; for a in "$@"; do case "$a" in --*|Read,Grep,Glob) echo "$a";; esac; done; }'
-    ' > "$E2E_SCAN_SAW"\n'
-    '  if [ -n "${E2E_SCAN_HOLD:-}" ]; then sleep 300; fi\n'
+    'case " $* " in *" --tools Glob,Grep,Read "*)\n'
+    '  here="$(cd "$(dirname "$0")/.." && pwd)"\n'
+    '  { pwd; for a in "$@"; do case "$a" in --*|Glob,Grep,Read) echo "$a";; esac; done; }'
+    ' > "$here/scan_saw.txt"\n'
+    '  cat > /dev/null\n'
+    '  while [ "$(cat "$here/scan_hold" 2>/dev/null)" = "$(pwd)" ]; do sleep 1; done\n'
     '  echo \'{"type":"assistant","message":{"content":[{"type":"text","text":'
     f'"<<<RULEBOOK>>>\\n{RULEBOOK}\\n<<<END>>>"}}]}}}}\'\n'
-    '  echo \'{"type":"result","total_cost_usd":0.0,"num_turns":1}\'\n'
+    '  echo \'{"type":"result","subtype":"success","is_error":false,"num_turns":1}\'\n'
     '  exit 0;;\n'
     'esac\n'
 )
@@ -127,7 +131,7 @@ def stop(runner, sig=signal.SIGTERM) -> str:
         return runner.communicate()[0]
 
 
-def scan_leaves_the_folder_alone(api, pid, repo, git, start_runner, saw, budget_s):
+def scan_leaves_the_folder_alone(api, pid, repo, git, start_agent, saw, budget_s):
     print('\n== Rulebook scan of the folder as it is (feature branch, uncommitted work) ==')
     s, ready = api.call('GET', f'/projects/{pid}/readiness/')
     steps = {x['key']: x for x in ready['steps']} if s == 200 else {}
@@ -147,62 +151,53 @@ def scan_leaves_the_folder_alone(api, pid, repo, git, start_runner, saw, budget_
     before = snapshot(repo, git)
     base.check('the folder is on the feature branch', before['current branch'] == 'feature/wip')
 
-    runner = start_runner({})
-    body = wait_state(api, pid, 'ready', budget_s, runner)
-    s, pane = api.call('GET', f'/projects/{pid}/runner/')
-    base.check(
-        'GET /runner/ -> up, from the runner polling on this computer',
-        s == 200 and pane['up'] and pane['status_label'] == 'Running on this computer',
-        f'{s} {pane}',
-    )
-    out = stop(runner)
+    agent = start_agent()
+    body = wait_state(api, pid, 'ready', budget_s, agent.proc)
+    agent.end()
     base.check(
         f'rulebook scan_state == ready within {budget_s}s, holding what the auditor wrote',
         body.get('scan_state') == 'ready' and '### location' in (body.get('system_md') or ''),
         f'{body.get("scan_state")} {body.get("scan_error")!r}',
     )
     if body.get('scan_state') != 'ready':
-        print('---- runner output (last 40 lines) ----')
-        print('\n'.join(out.splitlines()[-40:]))
+        print('---- box agent output (last 40 lines) ----')
+        print('\n'.join(open(agent.log_path).read().splitlines()[-40:]))
     seen = open(saw).read().split('\n') if os.path.exists(saw) else ['']
     base.check(
         'the auditor ran in the folder with read tools only and none of its hooks',
-        seen[0] == repo and 'Read,Grep,Glob' in seen and '--safe-mode' in seen,
+        seen[0] == repo and 'Glob,Grep,Read' in seen and '--strict-mcp-config' in seen,
         f'{seen}',
     )
     same('after the scan', before, snapshot(repo, git))
     return before
 
 
-def killed_scan_is_requeued(api, pid, repo, git, start_runner, db, before, budget_s):
-    print('\n== kill -9 the runner mid-scan: the lease runs out and the scan is queued again ==')
+def killed_scan_is_requeued(api, pid, repo, git, start_agent, hold, before, budget_s):
+    print('\n== kill -9 the box agent mid-scan: the next agent the app starts runs it again ==')
     s, body = api.call('POST', f'/projects/{pid}/rulebook/rescan/')
     base.check(
         'POST /rulebook/rescan/ -> pending (no GitHub connected, none asked for)',
         s == 200 and body.get('scan_state') == 'pending',
         f'{s} {body}',
     )
-    runner = start_runner({'E2E_SCAN_HOLD': '1'})
-    held = wait_state(api, pid, 'scanning', budget_s, runner).get('scan_state')
-    base.check('the runner claimed it: scan_state == scanning', held == 'scanning', f'{held}')
-    stop(runner, signal.SIGKILL)
+    with open(hold, 'w') as f:
+        f.write(repo)
+    agent = start_agent()
+    held = wait_state(api, pid, 'scanning', budget_s, agent.proc).get('scan_state')
+    base.check('the agent claimed it: scan_state == scanning', held == 'scanning', f'{held}')
+    agent.end(signal.SIGKILL)
     base.check(
-        'runner killed with SIGKILL; the scan still says scanning',
-        runner.poll() == -signal.SIGKILL and rulebook(api, pid).get('scan_state') == 'scanning',
+        'agent killed with SIGKILL; the scan still says scanning',
+        rulebook(api, pid).get('scan_state') == 'scanning',
     )
-    con = sqlite3.connect(db, timeout=30)
-    with con:
-        con.execute(
-            'UPDATE devtools_projectrulebook SET scan_lease_expires_at = ? WHERE project_id = ?',
-            ('2000-01-01 00:00:00', pid),
-        )
-    con.close()
-    started = time.monotonic()
-    body = wait_state(api, pid, 'pending', budget_s)
+    os.remove(hold)
+    # The app starts a new agent with a new token: what the dead one held is over.
+    agent = start_agent()
+    body = wait_state(api, pid, 'ready', budget_s, agent.proc)
+    agent.end()
     base.check(
-        f'lease shortened -> back to pending within one scheduler tick ({budget_s}s)',
-        body.get('scan_state') == 'pending' and 're-queued' in (body.get('scan_error') or ''),
+        f'the scan the dead agent held ran again and finished within {budget_s}s',
+        body.get('scan_state') == 'ready' and not body.get('scan_error'),
         f'{body.get("scan_state")} {body.get("scan_error")!r}',
     )
-    print(f'          (pending again {time.monotonic() - started:.1f}s after the lease ran out)')
     same('after the killed scan', before, snapshot(repo, git))

@@ -354,7 +354,7 @@ def _load_persona(name: str) -> str | None:
 
     NOTE: the 2026-06-24 monorepo grouping (runner/ → services/runner/) made the old
     single-'..' path resolve to services/.claude/agents/ (nonexistent), which silently
-    disabled sherlock pre-map + bughunter/architect review + auditor scan. The ../.. branch
+    disabled sherlock pre-map + bughunter/architect review. The ../.. branch
     restores them."""
     here = os.path.dirname(os.path.abspath(__file__))
     text = None
@@ -398,16 +398,8 @@ if _ARCHITECT_PERSONA is None:
         flush=True,
     )
 
-# Auditor (read-only codebase rule-scanner) for the codebase-rulebook scan (M2). Loaded
-# once; if missing, the scan loop skips claiming (the auditor body is required to scan).
-_AUDITOR_PERSONA = _load_persona('auditor')
-if _AUDITOR_PERSONA is None:
-    print(
-        '[varic-runner] WARNING: auditor persona unavailable — rulebook scan disabled.', flush=True
-    )
-
 # Master kill-switch (architect follow-up). The _load_persona path fix re-enabled the
-# sherlock pre-map + bughunter/architect review + auditor rulebook scan that were silently
+# sherlock pre-map + bughunter/architect review that were silently
 # dead since the 2026-06-24 grouping move — restoring designed behavior, but also restoring
 # upper-tier LLM cost/latency. VARIC_PERSONAS=0 turns all four passes back off at RUNTIME
 # (no redeploy, no file deletion) by nulling the bodies: every downstream call site already
@@ -416,13 +408,12 @@ if _AUDITOR_PERSONA is None:
 if _runner_env('PERSONAS', '1') != '1':
     print(
         '[varic-runner] VARIC_PERSONAS=0 — sherlock pre-map + bughunter/architect review '
-        '+ auditor scan disabled at runtime.',
+        'disabled at runtime.',
         flush=True,
     )
     _BUGHUNTER_PERSONA = None
     _SHERLOCK_PERSONA = None
     _ARCHITECT_PERSONA = None
-    _AUDITOR_PERSONA = None
 
 
 # ─── Per-project packs (Enhancement #3) ──────────────────────────────────────
@@ -3128,7 +3119,6 @@ _stop_mod = _seam_module('stop')
 _gitident_mod = _seam_module('gitident')
 _post_with_retry = _post_retry_mod._post_with_retry
 _heartbeat_loop = _post_retry_mod._heartbeat_loop
-_post_scan_result = _post_retry_mod._post_scan_result
 
 
 # ─── Branch / PR naming (conventional, human-readable) ───────────────────────
@@ -3717,8 +3707,8 @@ def cli() -> None:
     session.add_argument(
         '--lanes',
         type=_lanes,
-        default=_lanes(_runner_env('SESSION_LANES') or 'tickets,scan'),
-        help='Comma list of tickets,scan (default: all; env VARIC_SESSION_LANES).',
+        default=_lanes(_runner_env('SESSION_LANES') or 'tickets'),
+        help='Comma list of lanes: tickets (env VARIC_SESSION_LANES).',
     )
     session.add_argument(
         '--exit-when-idle',
@@ -3729,7 +3719,7 @@ def cli() -> None:
     )
 
     args = parser.parse_args()
-    _seam_module('proctree').install()  # what this process starts ends when it does
+    importlib.import_module('proc_core.proctree').install()  # what this starts ends with it
     if args.command not in ('start', 'session'):
         parser.print_help()
         sys.exit(0)
@@ -3849,16 +3839,6 @@ _resolve_ticket_paths = _ticket_paths_mod.resolve
 
 _marker_mod = _seam_module('runtime.marker')
 _extract_marker_json = _marker_mod.extract_marker_json
-
-_scan_mod = _seam_module('scan')
-SCAN_POLL_INTERVAL = _scan_mod.SCAN_POLL_INTERVAL
-_SCAN_SECTIONS = _scan_mod._SCAN_SECTIONS
-_build_scan_prompt = _scan_mod._build_scan_prompt
-_parse_scan_markdown = _scan_mod._parse_scan_markdown
-_poll_and_dispatch_scan = _scan_mod._poll_and_dispatch_scan
-_run_scan_cell = _scan_mod._run_scan_cell
-_scan_assistant_text = _scan_mod._scan_assistant_text
-_scan_heartbeat_loop = _scan_mod._scan_heartbeat_loop
 
 _session_mod = _seam_module('session_mode')
 

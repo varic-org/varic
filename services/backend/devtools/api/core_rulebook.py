@@ -5,16 +5,14 @@ names are read as `api.<name>` - one address per helper, and never a by-value
 import, so a test that patches it on `devtools.api` reaches the real call site.
 """
 
-from django.utils import timezone
-
-from .. import api, branch_truth, host_demand, local_box
+from .. import api, branch_truth, host_work, local_box, rulebook_scan
 from ..credresolve import github_token_for
-from ..models import RunnerToken
+from ..models import HostWork
 
 # ── Owner-facing codebase rulebook (M3 menu/editing + M4 rescan/staleness) ──────
 # SessionAuth + owner-scoped via get_project_or_404 (same as credentials).
 # Every rule mutation touches ONLY layer='user' rows, then re-renders the export cache
-# (render_and_cache) so /runner/rulebook/ never serves stale bytes. Inferred rows are
+# (render_and_cache) so /runner/rulebook/ never serves stale bytes. The scanned layer is
 # scan-owned and never mutated here. While scan_state=='scanning' the UI is read-only
 # (mutations → 409).
 
@@ -23,80 +21,43 @@ _rulebook_drift_cache: dict = {}
 
 
 def _rulebook_runner_liveness(project) -> str:
-    """'never' | 'stale' | 'idle' | 'live' — can anything actually claim this
-    project's scan?
+    """'never' | 'stale' | 'idle' | 'live' -- can the project's worker run its scan?
 
-    `/runner/next-scan/` is RunnerTokenAuth, so the RunnerToken row IS the claimant. No row
-    (or a NULL last_seen_at) means no runner has ever authenticated for this project, which
-    is a different sentence from one that checked in and went away — projects 45 and 47 on
-    prod are the first case, and calling it "offline" would have been a lie about a runner
-    that never existed. The freshness window is `RUNNER_OFFLINE_AFTER`, read from its
-    one address; the import is deferred because `extension_builds` registers routes and
-    must keep its place in api/__init__.py's import order.
-
-    A project whose folder is on this computer (`local_box.runs_here`) is claimed by the
-    runner beside it, so its token is the answer.
-
-    'idle' is the fourth: the project's box has connected and is handed no scans
-    (`host_demand.boxes_run_units`, the claim's own rule), and no runner holds the token. It
-    is not 'never' -- something has connected -- and not 'live', because nothing will claim
-    the scan; whether the box is online now changes none of that.
+    'never': the project has no worker, or its worker has never connected. 'live': the worker
+    is connected and takes rulebook scans. 'idle': it is connected and takes none (its owner
+    switched them off in Settings -> Workers). 'stale': it has connected and is away now.
     """
-    from .. import readiness
-    from .extension_builds import RUNNER_OFFLINE_AFTER
-
-    here = local_box.runs_here(project)
-    box = None if here else readiness.box_view(project)
-    if not here and host_demand.boxes_run_units(project.workspace_id):
-        # Boxes that are handed scans claim them, not a token-polling runner.
-        if box is None or box['last_seen_at'] is None:
-            return 'never'
-        return 'live' if box['online'] or box['connecting'] else 'stale'
-    if here:
-        # The runner beside this backend, on the window its pane uses.
-        if local_box.runner_seen_at(project) is None:
-            return 'never'
-        return 'live' if local_box.runner_live(project) else 'stale'
-    # `next_scan` has no box gate: a runner started by hand with the project's token claims.
-    token = RunnerToken.objects.filter(project=project).only('last_seen_at').first()
-    seen = token.last_seen_at if token is not None else None
-    if seen is not None and seen >= timezone.now() - RUNNER_OFFLINE_AFTER:
+    box = project.box
+    if box is None or box.last_seen_at is None:
+        return 'never'
+    if host_work.live_host_exists(project, HostWork.Kind.RULEBOOK_SCAN):
         return 'live'
-    if box is not None and box['last_seen_at'] is not None and not box['connecting']:
-        # Online or away, the box is not what the scan is waiting for. One still connecting
-        # for the first time is: its first report is what puts the workspace on its boxes.
-        return 'idle'
-    return 'never' if seen is None else 'stale'
+    # A housekeeping kind asks only "is this worker here for this project".
+    return 'idle' if host_work.live_host_exists(project, HostWork.Kind.CLONE) else 'stale'
 
 
 def _rulebook_pending_stale(rb) -> bool:
-    """SERVER-computed: a pending scan that nothing can pick up AND that queueing again could
-    free. The browser must never date the queue — it has no way to know what a runner is, let
-    alone when one last called. Not 'idle': queueing again lands in the same wait, so the page
-    must not offer it."""
-    return (
-        rb is not None
-        and rb.scan_state == 'pending'
-        and _rulebook_runner_liveness(rb.project) not in ('live', 'idle')
-    )
+    """SERVER-computed: a pending scan with no unit on the queue, which queueing again
+    frees. One with a unit is waiting for its worker or its credentials: queueing again
+    lands in the same wait, so the page must not offer it."""
+    return rb is not None and rb.scan_state == 'pending' and not rulebook_scan.active(rb.project)
 
 
 def _rulebook_scan_status_label(rb) -> str:
-    """Owner-facing generation status (mirrors _runner_status_label's shape). Driven by
-    scan_state, runner liveness, and credential validity — in that order.
+    """Owner-facing generation status. Driven by scan_state, worker liveness, and credential
+    validity — in that order.
 
-    Liveness comes BEFORE credentials deliberately. A project with no runner and no Anthropic
-    key has two problems, and "Waiting for an AI provider" names the one that would not help:
-    fix the key and the scan still never runs."""
+    Liveness comes BEFORE credentials deliberately. A project with no worker and no model key
+    has two problems, and "Waiting for model access" names the one that would not help: fix
+    the key and the scan still never runs."""
     from .. import readiness
 
     if rb is None:
         return ''
     state = rb.scan_state
     if state == 'pending':
-        if local_box.runs_here(rb.project) and not rb.project.rulebook_enabled:
-            # `next_scan` hands out nothing for a project whose rulebook is off.
-            return 'Turned off for this project'
+        if not rb.project.rulebook_enabled:
+            return rulebook_scan.TURNED_OFF
         # No AI chosen: nothing would scan whatever connects, so that is what it says.
         if refused := api._scan_refusal(rb.project):
             return refused
@@ -117,15 +78,19 @@ def _rulebook_scan_status_label(rb) -> str:
                 else 'The machine running this project has not checked in recently'
             )
         if api.scan_claimable(rb.project):
-            return 'Queued'
+            # The claim's own answer: a sign-in that cannot run on a worker is named here.
+            held = HostWork.objects.filter(
+                project=rb.project, kind=HostWork.Kind.RULEBOOK_SCAN, state=HostWork.State.QUEUED
+            ).first()
+            return (held.reason if held and held.error_kind == 'no_credential' else '') or 'Queued'
         # Away from this computer the scan also clones: blame whichever is missing, named
         # by what the project's AI runs on, never a vendor it does not use.
         if (
             not local_box.runs_here(rb.project)
             and not api._credential_status_out(rb.project).github_valid
         ):
-            return 'Waiting for GitHub access'
-        return 'Waiting for model access'
+            return rulebook_scan.NEEDS_GITHUB
+        return rulebook_scan.NEEDS_MODEL
     if state == 'scanning':
         return 'Generating codebase rulebook…'
     if state == 'ready':
@@ -157,8 +122,9 @@ def _commits_behind(project, rb) -> int | None:
     branch = branch_truth.of(project)
     if not branch:
         return None
-    # A scan of a folder with uncommitted work is stamped `<sha>-dirty` (the runner's
-    # `_scan_baseline`): the commit it stood on is still what the branch has moved past.
+    # A scan of a folder with uncommitted work is stamped `<sha>-dirty`
+    # (`host_agent.scan_unit.local_baseline`): the commit it stood on is still what the
+    # branch has moved past.
     scanned = rb.last_scan_commit.removesuffix('-dirty')
     cache_key = (project.id, scanned, branch)
     hit = _rulebook_drift_cache.get(cache_key)

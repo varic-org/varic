@@ -66,7 +66,7 @@ RUNNER_ROOT="/opt/varic-box/runner"
 # The runner and its import closure: llm_core imports these three at module load or on a path a
 # ticket takes (credentials_core.private_reach imports setup_core.netguard, R797).
 # box_bundle_smoke.sh fails when one is missing.
-RUNNER_PKGS="runner llm_core credentials_core setup_core integrations plans_core"
+RUNNER_PKGS="runner proc_core llm_core credentials_core setup_core integrations plans_core"
 BOX_ENV_DIR="/etc/varic-box-runner"
 BOX_LOG_DIR="/var/log/varic-box"
 SUDOERS="/etc/sudoers.d/varic-host"

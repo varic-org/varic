@@ -24,7 +24,6 @@ from ..models import (
     ProjectRulebook,
     ProjectSetupRecipe,
     WorkerHost,
-    Workspace,
 )
 from . import test_box_rpc as rpc
 from .test_setup_cloud import _cage_off, _cage_on
@@ -67,6 +66,7 @@ class ReadinessTest(TestCase):
     def _box(self, seen_ago=timedelta(seconds=5), live=True, **kw):
         kw.setdefault('name', 'build-01')
         kw.setdefault('os', 'Ubuntu 24.04')
+        kw.setdefault('work_kinds', ['setup', 'rulebook_scan'])
         host = attach_box(self.project, **kw)
         WorkerHost.objects.filter(pk=host.pk).update(
             last_seen_at=timezone.now() - seen_ago if seen_ago is not None else None
@@ -140,9 +140,7 @@ class ReadinessTest(TestCase):
         self.assertEqual(box['title'], 'Worker offline')
         self.assertEqual(box['detail'], 'build-01 · last seen 20 min ago')
         self.assertIn('starts the moment build-01 reconnects', box['reason'])
-        Workspace.objects.filter(pk=self.ws.pk).update(runs_on='box')
-        with override_settings(VARIC_BOX_EXECUTION=True):  # a box that is handed scans
-            back = self._step(self._body(), 'rulebook')['detail']
+        back = self._step(self._body(), 'rulebook')['detail']
         self.assertEqual(back, 'Queued. Starts when build-01 is back.')
         self.assertFalse(body['box']['online'])
         # An offline box is still a box: it counts, but the project is not "all set".
@@ -240,20 +238,16 @@ class ReadinessTest(TestCase):
         )
 
     @override_settings(VARIC_BOX_EXECUTION=True)
-    def test_a_pending_rulebook_reads_as_learning_only_on_a_box_that_runs_scans(self):
-        # Prod, 2026-10-10: an online box that was handed no scans said "Learning…" for days.
-        self._box()
+    def test_a_pending_rulebook_reads_as_learning_only_on_a_worker_that_takes_scans(self):
+        host = self._box(work_kinds=['setup'])
         waiting = ('queued', 'Your worker is connected but isn’t ready to run scans yet.')
-        step = self._step(self._body(), 'rulebook')  # the workspace is not on its box yet
+        step = self._step(self._body(), 'rulebook')
         self.assertEqual((step['state'], step['detail']), waiting)
-        Workspace.objects.filter(pk=self.ws.pk).update(runs_on='box')
+        WorkerHost.objects.filter(pk=host.pk).update(work_kinds=['setup', 'rulebook_scan'])
         step = self._step(self._body(), 'rulebook')
         self.assertEqual(
             (step['state'], step['title']), ('running', 'Learning this repo’s conventions…')
         )
-        with override_settings(VARIC_BOX_EXECUTION=False):  # boxes are handed nothing
-            step = self._step(self._body(), 'rulebook')
-        self.assertEqual((step['state'], step['detail']), waiting)
 
     def test_last_seen_reads_the_freshest_stamp(self):
         # last_seen_at is coarsened to five minutes; the box's own report is newer.
@@ -273,9 +267,8 @@ class ReadinessTest(TestCase):
         box = self._step(body, 'box')
         self.assertEqual((box['state'], box['detail']), ('waiting', 'Waiting for your worker…'))
         self.assertTrue(body['box']['connecting'])
-        self.assertEqual(
-            self._step(body, 'rulebook')['detail'], 'Queued. Starts when build-01 connects.'
-        )
+        # The worker has enrolled and asks for work: the scan is its next claim.
+        self.assertEqual(self._step(body, 'rulebook')['state'], 'running')
         self.assertFalse(body['box']['online'])
 
     def _failed_setup(self, *, reason, blocked=False, frames=(), error_kind='refused'):

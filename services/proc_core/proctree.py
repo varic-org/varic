@@ -19,7 +19,7 @@ SIGKILL of the runner runs none of this. Nothing in-process can; see docs/RUNNER
 
 None of it runs on Windows either (`install`): there is no signal to handle and no process
 group there. What ends the runner ends its whole tree instead (`taskkill /T`, from
-`runner/tether.py` and the desktop supervisor).
+`proc_core/tether.py` and the desktop supervisor).
 """
 
 from __future__ import annotations

@@ -142,9 +142,9 @@ def runner_process_alive(project) -> bool:
 
 
 def release_abandoned_work(now) -> dict:
-    """At boot: put back every ticket and rulebook scan a runner on this computer was
-    holding, if that runner is gone, and end every setup run the box agent held (it died
-    with the app). Returns the counts.
+    """At boot: put back every ticket a runner on this computer was holding, if that runner
+    is gone, and end every unit the box agent held (it died with the app; a rulebook scan
+    goes back on the queue). Returns the counts.
 
     The app owns its runners and they die with it, so after a quit mid-ticket the job sat
     `running` for its whole 30-minute lease with nothing working on it. Here the lease is
@@ -152,8 +152,7 @@ def release_abandoned_work(now) -> dict:
     project whose runner IS alive is skipped untouched: that runner still holds the job,
     and a second claim would run the ticket twice."""
     from . import ticket_stop
-    from .models import ProjectRulebook, RunJob
-    from .tasks import rulebook as rulebook_tasks
+    from .models import RunJob
     from .tasks import runs
 
     past = now - timedelta(seconds=1)
@@ -173,18 +172,8 @@ def release_abandoned_work(now) -> dict:
                 lease_expires_at=past
             )
             jobs += runs._requeue_expired(job, now)
-    scans = 0
-    for rb in ProjectRulebook.objects.filter(
-        scan_state='scanning', project__box__this_computer=True
-    ).select_related('project'):
-        if gone(rb.project):
-            scans += ProjectRulebook.objects.filter(pk=rb.pk, scan_state='scanning').update(
-                scan_lease_expires_at=past
-            )
-    if scans:
-        rulebook_tasks.reclaim_stale_scans()
     ticket_stop.settle_orphan_runs(now)  # a run whose ticket was deleted has no job left
-    return {'jobs': jobs, 'scans': scans, 'setups': end_abandoned_setups()}
+    return {'jobs': jobs, 'setups': end_abandoned_setups()}
 
 
 def repo_path(project) -> str:
@@ -365,8 +354,9 @@ FORGOT = (
     'it started on this computer stops when its conversation ends or Varic quits.'
 )
 
-#: The work the box agent on this computer is given: setup, and agent turns in the person's folder.
-LOCAL_KINDS = ['setup', 'agents']
+#: The work the box agent on this computer is given: setup, agent turns and the rulebook scan,
+#: all in the person's folder.
+LOCAL_KINDS = ['setup', 'agents', 'rulebook_scan']
 
 
 def end_lost_work(box) -> int:

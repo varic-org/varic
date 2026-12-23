@@ -18,8 +18,8 @@ const { childPath } = require('../spawnargs');
 // closes — the app dying uncleanly must not leave a server listening.
 // gunicorn needs fork and fcntl: on Windows the same server runs on waitress (config/serve_windows.py).
 const SERVER_ARGS = process.platform === 'win32'
-  ? ['-m', 'runner.tether', 'config.serve_windows']
-  : ['-m', 'runner.tether', 'gunicorn', '-c', 'config/gunicorn_desktop.py', 'config.wsgi'];
+  ? ['-m', 'proc_core.tether', 'config.serve_windows']
+  : ['-m', 'proc_core.tether', 'gunicorn', '-c', 'config/gunicorn_desktop.py', 'config.wsgi'];
 // What Windows itself needs in a child: Python's sockets and random numbers read SYSTEMROOT.
 const WINDOWS_ENV = ['SYSTEMROOT', 'WINDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP',
   'PATHEXT', 'COMSPEC', 'PROGRAMFILES', 'PROGRAMDATA'];

@@ -6,6 +6,8 @@ still building Projects by hand when the workspaces migration made that a 404. T
 what this module exists to prevent.
 """
 
+from datetime import timedelta
+
 from cryptography.fernet import Fernet
 from django.utils import timezone
 
@@ -254,3 +256,23 @@ def host_sees(listed, verdict):
         return (found['full_name'] if isinstance(found, dict) else found), verdict
 
     return patch('devtools.code_hosts.github.repo', side_effect=repo)
+
+
+def scan_answers(project, *, ok=True, system_md='', commit='', error=''):
+    """A rulebook scan's answer, handled as when the worker holding its unit posts it."""
+    from . import host_work_kinds
+    from .models import HostWork, ProjectRulebook
+    from .schemas import WorkResultIn
+
+    now = timezone.now()
+    work = HostWork.objects.create(
+        project=project,
+        workspace_id=project.workspace_id,
+        kind=HostWork.Kind.RULEBOOK_SCAN,
+        state=HostWork.State.RUNNING,
+        claimed_at=now,
+        lease_expires_at=now + timedelta(minutes=10),
+    )
+    ProjectRulebook.objects.filter(project=project).update(scan_state='scanning')
+    payload = WorkResultIn(ok=ok, commit=commit, error=error, detail={'system_md': system_md})
+    return host_work_kinds.handler(work.kind).on_result(work, payload)

@@ -56,5 +56,5 @@ runner.tests.test_local_mode_integration.TestLocalModeIntegration.test_local_wit
 #   * (2) owner isolation: fixtures now own a project each (mkproject); B gets a 404
 #     naming A's project AND naming B's own, and A's rows are left untouched.
 #   * (4) rulebook: PATCH answers export_cache/export_hash (no `export` key); the scan
-#     test drives the real /runner/scan-result/ write; the gate test now proves GitHub
+#     test drives the real scan-result write; the gate test now proves GitHub
 #     alone does NOT claim a hosted scan — the model credential is needed too.

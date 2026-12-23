@@ -31,7 +31,7 @@ test('migrate and the server are started with exactly the contract\'s argv, from
 
   const { serverSpec, runnerSpecs } = django.buildSpecs(ctx, { port: 54321 });
   assert.equal(serverSpec.command, '/venv/bin/python');
-  assert.deepEqual(serverSpec.args, ['-m', 'runner.tether', 'gunicorn', '-c', 'config/gunicorn_desktop.py', 'config.wsgi']);
+  assert.deepEqual(serverSpec.args, ['-m', 'proc_core.tether', 'gunicorn', '-c', 'config/gunicorn_desktop.py', 'config.wsgi']);
   assert.equal(serverSpec.cwd, backendDir);
   assert.deepEqual(runnerSpecs, []);
 });
@@ -314,8 +314,8 @@ test('afterStart starts one runner per project the server lists, through runnerS
     assert.deepEqual(await django.afterStart(ctx), { ok: true });
     assert.deepEqual(ctx.supervisor.added.map((a) => a.id), [3], 'a folder that is gone gets no runner');
     const spec = ctx.supervisor.added[0].spec;
-    assert.deepEqual(spec.args, ['-m', 'runner.tether', 'runner.main', 'start', '--token', 'rt-3', '--base-url', server.baseUrl, '--max-concurrency', '2']);
-    assert.equal(spec.args[1], 'runner.tether');
+    assert.deepEqual(spec.args, ['-m', 'proc_core.tether', 'runner.main', 'start', '--token', 'rt-3', '--base-url', server.baseUrl, '--max-concurrency', '2']);
+    assert.equal(spec.args[1], 'proc_core.tether');
     assert.equal(spec.env.VARIC_LOCAL_REPO, repo);
     assert.ok(!('VARIC_INSTALL_SECRET' in spec.env) && !('VARIC_HOST_TOKEN' in spec.env), 'the runner runs the repo\'s code');
     assert.ok(ctx.logs.some((l) => /project 4: its folder .* is not there/.test(l)));

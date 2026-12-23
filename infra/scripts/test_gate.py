@@ -57,6 +57,8 @@ SUITES = [
     # Missing until 2026-09-12: the shared credential brain both planes import had six
     # hermetic modules that no gate ran (bughunter, owned-MCP-client PR-1 review).
     ('credentials_core', 'unittest', 'credentials_core', ()),
+    # The process helpers the desktop server, the worker and the runner are started through.
+    ('proc_core', 'unittest', 'proc_core', ()),
     # The connectors both planes run — one file per database engine and per MCP preset,
     # the catalog, and the executor. `database/test_live_postgres` boots a REAL Postgres
     # (or takes the CI one from POSTGRES_HOST/PORT) and `database/test_live_mysql` needs

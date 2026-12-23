@@ -131,7 +131,7 @@ function runnerSpawn({ python, port, token, repoRoot, sourceRoot, pycacheDir, cl
     command: python,
     // Under the tether, which ends the runner when this process's end of its stdin pipe closes.
     // Two runs at once, as a box holds (host_demand.MAX_CONCURRENCY).
-    args: ['-m', 'runner.tether', 'runner.main', 'start', '--token', token, '--base-url', `http://127.0.0.1:${port}`,
+    args: ['-m', 'proc_core.tether', 'runner.main', 'start', '--token', token, '--base-url', `http://127.0.0.1:${port}`,
       '--max-concurrency', String(MAX_CONCURRENCY)],
     env,
     cwd: sourceRoot,

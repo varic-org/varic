@@ -92,9 +92,8 @@ CELERY_TASK_DEFAULT_QUEUE = 'default'
 # MUST consume both: `celery -A config worker -Q default,provisioning`. reap_expired_runs
 # stays on the default queue.
 CELERY_TASK_ROUTES = {
-    'devtools.tasks.reclaim_stale_scans': {'queue': 'provisioning'},
-    # The worker-box lease reclaim. Same queue and same reason as the scan reclaim: it
-    # runs on the control plane, which is the one place with a broker.
+    # The worker-box lease reclaim: it runs on the control plane, which is the one place
+    # with a broker.
     'devtools.tasks.reclaim_stale_work': {'queue': 'provisioning'},
     # Test server: up to ten minutes of waiting on someone's model server per press. Its own
     # queue and worker (`celery-checks`, threads pool) so a test never holds one of the two

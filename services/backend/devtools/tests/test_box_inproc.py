@@ -318,8 +318,7 @@ class TheLaptopBoxIsABoxInNameOnly(_Laptop):
         self.assertIsNone(llm_tokens.box_unit_for(self.project))
         self.assertFalse(host_work.live_host_exists(self.project, 'setup'))
         with override_settings(VARIC_BOX_EXECUTION=True):
-            kinds = [HostWork.Kind.TICKETS, HostWork.Kind.RULEBOOK_SCAN]
-            self.assertIsNone(host_demand.derive(self.box, kinds, 2))
+            self.assertIsNone(host_demand.derive(self.box, [HostWork.Kind.TICKETS], 2))
 
     def test_a_second_project_shares_the_one_row(self):
         other = mkproject(name='Other', owner=self.user)

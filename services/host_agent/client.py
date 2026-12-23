@@ -113,6 +113,9 @@ class Client:
     def agent_turn(self, work_id: int) -> dict:
         return self._call('GET', f'/host/work/{work_id}/agent/')
 
+    def scan(self, work_id: int) -> dict:
+        return self._call('GET', f'/host/work/{work_id}/scan/')
+
     def agent_decide(self, work_id: int, tool: str, text: str) -> dict:
         return self._call(
             'POST', f'/host/work/{work_id}/agent/decide/', json={'tool': tool, 'text': text}

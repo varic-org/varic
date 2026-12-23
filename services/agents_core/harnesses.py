@@ -107,7 +107,9 @@ class Pi:
         # codemode: one script runs several of the agent's own tools in parallel (and Pi's
         # classifier models); tool_search declares tools as they are needed. Every call a
         # script makes still goes through the `tool_call` gate above.
-        if tools:  # -ne keeps a repo's own extensions off; only these two built-ins come back
+        # -ne keeps a repo's own extensions off; only these two built-ins come back, and not
+        # for a `plain` turn, which gets the named tools alone.
+        if tools and not agent.get('plain'):
             tools += PI_EXTRAS
             args += ['-e', 'builtin:codemode', '-e', 'builtin:tool-search']
         tools += varic_tools.names(self.tool_groups) if self.tools_url else []
@@ -182,9 +184,9 @@ class Claude:
             # Its git status heads the chat: each saved step would make the next message miss the cache.
             env.update(CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS='1', CLAUDE_CODE_AUTO_COMPACT_WINDOW='100000',
                        BASH_MAX_OUTPUT_LENGTH='10000')  # fmt: skip
-        tools = ','.join(
-            sorted({CLAUDE_TOOLS[t] for t in agent['tools']} | (set() if lean else {'Skill'}))
-        )
+        plain = bool(agent.get('plain'))  # the named tools alone, and nothing the repo configures
+        extra = set() if lean or plain else {'Skill'}
+        tools = ','.join(sorted({CLAUDE_TOOLS[t] for t in agent['tools']} | extra))
         args = [*(self.argv or command('claude')), '-p', '--output-format', 'stream-json',
                 '--verbose', '--include-partial-messages', '--tools', tools,
                 '--dangerously-skip-permissions',
@@ -210,6 +212,8 @@ class Claude:
             ]
             # ms; the first model call waits for these tools.
             env.update(MCP_TOOL_TIMEOUT='7200000', MCP_CONNECTION_NONBLOCKING='0')
+        elif plain:  # the repo's own .mcp.json, settings and hooks stay off
+            args += ['--strict-mcp-config', '--setting-sources', 'user']
         if agent.get('effort') not in ('', None, 'off'):  # 'off' is Pi's; claude has no 'minimal'
             args += ['--effort', {'minimal': 'low'}.get(agent['effort'], agent['effort'])]
         return args, env
@@ -437,13 +441,8 @@ class Codex:
         if t == 'thread.started':
             self.session_id = e.get('thread_id') or self.session_id
         if t == 'item.started' and kind == 'mcp_tool_call':
-            return [
-                (
-                    'tool_call',
-                    item.get('tool') or 'mcp',
-                    {'id': item['id'], 'args': item.get('arguments')},
-                )
-            ]
+            call = {'id': item['id'], 'args': item.get('arguments')}
+            return [('tool_call', item.get('tool') or 'mcp', call)]
         if t == 'item.started' and kind == 'command_execution':
             return [
                 ('tool_call', 'bash', {'id': item['id'], 'args': {'command': item.get('command')}})

@@ -45,7 +45,7 @@ def render_rulebook(project_rulebook) -> tuple[str, str]:
 def render_and_cache(project_rulebook) -> tuple[str, str]:
     """Render and persist the export onto the ProjectRulebook (export_cache/hash/rendered_at).
 
-    Call after EVERY rule mutation (M3 owner edits + M2 scan-result) so /runner/rulebook/
+    Call after EVERY rule mutation (an owner's edit, a scan's result) so /runner/rulebook/
     never serves stale bytes."""
     text, digest = render_rulebook(project_rulebook)
     project_rulebook.export_cache = text

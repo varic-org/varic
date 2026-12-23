@@ -81,7 +81,6 @@ Object.assign(process.env, {
   VARIC_CONTEXT_PACK: '0',
   VARIC_TAG: TAG,
   E2E_WORKER_SAW: SAW,
-  E2E_SCAN_SAW: path.join(RUN, 'scan_saw.txt'),
   // A developer's shell. None reaches the server or the box agent; no runner gets the four.
   SMOKE_CANARY: CANARY,
   VARIC_OTHER_CANARY: CANARY,
@@ -233,8 +232,8 @@ function checkBox(app, label) {
   const agent = spawned.find((s) => s.args.includes('host_agent.main'));
   const up = keys.length === 1 && app.supervisor.snapshot().runners[keys[0]].status === 'up';
   // Up and still up: an agent whose token the server does not know exits at its first call.
-  check(`${label}: the box agent is up (${keys[0]}), as \`runner.tether host_agent.main run --local\``,
-    up && !!agent && agent.args.join(' ') === '-m runner.tether host_agent.main run --local', JSON.stringify(app.supervisor.snapshot().runners));
+  check(`${label}: the box agent is up (${keys[0]}), as \`proc_core.tether host_agent.main run --local\``,
+    up && !!agent && agent.args.join(' ') === '-m proc_core.tether host_agent.main run --local', JSON.stringify(app.supervisor.snapshot().runners));
   if (!agent) return null;
   check(`${label}: its env is exactly the allowlist, with a token that is not the app's`,
     JSON.stringify(Object.keys(agent.env).sort()) === JSON.stringify(BOX_ENV) && !!agent.env.VARIC_HOST_TOKEN
@@ -336,8 +335,8 @@ async function journey() {
   const runner = app.supervisor.snapshot().runners[pid];
   check('4. its runner is up, and still up 2.5s later', !!runner && runner.status === 'up', JSON.stringify(runner));
   const runnerEnv = spawned.find((s) => s.args.includes('runner.main'));
-  check('4. the runner is under runner.tether and got none of the shell\'s four model variables',
-    runnerEnv.args[1] === 'runner.tether' && MODEL_ENV.every((n) => !(n in runnerEnv.env)) && MODEL_ENV.every((n) => process.env[n] === CANARY));
+  check('4. the runner is under proc_core.tether and got none of the shell\'s four model variables',
+    runnerEnv.args[1] === 'proc_core.tether' && MODEL_ENV.every((n) => !(n in runnerEnv.env)) && MODEL_ENV.every((n) => process.env[n] === CANARY));
   const boxToken = checkBox(app, '4. the first project');
   const creds = await call('GET', `/projects/${pid}/credentials/`);
   check('4. the token was stored by the server (subscription_set), and nothing was sealed per project',

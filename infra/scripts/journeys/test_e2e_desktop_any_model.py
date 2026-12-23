@@ -9,12 +9,13 @@ One run per AI, all through the app's own routes, as a person goes:
     connect it                      -> the checklist is done
     Set up                          -> the app's box agent runs setup on that AI, verified
     a ticket, Run                   -> the real runner runs it on that AI, `done`, a branch left
-    turn the rulebook on            -> the runner scans the folder on that AI, `ready`
+    turn the rulebook on            -> the box agent scans the folder on that AI, `ready`
 
 NO MODEL RUNS. `codex` and `pi` on PATH are `e2e_desktop_vendor_stub.py`; `pi`
 dials the journey's fake server (`fake_servers_harness.OverHttp`), the server the project
-connected and tested. The read-only stages (pre-map, rulebook scan) run on Varic's own HTTP
-loop on the project's key, so OpenAI and Google are fakes on loopback too.
+connected and tested. The pre-map and a Gemini setup run on Varic's own HTTP loop on the
+project's key, so OpenAI and Google are fakes on loopback too. The scan is one turn of the
+project's own CLI.
 `claude` on PATH only writes down that it was started: nothing here may
 start it, and the project's stored Claude token is never what pays.
 
@@ -199,7 +200,6 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                              cli='codex', asks='Connect OpenAI', title='OpenAI')  # fmt: skip
             finally:
                 self.S['clean'].pop('VARIC_OPENAI_BASE_URL', None)
-        self.assertIn('scan', {k for k, _ in openai.asked}, openai.asked)
         self.assertEqual({key for _, key in openai.asked}, {KEYS['openai']}, openai.asked)
 
     def gemini(self):
@@ -211,7 +211,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                              cli='pi', asks='Connect Google Gemini', title='Google Gemini')  # fmt: skip
             finally:
                 self.S['clean'].pop('VARIC_GOOGLE_BASE_URL', None)
-        self.assertTrue({'setup', 'scan'} <= {k for k, _ in google.asked}, google.asked)
+        self.assertIn('setup', {k for k, _ in google.asked}, google.asked)
         self.assertEqual(set(google.keys), {KEYS['google']}, google.keys)
 
     def own_server(self, wire):
@@ -260,9 +260,12 @@ class TestE2EDesktopAnyModel(DesktopJourney):
 
         rulebook = self.scan()
         self.assertIn('Tests live beside the code', rulebook.get('system_md') or '', rulebook)
-        # The scan reads on Varic's own loop (each cell asserts its vendor was asked, on
-        # the project's key); the CLI is never started for it.
-        self.assertEqual([n for n in self.notes(cli) if n['kind'] == 'scan'], [])
+        # The scan is one turn of the project's own CLI, in the person's folder, on its key.
+        scans = [n for n in self.notes(cli) if n['kind'] == 'scan']
+        self.assertTrue(scans, f'the scan never started {cli}{self.evidence()}')
+        self.assertEqual({os.path.realpath(n['cwd']) for n in scans},
+                         {os.path.realpath(self.S['repo'])})  # fmt: skip
+        self.assertOwnKey(scans, provider, by_agent=True)
         self.assertEqual(self.notes('claude'), [], 'claude was started for a project not on it')
 
     # -- the steps --------------------------------------------------------------------------
@@ -298,7 +301,8 @@ class TestE2EDesktopAnyModel(DesktopJourney):
         self.assertEqual(status, 200, rows)
         self.agent = setup_kit.Agent(self.S['py'], self.S['origin'], self.S['clean'],
                                      self.S['binhome'], os.path.join(self.S['tmp'], 'agent'),
-                                     os.path.join(self.S['tmp'], 'agent.log'))  # fmt: skip
+                                     os.path.join(self.S['tmp'], 'agent.log'),
+                                     kinds='setup,agents,rulebook_scan')  # fmt: skip
         self.agent.start(rows[0]['token'])
         # Set up, as the How to run tab presses it. The agent may not have polled yet: the
         # press is then queued (202) and starts on its own when it does.
@@ -319,14 +323,12 @@ class TestE2EDesktopAnyModel(DesktopJourney):
 
     def scan(self):
         self.ok('PATCH', f'/projects/{self.pid}/', {'rulebook_enabled': True})
-        if self.runner is None:
-            self.start_runner()
 
         def ready():
             status, rb = self.api('GET', f'/projects/{self.pid}/rulebook/')
             return rb if status == 200 and rb.get('scan_state') in ('ready', 'failed') else None
 
-        rb = stack.poll(ready, BUDGET_S, self.runner) or {}
+        rb = stack.poll(ready, BUDGET_S, self.agent.proc) or {}
         self.assertEqual(rb.get('scan_state'), 'ready', f'{rb}{self.evidence()}')
         return rb
 
@@ -344,14 +346,17 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                 out.append(json.load(f))
         return out
 
-    def assertOwnKey(self, notes, provider):
-        """Every start held the project's own credential for this AI, and no Claude one."""
+    def assertOwnKey(self, notes, provider, by_agent=False):
+        """Every start held the project's own credential for this AI, and no Claude one. A start
+        by the agent engine gives pi a Gemini key as Google's own variable."""
         for n in notes:
             cred = n['credential']
             if provider == 'openai':
                 self.assertEqual(
                     cred.get('auth.json') or cred.get('OPENAI_API_KEY'), KEYS['openai'], n
                 )
+            elif provider == 'google' and by_agent:
+                self.assertEqual(cred.get('GEMINI_API_KEY'), KEYS['google'], n)
             elif provider == 'google':
                 self.assertEqual(cred.get('VARIC_ENDPOINT_KEY'), KEYS['google'], n)
                 self.assertNotIn('GEMINI_API_KEY', cred, n)

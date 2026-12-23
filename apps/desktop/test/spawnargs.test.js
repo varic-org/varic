@@ -7,7 +7,7 @@ const BASE = { python: 'python3', port: 8787, token: 'tok', repoRoot: '/repo', s
 test('runnerSpawn builds local-mode runner argv + env, under the runner\'s own tether', () => {
   const s = runnerSpawn(BASE);
   assert.deepEqual(s.args, [
-    '-m', 'runner.tether', 'runner.main', 'start', '--token', 'tok', '--base-url', 'http://127.0.0.1:8787',
+    '-m', 'proc_core.tether', 'runner.main', 'start', '--token', 'tok', '--base-url', 'http://127.0.0.1:8787',
     // Two workstreams at once, like a box (host_demand.MAX_CONCURRENCY); an own model server
     // still serves one run at a time (ticket_claimability.pick_lane).
     '--max-concurrency', '2',

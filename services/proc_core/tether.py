@@ -1,8 +1,8 @@
-"""`python -m runner.tether <module> [args...]`: run `<module>` as `__main__`, and end it
+"""`python -m proc_core.tether <module> [args...]`: run `<module>` as `__main__`, and end it
 when the desktop app that started it is gone.
 
-Killing `npm run dev`, its node wrapper and Electron together left the orchestrator and five
-runners reparented to launchd, still listening (Run 4). macOS has no parent-death signal, so the
+Without it, killing the app left its children reparented to launchd, still listening.
+macOS has no parent-death signal, so the
 child watches its stdin -- a pipe only the parent holds open: EOF means the parent is gone. It
 SIGTERMs itself so the ordinary shutdown runs (uvicorn's, the setup reaper), then SIGKILLs itself
 if that has not finished within the desktop supervisor's own grace.
@@ -10,8 +10,7 @@ if that has not finished within the desktop supervisor's own grace.
 Windows has neither half of that (`_end`): the process and everything it started are ended at
 once, by name.
 
-A copy of `orchestrator/tether.py`, which retires with the orchestrator, with one difference
-(`_watch`): a child that ends by itself leaves with its own exit status.
+A child that ends by itself leaves with its own exit status (`_watch`).
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ def _watch(fd: int) -> None:
     # `os.read` on the descriptor, not `sys.stdin.buffer.read`: a thread blocked inside the
     # buffered reader holds its lock, and an interpreter that then exits BY ITSELF while the
     # parent lives cannot take it at shutdown and aborts -- SIGABRT in place of the exit status
-    # (the original, `orchestrator/tether.py`, does this). gunicorn reads that status: a worker
+    # gunicorn reads that status: a worker
     # that fails to boot must exit 3 for the master to stop instead of starting another.
     while os.read(fd, 65536):
         pass

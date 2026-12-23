@@ -57,7 +57,10 @@ class FakeClient:
         self.token_calls = []
 
     def next_work(self, kinds):
-        return self.rows.pop(0) if self.rows else None
+        # As the server does: only a unit of a kind that was asked for.
+        if self.rows and self.rows[0]['kind'] in kinds:
+            return self.rows.pop(0)
+        return None
 
     def runner_token(self, work_id):
         self.token_calls.append(work_id)

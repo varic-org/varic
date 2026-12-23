@@ -37,8 +37,7 @@ class HostWork(TimestampedModel):
 
     class State(models.TextChoices):
         """QUEUED is a state a box has never seen, and it is the one that has to be able to
-        SAY so. `reclaim_stale_scans` could only ever rescue a row that had been claimed, so
-        two live cloud projects sat at `pending` for two days saying "Rescanning…". A queued
+        SAY so. A queued
         unit with no live box is named here (`error_kind='no_host'`) and stays queued — a box
         coming online tomorrow should still pick it up."""
 

@@ -2,13 +2,14 @@
 """Stand-ins for the `codex` and `pi` CLIs, for the desktop e2e journeys. No model.
 
 `claude` has its own stub (`e2e_desktop_claude_stub.py`). This one is the other two CLIs a
-ticket, a rulebook scan or a setup run starts, chosen by `E2E_STUB_AS` (the wrapper on PATH
-sets it). Each prints the event records ITS runtime's parser reads -- shapes recorded from the
-pinned binaries: codex `item.completed`/`turn.completed` (`llm_core/harnesses/codex/tests/
-fixtures`), pi 1.0.2 `message_end` (`runner/tests/fixtures/pi_1_0_2_*.jsonl`).
+rulebook scan or a setup run starts, chosen by `E2E_STUB_AS` (the wrapper on PATH
+sets it). Each prints the event records ITS runtime's parser reads: codex
+`item.completed`/`turn.completed` (`llm_core/harnesses/codex/tests/fixtures`), pi 1.0.2
+`message_end`. Started with `--mode rpc`, pi answers each `prompt` command on stdin and
+ends when stdin closes or it is told to abort (`agents_core.harnesses.Pi`).
 
 `pi` runs Gemini and a model on the user's own server. For the server it does what pi does:
-reads the server, wire and key the runner wrote for it (`$PI_CODING_AGENT_DIR/models.json`, the
+reads the server, wire and key written for it (`$PI_CODING_AGENT_DIR/models.json`, the
 key by env reference), dials that server on that wire, and answers with what the server said.
 Gemini (Google's API in that file) answers like the other stubs, on the key it was given. The server is the
 journey's fake (`credentials_core/checks/fake_servers_harness`).
@@ -17,8 +18,7 @@ What it plays, from its arguments:
     scan    the prompt asks for a <<<RULEBOOK>>> block -> prints one, touches nothing
     setup   the prompt asks for a setup-result block -> prints a runbook verified by a file
             the project already has, touches nothing
-    work    anything else -> makes a real commit where it was started (the runner's outcome
-            is git-authoritative), then answers
+    work    anything else -> makes a real commit where it was started, then answers
 
 Every start is written down to `$E2E_STUB_DIR/<cli>-<pid>.json`: argv, cwd, what it played,
 the credential it found and where, and -- for pi -- what the server was asked and answered.
@@ -76,7 +76,7 @@ def commit():
     with open(f'STUB_{AS.upper()}.txt', 'a') as f:
         f.write(f'hello from the {AS} stub (call {pid})\n')
     env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
-    for args in (['add', '-A'], ['commit', '-q', '-m', f'ticket: {AS} stub commit']):
+    for args in (['add', '-A'], ['commit', '-q', '-m', f'{AS} stub commit']):
         subprocess.run(['git', '-c', 'user.name=e2e-stub', '-c', 'user.email=e2e@test.com', *args],
                        env=env, capture_output=True)  # fmt: skip
 
@@ -149,6 +149,34 @@ def emit(text: str):
     sys.stdout.flush()
 
 
+def rpc(argv, out):
+    """pi in RPC mode: one answer per `prompt` command, until stdin closes or an abort."""
+    for line in sys.stdin:
+        try:
+            command = json.loads(line)
+        except ValueError:
+            continue
+        if command.get('type') == 'abort':
+            break
+        if command.get('type') != 'prompt':
+            continue
+        prompt = command.get('message') or ''
+        kind = kind_of(' '.join(argv) + ' ' + prompt)
+        note = {'cli': AS, 'pid': os.getpid(), 'argv': argv, 'cwd': os.getcwd(), 'kind': kind,
+                'credential': credential()}  # fmt: skip
+        try:
+            said = pi_dial(prompt, note)
+            note['server_said'] = said[:400]
+            emit(said or answer_for(kind))
+            sys.stdout.write(json.dumps({'type': 'agent_settled'}) + '\n')
+            sys.stdout.flush()
+        finally:
+            if out:
+                with open(os.path.join(out, f'{AS}-{os.getpid()}.json'), 'w') as f:
+                    json.dump(note, f)
+    return 0
+
+
 def _stdin() -> str:
     """A prompt piped in, if any. A stdin left open with nothing on it is not waited on."""
     import select
@@ -163,13 +191,15 @@ def main(argv):
     if any(a in ('--version', '-v', 'version') for a in argv[:1]):
         print(VERSION.get(AS, 'stub'))
         return 0
+    out = os.environ.get('E2E_STUB_DIR') or ''
+    if AS == 'pi' and 'rpc' in argv:
+        return rpc(argv, out)
     stdin = _stdin()
     text = ' '.join(argv) + ' ' + stdin
     kind = kind_of(text)
     note = {'cli': AS, 'pid': os.getpid(), 'argv': argv, 'cwd': os.getcwd(), 'kind': kind,
             'credential': credential()}  # fmt: skip
     answer = answer_for(kind)
-    out = os.environ.get('E2E_STUB_DIR') or ''
     try:
         if AS == 'pi':
             prompt = argv[argv.index('--') + 1] if '--' in argv else text

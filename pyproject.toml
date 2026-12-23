@@ -118,6 +118,6 @@ ignore = [
 known-first-party = [
     "runner", "llm_core", "rulebook_core", "lessons_core", "knowledge_core",
     "setup_core", "setup_engine", "host_agent", "renderer", "agents_core",
-    "plans_core", "credentials_core", "integrations", "devtools", "agentbuilder", "opsconsole", "config",
+    "plans_core", "credentials_core", "proc_core", "integrations", "devtools", "agentbuilder", "opsconsole", "config",
     "core", "boxlink",
 ]

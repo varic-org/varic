@@ -1,12 +1,7 @@
 """The sweeper: a box that goes away produces a NAMED failure, never a spinner.
 
-Two clauses, and the second one is scar tissue rather than symmetry.
-
-`reclaim_stale_scans` filters `scan_state='scanning'` AND an expired lease, so a `pending`
-row — NULL lease, never claimed — can never match it. That is exactly how projects 45 and 47
-sat at `pending` with an empty error for two days while the UI said "Rescanning…" and
-disabled the button telling the user to press it. A queued unit with no live box is the same
-shape, so it gets a NAME here or we ship the same bug with a new spelling.
+Two clauses. A sweep that only rescues claimed rows leaves a never-claimed one waiting with
+no reason on it, so a queued unit with no live box gets a NAME here.
 
 The distinction between the two clauses is deliberate:
 

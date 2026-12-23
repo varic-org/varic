@@ -20,7 +20,7 @@ from host_agent import config, local, local_harness, setup_model, setup_unit_loc
 from host_agent.main import Agent
 from host_agent.tests.test_agent import FakeClient
 from host_agent.tests.test_setup_interactive import Recorder, wait_for
-from runner import proctree
+from proc_core import proctree
 from setup_core import sandbox
 from setup_engine import conversation
 from setup_engine.home_harness import isolate_home
@@ -401,7 +401,7 @@ class TestItEndsWithTheApp(unittest.TestCase):
             [
                 sys.executable,
                 '-m',
-                'runner.tether',
+                'proc_core.tether',
                 'host_agent.local_harness',
                 self.repo,
                 self.out,
