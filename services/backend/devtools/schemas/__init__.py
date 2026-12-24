@@ -132,7 +132,7 @@ from .projects import (
 )
 from .rulebook import (
     RulebookOut,
-    RulebookUserPatch,
+    RulebookPatch,
 )
 from .server_network import ServerNetworkOut
 from .setup_recipe import (  # noqa: F401
@@ -263,7 +263,7 @@ __all__ = [
     'ProjectOut',
     'ProjectPatch',
     'RulebookOut',
-    'RulebookUserPatch',
+    'RulebookPatch',
     'SignupOut',
     'SignupRequest',
     'SiteOriginCreate',

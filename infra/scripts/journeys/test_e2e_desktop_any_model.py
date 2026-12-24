@@ -45,7 +45,7 @@ VENDOR_STUB = os.path.join(stack.SCRIPTS, 'e2e_desktop_vendor_stub.py')
 KEYS = {'openai': 'sk-e2e-FAKE-openai-own', 'google': 'e2e-FAKE-gemini-own'}
 SERVED, SERVER_KEY = 'stub-model', 'tok-e2e-own-server'
 #: The words the stubbed CLIs (or, for pi, the fake server) answer a scan and a setup with.
-RULEBOOK = '## tests\n\n### location\n\nTests live beside the code. Evidence: README.md'
+RULEBOOK = '- Keep tests beside the code.'
 RUNBOOK = (
     '# How to run\n\nRead the README.\n\n```setup-result\n'
     '{"end_check": [{"kind": "file_exists", "path": "README.md"}]}\n```'
@@ -205,7 +205,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
             self.assertOwnKey(setups, provider)
 
         rulebook = self.scan()
-        self.assertIn('Tests live beside the code', rulebook.get('system_md') or '', rulebook)
+        self.assertIn('Keep tests beside the code', rulebook.get('text') or '', rulebook)
         # The scan is one turn of the project's own CLI, in the person's folder, on its key.
         scans = [n for n in self.notes(cli) if n['kind'] == 'scan']
         self.assertTrue(scans, f'the scan never started {cli}{self.evidence()}')

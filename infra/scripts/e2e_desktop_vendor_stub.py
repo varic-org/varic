@@ -32,7 +32,7 @@ import urllib.request
 
 AS = os.environ.get('E2E_STUB_AS') or os.path.basename(sys.argv[0])
 VERSION = {'codex': 'codex-cli 0.177.3', 'pi': '1.0.2'}
-RULEBOOK = '## tests\n\n### location\n\nTests live beside the code. Evidence: README.md'
+RULEBOOK = '- Keep tests beside the code.'
 RUNBOOK = (
     '# How to run\n\nRead the README.\n\n```setup-result\n'
     '{"end_check": [{"kind": "file_exists", "path": "README.md"}]}\n```'

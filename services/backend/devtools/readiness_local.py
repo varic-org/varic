@@ -23,6 +23,7 @@ from . import (
     host_work,
     local_box,
     providers,
+    rules_file,
     setup_follow,
     setup_inbox,
     setup_models,
@@ -33,7 +34,7 @@ from . import (
 from .credresolve import ANY_MODEL
 from .models import HostWork, ProjectRulebook, ProjectSetupRecipe
 from .readiness import _PHASES as _CLOUD_PHASES
-from .readiness import POLL_BUSY_S, POLL_IDLE_S, TOTAL, _rule_count, _say_once, _step
+from .readiness import POLL_BUSY_S, POLL_IDLE_S, TOTAL, _say_once, _step
 
 #: The Integrations row's own words (`ClaudeAccess/claudeAccess.ts`: `COPY.short`,
 #: `stateWords`): the step's detail is that row's line, `{choice} · {state}`, so the two
@@ -216,7 +217,7 @@ def _rulebook(project, folder_ok: bool) -> dict:
     title = 'Codebase rulebook'
     state = rb.scan_state if rb else 'none'
     if state == 'ready':
-        n = _rule_count(rb.system_md, rb.user_md)
+        n = rules_file.count(rules_file.read(project.id))
         return _step(
             'rulebook', 'done', title, f'Ready · {n} rule{"s" if n != 1 else ""}' if n else 'Ready'
         )

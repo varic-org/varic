@@ -1,4 +1,4 @@
-"""Owner-facing codebase rulebook: menu, editing, rescan, staleness.
+"""A project's rules: read, edit and rescan its rules.md.
 
 Lifted verbatim out of `api.py`. `router` IS api.py's router, so these routes
 register on import; api.py imports the split modules last, and that import order
@@ -9,26 +9,21 @@ address per helper, and never a by-value import, so a test that patches it on
 
 from ninja.errors import HttpError
 
-from .. import api, local_box
+from .. import api, local_box, rules_file
 from ..models import ProjectRulebook
-from ..rulebook import render_and_cache
-from ..schemas import RulebookOut, RulebookUserPatch
+from ..schemas import RulebookOut, RulebookPatch
 
 router = api.router
 
 
-def _rulebook_out(rb) -> RulebookOut:
-    """Build the owner view-model from a ProjectRulebook (or None → empty rulebook)."""
+def _rulebook_out(project, rb) -> RulebookOut:
+    """The Rules page's view of a project (rb None: never scanned)."""
+    text = rules_file.read(project.id)
     if rb is None:
-        return RulebookOut(
-            system_md='', user_md='', export_cache='', export_hash='', scan_state='none'
-        )
-
+        return RulebookOut(text=text, limit=rules_file.LIMIT, scan_state='none')
     return RulebookOut(
-        system_md=rb.system_md,
-        user_md=rb.user_md,
-        export_cache=rb.export_cache or '',
-        export_hash=rb.export_hash or '',
+        text=text,
+        limit=rules_file.LIMIT,
         scan_state=rb.scan_state,
         scan_status=api._rulebook_scan_status_label(rb),
         pending_stale=api._rulebook_pending_stale(rb),
@@ -37,8 +32,7 @@ def _rulebook_out(rb) -> RulebookOut:
 
 
 def _assert_rulebook_editable(rb) -> None:
-    """Read-only-during-scan (§6.1): block any mutation while a scan is regenerating the
-    inferred layer. Auto-unlocks the moment state leaves 'scanning' (lease-guaranteed)."""
+    """No edit while a scan is about to replace the file."""
     if rb.scan_state == 'scanning':
         raise HttpError(409, 'Rulebook is read-only while a scan is in progress.')
 
@@ -52,10 +46,8 @@ def _get_rulebook_or_404(project):
 
 @router.get('/projects/{project_id}/rulebook/', response=RulebookOut)
 def get_rulebook(request, project_id: int):
-    """Owner view-model for the Codebase Rulebook (system_md, user_md, export_cache, export_hash)."""
     project = api.get_project_or_404(request, project_id)
-    rb = ProjectRulebook.objects.filter(project=project).first()
-    return _rulebook_out(rb)
+    return _rulebook_out(project, ProjectRulebook.objects.filter(project=project).first())
 
 
 @router.post('/projects/{project_id}/rulebook/rescan/', response=RulebookOut)
@@ -94,19 +86,17 @@ def rescan_rulebook(request, project_id: int):
     rb.save(update_fields=['scan_state', 'scan_error'])
     rulebook_scan.queue(project)
     api.logger.info('[rulebook] rescan.triggered project=%s actor=%s', project.id, request.user.id)
-    return _rulebook_out(rb)
+    return _rulebook_out(project, rb)
 
 
-@router.patch('/projects/{project_id}/rulebook/user/', response=RulebookOut)
-def patch_rulebook_user(request, project_id: int, payload: RulebookUserPatch):
-    """Update the user-editable portion of the rulebook. Accepts full user_md string,
-    saves it to ProjectRulebook.user_md, calls render_and_cache(), and returns the
-    updated rulebook object. Never touches system_md."""
+@router.patch('/projects/{project_id}/rulebook/', response=RulebookOut)
+def patch_rulebook(request, project_id: int, payload: RulebookPatch):
+    """Replace the project's rules.md with the text given."""
     project = api.get_owned_project_or_404(request, project_id)
     rb = _get_rulebook_or_404(project)
     _assert_rulebook_editable(rb)
-    rb.user_md = payload.user_md
-    rb.save(update_fields=['user_md'])
-    render_and_cache(rb)
-    api.logger.info('[rulebook] user_md.updated project=%s actor=%s', project.id, request.user.id)
-    return _rulebook_out(rb)
+    if long := rules_file.too_long(payload.text):
+        raise HttpError(400, long)
+    rules_file.write(project.id, payload.text)
+    api.logger.info('[rulebook] rules.updated project=%s actor=%s', project.id, request.user.id)
+    return _rulebook_out(project, rb)

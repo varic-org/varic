@@ -102,18 +102,6 @@
         ]
       },
       {
-        "from": "../../services/rulebook_core",
-        "to": "py/rulebook_core",
-        "filter": [
-          "**/*",
-          "!**/__pycache__/**",
-          "!**/*.pyc",
-          "!**/tests/**",
-          "!**/test_*.py",
-          "!**/conformance/**"
-        ]
-      },
-      {
         "from": "../../services/knowledge_core",
         "to": "py/knowledge_core",
         "filter": [

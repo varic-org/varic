@@ -23,6 +23,7 @@ from . import (
     box_move,
     host_work,
     local_box,
+    rules_file,
     setup_flag,
     setup_inbox,
     setup_models,
@@ -242,12 +243,6 @@ def _waiting(box) -> str:
     return f'Queued. Starts when {name} is back.'
 
 
-def _rule_count(*mds: str) -> int:
-    """A rule is a `###` heading: the scan writes `## section` / `### rule-id` and the rule's
-    bullets under it, then open questions as bare bullets."""
-    return sum(1 for md in mds for line in (md or '').splitlines() if line.startswith('### '))
-
-
 def _say_once(reason: str, summary: str) -> tuple[str, str]:
     """(detail, body) for a reason: a one-liner is the detail and the body stays empty; a
     paragraph gets the summary as its detail and is said in full once, underneath."""
@@ -278,7 +273,7 @@ def _rulebook(project, box) -> dict:
     title = 'Codebase rulebook'
     state = rb.scan_state if rb else 'pending'
     if state == 'ready':
-        n = _rule_count(rb.system_md, rb.user_md)
+        n = rules_file.count(rules_file.read(project.id))
         return _step(
             'rulebook', 'done', title, f'Ready · {n} rule{"s" if n != 1 else ""}' if n else 'Ready'
         )

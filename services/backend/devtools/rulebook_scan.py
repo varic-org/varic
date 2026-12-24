@@ -122,17 +122,17 @@ def _out(**kw):
 
 
 def on_result(work, payload):
-    """A finished scan replaces the scanned layer and re-renders the export; a failed one
-    leaves both as they were. The person's own layer is never touched."""
-    from . import api
-    from .responsive_profile import profile_from_scan
-    from .rulebook import render_and_cache
+    """A finished scan replaces the project's rules.md; a failed or too-long one leaves it as
+    it was."""
+    from . import api, rules_file
 
     detail = dict(payload.detail or {})
-    found = str(detail.get('system_md') or '').strip()
+    found = str(detail.get('rules') or '').strip()
     rb = ProjectRulebook.objects.filter(project=work.project).first()
-    if rb is None or not (payload.ok and found):
-        error = (payload.error or NO_OUTPUT).strip()[:2000]
+    error = '' if payload.ok and found else (payload.error or NO_OUTPUT).strip()[:2000]
+    if not error and (long := rules_file.too_long(found)):
+        error = f'The scan wrote too many rules ({long.split(".")[0]}). Rescan to try again.'
+    if rb is None or error:
         ProjectRulebook.objects.filter(project=work.project).update(
             scan_state='failed', scan_error=error, updated_at=timezone.now()
         )
@@ -141,24 +141,20 @@ def on_result(work, payload):
         return _out(stored=False, state=State.FAILED, reason=error)
 
     with transaction.atomic():
-        rb.system_md = found
+        rules_file.write(work.project_id, found)
         rb.last_scan_commit = (payload.commit or '').strip() or rb.last_scan_commit
         rb.last_scanned_at = timezone.now()
         rb.scan_state = 'ready'
         rb.scan_error = ''
-        rb.responsive_profile = profile_from_scan(found)
         rb.save(
             update_fields=[
-                'system_md',
                 'last_scan_commit',
                 'last_scanned_at',
                 'scan_state',
                 'scan_error',
-                'responsive_profile',
                 'updated_at',
             ]
         )
-        render_and_cache(rb)
     host_work.finish(
         work,
         state=State.DONE,

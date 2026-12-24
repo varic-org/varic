@@ -8,6 +8,7 @@ from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
+from .. import rules_file
 from .ns import tasks
 
 
@@ -78,6 +79,7 @@ def purge_deleted_projects():
             # Agents still on it went with it when it was deleted (before the delete asked).
             project.agents.all().delete()
             project.delete()
+            rules_file.remove(pid)
             purged += 1
             tasks.logger.info(
                 '[devtools] project %s purged (grace period elapsed, no live units)', pid

@@ -4,6 +4,7 @@
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from . import plugins  # the plugin hook: absent capability unless VARIC_PLUGIN_PATH is set
@@ -41,7 +42,6 @@ for _name in VENDOR_KEY_ENV:
 for _shared_lib in (
     'integrations',
     'llm_core',
-    'rulebook_core',
     'knowledge_core',
     'plans_core',
     'resolver_core',
@@ -331,6 +331,11 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Where extension assets land (`devtools/extension/asset_store.py`).
 EXTENSION_ASSETS_ROOT = os.environ.get('VARIC_EXTENSION_ASSET_ROOT') or '/app/extension_assets'
+
+# Where each project's rules.md lives (`devtools/rules_file.py`).
+PROJECT_RULES_ROOT = config('PROJECT_RULES_ROOT', default='/opt/project-rules')
+if 'test' in sys.argv:
+    PROJECT_RULES_ROOT = tempfile.mkdtemp(prefix='varic-rules-')
 
 # What differs by profile and is not a location. Hosted values; desktop overrides both.
 BACKGROUND_BACKEND = 'celery'  # how a task leaves the request: celery | threads

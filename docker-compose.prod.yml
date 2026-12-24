@@ -46,6 +46,7 @@ services:
       # them. A service without the mount sees an empty directory and every download
       # 404s while the answer that promised the file looked fine.
       - chat_attachments:/app/chat_attachments
+      - project_rules:/app/project_rules
       # The render sidecar's socket (`renderer` below). Read-only: this side only connects.
       - renderer_sock:/run/renderer:ro
     environment:
@@ -53,6 +54,7 @@ services:
       # the default in settings.py is the DEV path, so a missing line here would put the bytes in the container's writable
       # layer and lose them on the next redeploy.
       - CHAT_ATTACHMENTS_ROOT=/app/chat_attachments
+      - PROJECT_RULES_ROOT=/app/project_rules
       # Where that socket is. Unset = no PDF backend registered (devtools/browser_renderer.py).
       - VARIC_RENDERER_SOCKET=/run/renderer/render.sock
       # The search sidecar (`searxng` below); unset = no web search here (devtools/web_tools.py).
@@ -179,8 +181,10 @@ services:
       # the CASCADE takes the attachment rows, and their post_delete receiver unlinks the
       # files. Unmounted, the rows go and the files stay.
       - chat_attachments:/app/chat_attachments
+      - project_rules:/app/project_rules
     environment:
       - CHAT_ATTACHMENTS_ROOT=/app/chat_attachments
+      - PROJECT_RULES_ROOT=/app/project_rules
     env_file:
       - .env.prod
       # This host's own addresses (R797), written by `varic` on every start.
@@ -330,6 +334,7 @@ volumes:
   static_volume:
   extension_assets:
   chat_attachments:
+  project_rules:
   # The render sidecar's unix socket and nothing else: tmpfs, owned by the sidecar's uid,
   # mounted read-only everywhere but there.
   renderer_sock:

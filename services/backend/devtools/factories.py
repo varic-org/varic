@@ -275,7 +275,7 @@ def host_sees(listed, verdict):
     return patch('devtools.code_hosts.github.repo', side_effect=repo)
 
 
-def scan_answers(project, *, ok=True, system_md='', commit='', error=''):
+def scan_answers(project, *, ok=True, rules='', commit='', error=''):
     """A rulebook scan's answer, handled as when the worker holding its unit posts it."""
     from . import host_work_kinds
     from .models import HostWork, ProjectRulebook
@@ -291,5 +291,5 @@ def scan_answers(project, *, ok=True, system_md='', commit='', error=''):
         lease_expires_at=now + timedelta(minutes=10),
     )
     ProjectRulebook.objects.filter(project=project).update(scan_state='scanning')
-    payload = WorkResultIn(ok=ok, commit=commit, error=error, detail={'system_md': system_md})
+    payload = WorkResultIn(ok=ok, commit=commit, error=error, detail={'rules': rules})
     return host_work_kinds.handler(work.kind).on_result(work, payload)

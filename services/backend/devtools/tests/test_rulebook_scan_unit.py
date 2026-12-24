@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from credentials_core import GITHUB
 
-from .. import host_work, rulebook_scan
+from .. import host_work, rulebook_scan, rules_file
 from ..api.core_harness import NO_MODEL
 from ..factories import attach_box, give_anthropic, give_github, mkproject, project_connections
 from ..host_work_kinds import BOX_LOST
@@ -29,7 +29,7 @@ from ..models import HostWork, Project, ProjectRulebook
 from ..tasks.host_work import reclaim_stale_work
 
 SCAN = HostWork.Kind.RULEBOOK_SCAN
-FOUND = '## tests\n\n### location\n\nTests live in tests/. Evidence: README.md'
+FOUND = '## Tests\n- Keep tests in tests/.'
 
 
 class _Scan(TestCase):
@@ -177,22 +177,27 @@ class Waiting(_Scan):
 
 
 class Answer(_Scan):
-    def test_a_finished_scan_writes_the_scanned_layer_and_leaves_the_persons_own(self):
-        ProjectRulebook.objects.filter(pk=self.rb.pk).update(user_md='## custom\n\nMine')
+    def test_a_finished_scan_replaces_the_rules_file(self):
+        rules_file.write(self.project.id, '- Mine')
         work_id = self.held()
 
-        res = self.answer(work_id, ok=True, commit='abc123', detail={'system_md': FOUND})
+        res = self.answer(work_id, ok=True, commit='abc123', detail={'rules': FOUND})
 
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual(self.state(), 'ready')
-        self.assertEqual((self.rb.system_md, self.rb.user_md), (FOUND, '## custom\n\nMine'))
+        self.assertEqual(rules_file.read(self.project.id), FOUND + '\n')
         self.assertEqual(self.rb.last_scan_commit, 'abc123')
-        self.assertIn('## tests', self.rb.export_cache)
-        self.assertIn('## custom', self.rb.export_cache)
         self.assertEqual(self.unit().state, HostWork.State.DONE)
 
+    def test_a_scan_over_the_limit_fails_and_keeps_the_file(self):
+        rules_file.write(self.project.id, '- Mine')
+        self.answer(self.held(), ok=True, detail={'rules': '- x\n' * 2000})
+        self.assertEqual(self.state(), 'failed')
+        self.assertIn('too many rules', self.rb.scan_error)
+        self.assertEqual(rules_file.read(self.project.id), '- Mine\n')
+
     def test_a_failed_scan_keeps_what_was_there_and_says_why(self):
-        ProjectRulebook.objects.filter(pk=self.rb.pk).update(system_md='## old\n\nkept')
+        rules_file.write(self.project.id, '- kept')
         work_id = self.held()
 
         res = self.answer(work_id, ok=False, error='could not parse', error_kind='scan_failed')
@@ -200,19 +205,19 @@ class Answer(_Scan):
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual(self.state(), 'failed')
         self.assertEqual(
-            (self.rb.system_md, self.rb.scan_error), ('## old\n\nkept', 'could not parse')
+            (rules_file.read(self.project.id), self.rb.scan_error), ('- kept\n', 'could not parse')
         )
         self.assertEqual(self.unit().state, HostWork.State.FAILED)
 
     def test_an_answer_with_no_rules_is_a_failure(self):
-        self.answer(self.held(), ok=True, detail={'system_md': '  '})
+        self.answer(self.held(), ok=True, detail={'rules': '  '})
         self.assertEqual((self.state(), self.rb.scan_error), ('failed', rulebook_scan.NO_OUTPUT))
 
     def test_a_worker_that_lost_the_unit_cannot_answer_it(self):
         work_id = self.held()
         HostWork.objects.filter(pk=work_id).update(lease_expires_at=timezone.now())
         reclaim_stale_work()
-        res = self.answer(work_id, ok=True, detail={'system_md': FOUND})
+        res = self.answer(work_id, ok=True, detail={'rules': FOUND})
         self.assertEqual(res.status_code, 409)
         self.assertEqual(self.state(), 'pending')
 

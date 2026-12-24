@@ -4,7 +4,6 @@ Every name the original module bound is re-exported here, the definitions AND th
 imports, so no call site changed and `autodiscover_tasks()` still finds one
 `devtools.tasks` to import.
 
-  - `tasks_rulebook`  — `scan_rulebook` and the scan-lease reclaim
   - `tasks_projects`  — the two-stage project purge
   - `tasks_extension` — the 24h unclaimed-extension-build reaper
   - `tasks_host_work` — the worker-box lease reclaim (`host_lost` / `no_host`)
@@ -69,9 +68,6 @@ from .host_work import (
 )
 from .projects import (
     purge_deleted_projects,  # noqa: F401  (re-exported: task, imported by test_projects_1)
-)
-from .rulebook import (
-    scan_rulebook,  # noqa: F401  (re-exported: imported by test_rulebook_scan_layers)
 )
 from .trackers import (
     fetch_issue_title,  # noqa: F401  (re-exported: task, submitted by trackers.py)

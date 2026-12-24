@@ -22,7 +22,7 @@ const { transformSync } = createRequire(import.meta.url)('esbuild')
 const outDir = mkdtempSync(join(tmpdir(), 'rulebook-state-'))
 const src = readFileSync(join(here, '../src/pages/DevToolsPage/rulebookState.ts'), 'utf8')
 writeFileSync(join(outDir, 'rulebookState.mjs'), transformSync(src, { loader: 'ts', format: 'esm' }).code)
-const { rulebookView } = await import(join(outDir, 'rulebookState.mjs'))
+const { rulebookView, rulesCounter } = await import(join(outDir, 'rulebookState.mjs'))
 
 // Projects 45 and 47 on prod: cloud, rulebook on, no runner token row ever created.
 const unreachable = {
@@ -98,7 +98,7 @@ test('THE BUG: no state names a button it has disabled', () => {
   for (const row of rows) {
     for (const rescanning of [false, true]) {
       const v = rulebookView(row, rescanning)
-      if (v.body.includes('Generate again')) {
+      if (v.body.includes('Rescan')) {
         assert.equal(v.canRescan, true, `body names the button but it is disabled: ${JSON.stringify(row)} rescanning=${rescanning}`)
       }
       assert.ok(v.body.length > 0, 'every state says something')
@@ -108,4 +108,10 @@ test('THE BUG: no state names a button it has disabled', () => {
       }
     }
   }
+})
+
+test('the counter shows the size against the limit and says when it is over', () => {
+  assert.deepEqual(rulesCounter('- a', 6000), { label: '3 / 6,000 characters', over: false })
+  assert.equal(rulesCounter('x'.repeat(6001), 6000).over, true)
+  assert.deepEqual(rulesCounter('- a', 0), { label: '', over: false })
 })

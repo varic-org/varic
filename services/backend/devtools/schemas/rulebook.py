@@ -1,4 +1,4 @@
-"""The owner-facing codebase-rulebook view-model and mutation schemas.
+"""The Rules page's view of a project and its edit.
 
 Re-exported from devtools.schemas.
 """
@@ -7,10 +7,8 @@ from ninja import Schema
 
 
 class RulebookOut(Schema):
-    system_md: str = ''
-    user_md: str = ''
-    export_cache: str = ''
-    export_hash: str = ''
+    text: str = ''
+    limit: int = 0
     scan_state: str = (
         'none'  # none | pending | scanning | ready | failed — UI disables rescan while in flight
     )
@@ -25,5 +23,5 @@ class RulebookOut(Schema):
     scan_error: str = ''
 
 
-class RulebookUserPatch(Schema):
-    user_md: str
+class RulebookPatch(Schema):
+    text: str

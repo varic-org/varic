@@ -86,6 +86,7 @@ DATABASES = {
 
 CHAT_ATTACHMENTS_ROOT = str(_DATA_DIR / 'chat-attachments')
 EXTENSION_ASSETS_ROOT = str(_DATA_DIR / 'extension_assets')
+PROJECT_RULES_ROOT = str(_DATA_DIR / 'rules')
 # Voice input's speech model (`devtools/api/attachments.py`): fetched here on first use,
 # not into the person's `~/.cache/huggingface`.
 WHISPER_MODEL_DIR = str(_DATA_DIR / 'whisper')

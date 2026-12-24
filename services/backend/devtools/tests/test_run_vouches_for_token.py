@@ -80,7 +80,7 @@ class ARunVouchesForTheToken(_Here):
 
     def test_a_completed_scan_stamps_it_working(self):
         ProjectRulebook.objects.update_or_create(project=self.project)
-        self.assertTrue(scan_answers(self.project, system_md='# Rules\n- one\n').stored)
+        self.assertTrue(scan_answers(self.project, rules='- one\n').stored)
         self.assertEqual(self.row()['state'], 'valid')
 
     def test_work_the_vendor_refused_marks_it_with_a_sentence_and_the_project_still_runs(self):

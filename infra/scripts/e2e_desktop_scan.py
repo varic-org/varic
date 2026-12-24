@@ -18,7 +18,7 @@ import time
 
 import e2e_kit as base
 
-RULEBOOK = '## tests\\n\\n### location\\n\\nTests live beside the code. Evidence: README.md'
+RULEBOOK = '- Keep tests beside the code.'
 
 # Spliced into the stub `claude`: started the way the box agent starts a scan (read tools
 # only), it writes down its flags and where it ran, holds while `scan_hold` names its folder
@@ -144,8 +144,9 @@ def scan_leaves_the_folder_alone(api, pid, repo, git, start_agent, saw, budget_s
     body = wait_state(api, pid, 'ready', budget_s, agent.proc)
     agent.end()
     base.check(
-        f'rulebook scan_state == ready within {budget_s}s, holding what the auditor wrote',
-        body.get('scan_state') == 'ready' and '### location' in (body.get('system_md') or ''),
+        f'rulebook scan_state == ready within {budget_s}s, holding what the scan wrote',
+        body.get('scan_state') == 'ready'
+        and 'Keep tests beside the code' in (body.get('text') or ''),
         f'{body.get("scan_state")} {body.get("scan_error")!r}',
     )
     if body.get('scan_state') != 'ready':

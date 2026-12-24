@@ -15,7 +15,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from .. import box_rpc, host_work, readiness, setup_store
+from .. import box_rpc, host_work, readiness, rules_file, setup_store
 from ..factories import attach_box, mkproject, workspace_for
 from ..models import (
     BoxInstallToken,
@@ -178,14 +178,12 @@ class ReadinessTest(TestCase):
             ),
         )
         rb.scan_state = 'ready'
-        # A rule is a `###` heading (the scan's export); bullets are its body, and the
-        # open questions at the end are not rules.
-        rb.system_md = (
-            '## stack\n\n### runtime\n- `npm run dev`\n- `npm run build`\n\n'
-            '### language\nPlain JS.\n\n## tests\n\n### no-tests\nNone.\n\n'
-            '## Open questions\n- Add a linter?\n'
+        # A rule is a bullet; headings group them.
+        rules_file.write(
+            self.project.id,
+            '## Stack\n- Use npm.\n- Plain JS, no TypeScript.\n\n## Tests\n- No tests yet.\n'
+            '* Keep PRs to one change.\n',
         )
-        rb.user_md = '### keep-prs-small\nOne change per PR.\n'
         rb.save()
         step = self._step(self._body(), 'rulebook')
         self.assertEqual((step['state'], step['detail']), ('done', 'Ready · 4 rules'))

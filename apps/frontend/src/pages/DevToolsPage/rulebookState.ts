@@ -1,19 +1,14 @@
 import type { RulebookOut } from '../../services/devtoolsService'
 
-// What the rulebook's System tab says about a scan, and whether the button can be pressed.
+// What the Rules page says about a scan, whether Rescan can be pressed, and the size counter.
 //
-// The bug this replaces: `pending` and `scanning` were one boolean, so a row that no runner
-// could ever claim rendered "⟳ Rescanning…" beside "Click 'Generate again' to scan" with
-// that button disabled. Projects 45 and 47 said that for two days. Both halves were false.
-//
-// Three rules, and they are the whole module:
+// Three rules:
 //
 //   1. THE SPINNER IS A CLAIM. It means work is in flight right now, and `pending` means
 //      precisely that nothing is. Only `scanning`, or a rescan this browser has just posted
 //      and not yet heard back from, may spin.
-//   2. THE BODY IS PER-STATE. A fixed sentence beside a variable button is how "press
-//      Generate again" ended up printed next to a dead control. The sentence naming the
-//      button exists only in the states where the button is pressable.
+//   2. THE BODY IS PER-STATE. The sentence naming the button exists only in the states where
+//      the button is pressable.
 //   3. THE REASON IS THE SERVER'S. `scan_status` is rendered verbatim, never paraphrased and
 //      never invented here — and `pending_stale` is server-computed, because the client clock
 //      is not the server's and the gate that accepts the press lives there too.
@@ -28,7 +23,7 @@ export interface RulebookView {
   /** The server's sentence, verbatim. '' when it sent none — render no chip, not an empty one. */
   chip: string
   chipTone: ChipTone
-  /** Shown where `system_md` is empty. Never names a control this state has disabled. */
+  /** Shown where there are no rules yet. Never names a control this state has disabled. */
   body: string
   canRescan: boolean
   showSpinner: boolean
@@ -46,8 +41,20 @@ export function rulebookView(data: Row, rescanning: boolean): RulebookView {
   }
   if (data.scan_state === 'pending') {
     return data.pending_stale
-      ? { chip, chipTone: 'muted', body: "This scan hasn't started. Generate again queues it afresh.", canRescan: true, showSpinner: false }
+      ? { chip, chipTone: 'muted', body: "This scan hasn't started. Rescan queues it afresh.", canRescan: true, showSpinner: false }
       : { chip, chipTone: 'muted', body: "This scan hasn't started yet.", canRescan: false, showSpinner: false }
   }
-  return { chip, chipTone: 'muted', body: 'No auto-generated rules yet. Generate again scans the repo.', canRescan: true, showSpinner: false }
+  return { chip, chipTone: 'muted', body: 'No rules yet. Rescan reads the project and writes them, or type your own.', canRescan: true, showSpinner: false }
+}
+
+export interface RulesCounter {
+  label: string
+  over: boolean
+}
+
+/** "2,140 / 6,000 characters", and whether the text is over the limit the server enforces. */
+export function rulesCounter(text: string, limit: number): RulesCounter {
+  const n = text.length
+  if (!limit) return { label: '', over: false }
+  return { label: `${n.toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} characters`, over: n > limit }
 }

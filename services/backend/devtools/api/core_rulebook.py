@@ -9,13 +9,6 @@ from .. import api, branch_truth, host_work, local_box, rulebook_scan
 from ..credresolve import github_token_for
 from ..models import HostWork
 
-# ── Owner-facing codebase rulebook (M3 menu/editing + M4 rescan/staleness) ──────
-# SessionAuth + owner-scoped via get_project_or_404 (same as credentials).
-# Every rule mutation touches ONLY layer='user' rows, then re-renders the export cache
-# (render_and_cache) so the export is never stale. The scanned layer is
-# scan-owned and never mutated here. While scan_state=='scanning' the UI is read-only
-# (mutations → 409).
-
 # Short-lived cache for the commits-behind drift number, keyed by (project_id, base, head).
 _rulebook_drift_cache: dict = {}
 

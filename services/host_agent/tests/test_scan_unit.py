@@ -20,7 +20,7 @@ from agents_core.harnesses import Pi
 from host_agent import config, scan_unit
 
 SERVICES = Path(__file__).parents[2]
-FOUND = '## tests\n\n### location\n\nTests live in tests/. Evidence: README.md'
+FOUND = '- Keep tests in tests/.\n- Use pnpm, never npm.'
 
 # A pi that records how it was started and answers with what `says.txt` beside it holds.
 STUB_PI = f"""
@@ -74,25 +74,12 @@ def _git_view(repo) -> dict:
 
 
 class PromptTests(unittest.TestCase):
-    def test_the_prompt_names_the_markers_every_section_and_forbids_writing(self):
+    def test_the_prompt_is_the_brief_and_names_the_markers(self):
         prompt = scan_unit.prompt()
+        self.assertTrue(prompt.startswith(scan_unit.BRIEF.read_text(encoding='utf-8').strip()))
         self.assertIn('<<<RULEBOOK>>>', prompt)
         self.assertIn('<<<END>>>', prompt)
-        for section in scan_unit.SECTIONS:
-            self.assertIn(section, prompt)
-        self.assertIn('Do NOT write, create, or edit ANY file', prompt)
-
-    def test_the_persona_is_the_auditor_the_repo_ships_byte_for_byte(self):
-        shipped = SERVICES.parent / '.claude/agents/auditor.md'
-        self.assertEqual(scan_unit.PERSONA.read_bytes(), shipped.read_bytes())
-
-    def test_the_persona_drops_its_frontmatter_and_what_only_this_repo_has(self):
-        persona = scan_unit.persona()
-        self.assertFalse(persona.startswith('---'))
-        self.assertNotIn('\nname:', persona[:200])
-        for own in ('graphify', 'gate_audit', 'GATE_GAPS'):
-            self.assertNotIn(own, persona)
-        self.assertGreater(len(persona), 500)
+        self.assertIn('read-only', prompt)
 
 
 class ParseTests(unittest.TestCase):
@@ -225,7 +212,7 @@ class ScanningThePersonsOwnFolder(_Folder):
 
         self.assertTrue(payload['ok'], payload)
         self.assertEqual(self.client.results, [payload])
-        self.assertEqual(payload['detail']['system_md'], FOUND)
+        self.assertEqual(payload['detail']['rules'], FOUND)
         self.assertEqual(_files(self.repo), files)
         self.assertEqual(_git_view(self.repo), view)
         # origin's newer commit was never fetched into the folder.

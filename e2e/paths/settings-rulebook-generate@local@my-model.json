@@ -58,7 +58,14 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Generate again",
+   "name": "Rescan",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rescan",
+   "within": "dialog:Rescan this project?",
    "shot": true
   },
   {
@@ -68,30 +75,20 @@
    "timeout": 300.0
   },
   {
-   "action": "click",
-   "role": "button",
-   "name": "User",
-   "shot": true
-  },
-  {
-   "action": "click",
-   "role": "button",
-   "name": "Edit",
-   "exact": true
-  },
-  {
    "action": "fill",
    "role": "textbox",
    "shot": true,
    "arg": [
     "- Name every branch after agents-{run.base}-{run.variant}."
-   ]
+   ],
+   "name": "Rules"
   },
   {
    "action": "fill",
    "role": "textbox",
    "shot": true,
-   "value": "- Name every branch after agents-{run.base}-{run.variant}."
+   "value": "- Name every branch after agents-{run.base}-{run.variant}.",
+   "name": "Rules"
   },
   {
    "action": "click",

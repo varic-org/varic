@@ -57,7 +57,6 @@ test('every markdown surface that draws model or repository text uses it', () =>
     '../src/pages/DevToolsPage/ChatTab/AnswerMarkdown.tsx', // chat answers, the setup runbook and thread, the plan pane
     '../src/pages/DevToolsPage/ChatTab/MessageBubble.tsx',
     '../src/pages/DevToolsPage/ChatTab/CompactDivider.tsx',
-    '../src/pages/DevToolsPage/RulebookTab.tsx',
   ]
   for (const rel of maps) assert.match(read(rel), /\ba: MarkdownLink,/, rel)
   for (const rel of ['../src/pages/DevToolsPage/HowToRunTab/SetupThreadView.tsx', '../src/pages/DevToolsPage/HowToRunTab/SetupRunbookCard.tsx']) {

@@ -25,14 +25,10 @@ from . import work as units
 log = logging.getLogger('varic.host_agent')
 
 KINDS = ('rulebook_scan',)
-PERSONA = Path(__file__).with_name('auditor.md')
+BRIEF = Path(__file__).with_name('rules_scan.md')
 
-SECTIONS = ('stack', 'file-size', 'linting', 'type-checking', 'tests', 'components', 'api',
-            'database', 'assets', 'commits', 'ci', 'naming', 'imports', 'error-handling',
-            'custom')  # fmt: skip
-
-NOTHING_FOUND = 'the auditor found nothing to write: the repository may have too little code yet'
-UNREADABLE = 'could not parse rulebook markdown from auditor output'
+NOTHING_FOUND = 'the scan found no rules: the repository may have too little code yet'
+UNREADABLE = 'could not read the rules from the scan output'
 NO_MODEL = 'no model is selected for this scan'
 
 
@@ -40,52 +36,17 @@ class ScanFailed(RuntimeError):
     pass
 
 
-def persona() -> str:
-    """The auditor's brief, without its frontmatter and without the sections that only make
-    sense in Varic's own repository."""
-    text = PERSONA.read_text(encoding='utf-8')
-    if text.startswith('---'):
-        head, sep, body = text.partition('\n---')
-        text = body.lstrip('-\n') if sep else text
-    own = re.compile(r'graphify|gate_audit|GATE_GAPS')
-    return ''.join(p for p in re.split(r'(?m)^(?=## )', text) if not own.search(p)).strip()
-
-
 def prompt() -> str:
     return (
-        f'{persona()}\n\n'
-        '=== OUTPUT OVERRIDE FOR THIS RUN (codebase-rulebook auto-generation) ===\n'
-        'You are running headless. Do NOT write, create, or edit ANY file — in particular do '
-        'NOT write CODEBASE_RULEBOOK.md. You are READ-ONLY. Your ONLY output is a single '
-        'Markdown rulebook, emitted as the LAST thing you print, wrapped EXACTLY in these '
-        'markers:\n\n'
+        f'{BRIEF.read_text(encoding="utf-8").strip()}\n\n'
+        '## Output\n'
+        'Print the rules as the LAST thing you output, between these markers and nothing '
+        'else:\n\n'
         '<<<RULEBOOK>>>\n'
-        '## section-name\n\n'
-        '### rule-key\n\n'
-        'Rule description (prescriptive, checkable). Evidence: path/to/file or config key.\n'
+        '- First rule.\n'
+        '- Second rule.\n'
         '<<<END>>>\n\n'
-        'Markdown format:\n'
-        f'- Sections MUST be one of EXACTLY these: {", ".join(SECTIONS)}. Use ## headings.\n'
-        "- Under each section, list rules as ### headings (kebab-case slug, e.g. 'max-lines').\n"
-        "- Each rule body is prescriptive and checkable (e.g. 'Max 300 lines per file' — not "
-        "'files should be small'). No essays.\n"
-        '- Cite evidence (file path or config key you actually observed) in the rule body.\n'
-        '- Be CONSERVATIVE: only emit a rule with real evidence. Drop sections with no rules.\n'
-        '- RESPONSIVE IDIOM: if this is a frontend repo, add a `responsive` rule under the '
-        '`components` section using these EXACT machine-parsed labels (one per line; cite real '
-        'evidence or OMIT the rule entirely):\n'
-        '    Styling-stack: <tailwind|shadcn|css-modules|css-in-js|component-lib|vanilla|bespoke-ds> '
-        '(from config/deps, not filenames)\n'
-        '    Responsive-mechanism: <css-toggle|component-swap|container-query|rn-platform>\n'
-        "    Breakpoints: <names+values LIFTED FROM CONFIG, e.g. sm=640px, md=768px; or 'unknown'>\n"
-        '    Confidence: <HIGH|MEDIUM|LOW>  (LOW if bespoke/conflicting, or if NO responsive code exists)\n'
-        '    Evidence: <config/dep line AND an example file:line you observed>\n'
-        '  Do NOT emit a responsive method / how-to-write instruction — the tool derives the method '
-        'from the detected stack. Detection ONLY.\n'
-        '- Output ONLY the Markdown inside the markers. No prose, no JSON, no trailing '
-        'content after <<<END>>>.\n'
-        'First explore the repo (configs, then a sample of representative files), then emit the '
-        'block. Begin.\n'
+        'Explore the repository first, then print the block. Begin.\n'
     )
 
 
@@ -199,7 +160,7 @@ def scan(cfg, spec, pipe, runtime, local=False) -> dict:
     found = parse(text)
     if found is None:
         raise ScanFailed(failure(text))
-    return {'system_md': found, 'head': head, 'usage': usage}
+    return {'rules': found, 'head': head, 'usage': usage}
 
 
 def run(cfg, client, work: dict, runtime, local=False) -> dict:
@@ -211,7 +172,7 @@ def run(cfg, client, work: dict, runtime, local=False) -> dict:
         spec = {**client.scan(work_id), 'work_id': work_id}
         found = scan(cfg, spec, pipe, runtime, local)
         payload = {'ok': True, 'commit': found['head'],
-                   'detail': {'system_md': found['system_md'], 'usage': found['usage']}}  # fmt: skip
+                   'detail': {'rules': found['rules'], 'usage': found['usage']}}  # fmt: skip
     except Exception as exc:
         if not isinstance(exc, ScanFailed):
             log.exception('rulebook scan %s failed', work_id)

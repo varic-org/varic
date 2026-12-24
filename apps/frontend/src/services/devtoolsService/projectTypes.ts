@@ -370,10 +370,9 @@ export interface AppEnvStatus {
 }
 
 export interface RulebookOut {
-  system_md: string
-  user_md: string
-  export_cache: string
-  export_hash: string
+  // The project's rules.md, whole, and the most characters it may hold.
+  text: string
+  limit: number
   scan_state?: string  // none | pending | scanning | ready | failed
   scan_error?: string  // failure reason when scan_state === 'failed'
   // A server-authored sentence for the current state — 'Queued', 'Waiting for GitHub access',

@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
-from .. import api, local_box, rulebook_scan
+from .. import api, local_box, rulebook_scan, rules_file
 from ..api import core_rulebook
 from ..factories import (
     _PRIMARY_KEY,
@@ -230,8 +230,9 @@ class OnThisComputer(_Here):
 
     def test_setup_is_offered_on_this_computer_once_the_folder_is_there(self):
         self.store_subscription(self.project)
-        self.rb.scan_state, self.rb.system_md = 'ready', '## tests\n\n### where\n\nIn tests/.'
+        self.rb.scan_state = 'ready'
         self.rb.save()
+        rules_file.write(self.project.id, '- Keep tests in tests/.')
         body, steps = self.steps()
         self.assertEqual(
             steps['setup'],

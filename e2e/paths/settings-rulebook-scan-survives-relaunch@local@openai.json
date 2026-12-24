@@ -36,7 +36,14 @@
   {
    "action": "click",
    "role": "button",
-   "name": "Generate again",
+   "name": "Rescan",
+   "shot": true
+  },
+  {
+   "action": "click",
+   "role": "button",
+   "name": "Rescan",
+   "within": "dialog:Rescan this project?",
    "shot": true
   },
   {
