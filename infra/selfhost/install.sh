@@ -96,7 +96,8 @@ prune_old_releases() {
       case "$repo" in ghcr.io/varic-org/*) ;; *) continue ;; esac
       case "$keep" in *" $id "*) continue ;; esac
       ref="$id"
-      [ "$dig" = '<none>' ] || ref="$repo@$dig"
+      # The containerd image store lists no digest at all: the id is the ref then.
+      case "$dig" in '' | '<none>') ;; *) ref="$repo@$dig" ;; esac
       [ "$tag" = '<none>' ] || ref="$repo:$tag"
       docker image rm "$ref" >/dev/null 2>&1 || true
     done

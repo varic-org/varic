@@ -60,6 +60,17 @@ class Prune(Install):
         self.assertEqual(sorted(os.listdir(self.rel)), ['0.2.9', '0.3.0', '0.3.1'])
         self.assertEqual(self.varic_line()[-1], 'VARIC 0.3.1 _apply')
 
+    def test_an_image_listed_with_no_digest_is_removed_by_its_id(self):
+        # The containerd image store lists a pulled image with an empty digest column.
+        with open(self.images, 'w') as fh:
+            fh.write(
+                'sha256:prev ghcr.io/varic-org/varic-backend <none> \n'
+                'sha256:old3 ghcr.io/varic-org/varic-renderer <none> \n'
+            )
+        r = self.update()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.removed(), ['sha256:old3'])
+
     def test_nothing_pinned_readable_removes_nothing(self):
         open(self.ids, 'w').close()
         r = self.update(IMAGE_ID='')
