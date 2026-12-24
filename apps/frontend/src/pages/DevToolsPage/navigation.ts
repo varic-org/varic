@@ -65,22 +65,19 @@ function claudeAccountRedirect(params: URLSearchParams): URLSearchParams | null 
 }
 
 /**
- * `?tab=knowledge` and `?tab=rulebook` REDIRECT to their Settings sections, and do not 404.
+ * `?tab=rulebook` REDIRECTS to its Settings section, and does not 404.
  *
- * Same shape and same reason as `modelsTabRedirect` above, read the other way:
- * both were rail capabilities until they moved INTO Settings. They
- * left the `Tab` union in that change, so the old address falls back to Chat — a plausible
- * wrong page, and no warning anywhere. Knowledge's own pointers, bookmarks and support
- * replies still spell it.
+ * Same shape and same reason as `modelsTabRedirect` above: Rulebook is a Settings section,
+ * not a `Tab`, so the address would otherwise fall back to Chat — a plausible wrong page,
+ * and no warning anywhere. Bookmarks and support replies spell it.
  *
- * Gated by apps/frontend/test/knowledge_rulebook_in_settings.test.mjs.
+ * Gated by apps/frontend/test/rulebook_in_settings.test.mjs.
  */
-function memoryTabRedirect(params: URLSearchParams): URLSearchParams | null {
-  const tab = params.get('tab')
-  if (tab !== 'knowledge' && tab !== 'rulebook') return null
+function rulebookTabRedirect(params: URLSearchParams): URLSearchParams | null {
+  if (params.get('tab') !== 'rulebook') return null
   const next = new URLSearchParams(params)
   next.set('tab', 'settings')
-  next.set('section', tab)
+  next.set('section', 'rulebook')
   return next
 }
 
@@ -179,7 +176,7 @@ function useDevToolsNav() {
     const redirect = legacyCredentialsRedirect(searchParams)
       ?? modelsTabRedirect(searchParams)
       ?? claudeAccountRedirect(searchParams)
-      ?? memoryTabRedirect(searchParams)
+      ?? rulebookTabRedirect(searchParams)
       ?? workspaceTabRedirect(searchParams)
       ?? personalTabRedirect(searchParams, isAppBackendHost())
     if (redirect) setSearchParams(redirect, { replace: true })
@@ -230,5 +227,5 @@ function useOpenHarness(): () => void {
 
 export {
   useDevToolsNav, useOpenHarness, claudeAccountRedirect, legacyCredentialsRedirect,
-  modelsTabRedirect, memoryTabRedirect, personalTabRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
+  modelsTabRedirect, rulebookTabRedirect, personalTabRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
 }

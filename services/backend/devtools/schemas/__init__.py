@@ -111,13 +111,6 @@ from .host_work import (
     WorkResultIn,
     WorkResultOut,
 )
-from .knowledge import (
-    KnowledgeCreate,
-    KnowledgeLimitsOut,
-    KnowledgeOut,
-    KnowledgePatch,
-    KnowledgeReorder,
-)
 from .projects import (
     GitHubIdentityOut,
     InstallPageOut,
@@ -243,11 +236,6 @@ __all__ = [
     'MoveBoxOut',
     'MoveCleanup',
     'NextWorkOut',
-    'KnowledgeCreate',
-    'KnowledgeLimitsOut',
-    'KnowledgeOut',
-    'KnowledgePatch',
-    'KnowledgeReorder',
     'LoginRequest',
     'MessageHighlightOut',
     'MessageOut',

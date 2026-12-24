@@ -6,7 +6,6 @@ import { Box, Flex, Text, Heading } from '@varic/ui'
 import { devtoolsService } from '../../../services'
 import { useCloudSession } from '../../../auth/CloudSessionContext'
 import { ThisComputerStatus } from '../WorkspaceBoxes'
-import KnowledgeTab from '../KnowledgeTab'
 import RulebookTab from '../RulebookTab'
 import type { Section } from './options'
 import { resolveSection, navLists } from './options'
@@ -75,9 +74,7 @@ export default function SettingsTab({
     { id: 'repository', label: 'Repository', caption: project?.repo || undefined },
     { id: 'providers', label: 'AI' },
     { id: 'harness', label: 'Harness', caption: harnessName || undefined },
-    // What you told it (Knowledge) and how the repo is written (Rulebook). Their `?tab=`
-    // addresses redirect here (navigation.ts).
-    { id: 'knowledge', label: 'Knowledge' },
+    // How the repo is written. Its `?tab=` address redirects here (navigation.ts).
     { id: 'rulebook', label: 'Rulebook' },
     // Inherited from the workspace, never set here.
     { id: 'naming', label: 'Branches & PRs', caption: 'From workspace' },
@@ -118,14 +115,9 @@ export default function SettingsTab({
     <Flex h="100%" overflow="hidden">
       <SectionNav title="Project settings" items={nav} active={section} onSelect={setSection} />
 
-      {/* Right pane. Knowledge and Rulebook bring their own padded, headed pane — they were
-          whole tabs — so they render in its place rather than inside it. */}
-      {section === 'knowledge' ? (
-        <KnowledgeTab
-          projectId={projectId}
-          onOpenRulebook={() => setSection('rulebook')}
-        />
-      ) : section === 'rulebook' ? (
+      {/* Right pane. Rulebook brings its own padded, headed pane, so it renders in its
+          place rather than inside it. */}
+      {section === 'rulebook' ? (
         <RulebookTab projectId={projectId} />
       ) : (
       <Box flex="1" overflowY="auto" px="28px" py="20px">

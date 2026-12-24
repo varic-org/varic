@@ -123,7 +123,7 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = [
-    "llm_core", "knowledge_core",
+    "llm_core",
     "setup_core", "setup_engine", "host_agent", "renderer", "agents_core",
     "plans_core", "credentials_core", "proc_core", "integrations", "devtools", "agentbuilder", "opsconsole", "config",
     "core", "boxlink",

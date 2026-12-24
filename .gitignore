@@ -70,7 +70,6 @@ graphify-out/
 services/backend/.claude/
 services/backend/frontend/
 services/backend/integrations/
-services/backend/knowledge_core/
 services/backend/llm_core/
 services/backend/plans_core/
 services/backend/resolver_core/

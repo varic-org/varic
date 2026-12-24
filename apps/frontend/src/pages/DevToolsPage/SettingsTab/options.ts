@@ -1,9 +1,9 @@
 // Leaf module for the settings tab: the nav section ids. It imports nothing from the
 // family, so every sibling can reach it without a cycle (CODEBASE_RULEBOOK.md, "File size & structure").
 
-type Section = 'repository' | 'providers' | 'harness' | 'knowledge' | 'rulebook' | 'naming' | 'environment' | 'box' | 'workers' | 'siteorigins'
+type Section = 'repository' | 'providers' | 'harness' | 'rulebook' | 'naming' | 'environment' | 'box' | 'workers' | 'siteorigins'
 
-const SECTIONS: Section[] = ['repository', 'providers', 'harness', 'knowledge', 'rulebook', 'naming', 'environment', 'box', 'workers', 'siteorigins']
+const SECTIONS: Section[] = ['repository', 'providers', 'harness', 'rulebook', 'naming', 'environment', 'box', 'workers', 'siteorigins']
 
 /**
  * The section a `?section=` deep link asked for, or the default when it named nothing this

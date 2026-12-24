@@ -8,7 +8,7 @@ and the offline prompt rule go through what it returns:
     the same `llm_core.tools` local chat runs, so the model reads the same sentences;
   * `OfflineCodeReader` -- the box has no channel: every code tool returns one
     `[unavailable] Box offline: ...` sentence at once, with no network call, and the turn
-    still answers from Knowledge, integrations and databases;
+    still answers from integrations and databases;
   * `NoBoxCodeReader` -- the project has no box yet: the same honest unavailability, naming
     that no box is connected rather than one being offline.
 

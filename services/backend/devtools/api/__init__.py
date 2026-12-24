@@ -155,7 +155,6 @@ from . import chat_stream as api_chat_stream  # noqa: E402, F401
 from . import chat_projects as api_chat_projects  # noqa: E402, F401
 from . import harnesses as api_harnesses  # noqa: E402, F401
 from . import members as api_members  # noqa: E402, F401
-from . import knowledge as api_knowledge  # noqa: E402, F401
 from . import credentials as api_credentials  # noqa: E402, F401
 from . import rulebook as api_rulebook  # noqa: E402, F401
 from . import setup_recipe as api_setup_recipe  # noqa: E402, F401

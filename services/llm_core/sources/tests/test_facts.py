@@ -104,10 +104,6 @@ class TheBriefTheModelIsGiven(unittest.TestCase):
         self.assertIn('never called and returned nothing', got)
         self.assertIn("write 'not checked' in its place", got)
 
-    def test_the_knowledge_block_rides_along(self):
-        got = brief([{'name': 'a'}], [], 'PROJECT KNOWLEDGE: prefer sentry for errors')
-        self.assertIn('prefer sentry for errors', got)
-
 
 class TheBriefNamesTheCodeToo(unittest.TestCase):
     def test_the_repo_is_named_and_so_is_the_tool(self):

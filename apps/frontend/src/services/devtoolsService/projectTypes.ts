@@ -173,31 +173,6 @@ export interface NamingPreview {
   commit?: NamingTitlePreview
 }
 
-// ── Knowledge base v1 — product intent (VERTICALS_TO_KNOWLEDGE_PLAN §2.4) ─────
-// Maintainer-authored knowledge: what the product is, who it's for, deliberate
-// non-goals. Conventions live in the Rulebook. Per project (D13); v1 entries are
-// blessed at create (D6).
-
-/** Cap defaults. The server owns the real numbers and returns them on the list
- *  response; these are the fallback for a backend that doesn't send them yet. */
-export const KB_MAX_ENTRIES = 30
-
-export const KB_MAX_INJECT_CHARS = 4800
-
-/** One entry = one sentence-ish. Mirrors ProjectKnowledge.text max_length=300. */
-export const KB_MAX_ENTRY_CHARS = 300
-
-export type KnowledgeStatus = 'blessed' | 'proposed' | 'retired'
-
-export interface KnowledgeEntry {
-  id: number
-  text: string
-  status: KnowledgeStatus
-  position: number
-  created_at?: string
-  updated_at?: string
-}
-
 export type WorkspaceRole = 'owner' | 'admin' | 'member'
 
 // The signed-in user's OWN standing in a workspace. Only 'active' grants anything:

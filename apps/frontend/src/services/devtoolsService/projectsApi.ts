@@ -2,7 +2,7 @@ import api from '../axios'
 import type { ModelAccessOptions } from './credentialTypes'
 import type { VaricOnGitHub } from './githubIdentityTypes'
 import type { Harness, HarnessInput } from './harnessTypes'
-import type { AppEnvStatus, CredentialStatus, HarnessList, KnowledgeEntry, Project, RulebookOut, SiteOrigin } from './projectTypes'
+import type { AppEnvStatus, CredentialStatus, HarnessList, Project, RulebookOut, SiteOrigin } from './projectTypes'
 
 const credentialStatus = (r: { data: unknown }) => r.data as CredentialStatus
 
@@ -44,31 +44,6 @@ export const projectsApi = {
     api.patch(`/api/devtools/projects/${id}/`, { ai_source: value }).then(r => r.data as Project),
   setRulebookEnabled: (id: number, enabled: boolean): Promise<Project> =>
     api.patch(`/api/devtools/projects/${id}/`, { rulebook_enabled: enabled }).then(r => r.data as Project),
-  // ── Knowledge (product intent, §2.4) ───────────────────────────────────────
-  // Per-project path — the cloud contract (devtools/api/__init__.py list/create/patch/
-  // reorder/delete), which also matches every other per-project resource here
-  // (rulebook).
-  // Mutations return the row, but this client ignores every mutation body and
-  // refetches — one response shape to keep in sync instead of five.
-  getKnowledge: (projectId: number): Promise<KnowledgeEntry[]> =>
-    api.get(`/api/devtools/projects/${projectId}/knowledge/`).then(r => r.data as KnowledgeEntry[]),
-  // 400 on entry #31 (cap) and on >300 chars — the caller surfaces `detail`
-  // verbatim, never a generic toast.
-  createKnowledgeEntry: (projectId: number, text: string): Promise<void> =>
-    api.post(`/api/devtools/projects/${projectId}/knowledge/`, { text }).then(() => undefined),
-  updateKnowledgeEntry: (projectId: number, entryId: number, text: string): Promise<void> =>
-    api.patch(`/api/devtools/projects/${projectId}/knowledge/${entryId}/`, { text })
-      .then(() => undefined),
-  // Retire, not destroy: a run that injected this entry keeps a resolvable id, so
-  // its "Context used" line can still name it. DELETE exists server-side; the UI
-  // deliberately doesn't use it.
-  retireKnowledgeEntry: (projectId: number, entryId: number): Promise<void> =>
-    api.patch(`/api/devtools/projects/${projectId}/knowledge/${entryId}/`, { status: 'retired' })
-      .then(() => undefined),
-  // Full ordered id list — the server rewrites `position` to the array index.
-  reorderKnowledge: (projectId: number, ids: number[]): Promise<void> =>
-    api.post(`/api/devtools/projects/${projectId}/knowledge/reorder/`, { ids })
-      .then(() => undefined),
   // ── Chrome-extension site origins (§2.1) ──────────────────────────────────
   // Claim rejects are the whole UX here and none of them is generic: 400 for a
   // loopback/private name, 409 for an origin some workspace already holds. The

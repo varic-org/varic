@@ -47,7 +47,7 @@ passes over an empty haystack. The 2026-09-06 restructure found five of these.
 **2. Relative imports inside a package mean something different from what they meant flat.**
 `from .x import y` in `devtools/api/foo.py` reads `devtools/api/x.py`, not `devtools/x.py`.
 When both exist, the answer is whichever one actually defines the names on the line. If a
-module aliases an import (`from . import knowledge as api_knowledge`), the alias is telling
+module aliases an import (`from . import rulebook as api_rulebook`), the alias is telling
 you where it came from — believe it.
 
 ## Before you open a PR

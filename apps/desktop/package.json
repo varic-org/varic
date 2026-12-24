@@ -102,18 +102,6 @@
         ]
       },
       {
-        "from": "../../services/knowledge_core",
-        "to": "py/knowledge_core",
-        "filter": [
-          "**/*",
-          "!**/__pycache__/**",
-          "!**/*.pyc",
-          "!**/tests/**",
-          "!**/test_*.py",
-          "!**/conformance/**"
-        ]
-      },
-      {
         "from": "../../services/plans_core",
         "to": "py/plans_core",
         "filter": [

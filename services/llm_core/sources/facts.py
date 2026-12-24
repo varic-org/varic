@@ -24,7 +24,6 @@ SPLIT = (
 def brief(
     sources,
     unreached,
-    knowledge='',
     repo='',
     can_list=False,
     refused=(),
@@ -157,8 +156,6 @@ def brief(
         lines.append(
             protocol(databases=bool(databases), sources=bool(sources), outputs=bool(outputs))
         )
-    if knowledge:
-        lines.append(knowledge)
     return '\n\n'.join(lines)
 
 

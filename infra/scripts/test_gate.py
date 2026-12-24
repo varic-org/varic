@@ -67,7 +67,6 @@ SUITES = [
     ('integrations', 'unittest', 'integrations', ('test_live_postgres', 'test_live_mysql')),
     # The fence parsers against the corpus the client shares (services/plans_core/fence_corpus.json).
     ('plans_core', 'unittest', 'plans_core', ()),
-    ('knowledge_core', 'unittest', 'knowledge_core', ()),
     ('setup_core', 'unittest', 'setup_core', ()),
     # The shared setup engine and the worker-box daemon. Both are plain unittest packages
     # with no Django and no broker, so this gate can run them exactly as it runs llm_core/.

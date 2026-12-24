@@ -151,7 +151,7 @@ test('the project Harness is the workspace’s now', () => {
 })
 
 test('a project’s own pages, and every workspace address, are left alone', () => {
-  assert.equal(redirect('project_id=3&tab=settings&section=knowledge'), null)
+  assert.equal(redirect('project_id=3&tab=settings&section=rulebook'), null)
   assert.equal(redirect('project_id=3&tab=settings'), null)
   assert.equal(redirect('project_id=3&tab=workflows'), null)
   assert.equal(redirect('project_id=3'), null)
@@ -160,7 +160,7 @@ test('a project’s own pages, and every workspace address, are left alone', () 
 })
 
 test('the navigation effect applies it, after every other redirect', () => {
-  assert.match(NAV, /\?\? memoryTabRedirect\(searchParams\)\s*\?\? workspaceTabRedirect\(searchParams\)/)
+  assert.match(NAV, /\?\? rulebookTabRedirect\(searchParams\)\s*\?\? workspaceTabRedirect\(searchParams\)/)
 })
 
 // ── 3. what still needs a project ────────────────────────────────────────────────
@@ -190,7 +190,7 @@ test('the Naming link lands on Workspace settings › Naming, the issue-key rule
 
 test('an address only a project can answer is picked first, carrying the ask', () => {
   for (const qs of ['?tab=streams', '?tab=workflows&run=4', '?tab=setup', '?stream=3',
-    '?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.b', '?tab=settings&section=knowledge',
+    '?tab=settings&section=siteorigins&origin=https%3A%2F%2Fa.b', '?tab=settings&section=rulebook',
     '?tab=workflows&run=42']) {
     assert.equal(needsProject(qs), true, qs)
   }

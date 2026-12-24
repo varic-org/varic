@@ -12,8 +12,7 @@ type Tab = 'setup' | 'agents' | 'workflows' | 'skills' | 'integrations' | 'chat'
 // Setup repo control, which can say at rest whether varic knows how to start the project —
 // something a rail button can never do. 'setup' stays in the Tab union, TAB_LABELS and
 // tabIcons so `?tab=setup` still resolves and shell.tsx still mounts HowToRunTab.
-// Knowledge and Rulebook are NOT here: they are Settings sections.
-// `?tab=knowledge|rulebook` redirects — navigation.ts.
+// Rulebook is NOT here: it is a Settings section. `?tab=rulebook` redirects — navigation.ts.
 // 'models' is gone from both rails: every AI account, My model included, lives in ONE place —
 // Settings › AI providers (a project's own: its Settings › AI). It stays in the Tab union and
 // TAB_LABELS so `?tab=models` resolves to a redirect (navigation.ts `modelsTabRedirect`).

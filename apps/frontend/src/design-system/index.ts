@@ -22,7 +22,7 @@ export {
 } from '@varic/ui'
 
 // Local design-system components (not yet migrated to @varic/ui).
-export { Nav, PageShellSimple, MarkdownEditor, inlineMarkdownCommands } from './components'
+export { Nav, PageShellSimple, MarkdownEditor } from './components'
 
 import { colors } from './colors'
 export const regimeColor = (label: string | undefined): string =>

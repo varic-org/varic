@@ -111,19 +111,12 @@ def for_step(ctx, project, tool_ids=()):
       - `unreached` — the RESOLVER's skips; the runtime's own drops are read off
                       `runtime.unreached()` on the way out
       - `brief`     — what the model is told it can ask, cannot ask and why, and can read
-
-    The Knowledge block is composed HERE, not at the call site: the brief and the sources
-    have to describe the same run, and a caller that assembled them separately could send
-    a model a list of three sources and a paragraph about four.
     """
-    from devtools.knowledge import project_knowledge_block
-
     sources, unreached = project_sources(project, selected_ids(ctx.config))
     runtime = sources_mod.build(
         sources, sources_mod.caps(ctx.config), ctx.emit, not_reached=unreached
     )
     missed = [*unreached, *runtime.unreached()]
-    block, _ids = project_knowledge_block(project)
     # The repo is named only when the step actually HAS the tool to read it — telling a
     # step it can read code it cannot reach is the same error in the other direction.
     repo = (getattr(project, 'github_repo', '') or '') if 'read_file' in tool_ids else ''
@@ -133,8 +126,7 @@ def for_step(ctx, project, tool_ids=()):
         brief(
             runtime.offered(),
             missed,
-            block,
-            repo,
+            repo=repo,
             can_list='list_files' in tool_ids,
         ),
     )

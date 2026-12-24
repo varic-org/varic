@@ -227,9 +227,6 @@ class AgentExec:
         # project's rows through the shared resolver into the one owned client, dialled
         # here, before the model. An absent switch reads off, so every step written
         # before it behaves exactly as it did.
-        # THE FOURTH KNOWLEDGE INJECTION SITE rides in here: "which source is
-        # authoritative for what" is product intent, maintainer-authored and not derivable
-        # from the repo, so it is injected rather than configured on the node.
         runtime, unreached, source_brief = (
             agent_sources.for_step(ctx, self.project, tool_ids)
             if agent_sources.wants_sources(ctx.config)

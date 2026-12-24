@@ -44,7 +44,7 @@ test('Chat is the first rail item and Streams the second', () => {
   assert.deepEqual(CAPABILITIES.slice(0, 2), ['chat', 'streams'])
 })
 
-test('?tab=chat and ?tab=streams both resolve — neither falls back to Knowledge', () => {
+test('?tab=chat and ?tab=streams both resolve — neither falls back to another page', () => {
   assert.ok(REACHABLE_TABS.includes('chat'), 'chat is not reachable by address')
   assert.ok(REACHABLE_TABS.includes('streams'), 'streams is not reachable by address')
 })
@@ -58,7 +58,7 @@ test('both rail items carry a label and an icon', () => {
 
 // ── the landing ──────────────────────────────────────────────────────────────────
 
-test('no tab lands on Chat, not Knowledge, whenever the address is not the workspace landing', () => {
+test('no tab lands on Chat whenever the address is not the workspace landing', () => {
   assert.match(
     NAV,
     /const capabilityTab: Tab = onProjectList \? 'projects'\s*:\s*tabsFor\(projectId\)\.includes\(rawTab as Tab\) \? \(rawTab as Tab\)\s*:\s*'chat'/,

@@ -146,8 +146,8 @@ _BOX_OFFLINE_RULE = """
 ## The worker is offline this turn
 
 {box} -- the worker that holds this project's code -- is not connected, so read_file and
-grep_code return "[unavailable] Worker offline" and the file tree above is empty. Knowledge,
-connected sources, databases and uploaded files still work.
+grep_code return "[unavailable] Worker offline" and the file tree above is empty. Connected
+sources, databases and uploaded files still work.
 
 - Make NO claim about code you have not read this turn: not what a file contains, not
   whether something exists, not how it is implemented. Earlier answers in this conversation
@@ -164,7 +164,7 @@ _NO_BOX_RULE = """
 
 No worker is connected to this project, and the code lives only on its worker, so read_file and
 grep_code return "[unavailable] No worker is connected" and the file tree above is empty.
-Knowledge, connected sources, databases and uploaded files still work.
+Connected sources, databases and uploaded files still work.
 
 - Make NO claim about code you have not read this turn: not what a file contains, not
   whether something exists, not how it is implemented. Earlier answers in this conversation

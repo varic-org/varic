@@ -1,10 +1,9 @@
-// Knowledge and Rulebook are Settings sections, not rail items.
-// Two things have to stay true for that move not to strand anyone:
+// Rulebook is a Settings section, not a rail item. Two things keep that from stranding anyone:
 //
-//   1. `?tab=knowledge` / `?tab=rulebook` REDIRECT to `?tab=settings&section=<same>`. Both
-//      left the `Tab` union, so without it the old address falls back to Chat in silence.
-//   2. Both are Settings SECTIONS, and neither is still a rail capability — two live doors
-//      to one screen is the ambiguity the rail exists to avoid.
+//   1. `?tab=rulebook` REDIRECTS to `?tab=settings&section=rulebook`. It is not in the `Tab`
+//      union, so without it the address falls back to Chat in silence.
+//   2. It is a Settings SECTION and not a rail capability — two live doors to one screen is
+//      the ambiguity the rail exists to avoid.
 //
 // EVALUATED, NOT MATCHED: the redirect is lifted out of navigation.ts and RUN (same
 // technique as models_tab_route.test.mjs — navigation.ts pulls react-router-dom).
@@ -45,43 +44,39 @@ const arrayNamed = (src, name) => {
   return JSON.parse(src.slice(open, close + 1).replace(/'/g, '"'))
 }
 
-const memoryTabRedirect = new Function(
-  `${functionNamed(NAV, 'memoryTabRedirect')}; return memoryTabRedirect`,
+const rulebookTabRedirect = new Function(
+  `${functionNamed(NAV, 'rulebookTabRedirect')}; return rulebookTabRedirect`,
 )()
 const redirect = (qs) => {
-  const out = memoryTabRedirect(new URLSearchParams(qs))
+  const out = rulebookTabRedirect(new URLSearchParams(qs))
   return out === null ? null : Object.fromEntries(out)
 }
 
-for (const tab of ['knowledge', 'rulebook']) {
-  test(`?tab=${tab} lands on its Settings section`, () => {
-    const next = redirect(`tab=${tab}&project_id=42`)
-    assert.ok(next, `?tab=${tab} was not redirected — it falls back to Chat in silence`)
-    assert.equal(next.tab, 'settings')
-    assert.equal(next.section, tab)
-    assert.equal(next.project_id, '42')
-  })
-}
+test('?tab=rulebook lands on its Settings section', () => {
+  const next = redirect('tab=rulebook&project_id=42')
+  assert.ok(next, '?tab=rulebook was not redirected — it falls back to Chat in silence')
+  assert.equal(next.tab, 'settings')
+  assert.equal(next.section, 'rulebook')
+  assert.equal(next.project_id, '42')
+})
 
-test('it fires ONLY for the retired tabs', () => {
-  assert.equal(redirect('tab=settings&section=knowledge'), null)
+test('it fires ONLY for ?tab=rulebook', () => {
+  assert.equal(redirect('tab=settings&section=rulebook'), null)
   assert.equal(redirect('tab=settings'), null)
   assert.equal(redirect('tab=chat'), null)
   assert.equal(redirect(''), null)
 })
 
 test('the navigation effect applies it', () => {
-  assert.match(NAV, /memoryTabRedirect\(searchParams\)/)
+  assert.match(NAV, /rulebookTabRedirect\(searchParams\)/)
 })
 
-test('both are Settings sections', () => {
+test('it is a Settings section', () => {
   const sections = arrayNamed(OPTIONS, 'SECTIONS')
-  assert.ok(sections.includes('knowledge'))
   assert.ok(sections.includes('rulebook'))
 })
 
-test('neither is still a rail capability', () => {
+test('it is not a rail capability', () => {
   const caps = arrayNamed(TABS, 'CAPABILITIES')
-  assert.ok(!caps.includes('knowledge'))
   assert.ok(!caps.includes('rulebook'))
 })

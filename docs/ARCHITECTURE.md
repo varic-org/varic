@@ -22,9 +22,9 @@ repository), **AI Chat**, **Workstreams** (a branch built by chatting with one b
 then shipped as a pull request), **Agents** (configurable AI teammates that answer in chat,
 Slack, on a schedule or from a webhook, and act through tools), and a **Workflow** builder
 for multi-step pipelines in which an agent is one node. Around them sit the **rulebook** (each
-project's conventions, one file every coding turn reads), **Knowledge** (product intent the maintainers
-write), **setup** (how to run a project, worked out by an agent), credentials and integrations
-(GitHub, Jira, Linear, Slack, MCP sources).
+project's conventions, one file every coding turn reads), **setup** (how to run a project,
+worked out by an agent), credentials and integrations (GitHub, Jira, Linear, Slack, MCP
+sources).
 
 It ships two ways: a hosted server (a **team** workspace), and a desktop app that runs the same
 backend on the user's own machine (a **personal** workspace, "This computer").
@@ -88,7 +88,7 @@ inside the same window (`apps/desktop/lib/cloudview.js`). Nothing crosses betwee
 | `services/setup_engine` | The setup engine (cage, throwaway setup box, runtime store), one engine for the laptop and the box. |
 | `services/renderer` | The render sidecar: Chromium for the hosted profile's chat PDFs, in its own image and a container with no network, reached over a unix socket (`devtools/browser_renderer.py`). Stdlib + playwright; no Django, no secrets. The API image carries no browser. |
 | `services/llm_core` | **The one model layer, shared by the backend, the box agent and `agents_core`.** Organised by SEAM, not by layer: `providers/` is the HTTP vendor axis (one file each behind `base.py` and a `registry.py`), `harnesses/` is the CLI/SDK agent axis (claude · codex), and `prompts/ tools/ refscope/ catalog/ runtime/ sources/ web/` are the rest. Call sites import capabilities from the package (`from llm_core import agent_sdk`), never a location. |
-| `services/{knowledge,plans,resolver,setup,credentials,proc}_core`, `services/integrations` | Small shared packages. `proc_core` holds `tether` (a child dies with its parent) and `proctree` (a process's descendants end with it). |
+| `services/{plans,resolver,setup,credentials,proc}_core`, `services/integrations` | Small shared packages. `proc_core` holds `tether` (a child dies with its parent) and `proctree` (a process's descendants end with it). |
 | `packages/ui` | `@varic/ui` — the design system. App code must never import `@chakra-ui/react` directly (ESLint hard-fails). |
 | `packages/shared` | Shared types + ops API client. |
 | `infra/scripts` | Gates and ops tooling — `preflight.sh`, `test_gate.py`, `release.sh`, `check_api_parity.py`, `gate_audit.py`, the box installer and bundle. |
@@ -141,7 +141,7 @@ ships on its own schedule — a worker box, the desktop shell, the extension:
 3. **`infra/scripts/e2e_desktop_backend.py`** — boots the desktop profile the way the app
    does and runs the app's real box agent against it: a rulebook scan, chat, setup and
    workflow steps, then a clean quit.
-4. **Shared code.** `llm_core`, `agents_core`, `knowledge_core`, `plans_core` and the other
+4. **Shared code.** `llm_core`, `agents_core`, `plans_core` and the other
    `*_core` packages are imported by the backend and the box agent. Reach for extraction
    before a second copy.
 
