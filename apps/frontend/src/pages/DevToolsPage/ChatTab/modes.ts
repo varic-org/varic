@@ -75,11 +75,9 @@ export function pickHints(count = 3, rand: () => number = Math.random): string[]
   return out
 }
 
-// '' = "project default", on both planes: the server resolves the model per project
-// (provider-pin aware — whatever vendor the project selected). The UI never names a
-// concrete fallback: sending one when the user never chose made that resolution dead on
-// the wire, and preselected a vendor nobody picked.
-export const PROJECT_DEFAULT_MODEL = ''
+// '' = no model picked yet: the chat opens on the scope's model as a pick of its own once the
+// server answers (`useChatModels`), and a send naming none runs on `chat_default_model`.
+export const NO_MODEL = ''
 
 // Provisional buffer key for a brand-new conversation (the real id only arrives in
 // the done frame). A module-level monotonic counter makes a same-millisecond double

@@ -4,7 +4,7 @@
   vendor, and the model answers on that key. A connection row an older build wrote for
   OpenAI or Gemini is NOT one — one store, the one every lane reads.
 * A missing key is refused in a sentence that names a door that works (Settings → AI providers).
-* `GET /harnesses/` says which chat runtimes apply an effort, and which model a send that
+* `GET /models/` says which chat runtimes apply an effort, and which model a send that
   names none runs on.
 * A vendor that denies the account, or has no quota for it, is quoted — not reported as a
   bad key or a moment's rate limit.
@@ -27,7 +27,7 @@ from llm_core.providers.tests.vendor_stub_harness import ANSWER, PLAIN, VendorSt
 from .. import chat_compress, model_catalog_gen
 from .. import vendor_matrix_harness as vm
 from ..credresolve import write_secret
-from ..factories import mkproject
+from ..factories import mkproject, vendor_model
 from ..models import DevToolsConversation, DevToolsMessage, Project
 from .test_chat_all_models import GEMINI, GPT, _Chat, frames, shipped
 from .test_local_box import _Create
@@ -142,9 +142,9 @@ class _Truth(_Chat):
         self.assertEqual({s['effort'] for s in stub.seen}, {'none'})
         self.assertTrue(any("chat effort 'high' not applied" in line for line in logs.output))
 
-    def test_the_project_default_names_the_model_a_send_without_one_runs_on(self):
-        # The default is the chosen AI's (R577): a ChatGPT project, its OpenAI key added.
-        Project.objects.filter(pk=self.project.pk).update(harness_id='codex')
+    def test_the_chat_default_names_the_model_a_send_without_one_runs_on(self):
+        # The default is the chosen AI's (R577): a GPT project, its OpenAI key added.
+        Project.objects.filter(pk=self.project.pk).update(model=GPT)
         self.project.refresh_from_db()
         self.add_key(openai='sk-oai-added')
         with VendorStub() as stub, shipped(VARIC_OPENAI_BASE_URL=stub.url):
@@ -226,7 +226,7 @@ class OnThisComputer(_Truth, _Create):
     def setUp(self):
         super().setUp()
         (self.repo / 'README.md').write_text('hello from the folder\n')
-        res = self.create(repo_path=str(self.repo), harness_id='codex', model_access='api_key')
+        res = self.create(repo_path=str(self.repo), model=GPT, model_access='api_key')
         self.project = Project.objects.get(pk=res.json()['id'])
 
     def test_nothing_connected_is_reported_as_nothing(self):
@@ -243,16 +243,16 @@ class OnThisComputer(_Truth, _Create):
             (False, False, [], False),
         )
 
-    def test_a_claude_project_default_is_named_too(self):
+    def test_a_claude_projects_chat_default_is_named_too(self):
         Project.objects.filter(pk=self.project.pk).update(
-            model_access=Project.ModelAccess.SUBSCRIPTION, harness_id='claude'
+            model_access=Project.ModelAccess.SUBSCRIPTION, model=vendor_model('anthropic')
         )
         project = Project.objects.get(pk=self.project.pk)
         write_secret(project, ANTHROPIC, 'sk-ant-oat01-FAKE', kind=ANTHROPIC_SUBSCRIPTION)
         with shipped():
             named = self.roster(self.project)['chat_default_model']
         self.assertEqual(model_catalog_gen.provider_for(named), 'anthropic')
-        self.assertEqual(named, model_catalog_gen.model_for('classifier', ['anthropic']))
+        self.assertEqual(named, vendor_model('anthropic'))
 
 
 class Hosted(_Truth, TestCase):

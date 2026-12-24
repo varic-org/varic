@@ -1,5 +1,4 @@
 from .endpoint_check_run import EndpointCheckRun
-from .harness import DevToolsHarness
 from .project import Project
 from .project_credential import ProjectCredential
 from .project_rulebook import ProjectRulebook
@@ -14,6 +13,5 @@ __all__ = [
     'ProjectRulebook',
     'ProjectSetupRecipe',
     'ProjectSiteOrigin',
-    'DevToolsHarness',
     'EndpointCheckRun',
 ]

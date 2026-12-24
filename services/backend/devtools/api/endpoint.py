@@ -36,7 +36,7 @@ from credentials_core.checks import readiness
 
 from .. import api, endpoint_checks, endpoint_keep
 from ..credresolve import use_own_keys
-from ..harness.autopick import after_connect
+from ..first_model import after_connect
 from ..models import ProjectCredential, WorkspaceCredential
 from ..schemas import EndpointStatusOut, EndpointWriteIn
 from .members import _workspace_member_or_403
@@ -114,9 +114,7 @@ def save_endpoint(request, project_id: int, data: EndpointWriteIn):
     credential, _ = ProjectCredential.objects.get_or_create(project=project)
     use_own_keys(project)
     out = _store(credential, data, run)
-    after_connect(
-        request, 'endpoint', project=project, endpoint=credential.endpoint, tested=_tested(run)
-    )
+    after_connect('endpoint', project=project, endpoint=credential.endpoint, tested=_tested(run))
     return out
 
 
@@ -212,7 +210,7 @@ def save_workspace_endpoint(request, workspace_id: int, data: EndpointWriteIn):
     credential = WorkspaceCredential.of(workspace, create=True)
     out = _store(credential, data, run)
     after_connect(
-        request, 'endpoint', workspace=workspace, endpoint=credential.endpoint, tested=_tested(run)
+        'endpoint', workspace=workspace, endpoint=credential.endpoint, tested=_tested(run)
     )
     return out
 

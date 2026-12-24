@@ -15,9 +15,6 @@ interface TriggerArgs {
   selectedLabel: string
   selected: CatalogModel | undefined
   typedProvider?: string
-  inherited: boolean
-  inheritModel: CatalogModel | undefined
-  inheritLabel?: string
   effort?: string
   thinkingOn: boolean
   stale: boolean
@@ -32,8 +29,8 @@ interface TriggerArgs {
 }
 
 function renderTrigger({
-  size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider, inherited, inheritModel,
-  inheritLabel, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway, disabledReason, reasonId,
+  size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider,
+  effort, thinkingOn, stale, triggerProvider, suffixBits, gateway, disabledReason, reasonId,
 }: TriggerArgs) {
   const off = stale || !!gateway?.problem
   return (
@@ -51,9 +48,6 @@ function renderTrigger({
             (gateway ? ` · ${gateway.via}${gateway.problem ? `, ${gateway.problem}` : ''}` : '') +
             (selected ? ` from ${providerLabel(selected.provider)}` : '') +
             (typedProvider ? ` from ${providerLabel(typedProvider)}` : '') +
-            (inherited && inheritModel
-              ? ` from ${providerLabel(inheritModel.provider)}, ${inheritLabel!.toLowerCase()}`
-              : inherited && suffixBits.length ? `, ${inheritLabel!.toLowerCase()}` : '') +
             (effort ? `, thinking ${effort}` : '') +
             (thinkingOn ? ', thinking on' : '')
           }

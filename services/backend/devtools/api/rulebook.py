@@ -9,7 +9,7 @@ address per helper, and never a by-value import, so a test that patches it on
 
 from ninja.errors import HttpError
 
-from .. import api, local_box, rules_file
+from .. import ai_model, api, local_box, rules_file
 from ..models import ProjectRulebook
 from ..schemas import RulebookOut, RulebookPatch
 
@@ -74,7 +74,7 @@ def rescan_rulebook(request, project_id: int):
         # No AI chosen is its own sentence; "connect" only when an AI is chosen and unpaid.
         raise HttpError(
             409,
-            api._scan_refusal(project)
+            ai_model.scan_refusal(project)
             or (
                 'Connect the model this project uses before regenerating the rulebook.'
                 if local_box.runs_here(project)

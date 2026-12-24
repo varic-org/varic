@@ -1,6 +1,5 @@
 import axios from 'axios'
 import { nextParam } from '../utils/signupHref'
-import { HARNESS_SET_HEADER, noteFromHeader } from '../utils/harnessNote'
 
 // Opt-out flag for the global 401 → /login redirect below. Non-critical calls (e.g.
 // voice transcription) set this so an expired session surfaces as an inline error
@@ -43,7 +42,7 @@ export function csrfHeaders(): Record<string, string> {
 }
 
 api.interceptors.response.use(
-  response => { noteFromHeader(response.headers?.[HARNESS_SET_HEADER]); return response },
+  response => response,
   error => {
     const isLoginEndpoint = (error.config?.url as string | undefined)?.includes('/api/devtools/login/')
     const skipRedirect = error.config?.skipAuthRedirect

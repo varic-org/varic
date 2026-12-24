@@ -4,7 +4,7 @@
  * Cloud chat used to send 'claude-haiku-5-5' when nothing was picked, so a workspace
  * with only OpenAI connected read "Needs your Anthropic connection." under its composer, and
  * one with nothing connected was told to connect Anthropic. Every plane now sends '' — the
- * server runs the default (the harness the project, or the workspace, chose:
+ * server runs the scope's model (the one the project, or the workspace, chose:
  * `chat_modes.chat_default_model`), and refuses without naming a vendor when there is none.
  *
  * The server half: services/backend/devtools/tests/test_chat_any_provider.py.
@@ -41,12 +41,12 @@ test('no chat file carries a vendor model as the default', () => {
 })
 
 test('with nothing picked, every plane sends model \'\' and the server decides', () => {
-  assert.match(read('sendPipeline.ts'), /const sentModel = selectedModel \|\| PROJECT_DEFAULT_MODEL\n/)
+  assert.match(read('sendPipeline.ts'), /const sentModel = selectedModel\n/)
   assert.match(read('Composer.tsx'), /\{ model: selectedModel, defaultModel: chatDefaultModel, noAI \}/)
   const row = read('composerModeRow.tsx')
   assert.match(row, /model: selectedModel,/)
-  // A project chat offers its default row; a workspace chat opens on its harness model instead.
-  assert.match(row, /inherit=\{onWorkspace \? undefined : \{/)
+  // No default row on either plane: a chat opens on the scope's model as a pick of its own.
+  assert.doesNotMatch(row, /inherit=/)
 })
 
 test('nothing connected: no model is preselected, and the composer asks for any AI provider', () => {

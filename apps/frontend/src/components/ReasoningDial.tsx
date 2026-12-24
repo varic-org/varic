@@ -8,7 +8,7 @@
 // cause of the "it jumps when I pick a model" bug.
 //
 // Props are deliberately primitive — string levels and three formatter callbacks,
-// no CatalogModel, no chat-vs-harness knowledge — so if a second consumer ever
+// no CatalogModel, no chat-vs-agent knowledge — so if a second consumer ever
 // appears, promoting this to packages/ui is a file move.
 //
 // Selection does NOT follow focus. That is a deliberate departure from the ARIA

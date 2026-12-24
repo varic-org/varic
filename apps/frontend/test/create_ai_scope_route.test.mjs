@@ -15,17 +15,17 @@ globalThis.window ??= globalThis
 delete window.varic // the web: every project is a cloud one
 
 const src = (rel) => fileURLToPath(new URL(`../src/${rel}`, import.meta.url))
-const acme = { id: 9, name: 'Acme', status: 'active', is_active: true, harness_id: null }
+const acme = { id: 9, name: 'Acme', status: 'active', is_active: true, model: '' }
 const OPENAI = 'sk-proj-0123456789abcdef0123456789abcdef'
 
 async function wizard() {
   const devtoolsService = {
-    listHarnesses: () => Promise.resolve({ harnesses: [{ id: 'codex', name: 'Codex', provider: 'openai', listed: true, is_builtin: true }], models: [] }),
+    listModels: () => Promise.resolve({ models: [{ id: 'gpt-6.1-terra', name: 'Terra', provider: 'openai', tier: 'mid' }] }),
     getModelAccessOptions: () => Promise.resolve({ subscription_available: false }),
     listWorkspaces: () => Promise.resolve([acme]),
     getWorkspaceKeys: () => Promise.resolve({ keys: [] }),
   }
-  const [connections, providers, registry, claudeAccess, activeWorkspace, appEnv, apiError] = await Promise.all([
+  const [connections, providers, registry, claudeAccess, activeWorkspace, appEnv, apiError, modelCatalog, gateway] = await Promise.all([
     load(src('hooks/useProviderConnections.ts')),
     loadTs('../src/components/ProviderConnections/providers.ts'),
     loadTs('../src/providers/registry.ts'),
@@ -33,6 +33,8 @@ async function wizard() {
     loadTs('../src/utils/activeWorkspace.ts'),
     loadTs('../src/utils/appEnv.ts'),
     loadTs('../src/utils/apiError.ts'),
+    loadTs('../src/components/modelCatalog.ts'),
+    loadTs('../src/components/ModelPicker/gateway.ts'),
   ])
   const { useProjectModalState } = await load(src('pages/ProjectsPage/ProjectModal/state.tsx'), {
     '../../../hooks/useProviderConnections': connections,
@@ -47,13 +49,14 @@ async function wizard() {
     './RepositoryStep': { useRepoPick: () => ({ pick: 'acme/demo', ready: true }) },
     '../../../components/ConnectProvider/server/useEndpointChecks': { useEndpointChecks: () => ({ run: null, running: false, clear() {}, start() {} }) },
     '../../../components/ConnectProvider/server/endpointChecks': { canSave: () => false, staleFor: () => false },
-    '../../DevToolsPage/Harness/harnessDefs': { missingProviders: () => [], ownHarnessOn: () => undefined, myModelHarness: () => ({}) },
+    '../../../components/modelCatalog': modelCatalog,
+    '../../../components/ModelPicker/gateway': gateway,
   })
   const submitted = []
   const onSubmit = (...args) => { submitted.push(args); return Promise.resolve({ ok: true }) }
   const h = mount(useProjectModalState, { isOpen: true, onClose() {}, onSubmit })
   await h.settle()
-  h.tree.setName('demo'); h.tree.setHarnessId('codex'); h.flush()
+  h.tree.setName('demo'); h.tree.setAiChoice('openai'); h.tree.setAiTouched(true); h.flush()
   return { h, submitted }
 }
 

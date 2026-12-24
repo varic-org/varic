@@ -8,7 +8,7 @@ import { providerLabel } from '../../../providers/registry'
 import { Section } from './Section'
 import { CHOOSE_AI } from './aiLane'
 import { RepositoryStep } from './RepositoryStep'
-import { AiModelField } from './AiModelField'
+import { ModelField } from './ModelField'
 import { AiScopeField } from './AiScopeField'
 import type { ProjectModalState } from './state'
 import type { ProjectFields } from './fields'
@@ -17,9 +17,9 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
   const {
     isCloudFlow, submitting, repo,
     rulebookEnabled, setRulebookEnabled,
-    harnessItems, harnessId, setHarnessId,
-    setHarnessTouched, unfinished, submitError, aiLanes, aiNotice, draft,
-    aiScope, setAiScope, holdsAi, claude, replacesServer, aiModel, setAiModel, aiModelFor,
+    aiChoices, aiChoice, setAiChoice, setAiTouched, model, setModel, catalogRows, served,
+    connectedProviders, unfinished, submitError, aiLanes, aiNotice, draft,
+    aiScope, setAiScope, holdsAi, claude, replacesServer,
   } = s
   const { nameField, folderField, envField } = f
 
@@ -39,17 +39,17 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
   // THE AI IS CHOSEN FIRST, and it decides the one access block drawn under it. Asked on both
   // flows with the same control: a create with no AI has nothing to run on and every run is
   // refused, so Create waits for the answer (`stepGate.ts`).
-  const harnessField = (
+  const aiField = (
     <Field
       label="Which AI builds this project?"
       required
-      helperText={harnessId ? 'You can change this any time in project Settings › Harness.' : CHOOSE_AI}
+      helperText={aiChoice ? undefined : CHOOSE_AI}
       maxW="360px"
     >
       <OptionSelect
-        items={harnessItems}
-        value={harnessId}
-        onValueChange={(v) => { setHarnessTouched(true); setHarnessId(v) }}
+        items={aiChoices}
+        value={aiChoice}
+        onValueChange={(v) => { setAiTouched(true); setAiChoice(v) }}
         placeholder="Choose an AI"
         disabled={submitting}
         aria-label="Which AI builds this project?"
@@ -62,17 +62,17 @@ function buildSteps(s: ProjectModalState, f: ProjectFields) {
   const aiHolders = [draftHolder(draft, !isCloudFlow, aiScope === 'workspace')]
   const aiAccess = (
     <Section first title="AI access" description={COPY.createDescription}>
-      {harnessField}
-      {/* A gateway chosen and connected: its model, in the one model picker. */}
-      {aiModelFor && (
+      {aiField}
+      {/* The project's model, on the chosen provider. */}
+      {aiChoice && (
         <Box mt="12px">
-          <AiModelField provider={aiModelFor} value={aiModel} onChange={setAiModel}
-            workspaceId={claude.workspace?.id} disabled={submitting} />
+          <ModelField choice={aiChoice} value={model} onChange={setModel} catalog={catalogRows} served={served}
+            connected={connectedProviders.has(aiChoice)} workspaceId={claude.workspace?.id} disabled={submitting} />
         </Box>
       )}
       <Box mt="16px">
         <ProviderList scope={{ local: !isCloudFlow }} holders={{ workspace: claude.workspace?.name ?? '', list: aiHolders }}
-          note={(id) => (aiLanes.includes(id) || (id === 'endpoint' && harnessId === id) ? 'Needed by the AI you chose' : undefined)} />
+          note={(id) => (aiLanes.includes(id) || (id === 'endpoint' && aiChoice === id) ? 'Needed by the AI you chose' : undefined)} />
       </Box>
       <Text textStyle="caption" color="fg.muted" mt="6px">{COPY.createHelper}</Text>
       {/* Whose it is, asked only once there is something to place (R616). */}

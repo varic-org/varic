@@ -3,15 +3,15 @@
  * comment claiming the copies were kept in step.
  *
  * Every roster the frontend states that a server module owns is read back out of it.
- * Chat's and the workflow agent step's are SERVED (`GET /harnesses/` `chat_runtimes`,
- * `agent_runtimes`); the harness roster has no endpoint, so a pin is the honest mechanism.
+ * Chat's and the workflow agent step's are SERVED (`GET /models/` `chat_runtimes`,
+ * `agent_runtimes`); the model roster has no endpoint, so a pin is the honest mechanism.
  * A gateway is named in a roster by its own id, the catalog's (`namespaces`).
  *
  *     cd apps/frontend && npm test
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadTs } from '../test-support/ts_bundle.mjs'
@@ -20,6 +20,16 @@ const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(here, '../../..')
 
 const ui = await loadTs('../src/components/runnableRuntimes.ts')
+
+/** The one module under `dir` whose text matches `re`, as a repo-relative path. */
+function moduleWith(dir, re) {
+  const hits = readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.py'))
+    .map(f => `${dir}/${f}`).filter(rel => re.test(readFileSync(join(ROOT, rel), 'utf8')))
+  assert.equal(hits.length, 1, `${dir}: ${hits.length} modules match ${re}`)
+  return hits[0]
+}
+const API = 'services/backend/devtools/api'
+const RUNNABLE = moduleWith(API, /^RUNNABLE_RUNTIMES\s*=/m)
 
 /** The string literals in a top-level Python assignment — `NAME = frozenset({...})`,
  *  `NAME = [...]`, `NAME = {...}`. Reads the balanced bracket span, so a multi-line
@@ -56,7 +66,7 @@ const set = xs => new Set(xs)
 
 /** Every roster the frontend states, and the server constant that owns it. */
 const PINS = [
-  ['harness', 'services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES'],
+  ['model', RUNNABLE, 'RUNNABLE_RUNTIMES'],
 ]
 
 /** The rosters the server SERVES (`chat_runtimes`, pinned by `chat_plane_roster.test.mjs`;
@@ -81,7 +91,7 @@ for (const [key, relpath, name] of PINS) {
 
 for (const key of EVERY_RUNTIME) {
   test(`${key} is every runtime, no vendor singled out`, () => {
-    const every = pyRoster('services/backend/devtools/api/harnesses.py', 'RUNNABLE_RUNTIMES')
+    const every = pyRoster(RUNNABLE, 'RUNNABLE_RUNTIMES')
     for (const ns of NAMESPACES) every.delete(ns)
     assert.deepEqual(set(ui.ROSTERS[key]), every)
     assert.deepEqual(set(ui.ROSTERS[key]), set(DIALECTS))
@@ -93,22 +103,22 @@ test('the selectors hand back the plane the caller asked for', () => {
   assert.deepEqual(ui.chatRuntimes(['claude']), ['claude'])
   assert.deepEqual(ui.workflowAgentRuntimes(undefined), ui.ROSTERS.workflowAgentUnserved)
   assert.deepEqual(ui.workflowAgentRuntimes(['claude', NAMESPACES[0]]), ['claude', NAMESPACES[0]], 'the server’s answer, as served')
-  assert.deepEqual(ui.HARNESS_RUNTIMES, ui.ROSTERS.harness)
+  assert.deepEqual(ui.MODEL_RUNTIMES, ui.ROSTERS.model)
 })
 
-test('a harness slot serves every gateway; a surface the server has not answered for serves none', () => {
+test('a scope’s model may be any gateway’s; a surface the server has not answered for serves none', () => {
   assert.ok(NAMESPACES.length > 0)
   for (const ns of NAMESPACES) {
-    assert.ok(ui.HARNESS_RUNTIMES.includes(ns), ns)
+    assert.ok(ui.MODEL_RUNTIMES.includes(ns), ns)
     for (const key of EVERY_RUNTIME) assert.ok(!ui.ROSTERS[key].includes(ns), `${key} ${ns}`)
   }
 })
 
 test('the workflow agent step’s roster is served beside chat’s, and the inspector reads it', () => {
   const read = rel => readFileSync(join(ROOT, rel), 'utf8')
-  assert.match(read('services/backend/devtools/schemas/harnesses.py'), /^ {4}agent_runtimes: list\[str\]$/m)
-  assert.match(read('services/backend/devtools/api/harnesses.py'), /agent_runtimes=api\.agent_runtimes\(\)/)
-  assert.match(read('apps/frontend/src/services/devtoolsService/projectTypes.ts'), /agent_runtimes\?: string\[\]/)
+  moduleWith('services/backend/devtools/schemas', /^ {4}agent_runtimes: list\[str\]$/m)
+  moduleWith(API, /agent_runtimes=api\.agent_runtimes\(\)/)
+  assert.match(read('apps/frontend/src/services/devtoolsService/modelTypes.ts'), /agent_runtimes\?: string\[\]/)
   assert.match(read('apps/frontend/src/pages/DevToolsPage/WorkflowsTab/WorkflowBuilder.tsx'), /setAgentRuntimes\(d\.agent_runtimes\)/)
   assert.match(read('apps/frontend/src/pages/DevToolsPage/WorkflowsTab/Inspector.tsx'), /workflowAgentRuntimes\(agentRuntimes\)/)
 })
@@ -118,7 +128,6 @@ test('no surface keeps a roster of its own', () => {
   // defect this file replaced, so its shape is banned rather than just corrected once.
   const inline = /\[\s*'claude'\s*(?:,\s*'(?:codex|pi|endpoint)'\s*)*\]/
   for (const rel of [
-    'src/pages/DevToolsPage/Harness/harnessDefs.ts',
     'src/pages/DevToolsPage/WorkflowsTab/Inspector.tsx',
     'src/pages/DevToolsPage/ChatTab/modelState.ts',
   ]) {

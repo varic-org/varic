@@ -13,7 +13,7 @@ from django.contrib.auth.models import User
 from django.test import tag
 
 from devtools import agents_sources, utility_llm
-from devtools.factories import builtin_harness, mkproject
+from devtools.factories import mkproject, vendor_model
 from devtools.tests.test_cloud_agents import AgentCase
 from llm_core.providers.base import CompletionResult
 from llm_core.runtime.scrub import NO_AI
@@ -47,8 +47,8 @@ def _draft(draft, needs=()):
 class DraftCase(AgentCase):
     def setUp(self):
         super().setUp()
-        self.project.harness = builtin_harness('codex')
-        self.project.save(update_fields=['harness'])
+        self.project.model = vendor_model('openai')
+        self.project.save(update_fields=['model'])
         cred = self.project.credential
         cred.extra_provider_keys = {**cred.extra_provider_keys, 'openai': 'sk-project-openai'}
         cred.save()
@@ -433,8 +433,8 @@ class DraftTurnTests(DraftCase):
         self.assertEqual((seen['model'], r.json()['model']), (cheap, cheap))
 
     def test_no_ai_selected_is_a_400_with_the_refusal(self):
-        self.project.harness = None
-        self.project.save(update_fields=['harness'])
+        self.project.model = ''
+        self.project.save(update_fields=['model'])
         r, seen = self.ask(_draft({}))
         self.assertEqual((r.status_code, r.json()['detail'], seen), (400, NO_AI, {}))
 

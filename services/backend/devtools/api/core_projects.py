@@ -80,8 +80,7 @@ def _membership_out(m, active_id=None) -> 'WorkspaceOut':
         member_count=count,
         discoverable=m.workspace.discoverable,
         is_active=(m.workspace_id == active_id),
-        harness_id=m.workspace.harness_id,
-        harness_name=(m.workspace.harness.name if m.workspace.harness_id else None),
+        model=m.workspace.model,
     )
 
 
@@ -129,9 +128,7 @@ def _project_out(project, user, admin_ws=None) -> ProjectOut:
         github_repo=project.github_repo,
         repo_host=project.repository[0],
         default_branch=branch_truth.known(project),
-        intelligence_level=project.intelligence_level,
-        harness_id=project.harness_id,
-        harness_name=(project.harness.name if project.harness_id else None),
+        model=project.model,
         rulebook_enabled=project.rulebook_enabled,
         setup_enabled=project.setup_enabled,
         branch_template=naming.branch_template,

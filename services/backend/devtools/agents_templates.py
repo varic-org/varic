@@ -37,7 +37,7 @@ PROJECT_GAPS = {**GAPS, 'none': 'Agents run on the AI this project chose. Connec
 
 @dataclass(frozen=True)
 class Ai:
-    """What a template's agent runs on: `provider` '' follows the default (the harness writer);
+    """What a template's agent runs on: `provider` '' follows the project's model (`utility_llm.writer`);
     `gap` says why there is nothing to run on -- 'none', 'choose' or 'untested'."""
 
     provider: str = ''
@@ -46,8 +46,8 @@ class Ai:
 
 
 def _ai(ctx, provider: str = '', model: str = '') -> Ai:
-    """The login picked on the sheet, else: a project's agent follows the project's default (the
-    harness writer's) and refuses without one (R577); an agent with no project runs on the only
+    """The login picked on the sheet, else: a project's agent follows the project's model's provider
+    and refuses without one (R577); an agent with no project runs on the only
     login here and asks for a choice among several (R636) -- New agent's rule, never a vendor by
     list order or by a default the sheet does not show. On the user's own server only a model
     that passed Test server runs: the one named, else the default's, else the first tested."""

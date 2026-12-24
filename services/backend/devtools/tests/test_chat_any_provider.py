@@ -1,4 +1,4 @@
-"""A chat that names no model runs on the AI chosen for its scope -- the project's harness, or
+"""A chat that names no model runs on the AI chosen for its scope -- the project's model, or
 with no project the workspace's -- of any vendor, never on a vendor nobody chose. Nothing
 chosen is refused before any row, in words that name no vendor, whatever keys are saved: a
 saved key is not a choice (R577; R586 as amended).
@@ -18,13 +18,13 @@ from llm_core.providers.tests.vendor_stub_harness import VendorStub
 
 from .. import model_catalog_gen, workspace_keys
 from ..api.chat_modes import NO_CHAT_MODEL, no_ai
-from ..factories import builtin_harness, mkproject, workspace_for
-from ..models import DevToolsConversation, DevToolsHarness, DevToolsMessage, WorkspaceCredential
+from ..factories import mkproject, vendor_model, workspace_for
+from ..models import DevToolsConversation, DevToolsMessage, WorkspaceCredential
 from .test_chat_all_models import SERVED, _Chat, frames, shipped
 
-HAIKU = model_catalog_gen.model_for_tier('cheap', 'anthropic')
 LUNA = model_catalog_gen.model_for_tier('cheap', 'openai')
-GEMINI_LITE = model_catalog_gen.model_for_tier('cheap', 'google')
+GPT = vendor_model('openai')
+GEMINI = vendor_model('google')
 
 
 @tag('desktop')
@@ -44,7 +44,7 @@ class WorkspaceChat(TestCase):
                 workspace_keys.save(self.user, self.ws, provider, key)
 
     def default(self):
-        res = self.client.get(f'/api/devtools/harnesses/?workspace_id={self.ws.id}')
+        res = self.client.get(f'/api/devtools/models/?workspace_id={self.ws.id}')
         self.assertEqual(res.status_code, 200, res.content)
         return res.json()['chat_default_model']
 
@@ -55,9 +55,9 @@ class WorkspaceChat(TestCase):
             content_type='application/json',
         )
 
-    def choose(self, harness):
-        self.ws.harness = harness
-        self.ws.save(update_fields=['harness'])
+    def choose(self, model):
+        self.ws.model = model
+        self.ws.save(update_fields=['model'])
 
     def test_nothing_connected_is_refused_without_naming_a_vendor_before_any_row(self):
         with shipped():
@@ -89,25 +89,25 @@ class WorkspaceChat(TestCase):
 
     def test_the_workspaces_chosen_openai_is_the_default_and_answers_there(self):
         self.keys(openai='sk-oai-ws')
-        self.choose(builtin_harness('codex'))
+        self.choose(GPT)
         with VendorStub() as stub, shipped(VARIC_OPENAI_BASE_URL=stub.url):
-            self.assertEqual(self.default(), LUNA)
+            self.assertEqual(self.default(), GPT)
             res = self.send('')
             self.assertEqual(res.status_code, 200, getattr(res, 'content', b'')[:300])
             got = frames(res)
         self.assertTrue(''.join(f.get('delta', '') for f in got), got)
-        self.assertEqual(got[-1]['model_used'], LUNA)
+        self.assertEqual(got[-1]['model_used'], GPT)
 
     def test_the_workspaces_chosen_gemini_is_the_default(self):
         self.keys(google='AIza-ws')
-        self.choose(builtin_harness('gemini'))
+        self.choose(GEMINI)
         with shipped():
-            self.assertEqual(self.default(), GEMINI_LITE)
+            self.assertEqual(self.default(), GEMINI)
 
     def test_a_chosen_ai_never_falls_onto_another_vendors_key(self):
         # Chosen Claude, holding only OpenAI: no default; the server's own key never pays.
         self.keys(openai='sk-oai-ws')
-        self.choose(builtin_harness('claude'))
+        self.choose(vendor_model('anthropic'))
         with shipped(), patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'sk-ant-platform'}):
             self.assertEqual(self.default(), '')
 
@@ -118,10 +118,7 @@ class WorkspaceChat(TestCase):
             row.endpoint = {'base_url': stub.url, 'auth_token': 't', 'models': ['stub-model'],
                             'checks': {'v': 2, 'models': {'stub-model': {'verdict': 'ready'}}}}  # fmt: skip
             row.save()
-            self.choose(DevToolsHarness.objects.create(
-                id='ws-server', name='My model', owner=self.user, worker_model=SERVED,
-                review_model=SERVED, agent_models={},
-            ))  # fmt: skip
+            self.choose(SERVED)
             self.assertEqual(self.default(), SERVED)
             res = self.send('')
             self.assertEqual(res.status_code, 200, getattr(res, 'content', b'')[:300])
@@ -136,7 +133,7 @@ class ProjectChat(_Chat, TestCase):
         self.project = mkproject(name='Cloud', owner=self.user, github_repo='acme/web')
 
     def test_no_ai_chosen_is_refused_by_name_whatever_keys_it_holds(self):
-        project = mkproject(name='None', owner=self.user, github_repo='acme/none', harness=None)
+        project = mkproject(name='None', owner=self.user, github_repo='acme/none', model='')
         self.keys(project, openai='sk-oai-mine')
         with shipped(), patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}):
             res = self.send(project, '')
@@ -145,7 +142,7 @@ class ProjectChat(_Chat, TestCase):
         self.assertFalse(DevToolsConversation.objects.exists())
 
     def test_its_chosen_openai_is_the_default(self):
-        project = mkproject(name='O', owner=self.user, github_repo='acme/o', harness_id='codex')
+        project = mkproject(name='O', owner=self.user, github_repo='acme/o', model=GPT)
         self.keys(project, openai='sk-oai-mine')
         with shipped():
-            self.assertEqual(self.roster(project)['chat_default_model'], LUNA)
+            self.assertEqual(self.roster(project)['chat_default_model'], GPT)

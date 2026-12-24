@@ -48,13 +48,9 @@ _CREDENTIAL_ATTRS = {
 }
 
 #: Test FIXTURE modules that are not named `test_*`, so the scan below skips them. AN
-#: EXPLICIT SET, NOT A `*_harness.py` GLOB. The glob it replaces also dropped
-#: `devtools/api/core_harness.py` — production code, imported by `devtools/api/__init__.py`
-#: and sitting on the runner claim-gate path — out of the haystack entirely, without appearing
-#: in `_ALLOWED` and therefore without carrying the reason this file promises every exempt
-#: module carries. The gate was green for it only by luck of naming: it happens to mention
-#: none of the four attributes, so a credential read added there tomorrow would have been
-#: invisible. A set cannot silently widen when someone names a new module `*_harness.py`.
+#: EXPLICIT SET, NOT A `*_harness.py` GLOB: a name pattern would also drop any production
+#: module that shares the name shape, silently and without the reason every exempt module in
+#: `_ALLOWED` carries. A set cannot widen when someone names a new module `*_harness.py`.
 _TEST_FIXTURES = {
     'agentbuilder/cloud_degradation_harness.py',
     'agentbuilder/pr_comments_harness.py',
@@ -123,11 +119,9 @@ class NoDirectCredentialReads(unittest.TestCase):
         self.assertIn('devtools/api/host_work.py', names)
         self.assertIn('agentbuilder/rb_github.py', names)
         self.assertNotIn('devtools/test_credresolve.py', names)
-        # The file a `*_harness.py` pattern used to drop: production, imported by
-        # `devtools/api/__init__.py`, on the runner claim-gate path. An exclusion by NAME
-        # SHAPE cannot be relied on to select test code, and the exemption it granted here
-        # was silent — no `_ALLOWED` entry, so nothing said the file was out of scope.
-        self.assertIn('devtools/api/core_harness.py', names)
+        # A `*_harness.py` module not named in `_TEST_FIXTURES` stays in the haystack: an
+        # exclusion by NAME SHAPE cannot be relied on to select test code.
+        self.assertIn('devtools/vendor_matrix_harness.py', names)
         for fixture in _TEST_FIXTURES:
             self.assertNotIn(fixture, names, f'{fixture} should be excluded as a fixture')
 

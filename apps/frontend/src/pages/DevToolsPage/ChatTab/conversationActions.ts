@@ -6,7 +6,7 @@ import { devtoolsService } from '../../../services'
 import { scopeKey } from '../../../services/devtoolsService'
 import type { CompactionPoint } from '../../../services/devtoolsService'
 import { toClientMessages } from './messages'
-import { PROJECT_DEFAULT_MODEL } from './modes'
+import { NO_MODEL } from './modes'
 import type { ChatState } from './chatState'
 import type { Message, MicProps } from './types'
 import type { ChatScope } from '../../../services/devtoolsService'
@@ -135,7 +135,7 @@ function useConversationActions({
     setMessages([])
     setMessagesLoading(false)
     setLoadError(null)
-    setSelectedModel(PROJECT_DEFAULT_MODEL)
+    setSelectedModel(NO_MODEL)
     setSelectedEffort(undefined)
     setSelectedThinking(false)
     setConvStats({ tokens: 0, input: 0, output: 0, cost: 0 })

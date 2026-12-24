@@ -3,7 +3,7 @@ classify, a PR review — on the AI the project selected, never on one chosen fo
 
 SELECTION IS RESPECTED WHERE IT IS MADE. A call that has a selection of its own (a chat's
 model, a workflow step's model) runs on that model's vendor; a call with none runs on the
-PROJECT DEFAULT: the harness writer's vendor at the tier the call needs, or the writer itself
+project's model (`ai_model.of`): its vendor at the tier the call needs, or the model itself
 on the user's own server, which has one model and no ladder. Nothing selected is an honest
 refusal that names "an AI provider" — no vendor is anyone's default (R577).
 
@@ -43,18 +43,11 @@ class Route(NamedTuple):
 
 
 def writer(project, workspace=None) -> str:
-    """The default's model — the harness writer — or '' when nothing is selected: the project's
-    (its own harness, else its workspace's), or with no project the workspace's harness."""
-    from . import api
+    """The project's model, else its workspace's, or with no project the workspace's; ''
+    when none is chosen (`ai_model.of`)."""
+    from . import ai_model
 
-    if project is None:
-        from .harness import resolve as harness_resolve
-
-        # The workspace's default on this plane: on this computer mine, then the team's.
-        return str(
-            (harness_resolve.workspace_default(None, workspace) or {}).get('worker_model') or ''
-        )
-    return str((api._harness_config(project) or {}).get('worker_model') or '')
+    return ai_model.of(project, workspace)
 
 
 def model_at(project, tier: str, selected: str = '', workspace=None) -> str:

@@ -1,5 +1,5 @@
 """List routes cost the same number of queries for one row as for many: the conversation list
-reads no transcript, the workspace list no per-row count or harness.
+reads no transcript, the workspace list no per-row count or model.
 
     infra/scripts/backend_tests.sh devtools.tests.test_list_queries
     infra/scripts/backend_tests_sqlite.sh devtools.tests.test_list_queries
@@ -10,7 +10,7 @@ from django.db import connection
 from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 
-from ..factories import builtin_harness, mkproject, workspace_for
+from ..factories import mkproject, vendor_model, workspace_for
 from ..models import DevToolsConversation, DevToolsMessage, Workspace, WorkspaceMembership
 
 
@@ -81,11 +81,10 @@ class WorkspaceListTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('me', 'me@example.com', 'pw')
         self.client.force_login(self.user)
-        self.harness = builtin_harness('claude')
 
     def join(self, i):
         ws = Workspace.objects.create(
-            name=f'W{i}', slug=f'w{i}', created_by=self.user, harness=self.harness
+            name=f'W{i}', slug=f'w{i}', created_by=self.user, model=vendor_model('anthropic')
         )
         WorkspaceMembership.objects.create(
             workspace=ws, user=self.user, role=WorkspaceMembership.Role.MEMBER,
@@ -111,4 +110,4 @@ class WorkspaceListTest(TestCase):
             rows = self.get()
         self.assertEqual(len(rows), 5)
         joined = [r for r in rows if r['name'].startswith('W')]
-        self.assertTrue(all(r['harness_name'] and r['member_count'] == 2 for r in joined), joined)
+        self.assertTrue(all(r['model'] and r['member_count'] == 2 for r in joined), joined)

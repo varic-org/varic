@@ -81,8 +81,8 @@ def available(ctx) -> list[dict]:
 
 
 def _default(ctx, found=()) -> str:
-    """The default's vendor (the harness writer's: the project's, or with no project the
-    workspace's), '' when none is chosen -- the login an agent with no provider runs on.
+    """The provider of the chosen model (the project's, or with no project the workspace's),
+    '' when none is chosen -- the login an agent with no provider runs on.
     A gateway (a reserved namespace) is that default only while its provider is shown and it
     is the one login in `found`: beside a login the workspace already had, an agent runs on
     the gateway because it names it, never because the default moved."""
@@ -102,7 +102,7 @@ def no_login(ctx, provider: str, whose: str = 'This agent') -> str:
         return (f'{whose} has no {LABELS.get(provider, provider)} login. Connect one in '
                 'Settings → AI providers, or pick another provider.')  # fmt: skip
     if available(ctx):
-        return ('This agent has no provider chosen, and the default model is not on one it '
+        return ("This agent has no provider chosen, and the project's model is not on one it "
                 'can follow. Pick a provider for this agent in its settings.')  # fmt: skip
     return 'This agent has no AI provider to run on. Connect an AI provider in Settings → AI providers.'
 
@@ -115,8 +115,8 @@ def offered(ctx) -> list[dict]:
 
 
 def pick(ctx, provider: str) -> str:
-    """The agent's provider; with none, the default's (the harness writer's: the project's, or
-    with no project the workspace's) when it can log in to it, else '' (refused) — never a
+    """The agent's provider; with none, the chosen model's (the project's, or with no project
+    the workspace's) when it can log in to it, else '' (refused) — never a
     vendor because of list order."""
     found = [p['id'] for p in available(ctx)]
     if provider:

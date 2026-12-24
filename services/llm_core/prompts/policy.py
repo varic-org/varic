@@ -95,7 +95,7 @@ _EXCLUDED_DIRS = frozenset(
         # Agent-tooling config, not the customer's source — and the parent of the
         # worktrees entry above. MEASURED on this repo: 71 lines / 1984 chars =
         # 24.6% of the ~8000-char budget, displacing 48 lines of real app source
-        # (ChatTab.tsx, HarnessSection.tsx, all of Room/ and ProjectsPage/). Any
+        # (ChatTab.tsx, SettingsTab.tsx, all of Room/ and ProjectsPage/). Any
         # customer whose team uses Claude Code has one.
         '.claude',
     }

@@ -4,7 +4,7 @@
 // holding it. `credentials` left the `Section` union in the same change, so
 // `resolveSection` now falls through to its default — meaning a deleted redirect does
 // not error, does not 404, and does not warn: every bookmark, support reply and shipped
-// desktop build that names the old address silently lands the user on **Harness**, a
+// desktop build that names the old address silently lands the user on a
 // pane with no credential on it, with nothing anywhere saying why. That is the failure
 // mode this repo pays for most often (a stale path that resolves to something plausible),
 // and it was one line away from being unguarded.
@@ -58,7 +58,7 @@ const redirect = (qs) => {
 
 test('the retired Settings section lands on Integrations, focused on GitHub', () => {
   const next = redirect('tab=settings&section=credentials')
-  assert.ok(next, 'the legacy deep link was not redirected — it lands on Harness in silence')
+  assert.ok(next, 'the legacy deep link was not redirected — it lands on another pane in silence')
   assert.equal(next.tab, 'integrations')
   // Not merely "somewhere in Integrations": R294 says the user sees the credential they
   // were sent to fix, without hunting. `focusedSlot` maps this to the GitHub slot.

@@ -29,7 +29,7 @@ class ExposedVendorIsCoherentTest(unittest.TestCase):
     test exists at all: `RUNNABLE_RUNTIMES` guards explicit model SELECTION and
     never tier RESOLUTION, so the two can disagree silently. Half-exposed is the
     dangerous state in either direction — selectable-but-not-runnable strands a
-    project's harness at claim time, runnable-but-not-selectable is a vendor
+    project's model when it runs, runnable-but-not-selectable is a vendor
     nobody can pick. Assert they move together.
     """
 
@@ -43,9 +43,9 @@ class ExposedVendorIsCoherentTest(unittest.TestCase):
                 )
 
     def test_every_selectable_model_runs_on_a_runnable_runtime(self):
-        """The seam that would strand a harness after the job was claimed."""
+        """A selectable model must have a runtime that can run it."""
         services = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-        path = os.path.join(services, 'backend', 'devtools', 'api', 'harnesses.py')
+        path = os.path.join(services, 'backend', 'devtools', 'api', 'models_catalog.py')
         runnable = None
         with open(path) as f:
             for line in f:

@@ -88,7 +88,7 @@ def _dialect_for(model) -> str:
     ONE spelling read by both chat routes, and it lives beside the only thing that uses it.
     `model_catalog_gen.dialect_for` answers 'claude' for an UNCATALOGUED id by documented
     design, which is right here too: an unknown id on this plane runs the Anthropic client
-    (`core_harness`'s note), so it is the runtime that reads a PDF natively.
+    (`utility_llm.route`), so it is the runtime that reads a PDF natively.
     """
     from .. import model_catalog_gen
 

@@ -20,9 +20,8 @@ class ProjectOut(Schema):
     github_repo: str
     repo_host: str = ''
     default_branch: str
-    intelligence_level: str
-    harness_id: str | None = None
-    harness_name: str | None = None
+    # The model its pickers open on; '' = its workspace's (`ai_model.of`).
+    model: str = ''
     rulebook_enabled: bool
     setup_enabled: bool = True
     # Its WORKSPACE's naming, read-only here: a project inherits it and overrides nothing.
@@ -36,7 +35,7 @@ class ProjectOut(Schema):
     # Settings reads it to keep a box project's token off screen: the box connects itself.
     runs_on: str = ''
     is_owner: bool = True
-    # Explicit model-provider choice; '' = infer from connected credentials.
+    # Explicit model-provider choice (`provider_gate`); '' = none.
     provider_pin: str = ''
     decision_model: str = ''
     # What decision_model may be besides '' (Automatic) and llm:<provider>/<model>.
@@ -71,20 +70,15 @@ class ProjectCreate(Schema):
     # set later go to exactly one place. BOTH surfaces post here: the web app, and
     # the desktop app whenever the project's execution mode is cloud.
     provider_keys: dict | None = None
-    # WHICH AI BUILDS THIS PROJECT, chosen at create: without it a project is born with
-    # harness=NULL however the form was filled in.
-    # None = not provided (fall back to the tier mapping); a value is validated against the
-    # caller's visible harnesses in `create_project`.
-    harness_id: str | None = None
+    # The project's model, chosen at create (`api.validate_model`); '' = its workspace's.
+    model: str = ''
     rulebook_enabled: bool = True
     setup_enabled: bool = True
     app_env: dict[str, str] | None = None
     # Optional: defaults to the caller's active workspace. Present so a client can be
     # explicit, never so it can reach one it is not an ACTIVE member of.
     workspace_id: int | None = None
-    # Explicit model-provider choice ('' = infer). The desktop orchestrator sends
-    # this for cloud projects (web_schemas.ProjectCreateIn) — a field the API
-    # accepts must round-trip, never be silently dropped.
+    # Explicit model-provider choice (`provider_gate`); '' = none.
     provider_pin: str = ''
     # 'api_key' | 'subscription'. None = the subscription where allowed (a personal project
     # with a folder), else api_key.
@@ -112,11 +106,11 @@ class ProjectCreate(Schema):
 class ProjectPatch(Schema):
     name: str | None = None
     default_branch: str | None = None
-    intelligence_level: str | None = None
-    harness_id: str | None = None
+    # '' clears it (its workspace's then runs); None = not being updated.
+    model: str | None = None
     rulebook_enabled: bool | None = None
     setup_enabled: bool | None = None
-    # None = not being updated; '' = explicit clear back to inference.
+    # None = not being updated; '' clears the pin.
     provider_pin: str | None = None
     # '' = automatic (devtools/decide.py); None = not being updated.
     decision_model: str | None = None

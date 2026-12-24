@@ -90,9 +90,9 @@ export function workspaceScopeCaveat(reason: string): CreateCaveat {
   return { parts: [`Saved for this project only — the workspace write failed: ${reason}`], doors: ['providers'] }
 }
 
-/** The workspace's keys landed, but the AI chosen here could not become the workspace's default. */
+/** The workspace's keys landed, but the project's model could not become the workspace's. */
 export function workspaceAiCaveat(reason: string): CreateCaveat {
-  return { parts: [`The workspace's AI wasn't set: ${reason} Choose it in Workspace settings → Harness.`], doors: [] }
+  return { parts: [`The workspace's model wasn't set: ${reason} Choose it in Workspace settings → Model.`], doors: [] }
 }
 
 /** The `state` to hand `navigate`. `null` rather than `undefined` when there is nothing

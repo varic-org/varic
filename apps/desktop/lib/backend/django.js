@@ -340,7 +340,7 @@ function projectId(raw) {
   return Number.isInteger(pid) && pid > 0 ? pid : null;
 }
 
-async function addProject(ctx, { name, harness_id, oauth_token, model_access, anthropic_key, folderPath, rulebook_enabled, setup_enabled, workspace_id } = {}) {
+async function addProject(ctx, { name, model, oauth_token, model_access, anthropic_key, folderPath, rulebook_enabled, setup_enabled, workspace_id } = {}) {
   if (!ctx.supervisor || !ctx.runtime.baseUrl) return { ok: false, error: 'Services not running.' };
   const dir = typeof folderPath === 'string' ? folderPath.trim() : '';
   if (!dir) return { ok: false, error: 'No folder selected.' };
@@ -360,7 +360,7 @@ async function addProject(ctx, { name, harness_id, oauth_token, model_access, an
     created = await api(ctx, 'POST', '/projects/', {
       name: name || path.basename(dir),
       repo_path: dir,
-      harness_id: harness_id || undefined,
+      model: model || undefined,
       // How the project pays for Claude. Unnamed, the server keeps its own default.
       model_access: typeof model_access === 'string' && model_access ? model_access : undefined,
       rulebook_enabled: typeof rulebook_enabled === 'boolean' ? rulebook_enabled : undefined,

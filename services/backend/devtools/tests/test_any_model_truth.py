@@ -16,10 +16,10 @@ from ninja.errors import HttpError
 from agentbuilder import run_builder
 from llm_core.providers import vendor_http
 
-from .. import api, setup_models
-from ..api.core_harness import NO_MODEL
+from .. import ai_model, api, setup_models
+from ..ai_model import NO_MODEL
 from ..factories import give_anthropic, mkproject
-from ..models import DevToolsHarness, Project, ProjectCredential, ProjectRulebook
+from ..models import Project, ProjectCredential, ProjectRulebook
 from . import test_runs_here as base
 
 SERVER = 'https://gpu-01.acme.example'
@@ -48,37 +48,20 @@ class _Project(base._Here):
         }
         cred.save()
 
-    def my_model(self):
-        """What "My model" in the wizard creates: the harness on the server's tested model."""
-        res = self.client.post(
-            '/api/devtools/harnesses/',
-            data=json.dumps(
-                {
-                    'name': f'My model · {MODEL}',
-                    'worker_model': OWN,
-                    'review_model': OWN,
-                    'agent_models': {a: OWN for a in api.AGENT_MODEL_PERSONAS},
-                }
-            ),  # fmt: skip
-            content_type='application/json',
-        )
-        self.assertEqual(res.status_code, 200, res.content)
-        return DevToolsHarness.objects.get(pk=res.json()['id'])
-
 
 class NothingSelected(_Project):
     """No AI chosen and nothing connected: every surface says so, none runs Claude."""
 
-    def test_no_harness_is_resolved_and_every_gate_refuses_by_name(self):
-        project = self.here(name='Bare', access=Project.ModelAccess.API_KEY, harness=None)
-        self.assertIsNone(api._harness_config(project))
-        self.assertEqual(api._harness_providers(project), set())
+    def test_no_model_is_resolved_and_every_gate_refuses_by_name(self):
+        project = self.here(name='Bare', access=Project.ModelAccess.API_KEY, model='')
+        self.assertEqual(ai_model.of(project), '')
+        self.assertEqual(ai_model.providers(project), set())
         self.assertFalse(api._credentials_valid(project))
         self.assertFalse(api.scan_claimable(project))
         self.assertEqual(self.setup(project).json()['detail'], NO_MODEL)
 
     def test_the_checklist_asks_for_an_ai_and_never_for_claude(self):
-        project = self.here(name='Bare', access=Project.ModelAccess.API_KEY, harness=None)
+        project = self.here(name='Bare', access=Project.ModelAccess.API_KEY, model='')
         _, steps = self.steps(project)
         self.assertEqual(steps['credentials']['title'], 'Choose this project’s AI')
         self.assertNotIn('Claude', json.dumps(steps))
@@ -102,20 +85,19 @@ class OnItsOwnServer(_Project):
         self.project = self.here(name='Own', access=Project.ModelAccess.API_KEY)
         ProjectRulebook.objects.create(project=self.project, scan_state='pending')
         self.serve(self.project)
-        self.project.harness = self.my_model()
-        self.project.save()
+        self.project.model = OWN
+        self.project.save(update_fields=['model'])
 
-    def test_the_harness_holds_the_server_model_in_every_role(self):
-        cfg = api._harness_config(self.project)
-        self.assertEqual((cfg['worker_model'], cfg['review_model']), (OWN, OWN))
-        self.assertEqual(api._scan_agent_models(self.project)['auditor'], OWN)
-        self.assertEqual(api._harness_providers(self.project), {'endpoint'})
+    def test_the_server_model_runs_every_role(self):
+        self.assertEqual(ai_model.of(self.project), OWN)
+        self.assertEqual(ai_model.scan_model(self.project), OWN)
+        self.assertEqual(ai_model.providers(self.project), {'endpoint'})
 
     def test_the_server_is_the_credential_once_its_model_tested_ready(self):
         self.assertTrue(api._credentials_valid(self.project))
         status = api._credential_status_out(self.project)
         self.assertTrue(status.endpoint_ready)
-        self.assertEqual(status.harness_providers, ['endpoint'])
+        self.assertEqual(status.model_providers, ['endpoint'])
         self.serve(self.project, verdict='not_ready')
         self.assertFalse(api._credentials_valid(Project.objects.get(pk=self.project.pk)))
 

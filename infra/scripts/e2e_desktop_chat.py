@@ -354,7 +354,7 @@ def journey(api, pid, repo, token, stub_dir, vendor_port, home):
             'POST',
             '/projects/',
             {'name': 'e2e-keyed', 'repo_path': repo,
-             'harness_id': 'claude', 'model_access': 'api_key', 'rulebook_enabled': False},
+             'model': 'claude-sonnet-5-5', 'model_access': 'api_key', 'rulebook_enabled': False},
         )  # fmt: skip
         api.call(
             'PUT',

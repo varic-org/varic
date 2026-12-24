@@ -35,7 +35,6 @@ from .extension import (
 from .feedback import Feedback
 from .issues import IssueFingerprint, IssueLink, PullRequestComment
 from .projects import (
-    DevToolsHarness,
     EndpointCheckRun,
     Project,
     ProjectCredential,
@@ -66,7 +65,6 @@ __all__ = [
     'AgentUsage',
     'DevToolsAttachment',
     'DevToolsConversation',
-    'DevToolsHarness',
     'EndpointCheckRun',
     'DevToolsMessage',
     'EmailVerification',

@@ -3,7 +3,6 @@ import { colors, TooltipRoot, TooltipTrigger, TooltipContent, TooltipPositioner,
 import { ModelPicker } from '../../../components/ModelPicker'
 import { RunsWhere } from '../../../components/WorkspaceKind'
 import { convCost } from './messages'
-import { PROJECT_DEFAULT_MODEL } from './modes'
 import type { ModeRowArgs } from './composerArgs'
 
 // ─── The composer's control row ───────────────────────────────────────────────
@@ -24,14 +23,9 @@ function renderModeRow({
   providerSources,
   pickerScope,
   isLocal,
-  onWorkspace,
   loading,
   convStats,
   catalogModels,
-  resolvedDefaultModelId,
-  resolvedRow,
-  noAI,
-  openHarness,
   showCost,
   contextRing,
 }: ModeRowArgs) {
@@ -40,18 +34,13 @@ function renderModeRow({
         <RunsWhere />
         <Flex align="center" gap="8px" wrap="wrap" justify="flex-end" ml="auto">
           {/* The shared picker (provider rail → models → thinking). `catalog` is
-              the live model catalog; until it loads the picker waits, offering only
-              the default row. */}
+              the live model catalog; until it loads the picker waits. */}
           <ModelPicker
             size="sm"
             models={catalogModels}
-            // '' = no explicit choice, shown on both planes as the "Project default"
-            // inherit row (the server resolves the real model, pin-aware).
             // The picker offers a model's own ladder where the server says its chat turn
             // applies one (`effortRuntimes`): Claude does; a GPT turn's tool rounds run
             // without a reasoning level, so its row draws no dial.
-            // The inherit row still draws no thinking row: a project-default send
-            // names no model, so there is no ladder to arm against.
             value={{
               model: selectedModel,
               effort: selectedEffort,
@@ -72,23 +61,6 @@ function renderModeRow({
             effortRuntimes={effortRuntimes}
             providerSources={providerSources}
             scope={pickerScope}
-            // A project chat follows its project's default; a workspace chat has no such row --
-            // it opens on the harness model as a pick of its own (`useChatModels`).
-            inherit={onWorkspace ? undefined : {
-              value: PROJECT_DEFAULT_MODEL,
-              label: 'Project default',
-              // '' is an answer too: the server says nothing this project connected answers.
-              ...(resolvedDefaultModelId !== undefined ? { resolvedModelId: resolvedDefaultModelId } : {}),
-              noAI,
-              onChooseAI: openHarness,
-              detail: "Follows your project's model setting — if that setting changes, this chat changes with it.",
-              unavailable: {
-                title: 'Reasoning and thinking',
-                body: resolvedRow
-                  ? `Not available on the default. Pick ${resolvedRow.name} in the list to set them.`
-                  : 'Not available on the default. Pick a model in the list to set them.',
-              },
-            }}
             disabled={loading}
           />
           {contextRing}

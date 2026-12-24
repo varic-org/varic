@@ -1,36 +1,3 @@
-import type { Harness, HarnessModel } from './harnessTypes'
-
-export interface ProjectUpdate {
-  name?: string
-  intelligence_level?: string
-  // Harness id ('fast'/'balanced'/'quality' or a custom hex id); '' clears back
-  // to the tier fallback.
-  harness_id?: string
-}
-
-export interface HarnessList {
-  harnesses: Harness[]
-  models: HarnessModel[]
-  /** FB-24: the concrete model a project-default chat send runs on, resolved by
-      the server (same function the send uses). '' = nothing this project connected can
-      answer: the composer does not send. Optional because an older server omits it —
-      the composer treats absence as "don't claim a name". */
-  chat_default_model?: string
-  /** False when the project chose no AI: no surface without its own pick may run. */
-  ai_chosen?: boolean
-  /** Whose key acts per provider: the project's or the workspace's. */
-  key_sources?: Record<string, import('../../utils/keyLookup').KeySource>
-  /** The `runtime` values whose chat turn APPLIES the effort level a send carries
-      (`devtools/api/chat_modes.py` `chat_effort_runtimes`). A laddered row outside it draws
-      no dial in chat. Absent from a server that predates it: every ladder is drawn. */
-  chat_effort_runtimes?: string[]
-  /** The `runtime` values a chat turn runs on THIS server for THIS project — the chat picker's
-      roster (`devtools/api/chat_modes.py` `chat_runtimes`). Absent only from an older server. */
-  chat_runtimes?: string[]
-  /** The same for a workflow agent step (`agent_runtimes`): a gateway only where steps are lit. */
-  agent_runtimes?: string[]
-}
-
 export interface DecisionOption { id: string; provider: string; label: string; model: string }
 
 export interface Project {
@@ -41,11 +8,8 @@ export interface Project {
   repo_host?: string
   // The repo's default branch (ProjectOut emits it on both backends).
   default_branch?: string
-  // Deprecated tier ('low' | 'medium' | 'high') — kept for pre-harness backends.
-  intelligence_level: string
-  // The assigned harness (replaces intelligence_level). Older backends omit both.
-  harness_id?: string | null
-  harness_name?: string | null
+  /** The model this project's pickers open on; '' when it has none of its own. */
+  model: string
   // UX preview (web backend only — older/desktop backends omit it): optional route
   // hints ('name=/route' / bare '/route', comma/newline separated). Extraction itself
   // boots the connected repo (cage-only — no URL setting anymore).
@@ -193,9 +157,8 @@ export interface Workspace {
   // Exactly one workspace is active at a time; it's where a write with no explicit
   // workspace_id lands.
   is_active: boolean
-  // The default harness every project here runs unless it picks its own; null when none.
-  harness_id?: string | null
-  harness_name?: string | null
+  /** The model this workspace's pickers open on, and its projects' with none of their own; '' when none. */
+  model: string
 }
 
 // GET /workspaces/{id}/ai-keys/: which providers the workspace holds a key for.

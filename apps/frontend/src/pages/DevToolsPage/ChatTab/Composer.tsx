@@ -5,7 +5,7 @@ import { colors } from '../../../design-system'
 import { isAppBackendHost } from '../../../utils/runnerStatus'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import { sendBlock } from '../../../components/ModelPicker'
-import { useOpenHarness } from '../navigation'
+import { useOpenModel } from '../navigation'
 import type { ComposerProps } from './composerArgs'
 import { renderModeRow } from './composerModeRow'
 import { renderAttachStrip } from './composerAttachments'
@@ -81,20 +81,11 @@ export function Composer({
   // The picker reads the live catalog and nothing else. Before it loads there are no rows:
   // a static list here was a Claude list, which preselected a vendor nobody picked.
   const catalogModels: CatalogModel[] = React.useMemo(() => catalog ?? [], [catalog])
-  const openHarness = useOpenHarness()
+  const openModel = useOpenModel()
   const ctxView = useChatContext({
     conversationId, scope, context: convStats.context, picked: selectedModel || chatDefaultModel || '',
     streaming: loading, catalog: catalogModels, onCompressed,
   })
-
-  // FB-24: name what "Project default" actually is. The id comes from the server;
-  // the NAME comes from the catalog row. A resolved id with no catalog row (retired
-  // model, catalog still loading) leaves resolvedRow undefined and the picker falls
-  // back to the plain label — a raw model id must never surface in the composer.
-  const resolvedDefaultModelId = chatDefaultModel
-  const resolvedRow = resolvedDefaultModelId
-    ? catalogModels.find(m => m.id === resolvedDefaultModelId)
-    : undefined
 
   // Send is blocked while the mic is active — recording/transcribing must resolve first
   // so the async transcript can't be orphaned by an interleaved send. An attachment with
@@ -171,19 +162,14 @@ export function Composer({
         providerSources,
         pickerScope,
         isLocal,
-        onWorkspace,
         loading,
         convStats,
         catalogModels,
-        resolvedDefaultModelId,
-        resolvedRow,
-        noAI,
-        openHarness,
         showCost,
         contextRing: <ContextRing view={ctxView} streaming={loading} />,
       })}
       <ContextNote note={ctxView.note} />
-      {!startPage && renderSendBlock({ blocked, connect, chooseAI: openHarness })}
+      {!startPage && renderSendBlock({ blocked, connect, chooseAI: openModel })}
       {renderAttachStrip({
         showAttach,
         attachPolicy,

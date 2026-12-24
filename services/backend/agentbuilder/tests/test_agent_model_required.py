@@ -15,7 +15,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from devtools.factories import builtin_harness
+from devtools.factories import vendor_model
 from devtools.models import Project
 
 from ..fixtures import project_for
@@ -162,7 +162,7 @@ class LegacyDefinitionStillRunsTests(TestCase):
         User = get_user_model()
         self.user = User.objects.create(username='dev')
         self.project = Project.objects.create(
-            name='varic', owner=self.user, github_repo='o/r', harness=builtin_harness('claude')
+            name='varic', owner=self.user, github_repo='o/r', model=vendor_model('anthropic')
         )
         Connection.objects.create(
             project=self.project,
@@ -217,7 +217,7 @@ class LegacyDefinitionStillRunsTests(TestCase):
         self.assertEqual(run.node_runs.get(node_id='review').status, 'done')
         rd.assert_called_once()
         # positional: _review_diff(call, model, instructions, skill_bodies, diff) — the
-        # project default's best tier (a Claude project here: Opus), resolved per run.
+        # best tier of the project's model's provider (Claude here: Opus), resolved per run.
         self.assertEqual(rd.call_args[0][1], 'claude-opus-5-5')
 
     def test_the_model_less_definition_is_still_stored_model_less(self):

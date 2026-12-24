@@ -29,7 +29,7 @@ async function chat({ projectId = null, sources = {}, held = [], defaultModel = 
   const { useChatState } = await load(`${CHAT}chatState.ts`, { '../../../components/ModelPicker': CATALOG })
   const { useChatModels } = await load(`${CHAT}modelState.ts`, {
     '../../../services': { devtoolsService: {
-      listHarnesses: async pid => ({ models: [GW, MINE], key_sources: of(env.sources, pid), chat_runtimes: ['r'],
+      listModels: async pid => ({ models: [GW, MINE], key_sources: of(env.sources, pid), chat_runtimes: ['r'],
         chat_default_model: defaultModel }) } },
     '../../../components/ConnectProvider/held': { heldProviders: async pid => { await env.gate; return of(env.held, pid) } },
     '../../../components/ConnectProvider': { useConnectProvider: o => { env.onChanged = o.onChanged; return {} } },
@@ -67,11 +67,11 @@ test('a pick dropped because its provider was not connected comes back when it i
   assert.equal(c.s.selectedModel, 'gw/m', 'connected again: the pick is back')
 })
 
-test('a choice made after the drop wins: the default the person chose, or another chat’s model', async () => {
+test('a choice made after the drop wins: a pick the person cleared, or another chat’s model', async () => {
   const c = await chat({ projectId: 3, held: ['own'] })
   c.s.pickModel('gw/m')
   await c.settle()
-  c.s.pickModel('') // the person chooses the project default themselves
+  c.s.pickModel('') // the person clears the pick themselves
   await c.settle()
   c.env.held = ['own', 'gw']
   await c.again()
@@ -87,14 +87,14 @@ test('a choice made after the drop wins: the default the person chose, or anothe
   assert.equal(o.s.selectedModel, 'own/m')
 })
 
-test('a workspace chat: the dropped pick comes back ahead of the harness’s model, which opens it meanwhile only if it can run', async () => {
+test('a workspace chat: the dropped pick comes back ahead of the scope’s model, which opens it meanwhile only if it can run', async () => {
   const c = await chat({ defaultModel: 'own/m' })
   c.s.startOnModel('gw/m')
   await c.settle()
   assert.equal(c.s.selectedModel, '', 'neither can run: the picker asks')
   c.env.held = ['own', 'gw']
   await c.again()
-  assert.equal(c.s.selectedModel, 'gw/m', 'the conversation’s own model, not the harness’s')
+  assert.equal(c.s.selectedModel, 'gw/m', 'the conversation’s own model, not the scope’s')
 })
 
 test('a conversation opened before its row was read shows its model once the row arrives', async () => {
@@ -129,13 +129,13 @@ test('a scope’s kept pick is judged on its own connections, never the scope th
   let landed
   c.env.gate = new Promise(resolve => { landed = resolve }) // what is connected answers last
   await c.go(null)
-  assert.equal(c.s.selectedModel, 'gw/m', 'not dropped on the project’s answers, nor replaced by the harness’s model')
+  assert.equal(c.s.selectedModel, 'gw/m', 'not dropped on the project’s answers, nor replaced by the scope’s model')
   landed(); await c.settle()
   assert.equal(c.s.selectedModel, 'gw/m')
   // And the other way: a pick this scope truly cannot run is still dropped once ITS answers land.
   mem.set('varic.chat.pick.p3', 'gw/m')
   await c.go(3)
-  assert.equal(c.s.selectedModel, '')
+  assert.equal(c.s.selectedModel, 'own/m', 'dropped, and the project’s model opens it instead')
 })
 
 test('nothing connected: a kept model whose server is gone does not stay selected (the composer then says nothing is connected)', async () => {

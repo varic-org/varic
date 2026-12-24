@@ -31,8 +31,8 @@ class UserOut(Schema):
     #
     # `/me/` and not `/setup/status/` because the create modal has no project id: the checkbox
     # it draws decides something about a project that does not exist yet, and a per-project
-    # route cannot answer that. `web_harnesses.py` made `project_id` optional for exactly this
-    # reason, with the reason written down — otherwise the create form grows its own hardcoded
+    # route cannot answer that. `GET /models/` takes an optional `project_id` for the same
+    # reason — otherwise the create form grows its own hardcoded
     # copy, which is the second source of truth that keeps rotting elsewhere.
     #
     # DEFAULTED FALSE. Absence here means a deployment that predates this

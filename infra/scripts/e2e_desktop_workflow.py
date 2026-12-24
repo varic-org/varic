@@ -248,7 +248,7 @@ def stored_is_kept(api, pid, port):
         and FAKE['server'] not in json.dumps(ep),
         f'{s} {str(ep)[:300]}',
     )  # fmt: skip
-    s, models = api.call('GET', f'/harnesses/?project_id={pid}')
+    s, models = api.call('GET', f'/models/?project_id={pid}')
     ids = [m.get('id') for m in (models or {}).get('models') or []] if s == 200 else []
     base.check(
         "and its model is in this project's picker (the backend dials it; no job is handed it)",

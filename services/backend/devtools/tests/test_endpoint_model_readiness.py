@@ -53,7 +53,7 @@ class OnlyTestedModelsRun(TestCase):
         return ProjectCredential.objects.get(project=self.project).endpoint
 
     def _rows(self):
-        body = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}').json()
+        body = self.client.get(f'/api/devtools/models/?project_id={self.project.id}').json()
         return {m['id']: m['capabilities'] for m in body['models'] if m['runtime'] == 'endpoint'}
 
     def test_a_listed_model_that_was_not_tested_is_shown_but_not_pickable(self):
@@ -77,11 +77,11 @@ class OnlyTestedModelsRun(TestCase):
         # Not the project's server: nothing to say.
         self.assertEqual(vendor_route.untested(self.project, 'claude-haiku-5-5'), '')
 
-    def test_an_agent_on_the_default_server_runs_only_a_tested_model(self):
+    def test_an_agent_on_the_projects_server_runs_only_a_tested_model(self):
         from .. import agents, agents_inbox
 
-        self.project.harness = None
-        self.project.save(update_fields=['harness'])
+        self.project.model = ''
+        self.project.save(update_fields=['model'])
         self._save('qwen3:8b')
         data = {'name': 'Blank', 'provider': '', 'model': 'llama3:8b'}
         with self.assertRaisesRegex(ValueError, "hasn't passed Test server"):
@@ -191,11 +191,9 @@ class OnlyTestedModelsRun(TestCase):
         self.assertEqual(self._stored()['auth_token'], KEY)
         self.assertEqual(self._stored()['checks']['models']['qwen3:8b']['verdict'], 'ready')
 
-    def test_the_first_server_a_project_connects_sets_its_harness_on_the_model_that_passed(self):
-        from ..harness import autopick
-
-        self.project.harness = None
-        self.project.save(update_fields=['harness'])
+    def test_the_first_server_a_project_connects_sets_its_model_to_the_one_that_passed(self):
+        self.project.model = ''
+        self.project.save(update_fields=['model'])
         finished_run(self.user, self.project, base_url=SERVER, token=KEY, model='qwen3:8b',
                      fake=FakeServer(models=LISTED))  # fmt: skip
         resp = self.client.put(
@@ -205,12 +203,11 @@ class OnlyTestedModelsRun(TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.content)
         self.project.refresh_from_db()
-        self.assertEqual(self.project.harness.worker_model, 'endpoint/qwen3:8b')
-        self.assertEqual(resp[autopick.HEADER], 'qwen3%3A8b')
+        self.assertEqual(self.project.model, 'endpoint/qwen3:8b')
         # A second server save never replaces it.
         self._save('llama3:8b')
         self.project.refresh_from_db()
-        self.assertEqual(self.project.harness.worker_model, 'endpoint/qwen3:8b')
+        self.assertEqual(self.project.model, 'endpoint/qwen3:8b')
 
     def test_a_result_for_no_model_is_never_stored_or_read(self):
         stored = {

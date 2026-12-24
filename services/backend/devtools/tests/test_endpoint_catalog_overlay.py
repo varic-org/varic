@@ -4,7 +4,7 @@ name on every cloud surface that cannot dial it.
 THE DEFECT THIS CLOSES. #708 shipped "your server" on both planes and only the desktop
 half worked end to end. A cloud user could connect a box, the Models tab would say
 "Connected · 2 for chat", and the picker offered zero of them: the per-project overlay
-lived in `orchestrator/harness.py` and the Django `/harnesses/` route answered from the
+lived in the orchestrator and the Django model-list route answered from the
 checked-in catalog alone, with no project in scope at all. Storage with no reader.
 
 `test_endpoint_routes.py` is the twin of this file on the storage side — it covers the
@@ -65,7 +65,7 @@ class EndpointCatalogOverlayTest(TestCase):
 
     def _models(self, project=None):
         params = {} if project is None else {'project_id': project.id}
-        resp = self.client.get('/api/devtools/harnesses/', params)
+        resp = self.client.get('/api/devtools/models/', params)
         self.assertEqual(resp.status_code, 200, resp.content)
         return resp.json()['models']
 
@@ -76,7 +76,7 @@ class EndpointCatalogOverlayTest(TestCase):
         parsed, and does that precisely because a raise here takes down the picker's only
         data source (R127). But a blob that decrypts to well-formed JSON of the WRONG
         shape — a list, a string, a bare number — sails through that guard, and `.get` on
-        it is an AttributeError, i.e. a 500 on `/harnesses/`: every model gone, not one
+        it is an AttributeError, i.e. a 500 on `/models/`: every model gone, not one
         row. The setter cannot write one, so this is defence rather than a live path —
         which is the argument for one cheap line, not against it.
         """
@@ -169,7 +169,7 @@ class EndpointCatalogOverlayTest(TestCase):
         self.assertEqual({m['id'] for m in self._models_by_id(10_000_000)}, _STATIC_IDS)
 
     def _models_by_id(self, project_id):
-        resp = self.client.get('/api/devtools/harnesses/', {'project_id': project_id})
+        resp = self.client.get('/api/devtools/models/', {'project_id': project_id})
         self.assertEqual(resp.status_code, 200, resp.content)
         return resp.json()['models']
 
@@ -228,22 +228,22 @@ class RefusedByNameWhereThisPlaneCannotDialIt(TestCase):
 
         self.assertEqual(_resolve_agent_model(self.model, project=self.project), self.model)
 
-    def test_a_harness_slot_holds_it_in_any_role(self):
-        """The model EXISTS — this very route just listed it. Every role may hold it (tickets
-        run it on pi), never "Unknown model" (R577)."""
-        from ..api.harnesses import _validate_harness_models
+    def test_a_project_may_store_it_as_its_model(self):
+        """The model EXISTS — this very route just listed it. A project may choose it, never
+        "Unknown model" (R577)."""
+        from ..api.models_catalog import validate_model
 
-        _validate_harness_models(self.model, self.model, {'bughunter': self.model})
+        self.assertEqual(validate_model(self.model), self.model)
 
     def test_a_malformed_id_is_still_an_unknown_model(self):
         """Outside the namespace a vendor id typed in the picker is kept as typed (its wrong
         spelling fails when it runs); one that is not a single word is no model id at all."""
         from ninja.errors import HttpError
 
-        from ..api.harnesses import _validate_harness_models
+        from ..api.models_catalog import validate_model
 
         with self.assertRaises(HttpError) as caught:
-            _validate_harness_models('not a real model', 'claude-opus-5-5', {})
+            validate_model('not a real model')
         self.assertIn('Unknown model', str(caught.exception))
 
 

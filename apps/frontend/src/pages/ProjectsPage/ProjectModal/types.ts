@@ -10,7 +10,7 @@ interface ProjectModalProps {
   // the not-a-git-repo error leaking to the background page). `void`/ok closes.
   onSubmit: (
     name: string, githubRepo: string, anthropicKey?: string,
-    rulebookEnabled?: boolean, harnessId?: string,
+    rulebookEnabled?: boolean, model?: string,
     oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>,
     providerKeys?: Record<string, string>,
     // Sent beside `rulebook_enabled`: the project starts working out how to run itself.
@@ -21,7 +21,7 @@ interface ProjectModalProps {
     // its workspace (`aiScope`) — the same post-create write as the variables and vendor keys.
     myModel?: EndpointIn,
     // Whose the AI connected here is (R616): the workspace's — its keys, server and, with none
-    // chosen yet, its default AI are written there — or this project's alone. 'project' when
+    // chosen yet, its model are written there — or this project's alone. 'project' when
     // the draft holds no AI, so nothing changes hands.
     aiScope?: AiScope,
     // With 'workspace': the workspace the wizard NAMED ("for the Acme team") — the same read,

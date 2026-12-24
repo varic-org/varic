@@ -11,7 +11,7 @@ import { agentsLocalService, onBox } from '../../../services/agentsLocalService'
 import type { LocalAgent } from '../../../services/agentsLocalTypes'
 import { PROVIDERS } from '../../../providers/registry'
 import { DecisionModelCard } from './DecisionModelCard'
-import { harnessProviders } from '../Harness/harnessDefs'
+import { gatewayPick } from '../../../components/ModelPicker/gateway'
 
 interface AIProvidersProps {
   projectId: number
@@ -23,21 +23,19 @@ export default function AIProviders({ projectId, open }: AIProvidersProps) {
   const local = !onBox()
   const target = useSavedTarget({ projectId })
   const [agents, setAgents] = useState<LocalAgent[]>([])
-  // What spends each provider besides agents: the project's harness and AI Chat's default.
-  const [spenders, setSpenders] = useState<{ harness: string; harnessUses: string[]; chat: string } | null>(null)
+  // What spends each provider besides agents: the project's model and what AI Chat sends on.
+  const [spenders, setSpenders] = useState<{ model: string; chat: string } | null>(null)
   useEffect(() => {
-    Promise.all([devtoolsService.getProject(projectId), devtoolsService.listHarnesses(projectId)]).then(([p, list]) => {
-      const id = p.harness_id ?? ({ low: 'fast', medium: 'balanced', high: 'quality' } as Record<string, string>)[p.intelligence_level]
-      const h = list.harnesses.find(x => x.id === id)
-      const chat = list.models.find(m => m.id === list.chat_default_model)?.provider ?? ''
-      setSpenders({ harness: h ? `${h.name} harness` : '', harnessUses: h ? harnessProviders(list.models, h) : [], chat })
+    devtoolsService.listModels(projectId).then(list => {
+      const providerOf = (id: string) => list.models.find(m => m.id === id)?.provider ?? gatewayPick({ model: id })?.provider ?? ''
+      setSpenders({ model: providerOf(list.model), chat: providerOf(list.chat_default_model) })
     }).catch(() => setSpenders(null))
     if (local) agentsLocalService.listAgents().then(rows => setAgents(rows.filter(a => a.project_id === projectId))).catch(() => {})
   }, [local, projectId])
 
   const usedBy = useCallback((key: string) => {
     const n = agents.filter(a => a.provider === key).length
-    return [spenders?.harnessUses.includes(key) && spenders.harness, n && `${n} agent${n === 1 ? '' : 's'}`,
+    return [spenders?.model === key && 'Project model', n && `${n} agent${n === 1 ? '' : 's'}`,
       spenders?.chat === key && 'AI Chat'].filter(Boolean).join(' · ')
   }, [agents, spenders])
   const none = target?.ready && !target.error && !PROVIDERS.some(p => isHeld(target.held(p.id)))

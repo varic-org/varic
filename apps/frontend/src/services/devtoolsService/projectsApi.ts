@@ -1,21 +1,20 @@
 import api from '../axios'
 import type { ModelAccessOptions } from './credentialTypes'
 import type { VaricOnGitHub } from './githubIdentityTypes'
-import type { Harness, HarnessInput } from './harnessTypes'
-import type { AppEnvStatus, CredentialStatus, HarnessList, Project, RulebookOut, SiteOrigin } from './projectTypes'
+import type { ModelList } from './modelTypes'
+import type { AppEnvStatus, CredentialStatus, Project, RulebookOut, SiteOrigin } from './projectTypes'
 
 const credentialStatus = (r: { data: unknown }) => r.data as CredentialStatus
 
 export const projectsApi = {
   listProjects: (): Promise<Project[]> =>
     api.get('/api/devtools/projects/').then(r => r.data as Project[]),
-  createProject: (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, harnessId?: string, setupEnabled?: boolean, modelAccess?: string): Promise<Project> => {
+  createProject: (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, model?: string, setupEnabled?: boolean, modelAccess?: string): Promise<Project> => {
     // A repository is host + full name, picked from the workspace's code host connection.
     const body: any = { name, github_repo: githubRepo, ...(githubRepo ? { repo_host: 'github' } : {}) }
     // The project's own Anthropic connection (R291).
     if (anthropicKey) body.anthropic_key = anthropicKey
-    // The chosen harness IS the vendor choice; '' means infer, as before.
-    if (harnessId) body.harness_id = harnessId
+    if (model) body.model = model
     // Non-Anthropic provider API keys ({openai: 'sk-…'}). Anthropic is NOT one of these:
     // it is an identity and has its own field above — one credential, one place.
     if (providerKeys && Object.keys(providerKeys).length > 0) body.provider_keys = providerKeys
@@ -65,27 +64,15 @@ export const projectsApi = {
     api.patch(`/api/devtools/projects/${projectId}/rulebook/`, { text }).then(r => r.data as RulebookOut),
   getProject: (id: number): Promise<Project> =>
     api.get(`/api/devtools/projects/${id}/`).then(r => r.data as Project),
-  updateIntelligenceLevel: (id: number, level: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${id}/`, { intelligence_level: level }).then(r => r.data as Project),
-  // project_id: used to append the models this project's own connected server serves. NULL is legal and means "before any project exists" —
-  // the Create Project form needs the built-ins and there is no server whose rows
-  // the overlay would be.
-  // workspace_id, with no project: the rows the WORKSPACE's own server serves (its AI Chat).
-  listHarnesses: (projectId: number | null, workspaceId: number | null = null): Promise<HarnessList> =>
-    api.get('/api/devtools/harnesses/', {
-      // No projectId at CREATE time — the built-ins offered are the same whichever
-      // project asks, and the alternative is a hardcoded copy of the list here.
+  // project_id: its own connected server's rows are appended. Neither id: the catalog before any
+  // project exists (the Create Project form). workspace_id, with no project: the workspace's rows.
+  listModels: (projectId: number | null, workspaceId: number | null = null): Promise<ModelList> =>
+    api.get('/api/devtools/models/', {
       params: projectId != null ? { project_id: projectId } : workspaceId != null ? { workspace_id: workspaceId } : {},
-    }).then(r => r.data as HarnessList),
-  createHarness: (projectId: number | null, data: HarnessInput): Promise<Harness> =>
-    api.post('/api/devtools/harnesses/', data, { params: projectId == null ? {} : { project_id: projectId } }).then(r => r.data as Harness),
-  updateHarness: (projectId: number | null, id: string, data: HarnessInput): Promise<Harness> =>
-    api.put(`/api/devtools/harnesses/${id}/`, data, { params: projectId == null ? {} : { project_id: projectId } }).then(r => r.data as Harness),
-  // 400 = builtin, 409 = still assigned to a project — surface `detail` to the user.
-  deleteHarness: (projectId: number | null, id: string): Promise<void> =>
-    api.delete(`/api/devtools/harnesses/${id}/`, { params: projectId == null ? {} : { project_id: projectId } }).then(() => undefined),
-  updateProjectHarness: (projectId: number, harnessId: string): Promise<Project> =>
-    api.patch(`/api/devtools/projects/${projectId}/`, { harness_id: harnessId }).then(r => r.data as Project),
+    }).then(r => r.data as ModelList),
+  // 400 {detail: 'Unknown model: X'} on an id the catalog does not know.
+  updateProjectModel: (projectId: number, model: string): Promise<Project> =>
+    api.patch(`/api/devtools/projects/${projectId}/`, { model }).then(r => r.data as Project),
   varicInstallPage: (id: number): Promise<string> =>
     api.get(`/api/devtools/projects/${id}/varic-on-github/install/`).then(r => r.data.url as string),
   checkVaricOnGitHub: (id: number): Promise<VaricOnGitHub> =>

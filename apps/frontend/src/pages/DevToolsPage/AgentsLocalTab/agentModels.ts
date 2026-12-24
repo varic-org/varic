@@ -1,7 +1,7 @@
 // What THE model picker (`components/ModelPicker`) is fed for an agent: AI Chat's list for the same
-// scope -- the same catalog (`listHarnesses`), the same held providers (`heldProviders`) and the same "whose key pays" groups. The agent adds its own rules on top: in the
+// scope -- the same catalog (`listModels`), the same held providers (`heldProviders`) and the same "whose key pays" groups. The agent adds its own rules on top: in the
 // cloud a sign-in does not count, a model on its own server runs only once it passed Test server
-// (the catalog marks it), nothing is preselected (but a blank new agent starts on the first ready model, `prefill`), and there is no "provider default" row: every
+// (the catalog marks it), nothing is preselected (but a blank new agent starts on the scope's model, else the first ready one, `prefill`), and there is no "provider default" row: every
 // choice names a model (R740). Picking a model picks its provider; a typed
 // id carries the provider the person named. The agent form, the template sheet, the composer and
 // "Try another model" all render `<ModelPicker {...useAgentModelPicker(…)} />`.
@@ -22,8 +22,8 @@ import { fresh, peek } from './agentsCache'
 import { scopeKey } from './agentScope'
 
 export interface AgentPick { provider: string; model: string; effort: string }
-type Listed = { all: CatalogModel[]; connected: string[] | null | undefined; sources: Record<string, SourceLabel> }
-const LOADING: Listed = { all: [], connected: null, sources: {} }
+type Listed = { all: CatalogModel[]; model: string; connected: string[] | null | undefined; sources: Record<string, SourceLabel> }
+const LOADING: Listed = { all: [], model: '', connected: null, sources: {} }
 
 interface AgentModelsArgs {
   scope: AgentScope
@@ -41,8 +41,8 @@ interface AgentModelsArgs {
   connect?: ProviderConnect
   /** False while the picker is not drawn: nothing is fetched. */
   enabled?: boolean
-  /** With no model yet, pick the first connected model whose provider this says is ready (a blank
-   *  new agent starts on a named model, R740). */
+  /** With no model yet, pick the scope's model, else the first connected model, whose provider
+   *  this says is ready (a blank new agent starts on a named model, R740). */
   prefill?: (provider: string) => boolean
   /** Told instead of `onChange` when the model was picked by `prefill`, not by a person. */
   onPrefill?: (pick: AgentPick) => void
@@ -57,10 +57,10 @@ export const withThinking = (m: CatalogModel): CatalogModel => m.capabilities.in
 /** AI Chat's model list for a scope, with an agent's rule on sign-ins (`signIns`). */
 export async function agentChoices(projectId: number | null, workspaceId: number | null, signIns: boolean): Promise<Listed> {
   const [list, held] = await Promise.all([
-    devtoolsService.listHarnesses(projectId, workspaceId),
+    devtoolsService.listModels(projectId, workspaceId),
     heldProviders(projectId, workspaceId, signIns).catch(() => undefined),
   ])
-  return { all: toCatalogModels(list.models ?? []).map(withThinking), connected: held,
+  return { all: toCatalogModels(list.models).map(withThinking), model: list.model, connected: held,
     sources: sourceLabels(list.key_sources ?? {}, { hosted: onBox(), held }) }
 }
 
@@ -92,10 +92,12 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
   useEffect(() => {
     if (enabled && pi && !value.model && first && !disabled) onChange({ ...value, model: own(first) })
   }, [pi, value.model, first?.id, disabled, enabled])
-  // Its provider's first, when one is already set (the only login here).
+  // The scope's model, else the first ready one; its provider's, when one is already set (the
+  // only login here).
+  const fits = (m: CatalogModel) => (value.provider ? m.provider === value.provider : !!list.connected?.includes(m.provider))
+    && !!prefill?.(m.provider) && !m.capabilities.includes(UNTESTED)
   const ready = prefill && !value.model
-    ? all.find(m => (value.provider ? m.provider === value.provider : !!list.connected?.includes(m.provider))
-      && prefill(m.provider) && !m.capabilities.includes(UNTESTED)) : undefined
+    ? [...all.filter(m => m.id === list.model), ...all].find(fits) : undefined
   useEffect(() => {
     if (enabled && ready && !disabled) onPrefill({ provider: ready.provider, model: own(ready), effort: '' })
   }, [ready?.id, disabled, enabled])

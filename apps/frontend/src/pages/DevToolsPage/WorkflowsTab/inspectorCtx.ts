@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react'
 import type { CodeHostRepo } from '../../../services/codeHostTypes'
 import type { Connection as Conn } from '../../../services/connectionService'
-import type { HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
 import type { Skill } from '../../../services/skillService'
 import type { ToolRow } from '../../../services/workflowService'
 import type { ProviderConnect } from '../../../components/ConnectProvider'
@@ -34,7 +34,7 @@ interface InspectorCtx extends InspectorForm {
   feeders: string[]
   tools: ToolRow[]
   refs: RefOpt[]
-  models: HarnessModel[]
+  models: ModelEntry[]
   connectedProviders: string[] | undefined
   projectId: number
   connect?: ProviderConnect

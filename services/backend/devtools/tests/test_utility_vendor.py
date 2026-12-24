@@ -1,9 +1,8 @@
 """The calls Varic makes for itself run on the AI the project selected (R5xx, slice 4).
 
-A summary and an extraction follow the selection where it is made — the
-conversation's model — and the project default (its harness writer's vendor) where nothing
-is selected: OpenAI on an OpenAI project, the user's own server on a My model project, Claude
-only on a Claude project, and an honest refusal naming "an AI provider" when nothing is
+A summary and an extraction follow the selection where it is made — the conversation's
+model — and the project's model where nothing is selected: OpenAI on an OpenAI project, the
+user's own server on a My model project, Claude only on a Claude project, and an honest refusal naming "an AI provider" when nothing is
 chosen, whatever key sits in this process's environment.
 
 Run: infra/scripts/backend_tests.sh devtools.tests.test_utility_vendor
@@ -22,9 +21,9 @@ from llm_core.providers.base import CompletionResult
 
 from .. import api  # noqa: F401  (the family head first: siblings import through it)
 from ..api import core_chat
-from ..factories import builtin_harness, give_anthropic, mkproject
+from ..factories import give_anthropic, mkproject, vendor_model
 from ..harness import utility_call
-from ..models import DevToolsConversation, DevToolsHarness, DevToolsMessage, ProjectCredential
+from ..models import DevToolsConversation, DevToolsMessage, ProjectCredential
 from ..utility_llm import NO_AI, UNKNOWN_MODEL
 
 _LIT = {
@@ -58,8 +57,8 @@ class _Base(TestCase):
         )
         return CompletionResult(_TICKET, model, 10, 5)
 
-    def project(self, harness, *, openai='', anthropic=''):
-        project = mkproject(owner=self.user, name='P', github_repo='o/r', harness=harness)
+    def project(self, model, *, openai='', anthropic=''):
+        project = mkproject(owner=self.user, name='P', github_repo='o/r', model=model)
         if openai:
             cred, _ = ProjectCredential.objects.get_or_create(project=project)
             cred.extra_provider_keys = {'openai': openai}
@@ -89,7 +88,7 @@ class AnOpenAIProject(_Base):
 
     def setUp(self):
         super().setUp()
-        self.p = self.project(builtin_harness('codex'), openai='sk-project-openai')
+        self.p = self.project(vendor_model('openai'), openai='sk-project-openai')
 
     def test_extraction_runs_on_openai_at_its_mid_tier(self):
         res = self.extract(self.p, self.chat(self.p))
@@ -103,11 +102,11 @@ class AnOpenAIProject(_Base):
 
 
 class TheSelectionWins(_Base):
-    """Two keys held, a Claude harness: the conversation's model decides, not the key list."""
+    """Two keys held, a Claude model: the conversation's model decides, not the key list."""
 
     def setUp(self):
         super().setUp()
-        self.p = self.project(builtin_harness('claude'), openai='sk-oai', anthropic='sk-ant-own')
+        self.p = self.project(vendor_model('anthropic'), openai='sk-oai', anthropic='sk-ant-own')
 
     def test_a_gpt_chat_summarises_on_gpt_with_a_claude_key_beside_it(self):
         core_chat._summarise(self.p, 'sum', 'the chat', model='gpt-6.1-terra')
@@ -131,10 +130,7 @@ class OnItsOwnServer(_Base):
 
     def setUp(self):
         super().setUp()
-        harness = DevToolsHarness.objects.create(
-            id='mine', name='My model', owner=self.user, worker_model=OWN, review_model=OWN
-        )
-        self.p = self.project(harness)
+        self.p = self.project(OWN)
         self.serve('ready')
         # The cloud guard resolves the hostname (SSRF); a documentation name resolves nowhere.
         dns = patch(
@@ -172,7 +168,7 @@ class NothingSelected(_Base):
 
     def setUp(self):
         super().setUp()
-        self.p = self.project(None)
+        self.p = self.project('')
 
     def test_every_utility_refuses_honestly_and_spends_nothing(self):
         conv = self.chat(self.p)

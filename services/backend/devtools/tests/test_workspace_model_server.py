@@ -42,7 +42,7 @@ class WorkspaceModelServerTests(TestCase):
         self.assertEqual(chat_vendor_rounds.vendor_window(None, model, workspace=self.ws), 32768)
 
     def _picker(self, client, **params):
-        resp = client.get('/api/devtools/harnesses/', params)
+        resp = client.get('/api/devtools/models/', params)
         self.assertEqual(resp.status_code, 200, resp.content)
         return [m['id'] for m in resp.json()['models'] if m['provider'] == ENDPOINT_PROVIDER]
 

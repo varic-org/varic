@@ -12,12 +12,10 @@ export interface ProjectFormGate {
   repoReady: boolean
   /** The KEY=VALUE app-env paste failed to parse. */
   envInvalid: boolean
-  /** A create with no AI chosen: every run would be refused as "no model selected". */
-  harnessMissing: boolean
+  /** A create with no model chosen: every run would be refused as "no model selected". */
+  modelMissing: boolean
   /** "My model" chosen and its server not yet answered a Test. */
   serverUnready: boolean
-  /** A gateway chosen and no model picked on it. */
-  modelMissing?: boolean
 }
 
 /** Create-mode steps. A Cloud project picks its repository on a step of its own. */
@@ -37,5 +35,5 @@ export function canLeaveRepoStep(g: ProjectFormGate): boolean {
 
 /** Can Create fire? Every earlier gate, plus the fields the last step draws. */
 export function canSubmit(g: ProjectFormGate): boolean {
-  return canLeaveRepoStep(g) && !g.envInvalid && !g.harnessMissing && !g.serverUnready && !g.modelMissing
+  return canLeaveRepoStep(g) && !g.envInvalid && !g.modelMissing && !g.serverUnready
 }

@@ -26,8 +26,7 @@ from llm_core.providers.vendor_tools import RoundResult
 # `api` FIRST and in this one statement: api.py imports the split modules at its
 # bottom, so importing a sibling ahead of the family head is a circular import.
 from .. import api, chat_vendor_rounds, provider_gate  # noqa: F401
-from ..factories import mkproject
-from ..model_catalog_gen import model_for_tier
+from ..factories import mkproject, vendor_model
 from ..models import DevToolsConversation, DevToolsMessage, ProjectCredential
 
 
@@ -51,7 +50,9 @@ def _final_result(text='The answer is 42.', tokens=(200, 20)):
 class _Base(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('vendor-chat-u', 'v@t.com', 'pw')
-        self.project = mkproject(name='P', owner=self.user, github_repo='o/r')
+        self.project = mkproject(
+            name='P', owner=self.user, github_repo='o/r', model=vendor_model('openai')
+        )
         self.project.provider_pin = 'openai'
         self.project.save(update_fields=['provider_pin'])
         self.client = Client()
@@ -118,19 +119,18 @@ class LitVendorTurnTests(_Base):
         self.assertTrue(done.get('done'))
         self.assertEqual(done['tokens_input'], 300)
         self.assertEqual(done['tokens_output'], 30)
-        # The send named no model: the project default, its cheap tier.
-        self.assertEqual(done['model_used'], model_for_tier('cheap', 'openai'))
+        # The send named no model: the project's model.
+        self.assertEqual(done['model_used'], vendor_model('openai'))
 
         # The assistant row records the answer, on the vendor model.
         msg = DevToolsMessage.objects.get(role=DevToolsMessage.Role.ASSISTANT)
         self.assertEqual(msg.content, 'The answer is 42.')
-        self.assertEqual(msg.model_used, model_for_tier('cheap', 'openai'))
+        self.assertEqual(msg.model_used, vendor_model('openai'))
 
-        # The round ran on the pin's provider with the project's own key, the
-        # default (Claude) model swapped for the pin's mid tier.
+        # The round ran on the project's model and provider, with its own key.
         provider, model, key = round_.call_args_list[0].args[:3]
         self.assertEqual(provider, 'openai')
-        self.assertEqual(model, model_for_tier('cheap', 'openai'))
+        self.assertEqual(model, vendor_model('openai'))
         self.assertEqual(key, 'sk-oai-test')
 
         # Round 2 saw the tool result appended in the canonical shape.

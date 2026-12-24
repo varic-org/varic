@@ -32,7 +32,7 @@ export function credRejection(kind: ConnKind, value: string, isCloudFlow: boolea
 /** THE credential this row hands Create in the request body, or '' when it hands none.
  *
  *  Keyed on the VALUE, never on the status alone. The wizard asked two different questions:
- *  `willDeliver` — which drew the "added but not set up" warning and the harness picker's
+ *  `willDeliver` — which drew the "added but not set up" warning and the AI picker's
  *  connected vendors — accepted a STATUS, while the submit payload accepted only `token` or
  *  a `paste` passing its own regex. So a row could read as set up on screen and put nothing
  *  in the request. The project was then created with no credential and no warning, and the

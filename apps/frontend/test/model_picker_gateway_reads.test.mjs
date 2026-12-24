@@ -175,7 +175,7 @@ test('the surface’s roster not answered yet: a neutral closed button and a row
 
   // The same for a workflow step's roster; a roster that ANSWERED without the gateway says so.
   assert.equal(rosters.rosterUnserved(rosters.workflowAgentRuntimes(undefined)), true)
-  assert.equal(rosters.rosterUnserved(rosters.HARNESS_RUNTIMES), false)
+  assert.equal(rosters.rosterUnserved(rosters.MODEL_RUNTIMES), false)
   const answered = picker({ runnableRuntimes: rosters.chatRuntimes(['claude', 'codex', 'pi', 'endpoint']) })
   await answered.settle()
   assert.equal(trigger(answered.tree).props['aria-label'], `Model: glm-5.3 · via ${NAME}, ${NAME} not available here`)
@@ -184,20 +184,6 @@ test('the surface’s roster not answered yet: a neutral closed button and a row
   const served = picker({ runnableRuntimes: rosters.chatRuntimes(['claude', GW.id]) })
   await open(served)
   assert.equal(all(mount(GatewayPane, paneOf(served.tree).props).tree, 'Input').length, 1)
-})
-
-test('"Project default" on a gateway’s model names it as the closed picker does, with the gateway’s dot', async () => {
-  const inherit = { value: '', label: 'Project default', resolvedModelId: `${GW.id}/openai/gpt-4o-mini` }
-  const h = picker({ value: { model: '' }, inherit })
-  await h.settle()
-  const t = trigger(h.tree)
-  assert.equal(t.props['aria-label'], `Model: gpt-4o-mini · via ${NAME}, project default`)
-  assert.match(text(t), new RegExp(`gpt-4o-mini · via ${NAME}\\(Project default\\)`))
-  assert.ok(all(t, 'ProviderDot').some(d => d.props.color === GW.dot))
-  await open(h)
-  const row = all(h.tree, 'ModelRow').find(r => r.props.id.endsWith('-row-inherit'))
-  assert.match(text(row), new RegExp(`Project default✓gpt-4o-mini · via ${NAME}`))
-  assert.doesNotMatch(text(row), new RegExp(`${GW.id}/`))
 })
 
 test('a connect made from the gateway’s pane comes back to that pane, its model field focused', async () => {

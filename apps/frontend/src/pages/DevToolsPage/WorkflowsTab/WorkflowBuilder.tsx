@@ -15,7 +15,7 @@ import type { Skill } from '../../../services/skillService'
 import { connectionService } from '../../../services/connectionService'
 import type { Connection as Conn } from '../../../services/connectionService'
 import { devtoolsService } from '../../../services'
-import type { HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
 import { connectedProvidersFrom } from '../../../components/ModelPicker'
 import { useConnectProvider } from '../../../components/ConnectProvider'
 import type { StageNodeT } from './workflowCanvas'
@@ -52,7 +52,7 @@ function WorkflowBuilder({ projectId, isLocal, def, initialView, initialRunId, o
   const [loadedSkills, setSkills] = useState<Skill[] | null>(null)
   const skills = loadedSkills ?? NO_SKILLS
   const [skillsModal, setSkillsModal] = useState(false)
-  const [models, setModels] = useState<HarnessModel[]>([])
+  const [models, setModels] = useState<ModelEntry[]>([])
   const [agentRuntimes, setAgentRuntimes] = useState<string[] | undefined>(undefined)
   const [connectedProviders, setConnectedProviders] = useState<string[] | undefined>(undefined)
   const defIdRef = useRef<number | undefined>(def?.id)
@@ -115,14 +115,13 @@ function WorkflowBuilder({ projectId, isLocal, def, initialView, initialRunId, o
   const projectRepo = useProjectRepo(projectId)
   const loadSkills = useCallback(() => { skillService.list({ project_id: projectId }).then(setSkills).catch(() => setSkills(null)) }, [projectId])
   useEffect(() => { loadSkills() }, [loadSkills])
-  // The shared model catalog + which providers this project is connected to — the
-  // same two calls HarnessSection makes, so "what can this project run" cannot
-  // drift between the harness editor and the workflow builder. A failed load
+  // The shared model catalog + which providers this project is connected to, so "what can
+  // this project run" reads the same here as in every other picker. A failed load
   // leaves models [] (picker shows the stored id) and connectedProviders
   // undefined (don't filter) — never a blank or a wrongly-disabled control.
   useEffect(() => {
     let active = true
-    devtoolsService.listHarnesses(projectId)
+    devtoolsService.listModels(projectId)
       .then(d => { if (active) { setModels(d.models); setAgentRuntimes(d.agent_runtimes) } }).catch(() => {})
     devtoolsService.getCredentialStatus(projectId)
       .then(s => { if (active) setConnectedProviders(connectedProvidersFrom(s)) }).catch(() => {})

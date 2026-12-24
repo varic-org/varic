@@ -1,5 +1,5 @@
 """Setup on a model the project reaches through OpenRouter: it runs on the very model the
-harness's writer names (a gateway has no tier ladder, like the user's own server), on the
+project chose (a gateway has no tier ladder, like the user's own server), on the
 project's OpenRouter key. This computer is handed that key and no other; a box behind Varic's
 proxy a job token for OpenRouter and the relay's address, never the key; with the proxy off,
 the key. With no key it waits, naming OpenRouter.
@@ -16,7 +16,7 @@ from .. import host_work as hw
 from .. import local_box, setup_models
 from ..api import host_work as host_work_api
 from ..factories import _PRIMARY_KEY, attach_box, mkproject
-from ..models import DevToolsHarness, HostWork, Project, ProjectCredential
+from ..models import HostWork, Project, ProjectCredential
 from . import test_vendor_matrix_setup as matrix
 
 GATEWAY = 'openrouter/anthropic/claude-sonnet-4.5'
@@ -26,12 +26,9 @@ OTHER = 'AIza-another-vendors-key-0123'
 
 class _OnOpenRouter(matrix._Setup):
     def project(self, *, key=KEY, **fields) -> Project:
-        project = mkproject(owner=self.user, name='zz', github_repo='zz/zz', **fields)
-        project.harness = DevToolsHarness.objects.create(
-            id=f'zz-gateway-{project.pk}', name='Gateway', owner=self.user, worker_model=GATEWAY,
-            review_model=GATEWAY, agent_models={},
-        )  # fmt: skip
-        project.save(update_fields=['harness'])
+        project = mkproject(
+            owner=self.user, name='zz', github_repo='zz/zz', model=GATEWAY, **fields
+        )
         cred = ProjectCredential(project=project)
         cred.extra_provider_keys = {'google': OTHER, **({'openrouter': key} if key else {})}
         cred.save()
@@ -39,7 +36,7 @@ class _OnOpenRouter(matrix._Setup):
 
 
 @tag('desktop')
-class SetupRunsOnTheModelTheWriterNames(_OnOpenRouter):
+class SetupRunsOnTheChosenModel(_OnOpenRouter):
     def test_it_is_that_model_with_no_stronger_step_and_is_not_refused(self):
         project = self.project()
         self.assertEqual(setup_models.refusal(project), '')

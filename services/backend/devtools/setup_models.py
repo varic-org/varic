@@ -1,10 +1,9 @@
 """Which model sets up THIS project: the provider that writes its code, never a fixed vendor.
 
-A project says which AI builds it (its harness). Setup is part of building it, so it runs on
-the provider of the harness's WRITER -- `worker_model` -- and takes that provider's models
+A project says which model builds it (`ai_model.of`). Setup is part of building it, so it runs
+on that model's provider and takes that provider's models
 from the one shared rule (`llm_core.catalog.ladder`): its middle tier, and that model to the
-end -- setup never steps up (R732). A model picked for setup in How to run is run exactly. A crew that mixes vendors (Claude writes, ChatGPT
-reviews) sets up on the one that writes. A project on its own endpoint, or on a gateway's
+end -- setup never steps up (R732). A model picked for setup in How to run is run exactly. A project on its own endpoint, or on a gateway's
 model, sets up on the model it named.
 
 It never falls back to another vendor: a project that chose ChatGPT and has no OpenAI key
@@ -24,9 +23,9 @@ VENDOR = {p['id']: p['long_label'] for p in providers.REGISTRY}
 
 
 def _writer(project) -> str:
-    from . import api
+    from . import ai_model
 
-    return str((api._harness_config(project) or {}).get('worker_model') or '')
+    return ai_model.of(project)
 
 
 def picked(project) -> str:
@@ -51,7 +50,7 @@ def refusal(project) -> str:
     """Why setup cannot run for this project at all, '' when it can be tried: no model is
     selected, or the one picked for setup is gone. A missing key or an untested server model
     is not this: setup waits for one (`host_work_gate.credential_missing`)."""
-    from .api.core_harness import NO_MODEL
+    from .ai_model import NO_MODEL
 
     if provider_of(project):
         return ''
@@ -102,9 +101,8 @@ def models_for(project) -> dict:
 
 
 def default(project) -> dict:
-    """`{provider, model}` from the project's AI: the writer's provider's middle tier. A
-    provider with no tier ladder (a server the user runs, a gateway) sets up on the very model
-    the writer names. Stored as the pick when the first run starts (`setup_pick.fix_default`)."""
+    """`{provider, model}` from the project's model: its provider's middle tier. A provider
+    with no tier ladder (a server the user runs, a gateway) sets up on that very model. Stored as the pick when the first run starts (`setup_pick.fix_default`)."""
     provider = _catalog.provider_for(_writer(project)) or ''
     model = ladder.ladder('setup', [provider])[0]
     return {'provider': provider, 'model': model or (_writer(project) if provider else '')}

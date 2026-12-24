@@ -48,9 +48,9 @@ class CredentialStatusOut(Schema):
     # The project's own server, as a credential: stored, and every model its AI names there
     # passed Test server. No deployment key ever stands in for a project's own (R577).
     endpoint_ready: bool = False
-    # The providers the project's resolved AI runs on (the credential gate's own set; `endpoint` is
-    # its own server). Empty: no AI selected. The room bar draws one chip per entry.
-    harness_providers: list[str] = []
+    # The provider the project's model bills to (the credential gate's own set; `endpoint` is
+    # its own server). Empty: no model chosen.
+    model_providers: list[str] = []
     # What the last run on this computer said about that token: when it worked, or the
     # sentence it was refused with. Its own two fields, so a check of an API key saved
     # beside it says nothing about the token. Both empty until a run has used it.

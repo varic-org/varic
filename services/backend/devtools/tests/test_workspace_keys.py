@@ -130,27 +130,33 @@ class WorkspaceKeysRouteTest(TestCase):
 
 
 @tag('desktop')
-class VendorInferenceTest(_Keys):
-    """M2: an unpinned project infers its vendor from its OWN keys while it spends its own and
-    holds any -- a workspace key added later never flips an OpenAI-only project to Claude."""
+class HeldVendorsTest(_Keys):
+    """M2: every key that acts for a project is held there, and a key added later never moves
+    the provider its chosen model runs on."""
 
     def _vendor(self):
-        from ..harness import resolve
+        from ..credresolve import held_providers
 
         self.project.refresh_from_db()
-        return resolve.connected_providers_for(self.project)
+        return sorted(held_providers(self.project))
 
-    def test_an_openai_only_project_stays_openai_when_the_workspace_adds_anthropic(self):
+    def test_an_openai_project_stays_openai_when_the_workspace_adds_anthropic(self):
+        from .. import ai_model
+        from ..factories import vendor_model
+
+        self.project.model = vendor_model('openai')
+        self.project.save(update_fields=['model'])
         self._project_keys(self.project, openai='sk-oai-own')
-        self.assertEqual(self._vendor(), ['openai'])
+        self.assertEqual(ai_model.providers(self.project), {'openai'})
         self._workspace_keys(anthropic='sk-ant-ws')
-        self.assertEqual(self._vendor(), ['openai'])
+        self.project.refresh_from_db()
+        self.assertEqual(ai_model.providers(self.project), {'openai'})
 
-    def test_a_project_holding_no_key_infers_from_the_workspaces(self):
+    def test_a_project_holding_no_key_holds_the_workspaces(self):
         self._workspace_keys(anthropic='sk-ant-ws', openai='sk-oai-ws')
         self.assertEqual(self._vendor(), ['anthropic', 'openai'])
 
-    def test_a_project_on_workspace_ai_infers_from_the_workspaces(self):
+    def test_a_project_on_workspace_ai_holds_the_workspaces(self):
         self._project_keys(self.project, openai='sk-oai-own')
         self._workspace_keys(anthropic='sk-ant-ws')
         self.project.ai_source = 'workspace'

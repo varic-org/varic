@@ -14,7 +14,7 @@ from django.test import SimpleTestCase, tag
 
 from agents_core.templates import TEMPLATES, SlackChannel, materialize
 from devtools import agents, agents_memory, agents_templates, agents_triggers
-from devtools.factories import builtin_harness, mkproject
+from devtools.factories import mkproject, vendor_model
 from devtools.models import Agent, AgentTrigger
 from devtools.tests.test_cloud_agents import AgentCase
 from devtools.utility_llm import NO_AI, TIER_PREFIX
@@ -49,7 +49,7 @@ class ContractTests(SimpleTestCase):
                             {'name', 'description'}, agents_memory._front(text).keys()
                         )
 
-    def test_no_template_names_a_vendor_its_model_is_the_project_default_or_a_tier(self):
+    def test_no_template_names_a_vendor_its_model_is_the_project_model_or_a_tier(self):
         for t in TEMPLATES.values():
             with self.subTest(template=t.key):
                 self.assertNotIn('provider', t.agent)
@@ -61,8 +61,8 @@ class ContractTests(SimpleTestCase):
 class TemplateApiTests(AgentCase):
     def setUp(self):
         super().setUp()
-        self.project.harness = builtin_harness('codex')
-        self.project.save(update_fields=['harness'])
+        self.project.model = vendor_model('openai')
+        self.project.save(update_fields=['model'])
         cred = self.project.credential
         cred.extra_provider_keys = {**cred.extra_provider_keys, 'openai': 'sk-project-openai'}
         cred.save()
@@ -70,8 +70,8 @@ class TemplateApiTests(AgentCase):
     def workspace_ai(self):
         """With no project an agent runs on the workspace's chosen AI (`agents_login.pick`)."""
         ws = self.project.workspace
-        ws.harness = builtin_harness('codex')
-        ws.save(update_fields=['harness'])
+        ws.model = vendor_model('openai')
+        ws.save(update_fields=['model'])
 
     def get_catalog(self, **kw):
         r = self.client.get(
@@ -108,7 +108,7 @@ class TemplateApiTests(AgentCase):
         with SLACK, GITHUB:
             self.assertEqual(set(map(tuple, self.missing().values())), {('provider',)})
 
-    def test_a_login_the_project_default_does_not_run_on_is_no_provider(self):
+    def test_a_login_the_project_model_does_not_run_on_is_no_provider(self):
         cred = self.project.credential
         cred.extra_provider_keys = {'openrouter': 'sk-or-test'}
         cred.save()
@@ -118,8 +118,8 @@ class TemplateApiTests(AgentCase):
         self.assertEqual((r.status_code, r.json()['missing']), (409, ['provider']))
 
     def test_no_ai_chosen_refuses_with_the_one_no_ai_sentence(self):
-        self.project.harness = None
-        self.project.save(update_fields=['harness'])
+        self.project.model = ''
+        self.project.save(update_fields=['model'])
         with SLACK, GITHUB:
             self.assertEqual(set(map(tuple, self.missing().values())), {('provider',)})
             r = self.make('slack-helper', {'channel': CHANNEL})

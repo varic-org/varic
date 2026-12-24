@@ -77,13 +77,6 @@ from .feedback import (
     FeedbackOut,
     FeedbackPatch,
 )
-from .harnesses import (
-    HarnessCreate,
-    HarnessListOut,
-    HarnessOut,
-    HarnessUpdate,
-    ModelCatalogEntryOut,
-)
 from .host import (
     BoxChoice,
     BoxEnrollIn,
@@ -110,6 +103,10 @@ from .host_work import (
     WorkProgressOut,
     WorkResultIn,
     WorkResultOut,
+)
+from .models_catalog import (
+    ModelCatalogEntryOut,
+    ModelListOut,
 )
 from .projects import (
     GitHubIdentityOut,
@@ -210,10 +207,6 @@ __all__ = [
     'FeedbackCreate',
     'FeedbackOut',
     'FeedbackPatch',
-    'HarnessCreate',
-    'HarnessListOut',
-    'HarnessOut',
-    'HarnessUpdate',
     'BoxChoice',
     'BoxEnrollIn',
     'BoxEnrollOut',
@@ -240,6 +233,7 @@ __all__ = [
     'MessageHighlightOut',
     'MessageOut',
     'ModelCatalogEntryOut',
+    'ModelListOut',
     'NamingPreviewIn',
     'IssueTrackerFillIn',
     'StreamIssueIn',

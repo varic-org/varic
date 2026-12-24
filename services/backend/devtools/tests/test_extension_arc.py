@@ -27,7 +27,7 @@ from django.test import TestCase
 from devtools.extension import agent as extension_agent
 from devtools.extension import arc as extension_arc
 from devtools.extension import ingest as extension_ingest
-from devtools.factories import give_github
+from devtools.factories import give_github, vendor_model
 from devtools.models import (
     ExtensionBuild,
     ExtensionVerdict,
@@ -93,7 +93,7 @@ class ArcTestCase(TestCase):
             workspace=self.workspace, user=self.user, status=WorkspaceMembership.Status.ACTIVE
         )
         self.project = Project.objects.create(
-            harness_id='claude',
+            model=vendor_model('anthropic'),
             owner=self.user,
             name='p',
             github_repo='octo/hello',

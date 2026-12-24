@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { Box, Button, Flex, Switch, Text, VStack } from '@varic/ui'
 import { ReasoningDial } from '../ReasoningDial'
 import {
-  EFFORT_COPY, INHERIT_KEY, PROVIDER_DOTS, contextLabel, effortDesc,
+  EFFORT_COPY, PROVIDER_DOTS, contextLabel, effortDesc,
   effortLabel, hasThinkingAlways, hasThinkingToggle, providerLabel, shortEffortLabel,
   thinkingLevels,
 } from './catalog'
@@ -23,63 +23,12 @@ import { serverId } from './shortName'
 
   // ── Right pane content for the highlighted row ─────────────────────────────
 function renderDetailBody({
-  effectiveHighlight, inherit, hideThinking, detailModel, blockedReason,
+  hideThinking, detailModel, blockedReason,
   thinkingToggle, isConnected, connectBlockedFor, runConnect, baseId, effort,
-  armEffort, thinkingOn, toggleThinking, ladderOf, effortFor, inheritBlock, runConnectAny,
-  canConnect, detailPreset, selected,
+  armEffort, thinkingOn, toggleThinking, ladderOf, effortFor, detailPreset, selected,
 }: PickerView): ReactNode {
   let detailBody: ReactNode = null
-  if (effectiveHighlight === INHERIT_KEY) {
-    // Nothing to CONFIGURE on an inherit row — but "nothing to configure" is not
-    // "nothing to say". The y-offsets below (16px body, 20/16px bordered block)
-    // are copied from the model panes so arrowing between rows moves nothing.
-    // The unavailable block is prose, matching the thinking-always precedent 15
-    // lines down: a disabled control lies about being a control (R104). Both
-    // halves are optional — a caller that passes neither renders exactly the
-    // empty pane it rendered before.
-    // Blocked: the reason and the Connect that lifts it, where the row's own prose would
-    // describe a default that cannot be sent. Same shape as a blocked model row below.
-    const connectReason = inheritBlock?.provider ? connectBlockedFor(inheritBlock.provider)
-      : inheritBlock?.any && !canConnect ? 'Add it in Settings → AI providers.' : null
-    detailBody = inheritBlock ? (
-      <VStack align="stretch" gap="10px" mt="16px">
-        <Text textStyle="bodySmall" color="fg.default">{inheritBlock.reason}</Text>
-        {inheritBlock.chooseAI && inherit?.onChooseAI ? (
-          <Button variant="outline" size="sm" alignSelf="start" onClick={() => inherit.onChooseAI!()}>
-            Choose AI
-          </Button>
-        ) : connectReason ? (
-          <Text textStyle="caption" color="fg.muted">{connectReason}</Text>
-        ) : inheritBlock.any ? (
-          <Button variant="outline" size="sm" alignSelf="start" onClick={() => runConnectAny()}>
-            Connect an AI provider
-          </Button>
-        ) : inheritBlock.provider && (
-          <Button variant="outline" size="sm" alignSelf="start" onClick={() => runConnect(inheritBlock.provider!)}>
-            Connect {providerLabel(inheritBlock.provider)}
-          </Button>
-        )}
-      </VStack>
-    ) : (
-      <>
-        {inherit!.detail && (
-          <Text textStyle="bodySmall" color="fg.default" mt="16px" lineHeight="1.5">
-            {inherit!.detail}
-          </Text>
-        )}
-        {!hideThinking && inherit!.unavailable && (
-          <Box mt="20px" pt="16px" borderTopWidth="1px" borderColor="border.default">
-            <Text textStyle="bodySmall" fontWeight="600" color="fg.default">
-              {inherit!.unavailable.title}
-            </Text>
-            <Text textStyle="caption" color="fg.muted" mt="2px" lineHeight="1.5">
-              {inherit!.unavailable.body}
-            </Text>
-          </Box>
-        )}
-      </>
-    )
-  } else if (detailPreset) {
+  if (detailPreset) {
     detailBody = detailPreset.detail && (
       <Text textStyle="bodySmall" color="fg.default" mt="16px" lineHeight="1.5">
         {detailPreset.detail}
@@ -122,7 +71,7 @@ function renderDetailBody({
       detailBody = (
         <Text textStyle="caption" color="fg.muted" mt="16px">
           {mLevels.length > 0
-            ? 'Reasoning for agents is set on the harness defaults.'
+            ? `${m.name}’s reasoning level isn’t set here.`
             : `${m.name} has no reasoning controls.`}
         </Text>
       )
@@ -211,8 +160,8 @@ function renderDetailBody({
 
 function renderRightPane(view: PickerView) {
   const {
-    rowKeys, models, effectiveHighlight, detailModel, inheritProvider, detailTitle,
-    inheritDetailMeta, detailPreset, typedChoices, query, value, onChange, typedRef, stale,
+    rowKeys, models, effectiveHighlight, detailModel, detailTitle,
+    detailPreset, typedChoices, query, value, onChange, typedRef, stale,
     gateway, connectBlockedFor, runConnect, baseId, open,
   } = view
   const gatewayRow = gateway.rows.find(r => r.key === effectiveHighlight)
@@ -239,14 +188,12 @@ function renderRightPane(view: PickerView) {
             {rowKeys.length === 0 && models.length > 0 && (
               <Text textStyle="caption" color="fg.muted">Nothing to configure.</Text>
             )}
-            {(effectiveHighlight === INHERIT_KEY || detailPreset || detailModel) && (
+            {(detailPreset || detailModel) && (
               <>
                 <Flex align="center" gap="8px">
-                  {/* The dot gate covers a RESOLVED inherit row too — the title
-                      reads `● Project default` at the same y as `● Haiku 4.5`. */}
-                  {(detailModel?.provider ?? (effectiveHighlight === INHERIT_KEY ? inheritProvider : undefined)) && (
+                  {detailModel?.provider && (
                     <ProviderDot
-                      color={PROVIDER_DOTS[(detailModel?.provider ?? inheritProvider)!] ?? 'fg.muted'}
+                      color={PROVIDER_DOTS[detailModel.provider] ?? 'fg.muted'}
                       size="10px"
                       radius="3px"
                     />
@@ -261,14 +208,6 @@ function renderRightPane(view: PickerView) {
                 )}
                 {detailModel && serverId(detailModel.id) && (
                   <Text textStyle="caption" color="fg.muted" fontFamily="mono" mt="2px">{serverId(detailModel.id)}</Text>
-                )}
-                {/* The inherit row's meta line, at the model panes' own mt="2px".
-                    This is the ONE place a raw id may show: the pane has room and
-                    no truncation pressure, so an id the catalog lost is still more
-                    useful here than silence. Absent entirely when the server named
-                    nothing (older orchestrator). */}
-                {effectiveHighlight === INHERIT_KEY && inheritDetailMeta && (
-                  <Text textStyle="caption" color="fg.muted" mt="2px">{inheritDetailMeta}</Text>
                 )}
                 {detailBody}
               </>

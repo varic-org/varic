@@ -41,9 +41,8 @@ function agentForm({
                 // exists on the node, so the thinking row must not render
                 // (FB-19: no control that persists nowhere).
                 hideThinking
-                // The project default at a tier, above the concrete models. A node must
-                // name a model to save, and a tier token does — whatever vendor the
-                // project selected, resolved at run time.
+                // A tier of the project's model's provider, above the concrete models. A node
+                // must name a model to save, and a tier token does, resolved at run time.
                 presets={TIER_PRESETS}
                 ariaLabel="Agent model"
               />

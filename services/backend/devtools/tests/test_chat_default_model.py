@@ -1,10 +1,10 @@
-"""The chat's "Project default" is a model that answers for THIS project, on its chosen AI.
+"""The chat's default model is a model that answers for THIS project, on its chosen model.
 
-* It follows the AI the project chose (its harness's vendors, first slot first). Another
-  connected vendor adds rows to the picker; it never takes the default over.
-* Where the chosen AI is not connected there is no default: it never moves to a vendor
-  nobody chose, and the send is refused in the chosen AI's words.
-* No AI chosen is no default, whatever keys are saved: `GET /harnesses/` says '' and a
+* It is the project's model, else its provider's cheap tier. Another connected vendor adds
+  rows to the picker; it never takes the default over.
+* Where the chosen model is not connected there is no default: it never moves to a vendor
+  nobody chose, and the send is refused in the chosen model's words.
+* No model chosen is no default, whatever keys are saved: `GET /models/` says '' and a
   send is refused with "No AI chosen for this project" (R577).
 * What is served is what a send that names no model runs on -- one function.
 
@@ -12,7 +12,6 @@
     infra/scripts/backend_tests.sh devtools.tests.test_chat_default_model
 """
 
-import json
 import os
 from unittest.mock import patch
 
@@ -22,16 +21,16 @@ from django.test import TestCase, override_settings, tag
 from credentials_core import ANTHROPIC, ANTHROPIC_SUBSCRIPTION
 from llm_core.providers.tests.vendor_stub_harness import ANSWER, VendorStub
 
-from .. import api, model_catalog_gen
-from ..api.core_harness import NO_MODEL
+from .. import api
+from ..ai_model import NO_MODEL
 from ..credresolve import write_secret
-from ..factories import mkproject
-from ..models import DevToolsHarness, Project
+from ..factories import mkproject, vendor_model
+from ..models import Project
 from .test_chat_all_models import SERVED, _Chat, frames, shipped
 from .test_local_box import _Create
 
-HAIKU = model_catalog_gen.model_for_tier('cheap', 'anthropic')
-LUNA = model_catalog_gen.model_for_tier('cheap', 'openai')
+CLAUDE = vendor_model('anthropic')
+GPT = vendor_model('openai')
 
 
 class _Default(_Chat):
@@ -43,17 +42,11 @@ class _Default(_Chat):
         return served
 
     def own_server(self):
-        """The AI "My model" creates: every role on the server's model."""
-        res = self.client.post(
-            '/api/devtools/harnesses/',
-            data=json.dumps({'name': 'My model', 'worker_model': SERVED, 'review_model': SERVED}),
-            content_type='application/json',
-        )
-        self.assertEqual(res.status_code, 200, res.content)
-        self.chose(DevToolsHarness.objects.get(pk=res.json()['id']).pk)
+        """The project runs on the server's model."""
+        self.chose(SERVED)
 
-    def chose(self, harness_id, **fields):
-        Project.objects.filter(pk=self.project.pk).update(harness_id=harness_id, **fields)
+    def chose(self, model, **fields):
+        Project.objects.filter(pk=self.project.pk).update(model=model, **fields)
         self.project = Project.objects.get(pk=self.project.pk)
 
 
@@ -63,9 +56,7 @@ class OnThisComputer(_Default, _Create):
     def setUp(self):
         super().setUp()
         (self.repo / 'README.md').write_text('hello from the folder\n')
-        res = self.create(
-            repo_path=str(self.repo), harness_id='claude', model_access='subscription'
-        )
+        res = self.create(repo_path=str(self.repo), model_access='subscription')
         self.project = Project.objects.get(pk=res.json()['id'])
 
     def subscribe(self):
@@ -102,22 +93,22 @@ class OnThisComputer(_Default, _Create):
     def test_a_claude_project_keeps_claude_when_an_openai_key_is_added(self):
         self.subscribe()
         with shipped():
-            self.assertEqual(self.default(), HAIKU)
+            self.assertEqual(self.default(), CLAUDE)
             self.keys(self.project, openai='sk-oai-added')
-            self.assertEqual(self.default(), HAIKU)
+            self.assertEqual(self.default(), CLAUDE)
 
     def test_a_chatgpt_project_keeps_gpt_when_a_claude_key_is_added(self):
-        self.chose('codex', model_access='api_key')
+        self.chose(GPT, model_access='api_key')
         self.keys(self.project, openai='sk-oai-mine')
         with VendorStub() as stub, shipped(VARIC_OPENAI_BASE_URL=stub.url):
-            self.assertEqual(self.default(), LUNA)
+            self.assertEqual(self.default(), GPT)
             write_secret(self.project, ANTHROPIC, 'sk-ant-api03-added')
-            self.assertEqual(self.default(), LUNA)
+            self.assertEqual(self.default(), GPT)
             _, done = self.turn(self.project, '')
-        self.assertEqual(done['model_used'], LUNA)
+        self.assertEqual(done['model_used'], GPT)
 
     def test_a_chosen_ai_that_is_not_connected_never_moves_to_a_held_key(self):
-        # Claude was chosen and never connected; the OpenAI key is all this project has.
+        # Claude is chosen and not connected; the OpenAI key is all this project has.
         self.keys(self.project, openai='sk-oai-mine')
         with VendorStub() as stub, shipped(VARIC_OPENAI_BASE_URL=stub.url):
             self.assertEqual(self.default(), '')
@@ -127,7 +118,7 @@ class OnThisComputer(_Default, _Create):
         self.assertEqual(stub.turns(), [])
 
     def test_nothing_held_moves_a_chosen_ai_that_is_not_connected(self):
-        self.chose('codex', model_access='api_key')
+        self.chose(GPT, model_access='api_key')
         with VendorStub() as stub, shipped():
             self.connect(self.project, stub.url)
             self.keys(self.project, google='AIza-mine')
@@ -135,7 +126,7 @@ class OnThisComputer(_Default, _Create):
             self.assertEqual(self.default(), '')
 
     def test_no_ai_chosen_is_refused_whatever_keys_are_saved(self):
-        self.chose(None)
+        self.chose('')
         self.subscribe()
         self.keys(self.project, openai='sk-oai-mine', google='AIza-mine')
         with VendorStub() as stub, shipped(VARIC_OPENAI_BASE_URL=stub.url):
@@ -144,21 +135,6 @@ class OnThisComputer(_Default, _Create):
             res = self.send(self.project, '')
         self.assertEqual((res.status_code, res.json()['detail']), (400, NO_MODEL))
         self.assertEqual(stub.turns(), [])
-
-    def test_a_mixed_crew_follows_the_vendor_that_writes(self):
-        # `claude_codex`: Claude writes, ChatGPT reviews.
-        self.chose('claude_codex')
-        self.subscribe()
-        self.keys(self.project, openai='sk-oai-mine', google='AIza-mine')
-        with shipped():
-            self.assertEqual(self.default(), HAIKU)
-
-    def test_a_mixed_crew_whose_writer_is_not_connected_follows_its_reviewer(self):
-        # The reviewer is chosen too: a crew's own vendors are its choice.
-        self.chose('claude_codex')
-        self.keys(self.project, openai='sk-oai-mine', google='AIza-mine')
-        with shipped():
-            self.assertEqual(self.default(), LUNA)
 
     def test_a_project_with_no_account_of_its_own_spends_the_workspaces_key(self):
         # The unchanged create flow puts a local project on the subscription; nothing of its own.
@@ -170,7 +146,7 @@ class OnThisComputer(_Default, _Create):
             owner=self.project.owner,
         )
         with shipped():
-            self.assertEqual(self.default(), HAIKU)
+            self.assertEqual(self.default(), CLAUDE)
         self.assertFalse(api._spends_subscription(self.project))
         self.assertEqual(api._model_access_of(self.project), 'api_key')
 
@@ -187,7 +163,7 @@ class OnThisComputer(_Default, _Create):
         self.project.refresh_from_db()
         self.assertTrue(api._spends_subscription(self.project))
         with shipped():
-            self.assertEqual(self.default(), HAIKU)
+            self.assertEqual(self.default(), CLAUDE)
 
     def test_a_project_on_its_own_accounts_keeps_its_choice(self):
         self.subscribe()
@@ -208,7 +184,7 @@ class Hosted(_Default, TestCase):
         self.project = mkproject(name='Cloud', owner=self.user, github_repo='acme/web')
 
     def test_nothing_connected_has_no_default(self):
-        self.chose('claude')
+        self.chose(CLAUDE)
         with shipped(), patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}):
             self.assertEqual(self.default(), '')
             res = self.send(self.project, '')
@@ -219,22 +195,22 @@ class Hosted(_Default, TestCase):
         )
 
     def test_a_claude_project_keeps_claude_when_an_openai_key_is_added(self):
-        self.chose('claude')
+        self.chose(CLAUDE)
         write_secret(self.project, ANTHROPIC, 'sk-ant-api03-mine')
         self.keys(self.project, openai='sk-oai-added')
         with shipped():
-            self.assertEqual(self.default(), HAIKU)
+            self.assertEqual(self.default(), CLAUDE)
 
     def test_a_chatgpt_project_keeps_gpt_when_a_claude_key_is_added(self):
-        self.chose('codex')
+        self.chose(GPT)
         self.keys(self.project, openai='sk-oai-mine')
         write_secret(self.project, ANTHROPIC, 'sk-ant-api03-added')
         with shipped():
-            self.assertEqual(self.default(), LUNA)
+            self.assertEqual(self.default(), GPT)
 
     def test_a_send_that_names_no_model_at_all_runs_on_the_default(self):
         # The body carries no `model` key: the server picks from what is connected.
-        self.chose('codex')
+        self.chose(GPT)
         self.keys(self.project, openai='sk-oai-mine')
         with VendorStub() as stub, shipped(VARIC_OPENAI_BASE_URL=stub.url):
             res = self.client.post(
@@ -244,10 +220,10 @@ class Hosted(_Default, TestCase):
             )
             self.assertEqual(res.status_code, 200, getattr(res, 'content', b'')[:300])
             done = frames(res)[-1]
-        self.assertEqual(done['model_used'], LUNA)
+        self.assertEqual(done['model_used'], GPT)
 
     def test_no_ai_chosen_is_refused_whatever_keys_are_saved(self):
-        self.chose(None)
+        self.chose('')
         write_secret(self.project, ANTHROPIC, 'sk-ant-api03-mine')
         self.keys(self.project, openai='sk-oai-mine')
         with shipped():
@@ -256,9 +232,9 @@ class Hosted(_Default, TestCase):
         self.assertEqual((res.status_code, res.json()['detail']), (400, NO_MODEL))
 
     def test_a_pinned_project_never_falls_to_another_vendor(self):
-        self.chose('codex', provider_pin='openai')
+        self.chose(GPT, provider_pin='openai')
         write_secret(self.project, ANTHROPIC, 'sk-ant-api03-mine')
         with shipped():
             self.assertEqual(self.default(), '')
             self.keys(self.project, openai='sk-oai-mine')
-            self.assertEqual(self.default(), LUNA)
+            self.assertEqual(self.default(), GPT)

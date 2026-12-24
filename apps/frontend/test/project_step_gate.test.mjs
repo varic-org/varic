@@ -33,7 +33,7 @@ const cloud = (over = {}) => ({
   folderReady: false,
   repoReady: true,
   envInvalid: false,
-  harnessMissing: false,
+  modelMissing: false,
   serverUnready: false,
   ...over,
 })
@@ -115,25 +115,24 @@ test('create asks nothing about setup on either plane — it starts from How to 
 const L = await loadTs('../src/pages/ProjectsPage/ProjectModal/aiLane.ts')
 const STEPS = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/steps.tsx'), 'utf8')
 const STATE = readFileSync(join(here, '../src/pages/ProjectsPage/ProjectModal/state.tsx'), 'utf8')
-const notice = (over = {}) => L.accessNotice({ harnessId: '', harnessesFailed: false, missing: [], ...over })
+const notice = (over = {}) => L.accessNotice({ choice: '', listFailed: false, missing: [], ...over })
 
 test('no AI chosen: Create is held, and the step says what to do', () => {
-  // A create with no harness_id is born NULL and the backend reads NULL as `claude` at claim
-  // time — a vendor nobody chose. So it is never sent.
+  // A create names its model: none chosen, Create is held.
   assert.deepEqual(L.laneKinds([]), [])
-  assert.equal(G.canSubmit(cloud({ harnessMissing: true })), false)
-  assert.equal(G.canSubmit(local({ harnessMissing: true })), false)
-  assert.equal(G.canLeaveProjectStep(cloud({ harnessMissing: true })), true,
+  assert.equal(G.canSubmit(cloud({ modelMissing: true })), false)
+  assert.equal(G.canSubmit(local({ modelMissing: true })), false)
+  assert.equal(G.canLeaveProjectStep(cloud({ modelMissing: true })), true,
     'the picker is on Configure; the Project step must not answer for it')
   assert.equal(notice(), 'Choose which AI builds this project.')
-  assert.match(STATE, /harnessMissing: !isEditMode && !harnessId/)
+  assert.match(STATE, /modelMissing: !isEditMode && !chosen/)
 })
 
 test('the picker, then the one connect list for a project not yet created, in both flows', () => {
   assert.equal(STEPS.match(/\slabel="Which AI builds this project\?"/g).length, 1, 'one picker, not one per flow')
   const section = STEPS.slice(STEPS.indexOf('const aiAccess'), STEPS.indexOf('const configureStep'))
-  assert.ok(section.indexOf('{harnessField}') > 0)
-  assert.ok(section.indexOf('{harnessField}') < section.indexOf('<ProviderList'))
+  assert.ok(section.indexOf('<ModelField') > 0)
+  assert.ok(section.indexOf('<ModelField') < section.indexOf('<ProviderList'))
   // The draft's own line alone: a workspace spends its own keys, never another's.
   assert.match(section, /<ProviderList scope=\{\{ local: !isCloudFlow \}\} holders=\{\{ workspace: claude\.workspace\?\.name \?\? '', list: aiHolders \}\}/)
   assert.match(STEPS, /const aiHolders = \[draftHolder\(draft, !isCloudFlow, aiScope === 'workspace'\)\]/)
@@ -145,19 +144,19 @@ test('the chosen AI needs the providers its models run on, by registry id', () =
   assert.deepEqual(L.laneKinds(['anthropic']), ['anthropic'])
   assert.deepEqual(L.laneKinds(['google', 'anthropic']), ['google', 'anthropic'])
   assert.deepEqual(L.laneKinds(['somebody-else']), [], 'a vendor with no credential asks for none')
-  // The models' vendors come from the same reading the harness editor uses.
-  assert.match(STATE, /harness\.provider \? \[harness\.provider\] : missingProviders\(catalog, harness, \[\]\)/)
+  // The chosen provider is the one lane.
+  assert.match(STATE, /laneKinds\(aiChoice \? \[aiChoice\] : \[\]\)/)
 })
 
 test('OpenAI chosen: the requirement is its login, and Claude is not mentioned', () => {
   assert.deepEqual(L.missingLanes(['openai'], new Set()), ['openai'])
   assert.deepEqual(L.missingLanes(['openai'], new Set(['anthropic'])), ['openai'], 'a Claude credential does not run OpenAI')
   assert.deepEqual(L.missingLanes(['openai'], new Set(['openai'])), [])
-  const missing = notice({ harnessId: 'codex', missing: ['OpenAI'] })
+  const missing = notice({ choice: 'openai', missing: ['OpenAI'] })
   assert.match(missing, /^OpenAI isn’t connected yet\./)
   assert.doesNotMatch(missing, /Claude/)
-  assert.equal(notice({ harnessId: 'codex' }), null)
-  assert.match(notice({ harnessId: 'claude_codex', missing: ['Claude', 'OpenAI'] }),
+  assert.equal(notice({ choice: 'openai' }), null)
+  assert.match(notice({ choice: 'openai', missing: ['Claude', 'OpenAI'] }),
     /^Claude and OpenAI aren’t connected yet\..*connect them in Settings → AI providers\.$/)
   assert.match(STATE, /missingLanes\(aiLanes, connectedProviders\)\.map\(providerLabel\)/)
 })
@@ -169,12 +168,12 @@ test('the choice itself writes no credential state', () => {
 
 test('My model is the registry’s, offered beside the AIs', () => {
   assert.equal(L.MY_MODEL, 'endpoint')
-  assert.equal(L.MY_MODEL_ITEM.label, 'My model')
+  assert.deepEqual(L.aiItems(new Set()).at(-1), { value: 'endpoint', label: 'My model', subtext: L.aiItems(new Set()).at(-1).subtext, connected: true })
 })
 
 test('a list that failed to load says so instead of asking for an impossible choice', () => {
-  assert.match(notice({ harnessesFailed: true }), /didn’t load/)
-  assert.match(STATE, /if \(!isOpen \|\| isEditMode\) return\n\s*let alive = true\n\s*setHarnessesFailed\(false\)/,
+  assert.match(notice({ choice: 'openai', listFailed: true }), /didn’t load/)
+  assert.match(STATE, /if \(!isOpen \|\| isEditMode\) return\n\s*let alive = true\n\s*setCatalogFailed\(false\)/,
     'the list is asked again on every open, or a failed read holds Create for good')
 })
 
@@ -201,4 +200,16 @@ test('a key the workspace already holds counts as connected: no "isn’t connect
   assert.deepEqual(L.missingLanes(['openai'], v), [])
   assert.deepEqual(L.missingLanes(['openai'], L.connectedVendors([], false, [])), ['openai'])
   assert.ok(L.connectedVendors([], true, []).has('anthropic'))
+})
+
+test('a vendor’s model opens on its balanced row, and Create sends only a model of the chosen provider', () => {
+  const rows = [{ id: 'haiku', provider: 'anthropic', tier: 'cheap' }, { id: 'sonnet', provider: 'anthropic', tier: 'mid' },
+    { id: 'terra', provider: 'openai', tier: 'best' }]
+  assert.equal(L.startingModel(rows, 'anthropic'), 'sonnet')
+  assert.equal(L.startingModel(rows, 'openai'), 'terra', 'no balanced row: its first')
+  assert.equal(L.startingModel(rows, 'google'), '')
+  assert.equal(L.chosenModel('anthropic', '', 'sonnet', rows), 'sonnet')
+  assert.equal(L.chosenModel('openai', '', 'sonnet', rows), '', 'another provider’s model is not sent')
+  assert.equal(L.chosenModel(L.MY_MODEL, 'qwen3:8b', '', rows), 'endpoint/qwen3:8b')
+  assert.equal(L.chosenModel(L.MY_MODEL, '', '', rows), '', 'nothing tested: nothing to send')
 })

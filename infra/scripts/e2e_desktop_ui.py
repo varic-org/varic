@@ -69,7 +69,7 @@ def a_master_folder_is_recorded_as_master(api, folder, git_env):
     body = {
         'name': 'e2e-master',
         'repo_path': folder,
-        'harness_id': 'claude',
+        'model': 'claude-sonnet-5-5',
         'model_access': 'subscription',
     }
     s, proj = api.call('POST', '/projects/', body)
@@ -104,7 +104,7 @@ def worker_survives_an_outbound_request(api, data_dir, log_path):
         '/projects/',
         {
             'name': 'e2e-outbound',
-            'harness_id': 'claude',
+            'model': 'claude-sonnet-5-5',
             'model_access': 'api_key',
         },
     )

@@ -16,7 +16,7 @@ from django.test import override_settings, tag
 
 from devtools import agent_usage, agents_login, execution, providers
 from devtools import model_catalog_gen as catalog
-from devtools.models import Agent, DevToolsHarness, ProjectCredential
+from devtools.models import Agent, ProjectCredential
 
 from .test_cloud_agents import AgentCase, _bearer
 
@@ -112,11 +112,8 @@ class TheLoginAnAgentWithNoProviderRunsOn(Case):
     """`AgentCase` holds an OpenRouter key and nothing else."""
 
     def writes_on(self, model):
-        self.project.harness = DevToolsHarness.objects.create(
-            id='zz-writer', name='Writer', owner=self.user, worker_model=model,
-            review_model=model, agent_models={},
-        )  # fmt: skip
-        self.project.save(update_fields=['harness'])
+        self.project.model = model
+        self.project.save(update_fields=['model'])
 
     def also_holds(self, provider, key):
         cred = ProjectCredential.objects.get(project=self.project)

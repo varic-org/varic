@@ -111,7 +111,7 @@ test('"Your worker" is "Workers", and the project list has a label', () => {
 
 test('a workspace tab’s address; the project list keeps its own route', () => {
   assert.equal(tabs.workspaceHref('agents'), '/devtools?tab=agents')
-  assert.equal(tabs.workspaceHref('settings', 'intelligence'), '/devtools?tab=settings&section=intelligence')
+  assert.equal(tabs.workspaceHref('settings', 'model'), '/devtools?tab=settings&section=model')
   assert.equal(tabs.workspaceHref('projects'), '/devtools/projects')
 })
 
@@ -145,11 +145,6 @@ test('the section rides along; the project’s own params do not', () => {
     { tab: 'integrations', section: 'github' })
 })
 
-test('the project Harness is the workspace’s now', () => {
-  assert.deepEqual(redirect('project_id=3&tab=settings&section=intelligence'),
-    { tab: 'settings', section: 'intelligence' })
-})
-
 test('a project’s own pages, and every workspace address, are left alone', () => {
   assert.equal(redirect('project_id=3&tab=settings&section=rulebook'), null)
   assert.equal(redirect('project_id=3&tab=settings'), null)
@@ -167,7 +162,7 @@ test('the navigation effect applies it, after every other redirect', () => {
 
 test('the workspace answers its own addresses', () => {
   for (const qs of ['', '?tab=chat', '?tab=agents', '?tab=settings', '?tab=settings&section=providers',
-    '?tab=settings&section=intelligence', '?tab=settings&section=computer', '?tab=integrations&section=github',
+    '?tab=settings&section=model', '?tab=settings&section=computer', '?tab=integrations&section=github',
     // The retired My model addresses are the workspace's: they redirect to AI providers, not to the list.
     '?tab=settings&section=server', '?tab=models']) {
     assert.equal(needsProject(qs), false, qs)

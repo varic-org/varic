@@ -48,21 +48,21 @@ def active(project) -> bool:
 
 def _auditor(project) -> tuple[str, str]:
     """(the model the project names for the scan, its provider); ('', '') with none chosen."""
-    from . import api
+    from . import ai_model
 
-    model = api._scan_agent_models(project).get('auditor') or ''
+    model = ai_model.scan_model(project)
     return model, catalog.provider_for(model) or ''
 
 
 def waiting(work) -> str:
     """'' when this scan can run now, else what it waits for. Never a model the project did
     not name: with none chosen the unit stays queued and says so."""
-    from . import agents_login, api, local_box
+    from . import agents_login, ai_model, api, local_box
 
     project = work.project
     if not project.rulebook_enabled:
         return TURNED_OFF
-    if refused := api._scan_refusal(project):
+    if refused := ai_model.scan_refusal(project):
         return refused
     if not api.scan_claimable(project):
         away = not local_box.runs_here(project)
@@ -86,7 +86,7 @@ def claimed(work) -> None:
 def spec(work) -> dict:
     """What the worker holding this unit scans, on which model, with which login."""
     from . import agents_login, branch_truth
-    from .api.core_harness import NO_MODEL
+    from .ai_model import NO_MODEL
     from .credresolve import github_token_for
 
     project, ctx = work.project, execution.of_work(work)

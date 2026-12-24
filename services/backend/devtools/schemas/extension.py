@@ -264,7 +264,7 @@ class ExtensionProjectOut(Schema):
     asked when a designer opens the picker on a site no project has claimed yet.
 
     DELIBERATELY NOT `ProjectOut`. That schema carries 21 fields — workspace ids,
-    ownership, execution mode, harness — and this list is read by a bearer token to
+    ownership, execution mode, model — and this list is read by a bearer token to
     render a name in a 352px-wide panel. Reusing it would ship a workspace's full
     project records to satisfy a display string, and every field added to `ProjectOut`
     later would silently join the disclosure.

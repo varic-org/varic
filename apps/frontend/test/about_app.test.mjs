@@ -41,7 +41,7 @@ test('Forget: never the current server or the default, only on a shell that has 
 })
 
 test('About is a section of its own, last in the rail: on the app\'s own page, and for admins on the web', () => {
-  assert.match(settings, /groups\.mine\s*\? \['general', 'providers', 'intelligence', 'computer', 'naming', 'about'\] : \['providers', 'intelligence', 'naming', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
+  assert.match(settings, /groups\.mine\s*\? \['general', 'providers', 'model', 'computer', 'naming', 'about'\] : \['providers', 'model', 'naming', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
   assert.match(settings, /about: 'About'/)
   assert.match(settings, /\{section === 'about' && sections\.includes\('about'\) && <AboutApp app=\{groups\.mine\} workspaceId=\{workspace\?\.id \?\? null\} \/>\}/)
 })

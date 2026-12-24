@@ -2,8 +2,8 @@
 (ANY_MODEL_PLAN slice 10): Claude, ChatGPT, Gemini, and the user's own server on either wire.
 
 For each one, on a hosted project:
-  * the harness resolves every role onto THAT vendor, and a second vendor's key beside it
-    moves nothing (a pin beats presence);
+  * the project's model, and the scan's, are on THAT vendor, and a second vendor's key beside
+    it moves nothing (the choice beats presence);
   * the credential gates (`_credentials_valid`, `scan_claimable`) pass on its own
     credential and on nothing else — a server model only once it passed Test server.
 
@@ -16,9 +16,9 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
-from .. import api
+from .. import ai_model, api
 from .. import vendor_matrix_harness as vm
-from ..factories import _PRIMARY_KEY, _anthropic_ok, _gh_ok, builtin_harness
+from ..factories import _PRIMARY_KEY, _anthropic_ok, _gh_ok
 from ..model_catalog_gen import provider_for
 from ..models import Project
 
@@ -38,13 +38,7 @@ class _Matrix(TestCase):
         self.client.force_login(self.user)
 
     def roles(self, project) -> dict:
-        cfg = api._harness_config(project)
-        return {
-            'worker': cfg['worker_model'],
-            'review': cfg['review_model'],
-            **{f'agent:{k}': m for k, m in cfg['agent_models'].items()},
-            'scan': api._scan_agent_models(project)['auditor'],
-        }
+        return {'model': ai_model.of(project), 'scan': ai_model.scan_model(project)}
 
 
 @tag('desktop')
@@ -56,17 +50,12 @@ class EveryRoleIsTheChosenVendor(_Matrix):
                 roles = self.roles(project)
                 self.assertEqual({r: provider_for(m) for r, m in roles.items()},
                                  dict.fromkeys(roles, v.provider), roles)  # fmt: skip
-                self.assertEqual(api._harness_providers(project), {v.provider})
+                self.assertEqual(ai_model.providers(project), {v.provider})
 
-    def test_the_writer_is_mid_and_the_reviewer_best_on_a_vendor_and_the_server_model_on_a_server(
-        self,
-    ):
+    def test_the_model_is_mid_on_a_vendor_and_the_server_model_on_a_server(self):
         for v in vm.VENDORS:
             with self.subTest(vendor=v.key):
-                cfg = api._harness_config(vm.make(self.user, v))
-                self.assertEqual(
-                    (cfg['worker_model'], cfg['review_model']), (v.model('mid'), v.model('best'))
-                )
+                self.assertEqual(ai_model.of(vm.make(self.user, v)), v.model('mid'))
 
     def test_a_second_vendors_credential_beside_it_moves_nothing(self):
         """Every other credential stored too: the choice still decides, never the key list."""
@@ -79,7 +68,7 @@ class EveryRoleIsTheChosenVendor(_Matrix):
                 if v.on_server:
                     vm.serve(project, v)  # an other-wire `serve` must not have replaced its own
                 project = Project.objects.get(pk=project.pk)
-                self.assertEqual(api._harness_providers(project), {v.provider})
+                self.assertEqual(ai_model.providers(project), {v.provider})
                 self.assertEqual({provider_for(m) for m in self.roles(project).values()},
                                  {v.provider})  # fmt: skip
 
@@ -92,7 +81,7 @@ class TheGatesPassOnItsOwnCredentialOnly(_Matrix):
                 project = vm.make(self.user, v)
                 self.assertTrue(api._credentials_valid(project))
                 self.assertTrue(api.scan_claimable(project))
-                self.assertEqual(api._scan_refusal(project), '')
+                self.assertEqual(ai_model.scan_refusal(project), '')
 
     def test_without_its_credential_every_gate_waits_and_none_says_no_model(self):
         """A chosen AI with its key missing is not "no model": the gates wait, the refusal
@@ -102,7 +91,7 @@ class TheGatesPassOnItsOwnCredentialOnly(_Matrix):
                 project = vm.make(self.user, v, paid=False)
                 self.assertFalse(api._credentials_valid(project))
                 self.assertFalse(api.scan_claimable(project))
-                self.assertEqual(api._scan_refusal(project), '')
+                self.assertEqual(ai_model.scan_refusal(project), '')
 
     def test_a_key_held_by_its_workspace_opens_every_gate(self):
         """R635: a project on its workspace's AI runs on the workspace's key."""
@@ -154,23 +143,6 @@ class TheGatesPassOnItsOwnCredentialOnly(_Matrix):
 
 
 @tag('desktop')
-class ATierBuiltInFollowsTheProjectsServer(_Matrix):
-    def test_quick_fix_on_a_server_only_project_never_names_claude(self):
-        """`quick_fix` is a tier built-in, resolved against whatever the project connected:
-        a project whose only AI is its own server runs every role on the server's model,
-        and its checklist never asks a My model user to connect Anthropic."""
-        for v in (vm.BY_KEY['endpoint-chat'], vm.BY_KEY['endpoint-messages']):
-            with self.subTest(vendor=v.key):
-                project = vm.make(self.user, v)
-                project.harness = builtin_harness('quick_fix')
-                project.save()
-                self.assertNotIn('anthropic', api._harness_providers(project))
-                cfg = api._harness_config(project)
-                self.assertEqual((cfg['worker_model'], cfg['review_model']), (vm.OWN, vm.OWN))
-                self.assertEqual(set(cfg['agent_models'].values()), {vm.OWN})
-
-
-@tag('desktop')
 class NothingChosenRunsNothing(_Matrix):
     def test_a_project_with_no_ai_chosen_refuses_whatever_keys_it_holds(self):
         """R577: no AI chosen is nothing selected. Keys for every hosted vendor and a tested
@@ -179,7 +151,7 @@ class NothingChosenRunsNothing(_Matrix):
         for v in vm.VENDORS[:4]:
             vm.give_key(project, v)
         project = Project.objects.get(pk=project.pk)
-        self.assertIsNone(api._harness_config(project))
-        self.assertEqual(api._harness_providers(project), set())
+        self.assertEqual(ai_model.of(project), '')
+        self.assertEqual(ai_model.providers(project), set())
         self.assertFalse(api._credentials_valid(project))
         self.assertFalse(api.scan_claimable(project))

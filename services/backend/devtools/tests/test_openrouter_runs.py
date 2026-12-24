@@ -25,8 +25,8 @@ from llm_core.providers.tests.vendor_stub_harness import ANSWER, PLAIN, VendorSt
 
 from .. import api, utility_llm, workspace_keys  # noqa: F401
 from ..api import chat_modes, core_chat
-from ..factories import workspace_for
-from ..models import DevToolsConversation, DevToolsHarness, DevToolsMessage, Project
+from ..factories import vendor_model, workspace_for
+from ..models import DevToolsConversation, DevToolsMessage, Project
 from .test_chat_all_models import _Chat, frames
 from .test_local_box import _Create
 
@@ -52,7 +52,9 @@ class _Project(_Chat, _Create):
     def setUp(self):
         super().setUp()
         (self.repo / 'README.md').write_text('hello from the folder\nsecond line\n')
-        res = self.create(repo_path=str(self.repo), harness_id='codex', model_access='api_key')
+        res = self.create(
+            repo_path=str(self.repo), model=vendor_model('openai'), model_access='api_key'
+        )
         self.project = Project.objects.get(pk=res.json()['id'])
         for p in (
             # A key in the server's environment is the server's, never a project's.
@@ -175,7 +177,7 @@ class ChatOnOpenRouter(_Project):
 
     def test_the_chat_picker_is_served_openrouter(self):
         def roster():
-            res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
+            res = self.client.get(f'/api/devtools/models/?project_id={self.project.id}')
             return res.json()['chat_runtimes'], res.json()['chat_effort_runtimes']
 
         runtimes, dials = roster()
@@ -183,12 +185,9 @@ class ChatOnOpenRouter(_Project):
         self.assertNotIn('openrouter', dials)  # no reasoning dial: none is sent
 
     def test_a_project_whose_ai_is_on_openrouter_chats_on_it_by_default(self):
-        # A harness stored with the id: the default is the model it names, never a tier.
-        self.project.harness = DevToolsHarness.objects.create(
-            id='zz-gateway', name='Gateway', owner=self.project.owner, worker_model=GATEWAY,
-            review_model=GATEWAY, agent_models={},
-        )  # fmt: skip
-        self.project.save(update_fields=['harness'])
+        # The default is the model the project names, never a tier.
+        self.project.model = GATEWAY
+        self.project.save(update_fields=['model'])
         with VendorStub() as stub, lit(VARIC_OPENROUTER_BASE_URL=stub.url):
             self.assertEqual(chat_modes.chat_default_model(self.project), '')  # no key yet
             self.assertIn('No OpenRouter API key set', self.refused(''))
@@ -265,7 +264,7 @@ class AWorkflowAgentStepOnOpenRouter(_Project):
 
     def test_the_steps_picker_is_served_openrouter(self):
         def roster():
-            res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
+            res = self.client.get(f'/api/devtools/models/?project_id={self.project.id}')
             return res.json()['agent_runtimes']
 
         self.assertEqual(roster(), ['claude', 'codex', 'endpoint', 'openrouter', 'pi'])

@@ -10,11 +10,6 @@ DEFAULT_REPO_HOST = 'github'
 
 
 class Project(TimestampedModel):
-    class IntelligenceLevel(models.TextChoices):
-        LOW = 'low', 'Low'
-        MEDIUM = 'medium', 'Medium'
-        HIGH = 'high', 'High'
-
     class ModelAccess(models.TextChoices):
         API_KEY = 'api_key', 'API key'
         SUBSCRIPTION = 'subscription', 'Claude subscription'
@@ -96,21 +91,9 @@ class Project(TimestampedModel):
     branch_from = models.CharField(max_length=10, blank=True, default='')
     # When a person confirmed `default_branch` is the one setup runs on (`setup_branch`).
     branch_confirmed_at = models.DateTimeField(null=True, blank=True)
-    # Per-project intelligence tier: the fallback for a project with no `harness`
-    # (low→fast, medium→balanced, high→quality). Do not remove.
-    intelligence_level = models.CharField(
-        max_length=20,
-        choices=IntelligenceLevel.choices,
-        default=IntelligenceLevel.LOW,
-    )
-    # The user-configurable model bundle driving the project's model selection. RESTRICT: a
-    # harness assigned to any project cannot be deleted directly — but unlike PROTECT
-    # it lets deleting a User cascade through both Project.owner and DevToolsHarness.owner
-    # in one operation (a user's own harness on their own project must not block account
-    # deletion). null ⇒ fall back to the intelligence_level→builtin mapping.
-    harness = models.ForeignKey(
-        'DevToolsHarness', null=True, blank=True, on_delete=models.RESTRICT, related_name='projects'
-    )
+    # The model this project's pickers open on and Varic's own calls take their provider from
+    # (`devtools/ai_model.py`); '' = its workspace's. Any model still runs anywhere.
+    model = models.CharField(max_length=200, blank=True, default='')
     # The ONE box that runs this project's work. SET_NULL: a deleted box leaves the project
     # waiting for another, never deleted with it. A claim is scoped by this column.
     box = models.ForeignKey(
@@ -135,23 +118,10 @@ class Project(TimestampedModel):
     ai_source = models.CharField(
         max_length=10, choices=AISource.choices, blank=True, default='', db_default=''
     )
-    # The project's EXPLICIT model-provider choice ('' = infer from connected
-    # credentials). Non-secret. Mirrors the desktop orchestrator's
-    # store.Project.provider_pin: the desktop sends it for cloud projects too, and
-    # a field the API accepts must round-trip, never be silently dropped
-    # (the web_schemas.py workspace_id precedent). Validated against the model
-    # catalog's provider set at the API layer.
-    # `devtools/harness_resolve.connected_providers_for` turns it into the provider
-    # list every cloud resolution path takes: the harness config (`api._harness_config`,
-    # which re-points the harness row per vendor instead of shipping its columns
-    # raw), the no-harness-FK fallback (the vendor builtin matching the pin, not
-    # always `claude`), and cloud chat's empty-model default. A pin beats credential
-    # presence and is deliberately NOT filtered by whether that credential is set —
-    # a pinned project resolves to its own vendor's models and then fails loudly at
-    # the credential check, rather than silently spending a key its owner chose
-    # against. Still NOT read by: cloud chat EXECUTION and the inline workflow agent
-    # node, which have no non-Anthropic runtime and refuse a non-anthropic pin
-    # instead (see api._assert_chat_model / agentbuilder.run_builder).
+    # The project's EXPLICIT model-provider choice ('' = none). Non-secret, validated against
+    # the catalog's provider set at the API layer. A CREDENTIAL guard: a project pinned to a
+    # vendor other than Anthropic never spends Anthropic (`provider_gate`), and the pin names
+    # the vendor for a model id no catalog carries (`vendor_route.elect`).
     provider_pin = models.CharField(max_length=40, default='', blank=True)
     # The decision model the router and auto-approvals ask (devtools/decide.py); '' = automatic.
     decision_model = models.CharField(max_length=120, default='', blank=True)

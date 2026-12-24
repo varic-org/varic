@@ -1,5 +1,5 @@
-// `GET /providers/` for a scope, read ONCE for every picker that asks: a harness editor mounts
-// five on one project, and each asked for itself. The answer is kept for a few seconds, and
+// `GET /providers/` for a scope, read ONCE for every picker that asks: several mount on one
+// screen, and each would ask for itself. The answer is kept for a few seconds, and
 // dropped the moment a key is connected, replaced, removed or checked (`HoldersRow`).
 //
 // The API client is imported when a read is first made, never with the picker (`useGateway`).

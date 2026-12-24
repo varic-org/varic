@@ -58,10 +58,10 @@ def journey(api, repo, openai_port, stub_dir):
     readme = open(os.path.join(repo, 'README.md')).readline().strip()
 
     # --- the picker's roster, as this server states it ---------------------------------
-    gpt = _project(api, repo, 'e2e-gpt', harness_id='codex')
-    s, listed = api.call('GET', f'/harnesses/?project_id={gpt}')
+    gpt = _project(api, repo, 'e2e-gpt', model=GPT)
+    s, listed = api.call('GET', f'/models/?project_id={gpt}')
     base.check(
-        'GET harnesses/ says chat runs every runtime here: claude, codex, endpoint, openrouter, pi',
+        'GET models/ says chat runs every runtime here: claude, codex, endpoint, openrouter, pi',
         s == 200 and sorted(listed.get('chat_runtimes') or []) == ['claude', 'codex', 'endpoint', 'openrouter', 'pi'],
         f'{s} {listed.get("chat_runtimes") if s == 200 else listed}',
     )  # fmt: skip
@@ -122,7 +122,7 @@ def journey(api, repo, openai_port, stub_dir):
                 f'{s} {saved}',
             )
             probes = len(stub.seen)
-            s, listed = api.call('GET', f'/harnesses/?project_id={own}')
+            s, listed = api.call('GET', f'/models/?project_id={own}')
             row = next(
                 (m for m in listed.get('models') or [] if m.get('runtime') == 'endpoint'), {}
             )

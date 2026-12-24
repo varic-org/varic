@@ -18,7 +18,7 @@ interface SendingRowArgs {
 }
 
 /** The model this chat will ACTUALLY send on — an explicit pick when there is one, otherwise
- *  the server-resolved project default. undefined = unknown (the catalog hasn't loaded, or
+ *  what the server resolves a send naming none to. undefined = unknown (the catalog hasn't loaded, or
  *  a row it does not list). */
 function useSendingRow({ selectedModel, chatDefaultModel, catalog }: SendingRowArgs) {
   return useMemo(() => {
@@ -50,12 +50,12 @@ function useChatModels({
   selectedModel, setSelectedModel, dropPick, droppedModel, catalog, connectedProviders, chatDefaultModel,
 }: ChatModelsArgs) {
   // The runtimes this project's chat runs, as its server last said. Per project, so it is
-  // cleared with the default below: undefined = not answered yet.
+  // cleared with the resolved model below: undefined = not answered yet.
   const [servedRuntimes, setServedRuntimes] = useState<string[] | undefined>()
   // The runtimes whose chat turn APPLIES the effort the picker arms (`chat_effort_runtimes`).
   // undefined = a server that does not say: every ladder is drawn, as before.
   const [chatEffortRuntimes, setChatEffortRuntimes] = useState<string[] | undefined>()
-  // The project chose no AI (`ai_chosen: false`): "Project default" is refused with NO_AI,
+  // The scope has no model (`ai_chosen: false`): a send naming none is refused with NO_AI,
   // while a model picked by name still runs. false until the server says so.
   const [noAI, setNoAI] = useState(false)
   // Where each provider's key comes from (`key_sources`); null: not answered yet, so a pick is
@@ -71,11 +71,10 @@ function useChatModels({
   const [connected, setConnected] = useState(0)
   // The model catalog (provider / runtime / capabilities per row) powers the
   // picker's two panes. Rows go through the ONE shared adapter — a per-surface
-  // projection here is how chat's Fable 5 lost its Reasoning ladder while the
-  // harness kept it. Fail-soft: on error the composer keeps the "Project default" row
-  // and names no model of its own.
+  // projection here drops fields a row carries. Fail-soft: on error the composer names no
+  // model of its own.
   useEffect(() => {
-    // The resolved default is PER PROJECT, so it is cleared on switch and a stale
+    // The resolved model is PER PROJECT, so it is cleared on switch and a stale
     // reply is dropped: showing the previous project's model name while this one's
     // answer is in flight would name the wrong model, which is the whole bug. The
     // catalog is not cleared — its rows are the same box-wide list either way.
@@ -86,14 +85,14 @@ function useChatModels({
     setNoAI(false)
     setKeySources(null)
     setAskedFor(here)
-    devtoolsService.listHarnesses(projectId, workspaceId)
+    devtoolsService.listModels(projectId, workspaceId)
       .then((d) => {
         if (!active) return
-        setCatalog(toCatalogModels(d.models ?? []))
+        setCatalog(toCatalogModels(d.models))
         setChatDefaultModel(d.chat_default_model)
         setServedRuntimes(d.chat_runtimes)
         setChatEffortRuntimes(d.chat_effort_runtimes)
-        setNoAI(d.ai_chosen === false)
+        setNoAI(!d.ai_chosen)
         setKeySources(d.key_sources ?? {})
       })
       .catch(() => { if (active) setKeySources({}) })
@@ -120,8 +119,7 @@ function useChatModels({
 
   // A pick is re-checked against what THIS project runs whenever that is answered again —
   // a project switch, a key removed, a conversation opened whose model has since lost its
-  // connection. One that cannot run falls back to the project default instead of sitting
-  // selected and disabled. Judged on the server's own roster (`servedRuntimes`), which is
+  // connection. One that cannot run is unpicked instead of sitting selected and disabled. Judged on the server's own roster (`servedRuntimes`), which is
   // undefined until it answers, so nothing is dropped on a read still in flight. The dropped pick
   // is set aside (`dropPick`), not lost.
   useEffect(() => {
@@ -130,10 +128,9 @@ function useChatModels({
     if (valid !== selectedModel) dropPick(selectedModel)
   }, [selectedModel, catalog, connectedProviders, servedRuntimes, answersHere])
 
-  // A WORKSPACE chat has no "default" row: a new chat -- or one saved with no model -- opens on
-  // the model the harness resolves to (`chat_default_model`)
-  // as an explicit pick, so a later Harness change leaves it alone. Only a model that can run
-  // here; with none, the picker shows its own "connect an AI".
+  // A new chat -- or one saved with no model -- opens on the scope's model as chat resolves it
+  // (`chat_default_model`), as an explicit pick, so a later change of the scope's model leaves
+  // it alone. Only a model that can run here; with none, the picker shows its own "connect an AI".
   //
   // Ahead of it, in any chat: a pick set aside because it could not run comes back once it can
   // (its provider connected again) -- judged only on answers that have
@@ -144,10 +141,10 @@ function useChatModels({
     const sendable = connectedProviders
     const runs = (model: string) => validPick(model, catalog, { connectedProviders: sendable, runnableRuntimes: servedRuntimes }) === model
     if (droppedModel && sendable && servedRuntimes && catalog.length && runs(droppedModel)) setSelectedModel(droppedModel)
-    // A pick set aside waits for what is connected to answer before the harness's model takes its place.
+    // A pick set aside waits for what is connected to answer before the scope's model takes its place.
     else if (droppedModel && sendable === null) return
-    else if (projectId === null && chatDefaultModel && runs(chatDefaultModel)) setSelectedModel(chatDefaultModel)
-  }, [projectId, selectedModel, droppedModel, chatDefaultModel, catalog, connectedProviders, servedRuntimes, keySources, answersHere])
+    else if (chatDefaultModel && runs(chatDefaultModel)) setSelectedModel(chatDefaultModel)
+  }, [selectedModel, droppedModel, chatDefaultModel, catalog, connectedProviders, servedRuntimes, keySources, answersHere])
 
   // Which rows the picker may offer: the runtimes THE SERVER says this project's chat
   // runs (`chat_runtimes` on the list above), so the picker cannot offer a model the send

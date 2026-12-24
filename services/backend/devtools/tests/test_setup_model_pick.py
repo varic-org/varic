@@ -77,7 +77,7 @@ class TestThePick(BoxTalkCase):
         self.assertEqual(self.pick('').status_code, 400)
 
     def test_no_ai_and_no_pick_shows_nothing_and_cannot_run(self):
-        from ..api.core_harness import NO_MODEL
+        from ..ai_model import NO_MODEL
 
         with mock.patch.object(setup_models, '_writer', return_value=''):
             self.assertEqual(self.status()['setup_model']['picked'], '')

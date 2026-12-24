@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from devtools.factories import builtin_harness, workspace_for
+from devtools.factories import vendor_model, workspace_for
 from devtools.models import Project
 
 from ..models import Connection, Skill, WorkflowDefinition, WorkflowRun
@@ -34,7 +34,7 @@ class _Base(TestCase):
             name='varic',
             owner=self.user,
             github_repo='o/r',
-            harness=builtin_harness('claude'),
+            model=vendor_model('anthropic'),
             workspace=workspace_for(self.user),
         )
         # keys/connections the executors look up (values are dummies; calls are patched)

@@ -68,11 +68,9 @@ class Workspace(TimestampedModel):
     # Where a project's work runs. 'box' hands it to each project's box; nothing but a
     # healthy box check-in flips it (`devtools/box_cutover.py`).
     runs_on = models.CharField(max_length=8, choices=RunsOn.choices, default=RunsOn.FLEET)
-    # The harness a project with none of its own runs with, and what work with no project
-    # runs with (`Project.harness` overrides it). SET_NULL: a deleted harness leaves no default.
-    harness = models.ForeignKey(
-        'DevToolsHarness', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
-    )
+    # The model a project with none of its own runs on, and work with no project
+    # (`devtools/ai_model.py`); '' = none chosen.
+    model = models.CharField(max_length=200, blank=True, default='')
 
     # Naming is the WORKSPACE's (owner, 2026-12-15): every project in it names branches and
     # pull requests the same way and none overrides it. Templates over `branch_naming.py`'s

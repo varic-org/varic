@@ -28,7 +28,7 @@ async function hook({ workspaceHolds = [], sources = {} } = {}) {
     getModelAccessOptions: () => Promise.resolve({ subscription_available: true }),
     listWorkspaces: () => Promise.resolve([ws]),
     getWorkspaceKeys: () => Promise.resolve({ keys: workspaceHolds.map(provider => ({ provider })) }),
-    listHarnesses: () => Promise.resolve({ harnesses: [], key_sources: sources }),
+    listModels: () => Promise.resolve({ models: [], key_sources: sources }),
   }
   const [connections, providers, claudeAccess, activeWorkspace] = await Promise.all([
     load(src('hooks/useProviderConnections.ts')),

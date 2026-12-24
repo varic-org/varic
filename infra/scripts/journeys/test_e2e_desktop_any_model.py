@@ -137,7 +137,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
         S['clean']['TMPDIR'] = short
         # The shared boot chooses Claude on a stored subscription (the classic journey's
         # project). This one starts with nothing chosen and nothing connected.
-        self.ok('PATCH', f'/projects/{self.pid}/', {'harness_id': '', 'model_access': 'api_key'})
+        self.ok('PATCH', f'/projects/{self.pid}/', {'model': '', 'model_access': 'api_key'})
         self.ok('PUT', f'/projects/{self.pid}/credentials/', {'clear': ['subscription']})
         self.agent = None
         self.addCleanup(lambda: self.agent and self.agent.end())
@@ -161,7 +161,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
                 cell()
 
     def chatgpt(self):
-        self.journey('openai', choose=lambda: self.choose_builtin('codex', 'openai'),
+        self.journey('openai', choose=lambda: self.choose_builtin('gpt-6.1-terra', 'openai'),
                      cli='codex', asks='Connect OpenAI', title='OpenAI')  # fmt: skip
 
     def gemini(self):
@@ -169,7 +169,7 @@ class TestE2EDesktopAnyModel(DesktopJourney):
         with fsh.OverHttp(google) as http:
             self.S['clean']['VARIC_GOOGLE_BASE_URL'] = http.url
             try:
-                self.journey('google', choose=lambda: self.choose_builtin('gemini', 'google'),
+                self.journey('google', choose=lambda: self.choose_builtin('gemini-4-hydrogen', 'google'),
                              cli='pi', asks='Connect Google Gemini', title='Google Gemini')  # fmt: skip
             finally:
                 self.S['clean'].pop('VARIC_GOOGLE_BASE_URL', None)
@@ -215,22 +215,19 @@ class TestE2EDesktopAnyModel(DesktopJourney):
         self.assertEqual(self.notes('claude'), [], 'claude was started for a project not on it')
 
     # -- the steps --------------------------------------------------------------------------
-    def choose_builtin(self, harness_id, provider):
-        """Settings → AI: pick the built-in; the connect is Settings → AI providers."""
-        self.ok('PATCH', f'/projects/{self.pid}/', {'harness_id': harness_id})
+    def choose_builtin(self, model, provider):
+        """Settings → AI: pick the vendor's model; the connect is Settings → AI providers."""
+        self.ok('PATCH', f'/projects/{self.pid}/', {'model': model})
         return lambda: self.ok('PUT', f'/projects/{self.pid}/credentials/',
                                {'provider_keys': {provider: KEYS[provider]}})  # fmt: skip
 
     def choose_server(self, url):
-        """Settings → AI → My model: connect, Test server; then the My model harness on it."""
-        self.ok('PATCH', f'/projects/{self.pid}/', {'model_access': 'api_key'})
-        harness = self.web.call('POST', '/api/devtools/harnesses/', {
-            'name': f'My model · {SERVED}', 'worker_model': f'endpoint/{SERVED}',
-            'review_model': f'endpoint/{SERVED}',
-            'agent_models': {a: f'endpoint/{SERVED}'
-                             for a in ('sherlock', 'bughunter', 'architect', 'auditor')},
-        })  # fmt: skip
-        self.ok('PATCH', f'/projects/{self.pid}/', {'harness_id': harness['id']})
+        """Settings → AI → My model: the project's model on it; then connect, Test server."""
+        self.ok(
+            'PATCH',
+            f'/projects/{self.pid}/',
+            {'model_access': 'api_key', 'model': f'endpoint/{SERVED}'},
+        )
 
         def connect():
             body = {'base_url': url, 'token': SERVER_KEY}

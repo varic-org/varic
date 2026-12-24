@@ -17,7 +17,7 @@ import type { Tab } from './tabs'
  * LOAD-BEARING as of Step 6a, which is when the pane itself was deleted and `credentials`
  * left the `Section` union. `resolveSection` now falls through to its DEFAULT for an
  * unknown name, so without this the old address does not 404 and does not warn — it opens
- * **Harness**, a plausible wrong pane with no credential on it. Gated by
+ * **Worker**, a plausible wrong pane with no credential on it. Gated by
  * apps/frontend/test/legacy_credentials_redirect.test.mjs, which had to be written for it:
  * nothing was holding this before.
  *
@@ -86,8 +86,7 @@ function rulebookTabRedirect(params: URLSearchParams): URLSearchParams | null {
  * empty project pane.
  *
  * Same shape and same reason as the redirects above: Agents, Skills, Integrations and Boxes
- * (`runner`) left the project rail when they became the workspace's, and so did the
- * Harness (`settings&section=intelligence`). Every bookmark, Slack reply and extension link
+ * (`runner`) left the project rail when they became the workspace's. Every bookmark, Slack reply and extension link
  * that spells `?project_id=N&tab=agents` names a tab the project no longer has, which would
  * otherwise fall back to the project's chat — a plausible wrong page, and no warning anywhere.
  *
@@ -104,7 +103,7 @@ function workspaceTabRedirect(params: URLSearchParams): URLSearchParams | null {
   const tab = params.get('tab')
   if (!params.get('project_id') || !tab) return null
   const section = params.get('section')
-  if (!(WORKSPACE_ONLY_TABS as string[]).includes(tab) && !(tab === 'settings' && section === 'intelligence')) return null
+  if (!(WORKSPACE_ONLY_TABS as string[]).includes(tab)) return null
   const next = new URLSearchParams({ tab })
   if (section) next.set('section', section)
   return next
@@ -218,14 +217,14 @@ function capabilityParams(p: URLSearchParams, t: Tab, section?: string): URLSear
   return n
 }
 
-/** Opens where the AI is chosen — a project's Settings → AI, or the workspace's Harness —
- *  from any surface that refuses with "No AI chosen". */
-function useOpenHarness(): () => void {
+/** Opens where the scope's model is chosen — a project's Settings → AI, or Workspace settings →
+ *  Model — from any surface that refuses with "No AI chosen". */
+function useOpenModel(): () => void {
   const [, setSearchParams] = useSearchParams()
-  return () => setSearchParams(p => capabilityParams(p, 'settings', p.get('project_id') ? 'providers' : 'intelligence'), { replace: true })
+  return () => setSearchParams(p => capabilityParams(p, 'settings', p.get('project_id') ? 'providers' : 'model'), { replace: true })
 }
 
 export {
-  useDevToolsNav, useOpenHarness, claudeAccountRedirect, legacyCredentialsRedirect,
+  useDevToolsNav, useOpenModel, claudeAccountRedirect, legacyCredentialsRedirect,
   modelsTabRedirect, rulebookTabRedirect, personalTabRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
 }

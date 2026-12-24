@@ -19,7 +19,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from .. import host_work, setup_store
-from ..factories import attach_box, builtin_harness, give_anthropic
+from ..factories import attach_box, give_anthropic, vendor_model
 from ..models import HostWork, Project, Workspace, WorkspaceMembership
 from .test_setup_cloud import _cage_on, _github_ok
 
@@ -35,7 +35,7 @@ class EarlySetupPressTest(TestCase):
             # Its branch confirmed: setup's first question is `test_setup_branch`'s.
             branch_from='user',
             branch_confirmed_at=timezone.now(),
-            harness=builtin_harness('claude'),
+            model=vendor_model('anthropic'),
             name='acme',
             owner=self.user,
             workspace=self.workspace,

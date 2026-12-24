@@ -28,7 +28,7 @@ TIMEOUT_S = 5
 MODELS_TTL_S = 15 * 60
 #: After a failed read, how long the answer stands before the provider is asked again.
 RETRY_S = 60
-#: `DevToolsHarness.worker_model`'s length: a stored id is `<provider>/<id>` within it.
+#: The longest typed model id (`api.models_catalog.TYPED_MAX`): `<provider>/<id>` fits it.
 STORED_MAX = 100
 USED_KEPT = 50
 USED_SHOWN = 8

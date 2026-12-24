@@ -95,7 +95,7 @@ function contextLabel(n?: number): string | undefined {
 /**
  * The picker's `connectedProviders` from a project's credential status — ONE
  * derivation for every surface, so "which providers does this project hold a
- * credential for" can't drift between the harness editor and the composer.
+ * credential for" can't drift between pickers.
  * Anthropic = api key OR subscription token; OpenAI = its key OR a ChatGPT sign-in; the
  * project's own server once its models passed Test server; every other vendor = its key. No
  * deployment key ever stands in for the project's own (R577).
@@ -201,14 +201,13 @@ export function rowFor(models: CatalogModel[], id: string | undefined): CatalogM
 }
 
 /**
- * Why the selection `sel` cannot answer a send here, or null when it can. `model: ''` is the
- * project default, which the server resolves: `defaultModel` is its answer — '' when nothing
- * this project connected can answer, undefined when it has not said. `noAI`: the project chose
- * no AI, so there is no default whatever keys it holds; a model picked by name still runs.
+ * Why the selection `sel` cannot answer a send here, or null when it can. `model: ''` names no
+ * model, which the server resolves: `defaultModel` is its answer (`chat_default_model`) — ''
+ * when nothing this scope connected can answer, undefined when it has not said. `noAI`: the
+ * scope has no model, so a send naming none has nothing to run on; a model picked by name runs.
  *
- * One answer for the picker's "Project default" row and for the composer's Send, so the
- * composer never sends what the picker would not offer. Null on anything not answered yet:
- * a send is refused for a reason, never for a read still in flight.
+ * The composer's Send gate, so it never sends what the picker would not offer. Null on anything
+ * not answered yet: a send is refused for a reason, never for a read still in flight.
  */
 export function sendBlock(
   sel: { model: string; defaultModel?: string; noAI?: boolean }, models: CatalogModel[],
@@ -245,7 +244,7 @@ export function pickFor(pick: { projectId: number | null; model: string }, proje
   return pick.projectId === projectId ? pick.model : ''
 }
 
-/** `model`, or '' (the project default) when this project cannot run it. An id the catalog
+/** `model`, or '' (none picked) when this scope cannot run it. An id the catalog
  *  does not carry is kept: it may be the person's own, and the server judges it. */
 export function validPick(
   model: string, models: CatalogModel[],
@@ -400,14 +399,13 @@ export function defaultModel(models: CatalogModel[], connected: string[] = []): 
   return undefined
 }
 
-// Left-list row keys: the inherit row vs a model row, flattened to strings so
+// Left-list row keys: a preset vs a model row, flattened to strings so
 // one value drives highlight state, aria-activedescendant and DOM ids.
-const INHERIT_KEY = 'inherit'
 const modelKey = (m: string | { id: string }) => `m:${typeof m === 'string' ? m : m.id}`
 const presetKey = (value: string) => `p:${value}`
 
 export {
-  INHERIT_KEY, SHORT_EFFORT_LABEL, contextLabel,
+  SHORT_EFFORT_LABEL, contextLabel,
   effortDesc, effortLabel, hasThinkingAlways, hasThinkingToggle, modelKey, presetKey,
   shortEffortLabel,
 }

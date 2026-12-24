@@ -1,5 +1,5 @@
 // The panel's composer, the chats' card: the message, then the model picker and Send. Starts on the
-// model chat opens on here (the harness's `chat_default_model`), else the first one ready.
+// model chat opens on here (`chat_default_model`), else the first one ready.
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { Button, Flex, Textarea } from '@varic/ui'
@@ -32,8 +32,8 @@ export function Composer({ chat, agent, placeholder, inputRef }: ComposerProps) 
       ?? (provider && model ? typedModelId(provider, model) : model)
   useEffect(() => {
     let live = true
-    devtoolsService.listHarnesses(agent.project_id, agent.workspace_id ?? null)
-      .then(h => { if (live) setFallback(h.chat_default_model ?? '') }).catch(() => { if (live) setFallback('') })
+    devtoolsService.listModels(agent.project_id, agent.workspace_id ?? null)
+      .then(h => { if (live) setFallback(h.chat_default_model) }).catch(() => { if (live) setFallback('') })
     return () => { live = false }
   }, [agent.project_id, agent.workspace_id])
   const rows = picker.models

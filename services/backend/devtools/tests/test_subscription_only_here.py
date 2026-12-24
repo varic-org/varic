@@ -35,6 +35,7 @@ from ..factories import (
     give_github,
     mkproject,
     repos_listed,
+    vendor_model,
 )
 from ..models import Project
 from .test_box_inproc import _git
@@ -104,7 +105,7 @@ class _TeamNeverSpendsASubscription:
         self.assertEqual(Project.objects.count(), 0)
 
     def test_a_create_naming_nothing_is_on_a_key(self):
-        resp = self.create(github_repo='octo/hello', harness_id='claude')
+        resp = self.create(github_repo='octo/hello', model=vendor_model('anthropic'))
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()['model_access'], 'api_key')
 
@@ -189,7 +190,7 @@ class OnTheDesktopAProjectThatRunsHereMayUseEither(_Base):
             body = {
                 'repo_path': str(repo),
                 'rulebook_enabled': False,
-                'harness_id': 'claude',
+                'model': vendor_model('anthropic'),
             }
             resp = self.create(**body, **named)
             self.assertEqual(resp.status_code, 200, resp.content)

@@ -17,7 +17,6 @@ import { WorkersSection } from './WorkersSection'
 import SiteOriginsSection from './SiteOriginsSection'
 import { ProjectAISection } from './ProjectAISection'
 import { RepositorySection } from './RepositorySection'
-import HarnessSection from '../Harness/HarnessSection'
 import { SectionNav } from './SectionNav'
 import type { SectionNavItem } from './SectionNav'
 
@@ -43,10 +42,6 @@ export default function SettingsTab({
   const [currentEnvCount, setCurrentEnvCount] = useState<number | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [workspaceId, setWorkspaceId] = useState<number | null>(null)
-  // The project's harness (which models it runs on): null until it loads, '' = none of
-  // its own (the workspace default runs it). The wizard promises it can be changed here.
-  const [harnessId, setHarnessId] = useState<string | null>(null)
-  const [harnessName, setHarnessName] = useState<string | null>(null)
   const [project, setProject] = useState<{ name: string; repo: string } | null>(null)
 
   useEffect(() => {
@@ -57,8 +52,6 @@ export default function SettingsTab({
         if (!active) return
         setNaming({ branch: p.branch_template ?? '', prTitle: p.pr_title_template ?? '', commit: p.commit_template ?? '' })
         setWorkspaceId(p.workspace_id ?? null)
-        setHarnessId(p.harness_id ?? '')
-        setHarnessName(p.harness_name ?? null)
         setProject({ name: p.name, repo: p.github_repo })
       })
       .catch(() => { if (active) setLoadError(true) })
@@ -67,13 +60,12 @@ export default function SettingsTab({
 
   // Annotated on the literal, not on the filtered result: `.filter` on a bare literal drops
   // the contextual type and `id` widens to `string`, which fails the NavItem[] assignment.
-  // AI providers and the Harness are the WORKSPACE's (workspace Settings); a project chooses
-  // here whether it uses the workspace's AI or keys of its own.
+  // AI providers are the WORKSPACE's (workspace Settings); a project chooses its model here,
+  // and whether it uses the workspace's AI or keys of its own.
   const allNav: NavItem[] = [
     { id: 'box', label: 'Worker', caption: isLocal ? 'This computer' : undefined },
     { id: 'repository', label: 'Repository', caption: project?.repo || undefined },
     { id: 'providers', label: 'AI' },
-    { id: 'harness', label: 'Harness', caption: harnessName || undefined },
     // How the repo is written. Its `?tab=` address redirects here (navigation.ts).
     { id: 'rulebook', label: 'Rulebook' },
     // Inherited from the workspace, never set here.
@@ -104,7 +96,6 @@ export default function SettingsTab({
   const paneTitle =
     section === 'repository' ? 'Repository'
     : section === 'providers' ? 'AI'
-    : section === 'harness' ? 'Harness'
     : section === 'siteorigins' ? 'Site origins'
     : section === 'naming' ? 'Branches & PRs'
     : section === 'environment' ? 'Environment variables'
@@ -128,12 +119,6 @@ export default function SettingsTab({
           ? <RepositorySection projectId={projectId} projectName={project?.name ?? ''} workspaceId={workspaceId} isLocal={isLocal} />
           : section === 'providers'
           ? <ProjectAISection projectId={projectId} isLocal={isLocal} open={open} />
-          : section === 'harness'
-          ? (harnessId === null
-              ? <Text color="fg.muted" fontSize="13px">{loadError ? 'Couldn’t read this project’s harness.' : 'Loading…'}</Text>
-              : <HarnessSection projectId={projectId} workspaceId={workspaceId} savedHarnessId={harnessId || null}
-                  onAssigned={(id, name) => { setHarnessId(id); setHarnessName(name || null) }}
-                  onOpenProviders={() => setSection('providers')} />)
           : section === 'naming'
           ? (loadError
               ? <Text textStyle="bodySmall" color="danger.solid">

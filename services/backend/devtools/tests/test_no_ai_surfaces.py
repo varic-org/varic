@@ -1,29 +1,29 @@
-"""No AI chosen, said where it is asked (R577), and built-ins said as they run here (R579).
+"""No AI chosen, said where it is asked (R577), and a server model said as it runs here.
 
-- `GET /harnesses/` tells the chat picker the project chose no AI (`ai_chosen`), so its
-  Project default refuses in NO_AI while a model picked by name still runs.
+- `GET /models/` tells the chat picker the project chose no AI (`ai_chosen`), so a send that
+  names no model refuses in NO_AI while a model picked by name still runs.
 - The rulebook rescan and its status say NO_AI, never "connect", when no AI is chosen.
-- A built-in is listed as it runs on this project: Quick Fix on a My model project names the
-  server model, not Sonnet; the single-vendor AIs come first, by name.
+- A server model on a server not through Test server stays on that server and asks for the test.
 
 Run:
     SQLITE_LANE_ALL=1 infra/scripts/backend_tests_sqlite.sh devtools.tests.test_no_ai_surfaces
 """
 
-from .. import api, readiness_local
-from ..api.core_harness import NO_MODEL
+from .. import ai_model, api, readiness_local
+from ..ai_model import NO_MODEL
 from ..api.core_rulebook import _rulebook_scan_status_label
-from ..models import DevToolsHarness, Project, ProjectRulebook
-from .test_any_model_truth import MODEL, OWN, _Project
+from ..factories import vendor_model
+from ..models import Project, ProjectRulebook
+from .test_any_model_truth import OWN, _Project
 
 
 class NoAIChosen(_Project):
     def setUp(self):
         super().setUp()
-        self.project = self.here(name='Bare', access=Project.ModelAccess.API_KEY, harness=None)
+        self.project = self.here(name='Bare', access=Project.ModelAccess.API_KEY, model='')
 
     def listing(self, project):
-        res = self.client.get(f'/api/devtools/harnesses/?project_id={project.id}')
+        res = self.client.get(f'/api/devtools/models/?project_id={project.id}')
         self.assertEqual(res.status_code, 200, res.content)
         return res.json()
 
@@ -31,7 +31,7 @@ class NoAIChosen(_Project):
         body = self.listing(self.project)
         self.assertIs(body['ai_chosen'], False)
         self.assertEqual(body['chat_default_model'], '')
-        self.project.harness_id = 'codex'
+        self.project.model = vendor_model('openai')
         self.project.save()
         self.assertIs(self.listing(self.project)['ai_chosen'], True)
 
@@ -44,7 +44,7 @@ class NoAIChosen(_Project):
         self.assertEqual(_rulebook_scan_status_label(rb), NO_MODEL)
 
     def test_an_ai_chosen_but_unpaid_is_still_asked_to_connect(self):
-        self.project.harness_id = 'codex'
+        self.project.model = vendor_model('openai')
         self.project.save()
         ProjectRulebook.objects.create(project=self.project, scan_state='failed')
         res = self.client.post(f'/api/devtools/projects/{self.project.id}/rulebook/rescan/')
@@ -52,46 +52,15 @@ class NoAIChosen(_Project):
         self.assertIn('Connect the model this project uses', res.json()['detail'])
 
 
-class BuiltinsAsTheyRunHere(_Project):
+class AServerModelAsItRunsHere(_Project):
     def setUp(self):
         super().setUp()
-        self.project = self.here(name='Own', access=Project.ModelAccess.API_KEY)
-        self.serve(self.project)
-        self.project.harness = self.my_model()
-        self.project.save()
+        self.project = self.here(name='Own', access=Project.ModelAccess.API_KEY, model=OWN)
 
-    def test_quick_fix_names_the_server_model_not_sonnet(self):
-        res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
-        quick = next(h for h in res.json()['harnesses'] if h['id'] == 'quick_fix')
-        self.assertEqual((quick['worker_model'], quick['review_model']), (OWN, OWN))
-        self.assertNotIn('Sonnet', quick['description'])
-        self.assertIn(MODEL, quick['description'])
-        cfg = api._harness_config(
-            self.project, override=DevToolsHarness.objects.get(pk='quick_fix')
-        )
-        self.assertEqual(cfg['worker_model'], quick['worker_model'])
-
-    def test_quick_fix_stays_on_an_untested_server_and_asks_for_test_server(self):
+    def test_an_untested_server_keeps_its_model_and_asks_for_test_server(self):
         self.serve(self.project, verdict='failed')
-        self.project.harness = DevToolsHarness.objects.get(pk='quick_fix')
-        self.project.save()
         self.project = Project.objects.get(pk=self.project.pk)
-        self.assertEqual(api._harness_providers(self.project), {'endpoint'})
-        cfg = api._harness_config(self.project)
-        self.assertEqual((cfg['worker_model'], cfg['review_model']), (OWN, OWN))
-        self.assertEqual(set(cfg['agent_models'].values()), {OWN})
+        self.assertEqual(ai_model.providers(self.project), {'endpoint'})
+        self.assertEqual(ai_model.of(self.project), OWN)
         self.assertFalse(api._credentials_valid(self.project))
         self.assertEqual(readiness_local._credentials(self.project)['title'], 'Test your server')
-        res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
-        quick = next(h for h in res.json()['harnesses'] if h['id'] == 'quick_fix')
-        self.assertNotIn('Sonnet', quick['description'])
-
-    def test_no_vendor_is_listed_first_by_choice(self):
-        res = self.client.get(f'/api/devtools/harnesses/?project_id={self.project.id}')
-        listed = [
-            h['name'] for h in res.json()['harnesses'] if h['listed'] and h['id'] != 'quick_fix'
-        ]
-        singles = [n for n in listed if '+' not in n and not n.startswith('My model')]
-        self.assertEqual(singles, sorted(singles, key=str.lower))
-        self.assertEqual(singles[0], 'ChatGPT')
-        self.assertEqual(listed[: len(singles)], singles, 'single-vendor AIs before the crews')

@@ -10,7 +10,7 @@ from django.test import TestCase
 
 from ..credresolve import pick_server, servers_for
 from ..factories import mkproject, workspace_for
-from ..models import DevToolsHarness, ProjectCredential, WorkspaceCredential
+from ..models import ProjectCredential, WorkspaceCredential
 
 TEAM_KEY = 'team-server-key-0123456789'
 OWN_KEY = 'own-server-key-0123456789'
@@ -29,7 +29,7 @@ class ServerOrderTests(TestCase):
             'checks': READY,
         }
         row.save()
-        self.project = mkproject(name='P', owner=self.user)
+        self.project = mkproject(name='P', owner=self.user, model='endpoint/llama3')
         cred, _ = ProjectCredential.objects.get_or_create(project=self.project)
         # Its own server lists the model too, untested: the workspace's is where it passed.
         cred.endpoint = {
@@ -38,15 +38,6 @@ class ServerOrderTests(TestCase):
             'models': ['llama3'],
         }
         cred.save()
-        self.project.harness = DevToolsHarness.objects.create(
-            id='zz-l',
-            name='L',
-            owner=self.user,
-            worker_model='endpoint/llama3',
-            review_model='endpoint/llama3',
-        )
-        self.project.save()
-        self.project.refresh_from_db()  # fmt: skip
 
     def test_every_server_in_the_order_it_is_tried_and_one_rule_picks(self):
         listed = servers_for(self.project)

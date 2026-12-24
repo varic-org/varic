@@ -10,7 +10,7 @@
  * connected.
  *
  * Every one of those is the same defect: a second answer to a question only the server can
- * answer. `GET /harnesses/` now states it — `chat_runtimes`, read off the gate the stream
+ * answer. `GET /models/` states it — `chat_runtimes`, read off the gate the stream
  * route itself runs (`devtools/api/chat_modes.py` `chat_runtimes`; the backend's
  * `test_chat_all_models` holds that every runtime it serves is one the route admits) — and
  * this file holds the frontend half: the picker offers what was served, whatever the host
@@ -20,7 +20,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadTs } from '../test-support/ts_bundle.mjs'
@@ -31,6 +31,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 const { chatRuntimes, CHAT_RUNTIMES_UNSERVED } = await loadTs('../src/components/runnableRuntimes.ts')
 
 const read = rel => readFileSync(join(here, rel), 'utf8')
+/** The modules under backend dir `rel` (relative to this file) whose text matches `re`. */
+const modulesWith = (rel, re) => readdirSync(join(here, rel)).filter(f => f.endsWith('.py'))
+  .filter(f => re.test(readFileSync(join(here, rel, f), 'utf8')))
 
 test('the picker offers exactly the runtimes the server said it runs', () => {
   const everything = ['claude', 'codex', 'endpoint', 'pi']
@@ -50,25 +53,19 @@ test('ChatTab feeds the picker what the server served, not a host or plane fact'
   const call = /chatRuntimes\(([^)]*)\)/.exec(src)
   assert.ok(call, 'modelState.ts no longer calls chatRuntimes — re-point this gate')
   assert.equal(call[1].trim(), 'servedRuntimes', 'the roster must be the served one')
-  assert.match(src, /setServedRuntimes\(d\.chat_runtimes\)/, 'and it is read off GET /harnesses/')
+  assert.match(src, /setServedRuntimes\(d\.chat_runtimes\)/, 'and it is read off GET /models/')
   assert.doesNotMatch(src, /projectIsLocal|isLocalProject/, 'no plane fact decides the chat roster')
 })
 
 test('the field is the one the server sends', () => {
   // `join(here, …)`: `test_source_path_refs` resolves these against this file's directory.
+  assert.equal(modulesWith('../../../services/backend/devtools/schemas', /^ {4}chat_runtimes: list\[str\]$/m).length, 1,
+    'the model list schema no longer carries chat_runtimes')
+  assert.equal(modulesWith('../../../services/backend/devtools/api', /chat_runtimes=api\.chat_runtimes\(/).length, 1,
+    'GET /models/ no longer fills chat_runtimes from the chat gate')
   assert.match(
-    read('../../../services/backend/devtools/schemas/harnesses.py'),
-    /^ {4}chat_runtimes: list\[str\]$/m,
-    'HarnessListOut no longer carries chat_runtimes',
-  )
-  assert.match(
-    read('../../../services/backend/devtools/api/harnesses.py'),
-    /chat_runtimes=api\.chat_runtimes\(/,
-    'GET /harnesses/ no longer fills chat_runtimes from the chat gate',
-  )
-  assert.match(
-    read('../src/services/devtoolsService/projectTypes.ts'),
+    read('../src/services/devtoolsService/modelTypes.ts'),
     /chat_runtimes\?: string\[\]/,
-    'HarnessList no longer types chat_runtimes',
+    'ModelList no longer types chat_runtimes',
   )
 })

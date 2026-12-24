@@ -22,7 +22,7 @@ from django.utils import timezone
 from credentials_core import GITHUB
 
 from .. import host_work, rulebook_scan, rules_file
-from ..api.core_harness import NO_MODEL
+from ..ai_model import NO_MODEL
 from ..factories import attach_box, give_anthropic, give_github, mkproject, project_connections
 from ..host_work_kinds import BOX_LOST
 from ..models import HostWork, Project, ProjectRulebook
@@ -166,7 +166,7 @@ class Waiting(_Scan):
         self.assertEqual(self.waits_for(), rulebook_scan.NEEDS_MODEL)
 
     def test_with_no_model_chosen_it_never_runs_and_says_so(self):
-        Project.objects.filter(pk=self.project.pk).update(harness=None)
+        Project.objects.filter(pk=self.project.pk).update(model='')
         self.assertEqual(self.waits_for(), NO_MODEL)
         self.assertEqual(self.claim().status_code, 204)
 

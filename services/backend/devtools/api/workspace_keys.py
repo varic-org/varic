@@ -10,7 +10,7 @@ from ninja import Body
 from ninja.errors import HttpError
 
 from .. import api, workspace_keys
-from ..harness.autopick import after_connect
+from ..first_model import after_connect
 from .members import _workspace_member_or_403
 
 router = api.router
@@ -51,7 +51,7 @@ def save_workspace_key(request, workspace_id: int, data: dict = Body(...)):
             raise HttpError(400, 'Pick a provider and paste its API key.')
         out = _call(_save_all, request.user, workspace, keys)
         provider = next(iter(keys))
-    after_connect(request, str(provider), workspace=workspace)
+    after_connect(str(provider), workspace=workspace)
     return out
 
 
@@ -102,7 +102,7 @@ def workspace_chatgpt_login_status(request, workspace_id: int, login_id: str):
     workspace = _workspace_member_or_403(request, workspace_id).workspace
     state = agents_chatgpt.status(None, login_id, workspace)
     if state.get('state') == 'done':
-        after_connect(request, 'chatgpt', workspace=workspace)
+        after_connect('chatgpt', workspace=workspace)
     return state
 
 

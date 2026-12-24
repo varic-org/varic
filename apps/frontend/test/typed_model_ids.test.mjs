@@ -1,6 +1,6 @@
 // Run: node --test apps/frontend/test/typed_model_ids.test.mjs
 // A typed model id ("Use a model ID…") is stored with its vendor (R602): chat, workflow steps and
-// harness roles get `<provider>/<id>`, an agent its own `provider` column and the vendor's id. The
+// a scope's model get `<provider>/<id>`, an agent its own `provider` column and the vendor's id. The
 // prefix is a catalog vendor or a reserved namespace (a gateway's `openrouter/<vendor>/<model>`),
 // never My model or a stranger; only a catalog vendor is offered in "Use a model ID…".
 import { test } from 'node:test'

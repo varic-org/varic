@@ -22,7 +22,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from .. import setup_store
-from ..factories import attach_box
+from ..factories import attach_box, vendor_model
 from ..models import Project, ProjectSetupRecipe, Workspace, WorkspaceMembership
 
 #: An end check, because a plan without one can never be recorded and most of these tests are
@@ -140,7 +140,7 @@ class CloudSetupTest(TestCase):
             # Its branch confirmed: setup's first question is `test_setup_branch`'s.
             branch_from='user',
             branch_confirmed_at=timezone.now(),
-            harness_id='claude',
+            model=vendor_model('anthropic'),
             name='acme',
             owner=self.user,
             workspace=self.workspace,

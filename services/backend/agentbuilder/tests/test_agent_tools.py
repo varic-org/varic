@@ -33,7 +33,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
-from devtools.factories import builtin_harness
+from devtools.factories import vendor_model
 from devtools.models import Project
 
 from .. import run_builder
@@ -100,7 +100,7 @@ class _Base(TestCase):
         User = get_user_model()
         self.user = User.objects.create(username='dev')
         self.project = Project.objects.create(
-            name='varic', owner=self.user, github_repo='o/r', harness=builtin_harness('claude')
+            name='varic', owner=self.user, github_repo='o/r', model=vendor_model('anthropic')
         )
         Connection.objects.create(
             project=self.project,

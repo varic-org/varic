@@ -63,7 +63,7 @@ export function AgentSetup({ agent, setup, checked, onCheck }: AgentSetupProps) 
     {connect.dialog}
   </Notice>
   if (setup.kind === 'choose') return <Notice icon={<Lock size={14} />} title="This agent has no model chosen">
-    <Text>The default model here is on a provider this agent won’t follow by itself, so it can’t run yet. Pick the model it runs on above.</Text>
+    <Text>The {where}’s model is on a provider this agent won’t follow by itself, so it can’t run yet. Pick the model it runs on above.</Text>
   </Notice>
   if (setup.kind === 'login') return <Notice icon={<Lock size={14} />} title={`This ${where} has no ${setup.provider.replace(/^an? /, '')} login`}>
     <Text>Agents bill every turn to their {where}’s login, so this one can’t run yet. Sign in once and every agent in this {where} can use it. Or pick a model this {where} is signed in to.</Text>

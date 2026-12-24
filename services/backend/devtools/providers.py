@@ -43,7 +43,7 @@ def _plan(kind, label, action, blurb):
 REGISTRY: tuple[dict, ...] = (
     {
         'id': 'anthropic', 'label': 'Claude', 'vendor': 'Anthropic', 'long_label': 'Claude',
-        'harness': 'claude', 'dot': 'type.fullstack.solid', 'integration': 'anthropic', 'proxy': 'anthropic', 'proxied': True, 'builtin': 'claude',
+        'harness': 'claude', 'dot': 'type.fullstack.solid', 'integration': 'anthropic', 'proxy': 'anthropic', 'proxied': True,
         'hidden': False, 'decides': None,
         'live_models': None, 'models_page': None,
         'methods': [
@@ -55,7 +55,7 @@ REGISTRY: tuple[dict, ...] = (
     },
     {
         'id': 'openai', 'label': 'OpenAI', 'vendor': 'OpenAI', 'long_label': 'OpenAI',
-        'harness': 'codex', 'dot': 'type.backend.solid', 'integration': 'openai', 'proxy': 'openai/v1', 'proxied': True, 'builtin': 'codex',
+        'harness': 'codex', 'dot': 'type.backend.solid', 'integration': 'openai', 'proxy': 'openai/v1', 'proxied': True,
         'hidden': False, 'decides': {'model': 'gpt-6-luna', 'name': 'gpt-6-luna', 'label': 'OpenAI decisions', 'rank': 1},
         'live_models': None, 'models_page': None,
         'methods': [
@@ -67,7 +67,7 @@ REGISTRY: tuple[dict, ...] = (
     },
     {
         'id': 'google', 'label': 'Gemini', 'vendor': 'Google', 'long_label': 'Google Gemini',
-        'harness': 'pi', 'dot': 'type.frontend.solid', 'integration': 'gemini', 'proxy': 'google/v1beta', 'proxied': True, 'builtin': 'gemini',
+        'harness': 'pi', 'dot': 'type.frontend.solid', 'integration': 'gemini', 'proxy': 'google/v1beta', 'proxied': True,
         'hidden': False, 'decides': None,
         'live_models': None, 'models_page': None,
         # Loose on purpose: Google issues more than one key format.
@@ -78,7 +78,7 @@ REGISTRY: tuple[dict, ...] = (
     },
     {
         'id': 'openrouter', 'label': 'OpenRouter', 'vendor': 'OpenRouter', 'long_label': 'OpenRouter',
-        'harness': 'pi', 'dot': 'type.gateway.solid', 'integration': None, 'proxy': 'openrouter/v1', 'proxied': True, 'builtin': None,
+        'harness': 'pi', 'dot': 'type.gateway.solid', 'integration': None, 'proxy': 'openrouter/v1', 'proxied': True,
         'hidden': False, 'decides': {'model': 'jev', 'name': 'Jev 1.13', 'label': 'OpenRouter decisions', 'rank': LAST},
         'live_models': 'https://openrouter.ai/api/v1/models', 'models_page': 'https://openrouter.ai/models',
         'methods': [
@@ -88,7 +88,7 @@ REGISTRY: tuple[dict, ...] = (
     },
     {
         'id': 'endpoint', 'label': 'My model', 'vendor': 'My model', 'long_label': 'Your server',
-        'harness': 'pi', 'dot': 'type.server.solid', 'integration': None, 'proxy': 'endpoint', 'proxied': True, 'builtin': None,
+        'harness': 'pi', 'dot': 'type.server.solid', 'integration': None, 'proxy': 'endpoint', 'proxied': True,
         'hidden': False, 'decides': None,
         'live_models': None, 'models_page': None,
         'methods': [{'kind': SERVER, 'personal': False, 'label': 'Your server',

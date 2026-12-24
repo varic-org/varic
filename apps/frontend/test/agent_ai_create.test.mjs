@@ -370,7 +370,7 @@ test('a message typed and not sent is kept with the setup, and goes once it is s
     '../../../../services/agentsDraftService': { agentsDraftService: { turn: async () => REPLY } },
     '../../../../services/agentsLocalService': {}, '../../../../services/agentsTriggerService': {}, '../../../../utils/apiError': {} })
   const { Composer } = await load(`${DIR}AiCreate/Composer.tsx`, { '../agentModels': { useAgentModelPicker: () => ({ models: [] }) },
-    '../../../../services': { devtoolsService: { listHarnesses: async () => ({}) } } })
+    '../../../../services': { devtoolsService: { listModels: async () => ({}) } } })
   const open = () => mount(useAiCreate, { agent: agent(9), triggers: [], kept: true, form: () => FORM, onSaved() {}, onTriggersChanged() {}, onFill() {}, onFilled() {} })
   const box = chat => mount(Composer, { chat, agent: agent(9), placeholder: '', inputRef: {} }).tree
   const h = open()

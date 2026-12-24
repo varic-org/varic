@@ -103,9 +103,9 @@ function useInspectorForm(step: NodeStep | null, agentPrefill: string) {
     setCondField(step.cfg?.field ?? ''); setCondIs(step.cfg?.is ?? DEFAULT_COMPARATOR)
     setCondValue(step.cfg?.value ?? '')
     setFreq(step.cfg?.freq ?? 'daily'); setTime(step.cfg?.time ?? '09:00'); setDow(step.cfg?.dow ?? 'Mon'); setDom(step.cfg?.dom ?? '1')
-    // '' is a LEGACY node saved before the model was required — show the resolved
-    // default so Apply fills it in. The project default's fast tier is the last-ditch
-    // fallback (registry unreachable): names no vendor, and never a blank required field.
+    // '' is a node saved with no model — show the resolved prefill so Apply fills it in. The
+    // fast tier is the last-ditch fallback (registry unreachable): names no vendor, and never a
+    // blank required field.
     setModel(step.cfg?.model || prefillRef.current || LAST_DITCH_MODEL)
     setSkillIds(parseIds(step.cfg?.skills)); setInstructions(step.cfg?.instructions ?? '')
     setRepeatOver(step.cfg?.run_mode === 'all' ? '' : (step.cfg?.input ?? ''))

@@ -1,5 +1,5 @@
 {
-  "_": "THE short-name rule for a model a server serves. devtools/harness/autopick.py reads it; apps/frontend/src/components/ModelPicker/shortName.ts says the same pattern, and its test fails when the two differ. Both planes' tests run these vectors.",
+  "_": "THE short-name rule for a model a server serves. apps/frontend/src/components/ModelPicker/shortName.ts says this pattern, and its test runs these vectors.",
   "tag": "-(?:\\d+bit|bf16|fp16|fp8|fp32|int4|int8|gguf|awq|gptq|mlx|q\\d(?:_[a-z0-9]+)*|a\\d+(?:\\.\\d+)?b)$",
   "vectors": [
     [

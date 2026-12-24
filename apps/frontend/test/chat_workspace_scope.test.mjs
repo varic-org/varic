@@ -1,6 +1,6 @@
 // R556/R560: the workspace AI Chat is a chat with NO project, and every chat is private to its
 // author until shared. Before this, the workspace level rendered ChatTab with `projectId ?? 0`,
-// so every call went to /projects/0/ and 404'd (listHarnesses(0), getCredentialStatus(0),
+// so every call went to /projects/0/ and 404'd (listModels(0), getCredentialStatus(0),
 // connectionService.list(0)), and the conversation list never loaded.
 //
 // chatApi.ts is transpiled and RUN against a recording fake of the axios instance: a scope is
@@ -94,7 +94,7 @@ test('the workspace level no longer hands ChatTab project 0', () => {
   const models = read('pages/DevToolsPage/ChatTab/modelState.ts')
   assert.match(models, /heldProviders\(projectId, workspaceId\)/, 'a workspace chat reads the workspace’s keys')
   assert.match(read('components/ConnectProvider/held.ts'), /getWorkspaceKeys\(workspaceId\)/)
-  assert.match(models, /listHarnesses\(projectId, workspaceId\)/, 'a workspace chat lists the workspace’s harness models')
+  assert.match(models, /listModels\(projectId, workspaceId\)/, 'a workspace chat lists the workspace’s models')
   const sources = read('pages/DevToolsPage/ChatTab/sourcesState.ts')
   assert.match(sources, /connectionService\.list\(scope\)/, 'a workspace chat lists the workspace’s connections')
   assert.doesNotMatch(sources, /setConnections\(\[\]\)/)

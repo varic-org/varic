@@ -1,5 +1,5 @@
 """A long workspace (landing) chat compacts on the workspace's AI and keys, as its turns run:
-the workspace's default when the chat names no model, and the workspace's key -- never a
+the workspace's model when the chat names none, and the workspace's key -- never a
 refusal for want of a project.
 
 Run:
@@ -17,7 +17,7 @@ from llm_core import vendor_complete
 from llm_core.providers.base import CompletionResult
 
 from .. import api
-from ..factories import builtin_harness, workspace_for
+from ..factories import vendor_model, workspace_for
 from ..models import DevToolsConversation, DevToolsMessage, WorkspaceCredential
 
 
@@ -34,7 +34,7 @@ class ALandingChatCompactsOnTheWorkspace(TestCase):
         self.addCleanup(fake.stop)
         self.user = User.objects.create_user('u', 'u@t.com', 'pw')
         self.ws = workspace_for(self.user)
-        self.ws.harness = builtin_harness('codex')
+        self.ws.model = vendor_model('openai')
         self.ws.save()
         cred, _ = WorkspaceCredential.objects.get_or_create(workspace=self.ws)
         cred.extra_provider_keys = {'openai': 'sk-team-openai'}

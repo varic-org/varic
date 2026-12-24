@@ -1,6 +1,6 @@
 // A server's model reads short where it is shown; the stored and sent id never changes, and the
-// full id stays in the picker's detail and tooltip. Same vectors as the backend's
-// (`devtools/tests/test_harness_autopick.py` ShortName).
+// full id stays in the picker's detail and tooltip. Same vectors as the backend
+// (`shared_rules/short_names.json` vectors).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,7 @@ globalThis.window ??= globalThis
 const S = await loadTs('../src/components/ModelPicker/shortName.ts')
 const SRC = fileURLToPath(new URL('../src/', import.meta.url))
 
-// THE rule's one file, which the backend reads too (`devtools/harness/autopick.py`).
+// THE rule's one file, which the backend reads too.
 const RULE = JSON.parse(readFileSync(fileURLToPath(new URL('../../../services/backend/devtools/shared_rules/short_names.json', import.meta.url)), 'utf8'))
 
 test('the page says the one rule the backend reads, and both run its vectors', () => {
@@ -48,14 +48,4 @@ test('the picker shows the short name, keeps the id it sends, and the full id in
   const opt = [...walk(open)].find(n => n.props?.onPick)
   opt.props.onPick()
   assert.equal(picks[0].model, id, 'the id sent is the full one')
-})
-
-test('a first connect that chose the harness is said once, decoded as the server sent it', async () => {
-  const told = []
-  const note = await load(`${SRC}utils/harnessNote.ts`, { '@varic/ui': { toaster: { create: t => told.push(t) } } })
-  note.noteFromHeader('Llama%203%208B')
-  note.noteFromHeader(undefined)
-  note.noteFromHeader('100%E0')  // not an escape the server sends: shown as it came
-  assert.deepEqual(told.map(t => t.description), ['Harness set to Llama 3 8B. Change it in Settings › Harness.',
-    'Harness set to 100%E0. Change it in Settings › Harness.'])
 })

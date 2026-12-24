@@ -24,7 +24,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
 from .. import box_code, boxes, local_box
-from ..factories import mkproject
+from ..factories import mkproject, vendor_model
 from ..models import BoxInstallToken, HostWork, Project, WorkerHost, WorkerHostProject, Workspace
 from .test_box_inproc import _git
 
@@ -51,7 +51,7 @@ class _Create(TestCase):
         body = {
             'name': 'Mine',
             'rulebook_enabled': False,
-            'harness_id': 'claude',
+            'model': vendor_model('anthropic'),
             **fields,
         }
         return self.client.post('/api/devtools/projects/', body, content_type='application/json')

@@ -26,10 +26,9 @@ test('a pick is kept per project, and per workspace for the workspace chat', () 
   assert.equal(S.readPick('p8'), '', 'another project has no pick of its own')
 })
 
-test('the default the person chose is kept as their choice; junk or unavailable storage reads as nothing kept', () => {
-  S.writePick('w1', '')
-  assert.equal(S.readPick('w1'), '')
-  assert.equal(S.keptPick('w1'), '', 'chosen: not the same as never having picked')
+test('no pick is kept for an empty one; junk or unavailable storage reads as nothing kept', () => {
+  S.writePick('w9', '')
+  assert.equal(S.keptPick('w9'), null)
   assert.equal(S.keptPick('p8'), null)
   mem.set('varic.chat.pick.w2', 'two words')
   assert.equal(S.readPick('w2'), '')
@@ -42,7 +41,7 @@ test('the default the person chose is kept as their choice; junk or unavailable 
 })
 
 test('the composer keeps the person’s pick, a new chat starts on it, and a pick the chat drops by itself is not forgotten', () => {
-  assert.match(src('chatState.ts'), /model: readPick\(scope\) \|\| PROJECT_DEFAULT_MODEL/)
+  assert.match(src('chatState.ts'), /model: readPick\(scope\) \|\| NO_MODEL/)
   assert.match(src('chatState.ts'), /const pickModel = useCallback\(\(model: string\) => \{ writePick\(scope, model\); setSelectedModel\(model\) \}/)
   assert.match(src('index.tsx'), /setSelectedModel: pickModel, selectedEffort/)
   assert.match(src('index.tsx'), /setSelectedModel: startOnModel, setSelectedEffort/)
@@ -87,26 +86,26 @@ test('with nothing kept (a restart), the chat starts on the model the person’s
   assert.equal(S.readPick('p7'), 'mine/newest', 'and the next new chat starts on it too')
 })
 
-test('the newest chat followed the default: nothing older is put in its place', () => {
+test('the newest chat named no model: nothing older is put in its place', () => {
   mem.clear()
   const c = open({ conversations: [row('newest', '', 3), row('older', 'mine/older', 2)] })
   assert.equal(c.s.selectedModel, '')
   assert.equal(S.keptPick('p7'), null)
 })
 
-test('"Project default", once chosen, is not overruled by leaving the tab or visiting another project', () => {
+test('a pick is not overruled by leaving the tab or visiting another project', () => {
   mem.clear()
   const mine = [row('a', 'mine/newest', 3)]
   const c = open({ conversations: mine })
-  c.s.pickModel(''); c.flush()
-  assert.equal(c.s.selectedModel, '')
-  assert.equal(open({ conversations: mine }).s.selectedModel, '', 'the tab left and come back to')
+  c.s.pickModel('mine/picked'); c.flush()
+  assert.equal(c.s.selectedModel, 'mine/picked')
+  assert.equal(open({ conversations: mine }).s.selectedModel, 'mine/picked', 'the tab left and come back to')
   const d = open({ conversations: mine })
   d.show({ projectId: 8, conversations: [row('b', 'other/project', 4, { project_id: 8 })] })
   assert.equal(d.s.selectedModel, 'other/project', 'the other project starts on its own')
   d.show({ projectId: 7, conversations: mine })
-  assert.equal(d.s.selectedModel, '', 'and back here the choice stands')
-  assert.equal(S.keptPick('p7'), '')
+  assert.equal(d.s.selectedModel, 'mine/picked', 'and back here the choice stands')
+  assert.equal(S.keptPick('p7'), 'mine/picked')
 })
 
 test('a list still holding another scope’s chats starts nothing; this scope’s own does', () => {

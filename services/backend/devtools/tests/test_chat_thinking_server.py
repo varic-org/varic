@@ -16,6 +16,7 @@ from django.test import override_settings, tag
 from credentials_core.checks.fake_servers_harness import FakeServer, OverHttp
 from llm_core import budget
 
+from ..factories import vendor_model
 from ..models import DevToolsMessage, Project
 from .test_chat_all_models import SERVED, _Chat, frames, shipped
 from .test_local_box import _Create
@@ -29,7 +30,9 @@ class AThinkerThatStopsBeforeAWord(_Chat, _Create):
     def setUp(self):
         super().setUp()
         (self.repo / 'README.md').write_text('The deploy uses port 7431.\n')
-        res = self.create(repo_path=str(self.repo), harness_id='codex', model_access='api_key')
+        res = self.create(
+            repo_path=str(self.repo), model=vendor_model('openai'), model_access='api_key'
+        )
         self.project = Project.objects.get(pk=res.json()['id'])
 
     def chat(self, fake, wire, measured=None):

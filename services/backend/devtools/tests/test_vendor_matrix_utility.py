@@ -27,7 +27,7 @@ from credentials_core.checks.fake_servers_harness import FakeServer, serving
 from llm_core import vendor_complete, vendor_http
 from llm_core.providers.base import CompletionResult, VendorRefused
 
-from .. import api, utility_llm
+from .. import ai_model, utility_llm
 from .. import vendor_matrix_harness as vm
 from ..api import core_chat
 from ..factories import _PRIMARY_KEY
@@ -210,7 +210,7 @@ class NothingPaysThatWasNotChosen(_Calls):
         for transport in ('redis', 'inproc'):
             with self.subTest(transport=transport), self.settings(BOX_RPC_TRANSPORT=transport):
                 project = vm.make(self.user, None, name=f'none-{transport}')
-                self.assertIsNone(api._harness_config(project))
+                self.assertEqual(ai_model.of(project), '')
                 res = self.extract(project)
                 self.assertEqual((res.status_code, res.json()['detail']), (400, utility_llm.NO_AI))
                 for name in ('summary', 'classify', 'agent', 'review'):

@@ -15,7 +15,6 @@ from django.db.models import Count, Q
 from ninja.errors import HttpError
 
 from .. import api, local_box
-from ..harness import scope
 from ..models import (
     Workspace,
     WorkspaceDomain,
@@ -174,7 +173,7 @@ def list_workspaces(request):
     active = Q(workspace__memberships__status=WorkspaceMembership.Status.ACTIVE)
     qs = (
         WorkspaceMembership.objects.filter(user=request.user)
-        .select_related('workspace__harness')
+        .select_related('workspace')
         .annotate(active_members=Count('workspace__memberships', filter=active))
     )
     rows = list(qs)
@@ -439,8 +438,8 @@ def workspace_suggestions(request):
 
 @router.patch('/workspaces/{workspace_id}/', response=WorkspaceOut)
 def patch_workspace(request, workspace_id: int, data: WorkspacePatch):
-    """Rename, change discoverability (admins), or set the default harness (any member: it is
-    the AI every member's work runs with, like the workspace's keys). The slug is deliberately
+    """Rename, change discoverability (admins), or set the workspace's model (any member: it is
+    the model every member's work opens on, like the workspace's keys). The slug is deliberately
     NOT editable: it is in every invitation URL already sent, and changing it would silently
     break them."""
     if data.name is not None or data.discoverable is not None:
@@ -462,13 +461,8 @@ def patch_workspace(request, workspace_id: int, data: WorkspacePatch):
         ws.join_policy = (
             Workspace.JoinPolicy.REQUEST if ws.discoverable else Workspace.JoinPolicy.INVITE_ONLY
         )
-    if data.harness_id is not None:
-        # A built-in or one of this workspace's TEAM harnesses, both of which every member
-        # sees; on the Varic server never a private one, whoever asks (`harness/scope.py`).
-        # '' clears it.
-        ws.harness = (
-            scope.team_default(ws, data.harness_id, request.user) if data.harness_id else None
-        )
+    if data.model is not None:
+        ws.model = api.validate_model(data.model)
     ws.save()
     m = WorkspaceMembership.objects.filter(workspace=ws, user=request.user).first()
     m.workspace = ws

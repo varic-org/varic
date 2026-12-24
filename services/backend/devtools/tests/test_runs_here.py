@@ -33,6 +33,7 @@ from ..factories import (
     give_anthropic,
     give_github,
     mkproject,
+    vendor_model,
 )
 from ..models import Project, ProjectRulebook
 from .scan_claims import claim_scan, worker_seen
@@ -201,7 +202,7 @@ class OnThisComputer(_Here):
 
     def test_nothing_chosen_asks_to_choose_an_ai_and_names_no_vendor(self):
         # Varic works on any model: a project nobody chose an AI for names no vendor (R577).
-        Project.objects.filter(pk=self.project.pk).update(harness_id=None)
+        Project.objects.filter(pk=self.project.pk).update(model='')
         self.project.refresh_from_db()
         _, steps = self.steps()
         self.assertEqual(
@@ -210,7 +211,7 @@ class OnThisComputer(_Here):
         )
 
     def test_the_claude_step_follows_the_stored_subscription(self):
-        Project.objects.filter(pk=self.project.pk).update(harness_id='claude')
+        Project.objects.filter(pk=self.project.pk).update(model=vendor_model('anthropic'))
         _, steps = self.steps()
         self.assertEqual(
             [steps['credentials'][k] for k in ('state', 'title', 'detail')],
@@ -298,16 +299,14 @@ class OnThisComputer(_Here):
         self.assertTrue(api._credentials_valid(project))
         self.assertEqual(self.next_scan(project).status_code, 200)
 
-    def test_an_auditor_on_another_vendor_needs_that_vendors_key(self):
+    def test_a_scan_on_another_vendor_needs_that_vendors_key(self):
         self.store_subscription(self.project)
-        with patch('devtools.api._scan_agent_models', return_value={'auditor': 'gpt-5.5'}):
-            with patch(
-                'devtools.api.core_credentials._catalog_provider_for', return_value='openai'
-            ):
-                self.assertFalse(api.scan_claimable(self.project))
-                status = MagicMock(provider_keys_set=['openai'])
-                with patch('devtools.api._credential_status_out', return_value=status):
-                    self.assertTrue(api.scan_claimable(self.project))
+        Project.objects.filter(pk=self.project.pk).update(model=vendor_model('openai'))
+        self.project.refresh_from_db()
+        self.assertFalse(api.scan_claimable(self.project))
+        status = MagicMock(provider_keys_set=['openai'])
+        with patch('devtools.api._credential_status_out', return_value=status):
+            self.assertTrue(api.scan_claimable(self.project))
 
     def test_rescan_asks_for_the_model_never_for_github(self):
         self.rb.scan_state = 'ready'

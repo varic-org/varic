@@ -84,7 +84,7 @@ test('with no Claude connected, the page says so and links where the checklist d
     steps: [{ key: 'credentials', state, title: 'Connect Claude', detail: '', reason: '', action: null },
       { key: 'repo', state: 'done', title: 'Project folder', detail: '', reason: '', action: null }] })
   const gate = S.modelMissing(local('todo'))
-  assert.deepEqual(gate, { title: 'Connect Claude', line: 'Connect Claude first. Setup runs on this project’s AI.', server: false, harness: false })
+  assert.deepEqual(gate, { title: 'Connect Claude', line: 'Connect Claude first. Setup runs on this project’s AI.', server: false, model: false })
   assert.equal(S.modelMissing(local('done')), null)
   assert.equal(S.modelMissing(null), null, 'unknown is not missing: nothing is disabled on a guess')
   assert.deepEqual(S.trailFor(local('todo').steps[0]), { kind: 'go', tab: 'settings', section: 'providers', label: 'Connect Claude' })
@@ -94,7 +94,7 @@ test('with no Claude connected, the page says so and links where the checklist d
   assert.deepEqual(S.modelMissing(titled('Test your server')).server, true)
   // Nothing chosen: the button opens the project's Settings → AI, where the AI is chosen.
   const none = { ...local('todo').steps[0], title: 'Choose this project’s AI', reason: 'Pick the AI that builds this project in Settings → AI.' }
-  assert.equal(S.modelMissing({ ...local('todo'), steps: [none, local('todo').steps[1]] }).harness, true)
+  assert.equal(S.modelMissing({ ...local('todo'), steps: [none, local('todo').steps[1]] }).model, true)
   assert.deepEqual(S.trailFor(none), { kind: 'go', tab: 'settings', section: 'providers', label: 'Choose this project’s AI' })
   assert.equal('CONNECT_CLAUDE_FIRST' in V, false, 'no Claude-only sentence is left to reach for')
   // The AI is ready but setup is blocked with nothing to connect: the step's own sentence, no button.

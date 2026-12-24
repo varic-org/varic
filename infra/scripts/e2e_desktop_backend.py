@@ -262,9 +262,9 @@ def main():
                 'name': 'e2e-desktop',
                 'repo_path': repo,
                 'rulebook_enabled': True,
-                # The AI is chosen, as the create wizard always does: Claude on the
-                # subscription token stored below. With none, every run is refused.
-                'harness_id': 'claude',
+                # The model is chosen, as the create wizard always does: Claude on the
+                # subscription token stored below.
+                'model': 'claude-sonnet-5-5',
                 'model_access': 'subscription',
             },
         )

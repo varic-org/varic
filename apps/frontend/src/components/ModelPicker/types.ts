@@ -40,37 +40,8 @@ export interface ModelPickerProps {
       `chat_effort_runtimes`). A laddered model outside the list draws no dial and its
       pick carries no effort. Omit where every runtime applies it. */
   effortRuntimes?: string[]
-  /** Optional "not a model" choice pinned above the first group header — the
-      harness slots' "Inherit review model". Selecting it emits
-      {model: inherit.value} with no effort and no thinking.
-
-      The three optional fields are FB-24: a row that inherits can also NAME what
-      it inherits to. They are additive on purpose — a caller that passes only
-      {value,label} renders exactly what it rendered before, and the governing
-      rule everywhere below is "resolved ⇒ full treatment, unresolved ⇒
-      byte-identical to today". Never derive the resolution here: the server
-      answers it (GET /harnesses/ chat_default_model), because re-implementing
-      role→tier→provider in TypeScript is the defect, not the fix. */
-  inherit?: {
-    value: string
-    label: string
-    /** The concrete model id this row resolves to right now. Absent = unknown
-        (an older orchestrator) — absence is the honest signal, not a skeleton. '' = the
-        server says nothing this project connected answers: the row is disabled. */
-    resolvedModelId?: string
-    /** The project chose no AI: the row is refused with NO_AI whatever is connected. */
-    noAI?: boolean
-    /** Opens Settings → AI, where the project's AI is chosen. */
-    onChooseAI?: () => void
-    /** One sentence for the detail pane body. */
-    detail?: string
-    /** Controls this row cannot offer, stated as TEXT (R104 forbids drawing a
-        dead control). Hidden on a hideThinking surface. */
-    unavailable?: { title: string; body: string }
-  }
-  /** "Not a model" choices that name a TIER of the project default rather than a model
-      (workflow agent nodes' 'tier:cheap' and kin), listed under the inherit row and above
-      the first group. Picking one emits {model: preset.value}; the server resolves it to
+  /** "Not a model" choices that name a TIER of the project's model rather than a model
+      (workflow agent nodes' 'tier:cheap' and kin), listed above the first group. Picking one emits {model: preset.value}; the server resolves it to
       whatever vendor the project selected, so the row claims no vendor and is never gated
       on one here. */
   presets?: PickerPreset[]

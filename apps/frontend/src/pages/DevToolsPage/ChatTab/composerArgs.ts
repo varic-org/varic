@@ -34,15 +34,13 @@ interface ComposerProps {
   onWorkspace?: boolean
   /** Where the chat is, for the model picker: whose key pays and what the workspace used before. */
   pickerScope?: { projectId: number } | { workspaceId: number }
-  /** Live model catalog (GET /harnesses/). Empty until it loads — the picker then
-      shows only the default row and lists no vendor of its own. */
+  /** Live model catalog (GET /models/). Empty until it loads — the picker then
+      lists no vendor of its own. */
   catalog?: CatalogModel[]
-  /** FB-24: the concrete model a "Project default" send runs on, as resolved by
-      the server (GET /harnesses/ chat_default_model). undefined = the
-      server didn't say (older server) — the picker then shows the
-      plain label and claims no name, which is still true. */
+  /** What a send naming no model runs on, as resolved by the server (GET /models/
+      chat_default_model). undefined until it answers. */
   chatDefaultModel?: string
-  /** The project chose no AI: "Project default" is refused with NO_AI and a Choose AI. */
+  /** The scope has no model: a send naming none is refused with NO_AI and a Choose AI. */
   noAI?: boolean
   /** The start page is up and offers the connect itself: no second one here. */
   startPage?: boolean
@@ -52,7 +50,7 @@ interface ComposerProps {
   /** Connect-a-provider, so the picker's Connect button actually connects. */
   connect?: ProviderConnect
   /** Runtimes this project's chat can execute, as its server states them
-      (`chat_runtimes` on GET /harnesses/). A model outside the list renders disabled
+      (`chat_runtimes` on GET /models/). A model outside the list renders disabled
       with the reason — the picker must never offer something the send will 400. */
   runnableRuntimes?: string[]
   /** Runtimes whose chat turn applies the armed effort (`chat_effort_runtimes`). A row
@@ -123,12 +121,7 @@ export interface ModeRowArgs extends Pick<ComposerProps,
   'selectedThinking' | 'setSelectedThinking' | 'connectedProviders' | 'connect' |
   'runnableRuntimes' | 'effortRuntimes' | 'providerSources' | 'pickerScope' | 'loading' | 'convStats'> {
   isLocal: boolean
-  onWorkspace: boolean
   catalogModels: CatalogModel[]
-  resolvedDefaultModelId: string | undefined
-  resolvedRow: CatalogModel | undefined
-  noAI: boolean
-  openHarness: () => void
   showCost: boolean
   contextRing: React.ReactNode
 }

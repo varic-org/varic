@@ -13,7 +13,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from .. import setup_follow, setup_store
-from ..factories import attach_box
+from ..factories import attach_box, vendor_model
 from ..models import Project, ProjectSetupRecipe, Workspace, WorkspaceMembership
 from .test_setup_cloud import _beats_now, _body, _box, _cage_on, _frames, _github_ok
 
@@ -29,7 +29,7 @@ class CloudSetupShapesTest(TestCase):
             # Its branch confirmed: setup's first question is `test_setup_branch`'s.
             branch_from='user',
             branch_confirmed_at=timezone.now(),
-            harness_id='claude',
+            model=vendor_model('anthropic'),
             name='acme',
             owner=self.user,
             workspace=self.workspace,

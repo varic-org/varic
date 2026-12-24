@@ -29,7 +29,7 @@ from django.test import TestCase
 
 from devtools.models import Project, Workspace, WorkspaceMembership
 
-from ..factories import repos_listed
+from ..factories import repos_listed, vendor_model
 
 
 def _workspace_for(user):
@@ -154,13 +154,17 @@ class CloudChatPinGateTest(TestCase):
     made the CLAIM path provider-aware and taught chat to resolve its empty-model
     default per provider; it did NOT give chat a non-Anthropic way to execute, and
     inventing one was explicitly out of scope. The refusal comes out when a cloud
-    runtime seam exists — see test_harness_resolution_1.py for what does resolve."""
+    runtime seam exists — see test_project_model.py for what does resolve."""
 
     def setUp(self):
         self.user = User.objects.create_user('pin-chat', password='x')
         self.client.force_login(self.user)
         self.project = Project.objects.create(
-            owner=self.user, workspace=_workspace_for(self.user), name='p', github_repo='o/r'
+            owner=self.user,
+            workspace=_workspace_for(self.user),
+            name='p',
+            github_repo='o/r',
+            model=vendor_model('anthropic'),
         )
 
     def _chat(self):

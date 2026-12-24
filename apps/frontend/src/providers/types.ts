@@ -38,7 +38,6 @@ export interface ProviderDef {
   integration: string | null
   proxy: string
   proxied: boolean
-  builtin: string | null
   /** In the registry, offered nowhere yet. */
   hidden: boolean
   decides: { model: string; name: string; label: string; rank: number } | null

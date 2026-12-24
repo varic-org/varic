@@ -70,19 +70,21 @@ test('chat names no concrete model when the person picked none, on either plane'
     assert.doesNotMatch(src, /'claude-[a-z]/, `${rel} names a Claude model`)
     assert.doesNotMatch(src, /\bDEFAULT_MODEL\b/, `${rel} still reads a vendor fallback`)
   }
-  assert.match(read('../src/pages/DevToolsPage/ChatTab/sendPipeline.ts'), /const sentModel = selectedModel \|\| PROJECT_DEFAULT_MODEL\n/)
+  assert.match(read('../src/pages/DevToolsPage/ChatTab/sendPipeline.ts'), /const sentModel = selectedModel\n/)
 })
 
-test('the composer offers "Project default" in a project chat; a workspace chat has no default row', () => {
+test('the composer offers no "Project default" row on either plane: the scope\'s model is a pick of its own', () => {
   const row = read('../src/pages/DevToolsPage/ChatTab/composerModeRow.tsx')
-  assert.match(row, /inherit=\{onWorkspace \? undefined : \{\s*value: PROJECT_DEFAULT_MODEL,\s*label: 'Project default'/)
+  assert.doesNotMatch(row, /inherit=|Project default/)
+  assert.match(read('../src/pages/DevToolsPage/ChatTab/modelState.ts'),
+    /else if \(chatDefaultModel && runs\(chatDefaultModel\)\) setSelectedModel\(chatDefaultModel\)/)
 })
 
-test('a workflow agent step offers the project default at three tiers, readably', () => {
+test('a workflow agent step offers three tiers of the project\'s model, readably', () => {
   assert.deepEqual(M.TIER_PRESETS.map(t => [t.value, t.label]), [
-    ['tier:cheap', 'Project default · fast'],
-    ['tier:mid', 'Project default · balanced'],
-    ['tier:best', 'Project default · most capable'],
+    ['tier:cheap', 'Fast'],
+    ['tier:mid', 'Balanced'],
+    ['tier:best', 'Most capable'],
   ])
   const forms = read('../src/pages/DevToolsPage/WorkflowsTab/formsAgent.tsx')
   assert.match(forms, /presets=\{TIER_PRESETS\}/)

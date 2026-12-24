@@ -143,7 +143,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
     window.history.replaceState({}, '', url.toString())
   }, [])
 
-  const handleModalSubmit = (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, harnessId?: string, oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, setupEnabled?: boolean, modelAccess?: string, myModel?: EndpointIn, aiScope: AiScope = 'project', workspaceId?: number) => {
+  const handleModalSubmit = (name: string, githubRepo: string, anthropicKey?: string, rulebookEnabled?: boolean, model?: string, oauthToken?: string, folderPath?: string, appEnv?: Record<string, string>, providerKeys?: Record<string, string>, setupEnabled?: boolean, modelAccess?: string, myModel?: EndpointIn, aiScope: AiScope = 'project', workspaceId?: number) => {
     // Desktop: the project folder is ALREADY chosen + validated in the modal (5e);
     // add-project just creates with `folderPath` (no dialog). Failures are RETURNED so
     // the modal renders them INLINE — they no longer leak to this page. The local
@@ -166,7 +166,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
       const home = toWorkspace ? workspaceId : undefined
       return bridge
         .addProject({
-          name, harness_id: harnessId, oauth_token: toWorkspace ? undefined : oauthToken, folderPath, app_env: appEnv,
+          name, model, oauth_token: toWorkspace ? undefined : oauthToken, folderPath, app_env: appEnv,
           provider_keys: toWorkspace ? undefined : providerKeys, rulebook_enabled: rulebookEnabled, setup_enabled: setupEnabled,
           workspace_id: home, ...sent,
         })
@@ -178,7 +178,7 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
           // once there is a project to store them on.
           const unsaved = res.project ? await storeCreateExtras(res.project.id, {
             appEnv, providerKeys, myModel,
-            ...(toWorkspace ? { anthropicKey, oauthToken, harnessId, claudeLost: res.warning_kind === 'credential' } : {}),
+            ...(toWorkspace ? { anthropicKey, oauthToken, model, claudeLost: res.warning_kind === 'credential' } : {}),
           }, aiScope, home ?? null) : null
           const left = mergeCaveats(
             shellCaveat(res.warning, res.warning_kind, !!(oauthToken || sent.anthropic_key)), unsaved)
@@ -200,14 +200,14 @@ export default function ProjectsPage({ embedded = false }: { embedded?: boolean 
 
     return devtoolsService.createProject(
       name, githubRepo, toWorkspace ? undefined : anthropicKey, rulebookEnabled, appEnv,
-      toWorkspace ? undefined : providerKeys, harnessId, setupEnabled, modelAccess,
+      toWorkspace ? undefined : providerKeys, model, setupEnabled, modelAccess,
     )
       .then((project) => {
         setModalOpen(false)
         // "My model", on this plane: the same post-create write the desktop path makes — and the
         // keys too, when their home is the workspace rather than the create body.
         const served = storeCreateExtras(project.id, {
-          myModel, ...(toWorkspace ? { providerKeys, anthropicKey, harnessId } : {}),
+          myModel, ...(toWorkspace ? { providerKeys, anthropicKey, model } : {}),
         }, aiScope, project.workspace_id ?? null)
         return served.then((unsaved) => {
           // F3: auto-open the freshly created project so the user lands in its

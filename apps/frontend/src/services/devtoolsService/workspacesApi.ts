@@ -58,8 +58,6 @@ export const workspacesApi = {
   // Check now: ask the vendor whether the workspace's own key still works.
   checkWorkspaceKey: (id: number, provider: string): Promise<CredentialCheck> =>
     api.post(`/api/devtools/workspaces/${id}/ai-keys/${provider}/check/`).then(r => r.data as CredentialCheck),
-  // The workspace's default harness (Settings › Harness): what every project with none of its
-  // own runs, and work with no project. Any member; '' clears it.
   // ── Workspace settings › Naming: set once, every project inherits it ─────────
   // Every field in one PUT; '' clears one back to the built-in default. A refused field comes
   // back 422 as {detail, field}, rendered verbatim under that input.
@@ -77,8 +75,9 @@ export const workspacesApi = {
     api.post(`/api/devtools/workspaces/${id}/naming/preview/`,
       { branch_template: branchTemplate, pr_title_template: prTitleTemplate, commit_template: commitTemplate }, { signal })
       .then(r => r.data as NamingPreview),
-  setDefaultHarness: (id: number, harnessId: string): Promise<Workspace> =>
-    api.patch(`/api/devtools/workspaces/${id}/`, { harness_id: harnessId }).then(r => r.data as Workspace),
+  // The model this workspace's pickers open on.
+  setWorkspaceModel: (id: number, model: string): Promise<Workspace> =>
+    api.patch(`/api/devtools/workspaces/${id}/`, { model }).then(r => r.data as Workspace),
   // The workspace's ChatGPT sign-in, by device code: a link and a one-time code to approve.
   workspaceChatgptLogin: (id: number): Promise<ChatGptLogin> =>
     api.post(`/api/devtools/workspaces/${id}/chatgpt/login/`).then(r => r.data as ChatGptLogin),

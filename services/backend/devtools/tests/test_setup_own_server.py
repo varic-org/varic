@@ -1,4 +1,4 @@
-"""Setup on the user's own server (R?): it runs on the writer the harness names there, once
+"""Setup on the user's own server (R?): it runs on the project's model there, once
 that model passed Test server; this computer is handed the server itself, and a box only
 what the connect found -- it dials Varic's relay on a job token, never the server's key.
 
@@ -17,7 +17,7 @@ from .. import (  # noqa: F401 -- `api` first: the family head
     host_work_gate,
     setup_models,
 )
-from ..models import DevToolsHarness, Project, ProjectCredential
+from ..models import Project, ProjectCredential
 
 SERVER = 'https://gpu-01.acme.example'
 OWN = 'endpoint/qwen3:8b'
@@ -26,11 +26,7 @@ OWN = 'endpoint/qwen3:8b'
 class SetupOnOwnServerTest(TestCase):
     def setUp(self):
         user = User.objects.create(username='zz-own-setup')
-        self.project = Project.objects.create(owner=user, name='zz', github_repo='zz/zz')
-        self.project.harness = DevToolsHarness.objects.create(
-            id='zz-own', name='zz', owner=user, worker_model=OWN, review_model=OWN
-        )
-        self.project.save(update_fields=['harness'])
+        self.project = Project.objects.create(owner=user, name='zz', github_repo='zz/zz', model=OWN)
 
     def serve(self, verdict='ready'):
         cred, _ = ProjectCredential.objects.get_or_create(project=self.project)

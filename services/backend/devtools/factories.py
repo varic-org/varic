@@ -12,7 +12,6 @@ from cryptography.fernet import Fernet
 from django.utils import timezone
 
 from .models import (
-    DevToolsHarness,
     Project,
     WorkerHost,
     Workspace,
@@ -42,17 +41,33 @@ def workspace_for(user):
 
 
 def mkproject(**kwargs):
-    """A project in its owner's workspace. It has CHOSEN an AI — the Claude built-in, unless
-    the test names one (`harness=None` is a project that chose none): nothing runs on a
-    vendor nobody selected (R577), so a fixture that meant Claude has to say so."""
+    """A project in its owner's workspace. It has CHOSEN a model — Claude's middle tier, unless
+    the test names one (`model=''` is a project that chose none): nothing runs on a vendor
+    nobody selected (R577), so a fixture that meant Claude has to say so."""
     kwargs.setdefault('workspace', workspace_for(kwargs['owner']))
     # Its branch chosen and confirmed, as a set-up project's is: a test about setup's first
     # question (`setup_branch`) says `branch_confirmed_at=None`.
     kwargs.setdefault('branch_from', 'user')
     kwargs.setdefault('branch_confirmed_at', timezone.now())
-    if 'harness' not in kwargs and 'harness_id' not in kwargs:
-        kwargs['harness'] = builtin_harness('claude')
+    kwargs.setdefault('model', vendor_model('anthropic'))
     return Project.objects.create(**kwargs)
+
+
+def workspace_at(migration, owner):
+    """`workspace_for` for a test that rolled the schema back to `migration` (app, name)."""
+    from django.db import connection
+    from django.db.migrations.loader import MigrationLoader
+
+    apps = MigrationLoader(connection).project_state([migration]).apps
+    ws, _ = apps.get_model('devtools', 'Workspace').objects.get_or_create(
+        slug=f'ws-{owner.id}',
+        defaults={'name': f"{owner.username}'s workspace", 'created_by_id': owner.pk},
+    )
+    apps.get_model('devtools', 'WorkspaceMembership').objects.get_or_create(
+        workspace_id=ws.pk, user_id=owner.pk,
+        defaults={'role': 'owner', 'status': 'active'},
+    )  # fmt: skip
+    return ws
 
 
 def mkproject_at(migration, **kwargs):
@@ -62,26 +77,19 @@ def mkproject_at(migration, **kwargs):
     from django.db.migrations.loader import MigrationLoader
 
     owner = kwargs.pop('owner')
-    kwargs.setdefault('workspace_id', workspace_for(owner).pk)
-    kwargs.setdefault('harness_id', builtin_harness('claude').pk)
+    apps = MigrationLoader(connection).project_state([migration]).apps
+    if 'workspace_id' not in kwargs:
+        kwargs['workspace_id'] = workspace_at(migration, owner).pk
     kwargs.setdefault('branch_from', 'user')
     kwargs.setdefault('branch_confirmed_at', timezone.now())
-    model = (
-        MigrationLoader(connection).project_state([migration]).apps.get_model('devtools', 'Project')
-    )
-    return model.objects.create(owner_id=owner.pk, **kwargs)
+    return apps.get_model('devtools', 'Project').objects.create(owner_id=owner.pk, **kwargs)
 
 
-def builtin_harness(harness_id):
-    """A built-in harness row, seeded first where a TransactionTestCase flushed the ones the
-    migrations wrote."""
-    if not DevToolsHarness.objects.filter(pk=harness_id).exists():
-        import io
+def vendor_model(provider: str) -> str:
+    """The model a project on `provider` names in a test: its middle tier."""
+    from .model_catalog_gen import model_for_tier
 
-        from django.core.management import call_command
-
-        call_command('seed_harnesses', stdout=io.StringIO())
-    return DevToolsHarness.objects.get(pk=harness_id)
+    return model_for_tier('mid', provider) or ''
 
 
 def mint_host(workspace, **kwargs):

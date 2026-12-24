@@ -1,7 +1,7 @@
 """A workflow step runs on the AI the project selected, at the tier the step needs (slice 4/5).
 
 Classify, a free-form agent step with no model, a seeded step naming `tier:mid`, a PR review
-and NL→SQL all land on the project default's vendor — OpenAI on an OpenAI project, the
+and NL→SQL all land on the project model's vendor — OpenAI on an OpenAI project, the
 user's own server on a My model project — and a project with nothing to run on FAILS the
 step with the sentence instead of routing on options[0] or spending a key from the
 environment.
@@ -15,8 +15,8 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from devtools.factories import builtin_harness, mkproject
-from devtools.models import DevToolsHarness, ProjectCredential
+from devtools.factories import mkproject, vendor_model
+from devtools.models import ProjectCredential
 from devtools.utility_llm import NO_AI
 from llm_core import vendor_complete
 from llm_core.providers.base import CompletionResult
@@ -56,8 +56,8 @@ class _Base(TestCase):
         self.sent.append(kw)
         return CompletionResult(self.reply, model, 10, 5)
 
-    def project(self, harness, openai=''):
-        project = mkproject(owner=self.user, name='P', harness=harness)
+    def project(self, model, openai=''):
+        project = mkproject(owner=self.user, name='P', model=model)
         if openai:
             cred, _ = ProjectCredential.objects.get_or_create(project=project)
             cred.extra_provider_keys = {'openai': openai}
@@ -68,7 +68,7 @@ class _Base(TestCase):
 class AnOpenAIProject(_Base):
     def setUp(self):
         super().setUp()
-        self.p = self.project(builtin_harness('codex'), openai='sk-project-openai')
+        self.p = self.project(vendor_model('openai'), openai='sk-project-openai')
 
     def test_classify_labels_on_openai_at_its_cheap_tier(self):
         out = ClassifyExec(self.p).run(_ctx('llm', options=['build', 'ask'], input='a question'))
@@ -77,13 +77,13 @@ class AnOpenAIProject(_Base):
         # A reasoning model at its default effort thinks away the 16 tokens and labels nothing.
         self.assertEqual((self.sent[0]['effort'], self.sent[0]['max_tokens']), ('none', 16))
 
-    def test_an_agent_step_with_no_model_runs_the_project_default(self):
+    def test_an_agent_step_with_no_model_runs_the_project_model(self):
         self.reply = 'done'
         out = AgentExec(self.p).run(_ctx('agent', instructions='answer', input='a question'))
         self.assertEqual(out['output'], 'done')
         self.assertEqual(self.calls, [('openai', 'gpt-6-luna', None)])
 
-    def test_a_seeded_step_naming_a_tier_runs_that_tier_of_the_project_default(self):
+    def test_a_seeded_step_naming_a_tier_runs_that_tier_of_the_project_model(self):
         self.assertEqual(_resolve_agent_model('tier:mid', project=self.p), 'gpt-6.1-terra')
         self.assertEqual(_resolve_agent_model('', reviewing=True, project=self.p), 'gpt-6.2-sol')
 
@@ -103,11 +103,7 @@ class AnOpenAIProject(_Base):
 class OnItsOwnServer(_Base):
     def setUp(self):
         super().setUp()
-        own = 'endpoint/qwen3:8b'
-        harness = DevToolsHarness.objects.create(
-            id='mine', name='My model', owner=self.user, worker_model=own, review_model=own
-        )
-        self.p = self.project(harness)
+        self.p = self.project('endpoint/qwen3:8b')
         cred, _ = ProjectCredential.objects.get_or_create(project=self.p)
         cred.endpoint = {
             'base_url': 'https://gpu-01.acme.example', 'auth_token': '', 'models': ['qwen3:8b'],
@@ -133,14 +129,14 @@ class OnItsOwnServer(_Base):
 
 class NothingToRunOn(_Base):
     def test_no_ai_fails_classify_by_name_instead_of_picking_the_first_option(self):
-        p = self.project(None)
+        p = self.project('')
         with self.assertRaises(NodeFailure) as raised:
             ClassifyExec(p).run(_ctx('llm', options=['build', 'ask'], input='q'))
         self.assertEqual(str(raised.exception), NO_AI)
         self.assertEqual(self.calls, [])
 
     def test_claude_chosen_with_no_key_fails_loud_and_the_env_key_never_pays(self):
-        p = self.project(builtin_harness('claude'))
+        p = self.project(vendor_model('anthropic'))
         for run in (
             lambda: ClassifyExec(p).run(_ctx('llm', options=['build', 'ask'], input='q')),
             lambda: AgentExec(p).run(_ctx('agent', instructions='x', input='q')),

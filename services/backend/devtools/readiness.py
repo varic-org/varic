@@ -19,6 +19,7 @@ from setup_core import transcript as tx
 
 from . import (
     agents_chatgpt,
+    ai_model,
     box_code,
     box_move,
     host_work,
@@ -162,7 +163,7 @@ def _credentials(project) -> dict:
     from . import api
 
     title = 'Credentials'
-    providers = api._harness_providers(project)
+    providers = ai_model.providers(project)
     if not providers:
         return _step('credentials', 'todo', title, NO_AI)
     chatgpt = 'openai' in providers and agents_chatgpt.spends(project)
@@ -305,11 +306,11 @@ def _rulebook(project, box) -> dict:
             'Learning this repo’s conventions…',
             'Usually 3–8 minutes. You can leave this page.',
         )
-    if project.rulebook_enabled and (refused := api._scan_refusal(project)):
+    if project.rulebook_enabled and (refused := ai_model.scan_refusal(project)):
         return _step('rulebook', 'blocked', title, refused)
     if project.rulebook_enabled and not api.scan_claimable(project):
         # "Starts on its own" was false here: the scan is credential-gated.
-        needs = ' and '.join(['GitHub', *_named(api._harness_providers(project))])
+        needs = ' and '.join(['GitHub', *_named(ai_model.providers(project))])
         return _step('rulebook', 'queued', title, f'Starts once {needs} are connected.')
     if box is None or box['last_seen_at'] is None:
         # "…when your box is back" for a box that never came is a return that never happens.

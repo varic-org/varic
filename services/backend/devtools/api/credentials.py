@@ -33,7 +33,7 @@ from ..credresolve import (
     write_secret,
 )
 from ..credresolve.write import GITHUB_IS_THE_WORKSPACES
-from ..harness.autopick import after_connect
+from ..first_model import after_connect
 from ..models import Project, ProjectCredential
 from ..schemas import (
     AppEnvStatusOut,
@@ -200,7 +200,7 @@ def put_credentials(request, project_id: int, data: CredentialWriteIn):
     if str(getattr(data, WRITABLE[ANTHROPIC], None) or '').strip() or subscription_token:
         connected.insert(0, ANTHROPIC)
     if connected:
-        after_connect(request, str(connected[0]).strip().lower(), project=project)
+        after_connect(str(connected[0]).strip().lower(), project=project)
     return api._credential_status_out(project)
 
 

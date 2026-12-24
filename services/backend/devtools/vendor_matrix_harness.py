@@ -3,10 +3,10 @@ vendor-matrix suites (`tests/test_vendor_matrix_*.py`, ANY_MODEL_PLAN slice 10).
 
 A vendor here is a choice a person makes plus the credential that pays for it:
 
-  anthropic           the Claude built-in, a validated Anthropic key
-  openai              the codex built-in, the project's own OpenAI key
-  google              the gemini built-in, the project's own Gemini key
-  endpoint-chat       "My model": every role on the server's model, a server whose connect
+  anthropic           Claude's middle tier, a validated Anthropic key
+  openai              OpenAI's middle tier, the project's own OpenAI key
+  google              Gemini's middle tier, the project's own Gemini key
+  endpoint-chat       "My model": the server's model, a server whose connect
                       found the Chat Completions wire, that model passed Test server
   endpoint-messages   the same on a server that speaks the Messages wire
 
@@ -21,9 +21,9 @@ from __future__ import annotations
 import dataclasses
 from unittest.mock import patch
 
-from .factories import builtin_harness, give_anthropic, give_github, mkproject
+from .factories import give_anthropic, give_github, mkproject
 from .model_catalog_gen import ENDPOINT_PREFIX, model_for_tier
-from .models import DevToolsHarness, Project, ProjectCredential
+from .models import Project, ProjectCredential
 
 #: A documentation name: resolves nowhere, so the cloud's SSRF guard is handed an address.
 SERVER = 'https://gpu-01.acme.example'
@@ -49,8 +49,6 @@ PROJECT_KEY = {
 class Vendor:
     key: str
     provider: str
-    #: The built-in a person picks, '' for "My model" (a custom harness on the server model).
-    harness: str
     #: The CLI / loop a run of this vendor executes on (`model_catalog_gen.dialect_for`).
     dialect: str
     wire: str = ''
@@ -65,33 +63,13 @@ class Vendor:
 
 
 VENDORS = (
-    Vendor('anthropic', 'anthropic', 'claude', 'claude'),
-    Vendor('openai', 'openai', 'codex', 'codex'),
-    Vendor('google', 'google', 'gemini', 'pi'),
-    Vendor('endpoint-chat', 'endpoint', '', 'endpoint', 'chat-completions'),
-    Vendor('endpoint-messages', 'endpoint', '', 'endpoint', 'messages'),
+    Vendor('anthropic', 'anthropic', 'claude'),
+    Vendor('openai', 'openai', 'codex'),
+    Vendor('google', 'google', 'pi'),
+    Vendor('endpoint-chat', 'endpoint', 'endpoint', 'chat-completions'),
+    Vendor('endpoint-messages', 'endpoint', 'endpoint', 'messages'),
 )
 BY_KEY = {v.key: v for v in VENDORS}
-
-
-def my_model_harness(owner) -> DevToolsHarness:
-    """What the wizard's "My model" stores: the writer on the server model, every other role
-    defaulting to it (slice 3)."""
-    from .harness.resolve import AGENT_MODEL_PERSONAS
-
-    return DevToolsHarness.objects.create(
-        id=f'my-model-{owner.pk}-{DevToolsHarness.objects.count()}',
-        name=f'My model · {SERVER_MODEL}',
-        owner=owner,
-        is_builtin=False,
-        worker_model=OWN,
-        review_model=OWN,
-        agent_models={a: OWN for a in AGENT_MODEL_PERSONAS},
-    )
-
-
-def harness_for(vendor: Vendor, owner):
-    return my_model_harness(owner) if vendor.on_server else builtin_harness(vendor.harness)
 
 
 def serve(project, vendor: Vendor, verdict='ready', **more) -> None:
@@ -146,13 +124,12 @@ def make(
 ):
     """A project that CHOSE `vendor` (None: chose nothing) and, with `paid`, holds its
     credential. A cloud project also holds GitHub unless `github=False`."""
-    harness = harness_for(vendor, owner) if vendor else None
     fields.setdefault('model_access', Project.ModelAccess.API_KEY)
     project = mkproject(
         owner=owner,
         name=name or f'P-{vendor.key if vendor else "none"}',
         github_repo=fields.pop('github_repo', 'acme/web'),
-        harness=harness,
+        model=vendor.model('mid') if vendor else '',
         **fields,
     )
     if github:

@@ -16,7 +16,7 @@
 import { bundleTo, loadTs } from '../test-support/ts_bundle.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -168,9 +168,11 @@ test('a row whose runtime applies no effort here has no ladder to arm', () => {
 test('chat feeds the picker and the send the runtimes the server says apply an effort', () => {
   const state = read('../src/pages/DevToolsPage/ChatTab/modelState.ts')
   assert.match(state, /d\.chat_effort_runtimes/)
-  assert.match(read('../src/services/devtoolsService/projectTypes.ts'), /chat_effort_runtimes\?: string\[\]/)
-  assert.match(read('../../../services/backend/devtools/schemas/harnesses.py'),
-    /^ {4}chat_effort_runtimes: list\[str\]$/m)
+  assert.match(read('../src/services/devtoolsService/modelTypes.ts'), /chat_effort_runtimes\?: string\[\]/)
+  const schemas = '../../../services/backend/devtools/schemas/'
+  const declared = readdirSync(join(here, schemas)).filter(f => f.endsWith('.py'))
+    .filter(f => /^ {4}chat_effort_runtimes: list\[str\]$/m.test(read(schemas + f)))
+  assert.equal(declared.length, 1, `schemas declaring chat_effort_runtimes: ${declared}`)
   // The send gate is the picker's derivation, so an effort the dial never drew never rides.
   assert.match(read('../src/pages/DevToolsPage/ChatTab/sendPipeline.ts'), /ladderFor\(sentRow, \{ effortRuntimes/)
 })

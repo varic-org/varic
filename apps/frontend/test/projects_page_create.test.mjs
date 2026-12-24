@@ -12,9 +12,9 @@ import { loadTs } from '../test-support/ts_bundle.mjs'
 const calls = []
 const devtoolsService = {
   listProjects: async () => [],
-  listWorkspaces: async () => [{ id: 9, status: 'active', harness_id: null }, { id: 4, status: 'active', harness_id: null }],
+  listWorkspaces: async () => [{ id: 9, status: 'active', model: '' }, { id: 4, status: 'active', model: '' }],
   saveWorkspaceKeys: async (ws, keys) => { calls.push(['saveWorkspaceKeys', ws, keys]) },
-  setDefaultHarness: async (ws, h) => { calls.push(['setDefaultHarness', ws, h]) },
+  setWorkspaceModel: async (ws, m) => { calls.push(['setWorkspaceModel', ws, m]) },
   putCredentials: async (id, body) => { calls.push(['putCredentials', id, body]) },
   createProject: async () => ({ id: 7, workspace_id: 4 }),
 }
@@ -52,29 +52,29 @@ async function create(...args) {
   h.unmount()
   return res
 }
-// name, repo, anthropicKey, rulebook, harnessId, oauthToken, folder,
+// name, repo, anthropicKey, rulebook, model, oauthToken, folder,
 // appEnv, providerKeys, setup, modelAccess, myModel, aiScope, workspaceId
-const desktopClaude = () => { desktop = true; return create('demo', '', undefined, false, 'claude', 'sk-ant-oat-tok', '/x',
+const desktopClaude = () => { desktop = true; return create('demo', '', undefined, false, 'claude-sonnet-5-5', 'sk-ant-oat-tok', '/x',
   undefined, undefined, false, 'subscription', undefined, 'workspace', 9) }
 
 beforeEach(() => { calls.length = 0; desktop = false })
 
-test('desktop: a Claude sign-in the shell could not keep for the workspace chooses no workspace AI', async () => {
+test('desktop: a Claude sign-in the shell could not keep for the workspace chooses no workspace model', async () => {
   shellAnswer = { ok: true, project: { id: 7 }, warning: 'not kept', warning_kind: 'credential' }
   assert.deepEqual(await desktopClaude(), { ok: true })
-  assert.deepEqual(calls.filter(c => c[0] === 'setDefaultHarness'), [])
+  assert.deepEqual(calls.filter(c => c[0] === 'setWorkspaceModel'), [])
 })
 
-test('desktop: a sign-in the workspace holds makes Claude the workspace AI, there', async () => {
+test('desktop: a sign-in the workspace holds makes the project’s model the workspace’s, there', async () => {
   shellAnswer = { ok: true, project: { id: 7 } }
   await desktopClaude()
-  assert.deepEqual(calls.filter(c => c[0] === 'setDefaultHarness'), [['setDefaultHarness', 9, 'claude']])
+  assert.deepEqual(calls.filter(c => c[0] === 'setWorkspaceModel'), [['setWorkspaceModel', 9, 'claude-sonnet-5-5']])
 })
 
 test('web: the keys go to the workspace the project was created in, not the one the wizard named', async () => {
-  await create('demo', 'acme/demo', undefined, false, 'codex', undefined, undefined,
+  await create('demo', 'acme/demo', undefined, false, 'gpt-6.1-terra', undefined, undefined,
     undefined, { openai: 'sk-o' }, false, '', undefined, 'workspace', 9)
   assert.deepEqual(calls.filter(c => c[0] !== 'putCredentials'), [
-    ['saveWorkspaceKeys', 4, { openai: 'sk-o' }], ['setDefaultHarness', 4, 'codex'],
+    ['saveWorkspaceKeys', 4, { openai: 'sk-o' }], ['setWorkspaceModel', 4, 'gpt-6.1-terra'],
   ])
 })

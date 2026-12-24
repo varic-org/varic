@@ -8,7 +8,6 @@ address per helper, and never a by-value import, so a test that patches it on
 """
 
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -19,7 +18,6 @@ from ..credresolve import WRITABLE, write_secret
 from ..model_catalog_gen import provider_for as _provider_for
 from ..model_catalog_gen import provider_pin_error as _provider_pin_error
 from ..models import (
-    DevToolsHarness,
     HostWork,
     Project,
     ProjectCredential,
@@ -94,14 +92,8 @@ def _auto_create_workspace(request):
 
 
 def _check_provider_pin(pin: str) -> str:
-    """Validate a provider pin against the catalog. '' = infer (always valid).
-    Mirrors orchestrator web_projects._check_provider_pin: a pin no resolver reads must
-    never be stored — resolution would silently ignore it and the project would quietly
-    stay on credential inference while the user believes they pinned.
-
-    Both mirrors ask the same generated function, rather than each holding its own list:
-    a plane that disagreed with its twin about which pins are legal would accept a
-    project setting the other refuses to serve."""
+    """Validate a provider pin against the catalog. '' = no pin (always valid). A pin no
+    gate reads is never stored: the owner would believe they pinned while nothing holds it."""
     pin = (pin or '').strip()
     refusal = _provider_pin_error(pin)
     if refusal:
@@ -121,7 +113,7 @@ def list_projects(request):
     own = Connection.objects.filter(project=OuterRef('pk'), integration=ANTHROPIC)
     qs = (
         Project.objects.filter(Project.access_q(request.user), workspace=workspace)
-        .select_related('harness', 'workspace', 'owner', 'credential')
+        .select_related('workspace', 'owner', 'credential')
         .annotate(own_anthropic=Exists(own))
         .prefetch_related('agents')
         .distinct()
@@ -131,15 +123,12 @@ def list_projects(request):
     return [api._project_out(p, request.user, admin_ws) for p in qs]
 
 
-def _runs_claude(harness, pin) -> bool:
-    """Whether a project created with this AI runs any Claude model. No AI chosen runs
-    nothing, Claude included: there is no default vendor."""
+def _runs_claude(model, pin) -> bool:
+    """Whether a project created with this model runs Claude. No model chosen runs nothing,
+    Claude included: there is no vendor anyone is given."""
     if pin:
         return pin == 'anthropic'
-    if harness is None:
-        return False
-    ids = [harness.worker_model, harness.review_model, *(harness.agent_models or {}).values()]
-    return any(_provider_for(m) == 'anthropic' for m in ids)
+    return _provider_for(model) == 'anthropic'
 
 
 @router.post('/projects/', response=ProjectOut)
@@ -171,19 +160,9 @@ def create_project(request, data: ProjectCreate):
     # Push access is asked here, never taken from the client: refused is not created.
     full_name, repo_check = picked(workspace, repo_host, full_name) if full_name else ('', None)
     repo_path = local_box.repo_path_for(data)
-    # THE HARNESS THE CALLER ASKED FOR, applied at create rather than accepted and ignored.
-    #
-    # Same visibility rule as PATCH: a builtin, or one of this user's own customs, never
-    # somebody else's. Validated BEFORE the transaction so an unknown id is a 400 rather
-    # than a project left behind with the wrong AI.
-    harness = None
-    if data.harness_id:
-        harness = DevToolsHarness.objects.filter(
-            Q(is_builtin=True) | Q(owner=request.user),
-            pk=data.harness_id,
-        ).first()
-        if harness is None:
-            raise HttpError(400, f'Invalid harness_id: {data.harness_id}')
+    # Validated BEFORE the transaction, so an unknown id is a 400 rather than a project left
+    # behind with the wrong model.
+    model = api.validate_model(data.model)
 
     cred = None
     with transaction.atomic():
@@ -193,14 +172,14 @@ def create_project(request, data: ProjectCreate):
             repo_host=repo_host,
             owner=request.user,
             workspace=workspace,
-            harness=harness,
+            model=model,
             rulebook_enabled=data.rulebook_enabled,
             setup_enabled=data.setup_enabled,
             provider_pin=_check_provider_pin(data.provider_pin),
             model_access=api._model_access_for(
                 data.model_access,
                 bool(repo_path),
-                claude=_runs_claude(harness, data.provider_pin),
+                claude=_runs_claude(model, data.provider_pin),
             ),
         )
         if project.model_access == Project.ModelAccess.SUBSCRIPTION:
@@ -306,31 +285,15 @@ def patch_project(request, project_id: int, data: ProjectPatch):
             # Chosen in settings: a person's pick, confirmed (`branch_truth`).
             project.default_branch = data.default_branch.strip()[:200]
             project.branch_from, project.branch_confirmed_at = 'user', timezone.now()
-    if data.intelligence_level is not None:
-        if data.intelligence_level not in Project.IntelligenceLevel.values:
-            raise HttpError(400, f'Invalid intelligence_level: {data.intelligence_level}')
-        project.intelligence_level = data.intelligence_level
-    if data.harness_id is not None:
-        if data.harness_id == '':
-            # '' = explicit unassign (the desktop orchestrator's ProjectPatch contract:
-            # None means "not provided", '' clears back to the tier fallback).
-            project.harness = None
-        else:
-            # Assignable = a builtin or one of the user's own customs (same visibility as
-            # the harness list endpoint — never another user's harness).
-            harness = DevToolsHarness.objects.filter(
-                Q(is_builtin=True) | Q(owner=request.user),
-                pk=data.harness_id,
-            ).first()
-            if harness is None:
-                raise HttpError(400, f'Invalid harness_id: {data.harness_id}')
-            project.harness = harness
+    if data.model is not None:
+        # '' clears it: the project then runs on its workspace's model.
+        project.model = api.validate_model(data.model)
     if data.ai_source is not None:
         if data.ai_source not in Project.AISource.values:
             raise HttpError(400, f'Invalid ai_source: {data.ai_source}')
         project.ai_source = data.ai_source
     if data.provider_pin is not None:
-        # '' = explicit clear back to credential inference (desktop contract).
+        # '' clears the pin.
         project.provider_pin = _check_provider_pin(data.provider_pin)
     if data.model_access is not None:
         api._set_model_access(project, data.model_access)

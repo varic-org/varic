@@ -124,8 +124,8 @@ test('a garbage section falls back to the default pane', () => {
   assert.equal(resolveSection('nonsense'), 'box')
   assert.equal(resolveSection(undefined), 'box')
   assert.equal(resolveSection('__proto__'), 'box')
-  // The Harness is the WORKSPACE's now: a project never resolves it.
-  assert.equal(resolveSection('intelligence'), 'box')
+  // The model section is the WORKSPACE's: a project never resolves it.
+  assert.equal(resolveSection('model'), 'box')
 })
 
 test('the section a deep link asked for is KEPT, not silently swapped', () => {

@@ -45,7 +45,7 @@ says so: "nothing scanned" is a stale directory to remove, not a reason to loose
 Tests are exempt (a test that asserts the ABSENCE of `mcp_servers` on a request has to spell
 it): `test_*.py`, `tests.py`, and anything under a `tests/` or `conformance/` directory,
 harnesses included. A `*_harness.py` at a PRODUCTION path is
-production and is scanned — `devtools/api/core_harness.py` is one.
+production and is scanned — `devtools/vendor_matrix_harness.py` is one.
 
 Run:
     bash infra/scripts/backend_tests.sh agentbuilder.tests.test_no_vendor_mcp_client
@@ -246,7 +246,7 @@ class NoVendorMcpClient(unittest.TestCase):
 
     def test_a_harness_at_a_production_path_is_scanned(self):
         """`_harness.py` is a TEST-tree naming convention, not a production exemption:
-        `devtools/api/core_harness.py` is production. Planted, so the rule cannot rot."""
+        `devtools/vendor_matrix_harness.py` is production. Planted, so the rule cannot rot."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'pkg' / 'tests').mkdir(parents=True)

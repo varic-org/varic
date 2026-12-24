@@ -4,7 +4,7 @@
 //
 // The rule: drop an org/path prefix, then trailing quantization/format tags and a MoE
 // active-params tag. ONE pattern, in services/backend/devtools/shared_rules/short_names.json,
-// which the backend reads (a harness's name); test/short_model_name.test.mjs fails when TAG
+// which the backend reads too; test/short_model_name.test.mjs fails when TAG
 // says anything else.
 export const TAG = /-(?:\d+bit|bf16|fp16|fp8|fp32|int4|int8|gguf|awq|gptq|mlx|q\d(?:_[a-z0-9]+)*|a\d+(?:\.\d+)?b)$/i
 

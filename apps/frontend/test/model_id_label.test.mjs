@@ -1,6 +1,6 @@
 // Run: node --test apps/frontend/test/model_id_label.test.mjs
 // A gateway's stored id (`<gateway>/<vendor>/<model>`) is never shown raw: wherever a model id is
-// text -- a chat reply's line, a harness's summary, a workflow step, a run's trace -- it reads as
+// text -- a chat reply's line, a workflow step, a run's trace -- it reads as
 // the closed picker says it, `<model> · via <gateway>`, through ONE label.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -28,18 +28,11 @@ const MODS = { '../../../components/ModelPicker/gateway': gateway, '../../../pro
   '../../../components/ModelPicker/shortName': await loadTs('../src/components/ModelPicker/shortName.ts') }
 const MODELS = [{ id: 'claude-opus-5-5', name: 'Opus 4.8', provider: 'anthropic' }]
 
-test('a harness’s summary and its "Default ·" name a gateway’s model through it; a catalog model keeps its name', async () => {
-  const { modelName } = await load(`${SRC}pages/DevToolsPage/Harness/harnessDefs.ts`, MODS)
-  assert.equal(modelName(MODELS, STORED), SAID)
-  assert.equal(modelName(MODELS, 'claude-opus-5-5'), 'Opus 4.8')
-  assert.equal(modelName(MODELS, 'endpoint/mlx-community/Qwen3.6-35B-A3B-6bit'), 'mlx-community/Qwen3.6-35B-A3B-6bit')
-})
-
 test('a workflow step on the canvas names it the same way; a tier and a catalog model keep theirs', async () => {
   const { modelLabel } = await load(`${SRC}pages/DevToolsPage/WorkflowsTab/inspectorMeta.tsx`, MODS)
   assert.equal(modelLabel(MODELS, STORED), SAID)
   assert.equal(modelLabel(MODELS, 'claude-opus-5-5'), 'Opus 4.8')
-  assert.equal(modelLabel(MODELS, 'tier:cheap'), 'Project default · fast')
+  assert.equal(modelLabel(MODELS, 'tier:cheap'), 'Fast')
 })
 
 test('every surface that writes a stored id as text goes through the label', () => {
@@ -47,7 +40,5 @@ test('every surface that writes a stored id as text goes through the label', () 
   assert.match(src('ChatTab/MessageBubble.tsx'), /msg\.model_used \? modelIdLabel\(msg\.model_used\) : null/)
   assert.match(src('WorkflowsTab/nodeLogRows.ts'), /modelIdLabel\(str\(ev\.model\)\)/)
   assert.match(src('AgentsLocalTab/ChatThread.tsx'), /ranModel && modelIdLabel\(ranModel, ranOn\)/)
-  assert.match(src('Harness/HarnessLibrary.tsx'), /modelName\(models, h\.worker_model\)/)
-  assert.match(src('Harness/HarnessEditor.tsx'), /`Default · \$\{modelName\(models, draft\.review_model\)\}`/)
   assert.match(src('WorkflowsTab/builderEdits.ts'), /`agent · \$\{modelLabel\(models, id\)\}`/)
 })

@@ -247,7 +247,7 @@ export interface SetupLiveStatus {
   at?: number
 }
 
-/** `devtools/setup_pick.block`. `models` are `GET /harnesses/` rows this plane can run. */
+/** `devtools/setup_pick.block`. `models` are `GET /models/` rows this plane can run. */
 export interface SetupModelBlock {
   /** The model setup runs on: the pick, else the default the first run will fix. '' only for
    *  a project with no AI and nothing picked. */

@@ -1,1 +1,1 @@
-"""devtools.harness: harness definitions, resolution and credentials."""
+"""devtools.harness: test scaffolding shared by several test modules (not tests themselves)."""

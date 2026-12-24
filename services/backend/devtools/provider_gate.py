@@ -26,8 +26,7 @@ from llm_core.providers.base import _who
 def pin_for(project) -> str:
     """The project's explicit provider choice, '' when unpinned or absent.
 
-    Mirrors `harness_resolve.connected_providers_for`'s read of the same column,
-    but does NOT validate it against the catalog: an unknown pin is ignored for
+    Does NOT validate it against the catalog: an unknown pin is ignored for
     ROUTING (a typo must not route a run to a vendor nobody configured) while for
     SPENDING it is still the owner saying "not Anthropic", and that is exactly the
     signal this gate acts on.

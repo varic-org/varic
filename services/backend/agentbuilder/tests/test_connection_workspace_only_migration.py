@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from credentials_core import Verdict, stamps
 from devtools.crypto import encrypt
-from devtools.factories import mkproject_at, workspace_for
+from devtools.factories import mkproject_at, workspace_at
 from devtools.models import Project
 
 BEFORE = [('agentbuilder', '0022_skill_workspace')]
@@ -60,7 +60,7 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
     def test_project_rows_move_to_the_workspace_and_doubles_resolve(self):
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
-        ws = workspace_for(self.user)
+        ws = workspace_at(TABLES, self.user)
         one = mkproject_at(TABLES, name='One', owner=self.user)
         two = mkproject_at(TABLES, name='Two', owner=self.user)
         old_github = self.row(project=one, age=3, public_config={'repo': 'acme/one'})

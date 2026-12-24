@@ -13,7 +13,7 @@ import re
 #: at build time: `endpoint/qwen3:8b` names a model on SOMEONE'S box, and this file is
 #: generated from a checked-in JSON. So the three shape functions below route it by its
 #: PREFIX, and the per-project rows that make it selectable are appended at the API layer
-#: (`devtools/api/harnesses.py`, via `llm_core.endpoint_rows`) where a project is in scope.
+#: (`devtools/api/models_catalog.py`, via `llm_core.endpoint_rows`) where a project is in scope.
 #: Nothing may write rows for it here — this module is byte-identical across two trees
 #: and `--check` compares them, so a stateful catalog would fail the build on the next
 #: machine.
@@ -412,8 +412,8 @@ def reasoning_levels(model_id):
     """The model's per-call effort ladder, weakest->strongest, exactly as its
     runtime flag accepts the values (codex: model_reasoning_effort; claude:
     --effort / SDK effort). [] when no runtime knob exists — the picker then
-    draws no thinking row and harness writes refuse an effort for it (FB-19:
-    the control exists only where a flag can deliver it)."""
+    draws no thinking row and a write refuses an effort for it (the control
+    exists only where a flag can deliver it)."""
     return list((_BY_ID.get(model_id) or {}).get('reasoning_levels') or ())
 
 
@@ -450,9 +450,8 @@ def provider_pin_error(pin):
     credentials and is always storable. Both planes call this, so the two cannot come to
     different conclusions about which pins are legal.
 
-    THE RULE, which is absolute: a pin is storable only if a RESOLVER READS IT. Every
-    resolver (`devtools/harness/resolve.connected_providers_for`,
-    `devtools/provider_gate`) filters the pin through `providers()` and drops whatever it
+    THE RULE, which is absolute: a pin is storable only if a GATE READS IT. Every
+    reader (`devtools/provider_gate`, `devtools/vendor_route.elect`) filters the pin through `providers()` and drops whatever it
     does not recognise. A pin outside that list is therefore not a preference at all — it
     is credential inference wearing one, spending whichever other vendor key the project
     holds, silently. Storing such a pin is strictly worse than refusing it.
@@ -462,7 +461,7 @@ def provider_pin_error(pin):
     provider" would be a lie, and the cure it implies (fix your spelling) is the wrong
     one. Nothing is lost by refusing it — a connected server's models reach the picker
     through the per-project catalog overlay
-    (`devtools/api/harnesses.py`), which is a different mechanism and
+    (`devtools/api/models_catalog.py`), which is a different mechanism and
     does not consult the pin.
 
     WHAT WOULD HAVE TO BE TRUE TO ACCEPT IT (the pin is the natural way to say "this
@@ -550,9 +549,6 @@ ROLE_NEEDS = {
     'classifier': {'tier': 'cheap'},  # text in, JSON out: fixtures, routing, gates
     'fidelity':   {'tier': 'mid'},    # twin extraction, code edits
     'scan':       {'tier': 'mid'},    # reads a whole repo
-    # 'worker' moved cheap->mid with the 2026-08-10 builtin retier (BUILTIN_TIERS
-    # worker=mid) so the role table and the harness tiers tell one story. No
-    # production caller resolves this role today — verified before moving it.
     'worker':     {'tier': 'mid'},
     'review':     {'tier': 'mid'},
     # The setup agent: it reads a repo, runs it and fixes what breaks. 'mid', not 'cheap':
@@ -574,10 +570,9 @@ ROLE_NEEDS = {
 def model_for_tier(tier, provider):
     """A provider's model at a TIER — 'cheap' | 'mid' | 'best'.
 
-    Tiers are what makes one harness definition serve every vendor. A built-in says
-    "the worker is cheap, the reviewer is mid"; the catalog says what that means for
-    the provider this project actually connected. Adding Grok stays a JSON row: no
-    new harnesses, no new constants.
+    Tiers are what make one request serve every vendor: Varic's own calls say "cheap" or
+    "mid", and the catalog says what that means for the provider of the project's model.
+    Adding a vendor stays a JSON row: no new constants.
 
     cheap = the provider's auxiliary model (side work must not burn the frontier one)
     best  = what a new project on that provider starts on
@@ -683,7 +678,7 @@ def provider_for(model_id):
 
 def supported_by_runtime(model_id, runtime_id):
     """The runtime x model matrix in ONE function (port of qm's
-    modelSupportedByHarness). A cataloged row routes by its dialect — one model,
+    runtime matrix). A cataloged row routes by its dialect — one model,
     one runtime, so routing policy lives in DATA (revised D10). Uncataloged ids:
     the vendor runtimes accept only their own vendor's id shapes."""
     row = _BY_ID.get(model_id)

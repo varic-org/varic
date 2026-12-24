@@ -1,50 +1,46 @@
 // Everything the create/edit modal knows: state, derived values, effects and handlers.
 // The whole hook run of the original component moved here as ONE contiguous block, in
-// order, so the sequence React sees is unchanged. `.tsx` because harnessItems builds a
+// order, so the sequence React sees is unchanged. `.tsx` because aiChoices builds a
 // Badge element for the "Not connected" end label.
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Badge } from '@varic/ui'
 import { parseEnv, toSaveEnv } from '../../../utils/appEnv'
 import { devtoolsService } from '../../../services/devtoolsService'
-import type { Harness, HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
+import { toCatalogModels } from '../../../components/modelCatalog'
 import { payloadCredential, rowDelivers } from '../../../components/ProviderConnections'
 import type { ConnRow } from '../../../types/providers'
 import { providerLabel } from '../../../providers/registry'
 import { useProviderConnections } from '../../../hooks/useProviderConnections'
-import { extractError } from '../../../utils/apiError'
 import { hasDesktopBridge } from './types'
 import type { ProjectModalProps } from './types'
 import { useConnTransport } from './transport'
 import { useCreateClaudeAccess } from './claudeChoice'
 import { useRepoPick } from './RepositoryStep'
 import { canLeaveProjectStep, canLeaveRepoStep, canSubmit, createSteps } from './stepGate'
-import { MY_MODEL, accessNotice, aiItems, chosenModel, connectedVendors, followed, laneKinds, missingLanes, modelOn, picksModel } from './aiLane'
+import { MY_MODEL, accessNotice, aiItems, chosenModel, connectedVendors, followed, laneKinds, missingLanes, picksModel, startingModel } from './aiLane'
 import { AI_SCOPE_DEFAULT, draftHoldsAi } from './aiScope'
 import type { AiScope } from './aiScope'
 import { useDraftTarget } from './draft'
 import { useMyModel } from './myModel'
 import { useReplacedServer, useWorkspaceServer } from './replacedServer'
-import { missingProviders, myModelHarness, ownHarnessOn } from '../../DevToolsPage/Harness/harnessDefs'
 
 function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalProps) {
   const [name, setName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
   const [rulebookEnabled, setRulebookEnabled] = useState(true)
-  // The harness IS the vendor choice, named for who does the work. `touched`
-  // exists because the picker auto-follows the first provider you connect — but
-  // must stop the moment you make the choice yourself, or connecting a second
-  // vendor would silently overwrite your intent. That silent overwrite is the
-  // bug this whole screen replaces.
-  const [harnessId, setHarnessId] = useState('')
-  const [harnessTouched, setHarnessTouched] = useState(false)
-  // The model picked for a gateway chosen as the AI (`aiLane.picksModel`); '' until one is.
-  const [aiModel, setAiModel] = useState('')
+  // The provider the project's AI runs on. `touched` exists because the picker auto-follows the
+  // first provider you connect — but must stop the moment you make the choice yourself, or
+  // connecting a second vendor would silently overwrite your intent.
+  const [aiChoice, setAiChoice] = useState('')
+  const [aiTouched, setAiTouched] = useState(false)
+  // The project's model, on the chosen provider; '' until one is picked.
+  const [model, setModel] = useState('')
   // Whose the AI connected here is (`aiScope.ts`): the workspace's unless the user says this
   // project only. Asked once the draft holds one.
   const [aiScope, setAiScope] = useState<AiScope>(AI_SCOPE_DEFAULT)
-  const [builtins, setBuiltins] = useState<Harness[]>([])
-  const [catalog, setCatalog] = useState<HarnessModel[]>([])
-  const [harnessesFailed, setHarnessesFailed] = useState(false)
+  const [catalog, setCatalog] = useState<ModelEntry[]>([])
+  const [catalogFailed, setCatalogFailed] = useState(false)
   // 5e: the chosen project folder + its validation, picked via a SEPARATE control
   // (not on Create). folderIsGit gates the Create button. submitError renders the
   // create failure INLINE in the modal instead of leaking to the page.
@@ -76,22 +72,16 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
   const isCloudFlow = !isDesktopLocal
 
   const connTransport = useConnTransport(isCloudFlow)
-  // The built-ins, fetched WITHOUT a project id — there is no project yet. The
-  // alternative is a hardcoded copy of the harness list in this file, which is
-  // the second-source-of-truth that goes stale the day a model changes.
-  // Asked on every open of the create wizard: Create is held until an AI is chosen, so a
-  // list that failed once must be askable again, and reopening is how.
+  // The catalog, fetched WITHOUT a project id — there is no project yet. Asked on every open of
+  // the create wizard: Create is held until a model is chosen, so a list that failed once must
+  // be askable again, and reopening is how.
   useEffect(() => {
     if (!isOpen || isEditMode) return
     let alive = true
-    setHarnessesFailed(false)
-    devtoolsService.listHarnesses(null)
-      .then((d) => {
-        if (!alive) return
-        setBuiltins(d.harnesses.filter((x) => x.listed !== false && x.is_builtin))
-        setCatalog(d.models ?? [])
-      })
-      .catch(() => { if (alive) setHarnessesFailed(true) })
+    setCatalogFailed(false)
+    devtoolsService.listModels(null)
+      .then((d) => { if (alive) setCatalog(d.models) })
+      .catch(() => { if (alive) setCatalogFailed(true) })
     return () => { alive = false }
   }, [isOpen, isEditMode])
 
@@ -103,7 +93,7 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
   // "My model": a server the user runs, tested here and stored on the project after create.
   const myModel = useMyModel()
   // Stored with the project when it is the AI, or when its address was filled in.
-  const showMyModel = harnessId === MY_MODEL || myModel.url.trim() !== ''
+  const showMyModel = aiChoice === MY_MODEL || myModel.url.trim() !== ''
   // Every provider, connected in the one list, held here until Create.
   const workspaceServer = useWorkspaceServer(claude.workspace?.id)
   const draft = useDraftTarget({ isCloudFlow, conn, claude, myModel, disabled: submitting, workspaceServer })
@@ -129,65 +119,60 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
   }
   // Will this row hand Create a credential? Answered by `rowDelivers` rather than
   // re-derived here: this predicate draws the "added but not set up" warning and the
-  // harness picker's connected vendors, and when it disagreed with what the payload
+  // AI picker's connected vendors, and when it disagreed with what the payload
   // actually carried, the screen said connected about a key that was never sent.
   const willDeliver = (r: ConnRow) => rowDelivers(r, true)
-  // Which vendors this form will actually deliver a credential for. A harness
-  // whose vendor is not connected can still be CHOSEN — the row just says so —
+  // Which vendors this form will actually deliver a credential for. A provider
+  // that is not connected can still be CHOSEN — the row just says so —
   // because forbidding it would hide the option that explains what to connect.
   const connectedProviders = useMemo(() => {
     return connectedVendors(conns.filter(willDeliver).map(r => r.kind), claude.delivers, claude.heldProviders)
   }, [conns, willDeliver, claude.delivers, claude.heldProviders])
 
-  // A vendor's crew, in its own words, read from the catalog rather than a second
-  // copy of the tier table here.
-  const crewOf = (provider: string) => {
-    const of = (tier: string) => catalog.find((m) => m.provider === provider && m.tier === tier)
-    // 2026-08-10 retier: the builtins write on mid and review on best
-    // (BUILTIN_TIERS / migration 0086) — the fallbacks cover a two-model vendor.
-    const writer = of('mid') ?? of('best')
-    const reviewer = of('best') ?? of('mid')
-    if (!writer || !reviewer) return null
-    return `${writer.name} writes · ${reviewer.name} reviews`
-  }
-
-  // The list (`aiLane.aiItems`): the vendors' AIs and the gateways, connected first; "My model"
-  // -- a fourth place to run, not a crew -- where the approved mock put it; the mixed crews.
-  const harnessItems = useMemo(() => aiItems(builtins, connectedProviders, crewOf).map(({ connected, ...item }) => ({
+  // The list (`aiLane.aiItems`): the vendors and the gateways, connected first; then "My model".
+  const aiChoices = useMemo(() => aiItems(connectedProviders).map(({ connected, ...item }) => ({
     ...item, endLabel: connected ? undefined : <Badge tone="warning">Not connected</Badge>,
-  })), [builtins, connectedProviders, catalog])
+  })), [connectedProviders])
 
   // FOLLOW the first provider connected — until the human picks for themselves.
   // After that their choice is final: connecting a second vendor must never
   // silently re-point the project, which is exactly what used to happen.
   useEffect(() => {
-    if (harnessTouched || isEditMode) return
-    const match = followed(builtins, connectedProviders)
-    if (match && match !== harnessId) setHarnessId(match)
-  }, [builtins, connectedProviders, harnessTouched, harnessId, isEditMode])
+    if (aiTouched || isEditMode) return
+    const match = followed(connectedProviders)
+    if (match && match !== aiChoice) setAiChoice(match)
+  }, [connectedProviders, aiTouched, aiChoice, isEditMode])
 
-  // The chosen AI's credential lanes (`aiLane.ts`), the only access Configure draws: its
-  // one vendor, or for a mixed crew every vendor its models run on.
-  const harness = builtins.find((b) => b.id === harnessId)
-  const aiLanes = laneKinds(!harness ? (picksModel(harnessId) ? [harnessId] : [])
-    : harness.provider ? [harness.provider] : missingProviders(catalog, harness, []))
-  // A gateway chosen: its model, asked for in the one model picker once the gateway is connected.
-  const pickedModel = modelOn(harnessId, aiModel)
-  const modelMissing = picksModel(harnessId) && !pickedModel
-  const aiModelFor = picksModel(harnessId) && connectedProviders.has(harnessId) ? harnessId : ''
+  // A vendor chosen: its model opens on the balanced row until the person picks another of its
+  // own. A gateway starts with none (its models are typed); My model's is the tested one.
+  useEffect(() => {
+    if (isEditMode || picksModel(aiChoice) || aiChoice === MY_MODEL) return
+    if (catalog.some(m => m.id === model && m.provider === aiChoice)) return
+    setModel(startingModel(catalog, aiChoice))
+  }, [aiChoice, catalog, model, isEditMode])
+  const catalogRows = useMemo(() => toCatalogModels(catalog), [catalog])
+
+  // The chosen AI's credential lane (`aiLane.ts`), the only access Configure draws.
+  const aiLanes = laneKinds(aiChoice ? [aiChoice] : [])
+  // My model's is the one the run actually TESTED: with the field left empty, Test server picks
+  // the server's first chat model, and that is the one that passed.
+  const served = aiChoice === MY_MODEL && myModel.payload
+    ? (myModel.payload.model || myModel.checks.run?.tested_model || '').trim() : ''
+  const chosen = chosenModel(aiChoice, served, model, catalog)
+  const gatewayModel = picksModel(aiChoice) ? chosen : ''
   // Rows the user started but never finished, for a provider the chosen AI does not need. These
   // WARN, they don't block: silently dropping a key someone began to add is worse.
   const unfinished = conns.filter(r => !aiLanes.includes(r.kind) && r.status !== 'staged' && !willDeliver(r))
   // About the choice itself: none made (Create is held), or the chosen AI has no credential
   // yet. A ChatGPT project is not warned about a Claude it does not use.
   const aiNotice = isEditMode ? null : accessNotice({
-    harnessId, harnessesFailed, missing: missingLanes(aiLanes, connectedProviders).map(providerLabel),
-    needsModel: modelMissing ? providerLabel(harnessId) : undefined,
+    choice: aiChoice, listFailed: catalogFailed, missing: missingLanes(aiLanes, connectedProviders).map(providerLabel),
+    needsModel: picksModel(aiChoice) && !chosen ? providerLabel(aiChoice) : undefined,
   })
   // Something to place: a credential this draft holds of its own, or its tested server.
   // A workspace-wide My model replaces the workspace's server: said, never silent.
   const replacesServer = useReplacedServer(claude.workspace?.id, myModel.payload?.base_url ?? '', !!myModel.payload)
-  const holdsAi = draftHoldsAi({ keys: conns.some(willDeliver), claudeOwn: claude.own, server: !!myModel.payload, model: !!pickedModel })
+  const holdsAi = draftHoldsAi({ keys: conns.some(willDeliver), claudeOwn: claude.own, server: !!myModel.payload, model: !!gatewayModel })
 
   // Parse the optional app-env paste for the live reserved-warning / error hint.
   const envParsed = useMemo(() => parseEnv(appEnvText), [appEnvText])
@@ -200,9 +185,8 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     folderReady: !!folderPath && folderIsGit,
     repoReady: repo.ready,
     envInvalid: !!envParsed.error,
-    harnessMissing: !isEditMode && !harnessId,
+    modelMissing: !isEditMode && !chosen,
     serverUnready: showMyModel && !myModel.payload,
-    modelMissing,
   }
   const isValid = isEditMode ? !isNameEmpty : canSubmit(gate)
 
@@ -219,9 +203,9 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     // Reset touched states and credential fields when modal opens/closes
     setNameTouched(false)
     setRulebookEnabled(true)
-    setHarnessId('')
-    setHarnessTouched(false)
-    setAiModel('')
+    setAiChoice('')
+    setAiTouched(false)
+    setModel('')
     setAiScope(AI_SCOPE_DEFAULT)
     setConns([])
     claude.reset()
@@ -303,43 +287,16 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
     if (!isValid || submitting) return
     setSubmitError(null); setSubmitting(true)
     const envDict = toSaveEnv(envParsed)
-    // Reported in its own words: a refusal here is about the AI, not the project.
-    let linkError = ''
-    // A choice that is a provider, not a harness ("My model", a gateway): its harness is built
-    // here on the model -- the writer and every other role start on it, each editable later in
-    // Settings. My model's is the one the run actually TESTED: with the field left empty, Test
-    // server picks the server's first chat model, and that is the one that passed.
-    const served = harnessId === MY_MODEL && myModel.payload
-      ? (myModel.payload.model || myModel.checks.run?.tested_model || '').trim() : ''
-    const ownModel = harnessId === MY_MODEL || picksModel(harnessId)
-    const model = isEditMode ? null : chosenModel(harnessId, served, aiModel)
-    // Listed fresh, not from the list fetched on open: a create that failed after this made
-    // the harness must reuse it on retry, never add another to the account's library.
-    const aiToSave: Promise<string | undefined> = model
-      ? devtoolsService.listHarnesses(null)
-        .then(d => ownHarnessOn(d.harnesses, model.id)?.id
-          ?? devtoolsService.createHarness(null, myModelHarness(model.id, model.label)).then(h => h.id))
-        .catch((e) => {
-          linkError = extractError(e, 'Your model couldn’t be set as this project’s AI.')
-          throw e
-        })
-      : ownModel && !isEditMode
-        ? Promise.reject(new Error('no model')).catch((e) => {
-          linkError = harnessId === MY_MODEL ? 'Pick the model to use, test it, then create the project.'
-            : 'Pick the model to use, then create the project.'
-          throw e
-        })
-        : Promise.resolve(harnessId && !ownModel ? harnessId : undefined)
     // How to pay for Claude is sent only where Claude is in play: the AI runs on it, or a Claude
     // credential was added in the list (beside My model, say). Otherwise nothing about Claude.
     const claudeDrawn = aiLanes.includes('anthropic') || !!(claude.payload.anthropicKey || claude.payload.oauthToken)
-    aiToSave.then(aiId => onSubmit(
+    Promise.resolve(onSubmit(
       name,
       isCloudFlow ? repo.pick : '',
       claude.payload.anthropicKey,
       // Cloud asks neither question (R426): a cloud project always gets both.
       isCloudFlow ? true : rulebookEnabled,
-      aiId,
+      chosen || undefined,
       claude.payload.oauthToken,
       folderPath || undefined,
       Object.keys(envDict).length > 0 ? envDict : undefined,
@@ -356,7 +313,7 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
         // longer routes it to the page). On success the parent closes the modal.
         if (res && res.ok === false) setSubmitError(res.error || 'Failed to create project.')
       })
-      .catch(() => setSubmitError(linkError || 'Failed to create project.'))
+      .catch(() => setSubmitError('Failed to create project.'))
       .finally(() => setSubmitting(false))
   }
 
@@ -365,13 +322,13 @@ function useProjectModalState({ isOpen, onSubmit, initialValues }: ProjectModalP
 
   return {
     name, setName, setNameTouched, repo, rulebookEnabled, setRulebookEnabled,
-    harnessId, setHarnessId, setHarnessTouched,
+    aiChoice, setAiChoice, setAiTouched, model, setModel, catalogRows, served,
     folderPath, folderIsGit, folderBasename, gitInitState, gitInitError,
     submitError, submitting, appEnvText, setAppEnvText, envParsed,
     stepIdx, setStepIdx, steps, currentStep, isLastStep, canAdvance,
     nextButtonRef, nameInputRef, isEditMode, isCloudFlow, conn, conns, draft,
-    nameError, harnessItems, unfinished, isValid, claude, aiLanes, aiNotice, myModel, showMyModel,
-    aiScope, setAiScope, holdsAi, replacesServer, aiModel: pickedModel, setAiModel, aiModelFor,
+    nameError, aiChoices, unfinished, isValid, claude, aiLanes, aiNotice, myModel, showMyModel,
+    aiScope, setAiScope, holdsAi, replacesServer, connectedProviders,
     handlePickFolder, handleInitGit, handleSubmit, openExternal,
   }
 }

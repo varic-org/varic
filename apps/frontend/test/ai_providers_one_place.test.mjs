@@ -292,7 +292,7 @@ test('a project’s own keys use the same card: one line, "This project", no ask
   const { default: AIProviders } = await load(`${SRC}pages/DevToolsPage/AIProviders/index.tsx`, {
     '../../../components/ConnectProvider': { useSavedTarget: () => proj3, ProviderList: function ProviderList() { return null } },
     '../../../components/ConnectProvider/holders': await load(`${SRC}components/ConnectProvider/holders.ts`),
-    '../../../services': { devtoolsService: { getProject: () => new Promise(() => {}), listHarnesses: () => new Promise(() => {}) } },
+    '../../../services': { devtoolsService: { getProject: () => new Promise(() => {}), listModels: () => new Promise(() => {}) } },
     '../../../services/agentsLocalService': { onBox: () => true, agentsLocalService: {} },
     '../../../providers/registry': R,
   })
@@ -415,17 +415,29 @@ test('every provider shows its own brand mark, one size, labelled, readable in d
   assert.deepEqual(ofKind(d.tree, 'MarkTile').map(t => t.props.id), ['google'])
 })
 
-test('the workspace harness picker lists the workspace’s My model and counts it as connected', async () => {
+test('the workspace model field lists the workspace’s models, counts its My model as connected, and saves the pick', async () => {
   const asked = []
-  const { default: HarnessSection } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessSection.tsx`, {
-    '../../../services': { devtoolsService: { listHarnesses: (...a) => { asked.push(['list', ...a]); return new Promise(() => {}) } } },
-    '../../../components/ConnectProvider/held': { heldProviders: (...a) => { asked.push(['held', ...a]); return Promise.resolve(['endpoint']) } },
-    '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
-    '../../../providers/registry': R,
+  const { ScopeModelField } = await load(`${SRC}components/ScopeModelField.tsx`, {
+    '../services': { devtoolsService: {
+      listModels: (...a) => { asked.push(['list', ...a]); return Promise.resolve({ models: [], model: 'endpoint/q' }) },
+      setWorkspaceModel: (...a) => { asked.push(['save', ...a]); return Promise.resolve({ model: a[1] }) },
+    } },
+    './ConnectProvider/held': { heldProviders: (...a) => { asked.push(['held', ...a]); return Promise.resolve(['endpoint']) } },
+    './ConnectProvider': { useConnectProvider: () => ({ dialog: null }) },
+    './ModelPicker': { ModelPicker: function ModelPicker() { return null } },
+    './runnableRuntimes': { MODEL_RUNTIMES: [] },
   })
-  const h = mount(HarnessSection, { projectId: null, workspaceId: 4, savedHarnessId: null, onAssigned() {} })
+  const h = mount(ScopeModelField, { scope: { workspaceId: 4 } })
   await h.settle()
   assert.deepEqual(asked, [['list', null, 4], ['held', null, 4]], 'the list and the held providers are THIS workspace’s, My model included')
+  const picker = ofKind(h.tree, 'ModelPicker')[0]
+  assert.deepEqual([picker.props.value, picker.props.connectedProviders], [{ model: 'endpoint/q' }, ['endpoint']])
+  assert.equal(ofKind(h.tree, 'Field')[0].props.helperText,
+    "Pre-selected in this workspace's pickers. You can change it any time, and use any other model anywhere.")
+  picker.props.onChange({ model: 'gpt-x' })
+  await h.settle()
+  assert.deepEqual(asked.at(-1), ['save', 4, 'gpt-x'])
+  assert.deepEqual(ofKind(h.tree, 'ModelPicker')[0].props.value, { model: 'gpt-x' })
 })
 
 test('the model picker never moves on hover: fixed list column, fixed popover, the detail wraps inside', async () => {
@@ -444,11 +456,11 @@ test('the model picker never moves on hover: fixed list column, fixed popover, t
   assert.ok(all(tree, 'Text').some(t => t.props.truncate && t.props.title === long.name), 'a long name is cut, the whole on hover')
 })
 
-test('a new workspace chat opens on this computer’s harness model as its own pick; no default row', async () => {
+test('a new chat opens on the scope’s model as its own pick, in a workspace and a project alike; no default row', async () => {
   const { loadTs } = await import('../test-support/ts_bundle.mjs')
   const { useChatModels } = await load(`${SRC}pages/DevToolsPage/ChatTab/modelState.ts`, {
     '../../../services': { devtoolsService: {
-      listHarnesses: async () => ({ models: [], key_sources: {}, chat_runtimes: undefined }) } },
+      listModels: async () => ({ models: [], key_sources: {}, chat_runtimes: undefined }) } },
     '../../../components/ConnectProvider/held': { heldProviders: () => new Promise(() => {}) },
     '../../../components/ConnectProvider': { useConnectProvider: () => ({}) },
     '../../../components/ModelPicker': await loadTs('../src/components/ModelPicker/catalog.ts'),
@@ -461,45 +473,16 @@ test('a new workspace chat opens on this computer’s harness model as its own p
   const args = { workspaceId: 4, setCatalog() {}, setChatDefaultModel() {}, setConnectedProviders() {}, setSelectedModel: m => picks.push(m),
     catalog: [row], connectedProviders: ['endpoint'], chatDefaultModel: 'endpoint/q' }
   await run({ ...args, projectId: null, selectedModel: '' })
-  assert.deepEqual(picks, ['endpoint/q'], 'opened on the harness model, as a pick')
+  assert.deepEqual(picks, ['endpoint/q'], 'opened on the scope’s model, as a pick')
   picks.length = 0
   await run({ ...args, projectId: null, selectedModel: 'endpoint/q' })
   assert.deepEqual(picks, [], 'a chat with its own pick keeps it')
   await run({ ...args, projectId: 3, selectedModel: '' })
-  assert.deepEqual(picks, [], 'a project chat keeps its "Project default"')
+  assert.deepEqual(picks, ['endpoint/q'], 'a project chat opens on it too')
+  picks.length = 0
   const keyed = { id: 'gpt-x', name: 'GPT X', provider: 'openai', runtime: 'codex', capabilities: [] }
   await run({ ...args, projectId: null, selectedModel: '', catalog: [keyed], chatDefaultModel: 'gpt-x', connectedProviders: [] })
   assert.deepEqual(picks, [], 'nothing that can run: no pick, the picker asks to connect')
-})
-
-test('the harness editor keeps every model picker inside the card, Cancel secondary, no developer copy', async () => {
-  const { EditorView } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessEditor.tsx`, { '../../../components/ModelPicker': { ModelPicker: function ModelPicker() { return null }, defaultEffort: () => '' }, '../../../providers/registry': R, ...SHORT })
-  const draft = { id: 1, name: 'Mine', description: '', readOnly: false, worker_model: 'endpoint/q', review_model: 'endpoint/q',
-    worker_effort: '', review_effort: '', premap_enabled: true, arch_review_enabled: true, agent_models: {} }
-  const tree = mount(EditorView, { draft, models: [], busy: false, error: null, onChange() {}, onDuplicate() {}, onSave() {}, onCancel() {} }).tree
-  const slots = ofKind(tree, 'SlotRow')
-  assert.equal(slots.length, 6, 'codezilla, the review head and each agent')
-  const rows = slots.map(el => mount(el.type, el.props).tree)
-  for (const g of rows) {
-    assert.deepEqual(g.props.templateColumns, { base: '16px 22px minmax(0, 1fr)', md: '16px 22px minmax(0, 1fr) 280px' })
-    const [, , info, picker] = g.props.children
-    assert.equal(info.props.minW, '0')
-    assert.deepEqual([picker.props.gridColumn, picker.props.minW], [{ base: '3', md: '4' }, '0'], 'a fixed column, under the name when narrow')
-  }
-  assert.equal(all(tree, 'Button', /^Cancel$/)[0].props.variant, 'outline')
-  assert.doesNotMatch(text(tree), /backend|without a UI change/)
-})
-
-test('a person’s library never shows a team word; the team’s shows no "Yours"', async () => {
-  const { LibraryView } = await load(`${SRC}pages/DevToolsPage/Harness/HarnessLibrary.tsx`, { '../../../providers/registry': R, ...SHORT })
-  const hs = [{ id: 'claude', name: 'Claude Code', is_builtin: true, description: '', worker_model: '', review_model: '', agent_models: {} },
-    { id: 'zz', name: 'Ours', is_builtin: false, team: true, description: '', worker_model: '', review_model: '', agent_models: {} }]
-  const props = { where: 'Acme', harnesses: hs, models: [], assignedId: null, pendingId: null, busy: false, saving: false, justSaved: false,
-    error: null, onPick() {}, onSave() {}, onNew() {}, onOpen() {}, onDuplicate() {}, onDelete() {} }
-  const team = mount(LibraryView, { ...props, team: true }).tree
-  assert.doesNotMatch(text(team), /Yours/)
-  assert.match(text(team), /Claude Code[^]*Your team’s[^]*Ours/)
-  assert.doesNotMatch(text(mount(LibraryView, props).tree), /Your team’s/)
 })
 
 test('the connect dialog is the same cards, scoped to the caller, with one Done; Done after a change reads again', async () => {

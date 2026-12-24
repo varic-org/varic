@@ -258,7 +258,7 @@ export default function HowToRunTab({ projectId, isLocal, needsModel: projectGat
       onDraft={setDraft}
       focusKey={focusKey}
       needsModel={needsModel}
-      onConnectModel={() => (needsModel?.harness ? onChooseAI()
+      onConnectModel={() => (needsModel?.model ? onChooseAI()
         : void (needsModel?.server ? connect.connect('endpoint') : connect.connectAny()))}
       onSend={onSend}
       onCapture={() => capture([])}

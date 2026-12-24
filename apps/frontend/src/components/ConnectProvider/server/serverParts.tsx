@@ -5,7 +5,7 @@
 // mock's own CSS comments say it is — the first build read the copy out of the mock and
 // invented a layout, and that was the whole defect:
 //   - the facts box  → ExtensionBridgeSection's status box (`.mbox`)
-//   - the list + rows → Harness/HarnessLibrary (`.list` / `.row`)
+//   - the list + rows (`.list` / `.row`)
 //   - the dashed footer → the mock's `.addfoot`, including its rule that the dashed edge is
 //     suppressed when there is nothing above it
 
@@ -81,7 +81,7 @@ export function Group({ label, children }: { label: string; children: ReactNode 
   )
 }
 
-// HarnessLibrary's list card. One border, one radius, rows hairlined inside it.
+// The list card. One border, one radius, rows hairlined inside it.
 export function ListCard({ children }: { children: ReactNode }) {
   return (
     <Box border="1px solid" borderColor="border.default" borderRadius="8px" overflow="hidden">
@@ -135,7 +135,7 @@ export function ProbeLine({ message }: { message: ProbeMessage }) {
   )
 }
 
-// HarnessLibrary's row: the text block left, the badge cluster right, a hairline between rows.
+// A row: the text block left, the badge cluster right, a hairline between rows.
 // No lifecycle here — the server already has the model loaded — so it is a plain row, not a
 // state machine (the mock says exactly this above its own `serverRow`).
 //

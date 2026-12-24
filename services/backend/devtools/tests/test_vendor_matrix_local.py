@@ -11,9 +11,9 @@ import json
 
 from django.test import override_settings, tag
 
-from .. import api, local_box
+from .. import ai_model, api, local_box
 from .. import vendor_matrix_harness as vm
-from ..api.core_harness import NO_MODEL
+from ..ai_model import NO_MODEL
 from ..models import HostWork, Project, ProjectRulebook
 from . import test_runs_here as base
 
@@ -67,7 +67,7 @@ class AWorkspaceKeyPays(_OnThisComputer):
 class NothingChosenOnThisComputer(_OnThisComputer):
     def test_setup_is_refused_by_name_and_no_scan_is_claimed(self):
         project = self.mine(None, paid=False)
-        self.assertIsNone(api._harness_config(project))
+        self.assertEqual(ai_model.of(project), '')
         setup = self.client.post(
             f'/api/devtools/setup/capture/?project_id={project.id}',
             data=json.dumps({}),

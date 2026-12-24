@@ -136,11 +136,11 @@ export type Trail =
   | null
 
 /** Where a credentials step that is not done is fixed, read off its own words. */
-function fixedIn(s: ReadinessStep): 'harness' | 'models' | 'providers' {
+function fixedIn(s: ReadinessStep): 'model' | 'models' | 'providers' {
   const text = `${s.title} ${s.detail} ${s.reason}`
   if (/your server/i.test(s.title)) return 'models'
   if (/→ My model/.test(text) && !/Settings → AI providers|Integrations/.test(text)) return 'models'
-  if (/No AI chosen|Settings → AI(?! providers| → My model)/.test(text)) return 'harness'
+  if (/No AI chosen|Settings → AI(?! providers| → My model)|Workspace settings → Model/.test(text)) return 'model'
   return 'providers'
 }
 
@@ -150,7 +150,7 @@ export function trailFor(s: ReadinessStep): Trail {
   // Settings → AI, and its own server is tested there, under My model.
   if (s.key === 'credentials') {
     const label = s.state === 'done' ? 'Manage' : s.title
-    if (s.state !== 'done' && fixedIn(s) === 'harness') return { kind: 'go', tab: 'settings', section: 'providers', label }
+    if (s.state !== 'done' && fixedIn(s) === 'model') return { kind: 'go', tab: 'settings', section: 'providers', label }
     if (s.state !== 'done' && fixedIn(s) === 'models') return { kind: 'go', tab: 'models', label }
     return { kind: 'go', tab: 'settings', section: 'providers', label }
   }
@@ -169,15 +169,15 @@ export function trailFor(s: ReadinessStep): Trail {
  *  own words ("Connect OpenAI", "Test your server", "Choose this project’s AI") — never
  *  "Connect Claude" unless Claude is what it runs on. Null when nothing is missing, or when it
  *  cannot be told (no readiness yet, or a cloud project). `server`: the fix is under My model. */
-export interface ModelGate { title: string; line: string; server: boolean; harness?: boolean }
+export interface ModelGate { title: string; line: string; server: boolean; model?: boolean }
 
 export function modelMissing(r: Readiness | null): ModelGate | null {
   if (r === null || !isLocal(r)) return null
   const step = r.steps.find(s => s.key === 'credentials' && s.state !== 'done')
   // No AI chosen: the server's own sentence (NO_AI), the one every surface refuses with.
-  if (step && fixedIn(step) === 'harness') return { title: step.title, line: step.reason || step.detail, server: false, harness: true }
+  if (step && fixedIn(step) === 'model') return { title: step.title, line: step.reason || step.detail, server: false, model: true }
   if (step) return { title: step.title, line: `${step.title} first. Setup runs on this project’s AI.`,
-    server: fixedIn(step) === 'models', harness: false }
+    server: fixedIn(step) === 'models', model: false }
   // The AI is ready but setup is blocked with nothing to connect: the setup step's own
   // sentence, and no button.
   const setup = r.steps.find(s => s.key === 'setup' && s.state === 'blocked' && !s.action && s.reason)

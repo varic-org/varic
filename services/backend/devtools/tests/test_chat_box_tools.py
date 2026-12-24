@@ -33,7 +33,7 @@ from host_agent import executor
 from llm_core.providers.vendor_tools import RoundResult
 
 from .. import box_rpc
-from ..factories import attach_box
+from ..factories import attach_box, vendor_model
 from . import test_box_rpc as rpc
 from .test_chat_vendor_rounds import _Base
 
@@ -223,7 +223,8 @@ class _Messages:
 class TheAnthropicPathReadsTheBoxToo(_OnTheBox):
     def test_the_streamed_answer_quotes_both_files_from_one_batch(self):
         self.project.provider_pin = ''
-        self.project.save(update_fields=['provider_pin'])
+        self.project.model = vendor_model('anthropic')
+        self.project.save(update_fields=['provider_pin', 'model'])
         client = type('C', (), {'messages': _Messages()})()
         with (
             patch('devtools.api._resolve_anthropic_key', return_value='test-key'),

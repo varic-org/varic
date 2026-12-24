@@ -243,7 +243,7 @@ export interface AgentProvider {
   harness: 'claude' | 'codex' | 'pi'
   /** A Claude subscription or ChatGPT sign-in: acts on this computer only, never in the cloud. */
   sign_in?: boolean
-  /** The default's vendor (the harness writer's): what an agent with no provider runs on. */
+  /** The scope's model's vendor: what an agent with no provider runs on. */
   default?: boolean
 }
 

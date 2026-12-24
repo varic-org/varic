@@ -17,10 +17,8 @@ class WorkspaceOut(Schema):
     member_count: int = 0
     discoverable: bool = False
     is_active: bool = False
-    # The default harness every project here runs unless it picks its own, and what work with
-    # no project runs with. None: none chosen (the vendor built-in for what is connected).
-    harness_id: str | None = None
-    harness_name: str | None = None
+    # The model a project here with none of its own runs on, and work with no project; ''.
+    model: str = ''
 
 
 class WorkspaceCreate(Schema):
@@ -108,4 +106,4 @@ class WorkspacePatch(Schema):
     name: str | None = None
     discoverable: bool | None = None
     # '' clears it; None = not being updated.
-    harness_id: str | None = None
+    model: str | None = None

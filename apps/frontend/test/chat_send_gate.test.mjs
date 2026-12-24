@@ -1,8 +1,8 @@
 /**
  * WHAT THE COMPOSER HAS SELECTED IS SOMETHING THAT ANSWERS — found with real keys, 2026-10-06.
  *
- *   A. A project with nothing connected: the picker disabled every row, "Project default"
- *      included, and the composer kept it selected and SENT on it — a 400 from the server
+ *   A. A project with nothing connected: the picker disabled every row, and the composer
+ *      kept its selection and SENT on it — a 400 from the server
  *      ("Claude is not connected for this project yet…"). The composer now refuses to send
  *      what the picker refuses to offer, says why in the picker's words, and offers the
  *      Connect that fixes it.
@@ -43,7 +43,7 @@ const on = (connectedProviders, runnableRuntimes = EVERY) => ({ connectedProvide
 
 // ── A. the composer does not send what cannot answer ────────────────────────────────
 
-test('nothing connected: the project default cannot be sent, and any AI would fix it', () => {
+test('nothing connected: a send naming no model cannot go, and any AI would fix it', () => {
   for (const served of ['', undefined, 'haiku']) {
     assert.deepEqual(P.sendBlock({ model: '', defaultModel: served }, MODELS, on([])),
       { reason: P.NOTHING_CONNECTED, provider: null, any: true, chooseAI: false }, String(served))
@@ -132,7 +132,7 @@ test('the composer cannot send while its selection is blocked, and offers the Co
   const composer = read('../src/pages/DevToolsPage/ChatTab/Composer.tsx')
   assert.match(composer, /const blocked = sendBlock\(/)
   assert.match(composer, /const canSend = [^\n]*&& !blocked\b/)
-  assert.match(composer, /renderSendBlock\(\{ blocked, connect, chooseAI: openHarness \}\)/)
+  assert.match(composer, /renderSendBlock\(\{ blocked, connect, chooseAI: openModel \}\)/)
   const strip = read('../src/pages/DevToolsPage/ChatTab/composerBlocked.tsx')
   assert.match(strip, /connect\.connectAny\(\)/)
   assert.match(strip, /connect\.connect\(provider\)/)
@@ -140,9 +140,9 @@ test('the composer cannot send while its selection is blocked, and offers the Co
   assert.match(strip, /Choose AI/)
 })
 
-// ── no AI chosen: Project default refuses in the server's sentence; a pick by name runs ──
+// ── no AI chosen: a send naming no model refuses in the server's sentence; a pick by name runs ──
 
-test('no AI chosen: Project default says NO_AI and offers Choose AI, while a picked model is sent', () => {
+test('no AI chosen: a send naming no model says NO_AI and offers Choose AI, while a picked model is sent', () => {
   assert.equal(P.NO_AI, 'No AI chosen for this project — pick one in Settings → AI')
   for (const served of ['', undefined]) {
     assert.deepEqual(P.sendBlock({ model: '', defaultModel: served, noAI: true }, MODELS, on(['openai'])),
@@ -176,17 +176,10 @@ test('the chat keeps its pick per project and re-checks it against what this pro
   assert.match(models, /validPick\(selectedModel, catalog, \{ connectedProviders, runnableRuntimes: servedRuntimes \}\)/)
 })
 
-test('the picker disables Project default on the same answer, with the Connect in its pane', () => {
-  const picker = read('../src/components/ModelPicker/index.tsx')
-  assert.match(picker, /sendBlock\(\s*\{ model: '', defaultModel: inherit\.resolvedModelId, noAI: inherit\.noAI \}/)
-  const list = read('../src/components/ModelPicker/list.tsx')
-  assert.match(list, /disabled=\{!!inheritBlock\}/)
-  const detail = read('../src/components/ModelPicker/detail.tsx')
-  assert.match(detail, /inheritBlock\.any/)
-  assert.match(detail, /runConnectAny\(\)/)
-  // '' is the server saying "nothing answers" — it must reach the picker, not be dropped.
-  assert.match(read('../src/pages/DevToolsPage/ChatTab/composerModeRow.tsx'),
-    /resolvedDefaultModelId !== undefined \? \{ resolvedModelId: resolvedDefaultModelId \}/)
+test('the picker draws no "Project default" row: no row stands for a send naming no model', () => {
+  for (const f of ['index.tsx', 'list.tsx', 'detail.tsx', 'types.ts']) {
+    assert.doesNotMatch(read(`../src/components/ModelPicker/${f}`), /inherit\b(?!")/, f)
+  }
 })
 
 test('only a gateway connected: that is a connection, and with nothing picked the composer asks for a model, not a provider', () => {

@@ -1,6 +1,6 @@
 """Every model the chat picker offers answers in chat — on this computer and hosted.
 
-The picker's roster is SERVED (`GET /harnesses/` `chat_runtimes`), and it is what the
+The picker's roster is SERVED (`GET /models/` `chat_runtimes`), and it is what the
 stream route runs: a row whose runtime is in it is never refused for being that kind of
 model. On the desktop profile the vendors are lit by the profile itself
 (`config/settings_desktop.py`), so a project on this computer chats on its own OpenAI key,
@@ -31,7 +31,7 @@ from .. import api, model_catalog_gen, subscription_llm, vendor_route  # noqa: F
 from ..api import chat_modes
 from ..credresolve import write_secret
 from ..endpoint_checks_harness import passed
-from ..factories import mkproject
+from ..factories import mkproject, vendor_model
 from ..models import DevToolsMessage, Project, ProjectCredential
 from .test_local_box import _Create
 
@@ -86,7 +86,7 @@ class _Chat:
         cred.save()
 
     def roster(self, project):
-        res = self.client.get(f'/api/devtools/harnesses/?project_id={project.id}')
+        res = self.client.get(f'/api/devtools/models/?project_id={project.id}')
         self.assertEqual(res.status_code, 200, res.content)
         return res.json()
 
@@ -100,7 +100,9 @@ class OnThisComputer(_Chat, _Create):
         super().setUp()
         (self.repo / 'README.md').write_text('hello from the folder\nsecond line\n')
         Path(self.tmp, 'outside.txt').write_text('outside the folder\n')
-        res = self.create(repo_path=str(self.repo), harness_id='codex', model_access='api_key')
+        res = self.create(
+            repo_path=str(self.repo), model=vendor_model('openai'), model_access='api_key'
+        )
         self.project = Project.objects.get(pk=res.json()['id'])
 
     def test_a_chatgpt_model_answers_on_the_projects_openai_key_and_reads_the_folder(self):
@@ -208,7 +210,7 @@ class OnThisComputer(_Chat, _Create):
 
     def test_a_claude_subscription_project_with_an_openai_key_runs_each_on_its_own(self):
         Project.objects.filter(pk=self.project.pk).update(
-            model_access=Project.ModelAccess.SUBSCRIPTION, harness_id='claude'
+            model_access=Project.ModelAccess.SUBSCRIPTION, model=vendor_model('anthropic')
         )
         project = Project.objects.get(pk=self.project.pk)
         write_secret(project, ANTHROPIC, 'sk-ant-oat01-FAKE', kind=ANTHROPIC_SUBSCRIPTION)

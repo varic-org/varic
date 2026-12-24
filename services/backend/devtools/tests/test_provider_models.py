@@ -227,7 +227,7 @@ class WorkWritesUsedBeforeTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('o', 'o@t.com', 'pw')
-        self.project = mkproject(name='P', owner=self.user, harness=None, github_repo='o/r')
+        self.project = mkproject(name='P', owner=self.user, model='', github_repo='o/r')
 
     def test_a_workflow_step_and_an_agent_turn_each_record_in_their_workspace(self):
         from agentbuilder import agent_vendor

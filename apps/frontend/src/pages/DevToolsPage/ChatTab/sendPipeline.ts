@@ -11,7 +11,7 @@ import {
 import { randomUUID } from '../../../utils/clientId'
 import { releasesQueued, sendVerdict } from './queuedSend'
 import type { QueuedSend } from './queuedSend'
-import { mintClientKey, mintProvisionalKey, PROJECT_DEFAULT_MODEL } from './modes'
+import { mintClientKey, mintProvisionalKey } from './modes'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import type { ChatScope } from '../../../services/devtoolsService'
 import type { ChatState } from './chatState'
@@ -175,7 +175,7 @@ function useSendPipeline({
     // does. The on-the-ladder guard survives inside armedEffort as the safety
     // check against a stale stored value — it just can no longer produce an
     // absent effort for a laddered row.
-    const sentModel = selectedModel || PROJECT_DEFAULT_MODEL
+    const sentModel = selectedModel
     const sentRow = catalog.find(m => m.id === sentModel)
     const sentEffort = armedEffort(
       sentRow, ladderFor(sentRow, { effortRuntimes: chatEffortRuntimes }), selectedEffort)

@@ -28,6 +28,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings, tag
 
 from .. import branch_truth
+from ..factories import vendor_model
 from ..models import Project
 from .test_box_inproc import _git
 
@@ -59,7 +60,7 @@ class _Folder(TestCase):
             'name': 'Mine',
             'rulebook_enabled': False,
             'repo_path': str(path),
-            'harness_id': 'claude',
+            'model': vendor_model('anthropic'),
             **fields,
         }
         res = self.client.post('/api/devtools/projects/', body, content_type='application/json')

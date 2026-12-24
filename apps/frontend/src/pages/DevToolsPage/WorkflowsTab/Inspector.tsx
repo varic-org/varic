@@ -11,7 +11,7 @@ import { workflowService } from '../../../services/workflowService'
 import type { ToolRow } from '../../../services/workflowService'
 import type { Skill } from '../../../services/skillService'
 import type { Connection as Conn } from '../../../services/connectionService'
-import type { HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
 import type { ProviderConnect } from '../../../components/ConnectProvider'
 import { workflowAgentRuntimes } from '../../../components/runnableRuntimes'
 import { useCanvasPalette } from './workflowCanvas'
@@ -47,9 +47,9 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   projectRepo: string
   projectId: number
   refs: RefOpt[]
-  /** Shared model catalog (GET /harnesses/) — the same rows chat and the harness editor use. */
-  models: HarnessModel[]
-  /** The runtimes an agent step runs on this server (GET /harnesses/ `agent_runtimes`);
+  /** Shared model catalog (GET /models/) — the same rows every picker uses. */
+  models: ModelEntry[]
+  /** The runtimes an agent step runs on this server (GET /models/ `agent_runtimes`);
       undefined until it answers. */
   agentRuntimes?: string[]
   connectedProviders: string[] | undefined
@@ -111,7 +111,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const title = step.type === 'loop' ? '⟲ For-each loop' : `${step.ic || '•'} ${step.label}`
   const dirtify = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setDirty(true) }
   // Which runtimes can actually execute this project's agent node — the server's answer
-  // (GET /harnesses/ `agent_runtimes`, read off the gate a save runs).
+  // (GET /models/ `agent_runtimes`, read off the gate a save runs).
   const agentRunnableRuntimes = workflowAgentRuntimes(agentRuntimes)
   // "Use only these" with nothing ticked is not a saveable state: the engine would offer
   // nothing and the node would say so only in the JSON.

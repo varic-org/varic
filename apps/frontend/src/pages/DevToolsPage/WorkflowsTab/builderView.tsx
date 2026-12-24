@@ -17,7 +17,7 @@ import { Button, Input, Select } from '@varic/ui'
 import type { ReviewVerdict, ToolRow, WorkflowRunDetail } from '../../../services/workflowService'
 import type { Skill } from '../../../services/skillService'
 import type { Connection as Conn } from '../../../services/connectionService'
-import type { HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
 import type { useConnectProvider } from '../../../components/ConnectProvider'
 import { SkillsModal } from '../SkillsTab/SkillsManager'
 import type { CanvasPalette, StageData, StageNodeT } from './workflowCanvas'
@@ -89,7 +89,7 @@ interface BuilderView {
   repeatTargets: RefOpt[]
   feeders: string[]
   tools: ToolRow[]
-  models: HarnessModel[]
+  models: ModelEntry[]
   agentRuntimes: string[] | undefined
   connectedProviders: string[] | undefined
   connectProvider: ReturnType<typeof useConnectProvider>

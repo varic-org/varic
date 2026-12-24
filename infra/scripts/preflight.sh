@@ -282,15 +282,6 @@ run "desktop app icon re-renders from the brand vector" \
 run "web favicons re-render from the brand vector" \
   "$PY" "$ROOT/infra/scripts/gen_web_favicons.py" --check
 
-# Same stack, same dep checks (browser_gate above already ran them, and a failure
-# there stops this from being reached), driving Settings → Harness: the list is on
-# the pane, and a pick is a DRAFT until Save. Kept as its own `run` line so the
-# harness journey names itself in the output.
-harness_settings_gate() {
-  "$PY" -m unittest infra.scripts.journeys.test_browser_harness_settings
-}
-run "real-stack BROWSER e2e (R110: harness list on the pane, pick is a draft until Save)" harness_settings_gate
-
 # Same stack again, driving the WORKFLOW CANVAS (R162): the two gestures a builder is
 # useless without — drag a step onto another to link them, and fan one step out to
 # several. Both were disabled by a single prop and a single `!hasOut` gate, and both

@@ -9,7 +9,7 @@ conversation that paused is picked up by the next message with its thread and di
 Run: infra/scripts/backend_tests.sh devtools.tests.test_setup_box_talk
 """
 
-from ..factories import builtin_harness, give_anthropic
+from ..factories import give_anthropic, vendor_model
 from ..models import HostWork, Project, ProjectSetupRecipe
 from .test_setup_box_interactive import _END, BoxSetupTestCase
 from .test_setup_cloud import _frames
@@ -222,7 +222,7 @@ class TestAConversationWaitingForThePersonHoldsNoSlot(BoxTalkCase):
 
         WorkerHost.objects.filter(pk=self.box.pk).update(max_concurrent=1)
         self.other = Project.objects.create(
-            harness=builtin_harness('claude'),
+            model=vendor_model('anthropic'),
             name='b',
             owner=self.user,
             workspace=self.workspace,

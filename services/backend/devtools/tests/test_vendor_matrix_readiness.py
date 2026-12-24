@@ -24,7 +24,7 @@ from django.test import override_settings, tag
 
 from .. import api, local_box, readiness
 from .. import vendor_matrix_harness as vm
-from ..api.core_harness import NO_MODEL
+from ..ai_model import NO_MODEL
 from ..models import Project, ProjectRulebook
 from . import test_runs_here as base
 
@@ -92,7 +92,7 @@ class _Checklist(base._Here):
                                 if k in ('rulebook', 'setup')
                             ),
                         ],  # fmt: skip
-                        'harness_providers': sorted(status.harness_providers),
+                        'model_providers': sorted(status.model_providers),
                         'provider_keys_set': sorted(status.provider_keys_set),
                         'endpoint_ready': bool(status.endpoint_ready),
                     }
@@ -164,7 +164,7 @@ class TheChecklistNamesTheChosenAI(_Checklist):
             with self.subTest(vendor=v.key):
                 project, _ = self.cloud(v)
                 status = api._credential_status_out(project)
-                self.assertEqual(status.harness_providers, [v.provider])
+                self.assertEqual(status.model_providers, [v.provider])
                 self.assertIs(bool(status.endpoint_ready), v.on_server)
 
 

@@ -17,7 +17,7 @@ from credentials_core import ANTHROPIC, ANTHROPIC_SUBSCRIPTION
 
 from . import subscription_llm
 from .credresolve import write_secret
-from .factories import builtin_harness
+from .factories import vendor_model
 from .models import Project
 from .tests.test_local_box import _Create
 
@@ -81,8 +81,8 @@ class _OnTheSubscription(TransactionTestCase):
 
     def setUp(self):
         _Create.setUp(self)
-        builtin_harness('claude')
-        self.project = Project.objects.get(pk=self.create(repo_path=str(self.repo)).json()['id'])
+        res = self.create(repo_path=str(self.repo), model=vendor_model('anthropic'))
+        self.project = Project.objects.get(pk=res.json()['id'])
         write_secret(self.project, ANTHROPIC, OAUTH, kind=ANTHROPIC_SUBSCRIPTION)
         FakeSession.made = []
         FakeSession.script = staticmethod(lambda s: 'the answer')

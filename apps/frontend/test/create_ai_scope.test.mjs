@@ -60,7 +60,7 @@ test('the field draws both radios, the chosen one checked, under the group label
 
 // ── the writes ────────────────────────────────────────────────────────────────
 
-const ws = { id: 9, name: 'Acme', slug: 'acme', role: 'owner', status: 'active', member_count: 1, discoverable: false, is_active: true, harness_id: null }
+const ws = { id: 9, name: 'Acme', slug: 'acme', role: 'owner', status: 'active', member_count: 1, discoverable: false, is_active: true, model: '' }
 const other = { ...ws, id: 4, name: 'Personal', is_active: false }
 const myModel = { base_url: 'http://gpu.local:8000', token: 't', model: 'qwen', check_run_id: 'run-1' }
 
@@ -70,9 +70,7 @@ async function extras(fail = {}, workspaces = [ws, other]) {
   const devtoolsService = {
     listWorkspaces: () => Promise.resolve([...workspaces]),
     saveWorkspaceKeys: call('saveWorkspaceKeys'), putCredentials: call('putCredentials'),
-    setDefaultHarness: call('setDefaultHarness'), updateAppEnv: call('updateAppEnv'),
-    // No harness of the person's own to share: a refusal stays a refusal (`create_gateway_ai.test.mjs`).
-    listHarnesses: () => Promise.resolve({ harnesses: [] }),
+    setWorkspaceModel: call('setWorkspaceModel'), updateAppEnv: call('updateAppEnv'),
   }
   const endpointService = { save: call('endpoint.save') }
   const [routeCaveat, apiError] = await Promise.all([loadTs('../src/utils/routeCaveat.ts'), loadTs('../src/utils/apiError.ts')])
@@ -89,12 +87,12 @@ const named = (calls, name) => calls.filter(([n]) => n === name)
 
 test("'workspace' writes the keys in ONE write, Claude and the server to the workspace, never the project", async () => {
   const { X, calls } = await extras()
-  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'g' }, anthropicKey: 'sk-ant', oauthToken: 'sk-ant-oat01-x', myModel, harnessId: 'h1' }, 'workspace', 9)
+  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'g' }, anthropicKey: 'sk-ant', oauthToken: 'sk-ant-oat01-x', myModel, model: 'claude-sonnet-5-5' }, 'workspace', 9)
   assert.equal(caveat, null)
   assert.deepEqual(calls, [
     ['saveWorkspaceKeys', 9, { openai: 'sk-o', google: 'g', anthropic: 'sk-ant', subscription: 'sk-ant-oat01-x' }],
     ['endpoint.save', { workspaceId: 9 }, myModel],
-    ['setDefaultHarness', 9, 'h1'],
+    ['setWorkspaceModel', 9, 'claude-sonnet-5-5'],
   ])
 })
 
@@ -104,25 +102,17 @@ test('the writes go to the workspace the project was created in, not the active 
   assert.deepEqual(named(calls, 'saveWorkspaceKeys'), [['saveWorkspaceKeys', 4, { openai: 'sk-o' }]])
 })
 
-test('a workspace that already chose its AI keeps that choice', async () => {
-  const { X, calls } = await extras({}, [{ ...ws, harness_id: 'claude' }])
-  await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, harnessId: 'h1' }, 'workspace', 9)
-  assert.deepEqual(named(calls, 'setDefaultHarness'), [])
+test('a workspace that already has a model keeps it', async () => {
+  const { X, calls } = await extras({}, [{ ...ws, model: 'claude-opus-5-5' }])
+  await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, model: 'claude-sonnet-5-5' }, 'workspace', 9)
+  assert.deepEqual(named(calls, 'setWorkspaceModel'), [])
 })
 
-test('a harness of the person’s own the workspace refuses is no caveat when the connect already chose the team’s', async () => {
-  // The Varic server never runs everyone's work on one person's harness: the connect itself
-  // made the team's on what was connected (`harness/autopick.py`), so nothing is missing.
-  const rows = [ws]
-  const { X, calls } = await extras({ setDefaultHarness: refusal('Make it a team harness to use it for everyone.') }, rows)
-  const mine = { myModel, harnessId: 'my-own' }
-  const first = X.storeCreateExtras(7, mine, 'workspace', 9)
-  rows[0] = { ...ws, harness_id: 'the-teams' } // what the save of the server chose, read after the refusal
-  assert.equal(await first, null)
-  assert.deepEqual(named(calls, 'setDefaultHarness'), [['setDefaultHarness', 9, 'my-own']])
-  rows[0] = ws
-  const caveat = await X.storeCreateExtras(7, mine, 'workspace', 9)
-  assert.match(caveat.parts.join(' '), /Make it a team harness/, 'still none chosen: said')
+test('a workspace that refuses the model is said, pointing at Workspace settings → Model', async () => {
+  const { X, calls } = await extras({ setWorkspaceModel: refusal('Not allowed.') })
+  const caveat = await X.storeCreateExtras(7, { myModel, model: 'endpoint/qwen' }, 'workspace', 9)
+  assert.deepEqual(named(calls, 'setWorkspaceModel'), [['setWorkspaceModel', 9, 'endpoint/qwen']])
+  assert.match(caveat.parts.join(' '), /Not allowed\. Choose it in Workspace settings → Model\./)
 })
 
 test("'project' is today's path: the project's own keys and server, and no workspace read", async () => {
@@ -138,7 +128,7 @@ test("'project' is today's path: the project's own keys and server, and no works
 
 test('refused keys fall back to the project, said; the server the workspace took stays there', async () => {
   const { X, calls } = await extras({ saveWorkspaceKeys: refusal('Google refused that key.') })
-  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'bad' }, anthropicKey: 'sk-ant', myModel, harnessId: 'h1' }, 'workspace', 9)
+  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'bad' }, anthropicKey: 'sk-ant', myModel, model: 'claude-sonnet-5-5' }, 'workspace', 9)
   assert.deepEqual(caveat.parts, ['Saved for this project only — the workspace write failed: Google refused that key.'])
   assert.deepEqual(caveat.doors, ['providers'])
   assert.deepEqual(named(calls, 'putCredentials'), [
@@ -146,21 +136,21 @@ test('refused keys fall back to the project, said; the server the workspace took
     ['putCredentials', 7, { anthropic_key: 'sk-ant' }],
   ])
   assert.deepEqual(named(calls, 'endpoint.save'), [['endpoint.save', { workspaceId: 9 }, myModel]], 'the server is not copied onto the project')
-  assert.deepEqual(named(calls, 'setDefaultHarness'), [], 'no workspace AI is chosen on keys it does not hold')
+  assert.deepEqual(named(calls, 'setWorkspaceModel'), [], 'no workspace model is set on keys it does not hold')
 })
 
 test('a refused server falls back alone; keys the workspace took are never copied onto the project', async () => {
   const { X, calls } = await extras({ 'endpoint.save': refusal('That check run expired.') })
-  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, myModel, harnessId: 'h1' }, 'workspace', 9)
+  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, myModel, model: 'claude-sonnet-5-5' }, 'workspace', 9)
   assert.match(caveat.parts[0], /^Saved for this project only — the workspace write failed: That check run expired\./)
   assert.deepEqual(named(calls, 'putCredentials'), [], 'the landed key stays the workspace\'s alone')
   assert.deepEqual(named(calls, 'endpoint.save').map(c => c[1]), [{ workspaceId: 9 }, 7])
 })
 
-test('a Claude sign-in the shell could not keep for the workspace chooses no workspace AI', async () => {
+test('a Claude sign-in the shell could not keep for the workspace chooses no workspace model', async () => {
   const { X, calls } = await extras()
-  await X.storeCreateExtras(7, { harnessId: 'claude', claudeLost: true }, 'workspace', 9)
-  assert.deepEqual(named(calls, 'setDefaultHarness'), [])
+  await X.storeCreateExtras(7, { model: 'claude-sonnet-5-5', claudeLost: true }, 'workspace', 9)
+  assert.deepEqual(named(calls, 'setWorkspaceModel'), [])
 })
 
 test('a workspace scope with no workspace to write to lands on the project, said', async () => {

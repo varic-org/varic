@@ -7,7 +7,7 @@
 
 import type { Dispatch, SetStateAction } from 'react'
 import type { Edge } from '@xyflow/react'
-import type { HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
 import type { StageNodeT } from './workflowCanvas'
 import { PRESETS, parseList, nodeHeight, edgeBranch } from './workflowCanvas'
 import { layout, COL, freeSpot, makeRoom } from './workflowGeometry'
@@ -27,7 +27,7 @@ interface EditDeps {
   setPendingEdge: Dispatch<SetStateAction<{ id: string; source: string; target: string; label?: string } | null>>
   pendingFrom: { source: string; opt?: string } | null
   setPendingFrom: Dispatch<SetStateAction<{ source: string; opt?: string } | null>>
-  models: HarnessModel[]
+  models: ModelEntry[]
   agentPrefill: { base: string; review: string }
 }
 

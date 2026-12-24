@@ -1,12 +1,9 @@
-// The ONE projection from a raw GET /harnesses/ model row to the picker's
+// The ONE projection from a raw GET /models/ row to the picker's
 // CatalogModel — and it is spread-then-default, never a field-by-field pick.
 //
-// Three separate hand-written picks existed before this (HarnessSection's
-// asCatalog, WorkflowsTab's asWorkflowCatalog, an inline map in ChatTab) and one
-// of them silently dropped default_reasoning_level, so workflow agent nodes could
-// never render the "(Anthropic default)" marker. Nobody noticed because a pick
-// that forgets a field compiles perfectly. The spread is the structural fix: a
-// new catalog field reaches every surface with zero code changes.
+// A hand-written pick per surface drops any field it forgets (default_reasoning_level,
+// and the "(Anthropic default)" marker with it) and still compiles. The spread is the
+// structural fix: a new catalog field reaches every surface with zero code changes.
 //
 // The CATALOG_ROW brand turns that from a convention into a COMPILE error. The
 // repo has no frontend test framework, so tsc is the only durable gate — any row

@@ -1,7 +1,7 @@
 """A model id typed in the picker ("Use a model ID…") is saved for a vendor even when no list
 holds it -- a wrong one fails when it runs, with the provider's error -- while a model on the
 user's own server is refused until it passes Test server (D2). Agents, chat, workflow agent
-steps and harness roles alike. It always carries its vendor and runs there (R602): an agent in
+steps and a project's or workspace's model alike. It always carries its vendor and runs there (R602): an agent in
 its `provider` column, every other surface as `<provider>/<id>`.
 
 Run: infra/scripts/backend_tests.sh devtools.tests.test_typed_model_ids
@@ -26,7 +26,7 @@ from devtools import model_catalog_gen as catalog
 from devtools import providers, utility_llm, vendor_route
 from devtools.api.chat_input import _dialect_for as chat_dialect
 from devtools.api.chat_modes import _resolve_chat_model
-from devtools.api.harnesses import _known, _validate_harness_models
+from devtools.api.models_catalog import _known, validate_model
 from devtools.models import Agent
 from devtools.tests.test_cloud_agents import AgentCase
 
@@ -90,19 +90,18 @@ class AgentTypedModelTests(AgentCase):
 
 @tag('desktop')
 class SurfaceTypedModelTests(AgentCase):
-    def test_a_harness_role_takes_a_typed_id_with_its_vendor_but_not_a_bare_or_malformed_one(self):
-        _validate_harness_models(OPENAI_TYPED, 'claude-opus-5-5', {'bughunter': GEMINI_TYPED})
-        _validate_harness_models('openrouter/x/y', None, None)
+    def test_a_stored_model_takes_a_typed_id_with_its_vendor_but_not_a_bare_or_malformed_one(self):
+        for good in (OPENAI_TYPED, GEMINI_TYPED, 'claude-opus-5-5', 'openrouter/x/y'):
+            self.assertEqual(validate_model(good), good)
         for bad in (
             'gemini-9-pro',
             'openai/gpt 5.7',
-            '',
             'openai/' + 'x' * 100,
             'openrouter/x',
             'openrouter/x/' + 'y' * 100,
         ):
             with self.subTest(bad=bad), self.assertRaises(HttpError):
-                _validate_harness_models(bad, None, None)
+                validate_model(bad)
 
     def test_a_typed_gemini_role_resolves_to_google_on_pi(self):
         self.assertEqual(catalog.provider_for(GEMINI_TYPED), 'google')
@@ -127,7 +126,7 @@ class SurfaceTypedModelTests(AgentCase):
                 if provider:
                     self.assertEqual(catalog.dialect_for(mid), case['dialect'])
                     self.assertTrue(catalog.supported_by_runtime(mid, case['dialect']))
-                # Acceptance is the surface's own answer: a harness role takes every storable id.
+                # Acceptance is the surface's own answer: a stored model takes every storable id.
                 self.assertEqual(_known(mid), case['storable'])
 
     def test_a_reserved_namespace_is_a_keyed_provider_and_never_a_typed_vendor(self):

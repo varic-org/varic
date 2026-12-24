@@ -8,17 +8,17 @@
 import { Fragment } from 'react'
 import { Badge, Box, Flex, Input, Text, VStack } from '@varic/ui'
 import { Search } from '@varic/ui/icons'
-import { CONNECT_AN_AI, INHERIT_KEY, PROVIDER_DOTS, effortLabel, modelKey, presetKey, providerLabel } from './catalog'
+import { CONNECT_AN_AI, PROVIDER_DOTS, effortLabel, modelKey, presetKey, providerLabel } from './catalog'
 import { ModelRow, ProviderDot } from './rows'
 import type { PickerView } from './viewArgs'
 import { TYPED_KEY, TYPED_ROW, splitTyped, typedLabel } from './typedId'
 import { serverId } from './shortName'
 
 function renderLeftPane({
-  searchRef, query, setQuery, models, inherit, onSearchKeyDown, open, listboxId,
-  effectiveHighlight, rowDomId, ariaLabel, inheritVisible, inherited, setHighlightKey,
-  onChange, inheritName, inheritProvider, groups, value, blockedReason, effort, thinkingOn,
-  pick, rowKeys, loading, unconnected, inheritBlock, presets, visiblePresets, selectedPreset, selected,
+  searchRef, query, setQuery, models, onSearchKeyDown, open, listboxId,
+  effectiveHighlight, rowDomId, ariaLabel, setHighlightKey,
+  onChange, groups, value, blockedReason, effort, thinkingOn,
+  pick, rowKeys, loading, unconnected, presets, visiblePresets, selectedPreset, selected,
   typedChoices, typedSelected, activateRow, gateway,
 }: PickerView) {
   return (
@@ -55,12 +55,11 @@ function renderLeftPane({
                   // Filtering resets the highlight to the FIRST visible row —
                   // computed against the NEW query, not the state one renders by.
                   const nql = nq.trim().toLowerCase()
-                  const inhVis = !!inherit && (!nql || inherit.label.toLowerCase().includes(nql))
                   const firstModel = models.find(m =>
                     !nql || m.name.toLowerCase().includes(nql) ||
                     providerLabel(m.provider).toLowerCase().includes(nql))
                   const firstPreset = presets.find(p => !nql || p.label.toLowerCase().includes(nql))
-                  setHighlightKey(inhVis ? INHERIT_KEY : firstPreset ? presetKey(firstPreset.value)
+                  setHighlightKey(firstPreset ? presetKey(firstPreset.value)
                     : firstModel ? modelKey(firstModel.id) : null)
                 }}
                 onKeyDown={onSearchKeyDown}
@@ -92,41 +91,6 @@ function renderLeftPane({
                     <Text textStyle="caption" color="fg.default" px="10px" pt="8px" pb="4px" lineHeight="1.5">
                       {CONNECT_AN_AI}
                     </Text>
-                  )}
-                  {inheritVisible && (
-                    <ModelRow
-                      id={rowDomId(INHERIT_KEY)}
-                      selected={inherited}
-                      highlighted={effectiveHighlight === INHERIT_KEY}
-                      // Nothing connected, or what it resolves to cannot answer here: the
-                      // send would be refused, so the row is not offered.
-                      disabled={!!inheritBlock}
-                      title={inheritBlock?.reason}
-                      onHover={() => setHighlightKey(INHERIT_KEY)}
-                      onPick={() => { if (!inheritBlock) onChange({ model: inherit!.value }) }}
-                    >
-                      <Flex align="center" gap="10px" w="100%">
-                        <Text textStyle="bodySmall" fontWeight="600" truncate>{inherit!.label}</Text>
-                        {inherited && (
-                          <Text as="span" textStyle="caption" color="accent.solid" ml="auto">✓</Text>
-                        )}
-                      </Flex>
-                      {/* Line 2 names what the row resolves to. The 6px dot + 10px
-                          gap are not decoration: they land this model name at the
-                          same x as every model name in the groups below. Line 1
-                          gets NO dot — a mode is not a vendor. Omitted entirely
-                          when unresolved: no "Unknown", no skeleton. */}
-                      {inheritName && (
-                        <Flex align="center" gap="10px" mt="3px">
-                          <ProviderDot
-                            color={PROVIDER_DOTS[inheritProvider ?? ''] ?? 'fg.muted'}
-                            size="6px"
-                            radius="2px"
-                          />
-                          <Text textStyle="caption" color="fg.muted" truncate>{inheritName}</Text>
-                        </Flex>
-                      )}
-                    </ModelRow>
                   )}
                   {visiblePresets.map(p => {
                     const key = presetKey(p.value)
@@ -160,7 +124,7 @@ function renderLeftPane({
                       <VStack align="stretch" gap="2px">
                         {g.rows.map(m => {
                           const key = modelKey(m)
-                          const isSel = !inherited && !selectedPreset && m === selected
+                          const isSel = !selectedPreset && m === selected
                           const blocked = blockedReason(m)
                           const chips = isSel
                             ? [...(effort ? [effortLabel(effort)] : []), ...(thinkingOn ? ['Thinking'] : [])]

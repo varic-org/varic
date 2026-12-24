@@ -4,7 +4,7 @@ There is no "project default" to pick: the picker always names a provider's mode
 first run that is `setup_models.default` -- the project's AI's middle tier -- shown, never
 stored by a read; the run that starts stores it, and from then it is fixed. Whatever is shown
 is run exactly, with no step up, and every gate judges it (`setup_models` reads it). It is
-setup's alone: the project's coding AI (its harness) is untouched. It is kept on its own column,
+setup's alone: the project's model (`Project.model`) is untouched. It is kept on its own column,
 so Forget leaves it, and a change while a run is live is refused -- in `done` (the session open,
 idle) it is saved for the NEXT run and the open session keeps its model.
 
@@ -31,9 +31,9 @@ _MAX = ProjectSetupRecipe._meta.get_field('setup_model').max_length
 
 
 def _rows(request, project) -> list:
-    """The catalog the picker draws, as `GET /harnesses/` serves it, this project's server's
+    """The catalog the picker draws, as `GET /models/` serves it, this project's server's
     tested models included."""
-    from .api.harnesses import _CATALOG_SELECTABLE, _endpoint_models, _model_out
+    from .api.models_catalog import _CATALOG_SELECTABLE, _endpoint_models, _model_out
 
     rows = [_model_out(m) for m in _CATALOG_SELECTABLE] + _endpoint_models(request, project.id)
     return [r.model_dump() for r in rows]

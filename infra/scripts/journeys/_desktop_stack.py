@@ -317,9 +317,9 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
             'repo_path': repo,
             'rulebook_enabled': False,
             'setup_enabled': False,
-            # The AI is chosen, as the create wizard always does: a project with none
-            # refuses every run ("No AI chosen…"). Claude, paid by the subscription below.
-            'harness_id': 'claude',
+            # The model is chosen, as the create wizard always does: Claude, paid by the
+            # subscription below.
+            'model': 'claude-sonnet-5-5',
             'model_access': 'subscription',
         },
     )

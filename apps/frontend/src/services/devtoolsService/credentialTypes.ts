@@ -19,7 +19,7 @@ export interface CredentialStatus {
   endpoint_ready?: boolean
   /** The providers the project's resolved AI runs on (`endpoint` = its own server); empty
    *  when no AI is selected. */
-  harness_providers?: string[]
+  model_providers?: string[]
   /** What the last run said about the stored subscription token: when it worked, or the
    *  sentence it was refused with. Absent on a backend that keeps no separate answer. */
   subscription_validated_at?: string | null

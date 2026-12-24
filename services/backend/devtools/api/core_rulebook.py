@@ -5,7 +5,7 @@ names are read as `api.<name>` - one address per helper, and never a by-value
 import, so a test that patches it on `devtools.api` reaches the real call site.
 """
 
-from .. import api, branch_truth, host_work, local_box, rulebook_scan
+from .. import ai_model, api, branch_truth, host_work, local_box, rulebook_scan
 from ..credresolve import github_token_for
 from ..models import HostWork
 
@@ -52,7 +52,7 @@ def _rulebook_scan_status_label(rb) -> str:
         if not rb.project.rulebook_enabled:
             return rulebook_scan.TURNED_OFF
         # No AI chosen: nothing would scan whatever connects, so that is what it says.
-        if refused := api._scan_refusal(rb.project):
+        if refused := ai_model.scan_refusal(rb.project):
             return refused
         liveness = _rulebook_worker_liveness(rb.project)
         if liveness == 'idle':

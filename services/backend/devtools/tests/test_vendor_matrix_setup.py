@@ -1,8 +1,8 @@
-"""Setup runs on the project's writer, for all five AIs a project can choose (ANY_MODEL_PLAN
+"""Setup runs on the project's model, for all five AIs a project can choose (ANY_MODEL_PLAN
 slices 1, 6, 7, 10): the model it sets up on, whether it may start, and the ONE credential each
 place it runs is handed — this computer, a box with Varic's proxy off, a box behind the proxy.
 
-  * the setup model is the writer's vendor's (the server model itself on a server);
+  * the setup model is the chosen model's vendor's (the server model itself on a server);
   * a unit waits by name for that vendor's credential (a server: a passed Test server), never
     for Claude's, and never starts on a key from this process's environment;
   * this computer gets that vendor's credential and no other; a box behind the proxy a job
@@ -27,8 +27,8 @@ from .. import (  # noqa: F401 -- `api`: the family head
     setup_models,
 )
 from .. import vendor_matrix_harness as vm
+from ..ai_model import NO_MODEL
 from ..api import host_work as host_work_api
-from ..api.core_harness import NO_MODEL
 from ..factories import _PRIMARY_KEY
 from ..model_catalog_gen import provider_for
 from ..models import Project

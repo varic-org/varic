@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { pickFor } from '../../../components/ModelPicker'
 import { keptPick, lastUsed, pickScope, readPick, writePick } from './pickStore'
-import { PROJECT_DEFAULT_MODEL } from './modes'
+import { NO_MODEL } from './modes'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import type { ChatContext, ConversationSummary } from '../../../services/devtoolsService'
 import type { Message, MicProps, PendingAttachment } from './types'
@@ -23,19 +23,18 @@ function useChatState({ projectId, workspaceId = null, chatSetInputRef }: ChatSt
   const [messagesLoading, setMessagesLoading] = useState(false)
   const [loadError, setLoadError]           = useState<string | null>(null)
   const [conversationId, setConversationId] = useState<string | null>(null)
-  // '' = project default on both planes: the server resolves it per project, pin-aware.
-  // THE PICK IS ITS PROJECT'S. This pane outlives a project switch (nothing remounts it), so
-  // a bare string carried Haiku from a Claude project onto an OpenAI-only one, selected and
-  // disabled. Read through `pickFor`, a pick made elsewhere is this project's default.
+  // '' = no model picked yet (`NO_MODEL`). THE PICK IS ITS PROJECT'S. This pane outlives a
+  // project switch (nothing remounts it), so a bare string carried Haiku from a Claude project
+  // onto an OpenAI-only one, selected and disabled. Read through `pickFor`, a pick made elsewhere is no pick here.
   // It is also KEPT (`pickStore`): leaving the tab or the app must not cost the person their
-  // model -- with a provider that has no default, that is every send. `scope` names whose it is.
+  // model. `scope` names whose it is.
   const scope = pickScope(projectId, workspaceId)
-  const [pick, setPick] = useState(() => ({ projectId, scope, model: readPick(scope) || PROJECT_DEFAULT_MODEL, dropped: '' }))
+  const [pick, setPick] = useState(() => ({ projectId, scope, model: readPick(scope) || NO_MODEL, dropped: '' }))
   const selectedModel = pick.scope === scope ? pickFor(pick, projectId) : readPick(scope)
   const setSelectedModel = useCallback((model: string) => setPick({ projectId, scope, model, dropped: '' }), [projectId, scope])
   // A pick the chat drops by itself because it cannot run here now (`modelState`) is set aside:
   // it comes back when it can. Any choice made since -- the person's, a chat opened -- forgets it.
-  const dropPick = useCallback((model: string) => setPick({ projectId, scope, model: PROJECT_DEFAULT_MODEL, dropped: model }), [projectId, scope])
+  const dropPick = useCallback((model: string) => setPick({ projectId, scope, model: NO_MODEL, dropped: model }), [projectId, scope])
   const droppedModel = pick.scope === scope && pick.projectId === projectId ? pick.dropped : ''
   // The person's own pick is what is kept; a pick the chat drops by itself is not forgotten.
   const pickModel = useCallback((model: string) => { writePick(scope, model); setSelectedModel(model) }, [scope, setSelectedModel])

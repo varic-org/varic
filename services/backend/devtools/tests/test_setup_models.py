@@ -1,5 +1,5 @@
-"""Setup runs on the provider that WRITES the project's code, on any vendor: its middle tier
-first, its own best when it keeps failing, and that provider's key alone -- never a Claude
+"""Setup runs on the provider of the project's model, on any vendor: its middle tier, and
+that provider's key alone -- never a Claude
 credential that merely happens to be stored.
 
 DB-GATED: Django TestCases needing a Postgres.
@@ -18,7 +18,7 @@ from .. import (  # noqa: F401 -- `api` first: the family head
     setup_models,
 )
 from ..factories import give_anthropic
-from ..models import DevToolsHarness, Project, ProjectCredential
+from ..models import Project, ProjectCredential
 
 
 class SetupModelsTest(TestCase):
@@ -26,11 +26,9 @@ class SetupModelsTest(TestCase):
         self.user = User.objects.create(username='zz-setup-models')
         self.project = Project.objects.create(owner=self.user, name='zz', github_repo='zz/zz')
 
-    def _builds_with(self, hid, worker, review):
-        self.project.harness = DevToolsHarness.objects.create(
-            id=hid, name=hid, owner=self.user, worker_model=worker, review_model=review
-        )
-        self.project.save(update_fields=['harness'])
+    def _builds_with(self, model):
+        self.project.model = model
+        self.project.save(update_fields=['model'])
 
     def _work(self):
         """A setup unit of this project, as far as the claim gate reads one."""
@@ -44,9 +42,8 @@ class SetupModelsTest(TestCase):
         cred.save()
 
     def test_each_vendor_sets_up_on_its_own_middle_tier_and_never_steps_up(self):
-        for hid, provider in (('zz-gpt', 'openai'), ('zz-gem', 'google'), ('zz-cl', 'anthropic')):
-            writer = catalog.model_for_tier('best', provider)
-            self._builds_with(hid, writer, writer)
+        for provider in ('openai', 'google', 'anthropic'):
+            self._builds_with(catalog.model_for_tier('best', provider))
             with self.subTest(provider=provider):
                 chosen = setup_models.models_for(self.project)
                 self.assertEqual(chosen['provider'], provider)
@@ -54,14 +51,8 @@ class SetupModelsTest(TestCase):
                 self.assertEqual(catalog.provider_for(chosen['model']), provider)
                 self.assertNotIn('stronger', chosen)
 
-    def test_a_mixed_crew_sets_up_on_the_one_that_writes(self):
-        self._builds_with('zz-mix', 'claude-sonnet-5-5', 'gpt-6.2-sol')
-        self.assertEqual(setup_models.provider_of(self.project), 'anthropic')
-        self._builds_with('zz-mix2', 'gpt-6.1-terra', 'claude-sonnet-5-5')
-        self.assertEqual(setup_models.provider_of(self.project), 'openai')
-
-    def test_only_the_writers_own_key_is_handed_over(self):
-        self._builds_with('zz-gpt2', 'gpt-6.1-terra', 'gpt-6.2-sol')
+    def test_only_the_models_own_key_is_handed_over(self):
+        self._builds_with('gpt-6.1-terra')
         give_anthropic(self.project, 'sk-ant-zz-canary', validated=True)
         self._keys(openai='sk-zz-openai')
         self.assertEqual(setup_models.key_for(self.project, 'openai'), {'openai': 'sk-zz-openai'})
@@ -69,14 +60,14 @@ class SetupModelsTest(TestCase):
         self.assertEqual(setup_models.key_for(self.project, 'anthropic'), {})
         self.assertEqual(setup_models.key_for(self.project, 'google'), {})
 
-    def test_a_chatgpt_project_is_not_left_queued_for_want_of_claude(self):
-        self._builds_with('zz-gpt3', 'gpt-6.1-terra', 'gpt-6.2-sol')
+    def test_a_gpt_project_is_not_left_queued_for_want_of_claude(self):
+        self._builds_with('gpt-6.1-terra')
         self._keys(openai='sk-zz-openai')
         with self.settings(), _runs_here(True):
             self.assertEqual(host_work_gate.credential_missing(self._work()), '')
 
     def test_a_missing_key_names_the_vendor_the_project_chose_never_claude(self):
-        self._builds_with('zz-gpt4', 'gpt-6.1-terra', 'gpt-6.2-sol')
+        self._builds_with('gpt-6.1-terra')
         give_anthropic(self.project, 'sk-ant-zz-canary', validated=True)
         with _runs_here(True):
             missing = host_work_gate.credential_missing(self._work())
@@ -84,7 +75,7 @@ class SetupModelsTest(TestCase):
         self.assertNotIn('Claude', missing)
 
     def test_a_box_follows_the_same_rule_as_this_computer(self):
-        self._builds_with('zz-gpt5', 'gpt-6.1-terra', 'gpt-6.2-sol')
+        self._builds_with('gpt-6.1-terra')
         with _runs_here(False):
             self.assertIn(
                 'OpenAI is not connected', host_work_gate.credential_missing(self._work())
@@ -95,16 +86,16 @@ class SetupModelsTest(TestCase):
                     self.assertEqual(host_work_gate.credential_missing(self._work()), '')
 
     def test_every_vendor_reaches_a_proxied_box_through_the_relay(self):
-        self._builds_with('zz-gem2', 'gemini-4-hydrogen', 'gemini-4-hydrogen')
+        self._builds_with('gemini-4-hydrogen')
         self._keys(google='zz-google')
         for proxy in (True, False):
             with _runs_here(False), self.settings(VARIC_BOX_LLM_PROXY=proxy):
                 self.assertEqual(host_work_gate.credential_missing(self._work()), '')
 
-    def test_a_box_is_handed_a_token_for_the_writers_vendor_or_its_key_never_both(self):
+    def test_a_box_is_handed_a_token_for_the_models_vendor_or_its_key_never_both(self):
         from unittest import mock
 
-        self._builds_with('zz-gpt6', 'gpt-6.1-terra', 'gpt-6.2-sol')
+        self._builds_with('gpt-6.1-terra')
         give_anthropic(self.project, 'sk-ant-zz-canary', validated=True)
         self._keys(openai='sk-zz-openai')
         with (
@@ -137,7 +128,7 @@ class SetupModelsTest(TestCase):
 
         from .. import readiness
 
-        self._builds_with('zz-gpt7', 'gpt-6.1-terra', 'gpt-6.2-sol')
+        self._builds_with('gpt-6.1-terra')
         with mock.patch('devtools.api._credentials_valid', return_value=True):
             step = readiness._credentials(self.project)
         # It read "GitHub and Anthropic connected" for a project that never uses Anthropic.

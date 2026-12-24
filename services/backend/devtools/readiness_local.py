@@ -20,6 +20,7 @@ from setup_core import transcript as tx
 
 from . import (
     agents_chatgpt,
+    ai_model,
     host_work,
     local_box,
     providers,
@@ -114,7 +115,7 @@ def _credentials(project) -> dict:
     # connected while a ticket is refused.
     ok = api._credentials_valid(project)
     status = api._credential_status_out(project)
-    providers = api._harness_providers(project)
+    providers = ai_model.providers(project)
     if not providers:
         return _step(
             'credentials',
@@ -252,7 +253,7 @@ def _rulebook(project, folder_ok: bool) -> dict:
             '' if retry else 'Connect model access first, then try again.',
             action='retry_rulebook' if retry else None,
         )
-    if refused := api._scan_refusal(project):
+    if refused := ai_model.scan_refusal(project):
         return _step('rulebook', 'blocked', title, refused)
     if not api.scan_claimable(project):
         return _step('rulebook', 'queued', title, 'Starts once model access is connected.')

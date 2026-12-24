@@ -190,8 +190,6 @@ MIDDLEWARE = [
     # actually writes the cookie this marks as needed.
     'config.middleware.SeedCsrfCookieMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
-    # Names on the response the harness a first connect chose (`devtools.harness.autopick`).
-    'devtools.harness.autopick.Announce',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]

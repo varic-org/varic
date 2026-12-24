@@ -31,7 +31,7 @@ async function composer(first, { fallback = '', connected = ['anthropic', 'endpo
   const { Composer } = await load(`${DIR}Composer.tsx`, {
     '../../../../components/ModelPicker/typedId': typedId,
     '../agentModels': { useAgentModelPicker: args => { picked = args.onChange; return { models: ROWS, connectedProviders: connected } } },
-    '../../../../services': { devtoolsService: { listHarnesses: async () => ({ chat_default_model: fallback }) } } })
+    '../../../../services': { devtoolsService: { listModels: async () => ({ chat_default_model: fallback }) } } })
   const h = mount(Composer, { chat, agent: AGENT, placeholder: '', inputRef: {} })
   await h.settle()
   return { chat, h, choose: p => picked(p) }

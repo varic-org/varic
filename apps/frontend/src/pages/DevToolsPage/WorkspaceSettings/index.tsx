@@ -1,15 +1,14 @@
 // Workspace Settings. General (a personal workspace: where it runs, its name), AI providers (one
-// card per provider), the harness, This computer (a personal workspace), Naming (how every project's branches and pull
+// card per provider), its Model, This computer (a personal workspace), Naming (how every project's branches and pull
 // requests are named), and About. On a team workspace About is for its admins: this server, its
 // public IPs and private network allowlist.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Box, Flex, Heading, Text } from '@varic/ui'
-import { devtoolsService } from '../../../services'
 import { useActiveWorkspace } from '../../../hooks/useActiveWorkspaceId'
 import { groupsFor } from '../../../utils/teamRows'
 import { hostWhere } from '../../../hooks/useTeamRows'
-import HarnessSection from '../Harness/HarnessSection'
+import { ScopeModelField } from '../../../components/ScopeModelField'
 import { SectionNav } from '../SettingsTab/SectionNav'
 import { ThisComputerStatus } from '../WorkspaceBoxes'
 import { GitHubIdentity } from './GitHubIdentity'
@@ -25,9 +24,9 @@ import { loadNaming, sameNaming } from './namingSource'
 import type { NamingSource } from './namingSource'
 import { namingCaption } from '../SettingsTab/namingState'
 
-type Section = 'general' | 'providers' | 'intelligence' | 'computer' | 'naming' | 'about'
+type Section = 'general' | 'providers' | 'model' | 'computer' | 'naming' | 'about'
 const TITLES: Record<Section, string> = {
-  general: 'General', providers: 'AI providers', intelligence: 'Harness', computer: 'This computer', naming: 'Branches & PRs', about: 'About',
+  general: 'General', providers: 'AI providers', model: 'Model', computer: 'This computer', naming: 'Branches & PRs', about: 'About',
 }
 
 function namingNavCaption(n: NamingTemplates | null) {
@@ -43,11 +42,10 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
   const workspace = useActiveWorkspace() ?? null
   const admin = workspace?.status === 'active' && (workspace.role === 'owner' || workspace.role === 'admin')
   const sections: Section[] = groups.mine
-    ? ['general', 'providers', 'intelligence', 'computer', 'naming', 'about'] : ['providers', 'intelligence', 'naming', ...(admin ? ['about' as const] : [])]
+    ? ['general', 'providers', 'model', 'computer', 'naming', 'about'] : ['providers', 'model', 'naming', ...(admin ? ['about' as const] : [])]
   const [section, setSection] = useState<Section>(sections.find(s => s === initialSection) ?? 'providers')
   // On the web, About appears once the workspace says this person is an admin.
   useEffect(() => { if (admin && initialSection === 'about') setSection('about') }, [admin, initialSection])
-  const [harnessName, setHarnessName] = useState<string | null>(null)
   const appVersion = useAppVersion()
   // Naming's saved values and in-progress edits live here: the nav unmounts the pane on a
   // section change, and a half-written template must survive it.
@@ -79,11 +77,9 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
   }, [workspaceId])
   const items = sections.map(id => ({
     id, label: TITLES[id],
-    caption: id === 'intelligence' ? harnessName ?? workspace?.harness_name ?? undefined
-      : id === 'naming' ? namingNavCaption(naming)
+    caption: id === 'naming' ? namingNavCaption(naming)
       : id === 'about' && groups.mine && appVersion ? `v${appVersion}` : undefined,
   }))
-  const assign = (harnessId: string) => devtoolsService.setDefaultHarness(workspace!.id, harnessId)
   const loading = <Text color="fg.muted">Loading…</Text>
 
   return (
@@ -109,18 +105,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
         {section === 'providers' && (!workspace ? loading
           : <WorkspaceProviders key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.name} app={groups.mine}
             open={search.get('open') ?? undefined} />)}
-        {section === 'intelligence' && (!workspace ? loading : <Flex direction="column" gap="12px">
-          <HarnessSection
-            key={workspace.id}
-            projectId={null}
-            workspaceId={workspace.id}
-            team={groups.mine ? undefined : { workspace: 'this workspace' }}
-            assign={assign}
-            savedHarnessId={workspace.harness_id ?? null}
-            onAssigned={(_id, name) => setHarnessName(name || null)}
-            onOpenProviders={() => setSection('providers')}
-          />
-        </Flex>)}
+        {section === 'model' && (!workspace ? loading : <ScopeModelField key={workspace.id} scope={{ workspaceId: workspace.id }} />)}
       </Box>
     </Flex>
   )

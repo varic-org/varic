@@ -6,15 +6,14 @@
 
 import type { KeyboardEvent, RefObject } from 'react'
 import type { CatalogModel } from '../modelCatalog'
-import type { Effort, SendBlock } from './catalog'
-import type { ModelPickerProps, ModelSelection, PickerPreset } from './types'
+import type { Effort } from './catalog'
+import type { ModelSelection, PickerPreset } from './types'
 import type { GatewayData, GatewayRow } from './useGateway'
 
 interface PickerView {
   models: CatalogModel[]
   value: ModelSelection
   onChange: (value: ModelSelection) => void
-  inherit: ModelPickerProps['inherit']
   ariaLabel?: string
   hideThinking?: boolean
   thinkingToggle?: boolean
@@ -28,13 +27,6 @@ interface PickerView {
   setQuery: (q: string) => void
   setHighlightKey: (key: string | null) => void
   onSearchKeyDown: (e: KeyboardEvent) => void
-  inherited: boolean
-  inheritModel: CatalogModel | undefined
-  /** Whose the inherit row's model is: its catalog row's, or the gateway its id names. */
-  inheritProvider: string | undefined
-  inheritName: string | undefined
-  inheritDetailMeta: string | undefined
-  inheritVisible: boolean
   /** The preset rows the search leaves visible, the selected one, and the highlighted one. */
   visiblePresets: PickerPreset[]
   presets: PickerPreset[]
@@ -64,12 +56,6 @@ interface PickerView {
   loading: boolean
   /** The connections answered and no row's provider is connected. */
   unconnected: boolean
-  /** Why the inherit row cannot be sent on here, null when it can. */
-  inheritBlock: SendBlock | null
-  /** Opens the connect dialog with every AI in it. */
-  runConnectAny: () => void
-  /** This surface has a connect flow at all. */
-  canConnect: boolean
   /** The vendors a typed id may name here ([] = no "Use a model ID…" row). */
   typedChoices: string[]
   /** The value is a typed id: one no row holds. */

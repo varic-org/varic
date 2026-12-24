@@ -305,7 +305,7 @@ async function journey() {
   // Sign-in makes "This computer" (box 1); loadUi starts its agent, unawaited: project-less agents run there.
   for (let i = 0; i < 40 && !boxKeys(app).length; i += 1) await sleep(250);
   check('4. signed in, before any project: one box agent, for This computer', boxKeys(app).join(',') === 'box:1', boxKeys(app).join(','));
-  const added = await app.backend.ipc.addProject(app.ctx, { name: 'smoke', folderPath: dirs.repo, rulebook_enabled: false, harness_id: 'claude', model_access: 'subscription', oauth_token: TOKEN });
+  const added = await app.backend.ipc.addProject(app.ctx, { name: 'smoke', folderPath: dirs.repo, rulebook_enabled: false, model: 'claude-sonnet-5-5', model_access: 'subscription', oauth_token: TOKEN });
   check('4. add-project -> { ok, project } with no warning', added.ok === true && !!added.project && !added.warning, JSON.stringify(added).replace(TOKEN, '…'));
   if (!added.ok) return app;
   const pid = added.project.id;

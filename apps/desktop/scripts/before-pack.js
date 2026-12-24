@@ -78,8 +78,8 @@ exports.builderConfig = builderConfig;
 // claude or codex installed at all.
 //
 // This is a HARD gate, not a warning. A .dmg that ships without `claude` cannot
-// run a single ticket, and one without `codex` fails every ticket of a
-// project on that harness with a spawn error the user has no way to fix. Both
+// run a single Claude turn, and one without `codex` fails every Codex run with a
+// spawn error the user has no way to fix. Both
 // failures are invisible until a customer hits them, so the build must refuse instead.
 const BUNDLED_CLIS = ['claude', 'codex'];
 // pi (Gemini, a project on the user's own server, and agents) is a folder -- a binary and the assets

@@ -83,7 +83,7 @@ interface VaricBridge {
     Promise<{ ok: boolean; error?: string; isGitRepo?: boolean }>
   // `workspace_id`: the Claude sign-in parked in the shell is stored for that workspace (just
   // me, on this computer) instead of on the new project (R616).
-  addProject: (payload: { name: string; harness_id?: string; intelligence_level?: string; anthropic_key?: string; model_access?: string; oauth_token?: string; folderPath?: string; app_env?: Record<string, string>; provider_keys?: Record<string, string>; rulebook_enabled?: boolean; setup_enabled?: boolean; workspace_id?: number }) =>
+  addProject: (payload: { name: string; model?: string; anthropic_key?: string; model_access?: string; oauth_token?: string; folderPath?: string; app_env?: Record<string, string>; provider_keys?: Record<string, string>; rulebook_enabled?: boolean; setup_enabled?: boolean; workspace_id?: number }) =>
     Promise<{ ok: boolean; canceled?: boolean; error?: string; warning?: string; warning_kind?: 'credential'; project?: { id: number } }>
   // Claude SUBSCRIPTION token (local projects), handed to the backend.
   setProjectToken: (projectId: number, oauth_token: string) =>
@@ -141,7 +141,7 @@ interface VaricBridge {
   start: () => Promise<{ ok: boolean }>
   stop: () => Promise<{ ok: boolean }>
   restart: () => Promise<{ ok: boolean }>
-  getConfig: () => Promise<{ debug?: boolean; intelligence_level?: string; teamNudge?: import('./components/TeamNudge/schedule').NudgeState; hadTeam?: boolean } | null>
+  getConfig: () => Promise<{ debug?: boolean; teamNudge?: import('./components/TeamNudge/schedule').NudgeState; hadTeam?: boolean } | null>
   // What this computer remembers of the invitations to bring a team (read back with getConfig).
   saveTeamNudge?: (state: import('./components/TeamNudge/schedule').NudgeState) => Promise<{ ok: boolean }>
   // Debug observability.

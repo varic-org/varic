@@ -139,7 +139,6 @@ from . import core_accounts as api_core_accounts  # noqa: E402, F401
 from . import core_chat as api_core_chat  # noqa: E402, F401
 from . import core_credentials as api_core_credentials  # noqa: E402, F401
 from . import core_credentials_github as api_core_credentials_github  # noqa: E402, F401
-from . import core_harness as api_core_harness  # noqa: E402, F401
 from . import core_projects as api_core_projects  # noqa: E402, F401
 from . import core_rulebook as api_core_rulebook  # noqa: E402, F401
 from . import core_runner as api_core_runner  # noqa: E402, F401
@@ -153,7 +152,7 @@ from . import varic_github as api_varic_github  # noqa: E402, F401
 from . import attachments as api_attachments  # noqa: E402, F401
 from . import chat_stream as api_chat_stream  # noqa: E402, F401
 from . import chat_projects as api_chat_projects  # noqa: E402, F401
-from . import harnesses as api_harnesses  # noqa: E402, F401
+from . import models_catalog as api_models_catalog  # noqa: E402, F401
 from . import members as api_members  # noqa: E402, F401
 from . import credentials as api_credentials  # noqa: E402, F401
 from . import rulebook as api_rulebook  # noqa: E402, F401
@@ -238,9 +237,6 @@ from ..credresolve import model_access_of as _model_access_of  # noqa: E402, F40
 from .core_credentials import _validate_anthropic_key  # noqa: E402, F401
 from .core_credentials import _provider_credential_ok, scan_claimable  # noqa: E402, F401
 from .core_token_run import _forget_run_verdict, _vouch_from_run  # noqa: E402, F401
-from .core_harness import _clean_effort, _harness_config  # noqa: E402, F401
-from .core_harness import _harness_providers, _scan_agent_models  # noqa: E402, F401
-from .core_harness import _scan_refusal  # noqa: E402, F401
 from .core_projects import _email_verified, _membership_out, _project_out  # noqa: E402, F401
 from .core_projects import _implicit_membership, active_workspace, open_workspace  # noqa: E402, F401
 from .core_projects import ADMIN_ROLES, _workspace_admin_or_403, admin_of, manages  # noqa: E402, F401
@@ -255,9 +251,8 @@ from .core_streams import MINTABLE_BRANCH_DETAIL, _varic_minted_here  # noqa: E4
 from .core_streams import get_stream_or_404  # noqa: E402, F401
 from .feedback import FEEDBACK_LOGS_MAX_CHARS, VALID_FEEDBACK_STATUSES  # noqa: E402, F401
 from .feedback import VALID_FEEDBACK_TYPES  # noqa: E402, F401
-from .harnesses import AGENT_MODEL_PERSONAS, HARNESS_PROVIDER  # noqa: E402, F401
-from .harnesses import LISTED_BUILTIN_IDS, MODEL_CATALOG, RUNNABLE_RUNTIMES  # noqa: E402, F401
-from .harnesses import _MODEL_IDS  # noqa: E402, F401
+from .models_catalog import MODEL_CATALOG, RUNNABLE_RUNTIMES, _MODEL_IDS  # noqa: E402, F401
+from .models_catalog import _clean_effort, validate_model  # noqa: E402, F401
 from .workspaces import PUBLIC_EMAIL_DOMAINS, RESERVED_SLUGS  # noqa: E402, F401
 from .workspaces import SEARCH_MIN_CHARS, WORKSPACE_SLUG_RE  # noqa: E402, F401
 from ..repo_branches import _repo_branch_cache  # noqa: E402, F401

@@ -35,7 +35,7 @@ export interface HoldersRowProps {
   workspace: string
   /** Open on its models (My model, asked for by `?open=endpoint`). */
   open?: boolean
-  /** What spends it ("Claude Code harness · 2 agents · AI Chat"). */
+  /** What spends it ("Project model · 2 agents · AI Chat"). */
   usedBy?: string
   /** A word under its name ("Needed by the AI you chose"). */
   note?: string

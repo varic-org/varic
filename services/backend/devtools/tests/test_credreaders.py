@@ -23,9 +23,8 @@ from agentbuilder.models import Connection
 from agentbuilder.run_builder import _anthropic_key, _github_connector
 
 from ..api import _credential_status_out, _credentials_valid, _resolve_anthropic_key
-from ..credresolve import github_token_for, has_github, model_keys
+from ..credresolve import github_token_for, has_github, held_providers, model_keys
 from ..factories import connection_rung, mkproject
-from ..harness import resolve as harness_resolve
 
 CONN_TOKEN = 'ghp_from_the_connection'
 CONN_KEY = 'sk-ant-from-the-connection'
@@ -61,7 +60,7 @@ class AConnectionOnlyProjectCanWork(_Base):
 
     def test_the_model_picker_can_see_anthropic(self):
         """The picker reads the connection, the same key a workflow LLM node runs on."""
-        self.assertEqual(harness_resolve.connected_providers_for(self.project), ['anthropic'])
+        self.assertEqual(held_providers(self.project), {'anthropic'})
 
     def test_the_credential_gate_lets_it_run(self):
         self.assertTrue(_credentials_valid(self.project))

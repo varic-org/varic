@@ -25,9 +25,9 @@ NO_KEY = (
 
 
 def resolve_model(model_id, workspace) -> str:
-    """The named model, else the workspace's default (`chat_modes.chat_default_model`): the
-    cheap tier of the workspace harness's vendor -- never a vendor nobody chose. With no
-    default the send is refused before any row, naming no vendor (`chat_modes.no_ai`)."""
+    """The named model, else what the workspace's chat opens on (`chat_modes.chat_default_model`):
+    the workspace's model -- never a vendor nobody chose. With none the send is refused before
+    any row, naming no vendor (`chat_modes.no_ai`)."""
     from .api import chat_modes
 
     model_id = (model_id or '').strip()

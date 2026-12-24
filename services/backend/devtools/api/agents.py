@@ -192,12 +192,12 @@ def chatgpt_login(request, project_id: int):
 def chatgpt_login_status(request, project_id: int, login_id: str):
     """{state: pending | done | failed | expired, account?, error?}."""
     from .. import agents_chatgpt
-    from ..harness.autopick import after_connect
+    from ..first_model import after_connect
 
     project = get_project_or_404(request, project_id)
     state = agents_chatgpt.status(project, login_id)
     if state.get('state') == 'done':
-        after_connect(request, 'chatgpt', project=project)
+        after_connect('chatgpt', project=project)
     return state
 
 

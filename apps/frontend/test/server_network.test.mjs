@@ -130,7 +130,7 @@ test('a non-admin (404) or a refusal (403) sees nothing; any other failure is an
 test('About is offered on the web to workspace admins only, and the desktop page keeps it', () => {
   const settings = readFileSync(join(SETTINGS, 'index.tsx'), 'utf8')
   assert.match(settings, /const admin = workspace\?\.status === 'active' && \(workspace\.role === 'owner' \|\| workspace\.role === 'admin'\)/)
-  assert.match(settings, /groups\.mine\s*\? \['general', 'providers', 'intelligence', 'computer', 'naming', 'about'\] : \['providers', 'intelligence', 'naming', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
+  assert.match(settings, /groups\.mine\s*\? \['general', 'providers', 'model', 'computer', 'naming', 'about'\] : \['providers', 'model', 'naming', \.\.\.\(admin \? \['about' as const\] : \[\]\)\]/)
   const about = readFileSync(join(SETTINGS, 'AboutApp.tsx'), 'utf8')
   assert.match(about, /devtoolsService\.serverNetwork\(workspaceId\)/)
 })

@@ -88,17 +88,19 @@ Additive, defaulted fields on the customer API; an older client ignores them.
 
 ---
 
-### Team harnesses — a harness the workspace holds
+### Model — one per project and per workspace
 
-A custom harness is one person's (`owner`) or one workspace's (`workspace`, a TEAM harness: no owner, so a member leaving never deletes it) — never both (`harness_one_holder`). Every active member sees, changes and deletes a team harness, the rule the team's AI keys follow (`devtools/harness/scope.py`). Team harnesses live on the Varic server alone.
+A project stores one model (`Project.model`) and a workspace one (`Workspace.model`): every
+picker opens on it — the project's, else its workspace's; with no project, the workspace's — and
+any other model may be picked anywhere (`devtools/ai_model.py`). Varic's own background calls,
+the rulebook scan and setup take their models from its provider, hidden. A first connect sets
+it where none is set (`devtools/first_model.py`).
 
 | # | Method + path | Called | Auth | Request → Response |
 |---|---|---|---|---|
-| H1 | `GET /api/devtools/harnesses/` | every harness and model picker | session | `?project_id` \| `?workspace_id` → `HarnessListOut`; with a `workspace_id` the caller is an active member of, `harnesses` also holds that workspace's team harnesses (`HarnessOut.team: true`). Any other workspace's are never listed; the list stays `200` |
-| H2 | `POST /api/devtools/harnesses/` | Settings › Harness, "＋ New harness" | session | `HarnessCreate`; with `workspace_id` → a team harness of that workspace (`team: true`) · `404` not an active member, and on the desktop profile (it holds none) |
-| H3 | `PUT /api/devtools/harnesses/{harness_id}/` | the harness editor | session; a team harness: any active member | `HarnessUpdate`, `?workspace_id` (optional: the row must be that workspace's) → `HarnessOut` · `404` not the caller's to see · `400` a built-in |
-| H4 | `DELETE /api/devtools/harnesses/{harness_id}/` | the harness library | session; a team harness: any active member | `?workspace_id` (optional, as H3) → `{ok}` · `409` "It is the team’s default — choose another first." · `409` assigned to a project · `404` · `400` a built-in |
-| H5 | `PATCH /api/devtools/workspaces/{id}/` | Settings › Harness, Save | session, active member (a rename: an admin) | `{harness_id}` — a built-in or a team harness OF THIS workspace, from any member; `''` clears it → `WorkspaceOut {…, harness_id, harness_name}` · `400` a private harness, whoever asks ("Make it a team harness to use it for everyone.") or an unknown id |
+| M1 | `GET /api/devtools/models/` | every model picker | session | `?project_id` \| `?workspace_id` → `ModelListOut {models, chat_runtimes, chat_effort_runtimes, agent_runtimes, model, chat_default_model, ai_chosen, key_sources}`; always `200` |
+| M2 | `PATCH /api/devtools/projects/{project_id}/` | Settings › AI, Model | session, owner | `{model}` — a catalog id, `endpoint/<name>` or `<provider>/<id>`; `''` clears it → `ProjectOut {…, model}` · `400` "Unknown model: …" |
+| M3 | `PATCH /api/devtools/workspaces/{id}/` | Workspace settings › Model | session, active member (a rename: an admin) | `{model}`, as M2 → `WorkspaceOut {…, model}` |
 
 ### Providers — the one registry
 
@@ -116,7 +118,7 @@ fixed, public address and never listed in the catalog. P2 and P3 exist for such 
 `decides.rank` orders the Decisions APIs Automatic tries (`providers.deciders`, served on the
 project as `decision_options`): a vendor's own first, a gateway last (`providers.LAST`).
 
-`GET /api/devtools/harnesses/` tells each picker which runtimes its surface runs on this server:
+`GET /api/devtools/models/` tells each picker which runtimes its surface runs on this server:
 `chat_runtimes` (AI Chat) and `agent_runtimes` (a workflow agent step). Each is a list of catalog
 runtimes plus, by its own id, every gateway (always served -- there is no switch). Both are
 read off the gate that refuses the work, so the picker and the route cannot disagree.

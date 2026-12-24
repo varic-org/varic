@@ -1,4 +1,4 @@
-// Project Settings › AI: the workspace's AI accounts, or keys of this project's own. The
+// Project Settings › AI: the project's model, then the workspace's AI accounts or keys of its own. The
 // accounts themselves live in workspace Settings › AI providers. The choice is the project's
 // `ai_source`: on the workspace's AI, keys this project still holds are not spent. A local
 // project's own key stays on this computer; below the choice, where a run looks for a key.
@@ -14,6 +14,7 @@ import { useWorkspaceHolders } from '../../../components/ConnectProvider/holders
 import { useActiveWorkspace } from '../../../hooks/useActiveWorkspaceId'
 import { hostWhere } from '../../../hooks/useTeamRows'
 import { WORKSPACE_MY_MODEL } from '../navigation'
+import { ScopeModelField } from '../../../components/ScopeModelField'
 
 type Source = 'workspace' | 'own'
 
@@ -65,6 +66,7 @@ export function ProjectAISection({ projectId, isLocal, open }: { projectId: numb
 
   return (
     <Flex direction="column" gap="16px" maxW="1000px">
+      <ScopeModelField scope={{ projectId }} />
       <Text fontSize="13.5px" color="fg.muted" maxW="760px">
         This project uses the AI accounts your workspace already has. Use different keys only for a
         client’s account or a separate budget.

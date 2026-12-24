@@ -312,10 +312,10 @@ test('add-project: create as the signed-in user, store the captured token', asyn
     'PUT /api/devtools/projects/7/credentials/': () => [200, { subscription_set: true }],
   });
   try {
-    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', rulebook_enabled: false, oauth_token: 'tok-PASTED' });
+    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, model: 'claude-sonnet-5-5', rulebook_enabled: false, oauth_token: 'tok-PASTED' });
     assert.deepEqual(res, { ok: true, project: { id: 7, name: 'p' }, warning: undefined, warning_kind: undefined });
     const create = server.seen.find((r) => r.method === 'POST' && r.url === '/api/devtools/projects/');
-    assert.deepEqual(JSON.parse(create.body), { name: 'p', repo_path: repo, harness_id: 'claude', rulebook_enabled: false });
+    assert.deepEqual(JSON.parse(create.body), { name: 'p', repo_path: repo, model: 'claude-sonnet-5-5', rulebook_enabled: false });
     assert.equal(create.headers.cookie, 'sessionid=SESS1; csrftoken=CSRF1');
     assert.equal(create.headers['x-csrftoken'], 'CSRF1');
     assert.equal(create.headers.origin, server.baseUrl);
@@ -332,11 +332,11 @@ test('add-project: a refused create gives the captured token back and starts not
   pendingToken.set('tok-CAPTURED');
   const { ctx, server } = await started({
     'POST /api/devtools/auth/local-session/': signInOk,
-    'POST /api/devtools/projects/': () => [400, { detail: 'Invalid harness_id: nope' }],
+    'POST /api/devtools/projects/': () => [400, { detail: 'Unknown model: nope' }],
   });
   try {
     const res = await django.ipc.addProject(ctx, { folderPath: repo });
-    assert.deepEqual(res, { ok: false, error: 'create failed: HTTP 400 — Invalid harness_id: nope' });
+    assert.deepEqual(res, { ok: false, error: 'create failed: HTTP 400 — Unknown model: nope' });
     assert.equal(pendingToken.take(), 'tok-CAPTURED');
     assert.deepEqual(ctx.supervisor.added, []);
   } finally { pendingToken.clear(); await server.close(); }
@@ -351,7 +351,7 @@ test('add-project with a workspace_id creates the project IN that workspace and 
     'PUT /api/devtools/workspaces/3/ai-keys/': () => [200, { keys: [{ provider: 'subscription', label: 'Claude subscription' }] }],
   });
   try {
-    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', workspace_id: 3 });
+    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, model: 'claude-sonnet-5-5', workspace_id: 3 });
     assert.deepEqual(res, { ok: true, project: { id: 7, name: 'p' }, warning: undefined, warning_kind: undefined });
     const puts = server.seen.filter((r) => r.method === 'PUT');
     assert.deepEqual(puts.map((r) => [r.url, JSON.parse(r.body)]), [['/api/devtools/workspaces/3/ai-keys/', { keys: { subscription: 'tok-CAPTURED' } }]]);
@@ -374,7 +374,7 @@ test('add-project with a workspace_id: a workspace refusal lands the sign-in on 
     'PUT /api/devtools/projects/7/credentials/': () => [200, { subscription_set: true }],
   });
   try {
-    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', workspace_id: 3 });
+    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, model: 'claude-sonnet-5-5', workspace_id: 3 });
     assert.equal(res.ok, true);
     assert.equal(res.warning_kind, 'credential');
     assert.equal(res.warning, 'Saved for this project only — the workspace write failed: HTTP 400 — This server does not store Claude subscription tokens.');
@@ -393,7 +393,7 @@ test('add-project with a workspace_id: refused on both, it says to connect again
     'PUT /api/devtools/projects/7/credentials/': () => [500, {}],
   });
   try {
-    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, harness_id: 'claude', workspace_id: 3 });
+    const res = await django.ipc.addProject(ctx, { name: 'p', folderPath: repo, model: 'claude-sonnet-5-5', workspace_id: 3 });
     assert.equal(res.warning_kind, 'credential');
     assert.match(res.warning, /subscription token was not saved \(The token was not saved: HTTP 500\)\. Connect Claude again/);
   } finally { pendingToken.clear(); await server.close(); }

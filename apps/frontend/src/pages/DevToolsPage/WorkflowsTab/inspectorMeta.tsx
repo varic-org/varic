@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Box, Flex, Text } from '../../../design-system'
-import type { HarnessModel } from '../../../services/devtoolsService'
+import type { ModelEntry } from '../../../services/devtoolsService'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import type { NType, CanvasPalette } from './workflowCanvas'
 import { TRIGGER_OPTIONS } from './workflowRunInputs'
@@ -67,25 +67,25 @@ function cronSummary(freq: string, time: string, dow: string, dom: string): { la
   }
 }
 
-// The agent node's model comes from the SHARED catalog (the same GET /harnesses/
-// rows chat and the harness editor read) — not a hardcoded three-item list that
+// The agent node's model comes from the SHARED catalog (the same GET /models/
+// rows every picker reads) — not a hardcoded three-item list that
 // drifts every time a model ships.
 //
 // BACKWARD COMPATIBILITY: workflows saved before this stored a tier ALIAS in
 // cfg.model ('opus' | 'sonnet' | 'haiku' | 'fable'). Those values still run
 // unchanged on both hosts; here they only need to LABEL correctly, which they do
 // via each catalog row's `aliases`. New saves write the real catalog id.
-// A TIER TOKEN names the project default's model at a tier — whatever vendor the project
-// selected, or its own server — and the server resolves it at run time. It is never a
+// A TIER TOKEN names a model at a tier of the project's model's provider — or its own server —
+// and the server resolves it at run time. It is never a
 // catalog row, so it is kept exactly as stored and labelled from this list.
 const TIER_PRESETS = [
-  { value: 'tier:cheap', label: 'Project default · fast', detail: "The fast model of your project's AI provider. Follows the project's model setting." },
-  { value: 'tier:mid', label: 'Project default · balanced', detail: "The balanced model of your project's AI provider. Follows the project's model setting." },
-  { value: 'tier:best', label: 'Project default · most capable', detail: "The most capable model of your project's AI provider. Follows the project's model setting." },
+  { value: 'tier:cheap', label: 'Fast', detail: "The fast model of your project's AI provider. Follows the project's model." },
+  { value: 'tier:mid', label: 'Balanced', detail: "The balanced model of your project's AI provider. Follows the project's model." },
+  { value: 'tier:best', label: 'Most capable', detail: "The most capable model of your project's AI provider. Follows the project's model." },
 ]
 const LAST_DITCH_MODEL = 'tier:cheap'
 
-function resolveModelId(models: HarnessModel[], stored: string): string {
+function resolveModelId(models: ModelEntry[], stored: string): string {
   if (!stored || stored.startsWith('tier:')) return stored
   if (models.some(m => m.id === stored)) return stored
   const aliased = models.find(m => m.aliases?.includes(stored))
@@ -94,7 +94,7 @@ function resolveModelId(models: HarnessModel[], stored: string): string {
   return aliased ? aliased.id : stored
 }
 
-function modelLabel(models: HarnessModel[], stored: string): string {
+function modelLabel(models: ModelEntry[], stored: string): string {
   const id = resolveModelId(models, stored)
   return TIER_PRESETS.find(t => t.value === id)?.label ?? models.find(m => m.id === id)?.name ?? modelIdLabel(stored)
 }

@@ -1,4 +1,4 @@
-// The one model picker, used by chat, project settings and the harness editor.
+// The one model picker, used by chat, agents, workflows and project and workspace settings.
 // Two-pane redesign approved 2026-08-10 (designer spec, scratchpad modelpicker-spec.md):
 //   closed  →  ● Opus 4.8 (high, thinking) ▾   one line, model name carries it
 //   open    →  search + grouped model list | detail pane for the HIGHLIGHTED model
@@ -33,9 +33,9 @@ import type { KeyboardEvent } from 'react'
 import { Flex, Popover, PopoverContent, PopoverTrigger, Tooltip } from '@varic/ui'
 import type { CatalogModel } from './../modelCatalog'
 import {
-  INHERIT_KEY, armedEffort, blockedBy, connectionsLoading, contextLabel,
+  armedEffort, blockedBy, connectionsLoading,
   defaultModel, effortLabel, hasThinkingToggle, ladderFor, modelKey, neutralOrder, nothingConnected, providerConnected, presetKey,
-  pickedEffort, providerLabel, rowFor, sendBlock,
+  pickedEffort, providerLabel, rowFor,
 } from './catalog'
 import type { Effort } from './catalog'
 import type { ModelPickerProps, PickerPreset } from './types'
@@ -44,7 +44,7 @@ import { renderRightPane } from './detail'
 import type { PickerView } from './viewArgs'
 import { withShortNames } from './shortName'
 import { TYPED_KEY, isStale, splitTyped, staleLabel, typedLabel, typedProviders } from './typedId'
-import { gatewayKey, gatewayLabel, gatewayPick, idParts, storedId, triggerProblem, viaLabel } from './gateway'
+import { gatewayKey, idParts, storedId, triggerProblem, viaLabel } from './gateway'
 import { useGateway } from './useGateway'
 import { renderTrigger } from './trigger'
 
@@ -52,7 +52,7 @@ const NO_PRESETS: PickerPreset[] = []
 
 export function ModelPicker({
   models: given, searchModels: searchGiven, value, onChange, connectedProviders, connect, disabled, size = 'md',
-  runnableRuntimes, effortRuntimes, inherit, presets = NO_PRESETS, ariaLabel, hideThinking, thinkingToggle,
+  runnableRuntimes, effortRuntimes, presets = NO_PRESETS, ariaLabel, hideThinking, thinkingToggle,
   providerSources, scope, onlyProvider, disabledReason,
 }: ModelPickerProps) {
   // A server's ids read short ("Qwen3.6-35B"); the full id stays in the detail and the tooltip.
@@ -70,44 +70,23 @@ export function ModelPicker({
   // A gateway (a provider whose models are typed and looked up live) is one row, not a list.
   const gw = useGateway({ value, scope, open, query, runnableRuntimes, only: onlyProvider,
     usable: p => ({ connected: !connectedProviders || connectedProviders.includes(p), blocked: providerSources?.[p]?.blocked }) })
-  const inherited = !!inherit && value.model === inherit.value
-  const selectedPreset = inherited ? undefined : presets.find(p => p.value === value.model)
+  const selectedPreset = presets.find(p => p.value === value.model)
   // A model both servers list is two rows: the one that runs it is the one that passed Test
   // server (mine first when both did, as runs on this computer are -- `credresolve.server_for`).
-  const selected = inherited || selectedPreset ? undefined : rowFor(models, value.model)
+  const selected = selectedPreset ? undefined : rowFor(models, value.model)
   // An id no row holds, once the rows are in: one the person typed ("Use a model ID…").
-  const onGateway = !inherited && !selectedPreset && !selected ? gw.pick : null
-  const unheld = !inherited && !selectedPreset && !selected && !onGateway && !!value.model && models.length > 0
+  const onGateway = !selectedPreset && !selected ? gw.pick : null
+  const unheld = !selectedPreset && !selected && !onGateway && !!value.model && models.length > 0
     && !(searchModels ?? []).some(m => m.id === value.model)
   // ...unless it was saved from a row since gone: then it is no longer available, not typed.
   const stale = unheld && isStale(value.model, value.provider)
   const typedSelected = unheld && !stale
   // Whose it is and the vendor's own id: from the stored `<provider>/<id>`, or a caller's pair.
   const typed = typedSelected ? (splitTyped(value.model) ?? { provider: value.provider ?? '', id: value.model }) : null
-  // What the inherit row resolves to, IF the caller named it and the catalog has
-  // the row. A resolved id missing from the catalog (retired row, catalog still
-  // loading) leaves this undefined on purpose — every surface then falls back to
-  // the plain label, because a raw model id in the composer is worse than the
-  // generic word it replaced.
-  const inheritModel = inherit?.resolvedModelId
-    ? models.find(m => m.id === inherit.resolvedModelId)
-    : undefined
-  // ...or a gateway's model, which no catalog row holds: named as the closed picker names it.
-  const inheritGateway = !inheritModel && inherit?.resolvedModelId ? gatewayPick({ model: inherit.resolvedModelId }) : null
-  const inheritProvider = inheritModel?.provider ?? inheritGateway?.provider
-  const inheritName = inheritModel?.name ?? (inheritGateway ? gatewayLabel(inheritGateway.provider, inheritGateway.id) : undefined)
-  // `Haiku 4.5 · Anthropic · 200k context`, a gateway's own id, or the bare id when the catalog
-  // has no row for it, or nothing at all when the caller named nothing.
-  const inheritDetailMeta = inheritModel
-    ? [inheritModel.name, providerLabel(inheritModel.provider), contextLabel(inheritModel.context_window)]
-        .filter(Boolean).join(' · ')
-    : inheritGateway ? `${inheritName} · ${inheritGateway.id}` : inherit?.resolvedModelId
   // The armed model may not be in the catalog (a static fallback list, a BYO id,
   // or a row retired since it was stored). Show the id rather than "Choose a
   // model" — claiming nothing is selected while a model is being SENT is a lie.
-  const selectedLabel = inherited
-    ? (inheritName ?? inherit!.label)
-    : onGateway ? idParts(onGateway.id).model
+  const selectedLabel = onGateway ? idParts(onGateway.id).model
     : typed ? typedLabel(typed.id)
     : stale ? staleLabel(value.model)
     : (selectedPreset?.label ?? selected?.name ?? value.model)
@@ -151,16 +130,11 @@ export function ModelPicker({
   const loading = (models.length === 0 && !gw.alone) || connectionsLoading(connectedProviders)
   const unconnected = nothingConnected(models, connectedProviders) && !gw.rows.some(r => r.state === 'ok')
   // Nothing armed: a placeholder, never an empty pill. With nothing connected, its click connects one.
-  const placeholder = !inherited && !selectedLabel ? (unconnected ? 'Connect an AI provider' : 'Choose a model') : null
+  const placeholder = !selectedLabel ? (unconnected ? 'Connect an AI provider' : 'Choose a model') : null
   const connectFirst = !!placeholder && unconnected && !!connect
   // The vendors a typed id may name: usable here, never the user's own server (D2).
   const typedChoices = useMemo(() => (loading ? [] : typedProviders(searchModels ?? models,
     p => isConnected(p) && !providerSources?.[p]?.blocked)), [loading, models, searchModels, connectedProviders, providerSources])
-  // Why the inherit row cannot be sent on (nothing connected, or what it resolves to cannot
-  // answer here) — the same answer the composer gates its Send on.
-  const inheritBlock = inherit ? sendBlock(
-    { model: '', defaultModel: inherit.resolvedModelId, noAI: inherit.noAI }, models, { connectedProviders, runnableRuntimes },
-  ) : null
   // The level each model was last armed at in this picker, by id — see `pickedEffort`.
   const remembered = useRef<Record<string, Effort | undefined>>({})
 
@@ -174,7 +148,6 @@ export function ModelPicker({
       : models,
     connectedProviders,
   ).slice().sort((a, b) => teamLast(a) - teamLast(b)), [models, searchModels, q, connectedProviders, providerSources])
-  const inheritVisible = !!inherit && (!q || inherit.label.toLowerCase().includes(q))
   const visiblePresets = useMemo(() => (
     q ? presets.filter(p => p.label.toLowerCase().includes(q)) : presets
   ), [presets, q])
@@ -191,28 +164,24 @@ export function ModelPicker({
     return [...out.filter(g => g.connected), ...out.filter(g => !g.connected)]
   }, [visibleModels, connectedProviders])
   const rowKeys = useMemo(() => [
-    ...(inheritVisible ? [INHERIT_KEY] : []),
     ...visiblePresets.map(p => presetKey(p.value)),
     ...groups.filter(g => g.connected).flatMap(g => g.rows.map(m => modelKey(m))),
     ...(loading ? [] : gw.rows.filter(r => r.state === 'ok').map(r => r.key)),
     ...groups.filter(g => !g.connected).flatMap(g => g.rows.map(m => modelKey(m))),
     ...(loading ? [] : gw.rows.filter(r => r.state !== 'ok').map(r => r.key)),
     ...(typedChoices.length ? [TYPED_KEY] : []),
-  ], [inheritVisible, visiblePresets, groups, typedChoices, loading, gw.rows.map(r => r.key + r.state).join()])
+  ], [visiblePresets, groups, typedChoices, loading, gw.rows.map(r => r.key + r.state).join()])
 
   // The right pane previews the HIGHLIGHTED row (hover/keyboard), falling back
   // to the selected row, then the first visible row.
   const effectiveHighlight =
     highlightKey && rowKeys.includes(highlightKey) ? highlightKey
-      : inherited && inheritVisible ? INHERIT_KEY
-        : selectedPreset && rowKeys.includes(presetKey(selectedPreset.value)) ? presetKey(selectedPreset.value)
+      : selectedPreset && rowKeys.includes(presetKey(selectedPreset.value)) ? presetKey(selectedPreset.value)
         : selected && rowKeys.includes(modelKey(selected)) ? modelKey(selected)
           : onGateway && rowKeys.includes(gatewayKey(onGateway.provider)) ? gatewayKey(onGateway.provider)
           : typedSelected && rowKeys.includes(TYPED_KEY) ? TYPED_KEY
           : rowKeys[0] ?? null
-  const detailModel = effectiveHighlight && effectiveHighlight !== INHERIT_KEY
-    ? visibleModels.find(m => modelKey(m) === effectiveHighlight)
-    : undefined
+  const detailModel = effectiveHighlight ? visibleModels.find(m => modelKey(m) === effectiveHighlight) : undefined
   const detailPreset = visiblePresets.find(p => presetKey(p.value) === effectiveHighlight)
 
   // The SELECTED model's OWN ladder decides chips + trigger suffix. A laddered
@@ -287,10 +256,6 @@ export function ModelPicker({
       requestAnimationFrame(() => gatewayRef.current?.focus())
       return
     }
-    if (key === INHERIT_KEY) {
-      if (!inheritBlock) onChange({ model: inherit!.value })
-      return
-    }
     const p = visiblePresets.find(x => presetKey(x.value) === key)
     if (p) { onChange({ model: p.value }); return }
     const m = visibleModels.find(x => modelKey(x) === key)
@@ -345,9 +310,7 @@ export function ModelPicker({
 
   // Composed detail title: name + armed effort label + "Thinking" — armed
   // things only, so a previewed (non-selected) model shows its name alone.
-  const detailTitle = effectiveHighlight === INHERIT_KEY
-    ? inherit!.label
-    : detailPreset ? detailPreset.label
+  const detailTitle = detailPreset ? detailPreset.label
     : detailModel
       ? [
           detailModel.name,
@@ -356,15 +319,9 @@ export function ModelPicker({
         ].join(' ')
       : ''
 
-  // The trigger reads `● Haiku 4.5 (Project default) ▾`: the MODEL NAME carries
-  // the line and the mode rides the same muted parenthetical that already holds
-  // `(high, thinking)`. No new markup, and truncation degrades the right way —
-  // the parenthetical clips first, the name survives (which takes an explicit
-  // shrink weight below; `truncate` alone shrinks both halves together).
-  // Unresolved ⇒ empty, which is today's inherit trigger exactly.
-  const suffixBits = inherited
-    ? (inheritName ? [inherit!.label] : [])
-    : [...(effort ? [effort] : []), ...(thinkingOn ? ['thinking'] : [])]
+  // The trigger reads `● Opus 4.8 (high, thinking) ▾`: the MODEL NAME carries the line and the
+  // armed things ride a muted parenthetical, which clips first so the name survives.
+  const suffixBits = [...(effort ? [effort] : []), ...(thinkingOn ? ['thinking'] : [])]
 
   // A gateway's model carries no effort and no thinking: there is no ladder to arm it on.
   const pickGateway = (provider: string, id: string) => {
@@ -374,28 +331,25 @@ export function ModelPicker({
   const gwTrigger = onGateway ? { via: viaLabel(onGateway.provider), id: onGateway.id,
     problem: triggerProblem(onGateway.provider, gw.stateOf(onGateway.provider)) } : null
 
-  // Whose dot the trigger paints. An unresolved inherit row has no vendor, so it
-  // falls through to fg.muted — the same neutral dot it draws today.
-  const triggerProvider = inherited ? (inheritProvider ?? '')
-    : (selected?.provider ?? onGateway?.provider ?? typed?.provider ?? '')
+  // Whose dot the trigger paints; none known falls through to the neutral dot.
+  const triggerProvider = selected?.provider ?? onGateway?.provider ?? typed?.provider ?? ''
 
   // One bag for both panes: they read the same highlighted row, and threading two
   // near-identical argument lists is how the two would start disagreeing about it.
   const view: PickerView = {
-    models, value, onChange, inherit, ariaLabel, hideThinking, thinkingToggle, providerSources,
+    models, value, onChange, ariaLabel, hideThinking, thinkingToggle, providerSources,
     baseId, listboxId, rowDomId, searchRef, open, query, setQuery, setHighlightKey,
-    onSearchKeyDown, inherited, inheritModel, inheritProvider, inheritName, inheritDetailMeta,
-    inheritVisible, visiblePresets, presets, selectedPreset, selected, detailPreset, groups, rowKeys, effectiveHighlight, detailModel, detailTitle,
+    onSearchKeyDown, visiblePresets, presets, selectedPreset, selected, detailPreset, groups, rowKeys, effectiveHighlight, detailModel, detailTitle,
     effort, thinkingOn, blockedReason, isConnected, connectBlockedFor, runConnect,
     pick, armEffort, toggleThinking, ladderOf, effortFor, loading, unconnected,
-    inheritBlock, runConnectAny, canConnect: !!connect, typedChoices, typedSelected, typedRef, activateRow,
+    typedChoices, typedSelected, typedRef, activateRow,
     stale: stale && !highlightKey,
     gateway: { rows: loading ? [] : gw.rows, data: gw.data, load: gw.load, text: gw.text, setText: gw.setText, inputRef: gatewayRef,
       selectedId: onGateway?.id ?? '', pick: pickGateway },
   }
 
   const trigger = renderTrigger({ size, disabled, ariaLabel, placeholder, selectedLabel, selected, typedProvider: typed?.provider,
-    inherited, inheritModel, inheritLabel: inherit?.label, effort, thinkingOn, stale, triggerProvider, suffixBits, gateway: gwTrigger,
+    effort, thinkingOn, stale, triggerProvider, suffixBits, gateway: gwTrigger,
     disabledReason, reasonId: `${baseId}-why` })
   // Locked: no popover at all, so a click, Enter or Space opens nothing; the reason is the tooltip.
   if (disabledReason) return <Tooltip label={disabledReason} placement="top">{trigger}</Tooltip>
@@ -415,7 +369,7 @@ export function ModelPicker({
           // a provider, in which case its default model is the thing you chose.
           const landing = reopenOn.current
             ? (gw.rows.find(r => r.provider === reopenOn.current)?.key ?? modelKey(defaultModel(models, [reopenOn.current]) ?? ''))
-            : inherited ? INHERIT_KEY : selectedPreset ? presetKey(selectedPreset.value)
+            : selectedPreset ? presetKey(selectedPreset.value)
               : selected ? modelKey(selected) : onGateway ? gatewayKey(onGateway.provider) : typedSelected ? TYPED_KEY : null
           reopenOn.current = null
           setHighlightKey(landing)

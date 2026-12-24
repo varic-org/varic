@@ -24,7 +24,7 @@ from credentials_core import (
     vendor_keys,
 )
 
-from .. import agents_chatgpt, api
+from .. import agents_chatgpt, ai_model, api
 from ..credresolve import (
     model_access_of,
     own_keys,
@@ -38,7 +38,6 @@ from ..model_catalog_gen import ENDPOINT_PROVIDER
 from ..model_catalog_gen import provider_for as _catalog_provider_for
 from ..models import Project
 from ..schemas import CredentialStatusOut
-from .core_harness import _endpoint_ready
 
 log = logging.getLogger('varic.devtools')
 
@@ -49,13 +48,12 @@ def _chatgpt_account(project) -> str:
     return (agents_chatgpt.account(text) or 'signed in') if text else ''
 
 
-def _credentials_valid(project, harness_override=None) -> bool:
+def _credentials_valid(project) -> bool:
     """True if the project's stored credentials are usable for a run: a valid
-    GitHub token PLUS a credential for EVERY provider the project's resolved
-    harness actually bills to — Claude models need the validated Anthropic key,
-    any other provider needs its key stored (extra provider keys have no
-    validator yet, so presence is the gate). A project connected only to OpenAI
-    running a GPT-only harness is usable: no Anthropic key is asked of it.
+    GitHub token PLUS a credential for the provider the project's model bills to —
+    a Claude model needs the validated Anthropic key, any other provider needs its key
+    stored (extra provider keys have no validator yet, so presence is the gate). A project
+    connected only to OpenAI running a GPT model is usable: no Anthropic key is asked of it.
 
     `status` reads `credresolve`, so this answers for whichever credential acts: an
     Integrations GitHub connection or a workspace key."""
@@ -66,21 +64,21 @@ def _credentials_valid(project, harness_override=None) -> bool:
     if local_box.runs_here(project):
         # Work on this computer is handed its credentials from this database
         # (C4) and leaves a branch in the folder: no GitHub is needed, and the model
-        # credential is, for every provider the harness bills -- the same test the
+        # credential is, for the provider its model bills -- the same test the
         # checklist's first step and the scan gate apply. A key whose check failed is not
         # one (`credentials_core.state`: a recorded error refuses, as it does on hosted).
-        providers = api._harness_providers(project, override=harness_override)
+        providers = ai_model.providers(project)
         return bool(providers) and all(
-            _provider_credential_ok(project, status, p, harness_override) for p in providers
+            _provider_credential_ok(project, status, p) for p in providers
         )
     if not status.github_valid:
         return False
-    providers = api._harness_providers(project, override=harness_override)
+    providers = ai_model.providers(project)
     if not providers:
         return False
     for provider in providers:
         if provider == ENDPOINT_PROVIDER:
-            if not _endpoint_ready(project, harness_override):
+            if not ai_model.endpoint_ready(project):
                 return False
         elif provider == 'anthropic':
             # The credential the project CHOSE: a subscription project spends its token on
@@ -92,12 +90,12 @@ def _credentials_valid(project, harness_override=None) -> bool:
     return True
 
 
-def _provider_credential_ok(project, status, provider, harness_override=None) -> bool:
+def _provider_credential_ok(project, status, provider) -> bool:
     """Whether the credential this project would spend on `provider` is there: for Claude the
     one it CHOSE (subscription token or validated key), for its own server a stored server whose
     models tested ready, else its stored key (OpenAI: or a ChatGPT sign-in it spends here)."""
     if provider == ENDPOINT_PROVIDER:
-        return _endpoint_ready(project, harness_override)
+        return ai_model.endpoint_ready(project)
     if provider == 'anthropic':
         on_subscription = api._spends_subscription(project)
         return status.subscription_set if on_subscription else status.anthropic_valid
@@ -116,15 +114,15 @@ def scan_claimable(project) -> bool:
     for real: a local run's "GitHub is enough" would claim a scan with no model to run it.
     Everywhere else it is `_credentials_valid`.
 
-    No auditor (no AI selected) is never claimable. One on the project's own server is, once
+    No scan model (no model chosen) is never claimable. One on the project's own server is, once
     that model passed Test server (`_provider_credential_ok`): it runs on pi."""
     from .. import local_box
 
-    if api._scan_refusal(project):
+    if ai_model.scan_refusal(project):
         return False
     if not local_box.runs_here(project):
         return api._credentials_valid(project)
-    provider = _catalog_provider_for(api._scan_agent_models(project)['auditor'])
+    provider = _catalog_provider_for(ai_model.scan_model(project))
     return _provider_credential_ok(project, api._credential_status_out(project), provider)
 
 
@@ -416,8 +414,8 @@ def _credential_status_out(project) -> CredentialStatusOut:
         model_access=project.model_access,
         # Presence only. The token itself is never in any read response.
         subscription_set=subscription_token_for(project) is not None,
-        endpoint_ready=_endpoint_ready(project),
-        harness_providers=sorted(api._harness_providers(project)),
+        endpoint_ready=ai_model.endpoint_ready(project),
+        model_providers=sorted(ai_model.providers(project)),
         subscription_validated_at=token_at,
         subscription_error=token_error,
         subscription_available=not unavailable,
