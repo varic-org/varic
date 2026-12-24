@@ -38,6 +38,11 @@ import re
 import threading
 from contextlib import AsyncExitStack
 
+try:
+    BaseExceptionGroup  # noqa: B018
+except NameError:  # Python 3.10, a worker box's interpreter
+    from exceptiongroup import BaseExceptionGroup
+
 #: The handshake ceiling (§4): connect within 10 s, `initialize` + `tools/list` answered
 #: within 20 s, or the server is not offered.
 HANDSHAKE_CONNECT = 10.0

@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from . import triggers as shared
 
@@ -53,7 +53,7 @@ PROACTIVE_PROMPT = (
 def check_proactive(cron, tz=''):
     if type(cron) is not str or type(tz) is not str or len(cron) > MAX_CRON or len(tz) > MAX_TZ:
         raise ValueError('A scheduled check takes a cron schedule, or nothing for off.')
-    shared.next_fire({'cron': cron or '0 * * * *', 'tz': tz}, datetime.now(UTC))
+    shared.next_fire({'cron': cron or '0 * * * *', 'tz': tz}, datetime.now(timezone.utc))
     if cron and not shared.once_an_hour(cron):
         raise ValueError(
             'A scheduled check runs at most once an hour: make the first (minute) field one number, like 0.'

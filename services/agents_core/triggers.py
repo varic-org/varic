@@ -3,7 +3,7 @@ import hmac
 import json
 import re
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
@@ -32,7 +32,7 @@ def check(kind, config):
     if kind == 'schedule':
         if not prompt.strip():
             raise ValueError('Say what the agent should do each time the schedule runs.')
-        if next_fire(config, datetime.now(UTC)) is None:
+        if next_fire(config, datetime.now(timezone.utc)) is None:
             raise ValueError('That time has passed.')
     if not isinstance(config.get('continue', False), bool):
         raise ValueError('"Continue the same chat" is on or off.')
@@ -86,7 +86,9 @@ def next_fire(config, after):
         every = config['every']
         if type(every) is not int or not MIN_EVERY <= every <= MAX_EVERY:
             raise ValueError(f'Repeat every {MIN_EVERY} minutes to 7 days, in whole minutes.')
-        step = after.astimezone(UTC).replace(second=0, microsecond=0) + timedelta(minutes=every)
+        step = after.astimezone(timezone.utc).replace(second=0, microsecond=0) + timedelta(
+            minutes=every
+        )
         return step.astimezone(local.tzinfo)
     if 'cron' in config:
         if not isinstance(config['cron'], str):
@@ -109,7 +111,7 @@ def next_fire(config, after):
 def _later(at, after):
     """Whether wall-clock `at` comes after `after` on the real clock: Python compares two times of
     one zone by their wall clock, so a time in an hour that happens twice would pass as later."""
-    return at.astimezone(UTC) > after.astimezone(UTC)
+    return at.astimezone(timezone.utc) > after.astimezone(timezone.utc)
 
 
 def _moment(text):
@@ -117,7 +119,7 @@ def _moment(text):
         at = datetime.fromisoformat(str(text))
     except ValueError:
         raise ValueError('A one-time run is an ISO time, e.g. 2026-10-08T17:30:00+05:30.') from None
-    return at if at.tzinfo else at.replace(tzinfo=UTC)
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 def _field(text, lo, hi):

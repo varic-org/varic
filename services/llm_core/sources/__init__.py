@@ -113,14 +113,16 @@ def build(
     sessions = [dial(source, loop) for source in sources]
     bound = 2 * HANDSHAKE_SECONDS + 1  # open + one tools/list, each with its own 20 s
 
+    async def opened(sync):
+        await sync.session.open()
+        return await sync.session.list_tools()
+
     async def handshake(sync):
         try:
-            async with asyncio.timeout(bound):
-                await sync.session.open()
-                return await sync.session.list_tools()
+            return await asyncio.wait_for(opened(sync), bound)
         except SourceDown as exc:
             return exc
-        except TimeoutError:
+        except (TimeoutError, asyncio.TimeoutError):  # distinct classes on 3.10
             return SourceDown(f'did not answer within {bound:g} s')
         except Exception as exc:  # noqa: BLE001 — a drop reason, never a crashed step
             return SourceDown(f'failed: {type(exc).__name__}: {str(exc)[:120]}')

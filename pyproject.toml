@@ -110,6 +110,16 @@ ignore = [
 "**/tests.py" = ["E402"]
 "**/tests/*.py" = ["E402"]
 "infra/scripts/**" = ["E402"]
+# Packages a worker box installs run on its distro's Python 3.10: no 3.11-only spellings.
+"services/host_agent/**" = ["UP017", "UP041"]
+"services/setup_engine/**" = ["UP017", "UP041"]
+"services/setup_core/**" = ["UP017", "UP041"]
+"services/llm_core/**" = ["UP017", "UP041"]
+"services/credentials_core/**" = ["UP017", "UP041"]
+"services/integrations/**" = ["UP017", "UP041"]
+"services/plans_core/**" = ["UP017", "UP041"]
+"services/agents_core/**" = ["UP017", "UP041"]
+"services/proc_core/**" = ["UP017", "UP041"]
 
 [tool.ruff.lint.isort]
 known-first-party = [
