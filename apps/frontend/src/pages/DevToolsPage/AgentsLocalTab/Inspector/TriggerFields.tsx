@@ -156,12 +156,13 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
   </>
 }
 
-/** Which connection the trigger uses: its channel's app; for any channel, every app that is there. */
+/** Which connection the trigger uses: its channel's app; for any channel, the app it is limited to, else every app that is there. */
 function chatUse({ config, slack, teams, cloud }: { config: TriggerConfig; slack: ReturnType<typeof useTriggerSlack>; teams: TeamsConnection | null; cloud: boolean }) {
   const slackOn = !!slack.connection?.connected, teamsOn = !!teams?.connected
-  const teamsPath = isTeamsChannel(config.channel_id) || (config.channel_id === '*' && teamsOn && !slackOn)
+  const anywhere = config.channel_id === '*'
+  const teamsPath = isTeamsChannel(config.channel_id) || (anywhere && (config.app === 'teams' || (!config.app && teamsOn && !slackOn)))
   if (teamsPath) return <TriggerChatUse use={teamsUse(teams)} mark="teams" path={INTEGRATIONS_PATH} />
-  if (config.channel_id === '*' && teamsOn && slackOn && slack.ready && teams!.listening) return <TriggerChatUse mark="slack" path={INTEGRATIONS_PATH}
+  if (anywhere && !config.app && teamsOn && slackOn && slack.ready && teams!.listening) return <TriggerChatUse mark="slack" path={INTEGRATIONS_PATH}
     use={{ tone: 'ok', title: 'Uses Slack and Teams · Team connections (always on)', sub: [slack.connection?.team, teams!.teams.map(t => t.name).join(', ')].filter(Boolean).join(' · ') }} />
   return <TriggerSlackUse kind={cloud ? 'cloud' : 'computer'} status={slack.connection} />
 }

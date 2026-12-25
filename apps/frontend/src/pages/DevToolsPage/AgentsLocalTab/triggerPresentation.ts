@@ -111,20 +111,25 @@ export function githubLabel(g: { event: string; repo: string; label?: string }):
 // isTeamsChannel; the rule is the same one line: a Teams channel id starts with 19:.
 const isTeamsChannel = (id: string | undefined) => !!id?.startsWith('19:')
 
-/** A trigger's channel as people read it: `#support`, `Engineering › General`, or any channel. */
-export function channelText(c: Pick<TriggerConfig, 'channel_id' | 'channel_name'>): string {
-  if (c.channel_id === '*') return 'any channel'
+type Place = Pick<TriggerConfig, 'channel_id' | 'channel_name' | 'app'>
+const APP_NAMES: Record<string, string> = { slack: 'Slack', teams: 'Teams' }
+
+/** A trigger's channel as people read it: `#support`, `Engineering › General`, any channel, or any
+ *  Teams channel when an Anywhere trigger is limited to one app (`app`). */
+export function channelText(c: Place): string {
+  if (c.channel_id === '*') return c.app && APP_NAMES[c.app] ? `any ${APP_NAMES[c.app]} channel` : 'any channel'
   return isTeamsChannel(c.channel_id) ? c.channel_name || 'a Teams channel' : `#${c.channel_name || c.channel_id || 'channel'}`
 }
 
-/** The same, with the app it is in: `Slack · #support`, `Teams · Engineering › General`. */
-export function placeLabel(c: Pick<TriggerConfig, 'channel_id' | 'channel_name'>): string {
-  if (c.channel_id === '*') return 'any channel'
+/** The same, with the app it is in: `Slack · #support`, `Teams · Engineering › General`, `Teams · any channel`. */
+export function placeLabel(c: Place): string {
+  if (c.channel_id === '*') return c.app && APP_NAMES[c.app] ? `${APP_NAMES[c.app]} · any channel` : 'any channel'
   return `${isTeamsChannel(c.channel_id) ? 'Teams' : 'Slack'} · ${channelText(c)}`
 }
 
-/** The name people @ where the trigger listens: the Teams bot's in a Teams channel, else Slack's. */
-export const handleFor = (c: Pick<TriggerConfig, 'channel_id'>, bot: string, teamsBot = bot) => isTeamsChannel(c.channel_id) ? teamsBot : bot
+/** The name people @ where the trigger listens: the Teams bot's in Teams, else Slack's. */
+export const handleFor = (c: Pick<TriggerConfig, 'channel_id' | 'app'>, bot: string, teamsBot = bot) =>
+  isTeamsChannel(c.channel_id) || (c.channel_id === '*' && c.app === 'teams') ? teamsBot : bot
 
 /** `bot`: the handle people write in Slack -- the page's kind's (`SlackConnect/useSlack.pageHandle`);
  *  `teamsBot`: the Teams bot's name. */

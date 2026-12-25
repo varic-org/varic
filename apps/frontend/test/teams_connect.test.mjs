@@ -216,6 +216,14 @@ test('labels name a Teams channel without a #, and the app it is in', () => {
   assert.equal(channelText({ channel_id: '*' }), 'any channel')
 })
 
+test('an Anywhere trigger limited to Teams says so and is @ the Teams bot', () => {
+  const c = { channel_id: '*', channel_name: '', app: 'teams' }
+  assert.equal(triggerLabel({ kind: 'mention', config: c }, 'varic-local', 'Helper'), '@Helper in any Teams channel')
+  assert.equal(placeLabel(c), 'Teams · any channel')
+  assert.equal(channelText({ channel_id: '*', app: 'slack' }), 'any Slack channel')
+  assert.equal(placeLabel({ channel_id: '*' }), 'any channel', 'no app: every app hears it')
+})
+
 test('the blocked-access admin note names the fix and the bot, and a save toast follows the real status', () => {
   const note = model.adminNote('Varic')
   assert.match(note, /Resource-specific consent/)
