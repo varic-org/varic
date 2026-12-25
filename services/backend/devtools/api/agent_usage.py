@@ -4,9 +4,12 @@ from zoneinfo import ZoneInfo
 
 from ninja.errors import HttpError
 
-from .. import agent_usage
-from ..schemas import AgentUsageReport
-from .agents import _agent, router
+from .. import agent_usage, agent_usage_people, agents
+from ..models import WorkspaceMembership
+from ..schemas import AgentUsageReport, UsagePerson
+from .agents import _agent, _listed, router
+
+ADMINS = (WorkspaceMembership.Role.OWNER, WorkspaceMembership.Role.ADMIN)
 
 RANGES = (7, 30, 90)
 
@@ -33,14 +36,40 @@ def current_zone(name: str) -> str:
     return _links().get(name, name)
 
 
+def _zone(days: int, tz: str) -> ZoneInfo:
+    if days not in RANGES:
+        raise HttpError(400, f'days must be one of {", ".join(map(str, RANGES))}.')
+    try:
+        return ZoneInfo(current_zone(tz))
+    except (KeyError, ValueError, OSError):
+        raise HttpError(400, f'"{tz}" is not a time zone.') from None
+
+
+def _admin(request, workspace_id) -> bool:
+    """Per-person cost and emails are for the workspace's owners and admins alone."""
+    return WorkspaceMembership.objects.filter(
+        workspace_id=workspace_id, user=request.user,
+        status=WorkspaceMembership.Status.ACTIVE, role__in=ADMINS,
+    ).exists()  # fmt: skip
+
+
+@router.get('/usage/people/', response=list[UsagePerson])
+def get_people(request, days: int = 30, tz: str = 'UTC'):
+    """Per person, what the active workspace's agents ran for them over the last 7, 30 or 90 days."""
+    from .. import api
+
+    zone = _zone(days, tz)
+    if not _admin(request, api.active_workspace(request)):
+        raise HttpError(403, 'Only workspace owners and admins see usage per person.')
+    since = agent_usage.window(days, zone)[1]
+    return agent_usage_people.people(_listed(request, agents.visible(request.user)), since)
+
+
 @router.get('/{agent_id}/usage/', response=AgentUsageReport)
 def get_usage(request, agent_id: int, days: int = 30, tz: str = 'UTC'):
     """What the agent's turns cost over the last 7, 30 or 90 days, by day in the viewer's zone."""
     agent = _agent(request, agent_id)
-    if days not in RANGES:
-        raise HttpError(400, f'days must be one of {", ".join(map(str, RANGES))}.')
-    try:
-        zone = ZoneInfo(current_zone(tz))
-    except (KeyError, ValueError, OSError):
-        raise HttpError(400, f'"{tz}" is not a time zone.') from None
-    return agent_usage.report(agent, days, zone, request.user)
+    report = agent_usage.report(agent, days, _zone(days, tz), request.user)
+    if not _admin(request, agent.workspace_id):
+        report['by_person'] = []
+    return report

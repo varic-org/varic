@@ -41,6 +41,32 @@ class UsageBySource(Schema):
     tokens: int
 
 
+class UsageByPerson(Schema):
+    person: str
+    email: str
+    runs: int
+    cost_usd: float | None
+    tokens: int
+
+
+class UsagePersonAgent(Schema):
+    agent_id: int
+    agent_name: str
+    runs: int
+    cost_usd: float | None
+
+
+class UsagePerson(Schema):
+    name: str
+    email: str
+    via: list[str]
+    runs: int
+    cost_usd: float | None
+    input_tokens: int
+    output_tokens: int
+    agents: list[UsagePersonAgent]
+
+
 class UsageRecent(Schema):
     turn_id: int | None
     session: int
@@ -67,4 +93,5 @@ class AgentUsageReport(Schema):
     daily: list[UsageDay]
     by_model: list[UsageByModel]
     by_source: list[UsageBySource]
+    by_person: list[UsageByPerson]
     recent: list[UsageRecent]

@@ -9,23 +9,24 @@ const NUM = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontSize: 
 const HEAD = { fontSize: '11px', fontWeight: 600, color: 'fg.muted', textAlign: 'right' } as const
 const ROW = { display: 'grid', columnGap: '14px', alignItems: 'center', py: '8px', borderTopWidth: '1px', borderColor: 'border.subtle' } as const
 
-function Breakdown({ title, rows }: { title: string; rows: (UsageBucket & { key: string })[] }) {
+function Breakdown({ title, rows }: { title: string; rows: (UsageBucket & { key: string; hint?: string })[] }) {
   const cols = 'minmax(0, 1fr) 64px 44px 56px'
   return <Panel title={title}>
     <Box display="grid" gridTemplateColumns={cols} columnGap="14px" pb="6px">
       <Box />{['Cost', 'Runs', 'Tokens'].map(h => <Text key={h} {...HEAD}>{h}</Text>)}
     </Box>
-    {rows.map(r => <Box key={r.key} {...ROW} gridTemplateColumns={cols}>
-      <Text fontSize="13px" truncate title={r.key}>{r.key}</Text>
+    {rows.map((r, i) => <Box key={`${i}-${r.key}`} {...ROW} gridTemplateColumns={cols}>
+      <Text fontSize="13px" truncate title={r.hint || r.key}>{r.key}</Text>
       <Text {...NUM}>{cost(r.cost_usd)}</Text><Text {...NUM} color="fg.muted">{r.runs}</Text><Text {...NUM} color="fg.muted">{compact(r.tokens)}</Text>
     </Box>)}
   </Panel>
 }
 
 export function Breakdowns({ report }: { report: AgentUsageReport }) {
-  return <Box display="grid" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }} gap="32px">
+  return <Box display="grid" gridTemplateColumns="repeat(auto-fit, minmax(min(100%, 320px), 1fr))" gap="32px">
     <Breakdown title="By model" rows={report.by_model.map(r => ({ ...r, key: r.model || 'Unknown' }))} />
     <Breakdown title="By source" rows={report.by_source.map(r => ({ ...r, key: SOURCE[r.source] ?? r.source }))} />
+    <Breakdown title="By person" rows={(report.by_person ?? []).map(r => ({ ...r, key: r.person, hint: r.email }))} />
   </Box>
 }
 
@@ -35,7 +36,7 @@ const SOURCE: Record<string, string> = { ui: 'You', cli: 'CLI', trigger: 'Trigge
 export const RECENT_SHOWN = 5
 
 export function RecentRuns({ runs, onOpen }: { runs: AgentUsageReport['recent']; onOpen: (run: AgentUsageReport['recent'][number]) => void }) {
-  const cols = '8px 170px minmax(0, 1fr) 64px 72px'
+  const cols = '8px minmax(0, 1fr) minmax(0, 1fr) 64px 72px'
   return <Panel title="Recent runs">
     {runs.slice(0, RECENT_SHOWN).map(r => <Button key={`${r.turn_id}-${r.ended_at}`} variant="ghost" {...ROW} gridTemplateColumns={cols} w="100%" h="auto" minH="0"
       py="9px" px="12px" borderRadius="8px" fontWeight="normal" textAlign="left" justifyItems="stretch"

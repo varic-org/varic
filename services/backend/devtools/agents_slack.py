@@ -137,8 +137,10 @@ def _name(conn, uid, names) -> str:
     if uid not in names:
         try:
             u = _api(conn, 'users.info', user=uid)['user']
-            names[uid] = u.get('profile', {}).get('display_name') or u.get('real_name') or uid
+            profile = u.get('profile') or {}
+            names[uid] = profile.get('display_name') or u.get('real_name') or uid
             names[f'tz:{uid}'] = u.get('tz') or ''
+            names[f'email:{uid}'] = profile.get('email') or ''
         except ValueError:
             names[uid] = uid
     return names[uid]
@@ -298,8 +300,9 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     names = {}
     app = event.get('app')
     prompt = '' if app else people(conn, event.get('text'), names) or 'Hello'
-    sender = _who(conn, event.get('user'), names)
-    tz = names.get(f'tz:{event.get("user")}') or ''
+    uid = event.get('user')
+    sender = _who(conn, uid, names)
+    tz = names.get(f'tz:{uid}') or ''
     not_yours, asks = False, agents_slack_apps.asked(conn, event)
     one_chat = bool(t and t.one_chat and not asks)  # asked by name is no channel talk
     if app:
@@ -341,7 +344,9 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
              'approvals': t.config.get('approvals', '') if t else ''},
         payload={'tagged': tagged, 'not_yours': not_yours, 'where': where, 'tz': tz,
                  'thread_ts': target['thread_ts'],
-                 **({'quiet': True} if t and t.quiet and not asks else {})},
+                 **({'quiet': True} if t and t.quiet and not asks else {}),
+                 **({'invoker': {'via': 'slack', 'ref': uid, 'name': _name(conn, uid, names),
+                                 'email': names.get(f'email:{uid}') or ''}} if uid and not app and not one_chat else {})},
     )  # fmt: skip
 
 

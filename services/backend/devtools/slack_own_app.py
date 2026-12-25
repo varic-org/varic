@@ -36,11 +36,12 @@ READ_SCOPES = (
 SCOPES = [
     'app_mentions:read', 'channels:history', 'groups:history', 'channels:read', 'groups:read',
     'chat:write', 'chat:write.customize', 'users:read', 'reactions:write', 'files:read',
-    'im:history', 'mpim:history', 'im:read', 'mpim:read', 'files:write',
+    'im:history', 'mpim:history', 'im:read', 'mpim:read', 'files:write', 'users:read.email',
 ]  # fmt: skip
 #: Asked for, never required: a token without one connects and that one thing degrades
-#: (`files:write`: data is posted as a code block instead of a file, `agents_slack_out`).
-OPTIONAL = frozenset({'files:write'})
+#: (`files:write`: data is posted as a code block instead of a file, `agents_slack_out`;
+#: `users:read.email`: a Slack person's runs carry no email, so usage cannot match a member).
+OPTIONAL = frozenset({'files:write', 'users:read.email'})
 #: A listener beats every `agents_socket.EVERY_S`; three missed beats is a listener gone.
 STALE = timedelta(seconds=90)
 

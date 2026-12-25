@@ -12,6 +12,7 @@ from django.db.models.functions import TruncDate
 
 from llm_core.catalog.pricing import compute_cost_usd
 
+from . import agent_usage_people as people
 from . import hidden_words
 from .models import AgentTurn, AgentUsage, ExtensionBuild
 
@@ -55,6 +56,7 @@ def row_fields(turn: AgentTurn) -> dict:
         'cached_input_tokens': cached, 'output_tokens': output_tokens, 'cost_usd': cost,
         'priced_by': priced_by, 'started_at': turn.started_at, 'ended_at': ended,
         'duration_ms': max(0, int((ended - turn.started_at).total_seconds() * 1000)),
+        **people.fields(turn),
     }  # fmt: skip
 
 
@@ -110,7 +112,7 @@ def outcome(turn: AgentTurn | None, status: str, hidden=False) -> str:
     )
 
 
-def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None) -> str:
+def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None, person: str = '') -> str:
     """Who or what started a run: You (or the person), CLI, a Slack person, or its trigger; a
     person with what they started it from, when that was not the app."""
     origin = turn.origin if turn else ''
@@ -122,7 +124,7 @@ def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None) -> st
     if source == 'cli':
         return 'CLI'
     if slack := SLACK.match(origin):
-        channel, who = slack[1].strip(), (slack[2] or '').strip()
+        channel, who = slack[1].strip(), (slack[2] or person).strip()
         return f'{who} in {channel}' if who else f'Slack {channel}'
     if turn and turn.sent_by and not turn.trigger:  # a person started it outside the app
         who = turn.sent_by
@@ -162,17 +164,22 @@ def with_builds(turns: list[dict]) -> list[dict]:
     return turns
 
 
+def window(days: int, tz: ZoneInfo) -> tuple:
+    """(first day, its midnight in `tz`) of the last `days` days, today included."""
+    first = datetime.now(tz).date() - timedelta(days=days - 1)
+    return first, datetime.combine(first, time.min, tzinfo=tz)
+
+
 def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
     """What its runs cost and came to, as `viewer` may read it."""
     from .agents_seen import hidden
     from .connection_scope import through
 
     viewer_id = getattr(viewer, 'pk', None)
-    today = datetime.now(tz).date()
-    first = today - timedelta(days=days - 1)
-    rows = AgentUsage.objects.filter(
-        agent=agent, ended_at__gte=datetime.combine(first, time.min, tzinfo=tz)
-    ).annotate(build_failed=Exists(failed_builds()))
+    first, since = window(days, tz)
+    rows = AgentUsage.objects.filter(agent=agent, ended_at__gte=since).annotate(
+        build_failed=Exists(failed_builds())
+    )
     failed = Count('id', filter=Q(status=AgentTurn.Status.FAILED) | Q(build_failed=True))
     spend = {'cost': Sum('cost_usd'), 'tokens': Sum(F('input_tokens') + F('output_tokens'))}
     t = rows.aggregate(
@@ -217,6 +224,7 @@ def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
         ],
         'by_model': group('model'),
         'by_source': group('source'),
+        'by_person': people.by_person(rows, viewer_id),
         'recent': [
             {'turn_id': u.turn_id, 'session': u.session, 'source': u.source,
              'status': AgentTurn.Status.FAILED if u.turn_id in why else u.status,
@@ -228,7 +236,7 @@ def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
              'outcome': outcome(u.turn, u.status, True) if u.turn_id in closed
              else build_outcome(why[u.turn_id]) if u.turn_id in why
              else outcome(u.turn, u.status),
-             'started_by': started_by(u.turn, u.source, viewer_id)}
+             'started_by': started_by(u.turn, u.source, viewer_id, u.invoker_name)}
             for u in recent
         ],
     }  # fmt: skip

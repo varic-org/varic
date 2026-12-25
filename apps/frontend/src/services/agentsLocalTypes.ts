@@ -321,6 +321,7 @@ export interface AgentUsageReport {
   daily: { date: string; runs: number; failed: number; cost_usd: number; tokens: number }[]
   by_model: (UsageBucket & { model: string })[]
   by_source: (UsageBucket & { source: string })[]
+  by_person: (UsageBucket & { person: string; email: string })[]
   recent: AgentUsageRun[]
 }
 

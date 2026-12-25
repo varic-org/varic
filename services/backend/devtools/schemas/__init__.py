@@ -5,7 +5,7 @@ import <Schema>` keeps resolving. Group by the endpoints a schema serves, never
 by size: a schema lives with its domain.
 """
 
-from .agent_usage import AgentUsageReport
+from .agent_usage import AgentUsageReport, UsagePerson
 from .agents_draft import AgentDraftNeeds, AgentDraftTurn, AgentTakeBack
 from .agents_templates import AgentFromTemplate
 from .auth import (
@@ -160,6 +160,7 @@ __all__ = [
     'AgentTakeBack',
     'AgentFromTemplate',
     'AgentUsageReport',
+    'UsagePerson',
     'AppEnvStatusOut',
     'AppEnvWriteIn',
     'AttachmentIn',
