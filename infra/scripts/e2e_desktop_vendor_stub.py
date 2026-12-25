@@ -167,14 +167,23 @@ def rpc(argv, out):
         try:
             said = pi_dial(prompt, note)
             note['server_said'] = said[:400]
-            emit(said or answer_for(kind))
-            sys.stdout.write(json.dumps({'type': 'agent_settled'}) + '\n')
-            sys.stdout.flush()
         finally:
-            if out:
-                with open(os.path.join(out, f'{AS}-{os.getpid()}.json'), 'w') as f:
-                    json.dump(note, f)
+            write_note(out, note)
+        emit(said or answer_for(kind))
+        sys.stdout.write(json.dumps({'type': 'agent_settled'}) + '\n')
+        sys.stdout.flush()
     return 0
+
+
+def write_note(out: str, note: dict) -> None:
+    """The note lands whole and before the answer: the app may stop this process as soon as
+    it has the answer, and the test reads the note right after."""
+    if not out:
+        return
+    path = os.path.join(out, f'{AS}-{os.getpid()}.json')
+    with open(path + '.tmp', 'w') as f:
+        json.dump(note, f)
+    os.replace(path + '.tmp', path)
 
 
 def _stdin() -> str:
@@ -208,12 +217,10 @@ def main(argv):
             answer = said or answer
         if kind == 'work':
             commit()
-        emit(answer)
-        return 0
     finally:
-        if out:
-            with open(os.path.join(out, f'{AS}-{os.getpid()}.json'), 'w') as f:
-                json.dump(note, f)
+        write_note(out, note)
+    emit(answer)
+    return 0
 
 
 if __name__ == '__main__':
