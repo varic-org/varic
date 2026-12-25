@@ -22,6 +22,7 @@ LABEL = 'varic.agent'
 HOST = 'host.docker.internal'
 RELAY_HOST, RELAY_PORT = 'varic-proxy', 8080
 HOME, WORK = '/agent/home', '/work/app'
+TMP_HOME = '/tmp/home'
 # A real host path: the container runtime resolves bind mounts on the host, so never a private /tmp.
 RUN_DIR = Path.home() / '.varic' / 'agents-run'
 ON_BOX = False
@@ -308,6 +309,33 @@ def user(rt):
     )
 
 
+def to_box(agent, home):
+    """How a host path reads inside a turn's box: the harness home, the project and the memory
+    folder swapped for where the box binds them."""
+    mount = agent.get('mount') or agent['workdir']
+    mem = agent.get('memory') or ''
+
+    def path(v):
+        v = v.replace(home, HOME).replace(mount, WORK)
+        return (v.replace(mem, memory.MEM) if mem else v).replace('\\', '/')
+
+    return path
+
+
+def binds(agent, home):
+    """(host, box) folders a turn's box binds: the project, the harness home, then memory and the
+    skill folders."""
+    mount = agent.get('mount') or agent['workdir']
+    mem = agent.get('memory')
+    return [(mount, WORK), (home, HOME), *(memory.mounts(mem, HOME) if mem else [])]
+
+
+def box_home(env):
+    """The HOME a harness gets in its box (`env` as the box sees it): its own when it sets one
+    under HOME (codex), else a scratch folder."""
+    return env['HOME'] if env.get('HOME', '').startswith(HOME) else TMP_HOME
+
+
 class Box:
     def __init__(self, rt, tag, token, login, url, network, internet):
         self.rt, self.tag, self.token, self.login, self.url = rt, tag, token, login, url
@@ -317,12 +345,9 @@ class Box:
     def wrap(self, args, env, agent, home, name):
         self.name = name
 
-        mount = agent.get('mount') or agent['workdir']
-        mem = agent.get('memory') or ''
-
-        def path(v):
-            v = v.replace(home, HOME).replace(mount, WORK)
-            return (v.replace(mem, memory.MEM) if mem else v).replace('\\', '/')
+        path = to_box(agent, home)
+        work, own, *mems = binds(agent, home)
+        mount = work[0]
 
         def swap(v):
             # A JSON argument (--settings, --mcp-config) is swapped leaf by leaf: turning its
@@ -330,19 +355,16 @@ class Box:
             return _json_swap(v, path)
 
         inner = {k: swap(v) for k, v in env.items() if k in BOX_ENV}
-        if not inner.get('HOME', '').startswith(HOME):
-            inner.pop('HOME', None)
+        inside = box_home(inner)
+        inner.pop('HOME', None)
         mode = '' if set(agent['tools']) & WRITES and not agent.get('review') else ',readonly'
         argv = [self.rt.bin, 'run', '--rm', '-i', '--name', name, '--label', LABEL,
                 *cage_argv.hardening_args(pids=512, mem_mb=4096, cpus='2', tmp_mb=1024),
-                '--tmpfs', '/tmp/home:rw,exec,size=1024m,mode=1777', '--env', 'HOME=/tmp/home',
+                '--tmpfs', f'{TMP_HOME}:rw,exec,size=1024m,mode=1777', '--env', f'HOME={inside}',
                 '--env', 'npm_config_cache=/tmp/npmcache', '--env', 'IS_SANDBOX=1',  # claude as root
-                *bind(mount, WORK, mode), *bind(home, HOME),
+                *bind(*work, mode), *bind(*own),
                 '--workdir', swap(agent['workdir']), '--network', self.network, *self.egress()]  # fmt: skip
-        if mem:
-            argv += [
-                x for src, dst in memory.mounts(mem, HOME) for x in bind(src, dst, ',readonly')
-            ]
+        argv += [x for src, dst in mems for x in bind(src, dst, ',readonly')]
         if hasattr(os, 'getuid') and self.rt.name == 'docker':
             uid, gid = os.getuid(), os.getgid()
             argv += ['--user', f'{uid}:{gid}', '--env', 'USER=agent',

@@ -56,6 +56,12 @@ CODES = frozenset({'write', 'edit', 'bash', 'powershell'})
 GROUNDED = ('Base what you say on what you checked in this project (its code, history and tools), and '
             'say what you checked. When a file, service or error a message names is not in this '
             'project, say so plainly; never give advice as if it were.')  # fmt: skip
+NO_CODE = ('No project code is connected to you. If asked about the code, say no project code is '
+           'connected to this agent and that someone can connect a repository in the project '
+           'settings.')  # fmt: skip
+INTERNALS = ('Name files by their path in the project (src/app.py), never by a full server path. '
+             'Never describe the server, the sandbox, your own configuration files, environment '
+             'variables or how Varic runs you; if asked, say that is not something you can share.')  # fmt: skip
 WATCH_NOTE = ('You are watching a Slack channel for: {job}. Each new message there comes to you, in '
               'this one chat, so you remember the earlier ones. Reply only when a message needs '
               'attention; your answer is posted in a thread under it. Otherwise answer exactly NOTHING '
@@ -255,9 +261,10 @@ def spec(work: HostWork) -> dict:
     via = CODEX_VIA if harness_for(fields['provider']) == 'codex' else ''
     tools = TOOLS.format(names=', '.join(varic_tools.names(groups)), via=via) if groups else ''
     job = (fields.get('instructions') or '').strip()
-    on_repo = bool(project or agent.workdir or repos)
-    grounded = GROUNDED if on_repo else ''
+    code = _repo(project, agent, ctx)
+    has_code = bool(code['github_repo'] or execution.folder(ctx) or github)
     ws = issue_keys.naming(project) if project is not None else ctx.workspace
+    on_repo = bool(has_code or agent.workdir or repos)
     naming = agents_issues.rules(ws) if on_repo and ws and not fields.get('review') else ''
     codes = project is not None and project.rulebook_enabled and bool(set(fields['tools']) & CODES)
     rules = rules_file.block(project.id) if codes and not fields.get('review') else ''
@@ -267,7 +274,7 @@ def spec(work: HostWork) -> dict:
             [
                 job and f'## Your job\n{job}',
                 note,
-                grounded,
+                GROUNDED if has_code else NO_CODE,
                 naming,
                 rules,
                 sources,
@@ -277,6 +284,7 @@ def spec(work: HostWork) -> dict:
                 'Use slack_read_file on cited file IDs when the request depends on attachments.',
                 tools,
                 f'{HONEST} {agents_sources.HONEST}' if sources else HONEST,
+                INTERNALS,
             ],
         )
     )
@@ -311,7 +319,7 @@ def spec(work: HostWork) -> dict:
         # A native session holds the past unmasked: someone who may not see it starts anew.
         'prompt': prompt, 'fresh': fresh or bool(left), 'background': (work.params or {}).get('background'),
         'history': [] if fresh else [{'prompt': t.prompt, 'final_text': left.get(t.id, t.final_text)} for t in past],
-        'agent': fields, 'login': login, **_repo(project, agent, ctx), 'folder': execution.folder(ctx),
+        'agent': fields, 'login': login, **code, 'folder': execution.folder(ctx),
         'varic_tools': groups, 'memory': agent.memory, 'files': agents_slack_in.files(turn) or extension_agent.files(turn),
     }  # fmt: skip
 

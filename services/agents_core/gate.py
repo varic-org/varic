@@ -2,7 +2,7 @@ import json
 import secrets
 import threading
 
-from . import proxy, rules
+from . import internals, proxy, rules
 
 GATES = {}
 POLL_S = 240  # a long wait answers `wait` before a harness's HTTP client gives up
@@ -27,6 +27,7 @@ class Gate:
         self.folder = None
         self.reads = []
         self.near = None
+        self.walls = None  # internals.Walls: what no rule, allow-all or answer ever opens
         self.auto = None
         self.allow_all = False
         self.each = False  # ask before every edit and every command that does more than look
@@ -55,6 +56,8 @@ class Gate:
         aid = body.get('id')
         if not aid:
             tool, given = body.get('tool', ''), body.get('input')
+            if self.walls and self.walls.deny(tool, given):
+                return {'decision': 'deny', 'reason': internals.KEPT}
             action, why, pattern = rules.decide(self.rules, tool, given)
             every = EVERY_TIME.get(rules.varic_name(tool))
             if action == 'allow' and every:

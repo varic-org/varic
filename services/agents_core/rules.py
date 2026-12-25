@@ -217,6 +217,20 @@ def _named(words):
     return out
 
 
+def named(tool, args):
+    """(kind, the paths a file tool or a command names). A command's are in the words of each
+    command it runs, never in a heredoc it only writes or feeds a program."""
+    kind, texts = subjects(tool, args)
+    files = [t[5:] for t in texts if t.startswith('file:')]
+    if kind != 'shell':
+        return kind, files if kind in ('read', 'edit') else []
+    runs = _shell(args)[2] if isinstance(args, dict) else None
+    said = [t for t in texts if not t.startswith('file:')]
+    if runs is not None:
+        said = [' '.join(_named(c)) for p in runs for c in p]
+    return kind, [p for t in said for p in PATHS.findall(t)] + files
+
+
 def outside(tool, args, folder, reads=(), near=None):
     """Whether a file tool's path, or a path a command names, leaves `folder` (relative paths
     are inside it; a read may also be in `reads`; a read or a command may also be in `near`,
@@ -224,20 +238,7 @@ def outside(tool, args, folder, reads=(), near=None):
     can still reach a file without naming it: only a sandbox stops that."""
     if _unread(tool, args):
         return True
-    kind, texts = subjects(tool, args)
-    files = [t[5:] for t in texts if t.startswith('file:')]
-    if kind == 'shell':
-        # The words of each command it runs, never the text of a heredoc it only writes or
-        # feeds to a program: an address or a tag in a file's text is not a path.
-        runs = _shell(args)[2] if isinstance(args, dict) else None
-        said = [t for t in texts if not t.startswith('file:')]
-        if runs is not None:
-            said = [' '.join(_named(c)) for p in runs for c in p]
-        paths = [p for t in said for p in PATHS.findall(t)] + files
-    elif kind in ('read', 'edit'):
-        paths = files
-    else:
-        return False
+    kind, paths = named(tool, args)
     root = Path(folder).resolve()
     roots = [root, *(Path(r).resolve() for r in reads if kind == 'read')]
     if near and kind != 'edit':

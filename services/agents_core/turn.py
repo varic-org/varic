@@ -16,7 +16,17 @@ from pathlib import Path
 
 from llm_core.runtime.scrub import sanitize_error
 
-from . import browser, events, git_identity, harnesses, memory, proxy, sandbox, varic_tools
+from . import (
+    browser,
+    events,
+    git_identity,
+    harnesses,
+    internals,
+    memory,
+    proxy,
+    sandbox,
+    varic_tools,
+)
 from . import gate as gates
 from .proc import Proc
 from .trace import NULL
@@ -117,6 +127,8 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
             tap, dials = sandbox.tapped(login)
             secrets = [*secrets, tap]
         args, env = harness.spawn_args(agent, dials, home, resume)
+        if gate in gates.GATES:
+            gates.GATES[gate].walls = internals.walls(agent, home, env, bool(box))
         if not box and agent.get('memory'):
             memory.link(agent['memory'], home)
         if not box and agent.get('mount'):  # in a worktree: the bare tools its hooks call
