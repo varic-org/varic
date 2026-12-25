@@ -17,6 +17,7 @@ import type { VendorMarkDef } from './types'
 import { github } from './github'
 import { anthropic } from './anthropic'
 import { slack } from './slack'
+import { teams } from './teams'
 import { postgres } from './postgres'
 import { sentry } from './sentry'
 import { atlassian } from './atlassian'
@@ -31,6 +32,7 @@ export const VENDOR_MARKS: Record<string, VendorMarkDef> = {
   github,
   anthropic,
   slack,
+  teams,
   postgres,
   sentry,
   atlassian,

@@ -3,11 +3,10 @@ import { useEffect, useState } from 'react'
 import { Button } from '@varic/ui'
 import { RowLine } from '../../pages/DevToolsPage/IntegrationsTab/RowLine'
 import type { SlackScope } from '../../services/agentsTriggerService'
+import { ROW_COLOR as COLOR } from '../ChatConnect/model'
 import { rowSummary } from './model'
 import { SlackDialog } from './SlackDialog'
 import { useSlackKinds } from './useSlack'
-
-const COLOR = { muted: 'fg.muted', ok: 'success.solid', bad: 'danger.solid' } as const
 
 /** `section` is the page's `?section=`: `slack` or `slack-computer` opens the dialog. */
 /** `solid`: the screen's one fill is this row's Connect (`soleSolidButton`); Fix always is. */

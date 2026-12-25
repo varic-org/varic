@@ -1,9 +1,9 @@
-// The Slack a trigger listens through, and its channel blank: one for the Triggers page's form and
-// the inspector's card.
+// The chat apps a trigger listens through (Slack, and Teams for mentions), and its channel blank:
+// one for the Triggers page's form and the inspector's card.
 import { useCallback, useEffect, useState } from 'react'
 import { Button, SearchSelect } from '@varic/ui'
 import { RefreshCw } from '@varic/ui/icons'
-import type { SlackConnection } from '../../../services/agentsTriggerTypes'
+import type { SlackConnection, TeamsConnection } from '../../../services/agentsTriggerTypes'
 import { agentsTriggerService as service } from '../../../services/agentsTriggerService'
 import { extractError } from '../../../utils/apiError'
 
@@ -26,6 +26,17 @@ export function useTriggerSlack(project: number | null, workspace: number | null
   return { connection, error, reload: load, refresh, refreshing, ready: !!connection?.connected && connection.listening }
 }
 
+/** The workspace's Teams, for a mention trigger: ready once Teams really reaches this server. */
+export function useTriggerTeams(project: number | null, workspace: number | null) {
+  const [connection, setConnection] = useState<TeamsConnection | null>(null)
+  const load = useCallback(async () => {
+    if (!project && !workspace) return
+    try { setConnection(await service.teams(project ? { project_id: project } : { workspace_id: workspace! })) } catch { setConnection(null) }
+  }, [project, workspace])
+  useEffect(() => { setConnection(null); void load() }, [load])
+  return { connection, reload: load, ready: !!connection?.connected && connection.listening }
+}
+
 /** Asks Slack again for the channels the bot is in; held while it asks. */
 export function RefreshChannels({ slack }: { slack: Pick<ReturnType<typeof useTriggerSlack>, 'refresh' | 'refreshing'> }) {
   return <Button size="sm" variant="ghost" loading={slack.refreshing} loadingText="Refreshing…" disabled={slack.refreshing} onClick={() => void slack.refresh()}>
@@ -35,6 +46,8 @@ export function RefreshChannels({ slack }: { slack: Pick<ReturnType<typeof useTr
 interface ChannelSelectProps {
   connection: SlackConnection | null
   ready: boolean
+  /** Listening Teams whose teams are offered too (mention triggers); a team's id is its General channel's. */
+  teams?: TeamsConnection | null
   bot: string
   id?: string
   name?: string
@@ -42,14 +55,20 @@ interface ChannelSelectProps {
   onChange: (id: string, name: string) => void
 }
 
-/** Any channel the bot is in, or one of them; a saved channel it has left stays choosable. */
-export function ChannelSelect({ connection, ready, bot, id, name, disabled, onChange }: ChannelSelectProps) {
-  const channels = connection?.channels ?? []
-  const kept = id && id !== '*' && !channels.some(c => c.id === id)
-  return <SearchSelect size="sm" aria-label="Channel" placeholder={ready ? 'Find a channel' : 'Connect Slack first'}
-    disabled={!ready || disabled} value={id || ''} emptyText="No joined channels match."
-    items={[{ value: '*', label: `Any channel @${bot} is in` },
-      ...(kept ? [{ value: id, label: `#${name || id}`, group: `@${bot} is in` }] : []),
-      ...channels.map(c => ({ value: c.id, label: `#${c.name}`, group: `@${bot} is in` }))]}
-    onValueChange={v => onChange(v, v === '*' ? '' : channels.find(c => c.id === v)?.name ?? name ?? '')} />
+/** Anywhere the bot is, or one channel it is in; a saved channel it has left stays choosable. With
+ *  Teams too, channels group by app: Slack, then each team. */
+export function ChannelSelect({ connection, ready, teams, bot, id, name, disabled, onChange }: ChannelSelectProps) {
+  const channels = ready ? connection?.channels ?? [] : []
+  const joined = teams?.listening ? teams.teams : []
+  const slackGroup = joined.length ? 'Slack' : `@${bot} is in`
+  const items = [...channels.map(c => ({ value: c.id, label: `#${c.name}`, group: slackGroup, name: c.name })),
+    ...joined.map(t => ({ value: t.id, label: 'General', group: `Teams · ${t.name}`, name: `${t.name} › General` }))]
+  const kept = id && id !== '*' && !items.some(c => c.value === id)
+  const keptItem = kept ? [{ value: id, label: id.startsWith('19:') ? name || id : `#${name || id}`, group: id.startsWith('19:') ? 'Teams' : slackGroup, name: name ?? '' }] : []
+  const any = { value: '*', label: `Anywhere @${bot} is` }
+  const on = ready || joined.length > 0
+  return <SearchSelect size="sm" aria-label="Channel" placeholder={on ? 'Find a channel' : 'Connect Slack first'}
+    disabled={!on || disabled} value={id || ''} emptyText={joined.length ? 'No channels match.' : 'No joined channels match.'}
+    items={[any, ...[...keptItem, ...items].map(({ value, label, group }) => ({ value, label, group }))]}
+    onValueChange={v => onChange(v, v === '*' ? '' : items.find(c => c.value === v)?.name ?? name ?? '')} />
 }

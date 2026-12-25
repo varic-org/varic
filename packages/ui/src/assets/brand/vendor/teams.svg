@@ -1,0 +1,17 @@
+<!--
+  Microsoft Teams mark, monochrome silhouette on a 24x24 viewBox.
+  Source: https://res.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/teams_48x1.svg
+  Retrieved: 2026-12-25
+
+  Microsoft's own Fluent UI brand-icon CDN (res.cdn.office.net), the Teams product icon.
+  FLATTENED: the file's two people (two circles, two bodies) and the "T" tile were joined with
+  a boolean UNION (skia-pathops) and the white "T" cut out of it with a DIFFERENCE; the file's
+  translucent shading paths were left out. Then a uniform scale of 0.5 from 0 0 48 48 into
+  0 0 24 24. Rendered and eyeball-verified against the original. Brand purple #5059C9 is the
+  file's own fill.
+
+  THIS FILE IS THE ORIGINAL. The inline copy in
+  packages/ui/src/components/vendorMarks/teams.ts is asserted character-identical to the
+  path data below by apps/frontend/test/vendor_marks.test.mjs.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 5.25C9.5 3.455 10.955 2 12.75 2C14.545 2 16 3.455 16 5.25C16 7.045 14.545 8.5 12.75 8.5C12.492 8.5 12.241 8.47 12 8.413V9.5H21.55C22.075 9.5 22.5 9.925 22.5 10.45V15.509C22.5 17.437 20.937 19 19.008 19H18.992C18.462 19 17.959 18.882 17.509 18.671C16.647 20.589 14.742 21.945 12.5 22C9.824 21.935 7.629 20.015 7.113 17.5H1.916C1.41 17.5 1 17.09 1 16.583V7.417C1 6.91 1.41 6.5 1.916 6.5H9.749C9.589 6.115 9.5 5.693 9.5 5.25ZM17.5 6.25C17.5 5.007 18.507 4 19.75 4C20.993 4 22 5.007 22 6.25C22 7.493 20.993 8.5 19.75 8.5C18.507 8.5 17.5 7.493 17.5 6.25ZM8.912 9.989V9.021H4.088V9.989H5.912V14.979H7.08V9.989Z"/></svg>

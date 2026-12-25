@@ -108,3 +108,30 @@ export interface SlackRefusal {
   slack: string
   missing: string[]
 }
+/** The workspace's own Microsoft Teams bot (Team workspaces only). Waiting until Teams has really
+ *  reached this server, then Listening, or Not listening with `reason`. */
+export interface TeamsConnection {
+  /** The messaging endpoint to paste into the Azure Bot. */
+  endpoint: string
+  /** This server can have Teams; false on a personal workspace (`unavailable_reason` says why). */
+  available: boolean
+  unavailable_reason: string
+  connected: boolean
+  listening: boolean
+  /** Saved, and Teams has not reached this server yet -- not a fault. */
+  waiting: boolean
+  /** Why not listening, in words; '' when listening. */
+  reason: string
+  app_id: string
+  tenant_id: string
+  bot_name: string
+  /** The teams the bot was added to. A team's id is also its General channel's. */
+  teams: { id: string; name: string }[]
+  heard_at: string
+}
+/** A save Microsoft (or its shape) refused: which part to fix, and Microsoft's own word. */
+export interface TeamsRefusal {
+  detail: string
+  code: 'app_id' | 'tenant_id' | 'secret' | 'taken' | 'other_tenant' | 'workspace'
+  microsoft: string
+}

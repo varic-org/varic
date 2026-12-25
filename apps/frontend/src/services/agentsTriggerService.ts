@@ -1,9 +1,11 @@
 import api from './axios'
-import type { AgentTrigger, TriggerInput, TriggerFire, SlackConnection, TriggerConfig, RouterVia } from './agentsTriggerTypes'
+import type { AgentTrigger, TriggerInput, TriggerFire, SlackConnection, TeamsConnection, TriggerConfig, RouterVia } from './agentsTriggerTypes'
 
 /** Whose Slack: a project's (its own, else its workspace's), or the workspace's. */
 /** `{}`: the active workspace -- what the app's own page has, which knows no workspace id. */
 export type SlackScope = { project_id: number } | { workspace_id: number } | Record<string, never>
+/** Whose chat app connection: the same three answers as Slack's. */
+export type ChatScope = SlackScope
 
 export const agentsTriggerService = {
   manifest: (): Promise<unknown> => api.get('/api/agents/slack/manifest/').then(r => r.data),
@@ -35,4 +37,12 @@ export const agentsTriggerService = {
       { params: scope }).then(r => r.data),
   slackApprovers: (scope: SlackScope, approvers: string): Promise<SlackConnection> =>
     api.put(`/api/agents/slack/approvers/`, { approvers }, { params: scope }).then(r => r.data),
+  teams: (scope: ChatScope): Promise<TeamsConnection> => api.get('/api/agents/teams/', { params: scope }).then(r => r.data),
+  /** The workspace's own Teams bot; all three blank disconnects. A refusal is a 400 carrying a
+   *  `TeamsRefusal`. */
+  connectTeams: (scope: ChatScope, app_id: string, tenant_id: string, secret: string): Promise<TeamsConnection> =>
+    api.put('/api/agents/teams/', { app_id, tenant_id, secret }, { params: scope, timeout: 60000 }).then(r => r.data),
+  /** The Teams app package (.zip) built for the connected bot. */
+  teamsManifest: (scope: ChatScope): Promise<Blob> =>
+    api.get('/api/agents/teams/manifest/', { params: scope, responseType: 'blob' }).then(r => r.data),
 }

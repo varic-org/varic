@@ -16,7 +16,8 @@ import { SAMPLE, webhookReach } from '../WebhookFields'
 import { cardKind, triggerBody, triggerValid, wireKind, type CardKind } from '../triggerConfig'
 import { agentScope } from '../agentScope'
 import { CLASH_RULE, clashes, scheduleLabel, triggerLabel, triggerName, owned } from '../triggerPresentation'
-import { useTriggerSlack } from '../triggerSlack'
+import { useTriggerSlack, useTriggerTeams } from '../triggerSlack'
+import { isTeamsChannel } from '../../../../components/TeamsConnect/model'
 import { KIND_ICON, KINDS, KindMenu } from './triggerKinds'
 import { DAYS, FIELD, TriggerFields, oftenOf, whenOf } from './TriggerFields'
 import { githubSample } from './GitHubFields'
@@ -86,7 +87,11 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
   const bot = slack.connection ? handle(slack.connection, cloud ? 'cloud' : 'computer') : pageBot
   const set = (patch: Partial<TriggerConfig>) => setConfig(c => ({ ...c, ...patch }))
   const draft = { kind, agentId, config, when: whenOf(often) }
-  const valid = triggerValid({ ...draft, slackReady: slack.ready })
+  const teams = useTriggerTeams(selected?.project_id ?? null, selected?.workspace_id ?? null)
+  const onTeams = kind === 'mention' && teams.ready
+  // The chat app the picked channel is in must be listening; anywhere needs one that is.
+  const chatReady = isTeamsChannel(config.channel_id) ? onTeams : slack.ready || (onTeams && config.channel_id === '*')
+  const valid = triggerValid({ ...draft, slackReady: chatReady })
   // Run with… fills the saved prompt, so it waits for a changed card to be saved.
   const saved = useRef(trigger ? JSON.stringify(triggerBody(draft)) : '')
   const unsaved = !!trigger && JSON.stringify(triggerBody(draft)) !== saved.current
@@ -143,7 +148,7 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
         <Text fontSize="12px" color="warning.solid" mt="4px">Shown once — copy it now. Anyone with it can start this agent.</Text>
         <Text {...SMALL} mt="4px">POST a JSON body to it. {webhookReach(cloud)}</Text></Box>}
     </> : <>
-      <TriggerFields kind={kind} scope={selected ? agentScope(selected) : null} config={config} set={set} often={often} onOften={setOften} agents={agents} slack={slack} bot={bot} cloud={cloud}
+      <TriggerFields kind={kind} scope={selected ? agentScope(selected) : null} config={config} set={set} often={often} onOften={setOften} agents={agents} slack={slack} teams={teams} bot={bot} cloud={cloud}
         webhook={{ url, sample, onSample: setSample, onNewUrl: trigger ? () => void newUrl() : undefined }} onConnections={onConnections} />
       {kind !== 'router' && <Flex align="center" gap="6px" fontSize="13.5px" color="fg.muted">Runs<Box flex="1"><OptionSelect size="sm" aria-label="Agent"
         placeholder="Choose agent" value={agentId ? String(agentId) : ''} items={agents.map(a => ({ value: String(a.id), label: a.name }))}

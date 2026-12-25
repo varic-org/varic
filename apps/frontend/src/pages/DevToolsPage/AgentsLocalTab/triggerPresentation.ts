@@ -112,7 +112,7 @@ export function triggerLabel(t: AgentTrigger, bot = 'varic'): string {
   if (t.kind === 'schedule') return scheduleLabel(t.config)
   if (t.kind === 'router') return 'Router'
   if (t.kind === 'webhook') return t.config.github ? githubLabel(t.config.github) : 'Webhook'
-  const where = !t.config.channel_id && !t.config.channel_name ? 'a channel not chosen yet' : t.config.channel_id === '*' ? 'any channel' : `#${t.config.channel_name || 'channel'}`
+  const where = !t.config.channel_id && !t.config.channel_name ? 'a channel not chosen yet' : t.config.channel_id === '*' ? 'any channel' : t.config.channel_id?.startsWith('19:') ? t.config.channel_name || 'a Teams channel' : `#${t.config.channel_name || 'channel'}`
   return t.kind === 'watch' ? `Watching ${where}` : `${t.kind === 'mention' ? `@${bot}` : 'Message match'} in ${where}`
 }
 

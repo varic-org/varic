@@ -12,5 +12,5 @@ export const NEED_LABEL: Record<TemplateNeed, string> = {
 }
 
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
-  mention: 'Slack mention', match: 'Message match', router: 'Router', schedule: 'Schedule', webhook: 'Webhook', watch: 'Watch',
+  mention: 'Mention', match: 'Message match', router: 'Router', schedule: 'Schedule', webhook: 'Webhook', watch: 'Watch',
 }

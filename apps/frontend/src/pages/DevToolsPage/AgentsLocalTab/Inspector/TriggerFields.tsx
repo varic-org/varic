@@ -7,12 +7,14 @@ import { X } from '@varic/ui/icons'
 import type { AgentScope, LocalAgent } from '../../../../services/agentsLocalTypes'
 import type { TriggerConfig, TriggerKind } from '../../../../services/agentsTriggerTypes'
 import { TriggerSlackUse } from '../../../../components/SlackConnect/TriggerSlackUse'
+import { TriggerChatUse } from '../../../../components/ChatConnect/TriggerChatUse'
+import { INTEGRATIONS_PATH, isTeamsChannel, triggerUse as teamsUse } from '../../../../components/TeamsConnect/model'
 import { CopyButton } from '../CopyButton'
 import { RouterFields } from '../RouterFields'
 import { WebhookFields } from '../WebhookFields'
 import type { CardKind, ScheduleWhen } from '../triggerConfig'
 import { cronRuns, nextRuns } from '../triggerPresentation'
-import { ChannelSelect, RefreshChannels, useTriggerSlack } from '../triggerSlack'
+import { ChannelSelect, RefreshChannels, useTriggerSlack, useTriggerTeams } from '../triggerSlack'
 import { GitHubFields } from './GitHubFields'
 import { SMALL } from './parts'
 
@@ -91,14 +93,17 @@ interface TriggerFieldsProps extends ScheduleProps {
   scope: AgentScope | null
   agents: LocalAgent[]
   slack: ReturnType<typeof useTriggerSlack>
+  /** Teams, offered for mentions only. */
+  teams?: ReturnType<typeof useTriggerTeams>
   bot: string
   cloud: boolean
   webhook: { url: string; sample: string; onSample: (s: string) => void; onNewUrl?: () => void }
   onConnections?: () => void
 }
 
-export function TriggerFields({ kind, scope, config, set, often, onOften, agents, slack, bot, cloud, webhook, onConnections }: TriggerFieldsProps) {
-  const channel = <Box minW="170px" flex="1"><ChannelSelect connection={slack.connection} ready={slack.ready} bot={bot} id={config.channel_id}
+export function TriggerFields({ kind, scope, config, set, often, onOften, agents, slack, teams, bot, cloud, webhook, onConnections }: TriggerFieldsProps) {
+  const viaTeams = kind === 'mention' && !!teams?.ready
+  const channel = <Box minW="170px" flex="1"><ChannelSelect connection={slack.connection} ready={slack.ready} teams={viaTeams ? teams!.connection : null} bot={bot} id={config.channel_id}
     name={config.channel_name} onChange={(channel_id, channel_name) => set({ channel_id, channel_name })} /></Box>
   const words = <Words words={config.words ?? []} onChange={w => set({ words: w })} />
   const check = (key: 'skip_others' | 'only_words' | 'own_chats' | 'quiet', label: ReactNode) => <Checkbox checked={!!config[key]} onChange={on => set({ [key]: on })}>
@@ -110,7 +115,7 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
     onSample={webhook.onSample} url={webhook.url} onNewUrl={webhook.onNewUrl} cloud={cloud} />
   return <>
     <Flex {...LINE}>
-      {kind === 'mention' && <>Someone writes @{bot} in Slack{team}{channel}</>}
+      {kind === 'mention' && <>Someone writes @{bot} in {viaTeams ? (slack.ready ? 'Slack or Teams' : 'Teams') : `Slack${team}`}{channel}</>}
       {kind === 'watch' && <>Any new message in Slack{team}{channel}</>}
       {kind === 'match' && <>A message in Slack{team}{channel}contains{words}</>}
       {kind === 'router' && <>@{bot} in Slack{team}{channel}picks the right agent</>}
@@ -124,10 +129,12 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
     {(kind === 'match' || kind === 'watch') && check('quiet', `Work quietly — post nothing in the thread. Mention @${bot} there to talk to it`)}
     {check('skip_others', 'Skip thread replies addressed to someone else — off: the agent reads them and stays quiet unless asked')}
     {HINT[kind] && !(kind === 'watch' && config.own_chats) && <Text {...SMALL}>{HINT[kind]?.replace('{replies}', config.quiet ? '' : ' It replies in a thread only when a message needs attention.')}</Text>}
-    <TriggerSlackUse kind={cloud ? 'cloud' : 'computer'} status={slack.connection} />
+    {kind === 'mention' && isTeamsChannel(config.channel_id) ? <TriggerChatUse use={teamsUse(teams?.connection ?? null)} mark="teams" path={INTEGRATIONS_PATH} />
+      : <TriggerSlackUse kind={cloud ? 'cloud' : 'computer'} status={slack.connection} />}
     <Flex align="center" gap="6px" wrap="wrap" {...SMALL}>
-      {slack.ready ? <><Text>Not listed? Invite @{bot} to the channel, then refresh.</Text><CopyButton text={`/invite @${bot}`} label="Copy /invite" />
-        <RefreshChannels slack={slack} /></>
+      {viaTeams && <Text>Not listed? Add Varic to that team in Teams, then refresh.</Text>}
+      {slack.ready || viaTeams ? <>{slack.ready && <><Text>Not listed? Invite @{bot} to the channel, then refresh.</Text><CopyButton text={`/invite @${bot}`} label="Copy /invite" /></>}
+        <RefreshChannels slack={{ refreshing: slack.refreshing, refresh: async () => { await Promise.all([slack.ready && slack.refresh(), viaTeams && teams!.reload()]) } }} /></>
         : onConnections && <Button size="sm" variant="outline" onClick={onConnections}>Set up Slack</Button>}
       <Button size="sm" variant="ghost" disabled title="Coming soon">Add a source</Button>
     </Flex>

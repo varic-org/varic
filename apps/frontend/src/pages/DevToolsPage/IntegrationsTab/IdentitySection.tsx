@@ -1,4 +1,4 @@
-// USED BY VARIC — the two fixed identity slots (who varic acts as, and what pays for its
+// USED BY VARIC — the fixed identity slots (who varic acts as, and what pays for its
 // thinking: exactly one each, and the ABSENCE of an add affordance is what says so), then
 // every other row varic acts with, in one container. The heading is the group shell's
 // (`ConnectionGroups.tsx`); this draws the body.
@@ -20,6 +20,7 @@ import { ClaudeSlot } from './ClaudeSlot'
 import { GitHubRow } from './GitHubRow'
 import { IdentityCard } from './IdentityCard'
 import { SlackSlot } from '../../../components/SlackConnect/SlackSlot'
+import { TeamsSlot } from '../../../components/TeamsConnect/TeamsSlot'
 import type { SlackScope } from '../../../services/agentsTriggerService'
 import type { IdentityCardProps } from './IdentityCard'
 
@@ -128,6 +129,7 @@ export function IdentitySection({
     }
     // Slack is managed in its own dialog: two kinds, each with its own way to connect.
     if (s.def.key === 'slack') return <SlackSlot scope={slackScope} section={section} solid={p.solid === 'connect'} />
+    if (s.def.key === 'teams') return <TeamsSlot scope={slackScope} section={section} solid={p.solid === 'connect'} />
     // The GitHub App connect picks THIS project's repo; the workspace's GitHub is a token row.
     return s.def.key === 'github'
       ? <GitHubRow workspaceId={workspaceId} focused={p.focused} onChanged={onChanged}

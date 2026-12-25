@@ -10,7 +10,8 @@ import type { SlackConnection, SlackKind } from '../../services/agentsTriggerTyp
 import { extractError } from '../../utils/apiError'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
 import { KINDS, OPEN_NOTE, appLabel, errorCopy, handle } from './model'
-import { Alert, KindIcon, LinkButton, Note, SlackBadge, UI, copyText } from './parts'
+import { Alert, Facts, KindIcon, LinkButton, Note, UI, copyText } from '../ChatConnect/parts'
+import { SlackBadge } from './parts'
 
 export interface KindSectionProps {
   /** Not the panel's first row: draw the line above it. */
@@ -52,11 +53,9 @@ function Connected({ kind, s, scope, onOwn, onAddToSlack, onChanged }: {
   return <Flex direction="column" gap="12px">
     {s.connecting && !s.listening && <Flex align="center" gap="6px" fontSize="13px" color="fg.muted"><Spinner />{s.reason}</Flex>}
     {!s.listening && !s.connecting && <Alert what={`Not listening — ${s.reason}`}
-      fix={kind === 'computer' ? 'Agents on this computer can’t hear Slack until you reconnect.' : 'Your team’s agents can’t hear Slack until you reconnect.'}>
+      vendor="Slack" fix={kind === 'computer' ? 'Agents on this computer can’t hear Slack until you reconnect.' : 'Your team’s agents can’t hear Slack until you reconnect.'}>
       <Button size="sm" onClick={reconnect}>Reconnect</Button></Alert>}
-    <Box as="dl" display="grid" gridTemplateColumns="130px 1fr" rowGap="4px" m="0" fontSize="13px">
-      {facts.map(([t, d]) => <Box key={t} display="contents"><Text as="dt" color="fg.muted">{t}</Text><Text as="dd" m="0">{d || '—'}</Text></Box>)}
-    </Box>
+    <Facts rows={facts} />
     {s.shared_from && <Text fontSize="12px" color="fg.muted">Shared from {s.shared_from}.</Text>}
     {s.listening && <Box>
       <Text textStyle="label" color="fg.muted" mb="6px">Invite @{at} to a channel</Text>
@@ -113,7 +112,7 @@ export function KindSection(p: KindSectionProps) {
   } else if (p.kind === 'cloud') {
     const taken = p.oauthError.includes('already connected')
     body = <Flex direction="column" gap="8px">
-      {p.oauthError && (taken ? <Alert {...errorCopy('taken')} slack="team_already_bound">
+      {p.oauthError && (taken ? <Alert {...errorCopy('taken')} vendor="Slack" said="team_already_bound">
         <Button size="sm" variant="outline" onClick={p.onAddToSlack}>Try again</Button></Alert>
         : <Text role="alert" fontSize="13px" color="danger.solid">{p.oauthError}</Text>)}
       {p.oauthAvailable ? <>

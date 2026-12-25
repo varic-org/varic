@@ -2,8 +2,7 @@
 // fields checked while you paste, and Save and connect at the foot. A refusal names the step to
 // go back to; the four errors are `model.errorCopy`'s.
 import { useState } from 'react'
-import type { ReactNode } from 'react'
-import { Box, Button, Field, Flex, Link, PasswordInput, Text } from '@varic/ui'
+import { Box, Button, Flex, Link, Text } from '@varic/ui'
 import { ArrowLeft, Check, Copy, ExternalLink, Users } from '@varic/ui/icons'
 import { agentsTriggerService as service } from '../../services/agentsTriggerService'
 import type { SlackScope } from '../../services/agentsTriggerService'
@@ -11,8 +10,11 @@ import type { SlackConnection, SlackKind, SlackRefusal } from '../../services/ag
 import { extractError } from '../../utils/apiError'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
 import { KINDS, OPEN_NOTE, OWN_APP_NOTE, SLACK_APPS, adminSteps, appCheck, botCheck, errorCase, errorCopy, forcedHelp, saveHint } from './model'
-import type { Check as TokenCheck, ErrorCase } from './model'
-import { Alert, KindIcon, LinkButton, Note, Path, UI, copyText, manifestText, refusalOf } from './parts'
+import type { ErrorCase } from './model'
+import { Alert, KindIcon, LinkButton, Note, Path, UI, copyText } from '../ChatConnect/parts'
+import { CheckedField, Step } from '../ChatConnect/Stepper'
+import type { StepState } from '../ChatConnect/Stepper'
+import { manifestText, refusalOf } from './parts'
 
 export interface OwnAppProps {
   kind: SlackKind
@@ -21,38 +23,6 @@ export interface OwnAppProps {
   reconnect?: boolean
   onBack: () => void
   onConnected: (s: SlackConnection) => void
-}
-
-function Step({ n, title, summary, state, open, onToggle, disabled, children }: {
-  n: number; title: string; summary: string; state: 'done' | 'current' | 'err' | 'future'; open: boolean
-  onToggle: () => void; disabled: boolean; children: ReactNode
-}) {
-  const id = `slack-step-${n}`
-  return <Box as="li" listStyleType="none" borderTopWidth="1px" borderColor="border.subtle" py="10px">
-    <Flex align="center" gap="10px">
-      <Flex aria-hidden="true" align="center" justify="center" w="24px" h="24px" borderRadius="full" fontSize="12px" fontWeight={700} flexShrink={0}
-        bg={state === 'err' ? 'danger.solid' : state === 'done' ? 'accent.solid' : state === 'current' ? 'accent.subtle' : 'bg.hover'}
-        color={state === 'err' || state === 'done' ? 'accent.fg' : state === 'current' ? 'accent.solid' : 'fg.muted'}>
-        {state === 'err' ? '!' : state === 'done' && !open ? <Check size={12} /> : n}</Flex>
-      <Button variant="ghost" size="sm" flex="1" justifyContent="flex-start" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={onToggle}>
-        <Text as="span" fontWeight={600}>{title}</Text>
-        {state === 'done' && !open && summary && <Text as="span" ml="8px" fontSize="12px" color="fg.muted">{summary}</Text>}
-        <Text as="span" srOnly>{state === 'err' ? ', needs attention' : state === 'done' ? ', done' : open ? ', current step' : ''}</Text>
-      </Button>
-    </Flex>
-    {open && <Flex id={id} direction="column" gap="10px" pl="34px" pt="8px">{children}</Flex>}
-  </Box>
-}
-
-function Token({ label, value, onChange, check, forced, disabled }: {
-  label: string; value: string; onChange: (v: string) => void; check: TokenCheck; forced: string; disabled: boolean
-}) {
-  const tone = forced ? 'bad' : check.tone
-  return <Field label={label} invalid={tone === 'bad'}
-    helperText={<Text as="span" aria-live="polite" color={tone === 'ok' ? 'success.solid' : tone === 'bad' ? 'danger.solid' : 'fg.muted'}>{forced || check.text}</Text>}>
-    <PasswordInput toggleLabel={label.toLowerCase()} value={value} disabled={disabled} placeholder={label === 'Bot token' ? 'xoxb-…' : 'xapp-…'}
-      onChange={e => onChange(e.target.value)} />
-  </Field>
 }
 
 export function OwnApp({ kind, scope, reconnect, onBack, onConnected }: OwnAppProps) {
@@ -93,7 +63,7 @@ export function OwnApp({ kind, scope, reconnect, onBack, onConnected }: OwnAppPr
   const onApp = (v: string) => { setApp(v); mark(4, appCheck(v).tone === 'ok'); if (err === 'appscope') setErr(null) }
   const stateOf = (n: number) => (err === 'rejected' && n === 3) || (err === 'appscope' && n === 4) ? 'err'
     : step === n ? 'current' : done.includes(n) ? 'done' : 'future'
-  const stepProps = (n: number) => ({ n, state: stateOf(n) as 'done' | 'current' | 'err' | 'future', open: step === n,
+  const stepProps = (n: number) => ({ id: 'slack-step', n, state: stateOf(n) as StepState, open: step === n,
     onToggle: () => setStep(s => s === n ? 0 : n), disabled: connecting })
   const copy = err ? { ...errorCopy(err), ...(err === 'apptaken' && refusal ? { what: refusal.detail } : {}) } : null
   const hint = connecting ? '' : saveHint(bot, app)
@@ -109,14 +79,14 @@ export function OwnApp({ kind, scope, reconnect, onBack, onConnected }: OwnAppPr
     <Flex gap="8px" align="flex-start" fontSize="13px" color="fg.muted"><Box mt="2px"><Users size={14} /></Box>
       <Text as="span">You need to be able to create apps in your Slack workspace.{' '}
         <LinkButton onClick={() => void copyAdmin()}>Send these steps to your Slack admin</LinkButton></Text></Flex>
-    {copy && <Alert what={copy.what} fix={copy.fix} slack={refusal?.slack || refusal?.missing.join(', ')}>
+    {copy && <Alert what={copy.what} fix={copy.fix} vendor="Slack" said={refusal?.slack || refusal?.missing.join(', ')}>
       {err === 'rejected' && <Button size="sm" variant="outline" onClick={() => { setErr(null); setStep(3) }}>Paste it again</Button>}
       {err === 'appscope' && <Button size="sm" variant="outline" onClick={() => { setErr(null); setStep(4) }}>Paste a new one</Button>}
       {err === 'scopes' && <><Button size="sm" variant="outline" onClick={() => void copyManifest()}><Copy size={13} />Copy updated manifest</Button>
         {slackOpen}<Button size="sm" variant="ghost" onClick={() => void save()}>Check again</Button></>}
       {(err === 'taken' || err === 'apptaken' || err === 'other') && <Button size="sm" variant="outline" onClick={() => void save()}>Try again</Button>}
     </Alert>}
-    {failed && <Alert what="Slack didn’t connect." fix={failed} />}
+    {failed && <Alert what="Slack didn’t connect." fix={failed} vendor="Slack" />}
     <Box as="ol" m="0" p="0">
       <Step {...stepProps(1)} title="Create the app from Varic’s manifest" summary="Created">
         <Text fontSize="13px" color="fg.muted">The manifest sets up the @{k.handle} bot, its permissions and Socket Mode — nothing to pick by hand.</Text>
@@ -133,13 +103,13 @@ export function OwnApp({ kind, scope, reconnect, onBack, onConnected }: OwnAppPr
       </Step>
       <Step {...stepProps(3)} title="Paste the bot token" summary={bot ? `xoxb-•••${bot.slice(-4)}` : ''}>
         <Path items={[<>Still on <UI>Install App</UI>, find <UI>Bot User OAuth Token</UI></>, <><UI>Copy</UI>, then paste it here</>]} />
-        <Token label="Bot token" value={bot} onChange={onBot} check={botCheck(bot)} forced={bot ? '' : forcedHelp(err, 'bot')} disabled={connecting} />
+        <CheckedField secret label="Bot token" placeholder="xoxb-…" value={bot} onChange={onBot} check={botCheck(bot)} forced={bot ? '' : forcedHelp(err, 'bot')} disabled={connecting} />
       </Step>
       <Step {...stepProps(4)} title="Paste the app-level token" summary={app ? `xapp-•••${app.slice(-4)}` : ''}>
         <Text fontSize="13px" color="fg.muted">Lets Varic hear mentions without a public web address.</Text>
         <Path items={[<><UI>Basic Information</UI> › <UI>App-Level Tokens</UI> › <UI>Generate Token and Scopes</UI></>,
           <>Name it “varic”, <UI>Add Scope</UI> › <Text as="code" fontFamily="mono">connections:write</Text></>, <><UI>Generate</UI>, copy, paste it here</>]} />
-        <Token label="App-level token" value={app} onChange={onApp} check={appCheck(app)} forced={app ? '' : forcedHelp(err, 'app')} disabled={connecting} />
+        <CheckedField secret label="App-level token" placeholder="xapp-…" value={app} onChange={onApp} check={appCheck(app)} forced={app ? '' : forcedHelp(err, 'app')} disabled={connecting} />
       </Step>
     </Box>
     <Flex role="status" aria-live="polite" align="center" gap="10px" justify="flex-end" wrap="wrap" pt="6px">

@@ -2,6 +2,9 @@
 // trigger form's line, as data. A leaf (type imports only), so test/slack_connect.test.mjs runs
 // it as it is.
 import type { SlackConnection, SlackKind, SlackRefusal } from '../../services/agentsTriggerTypes'
+import type { Badge, Check, TriggerUse } from '../ChatConnect/model'
+
+export type { Check }
 
 export const KINDS: Record<SlackKind, {
   name: string; forLine: string; lives: string; serves: string; handle: string
@@ -34,7 +37,6 @@ export function kindsFor(place: Place): { shown: Shown[]; note: string } {
 }
 
 // ── token checks, while pasting ───────────────────────────────────────────────────
-export type Check = { tone: 'hint' | 'ok' | 'bad'; text: string }
 export function botCheck(raw: string): Check {
   const v = raw.trim()
   if (!v) return { tone: 'hint', text: 'Starts with xoxb-' }
@@ -84,7 +86,6 @@ export function forcedHelp(c: ErrorCase | null, field: 'bot' | 'app'): string {
 }
 
 // ── status: badge, row sentence, read-only rows ─────────────────────────────────────
-export type Badge = { label: string; tone: 'neutral' | 'success' | 'danger' }
 export function badge(s: SlackConnection | null): Badge {
   if (!s?.connected) return { label: 'Not connected', tone: 'neutral' }
   if (s.listening) return { label: 'Listening', tone: 'success' }
@@ -114,7 +115,6 @@ export function readOnlyLine(kind: SlackKind, s: SlackConnection | null): string
 }
 
 // ── the trigger form: which connection a Slack trigger uses ───────────────────────────
-export type TriggerUse = { tone: 'ok' | 'warn' | 'bad'; title: string; sub: string; link?: string }
 export function triggerUse(kind: SlackKind, s: SlackConnection | null): TriggerUse {
   if (!s?.connected) return {
     tone: 'warn',

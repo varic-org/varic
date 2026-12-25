@@ -10,7 +10,7 @@ export const KIND_ICON = { schedule: Clock, mention: AtSign, match: MessageSquar
 /** `name`: the kind, as its card says it; `title`: the menu's line. */
 export const KINDS: { kind: CardKind; name: string; title: string; eg: (bot: string) => string }[] = [
   { kind: 'schedule', name: 'Schedule', title: 'On a schedule', eg: () => 'Every weekday at 09:00' },
-  { kind: 'mention', name: 'Mention', title: 'When mentioned in Slack', eg: bot => `@${bot} in a channel` },
+  { kind: 'mention', name: 'Mention', title: 'When mentioned in chat', eg: bot => `@${bot} in Slack or Teams` },
   { kind: 'watch', name: 'Watch a channel', title: 'On new messages in a channel', eg: () => 'Every message in #alerts' },
   { kind: 'github', name: 'GitHub', title: 'When something happens on GitHub', eg: () => 'A pull request opens' },
   { kind: 'match', name: 'Message match', title: 'When a message matches', eg: () => 'Words like “outage” in #support' },

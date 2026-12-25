@@ -107,6 +107,13 @@ const SLACK_FIELDS: Field[] = [
   },
 ]
 
+/** The workspace's own Teams bot: its Entra app and tenant, and a client secret. */
+const TEAMS_FIELDS: Field[] = [
+  { key: 'app_id', label: 'App ID', placeholder: '00000000-0000-0000-0000-000000000000' },
+  { key: 'tenant_id', label: 'Tenant ID', placeholder: '00000000-0000-0000-0000-000000000000' },
+  { key: 'client_secret', label: 'Client secret', secret: true },
+]
+
 /**
  * The five fields every database engine asks for. The guides are Postgres's — their links
  * were opened for Postgres — so an engine with no card of its own gets these fields WITHOUT
@@ -159,7 +166,7 @@ const DB_FIELDS: Field[] = [
 /**
  * USED BY VARIC — one fixed slot per thing varic acts with, in a fixed order, always
  * rendered. GitHub first: it is the one every project needs, and the one that gets
- * reported. Then Slack. Model accounts (Claude, OpenAI, Gemini, OpenRouter) are not here:
+ * reported. Then Slack, then Microsoft Teams. Model accounts (Claude, OpenAI, Gemini, OpenRouter) are not here:
  * they live in Settings → AI providers, which writes the same records every reader resolves.
  *
  * A slot, not a list: there is one of each per project, and the ABSENCE of an add
@@ -184,6 +191,15 @@ export const IDENTITY_SLOTS: IdentitySlotDef[] = [
     defaultName: 'Slack',
     addLabel: 'Connect',
     fields: SLACK_FIELDS,
+  },
+  {
+    key: 'teams',
+    name: 'Microsoft Teams',
+    vendor: 'Microsoft',
+    blurb: 'Answers @mentions in Teams channels.',
+    defaultName: 'Teams',
+    addLabel: 'Connect',
+    fields: TEAMS_FIELDS,
   },
 ]
 
@@ -312,6 +328,10 @@ export const CATALOG: CatalogEntry[] = [
   {
     id: 'slack', role: 'acts', name: 'Slack', identity: true,
     blurb: 'Post run results to a channel', fields: SLACK_FIELDS,
+  },
+  {
+    id: 'teams', role: 'acts', name: 'Microsoft Teams', identity: true,
+    blurb: 'Answer @mentions in Teams channels', fields: TEAMS_FIELDS,
   },
   {
     id: 'postgres', role: 'reads', name: 'Postgres', writes: 'database',

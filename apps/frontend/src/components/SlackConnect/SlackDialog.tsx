@@ -1,15 +1,16 @@
 // The one place Slack is managed (Integrations › Slack). Home: this page's kind and "Who does
 // this?". Own: `OwnApp`'s guided steps.
 import { useEffect, useState } from 'react'
-import { Box, Button, Flex, Modal, ModalBody, ModalCloseButton, Text, toaster } from '@varic/ui'
-import { Copy, Laptop } from '@varic/ui/icons'
+import { Box, Flex, Modal, ModalBody, ModalCloseButton, Text, toaster } from '@varic/ui'
+import { Laptop } from '@varic/ui/icons'
 import type { SlackScope } from '../../services/agentsTriggerService'
 import type { SlackConnection, SlackKind } from '../../services/agentsTriggerTypes'
 import { KINDS, SUB, adminSteps } from './model'
 import type { Shown } from './model'
 import { KindSection } from './KindSection'
 import { OwnApp } from './OwnApp'
-import { copyText, manifestText, startOAuth } from './parts'
+import { WhoDoes, copyText } from '../ChatConnect/parts'
+import { manifestText, startOAuth } from './parts'
 
 export interface SlackDialogProps {
   open: boolean
@@ -81,12 +82,9 @@ export function SlackDialog({ open, onClose, scope, shown, note, status, onChang
               onOwn={reconnect => setOwn({ kind: x.kind, reconnect })} onChanged={done} />)}
             </Box>
             {note && <Flex gap="8px" align="center" fontSize="13px" color="fg.muted"><Laptop size={14} /><Text as="span">{note}</Text></Flex>}
-            {setup && <Flex gap="12px" align="center" wrap="wrap" p="12px 14px" borderRadius="8px" bg="bg.subtle">
-              <Box flex="1" minW="240px"><Text fontWeight={600} fontSize="13.5px">Who does this?</Text>
-                <Text fontSize="13px" color="fg.muted">Someone who can create apps in your Slack workspace. If your Slack admin must approve apps, Slack will ask them.</Text></Box>
-              <Button size="sm" variant="outline" onClick={() => void manifestText().then(m => copyText(adminSteps(setup.kind, m), 'Steps copied — paste them to your Slack admin'))}>
-                <Copy size={13} />Send these steps to your Slack admin</Button>
-            </Flex>}
+            {setup && <WhoDoes body="Someone who can create apps in your Slack workspace. If your Slack admin must approve apps, Slack will ask them."
+              button="Send these steps to your Slack admin"
+              onCopy={() => void manifestText().then(m => copyText(adminSteps(setup.kind, m), 'Steps copied — paste them to your Slack admin'))} />}
           </>}
       </Flex>
     </ModalBody>

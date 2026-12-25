@@ -40,15 +40,15 @@ const WITH_SQLITE = [...ENGINES, { id: 'sqlite', name: 'SQLite', default_port: 0
 
 // ── only what the engines use ─────────────────────────────────────────────────────
 
-test('the catalog is exactly the seven things a run reads', () => {
+test('the catalog is exactly the eight things a run reads', () => {
   // github/anthropic: the identities. openai/gemini: the keys the model catalog dispatches
-  // on. slack: the workspace varic posts to. postgres: the Data door's card — the one
+  // on. slack, teams: the chat apps varic answers in. postgres: the Data door's card — the one
   // engine whose field guides were written and whose links were opened. Every OTHER engine
   // is the registry's (R385: one file under services/integrations/database/), reached
   // through the served list and never a card here. mongodb: a server Varic RUNS, its own
   // integration (not `database`), offered in the same Engine select.
   assert.deepEqual(C.CATALOG.map(e => e.id).sort(),
-    ['anthropic', 'gemini', 'github', 'mongodb', 'openai', 'postgres', 'slack'])
+    ['anthropic', 'gemini', 'github', 'mongodb', 'openai', 'postgres', 'slack', 'teams'])
   assert.equal(entry('mysql'), undefined, 'a MySQL card is the hand edit R385 exists to end')
 })
 
@@ -59,7 +59,7 @@ test('the browse grid and its rules are gone', () => {
 })
 
 test('every acts card is a fixed slot or a model account, in the order the page draws them', () => {
-  assert.deepEqual(C.IDENTITY_SLOTS.map(s => s.key), ['github', 'slack'])
+  assert.deepEqual(C.IDENTITY_SLOTS.map(s => s.key), ['github', 'slack', 'teams'])
   // Model accounts are reached from Settings → AI providers, not from a slot here.
   // Which ones is the provider registry's (`src/providers/registry.ts`).
   assert.deepEqual([...R.PROVIDER_INTEGRATIONS].sort(), ['anthropic', 'gemini', 'openai'])

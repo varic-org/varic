@@ -4,7 +4,7 @@
 //
 // THREE GROUPS, A DOOR EACH, NO CATALOG OF ITS OWN. Every connected row sits under the
 // thing that USES it — Used by varic / Sources / Databases — decided by `groups.ts`, never
-// by hand. Used by varic is two fixed slots (GitHub, Slack); model accounts live in Settings → AI providers:
+// by hand. Used by varic is three fixed slots (GitHub, Slack, Microsoft Teams); model accounts live in Settings → AI providers:
 // exactly one each, and each slot is its own door. Databases has one add button; Sources has
 // that button and a LINK beside it (`groups.ts`): the by-address form, and Browse — the list
 // of servers the engine's registry serves, each opening the same form pre-filled — only
