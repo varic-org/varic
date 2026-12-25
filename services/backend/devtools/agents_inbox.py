@@ -68,10 +68,10 @@ class Addressed:
 def _resolvers() -> dict:
     """source -> resolve(event) -> Addressed, or raises Drop: the sources that need a second look
     (network, a model) before they are for anyone. Late imports: these modules import this one."""
-    from . import agents_jobs, agents_slack, agents_triggers
+    from . import agents_jobs, agents_triggers, chat_channels
 
     return {
-        Source.SLACK: agents_slack.resolve,
+        **{c.id: c.resolve for c in chat_channels.registry().values()},
         Source.SCHEDULE: agents_triggers.resolve,
         Source.CHECK: agents_jobs.resolve,
     }

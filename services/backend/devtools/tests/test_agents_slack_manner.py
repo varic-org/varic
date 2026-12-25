@@ -9,10 +9,11 @@ from unittest import mock
 from devtools import (
     agents,
     agents_background,
-    agents_box,
     agents_jobs,
     agents_slack,
     agents_slack_apps,
+    agents_slack_channel,
+    agents_slack_reply,
     agents_slack_tools,
     agents_triggers,
 )
@@ -35,7 +36,7 @@ class MannerCase(AppCase):
     def end(self, turn, final='', status=DONE, error=''):
         agents.settle(turn, status, final=final, error=error)
         turn.refresh_from_db()
-        agents_slack.reply(turn)
+        agents_slack_reply.reply(turn)
 
     def instructions(self):
         """What the worker is told for the next run it takes."""
@@ -93,13 +94,13 @@ class QuietTests(MannerCase):
         self.turn = AgentTurn.objects.get()
 
     def test_it_is_told_so_and_posts_nothing_whatever_comes_of_the_run(self):
-        self.assertIn(agents_box.QUIET_NOTE, self.instructions().replace("\\'", "'"))
+        self.assertIn(agents_slack_channel.QUIET_NOTE, self.instructions().replace("\\'", "'"))
         self.turn.refresh_from_db()
-        agents_slack.waiting(self.turn, {'text': 'git push'})
+        agents_slack_reply.waiting(self.turn, {'text': 'git push'})
         with self.assertRaisesRegex(ValueError, 'works quietly'):
             agents_slack_tools.tool(self.turn, 'slack_post', {'text': 'hi'})
         self.end(self.turn, 'Fixed it.')
-        agents_slack.reply(AgentTurn(agent=self.turn.agent, status=FAILED, error='x',
+        agents_slack_reply.reply(AgentTurn(agent=self.turn.agent, status=FAILED, error='x',
                                      settings=self.turn.settings, reply_to=self.turn.reply_to))  # fmt: skip
         self.assertEqual(self.posts, [])
 
@@ -155,10 +156,10 @@ class QuietEverywhereTests(MannerCase):
         with self.captureOnCommitCallbacks(execute=True):
             ran = agents_triggers.fire(job)
         note = self.instructions().replace("\\'", "'")
-        self.assertIn(agents_box.JOB_NOTE, note)
-        self.assertIn(agents_box.QUIET_NOTE, note)
+        self.assertIn(agents_slack_channel.JOB_NOTE, note)
+        self.assertIn(agents_slack_channel.QUIET_NOTE, note)
         ran.refresh_from_db()
-        agents_slack.waiting(ran, {'text': 'git push'})
+        agents_slack_reply.waiting(ran, {'text': 'git push'})
         with self.assertRaisesRegex(ValueError, 'works quietly'):
             agents_slack_tools.tool(ran, 'slack_post', {'text': 'hi'})
         self.end(ran, status=FAILED, error='no model')
@@ -169,7 +170,7 @@ class QuietEverywhereTests(MannerCase):
     def test_a_job_marked_quiet_by_the_agent_asks_for_no_approval_in_the_thread(self):
         turn = AgentTurn(agent=self.turn.agent, reply_to=self.turn.reply_to,
                          settings={'job': {'id': 1, 'quiet': True}})  # fmt: skip
-        agents_slack.waiting(turn, {'text': 'git push'})
+        agents_slack_reply.waiting(turn, {'text': 'git push'})
         self.assertEqual(self.posts, [])
 
     def test_tried_again_from_the_app_it_still_cannot_post_there(self):

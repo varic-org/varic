@@ -16,7 +16,7 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from core import boot_sweep
-from devtools import agents, agents_inbox, agents_slack, agents_socket
+from devtools import agents, agents_inbox, agents_slack, agents_slack_reply, agents_socket
 from devtools.models import Agent, AgentEvent, AgentTurn, HostWork
 from devtools.tests.test_cloud_agents import AgentCase, _bearer
 from devtools.tests.test_cloud_agents_slack import SlackCase
@@ -191,7 +191,7 @@ class SlackBatchTests(SlackCase):
         agents.settle(run, Status.DONE, final='both')
         with mock.patch.object(agents_slack, '_api') as api:
             self.posts.clear()
-            agents_slack.reply(AgentTurn.objects.get(pk=run.pk))
+            agents_slack_reply.reply(AgentTurn.objects.get(pk=run.pk))
         marked = [(c.kwargs['timestamp'], c.kwargs['name']) for c in api.call_args_list]
         self.assertEqual(marked, [('2.0', 'eyes'), ('2.0', 'white_check_mark'),
                                   ('3.0', 'eyes'), ('3.0', 'white_check_mark')])  # fmt: skip

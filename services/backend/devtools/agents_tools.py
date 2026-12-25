@@ -16,15 +16,16 @@ def runner(name: str):
         agents_memory,
         agents_pr_branch,
         agents_recall,
-        agents_slack_tools,
         agents_sources,
         agents_sources_call,
         agents_web,
+        chat_channels,
     )
     from .extension import agent as extension_agent
 
-    if name.startswith('slack_'):
-        return agents_slack_tools.tool
+    for channel in chat_channels.registry().values():
+        if name.startswith(channel.tool_prefix):
+            return channel.tool
     named = {
         'schedule_run': agents_jobs.tool,
         'run_in_background': agents_background.tool,

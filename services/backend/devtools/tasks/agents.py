@@ -15,13 +15,13 @@ def fire_agent_schedules():
 
 @shared_task(name='devtools.tasks.post_agent_reply')
 def post_agent_reply(turn_id):
-    """A Slack-started agent turn finished: its answer goes back to the thread."""
-    from ..agents_slack import reply
+    """A turn started in a chat app finished: its answer goes back to the thread."""
+    from ..chat_channels import for_turn
     from ..models import AgentTurn
 
     turn = AgentTurn.objects.select_related('agent__project').filter(pk=turn_id).first()
-    if turn is not None:
-        reply(turn)
+    if turn is not None and (channel := for_turn(turn)):
+        channel.reply(turn)
 
 
 @shared_task(name='devtools.tasks.drain_agent_events')

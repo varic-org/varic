@@ -17,6 +17,7 @@ from devtools import (
     agents_inbox,
     agents_slack,
     agents_slack_apps,
+    agents_slack_reply,
     agents_socket,
 )
 from devtools.agents_slack_text import code
@@ -76,7 +77,7 @@ class StartTests(AppCase):
         self.assertEqual((turn.reply_to['channel'], turn.reply_to['thread_ts']), ('C9', '10.0'))
         agents.settle(turn, AgentTurn.Status.DONE, final='Cart is null on checkout.')
         turn.refresh_from_db()
-        agents_slack.reply(turn)
+        agents_slack_reply.reply(turn)
         self.assertEqual(self.posts, [('C9', 'Cart is null on checkout.', '10.0')])
         self.said('message', {'channel': 'C9', 'ts': '11.0', 'thread_ts': '10.0', 'user': 'U1',
                               'text': 'fix it'})  # fmt: skip

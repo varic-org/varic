@@ -4,7 +4,7 @@ infra/scripts/backend_tests.sh devtools.tests.test_agents_slack_threads"""
 from types import SimpleNamespace
 from unittest import mock
 
-from devtools import agents, agents_slack, agents_socket
+from devtools import agents, agents_slack, agents_slack_channel, agents_slack_reply, agents_socket
 from devtools.models import AgentEvent, AgentTurn
 from devtools.tests.test_cloud_agents import _bearer
 from devtools.tests.test_cloud_agents_slack import SlackCase, addressed
@@ -78,8 +78,8 @@ class SlackThreadTests(SlackCase):
         ends(Status.FAILED, error='no model')
         for t in ran:
             t.refresh_from_db()
-            agents_slack.reply(t)
-        said = agents_slack.SILENT
+            agents_slack_reply.reply(t)
+        said = agents_slack_reply.SILENT
         self.assertEqual(self.posts, [('C9', said, '1.0'), ('C9', said, '3.0'),
                                       ('C9', 'I could not finish: no model', '4.0')])  # fmt: skip
 
@@ -100,14 +100,13 @@ class SlackThreadTests(SlackCase):
                          'Nishit <@U1> (time zone Asia/Kolkata): look at the logs')  # fmt: skip
 
     def test_the_box_tells_a_slack_turn_who_it_is_in_slack_and_a_job_run_its_job_note(self):
-        from devtools import agents_box
 
         self.trigger('mention')
         self.mention()
         asked = self.client.get(
             f'/api/devtools/host/work/{self.claim()}/agent/', **_bearer(self.box)
         ).json()
-        self.assertIn(agents_box.SLACK_NOTE, asked['prompt'])
+        self.assertIn(agents_slack_channel.SLACK_NOTE, asked['prompt'])
         self.assertIn('In Slack you are <@UBOT>', asked['agent']['instructions'])
         turn = AgentTurn.objects.get()
         turn.status = AgentTurn.Status.DONE
@@ -119,8 +118,8 @@ class SlackThreadTests(SlackCase):
         ran = self.client.get(
             f'/api/devtools/host/work/{self.claim()}/agent/', **_bearer(self.box)
         ).json()['agent']['instructions']
-        self.assertIn(f'{agents_box.JOB_NOTE} {agents_box.SLACK_STYLE}', ran)
-        self.assertNotIn(agents_box.SLACK_NOTE, ran)
+        self.assertIn(f'{agents_slack_channel.JOB_NOTE} {agents_slack_channel.SLACK_STYLE}', ran)
+        self.assertNotIn(agents_slack_channel.SLACK_NOTE, ran)
 
     def test_a_thread_line_is_one_line_however_many_the_message_has(self):
         self.trigger('mention')
@@ -170,7 +169,7 @@ class SlackThreadTests(SlackCase):
             for turn in (first, both):
                 api.reset_mock()
                 turn.refresh_from_db()
-                agents_slack.reply(turn)
+                agents_slack_reply.reply(turn)
                 seen.append([(c.kwargs['timestamp'], c.kwargs['name']) for c in api.call_args_list])
         self.assertEqual(seen, [[('1.0', 'eyes'), ('1.0', 'white_check_mark')],
                                 [('3.0', 'eyes'), ('3.0', 'x')]])  # fmt: skip
@@ -221,7 +220,7 @@ class SlackEditTests(SlackCase):
         agents.settle(edits, Status.DONE, final='NOTHING')
         for t in (asked, edits):
             t.refresh_from_db()
-            agents_slack.reply(t)
+            agents_slack_reply.reply(t)
         self.assertEqual(self.posts, [('C9', 'ok', '1.0')])
 
 
@@ -237,8 +236,8 @@ class SilentNoticeTests(SlackCase):
         agents.settle(untagged, Status.DONE, final='NOTHING')
         for t in (tagged, untagged):
             t.refresh_from_db()
-            agents_slack.reply(t)
-        self.assertEqual(self.posts, [('C9', agents_slack.SILENT, '1.0')])
+            agents_slack_reply.reply(t)
+        self.assertEqual(self.posts, [('C9', agents_slack_reply.SILENT, '1.0')])
 
 
 class SocketTests(SlackCase):

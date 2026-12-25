@@ -9,6 +9,7 @@ from unittest import mock
 
 from django.utils import timezone
 
+from devtools import agents_slack_reply
 from devtools.models import AgentTrigger, AgentTurn
 from devtools.tests.test_cloud_agents import _bearer
 from devtools.tests.test_cloud_agents_slack import SlackCase, addressed
@@ -30,7 +31,7 @@ class NamedTests(SlackCase):
                                   'text': '<@UBOT> which service is down?', **event})  # fmt: skip
 
     def test_the_watching_agent_answers_in_the_thread(self):
-        from devtools import agents, agents_slack
+        from devtools import agents
 
         self.trigger('watch', prompt='errors', quiet=True)
         self.named()
@@ -39,7 +40,7 @@ class NamedTests(SlackCase):
         self.assertNotIn('NOTHING', turn.prompt)  # asked by name: it must answer
         agents.settle(turn, AgentTurn.Status.DONE, final='Checkout.')
         turn.refresh_from_db()
-        agents_slack.reply(turn)
+        agents_slack_reply.reply(turn)
         self.assertEqual(self.posts, [('C9', 'Checkout.', '5.0')])
 
     def test_so_does_one_listening_for_words_the_message_lacks(self):
@@ -116,7 +117,7 @@ class WatchTests(SlackCase):
         self.assertEqual(AgentTurn.objects.count(), 1)
 
     def test_a_broken_watch_stays_quiet_in_the_channel(self):
-        from devtools import agents, agents_slack
+        from devtools import agents
 
         self.trigger('watch', prompt='errors')
         with jev(0.9):
@@ -124,7 +125,7 @@ class WatchTests(SlackCase):
         turn = AgentTurn.objects.get()
         agents.settle(turn, AgentTurn.Status.FAILED, error='the box went away')
         turn.refresh_from_db()
-        agents_slack.reply(turn)
+        agents_slack_reply.reply(turn)
         type(self.project).objects.filter(pk=self.project.pk).update(deleted_at=timezone.now())
         with jev(0.9):
             self.message('2.0', 'payments failing again')  # cannot start: said nowhere
@@ -141,12 +142,11 @@ class WatchTests(SlackCase):
         agents.settle(quiet, AgentTurn.Status.DONE, final='NOTHING')  # the next one runs then
         loud = AgentTurn.objects.exclude(pk=quiet.pk).get()
         agents.settle(loud, AgentTurn.Status.DONE, final='Looks like the card API is down.')
-        from devtools import agents_slack
 
         quiet.refresh_from_db()
         loud.refresh_from_db()
-        agents_slack.reply(quiet)
-        agents_slack.reply(loud)
+        agents_slack_reply.reply(quiet)
+        agents_slack_reply.reply(loud)
         self.assertEqual(self.posts, [('C9', 'Looks like the card API is down.', '2.0')])
 
     def test_the_agent_starts_and_stops_a_watch_itself(self):

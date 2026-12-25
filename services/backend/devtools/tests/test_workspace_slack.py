@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from agentbuilder.models import Connection
 
-from .. import agents_slack
+from .. import agents_slack, agents_slack_reply
 from ..factories import mint_host, workspace_for
 from ..models import Agent, AgentTrigger, AgentTurn, WorkspaceCredential
 
@@ -62,7 +62,7 @@ class WorkspaceSlackTests(TestCase):
         self.assertEqual(agents_slack.for_agent(turn.agent), self.conn)
         turn.status, turn.final_text = AgentTurn.Status.DONE, 'Done.'
         turn.save(update_fields=['status', 'final_text'])
-        agents_slack.reply(turn)
+        agents_slack_reply.reply(turn)
         posted = self.slack.post_message.call_args
         self.assertEqual((posted.args[0], posted.kwargs.get('thread_ts')), ('C9', '1.0'))
 

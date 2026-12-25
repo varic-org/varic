@@ -16,7 +16,13 @@ from unittest import mock
 
 from django.utils import timezone
 
-from devtools import agents, agents_box, agents_jobs, agents_slack, agents_triggers
+from devtools import (
+    agents,
+    agents_box,
+    agents_jobs,
+    agents_slack_reply,
+    agents_triggers,
+)
 from devtools.models import Agent, AgentTrigger, AgentTurn, HostWork, WorkerHost
 from devtools.tests.test_cloud_agents import _bearer
 from devtools.tests.test_cloud_agents_slack import SlackCase, addressed
@@ -83,7 +89,7 @@ class JobTests(JobCase):
         self.assertIn('fresh session', spec['prompt'])
         self.posts.clear()
         self.done(run, 'CI passed.')
-        agents_slack.reply(run)
+        agents_slack_reply.reply(run)
         self.assertEqual(self.posts, [('C9', 'CI passed.', '1.0')])
         report = self.last()
         self.assertEqual((report.session, report.final_text), (asked.session, 'CI passed.'))
@@ -102,7 +108,7 @@ class JobTests(JobCase):
         self.due()
         run = self.done(self.last(), 'NOTHING')
         self.posts.clear()
-        agents_slack.reply(run)
+        agents_slack_reply.reply(run)
         self.assertEqual(self.posts, [])
         self.assertEqual(AgentTurn.objects.filter(session=asked.session).count(), 1)
 
@@ -310,7 +316,7 @@ class JobTests(JobCase):
         agents_jobs.tool(run, 'schedule_run', {'action': 'cancel'})
         run = self.done(run, 'NOTHING')
         self.posts.clear()
-        agents_slack.reply(run)
+        agents_slack_reply.reply(run)
         self.assertEqual(self.posts, [('C9', f'Job {job.id} (Every 5 min) has stopped.', '1.0')])
 
     def test_a_repeating_job_says_why_at_its_first_failure_and_is_paused_at_the_third(self):
@@ -384,7 +390,7 @@ class JobTests(JobCase):
         run = self.done(self.last(), 'Fix login; Add search')
         self.assertNotIn('posted in its Slack thread', run.prompt)
         self.posts.clear()
-        agents_slack.reply(run)
+        agents_slack_reply.reply(run)
         self.assertEqual(self.posts, [])
         self.assertEqual(self.last().final_text, 'Fix login; Add search')
 
@@ -405,7 +411,7 @@ class JobTests(JobCase):
         self.assertNotIn('slack_thread', spec['agent'])
         typed = self.done(typed, 'Done.')
         self.posts.clear()
-        agents_slack.reply(typed)
+        agents_slack_reply.reply(typed)
         self.assertEqual(self.posts, [])
 
 

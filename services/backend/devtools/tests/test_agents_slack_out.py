@@ -14,7 +14,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.test import SimpleTestCase
 
-from devtools import agents, agents_slack
+from devtools import agents, agents_slack, agents_slack_reply
 from devtools.agents_slack_out import pieces, split
 from devtools.models import AgentTurn
 from devtools.tests.test_cloud_agents_slack import SlackCase
@@ -91,7 +91,7 @@ class UploadReplyTests(SlackCase):
             mock.patch('requests.request', side_effect=fake),
             mock.patch('requests.post', return_value=mock.Mock(status_code=200)) as up,
         ):
-            agents_slack.reply(turn)
+            agents_slack_reply.reply(turn)
         return up
 
     def test_a_csv_block_is_uploaded_into_the_thread_and_not_pasted(self):
@@ -143,5 +143,5 @@ class UploadReplyTests(SlackCase):
             with mock.patch(
                 'requests.request', return_value=mock.Mock(status_code=200, json=lambda: ok)
             ):
-                agents_slack.reply(turn)
+                agents_slack_reply.reply(turn)
         self.assertEqual(order, ['Intro.', '<file>', 'Note.'])

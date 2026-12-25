@@ -12,7 +12,15 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from devtools import agents, agents_box, agents_slack, agents_slack_text, agents_slack_tools
+from devtools import (
+    agents,
+    agents_box,
+    agents_slack,
+    agents_slack_channel,
+    agents_slack_reply,
+    agents_slack_text,
+    agents_slack_tools,
+)
 from devtools.models import AgentTurn
 from devtools.tests.test_cloud_agents import _bearer
 from devtools.tests.test_cloud_agents_slack import SlackCase, addressed
@@ -58,12 +66,12 @@ class RenderedReplyTests(SlackCase):
         return turn
 
     def test_a_reply_is_posted_as_slack_text_with_mentions_kept(self):
-        agents_slack.reply(self.settle('## Plan\n**ask** <@U2> in <#C1|ops> `a<b` @channel'))
+        agents_slack_reply.reply(self.settle('## Plan\n**ask** <@U2> in <#C1|ops> `a<b` @channel'))
         self.assertEqual(self.posts, [('C9', '*Plan*\n*ask* <@U2> in <#C1|ops> `a&lt;b` '
                                              '@​channel', '1.0')])  # fmt: skip
 
     def test_a_long_reply_is_several_messages_in_the_thread(self):
-        agents_slack.reply(self.settle('```\n' + 'code line\n' * 1000 + '```'))
+        agents_slack_reply.reply(self.settle('```\n' + 'code line\n' * 1000 + '```'))
         self.assertGreater(len(self.posts), 1)
         self.assertTrue(self.posts[0][1].startswith('```\n'))
         self.assertTrue(all(p[2] == '1.0' and p[1].count('```') % 2 == 0 for p in self.posts))
@@ -169,13 +177,13 @@ class RouterContextTests(SpecCase):
 
 class SlackNoteTests(SpecCase):
     def test_the_note_leaves_the_eyes_to_varic_and_lets_talk_for_others_get_nothing(self):
-        note = agents_box.SLACK_NOTE
+        note = agents_slack_channel.SLACK_NOTE
         self.assertNotIn('eyes', note)
         self.assertNotIn('answer every other one', note)
         self.assertIn('plainly meant for other people', note)
         # data goes in one csv block, which Varic attaches as a file (agents_slack_out)
-        self.assertIn(agents_box.SLACK_STYLE, note)
-        self.assertIn('```csv', agents_box.SLACK_STYLE)
+        self.assertIn(agents_slack_channel.SLACK_STYLE, note)
+        self.assertIn('```csv', agents_slack_channel.SLACK_STYLE)
 
     def test_nothing_to_an_untagged_message_posts_nothing_and_a_tagged_one_still_settles(self):
         self.trigger('mention')
@@ -189,9 +197,9 @@ class SlackNoteTests(SpecCase):
         for t in (tagged, aside):
             t.refresh_from_db()
         with mock.patch.object(agents_slack, '_api') as api:
-            agents_slack.reply(aside)
+            agents_slack_reply.reply(aside)
             self.assertEqual((self.posts, api.call_args_list), ([], []))
-            agents_slack.reply(tagged)
+            agents_slack_reply.reply(tagged)
         self.assertEqual([(c.args[1], c.kwargs['name']) for c in api.call_args_list],
                          [('reactions.remove', 'eyes'), ('reactions.add', 'white_check_mark')])  # fmt: skip
 
@@ -201,14 +209,14 @@ class ChatNotesTests(SpecCase):
         self.trigger('mention')
         self.mention(ts='1.0')
         first = self.sent()
-        self.assertIn(agents_box.SLACK_NOTE, first['prompt'])
-        self.assertNotIn(agents_box.SLACK_NOTE, first['agent']['instructions'])
+        self.assertIn(agents_slack_channel.SLACK_NOTE, first['prompt'])
+        self.assertNotIn(agents_slack_channel.SLACK_NOTE, first['agent']['instructions'])
         turn = AgentTurn.objects.get()
         agents.settle(turn, AgentTurn.Status.DONE, final='ok')
         self.turn('and from the app?', session=turn.session)  # same chat, typed in the app
         second = self.sent()
-        self.assertIn(agents_box.APP_NOTE, second['prompt'])
-        self.assertNotIn(agents_box.SLACK_NOTE, second['prompt'])
+        self.assertIn(agents_slack_channel.APP_NOTE, second['prompt'])
+        self.assertNotIn(agents_slack_channel.SLACK_NOTE, second['prompt'])
         self.assertEqual(second['agent']['instructions'], first['agent']['instructions'])
 
     def test_every_chat_is_told_to_stay_grounded_once_and_a_watch_or_job_note_does_not_repeat_it(
@@ -217,9 +225,9 @@ class ChatNotesTests(SpecCase):
         self.turn('hi')
         plain = self.sent()['agent']['instructions']
         self.assertEqual(plain.count(agents_box.GROUNDED), 1)
-        for note in (agents_box.SLACK_NOTE, agents_box.JOB_NOTE):
+        for note in (agents_slack_channel.SLACK_NOTE, agents_slack_channel.JOB_NOTE):
             self.assertNotIn(agents_box.GROUNDED, note)
-        self.assertNotIn(agents_box.GROUNDED, agents_box.WATCH_NOTE)
+        self.assertNotIn(agents_box.GROUNDED, agents_slack_channel.WATCH_NOTE)
         self.assertNotIn('project', agents_slack.WATCH_REMINDER)  # a quote bot has none
         self.trigger('mention')
         self.mention(ts='1.0')
