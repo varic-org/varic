@@ -96,8 +96,8 @@ export type TemplateNeed = 'provider' | 'chat' | 'slack' | 'teams' | 'github' | 
 /** Why a template's agent has no AI to run on: none here, several and none chosen, or a server
  *  none of whose models has passed Test server. */
 export type ProviderGap = '' | 'none' | 'choose' | 'untested'
-export type TemplateCategory = 'slack' | 'schedule' | 'github'
-export interface TemplateInput { key: string; label: string; kind: 'slack_channel' | 'time' | 'text'; default: string }
+export type TemplateCategory = 'slack' | 'teams' | 'schedule' | 'github'
+export interface TemplateInput { key: string; label: string; kind: 'slack_channel' | 'teams_channel' | 'time' | 'text'; default: string }
 
 export interface AgentTemplate {
   key: string

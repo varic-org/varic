@@ -34,6 +34,6 @@ SLACK_HELPER = Template(
         ),
     ),
     inputs=(Input('channel', 'Channel', 'slack_channel'),),
-    needs=frozenset({'provider', 'chat'}),
+    needs=frozenset({'provider', 'slack'}),
     try_prompt='Where does this project decide which model a chat uses?',
 )

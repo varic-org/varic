@@ -15,6 +15,7 @@ from . import (
     agents_triggers,
     chat_channels,
     execution,
+    local_box,
 )
 from .model_catalog_gen import ENDPOINT_PREFIX, ENDPOINT_PROVIDER
 from .models import Agent
@@ -106,6 +107,14 @@ def _lacks(t: Template, have: dict[str, bool]) -> list[str]:
     return [n for n in NEED_ORDER if n in t.needs and not have[n]]
 
 
+def offered() -> list[Template]:
+    """The templates this server offers: none on this computer that needs a chat app only a hosted
+    server can serve (Teams: Microsoft must reach it)."""
+    hosted = {c.id for c in chat_channels.registry().values() if c.can('hosted_only')}
+    here = local_box.on_this_computer()
+    return [t for t in TEMPLATES.values() if not (here and hosted & t.needs)]
+
+
 def catalog(ctx) -> list[dict]:
     ai = _ai(ctx)
     have = _have(ctx, ai)
@@ -115,7 +124,7 @@ def catalog(ctx) -> list[dict]:
              'inputs': [{'key': i.key, 'label': i.label, 'kind': i.kind, 'default': i.default}
                         for i in t.inputs],
              'triggers': [{'kind': s.kind} for s in t.triggers],
-             'try_prompt': t.try_prompt, 'setup': t.setup} for t in TEMPLATES.values()]  # fmt: skip
+             'try_prompt': t.try_prompt, 'setup': t.setup} for t in offered()]  # fmt: skip
 
 
 def _free_name(workspace, title: str) -> str:
@@ -148,7 +157,7 @@ def create_from(user, workspace, key: str, inputs: dict, name: str | None = None
     """An agent made from template `key` in `workspace`, on `project` or on none, the way New
     agent makes one (`agents.create`), on the login, model and effort picked, if any, and
     working on `repos` (a GitHub template: its project's repo when none is picked)."""
-    t = TEMPLATES.get(key)
+    t = next((t for t in offered() if t.key == key), None)
     if t is None:
         raise LookupError('No such template.')
     ctx = (

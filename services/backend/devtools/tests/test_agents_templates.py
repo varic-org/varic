@@ -12,7 +12,7 @@ django.setup()
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, tag
 
-from agents_core.templates import TEMPLATES, SlackChannel, materialize
+from agents_core.templates import CHANNELS, TEMPLATES, SlackChannel, materialize
 from devtools import agents, agents_memory, agents_templates, agents_triggers
 from devtools.factories import mkproject, vendor_model
 from devtools.models import Agent, AgentTrigger
@@ -21,6 +21,8 @@ from devtools.utility_llm import NO_AI, TIER_PREFIX
 
 CHANNEL = {'id': 'C1', 'name': 'general'}
 SLACK = mock.patch('devtools.agents_slack.connection', return_value=object())
+TEAMS = mock.patch('devtools.agents_teams.connection', return_value=object())
+HERE = mock.patch('devtools.local_box.on_this_computer', return_value=True)
 GITHUB = mock.patch.multiple(
     'devtools.agents_github', token=lambda ctx: 'ghp_x', repo=lambda p: 'o/r'
 )
@@ -28,7 +30,11 @@ GITHUB = mock.patch.multiple(
 
 def stub(t):
     return {
-        i.key: SlackChannel('C1', 'general') if i.kind == 'slack_channel' else i.default or 'x'
+        i.key: SlackChannel('C1', 'general')
+        if i.kind == 'slack_channel'
+        else SlackChannel('*', '')
+        if i.kind in CHANNELS
+        else i.default or 'x'
         for i in t.inputs
     }
 
@@ -61,6 +67,9 @@ class ContractTests(SimpleTestCase):
 class TemplateApiTests(AgentCase):
     def setUp(self):
         super().setUp()
+        hosted = mock.patch('devtools.local_box.on_this_computer', return_value=False)
+        hosted.start()
+        self.addCleanup(hosted.stop)
         self.project.model = vendor_model('openai')
         self.project.save(update_fields=['model'])
         cred = self.project.credential
@@ -93,11 +102,14 @@ class TemplateApiTests(AgentCase):
             r = self.get_catalog()
         self.assertEqual([t['key'] for t in r.json()], list(TEMPLATES))
         with GITHUB:
-            self.assertEqual(self.missing(), {'slack-helper': ['chat'], 'release-notes': [],
-                                              'pr-reviewer': []})  # fmt: skip
+            self.assertEqual(self.missing(), {'slack-helper': ['slack'], 'teams-helper': ['teams'],
+                                              'release-notes': [], 'pr-reviewer': []})  # fmt: skip
         with SLACK, mock.patch('devtools.agents_github.token', return_value=''):
-            self.assertEqual(self.missing(), {'slack-helper': [], 'release-notes': ['github'],
-                                              'pr-reviewer': ['github']})  # fmt: skip
+            self.assertEqual(self.missing(), {'slack-helper': [], 'teams-helper': ['teams'],
+                                              'release-notes': ['github'], 'pr-reviewer': ['github']})  # fmt: skip
+        with TEAMS, GITHUB:
+            self.assertEqual(self.missing()['slack-helper'], ['slack'], 'Teams is not Slack')
+            self.assertEqual(self.missing()['teams-helper'], [])
         no_repo = mock.patch.multiple('devtools.agents_github', token=lambda ctx: 'ghp_x',
                                       repo=lambda p: '')  # fmt: skip
         with SLACK, no_repo:  # connected: the agent picks its repos itself
@@ -105,14 +117,14 @@ class TemplateApiTests(AgentCase):
             self.assertEqual(self.make('pr-reviewer').json()['detail'],
                              agents_templates.NO_REPOS)  # fmt: skip
         self.project.credential.delete()
-        with SLACK, GITHUB:
+        with SLACK, TEAMS, GITHUB:
             self.assertEqual(set(map(tuple, self.missing().values())), {('provider',)})
 
     def test_a_login_the_project_model_does_not_run_on_is_no_provider(self):
         cred = self.project.credential
         cred.extra_provider_keys = {'openrouter': 'sk-or-test'}
         cred.save()
-        with SLACK, GITHUB:
+        with SLACK, TEAMS, GITHUB:
             self.assertEqual(set(map(tuple, self.missing().values())), {('provider',)})
             r = self.make('slack-helper', {'channel': CHANNEL})
         self.assertEqual((r.status_code, r.json()['missing']), (409, ['provider']))
@@ -120,7 +132,7 @@ class TemplateApiTests(AgentCase):
     def test_no_ai_chosen_refuses_with_the_one_no_ai_sentence(self):
         self.project.model = ''
         self.project.save(update_fields=['model'])
-        with SLACK, GITHUB:
+        with SLACK, TEAMS, GITHUB:
             self.assertEqual(set(map(tuple, self.missing().values())), {('provider',)})
             r = self.make('slack-helper', {'channel': CHANNEL})
         self.assertEqual(
@@ -132,7 +144,9 @@ class TemplateApiTests(AgentCase):
         with GITHUB:
             setup = {t['key']: t['setup'] for t in self.get_catalog().json()}
         self.assertIn('Pull requests', setup['pr-reviewer'])
-        self.assertEqual((setup['slack-helper'], setup['release-notes']), ('', ''))
+        self.assertEqual(
+            {setup[k] for k in ('slack-helper', 'teams-helper', 'release-notes')}, {''}
+        )
 
     def test_the_catalog_of_a_project_the_user_cannot_see_is_a_404(self):
         other = mkproject(name='Q', owner=User.objects.create_user('o', 'o@t.com', 'pw'))
@@ -154,6 +168,25 @@ class TemplateApiTests(AgentCase):
         )
         self.assertEqual(AgentTrigger.objects.get().agent_id, out['agent']['id'])
         self.assertNotIn('url', out['triggers'][0])
+
+    def test_the_teams_helper_listens_anywhere_in_teams(self):
+        with TEAMS:
+            r = self.make('teams-helper', {'channel': {'id': '*', 'name': ''}})
+        self.assertEqual(r.status_code, 201, r.content)
+        out = r.json()
+        self.assertEqual((out['agent']['name'], out['agent']['tools']),
+                         ('Teams helper', ['read', 'ls', 'grep', 'find']))  # fmt: skip
+        self.assertEqual(
+            out['triggers'][0]['config'], {'channel_id': '*', 'channel_name': '', 'app': 'teams'}
+        )
+
+    def test_on_this_computer_no_teams_template_is_listed_or_made(self):
+        with HERE, TEAMS, GITHUB:
+            self.assertNotIn('teams-helper', self.missing())
+            self.assertIn('slack-helper', self.missing())
+            self.assertEqual(
+                self.make('teams-helper', {'channel': {'id': '*', 'name': ''}}).status_code, 404
+            )
 
     def test_a_schedule_template_carries_its_skill_and_the_callers_zone(self):
         with GITHUB:
@@ -216,7 +249,7 @@ class TemplateApiTests(AgentCase):
         r = self.make('slack-helper', {'channel': CHANNEL})
         self.assertEqual(
             (r.status_code, r.json()),
-            (409, {'detail': 'Connect Slack or Teams first.', 'missing': ['chat']}),
+            (409, {'detail': 'Connect Slack first.', 'missing': ['slack']}),
         )
         self.assertEqual(Agent.objects.count(), 1)
 
@@ -243,10 +276,10 @@ class TemplateApiTests(AgentCase):
     def test_with_no_project_the_agent_is_the_workspaces_and_github_needs_no_project(self):
         self.workspace_ai()
         provider = mock.patch('devtools.agents_login.available', return_value=[{'id': 'openai'}])
-        with GITHUB, SLACK, provider:
+        with GITHUB, SLACK, TEAMS, provider:
             r = self.client.get('/api/agents/templates/')
             self.assertEqual({t['key']: t['missing'] for t in r.json()},
-                             {'slack-helper': [], 'release-notes': [], 'pr-reviewer': []})  # fmt: skip
+                             {'slack-helper': [], 'teams-helper': [], 'release-notes': [], 'pr-reviewer': []})  # fmt: skip
             made = self.post('/api/agents/from-template/',
                              {'key': 'slack-helper', 'inputs': {'channel': CHANNEL}})  # fmt: skip
         self.assertEqual(made.status_code, 201, made.content)

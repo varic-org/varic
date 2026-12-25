@@ -68,3 +68,10 @@ test('a match, watch or router in a Teams channel saves it and is valid once a c
     assert.equal(triggerValid({ kind, agentId: 3, config: teams, when: 'time', slackReady: false }), false, kind)
   }
 })
+
+test('an Anywhere trigger keeps the chat app it is limited to; a named channel needs none', () => {
+  const anywhere = { channel_id: '*', channel_name: '', app: 'teams' }
+  assert.equal(triggerBody({ kind: 'mention', agentId: 3, config: anywhere, when: 'time' }).config.app, 'teams')
+  assert.equal('app' in triggerBody({ kind: 'mention', agentId: 3, config: { ...anywhere, channel_id: 'C1' }, when: 'time' }).config, false)
+  assert.equal('app' in triggerBody({ kind: 'mention', agentId: 3, config: { channel_id: '*' }, when: 'time' }).config, false)
+})

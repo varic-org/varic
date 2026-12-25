@@ -46,6 +46,15 @@ def validate(data, *, partial=False) -> None:
     shared.check(kind, config)
     if chat_channels.for_trigger(kind) and not config.get('channel_id'):
         raise ValueError(f'Pick a {chat_channels.names_for(kind)} channel.')
+    if 'app' in config:
+        app = chat_channels.registry().get(config['app'])
+        channel = str(config.get('channel_id') or '')
+        if not app or kind not in app.trigger_kinds:
+            raise ValueError(
+                f'A {kind} trigger listens in {chat_channels.names_for(kind) or "no chat app"}.'
+            )
+        if channel != chat_channels.ANY and not app.names_channel(channel):
+            raise ValueError(f'That channel is not in {app.name}.')
     if kind == 'router':
         shared.check_routes(config)
 

@@ -3,6 +3,7 @@ import type { TriggerKind } from '../../../../services/agentsTriggerTypes'
 
 export const CATEGORIES: { key: TemplateCategory; title: string; blurb: string }[] = [
   { key: 'slack', title: 'In Slack', blurb: 'Answer where your team already talks.' },
+  { key: 'teams', title: 'In Teams', blurb: 'Answer in the channels and chats your team uses.' },
   { key: 'schedule', title: 'On a schedule', blurb: 'Do a job at the same time every week.' },
   { key: 'github', title: 'On GitHub', blurb: 'React to what happens in your repos.' },
 ]

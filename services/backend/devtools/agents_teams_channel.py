@@ -112,5 +112,5 @@ CHANNEL = ChatChannel(
     files_in=agents_teams_files.files,
     tool=agents_teams_tools.tool,
     tool_prefix='teams_',
-    capabilities=frozenset({'ack', 'read', 'watch', 'files_in', 'list_channels'}),
+    capabilities=frozenset({'ack', 'read', 'watch', 'files_in', 'list_channels', 'hosted_only'}),
 )

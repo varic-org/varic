@@ -11,7 +11,7 @@ from agents_core import triggers as shared
 
 from . import agents_inbox as inbox
 from . import agents_teams_files, agents_teams_read, teams_client
-from .chat_channels import ANY, agents_of
+from .chat_channels import ANY, agents_of, hears
 from .models import AgentEvent, AgentTrigger, AgentTurn
 
 WATCH_REMINDER = (
@@ -90,6 +90,7 @@ def triggers(conn, channel, kinds):
     found = list(AgentTrigger.objects.filter(
         agents_of(conn), kind__in=kinds, enabled=True, config__channel_id__in=[channel, ANY],
     ).select_related('agent__project'))  # fmt: skip
+    found = [t for t in found if hears(t, 'teams')]
     return [t for t in found if t.config.get('channel_id') == channel] or found
 
 

@@ -5,19 +5,26 @@ from typing import Literal
 
 from ..triggers import TIME
 
-Need = Literal['provider', 'chat', 'github']
+#: `chat`: Slack or Teams, either one; `slack`/`teams`: that app only.
+Need = Literal['provider', 'chat', 'slack', 'teams', 'github']
+#: Input kinds that take a channel of a chat app: `{'id', 'name'}`.
+CHANNELS = frozenset({'slack_channel', 'teams_channel'})
+#: A channel input's value for every channel and chat the bot is in ("Anywhere @varic is").
+ANYWHERE = '*'
 
 
 @dataclass(frozen=True)
 class Input:
     key: str
     label: str
-    kind: Literal['slack_channel', 'time', 'text']
+    kind: Literal['slack_channel', 'teams_channel', 'time', 'text']
     default: str = ''
 
 
 @dataclass(frozen=True)
 class SlackChannel:
+    """A channel of a chat app, Slack's or Teams'."""
+
     id: str
     name: str
 
@@ -56,7 +63,7 @@ class Template:
     version: int
     title: str
     blurb: str
-    category: Literal['slack', 'schedule', 'github']
+    category: Literal['slack', 'teams', 'schedule', 'github']
     agent: dict
     triggers: tuple[TriggerSpec, ...] = ()
     memory: dict[str, str] = field(default_factory=dict)
@@ -72,7 +79,7 @@ def parse_inputs(t: Template, raw: dict) -> dict[str, str | SlackChannel]:
     parsed = {}
     for key, value in raw.items():
         try:
-            parsed[key] = SlackChannel.parse(value) if kinds.get(key) == 'slack_channel' else value
+            parsed[key] = SlackChannel.parse(value) if kinds.get(key) in CHANNELS else value
         except ValueError as exc:
             raise ValueError(f'Input "{key}": {exc}') from None
     return parsed
@@ -80,7 +87,9 @@ def parse_inputs(t: Template, raw: dict) -> dict[str, str | SlackChannel]:
 
 def _value(i: Input, given: Mapping[str, str | SlackChannel]):
     raw = given.get(i.key, i.default)
-    if i.kind == 'slack_channel':
+    if i.kind in CHANNELS:
+        if raw == ANYWHERE:
+            return SlackChannel(ANYWHERE, '')
         if not isinstance(raw, SlackChannel):
             raise ValueError(f'Input "{i.key}": choose a channel.')
         return raw

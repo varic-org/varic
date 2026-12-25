@@ -164,6 +164,11 @@ class SlackAgentTests(SlackCase):
                          [(other['id'], 'Slack #ops'), (self.agent['id'], 'Slack #random')])  # fmt: skip
         self.slack.add_reaction.assert_called_with('C7', '2.0', 'eyes')
 
+    def test_an_anywhere_trigger_for_teams_only_is_not_heard_in_slack(self):
+        self.trigger('mention', channel_id='*', channel_name='', app='teams')
+        self.mention()
+        self.assertFalse(AgentTurn.objects.exists())
+
     def test_a_slack_turn_has_slack_tools_that_varic_runs(self):
 
         self.trigger('mention', channel_name='ops')

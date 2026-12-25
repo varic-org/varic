@@ -15,6 +15,11 @@ from django.db.models import Q
 ANY = '*'  # a trigger's channel: every channel the bot is in, in any chat app
 
 
+def hears(trigger, app: str) -> bool:
+    """Whether chat app `app` hears `trigger`: any app, unless the trigger names one (`config.app`)."""
+    return trigger.config.get('app', '') in ('', app)
+
+
 @dataclass(frozen=True)
 class Notes:
     """What a channel adds to a box turn: the system note, the line before the prompt, its
@@ -77,6 +82,8 @@ def for_trigger(kind: str, config: dict | None = None) -> ChatChannel | None:
     """The chat app a trigger listens in: the one its channel id belongs to, else the first that
     has the kind (its channel is ANY, or not picked yet)."""
     rows = [c for c in registry().values() if kind in c.trigger_kinds]
+    if named := [c for c in rows if c.id == (config or {}).get('app')]:
+        return named[0]
     channel = str((config or {}).get('channel_id') or '')
     return next(
         (c for c in rows if channel and c.names_channel(channel)), rows[0] if rows else None

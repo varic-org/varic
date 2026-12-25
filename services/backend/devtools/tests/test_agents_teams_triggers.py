@@ -172,6 +172,30 @@ class TeamsThreadContextTests(TeamsCase):
         self.assertEqual(AgentTurn.objects.get().prompt, 'Nishit: hi')
         self.assertFalse([c for c in self.calls if 'graph.microsoft.com' in c[1]])
 
+    def test_an_anywhere_trigger_hears_the_app_it_names_and_any_when_it_names_none(self):
+        self.trigger(channel_id='*', app='slack')
+        self.deliver(message('hi', conv='a:dm1', kind='personal', mention=False))
+        self.assertFalse(AgentTurn.objects.exists())
+        self.trigger(channel_id='*', app='teams')
+        self.deliver(message('hi', id='1002', conv='a:dm1', kind='personal', mention=False))
+        self.assertEqual(AgentTurn.objects.count(), 1)
+
+    def test_a_trigger_names_only_an_app_its_kind_listens_in(self):
+        for config in ({'app': 'nope'}, {'app': ''}):
+            body = {'agent_id': self.agent['id'], 'kind': 'mention',
+                    'config': {'channel_id': '*', **config}}  # fmt: skip
+            r = self.post('/api/agents/triggers/', body)
+            self.assertEqual(r.status_code, 400, (config, r.content))
+        body = {'agent_id': self.agent['id'], 'kind': 'schedule',
+                'config': {'time': '09:00', 'tz': 'UTC', 'prompt': 'x', 'app': 'teams'}}  # fmt: skip
+        self.assertEqual(self.post('/api/agents/triggers/', body).status_code, 400)
+        body = {'agent_id': self.agent['id'], 'kind': 'mention',
+                'config': {'channel_id': 'C9', 'app': 'teams'}}  # fmt: skip
+        r = self.post('/api/agents/triggers/', body)
+        self.assertEqual(
+            (r.status_code, r.json()['detail']), (400, 'That channel is not in Teams.')
+        )
+
     def test_lines_keep_the_newest_inside_the_budget(self):
         many = [{'id': str(i), 'from': {'user': {'displayName': 'A'}},
                  'body': {'contentType': 'text', 'content': 'x' * 50}} for i in range(10)]  # fmt: skip

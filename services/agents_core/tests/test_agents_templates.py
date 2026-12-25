@@ -2,6 +2,7 @@ import unittest
 
 from agents_core import triggers
 from agents_core.templates import (
+    ANYWHERE,
     EXTENSION_BUILDER,
     TEMPLATES,
     Input,
@@ -48,6 +49,22 @@ class MaterializeTests(unittest.TestCase):
         t = TEMPLATES['slack-helper']
         parsed = parse_inputs(t, {'channel': {'id': ' C1 ', 'name': ' general '}})
         self.assertEqual(parsed, {'channel': CHANNEL})
+
+    def test_the_teams_helper_hears_anywhere_in_teams_unless_a_channel_is_picked(self):
+        t = TEMPLATES['teams-helper']
+        anywhere = materialize(t, parse_inputs(t, {})).triggers[0]['config']
+        self.assertEqual(anywhere, {'channel_id': ANYWHERE, 'channel_name': '', 'app': 'teams'})
+        picked = parse_inputs(t, {'channel': {'id': '19:a@thread.tacv2', 'name': 'Eng › Ops'}})
+        config = materialize(t, picked).triggers[0]['config']
+        self.assertEqual(
+            config, {'channel_id': '19:a@thread.tacv2', 'channel_name': 'Eng › Ops', 'app': 'teams'}
+        )
+        sent = parse_inputs(t, {'channel': {'id': ANYWHERE, 'name': ''}})
+        self.assertEqual(materialize(t, sent).triggers[0]['config'], anywhere)
+
+    def test_each_chat_helper_needs_its_own_app(self):
+        self.assertEqual(TEMPLATES['slack-helper'].needs, {'provider', 'slack'})
+        self.assertEqual(TEMPLATES['teams-helper'].needs, {'provider', 'teams'})
 
     def test_a_reviewer_run_needs_only_the_pull_request_link(self):
         config = materialize(TEMPLATES['pr-reviewer'], {}).triggers[0]['config']

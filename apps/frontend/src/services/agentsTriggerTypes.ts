@@ -15,6 +15,8 @@ export interface TriggerConfig {
   quiet?: boolean
   /** Slack: a thread reply that opens by @mentioning someone else never reaches the agent. */
   skip_others?: boolean
+  /** Anywhere (`channel_id` '*'): only this chat app hears it, e.g. 'teams'; absent = every app. */
+  app?: string
   /** A schedule's runs go on in one chat, each seeing the last. */
   continue?: boolean
   routes?: RouterRoute[]

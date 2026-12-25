@@ -17,7 +17,9 @@ function kindConfig({ kind, config: c, when }: Draft): TriggerConfig {
     ...(when === 'repeat' ? { every: c.every } : when === 'cron' ? { cron: c.cron?.trim() } : { days: c.days, time: c.time }) }
   if (kind === 'webhook') return { prompt: c.prompt }
   if (kind === 'github') return { prompt: c.prompt, github: c.github }
-  const slack = { channel_id: c.channel_id, channel_name: c.channel_name, skip_others: !!c.skip_others }
+  // `app` only narrows Anywhere: a named channel already belongs to one app.
+  const slack = { channel_id: c.channel_id, channel_name: c.channel_name, skip_others: !!c.skip_others,
+    ...(c.channel_id === '*' && c.app ? { app: c.app } : {}) }
   if (kind === 'router') return { ...slack, routes: c.routes, ...(c.model ? { model: c.model } : {}) }
   return { ...slack, ...(kind === 'match' || kind === 'watch' ? { words: c.words?.map(w => w.trim()).filter(Boolean), quiet: !!c.quiet } : {}),
     ...(kind === 'watch' ? { prompt: c.prompt, only_words: !!c.only_words, own_chats: !!c.own_chats } : {}) }

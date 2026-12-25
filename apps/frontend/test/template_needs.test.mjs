@@ -136,6 +136,14 @@ test('a chat need is Slack or Teams: either sets it up, over the page', () => {
   assert.deepEqual(navigated, [])
 })
 
+test('a Teams need sets up Teams only', () => {
+  const m = mount(Needs, { ...base, needs: ['teams'], missing: ['teams'], gap: '' })
+  assert.match(text(m.tree), /The agent talks through your Microsoft Teams\./)
+  assert.equal(all(row(m.tree, 'teams'), 'Button', /^Set up Slack$/).length, 0)
+  all(row(m.tree, 'teams'), 'Button', /^Set up Teams$/)[0].props.onClick()
+  assert.deepEqual(placed(m), { title: 'Connect Teams', section: 'teams', projectId: null })
+})
+
 test('agentScope has no plane filter: a workspace\'s projects all run where it does', async () => {
   assert.equal('placeable' in await load(`${DIR}agentScope.ts`), false)
 })

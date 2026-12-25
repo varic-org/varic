@@ -17,6 +17,7 @@ from . import (
     agents_slack_apps,
     agents_slack_read,
     agents_slack_text,
+    chat_channels,
 )
 from .models import Agent, AgentEvent, AgentTrigger, AgentTurn
 
@@ -94,6 +95,7 @@ def _triggers(conn, channel, kinds):
     found = list(AgentTrigger.objects.filter(
         _agents(conn), kind__in=kinds, enabled=True, config__channel_id__in=[channel, ANY],
     ).select_related('agent__project'))  # fmt: skip
+    found = [t for t in found if chat_channels.hears(t, 'slack')]
     named = [t for t in found if t.config.get('channel_id') == channel]
     return named or found
 
